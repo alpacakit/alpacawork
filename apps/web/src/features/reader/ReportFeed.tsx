@@ -1,7 +1,8 @@
 import { wholeLinesHeight } from "@/lib/use-line-clip";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { orderRecordWords } from './StartOrder';
-import { readQuery } from '@/data/read-model';
+import { getReadProof, readQuery } from '@/data/read-model';
+import { useTaskStreamedTurns } from '@/data/turns';
 import { holdHistory, type HistoryReader } from '@/data/history-window';
 import { historyCursor } from '@alpacawork/contract';
 import { taskStatement } from '@alpacawork/contract/coordinator';
@@ -71,7 +72,7 @@ import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, useTakenAsIs, 
 import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
-import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, LiveRest, MoreRow, partAim, personKey, CardEnd, WorkingSection, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
+import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, LiveRest, MoreRow, partAim, personKey, CardEnd, WorkingSection, useLiveTurn, type LiveDisclosure, type LiveTurn } from "./turns/LiveWork";
 import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
 import { ChecklistOf, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
@@ -89,7 +90,7 @@ import { useConnection } from "@/data/connection";
 import { AgentNames, DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport } from "./scroll-report";
 import { cancelWorkAfterSend, showWorkAfterSend } from "./work-after-send";
-import { heldReport, keepPressedRow } from "./reading-position";
+import { heldReport, keepPressedRow, restoreClampedScroll } from "./reading-position";
 import { readerEventElement } from "./reader-event";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { watchCut } from "@/lib/words-cut";
@@ -106,8 +107,8 @@ const canStand = (report: ReportEvent) => !report.mark && !report.changed && !!r
  * room below (-mb-2) so a one-line row is no taller; its column keeps the ⌄ at the right edge every row shares. */
 const FEED_THUMB = "relative z-1 col-start-3 row-start-2 -mb-2 h-8 w-12 flex-none self-start rounded-sm border border-line";
 
-/** The keys a turn's open work is kept under among the rows' own. */
-const WORK = "turn:", WORK_PART = "\n";
+/** The keys a turn's open work and live card disclosures are kept under among the rows' own. */
+const WORK = "turn:", WORK_PART = "\n", LIVE_PERSON = "live-person:", LIVE_MORE = "live-more:";
 /** How far ahead of its end History is read. */
 const AHEAD = 800;
 /** The first paint includes a screen of rail places, even if one turn contains all of them. */
@@ -312,12 +313,20 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     }
     return visibleAgentNames(names, known);
   }, [people, rows, pages, t]);
+  const client = useQueryClient();
+  const historyQuery = readQuery(client, historyOptions.queryKey);
+  const taskStreamedTurns = useTaskStreamedTurns(root, task.id);
+  const historyPv = historyQuery ? getReadProof(historyQuery)?.sourcePv : undefined;
   // The turns of what is held: where each starts and which record is which part of it, the server says.
+  // Newer SSE streamed turn heads (live or just-settled) overlay stale history heads until History catches up.
   const heads = useMemo(() => {
     const heads = new Map<string, TurnHead>();
     pages?.forEach(page => { for (const [key, head] of Object.entries(page.turns ?? {})) heads.set(key, head); });
+    for (const [key, streamed] of taskStreamedTurns) {
+      if (historyPv === undefined || streamed.pv > historyPv) heads.set(key, streamed.head);
+    }
     return heads;
-  }, [pages]);
+  }, [pages, taskStreamedTurns, historyPv]);
   const told = useMemo((): Told[] => [...events.values()].flatMap(event => toldByWork(event) ? [{ key: eventKey(event), at: event.at, turn: event.turn!.key, ...(event.kind === "request" ? { request: event.id } : { run: event.runId }) }] : []), [events]);
   const drawnTurns = useRef<FeedTurn[]>([]);
   const everyTurn = useMemo(() => feedTurns(rows, heads, told, drawnTurns.current), [rows, heads, told]);
@@ -369,8 +378,6 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const historySearch = acquiringHistory ? "reading"
     : history.isError ? "failed" : history.hasNextPage ? "older" : "end";
   const activeImage = activeGallery?.find(item => item.id === imageId);
-  const client = useQueryClient();
-  const historyQuery = readQuery(client, historyOptions.queryKey);
   // Ask at acquisition time: scrolling and disclosures supply facts without another render or Query write.
   const needed = useRef<HistoryReader>(() => undefined);
   needed.current = incoming => {
@@ -432,6 +439,28 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     if (what !== null) next.set(`${WORK}${turn}${WORK_PART}${what}`, true);
     return next;
   }), [setChosen]);
+  /** Open person rows and done-list overflow in the working card, kept above card placement so moving into a turn preserves them. */
+  const liveDisclosure = useMemo((): LiveDisclosure => ({
+    people: (turnKey: string) => {
+      const prefix = `${LIVE_PERSON}${turnKey}${WORK_PART}`;
+      const active = new Set<string>();
+      for (const [key, on] of chosen) if (on && key.startsWith(prefix)) active.add(key.slice(prefix.length));
+      return active;
+    },
+    togglePerson: (turnKey: string, key: string) => setChosen(now => {
+      const full = `${LIVE_PERSON}${turnKey}${WORK_PART}${key}`;
+      const next = new Map(now);
+      if (next.get(full)) next.delete(full); else next.set(full, true);
+      return next;
+    }),
+    moreDone: (turnKey: string) => chosen.get(`${LIVE_MORE}${turnKey}`) === true,
+    toggleMoreDone: (turnKey: string) => setChosen(now => {
+      const full = `${LIVE_MORE}${turnKey}`;
+      const next = new Map(now);
+      if (next.get(full)) next.delete(full); else next.set(full, true);
+      return next;
+    }),
+  }), [chosen, setChosen]);
   // A record of the work between, named by the URL or a jump, stands open in its turn's work.
   const address = picked ?? event;
   const addressedRow = picked ? targets.get(picked) : eventRow;
@@ -554,7 +583,13 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     (item, { stayed }) => feedNews(item, stayed),
     list => { const area = list.closest<HTMLElement>("[data-reader-content]"); return area && heldReport(area); },
     // The rows read and draw their own facts (the working row, a report's words), past what `deps` say.
-    { watchesDrawing: true });
+    {
+      watchesDrawing: true,
+      onContentRestored: (list, restored) => {
+        const area = list.closest<HTMLElement>("[data-reader-content]");
+        if (area) restoreClampedScroll(area, restored);
+      },
+    });
   // One spacing rule with MarkdownBody's FLOW steps (4 attach · 8 block · 16 section): the rail owns a 16px gutter and
   // time, child link, body and nested groups all start at the time's left edge. A row's head keeps 10px above its
   // words; an open body starts 12px under them and ends with its last block 8px further down; its copy takes no line of
@@ -598,11 +633,11 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const railOf = ({ turn, places, carded }: TurnPlan) => {
     const work = workOf(turn), endRow = turnEnd(turn), end = !!endRow;
     return places.map(place => {
-      if (place.part === "work") return carded ? <WorkingCard key={`work:${turn.key}`} task={task} turn={liveWorkOf(turn)} liveWork={liveWorkingTurn?.key === turn.key ? liveWorkingTurn.work : null} asks={turn.asks} onFollow={onFollow} inTurn />
+      if (place.part === "work") return carded ? <WorkingCard key={`work:${turn.key}`} task={task} turn={liveWorkOf(turn)} liveWork={liveWorkingTurn?.key === turn.key ? liveWorkingTurn.work : null} disclosure={liveDisclosure} asks={turn.asks} onFollow={onFollow} inTurn />
         : <WorkRow key={`work:${turn.key}`} at={place.at} agent={agentAt(selfFlow.from, place.at, "from")} {...work!} hang={end} />;
       if (place.part === "reply") return item(place.row, { hands: place.hands, reply: true, passed: false, answers: false, handed: place.handed, verdicts: null, endAbove: false, figures: null });
       return item(place.row, { hands: place.hands, reply: false, passed: place.passed, answers: place.answers, handed: NO_ROWS,
-        verdicts: place.verdicts ? turn : null, endAbove: place.endAbove, figures: turn.head && !turn.head.live && place.row.key === endRow?.key ? { turn: turn.key, from: turn.head.from, worked: turn.head.seats > 0 } : null });
+        verdicts: place.verdicts ? turn : null, endAbove: place.endAbove, figures: turn.head && !turn.head.live && place.row.key === endRow?.key ? { turn: turn.key, from: turn.head.from, worked: turn.head.seats > 0, head: turn.head } : null });
     });
   };
   /**
@@ -632,7 +667,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       <ChecklistOfTask taskId={task.id} last={pages?.[0]?.checklist}><FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>
       <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]">
       {/* The work going on stands in its turn once that turn is drawn (railOf); until then, at the top. */}
-      {!placed && <WorkingRow task={task} turn={liveWorkOf(liveTurn)} liveWork={liveWorkingTurn?.work ?? null} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />}
+      {!placed && <WorkingRow task={task} turn={liveWorkOf(liveTurn)} liveWork={liveWorkingTurn?.work ?? null} disclosure={liveDisclosure} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />}
       <AssignedRow task={task} />
       {days.length > 0 && <FeedDays days={days} placed={placed?.key} self={selfFlow} firstScreen={partial}>{drawDays}</FeedDays>}
 </ol>
@@ -783,13 +818,13 @@ const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { 
  * the work going on says it is at work, and the tokens are still growing). The time says it is from the request; what each figure
  * is in whole (request to question, in all) is said to a screen reader. What is not known is not said.
  */
-type TurnSpan = { turn: string; from: string; worked: boolean };
+type TurnSpan = { turn: string; from: string; worked: boolean; head?: TurnHead };
 /** Tokens of a size a turn's work often takes, whose words keep the room of those not read yet. */
 const HELD_TOKENS = 4_600_000;
-const sameSpan = (a: TurnSpan | null, b: TurnSpan | null) => a === b || !!a && !!b && a.turn === b.turn && a.from === b.from && a.worked === b.worked;
+const sameSpan = (a: TurnSpan | null, b: TurnSpan | null) => a === b || !!a && !!b && a.turn === b.turn && a.from === b.from && a.worked === b.worked && a.head?.version === b.head?.version;
 const TurnFigures = memo(function TurnFigures({ taskId, span, end }: { taskId: string; span: TurnSpan; end: { kind: string; at: string } }) {
   const { t, length } = useTurnWords();
-  const work = useHeldTurnWork(taskId, span.turn, span.worked), tokens = work?.tokens ?? null;
+  const work = useHeldTurnWork(taskId, span.turn, span.worked, span.head), tokens = work?.tokens ?? null;
   const took = length(Date.parse(end.at) - Date.parse(span.from));
   return <span data-turn-figures className="flex flex-none items-baseline gap-x-2.5 text-soft tabular-nums">
     <span data-turn-took className="whitespace-nowrap"><span className="sr-only select-none">{t(end.kind === "question" ? "turns.head.toQuestion" : "turns.head.toReport", { time: took })}</span><span aria-hidden>{t("turns.head.since", { time: took })}</span></span>
@@ -1350,8 +1385,8 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
  * It reads only each Run's latest activity, never the agent's output log, and
  * FeedAgents reads the subtree and shares exactly the rows drawn here with the name scope.
  */
-function WorkingRow({ task, turn, liveWork, asks, onFollow }: { task: TaskDetail; turn: TurnWorkProps | null; liveWork: TurnWorkDTO | null; asks: readonly HistoryRow[]; onFollow: (id: string) => void }) {
-  return useContext(HasWorkingRows) ? <WorkingCard task={task} turn={turn} liveWork={liveWork} asks={asks} onFollow={onFollow} /> : null;
+function WorkingRow({ task, turn, liveWork, disclosure, asks, onFollow }: { task: TaskDetail; turn: TurnWorkProps | null; liveWork: TurnWorkDTO | null; disclosure: LiveDisclosure; asks: readonly HistoryRow[]; onFollow: (id: string) => void }) {
+  return useContext(HasWorkingRows) ? <WorkingCard task={task} turn={turn} liveWork={liveWork} disclosure={disclosure} asks={asks} onFollow={onFollow} /> : null;
 }
 
 /**
@@ -1359,11 +1394,11 @@ function WorkingRow({ task, turn, liveWork, asks, onFollow }: { task: TaskDetail
  * handed it on, at the top of the turn; the way to the whole work is then its details.
  * At the top of History, before its turn is drawn, it says which words it is for.
  */
-function WorkingCard({ task, turn, liveWork, asks, onFollow, inTurn = false }: { task: TaskDetail; turn: TurnWorkProps | null; liveWork: TurnWorkDTO | null; asks: readonly HistoryRow[]; onFollow: (id: string) => void;
+function WorkingCard({ task, turn, liveWork, disclosure, asks, onFollow, inTurn = false }: { task: TaskDetail; turn: TurnWorkProps | null; liveWork: TurnWorkDTO | null; disclosure: LiveDisclosure; asks: readonly HistoryRow[]; onFollow: (id: string) => void;
   inTurn?: boolean }) {
   const { t } = useTranslation("reader");
   const { runs, work, unfolded, unfold } = useContext(WorkingView)!;
-  const live = useLiveTurn(turn, liveWork, runs, work);
+  const live = useLiveTurn(turn, liveWork, runs, work, disclosure);
   const hidden = unfolded ? 0 : work.length - 1;
   const [first, ...more] = work, lead = runs[0];
   // The turn's first words of yours, or else whatever asked for it.

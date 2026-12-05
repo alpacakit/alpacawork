@@ -377,10 +377,14 @@ export class ProjectionOwner {
   private source(frame: HeldFrame, candidates: Iterable<string>, requiredPv: IndexPatchDTO['requiredPv'], counts: boolean, readFrame: PublishedFrame): PatchSource {
     const visible = (id: string) => frame.aggregate.live(id) && frame.good.has(id)
       && frame.records.shelf().listed.has(frame.derived(id)!.row.projectId);
-    const working = (id: string) => {
+    const readableTask = (id: string) => {
       const value = frame.derived(id);
-      if (!value || value.row.lifecycle !== 'active' || value.row.kind === 'project' || !frame.good.has(id)
-        || !frame.records.shelf().listed.has(value.row.projectId)) return false;
+      return !!value && value.row.lifecycle === 'active' && value.row.kind !== 'project' && frame.good.has(id)
+        && frame.records.shelf().listed.has(value.row.projectId);
+    };
+    const working = (id: string) => {
+      if (!readableTask(id)) return false;
+      const value = frame.derived(id)!;
       return value.runs.some(run => !!run.startedAt && !run.endedAt && isRunMoving(run.state))
         || (frame.aggregate.children(id)?.runningBelow ?? 0) > 0
         || frame.aggregate.runsBelow(id).length > 0;
@@ -392,6 +396,7 @@ export class ProjectionOwner {
       home: id => { const value = frame.aggregate.home(id), after = frame.aggregate.homeAfter(id); return value && value.section !== 'done' && after !== undefined && visible(id) ? { row: value, after } : undefined; },
       children: id => frame.aggregate.children(id),
       workingTurn: id => working(id) ? this.history.liveTurn(readFrame, id) : undefined,
+      turnSnapshot: (id, key) => readableTask(id) ? this.history.turnSnapshot(readFrame, id, key) : undefined,
       counts: counts ? frame.aggregate.counts() : null };
   }
   index(): string {

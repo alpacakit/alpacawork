@@ -7,11 +7,18 @@
  * are drawn where they are, not slid out as the page comes.
  */
 import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import { RunStore } from '@alpacawork/runs';
+import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
+import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
+import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
+import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
+import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { OutputActivityReader } from '@alpacawork/backend/test-dist/runs/activity.js';
 import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
+import { assignResponsible } from '../tests/helpers/control-fixture.ts';
 import { startServer } from './fixture/server.ts';
 import { runningRunsTest } from './fixture/running-runs.ts';
 import { expect, settleMotion } from './fixtures.ts';
@@ -280,3 +287,183 @@ for (const width of [1440, 390]) {
       .toBeLessThanOrEqual(1);
   });
 }
+
+runningRunsTest('moving a new turn into History and ending the last Run preserve disclosure, content and position at PC and phone widths', async ({ page, runtime, scene }) => {
+  const store = new RunStore(scene.root, { busyTimeoutMs: 1000 });
+  const commands = new ControlTaskCommands(scene.root, { kind: 'human' });
+  const taskStore = new ControlTaskStore(scene.root);
+  const requests = new TaskRequestService(scene.root);
+  const reports = new TaskReportService(scene.root);
+  const placements = new PlacementCommands(scene.root);
+  const makeOwnedTask = async (title: string) => {
+    const made = (await commands.create({ parentId: scene.project, userRequested: true, tasks: [{ title, values: { decide: [{ decide_kind: 'choose', decide_question: 'Which one?', decide_note: 'A or B.' }] } }] })).tasks[0]!;
+    const owner = await assignResponsible(scene.root, await taskStore.get(made.id), 'fake');
+    const req = await requests.request({
+      task: made.id, body: 'Initial work', opId: randomUUID(),
+      expectedTaskHash: (await taskStore.get(made.id)).hash, expectedPlacementRevision: owner.revision,
+    }, { kind: 'human' }, { kind: 'human' });
+    const ownerRunId = (req.outcome as { request: { runId: string } }).request.runId;
+    await scene.start(ownerRunId);
+    const ownerActor = { kind: 'placement' as const, placementId: owner.id };
+    const runActor = (runId: string) => ({ kind: 'run' as const, runId, placementId: owner.id, taskId: made.id, role: 'owner' as const, responsible: true });
+    const placeMember = async () => (await placements.placeMember({
+      taskId: made.id, profileKey: 'fake', placedAs: 'default',
+      expectedTaskHash: (await taskStore.get(made.id)).hash,
+      expectedResponsibleRevision: store.write(tx => tx.getPlacement(owner.id)!.revision),
+    }, ownerActor)).placement;
+    const askMember = async (member: { id: string; revision: number }, ownerRun: string, body: string, decision?: 'adopted') => {
+      const outcome = (await requests.request({
+        task: made.id, agent: member.id, body, ...(decision ? { decision } : {}), opId: randomUUID(),
+        expectedTaskHash: (await taskStore.get(made.id)).hash, expectedPlacementRevision: member.revision,
+      }, ownerActor, runActor(ownerRun))).outcome as { request: { runId: string } };
+      return outcome.request.runId;
+    };
+    return { id: made.id, owner, ownerRunId, ownerActor, runActor, placeMember, askMember };
+  };
+
+  try {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 1020 : 900 });
+
+      // 1. New turn arrives via SSE while History and details are held: opening a report on the top card survives placement into its turn.
+      const moving = await makeOwnedTask(`Moving card placement ${width}`);
+      const movingMember = await moving.placeMember();
+      const firstMemberRun = await moving.askMember(movingMember, moving.ownerRunId, 'First turn member task');
+      await scene.start(firstMemberRun);
+      await scene.end(firstMemberRun, 'First turn member reply.');
+
+      await page.goto(`${runtime.origin}/?agent=1&task=${moving.id}`);
+      const workingRow = page.locator('li[data-working-row]');
+      const exchanges = workingRow.locator('[data-turn-everyone]');
+      await expect(exchanges).toBeVisible();
+      const previousKey = await workingRow.locator('[data-motion-ground]').getAttribute('data-turn-work');
+
+      let holdHistory = true, holdTurns = true;
+      const heldHistory: Array<() => void> = [], heldTurns: Array<() => void> = [];
+      const historyHandler = async (route: Parameters<Parameters<typeof page.route>[1]>[0]) => {
+        if (!holdHistory) return route.continue();
+        await new Promise<void>(resolve => heldHistory.push(resolve));
+        await route.continue();
+      };
+      const turnsHandler = async (route: Parameters<Parameters<typeof page.route>[1]>[0]) => {
+        if (!holdTurns) return route.continue();
+        await new Promise<void>(resolve => heldTurns.push(resolve));
+        await route.continue();
+      };
+      await page.route('**/task/history?*', historyHandler);
+      await page.route('**/task/turns?*', turnsHandler);
+      try {
+        await reports.report({
+          task: moving.id, state: 'waiting', askTo: 'user', title: 'Previous turn done', description: 'Ready for next turn',
+          opId: randomUUID(), expectedTaskHash: (await taskStore.get(moving.id)).hash,
+        }, moving.ownerActor, moving.runActor(moving.ownerRunId));
+        await scene.end(moving.ownerRunId, 'Done first turn');
+
+        const nextReq = await requests.request({
+          task: moving.id, body: 'Second turn request', opId: randomUUID(),
+          expectedTaskHash: (await taskStore.get(moving.id)).hash,
+          expectedPlacementRevision: store.write(tx => tx.getPlacement(moving.owner.id)!.revision),
+        }, { kind: 'human' }, { kind: 'human' });
+        const nextOwnerRun = (nextReq.outcome as { request: { runId: string } }).request.runId;
+        await scene.start(nextOwnerRun);
+        const nextMemberRun = await moving.askMember({ id: movingMember.id, revision: store.write(tx => tx.getPlacement(movingMember.id)!.revision) }, nextOwnerRun, 'Second turn member task', 'adopted');
+        await scene.start(nextMemberRun);
+        const nextReply = 'Next turn report preserved across placement. '.repeat(6).trimEnd();
+        await scene.end(nextMemberRun, nextReply);
+
+        await expect.poll(() => workingRow.locator('[data-motion-ground]').getAttribute('data-turn-work')).not.toBe(previousKey);
+        const reportBtn = workingRow.locator('[data-live-person] button[aria-expanded]').first();
+        await expect(reportBtn).toContainText('Next turn report preserved');
+        await reportBtn.click();
+        await expect(reportBtn).toHaveAttribute('aria-expanded', 'true');
+        await exchanges.scrollIntoViewIfNeeded();
+        await settleMotion(page, workingRow, true);
+
+        const probe = await page.evaluateHandle(() => {
+          const sample = () => {
+            const row = document.querySelector('li[data-working-row]');
+            const flow = row?.querySelector('[data-turn-everyone]');
+            const open = row?.querySelector('[data-live-person] button[aria-expanded]')?.getAttribute('aria-expanded');
+            return { nested: !!row?.closest('[data-turn]'), open, y: flow ? Math.round(flow.getBoundingClientRect().top) : null };
+          };
+          const samples = [sample()];
+          let raf = requestAnimationFrame(function tick() { samples.push(sample()); raf = requestAnimationFrame(tick); });
+          return { stop: () => { cancelAnimationFrame(raf); return [...samples, sample()]; } };
+        });
+        try {
+          holdHistory = false;
+          while (heldHistory.length) heldHistory.shift()!();
+          await expect.poll(() => workingRow.evaluate(el => !!el.closest('[data-turn]'))).toBe(true);
+          await settleMotion(page, workingRow, true);
+          const trace = await probe.evaluate(p => p.stop());
+          expect(trace.every(f => f.open === 'true'), `${width}px: open report stays open on every frame`).toBe(true);
+          const ys = trace.map(f => f.y).filter((y): y is number => y !== null);
+          expect(Math.max(...ys) - Math.min(...ys), `${width}px: heading stays still when card moves into turn`).toBeLessThanOrEqual(1);
+        } finally { await probe.dispose(); }
+      } finally {
+        holdHistory = false; holdTurns = false;
+        while (heldHistory.length) heldHistory.shift()!();
+        while (heldTurns.length) heldTurns.shift()!();
+        await page.unroute('**/task/history?*', historyHandler);
+        await page.unroute('**/task/turns?*', turnsHandler);
+      }
+
+      // 2. Last active Run ends with no other running Runs while details are held: WorkRow renders settled data with no skeleton or stale reversion.
+      const ending = await makeOwnedTask(`Last run ending ${width}`);
+      await page.goto(`${runtime.origin}/?agent=1&task=${ending.id}`);
+      await expect(workingRow).toBeVisible();
+      // Let initial v1 detail settle in cache before holding subsequent detail reads.
+      await page.waitForTimeout(300);
+
+      let holdEndingTurns = true;
+      const heldEndingTurns: Array<() => void> = [];
+      const endingTurnsHandler = async (route: Parameters<Parameters<typeof page.route>[1]>[0]) => {
+        if (!holdEndingTurns) return route.continue();
+        await new Promise<void>(resolve => heldEndingTurns.push(resolve));
+        await route.continue();
+      };
+      await page.route('**/task/turns?*', endingTurnsHandler);
+      try {
+        const endingMember = await ending.placeMember();
+        const endingMemberRun = await ending.askMember(endingMember, ending.ownerRunId, 'Finish check before last run');
+        await scene.start(endingMemberRun);
+        const settledReply = `Settled member reply while held ${width}`;
+        await scene.end(endingMemberRun, settledReply);
+        await expect(workingRow).toContainText(settledReply);
+
+        const skeletonProbe = await page.evaluateHandle(() => {
+          let skeletons = 0;
+          let raf = requestAnimationFrame(function tick() {
+            if (document.querySelector('[data-report-feed] [data-turn-work-wait]')) skeletons++;
+            raf = requestAnimationFrame(tick);
+          });
+          return { stop: () => { cancelAnimationFrame(raf); return skeletons; } };
+        });
+        try {
+          await scene.end(ending.ownerRunId, 'Final owner result');
+          const workRow = page.locator('li[data-work-row]').first();
+          await expect(workRow).toBeVisible();
+          const head = workRow.locator('[data-turn-work-head]');
+          await head.click();
+          await expect(head).toHaveAttribute('aria-expanded', 'true');
+          await expect(workRow).toContainText(settledReply);
+          const headYBeforeRelease = Math.round((await head.boundingBox())!.y);
+          expect(await skeletonProbe.evaluate(p => p.stop()), `${width}px: no skeleton during last-Run handoff`).toBe(0);
+
+          holdEndingTurns = false;
+          while (heldEndingTurns.length) heldEndingTurns.shift()!();
+          await page.waitForTimeout(300);
+          await expect(workRow).toContainText(settledReply);
+          expect(Math.abs(Math.round((await head.boundingBox())!.y) - headYBeforeRelease),
+            `${width}px: releasing held details leaves WorkRow in place`).toBeLessThanOrEqual(1);
+        } finally { await skeletonProbe.dispose(); }
+      } finally {
+        holdEndingTurns = false;
+        while (heldEndingTurns.length) heldEndingTurns.shift()!();
+        await page.unroute('**/task/turns?*', endingTurnsHandler);
+      }
+    }
+  } finally {
+    store.close();
+  }
+});

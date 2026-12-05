@@ -356,7 +356,10 @@ function readerPeopleView(client: QueryClient, root: string, id: string | null) 
   return presentation?.kind === 'view' ? presentation.view : presentation?.kind === 'written' ? presentation.earlier : undefined;
 }
 const noRows: never[] = [];
-function combinePeopleRows<View extends { id: string }, Listed extends { id: string }>(toListed: (row: View) => Listed) {
+function combinePeopleRows<View extends { id: string }, Listed extends { id: string }>(
+  toListed: (row: View) => Listed,
+  keepView?: (row: View, serverIds: ReadonlySet<string>) => boolean,
+) {
   const byServer = new WeakMap<Listed[], WeakMap<View[], Listed[]>>();
   return (view: View[] = noRows, server: Listed[] = noRows) => {
     let byView = byServer.get(server);
@@ -364,8 +367,9 @@ function combinePeopleRows<View extends { id: string }, Listed extends { id: str
     let rows = byView.get(view);
     if (!rows) {
       // A view supplies the initial order. The server supplies the value of every row it also holds.
+      const serverIds = keepView ? new Set(server.map(row => row.id)) : null;
       const byId = new Map<string, Listed>();
-      for (const row of view) byId.set(row.id, toListed(row));
+      for (const row of view) if (!serverIds || keepView!(row, serverIds)) byId.set(row.id, toListed(row));
       for (const row of server) byId.set(row.id, row);
       rows = [...byId.values()];
       byView.set(view, rows);
@@ -373,7 +377,11 @@ function combinePeopleRows<View extends { id: string }, Listed extends { id: str
     return rows;
   };
 }
-const readerPlacements = combinePeopleRows(listedPlacement), readerRuns = combinePeopleRows(listedRun);
+const readerPlacements = combinePeopleRows(listedPlacement);
+const readerRuns = combinePeopleRows(listedRun);
+// For a Task listed in the live index, the index carries every running Run as of server.sourcePv:
+// an older view must not resurrect a running Run that the live index already evicted (e.g. finished while a follow-up is queued).
+const readerRunsDropStaleRunning = combinePeopleRows(listedRun, (row, serverIds) => row.state !== 'running' || serverIds.has(row.id));
 
 /** Every reader of the same facts shares one index: each update otherwise builds it once per hook on the screen. */
 const peopleOf = new WeakMap<ProjectedIndexDTO, Map<TaskProjectedViewDTO | undefined, PeopleIndex>>();
@@ -384,9 +392,11 @@ export function readerPeopleFor(client: QueryClient, root: string, id: string | 
 function projectReaderPeople(server: ProjectedIndexDTO | undefined, view: TaskProjectedViewDTO | undefined, previous?: PeopleIndex) {
   const held = server && peopleOf.get(server), known = held?.get(view);
   if (known) return known;
+  const dropStaleRunning = !!server && !!view && view.sourcePv <= server.sourcePv
+    && server.tasks.some(row => row.id === view.row.id);
   const people = indexPeople({ tasks: server?.tasks ?? noRows,
     placements: readerPlacements(view?.placements, server?.placements),
-    runs: readerRuns(view?.runs, server?.runs) }, previous);
+    runs: (dropStaleRunning ? readerRunsDropStaleRunning : readerRuns)(view?.runs, server?.runs) }, previous);
   if (server) { if (held) held.set(view, people); else peopleOf.set(server, new Map([[view, people]])); }
   return people;
 }

@@ -19,6 +19,7 @@ import { LANE_READ_GAP, laneBatches } from "./lane-batch";
 const codeRootsSchema = z.object({ roots: z.array(z.string()) });
 
 import { useConnection } from './connection';
+import { clearStreamedTurns, recordStreamedTurns } from './streamed-turns';
 import { skillCatalogSchema } from './skill-catalog';
 
 type Query = QueryRecord<any, any, any, any>;
@@ -336,7 +337,7 @@ export function receivePatch(client: QueryClient, patch: IndexPatchDTO): Project
   if (!current || patch.generation !== current.generation || patch.rev !== current.rev + 1) return null;
   const next = applyIndexPatch(current, patch);
   if (!next) return null;
-  applyReadEvidence(client, next, true);
+  applyReadEvidence(client, next, true, patch);
   return readIndex(client)!;
 }
 
@@ -591,7 +592,7 @@ export function sameReadScope(client: QueryClient, source: Pick<ProjectedIndexDT
 }
 /** The sole application point for live source/scope evidence; adapters describe their event, not freshness. */
 export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexDTO | { kind: 'written'; task: ControlTaskHeadDTO; source?: ProjectedIndexDTO }
-  | { kind: 'refused'; query: Query }, fromDelta = false) {
+  | { kind: 'refused'; query: Query }, fromDelta = false, patch?: IndexPatchDTO) {
   if ('kind' in evidence) {
     if (evidence.kind !== 'refused' && evidence.source && !sameReadScope(client, evidence.source))
       throw new ApiError('Read scope changed while awaiting the write receipt', 'scope_changed', 'check');
@@ -610,12 +611,18 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   if (live && live.root === index.root && live.generation === index.generation && live.rev > index.rev) return;
   const scopeChanged = !!before && (before.root !== index.root || before.generation !== index.generation);
   if (scopeChanged) {
+    clearStreamedTurns(client);
     emitReadEvent(client, { kind: 'clear' });
     for (const query of client.getQueryCache().getAll()) if (query.queryKey[0] !== 'index') client.removeQueries({ queryKey: query.queryKey, exact: true });
   }
+  const streamed = patch
+    ? [...Object.entries(patch.workingTurns.upsert), ...Object.entries(patch.settledTurns ?? {})]
+    : Object.entries(index.workingTurns);
+  const flushStreamed = streamed.length ? recordStreamedTurns(client, index.root, index.sourcePv, streamed, false) : null;
   // Query may structurally share this publication. Scope evidence belongs to the stored
   // object, which receiveReadScope registers, rather than the transport's original object.
   index = client.setQueryData<ProjectedIndexDTO>(indexKey, index)!;
+  flushStreamed?.();
   const query = readQuery(client, indexKey)!;
   // Full publications were decoded by the transport. Patches combine that index with decoded data.
   recordIndexStructure(index);
@@ -649,6 +656,7 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   emitReadEvent(client, { kind: 'live', scopeChanged });
 }
 export function discardReadResources(client: QueryClient) {
+  clearStreamedTurns(client);
   useConnection.setState({ fresh: false, writable: false });
   emitReadEvent(client, { kind: 'clear' });
   client.clear();

@@ -21,6 +21,8 @@ type Anchor = { row: HTMLElement; offset: number; key: string | undefined };
 const HELD_ROWS = 3;
 /** Each reading column's report it keeps still on the screen as the column changes (heldReport). */
 const heldIn = new WeakMap<HTMLElement, () => Held | null>();
+/** Each reading column's way to restore a scrollTop clamped during a transient shrink whose height was just braced back. */
+const restoredIn = new WeakMap<HTMLElement, (restored: number) => void>();
 
 /**
  * The History row the reading column keeps where it stands on the screen as rows arrive or go, if any, and by how much
@@ -29,6 +31,14 @@ const heldIn = new WeakMap<HTMLElement, () => Held | null>();
  */
 export function heldReport(area: HTMLElement): Held | null {
   return heldIn.get(area)?.() ?? null;
+}
+
+/**
+ * Restores a scroll position that the browser transiently clamped while a shrinking content box had not yet had its
+ * starting height braced by motion. Only acts when the drop matches a bottom clamp within `restored` pixels.
+ */
+export function restoreClampedScroll(area: HTMLElement, restored: number): void {
+  restoredIn.get(area)?.(restored);
 }
 
 /**
@@ -49,6 +59,9 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     let anchors: Anchor[] = [];
     let pressed: HTMLElement | null = null;
     let rememberedTop = 0;
+    // A sudden scrollTop drop seen in settle() before any scroll event: kept through the current frame in case a
+    // sibling MutationObserver (useListMotion) runs right after and braces the shrunken content back to its prior height.
+    let dropped: { top: number; to: number; anchors: Anchor[] } | null = null;
     // Room lent under the column's end, over its own bottom padding.
     let lent = 0;
     let padding: string | undefined;
@@ -85,7 +98,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       }
       if (placing.current || scrollTop <= 0) return;
       const columnTop = layoutTop(area);
-      for (const row of area.querySelectorAll<HTMLElement>("[data-report-feed] li[data-report-key]")) {
+      for (const row of area.querySelectorAll<HTMLElement>("[data-report-feed] li[data-report-key], [data-report-feed] li[data-working-row], [data-report-feed] li[data-work-row]")) {
         if (!live(row)) continue;
         const top = layoutTop(row) - columnTop;
         if (anchors.length && top > scrollTop + area.clientHeight) break;
@@ -98,7 +111,10 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     // A scroll that is its own compensation echoing back, or that clamp, keeps the row it holds; any other is a move.
     const scrolled = () => {
       const top = area.scrollTop;
-      if (top !== rememberedTop && !clamped(top)) remember(top);
+      if (top !== rememberedTop && !clamped(top)) {
+        if (dropped && dropped.to !== top) dropped = null;
+        remember(top);
+      }
     };
     // The row the column holds where it stands as what is drawn now is settled, if any. An explicit jump can set
     // scrollTop before its scroll event arrives: it has priority over the rows held before it.
@@ -108,11 +124,19 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       return anchors.find(held) ?? null;
     };
     const settle = () => {
-      if (placing.current) { anchors = []; pressed = null; return; }
+      if (placing.current) { anchors = []; pressed = null; dropped = null; return; }
       // At the top there is no report to hold. The scroll listener chooses one when the column moves.
       if (rememberedTop === 0 && !anchors.length && lent === 0) return;
       const top = area.scrollTop, anchor = holding();
-      if (!anchor) { remember(top); return; }
+      if (!anchor) {
+        if (top < rememberedTop) {
+          const snapshot = { top: rememberedTop, to: top, anchors: [...anchors] };
+          dropped = snapshot;
+          requestAnimationFrame(() => { if (dropped === snapshot) dropped = null; });
+        }
+        remember(top);
+        return;
+      }
       const shift = topIn(anchor.row) - top - anchor.offset;
       if (Math.abs(shift) >= 1 || top !== rememberedTop) {
         const want = Math.max(0, top + shift);
@@ -131,6 +155,19 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     heldIn.set(area, () => {
       const anchor = holding();
       return anchor && { row: anchor.row, shift: topIn(anchor.row) - area.scrollTop - anchor.offset, key: anchor.key };
+    });
+    restoredIn.set(area, restored => {
+      if (placing.current || restored <= 0) return;
+      const top = area.scrollTop;
+      const prior = dropped && dropped.to === top ? dropped : null;
+      const was = prior ? prior.top : rememberedTop;
+      const max = area.scrollHeight - area.clientHeight;
+      if (top < was && top + restored >= max - 1) {
+        area.scrollTop = Math.min(was, max);
+        rememberedTop = area.scrollTop;
+        if (prior) { anchors = prior.anchors; dropped = null; }
+        rebaseDirection();
+      }
     });
     pressedIn.set(area, row => {
       if (placing.current || !area.contains(row)) return;
@@ -180,7 +217,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     return () => {
       mutations.disconnect(); sizes.disconnect(); area.removeEventListener("scroll", scrolled);
       for (const type of ["transitionrun", "transitionend", "transitioncancel"] as const) area.removeEventListener(type, type === "transitionrun" ? unfolding : unfolded);
-      pressedIn.delete(area); heldIn.delete(area); lend(0);
+      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); lend(0);
     };
   }, [content, place, placing, rebaseDirection]);
 }

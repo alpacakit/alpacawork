@@ -19,9 +19,11 @@ import { readSize } from '../src/data/read-retention';
 import { selectRetainedReads } from './retained-reads';
 import { displayReadFacts, readerPresentation } from '../src/data/read-model';
 import { readIndex, serverReadFacts } from '../src/data/read-model';
+import { readerPeopleFor } from '../src/data/queries';
+import { working } from '../src/domain/working';
 import { historyWindowAnswer, serverPage, serverPatch } from './receipt-fixture';
 import { writeTask } from '../src/data/task-write';
-import { headOf, dto, historyFixture, indexOf, searchAnswer, tree, viewsOf } from './fixtures';
+import { headOf, dto, historyFixture, indexOf, run, searchAnswer, tree, viewsOf } from './fixtures';
 
 function seedRequired(index: ProjectedIndexDTO) {
   queryClient.setQueryData(indexKey, index);
@@ -437,4 +439,40 @@ test('restoring native cache after clear never inherits the previous index ident
   useConnection.setState({ state: 'live', fresh: true, writable: true, offline: false });
   expect(canSendWrites()).toBe(false);
   receiveFullIndex(queryClient, index); expect(canSendWrites()).toBe(true);
+});
+
+test('readerPeopleFor does not resurrect a running Run evicted by a newer live index while task/view is stale', async () => {
+  const task = dto({ id: 'T9', state: 'doing' });
+  const running = run('R2', { taskId: 'T9', placementId: 'PL1', state: 'running', endedAt: null });
+  const queued = run('R3', { taskId: 'T9', placementId: 'PL1', state: 'queued', startedAt: null, endedAt: null, createdAt: '2026-09-24T09:01:00Z' });
+  const priorDone = run('R1', { taskId: 'T9', placementId: 'PL1', state: 'succeeded', createdAt: '2026-09-24T08:59:00Z' });
+  const initialValue = tree({ tasks: [task], runs: [priorDone, running, queued] });
+  const initialIndex = indexOf(initialValue);
+  receiveFullIndex(queryClient, initialIndex);
+  const baseView = viewsOf(initialValue).find(item => item.task.id === 'T9')!;
+  const stripViewRun = ({ activity: _a, errorCause: _e, ...rest }: typeof running) => rest;
+  const view = { ...baseView, runs: [stripViewRun(priorDone), stripViewRun(running)] };
+  let resolveRefresh!: (value: Response) => void;
+  const pendingRefresh = new Promise<Response>(resolve => { resolveRefresh = resolve; });
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response(view)).mockReturnValueOnce(pendingRefresh);
+  const observer = new QueryObserver(queryClient, resources.taskView(initialIndex.root, 'T9'));
+  cleanups.push(observer.subscribe(() => {}));
+  await queryClient.fetchQuery(resources.taskView(initialIndex.root, 'T9'));
+  expect(working('T9', readerPeopleFor(queryClient, initialIndex.root, 'T9')).map(item => item.id)).toEqual(['R2']);
+
+  // Live index advances: R2 finished and was evicted from index.runs by queued R3, while task/view still holds stale R2.
+  const nextPv = (initialIndex.sourcePv + 1) as ProjectedIndexDTO['sourcePv'];
+  const nextIndex: ProjectedIndexDTO = {
+    ...initialIndex,
+    rev: initialIndex.rev + 1,
+    sourcePv: nextPv,
+    runs: [queued],
+    requiredPv: { ...initialIndex.requiredPv, view: { ...initialIndex.requiredPv.view, T9: nextPv } },
+  };
+  receiveFullIndex(queryClient, nextIndex);
+  const people = readerPeopleFor(queryClient, nextIndex.root, 'T9');
+  expect(working('T9', people)).toEqual([]);
+  // Historical non-running runs from the held view stay available until the refreshed view lands.
+  expect(people.runsByTask.get('T9')?.map(item => item.id)).toEqual(['R1', 'R3']);
+  resolveRefresh(response({ ...view, sourcePv: nextPv, runs: [stripViewRun(priorDone)] }));
 });

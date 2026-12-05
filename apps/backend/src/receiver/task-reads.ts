@@ -698,6 +698,20 @@ export class ProjectedHistory {
     return found ?? undefined;
   }
 
+  /**
+   * Synchronous snapshot of one turn's head and work, used once when a turn leaves workingTurns so history rows can
+   * display its final version immediately while /api/task/turns catches up.
+   */
+  turnSnapshot(frame: PublishedFrame, id: string, key: string): LiveWorkingTurnDTO | undefined {
+    if (this.generation !== frame.generation) { this.orders.clear(); this.workAnswers.clear(); this.generation = frame.generation; }
+    if (isProject(frame, id)) return undefined;
+    const order = this.turnOrder(frame, id);
+    const summary = this.turn(order, id, key);
+    if (!summary) return undefined;
+    const work = liveTurnWork(order.records, id, key, summary.head.version);
+    return work ? { key, head: summary.head, work } : undefined;
+  }
+
   private turn(order: TurnOrder, id: string, key: string) {
     const held = order.summaries.get(key);
     if (held) return held;

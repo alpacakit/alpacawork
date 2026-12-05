@@ -21,7 +21,8 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
 } }));
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";
 import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
-import { HeldVerdicts, plainlyAdopted, TurnWork } from "@/features/reader/turns/TurnWork";
+import { EVERYONE, HeldVerdicts, plainlyAdopted, TurnWork } from "@/features/reader/turns/TurnWork";
+import { recordStreamedTurns, resolveTurnWork } from "@/data/turns";
 import { LiveOutcome, LiveRest, partAim, personKey, useLiveTurn, type LiveTurn } from "@/features/reader/turns/LiveWork";
 import { AgentNames, FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
 
@@ -650,4 +651,25 @@ test("in the card, liveWork updates a member's report while detail reads are hel
   // Opening a person in turn t1 does not carry over to the same person in turn t2.
   rerender(page(queries, <Card turnKey="t2" liveWork={work([otherTurnJob], "v4")} runs={[run("R3", "P1")]} />));
   expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("settled streamed turns bridge TurnWork without skeleton or stale reversion until detail HTTP catches up", () => {
+  const v1 = work([job("1", 1)], "v1");
+  const doneJob = { ...job("1", 1), report: { run: "R1" as never, at: at(2), receivedAt: at(2), words: "settled member reply", more: false, failure: null } };
+  const v2 = work([doneJob], "v2");
+  const v2Head = head("v2", 2);
+  // Pure resolution: settled streamed v2 beats stale fetched v1 and unfetched detail, then yields to fetched v2.
+  expect(resolveTurnWork({ historyHead: head("v1", 2), historyPv: 1, fetched: v1, fetchedPv: 1, streamed: { head: v2Head, work: v2, pv: 2 } }).work).toBe(v2);
+  expect(resolveTurnWork({ historyHead: v2Head, historyPv: 3, fetched: v1, fetchedPv: 1, streamed: { head: v2Head, work: v2, pv: 2 } }).work).toBe(v2);
+  const fullV2 = { ...v2, seats: v2.seats.map(s => ({ ...s, skills: ["alpacawork"] })) };
+  expect(resolveTurnWork({ historyHead: v2Head, historyPv: 3, fetched: fullV2, fetchedPv: 3, streamed: { head: v2Head, work: v2, pv: 2 } }).work).toBe(fullV2);
+
+  // Component handoff: detail read stays pending while TurnWork mounts with a settled streamed snapshot.
+  read.work.mockImplementation(() => new Promise(() => {}));
+  const queries = client();
+  queries.setQueryData(["turn", "root", "T1", "t1"], { work: v1 });
+  recordStreamedTurns(queries, "root", 2, [["T1", { key: "t1", head: v2Head, work: v2 }]]);
+  const { container } = render(page(queries, <TurnWork turnKey="t1" head={v2Head} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} />));
+  expect(container.querySelector("[data-turn-work-wait]")).toBeNull();
+  expect(container.textContent).toContain("settled member reply");
 });

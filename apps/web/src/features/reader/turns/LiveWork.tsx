@@ -30,8 +30,15 @@ const partWork = (work: Work, { seat, ids }: Pick<Part, "seat" | "ids">): Work =
 /** What a person was asked last is what they are at. */
 export const partAim = (part: Part | undefined) => part?.jobs.filter(job => job.request).at(-1)?.request?.words;
 
+export type LiveDisclosure = {
+  people: (turnKey: string) => ReadonlySet<string>;
+  togglePerson: (turnKey: string, key: string) => void;
+  moreDone: (turnKey: string) => boolean;
+  toggleMoreDone: (turnKey: string) => void;
+};
+
 /** What the card of the work going on says of the turn it is for: who works and on what, who is done, and the way to all of it. */
-export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, runs: readonly ControlRunDTO[], below: readonly ChildWork[]) {
+export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, runs: readonly ControlRunDTO[], below: readonly ChildWork[], disclosure?: LiveDisclosure) {
   const box = useRef<HTMLDivElement>(null);
   const reading = useTurnWork(turn, box, true, liveWork);
   const { work, read } = reading, open = turn?.open ?? null, records = turn?.records;
@@ -63,22 +70,30 @@ export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, r
     done.sort((a, b) => a.at < b.at ? 1 : -1);
     return { now, done, any: workItems(work, records ?? []).length > 0 };
   }, [work, whoNow, belowNow, records]);
-  // Who stands open, scoped by turn and person: whoever was open at work stays open when done in the same turn,
-  // and does not bleed into another turn.
+  // Who stands open, scoped by turn and person: owned above card placement (Feed's chosen) so moving the card
+  // from the top of History into its turn keeps open reports and list overflow intact.
   const turnKey = turn?.turnKey ?? "";
-  const [opened, setOpened] = useState<ReadonlySet<string>>(NOBODY);
+  const [localOpened, setLocalOpened] = useState<ReadonlySet<string>>(NOBODY);
+  const [localMore, setLocalMore] = useState<ReadonlySet<string>>(NOBODY);
   const toggle = useCallback((key: string, row: HTMLElement) => {
     keepPressedRow(row);
+    if (disclosure) { disclosure.togglePerson(turnKey, key); return; }
     const scoped = `${turnKey}\n${key}`;
-    setOpened(now => { const next = new Set(now); if (!next.delete(scoped)) next.add(scoped); return next; });
-  }, [turnKey]);
+    setLocalOpened(now => { const next = new Set(now); if (!next.delete(scoped)) next.add(scoped); return next; });
+  }, [disclosure, turnKey]);
   const people = useMemo(() => {
+    if (disclosure) return disclosure.people(turnKey);
     const prefix = `${turnKey}\n`;
     const active = new Set<string>();
-    for (const entry of opened) if (entry.startsWith(prefix)) active.add(entry.slice(prefix.length));
+    for (const entry of localOpened) if (entry.startsWith(prefix)) active.add(entry.slice(prefix.length));
     return active;
-  }, [opened, turnKey]);
-  return { box, turn, ...reading, waiting: !!turn && turn.head.seats > 1 && !work && read.isFetching, ...parts, people, toggle, all: open === EVERYONE };
+  }, [disclosure, localOpened, turnKey]);
+  const more = disclosure ? disclosure.moreDone(turnKey) : localMore.has(turnKey);
+  const toggleMore = useCallback(() => {
+    if (disclosure) { disclosure.toggleMoreDone(turnKey); return; }
+    setLocalMore(now => { const next = new Set(now); if (!next.delete(turnKey)) next.add(turnKey); return next; });
+  }, [disclosure, turnKey]);
+  return { box, turn, ...reading, waiting: !!turn && turn.head.seats > 1 && !work && read.isFetching, ...parts, people, toggle, more, toggleMore, all: open === EVERYONE };
 }
 export type LiveTurn = ReturnType<typeof useLiveTurn>;
 const NOBODY: ReadonlySet<string> = new Set();
@@ -148,8 +163,7 @@ export function WorkingSection({ children }: { children: ReactNode }) {
 /** Those who are done in this turn: whatever of it is not going on now. */
 export function LiveRest({ live }: { live: LiveTurn }) {
   const { t } = useTurnWords();
-  const [more, setMore] = useState(false);
-  const { turn, read, work, done, people, toggle } = live;
+  const { turn, read, work, done, people, toggle, more, toggleMore } = live;
   const folded = done.filter((each, at) => at < LISTED || !!each.outcome?.back || people.has(each.key));
   const listed = more ? done : folded;
   const list = useRef<HTMLUListElement>(null);
@@ -160,7 +174,7 @@ export function LiveRest({ live }: { live: LiveTurn }) {
   return <WorkingSection>
     <ul ref={list} className="m-0 list-none p-0 text-xs">{listed.map(each => <li key={each.key} data-moving-row={each.key} data-live-person className="border-t border-rule">
       <DoneRow part={each} open={people.has(each.key)} toggle={toggle} onFollow={turn.onFollow} /></li>)}
-      {folded.length < done.length && <li className="border-t border-rule"><MoreRow open={more} onToggle={() => setMore(!more)}>
+      {folded.length < done.length && <li className="border-t border-rule"><MoreRow open={more} onToggle={toggleMore}>
         {more ? t("reportFeed.childWorking.fold") : t("turns.moreSeats", { count: done.length - folded.length })}</MoreRow></li>}</ul>
   </WorkingSection>;
 }

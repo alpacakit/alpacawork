@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { act, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { heldReport, useReaderReportPosition } from "../src/features/reader/reading-position";
+import { heldReport, restoreClampedScroll, useReaderReportPosition } from "../src/features/reader/reading-position";
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -72,4 +72,46 @@ test("a held report taken into another (a reply taking in the request it passed 
   await act(async () => { rerender(<Column rows={["x", "a", "reply b", "c", "d", "e"]} />); await Promise.resolve(); });
   expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("reply");
   expect(scroll.top).toBe(250);
+});
+
+test("a scrolled working row stays anchored when history rows arrive beneath it as it moves into its turn", async () => {
+  const scroll = stubLayout();
+  scroll.top = 50;
+  function WorkingColumn({ placed }: { placed: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, rebase);
+    return <div ref={content} data-reader-content><ul data-report-feed>
+      {!placed && <li key="top" data-working-row="" data-motion-key="working" />}
+      {placed && <li key="nested" data-working-row="" data-motion-key="working" />}
+      {placed && <li key="new-req" data-report-key="new-req" data-motion-key="new-req" />}
+      {placed && <li key="prev-done" data-report-key="prev-done" data-motion-key="prev-done" />}
+      <li key="old" data-report-key="old" data-motion-key="old" />
+    </ul></div>;
+  }
+  const { container, rerender } = render(<WorkingColumn placed={false} />);
+  const area = container.querySelector<HTMLElement>("[data-reader-content]")!;
+  expect(heldReport(area)?.key).toBe("working");
+  await act(async () => { rerender(<WorkingColumn placed={true} />); await Promise.resolve(); });
+  expect(heldReport(area)?.key).toBe("working");
+  expect(scroll.top).toBe(50);
+});
+
+test("restoreClampedScroll recovers scrollTop clamped by a transient shrink without overriding explicit jumps", async () => {
+  const scroll = stubLayout();
+  scroll.top = 700;
+  const { container } = render(<Column rows={["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]} />);
+  const area = container.querySelector<HTMLElement>("[data-reader-content]")!, feed = area.querySelector("ul")!;
+  // Browser clamps scrollTop down by 300px while content briefly shrinks, even if settle() runs before motion braces it back.
+  await act(async () => {
+    scroll.top = 400;
+    feed.append(document.createElement("span"));
+    await Promise.resolve();
+  });
+  expect(scroll.top).toBe(400);
+  restoreClampedScroll(area, 300);
+  expect(scroll.top).toBe(700);
+  // Explicit jump near the top is not within the bottom clamp window, so restoring height leaves it alone.
+  scroll.top = 50;
+  restoreClampedScroll(area, 300);
+  expect(scroll.top).toBe(50);
 });

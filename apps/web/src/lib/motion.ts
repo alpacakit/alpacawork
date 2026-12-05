@@ -948,11 +948,11 @@ const contentSpot = (body: Element): ContentSpot => {
  * controls and the rows below it follow together. The content's margin offsets only its abrupt change in size:
  * disclosures moving inside it still lay it out on every frame, and a later update keeps the current offset.
  */
-function moveContent(room: Element, body: HTMLElement, before: ContentSpot, after: ContentSpot) {
-  if (before.width !== after.width || reducedMotion()) return;
+function moveContent(room: Element, body: HTMLElement, before: ContentSpot, after: ContentSpot): number {
+  if (before.width !== after.width || reducedMotion()) return 0;
   const own = ownHeightChange(body, before.moving, after.moving);
   const change = after.height - before.height - own;
-  if (Math.abs(change) < 0.5) return;
+  if (Math.abs(change) < 0.5) return 0;
   const active = body.getAnimations().find(each => each.id === CONTENT_SIZE);
   const margin = Number.parseFloat(getComputedStyle(body).marginBottom) || 0;
   const from = margin - change;
@@ -969,6 +969,7 @@ function moveContent(room: Element, body: HTMLElement, before: ContentSpot, afte
     if (!body.getAnimations().some(each => each.id === CONTENT_SIZE)) contentStarts.delete(room);
   };
   void move.finished.then(forget, forget);
+  return change < 0 ? -change : 0;
 }
 
 /** Where a moving item is drawn off its place by now (`by`); a move that goes on runs as it was (`on`), from where it first started. */
@@ -1077,7 +1078,7 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
-  holds: (root: HTMLElement) => Held | null = () => null, { watchesDrawing = false, within = box }: { watchesDrawing?: boolean; within?: RefObject<HTMLElement | null> } = {}) {
+  holds: (root: HTMLElement) => Held | null = () => null, { watchesDrawing = false, within = box, onContentRestored }: { watchesDrawing?: boolean; within?: RefObject<HTMLElement | null>; onContentRestored?: (root: HTMLElement, restored: number) => void } = {}) {
   const spots = useRef<Map<string, Spot> | null>(null);
   const width = useRef(0), tall = useRef(0);
   // The list as its frame shows it, read at the frame's first change: every change until the frame is painted starts
@@ -1088,6 +1089,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   decide.current = news;
   const held = useRef(holds);
   held.current = holds;
+  const contentRestored = useRef(onContentRestored);
+  contentRestored.current = onContentRestored;
   const moves = useRef<Moves>(new Map()).current;
   // The items still showing their new part, by each item's first key: their foot is clipped until the item under them passes.
   const reveals = useRef(new Map<string, Reveal>()).current;
@@ -1097,13 +1100,15 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   const boxes = useRef(new Map<Element, number>());
   const contents = useRef(new WeakMap<Element, ContentSpot>()).current;
   const readContents = (root: HTMLElement, move: boolean) => {
+    let restored = 0;
     for (const room of root.querySelectorAll("[data-motion-content]")) {
       const body = room.firstElementChild;
       if (!(body instanceof HTMLElement)) continue;
       const before = contents.get(body), after = contentSpot(body);
-      if (move && before) moveContent(room, body, before, after);
+      if (move && before) restored += moveContent(room, body, before, after);
       contents.set(body, after);
     }
+    if (restored > 0) contentRestored.current?.(root, restored);
   };
   // What the list holds and where, without moving anything: so a change of size between changes is not read as a move.
   // Places are from the list's top (scrolling moves none), without the part of a move still being drawn.

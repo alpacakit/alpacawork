@@ -268,4 +268,20 @@ test('liveTurn derives the active turn work per History version, isolates turns 
   assert.equal(live3?.key, 'L3');
   assert.equal(live3?.work.jobs.find(job => job.id === 'q3')?.report?.words, 'Turn 2 second reply');
   assert.notEqual(live3?.head.version, live2?.head.version);
+
+  // When the last active Run finishes and reports done, liveTurn clears while turnSnapshot yields the settled turn.
+  const rOwner2Done = { ...rOwner2, state: 'succeeded' as const, ended_at: at(12), resultHead: 'Turn 2 complete' };
+  const doneLog = [...baseLog, entry('L4', 12, { kind: 'reported', actor: { kind: 'placement', placementId: owner.id }, toState: 'done', title: 'Done' })];
+  const t1Done: TaskBundle = { ...bundle('T1', 'P1', doneLog, { baseState: 'done' }), placements: [owner, member],
+    runs: [rOwner1, rMember1, rOwner2Done, rMember2Done, rMember3Done],
+    requests: [req('L1', 1, owner.id, 'R1', 'Turn 1'), req('q1', 2, member.id, 'R10', 'Ask 1'), req('L3', 6, owner.id, 'R2', 'Turn 2'),
+      req('q2', 7, member.id, 'R11', 'Ask 2'), req('q3', 8, member.id, 'R12', 'Ask 3')] };
+  const f4Base = frame(new FakeRecords([bundle('P1'), t1Done], pv(4)));
+  const f4 = { ...f4Base, requiredPv: { ...f4Base.requiredPv, history: { T1: pv(4) } } };
+  assert.equal(reads.liveTurn(f4, 'T1'), undefined);
+  const settled = reads.turnSnapshot(f4, 'T1', 'L3');
+  assert.ok(settled);
+  assert.equal(settled.key, 'L3');
+  assert.equal(settled.head.live, false);
+  assert.equal(settled.work.jobs.find(job => job.id === 'q3')?.report?.words, 'Turn 2 second reply');
 });

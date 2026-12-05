@@ -959,6 +959,8 @@ export const indexPatchSchema = z.object({
     all: menuCountsSchema.optional(),
   }).strict(),
   workingTurns: keyedPatch(taskIdSchema, liveWorkingTurnSchema),
+  /** Final snapshots of turns leaving workingTurns in this patch, for handoff to history rows without retaining finished turns in the index. */
+  settledTurns: z.record(taskIdSchema, liveWorkingTurnSchema).optional(),
   requiredPv: z.object({
     view: keyedPatch(taskIdSchema, projectionVersionSchema), history: keyedPatch(taskIdSchema, projectionVersionSchema),
     page: keyedPatch(z.string().min(1), projectionVersionSchema), timeline: keyedPatch(taskIdSchema, projectionVersionSchema),
