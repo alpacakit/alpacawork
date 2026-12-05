@@ -20,6 +20,7 @@ import { AwaitedLookup } from "@/features/reader/AwaitedLookup";
 import { useOpenFromNotification } from "@/data/push";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { useInputMode } from "@/state/input-mode";
+import { useKeyboardUp } from "@/state/keyboard-up";
 import { awaitedTask, isSearchShown, shownInReader, useNarrow, useViewStore } from "@/state/view-store";
 import { AppBar } from "@/features/chrome/AppBar";
 import { useProjectShortcuts } from "@/features/chrome/ProjectMenu";
@@ -32,7 +33,7 @@ import { useGlobalShortcuts } from "@/features/chrome/use-shortcuts";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
 import { TimeTree } from "@/features/tree/TimeTree";
 import { useDeviceValue } from "@/lib/device-storage";
-import { readerEdgeHeld, readerWidth, fitReaderWidth, MIN_DOCK_VIEWPORT_WIDTH, READER_MIN_WIDTH, readerListReservation, readerWidthBeside, stripHidden, urlValue, windowMargin } from "@/state/screen-settings";
+import { readerEdgeHeld, readerWidth, fitReaderWidth, MIN_DOCK_VIEWPORT_WIDTH, READER_MIN_WIDTH, readerListReservation, readerWidthBeside, stripHidden, urlValue, besideMargins } from "@/state/screen-settings";
 import { VIEW_BESIDE_WIDTH } from "@/features/reader/viewer/viewer-layout";
 import { Reader, readerBox, type ReaderMode } from "@/features/reader/Reader";
 import { DialogHost } from "./DialogHost";
@@ -67,7 +68,7 @@ const dockedWidth = (width: number | null, viewport: number, viewing: boolean) =
   const fit = fitReaderWidth(width, viewport);
   return viewing ? Math.min(fit, readerWidthBeside(viewport, VIEW_BESIDE_WIDTH)) : fit;
 };
-const viewFitsBeside = () => innerWidth - READER_MIN_WIDTH - 3 * windowMargin() >= VIEW_BESIDE_WIDTH;
+const viewFitsBeside = () => innerWidth - READER_MIN_WIDTH - besideMargins() >= VIEW_BESIDE_WIDTH;
 
 /**
  * The page: its parts in order. Only layout lives here; every part
@@ -95,6 +96,7 @@ export function Workbench() {
   // Redraws the page when the language changes, below Workspace's memo: kept for text read directly from i18n.
   useTranslation("ui");
   useInputMode();
+  useKeyboardUp();
   useGlobalShortcuts();
   useCoordinatorShortcut();
   const narrow = useNarrow();
@@ -248,7 +250,7 @@ function PageFrame({ docked, viewing, barHeight, barHidden, children }: {
     // a reader at the same width does not invalidate inherited styles throughout the page.
     "--window-fit": `${page}px`, "--window-reserve": `${readerListReservation(page, screen)}px`,
     "--strip-hidden": `${docked ? stripHidden(page, screen) : 0}px` } as CSSProperties}
-    className="flex min-h-[calc(100dvh-1px)] flex-col">{children}</div>;
+    className="flex min-h-[calc(100dvh-1px)] flex-col pr-(--screen-right) pl-(--screen-left)">{children}</div>;
 }
 
 /**

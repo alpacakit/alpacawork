@@ -681,7 +681,7 @@
     "workUnread": "作業の詳細を読み込めませんでした",
     "you": "あなた",
     "checklist": {
-      "others": "ほかのチェック（{{n}} 件）",
+      "passedBefore": "この依頼の前から OK（{{n}} 件）",
       "clean": "未コミットの変更なし",
       "commit": "コミット {{commit}}",
       "dirty": "未コミットの変更あり",
@@ -703,10 +703,11 @@
       "howHere": "このプロジェクトでは、{{how}}",
       "howHereCommand": "このプロジェクトでは、次のコマンドで確認",
       "howLabel": "確認方法",
-      "log": "履歴",
-      "more": "さらに {{n}} 件",
+      "times": "{{what}} {{n}}回",
+      "nth": "{{n}}回目の点検で {{what}}",
+      "tries": "点検の結果",
+      "afterThis": "この依頼の後",
       "ng": "NG {{n}}",
-      "ngs": "NG {{n}}回",
       "noCommit": "コミット不明",
       "ok": "OK {{ok}}/{{total}}",
       "made": "このタスク専用のチェック",
@@ -730,13 +731,9 @@
       "title": "チェック",
       "turn": {
         "ok": "OK {{n}}",
-        "none": "追加のチェックはありません"
+        "none": "チェックはすべてこの依頼の前から OK"
       },
       "unchecked": "未確認 {{n}}",
-      "uncounted": {
-        "earlier": "集計対象外: 前の回の確認に対する結果",
-        "excluded": "集計対象外: 対象外にした後の結果"
-      },
       "unread": "チェックリストを読み込めませんでした",
       "via": {
         "api": "AI の報告（API）",

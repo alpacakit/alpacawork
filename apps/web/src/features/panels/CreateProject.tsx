@@ -80,7 +80,7 @@ export function CreateProject() {
   const chosenParent = form.watch("parent");
   const above = locationAbove(projects, chosenParent === TOP ? null : chosenParent);
   // Its folder list opens below the field: the dialog keeps its top and grows down, so what you pressed stays put.
-  return <FormDialog title={t("project.title")} description={t("project.description")} className="mt-[8dvh] mb-auto max-h-[calc(92dvh-28px)] narrow:mt-3 narrow:h-[calc(100dvh-24px)] narrow:max-h-[calc(100dvh-24px)]"
+  return <FormDialog title={t("project.title")} description={t("project.description")} className="mt-[8dvh] mb-auto max-h-[calc(var(--screen-height)-8dvh-28px)] narrow:mt-3 narrow:h-[calc(var(--screen-height)-24px)] narrow:max-h-[calc(var(--screen-height)-24px)]"
     submitLabel={t("project.create")} pendingLabel={t("project.creating")} form={form}
     disabled={stored.unavailable || intent.unavailable || intent.status === "pending" || intent.status === "unconfirmed"}
     fieldsDisabled={intent.status === "pending"}

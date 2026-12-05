@@ -113,13 +113,13 @@ function DialogContent({
         data-slot="dialog-content"
         data-size={size}
         className={cn(
-          "dialog-pane-inset fixed inset-0 z-(--layer-dialog) m-auto flex h-fit animate-rise max-h-[calc(100dvh-56px)] w-dialog max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-pane border border-lit-line bg-raised p-0 text-ink outline-none",
+          "dialog-pane-inset fixed inset-x-0 top-(--screen-top) bottom-(--screen-foot) z-(--layer-dialog) m-auto flex h-fit animate-rise max-h-[calc(var(--screen-height)-56px)] w-dialog max-w-[calc(var(--screen-width)-32px)] flex-col overflow-hidden rounded-pane border border-lit-line bg-raised p-0 text-ink outline-none",
           // A large one keeps one height whatever it holds, so moving among its pages or tabs never moves its edges.
-          "data-[size=large]:h-[min(50rem,calc(100dvh-56px))] data-[size=large]:w-dialog-wide narrow:data-[size=large]:h-[calc(100dvh-28px)]",
+          "data-[size=large]:h-[min(50rem,calc(var(--screen-height)-56px))] data-[size=large]:w-dialog-wide narrow:data-[size=large]:h-[calc(var(--screen-height)-28px)]",
           // The pages one moves among (the large ones: Settings, a project's settings; and any opened from another,
           // with Back) stand at one height from the top, so a head stays where it was whatever the page below holds.
           "data-[size=large]:mt-7 narrow:data-[size=large]:mt-3.5 has-[[data-dialog-back]]:mt-7 narrow:has-[[data-dialog-back]]:mt-3.5",
-          "narrow:max-h-[calc(100dvh-28px)] narrow:max-w-[calc(100vw-24px)]",
+          "narrow:max-h-[calc(var(--screen-height)-28px)] narrow:max-w-[calc(var(--screen-width)-24px)]",
           className,
         )}
         // When what had the focus went away and Radix catches the focus on the dialog's own box, its title takes it, as

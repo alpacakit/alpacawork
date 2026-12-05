@@ -681,7 +681,7 @@
     "workUnread": "无法读取工作详情",
     "you": "你",
     "checklist": {
-      "others": "其他检查（{{n}} 项）",
+      "passedBefore": "本次请求之前已通过（{{n}} 项）",
       "clean": "无未提交的更改",
       "commit": "提交 {{commit}}",
       "dirty": "有未提交的更改",
@@ -703,10 +703,12 @@
       "howHere": "在本项目中：{{how}}",
       "howHereCommand": "在本项目中，用以下命令检查",
       "howLabel": "检查方式",
-      "log": "历史",
-      "more": "还有 {{n}} 项",
+      "made": "本任务专用的检查",
+      "times": "{{what}} {{n}} 次",
+      "nth": "第 {{n}} 次检查：{{what}}",
+      "tries": "检查结果",
+      "afterThis": "此请求之后",
       "ng": "未通过 {{n}}",
-      "ngs": "未通过 {{n}} 次",
       "noCommit": "提交未知",
       "ok": "通过 {{ok}}/{{total}}",
       "pass": "通过条件",
@@ -729,13 +731,9 @@
       "title": "检查",
       "turn": {
         "ok": "通过 {{n}}",
-        "none": "没有新增检查"
+        "none": "所有检查在本次请求之前均已通过"
       },
       "unchecked": "未检查 {{n}}",
-      "uncounted": {
-        "earlier": "不计入：之前一轮的结果",
-        "excluded": "不计入：设为不适用之后发送的结果"
-      },
       "unread": "无法加载检查清单",
       "via": {
         "api": "AI 报告（API）",
