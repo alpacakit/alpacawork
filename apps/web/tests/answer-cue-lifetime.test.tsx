@@ -9,9 +9,13 @@ function Reader({ task = 'T1', disabled = false }: { task?: string; disabled?: b
   return null;
 }
 const button = document.createElement('button');
-afterEach(() => { cleanup(); button.remove(); });
+// The input already holds the answer's chip: a pending press keeps it hidden until it is released.
+const input = document.createElement('div');
+input.dataset.labelEditor = '';
+input.innerHTML = '<span data-answer-task="T1" data-answer-question="Q1" data-answer-n="1"><span>Option1</span></span>';
+afterEach(() => { cleanup(); button.remove(); input.remove(); });
 function pending() {
-  document.body.append(button);
+  document.body.append(button, input);
   press({ button, task: 'T1', question: 'Q1', n: '1', answer: 'Option1', adds: true });
   expect(document.querySelectorAll('[data-answer-cue-hidden]')).toHaveLength(1);
 }
@@ -40,7 +44,7 @@ it('a note outside the reader owns its pending work and transfers it when anothe
   let first!: ReturnType<typeof useCueAnswer>, second!: ReturnType<typeof useCueAnswer>;
   const note = render(<Note ready={select => { first = select; }} />);
   const other = render(<Note ready={select => { second = select; }} />);
-  document.body.append(button);
+  document.body.append(button, input);
   const answer = { button, task: 'T1', question: 'Q1', n: '1', answer: 'Option1', adds: true };
   first(answer);
   second({ ...answer, answer: 'Option2' });

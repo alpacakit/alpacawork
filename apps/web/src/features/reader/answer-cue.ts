@@ -1,16 +1,18 @@
 import { useLayoutEffect, useMemo } from 'react';
-import { duration, easing, frameClock, reducedMotion } from '@/lib/motion';
+import { duration, easing, reducedMotion } from '@/lib/motion';
 import { answerFace, chipKey, chipSelector, desktopAnswers, slideChips, stopAnswerChips } from '@/features/coordinator/editor/answer-chips';
-import { clamp, endOf, lengthFor, resting, retarget, sampleAt, transition, type Leg, type Sample } from './answer-cue-motion';
-import { become, boxOf, draw, lookOf, shapeOf, stillOf, type Look, type Shape } from './answer-cue-view';
+import { clamp, endOf, lengthFor, resting, retarget, sampleAt, transition, type Box, type Leg } from './answer-cue-motion';
+import { become, boxOf, fly, lookOf, shapeOf, stillOf, type Look, type Shape } from './answer-cue-view';
 
 type Press = { button: HTMLElement; task: string; question: string; n: string; answer: string; adds: boolean };
-type Frame = { sample: Sample; at: number };
 type Session = {
-  source: symbol; press: Press; frameId: number; waiting: number; view: Shape | null; leaving: HTMLElement | null;
-  leavingFade: { at: number; opacity: number } | null; hidden: HTMLStyleElement | null; chip: { box: ReturnType<typeof boxOf>; look: Look } | null;
-  leg: Leg | null; start: number; last: Frame | null; previous: Frame | null; answer: string | null; clock: ((stamp: number) => number) | null;
+  source: symbol; press: Press; frameId: number; waiting: number; view: Shape | null; leaving: HTMLElement | null; leavingFlight: Animation | null;
+  leavingFade: { at: number; opacity: number } | null; hiding: boolean; chip: { box: Box; look: Look } | null;
+  leg: Leg | null; start: number; to: Box | null; answer: string | null;
 };
+/** The compositor draws between these points; at 120 Hz a straight piece of the arc stays within half a pixel. */
+const keyframeGap = 8;
+const moved = (a: Box, b: Box) => (['x', 'y', 'width', 'height'] as const).some(key => Math.abs(a[key] - b[key]) > 0.5);
 
 /** One shape per question across the reader and time notes. Each press changes only its destination and source. */
 class AnswerCues {
@@ -50,7 +52,8 @@ class AnswerCues {
 
   private finish(key: string, session: Session) {
     cancelAnimationFrame(session.frameId);
-    session.view?.shape.remove(); session.leaving?.remove(); session.hidden?.remove();
+    session.view?.shape.remove(); session.leaving?.remove();
+    this.conceal(session, false);
     this.sessions.delete(key);
     this.idle();
   }
@@ -74,9 +77,8 @@ class AnswerCues {
       return;
     }
     const face = answerFace(press.task, press.question, press.n);
-    const session: Session = { source, press, frameId: 0, waiting: 0, view: null, leaving: null, leavingFade: null, hidden: null,
-      chip: face ? { box: boxOf(face), look: lookOf(face) } : null,
-      leg: null, start: 0, last: null, previous: null, answer: null, clock: null };
+    const session: Session = { source, press, frameId: 0, waiting: 0, view: null, leaving: null, leavingFlight: null, leavingFade: null, hiding: false,
+      chip: face ? { box: boxOf(face), look: lookOf(face) } : null, leg: null, start: 0, to: null, answer: null };
     this.sessions.set(key, session);
     this.watch();
     if (!reducedMotion()) {
@@ -87,19 +89,21 @@ class AnswerCues {
     session.frameId = requestAnimationFrame(now => this.step(key, session, now));
   };
 
+  /**
+   * The answer's chip stays hidden under its flight. A mark on the chip, not a style sheet: WebKit takes about 70 ms to
+   * drop a removed sheet's rules, a stall the landing would show. The editor may replace the chip, so each frame marks
+   * it again before it is painted.
+   */
   private conceal(session: Session, hide: boolean) {
-    if (!hide) { session.hidden?.remove(); session.hidden = null; return; }
-    if (session.hidden) return;
-    const style = document.createElement('style');
-    style.dataset.answerCueHidden = '';
-    style.textContent = `${chipSelector(session.press.task, session.press.question, session.press.n)} > * { opacity: 0 !important; }`;
-    document.head.append(style);
-    session.hidden = style;
+    session.hiding = hide;
+    const { task, question, n } = session.press;
+    for (const chip of document.querySelectorAll(chipSelector(task, question, n))) chip.toggleAttribute('data-answer-cue-hidden', hide);
   }
 
   private step(key: string, session: Session, stamp: number) {
     const { press } = session;
     if (!press.button.isConnected) { this.finish(key, session); return; }
+    this.conceal(session, session.hiding);
     const face = answerFace(press.task, press.question, press.n, press.answer);
     const destination = press.adds && face ? boxOf(face) : null;
     // The draft commits after the press. Only this loop waits for its current destination, never an old callback.
@@ -117,12 +121,9 @@ class AnswerCues {
       }
       this.finish(key, session); return;
     }
-    const now = session.clock?.(stamp) ?? stamp, toward = press.adds ? 1 : 0;
-    session.clock ??= frameClock(stamp);
+    // The timeline's time, which the flight's animations start from.
+    const now = Number(document.timeline?.currentTime ?? stamp), toward = press.adds ? 1 : 0;
     const to = press.adds ? destination! : boxOf(press.button);
-    // Read the old chip before creating or drawing the flight, which changes layout.
-    const leavingSize = session.leaving && !session.leavingFade
-      ? { width: session.leaving.offsetWidth, height: session.leaving.offsetHeight } : null;
     const action = transition(session.leg?.toward ?? null, toward, session.answer !== null && session.answer !== press.answer);
     if (action === 'start') {
       const from = press.adds ? boxOf(press.button) : session.chip?.box;
@@ -134,35 +135,52 @@ class AnswerCues {
       session.leg = { from: resting(from, press.adds ? 0 : 1), toward, velocity: null, correction: null, length: lengthFor(duration('slow'), from, to) };
       session.start = now;
     } else if (action === 'turn' || action === 'retarget') {
-      const last = session.last!, previous = session.previous ?? last, dt = Math.max(1, last.at - previous.at);
-      const velocity = { x: (last.sample.box.x - previous.sample.box.x) / dt, y: (last.sample.box.y - previous.sample.box.y) / dt,
-        width: (last.sample.box.width - previous.sample.box.width) / dt, height: (last.sample.box.height - previous.sample.box.height) / dt };
+      // Where the shape is now and how fast it moves, from the path it is on.
+      const leg = session.leg!, at = (now - session.start) / leg.length, step = 1 / leg.length;
+      const current = sampleAt(leg, session.to!, Math.min(endOf(leg), at)), before = sampleAt(leg, session.to!, Math.min(endOf(leg), at) - step).box;
+      const velocity = { x: current.box.x - before.x, y: current.box.y - before.y, width: current.box.width - before.width, height: current.box.height - before.height };
       if (action === 'turn') {
-        if (toward === 0 && session.leaving && !session.leavingFade) session.leavingFade = { at: now, opacity: Number(session.leaving.style.opacity || 1) };
-        session.leg = { from: last.sample, toward, velocity, correction: null, length: lengthFor(duration('slow'), last.sample.box, to) };
-        session.start = last.at;
+        if (toward === 0 && session.leaving && !session.leavingFade) session.leavingFade = { at: now, opacity: this.leavingOpacity(session, current.box) };
+        session.leg = { from: current, toward, velocity, correction: null, length: lengthFor(duration('slow'), current.box, to) };
+        session.start = now;
       } else {
-        session.leg = retarget(session.leg!, to, (last.at - session.start) / session.leg!.length, last.sample.box, velocity, duration('fast'));
+        session.leg = retarget(leg, to, at, current.box, velocity, duration('fast'));
       }
     }
-    if (press.adds && session.answer !== press.answer) { become(session.view!, face!); session.answer = press.answer; }
-    const leg = session.leg!, end = endOf(leg), progress = Math.min(end, (now - session.start) / leg.length);
-    const sample = sampleAt(leg, to, progress);
-    draw(session.view!, sample);
-    session.view!.shape.style.willChange = progress / end > 0.9 ? 'auto' : 'transform, width, height';
-    if (session.leaving) {
-      if (session.leavingFade) {
-        const opacity = session.leavingFade.opacity * (1 - clamp((now - session.leavingFade.at) / duration('fast')));
-        session.leaving.style.opacity = String(opacity);
-        if (opacity === 0) { session.leaving.remove(); session.leaving = null; }
-      } else {
-        session.leaving.style.opacity = String(clamp(Math.hypot(sample.box.x - to.x, sample.box.y - to.y) / (to.height * 1.5)));
-        session.leaving.style.transform = `translate3d(${to.x - leavingSize!.width / 2}px, ${to.y - leavingSize!.height / 2}px, 0)`;
-      }
-    }
-    session.previous = session.last; session.last = { sample, at: now };
-    if (progress === end) { this.finish(key, session); return; }
+    let changed = action !== 'continue' || !session.to || moved(session.to, to);
+    if (press.adds && session.answer !== press.answer) { become(session.view!, face!); session.answer = press.answer; changed = true; }
+    if (changed) { session.to = to; this.fly(session, now); }
+    if (session.leavingFade && now >= session.leavingFade.at + duration('fast')) { session.leaving?.remove(); session.leaving = null; }
+    if (now - session.start >= endOf(session.leg!) * session.leg!.length) { this.finish(key, session); return; }
     session.frameId = requestAnimationFrame(time => this.step(key, session, time));
+  }
+
+  /** The chip being replaced shows through as the shape moves away from it. */
+  private leavingOpacity(session: Session, box: Box) {
+    const to = session.to!;
+    return clamp(Math.hypot(box.x - to.x, box.y - to.y) / (to.height * 1.5));
+  }
+
+  /** Give the compositor the rest of the flight from now: the shape and the chip it replaces, on the same clock. */
+  private fly(session: Session, now: number) {
+    const leg = session.leg!, end = endOf(leg), at = Math.min(end, (now - session.start) / leg.length);
+    const span = (end - at) * leg.length, count = Math.max(1, Math.ceil(span / keyframeGap));
+    const times = Array.from({ length: count + 1 }, (_, i) => at + (end - at) * i / count);
+    const samples = times.map(progress => sampleAt(leg, session.to!, progress));
+    fly(session.view!, samples, now, span);
+    const { leaving, leavingFade: fade } = session;
+    if (!leaving) return;
+    // The copy is the chip as it was pressed (session.chip), so its size is known without reading layout.
+    if (!fade && session.chip) {
+      const to = session.to!, { width, height } = session.chip.box;
+      leaving.style.transform = `translate3d(${to.x - width / 2}px, ${to.y - height / 2}px, 0)`;
+    }
+    const opacities = samples.map((sample, i) => fade
+      ? fade.opacity * (1 - clamp((now + (times[i]! - at) * leg.length - fade.at) / duration('fast')))
+      : this.leavingOpacity(session, sample.box));
+    session.leavingFlight?.cancel();
+    session.leavingFlight = leaving.animate(opacities.map(opacity => ({ opacity })), { duration: Math.max(1, span), fill: 'forwards', easing: 'linear' });
+    session.leavingFlight.startTime = now;
   }
 }
 

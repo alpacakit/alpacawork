@@ -230,3 +230,6 @@
 }
 
 @keyframes send-grace-ring { from { stroke-dashoffset: 37.7; } to { stroke-dashoffset: 0; } }
+
+/* An answered chip stays hidden while its flight is on the way (answer-cue.ts marks it). */
+[data-answer-cue-hidden] > * { opacity: 0 !important; }
