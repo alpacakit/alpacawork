@@ -76,14 +76,18 @@ export class OutputLedger {
     for (const bucket of this.buckets.keys()) if (bucket < cutoff) this.buckets.delete(bucket);
   }
 
-  /** Integer shares sum to the source count, including when it does not divide evenly. */
+  /**
+   * Integer shares sum to the source count, including when it does not divide evenly. A count smaller than its call's
+   * seconds takes only the latest of them: a gap inside a call would read as time between calls, and the speed would
+   * make up its seconds from older output.
+   */
   private apply(call: Call, direction: 1 | -1): void {
-    const seconds = call.to - call.from + 1;
+    const from = Math.max(call.from, call.to - call.tokens + 1);
+    const seconds = call.to - from + 1;
     const base = Math.floor(call.tokens / seconds), remainder = call.tokens % seconds;
-    for (let second = Math.max(call.from, this.cutoff); second <= call.to; second++) {
-      const offset = second - call.from;
+    for (let second = Math.max(from, this.cutoff); second <= call.to; second++) {
+      const offset = second - from;
       const extra = Math.floor((offset + 1) * remainder / seconds) - Math.floor(offset * remainder / seconds);
-      if (base + extra === 0) continue;
       const next = (this.buckets.get(second) ?? 0) + direction * (base + extra);
       if (next) this.buckets.set(second, next);
       else this.buckets.delete(second);

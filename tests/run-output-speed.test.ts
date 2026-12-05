@@ -142,6 +142,27 @@ test('a call counted only after its tool is not squeezed into the second the too
   }
 });
 
+test('a small count over a long span leaves no gap for older output to fill', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'alpacawork-output-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const stdout = join(folder, RUN_FILES.stdout);
+  writeFileSync(stdout, '');
+  let second = 100;
+  const reader = new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.codex, () => second * 1000);
+  const append = (at: number, row: object) => {
+    second = at;
+    appendFileSync(stdout, JSON.stringify(row) + '\n');
+    reader.poll(folder);
+  };
+  const output = (at: number, tokens: number) => append(at, { type: 'model.output', tokens,
+    span: { startedAt: new Date(100_000).toISOString(), endedAt: new Date(at * 1000).toISOString() } });
+  append(100, { type: 'turn.started' });
+  output(108, 900);
+  output(114, 5);
+  // The latest 5 seconds are the short call's own: none of them is borrowed from the call that ended earlier.
+  assert.equal(runOutputSpeed([readRunActivity(folder)?.output], 114)?.rate, 1);
+});
+
 test('display sums Runs, holds the latest 5 seconds of output, steps bars with the clock, and ages out a minute', () => {
   const speed = (buckets: [number, number][], now: number, lastActivityAt = buckets.at(-1)![0]) =>
     runOutputSpeed([{ buckets, lastActivityAt }], now);
