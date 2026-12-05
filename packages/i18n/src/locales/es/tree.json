@@ -199,12 +199,12 @@
   },
   "welcome": {
     "guideOnComputer": "La guía de primeros pasos se muestra en una pantalla más ancha, como la de un PC.",
-    "lead": "Un lugar para encargar trabajo a un equipo de IA.",
+    "lead": "Controla varias IA desde un solo chat",
     "picture": {
-      "listed": "Se ponen en la lista. <b>Lo que te toca</b> aparece en «{{section}}»",
-      "own": "Una IA se encarga de cada tarea como <b>responsable</b> y la divide en subtareas si hace falta",
-      "send": "Envías una petición",
-      "split": "<b>La IA de recepción (el coordinador)</b> la convierte en tareas"
+      "listed": "Se ponen en la lista y las preguntas o informes aparecen en <b>«{{section}}»</b>",
+      "own": "<b>La IA asignada</b> se encarga de cada tarea y la divide en subtareas si hace falta",
+      "send": "Envías una <b>petición</b> desde el cuadro de texto",
+      "split": "<b>El coordinador</b> la organiza en tareas"
     },
     "title": "Te damos la bienvenida a alpacawork"
   }

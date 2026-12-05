@@ -32,7 +32,10 @@ export const historyLinksSchema = z.object({
    * Who received the record: a Request's recipient by the Run that accepted it, or for a log entry the Run that took it
    * in (a return delivered to it). An answer with no recorded receiving Run uses null.
    */
-  recipient: z.object({ role: z.enum(['owner', 'member']), ...historyAgentFields }).strict().nullable().optional(),
+  recipient: z.object({ role: z.enum(['owner', 'member']), ...historyAgentFields,
+    /** The Run that received an answer. A work Request has its own ID on the Run. */
+    runId: runIdSchema.optional(),
+  }).strict().nullable().optional(),
   /** The Coordinator's Run at the record's Coordinator end (what answered a screen message); omitted when none is linked. */
   coordinator: z.object(historyAgentFields).strict().optional(),
   /** Equal dialogue words have the same key; lets the text-free time line use the same grouping rule. */

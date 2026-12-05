@@ -20,6 +20,10 @@ import { remoteFixture } from '../fixture-writes.ts';
 import { coordinatorAnswersInputSchema, coordinatorIntentSchema } from '@alpacawork/contract/coordinator';
 
 const launch = process.argv.slice(2);
+if (launch.includes('--show-task-work') && process.env.ALPACAWORK_RUN) {
+  await import('../../tests/fixtures/fake-work-agent.mjs');
+  process.exit(0);
+}
 const arg = name => { const at = launch.indexOf(name); return at < 0 ? undefined : launch[at + 1]; };
 const mode = launch.includes('--resume') ? 'resume' : 'start';
 const session = arg('--session-id') ?? arg('--resume');
@@ -103,7 +107,8 @@ async function answer(context, words) {
   if (task === undefined) return { command: null };
   const shown = await alpacawork(['task', 'get', '--task', task, '--log', LOG_ENTRIES]);
   // An explicit test instruction stands for the coordinator's interpretation of a user's revision request.
-  if (shown.ok && words.startsWith('Revise this result') && awaitsReview(shown.output.task)) {
+  const instruction = words.replace(/^T\d+（[^\n]*?）\s+/, '');
+  if (shown.ok && instruction.startsWith('Revise this result') && awaitsReview(shown.output.task)) {
     const responsible = shown.output.agents.find(each => each.active && each.responsible);
     return request({ task, expectedTaskHash: shown.output.task.hash,
       expectedPlacementRevision: responsible?.revision }, words, ['--new-conversation']);

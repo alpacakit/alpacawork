@@ -6,7 +6,9 @@ import { useServerTasks, serverTasksFor, useReaderUserQuestion, readerPeopleFor 
 import { coordinatorWriteBasis } from '@/data/coordinator';
 import { canSendWrites } from '@/data/connection';
 import { readerTurn, sameTurn } from '@/features/reader/submission';
-import { swipesOnSend, useSitting, useReaderTurnUnadmitted, type ReaderAdmission, type ReaderCard } from '@/features/reader/next-question';
+import { onScreen, swipesOnSend, useSitting, useReaderTurnUnadmitted, type ReaderAdmission, type ReaderCard } from '@/features/reader/next-question';
+import { expectWorkAfterSend } from '@/features/reader/work-after-send';
+import { useViewStore } from '@/state/view-store';
 import { memo, useContext, useEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import { useTranslation } from 'react-i18next';
@@ -219,6 +221,9 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     const local = fix(conversation.id, doc, attached.map(file => file.name), { ...answeredQuestions(doc), ...retryIntent ? { intent: retryIntent } : {} }, current.values, {
       from: draft.key }, stays ? null : card);
     if (!local) return 'rejected';
+    const view = useViewStore.getState();
+    expectWorkAfterSend(stays && !own && card && onScreen(card, card.taskId) && view.reader.pane === 'task'
+      && !view.image && !view.view ? card.taskId : undefined, current.values.requestId);
     // How it was sent (a swipe counts itself, as the gesture); and the sends kept on the card, auto-swipe being off.
     if (way === 'input') { countUse(by === 'key' ? 'send.key' : 'send.button'); if (stays) countUse('send.pinned'); }
     notify.dismiss(SEND_ERROR); setLong(false); setTall(false);
