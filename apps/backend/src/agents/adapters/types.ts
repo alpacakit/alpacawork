@@ -31,11 +31,14 @@ export type SkillCatalogContext = Pick<CatalogInput, 'env' | 'session'> & { kind
  * it gave no answer; the limits monitor checks every answer against the contract). An adapter without one reports none.
  */
 export type LimitsProbe = { args: readonly string[]; input: string | null; read(stdout: string): LimitsReport | null };
-/** A cumulative model update can revise a previous count for the same call. Bridges send new calls. */
+/**
+ * A cumulative model update can revise a previous count for the same call. Bridges send new calls.
+ * `followsTools`: this agent says a call's count only after the tools that call asked for have run.
+ */
 export type ModelOutputEvent =
   | { kind: 'turn_started' }
   | { kind: 'turn_ended' }
-  | { kind: 'call'; tokens: number; id?: string; startedSecond?: number };
+  | { kind: 'call'; tokens: number; id?: string; startedSecond?: number; followsTools?: boolean };
 export type AgentAdapter = {
   input: InputProtocol;
   read(invocation: AdapterInvocation, folder: string, exit: AgentExit, usage?: { cwd: string; startedAt: string }): AdapterObservation;
