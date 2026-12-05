@@ -42,7 +42,7 @@ const updateBody = (fetcher: ReturnType<typeof vi.spyOn>, index = 0) => JSON.par
 const configCalls = (fetcher: ReturnType<typeof vi.spyOn>) =>
   fetcher.mock.calls.filter(([url]: unknown[]) => String(url).includes("/api/commands/config/set"));
 
-/** The dialog's save bar, at the end of its content. */
+/** The project settings' save action. */
 const save = () => within(document.querySelector<HTMLElement>("[data-project-save]")!).getByRole("button", { name: "Save" }) as HTMLButtonElement;
 const body = () => document.getElementById("project-policy") as HTMLTextAreaElement;
 
@@ -65,7 +65,7 @@ const openProject = async () => {
   await waitFor(() => expect(body()?.value).toBe("# Goal"));
 };
 
-test("the dialog's heading is the project's tile, name and ID; its fields go name, summary, colour, parent, code location, goal, extracts, then the save bar", async () => {
+test("the dialog's heading is the project's tile, name and ID; its fields go name, summary, colour, parent, code location, goal and extracts", async () => {
   serve([written(goal("# Goal\n", SAVED_1))]);
   await openProject();
   const heading = document.querySelector("[data-project-heading]")!;
@@ -78,7 +78,6 @@ test("the dialog's heading is the project's tile, name and ID; its fields go nam
     .map((id) => document.getElementById(id)!);
   for (let at = 1; at < order.length; at++)
     expect(order[at - 1]!.compareDocumentPosition(order[at]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(body().compareDocumentPosition(document.querySelector("[data-project-save]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(document.querySelector('#project-color [data-swatch="navy"]')!.getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByLabelText("Color").id).toBe("project-color");
   // The fields listed are those the project's Tasks use; the project's own policy is not one of them.

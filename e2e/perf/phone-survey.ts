@@ -275,11 +275,14 @@ try {
       await custom(`project-select-${i}`,()=>tap(page.locator('[data-project-item=P1]')),`!document.querySelector('[data-project-item]') && new URL(location.href).searchParams.get('project')==='P1' && !!document.querySelector('[data-time-tree]')`);
       const gear=await settingsEntry(page,tap);
       await custom(`settings-open-${i}`,()=>tap(gear),`!!document.querySelector('[role=dialog]') && !!document.querySelector('[role=tab]')`);
-      // The first tab holding the config.yaml draft is found by its first save row, not by its place, so a run before and after the
-      // tabs were reordered measures the same move: another tab shown, then the draft's tab opened. Its panel stays
-      // mounted while hidden, so the row is there to find once config.yaml has been read.
-      await page.waitForSelector('[role=dialog] [data-settings-foot]',{state:'attached'});
-      const draft=await page.evaluate(()=>{const panel=document.querySelector('[data-settings-foot]')!.closest('[role=tabpanel]')!;return [...document.querySelectorAll('[role=dialog] [role=tab]')].findIndex(tab=>tab.getAttribute('aria-controls')===panel.id);});
+      // The AI panel stays mounted while hidden. Find its tab through the stack it edits, even with the save row
+      // outside the panel, so comparisons with earlier builds still take the same route.
+      const stack = '[role="tabpanel"] [data-ai-stack="tasks"]';
+      await page.waitForSelector(stack, { state: 'attached' });
+      const draft = await page.locator(stack).evaluate(element => {
+        const panel = element.closest('[role="tabpanel"]')!;
+        return [...document.querySelectorAll('[role="dialog"] [role="tab"]')].findIndex(tab => tab.getAttribute('aria-controls') === panel.id);
+      });
       if(draft<0) throw new Error('No tab for the settings draft');
       const tabs=page.locator('[role=dialog] [role=tab]'); await tap(tabs.nth(draft===0?1:0)); await settle();
       await custom(`settings-draft-tab-${i}`,()=>tap(tabs.nth(draft)),`[...document.querySelectorAll('[role=dialog] [role=tab]')][${draft}]?.getAttribute('aria-selected')==='true' && !!document.querySelector('[data-settings-foot]')?.checkVisibility()`);

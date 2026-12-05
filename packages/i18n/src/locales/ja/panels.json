@@ -412,8 +412,14 @@
     "global": {
       "readError": "プロジェクトの設定を読み込めませんでした。"
     },
+    "leave": {
+      "description": "このまま離れると、保存していない変更が失われます。",
+      "keepEditing": "編集を続ける",
+      "title": "未保存の変更を破棄しますか？"
+    },
     "personal": {
       "aiLanguage": "AI とのやり取りの言語",
+      "autoSave": "変更は自動で保存されます。",
       "awayAfter": "操作がないと離席に",
       "awayAfterHelp": "離席中にだけ通知を送ります",
       "guide": "はじめかたの案内",
@@ -474,7 +480,8 @@
     },
     "server": {
       "advanced": "高度なオプション",
-      "advancedNote": "ふだんは変えない項目です。サーバーを動かす人向け。",
+      "advancedNote": "サーバーの詳細設定です。変更は保存すると反映されます。",
+      "aiNote": "AI の変更は、保存するとこのサーバーを使う全員に反映されます。",
       "attachmentHint": "{{min}}〜{{max}}・既定 {{value}}・次の添付から",
       "commandSecondsHint": "超えたコマンドを止めます。責任者・作業者の実行は対象外・既定 {{value}}",
       "defaultHint": "既定 {{value}}",
@@ -564,7 +571,6 @@
       "changedElsewhere": "別の場所で変更されています。もう一度保存すると、この内容で上書きします",
       "delete": "このスニペットを削除",
       "deleted": "「{{name}}」を削除しました",
-      "discarded": "書きかけの変更を破棄しました",
       "edit": "スニペットを編集",
       "example": "例",
       "exampleNote": "まだ登録されていません。開いて、好きに直して保存すると登録されます。",

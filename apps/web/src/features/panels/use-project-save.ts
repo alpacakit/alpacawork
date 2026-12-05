@@ -136,6 +136,6 @@ export function useProjectSave(project: Project) {
     if (!answer.sameOpening()) return;
     setBase(null);
   };
-  const { busy, unproven, unconfirmed, blocked } = writes;
-  return { form, base, task, query, tasksSchema, busy, writeDisabled, reread, unproven, unconfirmed, blocked };
+  const { pending, busy, unproven, unconfirmed, blocked } = writes;
+  return { form, base, task, query, tasksSchema, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked };
 }

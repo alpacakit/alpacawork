@@ -419,8 +419,14 @@
     "global": {
       "readError": "Could not read the project settings."
     },
+    "leave": {
+      "description": "If you leave now, your unsaved changes will be lost.",
+      "keepEditing": "Keep editing",
+      "title": "Discard unsaved changes?"
+    },
     "personal": {
       "aiLanguage": "Language for AI conversations",
+      "autoSave": "Changes save automatically.",
       "awayAfter": "Away when idle",
       "awayAfterHelp": "Notifications are sent only while you are away.",
       "guide": "Getting-started guide",
@@ -481,7 +487,8 @@
     },
     "server": {
       "advanced": "Advanced options",
-      "advancedNote": "Meant for whoever runs the server. Usually left unchanged.",
+      "advancedNote": "Server settings. Changes take effect when you save.",
+      "aiNote": "AI changes apply to everyone on this server when you save.",
       "attachmentHint": "{{min}}–{{max}} · default {{value}} · applies to the next attachment",
       "commandSecondsHint": "Stops commands that run longer. Owner and member runs are not affected · default {{value}}",
       "defaultHint": "Default {{value}}",
@@ -571,7 +578,6 @@
       "changedElsewhere": "This was changed elsewhere. Save again to replace it with what is here",
       "delete": "Delete this snippet",
       "deleted": "Deleted {{name}}",
-      "discarded": "Discarded the unsaved changes",
       "edit": "Edit the snippet",
       "example": "Example",
       "exampleNote": "Not saved yet. Open it and save, changed as you like, to make it yours.",

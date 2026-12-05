@@ -53,7 +53,7 @@ type DialogState = {
   openInput: (input: Omit<OpenInput, "kind">) => void;
   /** Back to the nearest dialog behind the open one; with none behind, closes it. */
   back: () => void;
-  close: () => void;
+  close: (afterClose?: () => void) => void;
 };
 
 /**
@@ -67,22 +67,46 @@ const behindOf = (state: Pick<DialogState, "dialog" | "behind">, next: OpenDialo
 };
 const show = (state: Pick<DialogState, "dialog" | "behind">, next: OpenDialog) => ({ dialog: next, behind: behindOf(state, next) });
 
-export const useDialogStore = create<DialogState>((set) => ({
-  dialog: null,
-  behind: [],
-  settingsTab: "ai",
-  // The open Settings' record names the tab it shows, so kept behind another dialog it comes back there.
-  rememberSettingsTab: (tab) => set((state) => ({ settingsTab: tab,
-    ...state.dialog?.kind === "settings" && state.dialog.tab !== tab ? { dialog: { ...state.dialog, tab } } : {} })),
-  openRun: (target) => set((state) => show(state, { kind: "run", ...target })),
-  open: (kind, options) => set((state) => show(state, kind === 'settings'
-    ? { kind, ...options, tab: options?.tab ?? state.settingsTab, request: (state.dialog?.kind === 'settings' ? state.dialog.request ?? 0 : 0) + 1 }
-    : { kind })),
-  openProject: (project) => set((state) => show(state, project === undefined ? { kind: "project" } : { kind: "project", project })),
-  openInput: (input) => set({ dialog: { kind: "input", ...input }, behind: [] }),
-  back: () => set((state) => ({ dialog: state.behind.at(-1) ?? null, behind: state.behind.slice(0, -1) })),
-  close: () => set({ dialog: null, behind: [] }),
-}));
+type LeaveGuard = (leave: () => void) => void;
+type DialogKind = OpenDialog["kind"];
+const leaveGuards = new Map<DialogKind, LeaveGuard>();
+
+/** Dialog transitions consult the active editor before leaving its draft. */
+export function guardDialogLeave(kind: DialogKind, guard: LeaveGuard) {
+  leaveGuards.set(kind, guard);
+  return () => { if (leaveGuards.get(kind) === guard) leaveGuards.delete(kind); };
+}
+
+export const useDialogStore = create<DialogState>((set, get) => {
+  const leaveDialog = (leave: () => void, next?: OpenDialog) => {
+    const { dialog, settingsTab } = get();
+    const staysInTab = dialog?.kind === "settings" && next?.kind === "settings" && next.tab === settingsTab;
+    const guard = dialog && !staysInTab ? leaveGuards.get(dialog.kind) : undefined;
+    if (guard) guard(leave);
+    else leave();
+  };
+  const openDialog = (next: OpenDialog) => leaveDialog(() => set(state => show(state, next)), next);
+
+  return {
+    dialog: null,
+    behind: [],
+    settingsTab: "ai",
+    // The open Settings' record names the tab it shows, so kept behind another dialog it comes back there.
+    rememberSettingsTab: (tab) => set((state) => ({ settingsTab: tab,
+      ...state.dialog?.kind === "settings" && state.dialog.tab !== tab ? { dialog: { ...state.dialog, tab } } : {} })),
+    openRun: (target) => openDialog({ kind: "run", ...target }),
+    open: (kind, options) => {
+      const { dialog, settingsTab } = get();
+      openDialog(kind === "settings" ? {
+        kind, ...options, tab: options?.tab ?? settingsTab, request: (dialog?.kind === "settings" ? dialog.request ?? 0 : 0) + 1,
+      } : { kind });
+    },
+    openProject: (project) => openDialog(project === undefined ? { kind: "project" } : { kind: "project", project }),
+    openInput: (input) => leaveDialog(() => set({ dialog: { kind: "input", ...input }, behind: [] })),
+    back: () => leaveDialog(() => set((state) => ({ dialog: state.behind.at(-1) ?? null, behind: state.behind.slice(0, -1) }))),
+    close: (afterClose) => leaveDialog(() => { set({ dialog: null, behind: [] }); afterClose?.(); }),
+  };
+});
 
 /**
  * Opens the settings: at `tab`, or left out, at the tab they were last on; `focus` brings that part into view.

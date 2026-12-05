@@ -426,8 +426,14 @@
     "global": {
       "readError": "Não foi possível ler as configurações do projeto."
     },
+    "leave": {
+      "description": "Se você sair agora, as alterações não salvas serão perdidas.",
+      "keepEditing": "Continuar editando",
+      "title": "Descartar alterações não salvas?"
+    },
     "personal": {
       "aiLanguage": "Idioma das conversas com a IA",
+      "autoSave": "As alterações são salvas automaticamente.",
       "awayAfter": "Ausente por inatividade",
       "awayAfterHelp": "As notificações só são enviadas enquanto você está ausente.",
       "guide": "Guia de primeiros passos",
@@ -488,7 +494,8 @@
     },
     "server": {
       "advanced": "Opções avançadas",
-      "advancedNote": "Destinadas a quem administra o servidor. Normalmente ficam como estão.",
+      "advancedNote": "Configurações avançadas do servidor. As alterações são aplicadas ao salvar.",
+      "aiNote": "Ao salvar, as alterações de IA são aplicadas a todos que usam este servidor.",
       "attachmentHint": "{{min}}–{{max}} · padrão {{value}} · vale a partir do próximo anexo",
       "commandSecondsHint": "Os comandos que passam desse tempo são interrompidos. As execuções de responsável e de membro não são afetadas · padrão {{value}}",
       "defaultHint": "Padrão {{value}}",
@@ -578,7 +585,6 @@
       "changedElsewhere": "Isto foi alterado em outro lugar. Salve de novo para substituir por este conteúdo",
       "delete": "Excluir este trecho",
       "deleted": "{{name}} foi excluído",
-      "discarded": "As alterações não salvas foram descartadas",
       "edit": "Editar o trecho",
       "example": "Exemplo",
       "exampleNote": "Ainda não está salvo. Abra, mude como quiser e salve.",

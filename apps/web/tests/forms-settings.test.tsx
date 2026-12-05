@@ -66,7 +66,7 @@ const updateCalls = (fetcher: ReturnType<typeof vi.spyOn>) =>
 const updateBody = (fetcher: ReturnType<typeof vi.spyOn>, index = 0) => JSON.parse(String((updateCalls(fetcher)[index]?.[1] as RequestInit).body));
 
 /** The save in the foot of the tab shown (AI's, or the one in General's Advanced options). */
-const save = () => within(document.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden]) [data-settings-foot]')!).getByRole("button", { name: "Save" }) as HTMLButtonElement;
+const save = () => screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonElement;
 
 /** The screen with the fixture's project holding this goal at the `OPEN` hash. */
 const openServer = async () => {
@@ -82,7 +82,7 @@ const parallel = () => screen.getByLabelText("Max concurrent runs") as HTMLInput
 /** General's Advanced options, where the limits stand. */
 const limitsFold = () => document.getElementById("server-advanced") as HTMLDetailsElement;
 /** The tab shown: a save row's messages stand in both tabs that show the draft. */
-const shown = () => within(document.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')!);
+const shown = () => within(screen.getByRole("dialog", { name: "Settings" }));
 
 const agentsField = () => screen.getByRole("textbox", { name: "Available values for model" }) as HTMLTextAreaElement;
 
@@ -244,32 +244,14 @@ test('attachment limit: default, invalid 501 and save 80 MiB', async () => {
 });
 
 /** The foot of the tab shown, and a tab chosen as a person would. */
-const shownFoot = () => within(document.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden]) [data-settings-foot]')!);
+const shownFoot = () => within(document.querySelector<HTMLElement>("[data-settings-foot]")!);
 const showTab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false });
 const openAdvanced = () => { fireEvent.click(limitsFold().querySelector('summary')!); if (!limitsFold().open) { limitsFold().open = true; fireEvent(limitsFold(), new Event('toggle')); } };
 /** serve refusing a save for the field it names. */
 const issueRefusal = (path: string) => new Response(JSON.stringify({ error: { code: 'invalid_input', message: 'Server refusal', retry: 'fix',
   issues: [{ path, code: 'custom', message: 'Refused by the server' }] } }), { status: 400 });
 
-test('one draft, two save rows: each says where the unsaved changes stand, and either saves them all', async () => {
-  const fetcher = serverFetch([answer(serverSettings(SAVED_1))]);
-  await openServer();
-  fireEvent.change(agentsField(), { target: { value: 'opus, sonnet, new-model' } });
-  expect(shownFoot().getByRole('status').textContent).toBe('Unsaved changes (AI)');
-  showTab('General');
-  openAdvanced();
-  expect(shownFoot().getByRole('status').textContent).toBe('Unsaved changes (AI)');
-  fireEvent.change(parallel(), { target: { value: '3' } });
-  expect(shownFoot().getByRole('status').textContent).toBe('Unsaved changes (AI, General → Advanced options)');
-  fireEvent.click(save());
-  await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(1));
-  const body = saveBody(fetcher);
-  expect(parse(body.config).limits.parallel).toBe(3);
-  expect(parse(body.agents).agents.claude.params.model).toEqual(['opus', 'sonnet', 'new-model']);
-  await waitFor(() => expect(shownFoot().getByRole('status').textContent).toBe('Saved'));
-});
-
-test('while a save is out, the other place holds still too, and the next save sends the hash it returned', async () => {
+test('while a save is out, departure waits for the answer and the next save sends the returned hash', async () => {
   let answerFirst!: (response: Response) => void;
   const fetcher = serverFetch([new Promise<Response>(resolve => { answerFirst = resolve; }), answer(serverSettings(SAVED_2))]);
   await openServer();
@@ -277,14 +259,15 @@ test('while a save is out, the other place holds still too, and the next save se
   fireEvent.click(save());
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(1));
   showTab('General');
-  openAdvanced();
-  expect(parallel().matches(':disabled')).toBe(true);
+  expect(screen.getByRole('tab', { name: 'AI', selected: true })).toBeTruthy();
+  expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
   expect((shownFoot().getByRole('button', { name: 'Discard changes' }) as HTMLButtonElement).disabled).toBe(true);
   answerFirst(answer(serverSettings(SAVED_1)));
   await waitFor(() => expect(shownFoot().getByRole('status').textContent).toBe('Saved'));
+  showTab('General');
+  openAdvanced();
   expect(parallel().matches(':disabled')).toBe(false);
   fireEvent.change(parallel(), { target: { value: '3' } });
-  // After a save the form checks a change before it counts it.
   await waitFor(() => expect(save().disabled).toBe(false));
   fireEvent.click(save());
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(2));

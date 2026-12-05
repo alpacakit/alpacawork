@@ -6,6 +6,5 @@ export function serverDraftActions({ dirty, writeDisabled, awaited, writes }: {
 }) {
   const edit = !writeDisabled && !writes.busy && !writes.blocked;
   const reread = !writes.pending && !awaited;
-  // Discarding during a save would lose the new baseline hash when its answer comes back.
-  return { edit, discard: dirty && !writes.pending, save: dirty && edit && reread, reread };
+  return { edit, discard: dirty && reread, save: dirty && edit && reread, reread };
 }

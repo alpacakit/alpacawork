@@ -412,8 +412,14 @@
     "global": {
       "readError": "无法读取项目设置。"
     },
+    "leave": {
+      "description": "如果现在离开，未保存的更改将丢失。",
+      "keepEditing": "继续编辑",
+      "title": "要放弃未保存的更改吗？"
+    },
     "personal": {
       "aiLanguage": "与 AI 对话的语言",
+      "autoSave": "更改会自动保存。",
       "awayAfter": "无操作时视为离开",
       "awayAfterHelp": "仅在离开时发送通知。",
       "guide": "入门指引",
@@ -474,7 +480,8 @@
     },
     "server": {
       "advanced": "高级选项",
-      "advancedNote": "供运行服务器的人使用。通常无需更改。",
+      "advancedNote": "服务器高级设置。更改将在保存后生效。",
+      "aiNote": "保存后，AI 设置的更改将应用于此服务器的所有用户。",
       "attachmentHint": "{{min}}–{{max}} · 默认 {{value}} · 从下一个附件起生效",
       "commandSecondsHint": "停止运行超过此时间的命令。不影响负责人和成员的运行 · 默认 {{value}}",
       "defaultHint": "默认 {{value}}",
@@ -564,7 +571,6 @@
       "changedElsewhere": "此内容已在其他位置更改。再次保存将以当前内容覆盖",
       "delete": "删除此快捷短语",
       "deleted": "已删除“{{name}}”",
-      "discarded": "已放弃未保存的更改",
       "edit": "编辑快捷短语",
       "example": "示例",
       "exampleNote": "尚未保存。打开后可随意修改，保存即可使用。",

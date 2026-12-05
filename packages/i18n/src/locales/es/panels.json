@@ -426,8 +426,14 @@
     "global": {
       "readError": "No se pudo leer la configuración del proyecto."
     },
+    "leave": {
+      "description": "Si sales ahora, perderás los cambios sin guardar.",
+      "keepEditing": "Seguir editando",
+      "title": "¿Descartar los cambios sin guardar?"
+    },
     "personal": {
       "aiLanguage": "Idioma de las conversaciones con la IA",
+      "autoSave": "Los cambios se guardan automáticamente.",
       "awayAfter": "Ausente tras inactividad",
       "awayAfterHelp": "Las notificaciones solo se envían mientras estás ausente.",
       "guide": "Guía de primeros pasos",
@@ -488,7 +494,8 @@
     },
     "server": {
       "advanced": "Opciones avanzadas",
-      "advancedNote": "Pensadas para quien administra el servidor. Normalmente no se cambian.",
+      "advancedNote": "Configuración avanzada del servidor. Los cambios se aplican al guardar.",
+      "aiNote": "Al guardar, los cambios de IA se aplican a todos los usuarios de este servidor.",
       "attachmentHint": "{{min}}–{{max}} · predeterminado {{value}} · se aplica al siguiente archivo adjunto",
       "commandSecondsHint": "Detiene los comandos que duran más. Las ejecuciones de responsables y miembros no se ven afectadas · predeterminado {{value}}",
       "defaultHint": "Predeterminado {{value}}",
@@ -578,7 +585,6 @@
       "changedElsewhere": "Se cambió en otro lugar. Guarda de nuevo para reemplazarlo con este contenido",
       "delete": "Eliminar este fragmento",
       "deleted": "Se eliminó {{name}}",
-      "discarded": "Se descartaron los cambios sin guardar",
       "edit": "Editar el fragmento",
       "example": "Ejemplo",
       "exampleNote": "Aún no está guardado. Ábrelo, cámbialo a tu gusto y guárdalo.",
