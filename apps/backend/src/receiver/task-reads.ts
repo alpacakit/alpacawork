@@ -3,7 +3,7 @@ import { questionApplicable, questionSnapshot } from '../control/question-rules.
 
 import { answerPicks, type FiguresVersions, type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTreeDTO, type HistoryCrewDTO, type LiveWorkingTurnDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
-import { carrierOf, compareRunIds, isRunEnded, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
+import { carrierOf, isRunEnded, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
 import { runErrorCause } from '../runs/error-cause.js';
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { closureOf, openQuestions, questionsOf, type TaskActor } from '@alpacawork/raw';
@@ -19,6 +19,7 @@ import { nameConversationReports, recordedRequests, recordedRun } from './projec
 import { historyTurnBoundaries } from './history-turn-boundaries.js';
 import { turnCauses, turnRunChanges, type TurnCauses } from './history-turn-causes.js';
 import { advanceTurnRuns, historyTurnRecords } from './history-turn-records.js';
+import { rememberRequestRun, requestRecipient } from './history-request-run.js';
 import { runStatsVersions } from './history-run-stats.js';
 import { isLiveTurnJobRun, isWorkingTurnJobRun, liveTurnWork, readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
 import { finishRecords, type RecordWork } from './record-work.js';
@@ -75,10 +76,7 @@ function prepareHistory(tree: HistoryTree, questions: ReadonlyMap<string, TaskVi
   const logs = new Map(tree.tasks.flatMap(task => task.log.map(entry => [entry.id, { taskId: task.id, entry }] as const)));
   const runsByTask = new Map<string, Map<string, ControlRunDTO>>();
   for (const run of tree.runs) {
-    if (run.requestId) {
-      const earlier = firstByRequest.get(run.requestId);
-      if (!earlier || compareRunIds(run, earlier) < 0) firstByRequest.set(run.requestId, run);
-    }
+    if (run.requestId) rememberRequestRun(firstByRequest, run.requestId, run);
     const group = runsByTask.get(run.taskId) ?? new Map();
     group.set(run.id, run); runsByTask.set(run.taskId, group);
   }
@@ -208,7 +206,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
     const recipient = placements.get(request.placementId);
     const accepted = context.firstRun(request);
     // The request row shows the original recipient. The handoff row shows the replacement.
-    const receiving = accepted?.state === 'joined' && accepted.into ? allRuns.get(accepted.into) ?? accepted : accepted;
+    const receiving = requestRecipient(accepted, id => allRuns.get(id));
     const role = context.requestRole(request);
     events.push({ ...event(request.id, 'request', request.submittedAt, requestHeading(request.body).words, request.body, null,
       request.author),

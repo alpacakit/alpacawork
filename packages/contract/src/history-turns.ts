@@ -100,6 +100,8 @@ const placed = z.object({ code: z.enum(PLACED_AS), note: z.string().nullable() }
 const turnJobRequestSchema = z.strictObject({
   id: z.string().min(1), at: instant, asker: seatKey.nullable(),
   words: z.string(), more: z.boolean(),
+  /** The accepting Run's selection when another Run did the work. */
+  initialAgent: z.strictObject({ agent: z.string().min(1), modelId: z.string().nullable(), effort: z.string().nullable() }).optional(),
   /** On a request that sends a result back: when that result was reported. */
   again: z.strictObject({ at: instant.nullable() }).nullable(),
   answers: z.strictObject({ id: z.string(), title: z.string() }).nullable(),

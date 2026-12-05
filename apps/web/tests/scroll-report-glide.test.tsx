@@ -49,23 +49,32 @@ test("a column kept in place before the first frame does not jump at the start",
   expect(area.scrollTop).toBe(340);
 });
 
-test("revealing work leaves the reading position alone when its heading and first line are visible", () => {
+test.each([
+  { situation: "keeps the position when work is already visible", initial: 300, expected: 300 },
+  { situation: "reveals the first line when the divider and work cannot both fit", initial: 0, expected: 120 },
+  { situation: "stops if the work disappears mid-scroll", initial: 600, remove: true, expected: 600 },
+])("revealing work $situation", ({ initial, expected, remove }) => {
   const frames: FrameRequestCallback[] = [];
   const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
   onTestFinished(() => { frame.mockRestore(); document.body.replaceChildren(); });
-  const area = document.createElement("div"), row = document.createElement("div"), line = document.createElement("div");
+  const area = document.createElement("div"), divider = document.createElement("span");
+  const row = document.createElement("div"), line = document.createElement("div");
   area.setAttribute("data-reader-content", "");
-  area.append(row);
+  area.append(divider, row);
   row.append(line);
   document.body.append(area);
   Object.defineProperties(area, { scrollHeight: { value: 5000 }, clientHeight: { value: 400 } });
-  area.scrollTop = 300;
+  area.scrollTop = initial;
+  divider.getBoundingClientRect = () => new DOMRect(0, 100 - area.scrollTop, 100, 0);
   row.getBoundingClientRect = () => new DOMRect(0, 460 - area.scrollTop, 100, 320);
   line.getBoundingClientRect = () => new DOMRect(0, 500 - area.scrollTop, 100, 20);
   const settled = vi.fn();
-  scrollReport(row, { revealThrough: line }, settled);
-  frames.shift()!(1000);
-  expect(area.scrollTop).toBe(300);
+  scrollReport(divider, { revealFrom: row, revealThrough: line }, settled);
+  for (let n = 0; frames.length && n < 200; n++) {
+    if (remove && n === 1) row.remove();
+    frames.shift()!(1000 + n * 1000 / 60);
+  }
+  expect(area.scrollTop).toBeCloseTo(expected);
   expect(frames).toHaveLength(0);
   expect(settled).toHaveBeenCalledOnce();
 });

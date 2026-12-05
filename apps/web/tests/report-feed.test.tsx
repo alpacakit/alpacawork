@@ -1595,7 +1595,9 @@ test("a stop the AI stack carried on goes to the AI that took over; with nothing
     recipient: { role: "owner", profileKey: "codex", modelId: "gpt-6.2-sol", effort: "high" } }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row-words]')!.closest<HTMLElement>("li")!);
-  expect(row.querySelector("[data-row-ends]")?.textContent).toContain("gpt-6.2-sol");
+  const ends = row.querySelector("[data-row-ends]");
+  expect(ends?.textContent).toContain("gpt-6.2-sol");
+  expect([...ends!.querySelectorAll("[data-agent-mark]")].map(mark => mark.getAttribute("data-agent-mark"))).toEqual(["claude", "codex"]);
   expect(row.querySelector("[data-row-ends]")?.textContent).not.toContain("You");
   expect(row.querySelector("[data-row-words]")?.textContent).toContain("the 5-hour usage limit");
   // Its reason is said whole on the closed row (never cut) and it has no body: no toggle, whatever its width.

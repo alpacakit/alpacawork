@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { CapCentred } from "@/components/ui/text-mark";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { AgentLabel } from "@/features/people/AgentLabel";
 import { seatOutcome, workItems, type SeatOutcome } from "@/domain/history-turns";
 import type { ChildWork } from "@/domain/working";
 import { useFadeIn, useRowsMove } from "@/lib/motion";
@@ -14,7 +15,7 @@ import { keepPressedRow } from "../reading-position";
 import { followReference } from "@/state/reader-position";
 import { OutcomeLines } from "./TurnAgents";
 import { EVERYONE, useTurnWork, type TurnWorkProps } from "./TurnWork";
-import { seatModel, useTurnWords } from "./turn-words";
+import { seatModelLabel, useTurnWords } from "./turn-words";
 
 /** How many of those who are done the card lists unasked, the latest first; those whose work was sent back are always among them. */
 const LISTED = 3;
@@ -54,13 +55,10 @@ export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, r
       const part: Part = { ...of, outcome: seatOutcome(partWork(work, of), of.seat.key) }, run = runOf.get(key);
       if (run) { now.set(run, part); continue; }
       // Done is said at the last report that came in: a Run that then ended in an error says that in its tally, not as a report.
-      let latest: { at: string; words: string } | null = null;
-      for (const job of jobs) {
-        if (!job.report?.receivedAt) continue;
-        const reply = { at: job.report.receivedAt, words: job.report.words };
-        if (!latest || reply.at >= latest.at) latest = reply;
-      }
-      if (latest) done.push({ ...part, ...latest });
+      const reported = inOrder(job => job.report?.receivedAt, jobs.filter(job => job.report?.receivedAt)).at(-1);
+      if (reported?.report) done.push({
+        ...part, seat: seats.get(reported.seat)!, at: reported.report.receivedAt!, words: reported.report.words,
+      });
     }
     done.sort((a, b) => a.at < b.at ? 1 : -1);
     return { now, done, any: workItems(work, records ?? []).length > 0 };
@@ -175,6 +173,7 @@ function DoneRow({ part: { key, seat, at, words, outcome }, open, toggle, onFoll
   toggle: (key: string, row: HTMLElement) => void; onFollow: (id: string) => void }) {
   const { t, role, clock } = useTurnWords();
   const task = seat.role === "child" ? seat.task ?? undefined : undefined;
+  const model = !task && seatModelLabel(seat);
   // Measured where it is folded (watchCut, as a History row's words): the row is a button or a still box by the answer,
   // so its words are drawn anew when it turns, and the watch moves to them with it.
   const [cut, setCut] = useState(false);
@@ -186,7 +185,11 @@ function DoneRow({ part: { key, seat, at, words, outcome }, open, toggle, onFoll
   const inner = <>
     <span className="flex min-w-0 items-baseline gap-2">
       <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span>
-        <span className="whitespace-nowrap font-medium text-muted">{role(seat)}</span>{!task && <span className="whitespace-nowrap">{seatModel(seat)}</span>}</span>
+        <span className="flex min-w-0 max-w-full items-center gap-1.5">
+          <span className="flex-none whitespace-nowrap font-medium text-muted">{role(seat)}</span>
+          {model && <AgentLabel label={model} agent={seat.agent ?? undefined} mark={!!seat.agent} />}
+        </span>
+      </span>
       <CardEnd task={task} open={opens ? open : undefined} /></span>
     {/* Their report's first sentence, cut to a line folded and whole open, in its place above what came of it. */}
     <span ref={said} data-working-said dir="auto" className={`mt-1 min-w-0 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5 ${open ? "" : "line-clamp-1"}`}>{words}</span>

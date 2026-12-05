@@ -28,7 +28,6 @@
     "say": {
       "accept": "Si está bien, <b>termina la tarea con este botón ({{finish}}).</b> Para pedir más, envía otra instrucción en lugar de terminarla.",
       "answer": "La IA asignada (el responsable) tiene una pregunta. Pulsa una opción para poner la respuesta en el cuadro de texto de abajo. <b>Envíala tal cual para responder.</b> Si prefieres, puedes responder con tus propias palabras sin elegir una opción.",
-      "conversation": "La conversación con la IA de recepción es <b>desechable</b>. Cuando se alargue, ábrela y bórrala con «{{clear}}». <b>Antes de borrarla, pide a la IA que convierta en tarea lo que quieras conservar.</b>",
       "detail": "En este panel <b>puedes revisar el progreso y los resultados de cada tarea.</b>",
       "label": "Esta etiqueta indica a la IA <b>de qué tarea o proyecto hablas</b>. Sin ella, lo deduce de la conversación. Prueba a quitarla y enviar tu petición.",
       "more": "Cuando hayas revisado el informe, <b>puedes seguir pidiendo.</b> Prueba a pedir otra versión para comparar.",

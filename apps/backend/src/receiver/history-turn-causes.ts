@@ -3,6 +3,7 @@ import type { ReadRunRecord, RunId } from '@alpacawork/contract';
 import { carrierOf, compareRunIds } from '@alpacawork/contract/run';
 import type { StoredRequest } from '@alpacawork/runs';
 import type { RecordsReader, TaskBundle } from './projection-contract.js';
+import { rememberRequestRun } from './history-request-run.js';
 import { finishRecords } from './record-work.js';
 
 export function listedTurnBundle(records: RecordsReader, id: string) {
@@ -57,7 +58,7 @@ export function* turnCauseSteps(records: RecordsReader, id: string) {
   for (const list of byPlacement.values()) {
     let prior: string | undefined;
     for (const run of list.sort(byCreated)) {
-      if (!creator.has(run.requestId)) creator.set(run.requestId, run);
+      rememberRequestRun(creator, run.requestId, run);
       if (requests.get(run.requestId)?.purpose !== 'return_continuation') prior = run.requestId;
       if (prior) instruction.set(run.id, prior);
       yield;

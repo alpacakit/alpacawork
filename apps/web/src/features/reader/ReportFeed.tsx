@@ -10,7 +10,7 @@ import { markdownMedia, markdownMediumId } from "@/domain/markdown";
 import { errorText } from "@/data/client";
 /* Hallmark · component: report feed · genre: modern-minimal · theme: existing app tokens
  */
-import { createContext, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, useDeferredValue } from "react";
+import { memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, useDeferredValue } from "react";
 import { followAway, followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
 import { usePeopleFor, usePeopleStatusFor, useTaskHistory } from "@/data/queries";
 import { useTranslation } from "react-i18next";
@@ -86,7 +86,7 @@ import { TaskAbout } from "./TaskAbout";
 import { MediaThumb } from "./TaskMedia";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
-import { DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
+import { AgentNames, DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport } from "./scroll-report";
 import { cancelWorkAfterSend, showWorkAfterSend } from "./work-after-send";
 import { heldReport, keepPressedRow } from "./reading-position";
@@ -1301,7 +1301,7 @@ const useTaskPeople = () => useContext(TaskPeople);
 function rowEnds(row: HistoryRow): HistoryRow["name"] {
   const { carriedOn, recipient } = row.report;
   return carriedOn && recipient && "ends" in row.name
-    ? { ends: [row.name.ends[0], { ...row.name.ends[0], agent: carriedOnAgent(recipient) }] } : row.name;
+    ? { ends: [row.name.ends[0], { ...row.name.ends[0], agent: carriedOnAgent(recipient), by: recipient.profileKey }] } : row.name;
 }
 const carriedOnAgent = (agent: NonNullable<ReportEvent["recipient"]>) =>
   runAgentLabel({ agent: agent.profileKey, modelId: agent.modelId ?? null, effort: agent.effort ?? null });
@@ -1313,7 +1313,6 @@ function carriedOnWords(report: ReportEvent, names: readonly ModelName[], t: TFu
   return next ? t("reportFeed.row.carriedOn.to", { reason, next: `${next.profileKey} ${modelLabel(carriedOnAgent(next), names).short}` })
     : t("reportFeed.row.carriedOn.next", { reason });
 }
-const AgentNames = createContext<readonly ModelName[]>([]);
 
 /** Parents whose work below was unfolded, so coming Back from a child finds the row as it was left. */
 const unfoldedBelow = new Set<string>();

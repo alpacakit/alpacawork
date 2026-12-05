@@ -10,18 +10,19 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { turnResources } from "@/data/turns";
-import type { HistoryRow } from "@/domain/history-rows";
+import type { HistoryRow, NameEnd } from "@/domain/history-rows";
 import { carriesAnswer } from "@/domain/history-turns";
 import { tokenText } from "@/domain/tokens";
-import { agentLabel, modelLabel } from "@/domain/agent-label";
+import { agentLabel, agentModelName, modelLabel, type ModelLabel } from "@/domain/agent-label";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { reducedMotion } from "@/lib/motion";
 import { watchCut } from "@/lib/words-cut";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import { LaneTrack, LANE_TINT, sameLanes, type Flow, type LaneInk, type RowLanes } from "../lanes";
 import type { MarkdownTask } from "../MarkdownBody";
+import { AgentNames } from "../feed-context";
 import { ReportBody } from "../ReportBody";
-import { meantEnding, SeatMark, seatModel, seatModelName, SENT_BACK_INK, UseMark, useEndingWords, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
+import { meantEnding, SeatMark, seatModelLabel, SENT_BACK_INK, UseMark, useEndingWords, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
 import { AnswerPicks, VerdictCompletion, useVerdictDetails } from "./TurnVerdict";
 
 export type WorkReading = { task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void };
@@ -31,11 +32,12 @@ type RowProps = {
 };
 
 /** What the work's rows call a seat where its role alone does not tell it from another (TurnFlow's lane names). */
-export const SeatNames = createContext<(seat: TurnSeat) => string | null>(() => null);
+export type SeatName = { label: string; family?: string; ordinal?: number };
+export const SeatNames = createContext<(seat: TurnSeat) => SeatName | null>(() => null);
 function useSeatName() {
   const { role } = useTurnWords();
   const named = useContext(SeatNames);
-  return (seat: TurnSeat) => named(seat) ?? role(seat);
+  return (seat: TurnSeat) => named(seat)?.label ?? role(seat);
 }
 
 export const seatInk = (seat: TurnSeat | undefined): LaneInk => seat?.role === "user" ? "you" : seat?.role === "coordinator" ? "coordinator" : "task";
@@ -70,7 +72,7 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, fl
   const more = !failed && (request?.more || report?.more);
   const used = report && (row.job.skills.length > 0 || row.job.mcp.length > 0);
   const about = request?.again?.at || request?.answers?.title ? <RequestContext again={request.again?.at} answers={request.answers?.title} /> : undefined;
-  return <DetailRow at={row.at} kind={kind} sender={sender} receiver={receiver} receiverVisible={namedSeats} lines={lines}
+  return <DetailRow at={row.at} kind={kind} sender={sender} receiver={receiver} initialAgent={request?.initialAgent} receiverVisible={namedSeats} lines={lines}
     text={text} outcome={used ? <Usage job={row.job} /> : undefined}
     tone={failed ? "var(--error)" : undefined} tag={request?.again ? t("turns.redoTag") : undefined}
     addressed={{ job: request?.id ?? (row.job.requests.some(each => each.id === row.job.id) ? undefined : row.job.id), piece: row.job.id, run: report?.run, open: request ? "request" : "report" }}
@@ -97,40 +99,48 @@ function sameContent(a: WorkRow, b: WorkRow) {
 type Address = { job?: string; piece?: string; run?: string; record?: string; open?: "request" | "report" };
 
 /** The heading and its two-line preview have the same geometry before and after expansion. */
-function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisible, lines, text, outcome, action, tone, tag, more, named, addressed, verdict,
+function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName, initialAgent, recipient, receiverVisible, lines, text, outcome, action, tone, tag, more, named, addressed, verdict,
   expanded, renderText, replacesPreview }: {
   at: string; kind: string; sender?: TurnSeat; /** Who said it where they have no seat here, as its record names them. */ from?: string;
-  receiver?: TurnSeat; recipient?: string; receiverVisible?: boolean; lines: ReactNode;
+  senderName?: NameEnd; receiverName?: NameEnd; receiver?: TurnSeat; recipient?: string; receiverVisible?: boolean; lines: ReactNode;
+  initialAgent?: NonNullable<TurnJob["request"]>["initialAgent"];
   text: string; outcome?: ReactNode; action?: ReactNode; tone?: string; tag?: string; more?: boolean; named?: boolean; addressed?: Address; verdict?: string;
   expanded?: (close: () => void, settle: (state: string) => void) => ReactNode; renderText?: (text: string) => ReactNode; replacesPreview?: boolean;
 }) {
-  const { t, clock } = useTurnWords();
+  const { t, clock, role } = useTurnWords();
   const own = useContext(SeatNames);
+  const names = useContext(AgentNames);
   const [open, setOpen] = useState(false), [cut, setCut] = useState(false), [arrival, setArrival] = useState("wait");
   const button = useRef<HTMLButtonElement>(null);
   const canOpen = !!more || cut;
   const shown = canOpen && open;
-  // A recipient the record names, with no seat here, is told even where the lines are drawn.
-  const toShown = !!recipient && (receiver ? receiverVisible && receiver !== sender : true);
+  const original = initialAgent && receiver && (initialAgent.agent !== receiver.agent ||
+    initialAgent.modelId !== receiver.modelId || initialAgent.effort !== receiver.effort)
+    ? { ...agentModelName(initialAgent.modelId, initialAgent.effort, initialAgent.agent), agent: initialAgent.agent } : undefined;
+  // Name the recipient where a line can't identify them, including a request connected to a later attempt.
+  const toShown = !!recipient && (!receiver || receiver !== sender && (receiverVisible || !!original));
   const hasTail = !!outcome || toShown;
   const preview = useCallback((node: HTMLSpanElement | null) => {
     if (node && !more && !shown) return watchCut(node, setCut);
   }, [more, shown, text, hasTail]);
   useEffect(() => { if (named && canOpen) setOpen(true); }, [canOpen, named]);
   const close = () => { setOpen(false); button.current?.focus({ preventScroll: true }); };
-  // A seat named apart from another of its role already carries its model's family: the model stays a tooltip.
-  const modelOf = (seat: TurnSeat) => {
-    const name = own(seat) ? undefined : seatModelName(seat);
-    return name && modelLabel(name.full, [name]);
+  const labelOf = (seat: TurnSeat | undefined, recorded: NameEnd | undefined, word: string | undefined) => {
+    const named = seat && own(seat);
+    const model = seat && seatModelLabel(seat, named?.family);
+    const shown = model ?? (recorded?.agent ? modelLabel(recorded.agent, names) : undefined);
+    return { word: shown && seat ? role(seat) : word, model: shown, agent: model ? seat?.agent : recorded?.by, ordinal: shown ? named?.ordinal : undefined };
   };
-  const model = sender && modelOf(sender), toModel = receiver && toShown && modelOf(receiver);
+  const author = labelOf(sender, senderName, sender ? own(sender)?.label ?? role(sender) : from);
+  const to = original && receiver ? { word: role(receiver), model: modelLabel(original.full, [original]), agent: original.agent, ordinal: undefined }
+    : labelOf(receiver, receiverName, recipient);
+  const toText = [to.word, to.model?.full, to.ordinal].filter(part => part !== undefined).join(" ");
   const lead = <>
     <span className="flex h-5 min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-soft">
       <time dateTime={at || undefined} className="flex-none tabular-nums">{at && clock(at)}</time>
       <span className="flex-none" style={{ color: tone }}>{kind}</span>
-      {sender && <SeatLabel seat={sender} title={own(sender) ? seatModel(sender) || undefined : undefined} />}
-      {!sender && from && <span className="flex-none font-semibold text-ink">{from}</span>}
-      {model && sender && <AgentLabel data-turn-model label={model} agent={sender.agent ?? undefined} mark={!!sender.agent} className="text-muted" />}
+      {author.word && <SeatLabel seat={sender} word={author.word} />}
+      <DetailAgent {...author} />
       {tag && <span className="flex-none" style={{ color: SENT_BACK_INK }}>{tag}</span>}
       {canOpen && <span className="-mr-1.5 ml-auto flex flex-none items-center"><DisclosureChevron open={shown} /></span>}
     </span>
@@ -155,15 +165,15 @@ function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisibl
         : <div className={trigger}>{lead}</div>}
       {hasTail && <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-soft">
         {outcome}
-        {toShown && <span data-turn-to title={recipient} className="flex max-w-full flex-none items-center gap-1 whitespace-nowrap">
+        {toShown && <span data-turn-to title={toText} className="flex max-w-full flex-none items-center gap-1 whitespace-nowrap">
           {/* History's arrow, drawn: the glyph → stands below the words' middle. */}
           <Icon name="arrowRight" aria-hidden className="size-3 flex-none text-muted" /><span className="sr-only">→ </span>
           {receiver && <SeatMark role={receiver.role} />}
-          <span className={toModel ? "shrink-0" : "min-w-0 truncate"}>{recipient}</span>
-          {toModel && receiver && <AgentLabel label={toModel} agent={receiver.agent ?? undefined} mark={!!receiver.agent} className="ms-0.5 text-muted" />}
+          <span className={to.model ? "shrink-0" : "min-w-0 truncate"}>{to.word}</span>
+          <DetailAgent {...to} className="ms-0.5" />
         </span>}
       </div>}
-      {recipient && !toShown && receiver !== sender && <span className="sr-only">→ {recipient}</span>}
+      {recipient && !toShown && receiver !== sender && <span className="sr-only">→ {toText}</span>}
       {action}
     </div>
     {canOpen && <DisclosureBody release open={shown} swap={arrival} className="mr-0 overflow-clip pr-0">
@@ -225,6 +235,8 @@ function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, verd
   // An end with no seat here is named as the record names it.
   const said = (end: NonNullable<HistoryRow["flow"]["to"]>) => `${t(`reportFeed.row.party.${end.role === "member" ? "member" : end.party}`)}${end.party === "child" || end.party === "other" ? ` ${end.taskId ?? ""}` : ""}`.trim();
   const { from: start, to: end } = row.flow, from = sender ? undefined : said(start);
+  const senderName = "own" in row.name ? row.name.own : row.name.ends[0];
+  const receiverName = "ends" in row.name ? row.name.ends[1] : undefined;
   const sameEnd = !!end && end.party === start.party && end.taskId === start.taskId && (end.role === "member") === (start.role === "member");
   const recipient = receiver ? name(receiver) : end && !sameEnd ? said(end) : undefined;
   const saidAs = carriesAnswer(row) ? "answer" : report.kind === "dialogue" ? "request" : report.kind === "report" && report.set === "done" ? "done" : report.kind;
@@ -245,7 +257,7 @@ function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, verd
   const extra = detail.reason || detail.after || options;
   const completion = verdict && <VerdictCompletion verdict={verdict} />;
   const renderText = (text: string) => <ReportBody text={text} sourceTaskId={report.taskId} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />;
-  return <DetailRow at={at} kind={t(`reportFeed.row.kind.${saidAs}`)} sender={sender} from={from} receiver={receiver} receiverVisible={namedSeats}
+  return <DetailRow at={at} kind={t(`reportFeed.row.kind.${saidAs}`)} sender={sender} senderName={senderName} from={from} receiver={receiver} receiverName={receiverName} receiverVisible={namedSeats}
     recipient={recipient} lines={lines} text={text} outcome={tail || used ? <>{tail && <span className="block truncate">{tail}</span>}{used && <Usage job={used} />}</> : undefined}
     named={named} more={more || !!extra} replacesPreview={!!body?.trimStart().startsWith(text.slice(0, 40))}
     verdict={verdict?.code} addressed={{ record: row.key }}
@@ -268,11 +280,22 @@ function JudgmentRow({ verdict, at, sender, home, jump, lines }: {
     action={<VerdictCompletion verdict={verdict} />} tone={detail.ink} verdict={verdict.code} />;
 }
 
+/** The same rendering for both ends of a detail row, with a number when the models still need distinguishing. */
+function DetailAgent({ model, agent, ordinal, className = "" }: {
+  model?: ModelLabel; agent?: string | null; ordinal?: number; className?: string;
+}) {
+  if (!model) return null;
+  return <span data-turn-model className={`flex min-w-0 items-center gap-1 text-muted ${className}`}>
+    <AgentLabel label={model} agent={agent ?? undefined} mark={!!agent} />
+    {ordinal !== undefined && <span className="flex-none">{ordinal}</span>}
+  </span>;
+}
+
 /** A seat's mark and name, in its lane's ink. */
-function SeatLabel({ seat, title }: { seat: TurnSeat; title?: string }) {
-  const name = useSeatName();
+function SeatLabel({ seat, word }: { seat?: TurnSeat; word: string }) {
+  const ink = seatInk(seat);
   return <span className="flex flex-none items-center gap-1">
-    <SeatMark role={seat.role} /><span className="font-semibold" title={title} style={{ color: seatInk(seat) !== "task" ? LANE_TINT[seatInk(seat)] : "var(--ink)" }}>{name(seat)}</span>
+    {seat && <SeatMark role={seat.role} />}<span className="font-semibold text-ink" style={{ color: ink !== "task" ? LANE_TINT[ink] : undefined }}>{word}</span>
   </span>;
 }
 
@@ -280,6 +303,7 @@ function SeatLabel({ seat, title }: { seat: TurnSeat; title?: string }) {
 function DetailNote({ at, note, seat }: { at: string; note: WorkNote; seat?: TurnSeat }) {
   const { t, clock } = useTurnWords();
   const endingWords = useEndingWords();
+  const name = useSeatName();
   const ended = note.of === "ending" ? note.job.ending : null;
   let words: ReactNode;
   if (note.of === "conversation") {
@@ -303,7 +327,7 @@ function DetailNote({ at, note, seat }: { at: string; note: WorkNote; seat?: Tur
   if (ended) words = <span className={meantEnding(ended.outcome) ? "" : "text-error"}>{endingWords(ended.outcome)}</span>;
   return <div className="flex min-w-0 items-center gap-1.5 py-1 text-xs text-soft">
     {at && <time dateTime={at} className="flex-none tabular-nums">{clock(at)}</time>}
-    {seat && <SeatLabel seat={seat} />}
+    {seat && <SeatLabel seat={seat} word={name(seat)} />}
     <span className="min-w-0 truncate">{words}</span>
   </div>;
 }

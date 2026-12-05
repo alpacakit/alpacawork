@@ -3,7 +3,7 @@ import { Trans } from "react-i18next";
 import type { TurnJob, TurnSeat, TurnVerdict } from "@alpacawork/contract";
 import { settlesResult } from "@alpacawork/raw/reasons";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { agentModelName } from "@/domain/agent-label";
+import { agentModelName, modelLabel } from "@/domain/agent-label";
 import { causeReason } from "@/domain/run-labels";
 import { sentBack, setAside } from "@/domain/history-turns";
 import { useFeedClock, useFeedWords } from "../feed-context";
@@ -30,8 +30,14 @@ export function shortModel(model: string): string {
   const name = model.slice(model.lastIndexOf("/") + 1);
   return name.split("-").filter(part => /^[a-z]{2,}$/i.test(part)).at(-1) ?? name;
 }
-export const seatModelName = (seat: TurnSeat) => seat.modelId ? agentModelName(seat.modelId, seat.effort, seat.agent ?? "") : undefined;
+const seatModelName = (seat: TurnSeat) => seat.modelId ? agentModelName(seat.modelId, seat.effort, seat.agent ?? "") : undefined;
 export const seatModel = (seat: TurnSeat) => seatModelName(seat)?.full ?? "";
+export function seatModelLabel(seat: TurnSeat, family?: string) {
+  const name = seatModelName(seat);
+  if (!name) return undefined;
+  const label = modelLabel(name.full, [name]);
+  return family ? { ...label, name: family, short: family + label.suffix } : label;
+}
 
 /** What a verdict is to the eye: sent back, set aside, used, or neither (asked to go on, held). */
 export const verdictTone = (verdict: Pick<TurnVerdict, "code">) => !settlesResult(verdict.code) ? "var(--ink)"

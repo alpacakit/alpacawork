@@ -3,7 +3,7 @@ import { useIsMutating, useQueries } from "@tanstack/react-query";
 import { z } from "zod";
 import { useShallow } from "zustand/react/shallow";
 import { useEveryTaskIndex, useHomeList, useListPlace, useWorkspaceInfo } from "@/data/queries";
-import { ApiError } from "@/data/client";
+import { ApiError, READ_RETRIES, unreachable } from "@/data/client";
 import { api } from "@/data/resources";
 import { useCoarsePointer } from "@/lib/input-capabilities";
 import { PUSH_CHANGE, pushSupported } from "@/data/push";
@@ -141,25 +141,28 @@ export function doneSince(stage: GoingStage, done: readonly DonePress[], before:
   return { at, presses, fresh: done.filter(each => !presses.includes(each.press)).map(each => each.task) };
 }
 
-const stateRead = z.object({ task: z.object({ state: z.string() }) });
+const stateRead = z.object({ task: z.object({ state: z.string(), lifecycle: z.string() }) });
 /**
  * Each of `ids`' state as the server says it now: the list's row while it holds one; once the list lets it go (finished,
  * stopped, or anything else), the Task read again from the server, each time it is let go and on each load. Undefined
- * while that read is under way (tried again until it is read, unless the Task is gone): not known.
+ * while the read is pending, null when the Task is deleted or the read failed permanently.
  */
-export function useServerState(ids: readonly string[], byId: ReadonlyMap<string, Task>): (id: string) => string | undefined {
+function useFinishedHere(ids: readonly string[], byId: ReadonlyMap<string, Task>) {
   const root = useWorkspaceInfo((info) => info.root);
   const reads = useQueries({ queries: ids.map(id => ({
     queryKey: ["guide-task-state", root, id] as const,
-    queryFn: ({ signal }: { signal: AbortSignal }) => api.request(`task/view?task=${encodeURIComponent(id)}`, stateRead, signal).then(read => read.task.state),
-    enabled: !byId.has(id), staleTime: 0, retry: (_: number, error: Error) => !(error instanceof ApiError && error.code === "not_found"), refetchOnWindowFocus: false, refetchOnReconnect: false,
+    queryFn: ({ signal }: { signal: AbortSignal }) => api.request(`task/view?task=${encodeURIComponent(id)}`, stateRead, signal).then(({ task }) => task.lifecycle === "deleted" ? null : task.state),
+    enabled: !byId.has(id), staleTime: 0,
+    retry: (count: number, error: Error) => count < READ_RETRIES && (unreachable(error) || error instanceof ApiError && error.code === "unavailable"),
+    refetchOnWindowFocus: false, refetchOnReconnect: false,
   })) });
-  return id => {
+  return finishedHere(ids.map((id, index) => {
     const listed = byId.get(id);
     if (listed) return listed.state;
-    const read = reads[ids.indexOf(id)];
-    return read && !read.isFetching ? read.data : undefined;
-  };
+    const read = reads[index]!;
+    if (read.fetchStatus !== "idle") return undefined;
+    return read.isError ? null : read.data;
+  }));
 }
 
 /**
@@ -242,8 +245,7 @@ export function useGuide(screen: GuideScreen, stage: GoingStage, reads: Readonly
   const pushOffHere = usePushOff(screen, reads.has("push"));
   const coordinator = coordinatorFacts({ since: stage.stage === "started" ? stage.at : null, turns, sending });
   const pressed = closes ? [...new Set([...stage.finished ?? [], ...fresh])] : NO_TASKS;
-  const finished = finishedHere(pressed, useServerState(pressed, index.byId));
-  const doneHere = finished.length > 0;
+  const doneHere = useFinishedHere(pressed, index.byId);
   const facts: GuideFacts = { screen, stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, soon, labelled, drafting, reading: selected !== null, open,
     pushOff: pushOffHere, apps };
   const ready = useConversation(state => state.conversation !== null);
