@@ -41,6 +41,11 @@ const done = (status, response) => emit({ event: 'result', result: { conversatio
 const step = (step_index, step_type, state, extra) => emit({ event: 'step_update', step_update:
   { conversation_id: session, step_index, step_type, state, ...extra } });
 
+if (text === 'broken-before-init') {
+  // The output stops before the conversation is known: the Run still has to hear why it was cut off.
+  process.stdout.write('{"event":');
+  process.exit(1);
+}
 if (text === 'auth') {
   emit({ event: 'result', result: { conversation_id: '', status: 'ERROR', error: 'authentication required' } });
   process.exitCode = 1;
@@ -48,6 +53,7 @@ if (text === 'auth') {
   emit({ event: 'init', conversation_id: text === 'foreign' ? 'unexpected' : session, init: { model: flag('--model'),
     expanded_commands: compacting ? [{ name: 'compact', type: 'system' }] : [] } });
   if (compacting) {
+    if (existsSync('broken-compaction')) { process.stdout.write('{"event":'); process.exit(1); }
     if (!existsSync('missing-checkpoint')) step(3, 'checkpoint', 'DONE');
     done('SUCCESS', '');
   } else {

@@ -50,6 +50,9 @@ export type BridgeEvent =
    * `unsettled`: the agent's output broke, so whether a tool call was left running is unknown and the request must not go
    * to another AI either. */
   | { type: 'turn.failed'; error: RunFailure; answered?: true; unsettled?: true }
+  /** The Run's own fact: reading the agent's output stopped, whatever its conversation or whether a turn had begun.
+   * A conversation's own failure, when it has one, stays the Run's explanation; this explains the Run when none does. */
+  | { type: 'run.cut_off'; message: string }
   /** How full the main conversation is, as the agent last said (contextUpdateSchema). */
   | { type: 'context.updated'; context: ContextUpdate }
   | ({ type: 'error' } & RunFailure)

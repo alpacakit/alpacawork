@@ -1,13 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
+import { readRunFailure } from '@alpacawork/backend/test-dist/runs/error-cause.js';
 import { readEnd } from '@alpacawork/backend/test-dist/runs/result-observation.js';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
-import { RUN_FILES } from '@alpacawork/contract/run';
+import { runFolder, RUN_FILES } from '@alpacawork/contract/run';
 import { RUN_FAILURE_MESSAGE_LIMIT } from '@alpacawork/contract/run-failure';
 import { AGENT_CHECK_MS } from '@alpacawork/contract';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnBridge } from './helpers/bridge-process.ts';
@@ -30,6 +31,14 @@ function setup(t: TestContext, session?: string) {
     '--model', 'gemini-4-hydrogen', '--effort', 'low', ...session ? ['--conversation', session] : []], { cwd: area });
   const log = join(area, 'agy-calls.jsonl');
   return { ...h, area, calls: () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line)) : [] };
+}
+
+/** The Run's failure explanation as the screen reads it, from the bridge's own output. */
+function diagnose(h: ReturnType<typeof setup>, id: string, session: { provider: string; id: string } | null) {
+  const folder = runFolder(h.area, id);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
+  return readRunFailure(h.area, { id, state: 'failed', reason: 'exit', resumes: null, session, launch: { adapter: 'agy' } });
 }
 
 test('Antigravity finishes a turn before taking the next instruction in the same conversation', async t => {
@@ -113,6 +122,27 @@ test('Antigravity checks for a checkpoint before reporting compaction success', 
       ['fixture-conversation', null], ['fixture-conversation', 'follow-up'],
     ]);
   }
+});
+
+test('Antigravity tells the Run why compaction was cut off before its first instruction', async t => {
+  const h = setup(t, 'fixture-conversation');
+  writeFileSync(join(h.area, 'broken-compaction'), '');
+  h.child.stdin.end(JSON.stringify({ id: 'after', text: 'follow-up', compact: { instructions: null } }) + '\n');
+  assert.equal(await h.exited, 1);
+  assert.equal(h.events().some(event => event.type === 'turn.started'), false);
+  // The screen reads the Run's failure from its output, not from the bridge's stderr.
+  const failure = diagnose(h, 'R-compaction', { provider: 'agy', id: 'fixture-conversation' });
+  assert.match(failure?.message ?? '', /incomplete JSON line/);
+});
+
+test('Antigravity tells the Run why it was cut off before its conversation was known', async t => {
+  const h = setup(t);
+  h.send('one', 'broken-before-init');
+  h.child.stdin.end();
+  assert.equal(await h.exited, 1);
+  assert.equal(h.events().some(event => event.type === 'thread.started'), false);
+  const failure = diagnose(h, 'R-before-init', null);
+  assert.match(failure?.message ?? '', /incomplete JSON line/);
 });
 
 test('Antigravity keeps failed exits, foreign conversations and signed-out starts from succeeding', async t => {

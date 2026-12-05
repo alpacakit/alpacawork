@@ -150,6 +150,9 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
     if (broken !== null) end = 'failed' in end
       ? { ...end, failed: failureWithBrokenOutput(end.failed, broken), unsettled: true }
       : { failed: broken, answered: true };
+    // A cut-off is the Run's own fact, not its conversation's: say it for a compaction and before the conversation is
+    // known too. A conversation's own failure, when it has one, stays the Run's explanation (the reader prefers it).
+    if (broken !== null && 'failed' in end) this.io.emit({ type: 'run.cut_off', message: end.failed });
     const { purpose } = turn;
     if (purpose.kind === 'compaction') {
       // Its own events are not the Run's (emit); that it compacted is, once.
