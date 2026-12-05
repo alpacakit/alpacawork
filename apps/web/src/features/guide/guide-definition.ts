@@ -306,8 +306,9 @@ export const GUIDE: readonly GuideEntry[] = [
   { id: "detail", phase: "turn", part: "detail", clear: ["foot", "overInput"], side: "left", next: true, when: f => f.reading && !f.drafting,
     say: t => t("tree:guide.say.detail") },
   // A question open in the detail with its answer in the input (a choice picked, or words written): the send button,
-  // and where the answer goes. Above the question's own step, which said how to answer.
-  { id: "send-answer", phase: "turn", turn: true, part: "send", clear: ["input", "panel", "detail"], side: "top", align: "end",
+  // and where the answer goes. Above the question's own step, which said how to answer. Right over the button, over an
+  // open conversation's foot too, so its arrow lands on the button rather than on the conversation's top.
+  { id: "send-answer", phase: "turn", turn: true, part: "send", clear: ["input", "detail"], side: "top", align: "end",
     when: f => openTurn(f, "question") && f.drafting, roles: "sent",
     say: t => t("tree:guide.say.sendAnswer"), again: t => t("tree:guide.again.sendAnswer") },
   // A question open in the detail, until its answer is sent: right beside the questions' box, over the detail's margin;
