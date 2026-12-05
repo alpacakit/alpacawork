@@ -61,3 +61,13 @@ it('locking the input releases a pending press before it can hide a committed an
   reader.rerender(<Reader disabled />);
   expect(document.querySelector('[data-answer-cue-hidden]')).toBeNull();
 });
+
+it('a chip the editor puts back while its flight is pending is hidden before it is painted', async () => {
+  const reader = render(<Reader />);
+  pending();
+  input.innerHTML = '<span data-answer-task="T1" data-answer-question="Q1" data-answer-n="1"><span>Option1</span></span>';
+  await Promise.resolve();
+  expect(input.firstElementChild!.hasAttribute('data-answer-cue-hidden')).toBe(true);
+  reader.unmount();
+  expect(document.querySelector('[data-answer-cue-hidden]')).toBeNull();
+});

@@ -87,15 +87,16 @@ const sizesOf = (card: Look, chip: Look) => ({ card: card.size, chip: chip.size,
   shadow: { width: (card.size.width + chip.size.width) / 2, height: (card.size.height + chip.size.height) / 2 } });
 
 /**
- * Hand the rest of the flight to the compositor, from `start` (timeline time) for `span` ms. It replaces the
- * flight before it in the same task, so no frame shows the parts at rest.
+ * Hand the rest of the flight to the compositor for `span` ms. It replaces the flight before it in the same task, so
+ * no frame shows the parts at rest. From `start` (timeline time) when it continues a flight already on screen; with
+ * none, it holds its first pose until it is started.
  */
-export function fly(view: Shape, samples: Sample[], start: number, span: number) {
+export function fly(view: Shape, samples: Sample[], start: number | null, span: number) {
   const poses = samples.map(sample => poseOf(sizesOf(view.looks.card, view.looks.chip), sample));
   for (const animation of view.flight) animation.cancel();
   view.flight = (Object.keys(view.parts) as (keyof Shape["parts"])[]).map(name => {
     const animation = view.parts[name].animate(poses.map(pose => pose[name]), { duration: Math.max(1, span), fill: "forwards", easing: "linear" });
-    animation.startTime = start;
+    if (start === null) animation.pause(); else animation.startTime = start;
     return animation;
   });
 }
