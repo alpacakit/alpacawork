@@ -62,11 +62,15 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     try {
       await setup.locator("[data-setup-next]").click();
       await expect(setup.locator('[data-setup-step="agents"]')).toHaveAttribute("aria-current", "step");
-      const loading = setup.getByRole("status", { name: "Loading" });
+      const loading = setup.getByRole("status", { name: "Loading" }).filter({ has: page.locator("li") });
       const firstRow = loading.locator("li").first();
       await expect(firstRow).toBeVisible();
       firstRowTop = (await firstRow.boundingBox())!.y;
-      await expect(setup.locator("[data-setup-next]")).toHaveCount(0);
+      await expect(setup.getByRole("heading", { level: 1, name: "Agents for your tasks" })).toBeVisible();
+      await expect(setup.getByRole("button", { name: "Back", exact: true })).toBeEnabled();
+      const next = setup.getByRole("button", { name: "Next", exact: true });
+      await expect(next).toBeVisible();
+      await expect(next).toBeDisabled();
       // Only Codex is enabled in the saved config, so there is no first-AI choice to make room for.
       await expect(loading.getByText("First AI to use", { exact: true })).toHaveCount(0);
     } finally {
@@ -125,3 +129,34 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.screenshot({ path: test.info().outputPath(`welcome-${width}.png`) });
   });
 }
+
+test("agent choices can be made while setup waits for the usage data decision", async ({ page, runtime }) => {
+  await enroll(page, runtime);
+  let releaseUsage!: () => void;
+  const usage = new Promise<void>(resolve => { releaseUsage = resolve; });
+  await page.route("**/api/telemetry/status", async route => {
+    await usage;
+    await route.fulfill({ json: { state: "not_asked", blockedBy: null, digest: null, id: null } });
+  });
+  await page.goto(runtime.origin);
+  const setup = page.locator("[data-setup-screen]");
+  await setup.locator("[data-setup-language]").selectOption("en");
+  await setup.locator("[data-setup-next]").click();
+  const agents = setup.locator('[data-setup-panel="agents"]');
+  const grok = agents.locator('[data-setup-agent="grok"]').getByRole("switch");
+  const next = agents.getByRole("button", { name: "Next", exact: true });
+
+  try {
+    await grok.click();
+    await expect(agents.getByRole("status", { name: "Loading" })).toBeVisible();
+    await expect(grok).toBeChecked();
+    await expect(agents.getByRole("checkbox")).toHaveCount(0);
+    await expect(next).toBeDisabled();
+  } finally {
+    releaseUsage();
+  }
+
+  await expect(agents.getByRole("checkbox")).toBeChecked();
+  await expect(grok).toBeChecked();
+  await expect(next).toBeEnabled();
+});

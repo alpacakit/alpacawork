@@ -8,20 +8,14 @@ import { cn } from "@/lib/utils";
  * them, its own first, at the end of the content (never fixed over a field being typed in). */
 export function StepButtons({ back, other, children, failure }: { back?: { onClick: () => void; disabled?: boolean }; other?: ReactNode; children: ReactNode; failure?: ReactNode }) {
   const { t } = useTranslation("setup");
-  return <StepButtonLayout failure={failure} back={back && <button type="button" disabled={back.disabled} onClick={back.onClick}
-    className="inline-flex min-h-8 items-center gap-1 text-muted hover:text-ink disabled:opacity-38 narrow:self-start">
-    <Icon name="left" className="size-3.5" />{t("back")}</button>}>
-    {other}{children}
-  </StepButtonLayout>;
-}
-
-export function StepButtonLayout({ back, children, failure }: { back?: ReactNode; children: ReactNode; failure?: ReactNode }) {
   return <div className="mt-6 border-t border-line pt-5">
     {failure}
     {/* A phone reads it bottom up (the step's own button first, Back last), from the order a computer shows. */}
     <div className="flex items-center gap-3 narrow:flex-col-reverse narrow:items-stretch">
-      {back}
-      <div className="ml-auto flex items-center gap-3 narrow:contents">{children}</div>
+      {back && <button type="button" disabled={back.disabled} onClick={back.onClick}
+        className="inline-flex min-h-8 items-center gap-1 text-muted hover:text-ink disabled:opacity-38 narrow:self-start">
+        <Icon name="left" className="size-3.5" />{t("back")}</button>}
+      <div className="ml-auto flex items-center gap-3 narrow:contents">{other}{children}</div>
     </div>
   </div>;
 }

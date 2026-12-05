@@ -20,7 +20,7 @@ import { TelemetryDetailsLink } from "@/features/telemetry/TelemetryDetailsLink"
 import { readServerAgents } from "@/features/panels/server-agent-draft";
 import { setupSave } from "./save";
 import { agentDefaults, agentDisplayName, canWork, firstAgentOf, startAgents, usableAgents, type AgentSwitches, type StartAgent } from "./rules";
-import { FailureLine, Loading, StepButtonLayout, StepButtons } from "./parts";
+import { FailureLine, Loading, StepButtons } from "./parts";
 
 type Failure = { at: "agents" | "consent" | "check"; detail: string } | null;
 
@@ -31,6 +31,7 @@ const switchState = "min-w-[3em] text-right narrow:min-w-0 narrow:text-xs";
 const signInButton = "min-h-10 px-4 text-base pointer-coarse:min-h-11 narrow:col-[2/-1] narrow:justify-self-start";
 const nextButton = "min-h-11 px-6 narrow:w-full";
 const loadingButton = "pointer-events-none border-transparent bg-placeholder text-transparent";
+const loadingAnimation = "animate-placeholder [&_.animate-placeholder]:animate-none";
 const firstAgentSection = "border-t border-line py-3 text-sm";
 const firstAgentChoices = "flex flex-wrap items-center gap-x-4 gap-y-2 text-muted";
 const firstAgentOption = "inline-flex min-h-8 items-center gap-1.5 pointer-coarse:min-h-11";
@@ -61,21 +62,23 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
   const [picked, setPicked] = useState<string | null>(null);
   const defaults = drafts && status.data ? agentDefaults(rows, configuredOn, rememberedDefaults) : rememberedDefaults;
   // Keep the first observed default for later checks. Resolve it in this render so the inspection and its switches
-  // appear together, including when a slower settings or usage-data read still holds the placeholder on screen.
+  // appear together, even if the settings arrive after the inspection.
   if (defaults !== rememberedDefaults) rememberDefaults(defaults);
   const readFailure = [settings, status, telemetry.status].find(read => read.isError);
-  const prepared = !!drafts && !!status.data && rows.every(row => row.status !== "checking") && !!telemetry.status.data;
+  const agentsReady = !!drafts && !!status.data && rows.every(row => row.status !== "checking");
+  const consentState = telemetry.status.data?.state;
   // The person's choice over the default; a row that cannot take work now is off, so it is neither offered nor saved enabled.
   const on = useMemo((): AgentSwitches => Object.fromEntries(rows.map(row => [row.name, canWork(row) && (chosen[row.name] ?? defaults[row.name] ?? false)])),
     [rows, chosen, defaults]);
   const usable = usableAgents(rows, on);
   const first = firstAgentOf(usable, picked, loaded?.aiStack);
   // Asked here until it is answered; a changed consent version is asked again here as well.
-  const asksConsent = telemetry.status.data?.state === "not_asked" || telemetry.status.data?.state === "needs_reask";
+  const asksConsent = consentState === "not_asked" || consentState === "needs_reask";
   // Ticked at first; it is saved only once the person goes on, whichever way they leave it.
   const [consent, setConsent] = useState(true);
   const [failure, setFailure] = useState<Failure>(null);
   const [busy, setBusy] = useState(false);
+  const canContinue = agentsReady && !!consentState && !busy;
   const firstHintId = useId();
 
   const fail = (at: NonNullable<Failure>["at"], error: unknown) => {
@@ -87,7 +90,7 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
    * keeps, so an agent that cannot take work (switched off here) is not left enabled for requests to go to.
    */
   const next = async () => {
-    if (busy) return;
+    if (!canContinue) return;
     setBusy(true); setFailure(null);
     try {
       if (drafts && loaded) {
@@ -116,52 +119,51 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
   if (settings.data?.error) return <ReadFailure what={t("agents.title")} error={new Error(settings.data.error.message)} retry={() => void settings.refetch()} />;
   if (readFailure) return <ReadFailure what={t("agents.title")} error={readFailure.error} retry={() => void readFailure.refetch()} />;
   const canRecheck = rows.some(row => row.status === "missing" || row.status === "signedOut");
-  if (!prepared) {
-    // A configured switch can reserve its place while we check whether the agent can still be used.
-    const firstChoices = rows.filter(row => row.status === "checking"
-      ? row.configured && (chosen[row.name] ?? defaults[row.name] ?? configuredOn(row.name))
-      : on[row.name]).map(row => row.name);
-    return <AgentsLoading rows={rows} firstChoices={firstChoices} consent={asksConsent || !telemetry.status.data} recheck={canRecheck} />;
-  }
+  // Reserve places for configured choices while checking that they can still be used.
+  const firstChoices = agentsReady ? [] : rows.filter(row => row.status === "checking"
+    ? row.configured && (chosen[row.name] ?? defaults[row.name] ?? configuredOn(row.name))
+    : on[row.name]).map(row => row.name);
   const signed = rows.some(canWork);
   return <div data-setup-panel="agents">
-    {/* Lines only between rows: what follows the list (a choice, the usage data, the buttons) draws its own. */}
-    <ul className={agentList}>
-      {rows.map(row => <AgentRow key={row.name} row={row} on={!!on[row.name]} name={agentDisplayName(row.name)}
-        onChange={value => setChosen(before => ({ ...before, [row.name]: value }))} onRecheck={recheck} checking={status.isFetching} />)}
-    </ul>
-    {/* After installing a CLI or signing in elsewhere, the list is looked at again from here. */}
-    {canRecheck && <div className="pt-1">
-      <Button variant="quiet" data-setup-recheck disabled={status.isFetching} onClick={() => void recheck()}>{t("agents.recheck")}</Button>
-    </div>}
-    {failure?.at === "check" && <FailureLine text={t("agents.failed.check")} detail={failure.detail} />}
-    {usable.length > 1 && <div className={firstAgentSection}>
-      <div role="radiogroup" aria-label={t("agents.first")} aria-describedby={firstHintId} className={firstAgentChoices}>
-        <span>{t("agents.first")}</span>
-        {usable.map(name => <button key={name} type="button" role="radio" aria-checked={first === name} onClick={() => setPicked(name)}
-          className={cn(firstAgentOption, "text-ink")}>
-          <span className={cn("size-4 flex-none rounded-full border-[1.5px] border-muted", first === name && "border-[5px] border-ink")} />
-          {agentDisplayName(name)}</button>)}
-      </div>
-      <p id={firstHintId} className={firstAgentHint}>{t("agents.firstHint")}</p>
-    </div>}
-    {!usable.length && <Message tone="caution" size="line" className="mt-4" data-setup-no-agent
-      title={t(signed ? "agents.noneOnTitle" : "agents.noneReadyTitle")} description={t(signed ? "agents.noneOn" : "agents.noneReady")} />}
-    {asksConsent && <Consent checked={consent} onChange={setConsent} />}
+    {!agentsReady ? <AgentsLoading rows={rows} firstChoices={firstChoices} recheck={canRecheck} /> : <>
+      {/* Lines only between rows: what follows the list (a choice, the usage data, the buttons) draws its own. */}
+      <ul className={agentList}>
+        {rows.map(row => <AgentRow key={row.name} row={row} on={!!on[row.name]} name={agentDisplayName(row.name)}
+          onChange={value => setChosen(before => ({ ...before, [row.name]: value }))} onRecheck={recheck} checking={status.isFetching} />)}
+      </ul>
+      {/* After installing a CLI or signing in elsewhere, the list is looked at again from here. */}
+      {canRecheck && <div className="pt-1">
+        <Button variant="quiet" data-setup-recheck disabled={status.isFetching} onClick={() => void recheck()}>{t("agents.recheck")}</Button>
+      </div>}
+      {failure?.at === "check" && <FailureLine text={t("agents.failed.check")} detail={failure.detail} />}
+      {usable.length > 1 && <div className={firstAgentSection}>
+        <div role="radiogroup" aria-label={t("agents.first")} aria-describedby={firstHintId} className={firstAgentChoices}>
+          <span>{t("agents.first")}</span>
+          {usable.map(name => <button key={name} type="button" role="radio" aria-checked={first === name} onClick={() => setPicked(name)}
+            className={cn(firstAgentOption, "text-ink")}>
+            <span className={cn("size-4 flex-none rounded-full border-[1.5px] border-muted", first === name && "border-[5px] border-ink")} />
+            {agentDisplayName(name)}</button>)}
+        </div>
+        <p id={firstHintId} className={firstAgentHint}>{t("agents.firstHint")}</p>
+      </div>}
+      {!usable.length && <Message tone="caution" size="line" className="mt-4" data-setup-no-agent
+        title={t(signed ? "agents.noneOnTitle" : "agents.noneReadyTitle")} description={t(signed ? "agents.noneOn" : "agents.noneReady")} />}
+    </>}
+    {asksConsent ? <Consent checked={consent} onChange={setConsent} /> : !consentState && <ConsentLoading />}
     <StepButtons back={{ onClick: onBack, disabled: busy }} failure={failure?.at === "agents" ? <FailureLine text={t("agents.failed.save")} detail={failure.detail} />
       : failure?.at === "consent" ? <FailureLine text={t("consent.failed")} detail={failure.detail} /> : null}
-      other={!usable.length && !signed ? <Button variant="quiet" data-setup-without-agent disabled={busy} onClick={() => void next()}>{t("agents.continueWithout")}</Button> : null}>
-      <Button data-setup-next className={nextButton} disabled={busy || !usable.length} onClick={() => void next()}>{t("next")}</Button>
+      other={agentsReady && !usable.length && !signed ? <Button variant="quiet" data-setup-without-agent disabled={!canContinue} onClick={() => void next()}>{t("agents.continueWithout")}</Button> : null}>
+      <Button data-setup-next className={nextButton} disabled={!canContinue || !usable.length} onClick={() => void next()}>{t("next")}</Button>
     </StepButtons>
   </div>;
 }
 
-function AgentsLoading({ rows, firstChoices, consent, recheck }: {
-  rows: readonly StartAgent[]; firstChoices: readonly string[]; consent: boolean; recheck: boolean;
+function AgentsLoading({ rows, firstChoices, recheck }: {
+  rows: readonly StartAgent[]; firstChoices: readonly string[]; recheck: boolean;
 }) {
   const { t } = useTranslation("setup");
-  // Animate the panel together so revealing the form does not tear down an animation per block.
-  return <Loading className="animate-placeholder [&_.animate-placeholder]:animate-none">
+  // Animate the list together so revealing it does not tear down an animation per row.
+  return <Loading className={loadingAnimation}>
     <ul className={agentList}>
       {rows.map(row => <li key={row.name} className={agentRow}>
         <Bar className="size-10 rounded-md" />
@@ -188,16 +190,17 @@ function AgentsLoading({ rows, firstChoices, consent, recheck }: {
       </div>
       <p className={firstAgentHint}><PlaceholderText>{t("agents.firstHint")}</PlaceholderText></p>
     </div>}
-    {consent && <ConsentLayout
+  </Loading>;
+}
+
+function ConsentLoading() {
+  const { t } = useTranslation("setup");
+  return <Loading className={loadingAnimation}>
+    <ConsentLayout
       check={<Bar className="size-4.5" />}
       label={<span className="font-semibold"><PlaceholderText>{t("consent.label")}</PlaceholderText></span>}
       details={<PlaceholderText>{t("consent.body")} {t("consent.detail")}</PlaceholderText>}
-    />}
-    <StepButtonLayout back={<span className="flex min-h-8 items-center gap-1 narrow:self-start">
-      <Bar className="size-3.5" /><PlaceholderText>{t("back")}</PlaceholderText>
-    </span>}>
-      <Button asChild className={cn(nextButton, loadingButton)}><PlaceholderText>{t("next")}</PlaceholderText></Button>
-    </StepButtonLayout>
+    />
   </Loading>;
 }
 
