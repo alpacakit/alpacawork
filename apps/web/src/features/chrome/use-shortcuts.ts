@@ -48,9 +48,8 @@ export function useGlobalShortcuts() {
         if (dialogs.dialog?.kind === "settings") return;
         countUse('key.settings');
         if (!dialogs.dialog) return openSettings();
-        dialogs.close();
         // As below: open after the closing dialog has handed focus back to its opener.
-        setTimeout(() => setTimeout(() => openSettings()));
+        dialogs.close(() => setTimeout(() => setTimeout(() => openSettings())));
         return;
       }
       if ((event.metaKey || event.ctrlKey) && event.key === "k") {

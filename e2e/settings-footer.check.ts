@@ -146,4 +146,9 @@ test('departing from a dirty settings editor confirms and only an explicit disca
   await expect(settings.getByRole('tab', { name: 'Projects' })).toHaveAttribute('aria-selected', 'true');
   await project.click();
   await expect(name).toHaveValue(original);
+  await name.fill('Another draft project name');
+  await page.keyboard.press('Control+,');
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(settings.getByRole('tab', { name: 'Projects' })).toHaveAttribute('aria-selected', 'true');
 });
