@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Task } from "../src/data/types";
-import { GUIDE, PARTS, closing, doneOnLeaving, doneOnShowing, finishedHere, guideEntry, guideScreen, nextStage, saidBefore, startsGuide, stepsLeft, stillReads, type GuideFacts } from "../src/features/guide/guide-definition";
+import { GUIDE, PARTS, closing, doneOnLeaving, doneOnShowing, finishedHere, guideEntry, heldOnly, guideScreen, nextStage, saidBefore, startsGuide, stepsLeft, stillReads, type GuideFacts } from "../src/features/guide/guide-definition";
 import { awaiting, coordinatorFacts, doneSince, foundDraft, pushOff } from "../src/features/guide/use-guide";
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
 
@@ -8,7 +8,7 @@ const started = { stage: "started", at: 1, seen: [] } as const;
 const turn = { stage: "turn", seen: [] } as const;
 const facts = (over: Partial<GuideFacts>): GuideFacts =>
   ({ screen: "computer", stage: started, tasks: 0, doneHere: false, settling: false, soon: false, conversationOpen: false, skipped: new Set(), talked: false, direct: false, questions: 0, results: 0, working: 0, unowned: 0, labelled: false, sent: false, busy: false, drafting: false,
-    open: null, pushOff: false, apps: false, seen: new Set(), standing: null, ...over });
+    open: null, reading: false, pushOff: false, apps: false, seen: new Set(), standing: null, ...over });
 const shown = (over: Partial<GuideFacts>) => guideEntry(facts(over))?.id ?? null;
 const read = (...ids: string[]) => new Set(ids);
 
@@ -30,7 +30,9 @@ test("a Task left with no AI on it is not said to be the AI's, but only once the
 
 test("a question: its row, then its choices until the answer is sent, then the coordinator on it", () => {
   expect(shown({ tasks: 1, questions: 1 })).toBe("question");
-  expect(shown({ tasks: 1, questions: 1, open: "question", drafting: true })).toBe("answer");
+  expect(shown({ tasks: 1, questions: 1, open: "question" })).toBe("answer");
+  // A choice picked (the answer in the input): the send button, and where the answer goes.
+  expect(shown({ tasks: 1, questions: 1, open: "question", drafting: true })).toBe("send-answer");
   expect(shown({ tasks: 1, questions: 1, open: "question", busy: true })).toBe("received");
 });
 
@@ -44,11 +46,11 @@ test("a report open: more can be asked first, then its label once while somethin
   expect(shown({ ...report, seen: read("more") })).toBe("accept");
 });
 
-test("words in the input point at sending them wherever the guide is, but for a question's answer and the label", () => {
+test("words in the input point at sending them wherever the guide is, but for the label, and for a question's answer where they go", () => {
   const report = { stage: turn, tasks: 1, results: 1, open: "result", seen: read("more") } as const;
   expect(shown({ ...report, drafting: true })).toBe("send-ready");
   expect(shown({ ...report, seen: read("more", "label"), drafting: true, labelled: true })).toBe("send-ready");
-  expect(shown({ tasks: 1, questions: 1, open: "question", drafting: true })).toBe("answer");
+  expect(shown({ tasks: 1, questions: 1, open: "question", drafting: true })).toBe("send-answer");
 });
 
 test("a step with no button is done once its balloon has stood; one with a button by it, or left when it no longer holds", () => {
@@ -107,7 +109,7 @@ test("through a first Task the guide always has a step: each explained once, the
   expect(round({ doneHere: true, questions: 1 })).toEqual([undefined, false]);
   // What only explains is never the step again: the request to try after a report, the label, where an AI is stopped,
   // a reply in the conversation itself, and the close.
-  for (const entry of GUIDE) expect([entry.id, !!entry.again]).toEqual([entry.id, !["send", "more", "label", "stop", "direct", "conversation", "another-repository", "phone", "phone-grip", "phone-swipe", "phone-notify"].includes(entry.id)]);
+  for (const entry of GUIDE) expect([entry.id, !!entry.again]).toEqual([entry.id, !["send", "detail", "open-row", "more", "label", "stop", "direct", "conversation", "another-repository", "phone", "phone-grip", "phone-swipe", "phone-notify"].includes(entry.id)]);
 });
 
 test("a request to try is the one way on its step offers: no \"Got it\" stands beside it", () => {
@@ -145,11 +147,28 @@ test("an answer given in the conversation itself is pointed at while it is folde
   expect(doneOnShowing(guideEntry(facts(answered))!, true)).toBe(true);
 });
 
+test("after a Task is explained, its row is to be opened, and the detail is explained the first time a Task is seen in it", () => {
+  expect(shown({ tasks: 1, working: 1, sent: true, seen: read("working") })).toBe("open-row");
+  // Opened, whatever the Task: the detail first, then what is done there.
+  expect(shown({ tasks: 1, working: 1, sent: true, seen: read("working", "open-row"), open: "working", reading: true })).toBe("detail");
+  expect(shown({ tasks: 1, working: 1, sent: true, seen: read("working", "open-row"), reading: true })).toBe("detail");
+  expect(shown({ tasks: 1, questions: 1, open: "question", reading: true })).toBe("detail");
+  expect(shown({ tasks: 1, questions: 1, open: "question", reading: true, seen: read("detail") })).toBe("answer");
+  // Not opened: the person's turn comes first, and the row is not asked for again.
+  expect(shown({ tasks: 1, questions: 1, seen: read("working", "open-row") })).toBe("question");
+  expect(shown({ tasks: 1, working: 1, seen: read("working", "open-row", "detail") })).toBe("working");
+  // The detail explained some other way (a question opened first): the row is not asked for afterwards.
+  expect(shown({ tasks: 1, working: 1, seen: read("working", "detail") })).toBe("working");
+  // Something written while the detail is being explained (a choice picked): what is written comes first.
+  expect(shown({ tasks: 1, questions: 1, open: "question", reading: true, drafting: true })).toBe("send-answer");
+  expect(shown({ stage: turn, tasks: 1, results: 1, open: "result", reading: true, drafting: true })).toBe("send-ready");
+});
+
 test("a Task being worked on, opened before anything has come back from it, points once at where it is stopped", () => {
   expect(shown({ tasks: 1, working: 1, open: "working" })).toBe("stop");
   expect(shown({ tasks: 1, working: 1, open: "working", seen: read("stop") })).toBe("working");
   // Once the person has had a turn, the detail stays open on the Task they answered: its work going on is what is said.
-  expect(shown({ stage: turn, tasks: 1, working: 1, open: "working", seen: read("working") })).toBe("working");
+  expect(shown({ stage: turn, tasks: 1, working: 1, open: "working", reading: true, seen: read("working", "detail") })).toBe("working");
 });
 
 test("with a report and a question both awaiting the person, the question's step points at the question's row", () => {
@@ -413,4 +432,23 @@ test("notifications are off only when this browser made sure: it can have them, 
   expect([pushOff(true, read(false)), pushOff(true, read(false, "granted"))]).toEqual([true, true]);
   expect([pushOff(false, read(false)), pushOff(true, read(false, "denied")), pushOff(true, read(true, "granted")), pushOff(true, "reading"), pushOff(true, "failed")])
     .toEqual([false, false, false, false, false]);
+});
+
+test("a step that only tells something stays until Got it is pressed, whatever changes on the screen meanwhile", () => {
+  // The coordinator done and a question come while its step is read: the step stays, held only by Got it.
+  const done = facts({ tasks: 1, questions: 1, sent: true, standing: "received" });
+  expect(shown({ sent: true, busy: true })).toBe("received");
+  expect(guideEntry(done)?.id).toBe("received");
+  expect(heldOnly(guideEntry(done), done)).toBe(true);
+  // Pressed, the screen says what is next.
+  expect(shown({ tasks: 1, questions: 1, sent: true, standing: "received", seen: read("received") })).toBe("question");
+  // A question come while the Task is explained, a choice picked while the detail is.
+  expect(shown({ tasks: 1, working: 1, questions: 1, seen: read("received"), standing: "working" })).toBe("working");
+  expect(shown({ tasks: 1, questions: 1, open: "question", reading: true, drafting: true, standing: "detail" })).toBe("detail");
+  // Passed over (its part gone), it no longer holds the guide, and is not done.
+  expect(shown({ tasks: 1, questions: 1, sent: true, standing: "received", skipped: read("received") })).toBe("question");
+  // A step that asks the person to do something moves on as they do it.
+  expect(shown({ tasks: 1, working: 1, seen: read("working"), standing: "open-row", reading: true, open: "working" })).toBe("detail");
+  // Words said again have no Got it, and hold nothing.
+  expect(shown({ tasks: 1, questions: 1, sent: true, standing: null, seen: read("received", "working") })).toBe("question");
 });

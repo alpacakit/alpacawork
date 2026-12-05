@@ -317,7 +317,10 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
   const { skipped, pass } = useSkipped();
   // What the steps left read besides the screen (`reads`), and nothing else.
   const reads = useMemo(() => new Set(stepsLeft(screen, stage.seen).flatMap(entry => entry.reads ?? [])), [screen, stage]);
-  const { entry, again, facts, fresh, ready } = useGuide(screen, stage, skipped, reads);
+  const { entry, again, held, facts, fresh, ready } = useGuide(screen, stage, skipped, reads);
+  // Whether the step stands only as it waits for "Got it" (heldOnly): passed over, like a passable one, once its part is gone.
+  const heldNow = useRef(held);
+  heldNow.current = held;
   // The steps whose balloon has stood on this page, in this guide (begun again, none has): one stands once it has been
   // on the screen for a moment without a break (STOOD_MS).
   const began = stage.stage === "started" ? stage.at : null;
@@ -363,7 +366,7 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
         settled = !!away || !!target;
       }
       missed = target ? 0 : missed + 1;
-      if (entry.passable && missed >= 2 && !skipped.has(entry.id)) pass(entry.id);
+      if ((entry.passable || heldNow.current) && missed >= 2 && !skipped.has(entry.id)) pass(entry.id);
       const own = balloon.current?.getBoundingClientRect();
       // Each part stood clear of is the one holding the part pointed at, else those of its kind seen beside it.
       const clear = target ? (entry.clear ?? []).flatMap(name => {
@@ -495,7 +498,8 @@ function BalloonBody({ screen, entry, facts, again, placed }: { screen: GuideScr
   return <div role="status" className="relative rounded-lg bg-ink py-2 pr-1 pl-3 text-bg shadow-float">
     <i aria-hidden="true" style={arrow} className={cn("absolute size-3 rotate-45 bg-ink",
       side === "top" || side === "bottom" ? "-translate-x-1/2" : "-translate-y-1/2", side === "top" ? "-translate-y-1/2" : side === "bottom" ? "translate-y-1/2" : side === "left" ? "-translate-x-1/2" : "translate-x-1/2")} />
-    {entry.roles && !again && <RolesPicture lit={entry.roles} />}
+    {/* At Send, the picture stands over the buttons over the input: a press on it stops there, never reaching them. */}
+    {entry.roles && !again && <div className={cn(entry.part === "send" && "pointer-events-auto")}><RolesPicture lit={entry.roles} /></div>}
     <div className="flex items-start gap-1">
       {/* A little room between sentences, so a sentence's own second line reads as part of it; a lead bold as a whole
           stands a little further apart. */}
