@@ -683,6 +683,14 @@ const ROW_ROOM = "pb-1", TURN_ROOM = "pt-3";
  * set once on History's list, so what stands by it (the working card's mark) follows it.
  */
 const GROUND_ROOM = "my-(--ground-room)";
+/**
+ * Your words start a turn, so they are its foot, and the room between turns (TURN_ROOM) follows them. Their ground keeps
+ * no room of its own under it there: that room and the row's (ROW_ROOM) come to 26px from its edge to the next turn's
+ * words, as the 26px above it from the words over it, so the ground stands evenly between the two (12px above GROUND_ROOM
+ * would leave 38px under it). What is left of the row under the ground is 2px, so its line on the rail ends at the
+ * ground and the turn's break stays the rail's faint line.
+ */
+const FOOT_GROUND_ROOM = "[[data-turn]:not(:last-child)>ol>li:last-child>article>&]:-mb-0.5";
 
 type FeedDay = { key: string; at: number; rows: readonly FeedTurn[] };
 /** One turn as History draws it: its places newest first (turnRail), and whether the card of the work going on is its work (`carded`). */
@@ -1139,7 +1147,7 @@ const RECORD = `${RECORD_BOX} ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointe
  * Your own rows stand on a ground of your colour, the one record in History that does, so going back through it finds
  * where you spoke at a glance; lit, the ground goes a step deeper and stays yours.
  */
-const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
+const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} ${FOOT_GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
 /** A row's head: time, who, the way down the side; on a phone what it says takes the width under the time as well. */
 /** A record's head. Its rows keep their own heights from the top (content-start): a phone's 44px floor, when an open row's
  * words have gone to its body, is room under the first line, not a taller first line its time would centre lower in. */

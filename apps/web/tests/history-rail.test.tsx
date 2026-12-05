@@ -161,6 +161,12 @@ test("every row's line runs the whole row in its party's colour, and only the ra
   const yours = document.querySelector<HTMLElement>("[data-turn] [data-record][data-yours]")!;
   expect(yours.className).toMatch(/(^| )my-\(--ground-room\)( |$)/);
   expect(document.querySelector<HTMLElement>("[data-turn] [data-work-row] > article[data-record]")!.className).toMatch(/(^| )mb-\(--ground-room\)( |$)/);
+  // Your words are their turn's foot. Over the room between turns their ground keeps none of its own, so it stands as
+  // far from the next turn's words as from the words above it; the oldest turn has none under it and keeps its own.
+  const foot = /\[(\[data-turn\]:not\(:last-child\)>ol>li:last-child>article>)&\]:-mb-0\.5/.exec(yours.className);
+  expect(foot).not.toBeNull();
+  expect([...document.querySelectorAll(`${foot![1]}[data-record]`)]).toEqual([row("D1").querySelector("[data-record][data-yours]")]);
+  expect(row("D0").querySelector("[data-record][data-yours]")).not.toBeNull();
 });
 
 test("a report nobody's row took up says who it went to after who said it, quietly; no other row does", async () => {
