@@ -5,10 +5,13 @@ import { heldReport, useReaderReportPosition } from "../src/features/reader/read
 
 afterEach(() => { vi.restoreAllMocks(); });
 
+const rebase = () => {};
+/** Each row's own key leads the keys it moves by; a row taking others in names theirs after it ("reply b"). */
 function Column({ rows }: { rows: string[] }) {
   const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
-  useReaderReportPosition(content, "T1", placing, () => {});
-  return <div ref={content} data-reader-content><ul data-report-feed>{rows.map(row => <li key={row} data-report-key={row} />)}</ul></div>;
+  useReaderReportPosition(content, "T1", placing, rebase);
+  return <div ref={content} data-reader-content><ul data-report-feed>
+    {rows.map(row => <li key={row} data-report-key={row.split(" ")[0]} data-motion-key={row} />)}</ul></div>;
 }
 
 /** Each report is 100px, one under the other; the column shows 300px of 1000 and is scrolled by `scroll.top`. */
@@ -58,4 +61,15 @@ test("a report that moved under the held one is held where it moved to once that
   await act(async () => { feed.querySelector('[data-report-key="b"]')!.remove(); await Promise.resolve(); });
   expect(heldReport(area)?.row).toBe(feed.querySelector('[data-report-key="c"]'));
   expect(scroll.top).toBe(50);
+});
+
+test("a held report taken into another (a reply taking in the request it passed on) holds that one where it stood", async () => {
+  const scroll = stubLayout();
+  const { container, rerender } = render(<Column rows={["a", "b", "c", "d", "e"]} />);
+  const area = container.querySelector<HTMLElement>("[data-reader-content]")!;
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("b");
+  // A report arrives at the top as the reply takes b's place: the reply, not c, is held, 50px up the screen as b was.
+  await act(async () => { rerender(<Column rows={["x", "a", "reply b", "c", "d", "e"]} />); await Promise.resolve(); });
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("reply");
+  expect(scroll.top).toBe(250);
 });

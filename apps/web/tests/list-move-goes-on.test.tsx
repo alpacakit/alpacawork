@@ -193,23 +193,32 @@ test("rows going together are all put where they stood before any is measured, s
   expect(standing).toEqual([2, 2]);
 });
 
-test("rows pushed out of sight by many arriving above glide out from where they were seen as the new ones fade in", () => {
+test("rows pushed a screen away by many arriving above fade where they were seen as the new ones fade in", () => {
   const { moves, at } = stubMotion();
-  const fades: string[] = [];
+  const fades: string[] = [], going: string[] = [];
   const animate = Element.prototype.animate;
   Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
     if (frames[0]!.opacity === 0) fades.push(this.dataset.motionKey!);
+    // A picture going is drawn where it stood, keyed no more, and named by what it shows.
+    if (frames[0]!.opacity === 1) going.push(this.dataset.row!);
     return animate.call(this, frames, timing);
   } as Element["animate"];
-  const { rerender } = render(<List rows={["a", "b"]} />);
+  function Named({ rows }: { rows: string[] }) {
+    const box = useRef<HTMLDivElement>(null);
+    useListMotion(box, [rows.join()]);
+    return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} data-row={row} />)}</div>;
+  }
+  const { rerender, container } = render(<Named rows={["a", "b"]} />);
   at(2000);
   // More than a window's height of rows (30px each) comes in above the two that were seen.
   const many = Array.from({ length: Math.ceil(window.innerHeight / 30) + 1 }, (_, at) => `n${at}`);
-  rerender(<List rows={[...many, "a", "b"]} />);
+  rerender(<Named rows={[...many, "a", "b"]} />);
   const seen = many.filter((_, at) => at * 30 < window.innerHeight + 120);
   expect(fades).toEqual(seen);
-  const by = `translateY(-${many.length * 30}px)`;
-  expect(moves.filter(({ key }) => key === "a" || key === "b").map(({ key, from }) => [key, from])).toEqual([["a", by], ["b", by]]);
+  // They do not cross the screen: pictures of them fade where they stood, and they stay in the list where they land.
+  expect(moves.filter(({ key }) => key === "a" || key === "b")).toEqual([]);
+  expect(going).toEqual(["a", "b"]);
+  expect([...container.querySelectorAll("[data-motion-key=a], [data-motion-key=b]")].map(each => (each as HTMLElement).dataset.row)).toEqual(["a", "b"]);
 });
 
 test("under reduced motion a change shows at once: no row fades in where nothing else stays drawn", () => {

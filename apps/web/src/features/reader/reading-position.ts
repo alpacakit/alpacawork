@@ -14,6 +14,8 @@ export function keepPressedRow(row: HTMLElement): void {
   if (area) pressedIn.get(area)?.(row);
 }
 
+/** A row a column holds where it stands, how far down the column's screen it stood, and the key it moves by, if any. */
+type Anchor = { row: HTMLElement; offset: number; key: string | undefined };
 /** How many rows in view a column remembers to hold, the first first: enough that one going leaves another. */
 const HELD_ROWS = 3;
 /** Each reading column's report it keeps still on the screen as the column changes (heldReport). */
@@ -40,9 +42,10 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
   useEffect(() => {
     const area = content.current;
     if (!area || !place) return;
-    // The row held and, after it, the next ones in view: one that goes (a request its reply takes the place of) leaves
-    // the next to be held, so the column still keeps what is read where it stands.
-    let anchors: { row: HTMLElement; offset: number }[] = [];
+    // The row held and, after it, the next ones in view, each with the key it moves by: one taken into another (a request
+    // its reply takes in, the reply naming its key) is held as the row that took it; one that goes leaves the next to be
+    // held, so the column still keeps what is read where it stands.
+    let anchors: Anchor[] = [];
     let pressed: HTMLElement | null = null;
     let rememberedTop = 0;
     // Room lent under the column's end, over its own bottom padding.
@@ -62,6 +65,15 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       const gone = row.closest("[inert]");
       return area.contains(row) && !(gone && area.contains(gone));
     };
+    const anchorAt = (row: HTMLElement, offset: number): Anchor => ({ row, offset, key: row.dataset.motionKey?.split(" ")[0] });
+    // The anchor's row, or else the live row that took it in by its key, held from then on.
+    const held = (each: Anchor) => {
+      if (live(each.row)) return true;
+      const row = each.key && [...area.querySelectorAll<HTMLElement>("[data-report-feed] li[data-motion-key]")]
+        .find(other => live(other) && other.dataset.motionKey!.split(" ").includes(each.key!));
+      if (row) each.row = row;
+      return !!row;
+    };
     const remember = (scrollTop: number) => {
       rememberedTop = scrollTop;
       anchors = []; pressed = null;
@@ -76,7 +88,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         if (!live(row)) continue;
         const top = layoutTop(row) - columnTop;
         if (anchors.length && top > scrollTop + area.clientHeight) break;
-        if (top + row.offsetHeight > scrollTop) anchors.push({ row, offset: top - scrollTop });
+        if (top + row.offsetHeight > scrollTop) anchors.push(anchorAt(row, top - scrollTop));
         if (anchors.length === HELD_ROWS) break;
       }
     };
@@ -92,7 +104,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     const holding = () => {
       const top = area.scrollTop;
       if (placing.current || top !== rememberedTop && !clamped(top) || top <= 0 && !pressed) return null;
-      return anchors.find(each => live(each.row)) ?? null;
+      return anchors.find(held) ?? null;
     };
     const settle = () => {
       if (placing.current) { anchors = []; pressed = null; return; }
@@ -112,7 +124,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       }
       // The rows held after it are kept where they are now, not where they were when the column last moved: one that
       // moved under the row held (a row arriving between them) is held there once that row goes.
-      anchors = anchors.filter(each => live(each.row));
+      anchors = anchors.filter(held);
       for (const each of anchors) if (each !== anchor) each.offset = topIn(each.row) - area.scrollTop;
     };
     heldIn.set(area, () => {
@@ -123,7 +135,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (placing.current || !area.contains(row)) return;
       pressed = row;
       rememberedTop = area.scrollTop;
-      anchors = [{ row, offset: topIn(row) - rememberedTop }];
+      anchors = [anchorAt(row, topIn(row) - rememberedTop)];
       // Where nothing moves (reduced motion), no transition ends: the press has settled by its second frame.
       requestAnimationFrame(() => requestAnimationFrame(() => { if (pressed === row && !disclosing()) letGo(); }));
     });

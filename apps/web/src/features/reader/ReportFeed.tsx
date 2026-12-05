@@ -1554,7 +1554,10 @@ export function ContextPage({ task, onFollow }: { task: TaskDetail; onFollow: (i
  * the line is never gone from the row: the body's own copy stands under who it was between, and its unfolding reaches
  * it only after them. Taken away at once, the line left an empty band for that time and then came back lower, which
  * read as the words blinking. The row only grows as it opens and only shrinks as it closes: the line and the
- * body move on the same curve, and the body is taller than the line.
+ * body move on the same curve, and the body is taller than the line. The fold moves the words' height and margin, which
+ * lays the row out on every frame, as the body's own height does (DisclosureBody): measured opening and closing an
+ * instruction at 4× CPU (e2e/perf/history-flow.ts), each lays out about 15 times in 6–11ms and misses at most 1 frame,
+ * as it did before the rows around it moved this way.
  * `still`: the change is no move of the row (its first measure came, RecordRow), and is taken at once.
  * Returns `leaving`: the words are still drawn, folding, though the body already says them.
  */

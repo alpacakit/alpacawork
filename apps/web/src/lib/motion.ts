@@ -907,6 +907,12 @@ function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, 
     item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" }).finished.then(() => item.remove(), () => item.remove());
   }
 }
+/** A picture of an item that stays in the list, to be drawn where it was: a copy, without the ids the item keeps. */
+function pictureOf(item: HTMLElement): HTMLElement {
+  const copy = item.cloneNode(true) as HTMLElement;
+  for (const each of [copy, ...copy.querySelectorAll("[id]")]) each.removeAttribute("id");
+  return copy;
+}
 /** A list as one frame showed it: where its items stood and at what width, how far each was drawn off its place, the
  * moves under way, how much of each item's foot was hidden and the reveals running. */
 type Painted = { frame: number; was: Map<string, Spot> | null; width: number; offsets: Map<string, number>; underWay: Map<string, UnderWay>;
@@ -941,8 +947,10 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * news (by default any, once settled), and one that is not still appears at once. Nothing moves while the list first
  * fills in, or for items out of sight. Under reduced motion a change shows at once: what stayed does not glide and what
  * went does not fade where it stood, so an arrival fading in would leave its place drawn empty. However many arrive at
- * once, only what is in sight moves, so the old rows go on being drawn as the new ones come in above them; while the
- * surface the list stands in is still moving, the change waits for it to end.
+ * once, only what is in sight moves. An item moved a screen or more from where it was seen (pushed out of sight by many
+ * arriving above it) is not seen crossing the screen: a picture of it fades where it stood, as one gone does, while what
+ * arrives fades in, so the old rows go on being drawn as the new ones come in. While the surface the list stands in is
+ * still moving, the change waits for it to end.
  * A list read in a column that keeps one of its items where it stands on the screen as the list changes (a reader read
  * below its top) names that item (`holds`) and how far the column has still to move to keep it there: the column moves
  * the list by as much as that item moves in it, so every item moves from where it was seen, around that one, and what
@@ -1048,36 +1056,40 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       requestAnimationFrame(() => requestAnimationFrame(() => { for (const item of unseen) item.style.removeProperty("content-visibility"); }));
     }
     if (reducedMotion()) return;
-    const change = { settled: performance.now() - drawnAt.current >= SETTLING_MS, stayed: items.filter(item => keysOf(item).some(key => was.has(key))) };
+    // An item standing for several comes from where the first of them that was there was drawn (keys go top down): a
+    // group's first row, the first of what a reply takes in, an item React drew anew. The others it took in have gone.
+    const cameFrom = (item: HTMLElement) => keysOf(item).find(key => was.has(key));
+    const change = { settled: performance.now() - drawnAt.current >= SETTLING_MS, stayed: items.filter(item => cameFrom(item) !== undefined) };
     const plan = () => {
       const arriving: HTMLElement[] = [], glides: [HTMLElement, number, UnderWay | null][] = [], grows: [HTMLElement, number, string][] = [];
+      const leaving: [HTMLElement, Spot][] = [];
       const grow = (item: HTMLElement, by: number) => { if (by >= 1 && by < window.innerHeight) grows.push([item, by, keysOf(item)[0]!]); };
       for (const item of items) {
-        // An item standing for several comes from where the first of them that was there was drawn (keys go top down):
-        // its place and the part of a move it was drawn off by, both under that one key.
-        const keys = keysOf(item), to = now.get(keys[0]!)!, { stuck } = to;
-        const key = keys.find(each => was.has(each));
+        // Its place and the part of a move it was drawn off by, both under the key it came from.
+        const to = now.get(keysOf(item)[0]!)!, { stuck } = to, key = cameFrom(item);
         // Arriving, it grew from nothing: all of it is new, and shows as the items under it make room.
         if (key === undefined) { if (seen(to.top) && decide.current(item, change)) { arriving.push(item); grow(item, to.height); } continue; }
         const from = was.get(key)!;
         const by = from.top + (offsets.get(key) ?? 0) - to.top;
-        // One seen before glides however far it goes (pushed out of sight by what arrived above it, it is seen going); one
-        // coming into sight from far away appears where it lands.
-        if (!stuck && !from.stuck && Math.abs(by) >= 1 && (seen(from.top) || seen(to.top) && Math.abs(by) < window.innerHeight))
-          glides.push([item, by, Math.abs(from.top - to.top) < 1 ? underWay.get(key) ?? null : null]);
+        // Within a screen it glides; moved further, it fades where it was seen, and appears where it lands.
+        if (!stuck && !from.stuck && Math.abs(by) >= 1) {
+          if (Math.abs(by) < window.innerHeight && (seen(from.top) || seen(to.top)))
+            glides.push([item, by, Math.abs(from.top - to.top) < 1 ? underWay.get(key) ?? null : null]);
+          else if (seen(from.top)) leaving.push([item, { ...from, top: from.top + (offsets.get(key) ?? 0) }]);
+        }
         // Taller than it is drawn, it shows its new part as the items under it make room, so neither covers the other.
         if (!stuck && seen(to.top)) grow(item, to.height - (from.height - (hidden.get(key) ?? 0)));
       }
-      return { arriving, glides, grows };
+      return { arriving, glides, grows, leaving };
     };
-    let { arriving, glides, grows } = plan();
+    let { arriving, glides, grows, leaving } = plan();
     if (!change.settled && !arriving.length) return;
     if (endInside(glides.map(([item]) => item))) {
       // Measured again where the ended changes left them; a move already under way keeps where it was drawn from.
       ({ now, base } = measure(root, true));
       spots.current = now;
       was = seenFrom(now);
-      ({ arriving, glides, grows } = plan());
+      ({ arriving, glides, grows, leaving } = plan());
     }
     const wait = surfaceMoving(root);
     // Read the shared tokens before starting any moves: reading style between row writes flushes it for each row.
@@ -1109,15 +1121,16 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       if (started !== null) animation.startTime = started;
       reveals.set(key, { item, under: underKey, frames, timing: pace, animation });
     }
-    // What has gone stays drawn where it stood, fading as the items under it close up into its place.
-    if (glides.length) {
-      // The item another now moves from (the first of its keys that was there: a group's first row, the first of what a
-      // reply takes in, an item React drew anew) has not gone; the others it took in fade where they stood, as gone.
-      const taken = new Set(items.flatMap(item => { const key = keysOf(item).find(each => was.has(each)); return key === undefined ? [] : [was.get(key)!.item]; }));
+    // What has gone stays drawn where it stood, fading as the items under it close up into its place; so does a picture
+    // of what moved too far to be seen going.
+    if (glides.length || leaving.length) {
+      // The item another now moves from has not gone; the others it took in fade where they stood, as gone.
+      const taken = new Set(items.flatMap(item => { const key = cameFrom(item); return key === undefined ? [] : [was.get(key)!.item]; }));
       const gone = new Map<HTMLElement, Spot>();
       for (const spot of was.values()) if (!spot.item.isConnected && !taken.has(spot.item) && !spot.stuck && seen(spot.top) && !gone.has(spot.item)) gone.set(spot.item, spot);
       // An item gone inside another that has gone goes with it.
       for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
+      for (const [item, spot] of leaving) gone.set(pictureOf(item), spot);
       if (gone.size) {
         fadeOut(root, gone, screen, fade);
         // Putting them back in the list is no change to plan for.
