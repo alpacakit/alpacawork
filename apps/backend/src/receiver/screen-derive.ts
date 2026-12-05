@@ -10,7 +10,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { DELIVERY_STATE, controlReplySchema, taskViewRowSchema, type ControlRunDTO, type PlacementDTO, type TaskViewPlacementDTO, type TaskViewRunDTO, type TaskViewRowDTO } from '@alpacawork/contract/control';
 import { isRunEnded, runUsage, sumUsage, userTurn, PARENT_VISIBLE_EVENTS, eventOf, type Ball } from '@alpacawork/contract';
 import { taskRowFields } from '@alpacawork/contract/control';
-import { compareRunIds, hasContinuableSession, runFailureResolution, runReplyAt, type ReadRunRecord } from '@alpacawork/contract/run';
+import { compareRunIds, hasContinuableSession, runFailureResolution, type ReadRunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
 import { byTaskNumber } from '@alpacawork/contract/moved';
 import { openQuestions, speaksForUser, type ControlTask } from '@alpacawork/raw';
@@ -29,8 +29,6 @@ import { projectRowFacts } from './row-facts.js';
 import { closedPagesOf, homeRowOf } from './screen-aggregate.js';
 import { currentPlacementRunIds } from './task-reads.js';
 import { runRecordsAvailable } from './run-record-health.js';
-import { resultHeadOf } from './workspace-records.js';
-import { runReportWords } from './history-turn-words.js';
 import type { AffectedSet, AggregateContribution, DeriveTask, Facet, RecordsChange, RecordsReader, TaskBundle,
   TaskDerived, TaskId } from './projection-contract.js';
 
@@ -200,17 +198,7 @@ export const deriveTask: DeriveTask = (records, id) => {
   const runsAvailable = runRecordsAvailable(records);
   const view = { ...controlTaskView(bundle.task), files: bundle.files };
   const ordered = runsAvailable ? [...bundle.runs].sort(compareRunIds) : [];
-  // The working card shows each member's latest reply, even while a follow-up Run is queued or later fails.
-  const latestReplies = new Map<string, { id: RunId; at: string }>();
-  for (const run of ordered) {
-    const at = run.role === 'worker' ? runReplyAt(run.state, run.ended_at) : null;
-    if (at && at >= (latestReplies.get(run.placementId)?.at ?? '')) latestReplies.set(run.placementId, { id: run.id, at });
-  }
-  const runs = ordered.map(run => {
-    const view = runView(run, bundle.runFiles?.get(run.id));
-    const reply = latestReplies.get(run.placementId);
-    return reply?.id === run.id ? { ...view, historyReply: { at: reply.at, words: runReportWords(resultHeadOf(run)).words } } : view;
-  });
+  const runs = ordered.map(run => runView(run, bundle.runFiles?.get(run.id)));
   const runById = new Map(bundle.runs.map(run => [run.id, run]));
   const activity = new Map(runs.map(run => [run.id, run.activity]));
   const runtimes = projectPlacementRuntimes(bundle.placements, new Map([[id, { state: view.state,
@@ -243,7 +231,7 @@ export const deriveTask: DeriveTask = (records, id) => {
       Date.parse(view.log.at(-1)?.at ?? '') || 0),
   };
   // The live index carries its active placements and its latest ended one, and of its Runs the current heads, every
-  // running one, each placement's latest member reply, its latest and its latest unresolved failure (index-rows update's choice, of this Task alone).
+  // running one, its latest and its latest unresolved failure (index-rows update's choice, of this Task alone).
   const ended = placements.filter(placement => !placement.active)
     .reduce<PlacementDTO | undefined>((latest, placement) => !latest || (placement.endedAt ?? '').localeCompare(latest.endedAt ?? '') > 0 ? placement : latest, undefined);
   const shown = placements.filter(placement => placement.active || placement === ended);

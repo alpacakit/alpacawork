@@ -52,6 +52,7 @@ import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpa
 import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
 import { screenTree, serverCommandTree, serverCommands, PUBLIC_HOST_PATTERN, type Context, type ServeOptions } from './entries.js';
+import { historyReads } from './task-read-entries.js';
 import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim } from './request-scope.js';
 import { startReadThread, type ReadThread } from './read-thread.js';
 import { errorBody, failure, faultReason, FILE_MODE, PROBLEM_CODE, Problem, RETRY } from '@alpacawork/core';
@@ -483,7 +484,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   }
   function republish(id = 'metadata') { changes.log.append([{ kind: 'person', id }]); }
   const newTallies = new Set<string>();
-  projection = new ProjectionOwner({ root, generation, log: changes.log,
+  projection = new ProjectionOwner({ root, generation, log: changes.log, history: historyReads,
     observations: { files: task => fileLists.get(task) ?? [], tallies: () => newTallies },
     run: work => lifecycle.run(work), accepting: () => lifecycle.state === 'accepting', personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
     fault: error => console.error('Projection catch-up failed', error),

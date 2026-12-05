@@ -318,12 +318,13 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
   };
   const home = patch.home.upsert.length || patch.home.remove.length ? placeHomeRows(index.home, patch.home) : index.home;
   if (!home) return null;
-  const { counts, requiredPv } = patch;
+  const { counts, workingTurns, requiredPv } = patch;
   return { ...index, ...patch.meta, rev: patch.rev, sourcePv: patch.sourcePv,
     tasks: merge(index.tasks, patch.tasks), placements: merge(index.placements, patch.placements), runs: merge(index.runs, patch.runs), home,
     counts: { closed: patchRecord(index.counts.closed, counts.closed), home: patchRecord(index.counts.home, counts.home),
       tasks: patchRecord(index.counts.tasks, counts.tasks), children: patchRecord(index.counts.children, counts.children),
       all: counts.all ?? index.counts.all },
+    workingTurns: patchRecord(index.workingTurns, workingTurns),
     requiredPv: { view: patchRecord(index.requiredPv.view, requiredPv.view), history: patchRecord(index.requiredPv.history, requiredPv.history),
       page: patchRecord(index.requiredPv.page, requiredPv.page), timeline: patchRecord(index.requiredPv.timeline, requiredPv.timeline),
       search: patchRecord(index.requiredPv.search, requiredPv.search) } };

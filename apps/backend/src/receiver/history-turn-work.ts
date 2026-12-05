@@ -3,7 +3,7 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { createHash } from 'node:crypto';
 import { noteSpeaks, requestHeading, RESULT_HEAD_LENGTH, turnTakenLine, type TurnFollow, type TurnHead, type TurnJob, type TurnNote, type TurnOutcome,
   type TurnInterruption, type TurnSeat, type TurnSeatRole, type TurnVerdict, type TurnWork } from '@alpacawork/contract';
-import { isRunEnded, isRunStopped, runReplyAt } from '@alpacawork/contract/run';
+import { isRunEnded, isRunMoving, isRunStopped, runReplyAt } from '@alpacawork/contract/run';
 import { runUsage, runUsageSource, sumRunUsage, totalTokenCounters, type UsageTotal } from '@alpacawork/contract';
 import { runFailureKind } from '@alpacawork/contract/run-failure';
 import { runErrorCause } from '../runs/error-cause.js';
@@ -621,6 +621,23 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
       (a.report?.at ?? a.ending?.at ?? a.request?.at ?? a.at ?? '').localeCompare(b.report?.at ?? b.ending?.at ?? b.request?.at ?? b.at ?? '')),
     notes: notes.sort((a, b) => a.at.localeCompare(b.at)), working: working.sort((a, b) => a.from.localeCompare(b.from)), verdicts: facts.decisions.map(decision => verdictOf(decision, after(index, decision, key))) };
   return { work: { ...payload, version }, jobs: jobRuns, seats, facts };
+}
+
+/** Whether a Run in a turn's jobs is actively working and not ended by its placement. */
+export function isWorkingTurnJobRun(index: HistoryTurnRecords, run: TurnRun): boolean {
+  return !!run.started_at && !run.ended_at && isRunMoving(run.state) && !endedByPlacementAt(index, run);
+}
+
+/** Whether a Run in a turn's jobs has not ended and is not ended by its placement. */
+export function isLiveTurnJobRun(index: HistoryTurnRecords, run: TurnRun): boolean {
+  return !isRunEnded(run.state) && !endedByPlacementAt(index, run);
+}
+
+/** Synchronous turn work for the live working card, without async skill/MCP tally reads or usage-only jobs. */
+export function liveTurnWork(index: HistoryTurnRecords, id: string, key: string, version: string): TurnWork | undefined {
+  const inputs = turnInputs(index, id, key, version);
+  if (!inputs) return undefined;
+  return { ...inputs.work, jobs: inputs.work.jobs.filter(job => !job.at) };
 }
 
 export async function readTurnUses(inputs: Inputs, cache: RunTallyCache, records: HistoryTurnRecords['records'], screen: boolean) {

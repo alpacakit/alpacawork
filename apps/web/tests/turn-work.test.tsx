@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork as Work } from "@alpacawork/contract";
-import type { ControlRunDTO } from "@alpacawork/contract/control";
 import { runPhaseKey } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { I18nextProvider } from "react-i18next";
@@ -493,7 +492,6 @@ function Person({ run, live }: { run: { id: string; placementId: string }; live:
   return <div data-working-person={run.placementId}><button type="button" data-turn-seat={key} aria-expanded={live.people.has(key)} onClick={event => live.toggle(key, event.currentTarget)}>
     {aim && <span data-turn-aim>{aim}</span>}{part && <LiveOutcome part={part} />}</button></div>;
 }
-const noKnownRuns = new Map<string, ControlRunDTO>();
 
 test("in the card, two people on one seat each say what they were asked, and one that reported is done", async () => {
   const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
@@ -502,7 +500,7 @@ test("in the card, two people on one seat each say what they were asked, and one
   const runs = [run("R1", "P1"), run("R2", "P2")] as never, turn = { turnKey: "t", head: { ...head("1", 2), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none };
   const below: never[] = [];
   function Card() {
-    const live = useLiveTurn(turn, runs, noKnownRuns, below);
+    const live = useLiveTurn(turn, null, runs, below);
     return <>{(runs as { id: string }[]).map(each => <Person key={each.id} run={each as never} live={live} />)}<LiveRest live={live} /></>;
   }
   const { container } = render(page(client(), <Card />));
@@ -524,7 +522,7 @@ test("in the card, a person keeps what was sent back of them on another model, a
   const none_: never[] = [];
   function Card({ done }: { done: boolean }) {
     const runs = useMemo(() => done ? [] : [run("R2", "P1")], [done]);
-    const live = useLiveTurn({ turnKey: "t", head: { ...head(done ? "2" : "1", 3), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, runs as never, noKnownRuns, none_);
+    const live = useLiveTurn({ turnKey: "t", head: { ...head(done ? "2" : "1", 3), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, null, runs as never, none_);
     return <>{(runs as { id: string }[]).map(each => <Person key={each.id} run={each as never} live={live} />)}<LiveRest live={live} /></>;
   }
   read.work.mockImplementation(async () => value(false));
@@ -549,7 +547,7 @@ test("in the card, a person done opens to their whole report only when it is cut
   const runs = [{ id: "R1", placementId: "P1", taskId: "T1", activity: null }] as never, below: never[] = [];
   const followed: string[] = [];
   function Card() {
-    const live = useLiveTurn({ turnKey: "t", head: { ...head("1", 4), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: id => followed.push(id) }, runs, noKnownRuns, below);
+    const live = useLiveTurn({ turnKey: "t", head: { ...head("1", 4), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: id => followed.push(id) }, null, runs, below);
     return <LiveRest live={live} />;
   }
   // The member's report is drawn two lines high where one is shown.
@@ -572,4 +570,30 @@ test("in the card, a person done opens to their whole report only when it is cut
     await waitFor(() => expect(followed).toEqual(["T2"]));
     expect(container.querySelector("[data-turn-flow]")).toBeNull();
   } finally { tall.mockRestore(); high.mockRestore(); }
+});
+
+test("in the card, liveWork updates a member's report while detail reads are held and scopes open state per turn", () => {
+  const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
+  const first = { ...job("1", 1), placement: "P1", runs: ["R1"] as never, report: { run: "R1" as never, at: at(2), receivedAt: at(2), words: "first reply", more: false, failure: null } };
+  const secondRunning = { ...job("2", 3), placement: "P1", runs: ["R2"] as never, report: null };
+  const secondDone = { ...secondRunning, report: { run: "R2" as never, at: at(4), receivedAt: at(4), words: "second reply", more: false, failure: null } };
+  const otherTurnJob = { ...job("3", 5), placement: "P1", runs: ["R3"] as never, report: null };
+  // Never resolves: simulates a turn detail fetch held across follow-up start and finish.
+  read.work.mockImplementation(() => new Promise(() => {}));
+  const none_: never[] = [];
+  function Card({ turnKey, liveWork, runs }: { turnKey: string; liveWork: Work; runs: readonly { id: string; placementId: string }[] }) {
+    const live = useLiveTurn({ turnKey, head: { ...head(liveWork.version, 2), live: true }, records, open: null, named: null, setOpen: none, task, onFollow: none }, liveWork, runs as never, none_);
+    return <>{runs.map(each => <Person key={each.id} run={each} live={live} />)}<LiveRest live={live} /></>;
+  }
+  const queries = client();
+  const { container, rerender } = render(page(queries, <Card turnKey="t1" liveWork={work([first, secondRunning], "v2")} runs={[run("R2", "P1")]} />));
+  fireEvent.click(container.querySelector<HTMLElement>("[data-turn-seat]")!);
+  expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("true");
+  // Follow-up ends while detail fetch is still pending: new report renders at once and stays expanded.
+  rerender(page(queries, <Card turnKey="t1" liveWork={work([first, secondDone], "v3")} runs={[]} />));
+  expect(container.textContent).toContain("second reply");
+  expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("true");
+  // Opening a person in turn t1 does not carry over to the same person in turn t2.
+  rerender(page(queries, <Card turnKey="t2" liveWork={work([otherTurnJob], "v4")} runs={[run("R3", "P1")]} />));
+  expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("false");
 });

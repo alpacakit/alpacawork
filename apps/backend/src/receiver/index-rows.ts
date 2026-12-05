@@ -1,5 +1,5 @@
 /** Rows and keyed patches from the published incremental projection. */
-import { currentTransition, waitStates, type ControlIndexDTO, type ControlRunDTO, type IndexPatchDTO, type PlacementDTO,
+import { currentTransition, waitStates, type ControlIndexDTO, type ControlRunDTO, type IndexPatchDTO, type LiveWorkingTurnDTO, type PlacementDTO,
   type ProjectionVersion, type RequiredPvDTO, type TaskRowDTO } from '@alpacawork/contract/control';
 import { aggregateRowFacts } from './row-facts.js';
 import type { AffectedSet, AggregateChanges, ScreenAggregate, TaskDerived, TaskId } from './projection-contract.js';
@@ -97,6 +97,8 @@ export interface PatchSource {
   runs(task: TaskId): readonly ControlRunDTO[];
   home(task: TaskId): { readonly row: HomeRowDTO; readonly after: TaskId | null } | undefined;
   children(task: TaskId): ChildCounts | undefined;
+  /** The active turn for the live working card while this Task or its subtree has running Runs; undefined otherwise. */
+  workingTurn(task: TaskId): LiveWorkingTurnDTO | undefined;
   /** The scope counts as of the frame; null when the aggregates say none changed. */
   readonly counts: CountRecords | null;
   readonly requiredPv: IndexPatchDTO['requiredPv'];
@@ -123,6 +125,7 @@ export class IndexPatcher {
   private readonly ownedRuns = new Map<TaskId, Set<string>>();
   private readonly home = new Map<string, string>();
   private readonly children = new Map<string, string>();
+  private readonly workingTurns = new Map<string, string>();
   private readonly counts = { closed: new Map<string, string>(), home: new Map<string, string>(), tasks: new Map<string, string>(), all: '' };
   private readonly meta = new Map<string, string>();
 
@@ -142,6 +145,7 @@ export class IndexPatcher {
     const runs = { upsert: [] as ControlRunDTO[], remove: [] as string[] };
     const home = { upsert: [] as { row: HomeRowDTO; after: TaskId | null }[], remove: [] as string[] };
     const children = { upsert: {} as Record<string, ChildCounts>, remove: [] as string[] };
+    const workingTurns = { upsert: {} as Record<string, LiveWorkingTurnDTO>, remove: [] as string[] };
     for (const task of new Set(source.candidates)) {
       const row = source.row(task), json = row && JSON.stringify(row);
       if (json !== this.rows.get(task)) {
@@ -156,6 +160,7 @@ export class IndexPatcher {
         else { undo.delete(this.home, task); home.remove.push(task); }
       }
       keyed(undo, this.children, children.upsert, children.remove, task, source.children(task));
+      keyed(undo, this.workingTurns, workingTurns.upsert, workingTurns.remove, task, source.workingTurn(task));
     }
     const counts: IndexPatchDTO['counts'] = { closed: { upsert: {}, remove: [] }, home: { upsert: {}, remove: [] },
       tasks: { upsert: {}, remove: [] }, children };
@@ -179,10 +184,10 @@ export class IndexPatcher {
     const changed = tasks.upsert.length || tasks.remove.length || placements.upsert.length || placements.remove.length
       || runs.upsert.length || runs.remove.length || home.upsert.length || home.remove.length
       || !empty(counts.closed) || !empty(counts.home) || !empty(counts.tasks) || !empty(counts.children) || counts.all
-      || Object.values(required).some(each => !empty(each)) || Object.keys(meta).length;
+      || !empty(workingTurns) || Object.values(required).some(each => !empty(each)) || Object.keys(meta).length;
     if (!changed) return null;
     return { rev: source.rev, generation: source.generation, sourcePv: source.pv, tasks, placements, runs, home, counts,
-      requiredPv: required, meta };
+      workingTurns, requiredPv: required, meta };
   }
 
   /** A Task's live placements or Runs against what was sent of it: the changed ones, and the ones it no longer carries. */

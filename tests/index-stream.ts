@@ -36,6 +36,7 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
   assert.ok(home, 'every changed home position has a predecessor in the resulting list');
   return { ...index, ...patch.meta, generation: patch.generation, sourcePv: patch.sourcePv, rev: patch.rev,
     tasks: merge(index.tasks, patch.tasks), placements: merge(index.placements, patch.placements), runs: merge(index.runs, patch.runs), home,
+    workingTurns: keyed(index.workingTurns, patch.workingTurns),
     counts: { closed: keyed(index.counts.closed, patch.counts.closed), home: keyed(index.counts.home, patch.counts.home),
       tasks: keyed(index.counts.tasks, patch.counts.tasks), children: keyed(index.counts.children, patch.counts.children),
       all: patch.counts.all ?? index.counts.all },

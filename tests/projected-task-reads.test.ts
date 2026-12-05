@@ -213,3 +213,59 @@ test('History keeps only current owners responsible and bounds cached Task order
   assert.notEqual(reads.events(point, 'T1'), first, 'evicted Tasks are reconstructed from the published frame');
   assert.deepEqual(reads.events(point, 'T1'), first);
 });
+
+test('liveTurn derives the active turn work per History version, isolates turns and skips coordinator-only turns', () => {
+  const owner = { id: 'owner', taskId: 'T1', agentId: 'agent', profileKey: 'codex', responsible: true, active: true, revision: 1, startedAt: at(0), endedAt: null };
+  const member = { id: 'member', taskId: 'T1', agentId: 'agent', profileKey: 'codex', responsible: false, active: true, revision: 1, startedAt: at(0), endedAt: null };
+  const req = (id: string, n: number, placementId: string, runId: string, body: string) => ({
+    id, taskId: 'T1', placementId, placementRevision: 1, taskHash: '1'.repeat(64), waitCycleId: null, headRunId: null, aboutRunId: null,
+    mode: 'continue' as const, purpose: 'instruction' as const, body,
+    author: placementId === owner.id ? { kind: 'human' as const } : { kind: 'placement' as const, placementId: owner.id },
+    submittedAt: at(n), deliveryState: 'queued' as const, runId,
+  });
+  const baseLog = [
+    entry('L1', 1, { kind: 'request_accepted', actor: { kind: 'human' }, title: 'Turn 1' }),
+    entry('L2', 5, { kind: 'reported', actor: { kind: 'placement', placementId: owner.id }, toState: 'waiting', title: 'Turn 1 done' }),
+    entry('L3', 6, { kind: 'request_accepted', actor: { kind: 'human' }, title: 'Turn 2' }),
+  ];
+  const rOwner1 = { ...record('R1', { task: 'T1', placementId: owner.id, requestId: 'L1', role: 'owner', state: 'succeeded', created_at: at(1), started_at: at(1), ended_at: at(5) }), resultHead: 'Turn 1 owner' };
+  const rMember1 = { ...record('R10', { task: 'T1', placementId: member.id, requestId: 'q1', role: 'worker', state: 'succeeded', created_at: at(2), started_at: at(2), ended_at: at(3) }), resultHead: 'Turn 1 member reply' };
+  const rOwner2 = record('R2', { task: 'T1', placementId: owner.id, requestId: 'L3', role: 'owner', state: 'running', created_at: at(6), started_at: at(6), ended_at: null });
+  const rMember2Done = { ...record('R11', { task: 'T1', placementId: member.id, requestId: 'q2', role: 'worker', state: 'succeeded', created_at: at(7), started_at: at(7), ended_at: at(8) }), resultHead: 'Turn 2 first reply' };
+  const rMember3Queued = record('R12', { task: 'T1', placementId: member.id, requestId: 'q3', role: 'worker', state: 'queued', created_at: at(8), started_at: null, ended_at: null });
+  const rMember3Done = { ...record('R12', { task: 'T1', placementId: member.id, requestId: 'q3', role: 'worker', state: 'succeeded', created_at: at(8), started_at: at(9), ended_at: at(10) }), resultHead: 'Turn 2 second reply' };
+  const makeFrame = (version: number, runs: TaskBundle['runs'], requests: TaskBundle['requests'], dialogues: TaskBundle['dialogues'] = []) => {
+    const t1: TaskBundle = { ...bundle('T1', 'P1', baseLog), placements: [owner, member], runs, requests, dialogues };
+    const point = frame(new FakeRecords([bundle('P1'), t1], pv(version)));
+    return { ...point, requiredPv: { ...point.requiredPv, history: { T1: pv(version) } } };
+  };
+  const reads = new ProjectedHistory();
+
+  // Turn 2 started with owner running and no Turn 2 member work yet: Turn 1 member report must not leak into Turn 2.
+  const f1 = makeFrame(1, [rOwner1, rMember1, rOwner2], [req('L1', 1, owner.id, 'R1', 'Turn 1'), req('q1', 2, member.id, 'R10', 'Ask 1'), req('L3', 6, owner.id, 'R2', 'Turn 2')]);
+  const live1 = reads.liveTurn(f1, 'T1');
+  assert.ok(live1);
+  assert.equal(live1.key, 'L3');
+  assert.equal(live1.work.jobs.some(job => job.report?.words.includes('Turn 1 member reply')), false);
+  // Same History version (as on stdout-only activity updates): returns the cached liveTurn object without recomputing.
+  assert.equal(reads.liveTurn(f1, 'T1'), live1);
+
+  // Follow-up queued while earlier Turn 2 member report is done: earlier report stays in liveTurn work.
+  const f2 = makeFrame(2, [rOwner1, rMember1, rOwner2, rMember2Done, rMember3Queued],
+    [req('L1', 1, owner.id, 'R1', 'Turn 1'), req('q1', 2, member.id, 'R10', 'Ask 1'), req('L3', 6, owner.id, 'R2', 'Turn 2'),
+      req('q2', 7, member.id, 'R11', 'Ask 2'), req('q3', 8, member.id, 'R12', 'Ask 3')]);
+  const live2 = reads.liveTurn(f2, 'T1');
+  assert.equal(live2?.key, 'L3');
+  assert.equal(live2?.work.jobs.find(job => job.id === 'q2')?.report?.words, 'Turn 2 first reply');
+  assert.equal(live2?.work.jobs.find(job => job.id === 'q3')?.report, null);
+
+  // Follow-up finishes (and a later coordinator-only dialogue exists): liveTurn immediately carries R12's report and stays on Turn 2.
+  const f3 = makeFrame(3, [rOwner1, rMember1, rOwner2, rMember2Done, rMember3Done],
+    [req('L1', 1, owner.id, 'R1', 'Turn 1'), req('q1', 2, member.id, 'R10', 'Ask 1'), req('L3', 6, owner.id, 'R2', 'Turn 2'),
+      req('q2', 7, member.id, 'R11', 'Ask 2'), req('q3', 8, member.id, 'R12', 'Ask 3')],
+    [{ taskId: 'T1', messageId: 'chat-side', at: at(11), words: 'How is it going?', answer: 'Checking.' }]);
+  const live3 = reads.liveTurn(f3, 'T1');
+  assert.equal(live3?.key, 'L3');
+  assert.equal(live3?.work.jobs.find(job => job.id === 'q3')?.report?.words, 'Turn 2 second reply');
+  assert.notEqual(live3?.head.version, live2?.head.version);
+});

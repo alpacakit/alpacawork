@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { TurnHead, TurnVerdict } from "@alpacawork/contract";
+import type { TurnHead, TurnVerdict, TurnWork as TurnWorkDTO } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { RegionSkeleton, turnWorkRoom, useWaitFrom, workLineRoom } from "@/components/ui/skeleton";
@@ -73,7 +73,7 @@ export const HeldVerdicts = memo(function HeldVerdicts({ task, turn, head, resul
 const verdictBy = (verdict: TurnVerdict, t: ReturnType<typeof useTurnWords>["t"]) => verdict.by === "asker" ? t("reportFeed.row.party.parent") : verdict.by === "coordinator" ? t("reportFeed.row.party.coordinator") : verdict.by === "user" ? t("reportFeed.row.party.you") : null;
 
 /** One turn's work as it is read and opened, wherever it stands: in its turn, or in the card of the work going on. Absent, nothing is read. */
-export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivElement | null>, inView = false) {
+export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivElement | null>, inView = false, liveWork?: TurnWorkDTO | null) {
   const root = useWorkspaceInfo(info => info.root);
   const [near, setNear] = useState(inView);
   const { turnKey = "", head, records = NONE, open = null, named = null, setOpen, task, onFollow } = turn ?? {};
@@ -89,7 +89,10 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
   const wanted = worked && (near || open !== null);
   const read = useQuery({ ...turnResources.work(root, task?.id ?? "", turnKey), enabled: wanted });
   // What is held is drawn at once, whatever version it is of; its version says when to read it again.
-  const work = worked ? read.data?.work ?? undefined : undefined, gone = read.data?.work === null;
+  // When liveWork from the SSE projection is supplied, keep it authoritative until the detail read reaches the same version.
+  const fetched = worked ? read.data?.work ?? undefined : undefined;
+  const work = liveWork ? (fetched && fetched.version === liveWork.version ? fetched : liveWork) : fetched;
+  const gone = !liveWork && read.data?.work === null;
   useKeptUp(read, read.data && (read.data.work?.version ?? ""), head?.version, wanted);
   const pickAll = useCallback((row: HTMLElement) => { const all = open === EVERYONE; if (!all) reveal(row); setOpen?.(turnKey, all ? null : EVERYONE); }, [open, setOpen, turnKey]);
   /** Everyone's work in one flow: the only place the turn's hand-overs are read, in its details and in the working card alike. */

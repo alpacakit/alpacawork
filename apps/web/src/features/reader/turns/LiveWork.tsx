@@ -21,15 +21,8 @@ const LISTED = 3;
 
 /** One person's part of a turn, whatever seats it went over (another model is another seat): those on one seat each have their own. `seat` is the last. */
 type Part = { key: string; seat: TurnSeat; jobs: readonly TurnJob[]; ids: ReadonlySet<string>; outcome: SeatOutcome | null };
-type ReplyLine = NonNullable<ControlRunDTO["historyReply"]>;
-type DonePart = Part & ReplyLine;
+type DonePart = Part & { at: string; words: string };
 
-/** A member's reply arrives with the ended Run, even when the turn read is still catching up. */
-function replyLine(job: TurnJob, seat: TurnSeat, runs: ReadonlyMap<string, ControlRunDTO>): ReplyLine | null {
-  if (job.report?.receivedAt) return { at: job.report.receivedAt, words: job.report.words };
-  const id = job.runs.at(-1);
-  return seat.role === "member" && id ? runs.get(id)?.historyReply ?? null : null;
-}
 export const personKey = (placement: string) => `@person:${placement}`;
 /** A turn's work as if this part's jobs, and no others, were done on its seat. */
 const partWork = (work: Work, { seat, ids }: Pick<Part, "seat" | "ids">): Work => ({ ...work, jobs: work.jobs.flatMap(job => ids.has(job.id) ? [{ ...job, seat: seat.key }] : job.seat === seat.key ? [] : [job]) });
@@ -37,11 +30,11 @@ const partWork = (work: Work, { seat, ids }: Pick<Part, "seat" | "ids">): Work =
 export const partAim = (part: Part | undefined) => part?.jobs.filter(job => job.request).at(-1)?.request?.words;
 
 /** What the card of the work going on says of the turn it is for: who works and on what, who is done, and the way to all of it. */
-export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRunDTO[], knownRuns: ReadonlyMap<string, ControlRunDTO>, below: readonly ChildWork[]) {
+export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, runs: readonly ControlRunDTO[], below: readonly ChildWork[]) {
   const box = useRef<HTMLDivElement>(null);
-  const reading = useTurnWork(turn, box, true);
+  const reading = useTurnWork(turn, box, true, liveWork);
   const { work, read } = reading, open = turn?.open ?? null, records = turn?.records;
-  // The current work and the replies that are already known decide who appears in each section.
+  // The current work and the turn's canonical jobs decide who appears in each section.
   const whoNow = runs.map(run => `${run.id} ${run.placementId}`).join("\n"), belowNow = below.map(each => each.id).join("\n");
   const parts = useMemo(() => {
     const now = new Map<string, Part>(), done: DonePart[] = [];
@@ -61,21 +54,32 @@ export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRu
       const part: Part = { ...of, outcome: seatOutcome(partWork(work, of), of.seat.key) }, run = runOf.get(key);
       if (run) { now.set(run, part); continue; }
       // Done is said at the last report that came in: a Run that then ended in an error says that in its tally, not as a report.
-      let latest: ReplyLine | null = null;
+      let latest: { at: string; words: string } | null = null;
       for (const job of jobs) {
-        const reply = replyLine(job, seats.get(job.seat)!, knownRuns);
-        if (reply && (!latest || reply.at >= latest.at)) latest = reply;
+        if (!job.report?.receivedAt) continue;
+        const reply = { at: job.report.receivedAt, words: job.report.words };
+        if (!latest || reply.at >= latest.at) latest = reply;
       }
       if (latest) done.push({ ...part, ...latest });
     }
     done.sort((a, b) => a.at < b.at ? 1 : -1);
     return { now, done, any: workItems(work, records ?? []).length > 0 };
-  }, [work, whoNow, belowNow, knownRuns, records]);
-  // Who stands open, by person: whoever was open at work is when they are done, and nobody else with them. A person
-  // opens to their own words and steps; what was handed to and from them is read in the turn's work (LiveFlow), the one
-  // place every hand-over of the turn stands, so no person has a part of it of their own.
-  const [people, setPeople] = useState<ReadonlySet<string>>(NOBODY);
-  const toggle = useCallback((key: string, row: HTMLElement) => { keepPressedRow(row); setPeople(now => { const next = new Set(now); if (!next.delete(key)) next.add(key); return next; }); }, []);
+  }, [work, whoNow, belowNow, records]);
+  // Who stands open, scoped by turn and person: whoever was open at work stays open when done in the same turn,
+  // and does not bleed into another turn.
+  const turnKey = turn?.turnKey ?? "";
+  const [opened, setOpened] = useState<ReadonlySet<string>>(NOBODY);
+  const toggle = useCallback((key: string, row: HTMLElement) => {
+    keepPressedRow(row);
+    const scoped = `${turnKey}\n${key}`;
+    setOpened(now => { const next = new Set(now); if (!next.delete(scoped)) next.add(scoped); return next; });
+  }, [turnKey]);
+  const people = useMemo(() => {
+    const prefix = `${turnKey}\n`;
+    const active = new Set<string>();
+    for (const entry of opened) if (entry.startsWith(prefix)) active.add(entry.slice(prefix.length));
+    return active;
+  }, [opened, turnKey]);
   return { box, turn, ...reading, waiting: !!turn && turn.head.seats > 1 && !work && read.isFetching, ...parts, people, toggle, all: open === EVERYONE };
 }
 export type LiveTurn = ReturnType<typeof useLiveTurn>;

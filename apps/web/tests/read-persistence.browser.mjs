@@ -24,7 +24,7 @@ const viewFor = task => ({ ...view, task, row: viewRow(task), ancestors: [] });
 const index = projectedIndexSchema.parse({ ...source, requiredPv: { view: {}, history: {}, page: {}, search: {}, timeline: {} }, restoreId: 'initial', generation: 'generation-a', rev: 1, root: '/fixture', projectShelfVersion: 'b'.repeat(64), projects: [{ id: 'P100', title: 'Project', color: '#39659b', parentId: null, cwd: null, depth: 0, counts: { turn: 0, running: 0 } }],
   tasks: [{ ...taskRowFields(task), projectId: 'P100', rowFacts: { status: null, childrenRunning: 0, runningRuns: 0, warning: null, kind: null },
     notice: { ...taskRowFields(task).notice, turnKey: null }, movedAt: 0, ball: null, question: '', startOrder: null, usage: null }],
-  placements: [], runs: [], home: [], profiles: [], attachmentBytes: 50 * 1024 * 1024,
+  placements: [], runs: [], home: [], workingTurns: {}, profiles: [], attachmentBytes: 50 * 1024 * 1024,
   errors: [], writable: true, staleIds: [], person: { settings: 's1', notices: 'n1', snippets: null, coordinator: null },
   presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
   counts: { children: {}, closed: {}, home: {}, tasks: {}, all: { turn: 0, running: 0 } } });
