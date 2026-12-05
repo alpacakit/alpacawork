@@ -3,11 +3,11 @@
     "menu": "菜单",
     "settings": "设置",
     "settingsUpdate": {
-      "attention": "设置：更新需要处理",
+      "attention": "设置（更新需要处理）",
       "available": "设置（可更新到 {{version}}）",
       "busy": "设置（正在更新）",
-      "done": "设置：重新加载即可使用新版本",
-      "failed": "设置：更新失败"
+      "done": "设置（重新加载即可使用新版本）",
+      "failed": "设置（更新失败）"
     }
   },
   "documentTitle": {
@@ -32,9 +32,9 @@
     },
     "readAgo_other": "{{count}} 分钟前更新",
     "readNow": "刚刚更新",
-    "refresh": "立即重新读取",
-    "refreshFailed": "无法重新读取 AI 用量上限",
-    "refreshing": "正在读取…",
+    "refresh": "立即刷新",
+    "refreshFailed": "无法刷新 AI 用量上限",
+    "refreshing": "正在刷新…",
     "reset": {
       "at": "{{when}} 重置",
       "done": "已重置（尚未读取新的用量）",
@@ -42,7 +42,7 @@
       "inMinutes_other": "{{count}} 分钟后重置",
       "inWholeHours": "{{hours}} 小时后重置"
     },
-    "stale": "无法重新读取，以下是 {{time}} 时的数值",
+    "stale": "无法刷新，以下是 {{time}} 时的数值",
     "stopped": "已停止",
     "stoppedUntil": "停止至 {{when}}",
     "stoppedUntilShort": "至 {{when}}",

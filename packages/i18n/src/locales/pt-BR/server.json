@@ -117,7 +117,7 @@
       "off": "Desativado",
       "on": "Ativado",
       "private": "Use o Tailscale Serve para restringir o acesso à sua tailnet.",
-      "runs": "Os agentes iniciados são registrados com alpacawork mcp --run. Um registro global no Claude Code ou Codex pode dar a agentes sem credenciais de execução o mesmo acesso que seu coordenador.",
+      "runs": "Para os agentes iniciados, registre alpacawork mcp --run. Um registro global no Claude Code ou Codex pode dar a agentes sem credenciais de execução o mesmo acesso que seu coordenador.",
       "settings": "O MCP pode salvar configurações que afetam futuras inicializações de IAs.",
       "verify": "Não foi possível verificar o encaminhamento do Tailscale. Confirme que /mcp só pode ser acessado dentro da sua tailnet e adicione --confirm-private-tailnet."
     },

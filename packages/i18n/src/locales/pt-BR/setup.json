@@ -95,7 +95,7 @@
       },
       "alpacawork-modelpickoptimizer": {
         "title": "Escolha de modelo otimizada",
-        "what": "Testa antes, com um modelo mais leve ou menos esforço, tarefas que passam por revisão. Quando você pede, a IA também busca em turnos passados trabalhos em que a configuração pareça desajustada, refaz alguns em uma cópia isolada para confirmar e guarda o resultado no projeto para continuar de onde parou na próxima vez. Se a opção mais leve der conta, ela propõe ajustar a regra na política do projeto."
+        "what": "Testa antes, com um modelo mais leve ou menos esforço, trabalhos que passam por revisão. Quando você pede, a IA também busca em turnos passados trabalhos em que a configuração pareça desajustada, refaz alguns em uma cópia isolada para confirmar e guarda o resultado no projeto para continuar de onde parou na próxima vez. Se a opção mais leve der conta, ela propõe ajustar a regra na política do projeto."
       },
       "askmeclearly": {
         "title": "Perguntas e relatórios mais curtos e fáceis de ler",

@@ -38,7 +38,7 @@
       "phoneQuestion": "Choose an answer, then swipe right to send it, or left for “{{hold}}”. Bring your finger back partway and nothing happens.",
       "phoneResult": "Swipe right for “{{finish}}”, left for “{{hold}}”. Bring your finger back partway and nothing happens.",
       "question": "<b>Your turn.</b> The AI on the task has a question. Press this row to open it.",
-      "received": "<b>The front-desk AI (the coordinator)</b> received it. It's the AI you talk to here. When it's a job, it turns it into a task and hands it to a task owner.",
+      "received": "<b>The front-desk AI (the coordinator)</b> received it. It's the AI you talk to here. When it's a job, it turns it into a task and hands it to the AI that will own it (the owner).",
       "result": "<b>A report arrived.</b> It means the AI on the task has finished its work. Press this row to open it.",
       "send": "This is the only input box. <b>Every request and instruction goes here.</b> The front-desk AI (the coordinator) receives it.",
       "sendAgain": "Write <b>what you want done</b> here and send it.",

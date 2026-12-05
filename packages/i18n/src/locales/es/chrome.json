@@ -3,11 +3,11 @@
     "menu": "Menú",
     "settings": "Configuración",
     "settingsUpdate": {
-      "attention": "Configuración: la actualización requiere atención",
+      "attention": "Configuración (la actualización requiere atención)",
       "available": "Configuración ({{version}} disponible)",
       "busy": "Configuración (actualizando)",
-      "done": "Configuración: recarga para usar la nueva versión",
-      "failed": "Configuración: la actualización falló"
+      "done": "Configuración (recarga para usar la nueva versión)",
+      "failed": "Configuración (la actualización falló)"
     }
   },
   "documentTitle": {
