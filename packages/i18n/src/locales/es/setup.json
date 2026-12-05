@@ -68,7 +68,7 @@
     "failed": "No se pudo finalizar la configuración. Vuelve a intentarlo.",
     "finish": "Finalizar configuración",
     "gone": "El proyecto creado durante la configuración ya no existe. Finaliza la configuración y luego crea un proyecto desde el menú de proyectos.",
-    "lead": "Un proyecto agrupa tus tareas. Aquí defines la carpeta donde trabaja la IA y las reglas que sigue.",
+    "lead": "Un proyecto agrupa tus tareas. Puedes filtrar la lista por proyecto y escribir instrucciones solo para él en su política del proyecto. Puedes cambiarlo o eliminarlo más adelante.",
     "policyNote": "Escribe aquí las reglas de este proyecto. Puedes dejarlo vacío.",
     "reread": "Cargar lo más reciente",
     "title": "Primer proyecto"
