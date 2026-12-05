@@ -3,12 +3,12 @@
   "guide": {
     "again": {
       "accept": "<b>A report arrived.</b> If you are happy with it, finish the task with “{{finish}}”.",
-      "answer": "The AI carried on and has a question for you. Answer it as before.",
+      "answer": "The AI working on the task has another question. Send your answer the same way as before.",
       "question": "<b>The AI on the task has a question for you.</b> Press this row to open it.",
       "received": "The front-desk AI has it, and is passing it to the AI on the task.",
       "result": "<b>The AI on the task sent a report.</b> Press this row to open it.",
       "sendAnswer": "Send your answer with this button.",
-      "working": "The AI has your instructions and is carrying on. A question or report for you moves the task back to “{{section}}”."
+      "working": "The AI working on the task has your instructions and is continuing. When a question or report arrives, the task moves back to “{{section}}”."
     },
     "close": "End the getting-started guide",
     "closed": "The guide has ended. You can show it again from {{settings}} → {{tab}}, under “{{guide}}”.",
@@ -28,9 +28,9 @@
     "say": {
       "accept": "If you are happy with it, <b>finish the task with this button ({{finish}}).</b> To ask for more, send another instruction instead of finishing.",
       "anotherRepository": "To use another repository, open this, choose <b>“{{create}}”</b>, and pick that repository as its working folder.",
-      "answer": "A question from the AI on the task (the owner). Press an option and the answer goes into the input box below. <b>Send it as is to answer.</b> You can also write your own reply instead.",
-      "conversation": "Chats with the front-desk AI are <b>disposable</b>. Once they pile up, open the conversation and clear it with “{{clear}}”. Before clearing, ask for anything worth keeping to be made a task.",
-      "detail": "This is where you <b>check each task's progress and results.</b>",
+      "answer": "The AI working on the task (the owner) has a question. Choose an option to put the answer in the input box below. <b>Send it as is to answer.</b> You can also send an answer in your own words.",
+      "conversation": "Your conversation with the coordinator is <b>temporary</b>. When it gets long, open it and select “{{clear}}”. <b>Before clearing it, ask the coordinator to turn anything you want to keep into a task.</b>",
+      "detail": "In this panel, <b>you can check each task’s progress and results.</b>",
       "direct": "The front-desk AI answers short questions right here. <b>Ask for a job, like “make …”, and it becomes a task in the list.</b> The front-desk AI decides which it is.",
       "label": "This label tells the AI <b>which task or project you mean</b>. Without it, the AI works it out from the conversation. Try removing it and sending your request.",
       "more": "Once you have looked over the report, <b>you can keep asking.</b> Try having it make one more version to compare.",
@@ -41,7 +41,7 @@
       "phoneQuestion": "Choose an answer, then swipe right to send it, or left for “{{hold}}”. Bring your finger back partway and nothing happens.",
       "phoneResult": "Swipe right for “{{finish}}”, left for “{{hold}}”. Bring your finger back partway and nothing happens.",
       "question": "<b>Your turn.</b> The AI on the task has a question. Press this row to open it.",
-      "received": "<b>The front-desk AI (the coordinator)</b> received it. It's the AI you talk to here. When it's a job, it turns it into a task and hands it to the AI that will own it (the owner).",
+      "received": "<b>The front-desk AI (the coordinator)</b> received your message. It’s the AI you chat with here. If you asked it to do some work, <b>it creates a task and hands it to the AI that will do the work (the owner).</b>",
       "result": "<b>A report arrived.</b> It means the AI on the task has finished its work. Press this row to open it.",
       "send": "This is the only input box, where every request and instruction goes to the front-desk AI (the coordinator). <b>Start by pressing the button below to insert a demo prompt, then send it to try the flow.</b>",
       "sendAgain": "Write <b>what you want done</b> here and send it.",
