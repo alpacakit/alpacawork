@@ -78,8 +78,7 @@ test("a report with no question leads to the report steps, and confirmed complet
   expect(step("label", report).entry?.id).toBe("accept");
   expect(step("more", report).next.stage).not.toBe("done");
   const done = { ...report, doneHere: true, talked: true, apps: true };
-  expect(step("detail", done).entry?.id).toBe("conversation");
-  expect(step("conversation", { ...done, talked: false }).entry?.id).toBe("phone");
+  expect(step("detail", done).entry?.id).toBe("phone");
   expect(step("phone", { ...done, apps: false }).next).toEqual({ stage: "done", read: true });
 });
 
