@@ -3,6 +3,9 @@ import type { ControlRunDTO } from "@alpacawork/contract/control";
 import { isRunMoving } from "@alpacawork/contract/run";
 import type { PeopleIndex } from "./people";
 
+export const isWorking = (run: ControlRunDTO): run is ControlRunDTO & { startedAt: string } =>
+  !!run.startedAt && !run.endedAt && isRunMoving(run.state);
+
 /**
  * The Task's people at work now: each placement's moving Run, the responsible person's first. Read as the Task's Runs
  * are, whatever its state: the open Task's own Runs are always read with it, so a member at work on a finished Task
@@ -11,7 +14,7 @@ import type { PeopleIndex } from "./people";
 export function working(taskId: string, people: PeopleIndex): ControlRunDTO[] {
   const byPlacement = new Map<string, ControlRunDTO>();
   for (const run of people.runsByTask.get(taskId) ?? []) {
-    if (!run.startedAt || run.endedAt || !isRunMoving(run.state)) continue;
+    if (!isWorking(run)) continue;
     const held = byPlacement.get(run.placementId);
     if (!held || held.state !== "running" || run.state === "running") byPlacement.set(run.placementId, run);
   }

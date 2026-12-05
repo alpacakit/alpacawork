@@ -87,6 +87,7 @@ import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
 import { DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport } from "./scroll-report";
+import { cancelWorkAfterSend, showWorkAfterSend } from "./work-after-send";
 import { heldReport, keepPressedRow } from "./reading-position";
 import { readerEventElement } from "./reader-event";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
@@ -572,9 +573,14 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     const before = drawnTurn.current;
     drawnTurn.current = turnKey;
     if (before === undefined || turnKey === null || turnKey === before) return;
+    cancelWorkAfterSend();
     const row = feedList.current?.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(turnKey)}"]`);
     if (row && (row.closest<HTMLElement>("[data-reader-content]")?.scrollTop ?? 0) > 0) scrollReport(row, "start");
   }, [turnKey, rowsDrawn]);
+  const newest = pages?.[0]?.events, ownRuns = people.runsByTask.get(task.id);
+  useEffect(() => {
+    if (rowsDrawn) showWorkAfterSend(task.id, newest, ownRuns, feedList.current);
+  }, [task.id, newest, ownRuns, rowsDrawn]);
   // Read whole and holding no row; a refresh of it in flight does not take that back (the note would blink with each one).
   const historyEmpty = !!pages && !catchingUp && history.isSuccess && !history.hasNextPage && !rows.length;
   const item = (row: HistoryRow, place: RowPlace) => <HistoryItem key={row.key} row={row} {...place} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
@@ -1450,7 +1456,7 @@ function WorkingLead({ run, live, task, onFollow, mark }: { run: ControlRunDTO; 
       <AgentLabel data-working-model label={model} agent={run.agent} />
     </span>
   </div>;
-  return <div data-live-person data-turn-seat={key} data-working-here={mark || undefined} data-working-person={run.placementId}
+  return <div data-live-person data-turn-seat={key} data-working-here={mark || undefined} data-working-person={run.placementId} data-working-run={run.id}
     onClick={opens ? event => {
       // A pointer's press anywhere on the row opens it, but not on a press or link of its own, nor when it ends a selection.
       if (!(event.target as Element).closest("button, a") && window.getSelection()?.isCollapsed !== false) toggle(event.currentTarget);

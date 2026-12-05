@@ -4,6 +4,7 @@ import { shownInReader, useViewStore, type ReaderPane } from "@/state/view-store
 import { tint } from "@/lib/motion";
 import { readerEventElement } from "./reader-event";
 import { onReadingMove } from "./reading-move";
+import { cancelWorkAfterSend } from "./work-after-send";
 
 /** The file the view shows, if its pane shows one: what both a read request and "here" hold a file place to. */
 const shownFile = (view: ReturnType<typeof useViewStore.getState>) => view.reader.pane === "files" ? view.filePath?.path || null : null;
@@ -71,6 +72,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     if (!area) return;
     const taken = () => { if (placing.current) { holdPlace(null); resetHeader(); } };
     const offMove = onReadingMove(area, () => {
+      cancelWorkAfterSend();
       if (!request.current) return;
       request.current.moved = true;
       taken();
@@ -79,7 +81,10 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     });
     // Invalidate synchronously, including an away-and-back before React paints another place.
     let event = useViewStore.getState().event;
-    const offView = useViewStore.subscribe(view => {
+    const offView = useViewStore.subscribe((view, before) => {
+      if (view.project !== before.project || view.reader.open !== before.reader.open || view.selected !== before.selected
+        || view.reader.pane !== before.reader.pane || view.reader.opening !== before.reader.opening
+        || view.event !== before.event || view.image !== before.image || view.view !== before.view) cancelWorkAfterSend();
       const original = request.current;
       if (original && (!view.reader.open || view.selected !== original.position.task
         || view.reader.pane !== original.position.pane || view.event !== original.event
@@ -95,7 +100,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
         noteReaderScroll(task, pane, shownPath, area.scrollTop);
       event = view.event;
     });
-    return () => { offMove(); offView(); request.current = null; holdPlace(null); };
+    return () => { offMove(); offView(); cancelWorkAfterSend(); request.current = null; holdPlace(null); };
   }, [open, task, pane, shownPath, resetHeader, onStart, content, placing, holdPlace, retry]);
   // Back on a place the reader left (Back, the browser's Back): it stands where it was read. What it shows may still be
   // coming (a file's text read after the task, older reports, pictures): it is placed again whenever that grows, until it
