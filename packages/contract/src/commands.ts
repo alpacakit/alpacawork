@@ -364,7 +364,7 @@ const definitions = {
   'analysis/models': command('read', 'Read automatic model choices and their recorded results', analysisModelsInput, [
     boolean('history', 'Include changes in model choices and catalog versions'),
   ], { output: analysisModelsViewSchema, help: help(
-    `For jobs launched in the configured order, rung evidence uses only the last ${CONFIGURED_MODEL_EVIDENCE_DAYS} days.`,
+    `For jobs launched in the configured order, evidence for ladder rungs uses only the last ${CONFIGURED_MODEL_EVIDENCE_DAYS} days.`,
   ) }),
   'analysis/turns': command('read', 'List user turns, break down their usage, or read one turn’s original words and work',
     analysisTurnsInput, [
