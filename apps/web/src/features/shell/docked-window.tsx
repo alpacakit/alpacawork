@@ -8,14 +8,14 @@ import { draggedReaderWidth, holdReaderEdge, maxDockedReaderWidth, windowMargin 
  * (the reader, readerBox; what a number of the analysis opens beside its charts, AnalysisLayers). Its width is the
  * caller's: the reader's own, or the room the page keeps beside it.
  */
-export const DOCKED_WINDOW = "fixed top-window right-window bottom-window z-(--layer-reader) flex min-w-0 flex-col overflow-hidden rounded-pane border-hairline border-lit-line bg-lit shadow-float";
+export const DOCKED_WINDOW = "fixed top-(--window-top) right-(--window-right) bottom-(--window-foot) z-(--layer-reader) flex min-w-0 flex-col overflow-hidden rounded-pane border-hairline border-lit-line bg-lit shadow-float";
 /**
  * The window at the page's right where the page places it (Workbench's mode): docked, as wide as the page keeps it
  * (`--window-fit`); over the page, the whole screen. The reader and what a number of the analysis opens both stand in it.
  * A phone's sheet is each one's own (TaskSheet, AnalysisLayers).
  */
 export const windowBox = (mode: "docked" | "overlay") => mode === "overlay"
-  ? "fixed inset-0 z-(--layer-reader) flex flex-col overflow-hidden bg-lit"
+  ? "screen-cover fixed inset-0 z-(--layer-reader) flex flex-col overflow-hidden bg-lit"
   : `${DOCKED_WINDOW} w-(--window-fit)`;
 
 /**
@@ -57,7 +57,7 @@ export function WindowWidthHandle({ label, taskId = null, widest }: {
     holdReaderEdge(held);
   };
   return <ResizeEdge label={label} data-window-width data-input-view={taskId ?? undefined}
-    className={full ? undefined : `fixed inset-y-window left-auto right-[calc(var(--window-fit)+var(--spacing-window))] w-window in-data-view-beside:right-auto in-data-view-beside:left-[calc(var(--window-fit)+var(--spacing-window))] ${REACH}`}
+    className={full ? undefined : `fixed top-(--window-top) bottom-(--window-foot) left-auto right-[calc(var(--window-fit)+var(--window-right))] w-window in-data-view-beside:right-auto in-data-view-beside:left-[calc(var(--window-fit)+var(--window-left))] ${REACH}`}
     onPointer={(moved) => set(draggedReaderWidth(taken.current + (right() ? -moved : moved), innerWidth))} onHold={hold}
     onReset={() => once(null)}
     onStep={(sign, edge) => {

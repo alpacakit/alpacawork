@@ -250,7 +250,7 @@ function PageFrame({ docked, viewing, barHeight, barHidden, children }: {
     // a reader at the same width does not invalidate inherited styles throughout the page.
     "--window-fit": `${page}px`, "--window-reserve": `${readerListReservation(page, screen)}px`,
     "--strip-hidden": `${docked ? stripHidden(page, screen) : 0}px` } as CSSProperties}
-    className="flex min-h-[calc(100dvh-1px)] flex-col">{children}</div>;
+    className="flex min-h-[calc(100dvh-1px)] flex-col pr-(--screen-right) pl-(--screen-left)">{children}</div>;
 }
 
 /**

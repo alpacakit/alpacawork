@@ -21,8 +21,21 @@
   --screen-left: env(safe-area-inset-left, 0px);
 }
 :root[data-keyboard-up] { --screen-foot: 0px; }
-/* Across a phone held sideways, the page's own content stays clear of the notch's side and the other. */
-body { padding-inline: var(--screen-left) var(--screen-right); }
+/* What is sized or placed against the whole screen takes these: the room inside its edges (a dialog's most), and a
+ * window's margin from each edge (the windows at the page's right, the file beside the reader, the reader's edge). */
+:root {
+  --screen-width: calc(100vw - var(--screen-left) - var(--screen-right));
+  --screen-height: calc(100dvh - var(--screen-top) - var(--screen-foot));
+  --window-top: calc(var(--spacing-window) + var(--screen-top));
+  --window-right: calc(var(--spacing-window) + var(--screen-right));
+  --window-foot: calc(var(--spacing-window) + var(--screen-foot));
+  --window-left: calc(var(--spacing-window) + var(--screen-left));
+}
+/* What covers the whole screen keeps its content inside the edges, its ground under them (a window over the page,
+ * an image at full size). */
+.screen-cover {
+  padding: var(--screen-top) var(--screen-right) var(--screen-foot) var(--screen-left);
+}
 
 /* The coordinator at the screen's foot (CoordinatorCard), as one line or brought up: --coordinator-dock is how
  * much of the screen's foot it stands over. The list runs behind it and keeps that much room inside its end

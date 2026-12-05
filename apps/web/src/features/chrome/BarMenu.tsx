@@ -53,7 +53,7 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
     </Button>
     {/* Mounted while open, as every dialog here is: closing unmounts it, and the focus goes back to what opened it. */}
     {open && <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent data-bar-menu className="inset-y-0 start-0 end-auto m-0 h-dvh max-h-none w-[min(22rem,88vw)] max-w-none animate-drawer rounded-none border-0 border-e pb-(--screen-foot) narrow:max-h-none narrow:max-w-none">
+      <DialogContent data-bar-menu className="inset-y-0 start-0 end-auto m-0 h-dvh max-h-none w-[min(22rem,88vw)] max-w-none animate-drawer rounded-none border-0 border-e pt-(--screen-top) pb-(--screen-foot) pl-(--screen-left) narrow:max-h-none narrow:max-w-none">
         <div className="flex h-13.5 flex-none items-center justify-between gap-2 ps-4 pe-3">
           <DialogTitle className="text-base font-semibold">alpacawork</DialogTitle>
           <DialogCloseButton />
