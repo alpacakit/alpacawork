@@ -104,7 +104,6 @@
     "notReached": "la comprobación no pudo conectar con el servidor",
     "open": "Hablar con el coordinador",
     "openExchange": "Expandir el intercambio ({{time}})",
-    "popIn": "Volver a la app",
     "popOut": "Abrir en una ventana aparte",
     "popOutFailed": "No se pudo abrir una ventana aparte",
     "popOutHint": "Abrir en una ventana aparte (queda por encima de las demás apps)",

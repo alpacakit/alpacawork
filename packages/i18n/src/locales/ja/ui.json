@@ -92,7 +92,6 @@
     "notReached": "確認の通信ができませんでした",
     "open": "コーディネーターと話す",
     "openExchange": "{{time}} のやり取りを開く",
-    "popIn": "画面に戻す",
     "popOut": "別窓に出す",
     "popOutFailed": "別窓を開けませんでした",
     "popOutHint": "別窓に出す（ほかのアプリの上にも出たまま）",
