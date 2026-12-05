@@ -67,6 +67,45 @@ test('by the keys alone: the grip moves it, Alt sizes it and opens the conversat
   expect(await kept(page)).toBeNull();
 });
 
+test('a folded input can be resized horizontally from either corner', async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  await open(page, runtime, '?agent=1');
+  const capsule = page.locator('[data-coordinator-capsule]');
+  await expect(capsule).toBeVisible();
+
+  async function dragCorner(side: 'left' | 'right', dx: number, dy: number, returnToStart = false) {
+    const edge = await box(page, `[data-frame-edge="far-${side}"]`);
+    // Take the outer corner, beyond both straight edges of the input.
+    const x = side === 'right' ? edge.x + edge.width - 4 : edge.x + 4;
+    const y = edge.y + 4;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 4 });
+    if (returnToStart) await page.mouse.move(x, y, { steps: 4 });
+    await page.mouse.up();
+  }
+
+  // A short vertical pull and a cancelled-out horizontal pull both leave it centered.
+  const initial = (await capsule.boundingBox())!;
+  await dragCorner('right', 0, -12);
+  await dragCorner('right', 64, 0, true);
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await expect.poll(async () => (await capsule.boundingBox())!.x).toBe(initial.x + 80);
+
+  for (const side of ['right', 'left'] as const) {
+    const before = (await capsule.boundingBox())!;
+    await dragCorner(side, side === 'right' ? 64 : -64, 0);
+
+    const after = (await capsule.boundingBox())!;
+    expect(after.width).toBe(before.width + 64);
+    expect(side === 'right' ? after.x : after.x + after.width).toBe(side === 'right' ? before.x : before.x + before.width);
+    await expect(panel(page)).toHaveCount(0);
+  }
+  const width = (await capsule.boundingBox())!.width;
+  await page.reload();
+  await expect(capsule).toHaveCSS('width', `${width}px`);
+});
+
 // Following the end of a conversation of short exchanges, a hand sizing it (its height, or its width, which wraps the
 // words anew) keeps the latest words where the pane draws them: each frame's new size is followed at once. A glide
 // started on every frame drew the words where they had been, and they shook under the edge.
