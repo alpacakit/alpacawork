@@ -183,7 +183,7 @@
           "words": "Tell me what is waiting for my answer or review right now."
         }
       },
-      "greeting": "Hello. How can I help?"
+      "greeting": "How can I help?"
     },
     "takeBack": "Return to input",
     "takeBackHint": "Clear the input box to move it back",
