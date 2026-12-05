@@ -133,8 +133,8 @@
  * read, 2.4s (CoordinatorThread). */
 [data-reply-flash] { border-radius: var(--radius-sm); outline: 2px solid var(--color-muted); outline-offset: 6px; }
 
-/* Who a History row was between (ReportFeed's PartyTag): its kind's mark, and its words in the row's grey that darken
- * with it. You and the Coordinator take a colour of their own; a member and a Task take the words' grey, their mark too,
+/* Who a History row was between (ReportFeed's PartyTag): its kind's mark, and its words in the row's grey.
+ * You and the Coordinator take a colour of their own; a member and a Task take the words' grey, their mark too,
  * told apart by its shape (a member's green mark stood out on nearly every row). No ground or frame of its own:
  * on every row they stood before the words a row is read for. */
 .party-tag { --party: currentColor; }
