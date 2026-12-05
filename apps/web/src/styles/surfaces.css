@@ -4,6 +4,26 @@
   padding-inline-end: max(0px, calc(var(--window-fit) - var(--window-reserve) - 24px));
 }
 
+/* The screen's edges: how far in from each edge of the screen the strips a phone keeps for itself reach (an iPhone's
+ * home indicator, a notch or island in landscape, Android's gesture bar; the page covers them, index.html). This is the
+ * one place that reads them: what stands against an edge of the screen keeps its content that far in, and its ground
+ * goes on under the strip (registered as lengths, so a script reads them in pixels: the coordinator's room on a computer,
+ * use-frame-placement.ts). With the keyboard up (keyboard-up.ts) the keyboard is the screen's foot, and what stands on
+ * it keeps no room under it (Safari would keep the home indicator's). */
+@property --screen-top { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --screen-right { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --screen-foot { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --screen-left { syntax: "<length>"; inherits: true; initial-value: 0px; }
+:root {
+  --screen-top: env(safe-area-inset-top, 0px);
+  --screen-right: env(safe-area-inset-right, 0px);
+  --screen-foot: env(safe-area-inset-bottom, 0px);
+  --screen-left: env(safe-area-inset-left, 0px);
+}
+:root[data-keyboard-up] { --screen-foot: 0px; }
+/* Across a phone held sideways, the page's own content stays clear of the notch's side and the other. */
+body { padding-inline: var(--screen-left) var(--screen-right); }
+
 /* The coordinator at the screen's foot (CoordinatorCard), as one line or brought up: --coordinator-dock is how
  * much of the screen's foot it stands over. The list runs behind it and keeps that much room inside its end
  * (--list-foot); every reader box goes on under it to the screen's foot (readerBox), and toasts stand over it. The

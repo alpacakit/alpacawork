@@ -20,6 +20,7 @@ import { AwaitedLookup } from "@/features/reader/AwaitedLookup";
 import { useOpenFromNotification } from "@/data/push";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { useInputMode } from "@/state/input-mode";
+import { useKeyboardUp } from "@/state/keyboard-up";
 import { awaitedTask, isSearchShown, shownInReader, useNarrow, useViewStore } from "@/state/view-store";
 import { AppBar } from "@/features/chrome/AppBar";
 import { useProjectShortcuts } from "@/features/chrome/ProjectMenu";
@@ -95,6 +96,7 @@ export function Workbench() {
   // Redraws the page when the language changes, below Workspace's memo: kept for text read directly from i18n.
   useTranslation("ui");
   useInputMode();
+  useKeyboardUp();
   useGlobalShortcuts();
   useCoordinatorShortcut();
   const narrow = useNarrow();
