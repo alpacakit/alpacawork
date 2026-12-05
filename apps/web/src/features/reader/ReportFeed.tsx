@@ -735,11 +735,11 @@ const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { 
   const model = agent && !shown ? agent : undefined;
   return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT.self} ${RAIL_INK}`}>
     {/* The whole row is its record (data-record). Folded, a press anywhere on it opens it, so pointed at anywhere its
-        work's box lights its head, as that head does pointed at once open (WORK_POINTED): the one place that answers the
+        work's box lights its head (group/work, TurnWork), as that head does pointed at once open: the one place that answers the
         pointer is the same open or folded, and no ground of the row's own stands half behind the box. Under it the row
         keeps the room outside a ground (GROUND_ROOM's) and the room every row has after it (ROW_ROOM) under that. */}
     <article data-record data-opens={!shown || undefined} onClick={shown ? undefined : event => { if (!(event.target as Element).closest("button, a")) turn.setOpen(turn.turnKey, EVERYONE); }}
-      className={`group/row relative mb-(--ground-room) rounded-md data-opens:cursor-pointer ${WORK_POINTED}`}>
+      className="group/row group/work relative mb-(--ground-room) rounded-md data-opens:cursor-pointer">
       <div data-work-row-head className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 pt-2.5 narrow:gap-x-1.5 ${INSET} ${GUTTER}`}>
         <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
         <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft">
@@ -808,7 +808,7 @@ const HistoryItem = memo(function HistoryItem({ row, hands, pressed, flash, ...p
   return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[row.key, ...row.older.map(each => each.key)].join(" ")}
     className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT[tintOf(row)]} ${RAIL_INK}`}>
     {/* What it handed over the row right above took up, or nobody's row did: then its head says who it went to (`unmet`). */}
-    <RecordRow row={row} lit={pointed} onPoint={point} unmet={!hands} {...props} />
+    <RecordRow row={row} lit={pointed} flash={flash} onPoint={point} unmet={!hands} {...props} />
     <RailLine state={state} />
   </li>;
 }, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.reply === b.reply && a.passed === b.passed && a.answers === b.answers && sameRows(a.handed, b.handed) && a.slipsOpen === b.slipsOpen && a.onSlip === b.onSlip
@@ -827,13 +827,13 @@ type RowTask = MarkdownTask & Pick<TaskDetail, "questions">;
 type RowPlace = { hands: boolean; reply: boolean; passed: boolean; answers: boolean; handed: readonly HistoryRow[]; verdicts: FeedTurn | null; endAbove: boolean; figures: TurnSpan | null };
 type RowProps = { row: HistoryRow; open: boolean; /** The keys of the `handed` rows whose slips stand open, kept as a row's open state is. */ slipsOpen: string; onSlip: (records: readonly string[], wasOpen: boolean) => void;
   onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } & Omit<RowPlace, "hands">;
-type RecordProps = RowProps & { lit: boolean; onPoint: (on: boolean) => void; /** What it handed over the row right above it did not take up: nobody's row stands at its line's end. */ unmet: boolean };
+type RecordProps = RowProps & { lit: boolean; /** A jump landed on it (LIT). */ flash: boolean; onPoint: (on: boolean) => void; /** What it handed over the row right above it did not take up: nobody's row stands at its line's end. */ unmet: boolean };
 /**
  * The one row of History: every record, whatever its kind or state, is this. Its time on the rail with its dot,
- * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written only goes
- * darker when it is the row being read: colour and weight say only what is yours to do, or what closed and needs no reading.
+ * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written keeps its
+ * ink whatever points at it: colour and weight say only what is yours to do, or what closed and needs no reading.
  */
-function RecordRow({ row, lit, onPoint, unmet, open: wanted, slipsOpen, onSlip, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures }: RecordProps) {
+function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, onSlip, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures }: RecordProps) {
   const { reader: t, ui, locale } = useFeedWords();
   // The request a jump names among those the reply tells, if any: only that reply is drawn again when the jump moves.
   const stateWords = (state: TaskState) => stateWord(state, ui);
@@ -941,7 +941,7 @@ function RecordRow({ row, lit, onPoint, unmet, open: wanted, slipsOpen, onSlip, 
   </>;
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
-    <div data-record data-lit={lit || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} onMouseEnter={() => onPoint(true)} onMouseLeave={() => onPoint(false)} className={mine ? YOUR_RECORD : RECORD}>
+    <div data-record data-lit={lit || undefined} data-flash={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} onMouseEnter={() => onPoint(true)} onMouseLeave={() => onPoint(false)} className={mine ? YOUR_RECORD : RECORD}>
     <div className="flex items-baseline gap-2">
       {/* With nothing more to open it is no button: the same head in the same place, its room for the ⌄ kept (unseen),
           and its words can be selected, which is its copy. */}
@@ -1110,7 +1110,7 @@ const GUTTER = "[--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]";
  * (data-opens), a press opens it, so pointed at it takes the ground a press opens on (POINTED), from one edge of the
  * column to the other, where the work's box, the working card end too; open, or with nothing to open, it keeps its
  * ground, so what it says and the cards in it read as they are. Jumped to, or its mark pointed at on the list's line,
- * it takes that ground and a ring whatever it is (LIT). Its words stand in from that edge as the work's box's do (INSET), so a ground
+ * it takes that ground whatever it is, jumped to a ring as well (LIT). Its words stand in from that edge as the work's box's do (INSET), so a ground
  * never sits tight on them; its mark still stands on the rail (--gutter, RailTime).
  */
 const RECORD_BOX = `group/row relative rounded-md ${INSET} ${GUTTER}`;
@@ -1122,14 +1122,13 @@ const RECORD_BOX = `group/row relative rounded-md ${INSET} ${GUTTER}`;
  */
 const POINTED = "data-opens:hover:bg-row-pointed";
 /**
- * A row jumped to, or whose mark is pointed at on the list's line, is ringed as well as grounded, the ring a reply's
- * move lands on (reader.css [data-reply-flash]) drawn inside its edge: a ground as light as the one pointed at is not
- * enough to find where a jump landed, and a ring finds it without changing anything inside the row.
+ * A row a jump landed on (data-flash) is ringed as well as grounded, the ring a reply's move lands on (reader.css
+ * [data-reply-flash]) drawn inside its edge: a ground as light as the one pointed at is not enough to find where a jump
+ * landed, and a ring finds it without changing anything inside the row. It is the jump's alone, so it stands whether
+ * or not the pointer is on the row it landed on.
  */
-const LIT = "[&[data-lit]:not(:hover)]:outline-2 [&[data-lit]:not(:hover)]:-outline-offset-2 [&[data-lit]:not(:hover)]:outline-muted";
+const LIT = "data-flash:outline-2 data-flash:-outline-offset-2 data-flash:outline-muted";
 const RECORD = `${RECORD_BOX} ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointed ${LIT}`;
-/** A folded row of work pointed at anywhere: its box's head takes the light it takes pointed at open (TurnWork). */
-const WORK_POINTED = "data-opens:hover:[&>[data-turn-work]>[data-turn-work-head]]:bg-(--card-hover)";
 /**
  * Your own rows stand on a ground of your colour, the one record in History that does, so going back through it finds
  * where you spoke at a glance; lit, the ground goes a step deeper and stays yours.

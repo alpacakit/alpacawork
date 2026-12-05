@@ -286,7 +286,8 @@ test("a turn's work is the owner's row under its report, folded; it opens for an
   // pointed at open: no ground of the row's own half behind the box, no layer. Its box keeps its own ground.
   const workRecord = row.querySelector<HTMLElement>("[data-record]")!;
   expect(workRecord.dataset.opens).toBe("true");
-  expect(workRecord.className).toContain("data-opens:hover:[&>[data-turn-work]>[data-turn-work-head]]:bg-(--card-hover)");
+  expect(workRecord.className).toContain("group/work");
+  expect(row.querySelector("[data-turn-work-head]")?.className).toContain("group-data-opens/work:group-hover/work:bg-(--card-hover)");
   expect(workRecord.className).not.toContain("bg-row-pointed");
   expect(box()!.className).not.toContain("bg-transparent");
   expect(workRecord.className).not.toMatch(/isolate|z-1|\[&_/);
@@ -1548,7 +1549,7 @@ test("a row's head says who sent it and on which model, in the same place closed
   // keeps its ground; the pointer on it alone does not light it.
   const record = report.querySelector<HTMLElement>("[data-record]")!;
   // Its words stand in as the work's box's do (16px, 12px on a phone), its mark still on the rail.
-  for (const rule of ["data-opens:hover:bg-row-pointed", "[&[data-lit]:not(:hover)]:bg-row-pointed", "[&[data-lit]:not(:hover)]:outline-2", "px-4", "narrow:px-3", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
+  for (const rule of ["data-opens:hover:bg-row-pointed", "[&[data-lit]:not(:hover)]:bg-row-pointed", "data-flash:outline-2", "px-4", "narrow:px-3", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
   for (const _ of [0, 1]) {
     expect(record.hasAttribute("data-opens")).toBe(head(report).getAttribute("aria-expanded") === "false");
     fireEvent.click(head(report));
