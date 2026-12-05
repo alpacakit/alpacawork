@@ -23,8 +23,6 @@ export const PARTS = {
   coordinator: "[data-coordinator-pill][data-coordinator-expand], [data-coordinator-panel]",
   /** What stands in the row over that box: the conversation's button, and the buttons of the Task open in the detail. */
   overInput: "[data-coordinator-fold-row] > *",
-  /** The conversation with the coordinator: that button while it is folded, its "Clear conversation" while it is open. */
-  conversation: "[data-coordinator-pill][data-coordinator-expand], [data-coordinator-clear]",
   /** The open conversation's own panel, over the foot. */
   panel: "[data-coordinator-panel]",
   /** A task can move into Review before its first explanation has been read. */
@@ -80,8 +78,8 @@ export type GuideFacts = {
   working: number;
   /** The input holds a label (a project's or a Task's). */
   labelled: boolean;
-  /** The server says a Task the person pressed Done on since the guide began is finished (finishedHere). */
-  doneHere: boolean;
+  /** The server says a Task the person pressed Done on since the guide began is finished, or undefined while that confirmation is pending. */
+  doneHere: boolean | undefined;
   /** Listed review rows whose projection has not arrived yet. */
   unknownReviews: boolean;
   /** The conversation with the coordinator holds messages (it has not been cleared). */
@@ -193,8 +191,6 @@ const AT_INPUT = { clear: ["foot", "overInput", "panel", "detail"], side: "top" 
  * (or the label in it) with nothing between, and Done at the end of the row over the input stays seen.
  */
 const OVER_INPUT = { clear: ["foot", "detail"], side: "top", align: "start" } as const;
-/** The step at the conversation itself stands right by its button, clear of the foot. */
-const AT_CONVERSATION = { clear: ["foot"], side: "top", align: "start" } as const;
 /** Whether a screen's guide has a close: only there are the Tasks Done is pressed on kept and read (finishedHere). */
 export const hasClose = (screen: GuideScreen) => SCREENS[screen].phases.includes("close");
 /** What a swipe of the open card does, in the screen's own words: Done, and the hold swipe's. */
@@ -242,8 +238,6 @@ export const GUIDE: readonly GuideEntry[] = [
     say: t => t("tree:guide.say.label") },
   { id: "accept", phase: "task", turn: true, part: "finish", side: "top", align: "end", repeatWhen: f => openTurn(f, "result") && !f.drafting, when: f => openTurn(f, "result") && !f.drafting,
     say: t => t("tree:guide.say.accept", { finish: finish(t) }), again: t => t("tree:guide.again.accept", { finish: finish(t) }) },
-  { id: "conversation", phase: "close", part: "conversation", ...AT_CONVERSATION, next: true, past: f => !f.talked, when: f => f.talked,
-    say: t => t("tree:guide.say.conversation", { clear: t("ui:coordinatorCard.clear") }) },
   { id: "phone", phase: "close", part: "settings", side: "bottom", align: "end", next: true, picture: "phone-swipe",
     action: { label: t => t("tree:guide.openSteps"), run: () => openSettings("apps") },
     past: f => !f.apps, when: f => f.apps,
@@ -280,6 +274,7 @@ export type GuideProgress = { entry: GuideEntry | null; again: boolean; acknowle
 /** Resolve the head before looking at its target. A missing element only hides its balloon. */
 export function advanceGuide(f: GuideFacts, presented: string | null = null): GuideProgress {
   const { stage } = f;
+  if (f.doneHere === undefined) return { entry: null, again: false, acknowledge: false, next: stage };
   const steps = GUIDE.filter(step => SCREENS[f.screen].phases.includes(step.phase));
   const seen = new Set(stage.seen);
   const close = hasClose(f.screen) && f.doneHere;
@@ -326,10 +321,8 @@ function progressAt(stage: Exclude<GuideStage, { stage: "done" }>, step: GuideEn
 /** Whether a screen's guide starts by itself: on a browser that has never had it, by that screen's rule (SCREENS). */
 export const startsGuide = (screen: GuideScreen, stage: GuideStage | null, at: GuideOpening) => stage === null && SCREENS[screen].starts(at);
 
-/**
- * The Tasks pressed Done on since the guide began that the server says are finished: `state` is a Task's state as the
- * server says it now (the list's row, or the Task read again once the list lets it go), undefined while not known.
- * Nothing else counts: Done still on its way, taken back, a Task put on hold or let go by the list for another reason.
- */
-export const finishedHere = (ids: readonly string[], state: (id: string) => string | undefined) =>
-  ids.filter(id => state(id) === "done");
+/** One confirmed completion opens the close. Otherwise every pending read must settle before task steps resume. */
+export function finishedHere(states: readonly (string | null | undefined)[]): boolean | undefined {
+  if (states.includes("done")) return true;
+  return states.includes(undefined) ? undefined : false;
+}

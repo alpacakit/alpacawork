@@ -28,7 +28,6 @@
     "say": {
       "accept": "Se estiver bom, <b>encerre a tarefa com este botão ({{finish}}).</b> Para pedir mais, envie outra instrução em vez de encerrar.",
       "answer": "A IA que cuida da tarefa (o responsável) tem uma pergunta. Clique em uma opção para colocar a resposta no campo de mensagem abaixo. <b>Envie a resposta como está.</b> Se preferir, envie uma resposta com suas próprias palavras sem escolher uma opção.",
-      "conversation": "A conversa com a IA da recepção é <b>descartável</b>. Quando ficar longa, abra a conversa e limpe com “{{clear}}”. <b>Antes de limpar, peça à IA para transformar em tarefa o que você quiser guardar.</b>",
       "detail": "Neste painel, <b>você pode conferir o andamento e os resultados de cada tarefa.</b>",
       "label": "Esta etiqueta indica à IA <b>de qual tarefa ou projeto você fala</b>. Sem ela, a IA entende pela conversa. Experimente removê-la e enviar seu pedido.",
       "more": "Depois de conferir o relatório, <b>você pode continuar pedindo.</b> Experimente pedir mais uma versão para comparar.",

@@ -28,7 +28,6 @@
     "say": {
       "accept": "If you are happy with it, <b>finish the task with this button ({{finish}}).</b> To ask for more, send another instruction instead of finishing.",
       "answer": "The AI on the task (the owner) has a question. Choose an option to put the answer in the input box below. <b>Send it as is to answer.</b> You can send an answer in your own words instead.",
-      "conversation": "Chats with the front-desk AI are <b>disposable</b>. When the conversation gets long, open it and clear it with “{{clear}}”. <b>Before clearing it, ask the AI to turn anything you want to keep into a task.</b>",
       "detail": "In this panel, <b>you can check each task's progress and results.</b>",
       "label": "This label tells the AI <b>which task or project you mean</b>. Without it, the AI works it out from the conversation. Try removing it and sending your request.",
       "more": "Once you have looked over the report, <b>you can keep asking.</b> Try having it make one more version to compare.",

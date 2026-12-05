@@ -78,8 +78,7 @@ test("a report with no question leads to the report steps, and confirmed complet
   expect(step("label", report).entry?.id).toBe("accept");
   expect(step("more", report).next.stage).not.toBe("done");
   const done = { ...report, doneHere: true, talked: true, apps: true };
-  expect(step("detail", done).entry?.id).toBe("conversation");
-  expect(step("conversation", { ...done, talked: false }).entry?.id).toBe("phone");
+  expect(step("detail", done).entry?.id).toBe("phone");
   expect(step("phone", { ...done, apps: false }).next).toEqual({ stage: "done", read: true });
 });
 
@@ -225,15 +224,11 @@ test("Done pressed before the guide began (again) is not its own; Done pressed s
 });
 
 test("the close holds while the server says a Task pressed Done on here is finished, and nothing else opens it", () => {
-  const states = (each: Record<string, string>) => (id: string) => each[id];
-  // Done, and finished: in the list, or let go by it and read again (the detail closed, the page loaded again).
-  expect(finishedHere(["T2"], states({ T2: "done" }))).toEqual(["T2"]);
-  // An old Task opened again and finished again counts as well, whatever was finished before the guide began.
-  expect(finishedHere(["T1", "T7"], states({ T1: "review", T7: "done" }))).toEqual(["T7"]);
-  // Done on its way or taken back (still awaiting), the Task put on hold, stopped, or not known yet: no close.
-  for (const state of ["review", "held", "stopped", undefined]) expect(finishedHere(["T2"], states(state ? { T2: state } : {}))).toEqual([]);
-  // A Task stopped with no Done pressed on it here is not among those pressed on.
-  expect(finishedHere([], states({ T3: "stopped" }))).toEqual([]);
+  expect(finishedHere(["done", undefined])).toBe(true);
+  expect(finishedHere([undefined, "done"])).toBe(true);
+  expect(finishedHere(["review", undefined])).toBeUndefined();
+  expect(finishedHere(["review", "held", "stopped", null])).toBe(false);
+  expect(finishedHere([])).toBe(false);
   // Taken back and put on hold: nothing goes on, nothing is said, and the guide is not over; awaiting again, Done is
   // what holds on it (pressing Done again goes on to the close).
   expect(step("accept", { doneHere: false }).next.stage).not.toBe("done");
@@ -250,4 +245,13 @@ test("notifications are off only when this browser made sure: it can have them, 
   expect([pushOff(true, read(false)), pushOff(true, read(false, "granted"))]).toEqual([true, true]);
   expect([pushOff(false, read(false)), pushOff(true, read(false, "denied")), pushOff(true, read(true, "granted")), pushOff(true, "reading"), pushOff(true, "failed")])
     .toEqual([false, false, false, false, false]);
+});
+
+test("a reload with work in progress waits for completion before resuming the walkthrough", () => {
+  const stage = { ...turn, cursor: "removed-step", finished: ["T2"], seen: ["send", "send-ready", "received"] };
+  const loaded = facts({ stage, working: 1, apps: true });
+  const waiting = advanceGuide({ ...loaded, doneHere: undefined });
+  expect(waiting.entry).toBeNull();
+  expect(waiting.next).toEqual(stage);
+  expect(advanceGuide({ ...loaded, doneHere: true }).entry?.id).toBe("phone");
 });
