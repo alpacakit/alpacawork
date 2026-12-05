@@ -38,14 +38,19 @@ const GO_WINDOWS = [['rolling', 'session'], ['weekly', 'weekly'], ['monthly', 'm
 
 /** The OpenCode Go allowance of the signed-in workspace (https://opencode.ai/docs/api/#usage). Signed out, without Go,
  * on a CLI without the endpoint, or with a meter missing or out of range, the limits are unknown. The answer also names
- * the workspace, so a failure repeats neither the answer nor the CLI's diagnostics. */
+ * the workspace, so a failure repeats neither the answer nor the CLI's diagnostics. The account is read beside it from
+ * the sign-ins; when they cannot be read, the limits come without it. */
 export async function openCodeLimits(command: string): Promise<LimitsReport> {
-  let go: Record<string, unknown>;
-  try {
-    const { stdout } = await promisify(execFile)(command, ['api', '--standalone', 'experimental.usage.limits'],
-      { timeout: 8000, maxBuffer: 256 * 1024 });
-    go = record(record(record(JSON.parse(stdout)).data).go);
-  } catch { throw new Error('Cannot read OpenCode usage limits'); }
+  const read = (operation: string) => promisify(execFile)(command, ['api', '--standalone', operation],
+    { timeout: 8000, maxBuffer: 256 * 1024 }).then(({ stdout }) => record(JSON.parse(stdout)).data);
+  const [usage, credentials] = await Promise.allSettled([read('experimental.usage.limits'), read('credential.list')]);
+  if (usage.status === 'rejected') throw new Error('Cannot read OpenCode usage limits');
+  return openCodeLimitsReport(usage.value, credentials.status === 'fulfilled' ? credentials.value : null);
+}
+
+/** The Go windows of a usage answer, and who they belong to: the email of the OpenCode sign-in to the same workspace. */
+export function openCodeLimitsReport(usage: unknown, credentials: unknown): LimitsReport {
+  const workspace = record(record(usage).workspace).id, go = record(record(usage).go);
   const windows = GO_WINDOWS.map(([name, kind]) => {
     const { percent, limited, resetsAt } = record(go[name]);
     const window = typeof percent === 'number' && percent >= 0 && percent <= 100 && typeof limited === 'boolean' &&
@@ -53,7 +58,9 @@ export async function openCodeLimits(command: string): Promise<LimitsReport> {
     if (!window) throw new Error('OpenCode did not report the Go usage limits');
     return window;
   });
-  return { windows, account: null };
+  const email = (Array.isArray(credentials) ? credentials : []).map(record).filter(credential => credential.integrationID === 'opencode')
+    .map(credential => record(record(credential.value).metadata)).find(metadata => typeof workspace === 'string' && metadata.orgID === workspace)?.email;
+  return { windows, account: typeof email === 'string' && email ? email : null };
 }
 
 export class OpenCodeRuntime extends OneProcessRuntime<Active> {

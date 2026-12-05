@@ -56,12 +56,13 @@ test("the menu says which agents tasks use, and drops a reset window's old figur
   expect(block("claude").textContent).toMatch(/Reset · the new usage is not read yet/);
 });
 
-test("an agent whose latest read failed says from when its figures are, and the menu's read time is the others'", () => {
+test("an agent whose latest read failed is unknown in the bar, and the menu says from when its figures are; the read time is the others'", () => {
   const old = new Date(Date.now() - 12 * 60_000);
-  const failed: AgentLimits = { ...agent("agy", [week(100)]), observedAt: old.toISOString(), failedAt: new Date().toISOString() };
-  open({ agents: [agent("claude", [week(30)]), failed], stack: [{ adapter: "claude", model: "opus" }] });
+  const failed: AgentLimits = { ...agent("codex", [week(100)]), observedAt: old.toISOString(), failedAt: new Date().toISOString() };
+  const { trigger } = open({ agents: [agent("claude", [week(30)]), failed], stack: [{ adapter: "codex", model: null }, { adapter: "claude", model: "opus" }] });
+  expect(trigger.querySelector("[data-limits-agent=codex]")?.getAttribute("data-limit-kind")).toBe("unknown");
   const time = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(old);
-  const stale = document.querySelector("[data-limit-agent=agy] [data-limit-stale]")?.textContent ?? "";
+  const stale = document.querySelector("[data-limit-agent=codex] [data-limit-stale]")?.textContent ?? "";
   expect(stale).toMatch(/^Could not read again: these are from /);
   expect(stale).toContain(time);
   expect(document.querySelector("[data-limit-agent=claude] [data-limit-stale]")).toBeNull();

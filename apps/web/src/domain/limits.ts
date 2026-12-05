@@ -22,7 +22,7 @@ const backAt = (window: LimitWindow): number => window.resetsAt ? Date.parse(win
  * What the bar shows, from the stack tasks run on: the first row that can work now.
  * - `limited`: the row's fullest current window.
  * - `reset`: every window that holds the row has reset since it was read: it works, and its new usage is not read yet.
- * - `unknown`: its limits could not be read.
+ * - `unknown`: its limits could not be read, or its latest read failed (the menu keeps the older figures, saying from when).
  * - `unlimited`: nothing holds it (an agent used with an API key, one that reports no limits, or a model outside the plan
  *   whose limits it reports): work goes on there.
  * - `stopped`: every row is held; the row that works again first, by when its windows that hold it have all reset (the
@@ -41,7 +41,7 @@ export function barLimit({ agents, stack }: AgentLimitsResponse, now: number): B
     if (!agent) continue;
     const plan = AGENT_ADAPTERS[row.adapter].limitsModelPrefix;
     if (plan && row.model && !row.model.startsWith(plan)) return { kind: "unlimited", agent };
-    if (agent.state === "unavailable") return { kind: "unknown", agent };
+    if (agent.state === "unavailable" || agent.failedAt !== null) return { kind: "unknown", agent };
     const windows = rowWindows(agent.windows, row.model);
     if (agent.state === "unsupported" || windows.length === 0) return { kind: "unlimited", agent };
     const current = windows.filter(window => isLimitWindowCurrent(window, now));
@@ -133,13 +133,10 @@ export function stoppedWords(window: LimitWindow, now: number, locale: string, t
     : t("chrome:limits.stoppedUntilShort", { when: new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric" }).format(at) });
 }
 
-/** When the menu's figures were read: the oldest of the agents whose latest read worked (one that failed says so
- *  itself, `staleWords`), or of them all when none worked. */
-export function limitsReadAt(agents: readonly AgentLimits[]): string | null {
-  const read = agents.filter(agent => agent.observedAt !== null);
-  const worked = read.filter(agent => agent.failedAt === null);
-  return (worked.length ? worked : read).map(agent => agent.observedAt!).sort()[0] ?? null;
-}
+/** When the menu's figures were read: the oldest of the agents whose latest read worked. One whose latest read failed
+ *  says so itself (`staleWords`); none when every read failed. */
+export const limitsReadAt = (agents: readonly AgentLimits[]): string | null =>
+  agents.flatMap(agent => agent.failedAt === null && agent.observedAt !== null ? [agent.observedAt] : []).sort()[0] ?? null;
 
 /** An agent whose latest read failed: "Could not read again: these are from 13:02" (with the day when not today). */
 export function staleWords(observedAt: string, now: number, locale: string, t: T): string {
