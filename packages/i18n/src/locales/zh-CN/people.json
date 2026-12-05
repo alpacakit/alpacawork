@@ -32,7 +32,7 @@
     "because": {
       "another_ai": "其他 AI",
       "asked": "请求指定",
-      "handoff": "负责人的节点",
+      "handoff": "工作节点",
       "unresumable": "无法继续"
     },
     "change": {
@@ -46,7 +46,7 @@
     "help": "关于压缩和重新开始",
     "helpCompacted": "对话变长时，AI 会把之前的内容总结变短后继续工作。",
     "helpFigures": "% 是对话用量占上限的比例，右边的数字是那次压缩减少的令牌数。",
-    "helpNew": "不沿用之前的对话内容，带着任务记录（“上下文”标签页的内容）重新开始对话。有研究报告，迷失方向的对话整理要点后重新开始效果更好。",
+    "helpNew": "不沿用之前的对话内容，带着任务记录（“上下文”标签页的内容）重新开始对话。有研究表明，迷失方向的对话整理要点后重新开始效果更好。",
     "label": "对话用量 {{figure}}（已用 {{used}} / 上限 {{window}}）",
     "more_other": "另有 {{count}} 条在历史中",
     "noWindow": "未设置",
@@ -84,9 +84,9 @@
     "long": {
       "after_other": "不计 {{count}} 个没有预计时间的任务，最晚的预计报告时间是 {{time}}。在此之前报告不会全部到齐",
       "end": "已工作 {{used}}/{{total}} 分钟。预计 {{time}} 报告",
-      "over": "已工作 {{used}}/{{total}} 分钟。已超过预计的 {{time}} {{length}}",
+      "over": "已工作 {{used}}/{{total}} 分钟。比预计的 {{time}} 超出 {{length}}",
       "subtree_other": "{{count}} 个预计时间中最晚的一个。预计 {{time}} 报告",
-      "subtreeOver": "已超过本任务及其下任务中最晚的预计时间 {{time}} {{length}}"
+      "subtreeOver": "比本任务及其下任务中最晚的预计时间（{{time}}）超出 {{length}}"
     },
     "over": "已超过 {{time}} {{length}}",
     "overBy": {
@@ -114,7 +114,7 @@
       "tool_start": "使用工具"
     },
     "output": "{{event}}（{{ago}}前）",
-    "stale": "最后一次输出已较久：{{event}}（{{ago}}前）",
+    "stale": "最后一次输出距今较久：{{event}}（{{ago}}前）",
     "step": {
       "answered": "此回复之前的步骤",
       "answeredCount_other": "此回复之前的步骤（{{count}} 步）",
@@ -131,7 +131,7 @@
         "running": "运行中",
         "unknown": "结果未知"
       },
-      "unknown": "部分记录无法读取，因此不知道此步骤是否成功",
+      "unknown": "无法读取此步骤的结束记录，因此不确定是否成功",
       "unreadable": "无法读取步骤",
       "unreadableOne": "无法读取此步骤的内容"
     },

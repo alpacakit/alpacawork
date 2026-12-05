@@ -3,11 +3,11 @@
     "menu": "菜单",
     "settings": "设置",
     "settingsUpdate": {
-      "attention": "设置 — 更新需要处理",
-      "available": "设置 — 可更新到 {{version}}",
-      "busy": "设置 — 正在更新",
-      "done": "设置 — 重新加载即可使用新版本",
-      "failed": "设置 — 更新失败"
+      "attention": "设置：更新需要处理",
+      "available": "设置（可更新到 {{version}}）",
+      "busy": "设置（正在更新）",
+      "done": "设置：重新加载即可使用新版本",
+      "failed": "设置：更新失败"
     }
   },
   "documentTitle": {
@@ -25,10 +25,10 @@
     "barUnknown": "AI 用量上限：无法读取 {{agent}} 的上限",
     "barUnlimited": "AI 用量上限：{{agent}} 目前没有上限",
     "none": "当前没有上限",
-    "openStack": "在设置中打开「{{title}}」",
+    "openStack": "在设置中打开“{{title}}”",
     "place": {
       "model": "{{role}}（{{model}}）",
-      "notListed": "不在「{{title}}」中"
+      "notListed": "不在“{{title}}”中"
     },
     "readAgo_other": "{{count}} 分钟前更新",
     "readNow": "刚刚更新",
@@ -37,7 +37,7 @@
     "refreshing": "正在读取…",
     "reset": {
       "at": "{{when}} 重置",
-      "done": "已重置 · 尚未读取新的用量",
+      "done": "已重置（尚未读取新的用量）",
       "inHours": "{{hours}} 小时 {{minutes}} 分后重置",
       "inMinutes_other": "{{count}} 分钟后重置",
       "inWholeHours": "{{hours}} 小时后重置"
@@ -68,7 +68,7 @@
     "hostMemory": "内存可用 {{value}}",
     "hostMinutes_other": "{{count}} 分钟",
     "hostOpen": "查看",
-    "hostTight": "这台主机处于高负载",
+    "hostTight": "主机负载过高",
     "previousBoth": "正在使用之前的设置和状态。",
     "previousReads": "正在显示之前的状态。",
     "previousSettings": "正在使用之前的设置。",
