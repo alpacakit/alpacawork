@@ -4,7 +4,7 @@
 
 A rule with a trial mark is a lighter setting the user approved for observation. For a standalone rule, look for `[AI trial YYMMDD]` in English or `[AI試 YYMMDD]` in Japanese. Inside an AI group, look for `[trial YYMMDD]` or `[試 YYMMDD]` on the rule itself. A plain `[AI YYMMDD]` mark or a group header on its own records provenance. Use the agent, model and effort in the applicable rule.
 
-Before placing the work, [choose the trial reviewer](#choose-the-trial-reviewer). Before accepting a result from any job under a marked rule, have that reviewer check it in a conversation separate from the builder's.
+Before placing the work, [choose the trial reviewer](#choose-the-trial-reviewer). In addition to the usual review, have that reviewer check each result under a marked rule in a conversation separate from the builder's before you accept it.
 
 1. Pass those settings in `--ai-stack` on `agent assign`, with `--placed-as policy`. The placement supplies the settings for later requests.
 2. Pass the same `--ai-stack` on the first `task request` to that placement, with `--placed-as lighter`. The request records the mark on the job.
@@ -18,7 +18,7 @@ Carry any such line from your children's reports into your own report so it reac
 
 ## Choose the trial reviewer
 
-Use the reviewer named by the user for this work, then the reviewer named in project policy if the user left it open. If neither names a reviewer, use the first available setting in [Default trial reviewers](trial-reviewers.md). Check the configured agents with `alpacawork config get`.
+Use the reviewer named by the user for this work, then the reviewer named in project policy if the user left it open. If neither names a reviewer, use the first available setting in [Default trial reviewers](trial-reviewers.md). If no trial reviewer is available (the named reviewer is unconfigured or at a usage limit, or all default reviewers are unavailable), accept the result after the usual review and record in your task report that the trial review was unavailable.
 
 ## Review the recorded work
 

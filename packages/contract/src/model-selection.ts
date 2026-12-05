@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const CONFIGURED_MODEL_EVIDENCE_DAYS = 30;
+
 export const requestStageSchema = z.enum(['research', 'design', 'build', 'fix', 'review', 'write']);
 export type RequestStage = z.infer<typeof requestStageSchema>;
 

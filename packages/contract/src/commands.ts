@@ -11,6 +11,7 @@ import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTask
   analysisTasksViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
   analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues } from './analysis.js';
 import { analysisModelsInput, analysisModelsViewSchema, analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
+import { CONFIGURED_MODEL_EVIDENCE_DAYS } from './model-selection.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { AGENT_CHECK_MS, agentInspectionInput } from './server-settings.js';
 import { codecs, createOutputContract, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, optional, required, verifyEntryOutput,
@@ -362,7 +363,9 @@ const definitions = {
   ], { output: analysisUnitValuesSchema }),
   'analysis/models': command('read', 'Read automatic model choices and their recorded results', analysisModelsInput, [
     boolean('history', 'Include changes in model choices and catalog versions'),
-  ], { output: analysisModelsViewSchema }),
+  ], { output: analysisModelsViewSchema, help: help(
+    `For jobs launched in the configured order, rung evidence uses only the last ${CONFIGURED_MODEL_EVIDENCE_DAYS} days.`,
+  ) }),
   'analysis/turns': command('read', 'List user turns, break down their usage, or read one turn’s original words and work',
     analysisTurnsInput, [
       ...analysisScope, ...analysisPeriodOptions, text('task', 'Restrict work to this task; its default period is all time'),

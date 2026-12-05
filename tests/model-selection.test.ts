@@ -165,7 +165,7 @@ test('admission keeps named choices and learns only from the first result of an 
       model: ['anthropic/claude-opus-5-5', `openai/${light}`], effort: ['high', 'medium', 'low', 'xhigh'],
     } } },
   };
-  const config = () => writeFileSync(join(f.root, 'config.yaml'), stringify(settings));
+  const config = (aiStack?: AiRow[]) => writeFileSync(join(f.root, 'config.yaml'), stringify({ ...settings, aiStack }));
   config();
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(source(3)));
   const service = new TaskRequestService(f.root);
@@ -324,9 +324,41 @@ test('admission keeps named choices and learns only from the first result of an 
 
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 31 * 86_400_000 });
   const aged = analysisModels(f.root, {}, f.project).projects[0]!.stages.find(item => item.stage === 'build')!;
-  assert.deepEqual(aged.startingPoint, { count: 0, rate: null });
+  assert.deepEqual(aged.startingPoint, { count: 8, rate: 1 });
   assert.equal(aged.jobs, row.jobs);
   t.mock.timers.reset();
+
+  await t.test('a proven lower rung survives when its intermediate rung has only older verdicts', async sub => {
+    const design = { stage: 'design' } as const;
+    const middle = { model: 'anthropic/claude-opus-5-5', effort: 'medium' };
+    const lower = { model: `openai/${light}`, effort: 'high' };
+    sub.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const acceptThree = async (values: AiRow['values']) => {
+      config([{ agent: 'test', values }]);
+      for (let index = 0; index < 3; index++) {
+        const job = await ask(await task(), design);
+        const { model, effort } = f.run(job).launch.values;
+        assert.deepEqual({ model, effort }, values);
+        f.start(job);
+        await f.report(job, 'done');
+        f.end(job);
+        sub.mock.timers.tick(1);
+        await f.confirm(job.id, job.runId);
+      }
+    };
+    const current = () => analysisModels(f.root, {}, f.project).projects[0]!.stages.find(item => item.stage === 'design')!.current;
+
+    await acceptThree(middle);
+    sub.mock.timers.tick(24 * 86_400_000);
+    await acceptThree(lower);
+    config();
+    assert.deepEqual(current(), lower);
+
+    sub.mock.timers.tick(8 * 86_400_000);
+    assert.deepEqual(current(), lower);
+    const { model, effort } = f.run(await ask(await task(), design)).launch.values;
+    assert.deepEqual({ model, effort }, lower);
+  });
 
   f.store(store => store.write(() => store.connection.prepare("UPDATE model_catalog_versions SET models='[{}]'").run()));
   const warning = t.mock.method(console, 'warn', () => {});
