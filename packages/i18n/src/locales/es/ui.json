@@ -14,7 +14,7 @@
     },
     "attached": "Solo archivos adjuntos",
     "attempts": {
-      "stopped": "{{agent}} — se detuvo por {{reason}}",
+      "stopped": "{{agent}} se detuvo por {{reason}}",
       "title": "IA probadas",
       "tookOver": "{{agent}} tomó el relevo"
     },
@@ -55,7 +55,7 @@
       "config": "No se pudo leer la configuración de los agentes",
       "conversationBusy": "La conversación está en uso",
       "exit": "El agente se cerró antes de terminar",
-      "internal": "Algo salió mal durante el procesamiento",
+      "internal": "Hubo un problema durante el procesamiento",
       "interrupted": "Interrumpido",
       "launch": "No se pudo iniciar el agente",
       "output": "No se pudo leer la respuesta",
