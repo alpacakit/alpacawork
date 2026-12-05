@@ -83,7 +83,7 @@ try {
   const issue = settings.readFailed ? 'read' : params.get('issue') ?? '';
   methods.querySelector('[data-method="setup"]').hidden = !localSetup;
   const saved = savedMethod(settings);
-  if (saved) methods.querySelector(`[data-method="${saved}"] .in-use`).hidden = false;
+  if (saved && issue !== 'localUnavailable') methods.querySelector(`[data-method="${saved}"] .in-use`).hidden = false;
   address.value = settings.current ?? '';
   radio(initialMethod({ ...settings, localSetup, issue })).checked = true;
   showChoice();
