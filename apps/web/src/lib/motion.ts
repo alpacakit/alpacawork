@@ -863,6 +863,8 @@ export function arrivalStarts<Item extends { contains(other: Item): boolean }>(i
   return starts;
 }
 
+/** The item a column keeps where it stands on the screen, and by how much it has still to move the list to keep it. */
+export type Held = { row: Element; shift: number };
 /** Where an item stands, from the list's top, and how tall it is; stuck when it is held to the top (sticky). */
 type Spot = { top: number; height: number; stuck: boolean; item: HTMLElement; left: number; width: number };
 /**
@@ -918,8 +920,9 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * fills in, for items out of sight, when many arrive at once, or under reduced motion (arrivals only fade); while the
  * surface the list stands in is still moving, the change waits for it to end.
  * A list read in a column that keeps one of its items where it stands on the screen as the list changes (a reader read
- * below its top) names that item (`holds`): the column moves the list by as much as that item moves in it, so every item
- * moves from where it was seen, around that one, and what arrives comes in as it does at the top.
+ * below its top) names that item (`holds`) and how far the column has still to move to keep it there: the column moves
+ * the list by as much as that item moves in it, so every item moves from where it was seen, around that one, and what
+ * arrives comes in as it does at the top.
  * An item may name several keys, space-separated: one standing for several rows (a group of them) is the item that was
  * there under any of them, so rows joining into a group, or a group taking in another row, move rather than arrive.
  * An item marked `data-motion-sticky` (an opened parent's head, first in its row) is placed by its row, and does not
@@ -927,7 +930,7 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
-  holds: (root: HTMLElement) => Element | null = () => null, { watchesDrawing = false, within = box }: { watchesDrawing?: boolean; within?: RefObject<HTMLElement | null> } = {}) {
+  holds: (root: HTMLElement) => Held | null = () => null, { watchesDrawing = false, within = box }: { watchesDrawing?: boolean; within?: RefObject<HTMLElement | null> } = {}) {
   const spots = useRef<Map<string, Spot> | null>(null);
   const width = useRef(0), tall = useRef(0);
   // The list as its frame shows it, read at the frame's first change: every change until the frame is painted starts
@@ -998,13 +1001,14 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     if (!painting) { drawnAt.current = performance.now(); return; }
     // The item the column keeps where it stands on the screen (`holds`), if any, stands still: the column moves the
     // list by as much as that item moves in it, so every item is drawn from where it was seen, by that much.
-    const still = held.current(root)?.closest<HTMLElement>("[data-motion-key]") ?? null;
+    const still = held.current(root)?.row.closest<HTMLElement>("[data-motion-key]") ?? null;
     const stillKey = still && root.contains(still) ? keysOf(still).find(key => painting.has(key)) : undefined;
-    // Where the list's top will be on the screen once the column has moved it by that much.
+    // Where the list's top will be on the screen once the column has moved it (whether or not it has yet).
     let screen = base;
     const seenFrom = (now: Map<string, Spot>) => {
-      const off = stillKey === undefined ? 0 : now.get(keysOf(still!)[0]!)!.top - painting.get(stillKey)!.top;
-      screen = base - off;
+      if (stillKey === undefined) return painting;
+      screen = base - (held.current(root)?.shift ?? 0);
+      const off = now.get(keysOf(still!)[0]!)!.top - painting.get(stillKey)!.top;
       return off ? new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top + off }])) : painting;
     };
     let was = seenFrom(now);

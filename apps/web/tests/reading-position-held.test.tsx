@@ -30,17 +30,32 @@ test("a held report that goes, drawn on only as it fades out, leaves the next re
   const { container } = render(<Column rows={["a", "b", "c", "d", "e"]} />);
   const area = container.querySelector<HTMLElement>("[data-reader-content]")!, feed = area.querySelector("ul")!;
   // b, read from its middle, is held.
-  expect(heldReport(area)?.dataset.reportKey).toBe("b");
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("b");
   await act(async () => {
     // Two reports arrive at the top while b goes: it is put back at the list's end, out of the flow, as it fades out.
     const b = feed.querySelector<HTMLElement>('[data-report-key="b"]')!;
-    b.inert = true;
+    b.toggleAttribute("inert", true);
     feed.append(b);
     for (const key of ["y", "x"]) { const row = document.createElement("li"); row.dataset.reportKey = key; feed.prepend(row); }
-    expect(heldReport(area)?.dataset.reportKey).toBe("c");
+    expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("c");
     await Promise.resolve();
   });
   // c stood 50px down the screen and still does: the column moved by the 100px the reports above it added.
   expect(scroll.top).toBe(250);
-  expect(heldReport(area)?.dataset.reportKey).toBe("c");
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("c");
+});
+
+test("a report that moved under the held one is held where it moved to once that one goes", async () => {
+  const scroll = stubLayout();
+  const { container } = render(<Column rows={["a", "b", "c", "d", "e"]} />);
+  const area = container.querySelector<HTMLElement>("[data-reader-content]")!, feed = area.querySelector("ul")!;
+  const report = (key: string) => { const row = document.createElement("li"); row.dataset.reportKey = key; return row; };
+  // A report arrives under b, which is held: c moves 100px down the screen, to 150px.
+  await act(async () => { feed.querySelector('[data-report-key="c"]')!.before(report("y")); await Promise.resolve(); });
+  expect(scroll.top).toBe(150);
+  expect(heldReport(area)).toMatchObject({ shift: 0 });
+  // Then b goes: c is held at 150px down the screen, where it is now, not where it was when the column last moved.
+  await act(async () => { feed.querySelector('[data-report-key="b"]')!.remove(); await Promise.resolve(); });
+  expect(heldReport(area)?.row).toBe(feed.querySelector('[data-report-key="c"]'));
+  expect(scroll.top).toBe(50);
 });

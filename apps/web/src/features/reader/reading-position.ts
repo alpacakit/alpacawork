@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import type { Held } from "@/lib/motion";
 import { layoutTop } from "@/lib/reading-scroll";
 
 /** Each reading column's way to hold the row a person pressed (keepPressedRow), while its position is owned here. */
@@ -16,13 +17,14 @@ export function keepPressedRow(row: HTMLElement): void {
 /** How many rows in view a column remembers to hold, the first first: enough that one going leaves another. */
 const HELD_ROWS = 3;
 /** Each reading column's report it keeps still on the screen as the column changes (heldReport). */
-const heldIn = new WeakMap<HTMLElement, () => HTMLElement | null>();
+const heldIn = new WeakMap<HTMLElement, () => Held | null>();
 
 /**
- * The History row the reading column keeps where it stands on the screen as rows arrive or go, if any: read below its
- * top, the first report in view or the one a person pressed. At the top none is held, and rows reflow from there.
+ * The History row the reading column keeps where it stands on the screen as rows arrive or go, if any, and by how much
+ * it has still to scroll to keep it there (none once it has settled): read below its top, the first report in view or
+ * the one a person pressed. At the top none is held, and rows reflow from there.
  */
-export function heldReport(area: HTMLElement): HTMLElement | null {
+export function heldReport(area: HTMLElement): Held | null {
   return heldIn.get(area)?.() ?? null;
 }
 
@@ -54,8 +56,8 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       } else area.style.removeProperty("padding-bottom");
     };
     const topIn = (row: HTMLElement) => layoutTop(row) - layoutTop(area);
-    // A row still read in the column: not one gone and drawn only as it fades out (inert, out of the flow).
-    const live = (row: HTMLElement) => area.contains(row) && !row.inert;
+    // A row still read in the column: not one gone and drawn only as it fades out (inert, out of the flow), or in one.
+    const live = (row: HTMLElement) => area.contains(row) && !row.closest("[inert]");
     const remember = (scrollTop: number) => {
       rememberedTop = scrollTop;
       anchors = []; pressed = null;
@@ -104,8 +106,15 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         // This is layout compensation, not a person's reading movement that hides the phone's header.
         rebaseDirection();
       }
+      // The rows held after it are kept where they are now, not where they were when the column last moved: one that
+      // moved under the row held (a row arriving between them) is held there once that row goes.
+      anchors = anchors.filter(each => live(each.row));
+      for (const each of anchors) if (each !== anchor) each.offset = topIn(each.row) - area.scrollTop;
     };
-    heldIn.set(area, () => holding()?.row ?? null);
+    heldIn.set(area, () => {
+      const anchor = holding();
+      return anchor && { row: anchor.row, shift: topIn(anchor.row) - area.scrollTop - anchor.offset };
+    });
     pressedIn.set(area, row => {
       if (placing.current || !area.contains(row)) return;
       pressed = row;

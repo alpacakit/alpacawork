@@ -86,7 +86,7 @@ test("changes drawn before a frame is painted move the rows from where the paint
 /** A list read below its top, in a column that keeps row "b" where it stands on the screen. */
 function ReadBelow({ rows }: { rows: string[] }) {
   const box = useRef<HTMLDivElement>(null);
-  useListMotion(box, [rows.join()], () => true, root => root.querySelector('[data-motion-key="b"]'));
+  useListMotion(box, [rows.join()], () => true, root => ({ row: root.querySelector('[data-motion-key="b"]')!, shift: 0 }));
   return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
 }
 
