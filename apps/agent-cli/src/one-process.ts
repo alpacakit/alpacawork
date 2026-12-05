@@ -8,6 +8,10 @@ import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } fro
 
 const MAX_BUFFER_BYTES = 16 * 1024 * 1024;
 
+/** What a turn's failure says: its own reason, and why alpacawork stopped reading its output when that is another reason. */
+const failureWithBrokenOutput = (failure: string, broken: string): string =>
+  failure === broken ? failure : `${failure} (its output could not be read: ${broken})`;
+
 /** What one process is for: an instruction's turn, or compacting the conversation before one, which is no turn. */
 export type Purpose = { kind: 'instruction'; input: Instruction }
   | { kind: 'compaction'; instructions: string | null; settle(result: CompactionResult): void };
@@ -138,8 +142,10 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
     }
     // Broken output still stops the bridge, but what the agent said before it stands: a limit it reported is shared, and
     // a turn it reported finished does not go to another AI. What it said after is lost, a tool's start included, so
-    // the turn never goes to another AI.
-    if (broken !== null) end = 'failed' in end ? { ...end, unsettled: true } : { failed: broken, answered: true };
+    // the turn never goes to another AI. Its own failure keeps its wording, joined with why reading stopped.
+    if (broken !== null) end = 'failed' in end
+      ? { ...end, failed: failureWithBrokenOutput(end.failed, broken), unsettled: true }
+      : { failed: broken, answered: true };
     const { purpose } = turn;
     if (purpose.kind === 'compaction') {
       // Its own events are not the Run's (emit); that it compacted is, once.

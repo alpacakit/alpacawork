@@ -75,6 +75,18 @@ if (text === 'auth') {
       step(start + 1, 'tool', 'ACTIVE', { tool_info: tool });
       step(start + 1, 'tool', 'DONE', { tool_info: { ...tool, output: 'Created At: 2026-12-01T10:00:00Z\nCompleted At: 2026-12-01T10:00:01Z\nCommand exited with code 1.\n\nNo output from the command.' } });
     }
+    if (text === 'failed-tool') {
+      const tool = { name: 'read_file', parameters: { Path: '/x/no-such-file.md' } };
+      step(start + 1, 'tool', 'ACTIVE', { tool_name: 'read_file', tool_info: tool });
+      step(start + 1, 'tool', 'ERROR', { tool_name: 'read_file', tool_info: { ...tool,
+        error: { type: 'TOOL_ERROR', message: 'file does not exist' } } });
+    }
+    if (text === 'unknown-step-state') {
+      const tool_info = { name: 'read_file', parameters: {} };
+      step(start + 1, 'tool', 'ACTIVE', { tool_info });
+      // A state this adapter has not seen yet: the step stays unfinished and the turn goes on.
+      step(start + 1, 'tool', 'CANCELED', { tool_info });
+    }
     step(start + 2, 'agent_response', 'DONE', { usage: { input_tokens: 10, cache_read_tokens: 20, output_tokens: 4 } });
     const checkpoint = { usage: { input_tokens: 2, cache_read_tokens: 0, output_tokens: 1 } };
     step(start + 3, 'checkpoint', 'DONE', checkpoint);

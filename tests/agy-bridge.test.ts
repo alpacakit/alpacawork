@@ -66,6 +66,26 @@ test('Antigravity finishes a turn before taking the next instruction in the same
   assert.equal(tool?.outcome?.failed, true);
 });
 
+test('Antigravity keeps a failed tool step and an unknown step state from stopping the turn', async t => {
+  // An ERROR step is a tool that failed, and a state the adapter does not know is left unfinished: neither kills the CLI,
+  // so the turn reaches the result it reports.
+  for (const [prompt, failed] of [['failed-tool', true], ['unknown-step-state', false]] as const) {
+    const h = setup(t);
+    h.send('one', prompt);
+    h.child.stdin.end();
+    assert.equal(await h.exited, 0, `${prompt}: ${h.stderr()}`);
+    const events = h.events();
+    assert.equal(events.some(event => event.type === 'turn.failed'), false, prompt);
+    assert.equal(events.some(event => event.type === 'turn.completed'), true, prompt);
+    const completed = events.filter(event => event.type === 'item.completed' && event.item?.id === 'agy-1');
+    if (failed) {
+      assert.deepEqual(completed.map(event => [event.item.status, event.item.error]),
+        [['failed', 'file does not exist']], prompt);
+    } else assert.deepEqual(completed, [], prompt);
+    assert.equal(readFileSync(join(h.area, RUN_FILES.resultTemp), 'utf8'), `answer ${prompt}`);
+  }
+});
+
 test('Antigravity counts usage from a checkpoint during a prompt once', async t => {
   const h = setup(t);
   h.send('one', 'measure');
@@ -121,6 +141,12 @@ test('Antigravity hands over a spent quota as a usage limit and any other failur
     const observed = AGENT_RUNTIME_ADAPTERS.agy.read({ mode: 'start', session: null, compaction: null }, h.area, exit);
     const end = readEnd({ observed, outcome: observed.outcome, exit, measured: true });
     assert.deepEqual([end.availability, end.handoffSafe], [cause && { cause }, safe], prompt);
+    if (prompt === 'rejected-broken') {
+      // What the agent reported keeps its wording, and the failure also says why alpacawork stopped reading its output.
+      const message = h.events().find(event => event.type === 'turn.failed')?.error?.message ?? '';
+      assert.match(message, /Individual quota reached/);
+      assert.match(message, /incomplete JSON line/);
+    }
   }
 });
 
