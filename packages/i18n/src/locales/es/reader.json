@@ -815,7 +815,7 @@
       "title": "Comprobaciones",
       "turn": {
         "ok": "Aprobadas {{n}}",
-        "none": "Todas aprobadas antes de esta solicitud"
+        "none": "Todas las comprobaciones ya aprobadas"
       },
       "unchecked": "Sin comprobar {{n}}",
       "uncounted": {
