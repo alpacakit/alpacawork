@@ -3,6 +3,7 @@ import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/reg
 import { readEnd } from '@alpacawork/backend/test-dist/runs/result-observation.js';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { RUN_FILES } from '@alpacawork/contract/run';
+import { AGENT_CHECK_MS } from '@alpacawork/contract';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -126,7 +127,7 @@ test('Antigravity hands over a spent quota as a usage limit and any other failur
 test('Antigravity reads the quota of its Gemini models and the account its log names, without a turn', t => {
   const { area, binary } = provider(t);
   const read = () => spawnSync(process.execPath, [entry, 'agy', '--command', binary, '--limits'], {
-    cwd: area, encoding: 'utf8', timeout: 5000, env: { ...process.env, TMPDIR: area },
+    cwd: area, encoding: 'utf8', timeout: AGENT_CHECK_MS, env: { ...process.env, TMPDIR: area },
   });
   const result = read();
   assert.ifError(result.error);
@@ -139,5 +140,12 @@ test('Antigravity reads the quota of its Gemini models and the account its log n
   // Another group's quota does not stand for the Gemini models.
   writeFileSync(join(area, 'without-gemini'), '');
   assert.equal(read().status, 2);
+  rmSync(join(area, 'without-gemini'));
+  // A CLI that hangs is stopped in time for the bridge to answer, and remove the log naming the account, before the server stops it.
+  writeFileSync(join(area, 'hang'), '');
+  const hung = read();
+  assert.equal(hung.signal, null);
+  assert.equal(hung.status, 2);
+  assert.deepEqual(readdirSync(area).filter(name => name.startsWith('alpacawork-agy-limits-')), []);
   assert.equal(existsSync(join(area, 'agy-calls.jsonl')), false);
 });

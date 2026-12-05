@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
-import { limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
+import { LIMITS_CALL_MS, limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
@@ -39,10 +39,10 @@ const GO_WINDOWS = [['rolling', 'session'], ['weekly', 'weekly'], ['monthly', 'm
 /** The OpenCode Go allowance of the signed-in workspace (https://opencode.ai/docs/api/#usage). Signed out, without Go,
  * on a CLI without the endpoint, or with a meter missing or out of range, the limits are unknown. The answer also names
  * the workspace, so a failure repeats neither the answer nor the CLI's diagnostics. The account is read beside it from
- * the sign-ins; when they cannot be read, the limits come without it. */
+ * the sign-ins at the same time; when they cannot be read in time, the limits come without it. */
 export async function openCodeLimits(command: string): Promise<LimitsReport> {
   const read = (operation: string) => promisify(execFile)(command, ['api', '--standalone', operation],
-    { timeout: 8000, maxBuffer: 256 * 1024 }).then(({ stdout }) => record(JSON.parse(stdout)).data);
+    { timeout: LIMITS_CALL_MS, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 }).then(({ stdout }) => record(JSON.parse(stdout)).data);
   const [usage, credentials] = await Promise.allSettled([read('experimental.usage.limits'), read('credential.list')]);
   if (usage.status === 'rejected') throw new Error('Cannot read OpenCode usage limits');
   return openCodeLimitsReport(usage.value, credentials.status === 'fulfilled' ? credentials.value : null);

@@ -13,6 +13,8 @@ if (command === 'api' && args[1] === 'experimental.usage.limits') {
     process.exitCode = 1;
   }
 } else if (command === 'api' && args[1] === 'credential.list') {
+  // A CLI that never answers and ignores the polite signal to stop.
+  if (existsSync('hang-credentials')) { process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); await new Promise(() => {}); }
   // Each sign-in with its tokens; only the active one to the fixture workspace is the account.
   const signIn = (orgID, email, active) => ({ integrationID: 'opencode', active,
     value: { type: 'oauth', access: 'fixture-token', refresh: 'fixture-token', metadata: { orgID, email } } });

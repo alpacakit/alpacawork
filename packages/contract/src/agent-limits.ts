@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { builtinAdapterIdSchema } from './agent-adapters.js';
+import { AGENT_CHECK_MS } from './server-settings.js';
 
 export const LIMIT_KINDS = ['session', 'weekly', 'monthly', 'other'] as const;
 export const limitWindowSchema = z.object({
@@ -20,6 +21,9 @@ export const limitWindowSchema = z.object({
 export type LimitWindow = z.infer<typeof limitWindowSchema>;
 /** The signed-in account as the agent names it (an email, a login); null when it says none. */
 const accountSchema = z.string().min(1).max(256).nullable();
+/** How long a bridge's `--limits` waits on each call to its CLI before killing it: short enough that the bridge answers,
+ * and removes what it made, before the server stops it at `AGENT_CHECK_MS`. */
+export const LIMITS_CALL_MS = AGENT_CHECK_MS - 2_000;
 /** What one read of an agent gives: its windows and whose they are. A bridge's `--limits` prints it as one JSON line. */
 export const limitsReportSchema = z.object({ windows: z.array(limitWindowSchema), account: accountSchema }).strict();
 export type LimitsReport = z.infer<typeof limitsReportSchema>;
