@@ -3,11 +3,11 @@
     "menu": "メニュー",
     "settings": "設定",
     "settingsUpdate": {
-      "attention": "設定 — アップデートで対応が必要です",
-      "available": "設定 — {{version}} があります",
-      "busy": "設定 — アップデート中",
-      "done": "設定 — 再読み込みすると新しい版になります",
-      "failed": "設定 — アップデートに失敗しました"
+      "attention": "設定: アップデートで対応が必要です",
+      "available": "設定（{{version}} があります）",
+      "busy": "設定（アップデート中）",
+      "done": "設定: 再読み込みすると新しい版になります",
+      "failed": "設定: アップデートに失敗しました"
     }
   },
   "documentTitle": {
@@ -37,7 +37,7 @@
     "refreshing": "更新中…",
     "reset": {
       "at": "{{when}} にリセット",
-      "done": "リセット済み・新しい使用量はまだ読んでいません",
+      "done": "リセット済み（新しい使用量はまだ読んでいません）",
       "inHours": "あと{{hours}}時間{{minutes}}分でリセット",
       "inMinutes_other": "あと{{count}}分でリセット",
       "inWholeHours": "あと{{hours}}時間でリセット"

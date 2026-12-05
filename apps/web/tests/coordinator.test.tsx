@@ -91,7 +91,7 @@ test("a resolved cause replaces the general failure reason in both languages", a
   const general = { error: "exit" as const };
   await i18n.changeLanguage("ja");
   expect(coordinatorErrorReason(weekly)).toBe("週の利用上限に達しました");
-  expect(coordinatorErrorReason(capacity)).toBe("モデルが混み合っています（容量不足）");
+  expect(coordinatorErrorReason(capacity)).toBe("モデルが混み合っています");
   expect(coordinatorErrorReason(general)).toBe("エージェントが途中で終了しました");
   await i18n.changeLanguage("en");
   expect(coordinatorErrorReason(weekly)).toBe("Weekly usage limit reached");
@@ -244,7 +244,7 @@ test("an empty conversation greets with four examples, and nothing of it once it
   setConversationState({ conversation: empty, open: true, expanded: true, read: true });
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
   const start = () => document.querySelector<HTMLElement>("[data-coordinator-start]");
-  expect(start()?.querySelector("h2")?.textContent).toBe("こんにちは。何をお手伝いしますか？");
+  expect(start()?.querySelector("h2")?.textContent).toBe(i18n.t("ui:coordinatorCard.start.greeting"));
   expect(start()?.querySelectorAll("[data-warm-example]")).toHaveLength(4);
   act(() => setConversationState({ conversation: { ...empty, turns: [{ ...turn, status: "succeeded", waiting: false, answer: "Done", answeredAt: new Date().toISOString() }] } }));
   await waitFor(() => expect(document.querySelector("[data-ask-answer]")?.textContent).toBe("Done"));
