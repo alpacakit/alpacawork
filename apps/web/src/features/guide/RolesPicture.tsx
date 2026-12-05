@@ -3,8 +3,8 @@ import { cn } from "@/lib/utils";
 import type { GuideRole } from "./guide-definition";
 
 /**
- * Who does what: you, over the coordinator (the AI you chat with) → two Tasks. Each Task holds its owner; the first also a
- * member, drawn dashed since a Task may have none; the second a child Task, which holds an owner of its own. The role
+ * Who does what: you, over the coordinator (the AI you chat with) → two Tasks. Each Task holds its owner; beside it, in the
+ * first a member, drawn dashed since a Task may have none, and in the second a child Task, which holds an owner of its own. The role
  * `lit` (filled) is the one the guide's balloon points at, so what is on the screen there and its place in the whole are
  * seen together. The same picture stands in the guide's balloon (`tone` "balloon", drawn in its inverted colours) and in
  * the card the bar's How it works opens ("page"). The words beside it say the same, so the picture is hidden from a
@@ -15,34 +15,48 @@ export function RolesPicture({ lit, tone = "balloon" }: { lit?: GuideRole; tone?
   const name = (role: "you" | "coordinator" | "self" | "member" | "child") => t(`reader:reportFeed.row.tag.${role}`);
   const c = TONES[tone];
   const owner = <Box c={c} lit={lit === "owner"} title={name("self")} />;
-  return <div aria-hidden="true" data-roles-picture={tone} data-guide-roles={lit} className="flex items-center gap-1.5 py-1.5 pr-2 text-xs">
-    <div className="flex flex-col items-center">
-      <Box c={c} title={name("you")} />
-      <span className={cn("h-3 border-l", c.line)} />
+  // You over the coordinator, with an unseen copy under it, so the line on to the Tasks leaves the coordinator's middle.
+  const you = (hidden: boolean) => <div className={cn("flex flex-col items-center", hidden && "invisible")}>
+    {hidden && <span className={cn("h-3 border-l", c.line)} />}
+    <Box c={c} title={name("you")} />
+    {!hidden && <span className={cn("h-3 border-l", c.line)} />}
+  </div>;
+  return <div aria-hidden="true" data-roles-picture={tone} data-guide-roles={lit} className="flex items-center justify-center py-1.5 text-xs">
+    <div className="flex flex-none flex-col items-center">
+      {you(false)}
       <Box c={c} lit={lit === "coordinator"} title={name("coordinator")} under={t("tree:guide.roles.where")} />
+      {you(true)}
     </div>
-    <Branch c={c} />
-    <div className="flex flex-col gap-2">
-      <Frame c={c} title={t("tree:guide.roles.task")}>
-        <div className="flex items-center gap-1.5">{owner}<Line c={c} dashed /><Box c={c} dashed title={name("member")} under={t("tree:guide.roles.optional")} /></div>
-      </Frame>
-      <Frame c={c} title={t("tree:guide.roles.task")}>
-        <div className="flex flex-col items-start gap-1.5">
-          {owner}
-          <Frame c={c} title={name("child")}>{owner}</Frame>
-        </div>
-      </Frame>
+    <Line c={c} className="@max-[24rem]/roles:w-2" />
+    <div className="flex min-w-0 flex-col gap-2">
+      <Branch c={c} at="first">
+        <Frame c={c} title={t("tree:guide.roles.task")}>
+          <div className="flex items-center gap-1.5">{owner}<Line c={c} dashed grow /><Box c={c} dashed title={name("member")} under={t("tree:guide.roles.optional")} /></div>
+        </Frame>
+      </Branch>
+      <Branch c={c} at="last">
+        <Frame c={c} title={t("tree:guide.roles.task")}>
+          {/* The owner level with the child's owner: as far up from the bottom as the child Task's padding and edge. In a
+              narrow card (a phone's sheet) the child Task stands under the owner instead, so the longer names still fit. */}
+          <div className="flex items-end gap-1.5 @max-[24rem]/roles:flex-col @max-[24rem]/roles:items-start">
+            <div className="mb-[calc(0.5rem+1px)] flex flex-1 items-center gap-1.5 @max-[24rem]/roles:mb-0">
+              {owner}<Line c={c} grow className="@max-[24rem]/roles:hidden" />
+            </div>
+            <Frame c={c} title={name("child")}>{owner}</Frame>
+          </div>
+        </Frame>
+      </Branch>
     </div>
   </div>;
 }
 
-type Tone = { line: string; box: string; lit: string; under: string; litUnder: string; frame: string; frameTitle: string; stroke: string };
+type Tone = { line: string; box: string; lit: string; under: string; litUnder: string; frame: string; frameTitle: string };
 const TONES: Record<"balloon" | "page", Tone> = {
   // The balloon is ink on which the page's colour is the ink.
   balloon: { line: "border-bg/50", box: "border-bg/40 text-bg/85", lit: "border-bg bg-bg text-ink", under: "text-bg/60", litUnder: "text-muted",
-    frame: "border-bg/25 bg-bg/5", frameTitle: "text-bg/60", stroke: "stroke-bg/50" },
+    frame: "border-bg/25 bg-bg/5", frameTitle: "text-bg/60" },
   page: { line: "border-soft", box: "border-soft text-ink", lit: "border-ink bg-ink text-bg", under: "text-muted", litUnder: "text-bg/70",
-    frame: "border-line bg-well", frameTitle: "text-muted", stroke: "stroke-soft" },
+    frame: "border-line bg-well", frameTitle: "text-muted" },
 };
 
 function Box({ c, title, under, lit = false, dashed = false }: { c: Tone; title: string; under?: string; lit?: boolean; dashed?: boolean }) {
@@ -55,21 +69,28 @@ function Box({ c, title, under, lit = false, dashed = false }: { c: Tone; title:
 
 /** A Task as the box that holds who works in it, its kind named at its top. */
 function Frame({ c, title, children }: { c: Tone; title: string; children: React.ReactNode }) {
-  return <div className={cn("rounded-lg border px-2 pt-0.5 pb-2", c.frame)}>
+  return <div className={cn("rounded-lg border px-2 pt-0.5 pb-2 @max-[24rem]/roles:px-1.5", c.frame)}>
     <div className={cn("mb-1", c.frameTitle)}>{title}</div>
     {children}
   </div>;
 }
 
-/** A short line on to the next box; dashed to one that may not be there. */
-function Line({ c, dashed = false }: { c: Tone; dashed?: boolean }) {
-  return <span className={cn("w-3 flex-none border-t", dashed && "w-2 border-dashed", c.line)} />;
+/**
+ * A short line on to the next box; dashed to one that may not be there. Inside a Task it may `grow`, so what it leads to
+ * stands at the Task's end and both Tasks end alike.
+ */
+function Line({ c, dashed = false, grow = false, className }: { c: Tone; dashed?: boolean; grow?: boolean; className?: string }) {
+  return <span className={cn("border-t", grow ? "min-w-3 flex-1" : "w-3 flex-none", dashed && "border-dashed", c.line, className)} />;
 }
 
-/** One line splitting in two, up and down, to the two Tasks. */
-function Branch({ c }: { c: Tone }) {
-  // As tall as the two Tasks beside it, its ends near the middle of each: the second Task is the taller.
-  return <svg viewBox="0 0 16 100" preserveAspectRatio="none" className={cn("w-4 flex-none self-stretch", c.stroke)} fill="none" strokeWidth={1}>
-    <path d="M0 50h6M6 50V18h10M6 50v42h10" vectorEffect="non-scaling-stroke" />
-  </svg>;
+/**
+ * A Task on the line the coordinator's splits into: a tick to its middle, and the upright from the first Task's middle to
+ * the last's (each draws its half, across half the gap between them).
+ */
+function Branch({ c, at, children }: { c: Tone; at: "first" | "last"; children: React.ReactNode }) {
+  return <div className="relative ps-3">
+    <span className={cn("absolute start-0 top-1/2 w-3 border-t", c.line)} />
+    <span className={cn("absolute start-0 border-s", at === "first" ? "top-1/2 -bottom-1" : "-top-1 bottom-1/2", c.line)} />
+    {children}
+  </div>;
 }
