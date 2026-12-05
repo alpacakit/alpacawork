@@ -97,6 +97,24 @@ test('Grok live output counts each response once without recounting the terminal
     { input: 1, cacheRead: 0, cacheWrite: 0, output: 5 });
 });
 
+test('Grok spreads counts from side-by-side subagents over their open spawns', async t => {
+  const h = setup(t);
+  h.send('one', 'parallel-spawn');
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  const outputs = h.events().filter(event => event.type === 'model.output');
+  assert.deepEqual(outputs.map(event => event.tokens), [300, 200, 150, 100, 50]);
+  const [alone, beside, lastLeft, aloneAgain, after] = outputs;
+  // Two spawns open, then the first count after one left: that call may have started before the count read last.
+  for (const event of [beside, lastLeft]) {
+    assert.ok(event.span, 'a reply from side-by-side spawns carries its interval');
+    assert.ok(Date.parse(event.span.startedAt) < Date.parse(event.span.endedAt));
+  }
+  assert.ok(Date.parse(lastLeft.span.startedAt) > Date.parse(beside.span.startedAt), 'it starts at the spawn still open');
+  // A spawn running alone reports its calls in turn, and nothing is open at the end: placed as any other count.
+  for (const event of [alone, aloneAgain, after]) assert.equal(event.span, undefined);
+});
+
 test('Grok records a successful automatic compaction with the readings around it', async t => {
   const h = setup(t);
   h.send('one', 'auto-compact'); h.child.stdin.end();

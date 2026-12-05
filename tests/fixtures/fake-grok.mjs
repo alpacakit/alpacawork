@@ -21,6 +21,30 @@ if (prompt === 'preempt' || prompt === 'hold') {
   while (!existsSync(process.env.FAKE_GROK_RELEASE)) await delay(10);
 }
 if (prompt === 'malformed') { process.stdout.write('{broken\n'); process.exit(0); }
+if (prompt === 'parallel-spawn') {
+  const spawn = id => emit({ type: 'tool_call', toolCallId: id, toolName: 'spawn_subagent', status: 'pending',
+    rawInput: { prompt: id, background: false } });
+  const finished = id => emit({ type: 'tool_call_update', toolCallId: id, status: 'completed', rawOutput: 'done' });
+  const usage = output_tokens => emit({ type: 'usage', usage: { input_tokens: 1, cache_read_input_tokens: 0,
+    cache_creation_input_tokens: 0, output_tokens } });
+  spawn('spawn-1');
+  await delay(40);
+  usage(300);
+  spawn('spawn-2');
+  await delay(40);
+  usage(200);
+  finished('spawn-1');
+  await delay(40);
+  usage(150);
+  await delay(40);
+  usage(100);
+  finished('spawn-2');
+  await delay(40);
+  usage(50);
+  emit({ type: 'text', data: 'answer parallel-spawn' });
+  emit({ type: 'end', stopReason: 'end_turn', sessionId: session });
+  process.exit(0);
+}
 emit({ type: 'thought', data: 'working' });
 if (prompt === 'interrupt') {
   writeFileSync(process.env.FAKE_GROK_READY, '');

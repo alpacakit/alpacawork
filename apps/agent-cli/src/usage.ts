@@ -18,10 +18,10 @@ export function tokenUsage(value: unknown): AgentUsage | null {
  * The Run's model output as a bridge reports it: each call's output tokens, once. A call said again under the same ID is
  * not counted again; a call without an ID is new each time. A missing count says nothing. A zero count still says the
  * agent measures its calls, but leaves the call open: a tool-calling reply can read 0 until its own count arrives.
- * `span` is the interval the agent said the count covers, when it knows both ends: the ledger spreads the count over it.
+ * `span` is an interval the count covers, as the agent or the bridge places it: the ledger spreads the count over it.
  */
 export type OutputSpan = { startedAt: string; endedAt: string };
-/** Both ends as the agent said them, with a length: one unknown end, or an empty interval, says nothing. */
+/** Both ends, from the agent or the bridge, with a length: one unknown end, or an empty interval, says nothing. */
 export function outputSpan(startedAt: unknown, endedAt: unknown): OutputSpan | null {
   const start = usageTimestamp(startedAt), end = usageTimestamp(endedAt);
   return start !== null && end !== null && Date.parse(start) < Date.parse(end) ? { startedAt: start, endedAt: end } : null;
