@@ -53,10 +53,9 @@ async function twoTurns({ live = false, reading = false } = {}) {
 
 test("no line stands between turns; how long a turn took and its tokens stand under the record it ended with", async () => {
   const { row, reply, turn } = await twoTurns();
-  // The older turn starts as a new exchange does, a little lower, with nothing drawn across the room but the rail.
+  // The older turn follows on the same rail, with nothing drawn between them and no room of their own: its rows' lines meet.
   expect(document.querySelector("[data-turn-head], [data-turn-rule], [data-turn-line]")).toBeNull();
-  expect(turn("D0").className).toMatch(/(^| )pt-3( |$)/);
-  expect(turn("D1").className).not.toMatch(/(^| )pt-3( |$)/);
+  for (const key of ["D0", "D1"]) expect(turn(key).className).not.toMatch(/(^| )(pt|mt|pb|mb)-/);
   // The report the turn ended with says them under its words; what each is in whole is said to a screen reader.
   const figures = await waitFor(() => {
     const found = row("E1").querySelector<HTMLElement>("[data-row-foot] [data-turn-figures]");
@@ -150,23 +149,17 @@ test("every row's line runs the whole row in its party's colour, and only the ra
   const mark = instruction.querySelector<SVGElement>("[data-rail-time] svg")!;
   expect(mark.getAttribute("class")).toContain("bg-transparent ring-0");
   expect(mark.getAttribute("class")).not.toMatch(/bg-lit|ring-2/);
-  // Every row of a turn keeps the same 4px after it; a turn stands 12px under the one above, the newest none.
+  // Every row keeps the same 4px after it, and a turn none of its own: your words' ground, a turn's foot, stands as far
+  // from the next turn's row as from the row above it, and the rail's line runs on from one turn to the next.
   for (const each of document.querySelectorAll<HTMLElement>("[data-turn] li.history-row")) expect(each.className).toMatch(/(^| )pb-1( |$)/);
   expect(document.querySelector("[data-turn] li.mt-3")).toBeNull();
-  expect(turn("D0").className).toMatch(/(^| )pt-3( |$)/);
-  expect(turn("D1").className).not.toMatch(/(^| )pt-3( |$)/);
+  for (const key of ["D0", "D1"]) expect(turn(key).className).not.toMatch(/(^| )(pt|mt|pb|mb)-/);
   expect(reply("D0").querySelector("button[aria-expanded]")?.className).toContain("pb-2.5");
   // What stands on a ground keeps the room outside it that words keep inside a row: your words' ground, and a work
   // row's box, under which its row ends that much lower, so a ground's edge stands as far from the next row as words do.
   const yours = document.querySelector<HTMLElement>("[data-turn] [data-record][data-yours]")!;
   expect(yours.className).toMatch(/(^| )my-\(--ground-room\)( |$)/);
   expect(document.querySelector<HTMLElement>("[data-turn] [data-work-row] > article[data-record]")!.className).toMatch(/(^| )mb-\(--ground-room\)( |$)/);
-  // Your words are their turn's foot. Over the room between turns their ground keeps none of its own, so it stands as
-  // far from the next turn's words as from the words above it; the oldest turn has none under it and keeps its own.
-  const foot = /\[(\[data-turn\]:not\(:last-child\)>ol>li:last-child>article>)&\]:-mb-0\.5/.exec(yours.className);
-  expect(foot).not.toBeNull();
-  expect([...document.querySelectorAll(`${foot![1]}[data-record]`)]).toEqual([row("D1").querySelector("[data-record][data-yours]")]);
-  expect(row("D0").querySelector("[data-record][data-yours]")).not.toBeNull();
 });
 
 test("a report nobody's row took up says who it went to after who said it, quietly; no other row does", async () => {
@@ -336,9 +329,9 @@ test("a question is taken up by its answer only when the answer is the foot of t
   const ordered = await answeredTurns([{ key: "D4", day: "2026-09-24T08", question: "Q2", answers: true }, { key: "D3", day: "2026-09-24T07", question: "Q2" },
     { key: "D2", day: "2026-09-24T06", question: "Q1", answers: true }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
   // Its answer right above it says who answered it, so it does not say it again (the newest question stands open,
-  // where nothing is said under its words anyway). The turns still stand apart as any two turns do.
+  // where nothing is said under its words anyway). The turns still follow on as any two turns do.
   expect(ordered.ended("Q1")).toBeNull();
-  expect(document.querySelector('[data-turn="D1"]')?.className).toMatch(/(^| )pt-3( |$)/);
+  expect(document.querySelector('[data-turn="D1"]')?.className).not.toMatch(/(^| )(pt|mt)-/);
   cleanup();
   // Answered in the other order: the answer right above each question answers the other one.
   const crossed = await answeredTurns([{ key: "D4", day: "2026-09-24T08", question: "Q2", answers: true }, { key: "D3", day: "2026-09-24T07", question: "Q1", answers: true },

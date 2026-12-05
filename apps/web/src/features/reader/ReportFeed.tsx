@@ -597,14 +597,14 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     });
   };
   /**
-   * A day's turns. Inside a turn every row keeps the same room after it (ROW_ROOM) and its own line runs the whole of
-   * it, so a turn reads as one line in its speakers' colours; between turns the room is wider (TURN_ROOM) and only the
-   * rail's own faint line crosses it, so where one request ends and the next begins shows without a rule.
+   * A day's turns. Every row keeps the same room after it (ROW_ROOM) and its own line runs the whole of it, so the rail
+   * reads as one line in its speakers' colours with no break between turns: a turn starts with what asked for it (your
+   * words, on their ground), and room of its own there would stand only under that ground and break the line.
    */
   const drawDays = (layout: FeedLayout) => layout.map(day => <li key={day.key} data-day={day.key} className="relative">
     <DayHead at={day.at} motionKey={`day:${day.key}`} />
-    <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.turns.map((plan, at) =>
-      <li key={plan.turn.key} data-turn={plan.turn.key} className={`relative [&_article]:border-b-0 ${at > 0 ? TURN_ROOM : ""}`}>
+    <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.turns.map(plan =>
+      <li key={plan.turn.key} data-turn={plan.turn.key} className="relative [&_article]:border-b-0">
         <ol className="m-0 flex list-none flex-col p-0">{railOf(plan)}</ol></li>)}</DayBase.Provider></ol></li>);
   const workOf = (turn: FeedTurn): TurnWorkProps | null => turn.head && { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, records: turn.work, open: workOpen.get(turn.key) ?? null,
     named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
@@ -672,25 +672,17 @@ function RailLine({ state }: { state?: string }) {
   return <span aria-hidden data-rail-line className={`${ON_RAIL} inset-y-0 w-0.5 ${state ? `bg-current ${state}` : "bg-(--rail-ink)"}`} />;
 }
 /**
- * The room after every row of a turn, and the wider room between turns. With the 10px every row keeps above and under
- * its words (RECORD_HEAD), rows of a turn stand 24px apart, words to words, and turns 36px.
+ * The room after every row. With the 10px every row keeps above and under its words (RECORD_HEAD), rows stand 24px
+ * apart, words to words, in a turn and from one turn to the next.
  */
-const ROW_ROOM = "pb-1", TURN_ROOM = "pt-3";
+const ROW_ROOM = "pb-1";
 /**
  * What stands on a ground of its own in a row (your words, a turn's box of work, the card of the work going on, a slip)
  * keeps the same 10px outside its ground that a row's words keep inside the row, so its edge stands as far from the
- * rows beside it as words do: every row of a turn is 24px from the next, grounded or not. The room is --ground-room,
+ * rows beside it as words do: every row is 24px from the next, grounded or not. The room is --ground-room,
  * set once on History's list, so what stands by it (the working card's mark) follows it.
  */
 const GROUND_ROOM = "my-(--ground-room)";
-/**
- * Your words start a turn, so they are its foot, and the room between turns (TURN_ROOM) follows them. Their ground keeps
- * no room of its own under it there: that room and the row's (ROW_ROOM) come to 26px from its edge to the next turn's
- * words, as the 26px above it from the words over it, so the ground stands evenly between the two (12px above GROUND_ROOM
- * would leave 38px under it). What is left of the row under the ground is 2px, so its line on the rail ends at the
- * ground and the turn's break stays the rail's faint line.
- */
-const FOOT_GROUND_ROOM = "[[data-turn]:not(:last-child)>ol>li:last-child>article>&]:-mb-0.5";
 
 type FeedDay = { key: string; at: number; rows: readonly FeedTurn[] };
 /** One turn as History draws it: its places newest first (turnRail), and whether the card of the work going on is its work (`carded`). */
@@ -1147,7 +1139,7 @@ const RECORD = `${RECORD_BOX} ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointe
  * Your own rows stand on a ground of your colour, the one record in History that does, so going back through it finds
  * where you spoke at a glance; lit, the ground goes a step deeper and stays yours.
  */
-const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} ${FOOT_GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
+const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
 /** A row's head: time, who, the way down the side; on a phone what it says takes the width under the time as well. */
 /** A record's head. Its rows keep their own heights from the top (content-start): a phone's 44px floor, when an open row's
  * words have gone to its body, is room under the first line, not a taller first line its time would centre lower in. */
