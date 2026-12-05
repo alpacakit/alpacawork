@@ -186,7 +186,6 @@
     "title": "协调员",
     "unconfirmed": "无法确认是否送达。",
     "unconfirmedToast": "无法确认是否送达。请在对话中重新发送或撤回。",
-    "undoSend": "撤销发送",
     "unknown": "原因不明",
     "viewImage": "放大查看 {{name}}",
     "waitingCount_other": "{{count}} 条待发送",
