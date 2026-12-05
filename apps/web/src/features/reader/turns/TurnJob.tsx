@@ -21,7 +21,7 @@ import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import { LaneTrack, LANE_TINT, sameLanes, type Flow, type LaneInk, type RowLanes } from "../lanes";
 import type { MarkdownTask } from "../MarkdownBody";
 import { ReportBody } from "../ReportBody";
-import { meantEnding, SeatMark, seatModel, SENT_BACK_INK, UseMark, useEndingWords, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
+import { meantEnding, SeatMark, seatModel, seatModelName, SENT_BACK_INK, UseMark, useEndingWords, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
 import { AnswerPicks, VerdictCompletion, useVerdictDetails } from "./TurnVerdict";
 
 export type WorkReading = { task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void };
@@ -119,14 +119,18 @@ function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisibl
   useEffect(() => { if (named && canOpen) setOpen(true); }, [canOpen, named]);
   const close = () => { setOpen(false); button.current?.focus({ preventScroll: true }); };
   // A seat named apart from another of its role already carries its model's family: the model stays a tooltip.
-  const apart = sender ? own(sender) : null, model = sender && !apart ? seatModel(sender) : "";
+  const modelOf = (seat: TurnSeat) => {
+    const name = own(seat) ? undefined : seatModelName(seat);
+    return name && modelLabel(name.full, [name]);
+  };
+  const model = sender && modelOf(sender), toModel = receiver && toShown && modelOf(receiver);
   const lead = <>
     <span className="flex h-5 min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-soft">
       <time dateTime={at || undefined} className="flex-none tabular-nums">{at && clock(at)}</time>
       <span className="flex-none" style={{ color: tone }}>{kind}</span>
-      {sender && <SeatLabel seat={sender} title={apart ? seatModel(sender) || undefined : undefined} />}
+      {sender && <SeatLabel seat={sender} title={own(sender) ? seatModel(sender) || undefined : undefined} />}
       {!sender && from && <span className="flex-none font-semibold text-ink">{from}</span>}
-      {model && sender && <AgentLabel data-turn-model label={modelLabel(model)} agent={sender.agent ?? undefined} mark={!!sender.agent} className="text-muted" />}
+      {model && sender && <AgentLabel data-turn-model label={model} agent={sender.agent ?? undefined} mark={!!sender.agent} className="text-muted" />}
       {tag && <span className="flex-none" style={{ color: SENT_BACK_INK }}>{tag}</span>}
       {canOpen && <span className="-mr-1.5 ml-auto flex flex-none items-center"><DisclosureChevron open={shown} /></span>}
     </span>
@@ -151,9 +155,13 @@ function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisibl
         : <div className={trigger}>{lead}</div>}
       {hasTail && <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-soft">
         {outcome}
-        {toShown && <span data-turn-to title={recipient} className="flex max-w-full flex-none items-center gap-1">
+        {toShown && <span data-turn-to title={recipient} className="flex max-w-full flex-none items-center gap-1 whitespace-nowrap">
           {/* History's arrow, drawn: the glyph → stands below the words' middle. */}
-          <Icon name="arrowRight" aria-hidden className="size-3 flex-none text-muted" /><span className="sr-only">→ </span>{receiver && <SeatMark role={receiver.role} />}<span className="min-w-0 truncate">{recipient}</span></span>}
+          <Icon name="arrowRight" aria-hidden className="size-3 flex-none text-muted" /><span className="sr-only">→ </span>
+          {receiver && <SeatMark role={receiver.role} />}
+          <span className={toModel ? "shrink-0" : "min-w-0 truncate"}>{recipient}</span>
+          {toModel && receiver && <AgentLabel label={toModel} agent={receiver.agent ?? undefined} mark={!!receiver.agent} className="ms-0.5 text-muted" />}
+        </span>}
       </div>}
       {recipient && !toShown && receiver !== sender && <span className="sr-only">→ {recipient}</span>}
       {action}
