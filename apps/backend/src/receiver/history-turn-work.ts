@@ -1,3 +1,4 @@
+import { placedLaunchModel } from '../control/placement-launch-values.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { createHash } from 'node:crypto';
 import { noteSpeaks, requestHeading, RESULT_HEAD_LENGTH, turnTakenLine, type TurnFollow, type TurnHead, type TurnJob, type TurnNote, type TurnOutcome,
@@ -414,7 +415,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
       if (acting) addSeat(workerRole(index, id, acting.task, acting.role === 'worker'), acting.task, acting);
       else if (!seated(role, task).length) addSeat(role, task);
     }
-    mark([log.id, log.at, log.reason, log.launchValues, log.placementEffect, log.placementId, note.action]);
+    mark([log.id, log.at, log.reason, log.launchAdapter, log.launchValues, log.placementEffect, log.placementId, note.action]);
   }
   const resultJob = boundary.result?.runId && index.jobOfRun.get(boundary.result.runId);
   if (resultJob) dependencies.add(resultJob.id);
@@ -599,8 +600,9 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
         placed: placed ? { code: placed.code, note: placed.note ?? null } : null });
     } else if (log.reason?.placed) {
       const { code, note } = log.reason.placed;
+      const profile = log.placementId ? index.placements.get(log.placementId)?.profileKey : undefined;
       notes.push({ kind: 'placed', id: log.id, at: log.at, seat: lane.row.key, code, note: note ?? null,
-        modelId: log.launchValues?.model ?? null, effort: log.launchValues?.effort ?? null });
+        ...placedLaunchModel(log, profile) });
     }
   }
   for (const value of seats.values()) {

@@ -81,6 +81,7 @@ test('a request stop takes precedence over a now unavailable placement fallback'
 test('only the immutable placement creation record can carry launchValues', async t => {
   const h = await setup(t), placed = await h.place({ model: 'small' });
   const entry = (await h.logs()).find(log => log.placementId === placed.placement.id)!;
+  assert.equal(entry.launchAdapter, 'claude', 'history can interpret choices for a named profile');
   assert.deepEqual(entry.launchValues, { model: 'small' }, 'defaults are resolved at launch, not frozen by assignment');
   assert.equal(taskLogSchema.safeParse(entry).success, true);
   for (const changed of [

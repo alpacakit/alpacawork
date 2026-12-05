@@ -117,8 +117,7 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
   pi: bridge('pi', { model: [], effort: ['-', 'high', 'low', 'medium', 'xhigh', 'max', 'minimal', 'off'] },
     '[--model {model}] [--thinking {effort}] -o {result}',
     '[--model {model}] [--thinking {effort}] -o {result} --session {session}',
-    'https://docs.pi.dev/latest/cli', [], ['PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_SESSION_DIR'],
-    { readLaunchModel: values => ({ modelId: text(values.model), effort: text(values.thinking) ?? text(values.effort) }) }),
+    'https://docs.pi.dev/latest/cli', [], ['PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_SESSION_DIR']),
   // OpenCode resolves the model and its variants from its providers and project configuration.
   opencode: bridge('opencode', { model: [] }, `[--model {model}] ${result}`, `[--model {model}] ${result} --session {session}`,
     'https://opencode.ai/docs/cli/commands/#run', [],

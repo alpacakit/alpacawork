@@ -33,7 +33,6 @@ test('Run views expose each adapter’s model and effort while keeping its froze
     ['claude', 'claude-chrome', { model: 'sonnet', effort: 'high' }, 'sonnet', 'high'],
     ['codex', 'codex', { model: 'gpt-6.2-sol', effort: 'xhigh' }, 'gpt-6.2-sol', 'xhigh'],
     ['pi', 'pi', { model: 'provider/model', effort: 'off' }, 'provider/model', 'off'],
-    ['pi', 'pi-custom', { model: 'provider/model', thinking: 'minimal' }, 'provider/model', 'minimal'],
   ] as const;
   for (const [adapter, agent, values, modelId, effort] of examples) {
     const view = recordedRun(record('R1', { agent, launch: inertFixtureLaunch(adapter, values) }));
