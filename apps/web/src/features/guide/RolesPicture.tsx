@@ -50,8 +50,8 @@ export function RolesPicture({ lit, tone = "balloon" }: { lit?: GuideRole; tone?
   </div>;
 }
 
-type Tone = { line: string; box: string; lit: string; under: string; litUnder: string; frame: string; frameTitle: string };
-const TONES: Record<"balloon" | "page", Tone> = {
+export type Tone = { line: string; box: string; lit: string; under: string; litUnder: string; frame: string; frameTitle: string };
+export const TONES: Record<"balloon" | "page", Tone> = {
   // The balloon is ink on which the page's colour is the ink.
   balloon: { line: "border-bg/50", box: "border-bg/40 text-bg/85", lit: "border-bg bg-bg text-ink", under: "text-bg/60", litUnder: "text-muted",
     frame: "border-bg/25 bg-bg/5", frameTitle: "text-bg/60" },
@@ -59,7 +59,7 @@ const TONES: Record<"balloon" | "page", Tone> = {
     frame: "border-line bg-well", frameTitle: "text-muted" },
 };
 
-function Box({ c, title, under, lit = false, dashed = false }: { c: Tone; title: string; under?: string; lit?: boolean; dashed?: boolean }) {
+export function Box({ c, title, under, lit = false, dashed = false }: { c: Tone; title: string; under?: string; lit?: boolean; dashed?: boolean }) {
   return <span className={cn("flex flex-none flex-col items-center rounded-md border px-2 py-0.5 text-center", dashed && "border-dashed",
     lit ? c.lit : c.box)}>
     <span className="text-sm font-semibold whitespace-nowrap">{title}</span>

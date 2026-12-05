@@ -221,6 +221,23 @@
   56% { translate: 74px 64px; opacity: 1; }
   62%, 100% { translate: 80px 64px; opacity: 0; }
 }
+/* The getting-started guide's picture of an answer sent to the coordinator (AnswerSendPicture), one loop: the plane
+   leaves you, crosses the line, and the coordinator lights as it arrives. With motion reduced, the plane stands by you. */
+[data-guide-answer-send] { --guide-answer: 2.4s; }
+[data-guide-answer-plane] { animation: guide-answer-plane var(--guide-answer) var(--ease-in-out) infinite; }
+[data-guide-answer-to] { animation: guide-answer-to var(--guide-answer) linear infinite; }
+@keyframes guide-answer-plane {
+  0%, 10% { inset-inline-start: 0; opacity: 0; }
+  20% { opacity: 1; }
+  65% { inset-inline-start: calc(100% - 1rem); opacity: 1; }
+  75%, 100% { inset-inline-start: calc(100% - 1rem); opacity: 0; }
+}
+@keyframes guide-answer-to {
+  0%, 62% { background-color: transparent; }
+  68%, 92% { background-color: color-mix(in oklab, var(--color-bg) 25%, transparent); }
+  100% { background-color: transparent; }
+}
 @media (prefers-reduced-motion: reduce) {
   [data-guide-phone-swipe] * { animation-delay: calc(-0.5 * var(--guide-swipe)) !important; animation-play-state: paused !important; }
+  [data-guide-answer-send] * { animation: none !important; }
 }

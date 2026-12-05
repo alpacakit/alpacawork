@@ -28,9 +28,10 @@ import type { GuideStage } from "./guide-state";
  * A phone's come in one phase, `phone`: each is said once, and the guide is never over by being read.
  * Once `closing`, the `work` and `idle` phases are not looked at, so the guide is over when the close is read: then, and
  * only then, nothing holds while closing (nextStage). Otherwise, when nothing holds, nothing is shown and the guide waits.
- * Words
- * waiting to be sent sit between a question's answer and the label (`turn`) and the rest of `turn`; a message answered
- * in the conversation, after the rows awaiting the person.
+ * The detail is explained the first time a Task is seen in it, before what is done there (`turn`). Words waiting to be
+ * sent sit between a question's answer and the label (`turn`) and the rest of `turn`; an answer to a question open in the
+ * detail is sent from its own step, which says where it goes; a message answered in the conversation, after the rows
+ * awaiting the person.
  *
  * What a step says is said once; the guide itself goes on until it is over. A step explains its part the first time it
  * is the step (`say`). When what it holds under comes round again, it says only what is going on now and what to do
@@ -174,6 +175,8 @@ export type GuideFacts = {
   soon: boolean;
   /** The input holds something to send (written since the first step was shown again, while it is). */
   drafting: boolean;
+  /** A Task is seen in the detail, whatever its state. */
+  reading: boolean;
   /** The Task seen in the detail: the person's turn on it (a question, or anything else), or being worked on. */
   open: "question" | "result" | "working" | null;
   /**
@@ -248,8 +251,8 @@ export type GuideEntry = {
   picture?: GuidePicture;
 };
 
-/** A picture a step can show under its words (`picture`): answering on a phone, by a swipe. */
-export type GuidePicture = "phone-swipe";
+/** A picture a step can show under its words (`picture`): answering on a phone, by a swipe; an answer sent to the coordinator. */
+export type GuidePicture = "phone-swipe" | "answer-send";
 
 const turnSection = (t: TFunction) => t("tree:home.turn");
 /**
@@ -292,6 +295,14 @@ export const GUIDE: readonly GuideEntry[] = [
   // as big as it goes) has it over its own head rather than over the input.
   { id: "received", phase: "now", part: "coordinator", clear: ["foot", "overInput"], side: "top", when: f => f.busy && !f.soon, roles: "coordinator",
     say: t => t("tree:guide.say.received"), again: t => t("tree:guide.again.received") },
+  // The detail, the first time a Task is seen in it (whatever opened it): what it is for, before what is done there.
+  { id: "detail", phase: "turn", part: "detail", clear: ["foot", "overInput"], side: "left", next: true, when: f => f.reading,
+    say: t => t("tree:guide.say.detail") },
+  // A question open in the detail with its answer in the input (a choice picked, or words written): the send button,
+  // and where the answer goes. Above the question's own step, which said how to answer.
+  { id: "send-answer", phase: "turn", turn: true, part: "send", clear: ["input", "panel", "detail"], side: "top", align: "end",
+    when: f => openTurn(f, "question") && f.drafting, picture: "answer-send",
+    say: t => t("tree:guide.say.sendAnswer"), again: t => t("tree:guide.again.sendAnswer") },
   // A question open in the detail, until its answer is sent: right beside the questions' box, over the detail's margin;
   // where the detail lies over the page, clear of it (what is read over the questions stays read).
   { id: "answer", phase: "turn", turn: true, part: "asked", clear: ["detailOver", "foot", "overInput"], side: "left", align: "start", when: f => openTurn(f, "question"),
@@ -343,7 +354,11 @@ export const GUIDE: readonly GuideEntry[] = [
   // Other work: a Task left with no AI on it waits for the person, nothing there is the AI's yet.
   { id: "unassigned", phase: "work", part: "workingRow", side: "bottom", when: f => f.working > 0 && f.unowned === f.working,
     say: t => t("tree:guide.say.unassigned"), again: t => t("tree:guide.say.unassigned") },
-  { id: "working", phase: "work", part: "workingRow", side: "bottom", when: f => f.working > 0, roles: "owner",
+  // Once the Task is explained, its row is to be opened, while no Task is seen in the detail. Said once: opened (or
+  // pushed aside by the person's turn), the detail's step goes on from it.
+  { id: "open-row", phase: "work", part: "workingRow", side: "bottom", when: f => f.working > 0 && f.seen.has("working") && !f.reading,
+    say: t => t("tree:guide.say.openRow") },
+  { id: "working", phase: "work", part: "workingRow", side: "bottom", next: true, when: f => f.working > 0, roles: "owner",
     say: t => t("tree:guide.say.working", { section: turnSection(t) }), again: t => t("tree:guide.again.working", { section: turnSection(t) }) },
   // Nothing going on and nothing written: a request is to be written, with the request to try the whole flow with (as
   // on the first step). Not while what the person just sent or finished is on its way: the screen says so itself, and
