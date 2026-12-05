@@ -223,7 +223,7 @@ function Tries({ all, until, shown, pick }: { all: Try[]; until: number; shown: 
       const chosen = event === shown, after = Date.parse(event.at) > until;
       const what = t(`turns.checklist.status.${event.kind}`);
       return <li key={event.seq} className="flex items-center gap-2">
-        {index > 0 && round !== all[index - 1]!.round && <span aria-hidden title={t("turns.checklist.event.reopened")} className="mx-1 h-5 w-px bg-line" />}
+        {index > 0 && round !== all[index - 1]!.round && <span aria-hidden className="mx-1 h-5 w-px bg-line" />}
         <button type="button" aria-pressed={chosen} aria-label={`${t("turns.checklist.nth", { n, what })}${after ? ` (${t("turns.checklist.afterThis")})` : ""}`}
           title={after ? t("turns.checklist.afterThis") : undefined} onClick={press => { keepPressedRow(press.currentTarget); pick(event.seq); }}
           className={`relative inline-flex h-7 min-w-11 items-center justify-center gap-1 rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap tabular-nums after:absolute after:-inset-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink narrow:h-8 ${chosen ? `${event.kind === "ok" ? "bg-done" : "bg-(--sent-back)"} text-raised` : `${TONE[event.kind]} hover:bg-hover`} ${after ? `border-dashed ${chosen ? "border-ink" : SAID_RULE[event.kind]}` : SAID_RULE[event.kind]}`}>

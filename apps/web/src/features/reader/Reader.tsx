@@ -146,7 +146,8 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   const { reset: resetHeader, rebase: rebaseHeader } = useReaderHeaderAway(headerLayer, content, open && narrow,
     `${open}/${task?.id}/${pane}/${shownPath ?? ""}`, placing);
   const { retry: retryReading, noteScroll } = useReaderRestoration(content, open, task?.id, pane, shownPath, detail?.id, viewSettled, resetHeader, setScrolled, placing);
-  useReaderReportPosition(content, open && pane === "task" ? task!.id : null, placing, rebaseHeader);
+  // Every pane holds a row pressed in it where it was pressed; History's reports are its only rows held besides.
+  useReaderReportPosition(content, open ? `${task!.id}/${pane}` : null, placing, rebaseHeader);
   useWheelBack(box, open);
   // It comes in when a press opened it; a reader the URL, Back or Forward opened is simply there (readerOpenedByPress).
   // Closed, it goes back the way it came. A phone's sheet comes and goes by itself (TaskSheet).
