@@ -17,7 +17,8 @@ export type Turn = { purpose: Purpose; child: ChildProcessByStdio<Writable | nul
 export const newTurn = (purpose: Purpose, child: Turn['child']): Turn => ({ purpose, child, buffer: '', started: false, broken: null });
 /** What one process's exit means, once its agent has read it. */
 /** `answered`: the agent reported the turn finished, yet its process ended with an error. */
-export type TurnEnd = { failed: string; availability?: RunAvailability; answered?: true } | { output: string; events: BridgeEvent[] };
+export type TurnEnd = { failed: string; availability?: RunAvailability; answered?: true; unsettled?: true }
+  | { output: string; events: BridgeEvent[] };
 export type Shape = {
   /** How messages name the agent. */
   name: string;
@@ -136,8 +137,9 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
       end = { failed: broken };
     }
     // Broken output still stops the bridge, but what the agent said before it stands: a limit it reported is shared, and
-    // a turn it reported finished does not go to another AI.
-    if (broken !== null) end = 'failed' in end ? end : { failed: broken, answered: true };
+    // a turn it reported finished does not go to another AI. What it said after is lost, a tool's start included, so
+    // the turn never goes to another AI.
+    if (broken !== null) end = 'failed' in end ? { ...end, unsettled: true } : { failed: broken, answered: true };
     const { purpose } = turn;
     if (purpose.kind === 'compaction') {
       // Its own events are not the Run's (emit); that it compacted is, once.
@@ -147,7 +149,8 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
     else {
       if (turn.started) this.turnCount++;
       this.lastFailed = 'failed' in end;
-      if ('failed' in end) this.io.emit({ type: 'turn.failed', error: { message: end.failed, ...end.availability }, ...end.answered ? { answered: true } : {} });
+      if ('failed' in end) this.io.emit({ type: 'turn.failed', error: { message: end.failed, ...end.availability },
+        ...end.answered ? { answered: true } : {}, ...end.unsettled ? { unsettled: true } : {} });
       else {
         if (this.shape.output) writeFileSync(this.shape.output, end.output);
         for (const event of end.events) this.io.emit(event);

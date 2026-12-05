@@ -84,7 +84,7 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
       } catch { return null; }
     },
     read(invocation, folder, exit, collect) {
-      let session: string | null = null, ended: 'completed' | 'failed' | null = null, turnCompleted = false;
+      let session: string | null = null, ended: 'completed' | 'failed' | null = null, turnCompleted = false, unsettled = false;
       let usage: AgentUsage | null = null, failure: RunFailure | undefined, invalid = false, invalidDiagnostic = false;
       let diagnosticSession: string | null = null, diagnosticTurnEnded = false, compaction: CompactionOutcome | null = null;
       const tools = new ToolResults();
@@ -136,7 +136,8 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
         if (toolEvents === 'tool' && (row.type === 'tool.started' || row.type === 'tool.completed'))
           tools.observe([{ kind: row.type === 'tool.started' ? 'tool_start' : 'tool_end', id: row.id }]);
         if (row.type === 'turn.started') { settleUsage(false); ended = null; usage = null; }
-        if (row.type === 'turn.failed') { settleUsage(false); ended = 'failed'; usage = null; if (row.answered === true) turnCompleted = true; }
+        if (row.type === 'turn.failed') { settleUsage(false); ended = 'failed'; usage = null; if (row.answered === true) turnCompleted = true;
+          if (row.unsettled === true) unsettled = true; }
         if (row.type === 'turn.completed') {
           settleUsage(true);
           ended = 'completed';
@@ -152,7 +153,7 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
         ...(!rejection && !invalidDiagnostic && diagnosticSession &&
           (!invocation.session || invocation.session === diagnosticSession) && failure ? { failure } : {}),
         // Only a bridge that reports each tool call's start can tell that none was cut off.
-        ...(!rejection && !invalidDiagnostic && sameSession ? { turnCompleted, ...toolEvents ? { toolsSettled: tools.complete } : {} } : {}) };
+        ...(!rejection && !invalidDiagnostic && sameSession ? { turnCompleted, ...toolEvents ? { toolsSettled: tools.complete && !unsettled } : {} } : {}) };
       if (id === 'codex' && invocation.mode === 'resume' && exit.code === 1 && exit.signal === null) {
         try {
           if (readRunFile(folder, RUN_FILES.stderr, MAX_LINE).toString('utf8').includes('already has an active writer'))

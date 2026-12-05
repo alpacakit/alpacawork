@@ -44,8 +44,10 @@ export type BridgeEvent =
   /** The bridge translates the agent's machine-readable failure details.
    * Include any known usage-limit cause and reset time on this event, which owns the turn's failure.
    * `answered`: the agent said it finished the turn before the failure (such as an error exit after its reply), so the
-   * work may be done and the request must not go to another AI. */
-  | { type: 'turn.failed'; error: RunFailure; answered?: true }
+   * work may be done and the request must not go to another AI.
+   * `unsettled`: the agent's output broke, so whether a tool call was left running is unknown and the request must not go
+   * to another AI either. */
+  | { type: 'turn.failed'; error: RunFailure; answered?: true; unsettled?: true }
   /** How full the main conversation is, as the agent last said (contextUpdateSchema). */
   | { type: 'context.updated'; context: ContextUpdate }
   | ({ type: 'error' } & RunFailure)

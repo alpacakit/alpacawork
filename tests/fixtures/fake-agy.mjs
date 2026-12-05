@@ -46,6 +46,13 @@ if (text === 'auth') {
     done('SUCCESS', '');
   } else {
     if (text === 'first') while (!existsSync('release-turn')) await delay(10);
+    if (text === 'broken-mid-tool') {
+      step(0, 'user_input', 'DONE');
+      process.stdout.write('{broken\n');
+      step(1, 'tool', 'ACTIVE', { tool_info: { parameters: {} } });
+      emit({ event: 'result', result: { conversation_id: session, status: 'ERROR', error: 'Synthetic backend failure.' } });
+      process.exit(3);
+    }
     const start = args.includes('--conversation') ? 4 : 0;
     step(start, 'user_input', 'DONE');
     if (text.startsWith('rejected')) {
