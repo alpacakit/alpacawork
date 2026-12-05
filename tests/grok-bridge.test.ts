@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { spawnBridge } from './helpers/bridge-process.ts';
 import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
+import { readEnd } from '@alpacawork/backend/test-dist/runs/result-observation.js';
 
 const entry = join(import.meta.dirname, '../apps/agent-cli/dist/cli.js');
 function setup(t: TestContext, session?: string, options: string[] = [], env: NodeJS.ProcessEnv = {}) {
@@ -147,4 +148,17 @@ for (const outcome of ['ok', 'fail']) test(`Grok ${outcome === 'ok' ? 'compacts 
     .map(event => [event.observation.counters.output, event.observation.reason]), outcome === 'ok' ? [[1, 'outside_turn']] : []);
   assertInputOutcomes(h.events(), { one: 'taken' });
   assert.equal(readFileSync(join(h.area, 'result'), 'utf8'), 'answer hello');
+});
+
+test('Grok output that breaks after its finished turn does not send the request to another AI', async t => {
+  const h = setup(t);
+  h.send('one', 'after-end');
+  h.child.stdin.end();
+  const exit = { code: await h.exited, signal: null };
+  assert.notEqual(exit.code, 0);
+  writeFileSync(join(h.area, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
+  const observed = AGENT_RUNTIME_ADAPTERS.grok.read({ mode: 'start', session: null, compaction: null }, h.area, exit);
+  const end = readEnd({ observed, outcome: observed.outcome, exit, measured: true });
+  assert.equal(end.outcome.state, 'failed');
+  assert.equal(end.handoffSafe, undefined);
 });

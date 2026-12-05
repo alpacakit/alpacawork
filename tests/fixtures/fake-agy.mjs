@@ -54,6 +54,7 @@ if (text === 'auth') {
       emit({ event: 'result', result: { conversation_id: session, status: 'ERROR', finished_reason: 'error',
         error: text === 'rejected-otherwise' ? 'Synthetic backend failure: quota service unreachable.'
           : 'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 121h58m35s.' } });
+      if (text === 'rejected-broken') process.stdout.write('{"event":');
       process.exit(3);
     }
     if (text === 'first') {
@@ -68,5 +69,6 @@ if (text === 'auth') {
     done('SUCCESS', `answer ${text}`);
     if (text === 'bad-exit') process.exitCode = 1;
     if (text === 'broken-tail') process.stdout.write('{"event":');
+    if (text === 'bad-json-tail') process.stdout.write('{broken\n');
   }
 }
