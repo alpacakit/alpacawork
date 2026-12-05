@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { AgentLimitsMonitor, limitsStack } from '@alpacawork/backend/test-dist/agents/limits.js';
 import { claudeLimits } from '@alpacawork/backend/test-dist/agents/adapters/claude.js';
 import { codexLimitWindows } from '../apps/agent-cli/test-dist/codex.js';
+import { grokAccount, grokLimitWindows } from '../apps/agent-cli/test-dist/grok.js';
 import { copilotLimitWindows, copilotQuotaReset, copilotUsage } from '../apps/agent-cli/test-dist/copilot.js';
 
 const reset = '2026-11-29T15:00:00.000Z';
@@ -32,6 +33,20 @@ test('Codex: each window says its own length; a missing secondary is no window',
   assert.deepEqual(codexLimitWindows({ rateLimits: { primary: { usedPercent: 8, windowDurationMins: 10_080, resetsAt: 1795704765 }, secondary: null } }),
     [{ kind: 'weekly', minutes: 10_080, model: null, usedPercent: 8, resetsAt: '2026-11-26T14:52:45.000Z' }]);
   assert.deepEqual(codexLimitWindows({ rateLimits: { primary: { usedPercent: 40, windowDurationMins: 300, resetsAt: null } } })[0]?.kind, 'session');
+});
+
+test('Grok: the current period is one account window, its omitted percent is zero, and a missing period is a failed read', () => {
+  const period = (type: string, end: string | null) => ({ config: { creditUsagePercent: 37, currentPeriod: { type, end } } });
+  assert.deepEqual(grokLimitWindows(period('USAGE_PERIOD_TYPE_WEEKLY', '2027-02-03T09:15:00.000+00:00')),
+    [{ kind: 'weekly', minutes: null, model: null, usedPercent: 37, resetsAt: '2027-02-03T09:15:00.000Z' }]);
+  assert.deepEqual(grokLimitWindows({ config: { currentPeriod: { type: 'USAGE_PERIOD_TYPE_MONTHLY', end: reset } } }),
+    [{ kind: 'monthly', minutes: null, model: null, usedPercent: 0, resetsAt: reset }]);
+  assert.equal(grokLimitWindows(period('USAGE_PERIOD_TYPE_DAILY', null))[0]?.kind, 'other');
+  // A period the provider omitted is not a zero: the read failed.
+  assert.throws(() => grokLimitWindows({ config: { creditUsagePercent: 0 } }));
+  assert.throws(() => grokLimitWindows({ subscription_tier: 'SuperGrok' }));
+  assert.equal(grokAccount({ email: 'someone@example.com' }), 'someone@example.com');
+  assert.equal(grokAccount({ error: 'Authentication required' }), null);
 });
 
 test('Copilot: the plan\'s limited monthly allowance; the reset is the account\'s, not the quota snapshot\'s; tokens exclude the cache', () => {
@@ -72,7 +87,7 @@ const used = existsSync(${JSON.stringify(join(root, 'used'))}) ? 20 : 9;
 const account = existsSync(${JSON.stringify(join(root, 'long'))}) ? 'x'.repeat(300) : 'someone';
 console.log(JSON.stringify({ windows: [{ kind: 'weekly', minutes: 10080, model: null, usedPercent: used, resetsAt: null }], account }));\n`);
   let now = 0;
-  const config = { agents: { grok: { enabled: true }, codex: { enabled: true }, claude: { enabled: true }, 'claude-chrome': { adapter: 'claude', enabled: true },
+  const config = { agents: { pi: { enabled: true }, codex: { enabled: true }, claude: { enabled: true }, 'claude-chrome': { adapter: 'claude', enabled: true },
     off: { adapter: 'copilot', enabled: false } }, aiStack: [{ agent: 'claude', values: {} }] };
   const monitor = new AgentLimitsMonitor({ config: async () => config as never, now: () => now, freshMs: 1000,
     environment: { cwd: root, env: { PATH: bin, HOME: root }, bridge: [process.execPath, bridge] } });
@@ -82,10 +97,10 @@ console.log(JSON.stringify({ windows: [{ kind: 'weekly', minutes: 10080, model: 
 test('one entry per kind of agent, the task stack\'s first, then the other enabled ones; each asked once while fresh', async t => {
   const f = fixture(t);
   const first = await f.monitor.read();
-  assert.deepEqual(first.agents.map(agent => [agent.adapter, agent.state]), [['claude', 'ok'], ['codex', 'ok'], ['grok', 'unsupported']]);
+  assert.deepEqual(first.agents.map(agent => [agent.adapter, agent.state]), [['claude', 'ok'], ['codex', 'ok'], ['pi', 'unsupported']]);
   assert.deepEqual(first.stack, [
     { adapter: 'claude', model: null }, { adapter: 'codex', model: 'gpt-6.2-sol' },
-    { adapter: 'grok', model: 'grok-4.7' }, { adapter: 'claude', model: 'opus' },
+    { adapter: 'pi', model: null }, { adapter: 'claude', model: 'opus' },
   ]);
   assert.equal(first.agents[0]!.windows[0]!.usedPercent, 50);
   assert.equal(first.agents.find(agent => agent.adapter === 'codex')!.account, 'someone');
