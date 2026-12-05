@@ -10,7 +10,7 @@ import { SKILL_OFFERS } from '@alpacawork/contract';
 import { seedSetupSkill } from './helpers/setup-skill-fixture.ts';
 import { ManagedSkillsWriter } from '@alpacawork/backend/test-dist/installation/skills.js';
 import { InstalledSkillsStore } from '@alpacawork/core/installed-skills';
-import type { FirstRunCommand } from '@alpacawork/backend/test-dist/installation/first-run-command.js';
+import { FirstRunCommandFailure, type FirstRunCommand } from '@alpacawork/backend/test-dist/installation/first-run-command.js';
 
 async function fixture(t) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'first-run-skills-'))), home = join(base, 'home'), release = join(base, 'release');
@@ -198,21 +198,33 @@ test('owned links with a missing destination can be reinstalled, while a self li
 test('a skill that drives a command installs the command first and counts as installed only while the command is on PATH', async t => {
   const f = await fixture(t), bin = join(f.base, 'bin'); mkdirSync(bin);
   const env = { ...f.env, PATH: bin }, calls: string[] = [];
-  let npmPlaces = true;
-  const service = new FirstRunSkills({ ...f, env, run: async (command, args) => {
+  let npmPlaces = true, npmFails = false;
+  const fetchCommit = async () => Response.json([{ sha: 'a'.repeat(40), commit: { committer: { date: '2026-12-01T00:00:00Z' } } }]);
+  const service = new FirstRunSkills({ ...f, env, fetchCommit, run: async (command, args) => {
     calls.push(command === 'npx' ? `npx ${args[args.indexOf('--skill') + 1]}` : [command, ...args].join(' '));
+    if (command === 'npm' && npmFails) throw new FirstRunCommandFailure('timeout');
     if (command === 'npm' && npmPlaces) writeFileSync(join(bin, args.at(-1)!), '#!/bin/sh\n', { mode: 0o700 });
     if (command === 'npx') { const name = args[args.indexOf('--skill') + 1]!; mkdirSync(join(f.root, name), { recursive: true }); writeFileSync(join(f.root, name, 'SKILL.md'), name); }
     return '';
   } });
   t.after(() => service.close());
+  const browser = async () => (await service.status()).skills.find(skill => skill.name === 'agent-browser')!;
   service.install({ names: ['agent-browser'] });
   assert.equal((await settled(service)).job!.items[0]!.state, 'done');
-  assert.deepEqual(calls, ['npm install --global agent-browser', 'agent-browser install', 'npx agent-browser']);
+  assert.deepEqual(calls, ['npm install --global agent-browser', 'npx agent-browser']);
+  assert.equal((await browser()).installedAt, '2026-12-01T00:00:00Z');
+  // An update whose command step stops leaves no version, so Settings offers it again, and the row names the step.
+  npmFails = true; service.install({ names: ['agent-browser'] });
+  const stopped = (await settled(service)).job!.items[0]!;
+  assert.ok(stopped.state === 'failed' && stopped.detail?.startsWith('npm install --global agent-browser:'));
+  assert.equal((await browser()).installedAt, null);
+  npmFails = false;
   rmSync(join(bin, 'agent-browser'));
-  assert.equal((await service.status()).skills.find(skill => skill.name === 'agent-browser')?.installed, false, 'the skill alone is not enough');
-  // npm that leaves the command where the server cannot run it fails the row with the reason.
-  npmPlaces = false; service.install({ names: ['agent-desktop'] });
+  assert.equal((await browser()).installed, false, 'the skill alone is not enough');
+  // npm that leaves the command where the server cannot run it fails the row before the skill is fetched.
+  npmPlaces = false; calls.length = 0; service.install({ names: ['agent-desktop'] });
   const item = (await settled(service)).job!.items[0]!;
-  assert.ok(item.state === 'failed' && item.detail?.includes('agent-desktop command is not on the server PATH'));
+  assert.ok(item.state === 'failed' && item.detail?.startsWith('npm install --global agent-desktop:'));
+  assert.deepEqual(calls, ['npm install --global agent-desktop']);
+  assert.equal((await service.status()).skills.find(skill => skill.name === 'agent-desktop')?.installed, false);
 });

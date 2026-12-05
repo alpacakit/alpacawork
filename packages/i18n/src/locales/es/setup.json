@@ -82,7 +82,7 @@
     "failedRequest": "No se pudo iniciar la instalación.",
     "from": {
       "repo": "De GitHub (<repo>{{repo}}</repo>)",
-      "tool": "Comando de npm (<pkg>{{package}}</pkg>)"
+      "tool": "También instala un comando de npm (<pkg>{{package}}</pkg>)"
     },
     "install_one": "Instalar {{count}} skill",
     "install_many": "Instalar {{count}} skills",
@@ -108,14 +108,14 @@
       },
       "agent-browser": {
         "title": "La IA usa un navegador",
-        "what": "La IA abre páginas en un navegador, las lee, hace clic, escribe y toma capturas. Puede comprobar por sí misma las pantallas web que hizo o hacer trabajo en un sitio por ti. La primera instalación también descarga el navegador que usa (Chrome for Testing)."
+        "what": "La IA puede comprobar por sí misma las pantallas web que hizo o hacer trabajo en un sitio por ti. Usa el Chrome del PC; si no lo hay, hay que descargar un navegador aparte."
       },
       "agent-desktop": {
         "title": "La IA usa apps de escritorio",
-        "what": "La IA lee las pantallas de las apps de tu PC, hace clic y escribe. Puede comprobar por sí misma las apps que hizo o hacer trabajo en una app por ti. En un Mac, necesita el permiso de Accesibilidad antes de usarse."
+        "what": "La IA puede comprobar por sí misma las apps que hizo o hacer trabajo en una app por ti. En un Mac, necesita el permiso de Accesibilidad antes de usarse."
       }
     },
-    "lead": "Las skills cambian cómo trabaja la IA.",
+    "lead": "Las skills cambian cómo trabaja la IA y lo que puede hacer.",
     "reason": {
       "link_conflict": "Ya hay otro elemento con el mismo nombre en la carpeta de skills de Claude Code (~/.claude/skills). No se modificó.",
       "npm": "El instalador falló. Comprueba que npm funciona y que se puede acceder a GitHub, y vuelve a intentarlo.",

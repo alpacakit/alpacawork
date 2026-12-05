@@ -13,48 +13,52 @@ As duas são publicadas pela Vercel Labs sob a licença Apache-2.0. Elas não fa
 
 Marque-as na terceira etapa da tela de configuração e pressione “Instalar (número) skills”, ou pressione “Instalar” depois em Configurações → Habilidades recomendadas. Na configuração, nenhuma vem marcada.
 
-A instalação faz o seguinte, nesta ordem.
-
-1. Instala o comando: `npm install --global agent-browser` (ou `agent-desktop`)
-2. Só para o agent-browser, baixa o navegador que ele usa (Chrome for Testing) em `~/.agent-browser/browsers`: `agent-browser install`
-3. Coloca a skill em `~/.agents/skills`, com um link em `~/.claude/skills` quando o Claude Code está presente
-
-A tela mostra “Instalada” quando a skill e o comando estão presentes. “Atualizar” em Configurações → Habilidades recomendadas também atualiza o comando.
-
-Para instalar em um terminal:
+A instalação faz o mesmo que executar o seguinte em um terminal, nesta ordem. A skill é colocada em `~/.agents/skills`, com um link em `~/.claude/skills` quando o Claude Code está presente.
 
 ```sh
 npm install --global agent-browser
-agent-browser install
 npx skills add vercel-labs/agent-browser -g
 
 npm install --global agent-desktop
 npx skills add https://github.com/vercel-labs/agent-desktop --skill agent-desktop -g
 ```
 
+Uma skill conta como instalada quando a skill e o comando dela estão presentes. “Atualizar” em Configurações → Habilidades recomendadas também atualiza o comando. A data da versão mais recente em Configurações é a da skill: se só o comando tiver uma versão nova, execute `npm install --global agent-browser` (ou `agent-desktop`) em um terminal.
+
+## Pedir à IA
+
+Depois de instalar, peça como de costume. A IA usa uma skill quando o trabalho precisa de um navegador ou de um app. Para garantir que ela use, escreva isso no pedido, por exemplo “Abra no navegador e confira”.
+
 ## Antes de usar
 
+- **O navegador que o agent-browser usa:** o Chrome que já está no PC. Se não houver, execute `agent-browser install` em um terminal: ele baixa um navegador próprio (Chrome for Testing) em `~/.agent-browser/browsers`, que passa a ser usado. No Ubuntu 23.10 e posteriores, o navegador baixado pode não abrir por uma restrição do sistema; nesse caso, instale o Chrome e apague `~/.agent-browser/browsers`. `agent-browser doctor` mostra por que ele não abre, e `agent-browser install --with-deps` instala também as bibliotecas do sistema de que ele precisa (usa sudo).
 - **agent-desktop no Mac:** precisa da permissão de “Acessibilidade” em “Ajustes do Sistema → Privacidade e Segurança”, e também de “Gravação de Tela” para tirar capturas. A permissão vai para o app que iniciou o agent-desktop; por isso, em vez de usar um terminal, peça no campo de entrada do alpacawork “Mostre o guia de permissões do agent-desktop” e conceda como o guia que abrir indicar.
 - **agent-desktop no Linux:** só funciona enquanto você está com a sessão da área de trabalho aberta. Se `supported_surfaces` em `agent-desktop status` estiver vazio, ele não consegue ler as telas dos apps.
-- **Se o navegador do agent-browser não abrir no Linux:** `agent-browser install --with-deps` instala também as bibliotecas do sistema de que o navegador precisa (usa sudo). `agent-browser doctor` mostra a causa.
 - Não foram testadas no Windows (WSL2).
 
 ## Cuidados
 
 - A IA do alpacawork age sem pedir permissão enquanto trabalha. Escreva na [política do projeto](projects.md#política-do-projeto) o que ela não deve fazer em um navegador ou app (comprar, enviar, apagar etc.).
 - O agent-browser abre um navegador separado do seu Chrome de sempre, sem os seus logins. Mas, se você pedir à IA que use um perfil do Chrome (`--profile`), ela consegue entrar em todos os sites em que esse perfil está logado.
-- O agent-desktop lê o que os apps mostram na sua tela. Conteúdo privado na tela pode ser enviado ao provedor da sua IA e ficar nos arquivos da tarefa.
-- As capturas e o que foi lido ficam nos arquivos da tarefa e nos registros da conversa.
+- O agent-desktop lê o que os apps abertos mostram.
+- As capturas e o que foi lido são enviados ao provedor da sua IA e ficam nos arquivos da tarefa e nos registros da conversa, inclusive conteúdo privado.
 
 ## Remover
 
-Desinstalar o alpacawork não remove estas duas. Execute o seguinte em um terminal.
+Desinstalar o alpacawork não remove estas duas. Para remover uma, execute as linhas dela em um terminal.
 
 ```sh
-npm uninstall --global agent-browser agent-desktop
-rm -rf ~/.agents/skills/agent-browser ~/.agents/skills/agent-desktop
-rm -f ~/.claude/skills/agent-browser ~/.claude/skills/agent-desktop
-rm -rf ~/.agent-browser ~/.agent-desktop   # o navegador baixado e as configurações e o estado que as ferramentas deixaram
+# agent-browser
+npm uninstall --global agent-browser
+rm -rf ~/.agents/skills/agent-browser
+rm -f ~/.claude/skills/agent-browser
+
+# agent-desktop
+npm uninstall --global agent-desktop
+rm -rf ~/.agents/skills/agent-desktop
+rm -f ~/.claude/skills/agent-desktop
 ```
+
+Para remover também o navegador baixado e as configurações e o estado que o comando deixou, execute `rm -rf ~/.agent-browser` ou `rm -rf ~/.agent-desktop`.
 
 Se você concedeu Acessibilidade ou Gravação de Tela no Mac, remova-as de cada lista em Ajustes do Sistema.

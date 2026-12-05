@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 
 export class FirstRunCommandFailure extends Error {
-  constructor(readonly kind: 'missing' | 'timeout' | 'exit', readonly command = '') { super(`Command ${kind}`); }
+  constructor(readonly kind: 'missing' | 'timeout' | 'exit') { super(`Command ${kind}`); }
 }
 export type FirstRunCommand = (command: string, args: readonly string[], options: {
   env: NodeJS.ProcessEnv; signal?: AbortSignal; timeout?: number;
@@ -35,6 +35,6 @@ export const runFirstRunCommand: FirstRunCommand = (command, args, options) => n
   options.signal?.addEventListener('abort', stop, { once: true });
   if (options.signal?.aborted) stop();
   child.stdout.on('data', chunk => { size += chunk.length; if (size > 1024 * 1024) stop(); else output += chunk; });
-  child.once('error', error => { failure = new FirstRunCommandFailure((error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'exit', command); });
+  child.once('error', error => { failure = new FirstRunCommandFailure((error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'exit'); });
   child.once('close', result => { code = result; closed = true; finish(); });
 });

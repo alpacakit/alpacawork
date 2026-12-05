@@ -81,7 +81,7 @@
     "failedRequest": "Couldn't start the installation.",
     "from": {
       "repo": "From GitHub (<repo>{{repo}}</repo>)",
-      "tool": "Command from npm (<pkg>{{package}}</pkg>)"
+      "tool": "Also installs a command from npm (<pkg>{{package}}</pkg>)"
     },
     "guide": "Install, remove and cautions",
     "install_one": "Install {{count}} skill",
@@ -91,11 +91,11 @@
     "items": {
       "agent-browser": {
         "title": "The AI uses a browser",
-        "what": "The AI opens pages in a browser, reads them, clicks, types and takes screenshots. It can check the web screens it built by itself, or do work on a site for you. The first install also downloads the browser it uses (Chrome for Testing)."
+        "what": "The AI can check the web screens it built by itself, or do work on a site for you. It uses the Chrome on the PC; without one, a browser has to be downloaded separately."
       },
       "agent-desktop": {
         "title": "The AI uses desktop apps",
-        "what": "The AI reads the screens of the apps on your PC, clicks and types. It can check the apps it built by itself, or do work in an app for you. On a Mac, it needs Accessibility permission before use."
+        "what": "The AI can check the apps it built by itself, or do work in an app for you. On a Mac, it needs Accessibility permission before use."
       },
       "alpacawork-betterquality": {
         "title": "Better results, from plan to finish",
@@ -114,7 +114,7 @@
         "what": "The AI asks you only what you alone can decide, and finds out the rest itself."
       }
     },
-    "lead": "Skills change how the AI works.",
+    "lead": "Skills change how the AI works and what it can do.",
     "reason": {
       "link_conflict": "Another item with the same name is already in the Claude Code skills folder (~/.claude/skills). It was left unchanged.",
       "npm": "The installer failed. Check that npm works and that GitHub is reachable, then try again.",

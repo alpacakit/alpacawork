@@ -15,8 +15,9 @@ import { SkillOfferText } from "./SkillOfferRow";
 
 /**
  * Step 3: the offered skills, each by what it changes, those the contract ticks ticked at first, the recommended ones marked, a beta one marked. The button names what it installs, and pressing it is the
- * approval; once every ticked skill is installed the setup goes on by itself. A skill that failed says why on its row
- * and stays ticked, so the same button tries it again. Listing never contacts where a skill comes from.
+ * approval; once every ticked skill is installed the setup goes on by itself. A skill that failed says why on its row,
+ * even when its files are already there (its Claude Code link can still fail), and stays ticked, so the same
+ * button tries it again. Listing never contacts where a skill comes from.
  */
 export function SkillsStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
   const { t } = useTranslation("setup");
@@ -61,7 +62,7 @@ export function SkillsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
                 : item?.state === "installing" && installing ? <span className="ml-auto text-sm whitespace-nowrap text-muted">{t("skills.installing")}</span> : null} />
           </label>
           {/* Under the row's words, outside its label: a failure is read, not part of what the checkbox names. */}
-          {item?.state === "failed" && !done && <FieldError className="-mt-2 mb-3 ml-[34px] [overflow-wrap:anywhere]">
+          {item?.state === "failed" && <FieldError className="-mt-2 mb-3 ml-[34px] [overflow-wrap:anywhere]">
             {t("skills.failed", { reason: t(`skills.reason.${item.reason}`) })}
             {/* Only a cause without words of its own carries the installer's (English) detail. */}
             {item.reason === "other" && item.detail && <span className="block text-xs text-soft">{item.detail}</span>}</FieldError>}

@@ -61,7 +61,7 @@ npm uninstall -g alpacawork
 
 等第 1 条完成后再执行第 2 条。顺序反了，第 1 条就无法再执行。
 
-数据存放位置（`~/alpacawork`）会保留。不需要的话请自己删除。设置文件、API 密钥文件，以及 alpacawork 安装的技能会被删除。
+数据存放位置（`~/alpacawork`）会保留。不需要的话请自己删除。设置文件、API 密钥文件，以及 alpacawork 自带的技能会被删除。在初始设置或“设置”中安装的其他技能会保留（[agent-browser 和 agent-desktop 的卸载方法](browser-and-desktop.md#卸载)）。
 
 ## 数据存放位置与向外发送的内容
 
