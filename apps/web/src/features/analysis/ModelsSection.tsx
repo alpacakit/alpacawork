@@ -59,7 +59,7 @@ function ModelsTable({ view, stages }: { view: AnalysisModelsView; stages: Proje
     view.ladder.find(rung => rung.model === model.model && rung.effort === model.effort)?.values.model ?? model.model;
   const labels = view.ladder.map(rung => agentModelName(displayName(rung), rung.effort, rung.agent));
   const label = (model: Model) => modelLabel(agentModelName(displayName(model), model.effort, model.model).full, labels);
-  const start = view.ladder[0];
+  const start = view.ladder[0] ?? (!view.enabled ? stages[0]?.current : null);
   const columns = [t("models.current"), t("models.recent"), start
     ? t("models.startingPointModel", { model: label(start).short }) : t("models.startingPoint"), t("models.next")];
   const show = (at: number) => !one || selected === at;

@@ -18,13 +18,13 @@ export function modelChoiceReason(choice: RequestModelChoice | undefined) {
 }
 
 export function ModelChoiceReason({ choice, className }: { choice?: RequestModelChoice; className?: string }) {
-  const { t, i18n } = useTranslation(["reader", "analysis"]);
+  const { t, i18n } = useTranslation("reader");
   const reason = modelChoiceReason(choice);
   if (!choice || !reason) return null;
   const evidence = choice.selection?.evidence;
   const count = evidence?.count ?? 0;
   const rate = evidence?.rate == null ? "" : new Intl.NumberFormat(i18n.resolvedLanguage, { style: "percent" }).format(evidence.rate);
   return <span data-model-choice-reason className={`block text-xs text-soft ${className ?? ""}`}>
-    {t(`modelChoice.${reason}`, { stage: t(`analysis:models.stages.${choice.stage}`), count, rate })}
+    {t(`modelChoice.${reason}`, { stage: t(`modelChoice.stages.${choice.stage}`), count, rate })}
   </span>;
 }

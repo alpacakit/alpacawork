@@ -834,6 +834,14 @@
     "wrap": "Wrap lines"
   },
   "modelChoice": {
+    "stages": {
+      "research": "research",
+      "design": "design",
+      "build": "implementation",
+      "fix": "fix",
+      "review": "review",
+      "write": "writing"
+    },
     "current": "Model with a {{rate}} pass rate in the last {{count}} {{stage}} jobs",
     "startingPoint": "Using the starting model for {{stage}} while lighter models have too few results",
     "trial": "Enough {{stage}} jobs passed in a row to try one rung lighter",

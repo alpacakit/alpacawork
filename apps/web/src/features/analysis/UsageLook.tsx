@@ -218,7 +218,7 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
     <ChartHead />
     {rows}
     <UsageBreakdown span={span} root={root} days={days} open={open} />
-    <ModelsSection />
+    {live && <ModelsSection />}
     {/* Every name the look shows, in cards in the order the rows show them. */}
     <Rules>
       <RuleCard><Rule name={t("def.tokensName")}>{t("def.tokensText")}{now.tokensUnknown > 0 && <p>{t("def.tokensUnknown", { count: now.tokensUnknown })}</p>}</Rule>

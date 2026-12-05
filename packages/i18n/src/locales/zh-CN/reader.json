@@ -791,6 +791,14 @@
     "wrap": "自动换行"
   },
   "modelChoice": {
+    "stages": {
+      "research": "调研",
+      "design": "设计",
+      "build": "实现",
+      "fix": "修复",
+      "review": "审核",
+      "write": "写作"
+    },
     "current": "最近 {{count}} 项{{stage}}工作中通过率为 {{rate}} 的模型",
     "startingPoint": "{{stage}}阶段的轻量模型记录不足，沿用初始模型",
     "trial": "{{stage}}工作连续通过，正在试用低一档的模型",

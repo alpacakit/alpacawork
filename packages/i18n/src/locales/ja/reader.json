@@ -792,6 +792,14 @@
     "wrap": "行を折り返す"
   },
   "modelChoice": {
+    "stages": {
+      "research": "調査",
+      "design": "設計",
+      "build": "実装",
+      "fix": "修正",
+      "review": "点検",
+      "write": "文章作成"
+    },
     "current": "{{stage}}で直近{{count}}件の {{rate}} が通ったモデル",
     "startingPoint": "{{stage}}はまだ軽いモデルの記録が足りないので最初のモデル",
     "trial": "{{stage}}で続けて通ったので、1段軽いモデルを試しています",

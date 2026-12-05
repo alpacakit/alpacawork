@@ -877,6 +877,14 @@
     "wrap": "Ajustar líneas"
   },
   "modelChoice": {
+    "stages": {
+      "research": "investigación",
+      "design": "diseño",
+      "build": "implementación",
+      "fix": "corrección",
+      "review": "revisión",
+      "write": "redacción"
+    },
     "current": "Modelo con un {{rate}} de aceptación en los últimos {{count}} trabajos de {{stage}}",
     "startingPoint": "Se usa el modelo inicial en {{stage}} porque aún faltan resultados de modelos más ligeros",
     "trial": "Varios trabajos de {{stage}} seguidos se aprobaron y ahora se prueba un modelo un nivel más ligero",

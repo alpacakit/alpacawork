@@ -50,8 +50,10 @@ async function seedCatalog(db: DB, now: number) {
     openai: { id: 'openai', models: Object.fromEntries([entry(sol, 3), entry(terra, 2), entry(luna, 1)]) },
   });
   let time = now - 30 * DAY;
-  const monitor = new ModelCatalog(action => action(db),
-    async () => Response.json(catalog(time < now - 25 * DAY ? 6 : 5)), () => time);
+  const monitor = new ModelCatalog(action => action(db), async () => {
+    const first = time < now - 25 * DAY;
+    return Response.json(catalog(first ? 6 : 5), { headers: { etag: first ? '"fixture-1"' : '"fixture-2"' } });
+  }, () => time);
   const ids = [opus, sonnet, sol, terra, haiku, luna].map(modelId);
   monitor.check(true, null, ids);
   await monitor.settled();
@@ -165,6 +167,7 @@ function seedRecords(db: DB, root: string, now: number, catalogVersion: number, 
   sample(138, { title: '領収書の表示を点検する', model: opus, choice: { stage: 'review', reason: 'review' }, verdict: 'adopted' });
   sample(116, { title: '指定のモデルで日付の表示を見直す', model: sol, explicitStage: 'build', verdict: 'adopted' });
   sample(94, { title: '画面から領収書の注記を頼む', model: opus, verdict: 'adopted' });
+  sample(84, { title: '画面からの依頼の続き', model: opus, continues: true });
   sample(72, { title: '軽いモデルで領収書の使われ方を調べる', model: medium, choice: { stage: 'research', reason: 'trial' },
     ...(hold ? { running: true } : {}) });
 
@@ -184,8 +187,8 @@ copyWorkspace(createOriginal({ ...profiles.small, seed: 'synthetic-v1' }, values
 try {
   writeFileSync(join(root, 'config.yaml'), stringify({
     agents: {
-      claude: { ...fixtureAgentSetting('claude'), enabled: false },
-      codex: { ...fixtureAgentSetting('codex'), enabled: false },
+      claude: { ...fixtureAgentSetting('claude'), command: '/usr/bin/false' },
+      codex: { ...fixtureAgentSetting('codex'), command: '/usr/bin/false' },
     },
     aiStack: [ai(opus), ai(sol)], automaticModelSelection: true, limits: { automatic_per_placement: 0 },
   }));

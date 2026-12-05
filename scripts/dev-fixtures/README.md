@@ -74,6 +74,20 @@ in the timeline, and `overnightAt` and `runAt` for inspecting a 9-hour review wa
 All saved Runs have ended and use inert launches. Stop the server before running
 `node scripts/dev-fixtures/fixture.ts remove --root /tmp/my-analysis-trace-scene`.
 
+## Model choices by stage
+
+```sh
+node scripts/dev-fixtures/model-ladder-scene.ts --dest /tmp/my-model-ladder-scene
+node apps/backend/dist/backend.js --workspace /tmp/my-model-ladder-scene workspace serve --port 0
+```
+
+Open Analysis → AI usage and scroll to Models by stage. The generator seeds the
+catalog locally and prints the project and the task that shows the recorded
+reasons. To inspect a reason while work is in progress, add `--hold-seconds 900`
+and keep the generator running while serving. All launches are inert.
+Stop both processes before removing the copy with
+`node scripts/dev-fixtures/fixture.ts remove --root /tmp/my-model-ladder-scene`.
+
 ## Counts and uses
 
 | Profile | Task rows (including projects) | History | Runs | Use |
