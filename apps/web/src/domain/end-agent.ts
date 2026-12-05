@@ -10,11 +10,15 @@ import type { PeopleIndex } from './people';
  * or the one that takes it in (`to`: the first started from then, else the latest before). A placement with no such Run
  * is said by its agent and "unknown"; you, and a Coordinator no record links, are no placement and say no agent.
  */
-export type EndAgent = (end: FlowEnd, at: string, side: 'from' | 'to') => string | undefined;
+export type EndAgent = (end: FlowEnd, at: string, side: 'from' | 'to') => EndAgentName | undefined;
+/** The agent at an end: how a tag says it (`label`, model(effort)) and the configured agent that ran it (`agent`), whose mark it wears. */
+export type EndAgentName = { label: string; agent: string };
+const endAgentName = (model: string | null | undefined, effort: string | null | undefined, agent: string, started = true): EndAgentName =>
+  ({ label: agentLabel(model, effort, agent, started), agent });
 
 /** The agent a record links at an end: the Run it was written by or taken in by, as the record carries it. */
 export const recordedAgent = (end: FlowEnd) => end.party !== 'you' && end.profileKey && end.modelId !== undefined
-  ? agentLabel(end.modelId, end.effort, end.profileKey) : undefined;
+  ? endAgentName(end.modelId, end.effort, end.profileKey) : undefined;
 
 type Placed = Pick<PlacementDTO, 'id' | 'taskId' | 'profileKey' | 'responsible' | 'startedAt' | 'endedAt'>;
 type Ran = Pick<ControlRunDTO, 'id' | 'placementId' | 'agent' | 'modelId' | 'effort' | 'createdAt'> & { startedAt?: string | null };
@@ -74,6 +78,6 @@ export function endAgents(people: Pick<PeopleIndex, 'placements' | 'runsByPlacem
     if (!placement) return undefined;
     const runs = runsOf(placement.id);
     const run = side === 'from' ? before(runs, at) ?? after(runs, at) : after(runs, at) ?? before(runs, at);
-    return run ? agentLabel(run.modelId, run.effort, run.agent) : agentLabel(null, null, placement.profileKey);
+    return run ? endAgentName(run.modelId, run.effort, run.agent) : endAgentName(null, null, placement.profileKey);
   };
 }

@@ -35,7 +35,7 @@ import { usePageSentinel } from "@/data/page-sentinel";
 import type { Task, TaskDetail, TaskState } from "@/data/types";
 import { isCurrentWait } from "@/domain/pending-report";
 import { FINISH_MARK, firstReportMedia, isInstruction, reportEvent, reportTone, turnRecord, type ReportEvent } from "@/domain/report-events";
-import { endAgents } from "@/domain/end-agent";
+import { endAgents, type EndAgentName } from "@/domain/end-agent";
 import { firstReportLine, previewWords } from "@/domain/report-labels";
 import { answerLine, closedSaysAll, historyRows, namesRecipient, namesUnmetRecipient, rowTargets, sameRow, type HistoryRow, type NameEnd, type RowOutcome } from "@/domain/history-rows";
 import { crewOf, type PeopleIndex } from "@/domain/people";
@@ -732,7 +732,7 @@ function FeedDays({ days, placed, self, firstScreen, children }: { days: readonl
  * itself, so its head names only the owner. Its line runs on through the work's own room under it (TurnWork's frame).
  * Drawn again only when one of its props is another (each compared as it is: values, and the turn's own objects).
  */
-const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { at: string; /** The owner's agent when the work started. */ agent?: string }) {
+const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { at: string; /** The owner's agent when the work started. */ agent?: EndAgentName }) {
   const { reader: t } = useFeedWords();
   const label = useFeedClock(true);
   // Its head names the owner's model open as well as folded, as every row's head does.
@@ -747,9 +747,9 @@ const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { 
       <div data-work-row-head className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 pt-2.5 narrow:gap-x-1.5 ${INSET} ${GUTTER}`}>
         <RailTime tinted mark={{ kind: "said", tone: "quiet" }}><time dateTime={at}>{label(at)}</time></RailTime>
         <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft">
-          <span data-row-said className="sr-only">{t("reportFeed.row.own", { who: [t("reportFeed.row.party.self"), agent && modelLabel(agent, names).full].filter(Boolean).join(" ") })}</span>
+          <span data-row-said className="sr-only">{t("reportFeed.row.own", { who: [t("reportFeed.row.party.self"), agent && modelLabel(agent.label, names).full].filter(Boolean).join(" ") })}</span>
           <span data-row-kind className="flex-none">{t("reportFeed.row.kind.work")}</span>
-          <span className="-my-px ml-1.5 flex min-w-0 items-baseline narrow:my-0 narrow:ml-0.5"><PartyTag end={agent ? { party: "self", agent } : { party: "self" }} /></span>
+          <span className="-my-px ml-1.5 flex min-w-0 items-baseline narrow:my-0 narrow:ml-0.5"><PartyTag end={agent ? { party: "self", agent: agent.label, by: agent.agent } : { party: "self" }} /></span>
           {turn.head.live && <WorkingSince from={turn.head.from} />}
         </span>
       </div>
@@ -1241,7 +1241,7 @@ function PartyTag({ end, pair }: { end: NameEnd; /** It is one of the two ends a
     <PartyMark party={end.party} />
     {word && <span data-row-party className={`flex-none ${end.party === "self" ? "" : "font-semibold"}`}>{word}</span>}
     {task && end.taskId && !kin && <span data-row-task className="flex-none font-semibold tabular-nums">{end.taskId}</span>}
-    {agent && <AgentLabel data-row-agent label={agent} mark={false} className={`min-w-min grid-cols-[auto_minmax(3ch,1fr)_auto] ${pair ? "group-data-feed-tight/feed:hidden" : ""}`} />}
+    {agent && <AgentLabel data-row-agent label={agent} agent={end.by} className={`ms-0.5 narrow:ms-1 min-w-min grid-cols-[auto_minmax(3ch,1fr)_auto] ${pair ? "group-data-feed-tight/feed:hidden" : ""}`} />}
   </span>;
 }
 
