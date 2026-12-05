@@ -160,6 +160,21 @@ test("a row taking in two rows moves from the first, and the second fades where 
   expect(fades.sort()).toEqual(["gone", "new"]);
 });
 
+test("rows going together are all put where they stood before any is measured, so the page is laid out once", () => {
+  const { at } = stubMotion();
+  const layout = vi.mocked(Element.prototype.getBoundingClientRect), measure = layout.getMockImplementation()!;
+  // How many gone rows stood where they stood each time one of them was measured.
+  const standing: number[] = [];
+  layout.mockImplementation(function (this: Element) {
+    if (this.getAttribute("aria-hidden") === "true") standing.push(this.parentElement!.querySelectorAll(":scope > [aria-hidden=true]").length);
+    return measure.call(this);
+  });
+  const { rerender } = render(<List rows={["a", "b", "c", "d"]} />);
+  at(2000);
+  rerender(<List rows={["a", "d"]} />);
+  expect(standing).toEqual([2, 2]);
+});
+
 test("rows pushed out of sight by many arriving above glide out from where they were seen as the new ones fade in", () => {
   const { moves, at } = stubMotion();
   const fades: string[] = [];

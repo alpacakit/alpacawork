@@ -819,7 +819,10 @@ const endInside = (items: HTMLElement[]) => {
   return ended;
 };
 
-/** The id of a reveal: an item's new part shown from its foot down as the item under it makes room. */
+/**
+ * The id of a reveal: an item's new part shown from its foot down as the item under it makes room. It moves a clip, not
+ * a height: nothing is laid out again on the way, though each frame is drawn on the main thread, not by the compositor.
+ */
 const REVEAL = "list-reveal";
 /** How much of an item's foot its reveal hides now, as drawn (its clip is `inset(top sides foot)`). */
 const clipped = (item: HTMLElement) => {
@@ -876,22 +879,27 @@ export type Held = { row: Element; shift: number };
 /** Where an item stands, from the list's top, and how tall it is; stuck when it is held to the top (sticky). */
 type Spot = { top: number; height: number; stuck: boolean; item: HTMLElement; left: number; width: number };
 /**
- * An item that has gone from the list, drawn where it stood and fading out as the items under it close up, so they do
- * not glide up through an empty place. It is a picture only: no key, no pointer, unseen by assistive technology.
+ * The items that have gone from the list, each drawn where it stood and fading out as the items under it close up, so
+ * they do not glide up through an empty place. Each is a picture only: no key, no pointer, unseen by assistive technology.
  */
-function fadeOut(root: HTMLElement, item: HTMLElement, spot: Spot, base: number, timing: KeyframeAnimationOptions) {
-  for (const each of [item, ...item.querySelectorAll("[data-motion-key]")]) each.removeAttribute("data-motion-key");
-  item.inert = true;
-  item.setAttribute("aria-hidden", "true");
-  Object.assign(item.style, { position: "fixed", top: `${spot.top + base}px`, left: `${spot.left}px`, width: `${spot.width}px`,
-    height: `${spot.height}px`, margin: "0", pointerEvents: "none", transform: "none" });
-  root.append(item);
-  // Fixed is from the window unless a box around it is transformed or contained: then put back by what it is off by.
-  const at = item.getBoundingClientRect();
-  item.style.top = `${2 * (spot.top + base) - at.top}px`;
-  item.style.left = `${2 * spot.left - at.left}px`;
-  // Gone in the first half of the move, so its words and those coming into its place are seldom drawn over each other.
-  item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" }).finished.then(() => item.remove(), () => item.remove());
+function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, timing: KeyframeAnimationOptions) {
+  for (const [item, spot] of gone) {
+    for (const each of [item, ...item.querySelectorAll("[data-motion-key]")]) each.removeAttribute("data-motion-key");
+    item.inert = true;
+    item.setAttribute("aria-hidden", "true");
+    Object.assign(item.style, { position: "fixed", top: `${spot.top + base}px`, left: `${spot.left}px`, width: `${spot.width}px`,
+      height: `${spot.height}px`, margin: "0", pointerEvents: "none", transform: "none" });
+    root.append(item);
+  }
+  // Fixed is from the window unless a box around it is transformed or contained: then put back by what it is off by,
+  // read for all of them once they all stand there, so the page is laid out once however many have gone.
+  const drawn = [...gone].map(([item, spot]) => ({ item, spot, at: item.getBoundingClientRect() }));
+  for (const { item, spot, at } of drawn) {
+    item.style.top = `${2 * (spot.top + base) - at.top}px`;
+    item.style.left = `${2 * spot.left - at.left}px`;
+    // Gone in the first half of the move, so its words and those coming into its place are seldom drawn over each other.
+    item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" }).finished.then(() => item.remove(), () => item.remove());
+  }
 }
 /** A list as one frame showed it: where its items stood and at what width, how far each was drawn off its place, the
  * moves under way, how much of each item's foot was hidden and the reveals running. */
@@ -1105,7 +1113,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       // An item gone inside another that has gone goes with it.
       for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
       if (gone.size) {
-        for (const [item, spot] of gone) fadeOut(root, item, spot, screen, fade);
+        fadeOut(root, gone, screen, fade);
         // Putting them back in the list is no change to plan for.
         watcher.current?.takeRecords();
         // Drawn fixed on the screen where the list will be, it follows the list if the column moved it by another amount.

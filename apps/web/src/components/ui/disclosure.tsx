@@ -7,7 +7,9 @@ import { cn } from "@/lib/utils";
  * One motion rule for every disclosure (History's reports, a Run's steps): its height goes from where it is drawn to its body's height, or
  * back to nothing, on the unfold curve, and open it follows its body's height. The height itself moves, so what
  * it shows is always all of its height: a grid row's fr did not, and left a band with nothing in it under the words on
- * the way. It moves as a transition, so the reader keeps its place by its events (reading-position). With `least`,
+ * the way. Moving a height lays the page out on every frame: an exception kept once its cost was measured against keeping
+ * the rows' nesting and reading position another way (e2e/perf/README.md). It moves as a transition, so the reader keeps
+ * its place by its events (reading-position). With `least`,
  * folded it still shows that many pixels of its top, read and pressed as they are (the Working row's lines, LeadNote).
  * With `swap`, open, what it holds taking another's place (a wait's placeholder giving way to what was read) moves its
  * height the same way, from the one to the other, rather than at once. With `release`, what it held goes once it has
