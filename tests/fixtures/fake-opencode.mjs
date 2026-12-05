@@ -12,6 +12,12 @@ if (command === 'api' && args[1] === 'experimental.usage.limits') {
     process.stderr.write('Unknown operation (workspace wrk_fixture, Synthetic workspace)\n');
     process.exitCode = 1;
   }
+} else if (command === 'api' && args[1] === 'credential.list') {
+  // Each sign-in with its tokens; only the active one to the fixture workspace is the account.
+  const signIn = (orgID, email, active) => ({ integrationID: 'opencode', active,
+    value: { type: 'oauth', access: 'fixture-token', refresh: 'fixture-token', metadata: { orgID, email } } });
+  send({ data: [signIn('wrk_fixture', 'former@example.com', false), signIn('wrk_other', 'other@example.com', true),
+    signIn('wrk_fixture', 'someone@example.com', true)] });
 } else if (command === 'api') {
   assert.deepEqual(args.slice(0, 3), ['--standalone', 'session.get', '--param']);
   if (args[3] === `sessionID=${sessionID}`) {

@@ -1,10 +1,9 @@
 /** The official Antigravity CLI's headless stream. Each instruction gets a complete native process and result. */
 import { execFile, spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, rm } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { AGENT_ADAPTERS } from '@alpacawork/contract/agent-adapters';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
@@ -189,26 +188,30 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
 
 /**
  * Ask the official CLI for quota without running a turn or reading its credentials. The CLI names the signed-in account
- * only in its log (`applyAuthResult: email=…`), so the same call writes its log to a private file that is read and removed;
- * without that line the quota comes without an account.
+ * only in its log (`applyAuthResult: email=…`), so the same call writes its log to one file of the user's cache, read and
+ * removed after it (a later call overwrites one left behind); without the file or that line, the quota comes alone.
  */
 export async function agyLimits(command: string): Promise<LimitsReport> {
-  const folder = await mkdtemp(join(tmpdir(), 'alpacawork-agy-')), log = join(folder, 'cli.log');
+  const folder = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'alpacawork');
+  const log = await mkdir(folder, { recursive: true }).then(() => join(folder, 'agy-limits.log'), () => null);
+  if (log) await rm(log, { force: true });
   try {
     const { stdout } = await promisify(execFile)(command, [
-      '--log-file', log, '--print', '/usage', '--output-format', 'json', '--settings', '{"disableSlashCommands":false,"useG1Credits":false}',
+      ...(log ? ['--log-file', log] : []),
+      '--print', '/usage', '--output-format', 'json', '--settings', '{"disableSlashCommands":false,"useG1Credits":false}',
     ], { timeout: 8000, maxBuffer: 256 * 1024 });
-    return agyLimitsReport(stdout, await readFile(log, 'utf8').catch(() => ''));
-  } finally { await rm(folder, { recursive: true, force: true }); }
+    return agyLimitsReport(stdout, log ? await readFile(log, 'utf8').catch(() => '') : '');
+  } finally { if (log) await rm(log, { force: true }); }
 }
 
 /** A model group's display names as model IDs: "Gemini 4 Neon" is `gemini-4-neon`. */
 const groupModels = (group: Record<string, unknown>): string[] => typeof group.description === 'string'
-  ? group.description.split(/[:,]/).map(name => name.trim().toLowerCase().replace(/\s+/g, '-')) : [];
+  ? group.description.split(/[:,]/).map(name => name.trim().toLowerCase().replace(/[\s.]+/g, '-')) : [];
 
 /**
- * The quota of the plan's models (`limitsModelPrefix`): the account splits its models into groups with quotas of their
- * own (Gemini, and the Claude and GPT models), and the group that lists the plan's models is the one tasks run on.
+ * The quota of the Gemini models: the account splits its models into groups with quotas of their own (Gemini, and the
+ * Claude and GPT models). Its windows name Gemini, so they hold only the stack rows on a Gemini model; the other group's
+ * are not read, and its models' limits stay unknown.
  */
 export function agyLimitsReport(stdout: string, log: string): LimitsReport {
   const result = usageRecord(JSON.parse(stdout));
@@ -216,16 +219,15 @@ export function agyLimitsReport(stdout: string, log: string): LimitsReport {
   const groups = usageRecord(report.data).groups;
   if (result.status !== 'SUCCESS' || report.name !== 'usage' || !Array.isArray(groups))
     throw new Error('Antigravity did not report its quota');
-  const plan = AGENT_ADAPTERS.agy.limitsModelPrefix!;
-  const used = groups.filter(group => groupModels(usageRecord(group)).some(model => model.startsWith(plan)));
-  if (used.length !== 1) throw new Error('Antigravity did not report one quota for its Gemini models');
-  const buckets = usageRecord(used[0]).buckets;
+  const gemini = groups.filter(group => groupModels(usageRecord(group)).some(model => model.startsWith('gemini-')));
+  if (gemini.length !== 1) throw new Error('Antigravity did not report one quota for its Gemini models');
+  const buckets = usageRecord(gemini[0]).buckets;
   const windows = (Array.isArray(buckets) ? buckets : []).flatMap(value => {
     const bucket = usageRecord(value);
     const fraction = bucket.remaining_fraction;
     if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction < 0 || fraction > 1) return [];
     const kind = bucket.window === 'weekly' ? 'weekly' : bucket.window === '5h' ? 'session' : 'other';
-    const window = limitWindow({ kind, usedPercent: (1 - fraction) * 100, resetsAt: bucket.reset_time });
+    const window = limitWindow({ kind, model: 'Gemini', usedPercent: (1 - fraction) * 100, resetsAt: bucket.reset_time });
     return window ? [window] : [];
   });
   if (!windows.length) throw new Error('Antigravity did not report quota windows');

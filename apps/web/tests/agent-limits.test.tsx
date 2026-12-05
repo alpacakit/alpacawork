@@ -89,6 +89,12 @@ test("a plan's limits hold no row that names a model outside it", () => {
   expect([null, "opencode-go/glm-5.3#high", "local/model"].map(kindOf)).toEqual(["stopped", "stopped", "unlimited"]);
 });
 
+test("windows of one model family hold its rows alone; a row on a model the agent reads no limits for is unknown", () => {
+  const gemini = agent("agy", "ok", [week(100, "Gemini")]);
+  const kindOf = (model: string | null) => barLimit(response([gemini], [row("agy", model)]), NOW)?.kind;
+  expect(["gemini-4-hydrogen", "claude-opus-5-5", null].map(kindOf)).toEqual(["stopped", "unknown", "unknown"]);
+});
+
 test("an agent whose limits are unknown shows none in its place, and no bar until one is known", () => {
   const codex = agent("codex", "ok", [week(9)]);
   expect(shownOf(barLimit(response([agent("claude", "unavailable"), codex], [row("claude", "opus"), row("codex")]), NOW)))

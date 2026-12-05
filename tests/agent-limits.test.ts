@@ -7,8 +7,6 @@ import { AgentLimitsMonitor, limitsStack } from '@alpacawork/backend/test-dist/a
 import { claudeLimits } from '@alpacawork/backend/test-dist/agents/adapters/claude.js';
 import { codexLimitWindows } from '../apps/agent-cli/test-dist/codex.js';
 import { copilotLimitWindows, copilotUsage } from '../apps/agent-cli/test-dist/copilot.js';
-import { agyLimitsReport } from '../apps/agent-cli/test-dist/agy.js';
-import { openCodeLimitsReport } from '../apps/agent-cli/test-dist/opencode.js';
 
 const reset = '2026-11-29T15:00:00.000Z';
 
@@ -49,32 +47,6 @@ test('Copilot: the plan\'s limited monthly allowance; a reset that is not ahead 
   assert.deepEqual(copilotUsage([{ inputTokens: 8682, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 5 },
     { inputTokens: 8725, cacheReadTokens: 7680, cacheWriteTokens: 0, outputTokens: 6 }]),
   { scope: 'run', counters: { input: 9727, cacheRead: 7680, cacheWrite: 0, output: 11 } });
-});
-
-test('Antigravity: the quota of the group of Gemini models, and the account its log names', () => {
-  const bucket = (window: string, remaining: number, reset: string) => ({ window, remaining_fraction: remaining, reset_time: reset });
-  const usage = (groups: unknown[]) => JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups } } });
-  const gemini = { name: 'Gemini Models', description: 'Models within this group: Gemini 4 Neon, Gemini 4 Hydrogen',
-    buckets: [bucket('weekly', 0.75, '2026-12-12T04:00:00Z'), bucket('5h', 0.5, '2026-12-05T09:00:00Z')] };
-  const others = { name: 'Claude and GPT models', description: 'Models within this group: Claude Opus 5.5',
-    buckets: [bucket('weekly', 0, '1970-01-01T00:00:00Z'), bucket('5h', 0, '1970-01-01T00:00:00Z')] };
-  const windows = [
-    { kind: 'weekly', minutes: null, model: null, usedPercent: 25, resetsAt: '2026-12-12T04:00:00.000Z' },
-    { kind: 'session', minutes: null, model: null, usedPercent: 50, resetsAt: '2026-12-05T09:00:00.000Z' },
-  ];
-  const log = 'I1205 13:20:04.792822 1 server_oauth.go:221] applyAuthResult: email=someone@example.com, authMethod=consumer, quotaProject=\n';
-  assert.deepEqual(agyLimitsReport(usage([others, gemini]), log), { windows, account: 'someone@example.com' });
-  assert.deepEqual(agyLimitsReport(usage([gemini]), ''), { windows, account: null });
-  assert.throws(() => agyLimitsReport(usage([others]), log));
-});
-
-test('OpenCode: the account is the email of the sign-in to the workspace whose Go allowance was read', () => {
-  const meter = { percent: 10, limited: false, resetsAt: Date.parse(reset) };
-  const usage = { workspace: { id: 'org_a', name: 'Personal' }, go: { rolling: meter, weekly: meter, monthly: meter } };
-  const signIn = (orgID: string, email: string, integrationID = 'opencode') => ({ integrationID, value: { type: 'oauth', metadata: { orgID, email } } });
-  assert.equal(openCodeLimitsReport(usage, [signIn('org_b', 'other@example.com'), signIn('org_a', 'someone@example.com')]).account, 'someone@example.com');
-  assert.equal(openCodeLimitsReport(usage, [signIn('org_a', 'someone@example.com', 'github')]).account, null);
-  assert.deepEqual(openCodeLimitsReport(usage, null).windows.map(window => window.kind), ['session', 'weekly', 'monthly']);
 });
 
 function fixture(t: TestContext) {

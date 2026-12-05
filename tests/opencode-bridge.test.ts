@@ -79,7 +79,7 @@ test('OpenCode stops before transfer for a missing session and records failures 
   }
 });
 
-test('OpenCode reports the Go allowance of the signed-in workspace, and no figures for any other answer', { timeout: 30_000 }, t => {
+test('OpenCode reports the Go allowance of the signed-in workspace and the email of its active sign-in, and no figures for any other answer', { timeout: 30_000 }, t => {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-opencode-limits-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const binary = join(root, 'opencode'), answer = join(root, 'usage.json');
@@ -95,7 +95,9 @@ test('OpenCode reports the Go allowance of the signed-in workspace, and no figur
   const known = read({ workspace, go, budgets: [] });
   assert.equal(known.status, 0, known.stderr);
   const window = (kind: string, usedPercent: number) => ({ kind, minutes: null, model: null, usedPercent, resetsAt: '2026-12-08T10:00:00.000Z' });
-  assert.deepEqual(JSON.parse(known.stdout), { account: null, windows: [window('session', 0), window('weekly', 42.5), window('monthly', 100)] });
+  assert.deepEqual(JSON.parse(known.stdout), { account: 'someone@example.com',
+    windows: [window('session', 0), window('weekly', 42.5), window('monthly', 100)] });
+  assert.doesNotMatch(known.stdout, /fixture-token/);
   // Signed out, without Go, a damaged meter, and a CLI without the endpoint.
   for (const data of [null, { workspace, budgets: [] }, { workspace, go: { ...go, weekly: meter(-1) }, budgets: [] }, undefined]) {
     const unknown = read(data);

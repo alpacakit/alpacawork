@@ -123,18 +123,21 @@ test('Antigravity hands over a spent quota as a usage limit and any other failur
   }
 });
 
-test('Antigravity reads shared quota without a turn and does not substitute a model group for the whole account', t => {
+test('Antigravity reads the quota of its Gemini models and the account its log names, without a turn', t => {
   const { area, binary } = provider(t);
   const read = () => spawnSync(process.execPath, [entry, 'agy', '--command', binary, '--limits'], {
-    cwd: area, encoding: 'utf8', timeout: 5000,
+    cwd: area, encoding: 'utf8', timeout: 5000, env: { ...process.env, XDG_CACHE_HOME: area },
   });
   const result = read();
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), { account: null, windows: [
-    { kind: 'weekly', usedPercent: 25, resetsAt: '2026-12-08T10:00:00.000Z', minutes: null, model: null },
+  assert.deepEqual(JSON.parse(result.stdout), { account: 'someone@example.com', windows: [
+    { kind: 'weekly', usedPercent: 25, resetsAt: '2026-12-08T10:00:00.000Z', minutes: null, model: 'Gemini' },
+    { kind: 'session', usedPercent: 62.5, resetsAt: '2026-12-05T09:00:00.000Z', minutes: null, model: 'Gemini' },
   ] });
-  writeFileSync(join(area, 'multiple-quotas'), '');
+  assert.equal(existsSync(join(area, 'alpacawork', 'agy-limits.log')), false);
+  // Another group's quota does not stand for the Gemini models.
+  writeFileSync(join(area, 'without-gemini'), '');
   assert.equal(read().status, 2);
   assert.equal(existsSync(join(area, 'agy-calls.jsonl')), false);
 });

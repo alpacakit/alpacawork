@@ -48,7 +48,8 @@ export async function openCodeLimits(command: string): Promise<LimitsReport> {
   return openCodeLimitsReport(usage.value, credentials.status === 'fulfilled' ? credentials.value : null);
 }
 
-/** The Go windows of a usage answer, and who they belong to: the email of the OpenCode sign-in to the same workspace. */
+/** The Go windows of a usage answer, and who they belong to: the email of the active OpenCode sign-in to the same workspace.
+ *  The sign-ins come with their tokens; only the email is kept. */
 export function openCodeLimitsReport(usage: unknown, credentials: unknown): LimitsReport {
   const workspace = record(record(usage).workspace).id, go = record(record(usage).go);
   const windows = GO_WINDOWS.map(([name, kind]) => {
@@ -58,7 +59,7 @@ export function openCodeLimitsReport(usage: unknown, credentials: unknown): Limi
     if (!window) throw new Error('OpenCode did not report the Go usage limits');
     return window;
   });
-  const email = (Array.isArray(credentials) ? credentials : []).map(record).filter(credential => credential.integrationID === 'opencode')
+  const email = (Array.isArray(credentials) ? credentials : []).map(record).filter(credential => credential.integrationID === 'opencode' && credential.active === true)
     .map(credential => record(record(credential.value).metadata)).find(metadata => typeof workspace === 'string' && metadata.orgID === workspace)?.email;
   return { windows, account: typeof email === 'string' && email ? email : null };
 }

@@ -11,9 +11,10 @@ export const limitTone = (percent: number): LimitTone => isLimitSpent(percent) ?
 const tightestWindow = (windows: readonly LimitWindow[]): LimitWindow | null =>
   windows.reduce<LimitWindow | null>((tightest, window) => !tightest || window.usedPercent > tightest.usedPercent ? window : tightest, null);
 
-/** The windows that hold a stack row back: the account's own, and its model's (the provider's "Fable", the row's "fable"). */
+/** The windows that hold a stack row back: the account's own, and its model's (the provider's "Fable" holds the row's
+ *  "fable", its "Gemini" the row's "gemini-4-neon"). */
 const rowWindows = (windows: readonly LimitWindow[], model: string | null): LimitWindow[] =>
-  windows.filter(window => window.model === null || model !== null && window.model.toLowerCase() === model.toLowerCase());
+  windows.filter(window => window.model === null || model !== null && model.toLowerCase().startsWith(window.model.toLowerCase()));
 
 /** When a spent window lets its row work again; one of no reset time, never as far as anyone knows. */
 const backAt = (window: LimitWindow): number => window.resetsAt ? Date.parse(window.resetsAt) : Infinity;
@@ -22,7 +23,8 @@ const backAt = (window: LimitWindow): number => window.resetsAt ? Date.parse(win
  * What the bar shows, from the stack tasks run on: the first row that can work now.
  * - `limited`: the row's fullest current window.
  * - `reset`: every window that holds the row has reset since it was read: it works, and its new usage is not read yet.
- * - `unknown`: its limits could not be read, or its latest read failed (the menu keeps the older figures, saying from when).
+ * - `unknown`: its limits could not be read, its latest read failed (the menu keeps the older figures, saying from when),
+ *   or its agent reads only other models' limits (Antigravity's Gemini, for a row on Claude).
  * - `unlimited`: nothing holds it (an agent used with an API key, one that reports no limits, or a model outside the plan
  *   whose limits it reports): work goes on there.
  * - `stopped`: every row is held; the row that works again first, by when its windows that hold it have all reset (the
@@ -43,7 +45,9 @@ export function barLimit({ agents, stack }: AgentLimitsResponse, now: number): B
     if (plan && row.model && !row.model.startsWith(plan)) return { kind: "unlimited", agent };
     if (agent.state === "unavailable" || agent.failedAt !== null) return { kind: "unknown", agent };
     const windows = rowWindows(agent.windows, row.model);
-    if (agent.state === "unsupported" || windows.length === 0) return { kind: "unlimited", agent };
+    if (agent.state === "unsupported") return { kind: "unlimited", agent };
+    // The agent reads the limits of other models alone: this one's are not known.
+    if (windows.length === 0) return { kind: agent.windows.length ? "unknown" : "unlimited", agent };
     const current = windows.filter(window => isLimitWindowCurrent(window, now));
     const fullest = tightestWindow(current);
     if (!fullest) return { kind: "reset", agent };
