@@ -97,18 +97,24 @@
   };
   // The page names light or dark only when the person chose one; anything else, another page included, follows the OS.
   // On macOS, forcing the title bar also forces the page's prefers-color-scheme, so the applied theme is never sent.
-  let chosen;
+  let themeUpdate = Promise.resolve();
   const syncTheme = () => {
-    const choice = document.documentElement.dataset.themeChoice;
-    const theme = choice === 'light' || choice === 'dark' ? choice : null;
-    if (chosen === theme) return;
-    chosen = theme;
-    void invoke('set_window_theme', { theme }).catch(error => console.error(error));
+    // Read the latest choice when each update is sent and let a later event recover from a failed request.
+    themeUpdate = themeUpdate.then(() => {
+      const choice = document.documentElement.dataset.themeChoice;
+      const theme = choice === 'light' || choice === 'dark' ? choice : null;
+      return invoke('set_window_theme', { theme });
+    }).catch(error => console.error('Could not apply the window theme', error));
   };
   document.addEventListener('DOMContentLoaded', () => {
     new MutationObserver(syncTheme).observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['data-theme-choice'],
+    });
+    window.addEventListener('pageshow', syncTheme);
+    window.addEventListener('focus', syncTheme);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') syncTheme();
     });
     syncTheme();
     new MutationObserver(syncBackground).observe(document.head, {

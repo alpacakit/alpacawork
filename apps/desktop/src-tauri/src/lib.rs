@@ -749,7 +749,11 @@ fn navigate_server(main: &WebviewWindow, url: Url) -> Result<(), &'static str> {
     if let Err(error) = apply_window_background(main, INITIAL_BACKGROUND) {
         report_error("reset window background", &error);
     }
-    if let Err(error) = choose_window_theme(main, None) {
+    // The bundled waiting page follows the OS. Server pages supply their own
+    // theme when they appear, so keep the current one while moving to them.
+    if url == waiting_url()
+        && let Err(error) = choose_window_theme(main, None)
+    {
         report_error("reset window theme", &error);
     }
     let navigation = if is_waiting(main) {
