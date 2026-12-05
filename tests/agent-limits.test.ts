@@ -35,10 +35,11 @@ test('Codex: each window says its own length; a missing secondary is no window',
 });
 
 test('Copilot: the plan\'s limited monthly allowance; the reset is the account\'s, not the quota snapshot\'s; tokens exclude the cache', () => {
+  const ahead = '2999-01-01T00:00:00Z';
   const quota = (premium: number) => ({ quotaSnapshots: {
-    premium_interactions: { isUnlimitedEntitlement: false, entitlementRequests: premium, remainingPercentage: 70, resetDate: '2026-12-01T00:00:00Z' },
-    chat: { isUnlimitedEntitlement: false, entitlementRequests: 200, remainingPercentage: 88.75, resetDate: '2026-12-01T00:00:00Z' },
-    completions: { isUnlimitedEntitlement: false, entitlementRequests: 2000, remainingPercentage: 1, resetDate: '2026-12-01T00:00:00Z' } } });
+    premium_interactions: { isUnlimitedEntitlement: false, entitlementRequests: premium, remainingPercentage: 70, resetDate: ahead },
+    chat: { isUnlimitedEntitlement: false, entitlementRequests: 200, remainingPercentage: 88.75, resetDate: ahead },
+    completions: { isUnlimitedEntitlement: false, entitlementRequests: 2000, remainingPercentage: 1, resetDate: ahead } } });
   const auth = { authInfo: { type: 'token', token: 'secret', copilotUser: { quota_reset_date_utc: '2027-01-01T00:00:00.000Z' } } };
   assert.deepEqual(copilotLimitWindows(quota(300), copilotQuotaReset(auth)),
     [{ kind: 'monthly', minutes: null, model: null, usedPercent: 30, resetsAt: '2027-01-01T00:00:00.000Z' }]);
