@@ -14,6 +14,7 @@ import { stringify } from 'yaml';
 import { coordinatorLaunchSnapshot, parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { automaticCoordinatorReset, coordinatorLaunchFor, coordinatorTurnNumber } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
 import { view } from '@alpacawork/backend/test-dist/coordinator/conversation-view.js';
+import { aiHolds } from '@alpacawork/backend/test-dist/runs/ai-holds.js';
 
 import { reserveCoordinatorReset, startCoordinatorReset } from '@alpacawork/backend/test-dist/coordinator/resets.js';
 
@@ -71,6 +72,18 @@ test('the coordinator view publishes the recorded cause when the diagnostic repo
 function observationFields({ state, started_at, ended_at, availability }: Observation) {
   return { state, started_at, ended_at, ...(availability ? { availability } : {}), reason: state === 'failed' ? 'exit' as const : null };
 }
+
+test('only a success that started after a limit was seen lifts it', t => {
+  const fixture = historyFixture(t), row = { agent: 'sample', values: {} };
+  const session = (id: string) => ({ provider: null, id });
+  // A success that ran beside the limited Run and started before its limit was seen says nothing of the limit.
+  fixture.history([
+    { row, state: 'failed', started_at: iso(1000), ended_at: iso(5000), session: session('a'), availability: { cause: 'session_limit' } },
+    { row, state: 'succeeded', started_at: iso(2000), ended_at: iso(3000), session: session('b'), availability: undefined }]);
+  assert.deepEqual(aiHolds(fixture.db, 60_000).map(hold => [hold.agent, hold.availability.cause]), [['sample', 'session_limit']]);
+  fixture.history([{ row, state: 'succeeded', started_at: iso(6000), ended_at: iso(7000), session: session('c'), availability: undefined }]);
+  assert.deepEqual(aiHolds(fixture.db, 60_000), []);
+});
 
 test('the next coordinator turn follows the saved order and the latest observed limits', t => {
   const row = (agent: string, model: string): AiRow => ({ agent, values: { model, effort: null } });
