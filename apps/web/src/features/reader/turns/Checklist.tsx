@@ -10,7 +10,7 @@ import { agentModelName } from "@/domain/agent-label";
 import { openCheckCatalog } from "@/state/check-catalog";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
-import { useChecklistRead, type Result } from "./turn-checks";
+import { resultRuns, useChecklistRead } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
 type Group = TaskChecklistView["groups"][number];
@@ -57,18 +57,30 @@ export const TaskChecklist = memo(function TaskChecklist({ taskId, projectId, la
         className={`${HEAD_MARK} -my-[calc((--spacing(8)-1lh)/2)] -me-1.5 inline-flex items-center justify-center text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
         <Icon name="book" className="size-4" /></button></div>
     {list ? <>{behind && failure}
-      <ul className="m-0 mt-2 list-none border-y border-rule p-0 py-1">{openFirst(list.groups).map(group => <Folder key={group.path ?? ""} group={group} alone={list.groups.length === 1} senders={list.senders} tagged={madeMarked(list)} />)}</ul></>
+      <ul className="m-0 mt-2 list-none border-y border-rule p-0 py-1"><Folders list={list} shown={item => ({ item, status: item.status })} counts={list.groups.length > 1} /></ul></>
       : read.errorUpdateCount ? failure : <RegionSkeleton shape="checklist" className="mt-2" />}
   </section></CatalogScope>;
 });
 
+/**
+ * A check as a list draws it: in the state it is drawn with, as of `at` (the record a request ended with), or as it is
+ * now without it.
+ */
+export type Shown = { item: Item; status: CheckStatus; at?: string };
 /** What is left to do first: NG, then still to check, then passed, then set aside; otherwise in the order they were added. */
 const RANK = { ng: 0, unchecked: 1, ok: 2, excluded: 3 } as const satisfies Record<CheckStatus, number>;
-/** The folders holding something left to do come first, and in every folder what is left to do leads it. */
-function openFirst(groups: readonly Group[]): Group[] {
-  const sorted = groups.map(group => ({ ...group, items: [...group.items].sort((a, b) => RANK[a.status] - RANK[b.status]) }));
-  const open = (group: Group) => group.summary.ng + group.summary.unchecked > 0 ? 0 : 1;
-  return sorted.sort((a, b) => open(a) - open(b));
+const left = (row: Shown) => row.status === "ng" || row.status === "unchecked";
+
+/**
+ * Every list of checks, the Task's and a record's: the checks `shown` draws (none where it gives nothing), under their
+ * folder's name. The folders holding something left to do come first, and in every folder what is left to do leads it.
+ * `counts`: each folder says how many of its checks passed, as they are now; a record's list says that once, above it.
+ */
+export function Folders({ list, shown, counts = false, inWell = false }: { list: TaskChecklistView; shown: (item: Item) => Shown | undefined; counts?: boolean; inWell?: boolean }) {
+  const tagged = madeMarked(list);
+  const folders = list.groups.map(group => ({ group, rows: group.items.flatMap(item => shown(item) ?? []).sort((a, b) => RANK[a.status] - RANK[b.status]) }))
+    .filter(each => each.rows.length).sort((a, b) => Number(!a.rows.some(left)) - Number(!b.rows.some(left)));
+  return folders.map(({ group, rows }) => <Folder key={group.path ?? ""} group={group} rows={rows} count={counts} senders={list.senders} tagged={tagged} inWell={inWell} />);
 }
 
 /**
@@ -93,30 +105,30 @@ function Tally({ summary }: { summary: ChecklistSummary }) {
   return <span className="min-w-0 tabular-nums">{parts.flatMap((part, at) => at ? [<span key={`dot${at}`} className="text-muted">{t("turns.checklist.dot")}</span>, part] : [part])}</span>;
 }
 
-/** `alone`: the only folder, whose count is the heading's already. */
-function Folder({ group, alone, senders, tagged }: { group: Group; alone: boolean; senders: Senders; tagged: boolean }) {
+function Folder({ group, rows, count, senders, tagged, inWell }: { group: Group; rows: Shown[]; count: boolean; senders: Senders; tagged: boolean; inWell: boolean }) {
   const { t } = useTurnWords();
   return <li className="border-t border-rule first:border-t-0">
     {/* A folder is a heading under the line above it: quieter than the line, its count right beside its name. */}
     <div className="flex min-h-9 items-center gap-2 font-semibold text-soft narrow:min-h-11"><span className="min-w-0 truncate">{group.path ?? t("turns.checklist.made")}</span>
-      {!alone && <CountOf status="ok" className="flex-none text-xs font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</CountOf>}</div>
-    <ul className="m-0 list-none p-0 pb-1 pl-3">{group.items.map(item => <CheckRow key={item.id} item={item} senders={senders} tagged={tagged} />)}</ul></li>;
+      {count && <CountOf status="ok" className="flex-none text-xs font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</CountOf>}</div>
+    <ul className="m-0 list-none p-0 pb-1 pl-3">{rows.map(row => <CheckRow key={row.item.id} {...row} senders={senders} tagged={tagged} inWell={inWell} />)}</ul></li>;
 }
 
 /** Only where both kinds are on the list does marking the checks made in this task tell them apart. */
-export const madeMarked = (list: TaskChecklistView) =>
+const madeMarked = (list: TaskChecklistView) =>
   new Set(list.groups.flatMap(group => group.items.map(item => item.source.kind === "catalog"))).size > 1;
 
 /**
- * One check as every list of them draws it: its mark, its words and how often it was sent back, opened to what it holds.
- * A record shows a check with the result it had then (`sent`), or the state it was left in (`then`): its mark, and under its words when and what was said, in
- * place of a count that may have grown since; what it holds is the check as it is. Drawn in a well (`inWell`), what it
- * holds sits on the panel's own ground so it still stands apart.
+ * One check as every list of them draws it: its mark, its words and the results it had, opened to what it holds. A
+ * record draws it as it stood then (`at`): its mark and its results up to then; what it holds is the check as it is.
+ * Drawn in a well (`inWell`), what it holds sits on the panel's own ground so it still stands apart.
  */
-export function CheckRow({ item, senders, tagged, sent, then, inWell = false }: { item: Item; senders: Senders; tagged: boolean; sent?: Result; /** The state it had in a record, with no result sent to it then. */ then?: CheckStatus; inWell?: boolean }) {
+function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { senders: Senders; tagged: boolean; inWell: boolean }) {
   const { t } = useTurnWords();
-  const status = sent?.event.kind ?? then ?? item.status;
   const [open, setOpen] = useState(false);
+  const [earlier, setEarlier] = useState(false);
+  // Newest first: the last thing said of it is what a reader opens it for; what came before waits under it.
+  const [latest, ...before] = [...item.events].reverse();
   const global = globalCheck(item.source);
   const scope = useCatalogScope();
   const reused = item.source.kind === "catalog" ? item.source.check : null;
@@ -127,15 +139,23 @@ export function CheckRow({ item, senders, tagged, sent, then, inWell = false }: 
       <CheckMark status={status} />
       {/* Most checks are reused ones; those made in this task lead their words with a mark, wherever their folder, so the
           words keep the line's width and the mark is read with them. */}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className={`${open ? "break-words" : "line-clamp-2 break-words"} ${status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{tagged && item.source.kind !== "catalog" && <MadeMark />}{item.text}</span>
-        {sent && <SaidLine sent={sent} />}</span>
-      {/* On the line only while it is sent back; how often it was before is told with its log. */}
-      {status === "ng" && !sent && <span className="flex h-lh flex-none items-center"><span className="text-xs tabular-nums text-(--sent-back)">{t("turns.checklist.ngs", { n: item.ngs })}</span></span>}
+      {/* Its results stand beside its words, or on a phone under them, so the words keep the line's width. */}
+      <span className="flex min-w-0 flex-1 items-start gap-2 narrow:flex-col narrow:gap-0.5">
+        <span className={`min-w-0 flex-1 ${open ? "break-words" : "line-clamp-2 break-words"} ${status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{tagged && item.source.kind !== "catalog" && <MadeMark />}{item.text}</span>
+        <Runs item={item} at={at} /></span>
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
-        line's and ends before the next line starts. Each part is named above what it says. */}
+        line's and ends before the next line starts. Each part is named above what it says: first the last thing said of
+        it, the rest of its log folded under that; then what it asks and where it comes from. */}
     <DisclosureBody open={open}><div className={`mb-2 ml-3 flex flex-col gap-3 rounded-md px-3 py-2.5 ${inWell ? "bg-raised" : "bg-well"}`}>
+      {latest && <Part label={t("turns.checklist.log")}>
+        {/* The times make a column of their own, one width in the last result and those folded under it, so each result
+            and its words start at one edge; a time with its date folds within the column rather than narrowing every line beside it. */}
+        <ol className={LOG}><Sent event={latest} senders={senders} /></ol>
+        {before.length > 0 && <div><button type="button" data-earlier-log aria-expanded={earlier} onClick={event => { keepPressedRow(event.currentTarget); setEarlier(!earlier); }}
+          className="group/row -mx-1 flex min-h-7 items-center gap-1 rounded-sm px-1 text-left text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11">
+          {t("turns.checklist.earlier", { n: before.length })}<DisclosureChevron open={earlier} /></button>
+          <DisclosureBody open={earlier}><ol className={`${LOG} pt-1`}>{before.map(event => <Sent key={event.seq} event={event} senders={senders} />)}</ol></DisclosureBody></div>}</Part>}
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
       {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{item.pass}</p></Part>}
       {/* A check that follows a global one is checked its global way, and this project's own way under it, in one part. */}
@@ -152,19 +172,27 @@ export function CheckRow({ item, senders, tagged, sent, then, inWell = false }: 
           : <p className="m-0 text-ink">{sourceWords(item.source, t)}</p>}
         {global && global !== (item.source.kind === "catalog" ? item.source.check : undefined) && <p className="m-0 text-soft">{t("turns.checklist.follows", { check: global })}</p>}</Part>
       {item.reason && <Part label={t("turns.checklist.reasonLabel")}><p className="m-0 whitespace-pre-wrap text-ink">{item.reason}</p></Part>}
-      <Part label={<>{t("turns.checklist.log")}{item.ngs > 0 && <span className="ml-2 tabular-nums">{t("turns.checklist.ngs", { n: item.ngs })}</span>}</>}>
-        {/* The times make a column of their own, so each result and its words start at one edge; a time with its date
-            folds within the column rather than narrowing every line beside it. */}
-        <ol className="m-0 grid list-none grid-cols-[fit-content(--spacing(18))_minmax(0,1fr)] gap-x-3 gap-y-2 p-0">{[...item.events].reverse().map(event => <Sent key={event.seq} event={event} senders={senders} />)}</ol></Part>
     </div></DisclosureBody></li>;
 }
+/** On a phone the times take a line of their own over each result, so what was said keeps the width it needs. */
+const LOG = "m-0 grid list-none grid-cols-[--spacing(18)_minmax(0,1fr)] gap-x-3 gap-y-2 p-0 narrow:grid-cols-1 narrow:gap-y-3";
 
-/** Under a check's words in a record, the result it had then: when, and what was said on one line. */
-function SaidLine({ sent }: { sent: Result }) {
-  const { clock } = useTurnWords();
-  const note = sent.event.detail.note;
-  return <span className="flex min-w-0 gap-2 text-xs"><span className="flex-none tabular-nums">{clock(sent.event.at)}</span>
-    {note && <span className="line-clamp-1 min-w-0 break-words whitespace-pre-wrap">{note}</span>}</span>;
+/** The last results a check's line shows; what came before them is in its log. */
+const SHOWN_RUNS = 3;
+/**
+ * At the end of a check's line, once it had more than one result: each in its state's colour, in the order they came,
+ * "NG ×2 → OK", so how many tries it took to pass reads without opening it. One result alone is its mark's already.
+ */
+function Runs({ item, at }: { item: Item; at?: string }) {
+  const { t } = useTurnWords();
+  const runs = resultRuns(item, at);
+  if (runs.reduce((sum, run) => sum + run.n, 0) < 2) return null;
+  const cut = Math.max(0, runs.length - SHOWN_RUNS);
+  return <span data-check-runs className="flex min-h-lh flex-none items-center gap-x-1 text-xs whitespace-nowrap tabular-nums">
+    {cut > 0 && <span aria-hidden className="text-muted">…</span>}
+    {runs.slice(cut).map((run, index) => <span key={cut + index}>
+      {index + cut > 0 && <span className="text-muted"><span aria-hidden>→ </span><span className="sr-only">, </span></span>}
+      <span className={TONE[run.kind]}>{run.n > 1 ? t("turns.checklist.times", { what: t(`turns.checklist.status.${run.kind}`), n: run.n }) : t(`turns.checklist.status.${run.kind}`)}</span></span>)}</span>;
 }
 
 /** A check's state as every list of checks draws it: its mark on the first line of the words, and its state in words for a reader. */
@@ -210,7 +238,7 @@ function Sent({ event, senders }: { event: Event; senders: Senders }) {
   const detail = sent ? event.detail : undefined;
   const trial = detail?.trial;
   const said = detail && !trial && detail.exitCode !== undefined;
-  return <li className="col-span-2 grid grid-cols-subgrid">
+  return <li className="col-span-2 grid grid-cols-subgrid narrow:col-span-1 narrow:flex narrow:flex-col">
     <span className="tabular-nums text-soft">{clock(event.at)}</span>
     <div className="flex min-w-0 flex-col">
       <span className="flex flex-wrap items-baseline gap-x-2"><span className={`${tone} ${event.uncounted ? "line-through" : ""}`}>{what}</span>
