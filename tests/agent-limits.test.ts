@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { AgentLimitsMonitor, limitsStack } from '@alpacawork/backend/test-dist/agents/limits.js';
 import { claudeLimits } from '@alpacawork/backend/test-dist/agents/adapters/claude.js';
 import { codexLimitWindows } from '../apps/agent-cli/test-dist/codex.js';
-import { copilotLimitWindows, copilotUsage } from '../apps/agent-cli/test-dist/copilot.js';
+import { copilotLimitWindows, copilotQuotaReset, copilotUsage } from '../apps/agent-cli/test-dist/copilot.js';
 
 const reset = '2026-11-29T15:00:00.000Z';
 
@@ -34,16 +34,19 @@ test('Codex: each window says its own length; a missing secondary is no window',
   assert.deepEqual(codexLimitWindows({ rateLimits: { primary: { usedPercent: 40, windowDurationMins: 300, resetsAt: null } } })[0]?.kind, 'session');
 });
 
-test('Copilot: the plan\'s limited monthly allowance; a reset that is not ahead is none; tokens exclude the cache', () => {
-  const now = Date.parse('2026-11-24T00:00:00Z');
-  const quota = (premium: number, chatReset: string) => ({ quotaSnapshots: {
+test('Copilot: the plan\'s limited monthly allowance; the reset is the account\'s, not the quota snapshot\'s; tokens exclude the cache', () => {
+  const quota = (premium: number) => ({ quotaSnapshots: {
     premium_interactions: { isUnlimitedEntitlement: false, entitlementRequests: premium, remainingPercentage: 70, resetDate: '2026-12-01T00:00:00Z' },
-    chat: { isUnlimitedEntitlement: false, entitlementRequests: 200, remainingPercentage: 88.75, resetDate: chatReset },
-    completions: { isUnlimitedEntitlement: false, entitlementRequests: 2000, remainingPercentage: 1, resetDate: chatReset } } });
-  assert.deepEqual(copilotLimitWindows(quota(300, '2026-12-01T00:00:00Z'), now),
-    [{ kind: 'monthly', minutes: null, model: null, usedPercent: 30, resetsAt: '2026-12-01T00:00:00.000Z' }]);
-  assert.deepEqual(copilotLimitWindows(quota(0, '2026-11-23T00:00:00Z'), now),
+    chat: { isUnlimitedEntitlement: false, entitlementRequests: 200, remainingPercentage: 88.75, resetDate: '2026-12-01T00:00:00Z' },
+    completions: { isUnlimitedEntitlement: false, entitlementRequests: 2000, remainingPercentage: 1, resetDate: '2026-12-01T00:00:00Z' } } });
+  const auth = { authInfo: { type: 'token', token: 'secret', copilotUser: { quota_reset_date_utc: '2027-01-01T00:00:00.000Z' } } };
+  assert.deepEqual(copilotLimitWindows(quota(300), copilotQuotaReset(auth)),
+    [{ kind: 'monthly', minutes: null, model: null, usedPercent: 30, resetsAt: '2027-01-01T00:00:00.000Z' }]);
+  // A snapshot's resetDate is the moment of the answer, not a reset: it is ignored even when it is ahead of the read.
+  assert.deepEqual(copilotLimitWindows(quota(0), null),
     [{ kind: 'monthly', minutes: null, model: null, usedPercent: 11.25, resetsAt: null }]);
+  // The auth answer may carry no account at all; it also carries the token, so only the reset field is read.
+  assert.equal(copilotQuotaReset({ authInfo: { type: 'token', token: 'secret' } }), undefined);
   assert.deepEqual(copilotUsage([{ inputTokens: 8682, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 5 },
     { inputTokens: 8725, cacheReadTokens: 7680, cacheWriteTokens: 0, outputTokens: 6 }]),
   { scope: 'run', counters: { input: 9727, cacheRead: 7680, cacheWrite: 0, output: 11 } });
