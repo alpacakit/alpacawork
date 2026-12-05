@@ -746,7 +746,7 @@
       "howHereCommand": "In this project, checked with this command",
       "howLabel": "Check method",
       "times": "{{what}} ×{{n}}",
-      "nth": "{{what}} on check {{n}}",
+      "nth": "Result {{n}}: {{what}}",
       "tries": "Results",
       "afterThis": "After this request",
       "ng": "Failed {{n}}",
@@ -776,10 +776,6 @@
         "none": "All checks passed before this request"
       },
       "unchecked": "Not checked yet {{n}}",
-      "uncounted": {
-        "earlier": "Not counted: a result for an earlier round",
-        "excluded": "Not counted: sent after it was excluded"
-      },
       "unread": "Couldn't load the checklist",
       "via": {
         "api": "Reported by the AI (API)",

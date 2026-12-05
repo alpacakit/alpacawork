@@ -789,7 +789,7 @@
       "howHereCommand": "Neste projeto, verificado com este comando",
       "howLabel": "Método de verificação",
       "times": "{{what}} ×{{n}}",
-      "nth": "{{what}} na verificação {{n}}",
+      "nth": "Resultado {{n}}: {{what}}",
       "tries": "Resultados",
       "afterThis": "Depois desta solicitação",
       "ng": "Reprovadas {{n}}",
@@ -819,10 +819,6 @@
         "none": "Todas as verificações já aprovadas"
       },
       "unchecked": "Não verificadas {{n}}",
-      "uncounted": {
-        "earlier": "Não conta: resultado de uma rodada anterior",
-        "excluded": "Não conta: enviado após excluí-la"
-      },
       "unread": "Não foi possível carregar a lista de verificações",
       "via": {
         "api": "Informado pela IA (API)",

@@ -10,7 +10,7 @@ import { agentModelName } from "@/domain/agent-label";
 import { openCheckCatalog } from "@/state/check-catalog";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
-import { resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
+import { asOf, resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
 type Group = TaskChecklistView["groups"][number];
@@ -120,24 +120,26 @@ const madeMarked = (list: TaskChecklistView) =>
 
 /**
  * One check as every list of them draws it: its mark, its words and the results it had, opened to what it holds. A
- * record draws it as it stood then (`at`): its mark, its results up to then, and its log led by what set its mark then;
+ * record draws it as it stood then (`at`): its mark, its results up to then, and opened, what set its mark then first;
  * the rest of what it holds is the check as it is. Drawn in a well (`inWell`), what it holds sits on the panel's own
  * ground so it still stands apart.
  */
 function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { senders: Senders; tagged: boolean; inWell: boolean }) {
   const { t } = useTurnWords();
   const [open, setOpen] = useState(false);
-  // Opened, it leads with what set its mark (now, or when the record ended), or with the result its reader picked.
+  // Opened, it leads with what set its mark (now, or when the record ended), or with the result its reader picked until
+  // it is closed again.
   const [picked, pick] = useState<number | null>(null);
-  const all = tries(item);
-  const lead = all.find(each => each.event.seq === picked)?.event ?? standingAt(item, at) ?? item.events.at(-1);
+  const all = tries(item), until = asOf(at), standing = standingAt(item, at);
+  const chosen = all.find(each => each.event.seq === picked) ?? all.find(each => each.event === standing);
+  const lead = chosen?.event ?? standing;
   const global = globalCheck(item.source);
   const scope = useCatalogScope();
   const reused = item.source.kind === "catalog" ? item.source.check : null;
   return <li>
     {/* Each part sits on the first line of the words, so a line that unfolds to its whole text keeps its mark and
         its results where they were; the padding centres one line in the row's height. */}
-    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`${ROW} items-start py-[calc((--spacing(8)-1lh)/2)] text-soft narrow:py-[calc((--spacing(11)-1lh)/2)]`}>
+    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); if (open) pick(null); setOpen(!open); }} className={`${ROW} items-start py-[calc((--spacing(8)-1lh)/2)] text-soft narrow:py-[calc((--spacing(11)-1lh)/2)]`}>
       <CheckMark status={status} />
       {/* Most checks are reused ones; those made in this task lead their words with a mark, wherever their folder, so the
           words keep the line's width and the mark is read with them. */}
@@ -150,8 +152,8 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
         line's and ends before the next line starts. First the answer: the result that set its mark, whole; then every
         result as a row of marks to read any of them in its place; then what it asks and where it comes from. */}
     <DisclosureBody open={open}><div className={`mb-2 ml-3 flex flex-col gap-3 rounded-md px-3 py-2.5 ${inWell ? "bg-raised" : "bg-well"}`}>
-      {lead && <Said event={lead} n={all.find(each => each.event === lead)?.n} senders={senders} />}
-      <Tries all={all} at={at} shown={lead} pick={pick} />
+      {lead && <Said event={lead} n={chosen?.n} after={Date.parse(lead.at) > until} senders={senders} />}
+      <Tries all={all} until={until} shown={lead} pick={pick} />
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
       {(item.pass.trim() !== item.text.trim() || item.reason) && <div className="flex flex-col gap-3 border-t border-rule pt-3">
         {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{item.pass}</p></Part>}
@@ -169,36 +171,35 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
         <dd className="m-0 flex min-w-0 flex-col items-start text-ink">
           {reused && scope
             ? <button type="button" onClick={() => openCheckCatalog({ ...scope, check: reused, path: item.path })}
-                className="-mx-1 rounded-sm px-1 text-left underline underline-offset-2 hover:bg-hover narrow:-my-3 narrow:py-3">{sourceWords(item.source, t)}</button>
+                className="-mx-1 rounded-sm px-1 text-left underline underline-offset-2 hover:bg-hover narrow:-my-3.5 narrow:py-3.5">{sourceWords(item.source, t)}</button>
             : <span>{sourceWords(item.source, t)}</span>}
           {global && global !== (item.source.kind === "catalog" ? item.source.check : undefined) && <span className="text-soft">{t("turns.checklist.follows", { check: global })}</span>}</dd>
       </dl>
     </div></DisclosureBody></li>;
 }
 
-/** An event's colour where it is named: a result in its state's, what was done to the item itself plain. */
-const SAID = { ok: "text-done", ng: "text-(--sent-back)" } as const;
 /** The rule beside what was said: the colour of the result it is. */
 const SAID_RULE = { ok: "border-done", ng: "border-(--sent-back)" } as const;
 
 /**
- * What a check's opened part leads with: one event, whole. A result is named by which of the item's checks it was ("NG
- * on check 3"), then when and who sent it; what was done to the item itself (added, reopened, set aside) by what it was.
+ * What a check's opened part leads with: one event, whole. A result is named by which of the item's results it was
+ * ("Result 3: NG"), then when and who sent it, and in a record whether it came after the request (`after`); what was done
+ * to the item itself (added, reopened, set aside) by what it was.
  */
-function Said({ event, n, senders }: { event: Event; n: number | undefined; senders: Senders }) {
+function Said({ event, n, after, senders }: { event: Event; n: number | undefined; after: boolean; senders: Senders }) {
   const { t, clock } = useTurnWords();
   const who = useSender(event.run, senders);
   const sent = event.kind === "ok" || event.kind === "ng" ? event : null;
   const detail = sent?.detail;
   const trial = detail?.trial;
   const what = sent ? t(`turns.checklist.status.${sent.kind}`) : t(`turns.checklist.event.${event.kind}`);
-  return <div data-check-said className={`flex min-w-0 flex-col gap-1 border-l-3 pl-3 ${sent ? SAID_RULE[sent.kind] : "border-rule"}`}>
+  return <div data-check-said className={`flex min-w-0 flex-col gap-1 border-l-2 pl-3 ${sent ? SAID_RULE[sent.kind] : "border-rule"}`}>
     <p className="m-0 flex flex-wrap items-baseline gap-x-2">
-      <span className={sent ? `font-semibold ${SAID[sent.kind]}` : "text-ink"}>{sent && n ? t("turns.checklist.nth", { n, what }) : what}</span>
+      <span className={sent ? `font-semibold ${TONE[sent.kind]}` : "text-ink"}>{sent && n ? t("turns.checklist.nth", { n, what }) : what}</span>
       <span className="text-xs text-soft tabular-nums">{clock(event.at)}</span>
       {who && <span className="text-xs text-soft">{who}</span>}
       {detail && detail.via !== "ok" && detail.via !== "ng" && <span className="text-xs text-soft">{t(`turns.checklist.via.${detail.via}`)}</span>}
-      {event.uncounted && <span className="text-xs text-soft">{t(`turns.checklist.uncounted.${event.uncounted}`)}</span>}</p>
+      {after && <span className="text-xs text-soft">{t("turns.checklist.afterThis")}</span>}</p>
     {trial && <p className="m-0 flex flex-wrap gap-x-2 text-xs text-soft"><code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{shellCommand(trial.argv)}</code>
       <span className="whitespace-nowrap">{t("turns.checklist.exit", { code: detail.exitCode })}</span>
       <span>{trial.commit ? t("turns.checklist.commit", { commit: trial.commit.slice(0, 7) }) : t("turns.checklist.noCommit")}</span>
@@ -210,27 +211,27 @@ function Said({ event, n, senders }: { event: Event; n: number | undefined; send
 
 /**
  * Every result a check had, oldest first, as a row of marks, "1 NG · 2 NG | 3 NG · 4 OK", a rule where it was reopened to
- * check a new version. The one read above is filled; pressing another reads it there. In a record, the results that came
- * after it are drawn dashed. One result alone is what the part leads with already.
+ * check a new version. The one read above is filled; pressing another reads it there, the mark kept under the finger. In a
+ * record, the results that came after it (`until`) are drawn dashed, filled or not. One result alone is what the part
+ * leads with already.
  */
-function Tries({ all, at, shown, pick }: { all: Try[]; at?: string; shown: Event | undefined; pick: (seq: number) => void }) {
+function Tries({ all, until, shown, pick }: { all: Try[]; until: number; shown: Event | null; pick: (seq: number) => void }) {
   const { t } = useTurnWords();
   if (all.length < 2) return null;
-  const until = at === undefined ? Infinity : Date.parse(at);
   return <ol data-check-tries aria-label={t("turns.checklist.tries")} className="m-0 flex list-none flex-wrap items-center gap-2 p-0">
     {all.map(({ event, n, round }, index) => {
       const chosen = event === shown, after = Date.parse(event.at) > until;
       const what = t(`turns.checklist.status.${event.kind}`);
       return <li key={event.seq} className="flex items-center gap-2">
-        {index > 0 && round !== all[index - 1]!.round && <span aria-hidden className="mx-1 h-5 w-px bg-soft/60" />}
+        {index > 0 && round !== all[index - 1]!.round && <span aria-hidden title={t("turns.checklist.event.reopened")} className="mx-1 h-5 w-px bg-line" />}
         <button type="button" aria-pressed={chosen} aria-label={`${t("turns.checklist.nth", { n, what })}${after ? ` (${t("turns.checklist.afterThis")})` : ""}`}
-          title={after ? t("turns.checklist.afterThis") : undefined} onClick={() => pick(event.seq)}
-          className={`relative inline-flex h-7 min-w-11 items-center justify-center gap-1 rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap tabular-nums after:absolute after:-inset-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink narrow:h-8 ${after ? "border-dashed" : ""} ${chosen ? `${event.kind === "ok" ? "border-done bg-done" : "border-(--sent-back) bg-(--sent-back)"} text-raised` : `${SAID_RULE[event.kind]} ${SAID[event.kind]} hover:bg-hover`}`}>
+          title={after ? t("turns.checklist.afterThis") : undefined} onClick={press => { keepPressedRow(press.currentTarget); pick(event.seq); }}
+          className={`relative inline-flex h-7 min-w-11 items-center justify-center gap-1 rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap tabular-nums after:absolute after:-inset-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink narrow:h-8 ${chosen ? `${event.kind === "ok" ? "bg-done" : "bg-(--sent-back)"} text-raised` : `${TONE[event.kind]} hover:bg-hover`} ${after ? `border-dashed ${chosen ? "border-ink" : SAID_RULE[event.kind]}` : SAID_RULE[event.kind]}`}>
           <span>{n}</span><span>{what}</span></button></li>;
     })}</ol>;
 }
 
-/** The last results a check's line shows; what came before them is in its log. */
+/** The last results a check's line shows; every one of them is in its opened part. */
 const SHOWN_RUNS = 3;
 /**
  * At the end of a check's line, once it was sent back and had more than one result: each in its state's colour, in the

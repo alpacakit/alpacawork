@@ -26,6 +26,9 @@ export function useChecklistRead(taskId: string, last: string | undefined) {
   return read;
 }
 
+/** The time a check is drawn as of: the record a request ended with (`at`), or now without it. */
+export const asOf = (at?: string) => at === undefined ? Infinity : Date.parse(at);
+
 /**
  * Where each item stood when a request ended (`at`: the record it ended with), each item in one place: passed in it, NG,
  * still to check, or passed before it and not checked again (`kept`). What was set aside, or added later, is in none.
@@ -35,10 +38,10 @@ export type TurnChecks = { at: string; ok: Item[]; ng: Item[]; unchecked: Item[]
 /**
  * The event in effect on an item at `at` (inclusive; now, without it): its last one then that counted. An event the
  * server did not count (`uncounted`, from its foldChecklist) changed nothing, so the one before it still holds. Null
- * before it was added. Where a check stood, its results up to then and what its log leads with are all cut here.
+ * before it was added. Where a check stood, its results up to then and what its opened part leads with are all cut here.
  */
 export function standingAt(item: Item, at?: string): Event | null {
-  const until = at === undefined ? Infinity : Date.parse(at);
+  const until = asOf(at);
   let found: Event | null = null;
   for (const event of item.events) {
     if (Date.parse(event.at) > until) break;
@@ -82,7 +85,7 @@ export function tries(item: Item): Try[] {
 export type Run = { kind: Sent["kind"]; n: number };
 /** The results an item had by `at` (inclusive; all, without it), oldest first, each run of one result as one: NG, NG, OK is NG ×2 then OK. */
 export function resultRuns(item: Item, at?: string): Run[] {
-  const until = at === undefined ? Infinity : Date.parse(at), runs: Run[] = [];
+  const until = asOf(at), runs: Run[] = [];
   for (const { event } of tries(item)) {
     if (Date.parse(event.at) > until) break;
     const last = runs.at(-1);

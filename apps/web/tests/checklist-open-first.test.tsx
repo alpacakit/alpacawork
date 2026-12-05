@@ -132,13 +132,22 @@ test("a check in a record opens to the result that set its mark then, and every 
   row.click();
   await waitFor(() => expect(said(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
   expect(said(row)).toContain("turns.checklist.nth 1");
+  expect(said(row)).not.toContain("turns.checklist.afterThis");
   const marks = tryMarks(row);
   expect(marks.map(mark => mark.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
   // The result that came after the request is there, told apart as after it.
   expect(marks[1]!.getAttribute("aria-label")).toContain("turns.checklist.afterThis");
   marks[1]!.click();
   await waitFor(() => expect(said(row)).toContain("ok said at 2026-12-04T11:30:00Z"));
+  // Read in its place, it says it came after the request too.
+  expect(said(row)).toContain("turns.checklist.afterThis");
   expect(tryMarks(row).map(mark => mark.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+  // Closed and opened again, it leads with what set its mark then once more.
+  row.click();
+  await waitFor(() => expect(row.getAttribute("aria-expanded")).toBe("false"));
+  row.click();
+  await waitFor(() => expect(said(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
+  expect(tryMarks(row).map(mark => mark.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
 });
 
 test("a check opens to the last thing said of it, numbered among its results, each earlier one a press away", async () => {
