@@ -834,11 +834,11 @@
     "wrap": "Wrap lines"
   },
   "modelChoice": {
-    "current": "{{stage}} · This model had a {{rate}} pass rate",
-    "startingPoint": "{{stage}} · Starting model because too few jobs passed with lighter models",
-    "trial": "{{stage}} · Trying one rung lighter after consecutive passes",
-    "tried": "{{stage}} · Tried one rung lighter after consecutive passes",
-    "review": "Reviews use the starting model",
-    "unavailable": "A different model was selected because the chosen model hit a limit"
+    "current": "{{stage}} · We’re using this lighter model because its recent pass rate is {{rate}}.",
+    "startingPoint": "{{stage}} · We’re keeping the same model because too few jobs have passed with lighter models.",
+    "trial": "{{stage}} · We’re trying a model one rung lighter because jobs passed in a row.",
+    "tried": "{{stage}} · We tried a model one rung lighter because jobs passed in a row.",
+    "review": "We keep the same model for reviews.",
+    "unavailable": "We chose a different model because the chosen model hit a limit."
   }
 }

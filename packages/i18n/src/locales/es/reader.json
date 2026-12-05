@@ -877,11 +877,11 @@
     "wrap": "Ajustar líneas"
   },
   "modelChoice": {
-    "current": "{{stage}} · Este modelo registró un {{rate}} de aceptación",
-    "startingPoint": "{{stage}} · Se usó el modelo inicial porque aún hay pocos trabajos aprobados con modelos más ligeros",
-    "trial": "{{stage}} · Tras varias aprobaciones seguidas, se está probando un modelo un nivel más ligero",
-    "tried": "{{stage}} · Tras varias aprobaciones seguidas, se probó un modelo un nivel más ligero",
-    "review": "Las revisiones usan el modelo inicial",
-    "unavailable": "Se eligió otro modelo porque el elegido inicialmente llegó a su límite"
+    "current": "{{stage}} · Usamos este modelo más ligero porque su tasa de aceptación reciente es del {{rate}}.",
+    "startingPoint": "{{stage}} · Mantenemos el modelo porque aún se han aprobado pocos trabajos con modelos más ligeros.",
+    "trial": "{{stage}} · Estamos probando un modelo un nivel más ligero porque se aprobaron varios trabajos seguidos.",
+    "tried": "{{stage}} · Se probó un modelo un nivel más ligero porque se aprobaron varios trabajos seguidos.",
+    "review": "Mantenemos el mismo modelo para las revisiones.",
+    "unavailable": "Elegimos otro modelo porque el primero alcanzó su límite."
   }
 }

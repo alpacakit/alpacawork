@@ -84,8 +84,10 @@ function ModelsTable({ view, stages }: { view: AnalysisModelsView; stages: Proje
     ? t("models.startingPointModel", { model: modelName(view, start).short }) : t("models.startingPoint"), t("models.next")]
     : [t("models.definePass")];
   const show = (at: number) => !one || selected === at;
+  const passRule = t("models.passRule");
   const rate = (evidence: Stage["recent"]) => evidence.rate === null ? "—" :
     t("models.rate", { rate: percent.format(evidence.rate), count: evidence.results });
+  const recent = (stage: Stage) => <span data-tip={passRule} data-tip-tap="">{rate(stage.recent)}</span>;
 
   const trialStatus = (stage: Stage) => {
     const next = stage.nextTrial;
@@ -106,7 +108,7 @@ function ModelsTable({ view, stages }: { view: AnalysisModelsView; stages: Proje
     </>;
   };
   const metrics = (stage: Stage): ReactNode[] => {
-    if (!view.enabled) return [rate(stage.recent)];
+    if (!view.enabled) return [recent(stage)];
     const current = stage.current;
     const index = current ? view.ladder.findIndex(rung => sameModel(rung, current)) : -1;
     return [
@@ -114,7 +116,9 @@ function ModelsTable({ view, stages }: { view: AnalysisModelsView; stages: Proje
         <AgentLabel label={modelName(view, current)} mark={false} />
         {index > 0 && <small className="text-soft">{t("models.lighter", { count: index })}</small>}
       </span> : "—",
-      rate(stage.recent), start && sameModel(current, start) ? null : rate(stage.startingPoint), trialStatus(stage),
+      recent(stage),
+      start && sameModel(current, start) ? <span className="text-soft">{t("models.sameAsCurrent")}</span> : rate(stage.startingPoint),
+      trialStatus(stage),
     ];
   };
 
@@ -126,9 +130,10 @@ function ModelsTable({ view, stages }: { view: AnalysisModelsView; stages: Proje
       </colgroup>
       <thead><tr className="text-xs text-soft">
         <th scope="col" className="pb-1.5 text-start align-bottom font-normal">{t("models.stage")}</th>
-        {columns.map((name, at) => show(at) && <th scope="col" key={at}
+        {columns.map((name, at) => show(at) && <th scope="col" key={one ? "picker" : at}
           className="px-2 pb-1.5 text-end align-bottom font-normal hyphens-auto [overflow-wrap:break-word] [word-break:auto-phrase]">
-          {one ? <TableColumnPicker label={t("models.chooseColumn")} columns={columns} selected={selected} onChange={setSelected} /> : name}
+          {one ? <TableColumnPicker label={t("models.chooseColumn")} columns={columns} selected={selected} onChange={setSelected} />
+            : at === (view.enabled ? 1 : 0) ? <span data-tip={passRule}>{name}</span> : name}
         </th>)}
       </tr></thead>
       <tbody className="border-t border-rule">
