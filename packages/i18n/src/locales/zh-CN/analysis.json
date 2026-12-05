@@ -406,5 +406,53 @@
     "more_other": "其他 {{count}} 项",
     "title": "正在调查或改进",
     "yourTurn": "轮到你"
+  },
+  "models": {
+    "title": "各阶段使用的模型",
+    "disabled": "自动选择已关闭。模型按设置的顺序启动。",
+    "stage": "阶段",
+    "current": "当前模型",
+    "recent": "近期通过率",
+    "startingPoint": "初始模型通过率",
+    "startingPointModel": "初始模型通过率 · {{model}}",
+    "sameAsCurrent": "与当前相同",
+    "next": "下次试用",
+    "project": "项目",
+    "pendingModel": "试用中：等待 {{model}} 的结果",
+    "ready": "下次试用 {{model}}",
+    "returned": "{{model}}（{{evidence}}）→ 已换回原模型",
+    "retryReady": "下次再试",
+    "review": "审查沿用初始模型",
+    "lightest": "没有更轻量的模型",
+    "stages": {
+      "research": "调研",
+      "design": "设计",
+      "build": "实现",
+      "fix": "修正",
+      "review": "审查",
+      "write": "撰写"
+    },
+    "areas": {
+      "ui": "界面",
+      "logic": "逻辑",
+      "data": "数据",
+      "docs": "文档",
+      "ops": "运维",
+      "other": "其他"
+    },
+    "chooseColumn": "显示列",
+    "disabledModel": "自动选择已关闭。按设置顺序从 {{model}} 开始。",
+    "definePass": "通过率",
+    "areaPass": "各领域的通过率",
+    "order": "模型顺序",
+    "passRule": "首次报告直接获采纳计 1 分，修改计 0.5 分，重做或不采纳计 0 分。\n总分除以计入的结果数。\n用户要求重做时按两项 0 分计。\n表中显示实际的结果数。",
+    "windowRule_other": "每个阶段、每个模型统计最近 {{count}} 项已有结果的工作。上方选择的时间范围不影响这里的统计。",
+    "orderRule": "按单价从高到低排序，同一模型按推理强度从高到低排序。低两档指从初始模型往下数两位。",
+    "trialEvidence": "{{model}} · {{evidence}}",
+    "window_other": "最近 {{count}} 项工作",
+    "rate_other": "{{rate}} · {{count}} 项",
+    "lighter_other": "低 {{count}} 档",
+    "after_other": "再通过 {{count}} 项后试用 {{model}}",
+    "retryAfter_other": "再通过 {{count}} 项后重试"
   }
 }

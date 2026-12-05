@@ -7,7 +7,7 @@ import { isRunEnded, isRunStopped } from '@alpacawork/contract/run';
 import { runUsage, runUsageSource, sumRunUsage, totalTokenCounters, type UsageTotal } from '@alpacawork/contract';
 import { runFailureKind } from '@alpacawork/contract/run-failure';
 import { runErrorCause } from '../runs/error-cause.js';
-import { resultHeadOf } from './workspace-records.js';
+import { historyModelRuns, resultHeadOf } from './workspace-records.js';
 import { excerpt, historyRequestLength, reportWords } from './history-turn-words.js';
 import type { Decision } from '../control/recorded-verdicts.js';
 import type { HistoryTurnRecords, TurnJobRecords, TurnRun } from './history-turn-records.js';
@@ -635,11 +635,11 @@ export async function readTurnUses(inputs: Inputs, cache: RunTallyCache, records
 export async function readTurnWork(inputs: Inputs, cache: RunTallyCache, records: HistoryTurnRecords['records']): Promise<TurnWork> {
   const uses = await readTurnUses(inputs, cache, records, true);
   const names = ({ skills, mcp }: ReturnType<typeof uses.seat>) => ({ skills: skills.map(skill => skill.name), mcp });
-  return { ...inputs.work,
+  const jobs = inputs.work.jobs.flatMap(job => {
+    const usage = names(uses.job(job.id));
+    return job.at && !usage.skills.length && !usage.mcp.length ? [] : [{ ...job, ...usage }];
+  });
+  return { ...inputs.work, jobs, ...historyModelRuns(records, jobs.flatMap(job => job.report ? [job.report.run] : [])),
     seats: inputs.work.seats.map(row => ({ ...row, ...names(uses.seat(row.key)) })),
-    jobs: inputs.work.jobs.flatMap(job => {
-      const usage = names(uses.job(job.id));
-      return job.at && !usage.skills.length && !usage.mcp.length ? [] : [{ ...job, ...usage }];
-    }),
   };
 }

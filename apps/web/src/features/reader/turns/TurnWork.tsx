@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { TurnHead, TurnVerdict } from "@alpacawork/contract";
+import type { RequestModelChoice, TurnHead, TurnVerdict } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { RegionSkeleton, turnWorkRoom, useWaitFrom, workLineRoom } from "@/components/ui/skeleton";
@@ -39,7 +39,7 @@ const reveal = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
   if (below > 0) area.scrollBy({ top: below, behavior: reducedMotion() ? "auto" : "smooth" });
 });
 
-export type TurnWorkProps = { /** It stands under the report or question it produced (and that record's verdicts stay there). */ hang?: boolean; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
+export type TurnWorkProps = { ownerChoice?: RequestModelChoice; /** It stands under the report or question it produced (and that record's verdicts stay there). */ hang?: boolean; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; records: readonly HistoryRow[]; open: WorkOpen; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
 
 /**
  * A turn's work as far as it is held, never read for it: what its head line and its verdicts say comes from the read the
@@ -156,5 +156,5 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   return <>{!hang && verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={props.result} taskId={props.task.id} />}
     <div ref={box} data-turn-work={turnKey} data-turn-work-shown={shown} data-turn-work-folded={!shown || undefined} data-row-cut={hang || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
     <button type="button" data-turn-work-head aria-expanded={shown} onClick={fold} className="block w-full text-left aria-expanded:hover:bg-(--card-hover) group-data-opens/work:group-hover/work:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{line}</button>
-    <DisclosureBody open={shown} swap={rowKeys(rows)} className="mr-0 overflow-clip pr-0">{!quiet && <LiveSeats live={head.live} work={work} rows={rows} />}<div data-turn-flow-all>{flow()}</div></DisclosureBody></div></>;
+    <DisclosureBody open={shown} swap={rowKeys(rows)} className="mr-0 overflow-clip pr-0">{!quiet && <LiveSeats live={head.live} work={work} rows={rows} ownerChoice={props.ownerChoice} />}<div data-turn-flow-all>{flow()}</div></DisclosureBody></div></>;
 });

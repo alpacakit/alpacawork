@@ -1,7 +1,7 @@
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { taskStatement } from "@alpacawork/contract/coordinator";
-import type { TurnJob, TurnSeat, TurnVerdict } from "@alpacawork/contract";
+import type { TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { choiceWord } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -19,6 +19,7 @@ import { watchCut } from "@/lib/words-cut";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import { LaneTrack, LANE_TINT, sameLanes, type Flow, type LaneInk, type RowLanes } from "../lanes";
 import type { MarkdownTask } from "../MarkdownBody";
+import { ModelChoiceReason } from "../ModelChoiceReason";
 import { ReportBody } from "../ReportBody";
 import { meantEnding, SeatMark, seatModel, SENT_BACK_INK, UseMark, useEndingWords, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
 import { AnswerPicks, VerdictCompletion, useVerdictDetails } from "./TurnVerdict";
@@ -26,7 +27,7 @@ import { AnswerPicks, VerdictCompletion, useVerdictDetails } from "./TurnVerdict
 export type WorkReading = { task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void };
 type RowProps = {
   row: WorkRow; track: RowLanes<LaneInk>; count: number; flow: Flow; sender?: TurnSeat; receiver?: TurnSeat; home: string;
-  named: boolean; namedSeats: boolean; reading: WorkReading; jump?: (id: string) => void;
+  named: boolean; namedSeats: boolean; reading: WorkReading; modelRuns?: TurnWork["modelRuns"]; jump?: (id: string) => void;
 };
 
 /** What the work's rows call a seat where its role alone does not tell it from another (TurnFlow's lane names). */
@@ -41,7 +42,7 @@ export const seatInk = (seat: TurnSeat | undefined): LaneInk => seat?.role === "
 const compact = (text: string) => text.replace(/\s+/g, " ").trim();
 const mark = (icon: IconName, color: string) => <span aria-hidden className="flex size-3.5 items-center justify-center rounded-full text-lit" style={{ background: color }}><Icon name={icon} className="size-2.5" /></span>;
 
-export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, flow, sender, receiver, home, named, namedSeats, reading, jump }: RowProps) {
+export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, flow, sender, receiver, home, named, namedSeats, reading, modelRuns, jump }: RowProps) {
   const { t } = useTurnWords();
   const name = useSeatName();
   const dotInk = seatInk(sender);
@@ -70,7 +71,7 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, fl
   const used = report && (row.job.skills.length > 0 || row.job.mcp.length > 0);
   const about = request?.again?.at || request?.answers?.title ? <RequestContext again={request.again?.at} answers={request.answers?.title} /> : undefined;
   return <DetailRow at={row.at} kind={kind} sender={sender} receiver={receiver} receiverVisible={namedSeats} lines={lines}
-    text={text} outcome={used ? <Usage job={row.job} /> : undefined}
+    text={text} modelChoice={report && sender?.role !== "owner" ? modelRuns?.[report.run] : undefined} outcome={used ? <Usage job={row.job} /> : undefined}
     tone={failed ? "var(--error)" : undefined} tag={request?.again ? t("turns.redoTag") : undefined}
     addressed={{ job: request?.id ?? (row.job.requests.some(each => each.id === row.job.id) ? undefined : row.job.id), piece: row.job.id, run: report?.run, open: request ? "request" : "report" }}
     more={!!more || !!about} replacesPreview={!!more} expanded={more || about ? (close, settle) => <>
@@ -81,7 +82,7 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, fl
 }, (a, b) => a.row.key === b.row.key && a.row.kind === b.row.kind && a.row.at === b.row.at && a.row.seat === b.row.seat && a.row.to === b.row.to
   && sameContent(a.row, b.row) && sameLanes(a.track, b.track) && a.count === b.count && a.flow === b.flow
   && a.sender === b.sender && a.receiver === b.receiver && a.home === b.home && a.named === b.named
-  && a.namedSeats === b.namedSeats && a.reading === b.reading && a.jump === b.jump);
+  && a.namedSeats === b.namedSeats && a.reading === b.reading && a.modelRuns === b.modelRuns && a.jump === b.jump);
 
 function sameContent(a: WorkRow, b: WorkRow) {
   if (a.kind === "request" && b.kind === "request") return a.job === b.job && a.request === b.request;
@@ -97,10 +98,10 @@ type Address = { job?: string; piece?: string; run?: string; record?: string; op
 
 /** The heading and its two-line preview have the same geometry before and after expansion. */
 function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisible, lines, text, outcome, action, tone, tag, more, named, addressed, verdict,
-  expanded, renderText, replacesPreview }: {
+  expanded, renderText, replacesPreview, modelChoice }: {
   at: string; kind: string; sender?: TurnSeat; /** Who said it where they have no seat here, as its record names them. */ from?: string;
   receiver?: TurnSeat; recipient?: string; receiverVisible?: boolean; lines: ReactNode;
-  text: string; outcome?: ReactNode; action?: ReactNode; tone?: string; tag?: string; more?: boolean; named?: boolean; addressed?: Address; verdict?: string;
+  text: string; modelChoice?: ComponentProps<typeof ModelChoiceReason>["choice"]; outcome?: ReactNode; action?: ReactNode; tone?: string; tag?: string; more?: boolean; named?: boolean; addressed?: Address; verdict?: string;
   expanded?: (close: () => void, settle: (state: string) => void) => ReactNode; renderText?: (text: string) => ReactNode; replacesPreview?: boolean;
 }) {
   const { t, clock } = useTurnWords();
@@ -129,6 +130,7 @@ function DetailRow({ at, kind, sender, from, receiver, recipient, receiverVisibl
       {tag && <span className="flex-none" style={{ color: SENT_BACK_INK }}>{tag}</span>}
       {canOpen && <span className="-mr-1.5 ml-auto flex flex-none items-center"><DisclosureChevron open={shown} /></span>}
     </span>
+    <ModelChoiceReason choice={modelChoice} completed />
     {text && !(shown && replacesPreview) && <span ref={preview} data-turn-preview className={`min-w-0 wrap-anywhere text-sm ${shown ? "text-ink" : "text-row-words"} ${hasTail ? "line-clamp-1" : "line-clamp-2"}`}>{text}</span>}
   </>;
   const trigger = "flex w-full min-w-0 flex-col items-stretch text-left";

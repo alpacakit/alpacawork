@@ -632,8 +632,12 @@ export type AnalysisAtView = z.infer<typeof analysisAtViewSchema>;
 
 export const analysisModelsInput = z.strictObject({
   history: z.boolean().optional(),
+  summary: z.union([z.literal('all'), projectIdSchema]).optional(),
+}).refine(input => !input.history || input.summary === undefined, {
+  path: ['summary'], message: 'Summary cannot be used with history',
 });
 const rungIdentity = z.strictObject({ model: z.string(), effort: z.string().nullable() });
+const modelResult = modelPassesSchema.extend({ results: count });
 const modelRung = rungIdentity.extend({ effort: z.string(), agent: z.string(), values: selectionSchema, cost: z.number(), assumed: z.boolean() });
 const catalogModel = z.strictObject({
   id: z.string(), cost: z.object({ input: z.number().optional(), output: z.number().optional(),
@@ -642,20 +646,27 @@ const catalogModel = z.strictObject({
 });
 export const analysisModelsViewSchema = z.strictObject({
   enabled: z.boolean(),
+  startingModel: rungIdentity.extend({ name: z.string() }).nullable(),
   catalog: z.strictObject({ version: z.number().nullable(), fetchedAt: z.string().nullable(), checking: z.boolean(),
-    checkedAt: z.string().nullable(), failure: z.string().nullable() }),
+    checkedAt: z.string().nullable(), failure: z.string().nullable() }).optional(),
   ladder: z.array(modelRung),
-  excluded: z.array(z.strictObject({ agent: z.string(), model: z.string(), id: z.string().nullable(), reason: z.string() })),
+  excluded: z.array(z.strictObject({ agent: z.string(), model: z.string(), id: z.string().nullable(), reason: z.string() })).optional(),
   projects: z.array(z.strictObject({
     project: z.string(),
-    reviewChecks: z.strictObject({ since: z.string().nullable(), checklistNg: z.number(), fixes: z.number() }),
+    reviewChecks: z.strictObject({ since: z.string().nullable(), checklistNg: z.number(), fixes: z.number() }).optional(),
     stages: z.array(z.strictObject({
       stage: requestStageSchema, current: rungIdentity.nullable(), reason: modelSelectionSchema.shape.reason,
-      recent: modelPassesSchema, startingPoint: modelPassesSchema,
-      rungs: z.array(rungIdentity.extend({ inLadder: z.boolean(), evidence: modelPassesSchema })),
-      areas: z.array(z.strictObject({ area: z.enum(['ui','logic','data','docs','ops','other']), evidence: modelPassesSchema })),
-      jobs: z.number(), pending: z.number(), fixes: z.number(), redos: z.number(),
-      acceptedJobs: z.number(), elapsedMs: z.number(), costUsd: z.number(), pricedJobs: z.number(),
+      recent: modelResult, startingPoint: modelResult,
+      nextTrial: z.discriminatedUnion('kind', [
+        z.strictObject({ kind: z.literal('review') }),
+        z.strictObject({ kind: z.literal('lightest') }),
+        z.strictObject({ kind: z.literal('pending'), model: rungIdentity, candidate: rungIdentity.nullable() }),
+        z.strictObject({ kind: z.literal('next'), candidate: rungIdentity, remaining: count }),
+      ]).nullable(),
+      rungs: z.array(rungIdentity.extend({ inLadder: z.boolean(), evidence: modelResult })),
+      areas: z.array(z.strictObject({ area: z.enum(['ui','logic','data','docs','ops','other']), evidence: modelResult })),
+      jobs: count.optional(), pending: count.optional(), fixes: count.optional(), redos: count.optional(),
+      acceptedJobs: count.optional(), elapsedMs: count.optional(), costUsd: z.number().optional(), pricedJobs: count.optional(),
     })),
   })),
   history: z.strictObject({

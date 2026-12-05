@@ -1,4 +1,4 @@
-import { requestStageSchema } from './model-selection.js';
+import { historyModelRunsSchema, requestModelChoiceSchema, requestStageSchema } from './model-selection.js';
 import { checklistIdSchema, checklistSubmissionSchema } from './checklists.js';
 import { aiStackPrefixSchema } from './ai-stack.js';
 import { contextViewSchema } from './agent-context.js';
@@ -241,6 +241,7 @@ export const controlRunSchema = z.object({
   /** This Run's immutable admission values, not the placement creation selection. */
   launchValues: selectionSchema,
   requestId: z.string().min(1).nullable(), caller: runCallerSchema,
+  modelChoice: requestModelChoiceSchema.optional(),
   /** The Run record's launch directory, when supplied by the backend. Never derive it from Task.path. */
   cwd: z.string().startsWith('/'),
   resumes: runIdSchema.nullable(), continues: z.boolean(),
@@ -635,6 +636,7 @@ export const taskHistorySchema = z.object({
    * oldest event to the first one begun after its newest), so each end of a row can say its agent.
    */
   tasks: z.record(z.string(), z.object({ title: z.string(), parentId: z.string().nullable(), crew: historyCrewSchema.optional() }).strict()).optional(),
+  modelRuns: historyModelRunsSchema.optional(),
   /** Each turn the events are of. */
   turns: z.record(turnKeySchema, turnHeadSchema).optional(),
   /** The versions of the Task's figures; absent where it has no turns. */
@@ -924,6 +926,7 @@ export const taskHistoryWindowSchema = z.object({
   oldestKey: historyCursorSchema.nullable(),
   hasOlder: z.boolean(),
   tasks: taskHistorySchema.shape.tasks,
+  modelRuns: taskHistorySchema.shape.modelRuns,
   /** Each turn the window's events are of; absent with no events. */
   turns: taskHistorySchema.shape.turns,
   figures: taskHistorySchema.shape.figures,

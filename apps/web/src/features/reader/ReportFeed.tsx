@@ -35,7 +35,8 @@ import { usePageSentinel } from "@/data/page-sentinel";
 import type { Task, TaskDetail, TaskState } from "@/data/types";
 import { isCurrentWait } from "@/domain/pending-report";
 import { FINISH_MARK, firstReportMedia, isInstruction, reportEvent, reportTone, turnRecord, type ReportEvent } from "@/domain/report-events";
-import { endAgents } from "@/domain/end-agent";
+import { ModelChoiceReason } from "./ModelChoiceReason";
+import { endAgents, recordedAgent } from "@/domain/end-agent";
 import { firstReportLine, previewWords } from "@/domain/report-labels";
 import { answerLine, closedSaysAll, historyRows, namesRecipient, namesUnmetRecipient, rowTargets, sameRow, type HistoryRow, type NameEnd, type RowOutcome } from "@/domain/history-rows";
 import { crewOf, type PeopleIndex } from "@/domain/people";
@@ -230,6 +231,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     });
     return named;
   }, [pages]);
+  const modelRuns = pages?.[0]?.modelRuns;
   const events = useMemo(() => {
     const events = new Map<string, HistoryEvent>();
     pages?.forEach(page => page.events.forEach(event => events.set(eventKey(event), event)));
@@ -588,8 +590,14 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const railOf = ({ turn, places, carded }: TurnPlan) => {
     const work = workOf(turn), endRow = turnEnd(turn), end = !!endRow;
     return places.map(place => {
-      if (place.part === "work") return carded ? <WorkingCard key={`work:${turn.key}`} task={task} turn={work} asks={turn.asks} onFollow={onFollow} inTurn />
-        : <WorkRow key={`work:${turn.key}`} at={place.at} agent={agentAt(selfFlow.from, place.at, "from")} {...work!} hang={end} />;
+      if (place.part === "work") {
+        if (carded) return <WorkingCard key={`work:${turn.key}`} task={task} turn={work} asks={turn.asks} onFollow={onFollow} inTurn />;
+        const runId = endRow?.report.wroteIn;
+        const agent = endRow && runId ? agentAt.forRun(runId) ?? recordedAgent(endRow.flow.from)
+          : agentAt(selfFlow.from, place.at, "from");
+        return <WorkRow key={`work:${turn.key}`} at={place.at}
+          agent={agent} ownerChoice={runId ? modelRuns?.[runId] : undefined} {...work!} hang={end} />;
+      }
       if (place.part === "reply") return item(place.row, { hands: place.hands, reply: true, passed: false, answers: false, handed: place.handed, verdicts: null, endAbove: false, figures: null });
       return item(place.row, { hands: place.hands, reply: false, passed: place.passed, answers: place.answers, handed: NO_ROWS,
         verdicts: place.verdicts ? turn : null, endAbove: place.endAbove, figures: turn.head && !turn.head.live && place.row.key === endRow?.key ? { turn: turn.key, from: turn.head.from, worked: turn.head.seats > 0 } : null });
@@ -732,7 +740,7 @@ function FeedDays({ days, placed, self, firstScreen, children }: { days: readonl
  * itself, so its head names only the owner. Its line runs on through the work's own room under it (TurnWork's frame).
  * Drawn again only when one of its props is another (each compared as it is: values, and the turn's own objects).
  */
-const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { at: string; /** The owner's agent when the work started. */ agent?: string }) {
+const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { at: string; /** The reporting Run's agent, or the owner's at the work's start if no Run is linked. */ agent?: string }) {
   const { reader: t } = useFeedWords();
   const label = useFeedClock(true);
   // Where its work stands open under it, the work's own first line says the owner's model: the head says it only folded.
@@ -753,6 +761,7 @@ const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { 
           <span className="-my-px ml-1.5 flex min-w-0 items-baseline narrow:my-0 narrow:ml-0.5"><PartyTag end={model ? { party: "self", agent: model } : { party: "self" }} /></span>
           {turn.head.live && <WorkingSince from={turn.head.from} />}
         </span>
+        {model && <ModelChoiceReason choice={turn.ownerChoice} completed className="col-span-2 mt-1" />}
       </div>
       <TurnWork {...turn} />
     </article>
@@ -1457,6 +1466,7 @@ function WorkingLead({ run, live, task, onFollow, mark }: { run: ControlRunDTO; 
       {run.activity?.context && <CapCentred className="text-xs"><ContextMeter context={run.activity.context} press conversations={task.conversations ?? undefined} /></CapCentred>}
       <CardEnd open={opens ? open : undefined} />
     </div>
+    <ModelChoiceReason choice={run.modelChoice} className="mt-1 narrow:mt-1.5" />
     <TookOver run={run} />
     <div ref={asked}>{aim ? <span ref={aimBox} data-turn-aim className={`mt-1 text-xs text-soft narrow:mt-1.5 ${open ? "block" : "line-clamp-1"}`}>
       {/* Named, so what they were asked does not read as what they said under it. */}

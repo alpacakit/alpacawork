@@ -28,6 +28,14 @@ function modelKey(provider: string | undefined, model: string) {
   return model.includes('/') ? model : provider ? `${provider}/${model}` : null;
 }
 
+/** Match a recorded catalog ID to a launch's model, including a Claude profile's model-family alias. */
+export function matchesSelectedModel(id: string, adapter: string, model: string | null) {
+  if (model === null) return false;
+  const provider = providers[adapter];
+  return modelKey(provider, model) === id ||
+    provider === 'anthropic' && Object.hasOwn(aliases, model) && id.startsWith(`anthropic/claude-${model}-`);
+}
+
 export function observedModel(root: string, run: number, configured: string | null): string | null {
   return reportedModel(root, run) ?? (configured !== null && !Object.hasOwn(aliases, configured) ? configured : null);
 }
@@ -95,10 +103,15 @@ function supportsEffort(candidate: Candidate, model: CatalogModel | undefined, e
     (model?.efforts?.includes(effort) ?? true);
 }
 
+function startingModel(config: AgentsSettings, candidates: readonly Candidate[]) {
+  const row = defaultAiStack(config)[0];
+  const candidate = candidates.find(candidate => candidate.agent === row?.agent && candidate.model === row.values.model);
+  return { row, candidate };
+}
+
 export function modelLadder(config: AgentsSettings, candidates: readonly Candidate[], models: readonly CatalogModel[]) {
   const catalog = new Map(models.map(model => [model.id, model]));
-  const start = defaultAiStack(config)[0];
-  const baseline = candidates.find(candidate => candidate.agent === start?.agent && candidate.model === start.values.model);
+  const { row: start, candidate: baseline } = startingModel(config, candidates);
   const effort = start?.values.effort;
   const unit = (candidate: Candidate) => {
     const price = pricedTokens(catalog.get(candidate.id ?? '')?.cost, weights);
@@ -129,5 +142,7 @@ export function modelLadder(config: AgentsSettings, candidates: readonly Candida
       cheaper.push(makeRung(candidate, effort!, cost!));
     }
   }
-  return { ladder: [...ladder, ...cheaper.sort((left, right) => right.cost - left.cost)], excluded };
+  return { ladder: [...ladder, ...cheaper.sort((left, right) => right.cost - left.cost)], excluded,
+    configuredStart: start?.values.model ? { model: baseline?.id ?? start.values.model, effort: effort ?? null,
+      name: start.values.model, values: start.values, configuredOnly: true } : null };
 }

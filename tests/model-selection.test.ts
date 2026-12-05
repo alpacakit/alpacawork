@@ -17,7 +17,10 @@ import { analysisModels } from '@alpacawork/backend/test-dist/models/analysis.js
 import { ModelCatalog, latestCatalog, modelCatalog } from '@alpacawork/backend/test-dist/models/catalog.js';
 import { modelWorkArea, resultVerdict } from '@alpacawork/backend/test-dist/models/evidence.js';
 import { modelCandidates, modelLadder } from '@alpacawork/backend/test-dist/models/ladder.js';
-import { chooseModelRung, type StageEvidence } from '@alpacawork/backend/test-dist/models/selection.js';
+import { chooseModelRung, consecutiveModelPasses, type StageEvidence } from '@alpacawork/backend/test-dist/models/selection.js';
+import { runModelChoices } from '@alpacawork/backend/test-dist/runs/run-view.js';
+import { inertFixtureLaunch } from './helpers/agent-stub.ts';
+import { request, run } from './helpers/fake-records.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
 const passed = { score: 1, weight: 1 }, redo = { score: 0, weight: 2 };
@@ -31,6 +34,16 @@ const catalogEntry = (id: string, price: number) => ({ id, cost: {
 const source = (price: number) => ({
   anthropic: { id: 'anthropic', models: { 'claude-opus-5-5': catalogEntry('claude-opus-5-5', price) } },
   openai: { id: 'openai', models: { [strong]: catalogEntry(strong, price), [light]: catalogEntry(light, 1) } },
+});
+
+test('trial progress counts only consecutive passes on the current rung', () => {
+  const pass = { rung: 1, verdict: passed }, anotherRung = { rung: 0, verdict: passed };
+  const fix = { rung: 1, verdict: { score: 0.5, weight: 1 } };
+  assert.equal(consecutiveModelPasses([pass, pass, fix, pass], 1), 2);
+  assert.equal(consecutiveModelPasses([pass, anotherRung, pass], 1), 1);
+  assert.equal(consecutiveModelPasses([anotherRung, pass], 1), 0);
+  assert.equal(consecutiveModelPasses([], 1), 0);
+  assert.equal(consecutiveModelPasses([{ rung: -1, verdict: passed }], -1), 0);
 });
 
 test('a stage starts strong and moves down with sufficient recent evidence', () => {
@@ -157,6 +170,28 @@ test('results unrelated to model quality are omitted and user redos count twice'
   assert.equal(modelWorkArea([]), 'other');
 });
 
+test('a continuation inherits its model choice until a new conversation starts, and a fallback Run does not show it', () => {
+  const modelChoice = { stage: 'build', selection: { reason: 'trial', model: 'anthropic/claude-opus-5-5',
+    effort: 'medium', evidence: { count: 0, rate: null } } } as const;
+  const placement = 'PL1', task = 'T1';
+  const make = (id: string, resumes: string | null, effort = 'medium') =>
+    run(id, task, placement, { resumes, launch: inertFixtureLaunch('claude', { model: 'opus', effort }) });
+  const runs = [make('R1', null), make('R2', 'R1', 'high'), make('R3', 'R2'), make('R4', null), make('R5', 'R4')];
+  const requests = runs.map(r => request(r.requestId, task, placement, { mode: r.resumes ? 'continue' : 'new',
+    ...(r.id === 'R1' ? { modelChoice } : {}) }));
+  assert.deepEqual([...runModelChoices(runs, requests)], [['R1', modelChoice], ['R3', modelChoice]]);
+});
+
+test('a nested project summary uses its root evidence and an unknown project has no summary', async t => {
+  const f = await taskFlow(t);
+  const all = analysisModels(f.root, { summary: 'all' }, null);
+  assert.equal(all.projects.length, 1);
+  assert.notEqual(all.projects[0]!.project, f.project);
+  assert.deepEqual(analysisModels(f.root, { summary: f.project }, null), all);
+  assert.deepEqual(analysisModels(f.root, { summary: f.project }, f.project), all);
+  assert.throws(() => analysisModels(f.root, { summary: 'P999' }, null), { code: 'not_found' });
+});
+
 test('admission keeps named choices and learns only from the first result of an automatic job', async t => {
   const f = await taskFlow(t);
   const settings = {
@@ -194,7 +229,7 @@ test('admission keeps named choices and learns only from the first result of an 
   await f.confirm(off.id, off.runId);
   const disabled = analysisModels(f.root, {}, null).projects[0]!.stages.find(row => row.stage === 'build')!;
   assert.equal(disabled.jobs, 1);
-  assert.deepEqual(disabled.rungs[0]?.evidence, { count: 1, rate: 1 });
+  assert.deepEqual(disabled.rungs[0]?.evidence, { count: 1, results: 1, rate: 1 });
   assert.equal(fetch.mock.callCount(), 0);
 
   settings.automaticModelSelection = true;
@@ -283,9 +318,9 @@ test('admission keeps named choices and learns only from the first result of an 
   assert.equal(fix.jobs, 1);
   assert.ok(fix.rungs.every(rung => rung.evidence.count === 0));
   const row = stages.find(row => row.stage === 'build')!;
-  assert.deepEqual(row.startingPoint, { count: 9, rate: 1 });
+  assert.deepEqual(row.startingPoint, { count: 9, results: 9, rate: 1 });
   assert.deepEqual(row.rungs.find(rung => rung.effort === 'medium'), {
-    model: 'anthropic/claude-opus-5-5', effort: 'medium', inLadder: true, evidence: { count: 2, rate: 0 },
+    model: 'anthropic/claude-opus-5-5', effort: 'medium', inLadder: true, evidence: { count: 2, results: 1, rate: 0 },
   });
   assert.equal(row.redos, 1);
   assert.equal(row.fixes, 1);
@@ -324,7 +359,7 @@ test('admission keeps named choices and learns only from the first result of an 
 
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 31 * 86_400_000 });
   const aged = analysisModels(f.root, {}, f.project).projects[0]!.stages.find(item => item.stage === 'build')!;
-  assert.deepEqual(aged.startingPoint, { count: 8, rate: 1 });
+  assert.deepEqual(aged.startingPoint, { count: 8, results: 8, rate: 1 });
   assert.equal(aged.jobs, row.jobs);
   t.mock.timers.reset();
 

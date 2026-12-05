@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { analysisModelsViewSchema } from "@alpacawork/contract/analysis";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { api, resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
@@ -50,6 +51,12 @@ function seriesOf(view: UsageBreakdownView): UsageSeriesView {
  */
 export function useLaunchReads(project: string | null, span: Span, bucket: Bucket, enabled: boolean) {
   return [useUsageSeries(project, { period: "all" }, bucket, "model", null, enabled), useUsageSeries(project, span, bucket, "model", null, enabled)] as const;
+}
+
+export function useModelsView(project: string | null, enabled: boolean) {
+  const root = useWorkspaceInfo(info => info.root);
+  return useQuery({ ...resources.analysisView(root, "models", { summary: project ?? "all" }, analysisModelsViewSchema),
+    enabled, placeholderData: undefined });
 }
 
 /**

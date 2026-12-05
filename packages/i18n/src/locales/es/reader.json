@@ -872,5 +872,13 @@
   "wrapToggle": {
     "unwrap": "Mostrar las líneas sin ajustar",
     "wrap": "Ajustar líneas"
+  },
+  "modelChoice": {
+    "current": "{{stage}} · Usamos este modelo más ligero porque su tasa de aceptación reciente es del {{rate}}.",
+    "startingPoint": "{{stage}} · Mantenemos el modelo porque aún se han aprobado pocos trabajos con modelos más ligeros.",
+    "trial": "{{stage}} · Estamos probando un modelo un nivel más ligero porque se aprobaron varios trabajos seguidos.",
+    "tried": "{{stage}} · Se probó un modelo un nivel más ligero porque se aprobaron varios trabajos seguidos.",
+    "review": "Mantenemos el mismo modelo para las revisiones.",
+    "unavailable": "Elegimos otro modelo porque el primero alcanzó su límite."
   }
 }

@@ -1,5 +1,5 @@
 import type { ControlRunDTO, HistoryCrewDTO, PlacementDTO } from '@alpacawork/contract/control';
-import { agentLabel } from './agent-label';
+import { agentLabel, runAgentLabel } from './agent-label';
 import type { FlowEnd } from './flow';
 import type { PeopleIndex } from './people';
 
@@ -24,7 +24,7 @@ type Ran = Pick<ControlRunDTO, 'id' | 'placementId' | 'agent' | 'modelId' | 'eff
  * as it came): finished Tasks are in no live index, and the live index holds only each placement's latest Run. Every Run
  * is counted once by its ID, whichever brought it, so an older row is said by the Run of its own time.
  */
-export function endAgents(people: Pick<PeopleIndex, 'placements' | 'runsByPlacement'>, crews: readonly (readonly [string, HistoryCrewDTO])[] = []): EndAgent {
+export function endAgents(people: Pick<PeopleIndex, 'placements' | 'runsByPlacement'>, crews: readonly (readonly [string, HistoryCrewDTO])[] = []) {
   const placements = new Map<string, Placed>(people.placements);
   const runs = new Map<string, Ran>();
   for (const list of people.runsByPlacement.values()) for (const run of list) runs.set(run.id, run);
@@ -67,13 +67,18 @@ export function endAgents(people: Pick<PeopleIndex, 'placements' | 'runsByPlacem
     }
   };
   const after = (runs: readonly Ran[], at: string) => runs.find(run => begun(run) >= at);
-  return (end, at, side) => {
+  const label: EndAgent = (end, at, side) => {
     const recorded = recordedAgent(end);
-    if (recorded || !end.taskId || end.party === 'you' || end.party === 'coordinator') return recorded;
+    if (recorded) return recorded;
+    if (!end.taskId || end.party === 'you' || end.party === 'coordinator') return;
     const placement = standing(end, at);
-    if (!placement) return undefined;
+    if (!placement) return;
     const runs = runsOf(placement.id);
     const run = side === 'from' ? before(runs, at) ?? after(runs, at) : after(runs, at) ?? before(runs, at);
-    return run ? agentLabel(run.modelId, run.effort, run.agent) : agentLabel(null, null, placement.profileKey);
+    return run ? runAgentLabel(run) : agentLabel(null, null, placement.profileKey);
   };
+  return Object.assign(label, { forRun: (id: string) => {
+    const run = runs.get(id);
+    return run && runAgentLabel(run);
+  } });
 }

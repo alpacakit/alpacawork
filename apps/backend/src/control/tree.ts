@@ -1,11 +1,11 @@
 /** The screen's Runs and placements of one read point, and this workspace's environment facts. */
-import { enabledAgents, type ControlRunDTO, type ControlTreeDTO } from '@alpacawork/contract';
+import { enabledAgents, type ControlRunDTO, type ControlTreeDTO, type RequestModelChoice } from '@alpacawork/contract';
 import { CONFIG_FILE } from '@alpacawork/raw';
-import { RunStore, type ReadRunSnapshot } from '@alpacawork/runs';
+import { RunStore, type ReadRunSnapshot, type StoredRequest } from '@alpacawork/runs';
 import { runFolder, type ReadRunRecord, type RunActivityView, type RunRecord } from '@alpacawork/contract/run';
 import type { PlacementStore } from './placements.js';
 import { projectPlacementRuntimes } from './runtime.js';
-import { recordedRun } from '../runs/run-view.js';
+import { recordedRun, runModelChoices } from '../runs/run-view.js';
 import { readRunActivity } from '../runs/activity.js';
 import { readRunActivityView } from '../agents/context-limits.js';
 import { failureAvailability, readRunFailure, runErrorCause } from '../runs/error-cause.js';
@@ -27,16 +27,17 @@ export type RunFolderFacts = { readonly activity: RunActivityView | null; readon
  * A Run as the screen shows it, with its folder's facts: the one mapping of a Run record to the screen's Run. The
  * projection passes the facts its records captured (TaskBundle.runFiles); controlRuns reads them from the folder.
  */
-export function runView(run: ReadRunRecord, files: RunFolderFacts | undefined): ControlRunDTO {
+export function runView(run: ReadRunRecord, files: RunFolderFacts | undefined, modelChoice?: RequestModelChoice): ControlRunDTO {
   const errorCause = runErrorCause(run.availability, files?.errorCause);
-  return { ...recordedRun(run), takesInput: !!runtimeAdapter(run.launch.adapter)?.input,
+  return { ...recordedRun(run, modelChoice), takesInput: !!runtimeAdapter(run.launch.adapter)?.input,
     ...(errorCause ? { errorCause } : {}),
     activity: run.state === 'running' ? files?.activity ?? null : null };
 }
 /** The screen's Runs of `records`, their folder facts read now. */
-export function controlRuns(root: string, records: readonly ReadRunRecord[]): ControlRunDTO[] {
+export function controlRuns(root: string, records: readonly ReadRunRecord[], requests: readonly StoredRequest[] = []): ControlRunDTO[] {
+  const choices = runModelChoices(records, requests);
   return records.map(run => runView(run, { errorCause: failureAvailability(readRunFailure(root, run)),
-    activity: run.state === 'running' ? readRunActivityView(root, run) : null }));
+    activity: run.state === 'running' ? readRunActivityView(root, run) : null }, choices.get(run.id)));
 }
 /** What a placement's runtime reads of its Task: the wire type leaves out a toState the record holds as null. */
 const runtimeTask = (task: Pick<ControlTreeDTO['tasks'][number], 'state' | 'log'>) =>

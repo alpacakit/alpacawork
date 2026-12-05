@@ -872,5 +872,13 @@
   "wrapToggle": {
     "unwrap": "Mostrar linhas sem quebra",
     "wrap": "Quebrar linhas"
+  },
+  "modelChoice": {
+    "current": "{{stage}} · Usamos este modelo mais leve porque a taxa de aprovação recente dele é de {{rate}}.",
+    "startingPoint": "{{stage}} · Mantemos o modelo porque ainda há poucos trabalhos aprovados com modelos mais leves.",
+    "trial": "{{stage}} · Estamos testando um modelo um nível mais leve porque vários trabalhos foram aprovados em sequência.",
+    "tried": "{{stage}} · Testamos um modelo um nível mais leve porque vários trabalhos foram aprovados em sequência.",
+    "review": "Mantemos o mesmo modelo nas revisões.",
+    "unavailable": "Escolhemos outro modelo porque o primeiro atingiu o limite."
   }
 }

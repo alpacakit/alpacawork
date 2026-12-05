@@ -829,5 +829,13 @@
   "wrapToggle": {
     "unwrap": "Show lines unwrapped",
     "wrap": "Wrap lines"
+  },
+  "modelChoice": {
+    "current": "{{stage}} · We’re using this lighter model because its recent pass rate is {{rate}}.",
+    "startingPoint": "{{stage}} · We’re keeping the same model because too few jobs have passed with lighter models.",
+    "trial": "{{stage}} · We’re trying a model one rung lighter because jobs passed in a row.",
+    "tried": "{{stage}} · We tried a model one rung lighter because jobs passed in a row.",
+    "review": "We keep the same model for reviews.",
+    "unavailable": "We chose a different model because the chosen model hit a limit."
   }
 }

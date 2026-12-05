@@ -10,6 +10,7 @@ import { conversationChangeSchema } from './history-conversation.js';
 import { runIdSchema, taskIdSchema } from './fields.js';
 import { runErrorCauseSchema } from './run-failure.js';
 import { runReasonSchema } from './run-contract.js';
+import { historyModelRunsSchema } from './model-selection.js';
 
 const instant = z.iso.datetime({ offset: true });
 const count = z.number().int().nonnegative();
@@ -144,6 +145,7 @@ export const turnWorkSchema = z.object({
   version: z.string().min(1),
   /** From the turn's start to its result, or to the last work while it has none or work went on after it. */
   ms: count, toResult: z.boolean(), tokens: count.nullable(),
+  modelRuns: historyModelRunsSchema.optional(),
   seats: z.array(turnSeatSchema), jobs: z.array(turnJobSchema), notes: z.array(turnNoteSchema),
   /** When each seat's Runs of it ran, for that seat's line. `back`: that Run's result was sent back or set aside. */
   working: z.array(z.object({ seat: seatKey, from: instant, to: instant.nullable(), back: z.boolean() }).strict()),

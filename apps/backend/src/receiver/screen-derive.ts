@@ -14,6 +14,7 @@ import { compareRunIds, hasContinuableSession, runFailureResolution, type ReadRu
 import type { RunId } from '@alpacawork/contract/fields';
 import { byTaskNumber } from '@alpacawork/contract/moved';
 import { openQuestions, speaksForUser, type ControlTask } from '@alpacawork/raw';
+import { modelChoicesOf } from './workspace-records.js';
 import { automaticIndex, type AutomaticIndex, type StoredRequest } from '@alpacawork/runs';
 import type { ChangeKey } from '@alpacawork/db';
 import { runView } from '../control/tree.js';
@@ -197,7 +198,9 @@ export const deriveTask: DeriveTask = (records, id) => {
   if (!bundle) throw new Error(`Task ${id} is not in the records`);
   const runsAvailable = runRecordsAvailable(records);
   const view = { ...controlTaskView(bundle.task), files: bundle.files };
-  const runs = runsAvailable ? [...bundle.runs].sort(compareRunIds).map(run => runView(run, bundle.runFiles?.get(run.id))) : [];
+  const choices = runsAvailable ? modelChoicesOf(bundle) : null;
+  const runs = runsAvailable ? [...bundle.runs].sort(compareRunIds)
+    .map(run => runView(run, bundle.runFiles?.get(run.id), choices?.get(run.id))) : [];
   const runById = new Map(bundle.runs.map(run => [run.id, run]));
   const activity = new Map(runs.map(run => [run.id, run.activity]));
   const runtimes = projectPlacementRuntimes(bundle.placements, new Map([[id, { state: view.state,

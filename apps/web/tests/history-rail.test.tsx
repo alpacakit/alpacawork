@@ -6,6 +6,8 @@ import { useViewStore } from "../src/state/view-store";
 import { useTimeView } from "../src/state/time-view";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
+import { historyCursor } from "@alpacawork/contract";
+import { widenHistory } from "../src/data/history-window";
 import { turnResources } from "../src/data/turns";
 import { dto, historyFixture, screenData, TestWorkspace, tree } from "./fixtures";
 
@@ -17,6 +19,37 @@ async function inEnglish() {
   await i18n.changeLanguage("en");
   onTestFinished(async () => { await i18n.changeLanguage(was); });
 }
+
+test("folded work for named and unstaged requests shows the model of the Run that reported", async () => {
+  await inEnglish();
+  const turn = (key: string, runId: string, time: string) => historyFixture([
+    { id: `report-${key}`, kind: "report", at: `${time}:50Z`, runId, title: "Work reported", turn: { key, part: "result" } },
+    { id: key, kind: "request", at: `${time}:00Z`, by: "main", title: "Work requested", turn: { key, part: "ask" } },
+  ]);
+  const older = turn("named-request", "R1074", "2026-09-24T16:24");
+  const newer = turn("unstaged-request", "R1075", "2026-09-24T16:46");
+  const head = (from: string) => ({ from, to: null, seats: 1, version: "1", live: false, reasons: [] });
+  const placement = { id: "PL1", profileKey: "claude", responsible: true, startedAt: "2026-09-24T15:00:00Z", endedAt: null };
+  const crewRun = (id: string, agent: string, modelId: string, at: string) =>
+    ({ id, placementId: placement.id, agent, modelId, effort: "high", at });
+  const prior = crewRun("R1073", "claude", "opus", "2026-09-24T16:23:00Z");
+  const named = crewRun("R1074", "codex", "gpt-6.2-sol", "2026-09-24T16:24:10Z");
+  const unstaged = crewRun("R1075", "claude", "opus", "2026-09-24T16:46:10Z");
+  const tasks = (...runs: (typeof named)[]) => ({ T1: { title: "Work", parentId: null, crew: { placements: [placement], runs } } });
+  const widened = widenHistory(
+    { events: newer, nextBefore: historyCursor(newer[1]!), tasks: tasks(unstaged), turns: { "unstaged-request": head(newer[1]!.at) } },
+    { generation: "a", sourcePv: 1 as never, events: older, hasOlder: false, oldestKey: historyCursor(older[1]!),
+      tasks: tasks(prior, named), turns: { "named-request": head(older[1]!.at) } },
+  );
+  const base = screenData(tree({ tasks: [dto()] }));
+  const data = { ...base, seed: () => {
+    base.seed();
+    queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, widened);
+  } };
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const model = (key: string) => document.querySelector(`[data-work-row="${key}"] [data-work-row-head] [data-row-agent]`)?.textContent;
+  await waitFor(() => expect([model("named-request"), model("unstaged-request")]).toEqual(["gpt-6.2-sol(high)", "opus(high)"]));
+});
 
 /**
  * Two turns of one day, each your words to the Coordinator, its instruction to the owner and the owner's report; the
