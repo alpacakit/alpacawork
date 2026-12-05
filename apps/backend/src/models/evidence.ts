@@ -67,8 +67,8 @@ export class ModelEvidence {
     this.projects = modelProjectIds(db, project);
   }
 
-  private *jobs(stage: RequestStage, options: { rung?: ModelRung; trial?: 'latest' | 'open'; judged?: true; after?: Job } = {}): Iterable<Job> {
-    const { rung, trial, judged, after } = options;
+  private *jobs(stage: RequestStage, options: { rung?: ModelRung; trial?: 'latest' | 'open'; judged?: true; since?: string; after?: Job } = {}): Iterable<Job> {
+    const { rung, trial, judged, since, after } = options;
     const select = `SELECT q.rowid AS row,q.id,q.placement_id,q.task_id,q.submitted_at,q.model_selection,
       (${openTask}) AS active,
       (${nextOnPlacement} ORDER BY n.rowid LIMIT 1) AS next
@@ -82,15 +82,16 @@ export class ModelEvidence {
       ${trial ? `AND ${choiceReason}='trial'` : ''}
       ${trial === 'open' ? `AND ${openTask} AND NOT EXISTS (${nextOnPlacement})
         AND NOT EXISTS (${terminalLog}) AND NOT EXISTS (${settledWork})` : ''}
+      ${since ? 'AND q.submitted_at>=?' : ''}
       ${after ? 'AND (q.submitted_at,q.rowid)>(?,?)' : ''}`;
     // The two arms allow SQLite to seek the stage/model/effort index for chosen rows and the null-model range
     // for ordinary launches. A configured row already has launch values in its first Run.
     const byRung = rung ? ` AND ${choiceModel}=? AND ${choiceEffort}=?
-      UNION ALL ${select} AND ${choiceModel} IS NULL AND EXISTS (
+      UNION ALL ${select} AND ${choiceModel} IS NULL AND ${choiceEffort} IS NULL AND EXISTS (
         SELECT 1 FROM runs r WHERE r.request_id=q.id AND r.attempt=0
           AND json_extract(r.record,'$.launch.values.effort')=?
           AND json_extract(r.record,'$.launch.values.model') IN (?,?,?))` : '';
-    const bound = [stage, this.projects, ...(after ? [after.at, after.row] : [])];
+    const bound = [stage, this.projects, ...(since ? [since] : []), ...(after ? [after.at, after.row] : [])];
     const rows = this.db.prepare(`${select}${byRung}
       ORDER BY submitted_at DESC,row DESC ${trial === 'latest' ? 'LIMIT 1' : ''}`).iterate(...bound,
       ...(rung ? [rung.model, rung.effort, ...bound, rung.effort, rung.values.model ?? null, rung.model, rung.model.split('/').at(-1)!] : []));
@@ -162,6 +163,7 @@ export class ModelEvidence {
   }
 
   stage(stage: RequestStage, ladder: readonly ModelRung[], detail?: (job: Job, result: JobResult | null, observation: Observation) => void): StageEvidence {
+    const since = new Date(Date.now() - MODEL_SELECTION.lookbackDays * 86_400_000).toISOString();
     const known = new Map<string, { result: JobResult | null; observation: Observation }>();
     const observe = (job: Job, remember = true) => {
       const prior = known.get(job.id);
@@ -173,20 +175,20 @@ export class ModelEvidence {
     };
     const verdicts = ladder.map(rung => {
       const decisions: Verdict[] = [];
-      for (const job of this.jobs(stage, { rung, judged: true })) {
+      for (const job of this.jobs(stage, { rung, judged: true, since })) {
         const { verdict, setting } = observe(job).observation;
         if (verdict && sameSetting(setting, rung)) decisions.push(verdict);
         if (decisions.length === MODEL_SELECTION.window) break;
       }
       return decisions;
     });
-    const [lastTrial] = this.jobs(stage, { trial: 'latest' });
+    const [lastTrial] = this.jobs(stage, { trial: 'latest', since });
     let pendingTrial = false;
     for (const job of this.jobs(stage, { trial: 'open' })) {
       if (observe(job).observation.pending) { pendingTrial = true; break; }
     }
     const recent: StageEvidence['recent'][number][] = [];
-    for (const job of this.jobs(stage, { judged: true, after: lastTrial })) {
+    for (const job of this.jobs(stage, { judged: true, since, after: lastTrial })) {
       const { verdict, setting } = observe(job).observation;
       if (verdict) recent.push({ rung: ladder.findIndex(rung => sameSetting(setting, rung)), verdict });
       if (recent.length === MODEL_SELECTION.passesBeforeTrial) break;

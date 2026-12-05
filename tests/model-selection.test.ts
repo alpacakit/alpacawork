@@ -44,6 +44,7 @@ test('a stage starts strong and moves down with sufficient recent evidence', () 
   assert.equal(choose({ verdicts: [[], [passed, passed, redo]] }).rows[0], 'strong');
   const good = [passed, passed, passed];
   assert.equal(choose({ verdicts: [[], good] }).rows[0], 'medium');
+  assert.equal(choose({ verdicts: [[], [], good] }).rows[0], 'strong');
   assert.equal(choose({ verdicts: [[], [redo, ...good]] }).rows[0], 'strong');
   assert.equal(choose({ verdicts: [[], good] }, 'review').rows[0], 'strong');
   const recent = Array.from({ length: 9 }, () => ({ rung: 0, verdict: passed }));
@@ -74,7 +75,7 @@ test('the ladder uses one lower effort, then cheaper priced models in configurat
     ['anthropic/claude-opus-5-5', 5], ['anthropic/claude-fable-5-2', 15], ['anthropic/claude-sonnet-5-5', 2],
     [`openai/${strong}`, 2], ['openai/gpt-6.2-astra', 9], [`openai/${light}`, 1],
   ].map(([id, price]) => ({ id: String(id), cost: catalogEntry(String(id), Number(price)).cost,
-    efforts: ['low', 'medium', 'high', 'xhigh'] }));
+    efforts: ['high', 'xhigh', 'medium', 'low'] }));
   const { ladder } = modelLadder(config, candidates, models);
   assert.deepEqual(ladder.map(({ agent, values: { model, effort } }) => [agent, model, effort]), [
     ['claude', 'opus', 'high'], ['claude', 'opus', 'medium'], ['claude', 'sonnet', 'high'],
@@ -283,7 +284,9 @@ test('admission keeps named choices and learns only from the first result of an 
   assert.ok(fix.rungs.every(rung => rung.evidence.count === 0));
   const row = stages.find(row => row.stage === 'build')!;
   assert.deepEqual(row.startingPoint, { count: 9, rate: 1 });
-  assert.deepEqual(row.rungs.find(rung => rung.effort === 'medium')?.evidence, { count: 2, rate: 0 });
+  assert.deepEqual(row.rungs.find(rung => rung.effort === 'medium'), {
+    model: 'anthropic/claude-opus-5-5', effort: 'medium', inLadder: true, evidence: { count: 2, rate: 0 },
+  });
   assert.equal(row.redos, 1);
   assert.equal(row.fixes, 1);
   assert.equal(row.acceptedJobs, 10);
@@ -318,6 +321,12 @@ test('admission keeps named choices and learns only from the first result of an 
   const writeView = analysisModels(f.root, {}, f.project).projects[0]!.stages.find(item => item.stage === 'write')!;
   assert.equal(writeView.pending, 1); // Only the queued baseline request remains open.
   assert.equal(writeView.rungs.find(rung => rung.effort === 'medium')?.evidence.count, 0);
+
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 31 * 86_400_000 });
+  const aged = analysisModels(f.root, {}, f.project).projects[0]!.stages.find(item => item.stage === 'build')!;
+  assert.deepEqual(aged.startingPoint, { count: 0, rate: null });
+  assert.equal(aged.jobs, row.jobs);
+  t.mock.timers.reset();
 
   f.store(store => store.write(() => store.connection.prepare("UPDATE model_catalog_versions SET models='[{}]'").run()));
   const warning = t.mock.method(console, 'warn', () => {});

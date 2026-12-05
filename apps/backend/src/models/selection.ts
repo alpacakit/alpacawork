@@ -1,6 +1,6 @@
 import type { ModelSelection, RequestStage } from '@alpacawork/contract';
 
-export const MODEL_SELECTION = { window: 10, minimum: 3, passRate: 0.8, passesBeforeTrial: 9 } as const;
+export const MODEL_SELECTION = { window: 10, minimum: 3, passRate: 0.8, passesBeforeTrial: 9, lookbackDays: 30 } as const;
 
 export type Verdict = { score: number; weight: number };
 export type StageEvidence = {
@@ -21,8 +21,13 @@ export function chooseModelRung<T>(rungs: readonly T[], stage: RequestStage, evi
   startable: readonly boolean[], unheld: readonly boolean[]) {
   const windows = rungs.map((_, index) => passRate(evidence.verdicts[index]?.slice(0, MODEL_SELECTION.window) ?? []));
   const review = stage === 'review';
-  const current = review ? 0 : windows.reduce((best, { count, rate }, index) =>
-    count >= MODEL_SELECTION.minimum && (rate ?? 0) >= MODEL_SELECTION.passRate ? index : best, 0);
+  let current = 0;
+  if (!review) {
+    for (const { count, rate } of windows.slice(1)) {
+      if (count < MODEL_SELECTION.minimum || (rate ?? 0) < MODEL_SELECTION.passRate) break;
+      current++;
+    }
+  }
   const streak = evidence.recent.slice(0, MODEL_SELECTION.passesBeforeTrial);
   const trial = !review && !evidence.pendingTrial && current + 1 < rungs.length && startable[current + 1] &&
     unheld[current + 1] && streak.length === MODEL_SELECTION.passesBeforeTrial &&

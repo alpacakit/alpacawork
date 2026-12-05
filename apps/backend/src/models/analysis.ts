@@ -29,7 +29,7 @@ export function analysisModels(root: string, input: AnalysisModelsInput, readSco
           const history = evidence.history(stage, versions, input.history === true, ladder);
           const plan = chooseModelRung(ladder, stage, history.evidence, open, open);
           const current = enabled ? plan.current : ladder[0] ?? null;
-          const rungs = ladder.map(({ model, effort }, index) => ({ model, effort, evidence: plan.windows[index]! }));
+          const rungs = ladder.map(({ model, effort }, index) => ({ model, effort, inLadder: true, evidence: plan.windows[index]! }));
           for (const change of history.changes) {
             const before = rungs.findIndex(row => row.model === change.before.model && row.effort === change.before.effort);
             const after = rungs.findIndex(row => row.model === change.model && row.effort === change.effort);
@@ -39,7 +39,8 @@ export function analysisModels(root: string, input: AnalysisModelsInput, readSco
             reason: !enabled ? 'disabled' as const : plan.reason === 'trial' ? (current === ladder[0] ? 'starting_point' as const : 'current' as const) : plan.reason,
             recent: current ? plan.windows[ladder.indexOf(current)]! : passRate([]), startingPoint: plan.windows[0] ?? passRate([]),
             areas: [...history.areas].map(([area, verdicts]) => ({ area, evidence: passRate(verdicts) })),
-            rungs: [...rungs, ...history.otherSettings.map(({ model, effort, verdicts }) => ({ model, effort, evidence: passRate(verdicts) }))],
+            rungs: [...rungs, ...history.otherSettings.map(({ model, effort, verdicts }) =>
+              ({ model, effort, inLadder: false, evidence: passRate(verdicts) }))],
             jobs: history.jobs, pending: history.pending, fixes: history.fixes, redos: history.redos,
             acceptedJobs: history.acceptedJobs, elapsedMs: history.elapsedMs, costUsd: history.cost, pricedJobs: history.pricedJobs };
         });

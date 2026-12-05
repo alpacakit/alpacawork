@@ -652,7 +652,7 @@ export const analysisModelsViewSchema = z.strictObject({
     stages: z.array(z.strictObject({
       stage: requestStageSchema, current: rungIdentity.nullable(), reason: modelSelectionSchema.shape.reason,
       recent: modelPassesSchema, startingPoint: modelPassesSchema,
-      rungs: z.array(rungIdentity.extend({ evidence: modelPassesSchema })),
+      rungs: z.array(rungIdentity.extend({ inLadder: z.boolean(), evidence: modelPassesSchema })),
       areas: z.array(z.strictObject({ area: z.enum(['ui','logic','data','docs','ops','other']), evidence: modelPassesSchema })),
       jobs: z.number(), pending: z.number(), fixes: z.number(), redos: z.number(),
       acceptedJobs: z.number(), elapsedMs: z.number(), costUsd: z.number(), pricedJobs: z.number(),

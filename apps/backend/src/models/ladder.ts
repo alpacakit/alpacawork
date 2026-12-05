@@ -10,7 +10,7 @@ const providers: Readonly<Record<string, string>> = { claude: 'anthropic', codex
 const aliases: Readonly<Record<string, string>> = {
   opus: 'claude-opus-5-5', fable: 'claude-fable-5-2', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5',
 };
-const effortOrder = ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+const effortOrder = ['low', 'medium', 'high', 'xhigh', 'max'];
 const weights = { input: 0.007, output: 0.004, cache_read: 0.972, cache_write: 0.018 } as const;
 
 export function pricedTokens(cost: CatalogModel['cost'], tokens: Record<keyof typeof weights, number>) {
@@ -113,10 +113,8 @@ export function modelLadder(config: AgentsSettings, candidates: readonly Candida
   if (hasBaseline) {
     ladder.push(makeRung(baseline, effort, baseCost));
     seen.add(baseline.id!);
-    const levels = baselineModel?.efforts ?? effortOrder;
-    const lower = levels.slice(0, Math.max(0, levels.indexOf(effort))).reverse()
-      .find(value => supportsEffort(baseline, baselineModel, value));
-    if (lower) ladder.push(makeRung(baseline, lower, baseCost));
+    const lower = effortOrder[effortOrder.indexOf(effort) - 1];
+    if (lower && supportsEffort(baseline, baselineModel, lower)) ladder.push(makeRung(baseline, lower, baseCost));
   }
   for (const candidate of candidates) {
     if (hasBaseline && candidate === baseline) continue;
