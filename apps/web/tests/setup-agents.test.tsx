@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import { Profiler } from 'react';
+import { fireEvent, render, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { parse } from 'yaml';
 import { DEFAULT_LIMITS } from '@alpacawork/contract';
@@ -9,7 +10,7 @@ import { chosenAgents, firstAgentOf, startAgents, usableAgents } from '../src/fe
 import type { AgentDraft } from '../src/features/panels/agent-settings-draft';
 
 // The step's reads, as the server answers them: each read is the same object from render to render, as a query's is.
-const given = vi.hoisted(() => ({ settings: {} as { data: unknown }, status: {} as { data: unknown }, saved: [] as { agents: string }[] }));
+const given = vi.hoisted(() => ({ settings: {} as { data: unknown }, status: {} as { data: unknown; isPending?: boolean }, saved: [] as { agents: string }[] }));
 vi.mock('../src/data/queries', () => ({
   useServerSettings: () => given.settings,
   useAgentStatus: () => given.status,
@@ -108,6 +109,27 @@ describe('the setup\'s agents', () => {
     const rows = startAgents([agent('codex', true), agent('pi', true)], { availability: { codex: seen('signed_out') } }, false);
     expect(rows.map(row => [row.name, row.status])).toEqual([['codex', 'signedOut'], ['pi', 'found']]);
   });
+});
+
+it('keeps the first-AI choice in every committed view when the check confirms the configured agents', () => {
+  given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  claude: {}\n  codex: {}\n  copilot: {}\n' } };
+  given.status = { data: undefined, isPending: true };
+  const container = document.createElement('div');
+  const client = new QueryClient();
+  const firstChoice = () => within(container).queryByText('agents.first', { exact: true }) !== null;
+  const commits: boolean[] = [];
+  const step = () => <QueryClientProvider client={client}>
+    <Profiler id="agents" onRender={() => { commits.push(firstChoice()); }}>
+      <AgentsStep onBack={vi.fn()} onNext={vi.fn()} />
+    </Profiler>
+  </QueryClientProvider>;
+  const screen = render(step(), { container });
+  expect(firstChoice()).toBe(true);
+  given.status = { data: { availability: { claude: seen('ready'), codex: seen('ready'), copilot: seen('ready') } } };
+  screen.rerender(step());
+  expect(screen.getAllByRole('radio')).toHaveLength(3);
+  expect(commits).toContain(true);
+  expect(commits).not.toContain(false);
 });
 
 describe('leaving the agents step', () => {

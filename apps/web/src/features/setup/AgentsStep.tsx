@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ import { useTelemetry } from "@/features/telemetry/data";
 import { TelemetryDetailsLink } from "@/features/telemetry/TelemetryDetailsLink";
 import { readServerAgents } from "@/features/panels/server-agent-draft";
 import { setupSave } from "./save";
-import { agentDisplayName, canWork, firstAgentOf, startAgents, usableAgents, type AgentSwitches, type StartAgent } from "./rules";
+import { agentDefaults, agentDisplayName, canWork, firstAgentOf, startAgents, usableAgents, type AgentSwitches, type StartAgent } from "./rules";
 import { FailureLine, Loading, StepButtonLayout, StepButtons } from "./parts";
 
 type Failure = { at: "agents" | "consent" | "check"; detail: string } | null;
@@ -30,7 +30,7 @@ const switchLabel = "inline-flex min-h-8 items-center gap-2.5 text-sm narrow:fle
 const switchState = "min-w-[3em] text-right narrow:min-w-0 narrow:text-xs";
 const signInButton = "min-h-10 px-4 text-base pointer-coarse:min-h-11 narrow:col-[2/-1] narrow:justify-self-start";
 const nextButton = "min-h-11 px-6 narrow:w-full";
-const loadingButton = "cursor-default border-transparent bg-placeholder text-transparent hover:bg-placeholder hover:text-transparent";
+const loadingButton = "pointer-events-none border-transparent bg-placeholder text-transparent";
 const firstAgentSection = "border-t border-line py-3 text-sm";
 const firstAgentChoices = "flex flex-wrap items-center gap-x-4 gap-y-2 text-muted";
 const firstAgentOption = "inline-flex min-h-8 items-center gap-1.5 pointer-coarse:min-h-11";
@@ -56,27 +56,15 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
   const checking = status.isPending || status.isFetching;
   const rows = useMemo(() => startAgents(drafts?.agents ?? [], status.data, checking), [drafts, status.data, checking]);
   const configuredOn = (name: string) => drafts?.agents.find(agent => agent.name === name)?.enabled ?? true;
-  // Each row's switch until the person moves it, decided once when the row is first seen usable: config.yaml's choice
-  // (a kind it does not list starts on only when signed in) when the first answered check found it usable, else on, as
-  // it was installed or signed in during the setup. null: first seen unusable, not decided yet.
-  const [defaults, setDefaults] = useState<Record<string, boolean | null>>({});
+  const [rememberedDefaults, rememberDefaults] = useState<Record<string, boolean | null>>({});
   const [chosen, setChosen] = useState<AgentSwitches>({});
   const [picked, setPicked] = useState<string | null>(null);
-  useEffect(() => {
-    if (!drafts || status.isPending) return;
-    setDefaults(before => {
-      const next = { ...before };
-      for (const row of rows) {
-        if (row.status === "checking" || typeof next[row.name] === "boolean") continue;
-        next[row.name] = !canWork(row) ? null : row.name in next ? true
-          : row.configured ? configuredOn(row.name) : row.status === "ready";
-      }
-      return next;
-    });
-  }, [drafts, rows]);
-  const initialized = rows.every(row => row.status !== "checking" && row.name in defaults);
+  const defaults = drafts && status.data ? agentDefaults(rows, configuredOn, rememberedDefaults) : rememberedDefaults;
+  // Keep the first observed default for later checks. Resolve it in this render so the inspection and its switches
+  // appear together, including when a slower settings or usage-data read still holds the placeholder on screen.
+  if (defaults !== rememberedDefaults) rememberDefaults(defaults);
   const readFailure = [settings, status, telemetry.status].find(read => read.isError);
-  const prepared = !!drafts && !status.isPending && initialized && !!telemetry.status.data;
+  const prepared = !!drafts && !!status.data && rows.every(row => row.status !== "checking") && !!telemetry.status.data;
   // The person's choice over the default; a row that cannot take work now is off, so it is neither offered nor saved enabled.
   const on = useMemo((): AgentSwitches => Object.fromEntries(rows.map(row => [row.name, canWork(row) && (chosen[row.name] ?? defaults[row.name] ?? false)])),
     [rows, chosen, defaults]);
