@@ -157,6 +157,11 @@ test("after a Task is explained, its row is to be opened, and the detail is expl
   // Not opened: the person's turn comes first, and the row is not asked for again.
   expect(shown({ tasks: 1, questions: 1, seen: read("working", "open-row") })).toBe("question");
   expect(shown({ tasks: 1, working: 1, seen: read("working", "open-row", "detail") })).toBe("working");
+  // The detail explained some other way (a question opened first): the row is not asked for afterwards.
+  expect(shown({ tasks: 1, working: 1, seen: read("working", "detail") })).toBe("working");
+  // Something written while the detail is being explained (a choice picked): what is written comes first.
+  expect(shown({ tasks: 1, questions: 1, open: "question", reading: true, drafting: true })).toBe("send-answer");
+  expect(shown({ stage: turn, tasks: 1, results: 1, open: "result", reading: true, drafting: true })).toBe("send-ready");
 });
 
 test("a Task being worked on, opened before anything has come back from it, points once at where it is stopped", () => {

@@ -296,7 +296,8 @@ export const GUIDE: readonly GuideEntry[] = [
   { id: "received", phase: "now", part: "coordinator", clear: ["foot", "overInput"], side: "top", when: f => f.busy && !f.soon, roles: "coordinator",
     say: t => t("tree:guide.say.received"), again: t => t("tree:guide.again.received") },
   // The detail, the first time a Task is seen in it (whatever opened it): what it is for, before what is done there.
-  { id: "detail", phase: "turn", part: "detail", clear: ["foot", "overInput"], side: "left", next: true, when: f => f.reading,
+  // Once something is written there (a choice picked), the person is past it: what is written comes first.
+  { id: "detail", phase: "turn", part: "detail", clear: ["foot", "overInput"], side: "left", next: true, when: f => f.reading && !f.drafting,
     say: t => t("tree:guide.say.detail") },
   // A question open in the detail with its answer in the input (a choice picked, or words written): the send button,
   // and where the answer goes. Above the question's own step, which said how to answer.
@@ -354,9 +355,10 @@ export const GUIDE: readonly GuideEntry[] = [
   // Other work: a Task left with no AI on it waits for the person, nothing there is the AI's yet.
   { id: "unassigned", phase: "work", part: "workingRow", side: "bottom", when: f => f.working > 0 && f.unowned === f.working,
     say: t => t("tree:guide.say.unassigned"), again: t => t("tree:guide.say.unassigned") },
-  // Once the Task is explained, its row is to be opened, while no Task is seen in the detail. Said once: opened (or
-  // pushed aside by the person's turn), the detail's step goes on from it.
-  { id: "open-row", phase: "work", part: "workingRow", side: "bottom", when: f => f.working > 0 && f.seen.has("working") && !f.reading,
+  // Once the Task is explained, its row is to be opened, while no Task is seen in the detail and the detail has not
+  // been explained yet (opened some other way). Said once: opened (or pushed aside by the person's turn), the detail's
+  // step goes on from it.
+  { id: "open-row", phase: "work", part: "workingRow", side: "bottom", when: f => f.working > 0 && f.seen.has("working") && !f.seen.has("detail") && !f.reading,
     say: t => t("tree:guide.say.openRow") },
   { id: "working", phase: "work", part: "workingRow", side: "bottom", next: true, when: f => f.working > 0, roles: "owner",
     say: t => t("tree:guide.say.working", { section: turnSection(t) }), again: t => t("tree:guide.again.working", { section: turnSection(t) }) },
