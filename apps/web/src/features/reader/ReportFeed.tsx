@@ -1607,9 +1607,9 @@ function HeadCopy({ text }: { text: () => string }) {
 
 /** The working row's mark: someone's Run is going, so it pulses (RailTime's `live`). */
 const WORKING_MARK = { kind: "start", tone: "working" } as const satisfies NonNullable<ReportEvent["mark"]>;
+/** Off the rail's turns, the working mark at the card's first line (--dot), standing where a row's time puts its own. */
+const WORK_DOT = <TimelineMark {...WORKING_MARK} live className={`${ON_RAIL} top-(--dot) z-1 -translate-y-1/2`} />;
 /** The same on the rail, where the card stands in its turn: the dot every row has, in the colour of work going on, pulsing, on the row's own line (--dot). */
-/** Off the rail's turns, the working mark at the card's first line, standing where a row's time puts its own. */
-const WORK_DOT = <TimelineMark kind="start" tone="working" live className={`${ON_RAIL} top-(--dot) z-1 -translate-y-1/2`} />;
 const LIVE_DOT = <TimelineMark kind="said" tone="working" live className={`${ON_RAIL} top-(--dot) z-1 -translate-y-1/2 bg-transparent ring-0 text-(--tint)`} />;
 
 /**
