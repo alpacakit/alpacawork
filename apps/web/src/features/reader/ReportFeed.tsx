@@ -1492,7 +1492,8 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
     return () => observer?.disconnect();
   }, [words, cut]);
   return <DisclosureBody open={open} least={least} className="mt-1 narrow:mt-1.5">
-    <div ref={clip} data-working-note dir="auto" style={shut ? { maxHeight: least || undefined } : undefined} className={`${NOTE} ${shut ? "line-clamp-2" : "block"}`}>
+    {/* Folded, clipped rather than hidden: a link the keys reach under the fold does not scroll the words inside it. */}
+    <div ref={clip} data-working-note dir="auto" style={shut ? { maxHeight: least || undefined, overflow: "clip" } : undefined} className={`${NOTE} ${shut ? "line-clamp-2" : "block"}`}>
       <MarkdownBody text={words} task={task} onFollow={onFollow} report variant="note" /></div>
   </DisclosureBody>;
 }
