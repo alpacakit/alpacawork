@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -558,4 +558,61 @@ test('a queued coordinator message follows the replacement conversation using th
     const prior = receipts(h.root).find(item => item.pid === latest.pids.agent)!.prompt;
     assert.match(prior, /An extra instruction/, 'earlier joined instructions follow their answered turn');
   } finally { await app.close(); }
+});
+
+/** Another conversation's coordinator turn on this AI ends at its session limit, which holds it for every Run. */
+function holdAi(h: Awaited<ReturnType<typeof setup>>, agent: string) {
+  const settings = readAgentsSettings(h.root);
+  assert.ok(settings.ok);
+  const launch = coordinatorLaunchSnapshot(settings.config, agent, 'start', h.path);
+  assert.ok(launch.ok);
+  h.store.write(tx => {
+    const conversationId = randomUUID(), requestId = randomUUID(), at = new Date().toISOString();
+    h.store.connection.prepare('INSERT INTO coordinator_conversations(id,started_at,cleared_at) VALUES (?,?,?)').run(conversationId, at, at);
+    tx.insertConversationRequest({ id: requestId, conversationId, headRunId: null, mode: 'new', body: 'Synthetic message',
+      deliveryState: 'queued', submittedAt: at });
+    const run = tx.createCoordinatorRun({ conversationId, requestId, agent, resumes: null, session: null,
+      cwd: h.root, launch: launch.launch, message: { context: null, intent: null, attachments: [] } }, 'Synthetic message');
+    tx.update({ ...run, state: 'running', started_at: at });
+    tx.finish({ ...run, state: 'failed', reason: 'exit', started_at: at, ended_at: at, availability: { cause: 'session_limit' } },
+      { state: 'missing', text: null });
+  });
+}
+
+test('a coordinator turn keeps a held AI among its reserves, for a failure after its limit has passed', async t => {
+  const h = await setup(t);
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }, { agent: 'plain', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  holdAi(h, 'codex');
+  const settings = readAgentsSettings(h.root);
+  assert.ok(settings.ok);
+  const next = coordinatorLaunchFor(h.store.connection, settings.config, randomUUID());
+  assert.equal(next.row?.agent, 'claude');
+  assert.deepEqual(next.kind === 'unavailable' ? null : next.following.map(row => row.agent).slice(0, 2), ['codex', 'plain']);
+});
+
+test('a task on a held AI stays there without preparing a reserve that is held too', async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  for (const agent of Object.keys(h.config.agents)) holdAi(h, agent);
+  // Preparing this reserve would fail outright.
+  const loop = join(h.root, 'loop');
+  symlinkSync(loop, loop);
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    agents: { ...h.config.agents, codex: { ...h.config.agents.codex, command: loop } },
+    aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  const task = seedFixtureTask(h.root, h.taskId, 'Held work');
+  const placement = await assignResponsible(h.root, task, 'claude');
+  const person = { kind: 'human' } as const;
+  const admitted = await new TaskRequestService(h.root).request({ task: task.id, opId: randomUUID(),
+    body: JSON.stringify({ gate: h.gate('held') }),
+    expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision }, person, person);
+  if (admitted.outcome.kind !== 'request_accepted') throw new Error('Task request must be accepted');
+  await h.tick();
+  const started = h.store.get(admitted.outcome.request.runId)!;
+  assert.equal(started.agent, 'claude');
+  assert.equal(started.state, 'running');
+  h.release('held');
 });

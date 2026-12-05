@@ -25,7 +25,7 @@ import { identityOf, publishCommand, publishLaunch, executionFolder } from './ex
 import { releaseForEntry, packageVersionForEntry } from '@alpacawork/core';
 import { executionObligations, executionReference } from './execution-obligations.js';
 import { claimCompaction } from './compactions.js';
-import { aiHolds, heldAi, laterRows, type AiHold } from './ai-holds.js';
+import { aiHolds, heldAi, laterRows, startableAis, type AiHold } from './ai-holds.js';
 import { defaultCoordinatorAiStack, distinctAiRows } from '../ai-stack.js';
 import type { AgentsSettings } from '../agents-settings.js';
 
@@ -177,14 +177,15 @@ function compatibleFallbacks(db: DatabaseSync, working: RuntimeRunRecord, pendin
  */
 function heldForJoin(db: DatabaseSync, holds: readonly AiHold[], working: RuntimeRunRecord, next: RuntimeRunRecord,
   config: AgentsSettings | null): boolean {
-  if (!heldAi(holds, { agent: working.agent, values: working.launch.values })) return false;
-  let rows: readonly AiRow[];
-  if (next.role === 'coordinator') rows = config ? distinctAiRows(config, defaultCoordinatorAiStack(config)) : [];
+  if (!config || !heldAi(holds, { agent: working.agent, values: working.launch.values })) return false;
+  let rows: readonly AiRow[] = [], after = -1;
+  if (next.role === 'coordinator') rows = distinctAiRows(config, defaultCoordinatorAiStack(config));
   else {
     const value = db.prepare('SELECT ai_stack FROM requests WHERE id=?').get(next.requestId)?.ai_stack;
-    rows = typeof value === 'string' ? laterRows(aiStackSchema.parse(JSON.parse(value)), next.attempt ?? 0, holds).map(({ row }) => row) : [];
+    if (typeof value === 'string') { rows = aiStackSchema.parse(JSON.parse(value)); after = next.attempt ?? 0; }
   }
-  return rows.some(row => !heldAi(holds, row));
+  // Only an AI it could start on now counts, as at its launch.
+  return !startableAis(config, next, laterRows(rows, after, holds, true)).next().done;
 }
 
 /**
@@ -196,7 +197,7 @@ export function planInputs(store: RunStore): void {
   const stops = new StopDeliveryOwner(store);
   store.write(tx => {
     const runs = tx.forSettle();
-    let holds: AiHold[] | undefined;
+    let holds: AiHold[] | undefined, settings: ReturnType<typeof readAgentsSettings> | undefined;
     for (const run of runs) {
       // The settle graph includes ended resume ancestors; only unfinished Runs own input delivery.
       if (RUN_ENDED_STATES.some(state => state === run.state)) continue;
@@ -222,11 +223,11 @@ export function planInputs(store: RunStore): void {
         if (reserved) { if (reserved.state === 'taken') continue; break; }
         // One the working invocation cannot take: a Task's work waits in order; a coordinator message answers on its
         // own and holds back no later one.
-        let session: RuntimeRunRecord['session'], config: AgentsSettings | null = null;
+        let session: RuntimeRunRecord['session'];
+        settings ??= readAgentsSettings(store.root);
+        const config = settings.ok ? settings.config : null;
         if (run.role === 'coordinator' && next.role === 'coordinator') {
-          const settings = readAgentsSettings(store.root);
           if (!settings.ok) continue;
-          config = settings.config;
           session = coordinatorInputSession(store.connection, settings.config, run, next);
         } else session = taskInputSession(runs, next, run);
         if (next.stop_requested || !session || !compatibleFallbacks(store.connection, run, next) ||

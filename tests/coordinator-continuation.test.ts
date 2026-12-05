@@ -117,7 +117,8 @@ test('the next coordinator turn follows the saved order and the latest observed 
     { name: 'the same AI cannot resume after ordinary failure', rows: [first, second], runs: [failed],
       selected: first, continued: null, following: [second], reset: 'unresumable' },
     { name: 'current fallback', rows: [first, second, last], runs: [limited, resumed], selected: second, continued: resumed, following: [last] },
-    { name: 'new row above the exhausted one', rows: [last, first, second], runs: [limited, resumed], selected: last, continued: null, following: [second], reset: 'recovered' },
+    // The held row stays among its reserves: whether it is still held is judged when this one fails.
+    { name: 'new row above the exhausted one', rows: [last, first, second], runs: [limited, resumed], selected: last, continued: null, following: [first, second], reset: 'recovered' },
     { name: 'moving an untried row first', rows: [last, second], runs: [resumed], selected: last, continued: null, following: [second], reset: 'recovered' },
     { name: 'new values for the same agent', rows: [revised, last], runs: [resumed], selected: revised, continued: null, following: [last], modelArg: 'one', reset: 'another_ai' },
     { name: 'a changed model that resume cannot pass starts a new session', profiles: startModelOnly, rows: [noEffort, last],

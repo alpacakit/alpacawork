@@ -6,13 +6,13 @@ import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import { runNumber, type CoordinatorRunRecord, type RuntimeRunRecord, type RunRecord } from '@alpacawork/contract/run';
 import { Problem } from '@alpacawork/core';
 import { compareRequestOrder, currentRequestRun, TAKEN_REQUEST_INPUTS_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
-import { assignedSession, coordinatorLaunchSnapshot, launchIfResumable, launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
+import { assignedSession, launchIfResumable, launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
 import { deliveredMessages } from '../coordinator/messages.js';
 import { coordinatorInput, coordinatorTurnNumber, prepareCoordinatorStart } from '../coordinator/continuation.js';
 import { queuedStart } from './execution-control.js';
 import { appliedSessionValues, isConversationAgent } from './session-continuation.js';
 import type { EndObservation } from './result-observation.js';
-import { aiHolds, heldAi, holdFor, laterRows, type AiHold } from './ai-holds.js';
+import { aiHolds, heldAi, holdFor, laterRows, startableAis, type AiHold } from './ai-holds.js';
 
 /** Previous answers come from the conversation's stored Requests and Runs, never a provider transcript. */
 function priorContext(db: DatabaseSync, run: RunRecord, first: number) {
@@ -125,26 +125,6 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
   return bindings;
 }
 
-/**
- * The AIs after this Run's own in its Request's order that can start a new conversation now, with their launches: held
- * ones left out while others remain. Every move to another AI, at a failure or before a launch, tries them in this order.
- */
-function* startableAis(config: AgentsSettings, run: RuntimeRunRecord, rows: readonly AiRow[], holds: readonly AiHold[]):
-  Generator<{ attempt: number; row: AiRow; launch: RuntimeRunRecord['launch']; session: RuntimeRunRecord['session'] }> {
-  for (const { attempt, row } of laterRows(rows, run.attempt ?? 0, holds)) {
-    let prepared;
-    try {
-      prepared = run.role === 'coordinator' ? coordinatorLaunchSnapshot(config, row.agent, 'start', run.launch.path, row.values)
-        : launchSnapshot(config, row.agent, 'start', run.launch.path, row.values);
-    } catch (error) {
-      if (error instanceof Problem) continue;
-      throw error;
-    }
-    if (prepared.ok === false || !isDeepStrictEqual(prepared.launch.values, row.values)) continue;
-    yield { attempt, row, launch: prepared.launch, session: assignedSession(prepared.launch, row.agent) };
-  }
-}
-
 /** Called only by the importer, in the transaction that commits the previous Run's terminal result. */
 export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: RuntimeRunRecord,
   end: EndObservation, attemptId: string): RuntimeRunRecord['id'] | undefined {
@@ -163,7 +143,7 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
   const holds = [...aiHolds(db, Date.now()), ...end.availability ? [holdFor({ agent: run.agent, values: run.launch.values }, end.availability, Infinity)] : []];
   const cause = end.availability?.cause ?? 'an error the AI reported';
   if (run.role === 'coordinator')
-    return reserveCoordinatorFallback(store, tx, run, startableAis(settings.config, run, rows, holds), cause);
+    return reserveCoordinatorFallback(store, tx, run, startableAis(settings.config, run, laterRows(rows, run.attempt ?? 0, holds)), cause);
   if (db.prepare('SELECT 1 FROM returns WHERE request_id=?').get(run.requestId)) return;
   const placement = tx.getPlacement(run.placementId);
   if (!placement?.active || placement.revision !== saved.placement_revision || queuedStart(store, tx, run).kind !== 'go') return;
@@ -175,7 +155,7 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
   const prompt = nextPrompt(db, run, cause);
   if (prompt === undefined) return;
   const lane = tx.conversationRuns(run.placementId);
-  for (const { attempt, row: { agent, values }, launch, session } of startableAis(settings.config, run, rows, holds)) {
+  for (const { attempt, row: { agent, values }, launch, session } of startableAis(settings.config, run, laterRows(rows, run.attempt ?? 0, holds))) {
     const bindings = rebindPending(db, settings.config, lane, run, { agent, values, session, adapter: launch.adapter,
       applied: appliedSessionValues(launch) });
     if (!bindings) continue;
@@ -230,9 +210,7 @@ export function bindUnheldAi<Run extends RuntimeRunRecord>(store: RunStore, tx: 
     newConversationText(saved.prompt)) : undefined;
   if (run.role !== 'coordinator' && run.resumes && prompt === undefined) return run;
   const lane = run.role === 'coordinator' ? [] : tx.conversationRuns(run.placementId);
-  for (const { attempt, row, launch, session } of startableAis(config, run, rows, holds)) {
-    // Every later AI is held too: it stays where it is.
-    if (heldAi(holds, row)) return run;
+  for (const { attempt, row, launch, session } of startableAis(config, run, laterRows(rows, own, holds, true))) {
     const bindings = run.role === 'coordinator' ? [] :
       rebindPending(db, config, lane, run, { ...row, session, adapter: launch.adapter, applied: appliedSessionValues(launch) });
     if (!bindings) continue;

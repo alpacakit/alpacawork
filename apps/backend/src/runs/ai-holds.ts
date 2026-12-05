@@ -4,7 +4,11 @@
  * when none was reported; a success of the same AI that started after that Run ended lifts it earlier. Launch failures hold nothing.
  */
 import type { DatabaseSync } from 'node:sqlite';
+import { isDeepStrictEqual } from 'node:util';
 import type { AiRow } from '@alpacawork/contract';
+import type { RuntimeRunRecord } from '@alpacawork/contract/run';
+import { Problem } from '@alpacawork/core';
+import { assignedSession, coordinatorLaunchSnapshot, launchSnapshot, type AgentsSettings } from '../agents-settings.js';
 import { runAvailabilitySchema, type RunAvailability } from '@alpacawork/contract/run-failure';
 
 const DEFAULT_HOLD_MS = 3_600_000;
@@ -60,8 +64,33 @@ export function rowsToTry<Row extends AiRow>(rows: readonly Row[], holds: readon
   return free.length ? free : [...rows];
 }
 
-/** The rows after the given position in a Request's order, with their positions, as `rowsToTry` leaves them. */
-export function laterRows(rows: readonly AiRow[], after: number, holds: readonly AiHold[]): { attempt: number; row: AiRow }[] {
+type Candidate = { attempt: number; row: AiRow };
+
+/**
+ * The rows after the given position in a Request's order, with their positions. `unheld` leaves out every held one,
+ * for moving off a held AI before it fails; otherwise held ones are left out only while others remain, as `rowsToTry`.
+ */
+export function laterRows(rows: readonly AiRow[], after: number, holds: readonly AiHold[], unheld = false): Candidate[] {
   const later = rows.map((row, attempt) => ({ attempt, row, agent: row.agent, values: row.values })).slice(after + 1);
-  return rowsToTry(later, holds).map(({ attempt, row }) => ({ attempt, row }));
+  return (unheld ? later.filter(row => !heldAi(holds, row)) : rowsToTry(later, holds)).map(({ attempt, row }) => ({ attempt, row }));
+}
+
+/**
+ * Of these candidates, in order, those that can start a new conversation now for this Run's role, with their launches.
+ * Every move to another AI, and every check of whether one is possible, tries them through here.
+ */
+export function* startableAis(config: AgentsSettings, run: Pick<RuntimeRunRecord, 'role' | 'launch'>,
+  candidates: readonly Candidate[]): Generator<Candidate & { launch: RuntimeRunRecord['launch']; session: RuntimeRunRecord['session'] }> {
+  for (const { attempt, row } of candidates) {
+    let prepared;
+    try {
+      prepared = run.role === 'coordinator' ? coordinatorLaunchSnapshot(config, row.agent, 'start', run.launch.path, row.values)
+        : launchSnapshot(config, row.agent, 'start', run.launch.path, row.values);
+    } catch (error) {
+      if (error instanceof Problem) continue;
+      throw error;
+    }
+    if (prepared.ok === false || !isDeepStrictEqual(prepared.launch.values, row.values)) continue;
+    yield { attempt, row, launch: prepared.launch, session: assignedSession(prepared.launch, row.agent) };
+  }
 }

@@ -54,11 +54,12 @@ function coordinatorNextLaunch(config: AgentsSettings, head: CoordinatorRunRecor
   const rows = distinctAiRows(config, defaultCoordinatorAiStack(config));
   const candidates = rowsToTry(rows, holds);
   let refusal: Problem | undefined;
-  for (const [index, row] of candidates.entries()) {
+  for (const row of candidates) {
     try {
       const start = coordinatorLaunchSnapshot(config, row.agent, 'start', path, row.values);
       if (!start.ok) continue;
-      const following = candidates.slice(index + 1);
+      // Its reserves keep their order, held ones included: which of them is held is judged when it fails over.
+      const following = rows.slice(rows.indexOf(row) + 1);
       const same = head !== null && sameCoordinatorSessionAi(head, { agent: row.agent, launch: start.launch });
       if (!reset && head && same && head.session && (head.state === 'running' || head.state === 'succeeded' || head.reason === 'conversation_busy' && head.resumes)) {
         try {
