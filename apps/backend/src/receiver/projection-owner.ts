@@ -75,7 +75,7 @@ export class ProjectionOwner {
   private frame?: HeldFrame;
   private readonly readFrames = new WeakMap<HeldFrame, PublishedFrame>();
   private patcher = new IndexPatcher();
-  private readonly settledLog = new Map<string, { rev: number; turnKey: string }>();
+  private readonly settledLog = new Map<string, { rev: number; task: string; turnKey: string }>();
   private timer?: ReturnType<typeof setTimeout>;
   private timerAt = 0;
   private running?: Promise<void>;
@@ -414,8 +414,9 @@ export class ProjectionOwner {
       counts: counts ? frame.aggregate.counts() : null };
   }
   private recordSettled(rev: number, task: string, turnKey: string): void {
-    this.settledLog.delete(task);
-    this.settledLog.set(task, { rev, turnKey });
+    const key = `${task}\0${turnKey}`;
+    this.settledLog.delete(key);
+    this.settledLog.set(key, { rev, task, turnKey });
     while (this.settledLog.size > MAX_SETTLED_LOG) {
       const oldest = this.settledLog.keys().next().value;
       if (oldest === undefined) break;
@@ -428,13 +429,13 @@ export class ProjectionOwner {
     const source = this.source(frame, frame.records.taskIds(), emptyPatch(), true, this.forRead(frame));
     const ids = [...frame.records.taskIds()];
     const workingTurns = Object.fromEntries(ids.flatMap(id => { const turn = source.workingTurn(id); return turn ? [[id, turn]] : []; }));
-    const settledTurns: Record<string, LiveWorkingTurnDTO> = {};
+    const settledTurns: Record<string, LiveWorkingTurnDTO[]> = {};
     if (after && after.generation === frame.generation && after.rev < frame.rev) {
-      for (const [task, entry] of this.settledLog) {
+      for (const entry of this.settledLog.values()) {
         if (entry.rev <= after.rev) continue;
-        if (workingTurns[task]?.key === entry.turnKey) continue;
-        const settled = source.turnSnapshot?.(task, entry.turnKey);
-        if (settled) settledTurns[task] = settled;
+        if (workingTurns[entry.task]?.key === entry.turnKey) continue;
+        const settled = source.turnSnapshot?.(entry.task, entry.turnKey);
+        if (settled) (settledTurns[entry.task] ??= []).push(settled);
       }
     }
     const hasSettledTurns = Object.keys(settledTurns).length > 0;

@@ -748,3 +748,27 @@ test("live root and generation replacement reach the write gate after the existi
     await waitFor(() => expect(disabled.result.current).toBe(false));
   }
 });
+
+test("reconnect fetch always sends last-event-id from the last applied revision, ignoring unapplied id headers from truncated events", async () => {
+  const seenHeaders: Array<string | null> = [];
+  vi.stubGlobal("fetch", vi.fn(async (_input: unknown, init?: RequestInit) => {
+    seenHeaders.push(new Headers(init?.headers).get("last-event-id"));
+    return { ok: true, status: 200, body: null } as unknown as Response;
+  }));
+  const { current } = mount();
+  await waitFor(() => expect(current()).toBeDefined());
+  // Apply rev 10 via initial index.
+  const applied = { ...snapshot, rev: 10 };
+  act(() => current()!.send(snapshotData(applied)));
+  expect(queryClient.getQueryData<ProjectedIndexDTO>(["index"])?.rev).toBe(10);
+
+  // Simulate fetchEventSource retrying internally after parsing `id: gen:11` on a truncated event before onmessage applied it.
+  await current()!.options.fetch("/api/events", { headers: { "last-event-id": `${applied.generation}:11` } });
+  expect(seenHeaders.at(-1)).toBe(`${applied.generation}:10`);
+
+  // Once a Gap triggers a full-index reconnect, retries omit last-event-id until a full index is applied again.
+  act(() => current()!.send(delta(99, "Out of order"), "patch"));
+  await waitFor(() => expect(fetchEventSource).toHaveBeenCalledTimes(2));
+  await current()!.options.fetch("/api/events", { headers: { "last-event-id": `${applied.generation}:11` } });
+  expect(seenHeaders.at(-1)).toBeNull();
+});

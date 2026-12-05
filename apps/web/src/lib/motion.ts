@@ -993,7 +993,7 @@ export function arrivalStarts<Item extends { contains(other: Item): boolean }>(i
  * `key` names the row it was held as, where that row has since been taken into another (a reply taking in the request
  * it passed on): the item taking it in stands where that row stood.
  */
-export type Held = { row: Element; shift: number; key?: string };
+export type Held = { row: Element; shift: number; key?: string; scrollDelta?: number };
 /** Where an item stands, from the list's top, and how tall it is; stuck when it is held to the top (sticky). */
 type Spot = { top: number; height: number; stuck: boolean; item: HTMLElement; left: number; width: number };
 /**
@@ -1165,6 +1165,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // The item the column keeps where it stands on the screen (`holds`), if any, stands still: the column moves the
     // list by as much as that item moves in it, so every item is drawn from where it was seen, by that much.
     const holding = held.current(root), still = holding?.row.closest<HTMLElement>("[data-motion-key]") ?? null;
+    const internalHold = !!holding && !!still && holding.row !== still;
     const stillKey = still && root.contains(still)
       ? [holding!.key, ...keysOf(still)].find(key => key !== undefined && keysOf(still).includes(key) && painting.has(key)) : undefined;
     // Where the list's top will be on the screen once the column has moved it (whether or not it has yet).
@@ -1172,7 +1173,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const seenFrom = (now: Map<string, Spot>) => {
       if (stillKey === undefined) return painting;
       screen = base - (held.current(root)?.shift ?? 0);
-      const off = now.get(keysOf(still!)[0]!)!.top - painting.get(stillKey)!.top;
+      const off = internalHold && holding?.scrollDelta !== undefined
+        ? holding.scrollDelta
+        : now.get(keysOf(still!)[0]!)!.top - painting.get(stillKey)!.top;
       return off ? new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top + off }])) : painting;
     };
     let was = seenFrom(now);
@@ -1206,6 +1209,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         const to = now.get(keysOf(item)[0]!)!, { stuck } = to, key = cameFrom(item);
         // Arriving, it grew from nothing: all of it is new, and shows as the items under it make room.
         if (key === undefined) { if (seen(to.top) && decide.current(item, change)) { arriving.push(item); grow(item, to.height); } continue; }
+        // When the column holds an opened reading target inside this row (e.g. WorkingCard -> WorkRow handoff), keep the
+        // container itself completely still so neither a glide nor a foot clip disturbs the text being read.
+        if (item === still && internalHold) continue;
         const from = was.get(key)!;
         const by = from.top + (offsets.get(key) ?? 0) - to.top;
         // Within a screen it glides; moved further, it fades where it was seen, and appears where it lands.

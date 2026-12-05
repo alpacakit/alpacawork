@@ -8,12 +8,58 @@ const STREAMED_TURNS_MAX = 64;
 const EMPTY_TASK_TURNS: ReadonlyMap<string, StreamedTurn> = new Map();
 const turnEntryKey = (root: string, task: string, turn: string) => `${root}\0${task}\0${turn}`;
 const taskScopeKey = (root: string, task: string) => `${root}\0${task}`;
+let readActiveTask: (() => string | null) | null = null;
+
+/** Register a live reader for the currently open Task so bulk index receipts do not evict it before its view mounts. */
+export function setActiveTaskReader(read: () => string | null) {
+  readActiveTask = read;
+}
 
 class StreamedTurnStore {
   private readonly entries = new Map<string, { root: string; task: string; turn: string; value: StreamedTurn }>();
   private readonly byTask = new Map<string, Map<string, StreamedTurn>>();
   private readonly turnListeners = new Map<string, Set<() => void>>();
   private readonly taskListeners = new Map<string, Set<() => void>>();
+
+  private isPinned(key: string, scope: string, task: string): boolean {
+    const active = readActiveTask?.() ?? null;
+    return this.turnListeners.has(key) || this.taskListeners.has(scope) || (active !== null && active === task);
+  }
+
+  private removeEntry(key: string, notifyTurns: Set<string>, notifyTasks: Set<string>) {
+    const entry = this.entries.get(key);
+    if (!entry) return;
+    this.entries.delete(key);
+    const scope = taskScopeKey(entry.root, entry.task);
+    const existing = this.byTask.get(scope);
+    if (existing) {
+      const nextTask = new Map(existing);
+      nextTask.delete(entry.turn);
+      if (nextTask.size) this.byTask.set(scope, nextTask);
+      else this.byTask.delete(scope);
+      notifyTasks.add(scope);
+    }
+    notifyTurns.add(key);
+  }
+
+  private evict(notifyTurns: Set<string>, notifyTasks: Set<string>) {
+    while (this.entries.size > STREAMED_TURNS_MAX) {
+      let victim: string | undefined;
+      for (const [key, entry] of this.entries) {
+        if (!this.isPinned(key, taskScopeKey(entry.root, entry.task), entry.task)) {
+          victim = key;
+          break;
+        }
+      }
+      if (victim === undefined) break;
+      this.removeEntry(victim, notifyTurns, notifyTasks);
+    }
+  }
+
+  private flush(notifyTurns: Set<string>, notifyTasks: Set<string>) {
+    for (const key of notifyTurns) this.turnListeners.get(key)?.forEach(listener => listener());
+    for (const scope of notifyTasks) this.taskListeners.get(scope)?.forEach(listener => listener());
+  }
 
   record(root: string, pv: number, turns: Iterable<readonly [string, LiveWorkingTurnDTO]>, notify = true): () => void {
     const notifyTurns = new Set<string>(), notifyTasks = new Set<string>();
@@ -30,27 +76,22 @@ class StreamedTurnStore {
       notifyTurns.add(key);
       notifyTasks.add(scope);
     }
-    while (this.entries.size > STREAMED_TURNS_MAX) {
-      const oldestKey = this.entries.keys().next().value!;
-      const oldest = this.entries.get(oldestKey)!;
-      this.entries.delete(oldestKey);
-      const scope = taskScopeKey(oldest.root, oldest.task);
-      const existing = this.byTask.get(scope);
-      if (existing) {
-        const nextTask = new Map(existing);
-        nextTask.delete(oldest.turn);
-        if (nextTask.size) this.byTask.set(scope, nextTask);
-        else this.byTask.delete(scope);
-        notifyTasks.add(scope);
-      }
-      notifyTurns.add(oldestKey);
-    }
-    const flush = () => {
-      for (const key of notifyTurns) this.turnListeners.get(key)?.forEach(listener => listener());
-      for (const scope of notifyTasks) this.taskListeners.get(scope)?.forEach(listener => listener());
-    };
+    this.evict(notifyTurns, notifyTasks);
+    const flush = () => this.flush(notifyTurns, notifyTasks);
     if (notify) flush();
     return flush;
+  }
+
+  /** Release a streamed snapshot once both History and HTTP turn detail have caught up to its projection version. */
+  reconcile(root: string, task: string, turn: string, historyPv: number, fetchedPv: number | undefined, fetchedVersion?: string) {
+    const key = turnEntryKey(root, task, turn);
+    const entry = this.entries.get(key);
+    if (!entry) return;
+    if (historyPv < entry.value.pv) return;
+    if (fetchedVersion !== entry.value.work.version && (fetchedPv === undefined || fetchedPv < entry.value.pv)) return;
+    const notifyTurns = new Set<string>(), notifyTasks = new Set<string>();
+    this.removeEntry(key, notifyTurns, notifyTasks);
+    this.flush(notifyTurns, notifyTasks);
   }
 
   clear() {
@@ -74,7 +115,15 @@ class StreamedTurnStore {
     const set = this.turnListeners.get(key) ?? new Set();
     this.turnListeners.set(key, set);
     set.add(listener);
-    return () => { set.delete(listener); if (!set.size) this.turnListeners.delete(key); };
+    return () => {
+      set.delete(listener);
+      if (!set.size) {
+        this.turnListeners.delete(key);
+        const notifyTurns = new Set<string>(), notifyTasks = new Set<string>();
+        this.evict(notifyTurns, notifyTasks);
+        this.flush(notifyTurns, notifyTasks);
+      }
+    };
   }
 
   subscribeTask(root: string, task: string, listener: () => void) {
@@ -82,7 +131,15 @@ class StreamedTurnStore {
     const set = this.taskListeners.get(scope) ?? new Set();
     this.taskListeners.set(scope, set);
     set.add(listener);
-    return () => { set.delete(listener); if (!set.size) this.taskListeners.delete(scope); };
+    return () => {
+      set.delete(listener);
+      if (!set.size) {
+        this.taskListeners.delete(scope);
+        const notifyTurns = new Set<string>(), notifyTasks = new Set<string>();
+        this.evict(notifyTurns, notifyTasks);
+        this.flush(notifyTurns, notifyTasks);
+      }
+    };
   }
 }
 
@@ -96,6 +153,11 @@ function streamedStore(client: QueryClient): StreamedTurnStore {
 /** Record live or just-settled turn snapshots from the SSE index/patch stream for handoff to history readers. */
 export function recordStreamedTurns(client: QueryClient, root: string, pv: number, turns: Iterable<readonly [string, LiveWorkingTurnDTO]>, notify = true): () => void {
   return streamedStore(client).record(root, pv, turns, notify);
+}
+
+/** Release a streamed turn snapshot once HTTP History and turn detail reads have caught up to it. */
+export function reconcileStreamedTurn(client: QueryClient, root: string, task: string, turn: string, historyPv: number, fetchedPv: number | undefined, fetchedVersion?: string) {
+  streamedStores.get(client)?.reconcile(root, task, turn, historyPv, fetchedPv, fetchedVersion);
 }
 
 /** Discard streamed turn snapshots when the workspace scope or cache is cleared. */

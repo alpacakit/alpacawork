@@ -292,7 +292,7 @@ export const resources = {
  * A whole index replaces the held one after a fresh subscription or a recovery read. What it made old is read again by
  * the one rule every patch follows (applyReadEvidence): a resource whose required version moved.
  */
-export function receiveFullIndex(client: QueryClient, index: ProjectedIndexDTO, settledTurns?: Record<string, LiveWorkingTurnDTO>): ProjectedIndexDTO {
+export function receiveFullIndex(client: QueryClient, index: ProjectedIndexDTO, settledTurns?: Record<string, LiveWorkingTurnDTO[]>): ProjectedIndexDTO {
   applyReadEvidence(client, index, false, undefined, settledTurns);
   return readIndex(client)!;
 }
@@ -592,7 +592,7 @@ export function sameReadScope(client: QueryClient, source: Pick<ProjectedIndexDT
 }
 /** The sole application point for live source/scope evidence; adapters describe their event, not freshness. */
 export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexDTO | { kind: 'written'; task: ControlTaskHeadDTO; source?: ProjectedIndexDTO }
-  | { kind: 'refused'; query: Query }, fromDelta = false, patch?: IndexPatchDTO, settledTurns?: Record<string, LiveWorkingTurnDTO>) {
+  | { kind: 'refused'; query: Query }, fromDelta = false, patch?: IndexPatchDTO, settledTurns?: Record<string, LiveWorkingTurnDTO[]>) {
   if ('kind' in evidence) {
     if (evidence.kind !== 'refused' && evidence.source && !sameReadScope(client, evidence.source))
       throw new ApiError('Read scope changed while awaiting the write receipt', 'scope_changed', 'check');
@@ -617,8 +617,12 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   }
   const streamed = patch
     ? [...Object.entries(patch.workingTurns.upsert), ...Object.entries(patch.settledTurns ?? {})]
-    : [...Object.entries(index.workingTurns), ...(!scopeChanged && settledTurns ? Object.entries(settledTurns) : [])];
-  const flushStreamed = streamed.length ? recordStreamedTurns(client, index.root, index.sourcePv, streamed, false) : null;
+    : [...Object.entries(index.workingTurns), ...(!scopeChanged && settledTurns
+      ? Object.entries(settledTurns).flatMap(([task, turns]) => turns.map(turn => [task, turn] as const))
+      : [])];
+  const flushStreamed = streamed.length
+    ? recordStreamedTurns(client, index.root, index.sourcePv, streamed, false)
+    : null;
   // Query may structurally share this publication. Scope evidence belongs to the stored
   // object, which receiveReadScope registers, rather than the transport's original object.
   index = client.setQueryData<ProjectedIndexDTO>(indexKey, index)!;

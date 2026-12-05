@@ -979,7 +979,7 @@ export const projectedIndexSchema = controlIndexSchema.omit({ counts: true }).ex
 export type ProjectedIndexDTO = z.infer<typeof projectedIndexSchema>;
 /** Wire-only SSE `index` payload: may attach settled turn snapshots for turns that finished after a reconnecting client's cursor. */
 export const streamedIndexSchema = projectedIndexSchema.extend({
-  settledTurns: z.record(taskIdSchema, liveWorkingTurnSchema).optional(),
+  settledTurns: z.record(taskIdSchema, z.array(liveWorkingTurnSchema)).optional(),
 }).strict();
 export type StreamedIndexDTO = z.infer<typeof streamedIndexSchema>;
 

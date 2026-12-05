@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { TurnJob, TurnSeat, TurnWork as Work } from "@alpacawork/contract";
 import type { ControlRunDTO } from "@alpacawork/contract/control";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -6,6 +7,8 @@ import { Icon } from "@/components/ui/icon";
 import { CapCentred } from "@/components/ui/text-mark";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { useWorkspaceInfo } from "@/data/queries";
+import { resources } from "@/data/resources";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { seatOutcome, workItems, type SeatOutcome } from "@/domain/history-turns";
 import type { ChildWork } from "@/domain/working";
@@ -22,7 +25,7 @@ const LISTED = 3;
 
 /** One person's part of a turn, whatever seats it went over (another model is another seat): those on one seat each have their own. `seat` is the last. */
 type Part = { key: string; seat: TurnSeat; jobs: readonly TurnJob[]; ids: ReadonlySet<string>; outcome: SeatOutcome | null };
-type DonePart = Part & { at: string; words: string; reportKey: string };
+type DonePart = Part & { at: string; words: string; reportKey: string; reportRun?: string };
 
 export const personKey = (placement: string) => `@person:${placement}`;
 /** A turn's work as if this part's jobs, and no others, were done on its seat. */
@@ -83,7 +86,7 @@ export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, r
       const reported = inOrder(job => job.report?.receivedAt, jobs.filter(job => job.report?.receivedAt)).at(-1);
       if (reported?.report) done.push({
         ...part, seat: seats.get(reported.seat)!, at: reported.report.receivedAt!, words: reported.report.words,
-        reportKey: `report:${reported.id}`,
+        reportKey: `report:${reported.id}`, reportRun: reported.report.run,
       });
     }
     done.sort((a, b) => a.at < b.at ? 1 : -1);
@@ -209,7 +212,7 @@ export function LiveRest({ live }: { live: LiveTurn }) {
   if (read.isError && !work) return <div className="border-t border-rule px-4 py-3 text-xs narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div>;
   return <WorkingSection>
     <ul ref={list} className="m-0 list-none p-0 text-xs">{listed.map(each => <li key={each.key} data-moving-row={each.key} data-live-person className="border-t border-rule">
-      <DoneRow part={each} open={isDoneOpen(each)} toggle={toggleReport} onFollow={turn.onFollow} /></li>)}
+      <DoneRow part={each} turnKey={turn.turnKey} open={isDoneOpen(each)} inFlow={live.all} toggle={toggleReport} onFollow={turn.onFollow} /></li>)}
       {folded.length < done.length && <li className="border-t border-rule"><MoreRow open={more} onToggle={toggleMore}>
         {more ? t("reportFeed.childWorking.fold") : t("turns.moreSeats", { count: done.length - folded.length })}</MoreRow></li>}</ul>
   </WorkingSection>;
@@ -219,10 +222,13 @@ export function LiveRest({ live }: { live: LiveTurn }) {
  * One who is done, said as a History row is: when they reported, who, then their report's first sentence. A Task's row
  * leads to it; a person's row opens only when their words are cut short, to the words whole. Nothing else presses.
  */
-function DoneRow({ part: { key, reportKey, seat, at, words, outcome }, open, toggle, onFollow }: { part: DonePart; open: boolean;
+function DoneRow({ part: { key, reportKey, reportRun, seat, at, words, outcome }, turnKey, open, inFlow, toggle, onFollow }: { part: DonePart; turnKey: string; open: boolean; inFlow: boolean;
   toggle: (reportKey: string, personKey: string, currentlyOpen: boolean, row: HTMLElement) => void; onFollow: (id: string) => void }) {
   const { t, role, clock } = useTurnWords();
+  const root = useWorkspaceInfo(info => info.root);
   const task = seat.role === "child" ? seat.task ?? undefined : undefined;
+  // Warm the full report result once opened so handing off from DoneRow to WorkDetailRow renders without a loading gap.
+  useQuery({ ...resources.runResult(root, reportRun ?? ""), enabled: open && !task && !!reportRun });
   const model = !task && seatModelLabel(seat);
   // Measured where it is folded (watchCut, as a History row's words): the row is a button or a still box by the answer,
   // so its words are drawn anew when it turns, and the watch moves to them with it.
@@ -242,7 +248,7 @@ function DoneRow({ part: { key, reportKey, seat, at, words, outcome }, open, tog
       </span>
       <CardEnd task={task} open={opens ? open : undefined} /></span>
     {/* Their report's first sentence, cut to a line folded and whole open, in its place above what came of it. */}
-    <span ref={said} data-working-said dir="auto" className={`mt-1 min-w-0 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5 ${open ? "" : "line-clamp-1"}`}>{words}</span>
+    <span ref={said} data-working-said data-reading-anchor={open && !inFlow && !task && turnKey ? `turn-row:${turnKey}:${reportKey}` : undefined} dir="auto" className={`mt-1 min-w-0 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5 ${open ? "" : "line-clamp-1"}`}>{words}</span>
     {speaks(outcome) && <span className="mt-1"><OutcomeLines outcome={outcome!} seat={seat} /></span>}</>;
   const frame = `${CARD_ROW} text-xs`;
   if (task) return <button type="button" data-turn-seat={key} data-open-task={task} data-task-reference={task}

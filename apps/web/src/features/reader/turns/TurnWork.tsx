@@ -7,7 +7,7 @@ import { RegionSkeleton, turnWorkRoom, useWaitFrom, workLineRoom } from "@/compo
 import { useWorkspaceInfo } from "@/data/queries";
 import { useOfflineShown } from "@/data/reach";
 import { getReadProof, readQuery } from "@/data/read-model";
-import { resolveTurnWork, turnResources, useKeptUp, useStreamedTurn } from "@/data/turns";
+import { reconcileStreamedTurn, resolveTurnWork, turnResources, useKeptUp, useStreamedTurn } from "@/data/turns";
 import { tokenText } from "@/domain/tokens";
 import { adopted, listedSeats, notUsed, workItems } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
@@ -119,6 +119,13 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
   const head = resolved.head ?? propHead;
   const work = worked ? resolved.work : undefined;
   const gone = !work && resolved.gone;
+  const fetchedVersion = read.data?.work?.version;
+  useEffect(() => {
+    if (!storedStreamed || !root || !taskId || !turnKey || historyPv === undefined) return;
+    if (historyPv >= storedStreamed.pv && (fetchedVersion === storedStreamed.work.version || (fetchedPv !== undefined && fetchedPv >= storedStreamed.pv))) {
+      reconcileStreamedTurn(client, root, taskId, turnKey, historyPv, fetchedPv, fetchedVersion);
+    }
+  }, [client, root, taskId, turnKey, storedStreamed, historyPv, fetchedPv, fetchedVersion]);
   useKeptUp(read, read.data && (read.data.work?.version ?? ""), head?.version, wanted);
   const pickAll = useCallback((row: HTMLElement) => { const all = open === EVERYONE; if (!all) reveal(row); setOpen?.(turnKey, all ? null : EVERYONE); }, [open, setOpen, turnKey]);
   const effectiveOpenRows = useMemo(() => {

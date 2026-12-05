@@ -440,15 +440,22 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
         await expect(memberDoneBtn).toContainText(`Settled member reply while held ${width}`);
         await memberDoneBtn.click();
         await expect(memberDoneBtn).toHaveAttribute('aria-expanded', 'true');
+        await settleMotion(page, workingRow, true);
+        const doneAnchorBeforeY = Math.round((await workingRow.locator('[data-reading-anchor]').first().boundingBox())!.y);
 
-        const skeletonProbe = await page.evaluateHandle(() => {
-          let skeletons = 0;
+        const handoffProbe = await page.evaluateHandle((needle: string) => {
+          let skeletons = 0, missingFrames = 0;
+          const anchorYs: number[] = [];
           let raf = requestAnimationFrame(function tick() {
             if (document.querySelector('[data-report-feed] [data-turn-work-wait]')) skeletons++;
+            const feed = document.querySelector('[data-report-feed]');
+            if (!feed?.textContent?.includes(needle)) missingFrames++;
+            const anchor = document.querySelector<HTMLElement>('[data-report-feed] [data-reading-anchor]');
+            if (anchor) anchorYs.push(Math.round(anchor.getBoundingClientRect().y));
             raf = requestAnimationFrame(tick);
           });
-          return { stop: () => { cancelAnimationFrame(raf); return skeletons; } };
-        });
+          return { stop: () => { cancelAnimationFrame(raf); return { skeletons, missingFrames, anchorYs }; } };
+        }, `Settled member reply while held ${width}`);
         try {
           await scene.end(ending.ownerRunId, 'Final owner result');
           const workRow = page.locator('li[data-work-row]').first();
@@ -460,8 +467,12 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
           await expect(reportToggle).toHaveAttribute('aria-expanded', 'true');
           await expect(workRow).toContainText('Second paragraph of the member report body.');
           await settleMotion(page, workRow, true);
-          const headYBeforeRelease = Math.round((await head.boundingBox())!.y);
-          expect(await skeletonProbe.evaluate(p => p.stop()), `${width}px: no skeleton during last-Run handoff`).toBe(0);
+          const anchorAfterY = Math.round((await workRow.locator('[data-reading-anchor]').first().boundingBox())!.y);
+          const probed = await handoffProbe.evaluate(p => p.stop());
+          expect(probed.skeletons, `${width}px: no skeleton during last-Run handoff`).toBe(0);
+          expect(probed.missingFrames, `${width}px: report body stays in DOM on every frame`).toBe(0);
+          expect(Math.abs(anchorAfterY - doneAnchorBeforeY),
+            `${width}px: DoneRow reading anchor stays at same screen Y (${doneAnchorBeforeY} -> ${anchorAfterY})`).toBeLessThanOrEqual(4);
 
           holdEndingTurns = false;
           while (heldEndingTurns.length) heldEndingTurns.shift()!();
@@ -469,9 +480,10 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
           await expect(head).toHaveAttribute('aria-expanded', 'true');
           await expect(reportToggle).toHaveAttribute('aria-expanded', 'true');
           await expect(workRow).toContainText('Second paragraph of the member report body.');
-          expect(Math.abs(Math.round((await head.boundingBox())!.y) - headYBeforeRelease),
-            `${width}px: releasing held details leaves WorkRow in place`).toBeLessThanOrEqual(1);
-        } finally { await skeletonProbe.dispose(); }
+          const anchorAfterReleaseY = Math.round((await workRow.locator('[data-reading-anchor]').first().boundingBox())!.y);
+          expect(Math.abs(anchorAfterReleaseY - anchorAfterY),
+            `${width}px: releasing held details keeps reading anchor in place`).toBeLessThanOrEqual(2);
+        } finally { await handoffProbe.dispose(); }
       } finally {
         holdEndingTurns = false;
         while (heldEndingTurns.length) heldEndingTurns.shift()!();
@@ -479,7 +491,7 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
         await page.unroute('**/task/turns?*', endingTurnsHandler);
       }
 
-      // 3. Last active Run ends with a report expanded inside "this turn's exchanges": both TurnWork and that report stay expanded.
+      // 3. Last active Run ends with a report expanded inside "this turn's exchanges" while scrolled: reading position stays steady.
       const flowEnding = await makeOwnedTask(`Last run flow ending ${width}`);
       await page.goto(`${runtime.origin}/?agent=1&task=${flowEnding.id}`);
       await expect(workingRow).toBeVisible();
@@ -495,10 +507,14 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
       };
       await page.route('**/task/turns?*', flowTurnsHandler);
       try {
-        const flowMember = await flowEnding.placeMember();
-        const flowMemberRun = await flowEnding.askMember(flowMember, flowEnding.ownerRunId, 'Flow check before last run');
-        await scene.start(flowMemberRun);
-        await scene.end(flowMemberRun, `Flow member reply ${width}.\n\nFull flow report body preserved.`);
+        const flowMemberA = await flowEnding.placeMember();
+        const flowMemberB = await flowEnding.placeMember();
+        const flowRunA = await flowEnding.askMember(flowMemberA, flowEnding.ownerRunId, 'Flow check A before last run');
+        await scene.start(flowRunA);
+        await scene.end(flowRunA, `Flow member A reply ${width}.\n\n` + Array.from({ length: 10 }, (_, i) => `Paragraph A${i + 1}: Second member report staying closed during handoff.`).join('\n\n'));
+        const flowRunB = await flowEnding.askMember(flowMemberB, flowEnding.ownerRunId, 'Flow check B before last run');
+        await scene.start(flowRunB);
+        await scene.end(flowRunB, `Flow member B reply ${width}.\n\n` + Array.from({ length: 10 }, (_, i) => `Paragraph B${i + 1}: Long flow paragraph to verify reading continuity across last-run handoff.`).join('\n\n') + '\n\nFull flow report body preserved.');
         const flowToggle = workingRow.locator('[data-turn-everyone]');
         await expect(flowToggle).toBeVisible();
         await flowToggle.click();
@@ -508,6 +524,16 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
         await flowReport.click();
         await expect(flowReport).toHaveAttribute('aria-expanded', 'true');
         await expect(workingRow).toContainText('Full flow report body preserved.');
+        await settleMotion(page, workingRow, true);
+        const area = page.locator('[data-reader-content]');
+        const scrolledTo = await area.evaluate(el => {
+          const target = Math.min(350, Math.max(0, el.scrollHeight - el.clientHeight));
+          el.scrollTop = target;
+          return el.scrollTop;
+        });
+        expect(scrolledTo, `${width}px: LiveFlow test scrolled before handoff`).toBeGreaterThan(200);
+        await page.waitForTimeout(100);
+        const flowAnchorBeforeY = Math.round((await workingRow.locator('[data-turn-whole] [data-reading-anchor]').first().boundingBox())!.y);
 
         await scene.end(flowEnding.ownerRunId, 'Final owner result from flow');
         const workRow = page.locator('li[data-work-row]').first();
@@ -515,6 +541,10 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
         await expect(workRow.locator('[data-turn-work-head]')).toHaveAttribute('aria-expanded', 'true');
         await expect(workRow.locator('[data-turn-open="report"]').first()).toHaveAttribute('aria-expanded', 'true');
         await expect(workRow).toContainText('Full flow report body preserved.');
+        await settleMotion(page, workRow, true);
+        const flowAnchorAfterY = Math.round((await workRow.locator('[data-turn-whole] [data-reading-anchor]').first().boundingBox())!.y);
+        expect(Math.abs(flowAnchorAfterY - flowAnchorBeforeY),
+          `${width}px: LiveFlow reading anchor stays at same screen Y (${flowAnchorBeforeY} -> ${flowAnchorAfterY})`).toBeLessThanOrEqual(4);
       } finally {
         holdFlowTurns = false;
         while (heldFlowTurns.length) heldFlowTurns.shift()!();

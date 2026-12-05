@@ -1,7 +1,7 @@
 /** Arrival floors, immutable publication and bounded-log recovery are the projection's observable contract. */
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as turn } from 'node:timers/promises';
@@ -9,7 +9,13 @@ import { ChangeLog, openControlDatabase, type ChangeSeq } from '@alpacawork/db';
 import type { PublishedFrame, RoutingWorkSet } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
+import { randomUUID } from 'node:crypto';
+import { RunStore } from '@alpacawork/runs';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
+import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
+import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
+import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
+import { assignResponsible } from './helpers/control-fixture.ts';
 import { ProjectedHistory, projectedView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 
@@ -440,15 +446,90 @@ test('reconnect index attaches settledTurns only for turns that finished after a
 
   const reconnected = JSON.parse(owner.index(cursorBeforeFinish));
   assert.equal(reconnected.workingTurns[taskId], undefined);
-  assert.ok(reconnected.settledTurns?.[taskId], 'same-generation reconnect delivers the turn that settled during disconnect');
-  assert.equal(reconnected.settledTurns[taskId].key, activeTurn.key);
-  assert.equal(reconnected.settledTurns[taskId].head.live, false);
+  assert.ok(Array.isArray(reconnected.settledTurns?.[taskId]), 'same-generation reconnect delivers settled turns list for the task');
+  assert.equal(reconnected.settledTurns[taskId].length, 1);
+  assert.equal(reconnected.settledTurns[taskId][0].key, activeTurn.key);
+  assert.equal(reconnected.settledTurns[taskId][0].head.live, false);
   const canonical = new ProjectedHistory().turnSnapshot(frame, taskId, activeTurn.key);
-  assert.deepEqual(reconnected.settledTurns[taskId], canonical);
+  assert.deepEqual(reconnected.settledTurns[taskId][0], canonical);
 
   const upToDate = JSON.parse(owner.index({ generation: reconnected.generation, rev: reconnected.rev }));
   assert.equal(upToDate.settledTurns, undefined, 'cursor already at latest rev gets no settledTurns');
 
   const oldGeneration = JSON.parse(owner.index({ generation: 'gen-older', rev: cursorBeforeFinish.rev }));
   assert.equal(oldGeneration.settledTurns, undefined, 'stale generation cursor never resurrects settledTurns');
+});
+
+test('reconnect index retains multiple turns that settled on the same task during a disconnect', async t => {
+  const h = workspace(t, 'projection-reconnect-multi-turn');
+  const commands = new ControlTaskCommands(h.root, { kind: 'human' });
+  const taskStore = new ControlTaskStore(h.root);
+  const requests = new TaskRequestService(h.root);
+  const reports = new TaskReportService(h.root);
+  const projectId = (h.db.prepare("SELECT external_id FROM tasks WHERE kind='project' LIMIT 1").get() as { external_id: string }).external_id;
+  const created = (await commands.create({ parentId: projectId, userRequested: true, tasks: [{ title: 'Multi-turn reconnect task', values: { decide: [{ decide_kind: 'choose', decide_question: 'Continue?', decide_note: 'A or B.' }] } }] })).tasks[0]!;
+  const taskId = created.id;
+  const configPath = join(h.root, 'config.yaml');
+  writeFileSync(configPath, readFileSync(configPath, 'utf8').replace('enabled: false', 'enabled: true'));
+  const placement = await assignResponsible(h.root, await taskStore.get(taskId), 'fixture');
+
+  const ask = async (body: string) => {
+    const task = await taskStore.get(taskId);
+    const rev = (h.db.prepare('SELECT revision FROM placements WHERE id=?').get(placement.id) as { revision: number }).revision;
+    const outcome = (await requests.request({
+      task: taskId, body, opId: randomUUID(), expectedTaskHash: task.hash, expectedPlacementRevision: rev,
+    }, { kind: 'human' }, { kind: 'human' })).outcome as { request: { requestId: string; runId: string } };
+    return outcome.request;
+  };
+  const store = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  const setRunRunning = (runId: string, startedAt: string) => {
+    store.write(tx => tx.update({ ...tx.get(runId)!, state: 'running', started_at: startedAt, pids: { manager: 1, agent: 2 } }));
+  };
+  const setRunSucceeded = (runId: string, endedAt: string, result: string) => {
+    store.write(tx => tx.finish({ ...tx.get(runId)!, state: 'succeeded', reason: null, ended_at: endedAt }, { state: 'present', text: result }));
+  };
+
+  const now = Date.now();
+  const at = (msOffset: number) => new Date(now + msOffset).toISOString();
+
+  // Turn 1 starts while client is connected.
+  const first = await ask('Turn 1 request');
+  const firstRunId = first.runId;
+  setRunRunning(firstRunId, at(-2_000));
+  const owner = h.own(new ProjectionOwner({ ...h, generation: 'gen-multi', locations: () => ({}), published: () => {} }));
+  await owner.start();
+  const initial = JSON.parse(owner.index());
+  const firstTurnKey = initial.workingTurns[taskId]?.key as string;
+  assert.ok(firstTurnKey, 'turn 1 is active before disconnect');
+  const cursorBeforeDisconnect = { generation: initial.generation, rev: initial.rev };
+
+  // Turn 1 reports and settles while disconnected.
+  await reports.report({
+    task: taskId, state: 'waiting', askTo: 'user', title: 'Turn 1 complete', description: 'Ready for turn 2',
+    opId: randomUUID(), expectedTaskHash: (await taskStore.get(taskId)).hash,
+  }, { kind: 'placement', placementId: placement.id }, { kind: 'run', runId: firstRunId, placementId: placement.id, taskId, role: 'owner', responsible: true });
+  setRunSucceeded(firstRunId, at(1_000), 'Turn 1 settled result');
+  await owner.read(h.log.append([{ kind: 'task', id: taskId }, { kind: 'run', id: firstRunId }]));
+  // Ensure Turn 2's request timestamp is strictly later than Turn 1's report timestamp.
+  await new Promise(resolve => setTimeout(resolve, 10));
+
+  // Turn 2 starts and settles on the same task before the client reconnects.
+  const second = await ask('Turn 2 request');
+  const secondRunId = second.runId;
+  setRunRunning(secondRunId, at(2_000));
+  await owner.read(h.log.append([{ kind: 'task', id: taskId }, { kind: 'request', id: second.requestId }, { kind: 'run', id: secondRunId }]));
+  const mid = JSON.parse(owner.index());
+  const secondTurnKey = mid.workingTurns[taskId]?.key as string;
+  assert.ok(secondTurnKey && secondTurnKey !== firstTurnKey, `turn 2 has a distinct turn key on the same task (${firstTurnKey} vs ${secondTurnKey})`);
+
+  setRunSucceeded(secondRunId, at(3_000), 'Turn 2 settled result');
+  const finalFrame = await owner.read(h.log.append([{ kind: 'task', id: taskId }, { kind: 'run', id: secondRunId }]));
+
+  const reconnected = JSON.parse(owner.index(cursorBeforeDisconnect));
+  const settledList = reconnected.settledTurns?.[taskId] as Array<{ key: string; head: { live: boolean } }> | undefined;
+  assert.ok(Array.isArray(settledList), 'reconnect index returns settledTurns array for the task');
+  assert.deepEqual(settledList.map(each => each.key), [firstTurnKey, secondTurnKey], 'both settled turns on the same task survive reconnect without overwriting the first');
+  const history = new ProjectedHistory();
+  assert.deepEqual(settledList[0], history.turnSnapshot(finalFrame, taskId, firstTurnKey));
+  assert.deepEqual(settledList[1], history.turnSnapshot(finalFrame, taskId, secondTurnKey));
 });
