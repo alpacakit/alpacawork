@@ -9,6 +9,7 @@ If you are new, start with "Getting started" below. In about 15 minutes, you'll 
 - [Getting started](getting-started.md) — install, make one request, and check it
 - [How to use it](guide.md) — make requests, answer questions, check reports, put on hold or stop
 - [Fit it to your work](projects.md) — existing repositories, the policy, which AIs and models to use
+- [Let the AI use a browser and desktop apps](browser-and-desktop.md) — agent-browser and agent-desktop: install, cautions, removal
 - [Phone and notifications](remote.md)
 - [Troubleshooting](troubleshooting.md) — a task stopped, the screen doesn't open
 - [Reopen, stop and update](manage.md) — the URL, updating, uninstalling, where your data is

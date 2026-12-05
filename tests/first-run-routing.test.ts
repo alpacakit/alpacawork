@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { request } from 'node:http';
 import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
+import { REPOSITORY_SKILL_OFFERS } from '@alpacawork/contract';
 
 function isolatedArea(t: import('node:test').TestContext) {
   const base = mkdtempSync(join(tmpdir(), 'first-run-navigation-')), home = join(base, 'home'), bin = join(base, 'bin');
@@ -104,7 +105,7 @@ test('the skills list responds while GitHub waits, and the latest endpoint retur
   t.mock.method(globalThis, 'fetch', (url: URL, options?: RequestInit) => {
     const signal = options?.signal;
     calls.push({ url, signal });
-    if (calls.length === 2) started.resolve();
+    if (calls.length === REPOSITORY_SKILL_OFFERS.length) started.resolve();
     return new Promise<Response>((_resolve, reject) => {
       deadline.signal.addEventListener('abort', () => reject(deadline.signal.reason), { once: true });
     });
@@ -125,16 +126,14 @@ test('the skills list responds while GitHub waits, and the latest endpoint retur
       assert.equal(listed.status, 200);
       const status = await listed.json();
       assert.equal(status.skills.find((skill: { name: string }) => skill.name === 'doyourjob').installed, false);
-      assert.deepEqual(calls.map(call => call.url.searchParams.get('path')).sort(), ['skills/askmeclearly', 'skills/doyourjob']);
+      assert.deepEqual(calls.map(call => call.url.searchParams.get('path')).sort(), REPOSITORY_SKILL_OFFERS.map(offer => `skills/${offer.name}`).sort());
       assert.ok(calls.every(call => call.signal === deadline.signal));
       assert.ok(timeouts.length > 0 && timeouts.every(milliseconds => milliseconds > 0 && milliseconds <= 5000));
 
       deadline.abort(new DOMException('GitHub request timed out', 'TimeoutError'));
       const response = await latest;
       assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), { skills: [
-        { name: 'askmeclearly', latestAt: null }, { name: 'doyourjob', latestAt: null },
-      ] });
+      assert.deepEqual(await response.json(), { skills: REPOSITORY_SKILL_OFFERS.map(({ name }) => ({ name, latestAt: null })) });
     } finally {
       deadline.abort();
       await latest.catch(() => {});

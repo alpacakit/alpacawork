@@ -81,6 +81,7 @@ Ask the AI in that chat, called the coordinator. It checks how the work is going
 - Use one chat box for requests and changes, even across [multiple projects](https://github.com/alpacakit/alpacawork/blob/main/docs/projects.md#add-projects).
 - [Say how the work should run](https://github.com/alpacakit/alpacawork/blob/main/docs/concept.md#say-how-to-work-in-words), for example, “Make three proposals with different models.”
 - Use your existing login, `CLAUDE.md`, skills, and MCP. [Copilot and pi work too](https://github.com/alpacakit/alpacawork/blob/main/docs/projects.md#ais-to-use).
+- With two more skills, the AI can [use a browser and desktop apps](https://github.com/alpacakit/alpacawork/blob/main/docs/browser-and-desktop.md), for example to check the screens it built.
 
 ### Progress
 

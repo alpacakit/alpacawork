@@ -49,6 +49,7 @@ alpacawork は、AI を連携させて仕事を進めるツール（タスクベ
 - 頼みごとも途中の変更も、1つの入力欄に書くだけ。[複数のプロジェクト](docs/ja/projects.md#プロジェクトを増やす)にまたがって頼めます。
 - 「案を3つ、別々のモデルで」のように、[進め方も言葉で](docs/ja/concept.md#進め方は言葉で伝える)伝えられます。
 - いまのログインと `CLAUDE.md`・スキル・MCP のまま使えます。[Copilot や pi にも対応](docs/ja/projects.md#使う-ai)。
+- スキルを足すと、AI が[ブラウザやアプリを操作](docs/ja/browser-and-desktop.md)して、作った画面を自分で確かめられます。
 
 ### 進む
 

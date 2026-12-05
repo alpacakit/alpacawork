@@ -14,7 +14,7 @@ import { FailureLine, StepButtons } from "./parts";
 import { SkillOfferText } from "./SkillOfferRow";
 
 /**
- * Step 3: the offered skills, each by what it changes, the recommended ones ticked and those without a cost marked, a beta one marked. The button names what it installs, and pressing it is the
+ * Step 3: the offered skills, each by what it changes, those the contract ticks ticked at first, the recommended ones marked, a beta one marked. The button names what it installs, and pressing it is the
  * approval; once every ticked skill is installed the setup goes on by itself. A skill that failed says why on its row
  * and stays ticked, so the same button tries it again. Listing never contacts where a skill comes from.
  */
@@ -26,7 +26,7 @@ export function SkillsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
   const statuses = skills.data?.skills;
   useEffect(() => {
     if (!statuses || ticked) return;
-    setTicked(new Set(SKILL_OFFERS.filter(offer => offer.recommended).map(offer => offer.name)));
+    setTicked(new Set(SKILL_OFFERS.filter(offer => offer.ticked).map(offer => offer.name)));
   }, [statuses]);
   // An install still running when the step opens (left and come back to, or reloaded) is followed, not offered again.
   const running = skills.data?.job && !skills.data.job.finished ? skills.data.job : null;

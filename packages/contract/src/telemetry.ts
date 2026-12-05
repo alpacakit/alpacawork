@@ -1,14 +1,10 @@
 /** Browser-safe telemetry wire, producer calculations and screen contracts. */
 import { z } from 'zod';
+import { documentUrl } from './documents.js';
 
 export const TELEMETRY_ENDPOINT = 'https://alpacakit-telemetry.alpacakit.workers.dev/v1/report';
-/**
- * The page explaining usage data for a screen language: docs/telemetry.md in English, the default, and
- * docs/<language>/telemetry.md for every other language the screen ships.
- */
-export function telemetryDetailsUrl(language: string): string {
-  return `https://github.com/alpacakit/alpacawork/blob/main/docs/${language === 'en' ? '' : `${language}/`}telemetry.md`;
-}
+/** The page explaining usage data. */
+export const telemetryDetailsUrl = (language: string): string => documentUrl(language, 'telemetry.md');
 /** The receiver's public page that deletes what was sent with a number typed into it. */
 export const TELEMETRY_DELETE_URL = 'https://alpacakit-telemetry.alpacakit.workers.dev/delete';
 export const TELEMETRY_CONSENT_VERSION = 3;

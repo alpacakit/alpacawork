@@ -52,7 +52,7 @@ Siga as quatro etapas da tela, em ordem.
 
 1. Escolha o idioma e o tema da tela e pressione “Avançar”.
 2. Confira se as IAs que vai usar estão em “Ativado” e pressione “Avançar”. Aqui você também escolhe se quer enviar dados de uso aos desenvolvedores ([o que é enviado](telemetry.md)).
-3. Na etapa seguinte, deixe a seleção como está e pressione “Instalar (número) skills”.
+3. Na etapa seguinte, deixe a seleção como está e pressione “Instalar (número) skills”. Para a IA usar um navegador ou apps do computador, marque também agent-browser ou agent-desktop antes de pressionar ([detalhes](browser-and-desktop.md)).
 4. Dê um nome ao projeto, escolha a pasta do seu repositório como “Pasta de trabalho” se for usar um que já existe (procure com “Escolher” ou digite o caminho no campo), e pressione “Concluir configuração”.
 
 Antes de ativar o Antigravity, siga as etapas em [As IAs que você usa](projects.md#as-ias-que-você-usa) para fazer login e configurar as habilidades.

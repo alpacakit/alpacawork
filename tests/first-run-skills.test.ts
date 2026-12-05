@@ -194,3 +194,25 @@ test('owned links with a missing destination can be reinstalled, while a self li
   assert.ok(item.state === 'failed' && item.reason === 'link_conflict');
   assert.equal(calls, 1);
 });
+
+test('a skill that drives a command installs the command first and counts as installed only while the command is on PATH', async t => {
+  const f = await fixture(t), bin = join(f.base, 'bin'); mkdirSync(bin);
+  const env = { ...f.env, PATH: bin }, calls: string[] = [];
+  let npmPlaces = true;
+  const service = new FirstRunSkills({ ...f, env, run: async (command, args) => {
+    calls.push(command === 'npx' ? `npx ${args[args.indexOf('--skill') + 1]}` : [command, ...args].join(' '));
+    if (command === 'npm' && npmPlaces) writeFileSync(join(bin, args.at(-1)!), '#!/bin/sh\n', { mode: 0o700 });
+    if (command === 'npx') { const name = args[args.indexOf('--skill') + 1]!; mkdirSync(join(f.root, name), { recursive: true }); writeFileSync(join(f.root, name, 'SKILL.md'), name); }
+    return '';
+  } });
+  t.after(() => service.close());
+  service.install({ names: ['agent-browser'] });
+  assert.equal((await settled(service)).job!.items[0]!.state, 'done');
+  assert.deepEqual(calls, ['npm install --global agent-browser', 'agent-browser install', 'npx agent-browser']);
+  rmSync(join(bin, 'agent-browser'));
+  assert.equal((await service.status()).skills.find(skill => skill.name === 'agent-browser')?.installed, false, 'the skill alone is not enough');
+  // npm that leaves the command where the server cannot run it fails the row with the reason.
+  npmPlaces = false; service.install({ names: ['agent-desktop'] });
+  const item = (await settled(service)).job!.items[0]!;
+  assert.ok(item.state === 'failed' && item.detail?.includes('agent-desktop command is not on the server PATH'));
+});

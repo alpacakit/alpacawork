@@ -49,6 +49,7 @@ Solo tienes que pedirle el trabajo a la IA que atiende el chat, la coordinadora.
 - Usa un solo cuadro de chat para pedir trabajo y cambios en [varios proyectos](docs/es/projects.md#añadir-proyectos).
 - [Indica cómo hacerlo con tus palabras](docs/es/concept.md#indica-cómo-trabajar-con-tus-palabras). Por ejemplo, «Haz tres propuestas con modelos distintos».
 - Usa tu cuenta de siempre, `CLAUDE.md`, las skills y MCP. [También admite Copilot y pi](docs/es/projects.md#las-ia-que-usas).
+- Con dos skills más, la IA puede [usar un navegador y apps de escritorio](docs/es/browser-and-desktop.md), por ejemplo para comprobar las pantallas que hizo.
 
 ### El trabajo avanza
 

@@ -3,8 +3,8 @@ import { defaultUiLocale } from '@alpacawork/core/ui-language';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, type SkillJob, type SkillName, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
-import { Problem, PROBLEM_CODE, parseInput, redactSecrets, hasCode } from '@alpacawork/core';
+import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, skillTool, type SkillJob, type SkillName, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
+import { Problem, PROBLEM_CODE, parseInput, redactSecrets, hasCode, executableCandidates } from '@alpacawork/core';
 import { serverText, type ServerLocale } from '@alpacawork/i18n/server';
 import { BUNDLED_SKILL_NAMES, REQUIRED_MANAGED_SKILL, InstalledSkillsStore } from '@alpacawork/core/installed-skills';
 import { appRoot } from '../app-paths.js';
@@ -40,12 +40,17 @@ export class FirstRunSkills {
     this.repositoryVersions = new RepositorySkillVersions(input.fetchCommit);
     this.installedVersions = new InstalledRepositorySkillVersions(this.root);
   }
-  private installed(name: string) {
+  private placed(name: string) {
     try { return !!statSync(join(this.root, name, 'SKILL.md'), { throwIfNoEntry: false })?.isFile(); }
     catch (error) { if (hasCode(error, 'ELOOP') || hasCode(error, 'ENOTDIR')) return false; throw error; }
   }
+  /** A skill that drives a command is of no use without it, so both have to be there. */
+  private installed(name: SkillName) {
+    const tool = skillTool(name);
+    return this.placed(name) && (!tool || executableCandidates(tool.command, this.env.PATH ?? '', this.env.HOME!).length > 0);
+  }
   isInstalledAddon(name: string): boolean {
-    return name !== REQUIRED_MANAGED_SKILL && BUNDLED_SKILL_NAMES.some(bundled => bundled === name) && this.installed(name);
+    return name !== REQUIRED_MANAGED_SKILL && BUNDLED_SKILL_NAMES.some(bundled => bundled === name) && this.placed(name);
   }
   private links(name: SkillName) { return inspectAgentSkillLinks(this.root, [name], detectSetupAgents(this.env.HOME!, this.env)); }
   private linkStatus(name: SkillName): SkillStatus['claudeLink'] {
@@ -88,7 +93,7 @@ export class FirstRunSkills {
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
     await new InstalledSkillsStore(this.root).session(async session => {
       for (let at = 0; at < job.items.length; at++) {
-        const name = job.items[at]!.name;
+        const name = job.items[at]!.name, tool = skillTool(name);
         job.items[at] = { name, state: 'installing' };
         try {
           if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
@@ -97,12 +102,18 @@ export class FirstRunSkills {
           }
           const repository = REPOSITORY_SKILL_OFFERS.find(offer => offer.name === name);
           if (repository) {
+            // The command first, installed or brought up to date by its own package and then set up as its maker says,
+            // so the skill is never placed without what it drives.
+            const steps: [string, readonly string[]][] = tool
+              ? [['npm', ['install', '--global', tool.npm]], ...tool.setup.map((args): [string, readonly string[]] => [tool.command, args])] : [];
+            for (const [command, args] of steps)
+              await (this.input.run ?? runFirstRunCommand)(command, args, { env: this.env, signal: this.abort.signal, timeout: 300_000 });
             const revision = await this.repositoryVersions.refresh(repository);
             if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
             // A stopped installer may have replaced some files. Do not publish the old date for those files.
             if (this.installedVersions.read()[repository.name]) this.installedVersions.record(repository.name, null);
             await (this.input.run ?? runFirstRunCommand)('npx', skillInstallCommand(name, revision?.sha), { env: this.env, signal: this.abort.signal, timeout: 90_000 });
-            if (this.installed(name)) this.installedVersions.record(repository.name, revision?.date ?? null);
+            if (this.placed(name)) this.installedVersions.record(repository.name, revision?.date ?? null);
           } else if (!this.installed(name)) {
             // An offer this release carries is copied from it, after the alpacawork skill it adds to.
             const bundled = BUNDLED_SKILL_NAMES.find(each => each === name);
@@ -114,13 +125,14 @@ export class FirstRunSkills {
             if (bundled) await new ManagedSkillsWriter({ root: this.root }).install({ version: 2,
               operationId: randomUUID(), release: this.input.release ?? appRoot(import.meta.url), intent: { place: [bundled], remove: [] } }, session);
           }
-          if (!this.installed(name)) throw new Error('The installer did not place the selected skill files. Try again or deselect this skill.');
+          if (!this.placed(name)) throw new Error('The installer did not place the selected skill files. Try again or deselect this skill.');
+          if (tool && !this.installed(name)) throw new Error(`The ${tool.command} command is not on the server PATH after npm installed it. Check where npm installs global commands.`);
           syncAgentSkillLinks(this.root, { place: [name], remove: [] }, detectSetupAgents(this.env.HOME!, this.env));
           if (this.linkStatus(name) === 'conflict' || this.linkStatus(name) === 'missing')
             job.items[at] = { name, state: 'failed', reason: 'link_conflict', detail: 'The Claude Code skill link could not be created.' };
           else job.items[at] = { name, state: 'done' };
         } catch (error) {
-          const detail = error instanceof FirstRunCommandFailure ? error.kind === 'missing' ? 'npx is not installed or is not on the server PATH.'
+          const detail = error instanceof FirstRunCommandFailure ? error.kind === 'missing' ? `${error.command || 'npx'} is not installed or is not on the server PATH.`
             : error.kind === 'timeout' ? 'The installer exceeded its deadline or the server stopped.' : 'The installer exited unsuccessfully. Check npm and authenticated access to the skill source.'
             : redactSecrets(error instanceof Error ? `${error.message}${error.cause instanceof Error ? ': ' + error.cause.message : ''}` : String(error));
           job.items[at] = { name, state: 'failed', reason: error instanceof FirstRunCommandFailure

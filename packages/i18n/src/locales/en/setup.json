@@ -80,13 +80,23 @@
     "failed": "Couldn't install. {{reason}}",
     "failedRequest": "Couldn't start the installation.",
     "from": {
-      "repo": "From GitHub (<repo>{{repo}}</repo>)"
+      "repo": "From GitHub (<repo>{{repo}}</repo>)",
+      "tool": "Command from npm (<pkg>{{package}}</pkg>)"
     },
+    "guide": "Install, remove and cautions",
     "install_one": "Install {{count}} skill",
     "install_other": "Install {{count}} skills",
     "installed": "Installed",
     "installing": "Installing…",
     "items": {
+      "agent-browser": {
+        "title": "The AI uses a browser",
+        "what": "The AI opens pages in a browser, reads them, clicks, types and takes screenshots. It can check the web screens it built by itself, or do work on a site for you. The first install also downloads the browser it uses (Chrome for Testing)."
+      },
+      "agent-desktop": {
+        "title": "The AI uses desktop apps",
+        "what": "The AI reads the screens of the apps on your PC, clicks and types. It can check the apps it built by itself, or do work in an app for you. On a Mac, it needs Accessibility permission before use."
+      },
       "alpacawork-betterquality": {
         "title": "Better results, from plan to finish",
         "what": "Before building, the AI sets the purpose and what counts as done, and compares rough versions for big decisions before polishing. Another AI, given only your words, then checks the result, and what it finds is fixed. This takes more time and tokens (light work is only self-checked)."

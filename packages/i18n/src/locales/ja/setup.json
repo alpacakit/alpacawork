@@ -79,12 +79,22 @@
     "failed": "インストールできませんでした。{{reason}}",
     "failedRequest": "インストールを始められませんでした。",
     "from": {
-      "repo": "GitHub（<repo>{{repo}}</repo>）から取得"
+      "repo": "GitHub（<repo>{{repo}}</repo>）から取得",
+      "tool": "コマンドは npm（<pkg>{{package}}</pkg>）から"
     },
+    "guide": "入れ方・消し方・注意",
     "install_other": "{{count}} 個のスキルをインストール",
     "installed": "インストール済み",
     "installing": "インストール中…",
     "items": {
+      "agent-browser": {
+        "title": "AI がブラウザを操作する",
+        "what": "AI がブラウザでページを開いて読み、押し、入力し、画面を撮ります。作った Web 画面を AI が自分で確かめたり、サイトでの作業を任せたりできます。初めて入れるときは、操作に使うブラウザ（Chrome for Testing）も取得します。"
+      },
+      "agent-desktop": {
+        "title": "AI が PC のアプリを操作する",
+        "what": "AI が PC のアプリの画面を読み、押し、入力します。作ったアプリを AI が自分で確かめたり、アプリでの作業を任せたりできます。Mac では、使う前にアクセシビリティの許可が要ります。"
+      },
       "alpacawork-betterquality": {
         "title": "計画から仕上げまで、成果の質を上げる",
         "what": "作る前に目的と合格の基準を決め、大きな判断は粗い形で比べてから仕上げます。仕上げた物は、あなたの言葉だけを渡した別の AI が確かめ、指摘を直します。その分、時間とトークンの使用量が増えます（軽い作業は自分で確かめるだけです）。"

@@ -81,7 +81,8 @@
     "failed": "No se pudo instalar. {{reason}}",
     "failedRequest": "No se pudo iniciar la instalación.",
     "from": {
-      "repo": "De GitHub (<repo>{{repo}}</repo>)"
+      "repo": "De GitHub (<repo>{{repo}}</repo>)",
+      "tool": "Comando de npm (<pkg>{{package}}</pkg>)"
     },
     "install_one": "Instalar {{count}} skill",
     "install_many": "Instalar {{count}} skills",
@@ -104,6 +105,14 @@
       "doyourjob": {
         "title": "Menos preguntas para ti",
         "what": "La IA solo te pregunta lo que únicamente tú puedes decidir, y averigua el resto por su cuenta."
+      },
+      "agent-browser": {
+        "title": "La IA usa un navegador",
+        "what": "La IA abre páginas en un navegador, las lee, hace clic, escribe y toma capturas. Puede comprobar por sí misma las pantallas web que hizo o hacer trabajo en un sitio por ti. La primera instalación también descarga el navegador que usa (Chrome for Testing)."
+      },
+      "agent-desktop": {
+        "title": "La IA usa apps de escritorio",
+        "what": "La IA lee las pantallas de las apps de tu PC, hace clic y escribe. Puede comprobar por sí misma las apps que hizo o hacer trabajo en una app por ti. En un Mac, necesita el permiso de Accesibilidad antes de usarse."
       }
     },
     "lead": "Las skills cambian cómo trabaja la IA.",
@@ -116,7 +125,8 @@
     },
     "skip": "Continuar sin instalar",
     "title": "Skills que instalar",
-    "where": "Se instalan en {{place}}. También se aplican cuando usas Claude Code fuera de alpacawork."
+    "where": "Se instalan en {{place}}. También se aplican cuando usas Claude Code fuera de alpacawork.",
+    "guide": "Instalar, quitar y precauciones"
   },
   "steps": {
     "agents": "Agentes",
