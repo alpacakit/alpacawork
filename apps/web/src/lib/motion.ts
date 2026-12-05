@@ -925,8 +925,9 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * wider than it is read in, its width changing with what it holds (the time strip), is read `within` its column.
  * A change is shown moving when it brings news, or once the list has settled; `news` says which arriving items are
  * news (by default any, once settled), and one that is not still appears at once. Nothing moves while the list first
- * fills in, for items out of sight, or under reduced motion (arrivals only fade); however many arrive at once, only what is
- * in sight moves, so the old rows go on being drawn as the new ones come in above them; while the
+ * fills in, or for items out of sight. Under reduced motion a change shows at once: what stayed does not glide and what
+ * went does not fade where it stood, so an arrival fading in would leave its place drawn empty. However many arrive at
+ * once, only what is in sight moves, so the old rows go on being drawn as the new ones come in above them; while the
  * surface the list stands in is still moving, the change waits for it to end.
  * A list read in a column that keeps one of its items where it stands on the screen as the list changes (a reader read
  * below its top) names that item (`holds`) and how far the column has still to move to keep it there: the column moves
@@ -1032,6 +1033,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       was = seenFrom(now);
       requestAnimationFrame(() => requestAnimationFrame(() => { for (const item of unseen) item.style.removeProperty("content-visibility"); }));
     }
+    if (reducedMotion()) return;
     const change = { settled: performance.now() - drawnAt.current >= SETTLING_MS, stayed: items.filter(item => keysOf(item).some(key => was.has(key))) };
     const plan = () => {
       const arriving: HTMLElement[] = [], glides: [HTMLElement, number, UnderWay | null][] = [], grows: [HTMLElement, number, string][] = [];
@@ -1056,8 +1058,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     };
     let { arriving, glides, grows } = plan();
     if (!change.settled && !arriving.length) return;
-    const glide = !reducedMotion();
-    if (glide && endInside(glides.map(([item]) => item))) {
+    if (endInside(glides.map(([item]) => item))) {
       // Measured again where the ended changes left them; a move already under way keeps where it was drawn from.
       ({ now, base } = measure(root, true));
       spots.current = now;
@@ -1070,35 +1071,32 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // Moving, an item starts from rest and settles long, so no frame jumps; appearing and going, it fades on ease-out.
     const timing: KeyframeAnimationOptions = { duration: duration("base"), delay: wait, easing: easing("move"), fill: "backwards" };
     const fade: KeyframeAnimationOptions = { ...timing, easing: easing("out") };
-    if (glide) for (const [item, by, on] of glides) move(moves, item, { by, on }, timing);
-    const shift = glide ? arrivalStarts(items, arriving, new Map(glides.map(([item, by, on]) => [item, { by, on }])), rise)
-      : new Map(arriving.map(item => [item, { by: -rise, on: null }]));
+    for (const [item, by, on] of glides) move(moves, item, { by, on }, timing);
+    const shift = arrivalStarts(items, arriving, new Map(glides.map(([item, by, on]) => [item, { by, on }])), rise);
     // A new part shows only where the item under it has gone by: the first item below it that was there before (what
     // could be drawn over it) is where its foot is cut, on the glides' own step and curve. With nothing below that was
     // there, nothing can be drawn over it. Only its foot is clipped: what stands out of its sides or top (a mark on the
     // rail) stays drawn.
-    if (glide) {
-      const stayed = new Set(change.stayed);
-      for (const [item, grown, key] of grows) {
-        const under = items.slice(items.indexOf(item) + 1).find(each => stayed.has(each) && !item.contains(each));
-        if (!under) continue;
-        const spot = now.get(key)!, underKey = keysOf(under)[0]!, gap = now.get(underKey)!.top - (spot.top + spot.height);
-        const same = (each: string) => Math.abs((was.get(each)?.top ?? Infinity) - now.get(each)!.top) < 1
-          && Math.abs(was.get(each)!.height - now.get(each)!.height) < 1;
-        const on = revealing.get(key), goesOn = on?.under === underKey && same(key) && same(underKey) ? on : null;
-        // On one clock with the move it comes in with, unless the item under it moves on another.
-        const own = shift.get(item), below = shift.get(under), clock = own?.on && (!below || below.on?.started === own.on.started) ? own.on : null;
-        const start = (each: Start | undefined) => (clock && each?.on ? each.on.by : each?.by) ?? 0;
-        const frames = goesOn ? goesOn.frames : revealFrames(start(own) - start(below), gap, grown);
-        if (!frames) continue;
-        const pace = (goesOn ?? clock)?.timing ?? timing, started = (goesOn ?? clock)?.started ?? null;
-        const animation = item.animate(frames, { ...pace, id: REVEAL });
-        if (started !== null) animation.startTime = started;
-        reveals.set(key, { item, under: underKey, frames, timing: pace, animation });
-      }
+    const stayed = new Set(change.stayed);
+    for (const [item, grown, key] of grows) {
+      const under = items.slice(items.indexOf(item) + 1).find(each => stayed.has(each) && !item.contains(each));
+      if (!under) continue;
+      const spot = now.get(key)!, underKey = keysOf(under)[0]!, gap = now.get(underKey)!.top - (spot.top + spot.height);
+      const same = (each: string) => Math.abs((was.get(each)?.top ?? Infinity) - now.get(each)!.top) < 1
+        && Math.abs(was.get(each)!.height - now.get(each)!.height) < 1;
+      const on = revealing.get(key), goesOn = on?.under === underKey && same(key) && same(underKey) ? on : null;
+      // On one clock with the move it comes in with, unless the item under it moves on another.
+      const own = shift.get(item), below = shift.get(under), clock = own?.on && (!below || below.on?.started === own.on.started) ? own.on : null;
+      const start = (each: Start | undefined) => (clock && each?.on ? each.on.by : each?.by) ?? 0;
+      const frames = goesOn ? goesOn.frames : revealFrames(start(own) - start(below), gap, grown);
+      if (!frames) continue;
+      const pace = (goesOn ?? clock)?.timing ?? timing, started = (goesOn ?? clock)?.started ?? null;
+      const animation = item.animate(frames, { ...pace, id: REVEAL });
+      if (started !== null) animation.startTime = started;
+      reveals.set(key, { item, under: underKey, frames, timing: pace, animation });
     }
     // What has gone stays drawn where it stood, fading as the items under it close up into its place.
-    if (glide && glides.length) {
+    if (glides.length) {
       // The item another now moves from (the first of its keys that was there: a group's first row, the first of what a
       // reply takes in, an item React drew anew) has not gone; the others it took in fade where they stood, as gone.
       const taken = new Set(items.flatMap(item => { const key = keysOf(item).find(each => was.has(each)); return key === undefined ? [] : [was.get(key)!.item]; }));

@@ -179,6 +179,23 @@ test("rows pushed out of sight by many arriving above glide out from where they 
   expect(moves.filter(({ key }) => key === "a" || key === "b").map(({ key, from }) => [key, from])).toEqual([["a", by], ["b", by]]);
 });
 
+test("under reduced motion a change shows at once: no row fades in where nothing else stays drawn", () => {
+  const { at } = stubMotion();
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  const drawn: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    drawn.push(this.dataset.motionKey ?? "gone");
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<List rows={["a", "request", "b"]} />);
+  at(2000);
+  // Rows filling the window come in above, and a reply comes where the request stood.
+  const many = Array.from({ length: Math.ceil(window.innerHeight / 30) + 1 }, (_, at) => `n${at}`);
+  rerender(<List rows={[...many, "a", "reply", "b"]} />);
+  expect(drawn).toEqual([]);
+});
+
 /** A short list of a work's rows (the work going on, its seats). */
 function Rows({ rows }: { rows: string[] }) {
   const list = useRef<HTMLDivElement>(null);
