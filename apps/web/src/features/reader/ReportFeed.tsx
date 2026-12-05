@@ -1471,7 +1471,7 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
   const clip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (open || shut) return;
-    return onArrival(clip.current?.parentElement, () => setShut(true));
+    return onArrival(clip.current?.closest("[data-disclosure-body]"), () => setShut(true));
   }, [open, shut, clip]);
   // What stays shown folded: the words' first whole lines as they are drawn now, open or not, so a fold always ends
   // on the words it holds then.
