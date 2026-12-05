@@ -80,9 +80,9 @@
     "failedRequest": "无法开始安装。",
     "from": {
       "repo": "从 GitHub（<repo>{{repo}}</repo>）获取",
-      "tool": "还会在电脑上安装操作工具"
+      "tool": "还会在电脑上安装 AI 操作时使用的工具"
     },
-    "guide": "安装、卸载与注意事项",
+    "guide": "注意事项与卸载方法",
     "install_other": "安装 {{count}} 个技能",
     "installed": "已安装",
     "installing": "正在安装…",

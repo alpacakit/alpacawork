@@ -82,9 +82,9 @@
     "failedRequest": "No se pudo iniciar la instalación.",
     "from": {
       "repo": "De GitHub (<repo>{{repo}}</repo>)",
-      "tool": "También instala una herramienta en tu PC"
+      "tool": "También instala en tu PC la herramienta con la que opera la IA"
     },
-    "guide": "Instalar, quitar y precauciones",
+    "guide": "Precauciones y cómo quitarla",
     "install_one": "Instalar {{count}} skill",
     "install_many": "Instalar {{count}} skills",
     "install_other": "Instalar {{count}} skills",

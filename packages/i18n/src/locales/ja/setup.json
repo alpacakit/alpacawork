@@ -80,9 +80,9 @@
     "failedRequest": "インストールを始められませんでした。",
     "from": {
       "repo": "GitHub（<repo>{{repo}}</repo>）から取得",
-      "tool": "操作用のツールも PC に入ります"
+      "tool": "AI が操作に使うツールも PC に入ります"
     },
-    "guide": "入れ方・消し方・注意",
+    "guide": "注意点と消し方",
     "install_other": "{{count}} 個のスキルをインストール",
     "installed": "インストール済み",
     "installing": "インストール中…",
@@ -113,7 +113,7 @@
       }
     },
     "lead": "スキルを入れると、AI の進め方やできることが変わります。",
-    "maker": "{{maker}} 製",
+    "maker": "{{maker}} 社製",
     "reason": {
       "link_conflict": "Claude Code のスキルフォルダ（~/.claude/skills）に同じ名前の別のものがあるため、変更していません。",
       "npm": "インストーラーが失敗しました。npm が動くことと、GitHub に接続できることを確かめて、もう一度お試しください。",
