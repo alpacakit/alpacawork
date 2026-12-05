@@ -17,7 +17,7 @@ export const recordedAgent = (end: FlowEnd) => end.party !== 'you' && end.profil
   ? agentLabel(end.modelId, end.effort, end.profileKey) : undefined;
 
 type Placed = Pick<PlacementDTO, 'id' | 'taskId' | 'profileKey' | 'responsible' | 'startedAt' | 'endedAt'>;
-type Ran = Pick<ControlRunDTO, 'id' | 'placementId' | 'agent' | 'modelId' | 'effort' | 'createdAt' | 'modelChoice'> & { startedAt?: string | null };
+type Ran = Pick<ControlRunDTO, 'id' | 'placementId' | 'agent' | 'modelId' | 'effort' | 'createdAt'> & { startedAt?: string | null };
 
 /**
  * The live index's placements and Runs, with those the History pages bring of the Tasks they name (`crews`, each page's
@@ -81,5 +81,5 @@ export function endAgents(people: Pick<PeopleIndex, 'placements' | 'runsByPlacem
     const { placement, run } = atEnd(end, at, side);
     return run ? agentLabel(run.modelId, run.effort, run.agent) : placement && agentLabel(null, null, placement.profileKey);
   };
-  return Object.assign(label, { run: (id: string) => runs.get(id) });
+  return label;
 }

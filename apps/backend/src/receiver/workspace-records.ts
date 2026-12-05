@@ -32,7 +32,7 @@ import { readAgentsSettings } from '../agents-settings.js';
 import { readControlEnvironment } from '../control/tree.js';
 import { ProjectShelf } from '../control/project-shelf.js';
 import { seatSettings } from '../control/wake.js';
-import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, RecordsChange, RunFileRecord, TaskBundle, TaskId, WorkspaceRecords } from './projection-contract.js';
+import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, WorkspaceRecords } from './projection-contract.js';
 import { historyReferrersOf } from './workspace-history-refs.js';
 import { RecordsMap, RecordsIndex } from './records-map.js';
 import { finishRecords, type RecordWork } from './record-work.js';
@@ -81,6 +81,19 @@ export function modelChoicesOf(bundle: TaskBundle) {
   const choices = runModelChoices(bundle.runs, bundle.requests);
   runChoices.set(bundle.runs, { requests: bundle.requests, choices });
   return choices;
+}
+
+/** Supply only the chosen Runs the History rows on this page can refer to. */
+export function historyModelRuns(records: RecordsReader, ids: Iterable<string>) {
+  const rows = [...new Set(ids)].flatMap(id => {
+    const task = records.runOwner(id);
+    const bundle = task && records.bundle(task);
+    const modelChoice = bundle ? modelChoicesOf(bundle).get(id) : undefined;
+    const run = modelChoice && records.run(id);
+    return run && modelChoice ? [[id, { agent: run.agent, modelId: run.launch.values.model?.trim() || null,
+      effort: run.launch.values.effort?.trim() || null, modelChoice }]] as const : [];
+  });
+  return rows.length ? { modelRuns: Object.fromEntries(rows) } : {};
 }
 
 const requestIndexes = new WeakMap<TaskBundle['requests'], ReadonlyMap<string, TaskBundle['requests'][number]>>();

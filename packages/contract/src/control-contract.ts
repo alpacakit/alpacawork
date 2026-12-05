@@ -1,4 +1,4 @@
-import { requestModelChoiceSchema, requestStageSchema } from './model-selection.js';
+import { historyModelRunsSchema, requestModelChoiceSchema, requestStageSchema } from './model-selection.js';
 import { checklistIdSchema, checklistSubmissionSchema } from './checklists.js';
 import { aiStackPrefixSchema } from './ai-stack.js';
 import { contextViewSchema } from './agent-context.js';
@@ -620,7 +620,7 @@ export const historyCrewSchema = z.object({
   placements: z.array(z.object({ id: z.string().min(1), profileKey: z.string().min(1), responsible: z.boolean(),
     startedAt: z.iso.datetime({ offset: true }), endedAt: z.iso.datetime({ offset: true }).nullable() }).strict()),
   runs: z.array(z.object({ id: runIdSchema, placementId: z.string().min(1), agent: agentNameSchema, modelId: z.string().min(1).nullable(),
-    effort: z.string().min(1).nullable(), at: z.iso.datetime({ offset: true }), modelChoice: requestModelChoiceSchema.optional() }).strict()),
+    effort: z.string().min(1).nullable(), at: z.iso.datetime({ offset: true }) }).strict()),
 }).strict();
 export type HistoryCrewDTO = z.infer<typeof historyCrewSchema>;
 /**
@@ -636,6 +636,7 @@ export const taskHistorySchema = z.object({
    * oldest event to the first one begun after its newest), so each end of a row can say its agent.
    */
   tasks: z.record(z.string(), z.object({ title: z.string(), parentId: z.string().nullable(), crew: historyCrewSchema.optional() }).strict()).optional(),
+  modelRuns: historyModelRunsSchema.optional(),
   /** Each turn the events are of. */
   turns: z.record(turnKeySchema, turnHeadSchema).optional(),
   /** The versions of the Task's figures; absent where it has no turns. */
@@ -925,6 +926,7 @@ export const taskHistoryWindowSchema = z.object({
   oldestKey: historyCursorSchema.nullable(),
   hasOlder: z.boolean(),
   tasks: taskHistorySchema.shape.tasks,
+  modelRuns: taskHistorySchema.shape.modelRuns,
   /** Each turn the window's events are of; absent with no events. */
   turns: taskHistorySchema.shape.turns,
   figures: taskHistorySchema.shape.figures,

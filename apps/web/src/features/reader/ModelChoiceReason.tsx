@@ -1,30 +1,26 @@
 import type { RequestModelChoice } from "@alpacawork/contract";
 import { useTranslation } from "react-i18next";
 
-export function modelChoiceReason(choice: RequestModelChoice | undefined) {
-  if (!choice) return null;
-  if (choice.explicit) return "explicit";
-  switch (choice.selection?.reason) {
+export function modelChoiceReason(choice: RequestModelChoice | undefined, completed: boolean) {
+  switch (choice?.selection.reason) {
     case "current": return choice.selection.evidence.rate === null ? null : "current";
     case "starting_point": return "startingPoint";
-    case "trial": return "trial";
+    case "trial": return completed ? "tried" : "trial";
     case "review": return "review";
     case "unavailable": return "unavailable";
-    case "no_ladder":
-    case "disabled":
-    case "error": return "configured";
     default: return null;
   }
 }
 
-export function ModelChoiceReason({ choice, className }: { choice?: RequestModelChoice; className?: string }) {
-  const { t, i18n } = useTranslation("reader");
-  const reason = modelChoiceReason(choice);
+export function ModelChoiceReason({ choice, className, completed = false }: {
+  choice?: RequestModelChoice; className?: string; completed?: boolean;
+}) {
+  const { t, i18n } = useTranslation(["reader", "analysis"]);
+  const reason = modelChoiceReason(choice, completed);
   if (!choice || !reason) return null;
-  const evidence = choice.selection?.evidence;
-  const count = evidence?.count ?? 0;
-  const rate = evidence?.rate == null ? "" : new Intl.NumberFormat(i18n.resolvedLanguage, { style: "percent" }).format(evidence.rate);
-  return <span data-model-choice-reason className={`block text-xs text-soft ${className ?? ""}`}>
-    {t(`modelChoice.${reason}`, { stage: t(`modelChoice.stages.${choice.stage}`), count, rate })}
+  const measured = choice.selection.evidence.rate;
+  const rate = measured === null ? "" : new Intl.NumberFormat(i18n.resolvedLanguage, { style: "percent" }).format(measured);
+  return <span data-model-choice-reason className={`block text-xs text-soft [word-break:auto-phrase] ${className ?? ""}`}>
+    {t(`modelChoice.${reason}`, { stage: t(`analysis:models.stages.${choice.stage}`), rate })}
   </span>;
 }

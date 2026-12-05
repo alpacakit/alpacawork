@@ -32,6 +32,12 @@ export const historyWindow = (data: HistoryData | undefined): HistoryWindow | un
 const oldestKey = (events: TaskHistoryDTO['events']) => events.length ? historyCursor(events.at(-1)!) : null;
 const asData = (window: HistoryWindow): HistoryData => ({ pages: [window], pageParams: [null] });
 const named = (tasks: HistoryWindow['tasks']) => tasks && Object.keys(tasks).length ? { tasks } : {};
+const forEvents = (runs: HistoryWindow['modelRuns'], events: HistoryWindow['events']) => {
+  if (!runs) return {};
+  const entries = [...new Set(events.flatMap(event => event.runId ? [event.runId] : []))]
+    .flatMap(id => runs[id] ? [[id, runs[id]]] : []);
+  return entries.length ? { modelRuns: Object.fromEntries(entries) } : {};
+};
 const turned = (turns: HistoryWindow['turns'], figures: HistoryWindow['figures'], checklist: HistoryWindow['checklist']) =>
   ({ ...turns && Object.keys(turns).length ? { turns } : {}, ...figures ? { figures } : {}, ...checklist === undefined ? {} : { checklist } });
 
@@ -53,13 +59,13 @@ export function olderHistoryRequest(held: HistoryWindow | undefined): HistoryWin
 }
 /** A fresh read replaces the whole window: new events and changes to those held (a question closed, a result added) come in one. */
 export function replaceHistory(response: TaskHistoryWindowDTO): HistoryData {
-  return asData({ events: response.events, nextBefore: response.hasOlder ? response.oldestKey : null, ...named(response.tasks), ...turned(response.turns, response.figures, response.checklist) });
+  return asData({ events: response.events, nextBefore: response.hasOlder ? response.oldestKey : null, ...named(response.tasks), ...forEvents(response.modelRuns, response.events), ...turned(response.turns, response.figures, response.checklist) });
 }
 /** A wider read adds what lies below the held window's oldest event, never anything it already holds. */
 export function widenHistory(held: HistoryWindow, response: TaskHistoryWindowDTO): HistoryData {
   const edge = oldestKey(held.events);
   const events = [...held.events, ...response.events.filter(event => edge === null || historyCursor(event) < edge)];
-  return asData({ events, nextBefore: response.hasOlder ? oldestKey(events) : null, ...named({ ...held.tasks, ...response.tasks }), ...turned({ ...response.turns, ...held.turns }, held.figures ?? response.figures, held.checklist ?? response.checklist) });
+  return asData({ events, nextBefore: response.hasOlder ? oldestKey(events) : null, ...named({ ...held.tasks, ...response.tasks }), ...forEvents({ ...response.modelRuns, ...held.modelRuns }, events), ...turned({ ...response.turns, ...held.turns }, held.figures ?? response.figures, held.checklist ?? response.checklist) });
 }
 /** A closed History keeps only its newest HISTORY_WINDOW_SIZE events: a large window is not kept, read or saved. */
 export function trimHistory(data: HistoryData): HistoryData {
@@ -67,7 +73,8 @@ export function trimHistory(data: HistoryData): HistoryData {
   const kept = window ? historyCount(window.events, HISTORY_WINDOW_SIZE) : 0;
   if (!window || window.events.length <= kept) return data;
   const events = window.events.slice(0, kept);
-  return asData({ ...window, events, nextBefore: oldestKey(events) });
+  const { modelRuns, ...rest } = window;
+  return asData({ ...rest, ...forEvents(modelRuns, events), events, nextBefore: oldestKey(events) });
 }
 /**
  * The window's version is the lowest of the reads it was made from: a replacement's own, or, widened, the lower of

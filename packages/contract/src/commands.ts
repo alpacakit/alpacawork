@@ -363,6 +363,7 @@ const definitions = {
   ], { output: analysisUnitValuesSchema }),
   'analysis/models': command('read', 'Read automatic model choices and their recorded results', analysisModelsInput, [
     boolean('history', 'Include changes in model choices and catalog versions'),
+    text('summary', 'Read only the model table for a project ID or all projects'),
   ], { output: analysisModelsViewSchema, help: help(
     `For jobs launched in the configured order, evidence for ladder rungs uses only the last ${CONFIGURED_MODEL_EVIDENCE_DAYS} days.`,
   ) }),

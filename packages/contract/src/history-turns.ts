@@ -5,12 +5,12 @@
  * apart from the events, for the turns on screen alone.
  */
 import { z } from 'zod';
-import { requestModelChoiceSchema } from './model-selection.js';
 import { ASPECTS, CAUSES, PLACED_AS, DECISION_CODES, TRIGGERS, decisionOriginSchema, settlesResult } from '@alpacawork/raw/reasons';
 import { conversationChangeSchema } from './history-conversation.js';
 import { runIdSchema, taskIdSchema } from './fields.js';
 import { runErrorCauseSchema } from './run-failure.js';
 import { runReasonSchema } from './run-contract.js';
+import { historyModelRunsSchema } from './model-selection.js';
 
 const instant = z.iso.datetime({ offset: true });
 const count = z.number().int().nonnegative();
@@ -119,7 +119,7 @@ export const turnJobSchema = z.object({
   /** null while it is being worked on. `words`: the report's first sentence or heading that is not how it was looked into. */
   report: z.object({ run: runIdSchema, at: instant, words: z.string(), more: z.boolean(),
     /** The time of an actual reply, even if its Run subsequently failed. */
-    receivedAt: instant.optional(), modelChoice: requestModelChoiceSchema.optional(),
+    receivedAt: instant.optional(),
     /** The reason recorded by a failed Run that had no recognized interruption. */
     failure: z.object({ reason: z.string() }).strict().nullable() }).strict().nullable(),
   /** An interruption is separate from the report and does not count as a failed result. */
@@ -145,6 +145,7 @@ export const turnWorkSchema = z.object({
   version: z.string().min(1),
   /** From the turn's start to its result, or to the last work while it has none or work went on after it. */
   ms: count, toResult: z.boolean(), tokens: count.nullable(),
+  modelRuns: historyModelRunsSchema.optional(),
   seats: z.array(turnSeatSchema), jobs: z.array(turnJobSchema), notes: z.array(turnNoteSchema),
   /** When each seat's Runs of it ran, for that seat's line. `back`: that Run's result was sent back or set aside. */
   working: z.array(z.object({ seat: seatKey, from: instant, to: instant.nullable(), back: z.boolean() }).strict()),

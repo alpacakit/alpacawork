@@ -42,12 +42,12 @@ export const cell = (kind: Exclude<Kind, "tokens">, value: number, open: () => v
  */
 export const MIN_COLUMN = 88;
 
-export function TableColumnPicker({ columns, selected, onChange }: {
-  columns: readonly string[]; selected: number; onChange: (column: number) => void;
+export function TableColumnPicker({ columns, selected, label, onChange }: {
+  label?: string; columns: readonly string[]; selected: number; onChange: (column: number) => void;
 }) {
   return <span className="relative inline-flex max-w-full items-center">
-    <select aria-label={columns[selected]} value={selected} onChange={event => onChange(Number(event.target.value))}
-      className="max-w-full appearance-none truncate bg-transparent pe-4 text-end text-xs text-soft">
+    <select aria-label={label ?? columns[selected]} value={selected} onChange={event => onChange(Number(event.target.value))}
+      className={`max-w-full appearance-none truncate bg-transparent pe-4 text-end text-xs text-soft ${label ? "narrow:min-h-11" : ""}`}>
       {columns.map((each, index) => <option key={index} value={index}>{each}</option>)}
     </select>
     <Icon name="down" className="pointer-events-none absolute end-0 size-3 text-soft" />

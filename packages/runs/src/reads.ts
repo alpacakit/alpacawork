@@ -23,7 +23,7 @@ import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
 import { AWAITING_RECEIPT_STATES, UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import { DELIVERY_STATE, actorSchema, deliveryStateSchema, requestModeSchema, requestPurposeSchema,
   type DeliveryState, type RequestMode, type RequestPurpose } from '@alpacawork/contract/control';
-import { isSeatContinuation, modelSelectionSchema, requestStageSchema, RESOLUTION_REASONS, RETURN_OUTCOMES,
+import { isSeatContinuation, modelSelectionSchema, requestModelChoiceSchema, RESOLUTION_REASONS, RETURN_OUTCOMES,
   type RequestModelChoice, type ReturnOutcome } from '@alpacawork/contract';
 import { requestActionReasonSchema, type RequestActionReason, type TaskActor } from '@alpacawork/raw';
 import { parseRecord, runsUnavailable, storageOperation } from './record-codec.js';
@@ -168,10 +168,10 @@ const storedAuthor = storedJsonDecoder(actorSchema);
 const storedRequestReason = storedJsonDecoder(requestActionReasonSchema);
 const storedModelSelection = storedJsonDecoder(modelSelectionSchema);
 function modelChoiceOf(row: Record<string, unknown>): RequestModelChoice | undefined {
-  if (row.stage == null) return;
-  const selected = row.model_selection == null ? null : storedModelSelection(row.id, String(row.model_selection));
-  return { stage: requestStageSchema.parse(row.stage), explicit: row.ai_explicit === 1,
-    selection: selected && { reason: selected.reason, evidence: selected.evidence } };
+  if (row.stage == null || row.ai_explicit === 1 || row.model_selection == null) return;
+  const { model, effort, reason, evidence } = storedModelSelection(row.id, String(row.model_selection));
+  if (model === null || reason === 'disabled' || reason === 'no_ladder' || reason === 'error') return;
+  return requestModelChoiceSchema.parse({ stage: row.stage, selection: { model, effort, reason, evidence } });
 }
 function immutableRequest(row: Record<string, unknown>): ImmutableRequest {
   const modelChoice = modelChoiceOf(row);

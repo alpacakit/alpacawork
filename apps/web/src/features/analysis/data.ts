@@ -53,16 +53,17 @@ export function useLaunchReads(project: string | null, span: Span, bucket: Bucke
   return [useUsageSeries(project, { period: "all" }, bucket, "model", null, enabled), useUsageSeries(project, span, bucket, "model", null, enabled)] as const;
 }
 
+export function useModelsView(project: string | null, enabled: boolean) {
+  const root = useWorkspaceInfo(info => info.root);
+  return useQuery({ ...resources.analysisView(root, "models", { summary: project ?? "all" }, analysisModelsViewSchema),
+    enabled, placeholderData: undefined });
+}
+
 /**
  * The face's two answers, each for one choice of days, step of time and breakdown, read as the list of tasks reads (kept
  * for offline, shown again at the next start until read anew: resources.analysisView). `enabled`: false while it is not
  * wanted yet (the other look, a breakdown not yet near the screen); what it last answered stays.
  */
-export function useModelsView() {
-  const root = useWorkspaceInfo(info => info.root);
-  return useQuery(resources.analysisView(root, "models", {}, analysisModelsViewSchema));
-}
-
 export function useTasksView(project: string | null, span: Span, bucket: Bucket, by: Group | null, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ ...resources.analysisView(root, "tasks", { ...scope(project, span), bucket, by }, tasksViewSchema), enabled });

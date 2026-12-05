@@ -454,16 +454,14 @@
   },
   "models": {
     "title": "Modelos por etapa",
-    "window": "Últimos {{count}} trabajos",
     "disabled": "La selección automática está desactivada. Los modelos se inician en el orden configurado.",
     "stage": "Etapa",
     "current": "Modelo actual",
     "recent": "Tasa de aceptación reciente",
     "startingPoint": "Tasa del modelo inicial",
-    "startingPointModel": "Tasa del modelo inicial ({{model}})",
+    "startingPointModel": "Tasa del modelo inicial · {{model}}",
     "next": "Próxima prueba",
     "project": "Proyecto",
-    "pending": "Prueba en curso",
     "pendingModel": "Prueba en curso: a la espera de resultados de {{model}}",
     "ready": "Próxima prueba: {{model}}",
     "returned": "{{model}} ({{evidence}}) → se volvió al modelo anterior",
@@ -493,6 +491,18 @@
       "docs": "Documentación",
       "ops": "Operaciones",
       "other": "Otros"
-    }
+    },
+    "chooseColumn": "Columna que se muestra",
+    "disabledModel": "La selección automática está desactivada. El orden configurado empieza con {{model}}.",
+    "definePass": "Tasa de aceptación",
+    "areaPass": "Tasa de aceptación por área",
+    "order": "Orden de los modelos",
+    "passRule": "El primer informe aceptado suma 1 punto, una corrección suma 0,5 y rehacer o rechazar el trabajo suma 0. Divide la suma de puntos entre el número de resultados contados. Si el usuario pide rehacer el trabajo, se cuentan dos ceros. La tabla muestra el número real de resultados.",
+    "windowRule_other": "Se cuentan los últimos {{count}} resultados de cada etapa y modelo, con independencia del período seleccionado arriba.",
+    "orderRule": "Los modelos se ordenan de mayor a menor precio unitario. Para un mismo modelo, el esfuerzo mayor va primero. Dos niveles más ligero significa dos puestos por debajo del modelo inicial.",
+    "trialEvidence": "{{model}} · {{evidence}}",
+    "window_other": "Últimos {{count}} trabajos",
+    "window_one": "Último {{count}} trabajo",
+    "windowRule_one": "Se cuenta el último resultado de cada etapa y modelo, con independencia del período seleccionado arriba."
   }
 }

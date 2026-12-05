@@ -142,7 +142,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
     {ordered.length ? <SeatNames.Provider value={seatName}><ol className="m-0 list-none p-0">
       {(oldFirst ? ordered : [...ordered].reverse()).map(({ row, track, unmet }) => {
         const next = (row.kind === "verdict" || row.kind === "record") ? row.verdict?.next?.job : null;
-        return <WorkDetailRow key={row.key} row={row} track={track} count={count} flow={oldFirst ? "down" : "up"}
+        return <WorkDetailRow key={row.key} row={row} modelRuns={work.modelRuns} track={track} count={count} flow={oldFirst ? "down" : "up"}
           sender={bySeat.get(row.seat ?? "")} receiver={bySeat.get(row.to ?? "")} home={row.kind === "report" ? bySeat.get(row.job.seat)?.task ?? taskId : taskId}
           named={row.kind === "record" && named === row.row.key} namedSeats={folded || unmet} reading={reading}
           jump={next && jumpKeys.has(next) ? jump : undefined} />;

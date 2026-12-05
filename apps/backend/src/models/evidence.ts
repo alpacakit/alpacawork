@@ -43,6 +43,8 @@ type Job = {
 };
 type JobResult = { run: RunRecord; log: string | null; question: string | null; explicit: boolean };
 type Setting = Pick<ModelSelection, 'model' | 'effort'>;
+type EvidenceRung = Pick<ModelRung, 'model' | 'values'> & { effort: string | null; configuredOnly?: boolean };
+type Judged = { job: Job; verdict: Verdict };
 type Observation = { setting: Setting; verdict: Verdict | null; pending: boolean };
 
 const choiceModel = "json_extract(q.model_selection,'$.model')";
@@ -68,7 +70,7 @@ export class ModelEvidence {
     this.projects = modelProjectIds(db, project);
   }
 
-  private *jobs(stage: RequestStage, options: { rung?: ModelRung; trial?: 'latest' | 'open'; judged?: true; after?: Job } = {}): Iterable<Job> {
+  private *jobs(stage: RequestStage, options: { rung?: EvidenceRung; trial?: 'latest' | 'open'; judged?: true; after?: Job } = {}): Iterable<Job> {
     const { rung, trial, judged, after } = options;
     const select = `SELECT q.rowid AS row,q.id,q.placement_id,q.task_id,q.submitted_at,q.model_selection,
       (${openTask}) AS active,
@@ -86,10 +88,10 @@ export class ModelEvidence {
       ${after ? 'AND (q.submitted_at,q.rowid)>(?,?)' : ''}`;
     // The two arms allow SQLite to seek the stage/model/effort index for chosen rows and the null-model range
     // for ordinary launches. A configured row already has launch values in its first Run.
-    const byRung = rung ? ` AND ${choiceModel}=? AND ${choiceEffort}=?
+    const byRung = rung ? ` AND ${choiceModel}=? AND ${choiceEffort} IS ?
       UNION ALL ${select} AND ${choiceModel} IS NULL AND ${choiceEffort} IS NULL AND q.submitted_at>=? AND EXISTS (
         SELECT 1 FROM runs r WHERE r.request_id=q.id AND r.attempt=0
-          AND json_extract(r.record,'$.launch.values.effort')=?
+          AND json_extract(r.record,'$.launch.values.effort') IS ?
           AND json_extract(r.record,'$.launch.values.model') IN (?,?,?))` : '';
     const bound = [stage, this.projects, ...(after ? [after.at, after.row] : [])];
     const rows = this.db.prepare(`${select}${byRung}
@@ -163,7 +165,7 @@ export class ModelEvidence {
     return { setting, verdict, pending: false };
   }
 
-  stage(stage: RequestStage, ladder: readonly ModelRung[], detail?: (job: Job, result: JobResult | null, observation: Observation) => void): StageEvidence {
+  stage(stage: RequestStage, ladder: readonly EvidenceRung[], detail?: (job: Job, result: JobResult | null, observation: Observation) => void) {
     const known = new Map<string, { result: JobResult | null; observation: Observation }>();
     const observe = (job: Job, remember = true) => {
       const prior = known.get(job.id);
@@ -173,19 +175,20 @@ export class ModelEvidence {
       if (remember && known.size < 256) known.set(job.id, value);
       return value;
     };
-    const verdicts = ladder.map(rung => {
-      const decisions: Verdict[] = [];
+    const windows = ladder.map(rung => {
+      const decisions: Judged[] = [];
       for (const job of this.jobs(stage, { rung, judged: true })) {
         const { verdict, setting } = observe(job).observation;
-        if (verdict && sameSetting(setting, rung)) decisions.push(verdict);
+        if (verdict && (sameSetting(setting, rung) || rung.configuredOnly &&
+          setting.model === rung.values.model && setting.effort === rung.effort)) decisions.push({ job, verdict });
         if (decisions.length === MODEL_SELECTION.window) break;
       }
       return decisions;
     });
     const [lastTrial] = this.jobs(stage, { trial: 'latest' });
-    let pendingTrial = false;
+    let pendingTrial: Job | undefined;
     for (const job of this.jobs(stage, { trial: 'open' })) {
-      if (observe(job).observation.pending) { pendingTrial = true; break; }
+      if (observe(job).observation.pending) { pendingTrial = job; break; }
     }
     const recent: StageEvidence['recent'][number][] = [];
     for (const job of this.jobs(stage, { judged: true, after: lastTrial })) {
@@ -197,20 +200,39 @@ export class ModelEvidence {
       const { result, observation } = observe(job, false);
       detail(job, result, observation);
     }
-    return { verdicts, recent, pendingTrial };
+    const pendingModel = pendingTrial?.choice;
+    return { verdicts: windows.map(window => window.map(({ verdict }) => verdict)), windows, recent,
+      pendingTrial: pendingTrial !== undefined, pendingModel: pendingModel?.model == null ? null :
+        { model: pendingModel.model, effort: pendingModel.effort } };
   }
 
-  history(stage: RequestStage, catalogs: readonly CatalogVersion[], includeChanges: boolean, ladder: readonly ModelRung[]) {
-    const areas = new Map<Area, Verdict[]>(AREAS.map(area => [area, []]));
+  areas(window: readonly Judged[]) {
+    const areas = new Map<Area, Verdict[]>();
+    for (const { job, verdict } of window) {
+      const paths = this.jobRuns(job).flatMap(run => readRunTally(runFolder(this.root, run.id))?.produced.files.map(file => file.path) ?? []);
+      const area = modelWorkArea(paths);
+      const results = areas.get(area) ?? [];
+      results.push(verdict);
+      areas.set(area, results);
+    }
+    return areas;
+  }
+
+  private jobRuns(job: Job) {
+    return this.db.prepare(`SELECT r.record FROM runs r JOIN requests q ON q.id=r.request_id
+      WHERE r.placement_id=? AND q.rowid>=? AND q.rowid<? AND q.delivery_state<>'aborted' ORDER BY r.id`)
+      .all(job.placement, job.row, job.next ?? Number.MAX_SAFE_INTEGER)
+      .map(row => runRecordSchema.parse(JSON.parse(String(row.record))));
+  }
+
+  history(stage: RequestStage, catalogs: readonly CatalogVersion[], includeChanges: boolean, ladder: readonly EvidenceRung[]) {
     const otherSettings = new Map<string, { model: string; effort: string | null; verdicts: Verdict[] }>();
     let jobs = 0, pending = 0, fixes = 0, redos = 0, cost = 0, pricedJobs = 0, elapsedMs = 0, acceptedJobs = 0;
-    let pendingTrialModel: { model: string; effort: string | null } | null = null;
     const selections: { request: string; at: string; model: string; effort: string | null; reason: ModelSelection['reason'] }[] = [];
     const evidence = this.stage(stage, ladder, (job, result, { verdict, pending: open, setting }) => {
       jobs++;
       if (open) pending++;
       const { model, effort } = setting;
-      if (open && job.choice.reason === 'trial' && model !== null) pendingTrialModel ??= { model, effort };
       if (model !== null && !ladder.some(rung => sameSetting(setting, rung))) {
         const key = JSON.stringify([model, effort]);
         const bucket = otherSettings.get(key) ?? { model, effort, verdicts: [] };
@@ -220,8 +242,7 @@ export class ModelEvidence {
       if (includeChanges && job.choice.model !== null && ['current', 'starting_point', 'review'].includes(job.choice.reason))
         selections.push({ request: job.id, at: job.at, model: job.choice.model, effort: job.choice.effort, reason: job.choice.reason });
       if (!result) return;
-      const { first, accepted, price, files, counts } = this.work(job, catalogs);
-      if (verdict) areas.get(modelWorkArea(files))!.push(verdict);
+      const { first, accepted, price, counts } = this.work(job, catalogs);
       if (first !== null && accepted !== null) {
         acceptedJobs++;
         elapsedMs += Math.max(0, Date.parse(accepted) - first);
@@ -235,7 +256,7 @@ export class ModelEvidence {
       if (!before || before.model === selection.model && before.effort === selection.effort) return [];
       return [{ before: { model: before.model, effort: before.effort }, ...selection }];
     });
-    return { evidence, pendingTrialModel, areas, changes, otherSettings: [...otherSettings.values()], jobs, pending, fixes, redos, cost, pricedJobs, elapsedMs, acceptedJobs };
+    return { evidence, changes, otherSettings: [...otherSettings.values()], jobs, pending, fixes, redos, cost, pricedJobs, elapsedMs, acceptedJobs };
   }
 
   /** Count reviews and fixes in the same tasks and period, including reviews placed on a separate Run. */
@@ -252,10 +273,7 @@ export class ModelEvidence {
   }
 
   private work(job: Job, catalogs: readonly CatalogVersion[]) {
-    const runs = this.db.prepare(`SELECT r.record FROM runs r JOIN requests q ON q.id=r.request_id
-      WHERE r.placement_id=? AND q.rowid>=? AND q.rowid<? AND q.delivery_state<>'aborted' ORDER BY r.id`)
-      .all(job.placement, job.row, job.next ?? Number.MAX_SAFE_INTEGER)
-      .map(row => runRecordSchema.parse(JSON.parse(String(row.record))));
+    const runs = this.jobRuns(job);
     // Each result uses the same precedence as the learning verdict. Later results can still pass after rework.
     const counts = this.db.prepare(`WITH decisions AS (
       SELECT code,at,row_number() OVER (PARTITION BY subject_run_id,subject_log_id,question_id
@@ -267,12 +285,10 @@ export class ModelEvidence {
       .get(job.task, JSON.stringify(runs.map(run => run.id)))!;
     const accepted = counts.accepted as string | null;
     let first: number | null = null, price: number | null = 0;
-    const files: string[] = [];
     const newestFirst = [...catalogs].reverse();
     for (const run of runs) {
-      const tally = readRunTally(runFolder(this.root, run.id));
-      files.push(...(tally?.produced.files ?? []).map(file => file.path));
       if (!accepted || !run.started_at || run.started_at > accepted) continue;
+      const tally = readRunTally(runFolder(this.root, run.id));
       const started = Date.parse(run.started_at);
       first = Math.min(first ?? started, started);
       const model = tally?.model ?? run.launch.values.model;
@@ -283,7 +299,7 @@ export class ModelEvidence {
         { input: tokens.input, output: tokens.output, cache_read: tokens.cacheRead, cache_write: tokens.cacheWrite }) : null;
       if (price !== null) price = amount === null ? null : price + amount;
     }
-    return { first, accepted, price, files, counts };
+    return { first, accepted, price, counts };
   }
 }
 

@@ -454,16 +454,14 @@
   },
   "models": {
     "title": "Modelos por etapa",
-    "window": "Últimos {{count}} trabalhos",
     "disabled": "A seleção automática está desativada. Os modelos são iniciados na ordem configurada.",
     "stage": "Etapa",
     "current": "Modelo atual",
     "recent": "Taxa de aprovação recente",
     "startingPoint": "Taxa do modelo inicial",
-    "startingPointModel": "Taxa do modelo inicial ({{model}})",
+    "startingPointModel": "Taxa do modelo inicial · {{model}}",
     "next": "Próximo teste",
     "project": "Projeto",
-    "pending": "Teste em andamento",
     "pendingModel": "Teste em andamento: aguardando o resultado de {{model}}",
     "ready": "Próximo teste: {{model}}",
     "returned": "{{model}} ({{evidence}}) → voltou ao modelo anterior",
@@ -493,6 +491,18 @@
       "docs": "Documentação",
       "ops": "Operações",
       "other": "Outros"
-    }
+    },
+    "chooseColumn": "Coluna exibida",
+    "disabledModel": "A seleção automática está desativada. A ordem configurada começa com {{model}}.",
+    "definePass": "Taxa de aprovação",
+    "areaPass": "Taxa de aprovação por área",
+    "order": "Ordem dos modelos",
+    "passRule": "O primeiro relatório aprovado vale 1 ponto, uma correção vale 0,5 e um trabalho refeito ou rejeitado vale 0. Divida a soma dos pontos pelo número de resultados contabilizados. Se o usuário pedir para refazer o trabalho, contam-se dois zeros. A tabela mostra o número real de resultados.",
+    "windowRule_other": "São contabilizados os últimos {{count}} resultados de cada etapa e modelo, independentemente do período selecionado acima.",
+    "orderRule": "Os modelos são ordenados do maior para o menor preço unitário. Para o mesmo modelo, o maior nível de esforço vem primeiro. Dois níveis mais leve significa duas posições abaixo do modelo inicial.",
+    "trialEvidence": "{{model}} · {{evidence}}",
+    "window_other": "Últimos {{count}} trabalhos",
+    "window_one": "Último {{count}} trabalho",
+    "windowRule_one": "É contabilizado o último resultado de cada etapa e modelo, independentemente do período selecionado acima."
   }
 }

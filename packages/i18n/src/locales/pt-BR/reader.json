@@ -877,20 +877,11 @@
     "wrap": "Quebrar linhas"
   },
   "modelChoice": {
-    "stages": {
-      "research": "pesquisa",
-      "design": "design",
-      "build": "implementação",
-      "fix": "correção",
-      "review": "revisão",
-      "write": "redação"
-    },
-    "current": "Modelo com {{rate}} de aprovação nos últimos {{count}} trabalhos de {{stage}}",
-    "startingPoint": "O modelo inicial é usado em {{stage}} enquanto faltam resultados de modelos mais leves",
-    "trial": "Trabalhos de {{stage}} passaram em sequência, então um modelo um nível mais leve está em teste",
-    "review": "As revisões mantêm o modelo inicial",
-    "unavailable": "O próximo modelo foi usado porque o escolhido atingiu o limite",
-    "configured": "Ordem configurada",
-    "explicit": "Modelo solicitado"
+    "current": "{{stage}} · Este modelo teve {{rate}} de aprovação",
+    "startingPoint": "{{stage}} · Foi usado o modelo inicial porque ainda há poucos trabalhos aprovados com modelos mais leves",
+    "trial": "{{stage}} · Após aprovações seguidas, um modelo um nível mais leve está em teste",
+    "tried": "{{stage}} · Após aprovações seguidas, foi testado um modelo um nível mais leve",
+    "review": "As revisões usam o modelo inicial",
+    "unavailable": "Foi escolhido outro modelo porque o escolhido inicialmente atingiu o limite"
   }
 }

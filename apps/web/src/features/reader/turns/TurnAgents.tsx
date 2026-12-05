@@ -1,5 +1,5 @@
 import { memo, useContext, useMemo, useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
-import type { TurnSeat, TurnWork } from "@alpacawork/contract";
+import type { RequestModelChoice, TurnSeat, TurnWork } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { tokenText } from "@/domain/tokens";
@@ -10,6 +10,7 @@ import { useRowsMove } from "@/lib/motion";
 import { isRunMoving } from "@alpacawork/contract/run";
 import type { PeopleIndex } from "@/domain/people";
 import { keepPressedRow } from "../reading-position";
+import { ModelChoiceReason } from "../ModelChoiceReason";
 import { TaskPeople } from "../working-context";
 import { EndWord, Said, SeatMark, SENT_BACK_INK, seatModel, Uses, useTurnWords } from "./turn-words";
 
@@ -51,7 +52,7 @@ export const rowKeys = (rows: readonly Row[]) => rows.map(row => row.seat.key).j
  * and how many tokens each took, in the columns the work's head names. Two or more end on their tokens together (`total`),
  * which the head no longer says once it is open; one says them on its own line. What each did is the work under the list.
  */
-const TurnSeats = memo(function TurnSeats({ rows, starts, total }: { rows: readonly Row[]; starts: ReadonlyMap<string, readonly number[]>; total: number | null }) {
+const TurnSeats = memo(function TurnSeats({ rows, starts, total, ownerChoice }: { rows: readonly Row[]; starts: ReadonlyMap<string, readonly number[]>; total: number | null; ownerChoice?: RequestModelChoice }) {
   const { t, role } = useTurnWords();
   const list = useRef<HTMLUListElement>(null);
   useRowsMove(list, rowKeys(rows));
@@ -59,10 +60,11 @@ const TurnSeats = memo(function TurnSeats({ rows, starts, total }: { rows: reado
     {/* Where the model or how its reports were taken do not fit beside the name, they go whole to the line under it,
         cut only past that line's width. The counts are said in words: no column names them. The mark stands on the
         name's line, however many lines the rest takes. */}
-    <span className="flex min-w-0 flex-1 items-start gap-1.5"><span className="flex h-lh flex-none items-center"><SeatMark role={seat.role} /></span>
+    <span className="min-w-0 flex-1"><span className="flex min-w-0 items-start gap-1.5"><span className="flex h-lh flex-none items-center"><SeatMark role={seat.role} /></span>
       <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5"><span className="min-w-0 max-w-full truncate font-semibold text-ink">{role(seat)}</span>
         <span className="min-w-0 max-w-full truncate text-soft">{seatModel(seat)}{seat.agents > 1 && t("turns.people", { count: seat.agents })}</span>
         {counts && <span data-turn-seat-tally className="flex flex-none items-center gap-x-2.5 self-center tabular-nums"><Tallies counts={counts} said /></span>}</span></span>
+      {seat.role === "owner" && <ModelChoiceReason choice={ownerChoice} completed className="mt-0.5" />}</span>
     <span className={FIGURES}><span><SeatTime ms={seat.ms} since={starts.get(seat.key)} /></span><span>{seat.tokens === null ? "–" : <Rising value={seat.tokens} say={tokenText} />}</span></span>
     {/* The room the head's ∨ takes, so the figures stand under its columns' names. */}
     <span aria-hidden className="w-3.5 flex-none" /></li>)}
@@ -81,9 +83,9 @@ export function Tallies({ counts, said }: { counts: Counts; said?: boolean }) {
 }
 
 /** The same, and while some of them work the time still passing counts too. */
-export function LiveSeats({ live, work, rows }: { live: boolean; work: TurnWork; rows: readonly Row[] }) {
+export function LiveSeats({ live, work, rows, ownerChoice }: { live: boolean; work: TurnWork; rows: readonly Row[]; ownerChoice?: RequestModelChoice }) {
   const people = useContext(TaskPeople), starts = useMemo(() => live ? liveStarts(work, people) : NOBODY, [live, work, people]);
-  return <TurnSeats rows={rows} starts={starts} total={work.tokens} />;
+  return <TurnSeats rows={rows} starts={starts} total={work.tokens} ownerChoice={ownerChoice} />;
 }
 
 /** How long a seat worked, with the time still passing of whoever works on it now. */

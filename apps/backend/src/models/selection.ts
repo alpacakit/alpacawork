@@ -14,6 +14,35 @@ export function passRate(verdicts: readonly Verdict[]): ModelSelection['evidence
   return { count, rate: count ? verdicts.reduce((sum, verdict) => sum + verdict.score * verdict.weight, 0) / count : null };
 }
 
+/** Only the uninterrupted passes at the current model, newest first, count towards another trial. */
+export function consecutiveModelPasses(recent: StageEvidence['recent'], current: number) {
+  if (current < 0) return 0;
+  let passes = 0;
+  for (const job of recent.slice(0, MODEL_SELECTION.passesBeforeTrial)) {
+    if (job.rung !== current || job.verdict.score !== 1) break;
+    passes++;
+  }
+  return passes;
+}
+
+function trialProgress(length: number, stage: RequestStage, current: number, evidence: StageEvidence) {
+  if (stage === 'review') return { kind: 'review' as const };
+  if (evidence.pendingTrial) return { kind: 'pending' as const };
+  if (current < 0 || !length) return null;
+  if (current + 1 >= length) return { kind: 'lightest' as const };
+  return { kind: 'next' as const,
+    remaining: MODEL_SELECTION.passesBeforeTrial - consecutiveModelPasses(evidence.recent, current) };
+}
+
+export function nextModelTrial<T>(rungs: readonly T[], stage: RequestStage, current: number,
+  evidence: StageEvidence & { pendingModel: { model: string; effort: string | null } | null }) {
+  const progress = trialProgress(rungs.length, stage, current, evidence);
+  if (progress?.kind === 'pending') return evidence.pendingModel &&
+    { ...progress, model: evidence.pendingModel, candidate: current < 0 ? null : rungs[current + 1] ?? null };
+  if (progress?.kind === 'next') return { ...progress, candidate: rungs[current + 1]! };
+  return progress;
+}
+
 /** The evidence and availability have the same order as the choices, strongest first. */
 export function chooseModelRung<T>(rungs: readonly T[], stage: RequestStage, evidence: StageEvidence,
   startable: readonly boolean[], unheld: readonly boolean[]) {
@@ -26,10 +55,8 @@ export function chooseModelRung<T>(rungs: readonly T[], stage: RequestStage, evi
       current++;
     }
   }
-  const streak = evidence.recent.slice(0, MODEL_SELECTION.passesBeforeTrial);
-  const trial = !review && !evidence.pendingTrial && current + 1 < rungs.length && startable[current + 1] &&
-    unheld[current + 1] && streak.length === MODEL_SELECTION.passesBeforeTrial &&
-    streak.every(job => job.rung === current && job.verdict.score === 1);
+  const progress = trialProgress(rungs.length, stage, current, evidence);
+  const trial = progress?.kind === 'next' && progress.remaining === 0 && startable[current + 1] && unheld[current + 1];
   const preferred = trial ? current + 1 : current;
   const order = [
     preferred,

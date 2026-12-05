@@ -4,6 +4,7 @@ import { compareRunIds, type ReadRunRecord } from '@alpacawork/contract/run';
 import type { ControlRunDTO } from '@alpacawork/contract/control';
 
 import type { StoredRequest } from '@alpacawork/runs';
+import { matchesSelectedModel } from '../models/ladder.js';
 
 /** A continuation uses the choice of the conversation it resumes. A new request clears any previous choice. */
 export function runModelChoices(runs: readonly ReadRunRecord[], requests: readonly StoredRequest[]) {
@@ -11,14 +12,20 @@ export function runModelChoices(runs: readonly ReadRunRecord[], requests: readon
   if (!requests.some(request => request.modelChoice)) return choices;
   const byRequest = new Map(requests.map(request => [request.id, request]));
   const byRun = new Map(runs.map(run => [run.id, run]));
+  const conversation = new Map<string, RequestModelChoice>();
   for (const run of [...runs].sort(compareRunIds)) {
     const request = byRequest.get(run.requestId);
     if (!request || request.deliveryState === 'aborted') continue;
     const previousId = run.resumes ?? request.headRunId;
     const previous = previousId === null ? undefined : byRun.get(previousId);
     const choice = request.mode === 'new' ? request.modelChoice :
-      previous?.placementId === run.placementId ? choices.get(previous.id) : undefined;
-    if (choice) choices.set(run.id, choice);
+      previous?.placementId === run.placementId ? conversation.get(previous.id) : undefined;
+    if (!choice) continue;
+    conversation.set(run.id, choice);
+    const { values, adapter } = run.launch;
+    const { model, effort } = choice.selection;
+    if ((values.effort ?? null) === effort && matchesSelectedModel(model, adapter, values.model ?? null))
+      choices.set(run.id, choice);
   }
   return choices;
 }

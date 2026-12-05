@@ -231,6 +231,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     });
     return named;
   }, [pages]);
+  const modelRuns = pages?.[0]?.modelRuns;
   const events = useMemo(() => {
     const events = new Map<string, HistoryEvent>();
     pages?.forEach(page => page.events.forEach(event => events.set(eventKey(event), event)));
@@ -592,10 +593,10 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       if (place.part === "work") {
         if (carded) return <WorkingCard key={`work:${turn.key}`} task={task} turn={work} asks={turn.asks} onFollow={onFollow} inTurn />;
         const runId = endRow?.report.wroteIn;
-        const run = runId && agentAt.run(runId);
+        const run = runId && (modelRuns?.[runId] ?? people.runs.get(runId));
         return <WorkRow key={`work:${turn.key}`} at={place.at}
           agent={run ? runAgentLabel(run) : agentAt(selfFlow.from, place.at, "from")}
-          modelChoice={run ? run.modelChoice : undefined} {...work!} hang={end} />;
+          ownerChoice={run ? run.modelChoice : undefined} {...work!} hang={end} />;
       }
       if (place.part === "reply") return item(place.row, { hands: place.hands, reply: true, passed: false, answers: false, handed: place.handed, verdicts: null, endAbove: false, figures: null });
       return item(place.row, { hands: place.hands, reply: false, passed: place.passed, answers: place.answers, handed: NO_ROWS,
@@ -739,7 +740,7 @@ function FeedDays({ days, placed, self, firstScreen, children }: { days: readonl
  * itself, so its head names only the owner. Its line runs on through the work's own room under it (TurnWork's frame).
  * Drawn again only when one of its props is another (each compared as it is: values, and the turn's own objects).
  */
-const WorkRow = memo(function WorkRow({ at, agent, modelChoice, ...turn }: TurnWorkProps & { at: string; /** The owner's agent when the work started. */ agent?: string; modelChoice?: ControlRunDTO["modelChoice"] }) {
+const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { at: string; /** The agent of the Run that reported the result, when there is one. */ agent?: string }) {
   const { reader: t } = useFeedWords();
   const label = useFeedClock(true);
   // Where its work stands open under it, the work's own first line says the owner's model: the head says it only folded.
@@ -760,7 +761,7 @@ const WorkRow = memo(function WorkRow({ at, agent, modelChoice, ...turn }: TurnW
           <span className="-my-px ml-1.5 flex min-w-0 items-baseline narrow:my-0 narrow:ml-0.5"><PartyTag end={model ? { party: "self", agent: model } : { party: "self" }} /></span>
           {turn.head.live && <WorkingSince from={turn.head.from} />}
         </span>
-        {model && <ModelChoiceReason choice={modelChoice} className="col-start-2 mt-1" />}
+        {model && <ModelChoiceReason choice={turn.ownerChoice} completed className="col-span-2 mt-1" />}
       </div>
       <TurnWork {...turn} />
     </article>

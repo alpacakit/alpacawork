@@ -432,16 +432,14 @@
   },
   "models": {
     "title": "Models by stage",
-    "window": "Latest {{count}} jobs",
     "disabled": "Automatic selection is off. Models start in the configured order.",
     "stage": "Stage",
     "current": "Current model",
     "recent": "Recent pass rate",
     "startingPoint": "Starting model pass rate",
-    "startingPointModel": "Starting model ({{model}}) pass rate",
+    "startingPointModel": "Starting model pass rate · {{model}}",
     "next": "Next trial",
     "project": "Project",
-    "pending": "Trial running",
     "pendingModel": "Trial running: awaiting {{model}} results",
     "ready": "Next trial: {{model}}",
     "returned": "{{model}} ({{evidence}}) → switched back",
@@ -450,11 +448,11 @@
     "lightest": "No lighter model",
     "rate_other": "{{rate}} · {{count}} jobs",
     "lighter_other": "{{count}} rungs lighter",
-    "after_other": "Trial {{model}} after {{count}} more passes",
+    "after_other": "Try {{model}} after {{count}} more passes",
     "retryAfter_other": "Try again after {{count}} more passes",
     "rate_one": "{{rate}} · {{count}} job",
     "lighter_one": "{{count}} rung lighter",
-    "after_one": "Trial {{model}} after {{count}} more pass",
+    "after_one": "Try {{model}} after {{count}} more pass",
     "retryAfter_one": "Try again after {{count}} more pass",
     "stages": {
       "research": "Research",
@@ -471,6 +469,18 @@
       "docs": "Documentation",
       "ops": "Operations",
       "other": "Other"
-    }
+    },
+    "chooseColumn": "Column to display",
+    "disabledModel": "Automatic selection is off. The configured order starts with {{model}}.",
+    "definePass": "Pass rate",
+    "areaPass": "Pass rate by area",
+    "order": "Model order",
+    "passRule": "An accepted first report scores 1, corrections score 0.5, and work redone or rejected scores 0. Divide the sum of the scores by the number counted. A redo requested by the user counts as two zeroes. The table shows the actual number of results.",
+    "windowRule_other": "Each stage and model uses its latest {{count}} recorded results, regardless of the date range selected above.",
+    "orderRule": "Models are ordered by highest unit price first. For the same model, higher effort comes first. Two rungs lighter means two places below the starting model.",
+    "trialEvidence": "{{model}} · {{evidence}}",
+    "window_other": "Latest {{count}} jobs",
+    "window_one": "Latest {{count}} job",
+    "windowRule_one": "Each stage and model uses its latest {{count}} recorded result, regardless of the date range selected above."
   }
 }

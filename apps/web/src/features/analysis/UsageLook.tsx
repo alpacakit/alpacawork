@@ -3,7 +3,7 @@ import { tokenStep } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { dayLabel, daysBetween, delta, format, shareOf, tokenColumn, unitOf as unitWord, type Kind } from "./format";
-import { ModelsSection } from "./ModelsSection";
+import { ModelsRules, ModelsSection } from "./ModelsSection";
 import { BreakdownSection, BreakdownTable, cell, head, headWithUnit } from "./BreakdownTable";
 import { useFinishedParts, type Open } from "./TasksLook";
 import { BarChart, binsKey, ChartGroup, DayAxis, inSpanOf, Lead, Leads, lineTop, Parts, Row, RowName, spanMost, useLineLabel, useScale, type DayList, type RowSay } from "./rows";
@@ -11,7 +11,7 @@ import { ChartHead, Compare, Num, Rule, RuleCard, Rules, rowName, Value, useChoi
 import { analysisRecordStart, analysisTokenTotal, isAnalysisTallyBy } from "@alpacawork/contract/analysis";
 import type { ListValue, TasksView, UsageBreakdownView, UsageCounts, UsageView } from "./contract";
 import type { Span } from "./place";
-import { useUsageBreakdown, useNear } from "./data";
+import { useModelsView, useUsageBreakdown, useNear } from "./data";
 import { useViewStore } from "@/state/view-store";
 import { CallsControls, callsSay, useCalls } from "./Calls";
 import { LaunchControls, launchesParts, launchesSay, useLaunches, type LaunchAnswers } from "./Launches";
@@ -213,14 +213,17 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
     </div>
   </ChartGroup>;
 
+  const modelProject = useViewStore(state => state.project);
+  const models = useModelsView(modelProject, live);
   return <>
     {leads}
     <ChartHead />
     {rows}
+    {live && <ModelsSection project={modelProject} read={models} />}
     <UsageBreakdown span={span} root={root} days={days} open={open} />
-    {live && <ModelsSection />}
     {/* Every name the look shows, in cards in the order the rows show them. */}
     <Rules>
+      {live && <ModelsRules view={models.data} />}
       <RuleCard><Rule name={t("def.tokensName")}>{t("def.tokensText")}{now.tokensUnknown > 0 && <p>{t("def.tokensUnknown", { count: now.tokensUnknown })}</p>}</Rule>
         <Rule name={t("usage.output")}>{t("def.outputText")}</Rule>
         <Rule name={t("def.inputName")}>{t("def.inputText")}</Rule>

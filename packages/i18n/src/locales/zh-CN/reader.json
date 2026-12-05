@@ -791,20 +791,11 @@
     "wrap": "自动换行"
   },
   "modelChoice": {
-    "stages": {
-      "research": "调研",
-      "design": "设计",
-      "build": "实现",
-      "fix": "修复",
-      "review": "审核",
-      "write": "写作"
-    },
-    "current": "最近 {{count}} 项{{stage}}工作中通过率为 {{rate}} 的模型",
-    "startingPoint": "{{stage}}阶段的轻量模型记录不足，沿用初始模型",
+    "current": "{{stage}}中此模型的通过率为 {{rate}}",
+    "startingPoint": "{{stage}}中轻量模型通过的记录还不够，因此使用初始模型",
     "trial": "{{stage}}工作连续通过，正在试用低一档的模型",
-    "review": "审查沿用初始模型",
-    "unavailable": "所选模型已达到限额，使用下一模型",
-    "configured": "按设置顺序",
-    "explicit": "使用指定模型"
+    "tried": "{{stage}}工作连续通过，因此试用了低一档的模型",
+    "review": "审查使用初始模型",
+    "unavailable": "选中的模型已达到限额，因此改选了其他模型"
   }
 }
