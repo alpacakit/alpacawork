@@ -190,6 +190,8 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
       area.removeEventListener("transitionend", restore);
     }
     observer.observe(area, { childList: true, subtree: true, attributes: true });
+    // A sheet can make a previously clamped position reachable without changing the content.
+    sizes?.observe(area);
     area.addEventListener("transitionend", restore);
     recheck.current = restore;
     const frame = requestAnimationFrame(restore);
