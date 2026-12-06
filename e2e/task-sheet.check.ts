@@ -1,4 +1,5 @@
 import { projectRows } from './fixture/list-rows.ts';
+import { patchTask } from './fixture/task-state.ts';
 import type { Locator, Page } from "@playwright/test";
 import { expect, keepShot, open, settleMotion, test, touch, openAbout, openReference } from "./fixtures.ts";
 
@@ -159,4 +160,44 @@ test("a sheet pulled down from the whole screen keeps its top edge while the fin
   expect(await edge()).not.toBe("rgba(0, 0, 0, 0)");
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await session.detach();
+});
+
+test("dragging the detail sheet keeps the reading place and lets Back restore its own place", async ({ page, runtime }) => {
+  patchTask(runtime.root, "T111", { values: { notes: "This fictional field guide describes a sample from the garden.\n\n".repeat(20) } });
+  await openList(page, runtime);
+  await row(page, "T111").tap();
+  await expect(shown(page)).toHaveText("T111");
+  const content = reader(page).locator("[data-reader-content]");
+  const scroll = () => content.evaluate(element => Math.round(element.scrollTop));
+  const context = reader(page).locator("[data-task-about]");
+  await openAbout(reader(page));
+  await page.goBack();
+  await expect(context).toHaveCount(0);
+  await settleMotion(page);
+  const historyPlace = await scroll();
+  await page.goForward();
+  await expect(context).toBeVisible();
+  await settleMotion(page);
+  const contextPlace = await content.evaluate(element => {
+    element.scrollTop = element.scrollHeight;
+    return Math.round(element.scrollTop);
+  });
+  expect(contextPlace).toBeGreaterThan(historyPlace);
+
+  const grip = (await sheet(page).locator(":scope > [data-sheet-handle]").boundingBox())!;
+  const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 25);
+  await expect(sheet(page)).toHaveAttribute("data-sheet-held", "");
+  expect.soft(await scroll()).toBe(contextPlace);
+
+  await page.goBack();
+  await expect(context).toHaveCount(0);
+  await expect.poll(scroll).toBe(historyPlace);
+  await page.waitForTimeout(120); // Let the held grip come to rest before releasing it.
+  await page.mouse.up();
+  await settleMotion(page);
+  await expect(sheet(page)).not.toHaveAttribute("data-sheet-held");
+  expect(await scroll()).toBe(historyPlace);
 });

@@ -56,7 +56,7 @@ import { ReaderPanel, ReaderPanelSlot } from "./ReaderPanel";
 import { ReaderEntries } from "./ReaderEntries";
 import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReaderReads } from "./NextQuestion";
 import { ReaderCardContext, useShowCard, useSitting, type ReaderCard, type Shelf } from "./next-question";
-import { BottomSheetFrame } from "@/components/ui/bottom-sheet";
+import { BottomSheetFrame, SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { keepFocusInside, SHEET_SURFACE, SheetControlContext, StandingGrip, useCloseOnPressBehind, useSheetControl, useTaskSheet } from "./TaskSheet";
 
 /**
@@ -278,6 +278,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
             : <LiveReaderPeople id={task.id}><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} /></LiveReaderPeople>}
         </>}</Loadable>}
         </div>
+        <SheetScrollRoom />
       </div>
       {/* A diff or a file the URL names: over the page on a phone; on a computer right of the docked reader, which moves
           to the screen's left for it, or over the reports while the reader takes the whole screen. */}
@@ -351,6 +352,7 @@ function AwaitedSurface({ address, mode, canDock }: { address: string; mode: Rea
     <div data-sheet-scroll className="min-h-0 flex-1 overflow-auto px-4 py-2 narrow:px-3">
       <div data-reading-column className={COLUMN.body}><ReaderPanelSlot />{!offline ? <AwaitedLookup address={address} reason={{ kind: "task_lookup_unavailable" }} skeleton={<RegionSkeleton shape="reports" />} />
         : <ReadNote kind="absent" />}</div>
+      <SheetScrollRoom />
     </div>
   </aside>;
 }

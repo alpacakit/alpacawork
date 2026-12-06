@@ -7,7 +7,7 @@ import { giveFocusBack, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useCloseOnBack } from "@/lib/close-on-back";
 import { useNarrow } from "@/state/view-store";
 import { useSurfaceDocument } from "@/lib/surface";
-import { BottomSheetFrame, SheetGrip, useBottomSheet } from "./bottom-sheet";
+import { BottomSheetFrame, SheetGrip, SheetScrollRoom, useBottomSheet } from "./bottom-sheet";
 import { cn } from "@/lib/utils";
 import { Button, HEAD_MARK } from "./button";
 import { Icon } from "./icon";
@@ -199,7 +199,9 @@ function SheetContent({ label, heading, returnTo, takeFocus, children, close }: 
               className={cn(HEAD_MARK, "-mr-1.5 ml-auto text-muted")}><Icon name="close" /></Button>
           </DialogPrimitive.Close>
         </div>
-        <div data-sheet-scroll className="min-h-0 overflow-auto overscroll-contain px-4 pb-6">{children}</div>
+        <div data-sheet-scroll className="min-h-0 overflow-auto overscroll-contain px-4 pb-6">
+          {children}<SheetScrollRoom />
+        </div>
       </BottomSheetFrame>
     </DialogPrimitive.Content>
   );

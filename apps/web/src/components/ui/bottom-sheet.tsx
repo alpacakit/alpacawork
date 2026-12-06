@@ -136,3 +136,8 @@ export function SheetGrip({ title }: { title: string }) {
     <span data-guide-part="grip" className="h-1 w-9 rounded-sm bg-line" />
   </div>;
 }
+
+/** Last child of a sheet scrollport. Keeps its scroll range while the frame moves at full height. */
+export function SheetScrollRoom() {
+  return <div data-sheet-scroll-room aria-hidden="true" />;
+}

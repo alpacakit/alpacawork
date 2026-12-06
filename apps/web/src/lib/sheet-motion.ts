@@ -7,7 +7,7 @@ export const SHEET_SHARE_RANGE = [0.25, 0.85] as const;
 /** One owner of a sheet's drawn height, return and departure. Coordinates grow upwards from its bottom edge. */
 export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = screenHeight }: { most?: () => number; stand?: () => number | null } = {}) {
   let settling: Animation | undefined;
-  let held: { size: number; standing: number; scrolls: { port: HTMLElement; top: number }[] } | undefined;
+  let held: { size: number; standing: number; scrolls: HTMLElement[] } | undefined;
   const shift = (height: number) => (held?.size ?? most()) - height;
   const shown = () => innerHeight - el.getBoundingClientRect().top;
   // Held, the sheet is its own layer (will-change), moved by the compositor: at a fraction of a screen pixel its one-pixel
@@ -24,11 +24,9 @@ export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = scre
     const height = fit();
     el.style.height = height === null ? "" : `${Math.round(height)}px`;
     el.style.transform = '';
+    // With the temporary room gone, the scrollport clamps its current position to the new bounds.
     el.style.removeProperty('--sheet-scroll-room');
-    for (const { port, top } of held?.scrolls ?? []) {
-      delete port.dataset.sheetScrollHeld;
-      port.scrollTop = top;
-    }
+    for (const port of held?.scrolls ?? []) delete port.dataset.sheetScrollHeld;
     held = undefined;
   };
   const hold = (height: number) => {
@@ -36,10 +34,9 @@ export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = scre
     el.getAnimations().forEach(animation => animation.cancel());
     const size = most();
     if (!held) {
-      const scrolls = [...el.querySelectorAll<HTMLElement>('[data-sheet-scroll]')].flatMap(port =>
-        port.scrollTop > 0 ? [{ port, top: port.scrollTop }] : []);
+      const scrolls = [...el.querySelectorAll<HTMLElement>('[data-sheet-scroll]')].filter(port => port.scrollTop > 0);
       held = { size, standing: el.offsetHeight, scrolls };
-      for (const { port } of scrolls) port.dataset.sheetScrollHeld = '';
+      for (const port of scrolls) port.dataset.sheetScrollHeld = '';
     }
     held.size = size;
     el.dataset.sheetHeld = '';

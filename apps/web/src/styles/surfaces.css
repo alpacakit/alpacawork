@@ -110,8 +110,8 @@ html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] :is([data-reader-
 [data-sheet-scroll-held] {
   overflow-anchor: none;
 }
-[data-sheet-scroll-held]::after {
-  content: "";
+[data-sheet-scroll-room] { display: none; }
+[data-sheet-scroll-held] > [data-sheet-scroll-room] {
   display: block;
   height: var(--sheet-scroll-room, 0px);
 }
