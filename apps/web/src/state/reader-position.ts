@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { atHeldScrollLimit } from "@/features/reader/reading-position";
 import { goBack, navigate, replaceStep, showScreen } from "@/lib/history";
 import { closeReaderStep, currentEntry, samePlace, subscribeStep, type HistoryEntry, type ReaderBehind, type ReaderPosition } from "./history-step";
 import { setUrlValue } from "./screen-settings";
@@ -10,7 +11,8 @@ import { readerPlace, screenNavigation, shownInReader, useViewStore, type Reader
  */
 let readerScroll: ReaderPosition | null = null;
 /** The task reference being followed, for the one step its intent takes (`followReference`, `takeFollowedReference`). */
-let pendingReference: { task: string; referenceId: string; occurrence: number } | { task: string; referenceId?: undefined } | null = null;
+type ReferencePosition = Pick<ReaderPosition, "referenceId" | "occurrence" | "referenceScroll">;
+let pendingReference: ({ task: string } & ReferencePosition) | null = null;
 let keepTimer: ReturnType<typeof setTimeout> | undefined;
 /**
  * The History rows opened or closed by hand on the Task whose reports are shown (ReportFeed tells it as they change):
@@ -55,7 +57,8 @@ function keepReaderPosition() {
     const kept = entry.readerPosition;
     const rows = rowsOf(noted, kept && samePlace(kept, noted) ? kept : null);
     if (kept && samePlace(kept, noted) && kept.scroll === noted.scroll && kept.referenceId === noted.referenceId
-      && kept.occurrence === noted.occurrence && sameRows(kept.rows, rows)) return;
+      && kept.occurrence === noted.occurrence && kept.referenceScroll === noted.referenceScroll
+      && kept.heldRange === noted.heldRange && sameRows(kept.rows, rows)) return;
     const position: ReaderPosition = { ...noted };
     delete position.rows;
     replaceStep({ ...entry, readerPosition: { ...position, ...rows ? { rows } : {} } }, location.href);
@@ -97,7 +100,13 @@ export function followReference(button: HTMLElement, id: string, follow: () => v
     const view = useViewStore.getState();
     const entry = currentEntry();
     if (content && task && shownInReader(view) === task && entry) {
-      pendingReference = { task, referenceId: id, occurrence };
+      const place = readerPlace(screenNavigation());
+      if (place) {
+        const scroll = content.scrollTop;
+        noteReaderPosition({ ...place, scroll, ...atHeldScrollLimit(content, scroll) ? { heldRange: true as const } : {} });
+      }
+      const referenceScroll = button.closest<HTMLElement>("[data-turn-whole]")?.scrollTop;
+      pendingReference = { task, referenceId: id, occurrence, ...referenceScroll ? { referenceScroll } : {} };
       replaceStep(entry, setUrlValue("event", row));
       showScreen();
     }
@@ -144,13 +153,16 @@ function keepPlaceLeft(prior: HistoryEntry, leaving: ReaderPlace, followed: Retu
   const reference = followed?.task === leaving.task ? followed : null;
   const kept = prior.readerPosition && samePlace(prior.readerPosition, leaving) ? prior.readerPosition : null;
   const read = readerScroll && samePlace(readerScroll, leaving) ? readerScroll : null;
-  const from = reference ? reference.referenceId === undefined ? {} : { referenceId: reference.referenceId, occurrence: reference.occurrence }
-    : read?.referenceId !== undefined ? { referenceId: read.referenceId, occurrence: read.occurrence }
-    // Read nothing new, only rows opened or closed: the step's own reference stands with its pixel.
-    : !read && kept?.referenceId !== undefined ? { referenceId: kept.referenceId, occurrence: kept.occurrence } : {};
+  // Read nothing new, only rows opened or closed: the step's own reference stands with its pixel.
+  const source = reference ?? read ?? kept;
+  const from: ReferencePosition = source?.referenceId === undefined ? {} : {
+    referenceId: source.referenceId, occurrence: source.occurrence,
+    ...source.referenceScroll !== undefined ? { referenceScroll: source.referenceScroll } : {},
+  };
   const rows = rowsOf(leaving, kept);
+  const heldRange = (read ?? kept)?.heldRange;
   if (read !== null || reference || !kept || !sameRows(kept.rows, rows))
-    replaceStep({ ...prior, readerPosition: { ...leaving, scroll: read?.scroll ?? kept?.scroll ?? 0, ...from, ...rows ? { rows } : {} } }, url);
+    replaceStep({ ...prior, readerPosition: { ...leaving, scroll: read?.scroll ?? kept?.scroll ?? 0, ...from, ...rows ? { rows } : {}, ...heldRange ? { heldRange } : {} } }, url);
 }
 
 /**

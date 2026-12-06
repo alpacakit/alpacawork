@@ -230,7 +230,7 @@ test('a patch carries what changed among the candidates, the Tasks it no longer 
     timeline: { upsert: {}, remove: [] }, search: { upsert: {}, remove: [] } };
   const source = (candidates: string[]) => ({ rev: 1, generation: 'g', pv: 1 as ProjectionVersion, candidates,
     row: (id: string) => rows.get(id) as never, placements: () => [], runs: () => [], home: () => undefined, children: () => undefined,
-    counts: null, requiredPv: none, meta: { root: '/workspace' } as never });
+    workingTurn: () => undefined, counts: null, requiredPv: none, meta: { root: '/workspace' } as never });
   assert.deepEqual(patcher.patch(source(['T2', 'T3']))!.tasks.upsert.map(row => row.id), ['T2', 'T3']);
   assert.equal(patcher.patch(source(['T2', 'T3'])), null);
   rows.set('T2', { id: 'T2', title: 'c' });

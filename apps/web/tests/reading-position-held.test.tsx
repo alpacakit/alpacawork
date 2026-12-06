@@ -1,7 +1,9 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { act, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { heldReport, useReaderReportPosition } from "../src/features/reader/reading-position";
+import { forgetInnerScroll, heldReport, readInnerScroll, rememberInnerScroll, restoreClampedScroll, useReaderReportPosition } from "../src/features/reader/reading-position";
+import { DetailBody } from "../src/features/reader/turns/TurnJob";
+import { scrollReport } from "../src/features/reader/scroll-report";
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -14,9 +16,9 @@ function Column({ rows }: { rows: string[] }) {
     {rows.map(row => <li key={row} data-report-key={row.split(" ")[0]} data-motion-key={row} />)}</ul></div>;
 }
 
-/** Each report is 100px, one under the other; the column shows 300px of 1000 and is scrolled by `scroll.top`. */
+/** Each report is 100px, one under the other; the column shows 300px of `height` (default 1000) and is scrolled by `scroll.top`. */
 function stubLayout() {
-  const scroll = { top: 150 };
+  const scroll = { top: 150, height: 1000 };
   vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
     return this.matches("li") ? [...this.parentElement!.children].indexOf(this) * 100 : 0;
   });
@@ -24,7 +26,7 @@ function stubLayout() {
   vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-reader-content") ? scroll.top : 0; });
   vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = value; });
   vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 300);
-  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => 1000);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => scroll.height);
   return scroll;
 }
 
@@ -72,4 +74,291 @@ test("a held report taken into another (a reply taking in the request it passed 
   await act(async () => { rerender(<Column rows={["x", "a", "reply b", "c", "d", "e"]} />); await Promise.resolve(); });
   expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("reply");
   expect(scroll.top).toBe(250);
+});
+
+test("a scrolled working row stays anchored when history rows arrive beneath it as it moves into its turn", async () => {
+  const scroll = stubLayout();
+  scroll.top = 50;
+  function WorkingColumn({ placed }: { placed: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, rebase);
+    return <div ref={content} data-reader-content><ul data-report-feed>
+      {!placed && <li key="top" data-working-row="" data-motion-key="working" />}
+      {placed && <li key="nested" data-working-row="" data-motion-key="working" />}
+      {placed && <li key="new-req" data-report-key="new-req" data-motion-key="new-req" />}
+      {placed && <li key="prev-done" data-report-key="prev-done" data-motion-key="prev-done" />}
+      <li key="old" data-report-key="old" data-motion-key="old" />
+    </ul></div>;
+  }
+  const { container, rerender } = render(<WorkingColumn placed={false} />);
+  const area = container.querySelector<HTMLElement>("[data-reader-content]")!;
+  expect(heldReport(area)?.key).toBe("working");
+  await act(async () => { rerender(<WorkingColumn placed={true} />); await Promise.resolve(); });
+  expect(heldReport(area)?.key).toBe("working");
+  expect(scroll.top).toBe(50);
+});
+
+test("restoreClampedScroll recovers scrollTop clamped by a transient shrink without overriding explicit jumps", async () => {
+  const scroll = stubLayout();
+  scroll.top = 700;
+  const { container } = render(<Column rows={["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]} />);
+  const area = container.querySelector<HTMLElement>("[data-reader-content]")!, feed = area.querySelector("ul")!;
+  // Browser clamps scrollTop down by 300px while content briefly shrinks to 700px, even if settle() runs before motion braces it back.
+  await act(async () => {
+    scroll.height = 700;
+    scroll.top = 400;
+    feed.append(document.createElement("span"));
+    await Promise.resolve();
+  });
+  expect(scroll.top).toBe(400);
+  scroll.height = 1000;
+  restoreClampedScroll(area, 300);
+  expect(scroll.top).toBe(700);
+
+  // Explicit link jump via scrollReport to 400px (coinciding with a 300px bottom-clamp window) must never be rewound.
+  const target = feed.querySelector<HTMLElement>('[data-report-key="e"]')!;
+  vi.spyOn(area, "getBoundingClientRect").mockImplementation(() => ({ top: 0, bottom: 300, left: 0, right: 400, width: 400, height: 300, x: 0, y: 0, toJSON: () => {} }));
+  vi.spyOn(target, "getBoundingClientRect").mockImplementation(() => ({ top: 400 - scroll.top, bottom: 500 - scroll.top, left: 0, right: 400, width: 400, height: 100, x: 0, y: 400 - scroll.top, toJSON: () => {} }));
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(cb => { frames.push(cb); return frames.length; });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ matches: query.includes("reduced-motion"), media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }));
+  const stop = scrollReport(target, "start");
+  // Step 1 lands at 400px while the explicit jump still owns the column.
+  frames.shift()!(16);
+  expect(scroll.top).toBe(400);
+  restoreClampedScroll(area, 300);
+  expect(scroll.top).toBe(400);
+  // Even after the jump completes and settles, a subsequent height restoration does not rewind 400 -> 700.
+  frames.shift()!(32);
+  restoreClampedScroll(area, 300);
+  expect(scroll.top).toBe(400);
+  stop?.();
+});
+
+test("an opened live report keeps its exact reading position across WorkingCard -> WorkRow handoff when unscrolled and when scrolled with bottom clamp", async () => {
+  const scroll = { top: 0, height: 600 };
+  let workingTop = 200;
+  let settledTop = 337;
+  let anchorHeight = 180;
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    if (this.dataset.readingAnchor === "turn-row:t1:report:j1") {
+      return this.closest("[data-working-row]") ? workingTop : settledTop;
+    }
+    return 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.dataset.readingAnchor ? anchorHeight : 120;
+  });
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-reader-content") ? scroll.top : 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = value; });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 300);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => scroll.height);
+
+  const preSettle: { current: ReturnType<typeof heldReport> } = { current: null };
+  function HandoffColumn({ working, openReport = true, otherTurn = false }: { working: boolean; openReport?: boolean; otherTurn?: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, rebase);
+    useLayoutEffect(() => {
+      if (content.current) preSettle.current = heldReport(content.current);
+    }, [working, openReport, otherTurn]);
+    return <div ref={content} data-reader-content><ul data-report-feed>
+      {working
+        ? <li key="working" data-working-row="" data-motion-key="working work:t1">
+            {openReport && <span data-reading-anchor="turn-row:t1:report:j1">reading report</span>}
+          </li>
+        : <li key="work" data-work-row="t1" data-motion-key="work:t1">
+            {openReport && <div data-reading-anchor="turn-row:t1:report:j1">reading report</div>}
+          </li>}
+      {otherTurn && <li key="work-other" data-work-row="t2" data-motion-key="work:t2"><div data-reading-anchor="turn-row:t2:report:j9">other turn</div></li>}
+    </ul></div>;
+  }
+
+  // Case 1: Unscrolled (scrollTop === 0) DoneRow -> WorkRow handoff where WorkRow adds +137px header above the report.
+  const first = render(<HandoffColumn working />);
+  const area1 = first.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  await act(async () => {
+    // Trigger initial capture of the visible live reading anchor at scrollTop === 0.
+    area1.querySelector("ul")!.append(document.createComment("sync"));
+    await Promise.resolve();
+  });
+  expect(scroll.top).toBe(0);
+
+  // Swap WorkingCard -> WorkRow where the same report now sits 137px lower (offsetTop = 337).
+  await act(async () => {
+    first.rerender(<HandoffColumn working={false} otherTurn />);
+    await Promise.resolve();
+  });
+  const settledAnchor = first.container.querySelector<HTMLElement>('[data-reading-anchor="turn-row:t1:report:j1"]')!;
+  // heldReport() called in useLayoutEffect before MutationObserver (as useListMotion does) stays idempotent and reports the exact shift.
+  expect(preSettle.current?.row).toBe(settledAnchor);
+  expect(preSettle.current?.shift).toBe(137);
+  expect(scroll.top).toBe(137);
+  first.unmount();
+
+  // Case 2: Scrolled LiveFlow -> WorkRow handoff where shrinking causes browser bottom clamp to scrollTop = 100.
+  scroll.height = 1000;
+  scroll.top = 500;
+  workingTop = 620; // viewport Y = 620 - 500 = 120px
+  anchorHeight = 220;
+  const second = render(<HandoffColumn working />);
+  const area = second.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  await act(async () => {
+    area.dispatchEvent(new Event("scroll"));
+    await Promise.resolve();
+  });
+  expect(scroll.top).toBe(500);
+
+  // WorkingCard unmounts -> column shrinks to 400 (max scroll 100) and browser clamps scrollTop to 100 before settle().
+  scroll.height = 400;
+  scroll.top = 100;
+  settledTop = 420; // wants scrollTop = 420 - 120 = 300 to stay at viewport Y = 120px
+  await act(async () => {
+    second.rerender(<HandoffColumn working={false} />);
+    await Promise.resolve();
+  });
+  const settledScrolledAnchor = second.container.querySelector<HTMLElement>('[data-reading-anchor="turn-row:t1:report:j1"]')!;
+  expect(preSettle.current?.row).toBe(settledScrolledAnchor);
+  // Anchor stays at viewport Y = 120px, with the scroll range reserved at its new position.
+  expect(scroll.top).toBe(300);
+  expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("300px");
+
+  // The same report stays where it was read if a disclosure below it keeps shrinking after the handoff.
+  await act(async () => {
+    scroll.height = 575; // Simulate the content's height falling below the reserved scroll range.
+    scroll.top = 275;
+    area.dispatchEvent(new Event("scroll"));
+  });
+  expect(scroll.top).toBe(300);
+  expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("300px");
+
+  // Case 3: Explicitly closing the report clears the anchor without jumping to another turn.
+  await act(async () => {
+    second.rerender(<HandoffColumn working={false} openReport={false} otherTurn />);
+    await Promise.resolve();
+  });
+  expect(scroll.top).toBe(300);
+  second.unmount();
+});
+
+test("DetailBody preserves inner scrollTop across handoff remounts, keeps user scrolls while waiting, and clears on close or place change", async () => {
+  const innerScroll = new WeakMap<Element, number>();
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return innerScroll.get(this) ?? 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { innerScroll.set(this, value); });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-turn-whole") ? 600 : 800; });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-turn-whole") ? 3000 : 1200; });
+
+  function Column({ place, variant, restoreKey = 1 }: { place: string; variant: "live" | "settled"; restoreKey?: number }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, place, placing, () => {});
+    return <div ref={content} data-reader-content>
+      {variant === "live"
+        ? <div key="live"><DetailBody readingAnchor="turn-row:t1:report:j1" restoreKey={restoreKey}><p>Long body</p></DetailBody></div>
+        : <div key="settled"><DetailBody readingAnchor="turn-row:t1:report:j1" restoreKey={restoreKey}><p>Long body</p></DetailBody></div>}
+    </div>;
+  }
+
+  const view = render(<Column place="T1" variant="live" />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const liveBox = view.container.querySelector<HTMLElement>("[data-turn-whole]")!;
+
+  // User scrolls inside the opened report body to paragraph 22 (1663px).
+  liveBox.scrollTop = 1663;
+  liveBox.dispatchEvent(new Event("scroll", { bubbles: true }));
+  expect(readInnerScroll(area, "turn-row:t1:report:j1")).toBe(1663);
+
+  // WorkingCard unmounts and History mounts a new DetailBody: inner scroll restores synchronously in useLayoutEffect.
+  view.rerender(<Column place="T1" variant="settled" />);
+  const settledBox = view.container.querySelector<HTMLElement>("[data-turn-whole]")!;
+  expect(settledBox).not.toBe(liveBox);
+  expect(settledBox.scrollTop).toBe(1663);
+
+  // User scrolls further while waiting for detail -> detail arrival (restoreKey change) keeps the user's new position.
+  settledBox.scrollTop = 1920;
+  settledBox.dispatchEvent(new Event("scroll", { bubbles: true }));
+  view.rerender(<Column place="T1" variant="settled" restoreKey={2} />);
+  expect(settledBox.scrollTop).toBe(1920);
+
+  // Explicit close forgets the saved inner scroll.
+  forgetInnerScroll(area, "turn-row:t1:report:j1");
+  expect(readInnerScroll(area, "turn-row:t1:report:j1")).toBeUndefined();
+
+  // Changing reader place clears all remembered inner scrolls for the column.
+  rememberInnerScroll(area, "turn-row:t1:report:j1", 500);
+  view.rerender(<Column place="T2" variant="settled" />);
+  expect(readInnerScroll(area, "turn-row:t1:report:j1")).toBeUndefined();
+  view.unmount();
+});
+
+test("dual-opened live-done and live-flow surfaces preserve the actively read surface's outer and inner position across handoff", async () => {
+  const scroll = { top: 200, height: 2400 };
+  const innerScroll = new WeakMap<Element, number>();
+  let doneTop = 180;
+  let flowTop = 980;
+  let settledTop = 420;
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    if (this.dataset.readingSurface === "live-done") return doneTop;
+    if (this.dataset.readingSurface === "live-flow") return flowTop;
+    if (this.dataset.readingSurface === "history") return settledTop;
+    return 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.dataset.readingAnchor ? 500 : 100;
+  });
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) {
+    if (this.hasAttribute("data-reader-content")) return scroll.top;
+    return innerScroll.get(this) ?? 0;
+  });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) {
+    if (this.hasAttribute("data-reader-content")) scroll.top = value;
+    else innerScroll.set(this, value);
+  });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-turn-whole") ? 500 : 600;
+  });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-turn-whole") ? 3000 : scroll.height;
+  });
+
+  function DualColumn({ working }: { working: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, rebase);
+    return <div ref={content} data-reader-content><ul data-report-feed>
+      {working
+        ? <li key="working" data-working-row="" data-motion-key="working work:t1">
+            <DetailBody readingAnchor="turn-row:t1:report:j1" readingSurface="live-done"><p>Report body</p></DetailBody>
+            <DetailBody readingAnchor="turn-row:t1:report:j1" readingSurface="live-flow"><p>Report body</p></DetailBody>
+          </li>
+        : <li key="work" data-work-row="t1" data-motion-key="work:t1">
+            <DetailBody readingAnchor="turn-row:t1:report:j1" readingSurface="history"><p>Report body</p></DetailBody>
+          </li>}
+    </ul></div>;
+  }
+
+  // Case A: User is reading upper live-done (offset = 180 - 200 = -20px, inner scrollTop = 1243) while live-flow is below fold.
+  const viewA = render(<DualColumn working />);
+  const areaA = viewA.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const doneWholeA = viewA.container.querySelector<HTMLElement>('[data-reading-surface="live-done"]')!.closest<HTMLElement>("[data-turn-whole]")!;
+  await act(async () => { areaA.dispatchEvent(new Event("scroll")); await Promise.resolve(); });
+  doneWholeA.scrollTop = 1243;
+  doneWholeA.dispatchEvent(new Event("scroll", { bubbles: true }));
+  await act(async () => { viewA.rerender(<DualColumn working={false} />); await Promise.resolve(); });
+  // Outer scroll aligns settledTop (420) to keep offset -20px -> scrollTop = 440; inner scroll restores 1243.
+  expect(scroll.top).toBe(440);
+  expect(viewA.container.querySelector<HTMLElement>("[data-turn-whole]")!.scrollTop).toBe(1243);
+  viewA.unmount();
+
+  // Case B: User scrolled down to lower live-flow (scrollTop = 900 -> offset = 980 - 900 = +80px, inner scrollTop = 880) while live-done is above fold.
+  scroll.top = 900;
+  const viewB = render(<DualColumn working />);
+  const areaB = viewB.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const flowWholeB = viewB.container.querySelector<HTMLElement>('[data-reading-surface="live-flow"]')!.closest<HTMLElement>("[data-turn-whole]")!;
+  await act(async () => { areaB.dispatchEvent(new Event("scroll")); await Promise.resolve(); });
+  flowWholeB.scrollTop = 880;
+  flowWholeB.dispatchEvent(new Event("scroll", { bubbles: true }));
+  await act(async () => { viewB.rerender(<DualColumn working={false} />); await Promise.resolve(); });
+  // Outer scroll aligns settledTop (420) to keep offset +80px -> scrollTop = 340; inner scroll restores 880.
+  expect(scroll.top).toBe(340);
+  expect(viewB.container.querySelector<HTMLElement>("[data-turn-whole]")!.scrollTop).toBe(880);
+  viewB.unmount();
 });

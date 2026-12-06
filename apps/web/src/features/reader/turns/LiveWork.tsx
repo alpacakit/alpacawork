@@ -11,9 +11,10 @@ import { seatOutcome, workItems, type SeatOutcome } from "@/domain/history-turns
 import type { ChildWork } from "@/domain/working";
 import { useFadeIn, useRowsMove } from "@/lib/motion";
 import { watchCut } from "@/lib/words-cut";
-import { keepPressedRow } from "../reading-position";
+import { forgetInnerScroll, keepPressedRow } from "../reading-position";
 import { followReference } from "@/state/reader-position";
 import { OutcomeLines } from "./TurnAgents";
+import { TurnReportBody, type WorkReading } from "./TurnJob";
 import { EVERYONE, useTurnWork, type TurnWorkProps } from "./TurnWork";
 import { seatModelLabel, useTurnWords } from "./turn-words";
 
@@ -22,21 +23,48 @@ const LISTED = 3;
 
 /** One person's part of a turn, whatever seats it went over (another model is another seat): those on one seat each have their own. `seat` is the last. */
 type Part = { key: string; seat: TurnSeat; jobs: readonly TurnJob[]; ids: ReadonlySet<string>; outcome: SeatOutcome | null };
+type DonePart = Part & { at: string; words: string; reportKey: string; reportJob: TurnJob };
+
 export const personKey = (placement: string) => `@person:${placement}`;
 /** A turn's work as if this part's jobs, and no others, were done on its seat. */
 const partWork = (work: Work, { seat, ids }: Pick<Part, "seat" | "ids">): Work => ({ ...work, jobs: work.jobs.flatMap(job => ids.has(job.id) ? [{ ...job, seat: seat.key }] : job.seat === seat.key ? [] : [job]) });
 /** What a person was asked last is what they are at. */
 export const partAim = (part: Part | undefined) => part?.jobs.filter(job => job.request).at(-1)?.request?.words;
 
+export type LiveDisclosure = {
+  people: (turnKey: string) => ReadonlySet<string>;
+  togglePerson: (turnKey: string, key: string) => void;
+  rowStates: (turnKey: string) => ReadonlyMap<string, boolean>;
+  toggleReport: (turnKey: string, reportKey: string, personKey: string, currentlyOpen: boolean) => void;
+  moreDone: (turnKey: string) => boolean;
+  toggleMoreDone: (turnKey: string) => void;
+};
+
+/** Latest reported job's `report:<job.id>` key for each member/child person key in a turn's work. */
+export function latestReportKeysByPerson(work: Work): ReadonlyMap<string, string> {
+  const seats = new Map(work.seats.map(seat => [seat.key, seat]));
+  const latest = new Map<string, { at: string; key: string }>();
+  for (const job of work.jobs) {
+    const receivedAt = job.report?.receivedAt;
+    if (!receivedAt) continue;
+    const seat = seats.get(job.seat);
+    if (!seat || (seat.role !== "member" && seat.role !== "child")) continue;
+    const person = job.placement && seat.role === "member" ? personKey(job.placement) : seat.key;
+    const prior = latest.get(person);
+    if (!prior || prior.at <= receivedAt) latest.set(person, { at: receivedAt, key: `report:${job.id}` });
+  }
+  return new Map([...latest].map(([person, { key }]) => [person, key]));
+}
+
 /** What the card of the work going on says of the turn it is for: who works and on what, who is done, and the way to all of it. */
-export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRunDTO[], below: readonly ChildWork[]) {
+export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, runs: readonly ControlRunDTO[], below: readonly ChildWork[], disclosure?: LiveDisclosure) {
   const box = useRef<HTMLDivElement>(null);
-  const reading = useTurnWork(turn, box, true);
+  const reading = useTurnWork(turn, box, true, liveWork);
   const { work, read } = reading, open = turn?.open ?? null, records = turn?.records;
-  // What they are at changes every few seconds; who is at work does not, and only that decides the parts.
+  // The current work and the turn's canonical jobs decide who appears in each section.
   const whoNow = runs.map(run => `${run.id} ${run.placementId}`).join("\n"), belowNow = below.map(each => each.id).join("\n");
   const parts = useMemo(() => {
-    const now = new Map<string, Part>(), done: (Part & { at: string; words: string })[] = [];
+    const now = new Map<string, Part>(), done: DonePart[] = [];
     if (!work) return { now, done, any: false };
     const runOf = new Map(whoNow ? whoNow.split("\n").map(line => { const [id, placement] = line.split(" "); return [personKey(placement!), id!] as const; }) : []), tasksNow = new Set(belowNow.split("\n"));
     const held = new Map<string, TurnJob[]>(), seats = new Map(work.seats.map(seat => [seat.key, seat]));
@@ -56,20 +84,60 @@ export function useLiveTurn(turn: TurnWorkProps | null, runs: readonly ControlRu
       const reported = inOrder(job => job.report?.receivedAt, jobs.filter(job => job.report?.receivedAt)).at(-1);
       if (reported?.report) done.push({
         ...part, seat: seats.get(reported.seat)!, at: reported.report.receivedAt!, words: reported.report.words,
+        reportKey: `report:${reported.id}`, reportJob: reported,
       });
     }
     done.sort((a, b) => a.at < b.at ? 1 : -1);
     return { now, done, any: workItems(work, records ?? []).length > 0 };
   }, [work, whoNow, belowNow, records]);
-  // Who stands open, by person: whoever was open at work is when they are done, and nobody else with them. A person
-  // opens to their own words and steps; what was handed to and from them is read in the turn's work (LiveFlow), the one
-  // place every hand-over of the turn stands, so no person has a part of it of their own.
-  const [people, setPeople] = useState<ReadonlySet<string>>(NOBODY);
-  const toggle = useCallback((key: string, row: HTMLElement) => { keepPressedRow(row); setPeople(now => { const next = new Set(now); if (!next.delete(key)) next.add(key); return next; }); }, []);
-  return { box, turn, ...reading, waiting: !!turn && turn.head.seats > 1 && !work && read.isFetching, ...parts, people, toggle, all: open === EVERYONE };
+  // Who stands open, scoped by turn and person: owned above card placement (Feed's chosen) so moving the card
+  // from the top of History into its turn keeps open reports and list overflow intact.
+  const turnKey = turn?.turnKey ?? "";
+  const [localOpened, setLocalOpened] = useState<ReadonlySet<string>>(NOBODY);
+  const [localRowStates, setLocalRowStates] = useState<ReadonlyMap<string, boolean>>(NO_ROW_STATES);
+  const [localMore, setLocalMore] = useState<ReadonlySet<string>>(NOBODY);
+  const toggle = useCallback((key: string, row: HTMLElement) => {
+    keepPressedRow(row);
+    if (disclosure) { disclosure.togglePerson(turnKey, key); return; }
+    const scoped = `${turnKey}\n${key}`;
+    setLocalOpened(now => { const next = new Set(now); if (!next.delete(scoped)) next.add(scoped); return next; });
+  }, [disclosure, turnKey]);
+  const toggleReport = useCallback((reportKey: string, person: string, currentlyOpen: boolean, row: HTMLElement) => {
+    keepPressedRow(row);
+    if (disclosure) { disclosure.toggleReport(turnKey, reportKey, person, currentlyOpen); return; }
+    const scopedRow = `${turnKey}\n${reportKey}`, scopedPerson = `${turnKey}\n${person}`;
+    setLocalRowStates(now => { const next = new Map(now); next.set(scopedRow, !currentlyOpen); return next; });
+    setLocalOpened(now => {
+      const next = new Set(now);
+      if (currentlyOpen) { if (!next.delete(scopedPerson)) return now; }
+      else next.add(scopedPerson);
+      return next;
+    });
+  }, [disclosure, turnKey]);
+  const people = useMemo(() => {
+    if (disclosure) return disclosure.people(turnKey);
+    const prefix = `${turnKey}\n`;
+    const active = new Set<string>();
+    for (const entry of localOpened) if (entry.startsWith(prefix)) active.add(entry.slice(prefix.length));
+    return active;
+  }, [disclosure, localOpened, turnKey]);
+  const rowStates = useMemo(() => {
+    if (disclosure) return disclosure.rowStates(turnKey);
+    const prefix = `${turnKey}\n`;
+    const active = new Map<string, boolean>();
+    for (const [entry, value] of localRowStates) if (entry.startsWith(prefix)) active.set(entry.slice(prefix.length), value);
+    return active;
+  }, [disclosure, localRowStates, turnKey]);
+  const more = disclosure ? disclosure.moreDone(turnKey) : localMore.has(turnKey);
+  const toggleMore = useCallback(() => {
+    if (disclosure) { disclosure.toggleMoreDone(turnKey); return; }
+    setLocalMore(now => { const next = new Set(now); if (!next.delete(turnKey)) next.add(turnKey); return next; });
+  }, [disclosure, turnKey]);
+  return { box, turn, ...reading, waiting: !!turn && turn.head.seats > 1 && !work && read.isFetching, ...parts, people, toggle, rowStates, toggleReport, more, toggleMore, all: open === EVERYONE };
 }
 export type LiveTurn = ReturnType<typeof useLiveTurn>;
 const NOBODY: ReadonlySet<string> = new Set();
+const NO_ROW_STATES: ReadonlyMap<string, boolean> = new Map();
 
 /** Only what is off the usual way is said in the card: work sent back, set aside or failed. */
 const speaks = (outcome: SeatOutcome | null) => !!outcome && !!(outcome.back || outcome.dropped || outcome.failed);
@@ -128,58 +196,95 @@ export function LiveFlow({ live, ask, inTurn }: { live: LiveTurn; ask: { at: str
   </div>;
 }
 
+/** The working card's sections share the same motion when people move between them. */
+export function WorkingSection({ children }: { children: ReactNode }) {
+  return <div data-motion-content className="flow-root overflow-clip"><div className="flow-root">{children}</div></div>;
+}
+
 /** Those who are done in this turn: whatever of it is not going on now. */
 export function LiveRest({ live }: { live: LiveTurn }) {
   const { t } = useTurnWords();
-  const [more, setMore] = useState(false);
-  const { turn, read, work, done, people, toggle } = live;
-  const folded = done.filter((each, at) => at < LISTED || !!each.outcome?.back || people.has(each.key));
+  const { turn, read, work, done, people, rowStates, toggleReport, more, toggleMore } = live;
+  const isDoneOpen = (each: DonePart) => people.has(each.key) && rowStates.get(each.reportKey) !== false;
+  const folded = done.filter((each, at) => at < LISTED || !!each.outcome?.back || isDoneOpen(each));
   const listed = more ? done : folded;
   const list = useRef<HTMLUListElement>(null);
   const keys = listed.map(each => each.key).join("\n");
   useRowsMove(list, keys);
-  if (!turn) return null;
+  const reading = useMemo<WorkReading | null>(() => turn
+    ? { task: turn.task, taskId: turn.task.id, turnKey: turn.turnKey, onFollow: turn.onFollow, surface: "live-done" }
+    : null, [turn?.task, turn?.turnKey, turn?.onFollow]);
+  if (!turn || !reading) return null;
   if (read.isError && !work) return <div className="border-t border-rule px-4 py-3 text-xs narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div>;
-  return <div className="overflow-clip text-xs">
-    <DisclosureBody open swap={keys} className="mr-0 overflow-clip pr-0"><ul ref={list} className="m-0 list-none p-0">{listed.map(each => <li key={each.key} data-moving-row={each.key} data-live-person className="border-t border-rule">
-      <DoneRow part={each} open={people.has(each.key)} toggle={toggle} onFollow={turn.onFollow} /></li>)}
-      {folded.length < done.length && <li className="border-t border-rule"><MoreRow open={more} onToggle={() => setMore(!more)}>
-        {more ? t("reportFeed.childWorking.fold") : t("turns.moreSeats", { count: done.length - folded.length })}</MoreRow></li>}</ul></DisclosureBody>
-  </div>;
+  return <WorkingSection>
+    <ul ref={list} className="m-0 list-none p-0 text-xs">{listed.map(each => <li key={each.key} data-moving-row={each.key} data-live-person className="border-t border-rule">
+      <DoneRow part={each} reading={reading} open={isDoneOpen(each)} toggle={toggleReport} onFollow={turn.onFollow} /></li>)}
+      {folded.length < done.length && <li className="border-t border-rule"><MoreRow open={more} onToggle={toggleMore}>
+        {more ? t("reportFeed.childWorking.fold") : t("turns.moreSeats", { count: done.length - folded.length })}</MoreRow></li>}</ul>
+  </WorkingSection>;
 }
 
 /**
  * One who is done, said as a History row is: when they reported, who, then their report's first sentence. A Task's row
- * leads to it; a person's row opens only when their words are cut short, to the words whole. Nothing else presses.
+ * leads to it; a person's row opens only when their words are cut short or have a fuller body, using the same report
+ * body component as History's TurnFlow so width, wrapping, frame, and inner scroll match across handoff.
  */
-function DoneRow({ part: { key, seat, at, words, outcome }, open, toggle, onFollow }: { part: Part & { at: string; words: string }; open: boolean;
-  toggle: (key: string, row: HTMLElement) => void; onFollow: (id: string) => void }) {
+function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome }, reading, open, toggle, onFollow }: { part: DonePart; reading: WorkReading; open: boolean;
+  toggle: (reportKey: string, personKey: string, currentlyOpen: boolean, row: HTMLElement) => void; onFollow: (id: string) => void }) {
   const { t, role, clock } = useTurnWords();
+  const button = useRef<HTMLButtonElement>(null);
   const task = seat.role === "child" ? seat.task ?? undefined : undefined;
   const model = !task && seatModelLabel(seat);
+  const more = !task && !reportJob.report?.failure && !!reportJob.report?.more;
   // Measured where it is folded (watchCut, as a History row's words): the row is a button or a still box by the answer,
   // so its words are drawn anew when it turns, and the watch moves to them with it.
   const [cut, setCut] = useState(false);
-  const measured = !task && !open;
+  const measured = !task && !open && !more;
   const said = useCallback((box: HTMLSpanElement | null) => {
     if (measured && box) return watchCut(box, setCut);
   }, [measured, words]); // eslint-disable-line react-hooks/exhaustive-deps -- measured anew for new words
-  const opens = !task && (cut || open);
-  const inner = <>
-    <span className="flex min-w-0 items-baseline gap-2">
-      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span>
-        <span className="flex min-w-0 max-w-full items-center gap-1.5">
-          <span className="flex-none whitespace-nowrap font-medium text-muted">{role(seat)}</span>
-          {model && <AgentLabel label={model} agent={seat.agent ?? undefined} mark={!!seat.agent} />}
-        </span>
+  const opens = !task && (open || more || !!words && cut);
+  const anchorKey = reading.turnKey ? `turn-row:${reading.turnKey}:${reportKey}` : undefined;
+  const readingAnchor = open && !task ? anchorKey : undefined;
+  const handleToggle = useCallback((row: HTMLElement) => {
+    if (open && anchorKey) {
+      const area = row.closest<HTMLElement>("[data-reader-content]");
+      if (area) forgetInnerScroll(area, anchorKey);
+    }
+    toggle(reportKey, key, open, row);
+  }, [open, anchorKey, toggle, reportKey, key]);
+  const close = useCallback(() => {
+    if (button.current) {
+      handleToggle(button.current);
+      button.current.focus({ preventScroll: true });
+    }
+  }, [handleToggle]);
+  const head = <span className="flex min-w-0 items-baseline gap-2">
+    <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span>
+      <span className="flex min-w-0 max-w-full items-center gap-1.5">
+        <span className="flex-none whitespace-nowrap font-medium text-muted">{role(seat)}</span>
+        {model && <AgentLabel label={model} agent={seat.agent ?? undefined} mark={!!seat.agent} />}
       </span>
-      <CardEnd task={task} open={opens ? open : undefined} /></span>
-    {/* Their report's first sentence, cut to a line folded and whole open, in its place above what came of it. */}
-    <span ref={said} data-working-said dir="auto" className={`mt-1 min-w-0 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5 ${open ? "" : "line-clamp-1"}`}>{words}</span>
+    </span>
+    <CardEnd task={task} open={opens ? open : undefined} /></span>;
+  const foldedBody = <>
+    <span ref={said} data-working-said dir="auto" className={`mt-1 min-w-0 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5 line-clamp-1`}>{words}</span>
     {speaks(outcome) && <span className="mt-1"><OutcomeLines outcome={outcome!} seat={seat} /></span>}</>;
   const frame = `${CARD_ROW} text-xs`;
   if (task) return <button type="button" data-turn-seat={key} data-open-task={task} data-task-reference={task}
-    onClick={event => followReference(event.currentTarget, task, () => onFollow(task))} className={`${frame} ${CARD_PRESS}`}>{inner}</button>;
-  return opens ? <button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => toggle(key, event.currentTarget)} className={`${frame} ${CARD_PRESS}`}>{inner}</button>
-    : <div data-turn-seat={key} className={frame}>{inner}</div>;
+    onClick={event => followReference(event.currentTarget, task, () => onFollow(task))} className={`${frame} ${CARD_PRESS}`}>{head}{foldedBody}</button>;
+  if (!opens) return <div data-turn-seat={key} className={frame}>{head}{foldedBody}</div>;
+  if (!open) return <button ref={button} type="button" data-turn-seat={key} aria-expanded={false}
+    onClick={event => handleToggle(event.currentTarget)} className={`${frame} ${CARD_PRESS}`}>{head}{foldedBody}</button>;
+  const home = seat.task ?? reading.taskId;
+  return <>
+    <button ref={button} type="button" data-turn-seat={key} aria-expanded={true}
+      onClick={event => handleToggle(event.currentTarget)} className={`${CARD_ROW} pb-2 text-xs ${CARD_PRESS}`}>{head}</button>
+    <div className="px-4 pb-1 text-xs narrow:px-3">
+      <div data-working-said>
+        <TurnReportBody job={reportJob} text={words} home={home} reading={reading} readingAnchor={readingAnchor} close={close} />
+      </div>
+      {speaks(outcome) && <span className="mt-1 block pb-2"><OutcomeLines outcome={outcome!} seat={seat} /></span>}
+    </div>
+  </>;
 }

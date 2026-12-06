@@ -40,7 +40,7 @@
 @supports (overflow-clip-margin: 1rem) {
   [data-report-feed] li.history-row { content-visibility: auto; contain-intrinsic-size: auto 4rem; overflow-clip-margin: 1rem; }
 }
-[data-placing] [data-report-feed] li.history-row { content-visibility: visible; }
+[data-placing] [data-report-feed] li.history-row, [data-report-feed] li.history-row[data-open-work] { content-visibility: visible; }
 /* Every timeline destination clears only the bands actually shown over its scrollport: its own day's divider, if any,
  * and the fade under it (--day-clear), so the ring of a row jumped to stands whole under it. */
 [data-report-feed] :is([data-report-key], [data-folded-report], [data-working-run], button[aria-expanded]) { scroll-margin-top: var(--day-clear); }
@@ -52,7 +52,17 @@
 .reader-reading:has([data-reader-header="shown"]) [data-report-feed] li.turn-row {
   @variant narrow { scroll-margin-top: calc(var(--reader-header-h, 0px) + var(--day-over) + 4.5rem); }
 }
-[data-reader-content] { isolation: isolate; }
+[data-reader-content] { isolation: isolate; position: relative; }
+/* A held reading position sets the scroll range's floor independently of the rows' animated height. */
+[data-reader-content]::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: calc(100% + var(--reader-scroll-floor, 0px) - 1px);
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
 .day-head {
   position: sticky;
   top: -0.5rem;
@@ -123,7 +133,7 @@
 }
 .turn-row[data-turn-note] { contain-intrinsic-size: auto 1.5rem; }
 .turn-row:not([data-turn-note]) { min-height: 40px; }
-[data-placing] .turn-row { content-visibility: visible; }
+[data-placing] .turn-row, [data-placing-row] .turn-row, .turn-row[data-row-open] { content-visibility: visible; }
 .reader-reading:has([data-reader-header="hidden"]) .day-head { @variant narrow { top: calc(-1 * var(--reader-header-h, 0px) - 0.5rem); transition-timing-function: var(--ease-in-out); } }
 
 /* A right swipe that waits on a question (askChoice): its choices are ringed in the turn's ink for a moment, fading

@@ -8,7 +8,7 @@ import { isAsker, listedSeats, seatsOfWork, workItems, type WorkItem } from "@/d
 import type { HistoryRow } from "@/domain/history-rows";
 import { workRows, workThreads } from "@/domain/work-rows";
 import { MOST_LANES_NARROW, PITCH, threadLanes } from "../lanes";
-import { keepPressedRow } from "../reading-position";
+import { keepPressedRow, noteExplicitScroll } from "../reading-position";
 import { lightRow } from "../scroll-report";
 import { Narrowing } from "./Narrowing";
 import { SeatNames, WorkDetailRow, seatInk, type SeatName, type WorkReading } from "./TurnJob";
@@ -24,8 +24,9 @@ const touches = (item: WorkItem, seat: string) => item.seat === seat
 const FEW = 3;
 
 /** The work uses the same rows and hand-overs as History, on the lanes of the people who did it. */
-export const TurnFlow = memo(function TurnFlow({ work: told, records, named, task, taskId, turnKey, onFollow }: {
+export const TurnFlow = memo(function TurnFlow({ work: told, records, named, task, taskId, turnKey, onFollow, surface = "history", openRows, onRowOpenChange }: {
   work: TurnWork; records: readonly HistoryRow[]; named: string | null; task: WorkReading["task"]; taskId: string; turnKey: string; onFollow: WorkReading["onFollow"];
+  surface?: WorkReading["surface"]; openRows?: ReadonlySet<string>; onRowOpenChange?: (rowKey: string, open: boolean) => void;
 }) {
   const { t, role } = useTurnWords();
   const narrow = useNarrow();
@@ -81,7 +82,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
       bands.map(band => ({ ...band, tone: band.verdict ? verdictTone(band.verdict) : "var(--error)" }))) };
   }, [bySeat, columns, folded, rows]);
   const ordered = useMemo(() => rows.map((row, index) => ({ row, track: tracks[index]!, unmet: unmet[index]! })), [rows, tracks, unmet]);
-  const reading = useMemo(() => ({ task, taskId, turnKey, onFollow }), [task, taskId, turnKey, onFollow]);
+  const reading = useMemo(() => ({ task, taskId, turnKey, onFollow, surface }), [task, taskId, turnKey, onFollow, surface]);
   const jumpKeys = useMemo(() => new Set(work.jobs.map(job => job.id)), [work.jobs]);
 
   /** Keep the controls under the pointer when the list below them changes. */
@@ -89,7 +90,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
     const el = root.current, area = el?.closest<HTMLElement>("[data-reader-content]"), head = el?.querySelector("[data-lane-head]");
     if (!el || !area || !head) return;
     const past = el.getBoundingClientRect().top - head.getBoundingClientRect().top;
-    if (past < 0) area.scrollTop += past;
+    if (past < 0) { area.scrollTop += past; noteExplicitScroll(area); }
     keepPressedRow(el);
   };
   const choose = (next: string) => { hold(); setFilter(next); };
@@ -99,10 +100,13 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
       ?? root.current?.querySelector<HTMLElement>(`[data-turn-piece="${escaped}"]`);
     if (!find()) setFilter("");
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      const row = find(), area = row?.closest("[data-reader-content]")?.getBoundingClientRect();
-      if (!row || !area) return;
+      const row = find(), container = row?.closest<HTMLElement>("[data-reader-content]"), area = container?.getBoundingClientRect();
+      if (!row || !container || !area) return;
       const at = row.getBoundingClientRect();
-      if (at.top < area.top + 80 || at.top > area.bottom - 160) row.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+      if (at.top < area.top + 80 || at.top > area.bottom - 160) {
+        noteExplicitScroll(container);
+        row.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+      }
       lightRow(row);
     }));
   }, []);
@@ -145,6 +149,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
         return <WorkDetailRow key={row.key} row={row} track={track} count={count} flow={oldFirst ? "down" : "up"}
           sender={bySeat.get(row.seat ?? "")} receiver={bySeat.get(row.to ?? "")} home={row.kind === "report" ? bySeat.get(row.job.seat)?.task ?? taskId : taskId}
           named={row.kind === "record" && named === row.row.key} namedSeats={folded || unmet} reading={reading}
+          open={openRows ? openRows.has(row.key) : undefined} onOpenChange={onRowOpenChange}
           jump={next && jumpKeys.has(next) ? jump : undefined} />;
       })}
     </ol></SeatNames.Provider> : <p className="m-0 py-2 text-soft">{t("turns.nothing")}</p>}

@@ -1,13 +1,13 @@
-import { readIndex, serverReadFacts, readScope } from './read-model';
+import { serverReadFacts, readScope } from './read-model';
 import { useEffect, useRef, useState } from "react";
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
-import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, projectedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
+import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, streamedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
 import { problemSchema } from "@alpacawork/contract/problem";
-import { discardReadResources, indexKey, liveRead, recoverReads, receivePatch, receiveFullIndex, resources } from "./resources";
+import { discardReadResources, indexKey, liveRead, onReadEvent, readScopeEpoch, readStreamCursor, recoverReads, receivePatch, receiveStreamIndex, resources } from "./resources";
 import { useConnection } from "./connection";
 import { receiveServerFacts } from "../state/read-store";
 import { later } from "@/lib/later";
@@ -66,6 +66,10 @@ export function useWorkspace() {
     if (navigator.onLine === false) onlineManager.setOnline(false);
     if (!queryClient.getQueryData(indexKey)) useConnection.setState({ lastReceivedAt: undefined });
     let failures = 0;
+    // Generation lifecycle shared with resources.ts: once HTTP switches workspace generation, this connection is retired immediately.
+    let retired = false;
+    let applyingStream = false;
+    let connEpoch = readScopeEpoch(queryClient);
     // When the open stream last carried anything, heartbeats included; null while no stream is open.
     let heardAt: number | null = null;
     const silent = () => heardAt !== null && Date.now() - heardAt >= SILENT_STREAM_MS;
@@ -113,44 +117,70 @@ export function useWorkspace() {
      * An `index` event replaces the index; a `patch` follows the one before it, key by key. A patch that
      * does not follow (a gap the server would not send) reconnects for the whole index.
      */
-    const accept = (event: string, value: unknown) => {
-      if (controller.signal.aborted || !onlineManager.isOnline()) return;
+    const accept = (event: string, value: unknown): boolean => {
+      if (controller.signal.aborted || retired || !onlineManager.isOnline()) return false;
       let index: ProjectedIndexDTO | null;
       if (event === "index") {
-        const parsed = projectedIndexSchema.safeParse(value);
+        const parsed = streamedIndexSchema.safeParse(value);
         if (!parsed.success) throw invalid();
-        index = parsed.data;
-        index = receiveFullIndex(queryClient, index);
+        const { settledTurns, ...indexData } = parsed.data;
+        applyingStream = true;
+        try {
+          index = receiveStreamIndex(queryClient, indexData, settledTurns, connEpoch);
+        } finally {
+          applyingStream = false;
+        }
+        if (!index) {
+          retired = true;
+          reconnect();
+          return false;
+        }
+        connEpoch = readScopeEpoch(queryClient);
         useConnection.setState((was) => ({ wholes: was.wholes + 1 }));
       } else {
         const parsed = indexPatchSchema.safeParse(value);
         if (!parsed.success) throw invalid();
+        if (connEpoch !== readScopeEpoch(queryClient)) {
+          retired = true;
+          reconnect();
+          return false;
+        }
         index = receivePatch(queryClient, parsed.data);
         if (!index) throw new Gap();
       }
       failures = 0;
+      expectWhole = false;
       followReceipt(Date.now());
+      return true;
     };
-    // A reconnection asks for the changes after the index it holds; the server answers with
-    // them, or with the whole index when it no longer has them.
-    let resume = !whole.current && !!liveRead(queryClient);
+    // A normal reconnection resumes immediately once open; Gap and manual refresh wait for a full index event while
+    // still carrying the same-generation SSE cursor so the server includes settledTurns missed since that cursor.
+    let expectWhole = whole.current || !liveRead(queryClient);
     whole.current = false;
     setServerBuild(null);
     setConnection({ state: "connecting", message: () => i18n.t("workspace.connecting") });
     async function run() {
-      const held = resume ? readIndex(queryClient) : undefined;
-      resume = true;
-      // Once an event has arrived, the library's own retries resume after it, and may get nothing.
-      let resuming = !!held;
+      // Always send Last-Event-ID strictly from the last applied SSE cursor (independent of HTTP /api/workspace/live).
+      connEpoch = readScopeEpoch(queryClient);
+      const initialCursor = readStreamCursor(queryClient);
+      let resuming = !expectWhole && !!initialCursor && !!liveRead(queryClient);
       await fetchEventSource("/api/events", {
         signal: controller.signal,
         openWhenHidden: true,
         // The library reads comments without telling; count every chunk the stream carries as heard.
+        // Also overwrite `last-event-id` from the last *applied* SSE cursor so a stream broken after an `id:` line
+        // or overtaken by an HTTP index never advances the reconnect cursor past unapplied SSE payloads.
         async fetch(input, init) {
           askedAt = Date.now();
           unanswered = 0;
+          connEpoch = readScopeEpoch(queryClient);
+          const headers = new Headers(init?.headers);
+          const cursor = readStreamCursor(queryClient);
+          if (cursor) headers.set("last-event-id", `${cursor.generation}:${cursor.rev}`);
+          else headers.delete("last-event-id");
+          resuming = !expectWhole && !!cursor && !!liveRead(queryClient);
           let response: Response;
-          try { response = await fetch(input, init); } finally { askedAt = null; }
+          try { response = await fetch(input, { ...init, headers }); } finally { askedAt = null; }
           if (!response.ok || !response.body) return response;
           heardAt = Date.now();
           const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
@@ -158,8 +188,7 @@ export function useWorkspace() {
           }));
           return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
         },
-        // The library's own retries send the latest event ID under this same (lower-case) name.
-        headers: held ? { "last-event-id": `${held.generation}:${held.rev}` } : {},
+        headers: initialCursor ? { "last-event-id": `${initialCursor.generation}:${initialCursor.rev}` } : {},
         async onopen(response) {
           if (controller.signal.aborted || !onlineManager.isOnline()) return;
           if (!response.ok) {
@@ -182,17 +211,18 @@ export function useWorkspace() {
           }
         },
         onmessage(event) {
-          if (controller.signal.aborted || !onlineManager.isOnline()) return;
+          if (controller.signal.aborted || retired || !onlineManager.isOnline()) return;
           if (event.event !== "index" && event.event !== "patch") return;
+          let accepted = false;
           try {
-            accept(event.event, JSON.parse(event.data));
-            resuming = true;
+            accepted = accept(event.event, JSON.parse(event.data));
+            if (accepted) resuming = true;
           } catch (error) {
             throw error instanceof ApiError || error instanceof Gap
               ? error
               : new UnreadableEvent(() => i18n.t("workspace.unreadableUpdate"));
           }
-          if (!controller.signal.aborted) {
+          if (accepted && !controller.signal.aborted && !retired) {
             setConnection({
               state: "live",
               message: liveMessage,
@@ -210,7 +240,7 @@ export function useWorkspace() {
         await run();
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (error instanceof Gap) { resume = false; void connect(); return; }
+        if (error instanceof Gap) { expectWhole = true; void connect(); return; }
         try {
           retryTimer = setTimeout(() => void connect(), retry(error));
         } catch {
@@ -233,6 +263,14 @@ export function useWorkspace() {
         setAttempt((value) => value + 1);
       }
     };
+    // If HTTP /api/workspace/live confirms a switch to a new workspace generation, retire this pre-switch SSE
+    // connection immediately so held events from the old generation cannot overwrite the new generation.
+    const stopScope = onReadEvent(queryClient, (event) => {
+      if (event.kind === "live" && event.scopeChanged && !applyingStream) {
+        retired = true;
+        reconnect();
+      }
+    });
     // Every foreground visit checks the current connection. Publish the new observation synchronously, before any
     // queued old callback or display timer can classify this visit using a suspended stream's failures.
     const onVisible = () => {
@@ -278,6 +316,7 @@ export function useWorkspace() {
       window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("online", onOnline);
       stopOnline();
+      stopScope();
     };
   }, [attempt, queryClient]);
   useEffect(() => {

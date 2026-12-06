@@ -197,7 +197,8 @@ export const deriveTask: DeriveTask = (records, id) => {
   if (!bundle) throw new Error(`Task ${id} is not in the records`);
   const runsAvailable = runRecordsAvailable(records);
   const view = { ...controlTaskView(bundle.task), files: bundle.files };
-  const runs = runsAvailable ? [...bundle.runs].sort(compareRunIds).map(run => runView(run, bundle.runFiles?.get(run.id))) : [];
+  const ordered = runsAvailable ? [...bundle.runs].sort(compareRunIds) : [];
+  const runs = ordered.map(run => runView(run, bundle.runFiles?.get(run.id)));
   const runById = new Map(bundle.runs.map(run => [run.id, run]));
   const activity = new Map(runs.map(run => [run.id, run.activity]));
   const runtimes = projectPlacementRuntimes(bundle.placements, new Map([[id, { state: view.state,

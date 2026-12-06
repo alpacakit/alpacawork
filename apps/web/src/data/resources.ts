@@ -2,7 +2,7 @@ import { commandRoute } from '@alpacawork/contract/command-path';
 import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
 import { analysisChangesViewSchema, analysisUnitListSchema } from "@alpacawork/contract/analysis";
 import { AGENT_CHECK_READ_MS, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
-import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskShelvedDetailSchema, taskProjectedTimelineAxisSchema, taskTimelineLanesSchema, applyTimelinePatch, type TaskTimelineLaneDTO, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
+import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskShelvedDetailSchema, taskProjectedTimelineAxisSchema, taskTimelineLanesSchema, applyTimelinePatch, type TaskTimelineLaneDTO, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type LiveWorkingTurnDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient, type QueryKey, type Query as QueryRecord } from "@tanstack/react-query";
 import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
@@ -19,6 +19,7 @@ import { LANE_READ_GAP, laneBatches } from "./lane-batch";
 const codeRootsSchema = z.object({ roots: z.array(z.string()) });
 
 import { useConnection } from './connection';
+import { clearStreamedTurns, recordStreamedTurns } from './streamed-turns';
 import { skillCatalogSchema } from './skill-catalog';
 
 type Query = QueryRecord<any, any, any, any>;
@@ -291,8 +292,22 @@ export const resources = {
  * A whole index replaces the held one after a fresh subscription or a recovery read. What it made old is read again by
  * the one rule every patch follows (applyReadEvidence): a resource whose required version moved.
  */
-export function receiveFullIndex(client: QueryClient, index: ProjectedIndexDTO): ProjectedIndexDTO {
-  applyReadEvidence(client, index);
+export function receiveFullIndex(client: QueryClient, index: ProjectedIndexDTO, settledTurns?: Record<string, LiveWorkingTurnDTO[]>, fromStream = false): ProjectedIndexDTO {
+  applyReadEvidence(client, index, false, undefined, settledTurns, fromStream);
+  return readIndex(client)!;
+}
+
+/**
+ * Applies a streamed full index only if its connection's scope epoch still matches the applied workspace scope
+ * (or the event carries the already-applied root/generation). Returns null when a superseded SSE connection
+ * delivers an older generation after HTTP switched generations, leaving index, cursor, and new-gen cache untouched.
+ */
+export function receiveStreamIndex(client: QueryClient, index: ProjectedIndexDTO, settledTurns: Record<string, LiveWorkingTurnDTO[]> | undefined, expectedEpoch: number): ProjectedIndexDTO | null {
+  const current = readIndex(client);
+  if (expectedEpoch !== readScopeEpoch(client) && current && (current.root !== index.root || current.generation !== index.generation)) {
+    return null;
+  }
+  applyReadEvidence(client, index, false, undefined, settledTurns, true);
   return readIndex(client)!;
 }
 
@@ -318,12 +333,13 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
   };
   const home = patch.home.upsert.length || patch.home.remove.length ? placeHomeRows(index.home, patch.home) : index.home;
   if (!home) return null;
-  const { counts, requiredPv } = patch;
+  const { counts, workingTurns, requiredPv } = patch;
   return { ...index, ...patch.meta, rev: patch.rev, sourcePv: patch.sourcePv,
     tasks: merge(index.tasks, patch.tasks), placements: merge(index.placements, patch.placements), runs: merge(index.runs, patch.runs), home,
     counts: { closed: patchRecord(index.counts.closed, counts.closed), home: patchRecord(index.counts.home, counts.home),
       tasks: patchRecord(index.counts.tasks, counts.tasks), children: patchRecord(index.counts.children, counts.children),
       all: counts.all ?? index.counts.all },
+    workingTurns: patchRecord(index.workingTurns, workingTurns),
     requiredPv: { view: patchRecord(index.requiredPv.view, requiredPv.view), history: patchRecord(index.requiredPv.history, requiredPv.history),
       page: patchRecord(index.requiredPv.page, requiredPv.page), timeline: patchRecord(index.requiredPv.timeline, requiredPv.timeline),
       search: patchRecord(index.requiredPv.search, requiredPv.search) } };
@@ -332,10 +348,24 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
 /** Apply a patch to the cache; what it made old is read again where it is on screen. A patch that does not follow is a gap. */
 export function receivePatch(client: QueryClient, patch: IndexPatchDTO): ProjectedIndexDTO | null {
   const current = readIndex(client);
-  if (!current || patch.generation !== current.generation || patch.rev !== current.rev + 1) return null;
+  if (!current || patch.generation !== current.generation) return null;
+  if (patch.rev !== current.rev + 1) {
+    // Behind a newer HTTP index (e.g. SSE 10 -> HTTP 12 -> SSE finish patch 11): never roll back the index,
+    // yet ingest any newer working/settled turn snapshots immediately. Duplicate/older patches <= streamCursor
+    // do not need a Gap reconnect; patches ahead of streamCursor still trigger Gap from streamCursor.
+    if (patch.rev <= current.rev) {
+      const streamed = [...Object.entries(patch.workingTurns.upsert), ...Object.entries(patch.settledTurns ?? {})];
+      if (streamed.length) recordStreamedTurns(client, current.root, patch.sourcePv, streamed, true);
+      const cursor = readStreamCursor(client);
+      if (cursor && cursor.root === current.root && cursor.generation === patch.generation && patch.rev <= cursor.rev) {
+        return current;
+      }
+    }
+    return null;
+  }
   const next = applyIndexPatch(current, patch);
   if (!next) return null;
-  applyReadEvidence(client, next, true);
+  applyReadEvidence(client, next, true, patch, undefined, true);
   return readIndex(client)!;
 }
 
@@ -366,6 +396,30 @@ function applyWrittenTask(client: QueryClient, task: ControlTaskHeadDTO) {
 
 // Session reception is tied to the index Query identity. Disk hydration never sets it.
 const liveIndexes = new WeakMap<object, { root: string; generation: string; rev: number; receivedAt: number }>();
+// Monotonic local epoch incremented on every applied root/generation change or clear, shared by index ingestion and SSE transport.
+const scopeEpochs = new WeakMap<QueryClient, number>();
+export function readScopeEpoch(client: QueryClient): number {
+  return scopeEpochs.get(client) ?? 0;
+}
+function bumpScopeEpoch(client: QueryClient): number {
+  const next = (scopeEpochs.get(client) ?? 0) + 1;
+  scopeEpochs.set(client, next);
+  return next;
+}
+// Last applied SSE event cursor, independent from HTTP /api/workspace/live index versions.
+const streamCursors = new WeakMap<object, { root: string; generation: string; rev: number }>();
+export function readStreamCursor(client: QueryClient) {
+  const query = readQuery(client, indexKey);
+  return query ? streamCursors.get(query) : undefined;
+}
+function advanceStreamCursor(query: Query, root: string, generation: string, rev: number) {
+  const prior = streamCursors.get(query);
+  if (prior && prior.root === root && prior.generation === generation) {
+    if (rev > prior.rev) streamCursors.set(query, { root, generation, rev });
+  } else {
+    streamCursors.set(query, { root, generation, rev });
+  }
+}
 type ReadEvent = { kind: 'live'; scopeChanged: boolean } | { kind: 'clear' | 'remove' };
 const listeners = new WeakMap<QueryClient, Set<(event: ReadEvent) => void>>();
 export function onReadEvent(client: QueryClient, listener: (event: ReadEvent) => void) {
@@ -590,7 +644,7 @@ export function sameReadScope(client: QueryClient, source: Pick<ProjectedIndexDT
 }
 /** The sole application point for live source/scope evidence; adapters describe their event, not freshness. */
 export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexDTO | { kind: 'written'; task: ControlTaskHeadDTO; source?: ProjectedIndexDTO }
-  | { kind: 'refused'; query: Query }, fromDelta = false) {
+  | { kind: 'refused'; query: Query }, fromDelta = false, patch?: IndexPatchDTO, settledTurns?: Record<string, LiveWorkingTurnDTO[]>, fromStream = fromDelta) {
   if ('kind' in evidence) {
     if (evidence.kind !== 'refused' && evidence.source && !sameReadScope(client, evidence.source))
       throw new ApiError('Read scope changed while awaiting the write receipt', 'scope_changed', 'check');
@@ -606,15 +660,40 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   const before = readIndex(client);
   const continuing = fromDelta && before?.projectShelfVersion === index.projectShelfVersion && readScope(client)?.anchored;
   const live = liveRead(client);
-  if (live && live.root === index.root && live.generation === index.generation && live.rev > index.rev) return;
+  if (live && live.root === index.root && live.generation === index.generation && live.rev > index.rev) {
+    if (fromStream) {
+      const streamed = patch
+        ? [...Object.entries(patch.workingTurns.upsert), ...Object.entries(patch.settledTurns ?? {})]
+        : [...Object.entries(index.workingTurns), ...(settledTurns
+          ? Object.entries(settledTurns).flatMap(([task, turns]) => turns.map(turn => [task, turn] as const))
+          : [])];
+      if (streamed.length) recordStreamedTurns(client, index.root, index.sourcePv, streamed, true);
+      const query = readQuery(client, indexKey);
+      if (query) advanceStreamCursor(query, index.root, index.generation, index.rev);
+    }
+    return;
+  }
   const scopeChanged = !!before && (before.root !== index.root || before.generation !== index.generation);
+  if (!before || scopeChanged) bumpScopeEpoch(client);
   if (scopeChanged) {
+    const existing = readQuery(client, indexKey);
+    if (existing) streamCursors.delete(existing);
+    clearStreamedTurns(client);
     emitReadEvent(client, { kind: 'clear' });
     for (const query of client.getQueryCache().getAll()) if (query.queryKey[0] !== 'index') client.removeQueries({ queryKey: query.queryKey, exact: true });
   }
+  const streamed = patch
+    ? [...Object.entries(patch.workingTurns.upsert), ...Object.entries(patch.settledTurns ?? {})]
+    : [...Object.entries(index.workingTurns), ...(!scopeChanged && settledTurns
+      ? Object.entries(settledTurns).flatMap(([task, turns]) => turns.map(turn => [task, turn] as const))
+      : [])];
+  const flushStreamed = streamed.length
+    ? recordStreamedTurns(client, index.root, index.sourcePv, streamed, false)
+    : null;
   // Query may structurally share this publication. Scope evidence belongs to the stored
   // object, which receiveReadScope registers, rather than the transport's original object.
   index = client.setQueryData<ProjectedIndexDTO>(indexKey, index)!;
+  flushStreamed?.();
   const query = readQuery(client, indexKey)!;
   // Full publications were decoded by the transport. Patches combine that index with decoded data.
   recordIndexStructure(index);
@@ -622,6 +701,7 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   const proof = captureReadProof(index, indexKey);
   recordIndexProof(client, index);
   liveIndexes.set(query, { root: index.root, generation: index.generation, rev: index.rev, receivedAt: proof.acquiredAt });
+  if (fromStream) advanceStreamCursor(query, index.root, index.generation, index.rev);
   const connection = useConnection.getState();
   if (!connection.fresh || connection.writable !== index.writable) useConnection.setState({ fresh: true, writable: index.writable });
   for (const read of client.getQueryCache().getAll()) {
@@ -648,6 +728,10 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   emitReadEvent(client, { kind: 'live', scopeChanged });
 }
 export function discardReadResources(client: QueryClient) {
+  bumpScopeEpoch(client);
+  const existing = readQuery(client, indexKey);
+  if (existing) streamCursors.delete(existing);
+  clearStreamedTurns(client);
   useConnection.setState({ fresh: false, writable: false });
   emitReadEvent(client, { kind: 'clear' });
   client.clear();

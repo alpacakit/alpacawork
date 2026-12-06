@@ -21,6 +21,11 @@ const sameHead = (a: TurnHead | null, b: TurnHead | null) => a === b || !!a && !
 /** The rows (newest first) by turn, the turns newest first by when they started: a turn stays where it is however long it goes on. What is the same as `drawn` is that object, so a History read again draws only the turns it changed. */
 export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string, TurnHead>, told: readonly Told[] = [], drawn: readonly FeedTurn[] = []): FeedTurn[] {
   const turns = new Map<string, FeedTurn>();
+  const turnOf = (key: string, at: string, head: TurnHead | null) => {
+    let turn = turns.get(key);
+    if (!turn) turns.set(key, turn = { key, at: Date.parse(head?.from ?? at), head, above: [], work: [], asks: [], passed: new Map(), told: [] });
+    return turn;
+  };
   const words = new Map<string, string>();
   for (const { key, report } of rows) if (report.turn) {
     const name = (id: string) => `${report.turn!.key}\n${id}`;
@@ -39,19 +44,16 @@ export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string
   const passes = (row: HistoryRow) => { let of = passing.get(row.key); for (let seen = 0; of && passing.has(of) && seen < 9; seen++) of = passing.get(of); return of; };
   for (const row of rows) {
     const said = row.report.turn, key = said?.key ?? row.key;
-    let turn = turns.get(key);
-    if (!turn) turns.set(key, turn = { key, at: Date.parse(said && heads.get(key)?.from || row.report.at), head: said && heads.get(key) || null, above: [], work: [], asks: [], passed: new Map(), told: [] });
+    const turn = turnOf(key, row.report.at, said ? heads.get(key) ?? null : null);
     const of = passes(row);
     if (of) { const passed = turn.passed as Map<string, HistoryRow[]>; passed.set(of, [...passed.get(of) ?? [], row]); continue; }
     const part = !said ? "notice" : row.report.kind === "dialogue" ? "ask" : said.part;
     // What waits on somebody, or what a person can act on, is never folded into the work; nor is anything where nobody worked.
     (part === "ask" ? turn.asks : (part === "work" || part === "covered") && !!turn.head?.seats && !row.report.pinned && !row.report.question && !row.report.runId ? turn.work : turn.above).push(row);
   }
-  for (const { key: record, at, turn: key } of told) {
-    let turn = turns.get(key);
-    if (!turn) turns.set(key, turn = { key, at: Date.parse(heads.get(key)?.from ?? at), head: heads.get(key) ?? null, above: [], work: [], asks: [], passed: new Map(), told: [] });
-    turn.told.push(record);
-  }
+  for (const { key: record, at, turn: key } of told) turnOf(key, at, heads.get(key) ?? null).told.push(record);
+  // The stream can bring the work of a turn before History brings what asked for it or came of it.
+  for (const [key, head] of heads) if (head.seats) turnOf(key, head.from, head);
   const before = new Map(drawn.map(turn => [turn.key, turn]));
   return [...turns.values()].sort((a, b) => b.at - a.at).map(turn => {
     const was = before.get(turn.key);

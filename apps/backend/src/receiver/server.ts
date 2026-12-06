@@ -52,6 +52,7 @@ import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpa
 import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
 import { screenTree, serverCommandTree, serverCommands, PUBLIC_HOST_PATTERN, type Context, type ServeOptions } from './entries.js';
+import { historyReads } from './task-read-entries.js';
 import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim } from './request-scope.js';
 import { startReadThread, type ReadThread } from './read-thread.js';
 import { errorBody, failure, faultReason, FILE_MODE, PROBLEM_CODE, Problem, RETRY } from '@alpacawork/core';
@@ -483,7 +484,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   }
   function republish(id = 'metadata') { changes.log.append([{ kind: 'person', id }]); }
   const newTallies = new Set<string>();
-  projection = new ProjectionOwner({ root, generation, log: changes.log,
+  projection = new ProjectionOwner({ root, generation, log: changes.log, history: historyReads,
     observations: { files: task => fileLists.get(task) ?? [], tallies: () => newTallies },
     run: work => lifecycle.run(work), accepting: () => lifecycle.state === 'accepting', personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
     fault: error => console.error('Projection catch-up failed', error),
@@ -508,7 +509,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (next.size) watchedRuns.set(id, next); else watchedRuns.delete(id);
       }
       if (runUpserts.length || runRemovals.length) watcher.updateRuns({ upsert: runUpserts, remove: runRemovals });
-      const event = full ? 'index' : 'patch', body = full ? projection.index() : frame.patch && JSON.stringify(frame.patch);
+      const event = full ? 'index' : 'patch', body = full ? projection.index(previous ? { generation: previous.generation, rev: projection.rev - 1 } : undefined) : frame.patch && JSON.stringify(frame.patch);
       if (body) for (const subscriber of streams) publish(subscriber, frame, projection.rev, event, body);
       queuePushObservation();
     } });
@@ -1007,7 +1008,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (res.destroyed) return;
         subscriber.open();
         streams.add(subscriber);
-        publish(subscriber, projection.current!, projection.rev, 'index', projection.index());
+        const sep = cursor ? cursor.lastIndexOf(':') : -1;
+        const after = cursor && sep > 0 ? { generation: cursor.slice(0, sep), rev: Number(cursor.slice(sep + 1)) } : undefined;
+        publish(subscriber, projection.current!, projection.rev, 'index', projection.index(after));
         return;
       }
       // Hono answers HEAD with the GET route; this service never registered HEAD, so keep it 404.

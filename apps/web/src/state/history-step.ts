@@ -10,7 +10,11 @@ const HISTORY_KEY = "alpacaworkNavigation";
  */
 /** `rows`: on a Task's reports, the History rows the person opened or closed there, so the pixel lands on the same layout. */
 export type ReaderPosition = { task: string; pane: ReaderPane; path: string | null; scroll: number; referenceId?: string; occurrence?: number;
-  rows?: Record<string, boolean> };
+  rows?: Record<string, boolean>;
+  /** The saved pixel was at the end of the scroll range held for the report being read. */
+  heldRange?: true;
+  /** The inner scroll of the report containing the followed reference. */
+  referenceScroll?: number };
 /**
  * `opened`, for each surface of the step's stack (`surfacesOf`), the step to go back to when it closes: its Navigation
  * API entry key (`key`), with `here` when this page opened the surface by a step of its own (the key is the step before

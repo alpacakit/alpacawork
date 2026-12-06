@@ -30,7 +30,7 @@ import { ballSchema, userTurn, type Ball } from './ball.js';
 import { HOME_SECTIONS, homeCountsSchema, homeRowSchema, taskActionSchema } from './home.js';
 import { historyCursorSchema, historyEventSchema, NOTICED_LOG_KINDS, STATE_LOG_KINDS } from './history-events.js';
 import { datedConversationChangeSchema } from './history-conversation.js';
-import { figuresVersionsSchema, turnHeadSchema, turnKeySchema } from './history-turns.js';
+import { figuresVersionsSchema, turnHeadSchema, turnKeySchema, turnWorkSchema } from './history-turns.js';
 import { isFinished } from './finished-branch.js';
 import { RETURN_OUTCOMES } from './return-outcomes.js';
 import { questionSchema } from './questions.js';
@@ -929,13 +929,21 @@ export const taskHistoryWindowSchema = z.object({
 }).strict();
 export type TaskHistoryWindowDTO = z.infer<typeof taskHistoryWindowSchema>;
 
+/** A working Task's active turn, derived from History causality and published atomically with its Run states. */
+export const liveWorkingTurnSchema = z.object({
+  key: turnKeySchema,
+  head: turnHeadSchema,
+  work: turnWorkSchema,
+}).strict();
+export type LiveWorkingTurnDTO = z.infer<typeof liveWorkingTurnSchema>;
+
 /** Changed entries of a keyed record, and the keys that left it. */
 const keyedPatch = <K extends z.ZodType<string>, V extends z.ZodType>(key: K, value: V) =>
   z.object({ upsert: z.record(key, value), remove: z.array(key) }).strict();
 /**
  * The SSE `patch` event: what changed since `rev - 1`, key by key. Rows, placements and Runs as the delta sends them;
  * the home list's changed rows with the row each now follows (`after`: null for the first), not its whole order; the
- * counts and `requiredPv` entries that changed; the index's small fields only when they changed.
+ * counts, active working turns and `requiredPv` entries that changed; the index's small fields only when they changed.
  */
 export const indexPatchSchema = z.object({
   rev: z.number().int().positive(),
@@ -950,6 +958,9 @@ export const indexPatchSchema = z.object({
     children: keyedPatch(taskIdSchema, controlIndexSchema.shape.counts.shape.children.valueType),
     all: menuCountsSchema.optional(),
   }).strict(),
+  workingTurns: keyedPatch(taskIdSchema, liveWorkingTurnSchema),
+  /** Final snapshots of turns leaving workingTurns in this patch, for handoff to history rows without retaining finished turns in the index. */
+  settledTurns: z.record(taskIdSchema, liveWorkingTurnSchema).optional(),
   requiredPv: z.object({
     view: keyedPatch(taskIdSchema, projectionVersionSchema), history: keyedPatch(taskIdSchema, projectionVersionSchema),
     page: keyedPatch(z.string().min(1), projectionVersionSchema), timeline: keyedPatch(taskIdSchema, projectionVersionSchema),
@@ -962,9 +973,15 @@ export type IndexPatchDTO = z.infer<typeof indexPatchSchema>;
 export const projectedIndexSchema = controlIndexSchema.omit({ counts: true }).extend({
   sourcePv: projectionVersionSchema,
   counts: controlIndexSchema.shape.counts,
+  workingTurns: z.record(taskIdSchema, liveWorkingTurnSchema),
   requiredPv: requiredPvSchema,
 }).strict();
 export type ProjectedIndexDTO = z.infer<typeof projectedIndexSchema>;
+/** Wire-only SSE `index` payload: may attach settled turn snapshots for turns that finished after a reconnecting client's cursor. */
+export const streamedIndexSchema = projectedIndexSchema.extend({
+  settledTurns: z.record(taskIdSchema, z.array(liveWorkingTurnSchema)).optional(),
+}).strict();
+export type StreamedIndexDTO = z.infer<typeof streamedIndexSchema>;
 
 /** Read resources use the same projection proof as an opened Task; cursors stay opaque pagination positions. */
 export const taskProjectedPageSchema = taskPageSchema.omit({ scopeVersion: true }).extend(projectionSourceFields).strict();

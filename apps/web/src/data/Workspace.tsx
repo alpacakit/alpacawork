@@ -68,7 +68,7 @@ export function Workspace({ children }: { children: ReactNode }) {
   const data = useMemo(() => {
     if (!index || !people || !mapped || !checkpoint) return null;
     return { ...mapped,
-      people, drawing: { root: index.root, restoredAt },
+      people, workingTurns: index.workingTurns, drawing: { root: index.root, restoredAt },
       info: { root: index.root, rev: index.rev, writable: index.writable, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles, attachmentBytes: index.attachmentBytes,
         projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
         counts: index.counts, home: index.home, checkpointAt: checkpoint.at } };
