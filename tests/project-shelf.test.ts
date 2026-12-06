@@ -12,7 +12,7 @@ import { Problem } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { readTaskListView, readTaskView } from '@alpacawork/backend/test-dist/control/task-views.js';
-import { projectAtCwd, launchCwd, ownLocations, screenName, writeProjectLocation } from '@alpacawork/backend/test-dist/control/project-settings.js';
+import { projectAtCwd, launchCwd, ownLocations, writeProjectLocation } from '@alpacawork/backend/test-dist/control/project-settings.js';
 import { readControlTree } from './helpers/control-tree.ts';
 import { readWorkspaceProjection } from './helpers/workspace-projection.ts';
 import { screenTree, readScreenEnvironment } from './helpers/screen-tree.ts';
@@ -188,7 +188,6 @@ test('a deliberately shelved project leaves no live rows or search matches', asy
   const next = await readWorkspaceProjection(h.root);
   assert.deepEqual(next.index.tasks, []);
   assert.equal(next.search('Child').total, 0);
-  assert.equal(screenName(h.root), 'alpacawork');
 });
 
 test('a known identity with a missing published row is unavailable, never not found', async t => {

@@ -12,7 +12,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
 import { CONFIG_FILE, digest, validateTaskSettings, type ProjectSettings, type TaskKind } from '@alpacawork/raw';
-import { DEFAULT_PROJECT_NAME, PROJECT_POLICY, PROJECT_SUMMARY, type FieldValue } from '@alpacawork/contract';
+import { PROJECT_POLICY, PROJECT_SUMMARY, type FieldValue } from '@alpacawork/contract';
 import type { BranchTask } from '@alpacawork/contract/branch';
 import { parseConfig, projectLocationsSchema } from '../config.js';
 import { FileWriter } from '../raw/storage.js';
@@ -195,15 +195,4 @@ export async function writeProjectLocation(root: string, taskId: string, cwd: st
     requirePublished(outcome);
     return outcome.body;
   }); } finally { writer.close(); }
-}
-
-/** The installed app's name: the title of the only active project without a parent, else the product's name. */
-export function screenName(root: string): string {
-  try {
-    const [only, other] = read(root, db => {
-      const shelf = projectShelfIn(db);
-      return shelf.projects.filter(project => project.meta.parentId === null && shelf.listed.has(project.id));
-    });
-    return only && !other ? only.meta.title : DEFAULT_PROJECT_NAME;
-  } catch { return DEFAULT_PROJECT_NAME; }
 }
