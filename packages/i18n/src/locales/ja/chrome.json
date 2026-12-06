@@ -31,10 +31,6 @@
     },
     "none": "いまかかっている上限はありません",
     "openStack": "設定の「{{title}}」を開く",
-    "place": {
-      "model": "{{role}}（{{model}}）",
-      "notListed": "「{{title}}」に含まれません"
-    },
     "readAgo_other": "{{count}}分前に更新",
     "readNow": "たった今更新",
     "refresh": "今すぐ更新",

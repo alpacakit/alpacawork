@@ -33,10 +33,6 @@
     },
     "none": "Nenhum limite agora",
     "openStack": "Abrir “{{title}}” nas configurações",
-    "place": {
-      "model": "{{role}} ({{model}})",
-      "notListed": "Não está em “{{title}}”"
-    },
     "readAgo_one": "Atualizado há {{count}} min",
     "readAgo_many": "Atualizado há {{count}} min",
     "readAgo_other": "Atualizado há {{count}} min",

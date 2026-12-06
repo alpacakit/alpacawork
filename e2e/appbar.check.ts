@@ -50,7 +50,7 @@ test("the settings shortcut opens the settings from a field and over another dia
   await expect.poll(() => settings.evaluate(dialog => dialog.contains(document.activeElement))).toBe(true);
 });
 
-test("limits show the full model, account, and update time on desktop and a narrow phone", async ({ page, runtime }) => {
+test("limits show the full account and update time, without the stack's model, on desktop and a narrow phone", async ({ page, runtime }) => {
   const model = "opencode-go/deepseek-v4.1-flash#high";
   const account = "team.workspace.owner@long-company-domain.example.com";
   const agent: AgentLimits = { adapter: "opencode", state: "ok", account, failedAt: null,
@@ -63,7 +63,7 @@ test("limits show the full model, account, and update time on desktop and a narr
     await page.goto(runtime.origin);
     await page.locator("header [data-limits-trigger]").click();
     const popup = page.getByRole("dialog");
-    for (const text of [`Primary (${model})`, account, "Updated 3 min ago"]) {
+    for (const text of [account, "Updated 3 min ago"]) {
       const value = popup.getByText(text, { exact: true });
       await expect(value).toBeVisible();
       // An ellipsis leaves the full value in the DOM, but its text runs extend past the displayed box.
@@ -74,6 +74,7 @@ test("limits show the full model, account, and update time on desktop and a narr
         return Array.from(range.getClientRects()).every(run => run.left >= box.left - 1 && run.right <= box.right + 1);
       }), `${width}px: ${text}`).toBe(true);
     }
+    await expect(popup.getByText(model)).toHaveCount(0);
   }
 });
 

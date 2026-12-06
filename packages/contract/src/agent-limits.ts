@@ -43,7 +43,7 @@ export type AgentLimits = z.infer<typeof agentLimitsSchema>;
 export const limitsStackRowSchema = z.object({ adapter: builtinAdapterIdSchema, model: z.string().min(1).nullable() }).strict();
 export type LimitsStackRow = z.infer<typeof limitsStackRowSchema>;
 export const agentLimitsResponseSchema = z.object({
-  /** In the order the screen lists them: the task stack's agents first, then the other enabled ones. */
+  /** In the order the screen lists them: the task stack's agents, each where it first stands (the stack lists every enabled one). */
   agents: z.array(agentLimitsSchema),
   /** The rows tasks run on, in order, enabled agents only: a task falls to the next row when one's limit is spent. */
   stack: z.array(limitsStackRowSchema),

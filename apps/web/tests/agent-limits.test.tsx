@@ -110,7 +110,7 @@ test("an agent whose limits are unknown shows none in its place, and no bar unti
   expect(barLimit(response([agent("claude", "unavailable"), agent("pi", "unsupported")], [row("claude")]), NOW)).toBeNull();
 });
 
-test("the bar shows two agents in the stack's order, always with the one work goes on with, then the others whose limits are read", () => {
+test("the bar shows two agents in the stack's order, always with the one work goes on with", () => {
   const shown = (agents: AgentLimits[], stack: ReturnType<typeof row>[]) => barLimits(response(agents, stack), NOW).map(shownOf);
   const claude = agent("claude", "ok", [week(37)]), codex = agent("codex", "ok", [week(8)]), copilot = agent("copilot", "ok", [week(5)]);
   const spent = (adapter: AgentLimits["adapter"]) => agent(adapter, "ok", [week(100)]);
@@ -122,11 +122,7 @@ test("the bar shows two agents in the stack's order, always with the one work go
   // An agent listed twice is one place, said by its first row that can work.
   expect(shown([agent("claude", "ok", [week(40), week(100, "Fable")]), codex], [row("claude", "fable"), row("claude", "opus"), row("codex")]))
     .toEqual([{ kind: "limited", agent: "claude", percent: 40 }, { kind: "limited", agent: "codex", percent: 8 }]);
-  // Beyond the stack: one whose limits are read fills the room; one whose limits are not, does not.
-  expect(shown([claude, agent("pi", "unsupported"), codex], [row("claude")]))
-    .toEqual([{ kind: "limited", agent: "claude", percent: 37 }, { kind: "limited", agent: "codex", percent: 8 }]);
-  expect(shown([claude, agent("codex", "unavailable")], [row("claude")])).toEqual([{ kind: "limited", agent: "claude", percent: 37 }]);
-  // Listed in the stack, an unknown one keeps its place: work may go there.
+  // An unknown one keeps its place: work may go there.
   expect(shown([claude, agent("codex", "unavailable")], [row("claude"), row("codex")]))
     .toEqual([{ kind: "limited", agent: "claude", percent: 37 }, { kind: "unknown", agent: "codex", percent: null }]);
 });
