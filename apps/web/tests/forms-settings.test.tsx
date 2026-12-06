@@ -11,7 +11,7 @@ import { SettingsDialog } from "../src/features/panels/SettingsDialog";
 import { Toaster } from "../src/components/ui/toaster";
 import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
 import { TestWorkspace, dto, project, screenData, tree, viewsOf, PROJECT_TASK } from "./fixtures";
-import { setupForms, errorToasts, refusal, answer, written } from "./forms-fixture";
+import { setupForms, errorToasts, refusal, answer, written, deferred } from "./forms-fixture";
 
 setupForms();
 
@@ -73,17 +73,19 @@ const updateBody = (fetcher: ReturnType<typeof vi.spyOn>, index = 0) => JSON.par
 const save = () => screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonElement;
 
 const configKey = resources.serverSettings("/fixture").queryKey;
-const renderServer = () =>
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><SettingsDialog initialTab="ai" /><Toaster /></TestWorkspace>);
+const serverWorkspace = () => screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }));
+const renderServer = (data = serverWorkspace()) =>
+  render(<TestWorkspace data={data}><SettingsDialog initialTab="ai" /><Toaster /></TestWorkspace>);
 
 /** The screen after its read replaces the workspace fixture's cached defaults. */
 const openServer = async () => {
-  renderServer();
+  const view = renderServer();
   await waitFor(() => expect(queryClient.getQueryState(configKey)?.fetchStatus).toBe("idle"));
   await waitFor(() => expect(document.getElementById("server-limits")).toBeTruthy());
   // The agents' cards open closed; the tests edit claude's values where there is a claude.
   const expand = screen.queryByRole("button", { name: "Expand claude" });
   if (expand) fireEvent.click(expand);
+  return view;
 };
 
 const parallel = () => screen.getByLabelText("Max concurrent runs") as HTMLInputElement;
@@ -265,6 +267,47 @@ test.each([503, 0] as const)("a server save with an unconfirmed answer (%s) keep
   fireEvent.click(save());
   expect(saveCalls(fetcher)).toHaveLength(1);
   expect(errorToasts()).toEqual([]);
+});
+
+test("a failed initial read can be retried while a prior save still needs confirmation", async () => {
+  const reads = [answer(serverSettings())];
+  const checkAnswer = deferred();
+  const fetcher = serverFetch([refusal(503), checkAnswer.promise], reads);
+  const { unmount } = await openServer();
+  fireEvent.change(parallel(), { target: { value: "3" } });
+  fireEvent.click(save());
+  await shown().findByRole("button", { name: "Check save result" });
+  unmount();
+
+  reads[0] = answer({ ...serverSettings(), hash: null,
+    error: { code: "invalid_input", retry: "fix", message: "Cannot read YAML",
+      reason: { kind: "config_invalid", path: "config.yaml", issues: [] } } });
+  const data = serverWorkspace();
+  renderServer({ ...data, seed: () => {
+    data.seed();
+    // A page reload retains the save attempt, but starts without a settings response.
+    queryClient.removeQueries({ queryKey: configKey });
+  } });
+  const panel = shown().getByRole("tabpanel", { name: "AI" });
+  const retry = await within(panel).findByRole("button", { name: "Retry" });
+
+  reads[0] = answer(serverSettings(LATEST));
+  fireEvent.click(retry);
+  await shown().findByRole("button", { name: "Check save result" });
+  expect(saveCalls(fetcher)).toHaveLength(1);
+  expect(save().disabled).toBe(true);
+
+  showTab("General");
+  const check = shown().getByRole("button", { name: "Check save result" });
+  fireEvent.click(check);
+  await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(2));
+  expect((saveCalls(fetcher)[1]![1] as RequestInit).body).toBe((saveCalls(fetcher)[0]![1] as RequestInit).body);
+  expect(shown().getByRole("button", { name: "Check save result" })).toBe(check);
+  expect(check.matches(":disabled")).toBe(true);
+  const saved = { ...serverSettings(SAVED_1), limits: { ...DEFAULT_LIMITS, parallel: 3 } };
+  reads[0] = answer(saved);
+  await act(async () => checkAnswer.answer(answer(saved)));
+  await waitFor(() => expect(shown().queryByRole("button", { name: "Check save result" })).toBeNull());
 });
 
 test("other server refusals appear in the form and can resend", async () => {

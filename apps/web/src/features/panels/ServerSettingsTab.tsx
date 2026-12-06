@@ -90,11 +90,9 @@ type ServerDraftContextValue = {
   form: ServerForm<ServerDraft>;
   ready: boolean;
   readFailure: ReactNode;
-  recoveryFailure: ReactNode;
+  recovery: { failure: ReactNode; unconfirmed: boolean; unproven: boolean } | null;
   actions: ReturnType<typeof serverDraftActions>;
   reload: () => Promise<void>;
-  unconfirmed: boolean;
-  unproven: boolean;
   save: () => void;
   discard: () => void;
   /** Shows a refused stack's row to fix, in the AI tab. */
@@ -152,7 +150,7 @@ export function ServerDraftProvider({ show, focusStack, children }: {
     },
   });
   const capture = useAnswerGuard(form);
-  const [reloading, setReloading] = useState(false);
+  const [reloadKind, setReloadKind] = useState<"read" | "check" | null>(null);
   const { isSubmitting, isDirty } = useFormState({ control: form.control });
   const { getValues, reset } = form;
   const applySettings = useCallback((settings: ServerSettings, nextHash: string) => {
@@ -162,12 +160,12 @@ export function ServerDraftProvider({ show, focusStack, children }: {
   const ready = hash !== null;
   // A cached copy opens the editor. Only a clean draft can pick up a new baseline in the background.
   // Edits keep their original hash for the conflict check, and uncertain writes still need explicit recovery.
-  const canRefresh = !isDirty && !isSubmitting && !reloading && !writes.busy && !form.blocked;
+  const canRefresh = !isDirty && !isSubmitting && !reloadKind && !writes.busy && !form.blocked;
   useEffect(() => {
     if (loaded && loaded.hash !== hash && (!ready || canRefresh)) applySettings(loaded, loaded.hash);
   }, [loaded, hash, ready, canRefresh, applySettings]);
 
-  const actions = serverDraftActions({ dirty: isDirty, writeDisabled, awaited: isSubmitting || reloading, writes });
+  const actions = serverDraftActions({ dirty: isDirty, writeDisabled, awaited: isSubmitting || reloadKind !== null, writes });
   const focusKind = focusStack?.kind, focusRequest = focusStack?.request;
   useEffect(() => {
     if (focusKind === undefined || !ready) return;
@@ -217,7 +215,7 @@ export function ServerDraftProvider({ show, focusStack, children }: {
 
   // Marked while it runs, so neither place reads again or saves meanwhile.
   const reload = async () => {
-    setReloading(true);
+    setReloadKind(writes.unconfirmed ? "check" : "read");
     try {
       const answer = capture();
       if (writes.unconfirmed && await writes.check(form) === "retained") return;
@@ -225,18 +223,19 @@ export function ServerDraftProvider({ show, focusStack, children }: {
       if (!latest.isSuccess || !readableSettings(latest.data) || !answer.sameDraft()) return;
       writes.clear(form);
       applySettings(latest.data, latest.data.hash);
-    } finally { setReloading(false); }
+    } finally { setReloadKind(null); }
   };
   const fileError = server.isSuccess ? server.data.error : undefined;
   const readError = server.error ?? (fileError ? apiError(fileError) : null);
-  // The save footer already owns recovery after a refused or unconfirmed write.
-  const recoveringSave = form.blocked || writes.unconfirmed;
+  // Acquire the draft before offering save recovery. After that, the footer owns its action and any read failure.
+  const unconfirmed = writes.unconfirmed || reloadKind === "check";
+  const recoveringSave = ready && (form.blocked || unconfirmed);
   const readFailure = readError && <ReadFailure what={t(fileError ? "settings.server.readError" : "settings.personal.loadError")} error={readError}
     retry={recoveringSave ? undefined : () => void server.refetch()} disabled={server.isFetching || !actions.reread} />;
+  const recovery = recoveringSave ? { failure: readFailure, unconfirmed, unproven: writes.unproven } : null;
 
   return <ServerDraftContext.Provider value={{ form, ready, actions, reload,
-    readFailure: recoveringSave ? null : readFailure, recoveryFailure: recoveringSave ? readFailure : null,
-    unconfirmed: writes.unconfirmed, unproven: writes.unproven, save, discard, showStack, advancedOpen, setAdvancedOpen,
+    readFailure: recovery ? null : readFailure, recovery, save, discard, showStack, advancedOpen, setAdvancedOpen,
     environmentFile }}>
     <FormProvider {...form}>{children}</FormProvider>
   </ServerDraftContext.Provider>;
@@ -245,22 +244,23 @@ export function ServerDraftProvider({ show, focusStack, children }: {
 /** One action row for the server draft, shown with either of its editors. */
 export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
   const { t } = useTranslation("panels");
-  const { form, actions, reload, unconfirmed, unproven, save, discard, showStack, ready, advancedOpen, recoveryFailure } = useServerDraft();
+  const { form, actions, reload, recovery, save, discard, showStack, ready, advancedOpen } = useServerDraft();
   const { isDirty, isSubmitting, errors, dirtyFields } = useFormState({ control: form.control });
-  if (!ready || tab === "general" && !advancedOpen && !isDirty && !form.blocked) return null;
+  if (!ready || tab === "general" && !advancedOpen && !isDirty && !recovery) return null;
 
+  const unconfirmed = recovery?.unconfirmed ?? false;
   const changed = PLACE_ORDER.filter(place => Object.keys(dirtyFields).some(name => partOf(name)?.place === place));
   const placeName = (place: DraftPlace) => place === "ai" ? t("settings.tabs.ai") : `${t("settings.tabs.general")} → ${t("settings.server.advanced")}`;
   let status = "";
   if (isSubmitting) status = t("settings.personal.saving");
   else if (!unconfirmed && isDirty) status = changed.length
     ? t("settings.status.dirtyIn", { places: changed.map(placeName).join(t("settings.status.placeSeparator")) }) : t("settings.status.dirty");
-  else if (!unconfirmed && !form.blocked) status = t("settings.status.saved");
-  const hasIssues = errors.root?.server || unconfirmed || recoveryFailure || STACK_FIELDS.some(field => errors[field]);
+  else if (!recovery) status = t("settings.status.saved");
+  const hasIssues = errors.root?.server || unconfirmed || recovery?.failure || STACK_FIELDS.some(field => errors[field]);
   return <div data-settings-foot className="flex-none">
     <SettingsActions status={status} issues={hasIssues && <>
-      <SettingsSaveError form={form} reread={reload} unconfirmed={unconfirmed} unproven={unproven} disabled={!actions.reread} />
-      {recoveryFailure}
+      <SettingsSaveError form={form} reread={reload} unconfirmed={unconfirmed} unproven={recovery?.unproven ?? false} disabled={!actions.reread} />
+      {recovery?.failure}
       {STACK_FIELDS.map(field => errors[field] && <FieldError key={field} data-ai-stack-refused={stackKind(field)} className="mt-type-close">
         {t('agentSettings.aiStack.saveRefused', { list: t(stackTitleKey(stackKind(field))) })}{' '}
         <Button type="button" variant="ref" onClick={() => showStack(field)}>{t('agentSettings.aiStack.showRow')}</Button></FieldError>)}
