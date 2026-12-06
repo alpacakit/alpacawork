@@ -824,6 +824,38 @@
         "migration": "Traída de las condiciones de finalización",
         "result": "Informado por la IA",
         "test": "Ejecutó la prueba"
+      },
+      "timeline": {
+        "heading": "Historial de comprobación",
+        "counts": "{{results}} resultados · {{events}} eventos",
+        "resultsOnly": "{{results}} resultados",
+        "newestFirst": "Más reciente primero",
+        "oldestFirst": "Más antiguo primero",
+        "showing": "Mostrando",
+        "show": "Mostrar",
+        "nthResult": "#{{n}} {{what}}",
+        "runStart": "Inicio de ejecución",
+        "skillRead": "Lectura de skill",
+        "stepTime": "hora del paso",
+        "source": "Origen",
+        "sourceUnknown": "Fuente no disponible",
+        "bodyUnknown": "Texto sin registrar",
+        "tallyRecorded": "mención en las entradas de la ejecución · éxito y hora desconocidos",
+        "tallyEmpty": "Sin skills registrados (conteo total; se desconoce si se heredaron de ejecuciones previas)",
+        "tallyOutOfScope": "Fuera del conteo general (ver pasos por separado)",
+        "tallyPending": "Recuento de la ejecución no disponible",
+        "tallyPartial": "recuento parcial de entradas · éxito y hora desconocidos",
+        "tallyUnsupported": "Conteo no admitido",
+        "tallyPrior": "Lectura en ejecución previa: {{skills}} (herencia desconocida)",
+        "tallyUntimedSteps": "Registro de pasos (sin hora): {{skills}}",
+        "relation": {
+          "run_request": "Instrucción",
+          "member_request": "Solicitud",
+          "parent_request": "Solicitud del padre",
+          "answer": "Respuesta"
+        },
+        "unread": "No se pudieron cargar los registros adicionales (los resultados siguen visibles)",
+        "unreadBody": "No se pudo cargar el texto completo"
       }
     }
   },

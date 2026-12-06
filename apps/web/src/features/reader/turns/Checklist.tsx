@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useState, type ReactNode } from "react";
+import { createContext, memo, useContext, useState, useRef, type ReactNode } from "react";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
 import { HEAD_MARK } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -6,11 +6,11 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TextMark } from "@/components/ui/text-mark";
-import { agentModelName } from "@/domain/agent-label";
+import { ChecklistActor, ChecklistTimeline, senderActor } from "./ChecklistTimeline";
 import { openCheckCatalog } from "@/state/check-catalog";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
-import { asOf, resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
+import { asOf, resultRuns, standingAt, tries, useChecklistRead } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
 type Group = TaskChecklistView["groups"][number];
@@ -139,6 +139,7 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
   const [open, setOpen] = useState(false);
   // Opened, it leads with what set its mark (now, or when the record ended), or with the result its reader picked until
   // it is closed again.
+  const saidRef = useRef<HTMLParagraphElement>(null);
   const [picked, pick] = useState<number | null>(null);
   const all = tries(item), until = asOf(at), standing = standingAt(item, at);
   const chosen = all.find(each => each.event.seq === picked) ?? all.find(each => each.event === standing);
@@ -160,9 +161,9 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
         line's and ends before the next line starts. First the answer: the result that set its mark, whole; then every
         result as a row of marks to read any of them in its place; then what it asks and where it comes from. */}
-    <DisclosureBody open={open}><div className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
-      {lead && <Said event={lead} n={chosen?.n} after={Date.parse(lead.at) > until} senders={senders} />}
-      <Tries all={all} until={until} shown={lead} pick={pick} />
+    <DisclosureBody open={open} release><div className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
+      {lead && <Said saidRef={saidRef} event={lead} n={chosen?.n} after={Date.parse(lead.at) > until} senders={senders} />}
+      <ChecklistTimeline taskId={scope?.task ?? null} item={item} open={open} senders={senders} inWell={inWell} saidRef={saidRef} all={all} until={until} shown={lead} pick={pick} />
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
       {(item.pass.trim() !== item.text.trim() || item.reason) && <div className="flex flex-col gap-3 border-t border-rule pt-3">
         {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{item.pass}</p></Part>}
@@ -195,18 +196,18 @@ const SAID_RULE = { ok: "border-done", ng: "border-(--sent-back)" } as const;
  * ("Result 3: NG"), then when and who sent it, and in a record whether it came after the request (`after`); what was done
  * to the item itself (added, reopened, set aside) by what it was.
  */
-function Said({ event, n, after, senders }: { event: Event; n: number | undefined; after: boolean; senders: Senders }) {
+function Said({ event, n, after, senders, saidRef }: { saidRef: React.RefObject<HTMLParagraphElement | null>; event: Event; n: number | undefined; after: boolean; senders: Senders }) {
   const { t, clock } = useTurnWords();
-  const who = useSender(event.run, senders);
+  const actor = senderActor(event.run, senders);
   const sent = event.kind === "ok" || event.kind === "ng" ? event : null;
   const detail = sent?.detail;
   const trial = detail?.trial;
   const what = sent ? t(`turns.checklist.status.${sent.kind}`) : t(`turns.checklist.event.${event.kind}`);
   return <div data-check-said className={`flex min-w-0 flex-col gap-1 border-l-2 pl-3 ${sent ? SAID_RULE[sent.kind] : "border-rule"}`}>
-    <p className="m-0 flex flex-wrap items-baseline gap-x-2">
+    <p ref={saidRef} tabIndex={-1} className="checklist-destination m-0 flex flex-wrap items-baseline gap-x-2 rounded-sm focus-visible:outline-2">
       <span className={sent ? `font-semibold ${TONE[sent.kind]}` : "text-ink"}>{sent && n ? t("turns.checklist.nth", { n, what }) : what}</span>
       <span className="text-xs text-soft tabular-nums">{clock(event.at)}</span>
-      {who && <span className="text-xs text-soft">{who}</span>}
+      {(actor || event.run) && <span className="text-xs text-soft">{actor ? <ChecklistActor actor={actor} /> : event.run}</span>}
       {detail && detail.via !== "ok" && detail.via !== "ng" && <span className="text-xs text-soft">{t(`turns.checklist.via.${detail.via}`)}</span>}
       {after && <span className="text-xs text-soft">{t("turns.checklist.afterThis")}</span>}</p>
     {trial && <p className="m-0 flex flex-wrap gap-x-2 text-xs text-soft"><code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{shellCommand(trial.argv)}</code>
@@ -216,28 +217,6 @@ function Said({ event, n, after, senders }: { event: Event; n: number | undefine
     {detail && !trial && detail.exitCode !== undefined && <p className="m-0 text-xs text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</p>}
     {detail?.note && <p className="m-0 whitespace-pre-wrap text-ink">{detail.note}</p>}
   </div>;
-}
-
-/**
- * Every result a check had, oldest first, as a row of marks, "1 NG · 2 NG | 3 NG · 4 OK", a rule where it was reopened to
- * check a new version. The one read above is filled; pressing another reads it there, the mark kept under the finger. In a
- * record, the results that came after it (`until`) are drawn dashed, filled or not. One result alone is what the part
- * leads with already.
- */
-function Tries({ all, until, shown, pick }: { all: Try[]; until: number; shown: Event | null; pick: (seq: number) => void }) {
-  const { t } = useTurnWords();
-  if (all.length < 2) return null;
-  return <ol data-check-tries aria-label={t("turns.checklist.tries")} className="m-0 flex list-none flex-wrap items-center gap-2 p-0">
-    {all.map(({ event, n, round }, index) => {
-      const chosen = event === shown, after = Date.parse(event.at) > until;
-      const what = t(`turns.checklist.status.${event.kind}`);
-      return <li key={event.seq} className="flex items-center gap-2">
-        {index > 0 && round !== all[index - 1]!.round && <span aria-hidden className="mx-1 h-5 w-px bg-line" />}
-        <button type="button" aria-pressed={chosen} aria-label={`${t("turns.checklist.nth", { n, what })}${after ? ` (${t("turns.checklist.afterThis")})` : ""}`}
-          title={after ? t("turns.checklist.afterThis") : undefined} onClick={press => { keepPressedRow(press.currentTarget); pick(event.seq); }}
-          className={`relative inline-flex h-7 min-w-11 items-center justify-center gap-1 rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap tabular-nums after:absolute after:-inset-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink narrow:h-8 ${chosen ? `${event.kind === "ok" ? "bg-done" : "bg-(--sent-back)"} text-raised` : `${TONE[event.kind]} hover:bg-hover`} ${after ? `border-dashed ${chosen ? "border-ink" : SAID_RULE[event.kind]}` : SAID_RULE[event.kind]}`}>
-          <span>{n}</span><span>{what}</span></button></li>;
-    })}</ol>;
 }
 
 /** The last results a check's line shows; every one of them is in its opened part. */
@@ -299,13 +278,3 @@ const RESERVED = new Set(["!", "[[", "]]", "{", "}", "case", "coproc", "do", "do
  */
 export const shellCommand = (argv: readonly string[]) => argv.map((word, at) =>
   /^[\w@%+=:,./-]+$/u.test(word) && !(at === 0 && (RESERVED.has(word) || word.includes("="))) ? word : `'${word.replaceAll("'", "'\\''")}'`).join(" ");
-
-/** Who sent an event, as the Run was launched: its seat then and its model. */
-function useSender(run: string | null, senders: Senders): string | null {
-  const { t } = useTurnWords();
-  if (!run) return null;
-  const found = senders[run];
-  if (!found) return run;
-  const seat = found.role === "owner" ? t("reportFeed.row.party.self") : t("reportFeed.row.party.member");
-  return `${seat} ${agentModelName(found.modelId, found.effort, found.agent).full}`;
-}
