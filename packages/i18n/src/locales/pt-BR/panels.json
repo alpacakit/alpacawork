@@ -435,8 +435,8 @@
       "aiLanguage": "Idioma das conversas com a IA",
       "awayAfter": "Ausente por inatividade",
       "awayAfterHelp": "As notificações só são enviadas enquanto você está ausente.",
-      "guide": "Guia de primeiros passos",
-      "guideHelp": "Mostra de novo o guia do primeiro uso, a partir do primeiro passo.",
+      "guide": "Tutorial",
+      "guideHelp": "Mostra de novo o tutorial de primeiro uso desde o começo.",
       "guideShow": "Mostrar de novo",
       "issue": {
         "conflict": "Alterado em outra tela. Verifique o valor mais recente.",

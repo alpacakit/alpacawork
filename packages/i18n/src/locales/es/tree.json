@@ -10,15 +10,19 @@
       "sendAnswer": "Envía tu respuesta con este botón.",
       "working": "La IA asignada recibió tus instrucciones y sigue trabajando. Cuando llegue una pregunta o un informe, la tarea volverá a «{{section}}»."
     },
-    "close": "Terminar la guía",
-    "closed": "La guía ha terminado. Puedes volver a mostrarla desde {{settings}} → {{tab}}, en «{{guide}}».",
-    "closedPhone": "La guía ha terminado.",
+    "close": "Terminar el tutorial",
+    "closed": "El tutorial ha terminado. Puedes volver a mostrarlo desde {{settings}} → {{tab}}, en «{{guide}}».",
+    "closedPhone": "El tutorial ha terminado.",
+    "confirmExitDescription": "Puedes volver a mostrarlo desde el principio en {{settings}} → {{tab}}, bajo «{{guide}}».",
+    "confirmExitTitle": "¿Terminar el tutorial?",
+    "continue": "Continuar",
+    "end": "Terminar",
     "example": "Esta es una demostración para probar el recorrido de alpacawork.\nCrea un HTML que muestre \"Hello\" con dos fuentes y pregúntame cuál es mejor.",
     "moreExample": "Haz una versión más para que pueda compararlas.",
     "next": "Entendido",
     "openNotifications": "Configurar notificaciones",
     "openSteps": "Abrir los pasos",
-    "over": "Aquí termina la guía. Puedes volver a mostrarla desde {{settings}} → {{tab}}, en «{{guide}}».",
+    "over": "Aquí termina el tutorial. Puedes volver a mostrarlo desde {{settings}} → {{tab}}, en «{{guide}}».",
     "reopen": "Deshacer",
     "roles": {
       "task": "Tarea",
@@ -197,7 +201,7 @@
     "yourTurn": "Tu turno"
   },
   "welcome": {
-    "guideOnComputer": "La guía de primeros pasos se muestra en una pantalla más ancha, como la de un PC.",
+    "guideOnComputer": "El tutorial se muestra en una pantalla más ancha, como la de un PC.",
     "lead": "Controla varias IA desde un solo chat",
     "picture": {
       "listed": "Se ponen en la lista y las preguntas o informes aparecen en <b>«{{section}}»</b>",

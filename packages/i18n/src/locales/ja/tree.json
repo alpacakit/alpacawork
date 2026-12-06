@@ -10,15 +10,19 @@
       "sendAnswer": "このボタンで答えを送ります。",
       "working": "担当の AI が指示を受け取り、続きを進めています。質問や報告が届くと、また「{{section}}」に移ります。"
     },
-    "close": "はじめかたを終える",
-    "closed": "はじめかたを終えました。{{settings}} → {{tab}}の「{{guide}}」から、もう一度表示できます。",
-    "closedPhone": "案内を終えました。",
+    "close": "チュートリアルを終了する",
+    "closed": "チュートリアルを終了しました。{{settings}} → {{tab}}の「{{guide}}」から、もう一度表示できます。",
+    "closedPhone": "チュートリアルを終了しました。",
+    "confirmExitDescription": "終了しても、{{settings}} → {{tab}}の「{{guide}}」で、最初からもう一度表示できます。",
+    "confirmExitTitle": "チュートリアルを終了しますか？",
+    "continue": "続ける",
+    "end": "終了する",
     "example": "alpacawork の一連の流れを試すデモです。\n\"Hello\" を2種類のフォントで表示する HTML を作り、どちらが良いかを私に質問してください。",
     "moreExample": "もう1パターン作って、比べられるようにしてください。",
     "next": "わかった",
     "openNotifications": "通知の設定を開く",
     "openSteps": "手順を開く",
-    "over": "はじめかたの案内は、これで終わりです。{{settings}} → {{tab}}の「{{guide}}」から、もう一度表示できます。",
+    "over": "チュートリアルはこれで終わりです。{{settings}} → {{tab}}の「{{guide}}」から、もう一度表示できます。",
     "reopen": "元に戻す",
     "roles": {
       "task": "タスク",
@@ -180,7 +184,7 @@
     "yourTurn": "あなたの番"
   },
   "welcome": {
-    "guideOnComputer": "はじめかたの案内は、パソコンなどの幅の広い画面で表示されます。",
+    "guideOnComputer": "チュートリアルは、パソコンなどの幅の広い画面で表示されます。",
     "lead": "ひとつのチャットで、複数の AI を操作しよう",
     "picture": {
       "listed": "一覧に並び、質問や報告は<b>「{{section}}」</b>に表示される",

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
 import { cn } from "@/lib/utils";
@@ -35,20 +36,34 @@ function useOverNotice(shown: boolean) {
   }, [stage]);
 }
 
-/** The guide's close mark (×): it ends the screen's guide on this browser, and says so in that guide's words (SCREENS), with a way straight back. */
-function CloseGuide({ screen, className }: { screen: GuideScreen; className?: string }) {
+function GuideExitDialog({ screen, dismiss }: { screen: GuideScreen; dismiss: () => void }) {
   const { t } = useTranslation("tree");
-  const close = () => {
-    // Closed by one press, it comes back by one press: where it was, while the notice that says so stands.
-    const before = guideStages[screen].get();
+  const continueButton = useRef<HTMLButtonElement>(null);
+  const canRestart = screen === "computer";
+  const endTutorial = () => {
+    const before = going(guideStages[screen].get());
+    dismiss();
+    if (!before) return;
     closeGuide(screen);
     notify.info(SCREENS[screen].closed(t as TFunction),
-      { id: "guide-closed", action: { label: t("guide.reopen"), run: () => { moveGuide(screen, { stage: "done" }, before ?? { stage: "done" }); notify.hide("guide-closed"); } } });
+      { id: "guide-closed", action: { label: t("guide.reopen"), run: () => { moveGuide(screen, { stage: "done" }, before); notify.hide("guide-closed"); } } });
   };
-  return <Button variant="quiet" size="icon" data-guide-close aria-label={t("guide.close")} title={t("guide.close")} onClick={close}
-    className={cn("flex-none", className)}>
-    <Icon name="close" className="size-4" />
-  </Button>;
+  return <Dialog open onOpenChange={open => { if (!open) dismiss(); }}>
+    <DialogContent {...(canRestart ? {} : { "aria-describedby": undefined })}
+      onOpenAutoFocus={event => {
+        event.preventDefault();
+        continueButton.current?.focus();
+      }}>
+      <DialogHeading title={t("guide.confirmExitTitle")}
+        description={canRestart ? t("guide.confirmExitDescription", shownAgainAt(t as TFunction)) : undefined} />
+      <DialogBody>
+        <DialogFooter className="mt-2 flex-wrap narrow:mt-2">
+          <Button variant="outline" onClick={endTutorial}>{t("guide.end")}</Button>
+          <DialogClose asChild><Button ref={continueButton}>{t("guide.continue")}</Button></DialogClose>
+        </DialogFooter>
+      </DialogBody>
+    </DialogContent>
+  </Dialog>;
 }
 
 type Box = { left: number; top: number; width: number; height: number };
@@ -300,8 +315,12 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
   const dialog = useDialogStore((state) => state.dialog);
   const part = entry?.part && !(dialog && dialog.kind !== "input") ? PARTS[entry.part] : null;
   const balloon = useRef<HTMLDivElement>(null);
+  const [confirmExit, setConfirmExit] = useState(false);
+  const covered = useRef(false);
+  // Keep the balloon in place behind its own dialog, which makes the target temporarily unavailable to hit testing.
+  useLayoutEffect(() => { covered.current = confirmExit; }, [confirmExit]);
   // While the step's motion plays (useShowStep), the balloon and its ring stay where they stood.
-  const showing = useShowStep(entry ?? null, placed !== null);
+  const showing = useShowStep(entry ?? null, placed !== null && !confirmExit);
   useLayoutEffect(() => {
     if (!part || !entry) { setPlaced(null); return; }
     // Not looked at yet for this step: its first look is always kept, so a step whose part is not on the screen never
@@ -315,7 +334,7 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
     // A part still on its way in (the sheet rising) is stood beside once it rests.
     let over = false;
     const update = () => {
-      if (showing.current || over) return;
+      if (showing.current || covered.current || over) return;
       let target = shownPart(part);
       const moves = target ? movesOf(target) : [];
       if (moves.length) { void Promise.allSettled(moves.map(each => each.finished)).then(update); return; }
@@ -352,15 +371,18 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
       keepRoom(roomed, null);
     };
   }, [part, entry?.id, entry?.side, entry?.align]);
-  if (!entry || !part) return null;
   return createPortal(<>
-    {placed && <div aria-hidden="true" data-guide-ring className="pointer-events-none fixed z-(--layer-guide) rounded-md ring-2 ring-turn ring-offset-2 ring-offset-bg transition-[left,top,width,height] duration-(--motion-fast) motion-reduce:transition-none"
-      style={{ left: placed.target.left, top: placed.target.top, width: placed.target.width, height: placed.target.height }} />}
-    <div ref={balloon} data-guide-balloon={entry.id} data-guide-again={again || undefined} data-guide-side={placed?.side}
-      className={cn("pointer-events-none fixed z-(--layer-guide) w-max max-w-[min(31rem,calc(100vw-16px))]", !placed && "invisible")}
-      style={placed ? { left: placed.x, top: placed.y } : { left: 0, top: 0 }}>
-      <BalloonBody screen={screen} entry={entry} facts={facts} again={again} acknowledge={acknowledge} placed={placed} />
-    </div>
+    {entry && part && <>
+      {placed && <div aria-hidden="true" data-guide-ring className="pointer-events-none fixed z-(--layer-guide) rounded-md ring-2 ring-turn ring-offset-2 ring-offset-bg transition-[left,top,width,height] duration-(--motion-fast) motion-reduce:transition-none"
+        style={{ left: placed.target.left, top: placed.target.top, width: placed.target.width, height: placed.target.height }} />}
+      <div ref={balloon} data-guide-balloon={entry.id} data-guide-again={again || undefined} data-guide-side={placed?.side}
+        className={cn("pointer-events-none fixed z-(--layer-guide) w-max max-w-[min(31rem,calc(100vw-16px))]", !placed && "invisible")}
+        style={placed ? { left: placed.x, top: placed.y } : { left: 0, top: 0 }}>
+        <BalloonBody screen={screen} entry={entry} facts={facts} again={again} acknowledge={acknowledge} placed={placed}
+          onExit={() => setConfirmExit(true)} />
+      </div>
+    </>}
+    {confirmExit && <GuideExitDialog screen={screen} dismiss={() => setConfirmExit(false)} />}
   </>, document.body);
 }
 
@@ -416,7 +438,10 @@ export const roomUnder = (box: Pick<DOMRect, "top" | "bottom">, balloon: Pick<DO
   balloon.bottom > box.top && balloon.top < box.bottom ? Math.round(box.bottom - balloon.top) : 0;
 
 /** The balloon's words and buttons, under the step's picture of who does what the first time: the step's first words, or (`again`) its words for coming round again, which wait for no "Got it". */
-function BalloonBody({ screen, entry, facts, again, acknowledge, placed }: { screen: GuideScreen; entry: GuideEntry; facts: GuideFacts; again: boolean; acknowledge: boolean; placed: Placed | null }) {
+const BALLOON_PRIMARY = "pointer-events-auto border-bg bg-bg font-semibold text-ink hover:border-bg hover:bg-bg/85 hover:text-ink";
+const BALLOON_SECONDARY = "pointer-events-auto border-bg/40 bg-transparent text-bg hover:bg-bg/15";
+
+function BalloonBody({ screen, entry, facts, again, acknowledge, placed, onExit }: { screen: GuideScreen; entry: GuideEntry; facts: GuideFacts; again: boolean; acknowledge: boolean; placed: Placed | null; onExit: () => void }) {
   const { t } = useTranslation("tree");
   const side = placed?.side ?? "top";
   const say = again && entry.again ? entry.again(t as TFunction) : entry.say(t as TFunction, facts);
@@ -459,19 +484,19 @@ function BalloonBody({ screen, entry, facts, again, acknowledge, placed }: { scr
       <p ref={words} className="m-0 flex-1 py-1.5 text-sm [&>span]:py-0.5 [&>span[data-bold]:first-child]:mb-1">
         <Sentences words={say} />
       </p>
-      <CloseGuide screen={screen} className="pointer-events-auto text-bg/75 hover:bg-bg/15 hover:text-bg" />
+      <Button variant="quiet" size="icon" data-guide-close aria-haspopup="dialog" aria-label={t("guide.close")} title={t("guide.close")}
+        className="pointer-events-auto flex-none text-bg/60 hover:bg-bg/15 hover:text-bg"
+        onClick={event => { event.currentTarget.focus({ preventScroll: true }); onExit(); }}>
+        <Icon name="close" className="size-3.5" />
+      </Button>
     </div>
     {entry.picture === "phone-swipe" && !again && <PhoneSwipePicture />}
     {/* Its buttons side by side at the right; one under the other where they do not fit beside each other. */}
     {(next || entry.action) && <div className="mt-1.5 flex flex-wrap justify-end gap-2 pr-1">
-      {/* The balloon's own words colour on a tint of it, so the words stand out from the balloon in either theme; a lone
-          action (no "Next" beside it) is the step's one thing to do, so its edge is full and its words heavier. */}
-      {entry.action && <Button variant="outline" data-guide-action
-        className={cn("pointer-events-auto text-bg", next
-          ? "border-bg/40 bg-transparent hover:bg-bg/15"
-          : "border-bg bg-bg/10 font-semibold hover:bg-bg/20")}
+      {entry.action && <Button variant={next ? "outline" : "default"} data-guide-action
+        className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY}
         onClick={() => { read(); entry.action!.run(t as TFunction); }}>{entry.action.label(t as TFunction)}</Button>}
-      {next && <Button variant="outline" data-guide-next className="pointer-events-auto border-bg/40 bg-transparent text-bg hover:bg-bg/15" onClick={read}>{t("guide.next")}</Button>}
+      {next && <Button data-guide-next className={BALLOON_PRIMARY} onClick={read}>{t("guide.next")}</Button>}
     </div>}
   </div>;
 }

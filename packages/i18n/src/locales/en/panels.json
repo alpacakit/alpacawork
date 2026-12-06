@@ -428,8 +428,8 @@
       "aiLanguage": "Language for AI conversations",
       "awayAfter": "Away when idle",
       "awayAfterHelp": "Notifications are sent only while you are away.",
-      "guide": "Getting-started guide",
-      "guideHelp": "Shows the first-use guide again, from its first step.",
+      "guide": "Tutorial",
+      "guideHelp": "Shows the first-use tutorial again, from the beginning.",
       "guideShow": "Show again",
       "issue": {
         "conflict": "Changed in another view. Check the latest value.",

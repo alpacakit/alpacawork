@@ -2,6 +2,7 @@ import { commandPost } from "./command-post.ts";
 import type { Page } from "@playwright/test";
 import { test, expect, open, openCoordinator } from "./fixtures.ts";
 import { configureCoordinator } from "./coordinator-fixture.ts";
+import { settingsEntry } from "./perf/bar-entries.ts";
 import type { Runtime } from "./server.ts";
 
 /**
@@ -19,6 +20,38 @@ async function post(page: Page, runtime: Runtime, path: string, data: object): P
 const field = (page: Page) => page.locator("[data-one-input]");
 
 const sections = (page: Page) => page.locator("[data-section]").evaluateAll(heads => heads.map(head => head.getAttribute("data-section")));
+
+test("the tutorial only ends after confirmation and can be shown again from Settings", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, runtime);
+  const showAgain = async () => {
+    await (await settingsEntry(page)).click();
+    await page.getByRole("tab", { name: "General", exact: true }).click();
+    await page.locator('button[aria-describedby="setting-guide-label"]').click();
+  };
+  const firstStep = page.locator('[data-guide-balloon="send"]');
+  const close = firstStep.locator("[data-guide-close]");
+  const dialog = page.getByRole("dialog");
+  const continueButton = dialog.getByRole("button", { name: "Continue", exact: true });
+
+  await showAgain();
+  await close.click();
+  await expect(continueButton).toBeFocused();
+  await continueButton.click();
+  await expect(close).toBeFocused();
+
+  await close.click();
+  await page.keyboard.press("Escape");
+  await expect(close).toBeFocused();
+
+  await close.click();
+  await dialog.getByRole("button", { name: "End", exact: true }).click();
+  await expect(firstStep).toHaveCount(0);
+  await open(page, runtime);
+  await expect(firstStep).toHaveCount(0);
+  await showAgain();
+  await expect(firstStep).toBeVisible();
+});
 
 for (const [width, height] of [[1440, 900]] as const) {
   test(`an empty project shows the welcome alone; the conversation's examples go into the input; any first task takes it away at ${width}px`, async ({ page, runtime }) => {
