@@ -4,6 +4,7 @@ import { shownInReader, useViewStore, type ReaderPane } from "@/state/view-store
 import { tint } from "@/lib/motion";
 import { readerEventElement } from "./reader-event";
 import { onReadingMove } from "./reading-move";
+import { atHeldScrollLimit, restoreHeldScrollLimit } from "./reading-position";
 import { cancelWorkAfterSend } from "./work-after-send";
 
 /** The file the view shows, if its pane shows one: what both a read request and "here" hold a file place to. */
@@ -18,6 +19,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
   pane: ReaderPane, shownPath: string | null, readyTask: string | undefined, viewSettled: boolean, resetHeader: () => void,
   onStart: (scrolled: boolean) => void, placing: RefObject<string | null>) {
   const request = useRef<ReadRequest | null>(null);
+  const restoredScroll = useRef<number | null>(null);
   // While a position is being put back, the column says so, and every History record is drawn at its own height
   // (reader.css): a pixel is the same place only over the same heights. The mark stays until the frame that put it back
   // has been drawn, so each record out of sight keeps the height it was drawn at, not the room one never drawn holds.
@@ -54,12 +56,22 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     holdPlace(original.key);
     setAttempt(value => value + 1);
   }, [holdPlace]);
+  const saveScroll = useCallback((scroll: number) => {
+    if (!task) return;
+    const area = content.current;
+    if (pane === "task" && area && atHeldScrollLimit(area, scroll))
+      noteReaderPosition({ task, pane, path: shownPath, scroll, heldRange: true });
+    else noteReaderScroll(task, pane, shownPath, scroll);
+  }, [task, pane, shownPath, content]);
   const noteScroll = useCallback((scroll: number) => {
     // A cap stops automatic placement; native focus/layout scrolls still do not choose
     // a different position for an unfinished read. Vertical intent owns that choice.
-    if (task && !placing.current && (!request.current || request.current.moved)) noteReaderScroll(task, pane, shownPath, scroll);
-  }, [task, pane, shownPath, placing]);
+    if (placing.current || request.current && !request.current.moved || scroll === restoredScroll.current) return;
+    restoredScroll.current = null;
+    saveScroll(scroll);
+  }, [placing, saveScroll]);
   useEffect(() => {
+    restoredScroll.current = null;
     noteReaderPlace();
     const position = open && task ? readerHistoryPosition(task, pane, shownPath) : null;
     request.current = position ? { moved: false, key: `${task}/${pane}/${shownPath ?? ""}`,
@@ -73,11 +85,12 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     const taken = () => { if (placing.current) { holdPlace(null); resetHeader(); } };
     const offMove = onReadingMove(area, () => {
       cancelWorkAfterSend();
+      restoredScroll.current = null;
       if (!request.current) return;
       request.current.moved = true;
       taken();
       // A move at the native scroll boundary may emit no scroll event. It still supersedes Retry's saved choice.
-      if (task) noteReaderScroll(task, pane, shownPath, area.scrollTop);
+      saveScroll(area.scrollTop);
     });
     // Invalidate synchronously, including an away-and-back before React paints another place.
     let event = useViewStore.getState().event;
@@ -97,11 +110,11 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
       const here = shownInReader(view) === task && view.reader.pane === pane
         && shownFile(view) === shownPath;
       if (here && task && view.event !== event && !request.current && !showingNavigation())
-        noteReaderScroll(task, pane, shownPath, area.scrollTop);
+        saveScroll(area.scrollTop);
       event = view.event;
     });
     return () => { offMove(); offView(); cancelWorkAfterSend(); request.current = null; holdPlace(null); };
-  }, [open, task, pane, shownPath, resetHeader, onStart, content, placing, holdPlace, retry]);
+  }, [open, task, pane, shownPath, resetHeader, onStart, content, placing, holdPlace, retry, saveScroll]);
   // Back on a place the reader left (Back, the browser's Back): it stands where it was read. What it shows may still be
   // coming (a file's text read after the task, older reports, pictures): it is placed again whenever that grows, until it
   // stands there, the person moves it themselves, or it leaves the place.
@@ -114,6 +127,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     const settle = () => {
       if (!acquired()) return;
       request.current = null; holdPlace(null); resetHeader();
+      restoredScroll.current = area.scrollTop;
       noteReaderPosition({ ...place, scroll: area.scrollTop });
       stop();
     };
@@ -148,14 +162,20 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
         request.current = null; stop(); return;
       }
       area.scrollTop = place.scroll;
-      if (!marked) {
-        const reference = target?.querySelectorAll<HTMLElement>(`[data-task-reference="${CSS.escape(place.referenceId!)}"]`)[place.occurrence ?? 0];
-        if (reference) { tint(reference, "turn", true); marked = true; }
-      }
+      const reference = place.referenceId === undefined ? undefined
+        : target?.querySelectorAll<HTMLElement>(`[data-task-reference="${CSS.escape(place.referenceId)}"]`)[place.occurrence ?? 0];
+      if (!marked && reference) { tint(reference, "turn", true); marked = true; }
       // Disclosure transitions still change where that pixel falls. Their final transitionend also retries restore.
       const unfolding = [...area.querySelectorAll<HTMLElement>("[data-disclosure-body]")]
         .some(body => body.getAnimations?.().some(animation => animation.playState === "running"));
-      if (Math.abs(area.scrollTop - place.scroll) <= 1 && marked && !unfolding) settle();
+      if (!marked || unfolding) return;
+      // Re-create the range of an already acquired report after leaving its pane cleared the old range.
+      if (place.heldRange && feed && acquired() && area.scrollTop < place.scroll - 1) restoreHeldScrollLimit(area, place.scroll);
+      if (Math.abs(area.scrollTop - place.scroll) <= 1 && acquired()) {
+        const body = reference?.closest<HTMLElement>("[data-turn-whole]");
+        if (body && place.referenceScroll !== undefined) body.scrollTop = place.referenceScroll;
+        settle();
+      }
     };
     const observer = new MutationObserver(restore);
     const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(restore);

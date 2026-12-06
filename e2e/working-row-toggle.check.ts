@@ -412,12 +412,10 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
         await page.unroute('**/task/turns?*', turnsHandler);
       }
 
-      // 2. Last active Run ends with an open member report while details are held: WorkRow and that report stay expanded with no skeleton.
+      // 2. The last Run can end before History knows the turn. Keep its report open through both reads.
       const ending = await makeOwnedTask(`Last run ending ${width}`);
-      await page.goto(`${runtime.origin}/?agent=1&task=${ending.id}`);
-      await expect(workingRow).toBeVisible();
-      // Let initial v1 detail settle in cache before holding subsequent detail reads.
-      await page.waitForTimeout(300);
+      holdHistory = true;
+      await page.route('**/task/history?*', historyHandler);
 
       let holdEndingTurns = true;
       const heldEndingTurns: Array<() => void> = [];
@@ -430,6 +428,8 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
       };
       await page.route('**/task/turns?*', endingTurnsHandler);
       try {
+        await page.goto(`${runtime.origin}/?agent=1&task=${ending.id}`);
+        await expect(workingRow).toBeVisible();
         const endingMember = await ending.placeMember();
         const endingMemberRun = await ending.askMember(endingMember, ending.ownerRunId, 'Finish check before last run');
         await scene.start(endingMemberRun);
@@ -474,21 +474,30 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
           expect(Math.abs(anchorAfterY - doneAnchorBeforeY),
             `${width}px: DoneRow reading anchor stays at same screen Y (${doneAnchorBeforeY} -> ${anchorAfterY})`).toBeLessThanOrEqual(4);
 
+          const details = page.waitForResponse(response => response.url().includes('/task/turns?') && response.ok());
           holdEndingTurns = false;
           while (heldEndingTurns.length) heldEndingTurns.shift()!();
-          await page.waitForTimeout(300);
-          await expect(head).toHaveAttribute('aria-expanded', 'true');
+          await details;
           await expect(reportToggle).toHaveAttribute('aria-expanded', 'true');
           await expect(workRow).toContainText('Second paragraph of the member report body.');
+
+          holdHistory = false;
+          while (heldHistory.length) heldHistory.shift()!();
+          await expect(page.locator('[data-report-feed]')).toHaveAttribute('data-history-ready', 'true');
+          await settleMotion(page, workRow, true);
+          await expect(head).toHaveAttribute('aria-expanded', 'true');
+          await expect(reportToggle).toHaveAttribute('aria-expanded', 'true');
           const anchorAfterReleaseY = Math.round((await workRow.locator('[data-reading-anchor]').first().boundingBox())!.y);
           expect(Math.abs(anchorAfterReleaseY - anchorAfterY),
-            `${width}px: releasing held details keeps reading anchor in place`).toBeLessThanOrEqual(2);
+            `${width}px: the real History row leaves the report at its reading position`).toBeLessThanOrEqual(2);
         } finally { await handoffProbe.dispose(); }
       } finally {
-        holdEndingTurns = false;
+        holdEndingTurns = false; holdHistory = false;
         while (heldEndingTurns.length) heldEndingTurns.shift()!();
-        await Promise.allSettled(pendingEndingTurns);
+        while (heldHistory.length) heldHistory.shift()!();
+        await Promise.allSettled([...pendingEndingTurns, ...pendingHistory]);
         await page.unroute('**/task/turns?*', endingTurnsHandler);
+        await page.unroute('**/task/history?*', historyHandler);
       }
 
       // 3. Last active Run ends with a report expanded inside "this turn's exchanges" while scrolled: reading position stays steady.

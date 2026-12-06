@@ -721,7 +721,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     if (rowsDrawn) showWorkAfterSend(task.id, newest, ownRuns, feedList.current);
   }, [task.id, newest, ownRuns, rowsDrawn]);
   // Read whole and holding no row; a refresh of it in flight does not take that back (the note would blink with each one).
-  const historyEmpty = !!pages && !catchingUp && history.isSuccess && !history.hasNextPage && !rows.length;
+  const historyEmpty = !!pages && !catchingUp && history.isSuccess && !history.hasNextPage && !everyTurn.length;
   const item = (row: HistoryRow, place: RowPlace) => <HistoryItem key={row.key} row={row} {...place} historyPv={historyPv} task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={toggle} flash={flash?.key === row.key}
     pressed={chosen.get(row.key) === true} onSlip={toggleSlip} slipsOpen={place.handed.filter(each => slipRecords(each).some(key => chosen.get(key))).map(each => each.key).join(" ")}
     open={chosen.get(row.key) ?? ((row.key === firstReport?.key || standing === row.key) && saysMore(row))} />;

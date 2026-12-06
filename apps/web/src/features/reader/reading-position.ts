@@ -34,6 +34,18 @@ const heldIn = new WeakMap<HTMLElement, () => Held | null>();
 const restoredIn = new WeakMap<HTMLElement, (restored: number) => void>();
 /** Each reading column's explicit-scroll owner: tracks active programmatic jumps and records intentional scroll writes. */
 const explicitIn = new WeakMap<HTMLElement, { begin: () => () => void; note: () => void }>();
+/** The scrollport range used by both a held report and restoration of a previously held position. */
+const scrollRangeIn = new WeakMap<HTMLElement, { keep: (top: number) => void; covers: (top: number) => boolean }>();
+
+export function atHeldScrollLimit(area: HTMLElement, top: number): boolean {
+  return scrollRangeIn.get(area)?.covers(top) ?? false;
+}
+
+export function restoreHeldScrollLimit(area: HTMLElement, top: number) {
+  scrollRangeIn.get(area)?.keep(top);
+  area.scrollTop = top;
+}
+
 /** Display surface carrying an opened report body (`data-reading-surface`), distinct from report identity (`data-reading-anchor`). */
 export type ReadingSurface = "live-done" | "live-flow" | "history";
 const DEFAULT_SURFACE: ReadingSurface = "history";
@@ -170,6 +182,9 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (next > 0) area.style.setProperty("--reader-scroll-floor", `${next}px`);
       else area.style.removeProperty("--reader-scroll-floor");
     };
+    scrollRangeIn.set(area, { keep: keepScrollRange, covers: top =>
+      scrollFloor > 0 && Math.abs(scrollFloor - top) <= 1 && Math.abs(area.scrollHeight - area.clientHeight - scrollFloor) <= 1,
+    });
     const topIn = (row: HTMLElement) => layoutTop(row) - layoutTop(area);
     // A row still read in the column: not one gone and drawn only as it fades out (inert, out of the flow), or in one.
     // What covers the whole column for a while (inert around it) leaves its rows read.
@@ -437,7 +452,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     return () => {
       mutations.disconnect(); sizes.disconnect(); area.removeEventListener("scroll", scrolled);
       for (const type of ["transitionrun", "transitionend", "transitioncancel"] as const) area.removeEventListener(type, type === "transitionrun" ? unfolding : unfolded);
-      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrolledIn.delete(area); innerScrollsIn.delete(area); keepScrollRange(0);
+      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrolledIn.delete(area); innerScrollsIn.delete(area); scrollRangeIn.delete(area); keepScrollRange(0);
     };
   }, [content, place, placing, rebaseDirection]);
 }

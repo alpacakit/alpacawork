@@ -1618,13 +1618,14 @@ test("while the next AI works, the report feed explains its takeover with the pr
   expect(document.querySelector("[data-working-took-over]")?.textContent).toContain("the model's usage limit");
 });
 
-test("a settled report stays open when turn detail arrives before its History head", async () => {
+test("a settled report stays open when turn detail arrives before its History row and head", async () => {
   queryClient.clear();
   const value = tree({ tasks: [dto()] });
   const data = screenData(value), index = indexOf(value);
   const historyKey = resources.history(index.root, "T1").queryKey;
   const turn = "D1", detailKey = turnResources.work(index.root, "T1", turn).queryKey;
-  const events = historyFixture([{ id: "D1", kind: "dialogue", title: "Check the catalog", turn: { key: turn, part: "ask" } }]);
+  const earlier = historyFixture([{ id: "L1", kind: "comment", title: "Existing history" }]);
+  const events = [...historyFixture([{ id: "D1", kind: "dialogue", title: "Check the catalog", turn: { key: turn, part: "ask" } }]), ...earlier];
   const head = { from: events[0]!.at, to: null, seats: 1, version: "v11", live: false, reasons: [] };
   const words = "The sample catalog is ready.";
   const work = {
@@ -1640,8 +1641,8 @@ test("a settled report stays open when turn detail arrives before its History he
   vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
     const url = String(input);
     if (url.includes("/api/task/history")) return new Response(snapshotJson({
-      generation: index.generation, sourcePv: latest ? 11 : 10, events, turns: latest ? { [turn]: head } : {},
-      hasOlder: false, oldestKey: historyCursor(events[0]!),
+      generation: index.generation, sourcePv: latest ? 11 : 10, events: latest ? events : earlier, turns: latest ? { [turn]: head } : {},
+      hasOlder: false, oldestKey: historyCursor(earlier[0]!),
     }));
     if (url.includes("/api/task/turns")) return new Promise(resolve => { deliverDetail = resolve; });
     return new Promise(() => {});
@@ -1655,11 +1656,12 @@ test("a settled report stays open when turn detail arrives before its History he
     <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
     <StreamedReport />
   </TestWorkspace>);
-  await screen.findByText("Check the catalog");
+  await screen.findByText("Existing history");
 
   act(() => recordStreamedTurns(queryClient, index.root, 11, [["T1", { key: turn, head, work }]]));
-  const heading = container.querySelector<HTMLButtonElement>("[data-turn-work-head]")!;
-  fireEvent.click(heading);
+  const heading = container.querySelector<HTMLButtonElement>("[data-turn-work-head]");
+  expect(heading).not.toBeNull();
+  fireEvent.click(heading!);
   expect(screen.getByText(words)).toBeTruthy();
   await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/task/turns"), expect.anything()));
 
@@ -1673,7 +1675,8 @@ test("a settled report stays open when turn detail arrives before its History he
   await screen.findByText("Released report");
   expect(screen.getByText(words)).toBeTruthy();
   expect(container.querySelector("[data-turn-work-head]")).toBe(heading);
-  expect(heading.getAttribute("aria-expanded")).toBe("true");
+  expect(heading?.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByText("Check the catalog")).toBeTruthy();
 });
 
 test("deep link to the oldest of 65 turns hands off initial protection to the linked turn before evicting, and later History refetches do not re-enable whole-task protection", async () => {
