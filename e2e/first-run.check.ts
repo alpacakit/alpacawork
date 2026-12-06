@@ -31,6 +31,17 @@ async function enroll(page: Page, runtime: Runtime): Promise<string> {
   return sample;
 }
 
+/** Keep a read outstanding until the assertions about the waiting screen have run. */
+async function holdRead(page: Page, pattern: string) {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(pattern, async route => {
+    await held;
+    await route.continue();
+  });
+  return release;
+}
+
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
   test(`a new person goes through the setup steps and lands on the welcome of their project at ${width}px`, async ({ page, runtime }) => {
     const sample = await enroll(page, runtime);
@@ -93,22 +104,44 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     if (await consent.count()) await expect(consent).toBeChecked();
     const documents: string[] = [];
     page.on("request", request => { if (request.resourceType() === "document") documents.push(request.url()); });
-    await setup.locator("[data-setup-next]").click();
 
     // 3 Skills: the two recommended are ticked and the add-ons are not; with only one add-on ticked, the button names one skill.
     const skills = setup.locator('[data-setup-panel="skills"]');
+    const releaseSkills = await holdRead(page, "**/api/skills");
+    try {
+      await setup.locator("[data-setup-next]").click();
+      await expect(skills.getByText("askmeclearly", { exact: true })).toBeVisible();
+      await expect(skills.getByRole("checkbox")).toHaveCount(0);
+      await expect(skills.getByRole("button", { name: "Loading", exact: true })).toBeDisabled();
+      await expect(skills.locator("[data-setup-skip]")).toBeDisabled();
+      await expect(skills.getByRole("button", { name: "Back", exact: true })).toBeEnabled();
+    } finally {
+      releaseSkills();
+    }
     await expect(skills.locator("[data-setup-install]")).toHaveText("Install 2 skills");
     for (const name of ["alpacawork-betterquality", "alpacawork-modelpickoptimizer"]) await expect(skills.locator(`[data-setup-skill="${name}"] input`)).not.toBeChecked();
     for (const name of ["askmeclearly", "doyourjob"]) await skills.locator(`[data-setup-skill="${name}"] input`).uncheck();
     await skills.locator('[data-setup-skill="alpacawork-betterquality"] input').check();
     await expect(skills.locator("[data-setup-install]")).toHaveText("Install 1 skill");
-    await skills.locator("[data-setup-install]").click();
-    // Moving on, the setup says what went in.
-    await expect(page.locator("[data-toast]").filter({ hasText: "Installed 1 skill" })).toBeVisible();
-
-    // 4 Project: the bundled skill is installed and the policy starts empty.
+    // 4 Project: known settings are visible while a save dependency is still outstanding.
     const project = setup.locator('[data-setup-panel="project"]');
+    const releaseProject = await holdRead(page, `**/api/commands/field/get?task=${sample}`);
+    try {
+      await skills.locator("[data-setup-install]").click();
+      await expect(page.locator("[data-toast]").filter({ hasText: "Installed 1 skill" })).toBeVisible();
+      await expect(project.locator("#project-name")).toHaveValue("Sample Project");
+      await expect(project.locator("#project-name")).toBeDisabled();
+      await expect(project.locator("#project-location")).toBeDisabled();
+      await expect(project.locator("[data-folder-walk]")).toBeDisabled();
+      await expect(project.locator("#project-policy")).toBeDisabled();
+      await expect(project.locator("[data-setup-finish]")).toBeDisabled();
+      await expect(project.getByRole("button", { name: "Back", exact: true })).toBeEnabled();
+    } finally {
+      releaseProject();
+    }
+
     const policy = width === 1440 ? "" : "Use the repository guide.";
+    await expect(project.locator("[data-setup-finish]")).toBeEnabled();
     await expect(project.locator("#project-policy")).toHaveValue("");
     if (policy) await project.locator("#project-policy").fill(policy);
     await project.locator("#project-name").fill("My project");

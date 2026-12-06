@@ -4,7 +4,7 @@ import { SKILL_OFFERS, canSelectSkill, type SkillJob, type SkillName } from "@al
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { ReadFailure } from "@/components/ui/loadable";
-import { RegionSkeleton } from "@/components/ui/skeleton";
+import { Bar } from "@/components/ui/skeleton";
 import { CapCentred } from "@/components/ui/text-mark";
 import { cn } from "@/lib/utils";
 import { notify } from "@/lib/notify";
@@ -22,17 +22,16 @@ export function SkillsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
   const { t } = useTranslation("setup");
   const skills = useSkills();
   const { install, start, follow } = useSkillInstall();
-  const [ticked, setTicked] = useState<Set<SkillName> | null>(null);
-  const statuses = skills.data?.skills;
-  useEffect(() => {
-    if (!statuses || ticked) return;
-    setTicked(new Set(SKILL_OFFERS.filter(offer => offer.ticked).map(offer => offer.name)));
-  }, [statuses]);
+  const [ticked, setTicked] = useState(() => new Set<SkillName>(SKILL_OFFERS.filter(offer => offer.ticked).map(offer => offer.name)));
+  // Opening the step reads the current install state before any choices can be made.
+  const catalog = skills.isFetchedAfterMount && !skills.isError ? skills.data : undefined;
+  const readFailed = skills.isError && !skills.isFetching;
+  const loading = !catalog && !readFailed;
   // An install still running when the step opens (left and come back to, or reloaded) is followed, not offered again.
-  const running = skills.data?.job && !skills.data.job.finished ? skills.data.job : null;
+  const running = catalog?.job && !catalog.job.finished ? catalog.job : null;
   useEffect(() => { if (running && install.phase === "idle") void follow(running); }, [running?.id]);
   // The rows' install state: the job running or just finished here, else the server's last one (a failure outlives a reload).
-  const job: SkillJob | null = install.phase === "running" || install.phase === "finished" ? install.job : skills.data?.job ?? null;
+  const job: SkillJob | null = install.phase === "running" || install.phase === "finished" ? install.job : catalog?.job ?? null;
   const installing = install.phase === "running" || install.phase === "sending" || !!running;
   // Every chosen skill went in: said once, as the setup moves on (a failure stays here, on its row).
   useEffect(() => {
@@ -40,24 +39,29 @@ export function SkillsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
     notify.success(t("skills.done", { count: install.job.items.length }));
     onNext();
   }, [install]);
-  if (skills.isError) return <ReadFailure what={t("skills.title")} error={skills.error} retry={() => void skills.refetch()} />;
-  if (!statuses || !ticked) return <RegionSkeleton shape="skills" />;
-  const installed = (name: SkillName) => !!statuses.find(status => status.name === name)?.installed;
-  const selectable = (name: SkillName) => { const status = statuses.find(each => each.name === name); return !!status && canSelectSkill(status); };
+  const selectable = (name: SkillName) => { const status = catalog?.skills.find(each => each.name === name); return !!status && canSelectSkill(status); };
   // A row the last job did not finish (waiting, installing or failed) is not done, even when its files are already there.
-  const done = (name: SkillName) => installed(name) && (job?.items.find(each => each.name === name)?.state ?? "done") === "done";
+  const done = (name: SkillName) => !!catalog?.skills.find(status => status.name === name)?.installed
+    && (job?.items.find(each => each.name === name)?.state ?? "done") === "done";
   const toInstall = SKILL_OFFERS.map(offer => offer.name).filter(name => ticked.has(name) && !done(name) && selectable(name));
+  const showInstall = toInstall.length > 0 || installing;
+  const loadingText = t("loading", { ns: "ui" });
   const toggle = (name: SkillName, on: boolean) => setTicked(before => { const next = new Set(before); if (on) next.add(name); else next.delete(name); return next; });
   return <div data-setup-panel="skills">
+    <span role="status" className="sr-only">{loading && loadingText}</span>
     <ul className="m-0 -mt-3 list-none p-0">
       {SKILL_OFFERS.map(offer => {
         const item = job?.items.find(each => each.name === offer.name);
         const finished = done(offer.name);
         return <li key={offer.name} data-setup-skill={offer.name} className="border-b border-line">
-          <label className={cn("grid cursor-pointer grid-cols-[22px_minmax(0,1fr)] items-baseline gap-x-3 py-3", (finished || installing) && "cursor-default")}>
+          <label className={cn("grid grid-cols-[22px_minmax(0,1fr)] items-baseline gap-x-3 py-3",
+            catalog && !finished && !installing && selectable(offer.name) && "cursor-pointer")}>
             {/* The box centres on the capitals of the skill's name (CapCentred), on its first line when it wraps. */}
-            <CapCentred><input type="checkbox" checked={finished || ticked.has(offer.name)} disabled={finished || installing || !selectable(offer.name)}
-              onChange={event => toggle(offer.name, event.target.checked)} className="size-4.5 cursor-pointer accent-ink disabled:cursor-default" /></CapCentred>
+            <CapCentred>{catalog
+              ? <input type="checkbox" checked={finished || ticked.has(offer.name)} disabled={finished || installing || !selectable(offer.name)}
+                onChange={event => toggle(offer.name, event.target.checked)} className="size-4.5 cursor-pointer accent-ink disabled:cursor-default" />
+              : <span aria-hidden="true">{loading ? <Bar className="size-4.5" /> : null}</span>}
+            </CapCentred>
             <SkillOfferText offer={offer} marked
               state={finished ? <span className="ml-auto text-sm whitespace-nowrap text-done">{t("skills.installed")}</span>
                 : item?.state === "installing" && installing ? <span className="ml-auto text-sm whitespace-nowrap text-muted">{t("skills.installing")}</span> : null} />
@@ -70,14 +74,19 @@ export function SkillsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
         </li>;
       })}
     </ul>
-    <p className="mt-4 mb-0 text-sm text-muted [overflow-wrap:anywhere] [word-break:auto-phrase]">{t("skills.where", { place: skills.data!.place })}</p>
+    {!readFailed && <p className="mt-4 mb-0 min-h-[2lh] text-sm text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] narrow:min-h-[4lh]">
+      {t("skills.where", { place: catalog?.place ?? loadingText })}
+    </p>}
     <StepButtons back={{ onClick: onBack, disabled: installing }}
-      failure={install.phase === "failed" ? <FailureLine text={t("skills.failedRequest")} detail={problemText(install.error)} /> : null}
-      other={toInstall.length ? <Button variant="outline" data-setup-skip disabled={installing} className="min-h-11 narrow:w-full" onClick={onNext}>{t("skills.skip")}</Button> : null}>
-      {toInstall.length || installing
-        ? <Button data-setup-install className="min-h-11 px-6 narrow:w-full" disabled={installing} onClick={() => void start(toInstall)}>
-          {installing ? t("skills.installing") : t("skills.install", { count: toInstall.length })}</Button>
-        : <Button data-setup-next className="min-h-11 px-6 narrow:w-full" onClick={onNext}>{t("next")}</Button>}
+      failure={readFailed ? <ReadFailure className="mb-3" what={t("skills.title")} error={skills.error} retry={() => void skills.refetch()} />
+        : install.phase === "failed" ? <FailureLine text={t("skills.failedRequest")} detail={problemText(install.error)} /> : null}
+      other={loading || toInstall.length > 0
+        ? <Button variant="outline" data-setup-skip disabled={!catalog || installing} className="min-h-11 narrow:w-full" onClick={onNext}>{t("skills.skip")}</Button> : null}>
+      {!readFailed && <Button data-setup-install={showInstall ? "" : undefined} data-setup-next={catalog && !showInstall ? "" : undefined}
+        className={cn("min-h-11 px-6 narrow:w-full", (loading || showInstall) && "min-w-55 narrow:min-w-0")}
+        disabled={!catalog || installing} onClick={showInstall ? () => void start(toInstall) : onNext}>
+        {loading ? loadingText : installing ? t("skills.installing") : showInstall ? t("skills.install", { count: toInstall.length }) : t("next")}
+      </Button>}
     </StepButtons>
   </div>;
 }

@@ -101,11 +101,12 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
 }
 
 /** The project's name, as the settings and the setup's last step show it, in the form of `useProjectSave`. */
-export function ProjectNameRow() {
+export function ProjectNameRow({ preview }: { preview?: string }) {
   const { t } = useTranslation("panels");
   const { register, formState: { errors } } = useFormContext<ProjectDraft>();
   return <SettingRow id="project-name" label={t("project.name")} error={errors.title?.message}>
-    <Input id="project-name" dir="auto" autoComplete="off" aria-invalid={!!errors.title} className="w-64 max-w-[50vw] min-w-0" {...register("title")} />
+    <Input key={preview === undefined ? "draft" : "preview"} id="project-name" dir="auto" autoComplete="off"
+      aria-invalid={!!errors.title} className="w-64 max-w-[50vw] min-w-0" {...(preview === undefined ? register("title") : { value: preview, readOnly: true })} />
   </SettingRow>;
 }
 
@@ -124,7 +125,7 @@ function ProjectSummaryRow() {
 }
 
 /** Where its agents start on this PC; empty, where the nearest project above names, else the workspace. */
-export function ProjectLocationRow({ project, projects, rootHint }: { project: Project; projects: WorkspaceInfo["projects"];
+export function ProjectLocationRow({ project, projects, rootHint, preview }: { project: Project; projects: WorkspaceInfo["projects"]; preview?: string;
   /** Where it is read before the person has chosen a folder (setup), a hint for the folder it falls back to. */
   rootHint?: (path: string) => string }) {
   const { t } = useTranslation("panels");
@@ -136,13 +137,13 @@ export function ProjectLocationRow({ project, projects, rootHint }: { project: P
   return <SettingRow id="project-location" label={t("project.cwd")} className="items-start narrow:grid-cols-1 narrow:gap-y-2"
     hint={inherited ? t("project.locationInherits", { path: inherited }) : (rootHint?.(root) ?? t("project.locationRoot", { path: root }))} error={errors.cwd?.message}>
     <div className="w-110 max-w-full min-w-0 narrow:w-full">
-      <FolderInput id="project-location" value={cwd} onChange={(value) => setValue("cwd", value, { shouldDirty: true })} />
+      <FolderInput id="project-location" value={preview ?? cwd} onChange={(value) => setValue("cwd", value, { shouldDirty: true })} />
     </div>
   </SettingRow>;
 }
 
 /** One free text: what to write is the person's own; the example only suggests what helps (how to work, what not to do). */
-export function ProjectPolicySection({ project, projects, note }: { project: Project; projects: WorkspaceInfo["projects"];
+export function ProjectPolicySection({ project, projects, note, unread }: { project: Project; projects: WorkspaceInfo["projects"]; unread?: string;
   /** Where it is read before the project has any inside it (setup), a note that names only this project's agents. */
   note?: string }) {
   const { t } = useTranslation("panels");
@@ -152,9 +153,13 @@ export function ProjectPolicySection({ project, projects, note }: { project: Pro
     {/* Shown, not behind a hover, so a phone gets it too; the detail is an element so it starts its own line under the title. */}
     <Message data-policy-vs-agents-md tone="info" size="band" title={t("project.policyVsAgentsMd.title")}
       description={<>{t("project.policyVsAgentsMd.detail")}</>} />
-    <Textarea id="project-policy" dir="auto" aria-labelledby="project-policy-heading" aria-describedby="project-policy-count"
-      placeholder={t("project.policyExample")} className="min-h-56 whitespace-pre-wrap" {...register("policy")} />
-    <FieldHint id="project-policy-count" className="mt-0 text-end tabular-nums">{t("project.policyCount", { count: [...policy].length })}</FieldHint>
+    <Textarea key={unread === undefined ? "draft" : "unread"} id="project-policy" dir="auto" aria-labelledby="project-policy-heading"
+      aria-describedby={unread === undefined ? "project-policy-count" : undefined}
+      placeholder={unread ?? t("project.policyExample")} className="min-h-56 whitespace-pre-wrap"
+      {...(unread === undefined ? register("policy") : { value: "", readOnly: true })} />
+    <FieldHint id="project-policy-count" className="mt-0 text-end tabular-nums" aria-hidden={unread !== undefined}>
+      {unread === undefined ? t("project.policyCount", { count: [...policy].length }) : "\u00a0"}
+    </FieldHint>
     <InheritedLines project={project} projects={projects} />
   </SettingSection>;
 }
