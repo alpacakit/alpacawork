@@ -9,7 +9,7 @@
   </picture>
 </h1>
 
-<h3 align="center">Controle todos os seus agentes de IA em um só chat.</h3>
+<h3 align="center">Use Claude Code, Codex e outros agentes compatíveis em um só chat.</h3>
 
 <p align="center">
   Faça um pedido. Os agentes de IA do seu PC, como o Claude Code e o Codex, o dividem em tarefas e as rodam em paralelo.<br/>
@@ -72,7 +72,7 @@ Baixe o guia abaixo, leia-o inteiro e siga as instruções para instalar o alpac
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-Para instalar pela linha de comando, execute estas duas linhas no terminal (no Windows, dentro do Ubuntu), nesta ordem. A configuração inicial mostra o que vai preparar e começa quando você pressiona Enter.
+Para instalar pela linha de comando, instale o Node.js 24.16 ou posterior e execute estas duas linhas no terminal (no Windows, dentro do Ubuntu), nesta ordem. A configuração inicial mostra o que vai preparar e começa quando você pressiona Enter.
 
 ```sh
 npm install -g alpacawork

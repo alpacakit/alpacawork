@@ -26,6 +26,71 @@ GitHub Release text, and folds the full list of pull requests below it by itself
 - Do not edit a section after its version is released.
 -->
 
+## 0.1.12
+
+Task checklists and reusable snippets are now built in. History groups work by request and keeps your reading position when an agent starts or finishes.
+
+**Update:** Wait for all agents to finish before installing 0.1.12. The update migrates the database and changes the Run format. From 0.1.0-beta.9 or earlier, use the [older-beta update instructions](https://github.com/alpacakit/alpacawork/blob/v0.1.1/CHANGELOG.md#010) with `alpacawork@0.1.12` in step 4.
+
+### Update from 0.1.11
+
+Choose one method.
+
+**In the browser**
+
+1. Open Settings → Update. If the 0.1.12 card shows **Copy the pause instruction**, send the copied text to the coordinator. Wait for the **Update** button, which appears when the agents have finished. If Settings does not offer 0.1.12, use the terminal steps below.
+2. If you set a custom compaction threshold or installed the model-picking add-on, follow the [checks before installing](#checks-before-installing).
+3. Click **Update** and confirm. Click **Reload** when it appears.
+
+**In a terminal**
+
+1. On the server computer, run `alpacawork run list`. Pause new requests until the update is done. Wait for queued and running work to finish, then rerun the command and check that `runs` is empty. If a Run stays listed, see [Stopping for maintenance](https://github.com/alpacakit/alpacawork/blob/v0.1.11/skills/alpacawork/references/troubleshoot.md#stopping-for-maintenance).
+2. If you set a custom compaction threshold or installed the model-picking add-on, follow the [checks before installing](#checks-before-installing).
+3. Run `alpacawork deploy npm:alpacawork@0.1.12`. Check the data folder and version shown, then press Enter at `Proceed? [Y/n]`. If the update still reports work in progress, wait and try again.
+
+### Checks before installing
+
+- **Custom compaction settings.** On the server computer, open `config.yaml` in your data folder. To find that folder, read the `workspace` value in `~/.config/alpacawork/installation.json`. If you set `XDG_CONFIG_HOME`, look in its `alpacawork` folder instead. After agents have stopped, rename `limits.coordinator_reset_tokens` to `limits.context_compaction_tokens` and `limits.coordinator_reset_percent` to `limits.context_compaction_percent` if those keys are present. ([#273](https://github.com/alpacakit/alpacawork/pull/273))
+- **Model-picking add-on.** On each computer where `~/.agents/skills/.alpacawork/installed.json` lists `alpacawork-modelpickoptimization`, run `npx --yes --package=alpacawork@0.1.11 alpacawork skills update --package-version 0.1.11` before updating that computer. This overwrites the bundled skills. Make a backup copy of the resulting `installed.json`. In the active `~/.agents/skills/.alpacawork/installed.json`, remove the old add-on’s entry from `skills` and its name from `request.place` or `request.remove` wherever it appears. After updating, you can install `alpacawork-modelpickoptimizer` from Settings → Recommended skills. ([#227](https://github.com/alpacakit/alpacawork/pull/227))
+
+### After updating
+
+1. Open Settings → AI and review the lists for tasks and the coordinator. Enabled agents you haven't ordered explicitly now appear at the end of both lists. To keep an agent out of both lists, turn it off under **Settings for each agent** and click **Save**. ([#246](https://github.com/alpacakit/alpacawork/pull/246))
+2. Ask the coordinator to resume any work you paused.
+
+- **Claude and Codex.** Built-in subagents are now off by default. Profiles with custom launch options keep those options. ([#291](https://github.com/alpacakit/alpacawork/pull/291))
+### CLI on other computers
+
+If you use the CLI from another computer, run these commands on that computer after updating the server. You can resume paused work in the browser while you update other computers.
+
+```sh
+npm install -g alpacawork@0.1.12
+npx --yes --package=alpacawork@0.1.12 alpacawork skills update --package-version 0.1.12
+```
+
+For scripts, see the changes to [usage and task analysis](https://github.com/alpacakit/alpacawork/pull/242) and to [answering questions and accepting results](https://github.com/alpacakit/alpacawork/pull/274).
+
+### Highlights
+- **Checklists on the Context tab.** Add checks to a task or reuse checks saved in the project or workspace. Existing done conditions move into task checklists. ([#305](https://github.com/alpacakit/alpacawork/pull/305), [#318](https://github.com/alpacakit/alpacawork/pull/318), [#374](https://github.com/alpacakit/alpacawork/pull/374))
+- **History stays in place.** Requests, work and results are grouped by turn. The exchange stays visible as the first progress arrives, and an open report keeps its place when the work finishes. Run figures now have their own tab. ([#232](https://github.com/alpacakit/alpacawork/pull/232), [#397](https://github.com/alpacakit/alpacawork/pull/397), [#419](https://github.com/alpacakit/alpacawork/pull/419))
+- **Antigravity and OpenCode.** Add either agent from Settings → AI. The coordinator and tasks share a provider's detected usage limits until it resets. If an agent fails before finishing a turn and no tool call was interrupted, alpacawork tries the next agent in your fallback order. ([#241](https://github.com/alpacakit/alpacawork/pull/241), [#251](https://github.com/alpacakit/alpacawork/pull/251), [#337](https://github.com/alpacakit/alpacawork/pull/337), [#380](https://github.com/alpacakit/alpacawork/pull/380))
+- **Saved instructions in the input.** Create snippets in Settings → Snippets. Type `;` and the snippet's key to insert it, then use Tab to move between placeholders. ([#230](https://github.com/alpacakit/alpacawork/pull/230), [#236](https://github.com/alpacakit/alpacawork/pull/236))
+
+### Setup
+- The getting-started guide explains what happens after you send an instruction or answer and waits for you to continue. ([#422](https://github.com/alpacakit/alpacawork/pull/422), [#425](https://github.com/alpacakit/alpacawork/pull/425))
+- Setup and Settings → Recommended skills offer optional skills for operating a browser or desktop apps. ([#391](https://github.com/alpacakit/alpacawork/pull/391))
+
+### Screens
+- Sending an instruction or answer while viewing a task scrolls History to the work it starts. ([#421](https://github.com/alpacakit/alpacawork/pull/421), [#426](https://github.com/alpacakit/alpacawork/pull/426))
+- Settings keeps the Save button in view and warns before you leave with unsaved edits. ([#329](https://github.com/alpacakit/alpacawork/pull/329), [#390](https://github.com/alpacakit/alpacawork/pull/390))
+
+### Fixes
+- If an earlier update stopped before switching versions, you can start an update to a newer version directly. ([#357](https://github.com/alpacakit/alpacawork/pull/357))
+- Antigravity keeps running after a failed tool step. ([#412](https://github.com/alpacakit/alpacawork/pull/412))
+
+### License and security
+- Updated DOMPurify and minimatch to fix known security advisories. ([#399](https://github.com/alpacakit/alpacawork/pull/399))
+
 ## 0.1.11
 
 Tasks can start again when their previous working directory is gone or their chosen AI executable is unavailable. The task reader also stays steadier when you switch tasks, and current work is easier to find in History.
