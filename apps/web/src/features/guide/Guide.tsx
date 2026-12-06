@@ -9,6 +9,7 @@ import { Sentences } from "@/components/ui/sentences";
 import { cn } from "@/lib/utils";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
+import { giveFocusBack } from "@/lib/focus-return";
 import { showHowReach, useShowHow } from "@/lib/show-how";
 import { notify } from "@/lib/notify";
 import { useDeviceValue } from "@/lib/device-storage";
@@ -36,7 +37,7 @@ function useOverNotice(shown: boolean) {
   }, [stage]);
 }
 
-function GuideExitDialog({ screen, dismiss }: { screen: GuideScreen; dismiss: () => void }) {
+function GuideExitDialog({ screen, dismiss, returnFocus }: { screen: GuideScreen; dismiss: () => void; returnFocus: () => void }) {
   const { t } = useTranslation("tree");
   const continueButton = useRef<HTMLButtonElement>(null);
   const canRestart = screen === "computer";
@@ -53,6 +54,11 @@ function GuideExitDialog({ screen, dismiss }: { screen: GuideScreen; dismiss: ()
       onOpenAutoFocus={event => {
         event.preventDefault();
         continueButton.current?.focus();
+      }}
+      onCloseAutoFocus={event => {
+        if (!going(guideStages[screen].get())) return;
+        event.preventDefault();
+        returnFocus();
       }}>
       <DialogHeading title={t("guide.confirmExitTitle")}
         description={canRestart ? t("guide.confirmExitDescription", shownAgainAt(t as TFunction)) : undefined} />
@@ -316,9 +322,18 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
   const part = entry?.part && !(dialog && dialog.kind !== "input") ? PARTS[entry.part] : null;
   const balloon = useRef<HTMLDivElement>(null);
   const [confirmExit, setConfirmExit] = useState(false);
+  const [returnToGuide, setReturnToGuide] = useState(false);
   const covered = useRef(false);
   // Keep the balloon in place behind its own dialog, which makes the target temporarily unavailable to hit testing.
   useLayoutEffect(() => { covered.current = confirmExit; }, [confirmExit]);
+  // A different step can become current under the dialog. Give focus back once its balloon is visible.
+  useLayoutEffect(() => {
+    if (!returnToGuide || confirmExit || !placed) return;
+    const close = balloon.current?.querySelector<HTMLButtonElement>("[data-guide-close]");
+    if (!close) return;
+    giveFocusBack([close]);
+    setReturnToGuide(false);
+  }, [returnToGuide, confirmExit, placed]);
   // While the step's motion plays (useShowStep), the balloon and its ring stay where they stood.
   const showing = useShowStep(entry ?? null, placed !== null && !confirmExit);
   useLayoutEffect(() => {
@@ -382,7 +397,7 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
           onExit={() => setConfirmExit(true)} />
       </div>
     </>}
-    {confirmExit && <GuideExitDialog screen={screen} dismiss={() => setConfirmExit(false)} />}
+    {confirmExit && <GuideExitDialog screen={screen} dismiss={() => setConfirmExit(false)} returnFocus={() => setReturnToGuide(true)} />}
   </>, document.body);
 }
 

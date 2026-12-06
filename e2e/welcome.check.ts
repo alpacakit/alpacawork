@@ -21,24 +21,37 @@ const field = (page: Page) => page.locator("[data-one-input]");
 
 const sections = (page: Page) => page.locator("[data-section]").evaluateAll(heads => heads.map(head => head.getAttribute("data-section")));
 
-test("the tutorial only ends after confirmation and can be shown again from Settings", async ({ page, runtime }) => {
+test("the tutorial keeps keyboard focus when the exit confirmation is cancelled and only ends when confirmed", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime);
-  const showAgain = async () => {
-    await (await settingsEntry(page)).click();
-    await page.getByRole("tab", { name: "General", exact: true }).click();
-    await page.locator('button[aria-describedby="setting-guide-label"]').click();
+  const showAgain = async (tab: Page) => {
+    await (await settingsEntry(tab)).click();
+    await tab.getByRole("tab", { name: "General", exact: true }).click();
+    await tab.locator('button[aria-describedby="setting-guide-label"]').click();
   };
   const firstStep = page.locator('[data-guide-balloon="send"]');
   const close = firstStep.locator("[data-guide-close]");
   const dialog = page.getByRole("dialog");
   const continueButton = dialog.getByRole("button", { name: "Continue", exact: true });
 
-  await showAgain();
-  await close.click();
+  // The guide is already explaining a task. Another tab can restart it while the confirmation is open.
+  await page.evaluate(() => localStorage.setItem("alpacawork.guide", JSON.stringify({
+    stage: "started", at: Date.now(), seen: ["send", "send-ready", "received"], cursor: "working",
+  })));
+  await open(page, runtime);
+  await page.locator('[data-guide-balloon="working"] [data-guide-close]').click();
   await expect(continueButton).toBeFocused();
-  await continueButton.click();
-  await expect(close).toBeFocused();
+  const otherTab = await page.context().newPage();
+  try {
+    await open(otherTab, runtime);
+    await showAgain(otherTab);
+    await expect(firstStep).toBeAttached();
+    await page.bringToFront();
+    await continueButton.press("Enter");
+    await expect(close).toBeFocused();
+  } finally {
+    await otherTab.close();
+  }
 
   await close.click();
   await page.keyboard.press("Escape");
@@ -49,7 +62,7 @@ test("the tutorial only ends after confirmation and can be shown again from Sett
   await expect(firstStep).toHaveCount(0);
   await open(page, runtime);
   await expect(firstStep).toHaveCount(0);
-  await showAgain();
+  await showAgain(page);
   await expect(firstStep).toBeVisible();
 });
 
