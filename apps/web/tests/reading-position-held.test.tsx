@@ -219,18 +219,18 @@ test("an opened live report keeps its exact reading position across WorkingCard 
   });
   const settledScrolledAnchor = second.container.querySelector<HTMLElement>('[data-reading-anchor="turn-row:t1:report:j1"]')!;
   expect(preSettle.current?.row).toBe(settledScrolledAnchor);
-  // Anchor stays at exact viewport Y = 120px (420 - 300 = 120), with bottom room lent to support scrollTop = 300.
+  // Anchor stays at viewport Y = 120px, with the scroll range reserved at its new position.
   expect(scroll.top).toBe(300);
-  expect(area.style.paddingBottom).toContain("200px");
+  expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("300px");
 
   // The same report stays where it was read if a disclosure below it keeps shrinking after the handoff.
   await act(async () => {
-    scroll.height = 575; // Includes the 200px already lent, so the new max scrollTop is 275.
+    scroll.height = 575; // Simulate the content's height falling below the reserved scroll range.
     scroll.top = 275;
     area.dispatchEvent(new Event("scroll"));
   });
   expect(scroll.top).toBe(300);
-  expect(area.style.paddingBottom).toContain("225px");
+  expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("300px");
 
   // Case 3: Explicitly closing the report clears the anchor without jumping to another turn.
   await act(async () => {

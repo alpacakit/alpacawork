@@ -52,7 +52,17 @@
 .reader-reading:has([data-reader-header="shown"]) [data-report-feed] li.turn-row {
   @variant narrow { scroll-margin-top: calc(var(--reader-header-h, 0px) + var(--day-over) + 4.5rem); }
 }
-[data-reader-content] { isolation: isolate; }
+[data-reader-content] { isolation: isolate; position: relative; }
+/* A held reading position sets the scroll range's floor independently of the rows' animated height. */
+[data-reader-content]::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: calc(100% + var(--reader-scroll-floor, 0px) - 1px);
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
 .day-head {
   position: sticky;
   top: -0.5rem;

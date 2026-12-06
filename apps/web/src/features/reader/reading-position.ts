@@ -162,15 +162,13 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     let dropped: { top: number; to: number; anchors: Anchor[] } | null = null;
     // Count of active explicit programmatic scrolls (e.g. scrollReport glide) owning this column.
     let explicitMoves = 0;
-    // Room lent under the column's end, over its own bottom padding.
-    let lent = 0;
-    let padding: string | undefined;
-    const lend = (px: number) => {
-      lent = Math.max(0, Math.ceil(px));
-      if (lent > 0) {
-        padding ??= getComputedStyle(area).paddingBottom;
-        area.style.paddingBottom = `calc(${padding} + ${lent}px)`;
-      } else area.style.removeProperty("padding-bottom");
+    let scrollFloor = 0;
+    const keepScrollRange = (top: number) => {
+      const next = Math.ceil(Math.max(0, top));
+      if (next === scrollFloor) return;
+      scrollFloor = next;
+      if (next > 0) area.style.setProperty("--reader-scroll-floor", `${next}px`);
+      else area.style.removeProperty("--reader-scroll-floor");
     };
     const topIn = (row: HTMLElement) => layoutTop(row) - layoutTop(area);
     // A row still read in the column: not one gone and drawn only as it fades out (inert, out of the flow), or in one.
@@ -258,13 +256,9 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     const remember = (scrollTop: number) => {
       rememberedTop = scrollTop;
       anchors = []; pressed = null;
-      if (lent > 0) {
-        // Room below the screen can be taken back without moving what is on it.
-        lend(scrollTop <= 0 ? 0 : scrollTop + area.clientHeight - (area.scrollHeight - lent));
-        scrollTop = area.scrollTop;
-      }
-      if (placing.current) return;
+      if (placing.current || explicitMoves > 0) { keepScrollRange(0); return; }
       if (scrollTop <= 0) {
+        keepScrollRange(0);
         syncHandoffAnchors();
         return;
       }
@@ -278,6 +272,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         if (top + row.offsetHeight > scrollTop) { anchors.push(anchorAt(row, top - scrollTop)); rows++; }
         if (rows === HELD_ROWS) break;
       }
+      keepScrollRange(anchors.length ? scrollTop : 0);
     };
     // The column shrank past rememberedTop so the browser clamped scrollTop to the new end.
     const bottomClamped = (top: number) => {
@@ -298,10 +293,10 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       return anchors.find(held) ?? null;
     };
     const settle = () => {
-      if (placing.current) { anchors = []; pressed = null; dropped = null; return; }
+      if (placing.current) { anchors = []; pressed = null; dropped = null; keepScrollRange(0); return; }
       // At the top with no active press, only a relocating live reading anchor triggers scroll compensation; normal
       // mutations merely keep the live anchor's current offset fresh until handoff.
-      if (rememberedTop === 0 && area.scrollTop === 0 && !pressed && lent === 0 && !anchors.some(each => !each.handoffOnly || each.relocated)) {
+      if (rememberedTop === 0 && area.scrollTop === 0 && !pressed && !anchors.some(each => !each.handoffOnly || each.relocated)) {
         const relocated = holding();
         if (!relocated) { syncHandoffAnchors(); return; }
       }
@@ -318,19 +313,8 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       const shift = topIn(anchor.row) - top - anchor.offset;
       if (Math.abs(shift) >= 1 || top !== rememberedTop) {
         const want = Math.max(0, top + shift);
-        const short = want - (area.scrollHeight - area.clientHeight);
-        if (short > 0) lend(lent + short);
+        keepScrollRange(want);
         area.scrollTop = want;
-        if (area.scrollTop < want - 0.5) {
-          // When content is shorter than clientHeight, scrollHeight === clientHeight hides the gap below the last child.
-          const last = area.lastElementChild as HTMLElement | null;
-          const contentEnd = last ? last.getBoundingClientRect().bottom - area.getBoundingClientRect().top + area.scrollTop : 0;
-          const needed = want + area.clientHeight - contentEnd;
-          if (needed > lent) {
-            lend(needed);
-            area.scrollTop = want;
-          }
-        }
         rememberedTop = area.scrollTop;
         // This is layout compensation, not a person's reading movement that hides the phone's header.
         rebaseDirection();
@@ -374,6 +358,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         area.scrollTop = Math.min(was, max);
         rememberedTop = area.scrollTop;
         if (prior) { anchors = prior.anchors; dropped = null; }
+        keepScrollRange(anchors.length ? rememberedTop : 0);
         rebaseDirection();
       }
     });
@@ -382,6 +367,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         explicitMoves++;
         dropped = null;
         pressed = null;
+        keepScrollRange(0);
         let active = true;
         return () => {
           if (!active) return;
@@ -407,6 +393,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       pressed = row;
       rememberedTop = area.scrollTop;
       anchors = [anchorAt(row, topIn(row) - rememberedTop)];
+      keepScrollRange(rememberedTop);
       // Where nothing moves (reduced motion), no transition ends: the press has settled by its second frame.
       requestAnimationFrame(() => requestAnimationFrame(() => { if (pressed === row && !disclosing()) letGo(); }));
     });
@@ -450,7 +437,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     return () => {
       mutations.disconnect(); sizes.disconnect(); area.removeEventListener("scroll", scrolled);
       for (const type of ["transitionrun", "transitionend", "transitioncancel"] as const) area.removeEventListener(type, type === "transitionrun" ? unfolding : unfolded);
-      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrolledIn.delete(area); innerScrollsIn.delete(area); lend(0);
+      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrolledIn.delete(area); innerScrollsIn.delete(area); keepScrollRange(0);
     };
   }, [content, place, placing, rebaseDirection]);
 }
