@@ -153,11 +153,11 @@ export function ServerDraftProvider({ show, focusStack, children }: {
   const capture = useAnswerGuard(form);
   const [reloading, setReloading] = useState(false);
   const { isSubmitting, isDirty } = useFormState({ control: form.control });
-  const { reset } = form;
+  const { getValues, reset } = form;
   const applySettings = useCallback((settings: ServerSettings, nextHash: string) => {
-    reset(serverDraft(settings));
+    reset(serverDraft(settings, getValues()));
     setHash(nextHash);
-  }, [reset]);
+  }, [getValues, reset]);
   const ready = hash !== null;
   // A cached copy opens the editor. Only a clean draft can pick up a new baseline in the background.
   // Edits keep their original hash for the conflict check, and uncertain writes still need explicit recovery.
@@ -220,14 +220,15 @@ export function ServerDraftProvider({ show, focusStack, children }: {
     try {
       const answer = capture();
       if (writes.unconfirmed && await writes.check(form) === "retained") return;
-      const latest = (await server.refetch()).data;
-      if (!readableSettings(latest) || !answer.sameDraft()) return;
+      const latest = await server.refetch();
+      if (!latest.isSuccess || !readableSettings(latest.data) || !answer.sameDraft()) return;
       writes.clear(form);
-      applySettings(latest, latest.hash);
+      applySettings(latest.data, latest.data.hash);
     } finally { setReloading(false); }
   };
-  const readError = server.data?.error ? apiError(server.data.error) : server.error;
-  const readFailure = readError && <ReadFailure what={t("settings.server.readError")} error={readError}
+  const fileError = server.isSuccess ? server.data.error : undefined;
+  const readError = server.error ?? (fileError ? apiError(fileError) : null);
+  const readFailure = readError && <ReadFailure what={t(fileError ? "settings.server.readError" : "settings.personal.loadError")} error={readError}
     retry={() => void server.refetch()} disabled={server.isFetching || !actions.reread} />;
 
   return <ServerDraftContext.Provider value={{ form, ready, readFailure, actions, reload,

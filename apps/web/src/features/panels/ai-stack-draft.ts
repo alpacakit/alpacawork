@@ -18,9 +18,20 @@ export type StackIssue = { rowId: string; kind: 'missing' } | { rowId: string; k
 let sequence = 0;
 const nextId = () => `stack-${sequence++}`;
 
-export const readStack = (rows: readonly AiRow[] | undefined): StackRowDraft[] =>
-  (rows ?? []).map(row => ({ id: nextId(), agent: row.agent, values: { ...row.values } }));
 type Values = Record<string, string | null>;
+const sameValues = (a: Values | null, b: Values) => !!a && Object.keys(a).length === Object.keys(b).length
+  && Object.entries(a).every(([key, value]) => Object.hasOwn(b, key) && b[key] === value);
+
+/** A reread keeps the identity of each unchanged configured row, including repeated rows in their order. */
+export function readStack(rows: readonly AiRow[] | undefined, previous: readonly StackRowDraft[] = []): StackRowDraft[] {
+  const unmatched = savedStackRows(previous);
+  return (rows ?? []).map(row => {
+    const index = unmatched.findIndex(was => was.agent === row.agent && sameValues(was.values, row.values));
+    const id = index < 0 ? nextId() : unmatched.splice(index, 1)[0]!.id;
+    return { id, agent: row.agent, values: { ...row.values } };
+  });
+}
+
 /**
  * A row's values as it is saved and checked: the values of what its agent has to choose now. A row being edited keeps
  * every value it holds (a choice its agent's options stop naming while they are edited comes back with its value);
@@ -119,8 +130,6 @@ export function pinStackOrder(rows: StackRowDraft[], before: StackRowDraft[], ag
   return [...merged, ...pinned.slice(index)];
 }
 
-const sameValues = (a: Values | null, b: Values) => !!a && Object.keys(a).length === Object.keys(b).length
-  && Object.entries(a).every(([key, value]) => Object.hasOwn(b, key) && b[key] === value);
 /** What a row launches with (the contract's effective values); null while the contract refuses the row. */
 function launched(agents: readonly AgentDraft[], row: StackRowDraft): Values | null {
   const agent = agents.find(each => each.name === row.agent), offer = agent && agentOffer(agent), values = savedValues(agents, row);

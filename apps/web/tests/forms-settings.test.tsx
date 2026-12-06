@@ -41,7 +41,11 @@ function serverFetch(saves: (Response | Error | Promise<Response>)[], reads: unk
     const next = <T,>(list: T[]) => (list.length > 1 ? list.shift() : list[0]) as T;
     // The agents' checks read config/get too; only the settings' own reads take from the list.
     if (String(url).includes("/api/commands/config/inspect")) return answer(serverSettings());
-    if (String(url).includes("/api/commands/config/get")) { const read = await next(reads); return read instanceof Response ? read.clone() : answer(read); }
+    if (String(url).includes("/api/commands/config/get")) {
+      const read = await next(reads);
+      if (read instanceof Error) throw read;
+      return read instanceof Response ? read.clone() : answer(read);
+    }
     if (String(url).includes("/api/task/view")) return answer(goalView("# Goal\n", OPEN));
     // Settings read the update status; it is no save.
     if (String(url).includes("/api/update/status")) return answer({ kind: "none" });
@@ -99,12 +103,15 @@ test.each([false, true])("cached settings open before the read returns and prote
   renderServer();
   expect(save().disabled).toBe(true);
   expect(parallel().value).toBe(String(DEFAULT_LIMITS.parallel));
+  const model = document.querySelector<HTMLSelectElement>('[data-ai-stack="tasks"] [data-ai-stack-choice="model"] select')!;
+  model.focus();
   if (edited) fireEvent.change(parallel(), { target: { value: "7" } });
 
   await act(async () => finishRead(answer({ ...serverSettings(LATEST), limits: { ...DEFAULT_LIMITS, parallel: 6 } })));
   await waitFor(() => expect(queryClient.getQueryData(configKey)).toMatchObject({ hash: LATEST }));
   if (!edited) {
     await waitFor(() => expect(parallel().value).toBe("6"));
+    expect(document.activeElement).toBe(model);
     fireEvent.change(parallel(), { target: { value: "7" } });
   }
   expect(parallel().value).toBe("7");
@@ -183,16 +190,24 @@ test("a broken YAML read and a limit below its minimum block saving without drop
   expect(saveCalls(fetcher)).toHaveLength(0);
 });
 
-test("a server 409 saves nothing, blocks the save, and loading the latest shows the hand edit with its hash", async () => {
-  const fetcher = serverFetch([refusal(409), answer(serverSettings(SAVED_1))],
-    [serverSettings(), { ...serverSettings(LATEST), limits: { ...serverSettings().limits, parallel: 6 } }]);
+test("a server 409 keeps the draft blocked until loading the latest succeeds", async () => {
+  const reads = [serverSettings(), new TypeError("No answer")];
+  const fetcher = serverFetch([refusal(409), answer(serverSettings(SAVED_1))], reads);
   await openServer();
   fireEvent.change(parallel(), { target: { value: "3" } });
   fireEvent.click(save());
   await shown().findByText(/Another change conflicts with this one/);
   expect(save().disabled).toBe(true);
   expect(errorToasts()).toEqual([]);
-  fireEvent.click(screen.getByRole("button", { name: "Load the latest" }));
+  const reload = screen.getByRole("button", { name: "Load the latest" });
+  fireEvent.click(reload);
+  const aiPanel = shown().getByRole("tabpanel", { name: "AI" });
+  await within(aiPanel).findByRole("button", { name: "Retry" });
+  expect(parallel().value).toBe("3");
+  expect(save().disabled).toBe(true);
+  expect(reload.matches(":disabled")).toBe(false);
+  reads.splice(0, reads.length, { ...serverSettings(LATEST), limits: { ...DEFAULT_LIMITS, parallel: 6 } });
+  fireEvent.click(reload);
   await waitFor(() => expect(parallel().value).toBe("6"));
   fireEvent.change(parallel(), { target: { value: "7" } });
   fireEvent.click(save());
