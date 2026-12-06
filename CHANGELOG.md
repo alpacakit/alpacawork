@@ -32,8 +32,6 @@ Open a checklist item to see how its result came about. The AI plan limits menu 
 
 **Update:** Settings → Update, or `alpacawork deploy npm:alpacawork@0.1.13`. The database schema and Run execution format did not change from 0.1.12. From 0.1.0-beta.9 or earlier, follow the [older-beta update instructions](https://github.com/alpacakit/alpacawork/blob/v0.1.1/CHANGELOG.md#011), using `alpacawork@0.1.13` in step 4.
 
-If you use the CLI from another computer, run `npm install -g alpacawork@0.1.13` and `npx --yes --package=alpacawork@0.1.13 alpacawork skills update --package-version 0.1.13` on that computer after updating the server.
-
 ### Highlights
 - **History behind each check.** Open a checklist item to see the events around each result, newest first: earlier verdicts, the instruction or answer that reopened the check, and who checked it with which model. ([#440](https://github.com/alpacakit/alpacawork/pull/440))
 - **A clearer AI plan limits menu.** Each period lines up with its usage and reset time, the account sits beside each agent's name, and long model and account names are shown whole. On a phone, the menu opens as a sheet you can drag to resize. ([#433](https://github.com/alpacakit/alpacawork/pull/433), [#435](https://github.com/alpacakit/alpacawork/pull/435), [#441](https://github.com/alpacakit/alpacawork/pull/441))
@@ -42,7 +40,7 @@ If you use the CLI from another computer, run `npm install -g alpacawork@0.1.13`
 
 ### Setup
 - First-run setup shows the skills and project steps while they load, and Back stays available. ([#428](https://github.com/alpacakit/alpacawork/pull/428))
-- Closing the tutorial asks before it ends and tells you where to start it again. ([#430](https://github.com/alpacakit/alpacawork/pull/430))
+- Closing the tutorial asks before it ends and, on a computer, tells you where to start it again. The Settings item is now called Tutorial. ([#430](https://github.com/alpacakit/alpacawork/pull/430))
 - An installed web app is named alpacawork instead of the workspace's project title. ([#429](https://github.com/alpacakit/alpacawork/pull/429))
 
 ### Screens
