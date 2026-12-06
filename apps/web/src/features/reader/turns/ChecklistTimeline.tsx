@@ -30,13 +30,18 @@ const TONE = { ok: "text-done", ng: "text-(--sent-back)" } as const;
 const DISC = { ok: "bg-done", ng: "bg-(--sent-back)" } as const;
 /**
  * Every row of the timeline is laid out alike, as History's are: its words stand 10px inside a box (its 1px edge and 9px),
- * the box takes a ground only when it is chosen, pointed at or yours, and every row keeps 4px after it (ROW_ROOM), so rows
- * stand 24px apart words to words, pointed at or not. Its first line is 16px high, so its mark stands 18px from the
- * row's top (MARK_TOP), centred on that line, whatever kind the row is.
+ * the box takes a ground only when it is chosen, pointed at or yours, and every row but the last keeps 4px after its box,
+ * so rows stand 24px apart words to words, pointed at or not. Its first line is the 18px line of text-xs, so its mark
+ * stands 19px from the row's top (MARK_TOP), centred on that line, whatever kind the row is (RailRow).
  */
 const ROW_BOX = "rounded-md border px-2.5 py-[9px]";
-const ROW_ROOM = "pb-1 last:pb-0";
-const MARK_TOP = "top-[18px]";
+const MARK_TOP = "top-[19px]";
+/**
+ * What stands at the end of a row's first line (a result's "show", a request's ⌄) is held to that line's height and
+ * centred on it, taller things reaching into the box's padding: the first line keeps its 18px and its place at the top
+ * however the words before it wrap, so the mark stays on it.
+ */
+const LINE_END = "ml-auto flex h-lh flex-none items-center self-start text-xs";
 const compact = (text: string) => text.replace(/\s+/g, " ").trim();
 
 export function senderActor(run: string | null, senders: Senders): ChecklistTimelineActor | null {
@@ -205,11 +210,7 @@ export function ChecklistTimeline({
 
     <ol data-check-tries aria-label={t("turns.checklist.tries")} className="m-0 flex min-w-0 list-none flex-col p-0">
       {rows.map((row, index) => {
-        const first = index === 0;
-        const last = index === rows.length - 1;
-        const single = rows.length === 1;
-        const railLine = single ? null
-          : <span aria-hidden className={`absolute left-1/2 -translate-x-1/2 w-px bg-lit-line ${first ? `${MARK_TOP} bottom-0` : last ? "top-0 h-[18px]" : "inset-y-0"}`} />;
+        const place: RailPlace = rows.length === 1 ? "single" : index === 0 ? "first" : index === rows.length - 1 ? "last" : "middle";
 
         if (row.kind === "result") {
           const { event, n } = row.item;
@@ -225,14 +226,10 @@ export function ChecklistTimeline({
             : null);
           const runContext = event.run ? data?.runs[event.run] : undefined;
           const notePreview = event.detail.note ? compact(event.detail.note) : null;
-          return <li key={row.id} data-check-row="result" data-check-selected={chosen ? "true" : undefined} className={`relative flex min-w-0 items-stretch gap-2 ${ROW_ROOM}`}>
-            <div aria-hidden className="relative w-5 flex-none">
-              {railLine}
-              <span className={`absolute left-1/2 ${MARK_TOP} z-1 flex size-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full ring-2 ${discGround} ${DISC[event.kind]}`}>
-                <VerdictGlyph kind={event.kind} />
-              </span>
-            </div>
-            <div className="min-w-0 flex-1">
+          return <RailRow key={row.id} place={place} data-check-row="result" data-check-selected={chosen ? "true" : undefined}
+            mark={<span className={`flex size-4 items-center justify-center rounded-full ring-2 ${discGround} ${DISC[event.kind]}`}>
+              <VerdictGlyph kind={event.kind} />
+            </span>}>
               <button
                 type="button"
                 aria-pressed={chosen}
@@ -256,7 +253,7 @@ export function ChecklistTimeline({
                   <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
                     <ResultMeta at={event.at} n={n} kind={event.kind} what={what} actor={actor} run={event.run} after={row.after} />
                   </span>
-                  <span className="-my-[3px] ml-auto grid flex-none items-center justify-items-end">
+                  <span className={LINE_END}><span className="grid items-center justify-items-end">
                     <span data-check-showing={chosen || undefined} aria-hidden={!chosen}
                       className={`col-start-1 row-start-1 rounded-full border border-line ${railGround} px-2 py-0.5 text-xs font-medium text-ink whitespace-nowrap ${chosen ? "" : "invisible"}`}>
                       {t("turns.checklist.timeline.showing")}
@@ -264,25 +261,20 @@ export function ChecklistTimeline({
                     <span aria-hidden={chosen} className={`col-start-1 row-start-1 px-1 py-0.5 text-xs text-soft underline underline-offset-2 whitespace-nowrap group-hover/tlrow:text-ink ${chosen ? "invisible" : ""}`}>
                       {t("turns.checklist.timeline.show")}
                     </span>
-                  </span>
+                  </span></span>
                 </span>
                 {notePreview && <span className="min-w-0 line-clamp-2 wrap-anywhere text-sm text-row-words">{notePreview}</span>}
                 {runContext && <RunTallyNote tally={runContext.tally} />}
               </button>
-            </div>
-          </li>;
+          </RailRow>;
         }
 
         if (row.kind === "check_event") {
           const event = row.event;
           const actor = senderActor(event.run, senders);
           const source = event.because && sources.get(event.because);
-          return <li key={row.id} data-check-row="event" className={`relative flex min-w-0 items-stretch gap-2 ${ROW_ROOM}`}>
-            <div aria-hidden className="relative w-5 flex-none">
-              {railLine}
-              <span className={`absolute left-1/2 ${MARK_TOP} z-1 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted`} />
-            </div>
-            <div className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-transparent text-xs text-soft ${ROW_BOX}`}>
+          return <RailRow key={row.id} place={place} data-check-row="event" mark={<FactMark />}>
+            <div className={`flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-transparent text-xs text-soft ${ROW_BOX}`}>
               <TimeCell at={event.at} />
               <span className="text-row-words">{t(`turns.checklist.event.${event.kind}`)}</span>
               {actor && <ChecklistActor actor={actor} quiet />}
@@ -293,18 +285,48 @@ export function ChecklistTimeline({
               </button>}
               {event.because && data && !source && <span>{t("turns.checklist.timeline.sourceUnknown")}</span>}
             </div>
-          </li>;
+          </RailRow>;
         }
 
         const entry = row.entry;
         if (entry.kind === "instruction") {
-          return <InstructionRow id={`${timelineId}-${entry.id}`} key={row.id} taskId={taskId} entry={entry} railLine={railLine} />;
+          return <InstructionRow id={`${timelineId}-${entry.id}`} key={row.id} taskId={taskId} entry={entry} place={place} />;
         }
 
-        return <FactRow key={row.id} entry={entry} railLine={railLine} />;
+        return <FactRow key={row.id} entry={entry} place={place} />;
       })}
     </ol>
   </div>;
+}
+
+type RailPlace = "single" | "first" | "middle" | "last";
+/** Where the rail runs in a row's column: from the first row's mark down, through the rows between, to the last row's mark. */
+const RAIL: Record<Exclude<RailPlace, "single">, string> = {
+  first: `${MARK_TOP} bottom-0`,
+  middle: "inset-y-0",
+  last: "top-0 h-[19px]",
+};
+
+/**
+ * One row of the timeline: its mark on the rail, centred on its first line (MARK_TOP), and what it says. The 4px after
+ * a row is room in the row itself (its words' column), so the rail's column stretches over it and the rail runs on
+ * unbroken from one row into the next.
+ */
+function RailRow({ place, mark, className = "", children, ...attrs }: {
+  place: RailPlace; mark: React.ReactNode; children: React.ReactNode;
+} & Omit<React.LiHTMLAttributes<HTMLLIElement>, "children">) {
+  return <li {...attrs} className={`relative flex min-w-0 items-stretch gap-2 ${className}`}>
+    <div aria-hidden className="relative w-5 flex-none">
+      {place !== "single" && <span className={`absolute left-1/2 w-px -translate-x-1/2 bg-lit-line ${RAIL[place]}`} />}
+      <span className={`absolute left-1/2 ${MARK_TOP} z-1 flex -translate-x-1/2 -translate-y-1/2`}>{mark}</span>
+    </div>
+    <div className={`min-w-0 flex-1 ${place === "first" || place === "middle" ? "pb-1" : ""}`}>{children}</div>
+  </li>;
+}
+
+/** The mark of a row that tells what happened around the results (a reopening, a Run's start, a skill read). */
+function FactMark() {
+  return <span className="size-1.5 rounded-full bg-muted" />;
 }
 
 function jumpTo(target: HTMLElement | null) {
@@ -387,12 +409,12 @@ function InstructionRow({
   id,
   taskId,
   entry,
-  railLine,
+  place,
 }: {
   taskId: string | null;
   id: string;
   entry: Extract<ChecklistTimelineEntry, { kind: "instruction" }>;
-  railLine: React.ReactNode;
+  place: RailPlace;
 }) {
   const { t } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
@@ -421,24 +443,21 @@ function InstructionRow({
       </span>}
       {entry.run && <span className="text-soft tabular-nums">{entry.run}</span>}
     </span>
-    {expandable && <span className="ml-auto flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span>}
+    {expandable && <span className={LINE_END}><DisclosureChevron open={open} /></span>}
   </span>;
 
   const previewNode = !open && entry.preview
     ? <span className={`min-w-0 line-clamp-2 wrap-anywhere text-sm ${isUser ? "font-medium text-ink" : "text-row-words"}`}>{entry.preview}</span>
     : null;
 
+  // As in History, only a closed row a press opens answers the pointer; open, it keeps its ground.
+  const opens = expandable && !open;
   const boxTone = isUser
-    ? expandable ? "bg-you-ground hover:bg-you-hover" : "bg-you-ground"
-    : expandable ? "bg-transparent hover:bg-row-pointed" : "bg-transparent";
+    ? opens ? "bg-you-ground hover:bg-you-hover" : "bg-you-ground"
+    : opens ? "bg-transparent hover:bg-row-pointed" : "bg-transparent";
 
-  return <li id={id} tabIndex={-1} data-check-row={isUser ? "user" : "instruction"} data-yours={isUser ? "true" : undefined} className={`checklist-destination relative flex min-w-0 items-stretch gap-2 ${ROW_ROOM}`}>
-    <div aria-hidden className="relative w-5 flex-none">
-      {railLine}
-      <span className={`absolute left-1/2 ${MARK_TOP} z-1 -translate-x-1/2 -translate-y-1/2 rounded-full ${isUser ? "size-2" : "size-1.5 bg-muted"}`}
-        style={isUser ? { background: LANE_TINT.you } : undefined} />
-    </div>
-    <div className="min-w-0 flex-1">
+  return <RailRow id={id} tabIndex={-1} place={place} data-check-row={isUser ? "user" : "instruction"} data-yours={isUser ? "true" : undefined} className="checklist-destination"
+    mark={isUser ? <span className="size-2 rounded-full" style={{ background: LANE_TINT.you }} /> : <FactMark />}>
       <div className={`min-w-0 rounded-md border border-transparent ${boxTone}`}>
         {expandable
           ? <button type="button" aria-expanded={open} onClick={press => { keepPressedRow(press.currentTarget); setOpen(prev => !prev); }}
@@ -464,16 +483,15 @@ function InstructionRow({
           </div>
         </DisclosureBody>}
       </div>
-    </div>
-  </li>;
+  </RailRow>;
 }
 
 function FactRow({
   entry,
-  railLine,
+  place,
 }: {
   entry: Exclude<ChecklistTimelineEntry, { kind: "instruction" }>;
-  railLine: React.ReactNode;
+  place: RailPlace;
 }) {
   const { t } = useTurnWords();
   let content: React.ReactNode;
@@ -507,15 +525,11 @@ function FactRow({
     </>;
   }
 
-  return <li data-check-row={entry.kind} className={`relative flex min-w-0 items-stretch gap-2 ${ROW_ROOM}`}>
-    <div aria-hidden className="relative w-5 flex-none">
-      {railLine}
-      <span className={`absolute left-1/2 ${MARK_TOP} z-1 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted`} />
-    </div>
-    <div className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-transparent text-xs text-soft ${ROW_BOX}`}>
+  return <RailRow place={place} data-check-row={entry.kind} mark={<FactMark />}>
+    <div className={`flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-transparent text-xs text-soft ${ROW_BOX}`}>
       <TimeCell at={entry.at} />
       {content}
       <span className="tabular-nums">{entry.run}</span>
     </div>
-  </li>;
+  </RailRow>;
 }
