@@ -83,10 +83,6 @@ export function barLimits(response: AgentLimitsResponse, now: number): BarLimit[
   return shown.slice(start, start + BAR_AGENTS);
 }
 
-/** Where an agent stands in the stack tasks run on: each of its rows' place (0 the primary) and model; none when tasks use it only when a request names it. */
-export const stackPlaces = (adapter: AgentLimits["adapter"], stack: AgentLimitsResponse["stack"]): { at: number; model: string | null }[] =>
-  stack.flatMap((row, at) => row.adapter === adapter ? [{ at, model: row.model }] : []);
-
 type T = (key: string, options?: Record<string, unknown>) => string;
 
 /** Whether a model has a window of its own over the same period as this account window: the account's then says "all models". */

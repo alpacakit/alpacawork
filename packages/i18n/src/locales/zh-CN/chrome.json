@@ -31,10 +31,7 @@
     },
     "none": "当前没有上限",
     "openStack": "在设置中打开“{{title}}”",
-    "place": {
-      "model": "{{role}}（{{model}}）",
-      "notListed": "不在“{{title}}”中"
-    },
+    "notListed": "不在“{{title}}”中",
     "readAgo_other": "{{count}} 分钟前更新",
     "readNow": "刚刚更新",
     "refresh": "立即刷新",

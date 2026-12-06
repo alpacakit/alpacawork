@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { isLimitSpent, isLimitWindowCurrent, type AgentLimits, type AgentLimitsResponse, type LimitWindow } from "@alpacawork/contract/agent-limits";
+import { isLimitSpent, isLimitWindowCurrent, type AgentLimits, type LimitWindow } from "@alpacawork/contract/agent-limits";
 import { Button, HEAD_MARK, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useRefreshAgentLimits } from "@/data/queries";
@@ -10,7 +10,7 @@ import { notify } from "@/lib/notify";
 import { Popup } from "@/components/ui/popup";
 import { useFrameSelector } from "@/data/workspace-store";
 import { resources } from "@/data/resources";
-import { barLimit, barLimits, type BarLimit, besideModelWindow, limitsReadAt, limitTone, readWords, resetWords, stackPlaces, staleWords, stoppedWords, windowLabel } from "@/domain/limits";
+import { barLimit, barLimits, type BarLimit, besideModelWindow, limitsReadAt, limitTone, readWords, resetWords, staleWords, stoppedWords, windowLabel } from "@/domain/limits";
 import { AGENT_NAMES } from "@/domain/agent-names";
 import { useNow } from "@/state/clock";
 import { openSettings } from "@/state/dialog-store";
@@ -60,36 +60,27 @@ function WindowRow({ window, now, scoped, shown }: { window: LimitWindow; now: n
   </li>;
 }
 
-/**
- * Where an agent stands in the stack tasks run on, in the words of the settings that set it: "Primary (opus) · Fallback 2
- * (sonnet)", each row with its model, as one agent can stand in more than one row; or that the stack does not list it.
- */
-function placeWords(agent: AgentLimits, stack: AgentLimitsResponse["stack"], t: (key: string, options?: Record<string, unknown>) => string): string {
-  const places = stackPlaces(agent.adapter, stack);
-  if (places.length === 0) return t("limits.place.notListed", { title: t("panels:agentSettings.aiStack.title") });
-  return places.map(({ at, model }) => {
-    const role = at === 0 ? t("panels:agentSettings.aiStack.first") : t("panels:agentSettings.aiStack.fallback", { n: at });
-    return model ? t("limits.place.model", { role, model }) : role;
-  }).join(" · ");
-}
-
-/** An agent's windows under its name and its place in the stack; one with none to show says why under its heading,
- *  and one whose latest read failed says from when its windows are. */
-function AgentBlock({ agent, stack, now, shown }: { agent: AgentLimits; stack: AgentLimitsResponse["stack"]; now: number; shown: LimitWindow | null }) {
+/** An agent's windows under its name, and the account it is signed in as beside the name, or under it when the two do not
+ *  fit on one line: the address is shown whole, as the part that tells two accounts apart may be anywhere in it. Its place
+ *  in the stack and its models are the settings' to show (the gear opens them); the list is already in their order, and
+ *  says only of an agent that tasks do not use. One with no windows to show says why under its heading, and one whose
+ *  latest read failed says from when its windows are. */
+function AgentBlock({ agent, listed, now, shown }: { agent: AgentLimits; listed: boolean; now: number; shown: LimitWindow | null }) {
   const { t, i18n } = useTranslation("chrome");
   const name = AGENT_NAMES[agent.adapter].short;
   const note = agent.state === "unsupported" ? t("limits.unsupported") : agent.state === "unavailable" ? t("limits.unavailable")
     : agent.windows.length === 0 ? t("limits.none") : null;
-  const places = placeWords(agent, stack, t);
   return <section data-limit-agent={agent.adapter} aria-label={name}
     className="flex flex-col gap-2 border-t border-rule py-3 last:pb-0.5 narrow:gap-3 narrow:py-3.5 narrow:last:pb-0">
-    <div className={cn("grid items-start gap-x-2.5 gap-y-1 narrow:grid-cols-[auto_minmax(0,1fr)]",
-      agent.account ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[auto_minmax(0,1fr)]")}>
-      <h3 className="m-0 flex items-center gap-2 text-sm font-semibold">
+    {/* A line that wraps starts under the name: the row is inset by the mark and its gap (size-5 + gap-2), and the
+        heading is pulled back out by as much. */}
+    <div className="flex min-h-5 flex-wrap items-center gap-x-3 gap-y-0.5 ps-7">
+      <h3 className="m-0 -ms-7 flex flex-none items-center gap-2 text-sm font-semibold">
         <span className="grid size-5 flex-none place-items-center"><AgentMark name={agent.adapter} kind={agent.adapter} roomy /></span>
         <span className="cap-box">{name}</span></h3>
-      <span data-limit-place className="min-h-5 content-center wrap-anywhere text-xs text-muted narrow:order-last narrow:col-span-full">{places}</span>
-      {agent.account && <span data-limit-account className="min-h-5 max-w-44 content-center justify-self-end wrap-anywhere text-right text-xs text-soft">{agent.account}</span>}
+      {!listed && <span data-limit-unlisted className="min-w-0 text-xs text-muted">
+        {t("limits.notListed", { title: t("panels:agentSettings.aiStack.title") })}</span>}
+      {agent.account && <span data-limit-account className="max-w-full min-w-0 wrap-anywhere text-xs text-muted">{agent.account}</span>}
     </div>
     {note && <p className="m-0 text-xs text-muted">{note}</p>}
     {/* The latest read failed: the windows are the older ones, and say from when. */}
@@ -185,7 +176,7 @@ export function LimitsMenu() {
           <span>{t("limits.columns.usage")}</span>
           <span className="text-right">{t("limits.columns.reset")}</span>
         </div>
-        {agents.map(agent => <AgentBlock key={agent.adapter} agent={agent} stack={limits.data!.stack} now={now}
+        {agents.map(agent => <AgentBlock key={agent.adapter} agent={agent} listed={limits.data!.stack.some(row => row.adapter === agent.adapter)} now={now}
           shown={agent.adapter === shown.agent.adapter ? shownWindow : null} />)}
       </div>
     </Popup>}
