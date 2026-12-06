@@ -23,6 +23,7 @@ test("a list History moved past that could not be read again says so, rather tha
     <Today.Provider value={0}><TaskChecklist taskId="T1" projectId="P1" last={last} /></Today.Provider></FeedWords.Provider></QueryClientProvider>;
   read.checklist.mockResolvedValueOnce(list(1));
   const { container, rerender } = render(ui("1:0"));
+  (container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
   await waitFor(() => expect(container.querySelector("[data-checklist]")).not.toBeNull());
   expect(container.querySelector("[data-read-failure]")).toBeNull();
   read.checklist.mockRejectedValueOnce(new Error("offline for a moment"));
@@ -51,6 +52,7 @@ test("an item that follows a global check names it and this project's way of che
   read.checklist.mockResolvedValueOnce({ summary, senders: {}, groups: [{ path: null, summary, items: [followed, own, commandOnly] }] });
   const { container } = render(<QueryClientProvider client={new QueryClient()}><FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
     <Today.Provider value={0}><TaskChecklist taskId="T1" projectId="P1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
+  (container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
   await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(3));
   const [first, second, third] = [...container.querySelectorAll("li li")] as HTMLElement[];
   expect(first!.querySelector("button")!.textContent).toBe(second!.querySelector("button")!.textContent!.replace("Lint passes", "Unit tests pass"));

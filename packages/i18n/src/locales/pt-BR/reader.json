@@ -813,6 +813,7 @@
         "unchecked": "Não verificada"
       },
       "title": "Verificações",
+      "heading": "Lista de verificações",
       "turn": {
         "ok": "Aprovadas {{n}}",
         "none": "Todas as verificações já aprovadas"

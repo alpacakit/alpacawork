@@ -76,8 +76,8 @@ import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, LiveRest, More
 import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
 import { ChecklistOf, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
-import { TurnWordsScope, useFeedWordSet, useTaskMarks } from "./turns/task-facts";
-import { ChecklistOfTask, HeldCheckCount, HeldCheckFold, TurnCheckCount, TurnCheckFold } from "./turns/TurnChecks";
+import { useFeedWordSet } from "./turns/task-facts";
+import { HeldCheckCount, HeldCheckFold, TurnCheckCount, TurnCheckFold } from "./turns/TurnChecks";
 import { FeedTask, FeedWaitingActions } from './WaitingReportActions';
 import { questionReports } from '@/domain/question-reports';
 import { reviewReports } from '@/domain/review-reports';
@@ -763,10 +763,11 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       setOpen: openWork, task: rowTask, onFollow };
   };
   const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight="" data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
+      <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} projectId={task.projectId} last={pages?.[0]?.checklist}>
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       {activeGallery && <UrlImageSlider images={activeGallery} />}
-      <ChecklistOfTask taskId={task.id} last={pages?.[0]?.checklist}><FeedWords.Provider value={words}><FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}><Today.Provider value={today}>
+      <FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}>
       <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]">
       {/* The work going on stands in its turn once that turn is drawn (railOf); until then, at the top. */}
       {!placed && <WorkingRow task={task} turn={liveWorkOf(liveTurn)} liveWork={liveWorkingTurn?.work ?? null} disclosure={liveDisclosure} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />}
@@ -774,7 +775,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       {days.length > 0 && <FeedDays days={days} placed={placed?.key} self={selfFlow} firstScreen={partial}>{drawDays}</FeedDays>}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
-</Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider></ChecklistOfTask>
+</FeedTask.Provider></FeedAgents></TaskChecklist></Today.Provider></FeedWords.Provider>
     <PendingRegion pending={history.isPending || history.isFetchingNextPage || readingOlder}
       shape={history.isPending && !everyTurn.length ? "reports" : "reportLines"}
       waitFrom={history.isPending ? waitFrom : undefined} />
@@ -1716,8 +1717,7 @@ function ChildWorkLine({ item, onFollow }: { item: ChildWork; onFollow: (id: str
  * same text. The entry under the title opens it (`ReaderEntries`); it has no time.
  */
 export function ContextPage({ task, onFollow }: { task: TaskDetail; onFollow: (id: string) => void }) {
-  const last = useTaskMarks(task.id).checklist;
-  return <div className="text-ink"><TaskAbout task={task} onFollow={onFollow} checklist={<TurnWordsScope><TaskChecklist taskId={task.id} projectId={task.projectId} last={last} /></TurnWordsScope>} />
+  return <div className="text-ink"><TaskAbout task={task} onFollow={onFollow} />
     <BodyCopy text={() => reportCopy(taskCopy(task), task.values.context)} /></div>;
 }
 

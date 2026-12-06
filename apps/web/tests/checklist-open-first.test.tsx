@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { TaskChecklistView } from "@alpacawork/contract";
 
@@ -40,8 +40,17 @@ test("the checklist lists NG items, then unchecked ones, within each group, and 
   const all = [...settled.items, ...open.items];
   read.checklist.mockResolvedValueOnce({ summary: summary(all), senders: {}, groups: [settled, open] });
   const { container } = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
+  const toggle = container.querySelector<HTMLButtonElement>("[data-checklist-toggle]")!;
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(container.querySelector("li li")).toBeNull();
+  toggle.click();
+  await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
   await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(6));
   expect(rowWords(container)).toEqual(["openNg", "openUnchecked", "openOk", "openOut", "settledOk", "settledOut"]);
+  container.querySelector<HTMLButtonElement>("li li button")!.focus();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(toggle);
 });
 
 // The request was asked at 10:00 and ended at 11:00; the check was sent back in it, and again after it.
@@ -154,6 +163,7 @@ test("a check opens to the last thing said of it, numbered among its results, ea
   const list = { summary: summary([retried, passed]), senders: {}, groups: [group("Screen", [retried, passed])] };
   read.checklist.mockResolvedValueOnce(list);
   const { container } = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
+  (container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
   await waitFor(() => expect(container.querySelector("li li button")).not.toBeNull());
   const [row, single] = [...container.querySelectorAll("li li > button")] as HTMLButtonElement[];
   expect(row!.querySelector("[data-check-runs]")).not.toBeNull();

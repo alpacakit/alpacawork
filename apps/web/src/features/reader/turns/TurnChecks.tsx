@@ -4,15 +4,8 @@ import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { HeldWords } from "@/components/ui/skeleton";
 import { keepPressedRow } from "../reading-position";
 import { CountOf, Folders } from "./Checklist";
-import { ChecklistOf, useChecklistRead, type TurnChecks } from "./turn-checks";
+import { ChecklistOf, type TurnChecks } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
-
-/** Hands History's records the Task's checklist, read here so a new read redraws the records that use it, not History whole. */
-export function ChecklistOfTask({ taskId, last, children }: { taskId: string; last: string | undefined; children: ReactNode }) {
-  const read = useChecklistRead(taskId, last);
-  const list = last === undefined ? undefined : read.data?.checklist ?? (read.isError ? undefined : null);
-  return <ChecklistOf.Provider value={list}>{children}</ChecklistOf.Provider>;
-}
 
 /**
  * Beside a request's time and tokens, under the record it ended with: "Checks OK 2 · NG 1 · Unchecked 1", how many

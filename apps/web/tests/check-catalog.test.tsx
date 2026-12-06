@@ -31,6 +31,7 @@ test("the task's checklist opens the list of checks from its heading, and at a c
   client.setQueryData(["history-checklist", "root", "T9"], { of: "1:", checklist: { summary, senders: {}, groups: [{ path: "Screens/Phone", summary, items: [item] }] } });
   const { container } = render(<QueryClientProvider client={client}><FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
     <Today.Provider value={0}><TaskChecklist taskId="T9" projectId="P1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
+  (container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
   await waitFor(() => expect(container.querySelector("[data-check-catalog-open]")).not.toBeNull());
   (container.querySelector("[data-check-catalog-open]") as HTMLButtonElement).click();
   expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1" });

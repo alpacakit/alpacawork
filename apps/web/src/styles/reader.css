@@ -24,7 +24,33 @@
  * still be pressed, and what is brought into view keeps clear of it (--day-over). The reader's content is its
  * own stack, so a divider pushed out goes under the phone's reading header, not over it; a day's rows are their own
  * stack too (isolate), so what stands raised inside a row (a video's controls) passes under the divider, not over it. */
-[data-report-feed] { --day-head: 1.5rem; --day-over: 0px; --day-clear: 0px; }
+[data-report-feed] {
+  --day-head: 1.5rem;
+  --day-over: 0px;
+  --day-clear: 0px;
+  --history-checklist-room: 0px;
+  --history-sticky-edge: -0.5rem;
+  --history-header-room: 0px;
+  --history-bands-top: calc(var(--history-sticky-edge) + var(--history-checklist-room));
+  --history-scroll-clear: calc(var(--history-header-room) + var(--history-checklist-room));
+}
+.reader-reading:has([data-reader-header="shown"]) [data-report-feed] {
+  @variant narrow { --history-header-room: var(--reader-header-h, 0px); }
+}
+.reader-reading:has([data-reader-header="hidden"]) [data-report-feed] {
+  @variant narrow { --history-sticky-edge: calc(-0.5rem - var(--reader-header-h, 0px)); }
+}
+/* The checklist is the first sticky band on History. On a phone its top follows the reader header. */
+[data-history-checklist] {
+  position: sticky;
+  top: var(--history-sticky-edge);
+  z-index: 3;
+  background: var(--color-lit);
+}
+[data-reader-content]:has([data-history-checklist]) { container-type: size; }
+[data-checklist-scroll] {
+  max-height: min(24rem, 50cqh, calc(100cqh - var(--history-scroll-clear, 0px) - 1rem));
+}
 /* The room above a headed day is outside it, so its divider stands where its day starts (the list motion places it so).
  * It is twice what a turn asked by anyone but you keeps more after it than any row (ReportFeed's TURN_ROOM), so the
  * day's name stands nearer the rows it heads than those above it. */
@@ -41,17 +67,13 @@
   [data-report-feed] li.history-row { content-visibility: auto; contain-intrinsic-size: auto 4rem; overflow-clip-margin: 1rem; }
 }
 [data-placing] [data-report-feed] li.history-row, [data-report-feed] li.history-row[data-open-work] { content-visibility: visible; }
-/* Every timeline destination clears only the bands actually shown over its scrollport: its own day's divider, if any,
- * and the fade under it (--day-clear), so the ring of a row jumped to stands whole under it. */
-[data-report-feed] :is([data-report-key], [data-folded-report], [data-working-run], button[aria-expanded]) { scroll-margin-top: var(--day-clear); }
-.reader-reading:has([data-reader-header="shown"]) :is([data-reader-divider], [data-report-feed] :is([data-report-key], [data-folded-report], [data-working-run], button[aria-expanded])) {
-  @variant narrow { scroll-margin-top: calc(var(--reader-header-h, 0px) + var(--day-clear, 0px)); }
+/* A row jumped to clears the reader header, the checklist, and its own day's divider and fade when present. */
+[data-report-feed] :is([data-report-key], [data-folded-report], [data-working-run], button[aria-expanded]) { scroll-margin-top: calc(var(--history-scroll-clear) + var(--day-clear)); }
+.reader-reading:has([data-reader-header="shown"]) [data-reader-divider] {
+  @variant narrow { scroll-margin-top: var(--reader-header-h, 0px); }
 }
 /* A row of a turn's work clears the names over its lines as well (.lane-head). */
-[data-report-feed] li.turn-row { scroll-margin-top: calc(var(--day-over) + 4.5rem); }
-.reader-reading:has([data-reader-header="shown"]) [data-report-feed] li.turn-row {
-  @variant narrow { scroll-margin-top: calc(var(--reader-header-h, 0px) + var(--day-over) + 4.5rem); }
-}
+[data-report-feed] li.turn-row { scroll-margin-top: calc(var(--history-scroll-clear) + var(--day-over) + 4.5rem); }
 [data-reader-content] { isolation: isolate; position: relative; }
 /* A held reading position sets the scroll range's floor independently of the rows' animated height. */
 [data-reader-content]::after {
@@ -65,7 +87,7 @@
 }
 .day-head {
   position: sticky;
-  top: -0.5rem;
+  top: var(--history-bands-top);
   z-index: 2;
   height: var(--day-head);
   container-type: scroll-state;
@@ -114,11 +136,13 @@
 @supports not (container-type: scroll-state) { .day-words::before { opacity: 1; } }
 /* On a phone it stays under the reading header, and rises with it when the header goes, as the list's sticky heads
  * follow its bar (TimeTree): only then does its place change. */
-.reader-reading .day-head { @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
+.reader-reading :is([data-history-checklist], .day-head, .lane-head) { @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
+.reader-reading:has([data-reader-header="hidden"]) :is([data-history-checklist], .day-head, .lane-head) {
+  @variant narrow { transition-timing-function: var(--ease-in-out); }
+}
 /* The names over a turn's lines stay while its rows pass under them: below the day's divider where there is one, and on
  * a phone with the reading header, as the divider does. */
-.lane-head { position: sticky; top: calc(var(--day-over) - 0.5rem - 1px); z-index: 1; @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
-.reader-reading:has([data-reader-header="hidden"]) .lane-head { @variant narrow { top: calc(var(--day-over) - var(--reader-header-h, 0px) - 0.5rem - 1px); transition-timing-function: var(--ease-in-out); } }
+.lane-head { position: sticky; top: calc(var(--history-bands-top) + var(--day-over) - 1px); z-index: 1; }
 /* The work box and its sticky header share the same lane centers. */
 .turn-lines {
   --lane-inset: 8px;
@@ -134,7 +158,6 @@
 .turn-row[data-turn-note] { contain-intrinsic-size: auto 1.5rem; }
 .turn-row:not([data-turn-note]) { min-height: 40px; }
 [data-placing] .turn-row, [data-placing-row] .turn-row, .turn-row[data-row-open] { content-visibility: visible; }
-.reader-reading:has([data-reader-header="hidden"]) .day-head { @variant narrow { top: calc(-1 * var(--reader-header-h, 0px) - 0.5rem); transition-timing-function: var(--ease-in-out); } }
 
 /* A right swipe that waits on a question (askChoice): its choices are ringed in the turn's ink for a moment, fading
  * out; under reduced motion the ring stands still until it goes. */

@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
 import { HEAD_MARK } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -7,15 +7,17 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TextMark } from "@/components/ui/text-mark";
 import { agentModelName } from "@/domain/agent-label";
+import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { watchLayerHeight } from "@/lib/scroll-away";
 import { openCheckCatalog } from "@/state/check-catalog";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
-import { asOf, resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
+import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
 type Group = TaskChecklistView["groups"][number];
 type Item = Group["items"][number];
-type Event = Item["events"][number];
+type CheckEvent = Item["events"][number];
 type Senders = TaskChecklistView["senders"];
 
 /** An item's state in the colour the rest of the screen gives it: passed, sent back, still to check, set aside. */
@@ -43,34 +45,78 @@ function useCatalogScope() {
   return useContext(CatalogScope) ?? (feed && { task: feed.id, project: feed.projectId });
 }
 
-/**
- * The Task's checklist on its Context page, under its goal: how far its checks are beside its heading, then every folder
- * and check, each opened to its pass condition and every result sent to it. `last`: the checklist's last event History
- * says; nothing stands while the Task has no checklist.
- */
-export const TaskChecklist = memo(function TaskChecklist({ taskId, projectId, last }: { taskId: string; projectId: string; last: string | undefined }) {
-  const { t } = useTurnWords();
+/** One read for the current checklist and every result in History that shows checks as of that result. */
+export function TaskChecklist({ taskId, projectId, last, children }: { taskId: string; projectId: string; last: string | undefined; children?: ReactNode }) {
   const read = useChecklistRead(taskId, last);
-  if (last === undefined) return null;
+  const list = last === undefined ? undefined : read.data?.checklist ?? (read.isError ? undefined : null);
+  return <ChecklistOf.Provider value={list}>
+    {last !== undefined && (!list || list.groups.length > 0) &&
+      <ChecklistDropdown taskId={taskId} projectId={projectId} read={read} last={last} />}
+    {children}
+  </ChecklistOf.Provider>;
+}
+
+function measureChecklist(bar: HTMLElement | null) {
+  const feed = bar?.closest<HTMLElement>("[data-report-feed]");
+  if (!bar || !feed || typeof ResizeObserver === "undefined") return;
+  const stop = watchLayerHeight(bar, height => feed.style.setProperty("--history-checklist-room", `${height}px`));
+  return () => { stop(); feed.style.removeProperty("--history-checklist-room"); };
+}
+
+function ChecklistDropdown({ taskId, projectId, read, last }: { taskId: string; projectId: string; read: ReturnType<typeof useChecklistRead>; last: string }) {
+  const { t } = useTurnWords();
+  const [open, setOpen] = useState(false);
+  const bar = useRef<HTMLElement>(null), trigger = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const registerBar = useCallback((node: HTMLElement | null) => { bar.current = node; return measureChecklist(node); }, []);
+  useEscapeLayer(open, ESCAPE_LAYER.popup, () => {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  });
+  useEffect(() => {
+    if (!open || !bar.current) return;
+    const box = bar.current, reader = box.closest("[data-reader-content]");
+    if (!reader) return;
+    const dismiss = (event: Event) => {
+      if (!box.contains(event.target as Node)) setOpen(false);
+    };
+    reader.addEventListener("pointerdown", dismiss, true);
+    reader.addEventListener("focusin", dismiss);
+    return () => { reader.removeEventListener("pointerdown", dismiss, true); reader.removeEventListener("focusin", dismiss); };
+  }, [open]);
+
   const list = read.data?.checklist;
-  if (list && !list.groups.length) return null;
-  const failure = <ReadFailure className="mt-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
-  // What is held is older than what History says, and reading it again failed: the counts may no longer hold.
+  const failure = <ReadFailure className="my-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
+  // History has a newer version than the one held locally, and reading it failed.
   const behind = read.isError && read.data?.of !== last;
-  // The room over it is its heading's, as over the page's other headings: a line of the heading's own height. Beside the
-  // heading, the list of every check its items can be taken from, its press reaching past the line without making it taller.
-  return <CatalogScope value={{ task: taskId, project: projectId }}><section data-checklist>
-    <div className="mt-type-section flex items-center gap-2 text-md [section:first-child>&]:mt-0">
-      <h3 className="m-0 flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 text-md font-semibold">{t("turns.checklist.title")}{list && <span className="text-xs font-normal text-soft"><Tally summary={list.summary} /></span>}</h3>
-      <button type="button" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
-        onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
-        className={`${HEAD_MARK} -my-[calc((--spacing(8)-1lh)/2)] -me-1.5 inline-flex items-center justify-center text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
-        <Icon name="book" className="size-4" /></button></div>
-    {list ? <>{behind && failure}
-      <ul className="m-0 mt-2 list-none border-y border-rule p-0 py-1"><Folders list={list} shown={item => ({ item, status: item.status })} counts={list.groups.length > 1} /></ul></>
-      : read.errorUpdateCount ? failure : <RegionSkeleton shape="checklist" className="mt-2" />}
-  </section></CatalogScope>;
-});
+  const catalog = <button type="button" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
+    onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
+    className={`${HEAD_MARK} ms-auto inline-flex items-center justify-center text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
+    <Icon name="book" className="size-4" />
+  </button>;
+  return <section data-history-checklist ref={registerBar}>
+    <button ref={trigger} type="button" data-checklist-toggle aria-expanded={open} aria-controls={id}
+      className={`${ROW} min-h-9 items-center justify-between border-y border-rule px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11`}
+      onClick={() => setOpen(!open)}>
+      <span className="flex max-w-[55%] shrink-0 items-center gap-1.5 font-semibold text-ink"><Icon name="review" className="size-4 flex-none text-soft" />{t("turns.checklist.heading")}</span>
+      <span className="flex min-w-0 items-center gap-2 text-right text-xs text-soft">
+        {list && <Tally summary={list.summary} />}<DisclosureChevron open={open} />
+      </span>
+    </button>
+    <div data-checklist id={id} className="absolute inset-x-0 top-full">
+      <DisclosureBody open={open} release>
+        <CatalogScope value={{ task: taskId, project: projectId }}>
+          <div data-checklist-scroll className="overflow-y-auto overscroll-contain border-x border-b border-rule bg-lit px-2.5 pb-1">
+            {list ? <>{behind && failure}
+              <ul className="m-0 list-none p-0"><Folders list={list} shown={item => ({ item, status: item.status })} counts={list.groups.length > 1} headingAction={catalog} /></ul></>
+              : <><div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
+                {read.errorUpdateCount ? failure : <RegionSkeleton shape="checklist" className="mt-2" />}</>}
+          </div>
+        </CatalogScope>
+      </DisclosureBody>
+    </div>
+  </section>;
+}
 
 /**
  * A check as a list draws it: in the state it is drawn with, as of `at` (the record a request ended with), or as it is
@@ -86,11 +132,13 @@ const left = (row: Shown) => row.status === "ng" || row.status === "unchecked";
  * folder's name. The folders holding something left to do come first, and in every folder what is left to do leads it.
  * `counts`: each folder says how many of its checks passed, as they are now; a record's list says that once, above it.
  */
-export function Folders({ list, shown, counts = false, inWell = false }: { list: TaskChecklistView; shown: (item: Item) => Shown | undefined; counts?: boolean; inWell?: boolean }) {
+export function Folders({ list, shown, counts = false, inWell = false, headingAction }: {
+  list: TaskChecklistView; shown: (item: Item) => Shown | undefined; counts?: boolean; inWell?: boolean; headingAction?: ReactNode;
+}) {
   const tagged = madeMarked(list);
   const folders = list.groups.map(group => ({ group, rows: group.items.flatMap(item => shown(item) ?? []).sort((a, b) => RANK[a.status] - RANK[b.status]) }))
     .filter(each => each.rows.length).sort((a, b) => Number(!a.rows.some(left)) - Number(!b.rows.some(left)));
-  return folders.map(({ group, rows }) => <Folder key={group.path ?? ""} group={group} rows={rows} count={counts} senders={list.senders} tagged={tagged} inWell={inWell} />);
+  return folders.map(({ group, rows }, index) => <Folder key={group.path ?? ""} group={group} rows={rows} count={counts} senders={list.senders} tagged={tagged} inWell={inWell} headingAction={index === 0 ? headingAction : undefined} />);
 }
 
 /**
@@ -115,12 +163,14 @@ function Tally({ summary }: { summary: ChecklistSummary }) {
   return <span className="min-w-0 tabular-nums">{parts.flatMap((part, at) => at ? [<span key={`dot${at}`} className="text-muted">{t("turns.checklist.dot")}</span>, part] : [part])}</span>;
 }
 
-function Folder({ group, rows, count, senders, tagged, inWell }: { group: Group; rows: Shown[]; count: boolean; senders: Senders; tagged: boolean; inWell: boolean }) {
+function Folder({ group, rows, count, senders, tagged, inWell, headingAction }: {
+  group: Group; rows: Shown[]; count: boolean; senders: Senders; tagged: boolean; inWell: boolean; headingAction?: ReactNode;
+}) {
   const { t } = useTurnWords();
   return <li className="border-t border-rule first:border-t-0">
     {/* A folder is a heading under the line above it: quieter than the line, its count right beside its name. */}
     <div className="flex min-h-9 items-center gap-2 font-semibold text-soft narrow:min-h-11"><span className="min-w-0 truncate">{group.path ?? t("turns.checklist.made")}</span>
-      {count && <CountOf status="ok" className="flex-none text-xs font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</CountOf>}</div>
+      {count && <CountOf status="ok" className="flex-none text-xs font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</CountOf>}{headingAction}</div>
     <ul className="m-0 list-none p-0 pb-1 pl-3">{rows.map(row => <CheckRow key={row.item.id} {...row} senders={senders} tagged={tagged} inWell={inWell} />)}</ul></li>;
 }
 
@@ -195,7 +245,7 @@ const SAID_RULE = { ok: "border-done", ng: "border-(--sent-back)" } as const;
  * ("Result 3: NG"), then when and who sent it, and in a record whether it came after the request (`after`); what was done
  * to the item itself (added, reopened, set aside) by what it was.
  */
-function Said({ event, n, after, senders }: { event: Event; n: number | undefined; after: boolean; senders: Senders }) {
+function Said({ event, n, after, senders }: { event: CheckEvent; n: number | undefined; after: boolean; senders: Senders }) {
   const { t, clock } = useTurnWords();
   const who = useSender(event.run, senders);
   const sent = event.kind === "ok" || event.kind === "ng" ? event : null;
@@ -224,7 +274,7 @@ function Said({ event, n, after, senders }: { event: Event; n: number | undefine
  * record, the results that came after it (`until`) are drawn dashed, filled or not. One result alone is what the part
  * leads with already.
  */
-function Tries({ all, until, shown, pick }: { all: Try[]; until: number; shown: Event | null; pick: (seq: number) => void }) {
+function Tries({ all, until, shown, pick }: { all: Try[]; until: number; shown: CheckEvent | null; pick: (seq: number) => void }) {
   const { t } = useTurnWords();
   if (all.length < 2) return null;
   return <ol data-check-tries aria-label={t("turns.checklist.tries")} className="m-0 flex list-none flex-wrap items-center gap-2 p-0">

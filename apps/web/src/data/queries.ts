@@ -496,7 +496,7 @@ export function useReadState(key: QueryKey): ReadView {
   }, (a, b) => sameAssessment(a.assessment, b.assessment) && a.error === b.error && a.fetching === b.fetching, [hash]);
 }
 /**
- * What the History held for a Task says of its checklist and figures on its newest page: the versions they are read
+ * What the History held for a Task says of its figures on its newest page: the versions they are read
  * again for (`held`: such a page is held and current). Only what is held: it starts no read of History. `history`:
  * the version History must come from to be current, which moves with every record of the Task, held or not.
  */
@@ -504,11 +504,11 @@ export function useHeldHistoryMarks(root: string, id: string) {
   const client = useQueryClient();
   return useCacheSnapshot(() => {
     const key = resources.history(root, id).queryKey, index = readIndex(client);
-    const data = readState(client, key).assessment.state === "current" ? readQuery(client, key)?.state.data as { pages?: { checklist?: string; figures?: { self: string; subtree: string } }[] } | undefined : undefined;
+    const data = readState(client, key).assessment.state === "current" ? readQuery(client, key)?.state.data as { pages?: { figures?: { self: string; subtree: string } }[] } | undefined : undefined;
     const first = data?.pages?.[0];
     const history = index ? `${index.generation}:${index.requiredPv.history[id] ?? 0}` : undefined;
-    return { held: !!first, history, checklist: first?.checklist, self: first?.figures?.self, subtree: first?.figures?.subtree };
-  }, (a, b) => a.held === b.held && a.history === b.history && a.checklist === b.checklist && a.self === b.self && a.subtree === b.subtree, [root, id]);
+    return { held: !!first, history, self: first?.figures?.self, subtree: first?.figures?.subtree };
+  }, (a, b) => a.held === b.held && a.history === b.history && a.self === b.self && a.subtree === b.subtree, [root, id]);
 }
 /** One Task's reads as one group (resources.taskReadState): its view, and its History when the reports are shown. */
 export function useTaskReadState(root: string, id: string, reports: boolean) {

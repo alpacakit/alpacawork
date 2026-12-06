@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { isDefaultField } from "@alpacawork/contract";
 import type { Task, TaskDetail } from "@/data/types";
@@ -16,7 +15,7 @@ import { MarkdownBody } from "./MarkdownBody";
  * Markdown on the reader's Context page, opened from the entry under the title. They stand nowhere beside the
  * reports. Its agents write the values (CLI); the page only reads them.
  */
-export function TaskAbout({ task, onFollow, checklist }: { task: TaskDetail; onFollow: (id: string) => void; /** Under the goal: what judges it met. */ checklist?: ReactNode }) {
+export function TaskAbout({ task, onFollow }: { task: TaskDetail; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
   // The shipped definitions already contain everything their values need for display.
   const needsCatalog = task.values.fields.some(id => task.values.values[id] !== undefined && !isDefaultField(id));
@@ -28,8 +27,8 @@ export function TaskAbout({ task, onFollow, checklist }: { task: TaskDetail; onF
     {/* Its own box, so what comes first is first here and starts level with the dates, which it wraps around. */}
     <div data-task-context aria-busy={pending}>
       {pending ? <PendingRegion pending shape="text" />
-        : goal || rest ? <>{goal && <MarkdownBody text={goal} task={task} onFollow={onFollow} />}{checklist}{rest && <div className="not-first:[&>[data-markdown-body]>:first-child]:mt-type-section"><MarkdownBody text={rest} task={task} onFollow={onFollow} /></div>}</>
-        : <><Message tone="empty" size="line" className="mt-type-section first:mt-0" title={t("overview.empty")} />{checklist}</>}
+        : goal || rest ? <>{goal && <MarkdownBody text={goal} task={task} onFollow={onFollow} />}{rest && <div className="not-first:[&>[data-markdown-body]>:first-child]:mt-type-section"><MarkdownBody text={rest} task={task} onFollow={onFollow} /></div>}</>
+        : <Message tone="empty" size="line" className="mt-type-section first:mt-0" title={t("overview.empty")} />}
     </div>
   </div>;
 }

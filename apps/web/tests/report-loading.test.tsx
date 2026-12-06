@@ -99,27 +99,12 @@ test("a Task whose view cannot be read still shows its History", async () => {
   await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:known"]')).not.toBeNull());
 });
 
-test("the about pane does not start a report history read", async () => {
+test("Context does not load History or its checklist", async () => {
   const { data } = prepare(), calls = transport();
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "about" }));
   render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-  expect(calls.filter(c => c.url.includes("task/history?"))).toHaveLength(0);
-});
-
-test("the about pane reads its checklist again when the Task's History moves, without reading History", async () => {
-  const { data, index } = prepare(), calls = transport();
-  const checklist = () => calls.filter(c => c.url.includes("task/checklist?"));
-  act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "about" }));
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
-  await waitFor(() => expect(checklist()).toHaveLength(1));
-  const none = { unchecked: 0, ok: 0, ng: 0, excluded: 0 };
-  await act(async () => checklist()[0]!.answer({ summary: none, senders: {}, groups: [] }));
-  // Any record of the Task moves the version its History must come from; the index says so even with History unread.
-  act(() => queryClient.setQueryData(indexKey, { ...index, requiredPv: { ...index.requiredPv,
-    history: { ...index.requiredPv.history, T1: (index.requiredPv.history.T1 ?? 0) + 1 } } }));
-  await waitFor(() => expect(checklist()).toHaveLength(2));
-  expect(calls.filter(c => c.url.includes("task/history?"))).toHaveLength(0);
+  expect(calls.filter(c => /task\/(history|checklist)\?/.test(c.url))).toHaveLength(0);
 });
 
 test("only the missing history range waits, and a failed revalidation preserves the known report DOM", async () => {

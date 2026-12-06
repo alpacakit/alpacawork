@@ -770,6 +770,7 @@
         "unchecked": "Not checked yet"
       },
       "title": "Checks",
+      "heading": "Checklist",
       "turn": {
         "ok": "Passed {{n}}",
         "none": "All checks passed before this request"
