@@ -71,7 +71,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
   });
 }
 
-test("the column's rule runs on beside a day divider stuck at the top", async ({ page, runtime }) => {
+test("the History rail joins days and stays visible beside a stuck divider", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   // Two days of reports, enough for the older day's divider to stick while its rows pass under it.
   patchTask(runtime.root, 'T111', { logs: Array.from({ length: 24 }, (_, at) => ({ id: `rule-${at}`, kind: 'reported',
@@ -81,6 +81,33 @@ test("the column's rule runs on beside a day divider stuck at the top", async ({
   const reader = page.getByRole('complementary');
   const head = reader.locator('[data-day-head]').filter({ hasText: '9/23' });
   await expect(head).toHaveCount(1);
+  async function expectRailPaint(x: number, y: number, height: number) {
+    const shot = await page.screenshot({ clip: { x, y, width: 4, height }, scale: 'css' });
+    const painted = await page.evaluate(async ({ png, height }) => {
+      const image = new Image(); image.src = `data:image/png;base64,${png}`; await image.decode();
+      const paint = Object.assign(document.createElement('canvas'), { width: 4, height }).getContext('2d')!;
+      paint.drawImage(image, 0, 0);
+      const data = paint.getImageData(0, 0, 4, height).data;
+      for (let offset = 0; offset < data.length; offset += 16) {
+        if (data.slice(offset, offset + 3).every((channel, index) => channel === data[offset + 12 + index])) return false;
+      }
+      return true;
+    }, { png: shot.toString('base64'), height });
+    expect(painted).toBe(true);
+  }
+  await head.evaluate(element => {
+    const scroller = element.closest('[data-reader-content]')!;
+    scroller.scrollTop += element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 100;
+  });
+  await settleMotion(page, reader);
+  const join = await head.evaluate(element => {
+    const day = element.closest('[data-day]')!;
+    const headBox = element.getBoundingClientRect();
+    const y = Math.ceil(day.previousElementSibling!.getBoundingClientRect().bottom);
+    return { x: Math.round(headBox.left), y, height: Math.ceil(headBox.bottom) + 1 - y };
+  });
+  // Sample inside the rail's right edge, beyond the column border. Every pixel row through the join should be painted.
+  await expectRailPaint(join.x, join.y, join.height);
   await head.evaluate(element => {
     const scroller = element.closest('[data-reader-content]')!;
     scroller.scrollTop += element.closest('[data-day]')!.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 200;
@@ -88,19 +115,10 @@ test("the column's rule runs on beside a day divider stuck at the top", async ({
   await settleMotion(page, reader);
   const { x, y, top } = await head.evaluate(element => {
     const box = element.getBoundingClientRect();
-    return { x: element.closest('[data-report-feed] > ol')!.getBoundingClientRect().left, y: box.top + box.height / 2, top: element.closest('[data-reader-content]')!.getBoundingClientRect().top };
+    return { x: box.left, y: box.top + box.height / 2, top: element.closest('[data-reader-content]')!.getBoundingClientRect().top };
   });
   expect(y - top).toBeLessThan(20);
-  // One pixel row from the rule to the divider's ground beside it: the rule is drawn, not covered by that ground.
-  const shot = await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 4, height: 1 } });
-  const [rule, ground] = await page.evaluate(async png => {
-    const image = new Image(); image.src = `data:image/png;base64,${png}`; await image.decode();
-    const paint = Object.assign(document.createElement('canvas'), { width: 4, height: 1 }).getContext('2d')!;
-    paint.drawImage(image, 0, 0);
-    const data = paint.getImageData(0, 0, 4, 1).data;
-    return [[...data.slice(0, 3)], [...data.slice(12, 15)]];
-  }, shot.toString('base64'));
-  expect(rule).not.toEqual(ground);
+  await expectRailPaint(Math.round(x), Math.round(y), 1);
 });
 
 for (const [width, height, full] of [[1440, 900, false], [390, 844, false]] as const) {
