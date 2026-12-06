@@ -134,7 +134,7 @@ export async function checklistTimeline(
   }
 
   const ownSkillsOf = (run: ReadRunRecord): string[] => {
-    const found = new Set<string>(tallySkills(rawTallies.get(run.id) ?? null));
+    const found = new Set<string>();
     for (const step of stepReadsByRun.get(run.id) ?? []) {
       for (const skill of step.skills) found.add(skill);
     }
@@ -280,7 +280,7 @@ export async function checklistTimeline(
           preview: words, more: words !== message.words, body: message.words, turnRef: null });
       }
       entries.push({
-        kind: 'instruction', id: `req:${request.id}`, at: request.submittedAt,
+        kind: 'instruction', id: `req:${request.id}`, sourceId: request.id, at: request.submittedAt,
         relation: question ? 'answer' : from.role === 'parent' ? 'parent_request'
           : from.role === 'owner' || from.role === 'member' ? 'member_request' : 'run_request',
         run: run?.id ?? null, from, to: run ? runActor(run) : null,
@@ -294,12 +294,12 @@ export async function checklistTimeline(
       const run = related.get(questions.get(entry.questionId) ?? '');
       if (!run && !cited.has(entry.id)) continue;
       const from = actorOf(entry.actor, entry.runId);
-      const body = source.answerTexts[entry.id];
-      if (!from || !body) continue;
-      const preview = compactPreview(body);
+      if (!from) continue;
+      const body = source.answerTexts[entry.id] ?? null;
+      const preview = compactPreview(body ?? '');
       entries.push({
-        kind: 'instruction', id: `ans:${entry.id}`, at: entry.at, relation: 'answer', run: run?.id ?? null,
-        from, to: run ? runActor(run) : null, preview, more: preview !== body, body, turnRef: null,
+        kind: 'instruction', id: `ans:${entry.id}`, sourceId: entry.id, at: entry.at, relation: 'answer', run: run?.id ?? null,
+        from, to: run ? runActor(run) : null, preview, more: body !== null && preview !== body, body, turnRef: null,
       });
     }
   }

@@ -139,7 +139,7 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
   const [open, setOpen] = useState(false);
   // Opened, it leads with what set its mark (now, or when the record ended), or with the result its reader picked until
   // it is closed again.
-  const saidRef = useRef<HTMLDivElement>(null);
+  const saidRef = useRef<HTMLParagraphElement>(null);
   const [picked, pick] = useState<number | null>(null);
   const all = tries(item), until = asOf(at), standing = standingAt(item, at);
   const chosen = all.find(each => each.event.seq === picked) ?? all.find(each => each.event === standing);
@@ -196,15 +196,15 @@ const SAID_RULE = { ok: "border-done", ng: "border-(--sent-back)" } as const;
  * ("Result 3: NG"), then when and who sent it, and in a record whether it came after the request (`after`); what was done
  * to the item itself (added, reopened, set aside) by what it was.
  */
-function Said({ event, n, after, senders, saidRef }: { saidRef: React.RefObject<HTMLDivElement | null>; event: Event; n: number | undefined; after: boolean; senders: Senders }) {
+function Said({ event, n, after, senders, saidRef }: { saidRef: React.RefObject<HTMLParagraphElement | null>; event: Event; n: number | undefined; after: boolean; senders: Senders }) {
   const { t, clock } = useTurnWords();
   const actor = senderActor(event.run, senders);
   const sent = event.kind === "ok" || event.kind === "ng" ? event : null;
   const detail = sent?.detail;
   const trial = detail?.trial;
   const what = sent ? t(`turns.checklist.status.${sent.kind}`) : t(`turns.checklist.event.${event.kind}`);
-  return <div ref={saidRef} data-check-said className={`flex min-w-0 flex-col gap-1 border-l-2 pl-3 ${sent ? SAID_RULE[sent.kind] : "border-rule"}`}>
-    <p className="m-0 flex flex-wrap items-baseline gap-x-2">
+  return <div data-check-said className={`flex min-w-0 flex-col gap-1 border-l-2 pl-3 ${sent ? SAID_RULE[sent.kind] : "border-rule"}`}>
+    <p ref={saidRef} tabIndex={-1} className="checklist-destination m-0 flex flex-wrap items-baseline gap-x-2 rounded-sm focus-visible:outline-2">
       <span className={sent ? `font-semibold ${TONE[sent.kind]}` : "text-ink"}>{sent && n ? t("turns.checklist.nth", { n, what }) : what}</span>
       <span className="text-xs text-soft tabular-nums">{clock(event.at)}</span>
       {(actor || event.run) && <span className="text-xs text-soft">{actor ? <ChecklistActor actor={actor} /> : event.run}</span>}

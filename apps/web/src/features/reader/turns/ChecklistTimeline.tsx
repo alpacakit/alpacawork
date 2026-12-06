@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type {
   ChecklistRunTally,
@@ -15,7 +15,7 @@ import { turnResources } from "@/data/turns";
 import { agentModelName, modelLabel } from "@/domain/agent-label";
 import { tokenText } from "@/domain/tokens";
 import { AgentLabel } from "@/features/people/AgentLabel";
-import { reducedMotion } from "@/lib/motion";
+import { scrollReport } from "../scroll-report";
 import { LANE_TINT } from "../lanes";
 import { keepPressedRow } from "../reading-position";
 import type { Try } from "./turn-checks";
@@ -115,7 +115,7 @@ export function ChecklistTimeline({
   open: boolean;
   inWell: boolean;
   pick: (seq: number) => void;
-  saidRef: React.RefObject<HTMLDivElement | null>;
+  saidRef: React.RefObject<HTMLParagraphElement | null>;
 }) {
   const { t } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
@@ -126,6 +126,9 @@ export function ChecklistTimeline({
     enabled: open && !!taskId,
   });
   const data = timelineRead.data;
+  const timelineId = useId();
+  const sources = useMemo(() => new Map(data?.entries.flatMap(entry =>
+    entry.kind === "instruction" && entry.sourceId ? [[entry.sourceId, entry] as const] : [])), [data]);
 
   const rows = useMemo(() => {
     const list: TimelineRow[] = [];
@@ -224,7 +227,7 @@ export function ChecklistTimeline({
                 title={row.after ? t("turns.checklist.afterThis") : undefined}
                 onClick={press => {
                   if (chosen) {
-                    saidRef.current?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+                    jumpTo(saidRef.current);
                     return;
                   }
                   keepPressedRow(press.currentTarget);
@@ -260,6 +263,7 @@ export function ChecklistTimeline({
         if (row.kind === "check_event") {
           const event = row.event;
           const actor = senderActor(event.run, senders);
+          const source = event.because && sources.get(event.because);
           return <li key={row.id} data-check-row="event" className="relative flex min-w-0 items-stretch gap-2">
             <div aria-hidden className="relative w-5 flex-none">
               {railLine}
@@ -269,19 +273,32 @@ export function ChecklistTimeline({
               <TimeCell at={event.at} />
               <span className="text-row-words">{t(`turns.checklist.event.${event.kind}`)}</span>
               {actor && <ChecklistActor actor={actor} quiet />}
+              {source && <button type="button" onClick={() => jumpTo(document.getElementById(`${timelineId}-${source.id}`))}
+                className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-sm px-1 underline underline-offset-2 hover:bg-row-pointed focus-visible:outline-2">
+                <span>{t("turns.checklist.timeline.source")} · {t(`turns.checklist.timeline.relation.${source.relation}`)}</span>
+                <TimeCell at={source.at} /><ChecklistActor actor={source.from} quiet />
+              </button>}
+              {event.because && data && !source && <span>{t("turns.checklist.timeline.sourceUnknown")}</span>}
             </div>
           </li>;
         }
 
         const entry = row.entry;
         if (entry.kind === "instruction") {
-          return <InstructionRow key={row.id} taskId={taskId} entry={entry} railLine={railLine} />;
+          return <InstructionRow id={`${timelineId}-${entry.id}`} key={row.id} taskId={taskId} entry={entry} railLine={railLine} />;
         }
 
         return <FactRow key={row.id} entry={entry} railLine={railLine} />;
       })}
     </ol>
   </div>;
+}
+
+function jumpTo(target: HTMLElement | null) {
+  if (!target) return;
+  target.focus({ preventScroll: true });
+  if (target.closest("[data-reader-content]")) scrollReport(target, "start");
+  else target.scrollIntoView({ block: "start" });
 }
 
 function TimeCell({ at }: { at: string }) {
@@ -347,11 +364,13 @@ function RunTallyNote({ tally }: { tally: ChecklistRunTally }) {
 }
 
 function InstructionRow({
+  id,
   taskId,
   entry,
   railLine,
 }: {
   taskId: string | null;
+  id: string;
   entry: Extract<ChecklistTimelineEntry, { kind: "instruction" }>;
   railLine: React.ReactNode;
 }) {
@@ -393,7 +412,7 @@ function InstructionRow({
     ? expandable ? "bg-you-ground hover:bg-you-hover" : "bg-you-ground"
     : expandable ? "bg-transparent hover:bg-row-pointed" : "bg-transparent";
 
-  return <li data-check-row={isUser ? "user" : "instruction"} data-yours={isUser ? "true" : undefined} className="relative flex min-w-0 items-stretch gap-2">
+  return <li id={id} tabIndex={-1} data-check-row={isUser ? "user" : "instruction"} data-yours={isUser ? "true" : undefined} className="checklist-destination relative flex min-w-0 items-stretch gap-2">
     <div aria-hidden className="relative w-5 flex-none">
       {railLine}
       <span className={`absolute left-1/2 top-4 z-1 -translate-x-1/2 -translate-y-1/2 rounded-full ${isUser ? "size-2.5" : "size-2 bg-soft"}`}
@@ -409,6 +428,7 @@ function InstructionRow({
             </button>
           : <div className="flex w-full min-w-0 flex-col gap-1 px-2.5 py-2">
               {meta}
+              {!entry.preview && entry.body === null && <span className="text-xs text-soft">{t("turns.checklist.timeline.bodyUnknown")}</span>}
               {entry.preview && <span className={`min-w-0 wrap-anywhere text-sm ${isUser ? "font-medium text-ink" : "text-row-words"}`}>{entry.preview}</span>}
             </div>}
         {entry.userQuote && <blockquote className="mx-2.5 mb-2 border-l-2 border-rule pl-2 text-sm whitespace-pre-wrap wrap-anywhere">

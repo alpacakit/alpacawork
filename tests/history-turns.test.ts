@@ -844,8 +844,8 @@ test('a checklist relates requests by their receiving run and answers by their q
       run('R4', 'T2', 'owner', 'unrelated', 5, 6)] };
   const result = await checklistTimeline(frame(new FakeRecords([bundle('P1'), current])), 'T2', 'C1', root, new ProjectedHistory());
   assert.deepEqual(result.entries.filter(event => event.kind === 'instruction')
-    .map(event => [event.id, event.from.role, event.run]), [
-    ['req:first', 'user', 'R2'], ['req:joined', 'owner', 'R2'], ['ans:original-answer', 'user', 'R2'],
+    .map(event => [event.id, event.sourceId, event.from.role, event.run]), [
+    ['req:first', 'first', 'user', 'R2'], ['req:joined', 'joined', 'owner', 'R2'], ['ans:original-answer', 'original-answer', 'user', 'R2'],
   ]);
   assert.deepEqual(Object.keys(result.runs), ['R2']);
 });

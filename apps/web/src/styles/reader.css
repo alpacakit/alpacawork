@@ -46,10 +46,13 @@
 [data-placing] [data-report-feed] li.history-row, [data-report-feed] li.history-row[data-open-work] { content-visibility: visible; }
 /* Every timeline destination clears only the bands actually shown over its scrollport: its own day's divider, if any,
  * and the fade under it (--day-clear), so the ring of a row jumped to stands whole under it. */
-[data-report-feed] :is([data-report-key], [data-folded-report], [data-working-run], button[aria-expanded]) { scroll-margin-top: var(--day-clear); }
-.reader-reading:has([data-reader-header="shown"]) :is([data-reader-divider], [data-report-feed] :is([data-report-key], [data-folded-report], [data-working-run], button[aria-expanded])) {
-  @variant narrow { scroll-margin-top: calc(var(--reader-header-h, 0px) + var(--day-clear, 0px)); }
+.reader-reading:has([data-reader-header="shown"]) {
+  @variant narrow { --reader-head-over: var(--reader-header-h, 0px); }
 }
+[data-reader-divider], [data-report-feed] :is([data-report-key], [data-folded-report], [data-working-run], button[aria-expanded]) {
+  scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-clear, 0px));
+}
+.checklist-destination { scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-clear, 0px) + 0.5rem); }
 /* A row of a turn's work clears the names over its lines as well (.lane-head). */
 [data-report-feed] li.turn-row { scroll-margin-top: calc(var(--day-over) + 4.5rem); }
 .reader-reading:has([data-reader-header="shown"]) [data-report-feed] li.turn-row {

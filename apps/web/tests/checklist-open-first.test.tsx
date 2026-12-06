@@ -1,9 +1,9 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { TaskChecklistView } from "@alpacawork/contract";
+import type { TaskChecklistTimeline, TaskChecklistView } from "@alpacawork/contract";
 
-const read = vi.hoisted(() => ({ checklist: vi.fn(), timeline: vi.fn(async () => ({ runs: {}, entries: [] })) }));
+const read = vi.hoisted(() => ({ checklist: vi.fn(), timeline: vi.fn(async (): Promise<Pick<TaskChecklistTimeline, "runs" | "entries">> => ({ runs: {}, entries: [] })) }));
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root" }));
 vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnResources: {
   request: () => ({ queryKey: ["request"], queryFn: async () => null }),
@@ -165,6 +165,11 @@ test("a check opens to the last thing said of it, numbered among its results, ea
   expect(tryMarks(row!).map(mark => mark.getAttribute("aria-label"))).toEqual(["turns.checklist.nth 3", "turns.checklist.nth 2", "turns.checklist.nth 1"]);
   tryMarks(row!)[2]!.click();
   await waitFor(() => expect(said(row!)).toContain("ng said at 2026-12-04T10:05:00Z"));
+  const heading = row!.parentElement!.querySelector<HTMLElement>("[data-check-said] > p")!;
+  heading.scrollIntoView = vi.fn();
+  tryMarks(row!)[2]!.click();
+  expect(document.activeElement).toBe(heading);
+  expect(heading.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
   // One result alone is what the part leads with already: no row of results.
   single!.click();
   await waitFor(() => expect(said(single!)).toContain("ok said at 2026-12-04T10:20:00Z"));
@@ -189,4 +194,25 @@ test("opening a check reads its context on demand, and a failed read still leave
   await waitFor(() => expect(read.timeline).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(container.textContent).not.toContain("turns.checklist.timeline.unread"));
   expect(said(row)).toContain("turns.checklist.nth 3");
+});
+
+test("a reopened row leads to its recorded answer and leaves an unresolved cause unlinked", async () => {
+  const again = (seq: number, because: string) => ({ ...sent(seq, "ng", to), kind: "reopened", detail: pin, because });
+  const check = item("layout", "ng", [...fixed.events, again(3, "answer-id"), again(4, "missing-id")]);
+  read.checklist.mockResolvedValueOnce({ summary: summary([check]), groups: [group("Screen", [check])], senders: {} });
+  read.timeline.mockResolvedValueOnce({ runs: {}, entries: [{ kind: "instruction", id: "ans:answer-id", sourceId: "answer-id",
+    from: { role: "user" }, relation: "answer", at: from, run: null, body: "Keep the heading.", preview: "Keep the heading.", more: false, turnRef: null }] });
+  const { container } = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
+  const row = await waitFor(() => { const row = container.querySelector<HTMLButtonElement>("li li > button"); expect(row).toBeTruthy(); return row!; });
+  row.click();
+  const source = await waitFor(() => {
+    const links = container.querySelectorAll<HTMLButtonElement>("[data-check-row=event] button");
+    expect(links.length).toBe(1); return links[0]!;
+  });
+  expect(source.querySelector("time")?.dateTime).toBe(from);
+  const answer = container.querySelector<HTMLElement>("[data-check-row=user]")!;
+  answer.scrollIntoView = vi.fn();
+  source.click();
+  expect(document.activeElement).toBe(answer);
+  expect(answer.textContent).toContain("Keep the heading.");
 });

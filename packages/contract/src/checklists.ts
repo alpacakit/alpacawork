@@ -247,6 +247,7 @@ export const checklistTimelineEntrySchema = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('instruction'),
+    sourceId: z.string().optional(),
     id: z.string().min(1),
     at: timelineTime,
     relation: z.enum(['run_request', 'member_request', 'parent_request', 'answer']),
