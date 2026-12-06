@@ -78,9 +78,9 @@ function AgentBlock({ agent, listed, now, shown }: { agent: AgentLimits; listed:
       <h3 className="m-0 -ms-7 flex flex-none items-center gap-2 text-sm font-semibold">
         <span className="grid size-5 flex-none place-items-center"><AgentMark name={agent.adapter} kind={agent.adapter} roomy /></span>
         <span className="cap-box">{name}</span></h3>
+      {agent.account && <span data-limit-account className="max-w-full min-w-0 wrap-anywhere text-xs text-muted">{agent.account}</span>}
       {!listed && <span data-limit-unlisted className="min-w-0 text-xs text-muted">
         {t("limits.notListed", { title: t("panels:agentSettings.aiStack.title") })}</span>}
-      {agent.account && <span data-limit-account className="max-w-full min-w-0 wrap-anywhere text-xs text-muted">{agent.account}</span>}
     </div>
     {note && <p className="m-0 text-xs text-muted">{note}</p>}
     {/* The latest read failed: the windows are the older ones, and say from when. */}
