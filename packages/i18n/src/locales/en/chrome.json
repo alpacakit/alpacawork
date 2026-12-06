@@ -31,8 +31,8 @@
       "window": "Window"
     },
     "none": "No limits apply now",
-    "openStack": "Open “{{title}}” in settings",
     "notListed": "Not in “{{title}}”",
+    "openStack": "Open “{{title}}” in settings",
     "readAgo_one": "Updated {{count}} min ago",
     "readAgo_other": "Updated {{count}} min ago",
     "readNow": "Updated just now",

@@ -30,8 +30,8 @@
       "window": "周期"
     },
     "none": "当前没有上限",
-    "openStack": "在设置中打开“{{title}}”",
     "notListed": "不在“{{title}}”中",
+    "openStack": "在设置中打开“{{title}}”",
     "readAgo_other": "{{count}} 分钟前更新",
     "readNow": "刚刚更新",
     "refresh": "立即刷新",
