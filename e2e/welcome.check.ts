@@ -39,11 +39,23 @@ test("the tutorial keeps keyboard focus when the exit confirmation is cancelled 
     stage: "started", at: Date.now(), seen: ["send", "send-ready", "received"], cursor: "working",
   })));
   await open(page, runtime);
-  await page.locator('[data-guide-balloon="working"] [data-guide-close]').click();
+  const workingClose = page.locator('[data-guide-balloon="working"] [data-guide-close]');
+  await workingClose.click();
   await expect(continueButton).toBeFocused();
   const otherTab = await page.context().newPage();
   try {
     await open(otherTab, runtime);
+    const reviewSection = otherTab.locator('[data-section="review"] button[aria-expanded]');
+    await reviewSection.click();
+    await expect(page.locator('[data-row-section="review"]')).toHaveCount(0);
+    await page.bringToFront();
+    await page.keyboard.press("Escape");
+    await expect(workingClose).toBeHidden();
+    await reviewSection.click();
+    await page.bringToFront();
+    await expect(workingClose).toBeFocused();
+
+    await workingClose.click();
     await showAgain(otherTab);
     await expect(firstStep).toBeAttached();
     await page.bringToFront();

@@ -299,9 +299,9 @@ const same = (a: Placed | null | undefined, b: Placed | null) => a === b || !!a 
  * The guide's balloon, put once on the page: for the step that holds now (guide-definition.ts), beside the part it
  * names, with an arrow to it and a quiet ring round it. Nothing covers the page and nothing is held: only its buttons
  * take a press, so what is under the balloon stays pressable. It follows the part as the window is resized, scrolled or
- * redrawn, and is not drawn while that part is not seen or a dialog is over the page. Read out as a status; it never
- * takes the focus. It also starts the guide (useGuideStart), stores the stage as it moves (useGuideStage) and says when
- * it is over (useOverNotice); while no guide goes on, nothing else is read for it.
+ * redrawn, and is not drawn while that part is not seen or another dialog is over the page. Read out as a status;
+ * focus returns to it when its exit confirmation is dismissed. It also starts the guide (useGuideStart), stores the
+ * stage as it moves (useGuideStage) and says when it is over (useOverNotice); while no guide goes on, nothing else is read for it.
  */
 export function GuideBalloon() {
   useGuideStart();
@@ -315,25 +315,25 @@ export function GuideBalloon() {
 
 function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStage }) {
   const reads = useMemo(() => new Set(stepsLeft(screen, stage.seen).flatMap(entry => entry.reads ?? [])), [screen, stage]);
-  const [placement, setPlaced] = useState<(Placed & { step: string }) | null>(null);
+  const [placement, setPlaced] = useState<(Placed & { step: string; restoreFocus: boolean }) | null>(null);
   const { entry, again, acknowledge, facts } = useGuide(screen, stage, reads, placement?.step ?? null);
   const placed = placement && placement.step === entry?.id ? placement : null;
   const dialog = useDialogStore((state) => state.dialog);
   const part = entry?.part && !(dialog && dialog.kind !== "input") ? PARTS[entry.part] : null;
   const balloon = useRef<HTMLDivElement>(null);
   const [confirmExit, setConfirmExit] = useState(false);
-  const [returnToGuide, setReturnToGuide] = useState(false);
+  const returnToGuide = useRef(false);
   const covered = useRef(false);
   // Keep the balloon in place behind its own dialog, which makes the target temporarily unavailable to hit testing.
   useLayoutEffect(() => { covered.current = confirmExit; }, [confirmExit]);
-  // A different step can become current under the dialog. Give focus back once its balloon is visible.
+  // Return focus only after the position check has found a visible target since the dialog closed.
   useLayoutEffect(() => {
-    if (!returnToGuide || confirmExit || !placed) return;
+    if (!placed?.restoreFocus || !returnToGuide.current || confirmExit) return;
     const close = balloon.current?.querySelector<HTMLButtonElement>("[data-guide-close]");
     if (!close) return;
+    returnToGuide.current = false;
     giveFocusBack([close]);
-    setReturnToGuide(false);
-  }, [returnToGuide, confirmExit, placed]);
+  }, [confirmExit, placed]);
   // While the step's motion plays (useShowStep), the balloon and its ring stay where they stood.
   const showing = useShowStep(entry ?? null, placed !== null && !confirmExit);
   useLayoutEffect(() => {
@@ -369,7 +369,11 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
       const seen = target ? seenBoxOf(target) : null, reach = entry.show ? showHowReach(entry.show) : 0;
       const next = seen && own ? { ...placeBalloon({ ...seen, top: seen.top - reach, height: seen.height + 2 * reach }, { width: own.width, height: own.height },
         { width: innerWidth, height: innerHeight }, entry.side ?? "top", entry.align, clear), target: seen } : null;
-      if (!same(last, next)) { last = next; setPlaced(next && { ...next, step: entry.id }); }
+      const restoreFocus = next !== null && returnToGuide.current;
+      if (!same(last, next) || restoreFocus) {
+        last = next;
+        setPlaced(next && { ...next, step: entry.id, restoreFocus });
+      }
       roomed = keepRoom(roomed, next && own ? own : null);
     };
     update();
@@ -397,7 +401,7 @@ function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStag
           onExit={() => setConfirmExit(true)} />
       </div>
     </>}
-    {confirmExit && <GuideExitDialog screen={screen} dismiss={() => setConfirmExit(false)} returnFocus={() => setReturnToGuide(true)} />}
+    {confirmExit && <GuideExitDialog screen={screen} dismiss={() => setConfirmExit(false)} returnFocus={() => { returnToGuide.current = true; }} />}
   </>, document.body);
 }
 
