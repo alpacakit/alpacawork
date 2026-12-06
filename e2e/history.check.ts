@@ -81,19 +81,18 @@ test("the History rail joins days and stays visible beside a stuck divider", asy
   const reader = page.getByRole('complementary');
   const head = reader.locator('[data-day-head]').filter({ hasText: '9/23' });
   await expect(head).toHaveCount(1);
-  async function expectRailPaint(x: number, y: number, height: number) {
+  async function railPaint(x: number, y: number, height: number) {
     const shot = await page.screenshot({ clip: { x, y, width: 4, height }, scale: 'css' });
-    const painted = await page.evaluate(async ({ png, height }) => {
+    return page.evaluate(async ({ png, height }) => {
       const image = new Image(); image.src = `data:image/png;base64,${png}`; await image.decode();
       const paint = Object.assign(document.createElement('canvas'), { width: 4, height }).getContext('2d')!;
       paint.drawImage(image, 0, 0);
       const data = paint.getImageData(0, 0, 4, height).data;
-      for (let offset = 0; offset < data.length; offset += 16) {
-        if (data.slice(offset, offset + 3).every((channel, index) => channel === data[offset + 12 + index])) return false;
-      }
-      return true;
+      return Array.from({ length: height }, (_, row) => {
+        const offset = row * 16;
+        return { edge: Array.from(data.slice(offset, offset + 3)), ground: Array.from(data.slice(offset + 12, offset + 15)) };
+      });
     }, { png: shot.toString('base64'), height });
-    expect(painted).toBe(true);
   }
   await head.evaluate(element => {
     const scroller = element.closest('[data-reader-content]')!;
@@ -104,21 +103,34 @@ test("the History rail joins days and stays visible beside a stuck divider", asy
     const day = element.closest('[data-day]')!;
     const headBox = element.getBoundingClientRect();
     const y = Math.ceil(day.previousElementSibling!.getBoundingClientRect().bottom);
-    return { x: Math.round(headBox.left), y, height: Math.ceil(headBox.bottom) + 1 - y };
+    return {
+      x: Math.round(headBox.left), y, height: Math.ceil(headBox.bottom) + 1 - y,
+      gap: Math.round((y + headBox.top) / 2) - y,
+      label: Math.round(headBox.top + headBox.height / 2) - y,
+    };
   });
   // Sample inside the rail's right edge, beyond the column border. Every pixel row through the join should be painted.
-  await expectRailPaint(join.x, join.y, join.height);
+  const joinPaint = await railPaint(join.x, join.y, join.height);
+  for (const { edge, ground } of joinPaint) expect(edge).not.toEqual(ground);
+  expect(joinPaint[join.label]!.edge).toEqual(joinPaint[join.gap]!.edge);
   await head.evaluate(element => {
     const scroller = element.closest('[data-reader-content]')!;
-    scroller.scrollTop += element.closest('[data-day]')!.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 200;
+    const row = element.parentElement!.querySelectorAll('[data-rail-line]')[2]!.getBoundingClientRect();
+    // Put the middle of one row's rail under the divider's fade, clear of its mark and row boundaries.
+    scroller.scrollTop += row.top + row.height / 2 - scroller.getBoundingClientRect().top - 16;
   });
   await settleMotion(page, reader);
-  const { x, y, top } = await head.evaluate(element => {
+  const { x, y, bottom, top } = await head.evaluate(element => {
     const box = element.getBoundingClientRect();
-    return { x: box.left, y: box.top + box.height / 2, top: element.closest('[data-reader-content]')!.getBoundingClientRect().top };
+    return { x: Math.round(box.left), y: Math.round(box.top + box.height / 2), bottom: Math.ceil(box.bottom), top: element.closest('[data-reader-content]')!.getBoundingClientRect().top };
   });
   expect(y - top).toBeLessThan(20);
-  await expectRailPaint(Math.round(x), Math.round(y), 1);
+  const [divider] = await railPaint(x, y, 1);
+  expect(divider!.edge).not.toEqual(divider!.ground);
+  const underDivider = await railPaint(x, bottom, 10);
+  const clear = underDivider.at(-1)!;
+  expect(clear.edge).not.toEqual(clear.ground);
+  for (const { edge } of underDivider) expect(edge).toEqual(clear.edge);
 });
 
 for (const [width, height, full] of [[1440, 900, false], [390, 844, false]] as const) {

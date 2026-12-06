@@ -78,6 +78,7 @@
 .day-rail {
   top: calc(-1 * var(--day-gap));
   bottom: 0;
+  z-index: 1;
   background: color-mix(in srgb, var(--color-muted) 40%, var(--color-lit));
 }
 .day-words {
@@ -97,7 +98,8 @@
   transition: opacity var(--motion-base) var(--ease-out);
 }
 .day-words::before { inset: 0 100% -1px auto; z-index: -1; width: 0.75rem; background: var(--color-lit); }
-.day-words::after { inset: calc(100% + 1px) 0 auto; height: 0.5rem; background: linear-gradient(var(--color-lit), transparent); }
+/* The rail straddles the column edge. Start the fade inside the border so the next row's stroke stays whole. */
+.day-words::after { inset: calc(100% + 1px) 0 auto 1px; height: 0.5rem; background: linear-gradient(var(--color-lit), transparent); }
 /* Stuck, its ground also reaches up under the phone's reading header. The header is a layer of its own, so the
  * two edges never meet exactly: a measured room is off by a fraction, a fractional pixel ratio splits the shared pixel
  * row, and while the header slides away each moves on its own. Whatever is between them is the divider's ground,
@@ -107,7 +109,7 @@
   .day-words::before, .day-words::after { opacity: 1; }
   .day-words::before { inset: calc(-1 * var(--reader-header-h, 0px)) 0 -1px -0.75rem; width: auto; }
 }
-/* Where a stuck divider cannot be told apart, the rail stays covered beside every one. */
+/* Without scroll-state queries, cover the row marks beside every divider. */
 @supports not (container-type: scroll-state) { .day-words::before { opacity: 1; } }
 /* On a phone it stays under the reading header, and rises with it when the header goes, as the list's sticky heads
  * follow its bar (TimeTree): only then does its place change. */
