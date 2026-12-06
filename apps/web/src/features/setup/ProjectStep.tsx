@@ -10,7 +10,7 @@ import { problemText } from "@/features/forms/problem-text";
 import { ProjectLocationRow, ProjectNameRow, ProjectPolicySection } from "@/features/panels/ProjectSettings";
 import { SettingsSaveError } from "@/features/panels/SettingsSaveError";
 import { useProjectSave, type Project } from "@/features/panels/use-project-save";
-import { FailureLine, Loading, StepButtons } from "./parts";
+import { FailureLine, StepButtons } from "./parts";
 
 /**
  * Step 4: the project setup made, with the rows its settings have for its name, its code location and its policy (the
@@ -50,22 +50,28 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
   const { form, base, query, tasksSchema, busy: saving, unconfirmed, unproven, blocked, writeDisabled, reread } = useProjectSave(project);
   const { isDirty, isSubmitting } = useFormState({ control: form.control });
   const title = useWatch({ control: form.control, name: "title" }) ?? "";
-  const failedRead = base === null ? [query, tasksSchema].find(read => read.isError) : undefined;
-  if (failedRead) return <ReadFailure what={t("project.title")} error={failedRead.error} retry={() => void failedRead.refetch()} />;
-  if (base === null) return <Loading />;
+  const hasDraft = base !== null;
+  const failedReads = hasDraft ? [] : [query, tasksSchema].filter(read => read.isError);
+  const loading = !hasDraft && failedReads.length === 0;
+  const loadingText = t("loading", { ns: "ui" });
   const working = busy || saving || isSubmitting;
   return <FormProvider {...form}>
     <div data-setup-panel="project">
+      <span role="status" className="sr-only">{loading && loadingText}</span>
       {/* Settings' own rows, each stacked (its name, its hint, then the control): the panel is narrower than Settings. */}
-      <fieldset disabled={working} className="m-0 -mt-3 min-w-0 border-0 p-0 [&_[data-slot=setting-row]]:grid-cols-1 [&_[data-slot=setting-row]]:gap-y-2 [&_[data-slot=setting-row]:first-child]:border-t-0 [&_#project-policy]:min-h-40">
-        <ProjectNameRow />
-        <ProjectLocationRow project={project} projects={projects} rootHint={path => t("project.cwdHint", { path })} />
+      <fieldset disabled={!hasDraft || working} className="m-0 -mt-3 min-w-0 border-0 p-0 [&_[data-slot=setting-row]]:grid-cols-1 [&_[data-slot=setting-row]]:gap-y-2 [&_[data-slot=setting-row]:first-child]:border-t-0 [&_#project-policy]:min-h-40">
+        <ProjectNameRow preview={hasDraft ? undefined : project.title} />
+        <ProjectLocationRow project={project} projects={projects} preview={hasDraft ? undefined : project.cwd ?? ""}
+          rootHint={path => t("project.cwdHint", { path })} />
         <div className="mt-8" />
-        <ProjectPolicySection project={project} projects={projects} note={t("project.policyNote")} />
+        <ProjectPolicySection project={project} projects={projects} note={t("project.policyNote")}
+          unread={hasDraft ? undefined : loading ? loadingText : "—"} />
       </fieldset>
-      <SettingsSaveError form={form} reread={reread} rereadLabel={t("project.reread")} unconfirmed={unconfirmed} unproven={unproven} />
-      <StepButtons back={{ onClick: onBack, disabled: working }} failure={failed}>
-        <Button data-setup-finish className="min-h-11 px-6 narrow:w-full" disabled={working || !title.trim() || blocked || writeDisabled}
+      {hasDraft && <SettingsSaveError form={form} reread={reread} rereadLabel={t("project.reread")} unconfirmed={unconfirmed} unproven={unproven} />}
+      <StepButtons back={{ onClick: onBack, disabled: working }}
+        failure={failedReads.length > 0 ? <ReadFailure className="mb-3" what={t("project.title")} error={failedReads[0]!.error}
+          disabled={failedReads.some(read => read.isFetching)} retry={() => failedReads.forEach(read => void read.refetch())} /> : failed}>
+        <Button data-setup-finish className="min-h-11 px-6 narrow:w-full" disabled={!hasDraft || working || !title.trim() || blocked || writeDisabled}
           onClick={() => void onFinish(isDirty ? form.save : undefined)}>{t("project.finish")}</Button>
       </StepButtons>
     </div>
