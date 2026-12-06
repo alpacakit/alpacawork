@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { skillInstallRequestSchema, skillInstallResponseSchema, skillJobSchema, skillsLatestResponseSchema, skillsResponseSchema,
+import { skillInstallRequestSchema, skillInstallResponseSchema, skillJobSchema, skillsLatestResponseSchema, skillsResponseSchema, updateSkillsSchema,
   type SkillJob, type SkillName } from "@alpacawork/contract";
 import { ApiError, retryOf } from "./client";
 import { workspaceWriteBasis } from "./connection";
@@ -14,6 +14,16 @@ export function useSkills() {
     queryKey: ["skills", root] as const,
     queryFn: ({ signal }) => api.request("skills", skillsResponseSchema, signal),
     // What is installed changes outside this screen: each opening reads it afresh.
+    staleTime: 0,
+  });
+}
+
+/** Only the names used by the app update tab. */
+export function useUpdateSkills() {
+  const root = useWorkspaceInfo((info) => info.root);
+  return useQuery({
+    queryKey: ["update-skills", root] as const,
+    queryFn: ({ signal }) => api.request("update/skills", updateSkillsSchema, signal),
     staleTime: 0,
   });
 }
@@ -69,6 +79,8 @@ export function useSkillInstall() {
           ? item : { name: item.name, state: "failed" as const, reason: "other" as const }) };
       } catch (error) { if (live.current) setInstall({ phase: "failed", error }); return; }
     }
+    void client.invalidateQueries({ queryKey: ["update-skills", root] });
+    void client.invalidateQueries({ queryKey: ["update-review", root] });
     if (live.current) setInstall({ phase: "finished", job });
   };
   const start = async (names: SkillName[]) => {

@@ -1,3 +1,5 @@
+import { planRepositorySkillUpdate, type RepositorySkillUpdatePlan } from '../installation/repository-skill-update.js';
+import { pruneRepositorySkillPlans, readRepositorySkillPlan, readRepositorySkillReview, saveRepositorySkillPlan, saveRepositorySkillReview } from './repository-skill-plan.js';
 import { releasePath } from './edition.js';
 /** The sole Owner of update acceptance, authorization, acquisition and offer consumption. */
 import { readlinkSync, realpathSync } from 'node:fs';
@@ -82,10 +84,10 @@ function placement(root: string, receipt: NonNullable<ReturnType<InstalledSkills
   if (receipt?.state !== 'complete') refused('not_installed');
   return { root, place: bundledSkillSelection(receipt.skills.map(s => s.name)) };
 }
-function reviewDigest(candidate: NpmCandidate, skills: ReturnType<typeof placement>) {
+function reviewDigest(candidate: NpmCandidate, skills: ReturnType<typeof placement>, plan: RepositorySkillUpdatePlan) {
   return digestBytes(stable({ candidateId:candidate.candidateId, registry:candidate.registryOrigin, packageName:candidate.packageName,
     version:candidate.exactVersion, integrity:candidate.integrity, source:candidate.facts.source, edition:candidate.edition,
-    expectedCurrent:candidate.expectedActive, skills }));
+    expectedCurrent:candidate.expectedActive, skills, repositorySkills:plan }));
 }
 const inputFor = (op: UpdateOperation) => ({ opId:op.opId, candidateId:op.candidate.candidateId, reviewDigest:op.reviewDigest });
 function response(op: UpdateOperation, result: string | null = null) {
@@ -101,6 +103,10 @@ export function offerUpdateLocked(releases: string, candidate: NpmCandidate | nu
   const same = state.offer && candidate && stable({ ...state.offer, candidateId: null }) === stable({ ...candidate, candidateId: null });
   state.offer = same ? state.offer : candidate; saveUpdateRecord(releases, state);
 }
+export function repositorySkillPreview(plan: RepositorySkillUpdatePlan) {
+  const repositorySkills = plan.flatMap(({ name, installedAt, revision }) => revision ? [{ name, installedAt, latestAt: revision.date }] : []);
+  return repositorySkills.length ? { repositorySkills } : {};
+}
 export async function reviewUpdate(workspace: string, candidateId?: string) {
   try {
     const runtime = resolveUpdateRuntime(workspace);
@@ -109,13 +115,17 @@ export async function reviewUpdate(workspace: string, candidateId?: string) {
       if (op.workspace !== scope.workspace) return {kind:'unavailable' as const};
       if (!candidateId || candidateId === op.candidate.candidateId)
         return {kind:'ready' as const,candidateId:op.candidate.candidateId,version:op.candidate.exactVersion,
-          reviewDigest:op.reviewDigest,skills:op.skills.place,resume:inputFor(op)};
+          reviewDigest:op.reviewDigest,skills:op.skills.place,...repositorySkillPreview(readRepositorySkillPlan(scope.releases,op.opId)),resume:inputFor(op)};
       if (!replaceableUpdate(scope.releases, op, scope.journal)) return {kind:'unavailable' as const};
     }
     const c = state.offer;
     if (!candidateId || !c || c.candidateId !== candidateId || c.expectedActive !== scope.current) return {kind:'unavailable' as const};
     const root = runtime.writer.root, skills = placement(root, new InstalledSkillsStore(root).read()?.receipt);
-    return {kind:'ready' as const,candidateId,version:c.exactVersion,reviewDigest:reviewDigest(c,skills),skills:skills.place,resume:null};
+    const plan = await planRepositorySkillUpdate(root);
+    const digest = reviewDigest(c, skills, plan);
+    saveRepositorySkillReview(scope.releases, digest, plan);
+    return {kind:'ready' as const,candidateId,version:c.exactVersion,reviewDigest:digest,
+      skills:skills.place,...repositorySkillPreview(plan),resume:null};
   } catch (error) { console.error('Update review unavailable', error); return {kind:'unavailable' as const}; }
 }
 function admitUpdateLocked(...input: Parameters<typeof admitUpdate>) {
@@ -126,20 +136,23 @@ function admitUpdateLocked(...input: Parameters<typeof admitUpdate>) {
   }
 }
 function saveAcceptedUpdate(releases: string, state: UpdateRecord, operation: UpdateOperation,
-    admission: Exclude<ReturnType<typeof admitUpdate>, { kind: 'resume' }>): void {
+    admission: Exclude<ReturnType<typeof admitUpdate>, { kind: 'resume' }>, plan: RepositorySkillUpdatePlan): void {
   if (admission.kind === 'replace') setAsideUpdate(state, admission.old);
   else state.lastResult = admission.lastResult;
+  saveRepositorySkillPlan(releases, operation.opId, plan);
   state.operation = operation;
   state.offer = null;
   saveUpdateRecord(releases, state);
+  pruneRepositorySkillPlans(releases, operation.opId);
 }
 export async function confirmUpdate(workspace: string, input: {opId:string;candidateId:string;reviewDigest:string}) {
   // Locate only the lock before entering it; current and authorization are observed under that lock.
   const release = thisRelease();
   if (!release) refused('not_managed');
   const releases = realpathSync(dirname(release));
+  const root = resolveUpdateRuntime(workspace).writer.root;
   return humanDecision(() => awaitUpdateDecision(releases, () => {
-    const runtime = resolveUpdateRuntime(workspace), root = runtime.writer.root;
+    if (resolveUpdateRuntime(workspace).writer.root !== root) refused('stale');
     const current = managedScope(workspace), {state, journal} = current;
     if (current.releases !== releases) refused('stale');
     if (state.lastResult?.opId === input.opId && state.operation?.opId !== input.opId) {
@@ -160,12 +173,13 @@ export async function confirmUpdate(workspace: string, input: {opId:string;candi
     }
     const receipt = new InstalledSkillsStore(root).read()?.receipt;
     const candidate = state.offer, skills = placement(root, receipt);
+    const plan = readRepositorySkillReview(releases, input.reviewDigest);
     if (!candidate || candidate.candidateId !== input.candidateId || candidate.expectedActive !== current.current ||
-        reviewDigest(candidate, skills) !== input.reviewDigest) refused('stale');
+        reviewDigest(candidate, skills, plan) !== input.reviewDigest) refused('stale');
     const operation: UpdateOperation = { opId:input.opId, workspace:current.workspace, candidate, reviewDigest:input.reviewDigest,
       skills,
       phase:'fetching',controller:null,failure:null };
-    saveAcceptedUpdate(releases, state, operation, admission);
+    saveAcceptedUpdate(releases, state, operation, admission, plan);
     return response(operation);
   }, () => {
     // This unlocked observation only permits waiting; authorization and publication stay under L.
@@ -232,9 +246,18 @@ function checkPreparedUpdate(request: {
   assertJournalUpdateHandoff(target,journal);
   return admission;
 }
+/** The deployment preview and acceptance use the same admission rule for an already accepted update. */
+export function preparedUpdateResume(releases: string, workspace: string, current: string, target: string, skills: UpdateOperation['skills']) {
+  const { state, journal } = readManagedSwitch(releases, workspace, current);
+  const admission = admitUpdateLocked(releases, state, journal, { target, workspace, skills });
+  return admission.kind === 'resume' ? {
+    opId: admission.op.opId, plan: readRepositorySkillPlan(releases, admission.op.opId),
+  } : null;
+}
+
 /** A local confirmation accepts already published code through the same operation Owner as screen updates. */
 export function acceptPreparedUpdate(runtime: import('./update-runtime.js').UpdateRuntime, candidate: PreparedCandidate,
-  skills: {root: string; place: import('../installation/skill-write-contract.js').SkillIntent['place']}, expectedCurrent: string | null, expectedInstallation: Installation): string {
+  skills: {root: string; place: import('../installation/skill-write-contract.js').SkillIntent['place']}, expectedCurrent: string | null, expectedInstallation: Installation, plan: RepositorySkillUpdatePlan = [], reviewedResume: string | null = null): string {
   const {releases, workspace} = runtime.place;
   return updateDecision(releases, () => {
     const state=readUpdateRecord(releases);
@@ -242,9 +265,11 @@ export function acceptPreparedUpdate(runtime: import('./update-runtime.js').Upda
       installation:new InstallationStore(installationPath(process.env)).read(),current:currentRelease(releases),
       journal:loadJournal({releases,workspace}),state,
     });
-    if(admission.kind === 'resume')return admission.op.opId;
-    const opId = randomUUID(), operation: UpdateOperation = {opId, workspace, candidate, skills, reviewDigest:digestBytes(stable({candidate,skills})), phase:'staged', controller:null, failure:null};
-    saveAcceptedUpdate(releases, state, operation, admission);
+    const resumed = admission.kind === 'resume' ? admission.op.opId : null;
+    if (resumed !== reviewedResume) refused('stale');
+    if (admission.kind === 'resume') return admission.op.opId;
+    const opId = randomUUID(), operation: UpdateOperation = {opId, workspace, candidate, skills, reviewDigest:digestBytes(stable({candidate,skills,repositorySkills:plan})), phase:'staged', controller:null, failure:null};
+    saveAcceptedUpdate(releases, state, operation, admission, plan);
     return opId;
   });
 }

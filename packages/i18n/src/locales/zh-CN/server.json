@@ -15,7 +15,9 @@
       "noRestore": "开始覆盖技能后，就无法用备份恢复到之前的应用。",
       "switch": "数据库和运行格式与当前一致时，会在运行继续的同时切换。否则请在所有运行结束后重试。"
     },
-    "preview": "目标位置：{{workspace}}\n{{current}} → {{target}}\n确认码：{{confirmation}}"
+    "preview": "目标位置：{{workspace}}\n{{current}} → {{target}}\n确认码：{{confirmation}}",
+    "repositorySkills": "将更新的推荐技能：{{skills}}",
+    "repositorySkillsFailed": "已更新到 alpacawork {{version}}。请前往「设置 → 推荐技能」重试：{{skills}}"
   },
   "hostAlert": {
     "body": "{{parts}}。{{heaviest}}",

@@ -15,7 +15,9 @@
       "noRestore": "Depois que a sobrescrita das skills começa, os backups não conseguem restaurar o aplicativo anterior.",
       "switch": "A troca acontece com as execuções em andamento quando o banco de dados e o FORMAT de execução coincidem. Caso contrário, tente novamente depois que todas as execuções terminarem."
     },
-    "preview": "Destino: {{workspace}}\n{{current}} → {{target}}\nConfirmação: {{confirmation}}"
+    "preview": "Destino: {{workspace}}\n{{current}} → {{target}}\nConfirmação: {{confirmation}}",
+    "repositorySkills": "Skills recomendadas a atualizar: {{skills}}",
+    "repositorySkillsFailed": "O alpacawork {{version}} foi instalado. Tente novamente em Configurações → Skills recomendadas: {{skills}}"
   },
   "hostAlert": {
     "body": "{{parts}}. {{heaviest}}",

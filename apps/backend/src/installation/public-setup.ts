@@ -35,7 +35,7 @@ import { switchTo, ServiceStartRequired, ServiceNotReady, assertWorkspaceStopped
 import { readUpdateRecord, completedUpdate } from '../release/update-record.js';
 
 export type InstallationResult = {installed:false;reason:string;plan?:unknown;confirm?:string} |
-  {installed:true;operation?:'change'|'update';url?:string;port?:number;version:string;opId?:string;workspace?:string;release?:string;generation?:string};
+  {installed:true;operation?:'change'|'update';url?:string;port?:number;version:string;opId?:string;workspace?:string;release?:string;generation?:string;repositorySkills?:import('@alpacawork/contract').RepositorySkillUpdateResult['items']};
 export type SetupArtifact = {facts: {name: string; version: string; source: string; edition: import('../release/layout.js').ReleaseKind; targets: string[]};
   publish: (releases: string, say: (line: string) => void) => Promise<string>};
 export type SetupRequest = Omit<WorkspaceRequest, 'record' | 'intent'> & { releases?: string; service?: string; port?: number; publicHost?: string; artifact?: SetupArtifact;

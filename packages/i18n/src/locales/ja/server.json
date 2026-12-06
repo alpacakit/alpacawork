@@ -15,7 +15,9 @@
       "noRestore": "スキルの上書きを始めたあとは、控えから前の版へ戻せません。",
       "switch": "DB と、エージェントとのやり取りの形が今と同じなら、エージェントを動かしたまま切り替えます。変わる版なら、すべてのエージェントが終わってから打ち直してください。"
     },
-    "preview": "投入先: {{workspace}}\n{{current}} → {{target}}\n照合値: {{confirmation}}"
+    "preview": "投入先: {{workspace}}\n{{current}} → {{target}}\n照合値: {{confirmation}}",
+    "repositorySkills": "更新するおすすめスキル: {{skills}}",
+    "repositorySkillsFailed": "alpacawork {{version}} に更新しました。設定の「おすすめスキル」から再試行してください: {{skills}}"
   },
   "hostAlert": {
     "body": "{{parts}}。{{heaviest}}",

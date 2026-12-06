@@ -776,8 +776,9 @@
       "appSkill": "La skill para usar alpacawork",
       "handEdits": "Si editaste a mano alguna de estas skills, la nueva versión reemplaza tus cambios.",
       "skill": "Skill",
+      "skillUpdateFailed": "No se pudieron actualizar algunas skills recomendadas ({{skills}}).",
       "targets": "Lo que se actualiza",
-      "targetsNote": "alpacawork y las skills que trae pasan juntos a la nueva versión. No hace falta actualizar ninguna skill por separado."
+      "targetsNote": "La aplicación, las skills incluidas y las skills recomendadas gestionadas que tienen una versión nueva se actualizan juntas."
     }
   },
   "workspaceStop": {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { repositorySkillNameSchema, skillVersionDateSchema } from './skill-offers.js';
 
 /**
  * The screen's one read of app updates: what the gear's mark, the settings' update button and its one status line
@@ -43,8 +44,14 @@ export type UpdateStatus = z.infer<typeof updateStatusSchema>;
 const reviewDigest = z.string().regex(/^[a-f0-9]{64}$/);
 /** The skills this update overwrites on this machine, by name: the ones its installation record lists, bound by the digest. */
 const skills = z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)).max(64);
+export const updateSkillsSchema = z.object({
+  bundled: skills,
+  failed: z.array(repositorySkillNameSchema),
+}).strict();
 export const updateReviewSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ready'), candidateId, version, reviewDigest, skills,
+    repositorySkills: z.array(z.object({ name: repositorySkillNameSchema,
+      installedAt: skillVersionDateSchema, latestAt: skillVersionDateSchema.unwrap() }).strict()).optional(),
     resume: z.object({ opId: z.uuid(), candidateId, reviewDigest }).strict().nullable() }).strict(),
   z.object({ kind: z.literal('unavailable') }).strict(),
 ]);

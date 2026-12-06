@@ -15,7 +15,9 @@
       "noRestore": "After skill overwrite starts, backups cannot restore the previous application.",
       "switch": "Switch while Runs continue when DB and execution FORMAT match. Otherwise retry after all Runs finish."
     },
-    "preview": "Destination: {{workspace}}\n{{current}} → {{target}}\nConfirmation: {{confirmation}}"
+    "preview": "Destination: {{workspace}}\n{{current}} → {{target}}\nConfirmation: {{confirmation}}",
+    "repositorySkills": "Recommended skill updates: {{skills}}",
+    "repositorySkillsFailed": "alpacawork {{version}} was installed. Retry these skills in Settings → Recommended skills: {{skills}}"
   },
   "hostAlert": {
     "body": "{{parts}}. {{heaviest}}",

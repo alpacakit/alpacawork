@@ -1,6 +1,7 @@
 /** A loopback service adapter for managed-update fixtures. No real service is addressed. */
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { recordRepositorySkillPlacement, repositorySkillIdentity } from '../../apps/backend/test-dist/installation/repository-skill-placement.js';
 import { backendBundleWith, fixturePlatformEntry, fixtureUpdateRuntime, prependBackendInstrumentation } from './backend-bundle.ts';
 export function prepareUpdateFixtureRuntime(built:string,root:string):void {
  fixturePlatformEntry(built);
@@ -62,4 +63,45 @@ export async function stopUpdateFixtureProcesses(root:string){
  writeFileSync(join(root,'process-cleanup.json'),JSON.stringify({records,remaining},null,2));
  if(remaining.length)throw new Error('Synthetic update processes remain alive');
  return {records,remaining};
+}
+
+/** Replace only the skill source and installer inside an isolated managed installation. */
+export function fixtureRepositorySkills(fixture: { root: string; skills: string; adapter: string }) {
+ const {root,skills,adapter}=fixture, bin=join(root,'skill-bin'), retry=join(root,'retry-repository-skill');
+ const old='2026-10-01T12:00:00Z', latest='2026-11-01T12:00:00Z', sha='b'.repeat(40);
+ mkdirSync(bin);
+ for(const name of ['askmeclearly','doyourjob','agent-browser']){
+  mkdirSync(join(skills,name));
+  writeFileSync(join(skills,name,'SKILL.md'),'original '+name);
+ }
+ for(const name of ['askmeclearly','doyourjob'] as const) {
+  recordRepositorySkillPlacement(skills,name, {identity:repositorySkillIdentity(skills,name)!,date:old});
+ }
+ const failVersion=join(root,'fail-repository-version');
+ writeFileSync(join(skills,'.alpacawork','repository-skill-versions.json'),JSON.stringify({'agent-desktop':old}));
+ const preload=`import { delimiter as fixturePathDelimiter } from 'node:path';
+import { existsSync as fixtureHas, unlinkSync as fixtureUnlink } from 'node:fs';
+process.env.PATH = ${JSON.stringify(bin)} + fixturePathDelimiter + process.env.PATH;
+const fixtureFetch = globalThis.fetch;
+globalThis.fetch = (input,init) => {
+ const url = URL.parse(input instanceof Request ? input.url : String(input));
+ if(url?.origin !== 'https://api.github.com') return fixtureFetch(input,init);
+ if(url.searchParams.get('path') === 'skills/doyourjob' && fixtureHas(${JSON.stringify(failVersion)})){
+  fixtureUnlink(${JSON.stringify(failVersion)});
+  return Promise.resolve(new Response(null,{status:503}));
+ }
+ return Promise.resolve(Response.json([{sha:${JSON.stringify(sha)},commit:{committer:{date:${JSON.stringify(latest)}}}}]));
+};
+`;
+ writeFileSync(adapter,preload+readFileSync(adapter,'utf8'));
+ writeFileSync(join(bin,'npx'),`#!${process.execPath}
+const fs = require('node:fs'), path = require('node:path'), args = process.argv.slice(2);
+const name = args[args.indexOf('--skill')+1];
+if(!['askmeclearly','doyourjob'].includes(name) || !args[3]?.endsWith('#${sha}')) process.exit(2);
+if(name === 'doyourjob' && !fs.existsSync(${JSON.stringify(retry)})) process.exit(1);
+const destination=args.includes('--global') ? ${JSON.stringify(skills)} : path.join(process.cwd(),'.agents','skills');
+fs.mkdirSync(path.join(destination,name),{recursive:true});
+fs.writeFileSync(path.join(destination,name,'SKILL.md'),'updated '+name);
+`,{mode:0o700});
+ return {old,latest,failNextVersionCheck:()=>writeFileSync(failVersion,''),allowRetry:()=>writeFileSync(retry,'')};
 }
