@@ -817,13 +817,14 @@ const DOT = "[--dot:--spacing(5)] narrow:[--dot:--spacing(4.75)]";
  * It stays so when the row is pointed at: what a pointer changes is the row's ground and words.
  */
 const RAIL_INK = "[--rail-ink:color-mix(in_srgb,var(--tint)_55%,var(--lit))]";
+const RAIL_STROKE = `${ON_RAIL} w-0.5`;
 /**
  * A row's line on the rail: from its top to its foot, the room after it included, so the rows of a turn make one line
  * and the colour changes where one row ends and the next begins. Its mark stands on it. `state`: a text colour it takes
  * in place of its party's (a row whose mark says a state, such as what waits on you).
  */
 function RailLine({ state }: { state?: string }) {
-  return <span aria-hidden data-rail-line className={`${ON_RAIL} inset-y-0 w-0.5 ${state ? `bg-current ${state}` : "bg-(--rail-ink)"}`} />;
+  return <span aria-hidden data-rail-line className={`${RAIL_STROKE} inset-y-0 ${state ? `bg-current ${state}` : "bg-(--rail-ink)"}`} />;
 }
 /**
  * The room after every row. With the 10px every row keeps above and under its words (RECORD_HEAD), rows stand 24px
@@ -1863,7 +1864,9 @@ const DayHead = memo(function DayHead({ at, motionKey }: { at: number; motionKey
   const { name, date } = dayHeading(at, today, t, i18n.language);
   return <h3 data-day-head data-motion-key={motionKey} data-motion-sticky className="day-head m-0">
     <span data-day-words className="day-words flex items-center gap-1.5 text-xs tabular-nums">{name && <><span className="font-semibold text-ink">{name}</span>{" "}</>}
-      <span className={name ? "text-muted" : "font-semibold text-ink"}>{date}</span></span></h3>;
+      <span className={name ? "text-muted" : "font-semibold text-ink"}>{date}</span></span>
+    <span aria-hidden className={`${RAIL_STROKE} day-rail`} />
+  </h3>;
 });
 
 /**

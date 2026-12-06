@@ -25,12 +25,15 @@
  * own stack, so a divider pushed out goes under the phone's reading header, not over it; a day's rows are their own
  * stack too (isolate), so what stands raised inside a row (a video's controls) passes under the divider, not over it. */
 [data-report-feed] { --day-head: 1.5rem; --day-over: 0px; --day-clear: 0px; }
-/* The room above a headed day is outside it, so its divider stands where its day starts (the list motion places it so).
- * It is twice what a turn asked by anyone but you keeps more after it than any row (ReportFeed's TURN_ROOM), so the
- * day's name stands nearer the rows it heads than those above it. */
-[data-day]:has(> .day-head) { --day-over: var(--day-head); --day-clear: calc(var(--day-head) + 0.5rem); margin-top: 1.5rem; }
-/* First in the column, it stands under the column's own room at the top, with none of its own. */
-[data-day]:first-child:has(> .day-head) { margin-top: 0; }
+/* Keep the divider nearer the rows it heads, and let its rail reach back through the gap to the previous day. */
+[data-day]:has(> .day-head) {
+  --day-gap: 0.75rem;
+  --day-over: var(--day-head);
+  --day-clear: calc(var(--day-head) + 0.5rem);
+  margin-top: var(--day-gap);
+}
+/* The first day starts under the column's own padding. */
+[data-day]:first-child { --day-gap: 0px; }
 /* A History record out of sight is not drawn: a disclosure moving above it moves it, and drawing every record of a long
  * History again on each frame of that move held the frame up. Seen, a record is drawn as ever; its rail mark stands
  * over its left edge, so what it draws may reach a little past it. Never drawn yet, it holds a two-line record's room,
@@ -71,15 +74,12 @@
   container-type: scroll-state;
   pointer-events: none;
 }
-/* The column's rule (the timeline's left border) runs on beside the divider, over the ground that covers the rail beside
- * it: stuck or not, and in engines with no scroll-state queries (WebKit, so the desktop app), where that ground is always
- * drawn. It is laid on the column's ground, so over the border itself it is the same colour, not a darker one. */
-.day-head::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto -1px -1px;
-  width: 1px;
-  background: linear-gradient(var(--color-rule), var(--color-rule)) var(--color-lit);
+/* The neutral rail joins the colored rows across the gap and stays visible over the divider's ground when stuck. */
+.day-rail {
+  top: calc(-1 * var(--day-gap));
+  bottom: 0;
+  z-index: 1;
+  background: color-mix(in srgb, var(--color-muted) 40%, var(--color-lit));
 }
 .day-words {
   position: relative;
@@ -90,8 +90,6 @@
   background: var(--color-lit);
   border-bottom: 1px solid var(--color-rule);
 }
-/* A headed day's first row stands a step under its divider, so a row with a ground of its own never sits on its line. */
-.day-head + ol { padding-top: 0.25rem; }
 .day-words > * { transition: color var(--motion-base) var(--ease-out); }
 .day-words::before, .day-words::after {
   content: "";
@@ -100,7 +98,8 @@
   transition: opacity var(--motion-base) var(--ease-out);
 }
 .day-words::before { inset: 0 100% -1px auto; z-index: -1; width: 0.75rem; background: var(--color-lit); }
-.day-words::after { inset: calc(100% + 1px) 0 auto; height: 0.5rem; background: linear-gradient(var(--color-lit), transparent); }
+/* The rail straddles the column edge. Start the fade inside the border so the next row's stroke stays whole. */
+.day-words::after { inset: calc(100% + 1px) 0 auto 1px; height: 0.5rem; background: linear-gradient(var(--color-lit), transparent); }
 /* Stuck, its ground also reaches up under the phone's reading header. The header is a layer of its own, so the
  * two edges never meet exactly: a measured room is off by a fraction, a fractional pixel ratio splits the shared pixel
  * row, and while the header slides away each moves on its own. Whatever is between them is the divider's ground,
@@ -110,7 +109,7 @@
   .day-words::before, .day-words::after { opacity: 1; }
   .day-words::before { inset: calc(-1 * var(--reader-header-h, 0px)) 0 -1px -0.75rem; width: auto; }
 }
-/* Where a stuck divider cannot be told apart, the rail stays covered beside every one. */
+/* Without scroll-state queries, cover the row marks beside every divider. */
 @supports not (container-type: scroll-state) { .day-words::before { opacity: 1; } }
 /* On a phone it stays under the reading header, and rises with it when the header goes, as the list's sticky heads
  * follow its bar (TimeTree): only then does its place change. */
