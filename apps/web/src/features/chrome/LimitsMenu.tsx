@@ -3,7 +3,7 @@ import { AgentMark } from "@/components/ui/agent-mark";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { isLimitSpent, isLimitWindowCurrent, type AgentLimits, type AgentLimitsResponse, type LimitWindow } from "@alpacawork/contract/agent-limits";
-import { Button } from "@/components/ui/button";
+import { Button, HEAD_MARK, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useRefreshAgentLimits } from "@/data/queries";
 import { notify } from "@/lib/notify";
@@ -22,27 +22,39 @@ import { TONE_FILL, TONE_TEXT, UsageRing, percentText } from "@/components/ui/us
 /** A rounded label must not show 100% while the provider still reports room. */
 const limitPercentText = (value: number) => percentText(isLimitSpent(value) ? 100 : Math.min(value, 99));
 
-const LIMIT_COLUMNS = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.5rem_minmax(0,1.1fr)] items-center gap-x-3 narrow:grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_2.5rem]";
+const LIMIT_COLUMNS = "grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.35fr)_minmax(0,1.05fr)] items-center gap-x-4 narrow:grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] narrow:gap-x-3";
+const LIMIT_USAGE = "grid grid-cols-[minmax(0,1fr)_2.5rem] items-center gap-x-2";
 
-/** Align usage and the reset across agents. On a phone, give the reset the width of the row. */
+/** Align usage and the reset across agents. On a phone, place the reset beneath the metric line so spacing stays uniform. */
 function WindowRow({ window, now, scoped, shown }: { window: LimitWindow; now: number; scoped: boolean; shown: boolean }) {
   const { t, i18n } = useTranslation("chrome");
   const current = isLimitWindowCurrent(window, now);
   const tone = current ? limitTone(window.usedPercent) : "normal";
   const reset = current ? resetWords(window.resetsAt, now, i18n.language, t) : null;
-  return <li data-limit-window={window.kind} data-limit-shown={shown || undefined} className={cn(LIMIT_COLUMNS, "min-h-6 gap-y-0.5")}>
-    <span className={cn("relative cap-box wrap-anywhere", shown && "font-semibold")}>
-      {shown && <span aria-hidden className={cn("absolute -inset-y-1 -left-2.5 w-[3px] rounded-full", TONE_FILL[tone])} />}
-      {windowLabel(window, t, scoped)}</span>
-    <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-line">
-      {current && <span className={cn("block h-full rounded-full", TONE_FILL[tone])} style={{ width: `${Math.min(100, window.usedPercent)}%` }} />}
-    </span>
-    <span className={cn("text-right font-medium tabular-nums cap-box", current ? TONE_TEXT[tone] : "text-muted")}>
-      {current ? limitPercentText(window.usedPercent) : "—"}</span>
-    {current ? reset && <span className="text-right text-xs text-muted narrow:col-span-full narrow:text-left">
-      <span aria-hidden className="narrow:hidden">{resetWords(window.resetsAt, now, i18n.language, t, true)}</span>
-      <span className="sr-only narrow:not-sr-only">{reset}</span>
-    </span> : <span className="col-span-full text-xs text-muted">{t("limits.reset.done")}</span>}
+  const compactReset = current ? resetWords(window.resetsAt, now, i18n.language, t, true) : null;
+  const width = Math.min(100, window.usedPercent);
+  return <li data-limit-window={window.kind} data-limit-shown={shown || undefined} className="flex flex-col gap-1">
+    <div className={cn(LIMIT_COLUMNS, "min-h-4")}>
+      <span className={cn("relative cap-box wrap-anywhere", shown && "font-semibold")}>
+        {shown && <span aria-hidden className={cn("absolute top-1/2 -left-2 h-3.5 w-0.5 -translate-y-1/2 rounded-full", TONE_FILL[tone])} />}
+        {windowLabel(window, t, scoped)}</span>
+      <div className={LIMIT_USAGE}>
+        <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-line">
+          {current && width > 0 && <span className={cn("block h-full min-w-1.5 rounded-full", TONE_FILL[tone])} style={{ width: `${width}%` }} />}
+        </span>
+        <span className={cn("text-right font-medium tabular-nums cap-box", current ? TONE_TEXT[tone] : "text-soft")}>
+          {current ? limitPercentText(window.usedPercent) : "—"}</span>
+      </div>
+      <span className="cap-box text-right text-xs text-muted tabular-nums narrow:hidden">
+        {compactReset && <>
+          <span aria-hidden>{compactReset}</span>
+          <span className="sr-only">{reset}</span>
+        </>}
+      </span>
+    </div>
+    {current
+      ? reset && <p className="m-0 hidden text-xs text-muted narrow:block">{reset}</p>
+      : <p className="m-0 text-xs text-muted">{t("limits.reset.done")}</p>}
   </li>;
 }
 
@@ -59,7 +71,7 @@ function placeWords(agent: AgentLimits, stack: AgentLimitsResponse["stack"], t: 
   }).join(" · ");
 }
 
-/** An agent's windows under its name and its place in the stack; one with none to show says why on its name's line (under it when the words are long),
+/** An agent's windows under its name and its place in the stack; one with none to show says why under its heading,
  *  and one whose latest read failed says from when its windows are. */
 function AgentBlock({ agent, stack, now, shown }: { agent: AgentLimits; stack: AgentLimitsResponse["stack"]; now: number; shown: LimitWindow | null }) {
   const { t, i18n } = useTranslation("chrome");
@@ -67,16 +79,20 @@ function AgentBlock({ agent, stack, now, shown }: { agent: AgentLimits; stack: A
   const note = agent.state === "unsupported" ? t("limits.unsupported") : agent.state === "unavailable" ? t("limits.unavailable")
     : agent.windows.length === 0 ? t("limits.none") : null;
   const places = placeWords(agent, stack, t);
-  return <section data-limit-agent={agent.adapter} aria-label={name} className="flex flex-col gap-1.5 border-t border-line py-2.5 last:pb-0 narrow:gap-2 narrow:py-3">
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <h3 className="m-0 flex flex-none items-center gap-2 text-sm font-semibold"><AgentMark name={agent.adapter} kind={agent.adapter} roomy /><span className="cap-box">{name}</span></h3>
-      <span data-limit-place className="min-w-0 flex-1 truncate text-xs text-muted" title={places}>{places}</span>
-      {agent.account && <span data-limit-account className="min-w-0 max-w-2/5 truncate text-xs text-muted narrow:max-w-full narrow:basis-full" title={agent.account}>{agent.account}</span>}
+  return <section data-limit-agent={agent.adapter} aria-label={name}
+    className="flex flex-col gap-2 border-t border-rule py-3 first:border-t-0 last:pb-0.5 narrow:gap-3 narrow:py-3.5 narrow:first:border-t narrow:first:border-line narrow:last:pb-0">
+    <div className={cn("grid items-center gap-x-2.5 gap-y-1 narrow:grid-cols-[auto_minmax(0,1fr)]",
+      agent.account ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[auto_minmax(0,1fr)]")}>
+      <h3 className="m-0 flex items-center gap-2 text-sm font-semibold">
+        <span className="grid size-5 flex-none place-items-center"><AgentMark name={agent.adapter} kind={agent.adapter} roomy /></span>
+        <span className="cap-box">{name}</span></h3>
+      <span data-limit-place className="min-w-0 cap-truncate text-xs text-muted narrow:order-3 narrow:col-span-full narrow:overflow-visible narrow:whitespace-normal narrow:wrap-anywhere" title={places}>{places}</span>
+      {agent.account && <span data-limit-account className="min-w-0 max-w-44 justify-self-end pl-1.5 cap-truncate text-xs text-soft narrow:max-w-full narrow:pl-0" title={agent.account}>{agent.account}</span>}
     </div>
-    {note && <p className="m-0 text-sm text-muted">{note}</p>}
+    {note && <p className="m-0 text-xs text-muted">{note}</p>}
     {/* The latest read failed: the windows are the older ones, and say from when. */}
     {agent.failedAt && agent.observedAt && <p data-limit-stale className="m-0 text-xs text-warn">{staleWords(agent.observedAt, now, i18n.language, t)}</p>}
-    {!note && <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sm narrow:gap-2">{agent.windows.map((window, at) =>
+    {!note && <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm narrow:gap-2.5">{agent.windows.map((window, at) =>
       <WindowRow key={at} window={window} now={now} scoped={besideModelWindow(window, agent.windows)} shown={window === shown} />)}</ul>}
   </section>;
 }
@@ -153,20 +169,20 @@ export function LimitsMenu() {
         <span className="flex-none whitespace-nowrap">{t("limits.title")}</span>
         <span aria-live="polite" title={status ?? undefined}
           className="min-w-0 flex-1 truncate text-right text-xs font-normal text-muted">{status}</span>
-        <span className="flex flex-none items-center gap-1">
+        <span className={cn("flex flex-none items-center", HEAD_MARK_GAP)}>
           <Button variant="ghost" size="icon" data-limits-refresh aria-label={t("limits.refresh")} title={t("limits.refresh")}
             disabled={refreshing} onClick={() => void refresh().catch(error =>
-              notify.failure(error, { about: "limits", text: t("limits.refreshFailed"), from: trigger.current }))} className="size-7 text-muted hover:text-ink narrow:size-9">
+              notify.failure(error, { about: "limits", text: t("limits.refreshFailed"), from: trigger.current }))} className={cn(HEAD_MARK, "text-muted hover:text-ink")}>
             <Icon name="reload" className={cn("size-3.5", refreshing && "animate-spin")} /></Button>
           {/* The order that decides the agent the bar shows is set in the settings: the gear opens them onto it. */}
           <Button variant="ghost" size="icon" data-limits-settings aria-label={stackLabel} title={stackLabel}
-            onClick={() => { setOpen(false); openSettings("ai", "tasksAi"); }} className="-mr-2 size-7 text-muted hover:text-ink narrow:mr-0 narrow:size-9">
+            onClick={() => { setOpen(false); openSettings("ai", "tasksAi"); }} className={cn(HEAD_MARK, "-mr-2 text-muted hover:text-ink narrow:mr-1")}>
             <Icon name="settings" className="size-3.5" /></Button>
         </span></span>}>
-      <div data-limits-menu lang={i18n.language} className="pt-2">
-        <div aria-hidden className={cn(LIMIT_COLUMNS, "pb-2 text-xs text-muted narrow:hidden")}>
+      <div data-limits-menu lang={i18n.language}>
+        <div aria-hidden className={cn(LIMIT_COLUMNS, "border-b border-line pb-2 text-xs text-soft narrow:hidden")}>
           <span>{t("limits.columns.window")}</span>
-          <span className="col-span-2">{t("limits.columns.usage")}</span>
+          <span>{t("limits.columns.usage")}</span>
           <span className="text-right">{t("limits.columns.reset")}</span>
         </div>
         {agents.map(agent => <AgentBlock key={agent.adapter} agent={agent} stack={limits.data!.stack} now={now}
