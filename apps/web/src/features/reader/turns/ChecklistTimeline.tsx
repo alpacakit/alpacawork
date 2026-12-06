@@ -26,6 +26,17 @@ type Event = Item["events"][number];
 type Senders = TaskChecklistView["senders"];
 
 const TONE = { ok: "text-done", ng: "text-(--sent-back)" } as const;
+/** A result's mark: its verdict as a filled disc, the glyph cut out of it in the ground under the rail. */
+const DISC = { ok: "bg-done", ng: "bg-(--sent-back)" } as const;
+/**
+ * Every row of the timeline is laid out alike, as History's are: its words stand 10px inside a box (its 1px edge and 9px),
+ * the box takes a ground only when it is chosen, pointed at or yours, and every row keeps 4px after it (ROW_ROOM), so rows
+ * stand 24px apart words to words, pointed at or not. Its first line is 16px high, so its mark stands 18px from the
+ * row's top (MARK_TOP), centred on that line, whatever kind the row is.
+ */
+const ROW_BOX = "rounded-md border px-2.5 py-[9px]";
+const ROW_ROOM = "pb-1 last:pb-0";
+const MARK_TOP = "top-[18px]";
 const compact = (text: string) => text.replace(/\s+/g, " ").trim();
 
 export function senderActor(run: string | null, senders: Senders): ChecklistTimelineActor | null {
@@ -176,6 +187,8 @@ export function ChecklistTimeline({
     ? t("turns.checklist.timeline.counts", { results: resultCount, events: extraCount })
     : t("turns.checklist.timeline.resultsOnly", { results: resultCount });
   const railGround = inWell ? "bg-raised" : "bg-well";
+  // The disc's ring and the glyph cut out of it take the same ground, so the rail stops at the disc.
+  const discGround = inWell ? "ring-raised text-raised" : "ring-well text-well";
 
   return <div data-check-timeline className="flex min-w-0 flex-col gap-1.5 border-t border-rule pt-2.5">
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -196,7 +209,7 @@ export function ChecklistTimeline({
         const last = index === rows.length - 1;
         const single = rows.length === 1;
         const railLine = single ? null
-          : <span aria-hidden className={`absolute left-1/2 -translate-x-1/2 w-px bg-line ${first ? "top-4 bottom-0" : last ? "top-0 h-4" : "inset-y-0"}`} />;
+          : <span aria-hidden className={`absolute left-1/2 -translate-x-1/2 w-px bg-lit-line ${first ? `${MARK_TOP} bottom-0` : last ? "top-0 h-[18px]" : "inset-y-0"}`} />;
 
         if (row.kind === "result") {
           const { event, n } = row.item;
@@ -212,14 +225,14 @@ export function ChecklistTimeline({
             : null);
           const runContext = event.run ? data?.runs[event.run] : undefined;
           const notePreview = event.detail.note ? compact(event.detail.note) : null;
-          return <li key={row.id} data-check-row="result" data-check-selected={chosen ? "true" : undefined} className="relative flex min-w-0 items-stretch gap-2">
+          return <li key={row.id} data-check-row="result" data-check-selected={chosen ? "true" : undefined} className={`relative flex min-w-0 items-stretch gap-2 ${ROW_ROOM}`}>
             <div aria-hidden className="relative w-5 flex-none">
               {railLine}
-              <span className={`absolute left-1/2 top-4 z-1 flex size-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full ${railGround} ${TONE[event.kind]}`}>
-                <Icon name={event.kind === "ok" ? "done" : "failed"} className="size-3.5" />
+              <span className={`absolute left-1/2 ${MARK_TOP} z-1 flex size-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full ring-2 ${discGround} ${DISC[event.kind]}`}>
+                <VerdictGlyph kind={event.kind} />
               </span>
             </div>
-            <div className="min-w-0 flex-1 py-0.5">
+            <div className="min-w-0 flex-1">
               <button
                 type="button"
                 aria-pressed={chosen}
@@ -233,9 +246,9 @@ export function ChecklistTimeline({
                   keepPressedRow(press.currentTarget);
                   pick(event.seq);
                 }}
-                className={`group/tlrow flex w-full min-w-0 flex-col gap-1 rounded-md border px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${
+                className={`group/tlrow flex w-full min-w-0 flex-col gap-1 ${ROW_BOX} text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${
                   chosen
-                    ? "border-line bg-row-picked"
+                    ? "border-lit-line bg-row-picked"
                     : "border-transparent bg-transparent hover:bg-row-pointed"
                 }`}
               >
@@ -243,7 +256,7 @@ export function ChecklistTimeline({
                   <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
                     <ResultMeta at={event.at} n={n} kind={event.kind} what={what} actor={actor} run={event.run} after={row.after} />
                   </span>
-                  <span className="ml-auto grid flex-none items-center justify-items-end">
+                  <span className="-my-[3px] ml-auto grid flex-none items-center justify-items-end">
                     <span data-check-showing={chosen || undefined} aria-hidden={!chosen}
                       className={`col-start-1 row-start-1 rounded-full border border-line ${railGround} px-2 py-0.5 text-xs font-medium text-ink whitespace-nowrap ${chosen ? "" : "invisible"}`}>
                       {t("turns.checklist.timeline.showing")}
@@ -264,17 +277,17 @@ export function ChecklistTimeline({
           const event = row.event;
           const actor = senderActor(event.run, senders);
           const source = event.because && sources.get(event.because);
-          return <li key={row.id} data-check-row="event" className="relative flex min-w-0 items-stretch gap-2">
+          return <li key={row.id} data-check-row="event" className={`relative flex min-w-0 items-stretch gap-2 ${ROW_ROOM}`}>
             <div aria-hidden className="relative w-5 flex-none">
               {railLine}
-              <span className="absolute left-1/2 top-3.5 z-1 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted" />
+              <span className={`absolute left-1/2 ${MARK_TOP} z-1 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted`} />
             </div>
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 px-2.5 py-1.5 text-xs text-soft">
+            <div className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-transparent text-xs text-soft ${ROW_BOX}`}>
               <TimeCell at={event.at} />
               <span className="text-row-words">{t(`turns.checklist.event.${event.kind}`)}</span>
               {actor && <ChecklistActor actor={actor} quiet />}
               {source && <button type="button" onClick={() => jumpTo(document.getElementById(`${timelineId}-${source.id}`))}
-                className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-sm px-1 underline underline-offset-2 hover:bg-row-pointed focus-visible:outline-2">
+                className="-mx-1 inline-flex max-w-full flex-wrap items-center gap-1 rounded-sm px-1 underline underline-offset-2 hover:bg-row-pointed focus-visible:outline-2">
                 <span>{t("turns.checklist.timeline.source")} · {t(`turns.checklist.timeline.relation.${source.relation}`)}</span>
                 <TimeCell at={source.at} /><ChecklistActor actor={source.from} quiet />
               </button>}
@@ -299,6 +312,13 @@ function jumpTo(target: HTMLElement | null) {
   target.focus({ preventScroll: true });
   if (target.closest("[data-reader-content]")) scrollReport(target, "start");
   else target.scrollIntoView({ block: "start" });
+}
+
+/** The verdict's glyph alone (a tick or a cross), drawn heavy enough to read cut out of a 16px disc. */
+function VerdictGlyph({ kind }: { kind: "ok" | "ng" }) {
+  return <svg viewBox="0 0 12 12" aria-hidden className="size-2.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <path d={kind === "ok" ? "M2.5 6.25 5 8.5l4.5-5" : "M3 3l6 6M9 3 3 9"} />
+  </svg>;
 }
 
 function TimeCell({ at }: { at: string }) {
@@ -412,21 +432,21 @@ function InstructionRow({
     ? expandable ? "bg-you-ground hover:bg-you-hover" : "bg-you-ground"
     : expandable ? "bg-transparent hover:bg-row-pointed" : "bg-transparent";
 
-  return <li id={id} tabIndex={-1} data-check-row={isUser ? "user" : "instruction"} data-yours={isUser ? "true" : undefined} className="checklist-destination relative flex min-w-0 items-stretch gap-2">
+  return <li id={id} tabIndex={-1} data-check-row={isUser ? "user" : "instruction"} data-yours={isUser ? "true" : undefined} className={`checklist-destination relative flex min-w-0 items-stretch gap-2 ${ROW_ROOM}`}>
     <div aria-hidden className="relative w-5 flex-none">
       {railLine}
-      <span className={`absolute left-1/2 top-4 z-1 -translate-x-1/2 -translate-y-1/2 rounded-full ${isUser ? "size-2.5" : "size-2 bg-soft"}`}
+      <span className={`absolute left-1/2 ${MARK_TOP} z-1 -translate-x-1/2 -translate-y-1/2 rounded-full ${isUser ? "size-2" : "size-1.5 bg-muted"}`}
         style={isUser ? { background: LANE_TINT.you } : undefined} />
     </div>
-    <div className="min-w-0 flex-1 py-0.5">
+    <div className="min-w-0 flex-1">
       <div className={`min-w-0 rounded-md border border-transparent ${boxTone}`}>
         {expandable
           ? <button type="button" aria-expanded={open} onClick={press => { keepPressedRow(press.currentTarget); setOpen(prev => !prev); }}
-              className="flex w-full min-w-0 flex-col gap-1 rounded-md px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
+              className="flex w-full min-w-0 flex-col gap-1 rounded-md px-2.5 py-[9px] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
               {meta}
               {previewNode}
             </button>
-          : <div className="flex w-full min-w-0 flex-col gap-1 px-2.5 py-2">
+          : <div className="flex w-full min-w-0 flex-col gap-1 px-2.5 py-[9px]">
               {meta}
               {!entry.preview && entry.body === null && <span className="text-xs text-soft">{t("turns.checklist.timeline.bodyUnknown")}</span>}
               {entry.preview && <span className={`min-w-0 wrap-anywhere text-sm ${isUser ? "font-medium text-ink" : "text-row-words"}`}>{entry.preview}</span>}
@@ -487,12 +507,12 @@ function FactRow({
     </>;
   }
 
-  return <li data-check-row={entry.kind} className="relative flex min-w-0 items-stretch gap-2">
+  return <li data-check-row={entry.kind} className={`relative flex min-w-0 items-stretch gap-2 ${ROW_ROOM}`}>
     <div aria-hidden className="relative w-5 flex-none">
       {railLine}
-      <span className="absolute left-1/2 top-3.5 z-1 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted" />
+      <span className={`absolute left-1/2 ${MARK_TOP} z-1 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted`} />
     </div>
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 px-2.5 py-1.5 text-xs text-soft">
+    <div className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-transparent text-xs text-soft ${ROW_BOX}`}>
       <TimeCell at={entry.at} />
       {content}
       <span className="tabular-nums">{entry.run}</span>
