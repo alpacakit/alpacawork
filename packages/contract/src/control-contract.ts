@@ -992,8 +992,7 @@ export type TaskProjectedSearchDTO = z.infer<typeof taskProjectedSearchSchema>;
  * One row's time strip over the visible range, whole: its own row without what descendants decide (for a Task the list
  * does not hold), the facts its work line is drawn from (its log entries and Runs), its notes (its History events, one
  * record each; a note made from a log entry comes with that entry), the state it was in when the range starts
- * (`anchor`), and the ended Runs of the Tasks under it ([Run, from, to]; a row's line counts them as its running count
- * does, while those running now are on the row itself, runsBelow). Its own `sourcePv` is checked against
+ * (`anchor`), and the Runs of the Tasks under it ([Run, from, to], with a null end while running). Its own `sourcePv` is checked against
  * `requiredPv.timeline[lane]`, which moves whenever any of these changes.
  */
 export const taskTimelineLaneSchema = z.object({
@@ -1005,7 +1004,7 @@ export const taskTimelineLaneSchema = z.object({
     z.object({ kind: z.literal('run'), taskId: taskIdSchema, run: timelineRunSchema }).strict(),
     z.object({ kind: z.literal('note'), taskId: taskIdSchema, event: timelineNoteSchema }).strict(),
   ])),
-  belowRuns: z.array(z.tuple([runIdSchema, z.number().int(), z.number().int()])),
+  belowRuns: z.array(z.tuple([runIdSchema, z.number().int(), z.number().int().nullable()])),
   placements: z.array(timelinePlacementSchema),
   /** The server's name for this strip, which a later read gives back as its `base` to receive only what changed. */
   token: z.string().min(1).max(128),

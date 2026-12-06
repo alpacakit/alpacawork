@@ -617,7 +617,7 @@ export function readsRow(reader: RecordsReader, task: TaskId, derived: TaskDeriv
  */
 const readAbove = (reader: RecordsReader, derived: TaskDerived | undefined, task: TaskId) =>
   !readsRow(reader, task, derived) ? null
-    : JSON.stringify([derived?.runs.map(run => [run.id, run.state, run.createdAt, run.startedAt, run.endedAt]) ?? [], reader.ancestors(task)]);
+    : JSON.stringify([derived?.runs.map(run => [run.id, run.state, run.createdAt, run.startedAt, run.endedAt, run.processStarted]) ?? [], reader.ancestors(task)]);
 
 /**
  * The scopes of the resources that changed. Closed pages and search return a Task's row as it is: when an affected

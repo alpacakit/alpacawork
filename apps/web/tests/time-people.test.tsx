@@ -9,7 +9,7 @@ const at = (minute: number) => `2026-11-01T00:${String(minute).padStart(2, '0')}
 const log = (id: string, minute: number) => ({ id, at: at(minute), toState: 'doing', fromState: 'todo', kind: 'reported' });
 const row = (id: string, state = 'doing') => ({ id, parentId: null, createdAt: at(0), state, stateLog: [], ball: { kind: 'none' }, notice: { logCount: 0 } });
 const peopleOf = (tasks: ReturnType<typeof row>[]) => indexPeople({ tasks, placements: [], runs: [] } as never);
-const lane = (id: string, minutes: number[], belowRuns: [string, number, number][] = []) => ({ lane: id, row: row(id), anchor: null, placements: [], belowRuns,
+const lane = (id: string, minutes: number[], belowRuns: BelowRun[] = []) => ({ lane: id, row: row(id), anchor: null, placements: [], belowRuns,
   events: minutes.map(minute => ({ kind: 'log', taskId: id, entry: log(`${id}-${minute}`, minute) })) }) as never;
 
 describe('keepSame', () => {
@@ -42,15 +42,13 @@ describe('the time projection', () => {
     expect(secondHistories.get('T2')).not.toBe(firstHistories.get('T2'));
   });
 
-  it('a line counts the Runs under its row, as its running count does: ended ones from the shown window, running ones from the row', () => {
+  it('a line counts ended and running Runs under its row from the same strip read', () => {
     const at = (minute: number) => Date.parse('2026-10-10T10:00:00Z') + minute * 60_000;
-    // Two Runs began at 40 under T1: R3 ended (in the window), R8 still runs (on the row); both count. R1 ended at 20,
-    // and the window says so before the row has: it is counted once, ended.
-    const people = peopleOf([{ ...row('T1'), runsBelow: [['R7', at(30)], ['R8', at(40)], ['R1', at(10)]] } as never, row('T2')]);
+    const people = peopleOf([row('T1'), row('T2')]);
     const held = newTimeProjectionHeld(), bases = new Map(), histories = new Map();
     const { timePeople, notes } = projectTimePeople(people, [], held);
     const shown = { lanes: [], below: new Map() };
-    const below = belowOf([lane('T1', [], [['R1', at(10), at(20)], ['R2', at(15), at(25)], ['R3', at(40), at(45)]])], shown);
+    const below = belowOf([lane('T1', [], [['R1', at(10), at(20)], ['R2', at(15), at(25)], ['R3', at(40), at(45)], ['R7', at(30), null], ['R8', at(40), null]])], shown);
     const lines = timeHistories(timeHistoryBases(timePeople, notes, below, bases), at(50), histories);
     const line = lines.get('T1')!;
     // The Runs under it reach back past the row's own creation (a child moved in): its line starts with them.
@@ -72,9 +70,9 @@ describe('the time projection', () => {
 
   it('a Run begun at this instant is one that runs now, and one ended at this instant is not', () => {
     const now = Date.parse('2026-10-10T11:00:00Z');
-    const people = peopleOf([{ ...row('T1'), runsBelow: [['R2', now]] } as never]);
+    const people = peopleOf([row('T1')]);
     const { timePeople, notes } = projectTimePeople(people, [], newTimeProjectionHeld());
-    const below = new Map([['T1', [['R1', now - 600_000, now]] as [string, number, number][]]]);
+    const below = new Map<string, BelowRun[]>([['T1', [['R1', now - 600_000, now], ['R2', now, null]]]]);
     const line = timeHistories(timeHistoryBases(timePeople, notes, below, new Map()), now, new Map()).get('T1')!;
     expect(line.segments.filter(each => each.kind === 'below')).toEqual([{ from: now - 600_000, to: now, kind: 'below' }, { from: now, to: now, kind: 'below', open: true }]);
   });

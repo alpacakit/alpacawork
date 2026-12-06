@@ -16,7 +16,7 @@ import { adapterCatalog, joinBusy, runSpan, timeMarkAt, standingRecord, DEFAULT_
 import { projectedIndexSchema, controlRunSchema, controlTaskSchema, controlTreeSchema,
   timelineNoteOf, taskLogSchema, taskRowFields, taskRowSchema, taskProjectedSearchSchema, taskProjectedViewSchema, viewReportLog,
   type ProjectedIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTaskHeadDTO, type ControlTreeDTO, type TaskHistoryDTO, type TaskRowDTO,
-  type TaskProjectedViewDTO, type RequiredPvDTO } from "@alpacawork/contract/control";
+  type TaskProjectedViewDTO, type TaskTimelineLaneDTO, type RequiredPvDTO } from "@alpacawork/contract/control";
 import { byTaskNumber, movedAt } from "@alpacawork/contract/moved";
 import { taskDetail } from "../src/data/queries";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext } from "../src/data/workspace-store";
@@ -148,15 +148,15 @@ function lanesAbove(value: AxisFixture, listed: string[], id: string) {
   return above;
 }
 /** One row's strip, the same for cached component fixtures and mock HTTP callers: its notes, the History events the
- * test stated (`history`), and the ended Runs below it. */
+ * test stated (`history`), and the Runs below it. */
 export function timelineLaneAnswer(value: AxisFixture, lane: string) {
   const task = value.tasks.find(task => task.id === lane)!;
   const { movedAt: _movedAt, usageBelow: _usageBelow, runsBelow: _runsBelow, rowFacts: _rowFacts, ...row } = rowOf(task);
   const events = (value.history?.[lane] ?? []).map(event => ({ kind: "note" as const, taskId: lane, event: timelineNoteOf(event) }));
-  const belowRuns: [string, number, number][] = [];
+  const belowRuns: TaskTimelineLaneDTO["belowRuns"] = [];
   for (const run of value.runs) {
     const span = runSpan(run, null);
-    if (span && span.to !== null && lanesAbove(value, [lane], run.taskId).length) belowRuns.push([run.id, span.from, span.to]);
+    if (span && (span.to !== null || run.processStarted) && lanesAbove(value, [lane], run.taskId).length) belowRuns.push([run.id, span.from, span.to]);
   }
   return { lane, row, anchor: null, events, belowRuns, placements: [], token: `${lane}.0`, ...served0 };
 }

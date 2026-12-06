@@ -73,7 +73,7 @@ type TimelineEvent = TaskTimelineLaneDTO['events'][number];
 type TimelineLane = Omit<TaskTimelineLaneDTO, 'row' | 'generation' | 'sourcePv' | 'token'>;
 /**
  * Each requested row's strip over [from, to], made from that row's own subtree alone (its History events, log entries,
- * Runs and placements, and the ended Runs below it), so a row's strip changes only with what changes in its subtree.
+ * Runs and placements, and the Runs below it), so a row's strip changes only with what changes in its subtree.
  */
 export function timelineLanes(state: PageReadState, lanes: readonly string[], from: number, to: number): Map<string, TimelineLane> {
   const tasks = new Map(current(state).tasks.map(task => [task.id, task]));
@@ -114,7 +114,7 @@ export function timelineLanes(state: PageReadState, lanes: readonly string[], fr
     if (own && (created >= from && created <= to || started <= to && ended >= from))
       own.events.push({ kind: 'run', taskId: run.taskId, run: timelineRunOf(run) });
     const span = runSpan(run, null);
-    if (!span || span.to === null || span.from > to || span.to < from) continue;
+    if (!span || span.from > to || (span.to ?? Infinity) < from || (span.to === null && !run.processStarted)) continue;
     for (const lane of lanesAbove(run.taskId)) result.get(lane)!.belowRuns.push([run.id, span.from, span.to]);
   }
   for (const lane of result.values()) {
