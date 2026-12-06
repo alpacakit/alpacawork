@@ -2,7 +2,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useScreenHeight, useSheetMotion, type SheetControl } from "../src/features/reader/TaskSheet";
+import { useTaskSheet } from "../src/features/reader/TaskSheet";
+import { useScreenHeight, type SheetControl } from "../src/components/ui/bottom-sheet";
 import { FIRST_SHARE, sheetShare, setSheetShare } from "../src/state/sheets";
 
 /** The phone's task sheet: how it rests once a finger lets go. */
@@ -11,7 +12,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 let control: SheetControl;
 function Moving() {
   const [whole, onWhole] = useState(false);
-  control = useSheetMotion({ whole, onWhole, onAway() {}, rising: false });
+  control = useTaskSheet({ whole, onWhole, onAway() {}, rising: false });
   return <div ref={control.frame}><div {...control.grip} data-test-grip /></div>;
 }
 /** A mouse pressed on the sheet's grip, as the browser sends it: the sheet hears it (TaskSheet `begin`). */
@@ -144,7 +145,7 @@ test("the whole screen and back again never replace what is kept, even an unread
 /** A grip whose header opened something drawn elsewhere (a menu in a portal): the sheet only hears its own DOM. */
 function MovingWithMenu() {
   const [whole, onWhole] = useState(false);
-  control = useSheetMotion({ whole, onWhole, onAway() {}, rising: false });
+  control = useTaskSheet({ whole, onWhole, onAway() {}, rising: false });
   return <div ref={control.frame}><div {...control.grip} data-test-grip>{createPortal(<div data-test-menu />, document.body)}</div></div>;
 }
 

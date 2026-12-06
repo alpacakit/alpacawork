@@ -26,6 +26,11 @@
     "barStopped": "Limites de uso da IA: {{agent}}: {{state}}",
     "barUnknown": "Limites de uso da IA: não foi possível ler os limites de {{agent}}",
     "barUnlimited": "Limites de uso da IA: nenhum limite se aplica a {{agent}} agora",
+    "columns": {
+      "reset": "Reinicia",
+      "usage": "Uso",
+      "window": "Período"
+    },
     "none": "Nenhum limite agora",
     "openStack": "Abrir “{{title}}” nas configurações",
     "place": {
@@ -40,6 +45,11 @@
     "refreshFailed": "Não foi possível atualizar os limites de uso da IA",
     "refreshing": "Atualizando…",
     "reset": {
+      "compactHours": "em {{hours}}h {{minutes}}min",
+      "compactMinutes_one": "em {{count}} min",
+      "compactMinutes_many": "em {{count}} min",
+      "compactMinutes_other": "em {{count}} min",
+      "compactWholeHours": "em {{hours}}h",
       "at": "Reinicia em {{when}}",
       "done": "Reiniciado (o novo uso ainda não foi lido)",
       "inHours": "Reinicia em {{hours}}h {{minutes}}min",

@@ -56,7 +56,8 @@ import { ReaderPanel, ReaderPanelSlot } from "./ReaderPanel";
 import { ReaderEntries } from "./ReaderEntries";
 import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReaderReads } from "./NextQuestion";
 import { ReaderCardContext, useShowCard, useSitting, type ReaderCard, type Shelf } from "./next-question";
-import { keepFocusInside, SHEET_SURFACE, SheetControlContext, SheetFrame, StandingGrip, useCloseOnPressBehind, useSheetControl, useSheetMotion } from "./TaskSheet";
+import { BottomSheetFrame, SheetScrollRoom } from "@/components/ui/bottom-sheet";
+import { keepFocusInside, SHEET_SURFACE, SheetControlContext, StandingGrip, useCloseOnPressBehind, useSheetControl, useTaskSheet } from "./TaskSheet";
 
 /**
  * Where the reader sits, decided by the shell: `docked` is a resizable window
@@ -250,7 +251,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
         </div>
       {/* Under the head: the reports, and a diff or a file the URL names over them while the reader takes the screen (UrlViewer). */}
       <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={content} data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
+      <div ref={content} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
         onScroll={(event) => { setScrolled(event.currentTarget.scrollTop > 0); noteScroll(event.currentTarget.scrollTop); }} className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] [overflow-anchor:none] narrow:px-3`}>
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
@@ -277,6 +278,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
             : <LiveReaderPeople id={task.id}><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} /></LiveReaderPeople>}
         </>}</Loadable>}
         </div>
+        <SheetScrollRoom />
       </div>
       {/* A diff or a file the URL names: over the page on a phone; on a computer right of the docked reader, which moves
           to the screen's left for it, or over the reports while the reader takes the whole screen. */}
@@ -347,9 +349,10 @@ function AwaitedSurface({ address, mode, canDock }: { address: string; mode: Rea
         <FrameButtons canDock={canDock} />
       </div>
     </header>
-    <div className="min-h-0 flex-1 overflow-auto px-4 py-2 narrow:px-3">
+    <div data-sheet-scroll className="min-h-0 flex-1 overflow-auto px-4 py-2 narrow:px-3">
       <div data-reading-column className={COLUMN.body}><ReaderPanelSlot />{!offline ? <AwaitedLookup address={address} reason={{ kind: "task_lookup_unavailable" }} skeleton={<RegionSkeleton shape="reports" />} />
         : <ReadNote kind="absent" />}</div>
+      <SheetScrollRoom />
     </div>
   </aside>;
 }
@@ -361,10 +364,10 @@ function AwaitedSurface({ address, mode, canDock }: { address: string; mode: Rea
  */
 function ReaderFrame({ sheet, whole, children }: { sheet: boolean; whole: boolean; children: ReactNode }) {
   const setWhole = useViewStore((state) => state.setReaderWhole);
-  const control = useSheetMotion({ whole, onWhole: setWhole, onAway: closeReaderStep, rising: readerOpenedByPress(), on: sheet });
+  const control = useTaskSheet({ whole, onWhole: setWhole, onAway: closeReaderStep, rising: readerOpenedByPress(), on: sheet });
   useCloseOnPressBehind(sheet && !whole, control.frame, closeReaderStep);
   return <SheetControlContext value={sheet ? { ...control, whole } : null}>
-    <SheetFrame control={control} whole={whole} layer={20} on={sheet}>{children}</SheetFrame>
+    <BottomSheetFrame ref={control.frame} whole={whole} on={sheet} style={sheet ? { zIndex: 20 } : undefined}>{children}</BottomSheetFrame>
   </SheetControlContext>;
 }
 

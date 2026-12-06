@@ -1,0 +1,143 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
+import { duration, easing, reducedMotion } from "@/lib/motion";
+import { listenSheetGrip } from "@/lib/sheet-press";
+import { leaveSheet, sheetHand, sheetMotion, SHEET_SHARE_RANGE } from "@/lib/sheet-motion";
+import { cn } from "@/lib/utils";
+
+/** Window height changes on resize, not on every parent commit. Reading it can flush pending layout. */
+export function useScreenHeight() {
+  const [height, setHeight] = useState(() => innerHeight);
+  useLayoutEffect(() => {
+    const resized = () => setHeight(innerHeight);
+    addEventListener("resize", resized);
+    resized();
+    return () => removeEventListener("resize", resized);
+  }, []);
+  return height;
+}
+
+type SheetOptions = {
+  /** The viewport share at rest. Null lets the content determine the height until resized. */
+  share: number | null;
+  whole: boolean;
+  onRest: (share: number) => void;
+  onWhole: (whole: boolean) => void;
+  onAway: () => void;
+  rising: boolean;
+  on?: boolean;
+  unname?: (copy: HTMLElement) => void;
+};
+
+const GRIP = { "data-task-sheet-grab": "" } as const;
+
+export type SheetControl = {
+  frame: RefObject<HTMLDivElement | null>;
+  grip: typeof GRIP;
+  toggleWhole: () => void;
+};
+
+const restingHeight = (share: number | null, whole: boolean, screen: number) =>
+  whole ? screen : share === null ? null : Math.round(share * screen);
+
+/** Moves the shared frame. Callers own how long to keep the resting height and what closing means. */
+export function useBottomSheet(options: SheetOptions) {
+  const { share, whole, rising, on = true } = options;
+  const screen = useScreenHeight();
+  const height = restingHeight(share, whole, screen);
+  const frame = useRef<HTMLDivElement>(null);
+  const sent = useRef<number | undefined>(undefined);
+  const latest = useRef(options);
+  latest.current = options;
+  const stand = useCallback(() => restingHeight(latest.current.share, latest.current.whole, innerHeight), []);
+  const current = useRef<ReturnType<typeof sheetMotion> | null>(null);
+  const motion = useCallback(() => current.current ??= sheetMotion(frame.current!, { stand }), [stand]);
+
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    if (rising && on && typeof el.animate === "function") {
+      el.animate(reducedMotion() ? [{ opacity: 0 }, { opacity: 1 }]
+        : [{ transform: "translateY(100%)" }, { transform: "translateY(0)" }],
+      { duration: duration("slow"), easing: easing("out") });
+    }
+    return () => {
+      if (latest.current.on !== false) leaveSheet(el, sent.current, latest.current.unname);
+      current.current?.stop();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (el && el.dataset.sheetHeld === undefined) {
+      el.style.height = on && height !== null ? `${height}px` : "";
+      el.style.transform = "";
+    }
+  }, [height, on]);
+
+  const toWhole = (speed?: number) => motion().settle(innerHeight, () => latest.current.onWhole(true), () => innerHeight, speed);
+  const toRest = (share: number | null, height: number, speed?: number) =>
+    motion().settle(height, () => latest.current.onWhole(false), () => restingHeight(share, false, innerHeight), speed);
+
+  useEffect(() => {
+    const el = frame.current;
+    if (!el || !on) return;
+    const stop = listenSheetGrip(el, pull => sheetHand(motion(), {
+      pull, stand,
+      rests: from => [
+        Math.min(innerHeight * SHEET_SHARE_RANGE[0], latest.current.share === null ? from : innerHeight),
+        innerHeight * SHEET_SHARE_RANGE[1],
+      ],
+      land: (landing, speed, from) => {
+        const sheet = latest.current;
+        if (landing.to === "whole") return toWhole(speed);
+        if (landing.to === "away") {
+          sent.current = speed;
+          sheet.onAway();
+          return;
+        }
+        // Keep a short sheet content-sized when a downward nudge settles at the same height.
+        if (sheet.share === null && !sheet.whole && landing.height === from) return toRest(null, from, speed);
+        const next = landing.height / innerHeight;
+        // Commit the destination before an animation that the next gesture may interrupt.
+        sheet.onRest(next);
+        toRest(next, landing.height, speed);
+      },
+    }));
+    return () => {
+      stop();
+      current.current?.stop();
+      current.current = null;
+    };
+  }, [on, motion, stand]);
+
+  const toggleWhole = () => {
+    if (!whole) return toWhole();
+    if (share !== null) return toRest(share, share * innerHeight);
+    latest.current.onWhole(false);
+  };
+  return { frame, grip: GRIP, height, motion, toggleWhole };
+}
+
+/** The same fixed frame can be the content of a modal dialog or hold a non-modal panel. */
+export function BottomSheetFrame({ on = true, whole, className, children, ...props }: ComponentProps<"div"> & {
+  on?: boolean; whole: boolean;
+}) {
+  return <div {...props} data-sheet={on ? "" : undefined} data-whole={on && whole || undefined}
+    className={cn(on ? "group/sheet fixed inset-x-0 bottom-0" : "contents", className)}>
+    {/* A finger that lands just above the visible handle still takes the sheet. */}
+    {on && <div aria-hidden="true" tabIndex={-1} {...GRIP} data-sheet-handle
+      className="absolute bottom-full left-1/2 h-4 w-40 -translate-x-1/2 outline-none group-data-whole/sheet:hidden" />}
+    {children}
+  </div>;
+}
+
+export function SheetGrip({ title }: { title: string }) {
+  return <div {...GRIP} tabIndex={-1} data-sheet-handle data-task-sheet-grip title={title} className="flex h-3 flex-none items-end justify-center outline-none">
+    <span data-guide-part="grip" className="h-1 w-9 rounded-sm bg-line" />
+  </div>;
+}
+
+/** Last child of a sheet scrollport. Keeps its scroll range while the frame moves at full height. */
+export function SheetScrollRoom() {
+  return <div data-sheet-scroll-room aria-hidden="true" />;
+}

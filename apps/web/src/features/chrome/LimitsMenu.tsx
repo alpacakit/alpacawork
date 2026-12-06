@@ -22,22 +22,16 @@ import { TONE_FILL, TONE_TEXT, UsageRing, percentText } from "@/components/ui/us
 /** A rounded label must not show 100% while the provider still reports room. */
 const limitPercentText = (value: number) => percentText(isLimitSpent(value) ? 100 : Math.min(value, 99));
 
-/**
- * One window in the menu: its name, how full it is, and close under them when it resets, so the reset reads as this
- * window's and not the next one's. The reset has the row's whole width, so a long one (a weekday and a time, in any
- * language) stays on its line. A window past its reset has no figure until the next read: the old one was the last
- * period's, so the row says it has reset.
- */
+const LIMIT_COLUMNS = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.5rem_minmax(0,1.1fr)] items-center gap-x-3 narrow:grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_2.5rem]";
+
+/** Align usage and the reset across agents. On a phone, give the reset the width of the row. */
 function WindowRow({ window, now, scoped, shown }: { window: LimitWindow; now: number; scoped: boolean; shown: boolean }) {
   const { t, i18n } = useTranslation("chrome");
   const current = isLimitWindowCurrent(window, now);
   const tone = current ? limitTone(window.usedPercent) : "normal";
-  const reset = current ? resetWords(window.resetsAt, now, i18n.language, t) : t("limits.reset.done");
-  // The label's and the percent's boxes are trimmed to their letters (capitals over the baseline), so centring the line
-  // centres what is drawn: the bar stands level with the words, not with their line boxes (which sit about 1px lower).
-  // The window the bar shows is marked in the padding at its left and named in bold, so the bar's figure is found here.
-  return <li data-limit-window={window.kind} data-limit-shown={shown || undefined} className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_2.5rem] items-center gap-x-3 gap-y-2">
-    <span className={cn("relative cap-box", shown && "font-semibold")}>
+  const reset = current ? resetWords(window.resetsAt, now, i18n.language, t) : null;
+  return <li data-limit-window={window.kind} data-limit-shown={shown || undefined} className={cn(LIMIT_COLUMNS, "min-h-6 gap-y-0.5")}>
+    <span className={cn("relative cap-box wrap-anywhere", shown && "font-semibold")}>
       {shown && <span aria-hidden className={cn("absolute -inset-y-1 -left-2.5 w-[3px] rounded-full", TONE_FILL[tone])} />}
       {windowLabel(window, t, scoped)}</span>
     <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-line">
@@ -45,7 +39,10 @@ function WindowRow({ window, now, scoped, shown }: { window: LimitWindow; now: n
     </span>
     <span className={cn("text-right font-medium tabular-nums cap-box", current ? TONE_TEXT[tone] : "text-muted")}>
       {current ? limitPercentText(window.usedPercent) : "—"}</span>
-    {reset && <span className="col-span-full text-xs text-muted">{reset}</span>}
+    {current ? reset && <span className="text-right text-xs text-muted narrow:col-span-full narrow:text-left">
+      <span aria-hidden className="narrow:hidden">{resetWords(window.resetsAt, now, i18n.language, t, true)}</span>
+      <span className="sr-only narrow:not-sr-only">{reset}</span>
+    </span> : <span className="col-span-full text-xs text-muted">{t("limits.reset.done")}</span>}
   </li>;
 }
 
@@ -69,17 +66,17 @@ function AgentBlock({ agent, stack, now, shown }: { agent: AgentLimits; stack: A
   const name = AGENT_NAMES[agent.adapter].short;
   const note = agent.state === "unsupported" ? t("limits.unsupported") : agent.state === "unavailable" ? t("limits.unavailable")
     : agent.windows.length === 0 ? t("limits.none") : null;
-  return <section data-limit-agent={agent.adapter} aria-label={name} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 not-first:border-t not-first:border-line">
-    <div className="flex flex-wrap items-center gap-2">
-      <h3 className="m-0 flex items-center gap-2 text-sm font-semibold"><AgentMark name={agent.adapter} kind={agent.adapter} roomy /><span className="cap-box">{name}</span></h3>
-      <span data-limit-place className="text-xs text-muted">{placeWords(agent, stack, t)}</span>
-      {/* Whose limits these are: the account the agent is signed in as, cut to the menu's width (whole in the tooltip). */}
-      {agent.account && <span data-limit-account className="min-w-0 max-w-full truncate text-xs text-muted" title={agent.account}>{agent.account}</span>}
-      {note && <p className="m-0 text-sm text-muted">{note}</p>}
+  const places = placeWords(agent, stack, t);
+  return <section data-limit-agent={agent.adapter} aria-label={name} className="flex flex-col gap-1.5 border-t border-line py-2.5 last:pb-0 narrow:gap-2 narrow:py-3">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <h3 className="m-0 flex flex-none items-center gap-2 text-sm font-semibold"><AgentMark name={agent.adapter} kind={agent.adapter} roomy /><span className="cap-box">{name}</span></h3>
+      <span data-limit-place className="min-w-0 flex-1 truncate text-xs text-muted" title={places}>{places}</span>
+      {agent.account && <span data-limit-account className="min-w-0 max-w-2/5 truncate text-xs text-muted narrow:max-w-full narrow:basis-full" title={agent.account}>{agent.account}</span>}
     </div>
+    {note && <p className="m-0 text-sm text-muted">{note}</p>}
     {/* The latest read failed: the windows are the older ones, and say from when. */}
     {agent.failedAt && agent.observedAt && <p data-limit-stale className="m-0 text-xs text-warn">{staleWords(agent.observedAt, now, i18n.language, t)}</p>}
-    {!note && <ul className="m-0 flex list-none flex-col gap-5 p-0 text-sm">{agent.windows.map((window, at) =>
+    {!note && <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sm narrow:gap-2">{agent.windows.map((window, at) =>
       <WindowRow key={at} window={window} now={now} scoped={besideModelWindow(window, agent.windows)} shown={window === shown} />)}</ul>}
   </section>;
 }
@@ -149,7 +146,7 @@ export function LimitsMenu() {
     {/* The heading's line is as high as its button, so the box is shorter over it: the title stands as far from the top
         edge as from the side. The button's box is wider than its mark, so it is pulled out to end the mark where the
         percents under it end (a phone's sheet closes with × beside it, and keeps it in). */}
-    {open && <Popup open onOpenChange={setOpen} label={t("limits.title")} align="end" className="w-88 p-4 pt-3" anchorRef={trigger}
+    {open && <Popup open onOpenChange={setOpen} label={t("limits.title")} align="end" className="w-lg p-4 pt-3" anchorRef={trigger}
       heading={<span className="flex min-w-0 items-center gap-2">
         {/* One line at every width and in every language: the title and the buttons keep their room, and when the read
             time has too little it is cut (whole in its tooltip and to a screen reader), so a refresh never moves the height. */}
@@ -167,6 +164,11 @@ export function LimitsMenu() {
             <Icon name="settings" className="size-3.5" /></Button>
         </span></span>}>
       <div data-limits-menu lang={i18n.language} className="pt-2">
+        <div aria-hidden className={cn(LIMIT_COLUMNS, "pb-2 text-xs text-muted narrow:hidden")}>
+          <span>{t("limits.columns.window")}</span>
+          <span className="col-span-2">{t("limits.columns.usage")}</span>
+          <span className="text-right">{t("limits.columns.reset")}</span>
+        </div>
         {agents.map(agent => <AgentBlock key={agent.adapter} agent={agent} stack={limits.data!.stack} now={now}
           shown={agent.adapter === shown.agent.adapter ? shownWindow : null} />)}
       </div>

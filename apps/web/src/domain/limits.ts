@@ -111,18 +111,20 @@ export function resetDisplayMinute(resetsAt: string | null, now: number): number
 }
 
 /** Within a day, how long until it resets; further off, the day and time it does. */
-export function resetWords(resetsAt: string | null, now: number, locale: string, t: T): string | null {
+export function resetWords(resetsAt: string | null, now: number, locale: string, t: T, compact = false): string | null {
   const at = futureLimitResetAt(resetsAt, now);
   if (at === null) return null;
   const left = at - now;
   if (left < 86_400_000) {
     const minutes = Math.ceil(left / MINUTE_MS);
     const hours = Math.floor(minutes / 60);
-    return minutes < 60 ? t("chrome:limits.reset.inMinutes", { count: minutes })
-      : minutes % 60 === 0 ? t("chrome:limits.reset.inWholeHours", { hours }) : t("chrome:limits.reset.inHours", { hours, minutes: minutes % 60 });
+    if (minutes < 60) return compact ? t("chrome:limits.reset.compactMinutes", { count: minutes }) : t("chrome:limits.reset.inMinutes", { count: minutes });
+    const remainder = minutes % 60;
+    if (remainder === 0) return compact ? t("chrome:limits.reset.compactWholeHours", { hours }) : t("chrome:limits.reset.inWholeHours", { hours });
+    return compact ? t("chrome:limits.reset.compactHours", { hours, minutes: remainder }) : t("chrome:limits.reset.inHours", { hours, minutes: remainder });
   }
   const when = new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" }).format(roundResetMinute(at));
-  return t("chrome:limits.reset.at", { when });
+  return compact ? when : t("chrome:limits.reset.at", { when });
 }
 
 /** Until when a spent agent stops: "Stopped until Sun 11/29 20:00"; `short` (a narrow bar) the time alone when it is back
