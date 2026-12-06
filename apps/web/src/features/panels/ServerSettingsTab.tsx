@@ -90,6 +90,7 @@ type ServerDraftContextValue = {
   form: ServerForm<ServerDraft>;
   ready: boolean;
   readFailure: ReactNode;
+  recoveryFailure: ReactNode;
   actions: ReturnType<typeof serverDraftActions>;
   reload: () => Promise<void>;
   unconfirmed: boolean;
@@ -228,10 +229,13 @@ export function ServerDraftProvider({ show, focusStack, children }: {
   };
   const fileError = server.isSuccess ? server.data.error : undefined;
   const readError = server.error ?? (fileError ? apiError(fileError) : null);
+  // The save footer already owns recovery after a refused or unconfirmed write.
+  const recoveringSave = form.blocked || writes.unconfirmed;
   const readFailure = readError && <ReadFailure what={t(fileError ? "settings.server.readError" : "settings.personal.loadError")} error={readError}
-    retry={() => void server.refetch()} disabled={server.isFetching || !actions.reread} />;
+    retry={recoveringSave ? undefined : () => void server.refetch()} disabled={server.isFetching || !actions.reread} />;
 
-  return <ServerDraftContext.Provider value={{ form, ready, readFailure, actions, reload,
+  return <ServerDraftContext.Provider value={{ form, ready, actions, reload,
+    readFailure: recoveringSave ? null : readFailure, recoveryFailure: recoveringSave ? readFailure : null,
     unconfirmed: writes.unconfirmed, unproven: writes.unproven, save, discard, showStack, advancedOpen, setAdvancedOpen,
     environmentFile }}>
     <FormProvider {...form}>{children}</FormProvider>
@@ -241,7 +245,7 @@ export function ServerDraftProvider({ show, focusStack, children }: {
 /** One action row for the server draft, shown with either of its editors. */
 export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
   const { t } = useTranslation("panels");
-  const { form, actions, reload, unconfirmed, unproven, save, discard, showStack, ready, advancedOpen } = useServerDraft();
+  const { form, actions, reload, unconfirmed, unproven, save, discard, showStack, ready, advancedOpen, recoveryFailure } = useServerDraft();
   const { isDirty, isSubmitting, errors, dirtyFields } = useFormState({ control: form.control });
   if (!ready || tab === "general" && !advancedOpen && !isDirty && !form.blocked) return null;
 
@@ -252,10 +256,11 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
   else if (!unconfirmed && isDirty) status = changed.length
     ? t("settings.status.dirtyIn", { places: changed.map(placeName).join(t("settings.status.placeSeparator")) }) : t("settings.status.dirty");
   else if (!unconfirmed && !form.blocked) status = t("settings.status.saved");
-  const hasIssues = errors.root?.server || unconfirmed || STACK_FIELDS.some(field => errors[field]);
+  const hasIssues = errors.root?.server || unconfirmed || recoveryFailure || STACK_FIELDS.some(field => errors[field]);
   return <div data-settings-foot className="flex-none">
     <SettingsActions status={status} issues={hasIssues && <>
       <SettingsSaveError form={form} reread={reload} unconfirmed={unconfirmed} unproven={unproven} disabled={!actions.reread} />
+      {recoveryFailure}
       {STACK_FIELDS.map(field => errors[field] && <FieldError key={field} data-ai-stack-refused={stackKind(field)} className="mt-type-close">
         {t('agentSettings.aiStack.saveRefused', { list: t(stackTitleKey(stackKind(field))) })}{' '}
         <Button type="button" variant="ref" onClick={() => showStack(field)}>{t('agentSettings.aiStack.showRow')}</Button></FieldError>)}

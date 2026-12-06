@@ -21,13 +21,13 @@ setupForms();
  */
 const OPEN = "c".repeat(64), LATEST = "d".repeat(64), SAVED_1 = "1".repeat(64), SAVED_2 = "2".repeat(64);
 
-const AGENTS = `agents:
-  # hand-written note
+const CLAUDE = `  # hand-written note
   claude:
     params:
       model: [opus, sonnet]
       effort: [high, low]
 `;
+const AGENTS = `agents:\n${CLAUDE}`;
 
 /** The fixture's project Task with this goal (its body) at this hash. */
 const goal = (body: string, hash: string): ControlTaskDTO => project({ body, hash });
@@ -95,23 +95,36 @@ const shown = () => within(screen.getByRole("dialog", { name: "Settings" }));
 
 const agentsField = () => screen.getByRole("textbox", { name: "Available values for model" }) as HTMLTextAreaElement;
 
-test.each([false, true])("cached settings open before the read returns and protect the save baseline (edited: %s)", async edited => {
+test.each([
+  { edited: false, automatic: false },
+  { edited: false, automatic: true },
+  { edited: true, automatic: false },
+])("cached settings keep the right focus and save baseline (edited: $edited, automatic: $automatic)", async ({ edited, automatic }) => {
   let finishRead!: (value: Response) => void;
   const pending = new Promise<Response>(finish => { finishRead = finish; });
-  queryClient.setQueryData(configKey, serverSettings());
+  const codex = "  codex:\n    params:\n      model: [gpt-6.2-sol, gpt-6.1-terra]\n";
+  const settings = (hash: string, reordered = false) => {
+    const base = serverSettings(hash);
+    if (!automatic) return base;
+    const agentsText = `agents:\n${reordered ? codex + CLAUDE : CLAUDE + codex}`;
+    return { ...base, agentsText, agents: checkAgentsText(agentsText).agents!, aiStack: [], coordinatorAiStack: [] };
+  };
+  queryClient.setQueryData(configKey, settings(OPEN));
   const fetcher = serverFetch([refusal(409)], [pending]);
   renderServer();
   expect(save().disabled).toBe(true);
   expect(parallel().value).toBe(String(DEFAULT_LIMITS.parallel));
-  const model = document.querySelector<HTMLSelectElement>('[data-ai-stack="tasks"] [data-ai-stack-choice="model"] select')!;
-  model.focus();
+  const model = () => document.querySelector<HTMLSelectElement>(
+    `[data-ai-stack="tasks"] [data-ai-stack-row="${automatic ? "codex" : "claude"}"] [data-ai-stack-choice="model"] select`
+  )!;
+  model().focus();
   if (edited) fireEvent.change(parallel(), { target: { value: "7" } });
 
-  await act(async () => finishRead(answer({ ...serverSettings(LATEST), limits: { ...DEFAULT_LIMITS, parallel: 6 } })));
+  await act(async () => finishRead(answer({ ...settings(LATEST, true), limits: { ...DEFAULT_LIMITS, parallel: 6 } })));
   await waitFor(() => expect(queryClient.getQueryData(configKey)).toMatchObject({ hash: LATEST }));
   if (!edited) {
     await waitFor(() => expect(parallel().value).toBe("6"));
-    expect(document.activeElement).toBe(model);
+    expect(document.activeElement).toBe(model());
     fireEvent.change(parallel(), { target: { value: "7" } });
   }
   expect(parallel().value).toBe("7");
@@ -201,8 +214,10 @@ test("a server 409 keeps the draft blocked until loading the latest succeeds", a
   expect(errorToasts()).toEqual([]);
   const reload = screen.getByRole("button", { name: "Load the latest" });
   fireEvent.click(reload);
-  const aiPanel = shown().getByRole("tabpanel", { name: "AI" });
-  await within(aiPanel).findByRole("button", { name: "Retry" });
+  const footer = document.querySelector<HTMLElement>("[data-settings-foot]")!;
+  await waitFor(() => expect(footer.querySelector("[data-read-failure]")).toBeTruthy());
+  expect(within(shown().getByRole("tabpanel", { name: "AI" })).queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(within(footer).getAllByRole("button", { name: "Load the latest" })).toEqual([reload]);
   expect(parallel().value).toBe("3");
   expect(save().disabled).toBe(true);
   expect(reload.matches(":disabled")).toBe(false);

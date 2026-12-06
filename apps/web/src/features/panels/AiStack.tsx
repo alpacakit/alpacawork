@@ -55,7 +55,8 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: 
   useEffect(() => {
     if (!focus) return;
     setFocus(null);
-    const row = focus.row === null ? null : list.current?.querySelector<HTMLElement>(`[data-ai-stack-row-id="${focus.row}"]`);
+    const rows = list.current?.querySelectorAll<HTMLElement>('[data-ai-stack-row-id]') ?? [];
+    const row = Array.from(rows).find(element => element.dataset.aiStackRowId === focus.row);
     if (!row) { add.current?.focus(); return; }
     if (focus.part === 'choice') (row.querySelector<HTMLElement>('[data-ai-stack-choice] select') ?? row.querySelector<HTMLElement>('select'))?.focus();
     // A control the move made unusable still holds the focus for a moment (the other row moved past it): that is lost too.
