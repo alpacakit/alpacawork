@@ -10,15 +10,19 @@
       "sendAnswer": "用这个按钮发送回答。",
       "working": "负责的 AI 已收到指示，正在继续推进。有给你的提问或报告时，它会再次移到“{{section}}”。"
     },
-    "close": "结束入门指引",
-    "closed": "入门指引已结束。可在{{settings}} → {{tab}}的“{{guide}}”中再次显示。",
-    "closedPhone": "指引已结束。",
+    "close": "结束教程",
+    "closed": "教程已结束。可在{{settings}} → {{tab}}的“{{guide}}”中再次显示。",
+    "closedPhone": "教程已结束。",
+    "confirmExitDescription": "结束后，仍可在{{settings}} → {{tab}}的“{{guide}}”中从头再次显示。",
+    "confirmExitTitle": "要结束教程吗？",
+    "continue": "继续",
+    "end": "结束",
     "example": "这是体验 alpacawork 完整流程的演示。\n请制作一个用两种字体显示 \"Hello\" 的 HTML，然后问我哪一种更好。",
     "moreExample": "请再做一个版本，方便我比较。",
     "next": "知道了",
     "openNotifications": "打开通知设置",
     "openSteps": "打开步骤",
-    "over": "入门指引到此结束。可在{{settings}} → {{tab}}的“{{guide}}”中再次显示。",
+    "over": "教程到此结束。可在{{settings}} → {{tab}}的“{{guide}}”中再次显示。",
     "reopen": "撤销",
     "roles": {
       "task": "任务",
@@ -180,7 +184,7 @@
     "yourTurn": "轮到你"
   },
   "welcome": {
-    "guideOnComputer": "入门指引会在电脑等较宽的屏幕上显示。",
+    "guideOnComputer": "教程会在电脑等较宽的屏幕上显示。",
     "lead": "在一个聊天里，操控多个 AI",
     "picture": {
       "listed": "任务排进列表，提问或报告会显示在<b>“{{section}}”</b>",

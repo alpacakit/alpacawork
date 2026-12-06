@@ -65,7 +65,7 @@ After you press "Finish setup", Chrome and Edge ask whether to install alpacawor
 
 ## 4. Send a request
 
-When setup is finished, you see "Welcome to alpacawork" and a picture of how a request becomes tasks and moves along. Until your first request is done, guide balloons appear at the key places on the screen.
+When setup is finished, you see "Welcome to alpacawork" and a picture of how a request becomes tasks and moves along. Until your first request is done, tutorial balloons appear at the key places on the screen.
 
 <img src="images/welcome.png" alt="The “Welcome to alpacawork” screen: a four-step picture of a request becoming tasks that are listed, and a balloon pointing at the input box at the bottom, “This is the only input box. All your instructions go here.”, with an “Insert a demo prompt” button" width="560">
 
@@ -83,7 +83,7 @@ Once sent, the start of the reply from the front-desk AI (the coordinator) appea
 
 <img src="images/input-reply.png" alt="The input box, with the start of the coordinator's reply above it" width="560">
 
-A request you hand over as a job shows up after a moment as a task, with a row under "In progress" in the list. A request that only needs a reply doesn't become a task. If the reply in the repository example has suggestions, send the one you want in the input box, like "Go ahead with 1", and it becomes a task. If you send the repository request first, the demo button goes away; to try the demo later, show the guide again (at the end of "5. Check when it's your turn").
+A request you hand over as a job shows up after a moment as a task, with a row under "In progress" in the list. A request that only needs a reply doesn't become a task. If the reply in the repository example has suggestions, send the one you want in the input box, like "Go ahead with 1", and it becomes a task. If you send the repository request first, the demo button goes away; to try the demo later, show the tutorial again (at the end of "5. Check when it's your turn").
 
 While the AI works on a task, you don't need to watch the screen.
 
@@ -100,7 +100,7 @@ When a question or a report arrives from the AI, the task moves to "Awaiting rev
 
 Once the task moves to "Done", you are finished ("Done" starts collapsed; press the heading to open it). Send your next request from the same input box.
 
-When you mark your first task done, the balloons finish by telling you, among other things, how to clear the conversation with the front-desk AI, what to do to use another repository, and where to find the steps for using alpacawork from your phone. To see the guide again, press "Show again" under "Getting-started guide" in "Settings (the gear) → Personal".
+When you mark your first task done, the tutorial finishes by showing where to find the steps for using alpacawork from your phone. To see the tutorial again from the beginning, press "Show again" under "Tutorial" in "Settings (the gear) → General".
 
 ## What to read next
 
