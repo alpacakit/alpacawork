@@ -19,6 +19,8 @@ export const stackHeadingId = (kind: StackKind) => `settings-ai-stack-${kind}`;
 /** The heading each list is named by, where a refused save says which list it is. */
 export const stackTitleKey = (kind: StackKind) => kind === 'tasks' ? 'agentSettings.aiStack.title' as const : 'agentSettings.coordinatorStack.title' as const;
 
+const FOLDED_ROWS = 2;
+
 /**
  * One AI stack: the rows its AIs run on, in order. The first is where they start (the default); when one is unavailable,
  * the next takes over. Each row is an agent and a value of each of its choices; the same
@@ -32,6 +34,15 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: 
 }) {
   const { t } = useTranslation('panels');
   const issues = stackIssues(rows, agents);
+  const hiddenRows = rows.slice(FOLDED_ROWS);
+  const hiddenIssue = hiddenRows.some(row => refusedRows?.get(row.id) || issues.some(issue => issue.rowId === row.id));
+  const [expanded, setExpanded] = useState(false);
+  // A row brought into view for an error stays in view while the person fixes it.
+  if (hiddenIssue && !expanded) setExpanded(true);
+  const canFold = hiddenRows.length > 0;
+  const folded = canFold && !expanded;
+  const shown = folded ? rows.slice(0, FOLDED_ROWS + 1) : rows;
+  const listId = `${stackHeadingId(kind)}-rows`;
   const enabled = defaultAgentOrder(agents.filter(agent => agent.enabled !== false), agent => agent.name);
   const start = kind === 'coordinator' ? coordinatorStart : startValues;
   const added = newStackRow(agents, rows, start);
@@ -53,24 +64,43 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: 
   }, [focus]);
   return <div className="flex flex-col gap-2">
     {/* Brought into view with room above it, so its edge stands clear of the tabs' rule. */}
-    <section aria-labelledby={stackHeadingId(kind)} data-ai-stack={kind} className="@container/ai-stack min-w-0 scroll-mt-4 rounded-lg border border-line bg-raised">
+    <section aria-labelledby={stackHeadingId(kind)} data-ai-stack={kind} className="@container/ai-stack min-w-0 scroll-mt-4 rounded-lg border border-line bg-raised [--stack-peek:--spacing(11)] narrow:[--stack-peek:--spacing(18)]">
       <div className="px-4 pt-4 pb-3 narrow:px-3">
         {/* Focusable by the screen alone: the input's AI opens the settings onto it. */}
         <h3 id={stackHeadingId(kind)} tabIndex={-1} className="text-base font-semibold">{t(stackTitleKey(kind))}</h3>
         <p className="mt-1 text-sm text-pretty text-muted [word-break:auto-phrase]">{t(kind === 'tasks' ? 'agentSettings.aiStack.lead' : 'agentSettings.coordinatorStack.lead')}</p>
       </div>
-      <ol ref={list} aria-labelledby={stackHeadingId(kind)} className="m-0 list-none p-0">
-        {rows.map((row, index) => <StackRow key={row.id} row={row} index={index} count={rows.length}
+      <ol id={listId} ref={list} aria-labelledby={stackHeadingId(kind)} className="m-0 list-none p-0">
+        {shown.map((row, index) => <StackRow key={row.id} row={row} index={index} count={rows.length} peek={folded && index === FOLDED_ROWS}
           canRemove={!enabled.some(agent => agent.name === row.agent) || rows.some(other => other !== row && other.agent === row.agent)}
           agents={agents} enabled={enabled} start={start}
           issues={issues.filter(issue => issue.rowId === row.id)} refused={refusedRows?.get(row.id)} repeats={repeatedRow(rows, index, agents)}
           onChange={next => onChange(rows.map(was => was.id === row.id ? next : was))}
-          onMove={by => { onChange(moveRow(rows, index, by)); setFocus({ row: row.id, part: 'control' }); }}
+          onMove={by => {
+            if (index + by >= FOLDED_ROWS) setExpanded(true);
+            onChange(moveRow(rows, index, by));
+            setFocus({ row: row.id, part: 'control' });
+          }}
           onRemove={() => { onChange(rows.filter(was => was.id !== row.id)); setFocus({ row: (rows[index + 1] ?? rows[index - 1])?.id ?? null, part: 'control' }); }} />)}
       </ol>
-      <div className="border-t border-line px-4 py-3 narrow:px-3">
-        <Button ref={add} type="button" variant="outline" disabled={!added} data-ai-stack-add onClick={() => { if (added) { onChange([...rows, added]); setFocus({ row: added.id, part: 'choice' }); } }}>
-          {t(rows.length ? 'agentSettings.aiStack.add' : 'agentSettings.aiStack.addFirst')}</Button>
+      <div className="relative border-t border-line px-4 py-3 narrow:px-3">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {canFold && <Button type="button" variant="quiet" aria-expanded={!folded} aria-controls={listId} disabled={hiddenIssue}
+            className={cn(folded && 'before:absolute before:inset-x-0 before:bottom-full before:h-(--stack-peek)')}
+            onClick={() => setExpanded(folded)}>
+            <Icon name={folded ? 'down' : 'up'} className="size-4" />
+            {folded ? t('agentSettings.aiStack.showMore', { count: hiddenRows.length }) : t('agentSettings.aiStack.collapse')}
+          </Button>}
+          <Button ref={add} type="button" variant="outline" disabled={!added} data-ai-stack-add className={cn(canFold && 'ms-auto')}
+            onClick={() => {
+              if (!added) return;
+              setExpanded(true);
+              onChange([...rows, added]);
+              setFocus({ row: added.id, part: 'choice' });
+            }}>
+            {t(rows.length ? 'agentSettings.aiStack.add' : 'agentSettings.aiStack.addFirst')}
+          </Button>
+        </div>
         {issues.some(issue => issue.kind === 'empty') && <FieldError className="mt-2">{t('agentSettings.aiStack.issue.empty')}</FieldError>}
         {refused && <FieldError className="mt-2">{refused}</FieldError>}
       </div>
@@ -86,8 +116,8 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: 
  * its agent, so every row keeps one shape. A move the row cannot make is not offered; its room is kept, so the controls
  * line up. What is wrong with the row is said under the AI, and a refused value's box is marked.
  */
-function StackRow({ row, index, count, canRemove, agents, enabled, start, issues, refused, repeats, onChange, onMove, onRemove }: {
-  row: StackRowDraft; index: number; count: number; canRemove: boolean; agents: AgentDraft[]; enabled: AgentDraft[]; start: typeof startValues; issues: StackIssue[]; refused?: string;
+function StackRow({ row, index, count, peek, canRemove, agents, enabled, start, issues, refused, repeats, onChange, onMove, onRemove }: {
+  row: StackRowDraft; index: number; count: number; peek: boolean; canRemove: boolean; agents: AgentDraft[]; enabled: AgentDraft[]; start: typeof startValues; issues: StackIssue[]; refused?: string;
   repeats: number | null; onChange: (row: StackRowDraft) => void; onMove: (by: -1 | 1) => void; onRemove: () => void;
 }) {
   const { t } = useTranslation('panels');
@@ -110,7 +140,9 @@ function StackRow({ row, index, count, canRemove, agents, enabled, start, issues
   };
   const invalid = issues.some(issue => issue.kind !== 'value') || !!refused;
   return <li data-ai-stack-row={row.agent} data-ai-stack-row-id={row.id} data-invalid={issues.length || refused ? '' : undefined} data-repeats={repeats === null ? undefined : repeats + 1}
-    className="flex flex-wrap items-start gap-x-3 gap-y-1 border-t border-line px-4 py-2.5 narrow:px-3">
+    inert={peek || undefined} aria-hidden={peek || undefined}
+    className={cn('flex flex-wrap items-start gap-x-3 gap-y-1 border-t border-line px-4 py-2.5 narrow:px-3',
+      peek && 'h-(--stack-peek) overflow-hidden opacity-60 mask-[linear-gradient(to_bottom,black_40%,transparent)]')}>
     <span aria-hidden className={cn('flex h-control-md min-w-12 flex-none items-center whitespace-nowrap @max-[36.5rem]/ai-stack:flex-1', index === 0 ? 'font-semibold' : 'text-muted')}>{name}</span>
     <div className="flex min-w-0 flex-1 flex-col gap-1.5 @max-[36.5rem]/ai-stack:order-last @max-[36.5rem]/ai-stack:basis-full">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">

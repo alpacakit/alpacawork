@@ -45,6 +45,8 @@ test('a model added in the settings is kept, offered when asking, and given to t
   }
   for (const [kind, effort] of [['tasks', 'medium'], ['coordinator', 'low']] as const) {
     const stack = page.locator(`[data-ai-stack="${kind}"]`);
+    await expect(stack.getByRole('listitem')).toHaveCount(2);
+    await stack.getByRole('button', { name: 'Show 4 more' }).click();
     await expect.poll(() => stack.locator('[data-ai-stack-row]').evaluateAll(items => items.map(item => item.getAttribute('data-ai-stack-row'))))
       .toEqual(['fake', 'agy', 'grok', 'copilot', 'pi', 'opencode']);
     await expect(stack.locator('[data-ai-stack-row="agy"] [data-ai-stack-choice="effort"] select')).toHaveValue(effort);

@@ -1,6 +1,6 @@
 import { problemResponse } from './problem';
 import { queryClient } from '../src/data/query-client';
-import { receiveFullIndex } from '../src/data/resources';
+import { receiveFullIndex, resources } from '../src/data/resources';
 import { indexOf } from './fixtures';
 import { test, expect, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
@@ -68,9 +68,14 @@ const updateBody = (fetcher: ReturnType<typeof vi.spyOn>, index = 0) => JSON.par
 /** The save in the foot of the tab shown (AI's, or the one in General's Advanced options). */
 const save = () => screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonElement;
 
-/** The screen with the fixture's project holding this goal at the `OPEN` hash. */
-const openServer = async () => {
+const configKey = resources.serverSettings("/fixture").queryKey;
+const renderServer = () =>
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><SettingsDialog initialTab="ai" /><Toaster /></TestWorkspace>);
+
+/** The screen after its read replaces the workspace fixture's cached defaults. */
+const openServer = async () => {
+  renderServer();
+  await waitFor(() => expect(queryClient.getQueryState(configKey)?.fetchStatus).toBe("idle"));
   await waitFor(() => expect(document.getElementById("server-limits")).toBeTruthy());
   // The agents' cards open closed; the tests edit claude's values where there is a claude.
   const expand = screen.queryByRole("button", { name: "Expand claude" });
@@ -85,6 +90,28 @@ const limitsFold = () => document.getElementById("server-advanced") as HTMLDetai
 const shown = () => within(screen.getByRole("dialog", { name: "Settings" }));
 
 const agentsField = () => screen.getByRole("textbox", { name: "Available values for model" }) as HTMLTextAreaElement;
+
+test.each([false, true])("cached settings open before the read returns and protect the save baseline (edited: %s)", async edited => {
+  let finishRead!: (value: Response) => void;
+  const pending = new Promise<Response>(finish => { finishRead = finish; });
+  queryClient.setQueryData(configKey, serverSettings());
+  const fetcher = serverFetch([refusal(409)], [pending]);
+  renderServer();
+  expect(save().disabled).toBe(true);
+  expect(parallel().value).toBe(String(DEFAULT_LIMITS.parallel));
+  if (edited) fireEvent.change(parallel(), { target: { value: "7" } });
+
+  await act(async () => finishRead(answer({ ...serverSettings(LATEST), limits: { ...DEFAULT_LIMITS, parallel: 6 } })));
+  await waitFor(() => expect(queryClient.getQueryData(configKey)).toMatchObject({ hash: LATEST }));
+  if (!edited) {
+    await waitFor(() => expect(parallel().value).toBe("6"));
+    fireEvent.change(parallel(), { target: { value: "7" } });
+  }
+  expect(parallel().value).toBe("7");
+  fireEvent.click(save());
+  await shown().findByRole("button", { name: "Load the latest" });
+  expect(saveBody(fetcher).expectedConfigHash).toBe(edited ? OPEN : LATEST);
+});
 
 test("a server save sends edited agent values with comments and limits, and the next save uses the returned hash", async () => {
   const fetcher = serverFetch([answer(serverSettings(SAVED_1)), answer(serverSettings(SAVED_2))]);
@@ -295,15 +322,18 @@ test('while a save is out, departure waits for the answer and the next save send
   expect(saveBody(fetcher, 1).expectedConfigHash).toBe(SAVED_1);
 });
 
-test("a field of the AI tab serve refuses is shown there, its row marked and focused, though saved from General", async () => {
-  serverFetch([issueRefusal('coordinatorAiStack.0.values.model')]);
+test("a hidden AI row serve refuses opens and takes focus, though saved from General", async () => {
+  const coordinatorAiStack = ['opus', 'sonnet', 'opus'].map(model => ({ agent: 'claude', values: { model, effort: 'low' } }));
+  serverFetch([issueRefusal('coordinatorAiStack.2.values.model')], [{ ...serverSettings(), coordinatorAiStack }]);
   await openServer();
+  const stack = screen.getByRole('list', { name: 'AI for the input box (coordinator)' });
+  expect(await within(stack).findAllByRole('listitem')).toHaveLength(2);
   showTab('General');
   openAdvanced();
   fireEvent.change(parallel(), { target: { value: '3' } });
   fireEvent.click(save());
   await waitFor(() => expect(screen.getByRole('tab', { name: 'AI', selected: true })).toBeTruthy());
-  const row = document.querySelector<HTMLElement>('[data-ai-stack="coordinator"] [data-ai-stack-row]')!;
+  const row = within(stack).getAllByRole('listitem')[2]!;
   expect(row.hasAttribute('data-invalid')).toBe(true);
   expect(row.querySelector('[data-slot="field-error"]')).toBeTruthy();
   await waitFor(() => expect(row.contains(document.activeElement)).toBe(true));
