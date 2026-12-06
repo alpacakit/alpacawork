@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { useRef, useState } from "react";
-import { useSheetMotion } from "../src/features/reader/TaskSheet";
+import { useTaskSheet } from "../src/features/reader/TaskSheet";
 import { useSwipeAnswer } from "../src/features/reader/swipe-answer";
 import { sheetShowWay, useShowHow } from "../src/lib/show-how";
 import { sheetShare, setSheetShare } from "../src/state/sheets";
@@ -22,7 +22,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function Sheet() {
   const [whole, onWhole] = useState(false);
-  const control = useSheetMotion({ whole, onWhole, onAway() {}, rising: false });
+  const control = useTaskSheet({ whole, onWhole, onAway() {}, rising: false });
   return <div ref={control.frame} data-frame><div data-task-sheet-grip /></div>;
 }
 

@@ -56,7 +56,8 @@ import { ReaderPanel, ReaderPanelSlot } from "./ReaderPanel";
 import { ReaderEntries } from "./ReaderEntries";
 import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReaderReads } from "./NextQuestion";
 import { ReaderCardContext, useShowCard, useSitting, type ReaderCard, type Shelf } from "./next-question";
-import { keepFocusInside, SHEET_SURFACE, SheetControlContext, SheetFrame, StandingGrip, useCloseOnPressBehind, useSheetControl, useSheetMotion } from "./TaskSheet";
+import { BottomSheetFrame } from "@/components/ui/bottom-sheet";
+import { keepFocusInside, SHEET_SURFACE, SheetControlContext, StandingGrip, useCloseOnPressBehind, useSheetControl, useTaskSheet } from "./TaskSheet";
 
 /**
  * Where the reader sits, decided by the shell: `docked` is a resizable window
@@ -361,10 +362,10 @@ function AwaitedSurface({ address, mode, canDock }: { address: string; mode: Rea
  */
 function ReaderFrame({ sheet, whole, children }: { sheet: boolean; whole: boolean; children: ReactNode }) {
   const setWhole = useViewStore((state) => state.setReaderWhole);
-  const control = useSheetMotion({ whole, onWhole: setWhole, onAway: closeReaderStep, rising: readerOpenedByPress(), on: sheet });
+  const control = useTaskSheet({ whole, onWhole: setWhole, onAway: closeReaderStep, rising: readerOpenedByPress(), on: sheet });
   useCloseOnPressBehind(sheet && !whole, control.frame, closeReaderStep);
   return <SheetControlContext value={sheet ? { ...control, whole } : null}>
-    <SheetFrame control={control} whole={whole} layer={20} on={sheet}>{children}</SheetFrame>
+    <BottomSheetFrame ref={control.frame} whole={whole} on={sheet} style={sheet ? { zIndex: 20 } : undefined}>{children}</BottomSheetFrame>
   </SheetControlContext>;
 }
 

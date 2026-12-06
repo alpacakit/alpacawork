@@ -65,10 +65,47 @@ test.describe("phone", () => {
     await sheet.getByRole("button", { name: "Close", exact: true }).tap();
     await expect(sheet).toHaveCount(0);
     await fromMenu();
-    const grip = (await sheet.locator("[data-task-sheet-grab]").boundingBox())!;
+    const grip = (await sheet.locator("[data-task-sheet-grip]").boundingBox())!;
     const x = grip.x + grip.width / 2, y = grip.y + 6;
     await touch(page, [[{ x, y }], [{ x, y: y + 80 }], [{ x, y: y + 160 }], [{ x, y: y + 240 }]]);
     await expect(sheet).toHaveCount(0);
+  });
+
+  test("the limits sheet rests where its grip is dragged, can fill the screen, and closes by pulling down", async ({ page, runtime }) => {
+    const agent: AgentLimits = { adapter: "claude", state: "ok", account: null, observedAt: new Date().toISOString(), failedAt: null,
+      windows: [{ kind: "weekly", minutes: 10_080, model: null, usedPercent: 30, resetsAt: null }] };
+    await page.route("**/api/limits*", route => route.fulfill({ json: { stack: [{ adapter: "claude", model: null }], agents: [agent] } }));
+    await page.goto(runtime.origin);
+    const trigger = page.locator("header [data-limits-trigger]");
+    const sheet = page.locator("[data-sheet][data-slot=sheet]");
+    const grip = sheet.locator("[data-task-sheet-grip]");
+    await trigger.tap();
+    await settleMotion(page);
+    const { x, y, width, height } = (await grip.boundingBox())!;
+    const center = x + width / 2, start = y + height / 2;
+    const top = async () => (await sheet.boundingBox())!.y;
+    const initial = await top();
+
+    await page.mouse.move(center, start);
+    await page.mouse.down();
+    await page.mouse.move(center, start - 260, { steps: 8 });
+    // Let the pointer come to rest before lifting, so this is a drag rather than a flick.
+    await page.waitForTimeout(120);
+    await page.mouse.up();
+    await settleMotion(page);
+    await expect.poll(top).toBeLessThan(initial - 240);
+    expect(await top()).toBeGreaterThan(0);
+
+    const raised = (await grip.boundingBox())!.y + height / 2;
+    await touch(page, [[{ x: center, y: raised }], [{ x: center, y: raised / 2 }], [{ x: center, y: 10 }]]);
+    await expect(sheet).toHaveAttribute("data-whole", "true");
+    await settleMotion(page);
+    expect(await top()).toBe(0);
+
+    const full = (await grip.boundingBox())!.y + height / 2;
+    await touch(page, [[{ x: center, y: full }], [{ x: center, y: 180 }], [{ x: center, y: 760 }]]);
+    await expect(sheet).toHaveCount(0);
+    await expect(trigger).toBeFocused();
   });
 
   // The limits sheet's gear closes it and opens the settings onto the order that decides the agent the bar shows.

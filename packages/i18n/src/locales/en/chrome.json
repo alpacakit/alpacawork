@@ -25,6 +25,11 @@
     "barStopped": "AI plan limits: {{agent}}: {{state}}",
     "barUnknown": "AI plan limits: {{agent}}'s limits could not be read",
     "barUnlimited": "AI plan limits: no limits apply to {{agent}} now",
+    "columns": {
+      "reset": "Resets",
+      "usage": "Usage",
+      "window": "Window"
+    },
     "none": "No limits apply now",
     "openStack": "Open “{{title}}” in settings",
     "place": {
@@ -38,6 +43,10 @@
     "refreshFailed": "Could not refresh AI plan limits",
     "refreshing": "Refreshing…",
     "reset": {
+      "compactHours": "in {{hours}}h {{minutes}}m",
+      "compactMinutes_one": "in {{count}} min",
+      "compactMinutes_other": "in {{count}} min",
+      "compactWholeHours": "in {{hours}}h",
       "at": "Resets {{when}}",
       "done": "Reset · new usage hasn't been read yet",
       "inHours": "Resets in {{hours}}h {{minutes}}m",

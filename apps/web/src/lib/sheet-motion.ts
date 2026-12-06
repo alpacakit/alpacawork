@@ -2,9 +2,10 @@ import { duration, easing, reducedMotion, stillCopy } from './motion';
 import { FLICK, letGo, type SheetPress } from './sheet-press';
 
 const screenHeight = () => innerHeight;
+export const SHEET_SHARE_RANGE = [0.25, 0.85] as const;
 
 /** One owner of a sheet's drawn height, return and departure. Coordinates grow upwards from its bottom edge. */
-export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = screenHeight }: { most?: () => number; stand?: () => number } = {}) {
+export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = screenHeight }: { most?: () => number; stand?: () => number | null } = {}) {
   let settling: Animation | undefined;
   const shown = () => innerHeight - el.getBoundingClientRect().top;
   // Held, the sheet is its own layer (will-change), moved by the compositor: at a fraction of a screen pixel its one-pixel
@@ -15,10 +16,11 @@ export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = scre
     el.style.transform = `translateY(${Math.round((most() - height) * pixel) / pixel}px)`;
   };
   // `fit` is asked once the sheet is no longer held, so it can read the sheet as it stands.
-  const release = (fit: () => number) => {
+  const release = (fit: () => number | null) => {
     settling?.cancel(); settling = undefined;
     delete el.dataset.sheetHeld;
-    el.style.height = `${Math.round(fit())}px`;
+    const height = fit();
+    el.style.height = height === null ? "" : `${Math.round(height)}px`;
     el.style.transform = '';
   };
   const hold = (height: number) => {
@@ -28,7 +30,7 @@ export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = scre
     el.style.height = `${most()}px`;
     follow(height);
   };
-  const settle = (height: number, then: () => void = () => {}, fit: () => number = () => height, speed?: number) => {
+  const settle = (height: number, then: () => void = () => {}, fit: () => number | null = () => height, speed?: number) => {
     if (reducedMotion()) {
       release(fit);
       then();
@@ -110,13 +112,14 @@ export function sheetLanding({ height, from, speed, screen, rests }: {
  * press from what the sheet shows rather than its grip.
  */
 export function sheetHand(motion: ReturnType<typeof sheetMotion>, { pull, stand, rests, land, rested = () => {} }: {
-  pull: boolean; stand: () => number; rests: () => readonly [number, number] | null; land: (landing: SheetLanding, speed: number) => void;
+  pull: boolean; stand: () => number | null; rests: (from: number) => readonly [number, number] | null;
+  land: (landing: SheetLanding, speed: number, from: number) => void;
   rested?: () => void;
 }): SheetPress {
   return {
     pull,
     take: () => {
-      const from = motion.shown(), stood = stand();
+      const from = motion.shown(), stood = stand() ?? from;
       let height = from;
       motion.hold(from);
       return {
@@ -127,7 +130,7 @@ export function sheetHand(motion: ReturnType<typeof sheetMotion>, { pull, stand,
         },
         release: (speed) => {
           if (speed === undefined) return motion.settle(stood, rested, stand);
-          land(sheetLanding({ height, from, speed, screen: innerHeight, rests: rests() }), speed);
+          land(sheetLanding({ height, from, speed, screen: innerHeight, rests: rests(from) }), speed, from);
         },
       };
     },

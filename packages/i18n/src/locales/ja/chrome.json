@@ -24,6 +24,11 @@
     "barStopped": "AI の利用上限: {{agent}} は{{state}}",
     "barUnknown": "AI の利用上限: {{agent}} の上限は読めていません",
     "barUnlimited": "AI の利用上限: {{agent}} にいまかかっている上限はありません",
+    "columns": {
+      "reset": "リセット",
+      "usage": "使用率",
+      "window": "期間"
+    },
     "none": "いまかかっている上限はありません",
     "openStack": "設定の「{{title}}」を開く",
     "place": {
@@ -36,6 +41,9 @@
     "refreshFailed": "利用上限の表示を更新できませんでした",
     "refreshing": "更新中…",
     "reset": {
+      "compactHours": "あと{{hours}}時間{{minutes}}分",
+      "compactMinutes_other": "あと{{count}}分",
+      "compactWholeHours": "あと{{hours}}時間",
       "at": "{{when}} にリセット",
       "done": "リセット済み（新しい使用量はまだ読んでいません）",
       "inHours": "あと{{hours}}時間{{minutes}}分でリセット",
