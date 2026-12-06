@@ -62,10 +62,9 @@ function WindowRow({ window, now, scoped, shown }: { window: LimitWindow; now: n
 
 /** An agent's windows under its name, and the account it is signed in as beside the name, or under it when the two do not
  *  fit on one line: the address is shown whole, as the part that tells two accounts apart may be anywhere in it. Its place
- *  in the stack and its models are the settings' to show (the gear opens them); the list is already in their order, and
- *  says only of an agent that tasks do not use. One with no windows to show says why under its heading, and one whose
- *  latest read failed says from when its windows are. */
-function AgentBlock({ agent, listed, now, shown }: { agent: AgentLimits; listed: boolean; now: number; shown: LimitWindow | null }) {
+ *  in the stack and its models are the settings' to show (the gear opens them); the list is already in their order. One
+ *  with no windows to show says why under its heading, and one whose latest read failed says from when its windows are. */
+function AgentBlock({ agent, now, shown }: { agent: AgentLimits; now: number; shown: LimitWindow | null }) {
   const { t, i18n } = useTranslation("chrome");
   const name = AGENT_NAMES[agent.adapter].short;
   const note = agent.state === "unsupported" ? t("limits.unsupported") : agent.state === "unavailable" ? t("limits.unavailable")
@@ -79,8 +78,6 @@ function AgentBlock({ agent, listed, now, shown }: { agent: AgentLimits; listed:
         <span className="grid size-5 flex-none place-items-center"><AgentMark name={agent.adapter} kind={agent.adapter} roomy /></span>
         <span className="cap-box">{name}</span></h3>
       {agent.account && <span data-limit-account className="max-w-full min-w-0 wrap-anywhere text-xs text-muted">{agent.account}</span>}
-      {!listed && <span data-limit-unlisted className="min-w-0 text-xs text-muted">
-        {t("limits.notListed", { title: t("panels:agentSettings.aiStack.title") })}</span>}
     </div>
     {note && <p className="m-0 text-xs text-muted">{note}</p>}
     {/* The latest read failed: the windows are the older ones, and say from when. */}
@@ -176,7 +173,7 @@ export function LimitsMenu() {
           <span>{t("limits.columns.usage")}</span>
           <span className="text-right">{t("limits.columns.reset")}</span>
         </div>
-        {agents.map(agent => <AgentBlock key={agent.adapter} agent={agent} listed={limits.data!.stack.some(row => row.adapter === agent.adapter)} now={now}
+        {agents.map(agent => <AgentBlock key={agent.adapter} agent={agent} now={now}
           shown={agent.adapter === shown.agent.adapter ? shownWindow : null} />)}
       </div>
     </Popup>}

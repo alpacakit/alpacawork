@@ -63,7 +63,6 @@ test("limits show the full account and update time, without the stack's model, o
     await page.goto(runtime.origin);
     await page.locator("header [data-limits-trigger]").click();
     const popup = page.getByRole("dialog");
-    await expect(popup.getByText(model)).toHaveCount(0);
     for (const text of [account, "Updated 3 min ago"]) {
       const value = popup.getByText(text, { exact: true });
       await expect(value).toBeVisible();
@@ -75,6 +74,7 @@ test("limits show the full account and update time, without the stack's model, o
         return Array.from(range.getClientRects()).every(run => run.left >= box.left - 1 && run.right <= box.right + 1);
       }), `${width}px: ${text}`).toBe(true);
     }
+    await expect(popup.getByText(model)).toHaveCount(0);
   }
 });
 

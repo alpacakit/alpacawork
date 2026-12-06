@@ -32,7 +32,6 @@
       "window": "Período"
     },
     "none": "Ahora no hay límites",
-    "notListed": "No está en «{{title}}»",
     "openStack": "Abrir «{{title}}» en la configuración",
     "readAgo_one": "Actualizado hace {{count}} min",
     "readAgo_many": "Actualizado hace {{count}} min",

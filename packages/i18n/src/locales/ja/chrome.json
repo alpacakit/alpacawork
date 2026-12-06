@@ -30,7 +30,6 @@
       "window": "期間"
     },
     "none": "いまかかっている上限はありません",
-    "notListed": "「{{title}}」に含まれません",
     "openStack": "設定の「{{title}}」を開く",
     "readAgo_other": "{{count}}分前に更新",
     "readNow": "たった今更新",
