@@ -7,6 +7,7 @@
     "aiStack": {
       "add": "+ 添加备选 AI",
       "addFirst": "+ 添加首选 AI",
+      "collapse": "收起",
       "agentFor": "“{{role}}”的智能体",
       "agentsNote": "已启用的智能体会自动出现在上面的两个列表中。",
       "agentsTitle": "各智能体的设置",
@@ -22,6 +23,7 @@
       "remove": "删除“{{role}}”",
       "repeated": "与“{{role}}”相同，因此这一行不会被使用。",
       "saveRefused": "未保存：“{{list}}”中有需要修正的地方。请修正标红的地方后再次保存。",
+      "showMore_other": "显示另外 {{count}} 项",
       "showRow": "前往该行",
       "title": "推进任务的 AI",
       "up": "将“{{role}}”上移",

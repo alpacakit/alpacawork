@@ -559,8 +559,8 @@ function useStable<T>(value: T): T {
   return held.current;
 }
 /**
- * The AI tab reads this PC's config.yaml (its limits and agents) afresh each time it opens and keeps that read as
- * its draft's base; a change elsewhere meets the save as a conflict. A save answers the file it wrote. A project's
+ * The AI tab reads this PC's config.yaml (its limits and agents) afresh each time it opens, with the cached copy
+ * available while it reads. A save answers the file it wrote. A project's
  * name and values are its Task's: read with `useTaskDetail`, saved with a Task update.
  */
 export function useServerSettings(fresh = false) {
@@ -582,7 +582,10 @@ export function useSaveServerSettings(meta?: WriteOptions) {
     const wire = { expectedConfigHash: expected, config: yaml, agents };
     const access = bindIntentTransport(basis ?? workspaceWriteBasis(), { yaml, agents, expected }, wire, opId);
     const settings = await api.request(commandRoute("config/set"), serverSettingsSchema, undefined, wire, opId, access);
-    client.setQueryData(resources.serverSettings(root).queryKey, settings);
+    const { queryKey } = resources.serverSettings(root);
+    // A read started before this write can still carry the previous settings.
+    await client.cancelQueries({ queryKey });
+    client.setQueryData(queryKey, settings);
     // The saved agents may run another executable, and an agent turned on or off joins or leaves the bar's plan limits:
     // both are read again.
     void client.invalidateQueries({ queryKey: resources.agentStatus(root).queryKey });

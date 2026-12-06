@@ -31,7 +31,7 @@ function toDraft(name: string, setting: WrittenAgentSetting, id: string, existin
   const effective = adapter === null ? setting : resolveAgentSetting(adapter, setting);
   return { id, ...(existing ? { originalName: name } : {}), name, adapter: setting.adapter, enabled: setting.enabled,
     ...(setting.command === undefined ? {} : { command: setting.command }),
-    params: Object.entries(effective.params ?? {}).map(([key, values], index) => ({ id: `${id}-param-${index}`,
+    params: Object.entries(effective.params ?? {}).map(([key, values]) => ({ id: `${id}-param-${key}`,
       originalKey: key, key, values: values.join(', '), ...(existing && Object.hasOwn(setting.params ?? {}, key) ? { written: true as const } : {}) })),
     env: effective.env?.slice(), ...(existing && setting.env !== undefined ? { envWritten: true as const } : {}), without: setting.without && structuredClone(setting.without),
     context: setting.context && structuredClone(setting.context), options: setting.options && { ...setting.options } };
@@ -155,7 +155,7 @@ export function readAgentsDraft(source: string, root?: 'agents'): DraftResult<Ag
   for (const [name, input] of Object.entries(data)) {
     const setting = agentSettingShapeSchema.safeParse(input);
     if (!setting.success) return { ok: false, issues: setting.error.issues.map(issue => ({ field: 'yaml', message: `${name}: ${issue.message}` })) };
-    agents.push(toDraft(name, setting.data, `agent-${agents.length}`, true));
+    agents.push(toDraft(name, setting.data, `agent-${name}`, true));
   }
   return { ok: true, value: { source, agents, ...(root ? { root } : {}) } };
 }
