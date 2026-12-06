@@ -251,7 +251,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
         </div>
       {/* Under the head: the reports, and a diff or a file the URL names over them while the reader takes the screen (UrlViewer). */}
       <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={content} data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
+      <div ref={content} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
         onScroll={(event) => { setScrolled(event.currentTarget.scrollTop > 0); noteScroll(event.currentTarget.scrollTop); }} className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] [overflow-anchor:none] narrow:px-3`}>
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
@@ -348,7 +348,7 @@ function AwaitedSurface({ address, mode, canDock }: { address: string; mode: Rea
         <FrameButtons canDock={canDock} />
       </div>
     </header>
-    <div className="min-h-0 flex-1 overflow-auto px-4 py-2 narrow:px-3">
+    <div data-sheet-scroll className="min-h-0 flex-1 overflow-auto px-4 py-2 narrow:px-3">
       <div data-reading-column className={COLUMN.body}><ReaderPanelSlot />{!offline ? <AwaitedLookup address={address} reason={{ kind: "task_lookup_unavailable" }} skeleton={<RegionSkeleton shape="reports" />} />
         : <ReadNote kind="absent" />}</div>
     </div>

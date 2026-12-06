@@ -199,7 +199,7 @@ function SheetContent({ label, heading, returnTo, takeFocus, children, close }: 
               className={cn(HEAD_MARK, "-mr-1.5 ml-auto text-muted")}><Icon name="close" /></Button>
           </DialogPrimitive.Close>
         </div>
-        <div className="min-h-0 overflow-auto overscroll-contain px-4 pb-6">{children}</div>
+        <div data-sheet-scroll className="min-h-0 overflow-auto overscroll-contain px-4 pb-6">{children}</div>
       </BottomSheetFrame>
     </DialogPrimitive.Content>
   );

@@ -108,6 +108,48 @@ test.describe("phone", () => {
     await expect(trigger).toBeFocused();
   });
 
+  test("dragging a scrolled limits sheet keeps its reading position and follows the grip across a viewport resize", async ({ page, runtime }) => {
+    const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
+    const agents: AgentLimits[] = (["codex", "claude", "agy", "grok", "opencode"] as const).map(adapter => ({
+      adapter, state: "ok", account: "alex@example.com", observedAt: new Date().toISOString(), failedAt: null,
+      windows: [
+        { kind: "session", minutes: 300, model: null, usedPercent: 30, resetsAt },
+        { kind: "weekly", minutes: 10_080, model: null, usedPercent: 50, resetsAt },
+        { kind: "weekly", minutes: 10_080, model: "Sample model", usedPercent: 80, resetsAt: null },
+      ],
+    }));
+    await page.route("**/api/limits*", route => route.fulfill({ json: { stack: [{ adapter: "codex", model: null }], agents } }));
+    await page.goto(runtime.origin);
+    await page.locator("header [data-limits-trigger]").tap();
+
+    const sheet = page.locator("[data-sheet][data-slot=sheet]");
+    const content = sheet.locator(".overflow-auto").filter({ has: page.locator("[data-limits-menu]") });
+    const scroll = () => content.evaluate(element => element.scrollTop);
+    const top = async () => (await sheet.boundingBox())!.y;
+    await settleMotion(page);
+    await content.evaluate(element => { element.scrollTop = 80; });
+    await expect.poll(scroll).toBe(80);
+
+    const grip = (await sheet.locator("[data-task-sheet-grip]").boundingBox())!;
+    const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 25);
+    await expect(sheet).toHaveAttribute("data-sheet-held", "");
+    const heldTop = await top();
+    await expect.poll(scroll).toBe(80);
+
+    await page.setViewportSize({ width: 390, height: 744 });
+    await expect.poll(async () => Math.abs(await top() - heldTop)).toBeLessThanOrEqual(1);
+    await page.mouse.move(x, y + 40);
+    await expect.poll(async () => Math.abs(await top() - heldTop - 15)).toBeLessThanOrEqual(1);
+    await page.waitForTimeout(120);
+    await page.mouse.up();
+    await settleMotion(page);
+    await expect(sheet).not.toHaveAttribute("data-sheet-held");
+    await expect.poll(scroll).toBe(80);
+  });
+
   // The limits sheet's gear closes it and opens the settings onto the order that decides the agent the bar shows.
   test("the limits sheet's gear opens the settings onto the tasks' AI", async ({ page, runtime }) => {
     const ok = (adapter: AgentLimits["adapter"]): AgentLimits => ({ adapter, state: "ok", account: null, observedAt: new Date().toISOString(), failedAt: null,
