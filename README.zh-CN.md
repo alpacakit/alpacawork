@@ -9,7 +9,7 @@
   </picture>
 </h1>
 
-<h3 align="center">在一个聊天里，操控所有 AI 智能体。</h3>
+<h3 align="center">在一个聊天中使用 Claude Code、Codex 和其他受支持的智能体。</h3>
 
 <p align="center">
   写下想做的事，你电脑上的 Claude Code、Codex 等 AI 智能体就会拆成多个任务，同时推进。<br/>
@@ -72,7 +72,7 @@ alpacawork 是一个以任务为单位的 AI 编排工具，让多个 AI 协作�
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-想用命令安装的话，在终端（在 Windows 上是 Ubuntu 中）依次执行以下两行。初始设置会列出要设置的内容，按 Enter 后开始。
+如需用命令安装，请先安装 Node.js 24.16 或更高版本，再在终端（在 Windows 上是 Ubuntu 中）依次执行以下两行。初始设置会列出要设置的内容，按 Enter 后开始。
 
 ```sh
 npm install -g alpacawork
