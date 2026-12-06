@@ -1,5 +1,7 @@
 {
   "id": "/",
+  "name": "alpacawork",
+  "short_name": "alpacawork",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

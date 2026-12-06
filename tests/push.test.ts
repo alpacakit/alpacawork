@@ -506,14 +506,14 @@ describe('serve', () => {
     await assert.rejects(startServer(root, 0, { publicHost: 'Bad Host', pushSender: sender }), /public-host/);
   });
 
-  test('the installed app name and launch colors come from workspace settings, the saved theme and CSS', async () => {
+  test('the installed app name is the product name and launch colors come from the saved theme and CSS', async () => {
     const app = await server();
     const base = new URL(app.url).origin;
     const colors = JSON.parse(readFileSync(join(import.meta.dirname, '../apps/backend/public/pwa-colors.json'), 'utf8')) as { light: string; dark: string };
     const initial = await (await fetch(base + '/manifest.webmanifest')).json() as Record<string, unknown>;
-    // The app takes the title of a workspace's only project: setup names it Sample Project.
-    assert.equal(initial.name, 'Sample Project');
-    assert.equal(initial.short_name, initial.name);
+    // The installed app is always alpacawork: a workspace's project title never becomes its name.
+    assert.equal(initial.name, 'alpacawork');
+    assert.equal(initial.short_name, 'alpacawork');
     assert.equal(initial.theme_color, colors.light);
     assert.equal(initial.background_color, colors.light);
     assert.equal(initial.display, 'standalone');
@@ -524,14 +524,14 @@ describe('serve', () => {
     finally { control.close(); }
     const html = await (await fetch(base + '/')).text();
     assert.match(html, /<title>alpacawork<\/title>/);
-    assert.match(html, /name="apple-mobile-web-app-title" content="North &amp; South &lt;Work&gt;"/);
+    assert.match(html, /name="apple-mobile-web-app-title" content="alpacawork"/);
     assert.match(html, new RegExp(`name="theme-color" media="\\(prefers-color-scheme: dark\\)" content="${colors.dark}"`));
     // The installed app keeps the manifest's colours, so they follow the saved theme, not one visit's choice.
     const settings = createPersonSettings(root);
     await settings.set('theme', 'dark', (await settings.get()).revision);
     const dark = await (await fetch(base + '/manifest.webmanifest')).json() as Record<string, unknown>;
-    assert.equal(dark.name, 'North & South <Work>');
-    assert.equal(dark.short_name, dark.name);
+    assert.equal(dark.name, 'alpacawork');
+    assert.equal(dark.short_name, 'alpacawork');
     assert.equal(dark.theme_color, colors.dark);
     assert.equal(dark.background_color, colors.dark);
     // A reload starts in the saved theme, so the page and the window's bar do not show the OS's theme first.
@@ -541,13 +541,6 @@ describe('serve', () => {
     // An old page's per-visit address no longer picks the colour.
     const stale = await (await fetch(base + '/manifest.webmanifest?theme=light')).json() as Record<string, unknown>;
     assert.equal(stale.theme_color, colors.dark);
-
-    const renamed = new ControlStore(root);
-    try { renamed.write(db => db.prepare("UPDATE tasks SET title=? WHERE kind='project' AND parent_id IS NULL").run('Team __PWA_LIGHT__')); }
-    finally { renamed.close(); }
-    const literal = await (await fetch(base + '/')).text();
-    assert.match(literal, /<title>alpacawork<\/title>/);
-    assert.match(literal, /name="apple-mobile-web-app-title" content="Team __PWA_LIGHT__"/);
     // Settings that cannot be read still open the page, which shows that failure itself.
     writeFileSync(join(root, '.alpacawork', 'personal-settings.json'), '{broken');
     const unreadable = await fetch(base + '/');

@@ -6,7 +6,6 @@ import { join, extname } from "node:path";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
 import { gzipSync } from "node:zlib";
 import { WEB_BUILD_HEADER, WEB_BUILD_META } from '@alpacawork/contract/control';
-import { screenName } from "../control/project-settings.js";
 import { offeredVoice } from '../voice.js';
 import { savedTheme } from './person-state.js';
 const WEB_DIRECTORY = join(appRoot(import.meta.url), 'apps/backend/public');
@@ -18,7 +17,7 @@ const types: Record<string, string> = {
   ".webmanifest": "application/manifest+json; charset=utf-8",
   ".png": "image/png",
 };
-/** The Service Worker is written with this build's files; the manifest uses the current workspace name and theme. */
+/** The Service Worker is written with this build's files; the manifest uses the saved theme. */
 const SERVICE_WORKER = "sw.js";
 const MERMAID_FRAME = "/mermaid-frame.html";
 /** Explains a blank screen in a browser too old for the bundle; it sits outside `/assets/`, so it is not content-hashed. */
@@ -45,10 +44,6 @@ function acceptsGzip(header: string | undefined): boolean {
   const gzip = qualities.get('gzip') ?? qualities.get('*') ?? 0;
   return gzip > 0 && gzip >= (qualities.get('identity') ?? 0);
 }
-const htmlEscape = (value: string) => value.replace(/[&<>"']/g, char => ({
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-})[char]!);
-
 export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
   // Exact build manifest avoids arbitrary path resolution or SPA fallback into private files.
   const assets = new Map<string, Asset>();
@@ -123,7 +118,6 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
     let asset = assets.get(pathname);
     const voice = pathname === '/' ? offeredVoice(root) : null;
     if (index && manifest && colors && (pathname === "/" || pathname === "/manifest.webmanifest")) {
-      const name = screenName(root);
       // The saved theme is the one choice that holds between visits, so the page starts in it: its first frame and the
       // window's bar take their colour from the document's first parse, and a browser can miss a later change of the bar.
       const saved = savedTheme(root);
@@ -132,14 +126,13 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
         const voiceMeta = voice ? '<meta name="alpacawork-voice" content="enabled">' : '';
         const bytes = Buffer.from(index.replace('</head>', `${buildMeta}${voiceMeta}</head>`)
           .replace("__PWA_THEME__", saved ?? "system").replaceAll("__PWA_LIGHT__", saved ? colors[saved] : colors.light)
-          .replaceAll("__PWA_DARK__", saved ? colors[saved] : colors.dark).replaceAll("__PWA_NAME__", htmlEscape(name)));
+          .replaceAll("__PWA_DARK__", saved ? colors[saved] : colors.dark));
         asset = { bytes, type: "text/html; charset=utf-8", tag: entityTag(bytes) };
       } else {
         // An installed app keeps these colours from its last update and paints Android's navigation bar with theme_color;
         // the page cannot change it at runtime.
         const color = saved === "dark" ? colors.dark : colors.light;
-        const bytes = Buffer.from(JSON.stringify({ ...manifest, name, short_name: name,
-          theme_color: color, background_color: color }));
+        const bytes = Buffer.from(JSON.stringify({ ...manifest, theme_color: color, background_color: color }));
         asset = { bytes, type: "application/manifest+json; charset=utf-8", tag: entityTag(bytes) };
       }
     }
