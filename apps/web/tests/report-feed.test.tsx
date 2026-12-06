@@ -1618,7 +1618,7 @@ test("while the next AI works, the report feed explains its takeover with the pr
   expect(document.querySelector("[data-working-took-over]")?.textContent).toContain("the model's usage limit");
 });
 
-test("a settled report stays open when turn detail arrives before its History row and head", async () => {
+test("a settled report stays open when turn detail arrives before the first History page", async () => {
   queryClient.clear();
   const value = tree({ tasks: [dto()] });
   const data = screenData(value), index = indexOf(value);
@@ -1637,13 +1637,15 @@ test("a settled report stays open when turn detail arrives before its History ro
     notes: [], working: [], verdicts: [],
   };
   let latest = false;
+  let deliverHistory: (response: Response) => void = () => { throw new Error("History was not requested"); };
+  const initialHistory = new Promise<Response>(resolve => { deliverHistory = resolve; });
   let deliverDetail: (response: Response) => void = () => { throw new Error("Turn detail was not requested"); };
   vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
     const url = String(input);
-    if (url.includes("/api/task/history")) return new Response(snapshotJson({
-      generation: index.generation, sourcePv: latest ? 11 : 10, events: latest ? events : earlier, turns: latest ? { [turn]: head } : {},
+    if (url.includes("/api/task/history")) return latest ? new Response(snapshotJson({
+      generation: index.generation, sourcePv: 11, events, turns: { [turn]: head },
       hasOlder: false, oldestKey: historyCursor(earlier[0]!),
-    }));
+    })) : initialHistory;
     if (url.includes("/api/task/turns")) return new Promise(resolve => { deliverDetail = resolve; });
     return new Promise(() => {});
   });
@@ -1656,7 +1658,8 @@ test("a settled report stays open when turn detail arrives before its History ro
     <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
     <StreamedReport />
   </TestWorkspace>);
-  await screen.findByText("Existing history");
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/task/history"), expect.anything()));
+  expect(queryClient.getQueryData(historyKey)).toBeUndefined();
 
   act(() => recordStreamedTurns(queryClient, index.root, 11, [["T1", { key: turn, head, work }]]));
   const heading = container.querySelector<HTMLButtonElement>("[data-turn-work-head]");
@@ -1667,6 +1670,14 @@ test("a settled report stays open when turn detail arrives before its History ro
 
   await act(async () => { deliverDetail(new Response(snapshotJson({ turns: { [turn]: work } }))); });
   await waitFor(() => expect(queryClient.getQueryState(detailKey)?.status).toBe("success"));
+  expect(screen.getByText(words)).toBeTruthy();
+  expect(screen.getByText("Holding report")).toBeTruthy();
+
+  deliverHistory(new Response(snapshotJson({
+    generation: index.generation, sourcePv: 10, events: earlier, turns: {},
+    hasOlder: false, oldestKey: historyCursor(earlier[0]!),
+  })));
+  await screen.findByText("Existing history");
   expect(screen.getByText(words)).toBeTruthy();
   expect(screen.getByText("Holding report")).toBeTruthy();
 

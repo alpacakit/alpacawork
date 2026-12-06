@@ -1,5 +1,5 @@
 import { wholeLinesHeight } from "@/lib/use-line-clip";
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { orderRecordWords } from './StartOrder';
 import { getHistorySource, getReadProof, readQuery } from '@/data/read-model';
 import { assessStreamedTurn, useHistoryRendered, useTaskStreamedTurns } from '@/data/turns';
@@ -23,7 +23,7 @@ import { PendingRegion } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { beforeWork } from "@/domain/before-work";
 import { causeReason, limitName } from "@/domain/run-labels";
-import { Bar, HeldWords, RegionSkeleton, WaitFrom } from "@/components/ui/skeleton";
+import { Bar, HeldWords, WaitFrom } from "@/components/ui/skeleton";
 import { ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
 import { TONE, stateWord } from "@/components/ui/tone";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -173,15 +173,7 @@ type FeedProps = { task: TaskDetail; people: PeopleIndex; onFollow: (id: string)
 export const ReportFeed = memo(function ReportFeed(props: FeedProps) {
   const task = useDeferredValue(props.task), people = useDeferredValue(props.people);
   const [mounted] = useState(() => performance.now());
-  const waitFrom = props.waitFrom ?? mounted;
-  // The first History window ends the wait. Draw its first screen immediately; the rest of its rows can yield
-  // without holding the visible records behind a deferred render restarted by live updates.
-  const root = useWorkspaceInfo(info => info.root), history = useQuery(resources.history(root, props.task.id));
-  const offline = useConnection(state => state.offline), read = useRef(false);
-  if (!history.isPending || offline) read.current = true;
-  const ready = read.current;
-  if (!ready) return <div data-report-feed data-history-ready={false} aria-busy className="pb-6"><RegionSkeleton shape="reports" waitFrom={waitFrom} /></div>;
-  return <Feed {...props} task={task} people={people} waitFrom={waitFrom} />;
+  return <Feed {...props} task={task} people={people} waitFrom={props.waitFrom ?? mounted} />;
 }, (a, b) => a.task === b.task && a.onFollow === b.onFollow && sameForFeed(a.people, b.people, a.task.id)
   && samePeopleAgentNames(a.people, b.people));
 const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: FeedProps) {
@@ -783,7 +775,9 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
 </Today.Provider></FeedTask.Provider></FeedAgents></FeedWords.Provider></ChecklistOfTask>
-    <PendingRegion pending={history.isPending || history.isFetchingNextPage || readingOlder} shape="reportLines" />
+    <PendingRegion pending={history.isPending || history.isFetchingNextPage || readingOlder}
+      shape={history.isPending && !everyTurn.length ? "reports" : "reportLines"}
+      waitFrom={history.isPending ? waitFrom : undefined} />
     {/* Out of reach, reports this device does not hold say so (they are read once serve is back); what is held says its
         time in the bar's one offline mark. */}
     {failure && (historyRead.assessment.state === 'refused' ? <ReadFailure error={failure} retry={historyRead.retry} /> : offline ? (!history.data || history.isFetchNextPageError) && <ReadNote kind="absent" />

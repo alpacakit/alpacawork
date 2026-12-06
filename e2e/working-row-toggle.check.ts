@@ -429,6 +429,9 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
       await page.route('**/task/turns?*', endingTurnsHandler);
       try {
         await page.goto(`${runtime.origin}/?agent=1&task=${ending.id}`);
+        await expect.poll(() => heldHistory.length).toBeGreaterThan(0);
+        const feed = page.locator('[data-report-feed]');
+        await expect(feed).toHaveAttribute('data-history-ready', 'false');
         await expect(workingRow).toBeVisible();
         const endingMember = await ending.placeMember();
         const endingMemberRun = await ending.askMember(endingMember, ending.ownerRunId, 'Finish check before last run');
@@ -480,10 +483,11 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
           await details;
           await expect(reportToggle).toHaveAttribute('aria-expanded', 'true');
           await expect(workRow).toContainText('Second paragraph of the member report body.');
+          await expect(feed).toHaveAttribute('data-history-ready', 'false');
 
           holdHistory = false;
           while (heldHistory.length) heldHistory.shift()!();
-          await expect(page.locator('[data-report-feed]')).toHaveAttribute('data-history-ready', 'true');
+          await expect(feed).toHaveAttribute('data-history-ready', 'true');
           await settleMotion(page, workRow, true);
           await expect(head).toHaveAttribute('aria-expanded', 'true');
           await expect(reportToggle).toHaveAttribute('aria-expanded', 'true');
