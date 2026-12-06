@@ -599,7 +599,8 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
           ).join('\n\n');
           await scene.end(dualRun, longReply);
 
-          const doneBtn = workingRow.locator('[data-live-person] button[aria-expanded]', { hasText: `Dual report ${activeSurface}` }).first();
+          const donePerson = workingRow.locator('[data-live-person]', { hasText: `Dual report ${activeSurface}` });
+          const doneBtn = donePerson.locator(':scope > button[data-turn-seat]');
           await expect(doneBtn).toBeVisible();
           await doneBtn.click();
           await expect(doneBtn).toHaveAttribute('aria-expanded', 'true');
