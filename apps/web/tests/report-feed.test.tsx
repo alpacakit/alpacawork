@@ -23,6 +23,7 @@ import { TaskAbout } from "../src/features/reader/TaskAbout";
 import { at, decideItem, dto, historyFixture, indexOf, logEntry, questionFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall , valuesView } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
 import { receivePatch, resources } from "../src/data/resources";
+import { moveHistoryToLatest } from "../src/data/history-resource";
 import { turnResources, recordStreamedTurns, useStreamedTurn, useTaskStreamedTurns } from "../src/data/turns";
 import { historyCursor } from "@alpacawork/contract";
 /** Where a jump in the column goes: the row it brings into view (the glide itself is scroll-report's). */
@@ -1615,6 +1616,64 @@ test("while the next AI works, the report feed explains its takeover with the pr
   useViewStore.getState().openTask("T1", { reader: true });
   render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
   expect(document.querySelector("[data-working-took-over]")?.textContent).toContain("the model's usage limit");
+});
+
+test("a settled report stays open when turn detail arrives before its History head", async () => {
+  queryClient.clear();
+  const value = tree({ tasks: [dto()] });
+  const data = screenData(value), index = indexOf(value);
+  const historyKey = resources.history(index.root, "T1").queryKey;
+  const turn = "D1", detailKey = turnResources.work(index.root, "T1", turn).queryKey;
+  const events = historyFixture([{ id: "D1", kind: "dialogue", title: "Check the catalog", turn: { key: turn, part: "ask" } }]);
+  const head = { from: events[0]!.at, to: null, seats: 1, version: "v11", live: false, reasons: [] };
+  const words = "The sample catalog is ready.";
+  const work = {
+    version: head.version, ms: 1000, toResult: true, tokens: null,
+    seats: [{ key: "o", role: "owner" as const, task: "T1", title: null, agent: "codex", modelId: null, effort: null, agents: 1, ms: 1000, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null }],
+    jobs: [{ id: "j11", seat: "o", asker: null, request: null, requests: [], runs: [], verdicts: [], conversation: [], placed: null,
+      report: { run: "R11", at: head.from, receivedAt: head.from, words, more: false, failure: null },
+      ending: null, skills: [], mcp: [] }],
+    notes: [], working: [], verdicts: [],
+  };
+  let latest = false;
+  let deliverDetail: (response: Response) => void = () => { throw new Error("Turn detail was not requested"); };
+  vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+    const url = String(input);
+    if (url.includes("/api/task/history")) return new Response(snapshotJson({
+      generation: index.generation, sourcePv: latest ? 11 : 10, events, turns: latest ? { [turn]: head } : {},
+      hasOlder: false, oldestKey: historyCursor(events[0]!),
+    }));
+    if (url.includes("/api/task/turns")) return new Promise(resolve => { deliverDetail = resolve; });
+    return new Promise(() => {});
+  });
+  function StreamedReport() {
+    const streamed = useStreamedTurn(index.root, "T1", turn, false);
+    return <output>{streamed ? "Holding report" : "Released report"}</output>;
+  }
+  const pendingHistory = { ...data, seed: () => { data.seed(); queryClient.removeQueries({ queryKey: historyKey }); } };
+  const { container } = render(<TestWorkspace data={pendingHistory}>
+    <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
+    <StreamedReport />
+  </TestWorkspace>);
+  await screen.findByText("Check the catalog");
+
+  act(() => recordStreamedTurns(queryClient, index.root, 11, [["T1", { key: turn, head, work }]]));
+  const heading = container.querySelector<HTMLButtonElement>("[data-turn-work-head]")!;
+  fireEvent.click(heading);
+  expect(screen.getByText(words)).toBeTruthy();
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/task/turns"), expect.anything()));
+
+  await act(async () => { deliverDetail(new Response(snapshotJson({ turns: { [turn]: work } }))); });
+  await waitFor(() => expect(queryClient.getQueryState(detailKey)?.status).toBe("success"));
+  expect(screen.getByText(words)).toBeTruthy();
+  expect(screen.getByText("Holding report")).toBeTruthy();
+
+  latest = true;
+  act(() => moveHistoryToLatest(queryClient, index.root, "T1"));
+  await screen.findByText("Released report");
+  expect(screen.getByText(words)).toBeTruthy();
+  expect(container.querySelector("[data-turn-work-head]")).toBe(heading);
+  expect(heading.getAttribute("aria-expanded")).toBe("true");
 });
 
 test("deep link to the oldest of 65 turns hands off initial protection to the linked turn before evicting, and later History refetches do not re-enable whole-task protection", async () => {

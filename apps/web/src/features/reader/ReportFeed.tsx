@@ -2,7 +2,7 @@ import { wholeLinesHeight } from "@/lib/use-line-clip";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { orderRecordWords } from './StartOrder';
 import { getHistorySource, getReadProof, readQuery } from '@/data/read-model';
-import { useHistoryRendered, useTaskStreamedTurns } from '@/data/turns';
+import { assessStreamedTurn, useHistoryRendered, useTaskStreamedTurns } from '@/data/turns';
 import { holdHistory, type HistoryReader } from '@/data/history-window';
 import { historyCursor } from '@alpacawork/contract';
 import { taskStatement } from '@alpacawork/contract/coordinator';
@@ -325,16 +325,20 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     return visibleAgentNames(names, known);
   }, [people, rows, pages, t]);
   const taskStreamedTurns = useTaskStreamedTurns(root, task.id);
-  // The turns of what is held: where each starts and which record is which part of it, the server says.
-  // Newer SSE streamed turn heads (live or just-settled) overlay stale history heads until History catches up.
-  const heads = useMemo(() => {
+  // Keep the heads returned by History for reconciliation, before the feed fills any gaps from the stream.
+  const historyHeads = useMemo(() => {
     const heads = new Map<string, TurnHead>();
     pages?.forEach(page => { for (const [key, head] of Object.entries(page.turns ?? {})) heads.set(key, head); });
+    return heads;
+  }, [pages]);
+  const heads = useMemo(() => {
+    if (!taskStreamedTurns.size) return historyHeads;
+    const heads = new Map(historyHeads);
     for (const [key, streamed] of taskStreamedTurns) {
-      if (historyPv === undefined || streamed.pv > historyPv) heads.set(key, streamed.head);
+      if (!assessStreamedTurn({ historyHead: historyHeads.get(key), historyPv, streamed }).historyCaughtUp) heads.set(key, streamed.head);
     }
     return heads;
-  }, [pages, taskStreamedTurns, historyPv]);
+  }, [historyHeads, taskStreamedTurns, historyPv]);
   const told = useMemo((): Told[] => [...events.values()].flatMap(event => toldByWork(event) ? [{ key: eventKey(event), at: event.at, turn: event.turn!.key, ...(event.kind === "request" ? { request: event.id } : { run: event.runId }) }] : []), [events]);
   const drawnTurns = useRef<FeedTurn[]>([]);
   const everyTurn = useMemo(() => feedTurns(rows, heads, told, drawnTurns.current), [rows, heads, told]);
@@ -749,7 +753,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const workOf = (turn: FeedTurn): TurnWorkProps | null => {
     if (!turn.head) return null;
     const explicit = workOpen.get(turn.key);
-    return { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, historyPv, records: turn.work,
+    return { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, historyHead: historyHeads.get(turn.key), historyPv, records: turn.work,
       open: typeof explicit === "string" ? explicit : null, explicitClosed: explicit === false,
       rowStates: workRowStates.get(turn.key) ?? EMPTY_ROW_STATES, openPeople: openLivePeople.get(turn.key) ?? EMPTY_OPEN_PEOPLE, onRowOpenChange: setFlowRowOpen,
       named: address && (addressedTurn?.key === turn.key || turn.told.includes(address) || turn.work.some(row => row.key === address)) ? (addressedRow?.key ?? address) : null, setOpen: openWork, task: rowTask, onFollow };
@@ -760,7 +764,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     if (!key || !head) return null;
     const matched = turn && turn.key === key ? turn : null;
     const explicit = workOpen.get(key);
-    return { turnKey: key, result: matched?.above[0]?.key, head, historyPv, records: matched?.work ?? NO_ROWS,
+    return { turnKey: key, result: matched?.above[0]?.key, head, historyHead: historyHeads.get(key), historyPv, records: matched?.work ?? NO_ROWS,
       open: typeof explicit === "string" ? explicit : null,
       rowStates: workRowStates.get(key) ?? EMPTY_ROW_STATES, openPeople: openLivePeople.get(key) ?? EMPTY_OPEN_PEOPLE, onRowOpenChange: setFlowRowOpen,
       named: matched && address && (matched.told.includes(address) || matched.work.some(row => row.key === address)) ? address : null,

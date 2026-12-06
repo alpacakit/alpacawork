@@ -223,6 +223,15 @@ test("an opened live report keeps its exact reading position across WorkingCard 
   expect(scroll.top).toBe(300);
   expect(area.style.paddingBottom).toContain("200px");
 
+  // The same report stays where it was read if a disclosure below it keeps shrinking after the handoff.
+  await act(async () => {
+    scroll.height = 575; // Includes the 200px already lent, so the new max scrollTop is 275.
+    scroll.top = 275;
+    area.dispatchEvent(new Event("scroll"));
+  });
+  expect(scroll.top).toBe(300);
+  expect(area.style.paddingBottom).toContain("225px");
+
   // Case 3: Explicitly closing the report clears the anchor without jumping to another turn.
   await act(async () => {
     second.rerender(<HandoffColumn working={false} openReport={false} otherTurn />);

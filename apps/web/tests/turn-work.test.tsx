@@ -748,7 +748,7 @@ test("disclosure ownership preserves open member reports and flow details across
         active ? settledWork : null, [], [], disclosure,
       );
       if (active) return <><LiveRest live={live} /><LiveFlow live={live} ask={null} inTurn /></>;
-      return <TurnWork turnKey={turnKey} head={finishedHead} historyPv={2} records={records}
+      return <TurnWork turnKey={turnKey} head={finishedHead} historyHead={finishedHead} historyPv={2} records={records}
         open={explicit === true ? EVERYONE : null} explicitClosed={explicit === false}
         rowStates={rowStates} openPeople={openPeople} onRowOpenChange={onRowOpenChange}
         named={null} setOpen={setOpen} task={task} onFollow={none} />;
@@ -807,12 +807,12 @@ test("atomic historyPv prevents TurnWork from reverting to stale v1 when history
   queries.setQueryData(["turn", "root", "T1", "t1"], { work: v1 });
   recordStreamedTurns(queries, "root", 2, [["T1", { key: "t1", head: v2Head, work: v2 }]]);
   // Even if /api/task/history already resolved to pv=2 in QueryCache, the deferred frame renders v1 pages paired with historyPv=1.
-  const { container, rerender } = render(page(queries, <TurnWork turnKey="t1" head={v1Head} historyPv={1} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} />));
+  const { container, rerender } = render(page(queries, <TurnWork turnKey="t1" head={v1Head} historyHead={v1Head} historyPv={1} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} />));
   expect(container.textContent).toContain("final settled report v2");
   expect(container.textContent).not.toContain("older report v1");
 
   // Once deferred pages catch up atomically (head=v2, historyPv=2), TurnWork still keeps v2 until /api/task/turns arrives.
-  rerender(page(queries, <TurnWork turnKey="t1" head={v2Head} historyPv={2} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} />));
+  rerender(page(queries, <TurnWork turnKey="t1" head={v2Head} historyHead={v2Head} historyPv={2} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} />));
   expect(container.textContent).toContain("final settled report v2");
   expect(container.textContent).not.toContain("older report v1");
 
@@ -822,7 +822,7 @@ test("atomic historyPv prevents TurnWork from reverting to stale v1 when history
     const s = useStreamedTurn("root", "T1", "t1");
     return <span data-streamed-state>{s ? s.work.version : "released"}</span>;
   }
-  rerender(page(queries, <><TurnWork turnKey="t1" head={v2Head} historyPv={2} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} /><StreamedProbe /></>));
+  rerender(page(queries, <><TurnWork turnKey="t1" head={v2Head} historyHead={v2Head} historyPv={2} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} /><StreamedProbe /></>));
   expect(container.textContent).toContain("final settled report v2");
   expect(container.querySelector("[data-streamed-state]")!.textContent).toBe("released");
 });
@@ -978,7 +978,7 @@ test("transient detail fetch error keeps streamed turn body readable in TurnWork
 
   const queries = client();
   recordStreamedTurns(queries, "root", 2, [["T1", { key: "t-err", head: v2Head, work: v2 }]]);
-  const { container } = render(page(queries, <TurnWork turnKey="t-err" head={v2Head} historyPv={2} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} />));
+  const { container } = render(page(queries, <TurnWork turnKey="t-err" head={v2Head} historyHead={v2Head} historyPv={2} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} />));
   await waitFor(() => expect(read.work).toHaveBeenCalled());
   expect(container.textContent).toContain("readable despite detail failure");
   expect(container.querySelector("[data-turn-work-wait]")).toBeNull();
@@ -1021,7 +1021,7 @@ test("dual-opened DoneRow and LiveFlow both keep reading anchors and hand off in
       return <div data-reader-content><ul data-report-feed>
         {active
           ? <li data-working-row=""><LiveRest live={live} /><LiveFlow live={live} ask={null} inTurn /></li>
-          : <li data-work-row="t1"><TurnWork turnKey="t1" head={finishedHead} historyPv={2} records={records} open={EVERYONE} rowStates={rowStates} openPeople={openPeople} named={null} setOpen={none} task={task} onFollow={none} /></li>}
+          : <li data-work-row="t1"><TurnWork turnKey="t1" head={finishedHead} historyHead={finishedHead} historyPv={2} records={records} open={EVERYONE} rowStates={rowStates} openPeople={openPeople} named={null} setOpen={none} task={task} onFollow={none} /></li>}
       </ul></div>;
     }
 
@@ -1089,7 +1089,7 @@ test("closed TurnWork rows prefetch near viewport without permanently pinning st
       return <div data-reader-content>
         <span data-summary>{`${all.size}:${other?.work.version ?? "none"}`}</span>
         {Array.from({ length: 65 }, (_, idx) => (
-          <TurnWork key={`t-${idx + 1}`} turnKey={`t-${idx + 1}`} head={head(`v-${idx + 1}`, 2)} historyPv={idx + 1}
+          <TurnWork key={`t-${idx + 1}`} turnKey={`t-${idx + 1}`} head={head(`v-${idx + 1}`, 2)}
             records={records} open={null} named={null} setOpen={none} task={task} onFollow={none} />
         ))}
       </div>;
@@ -1133,7 +1133,7 @@ test("re-delivered settled turn carrying a newer global sourcePv releases once H
   const q1 = client();
   q1.setQueryData(["turn", "root", "T1", "t1"], { work: v11 });
   recordStreamedTurns(q1, "root", 12, [["T1", { key: "t1", head: v11Head, work: v11 }]]);
-  const r1 = render(page(q1, <><TurnWork turnKey="t1" head={v11Head} historyPv={11} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} /><Probe turn="t1" /></>));
+  const r1 = render(page(q1, <><TurnWork turnKey="t1" head={v11Head} historyHead={v11Head} historyPv={11} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} /><Probe turn="t1" /></>));
   expect(r1.container.textContent).toContain("settled v11 body");
   expect(r1.container.querySelector("[data-streamed-state]")!.textContent).toBe("released");
   r1.unmount();
@@ -1142,7 +1142,7 @@ test("re-delivered settled turn carrying a newer global sourcePv releases once H
   const q2 = client();
   q2.setQueryData(["turn", "root", "T1", "t1"], { work: v10 });
   recordStreamedTurns(q2, "root", 12, [["T1", { key: "t1", head: v11Head, work: v11 }]]);
-  const r2 = render(page(q2, <><TurnWork turnKey="t1" head={v11Head} historyPv={11} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} /><Probe turn="t1" /></>));
+  const r2 = render(page(q2, <><TurnWork turnKey="t1" head={v11Head} historyHead={v11Head} historyPv={11} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} /><Probe turn="t1" /></>));
   expect(r2.container.textContent).toContain("settled v11 body");
   expect(r2.container.querySelector("[data-streamed-state]")!.textContent).toBe("v11");
   r2.unmount();
@@ -1151,7 +1151,7 @@ test("re-delivered settled turn carrying a newer global sourcePv releases once H
   const q3 = client();
   q3.setQueryData(["turn", "root", "T1", "t1"], { work: v11 });
   recordStreamedTurns(q3, "root", 12, [["T1", { key: "t1", head: v11Head, work: v11 }]]);
-  const r3 = render(page(q3, <><TurnWork turnKey="t1" head={v10Head} historyPv={10} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} /><Probe turn="t1" /></>));
+  const r3 = render(page(q3, <><TurnWork turnKey="t1" head={v10Head} historyHead={v10Head} historyPv={10} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} /><Probe turn="t1" /></>));
   expect(r3.container.textContent).toContain("settled v11 body");
   expect(r3.container.querySelector("[data-streamed-state]")!.textContent).toBe("v11");
   r3.unmount();

@@ -279,24 +279,10 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         if (rows === HELD_ROWS) break;
       }
     };
-    // The column's end pulled up under a pressed row (the browser keeps scrollTop within the content): no one moved it.
-    const clamped = (top: number) => !!pressed && top < rememberedTop && top >= area.scrollHeight - area.clientHeight - 1;
-    // The column shrank past rememberedTop so the browser clamped scrollTop to the new end even without an active press.
+    // The column shrank past rememberedTop so the browser clamped scrollTop to the new end.
     const bottomClamped = (top: number) => {
       const max = Math.max(0, area.scrollHeight - area.clientHeight);
       return top < rememberedTop && max < rememberedTop - 0.5 && top >= max - 1;
-    };
-    // A scroll that is its own compensation echoing back, or that clamp, keeps the row it holds; any other is a move.
-    const scrolled = () => {
-      const top = area.scrollTop;
-      if (top !== rememberedTop && !clamped(top)) {
-        if (!explicitMoves && bottomClamped(top) && anchors.some(each => (each.relocated || !live(each.row)) && held(each))) {
-          settle();
-          return;
-        }
-        if (dropped && dropped.to !== top) dropped = null;
-        remember(top);
-      }
     };
     // The row or opened report the column holds where it stands as what is drawn now is settled, if any. An explicit jump
     // can set scrollTop before its scroll event arrives: it has priority over the rows held before it.
@@ -304,8 +290,8 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       const top = area.scrollTop;
       if (placing.current || explicitMoves > 0) return null;
       if (top !== rememberedTop) {
-        if (clamped(top)) return anchors.find(held) ?? null;
-        if (bottomClamped(top)) return anchors.find(each => (each.relocated || !live(each.row)) && held(each)) ?? null;
+        // Keep an open reading target anchored for the whole layout change, including shrink after its first relocation.
+        if (bottomClamped(top)) return anchors.find(each => (pressed || each.readingKey || each.relocated || !live(each.row)) && held(each)) ?? null;
         return null;
       }
       if (top <= 0 && !pressed) return anchors.find(each => (each.relocated || (!!each.handoffOnly && !live(each.row))) && held(each)) ?? null;
@@ -362,6 +348,14 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       // moved under the row held (a row arriving between them) is held there once that row goes.
       anchors = anchors.filter(each => each.handoffOnly ? live(each.row) : held(each));
       for (const each of anchors) if (each !== anchor) each.offset = topIn(each.row) - area.scrollTop;
+    };
+    // A scroll that is its own compensation echoing back, or a clamp of a held target, is a layout change.
+    const scrolled = () => {
+      const top = area.scrollTop;
+      if (top === rememberedTop) return;
+      if (holding()) { settle(); return; }
+      if (dropped && dropped.to !== top) dropped = null;
+      remember(top);
     };
     heldIn.set(area, () => {
       const anchor = holding();

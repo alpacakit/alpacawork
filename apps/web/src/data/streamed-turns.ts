@@ -296,7 +296,7 @@ export function assessStreamedTurn(input: TurnWorkComparisonInput): {
   const historyMatchesHead = !!historyHead
     && historyHead.version === streamed.head.version
     && historyHead.live === streamed.head.live;
-  const historyProvenAtPv = historyPv !== undefined && historyPv >= streamed.pv;
+  const historyProvenAtPv = !!historyHead && historyPv !== undefined && historyPv >= streamed.pv;
   const historyCaughtUp = historyMatchesHead || historyProvenAtPv;
 
   const detailMatchesWork = !!fetched && fetched.version === streamed.work.version;
