@@ -172,3 +172,101 @@ export const taskChecklistViewSchema = z.strictObject({ summary: checklistSummar
   modelId: z.string().min(1).nullable(), effort: z.string().min(1).nullable() })) });
 export type TaskChecklistView = z.output<typeof taskChecklistViewSchema>;
 export const checklistPreviewSchema = z.strictObject({ summary: checklistSummarySchema, items: z.array(checklistItemSchema) });
+
+export const taskChecklistTimelineInput = z.strictObject({ task: taskIdSchema, item: checklistIdSchema });
+export type TaskChecklistTimelineInput = z.output<typeof taskChecklistTimelineInput>;
+
+/** Who acted in a checklist item's timeline, recorded from its Run, placement, or user/parent record. */
+export const checklistTimelineActorSchema = z.strictObject({
+  role: z.enum(['user', 'coordinator', 'parent', 'owner', 'member', 'child']),
+  task: taskIdSchema.nullable().optional(),
+  agent: agentNameSchema.nullable().optional(),
+  modelId: z.string().min(1).nullable().optional(),
+  effort: z.string().min(1).nullable().optional(),
+});
+export type ChecklistTimelineActor = z.output<typeof checklistTimelineActorSchema>;
+
+/**
+ * Run-wide skill tally as recorded in `tally.json`, kept distinct from timed step reads.
+ * `out_of_scope`: the adapter's output format is not covered by the run-wide skill tally.
+ * `empty`: the adapter is covered and tally completed with no recorded skill reads (carryover from prior runs is unknown).
+ */
+export const checklistRunTallySchema = z.strictObject({
+  status: z.enum(['recorded', 'empty', 'out_of_scope', 'pending', 'partial', 'unsupported']),
+  skills: z.array(z.string().min(1)),
+  resumedFrom: z.string().min(1).nullable(),
+  priorSkills: z.array(z.string().min(1)),
+  stepSkillsUntimed: z.array(z.string().min(1)),
+});
+export type ChecklistRunTally = z.output<typeof checklistRunTallySchema>;
+
+export const checklistRunContextSchema = z.strictObject({
+  id: z.string().min(1),
+  role: runRoleSchema.exclude(['coordinator']),
+  agent: agentNameSchema,
+  modelId: z.string().min(1).nullable(),
+  effort: z.string().min(1).nullable(),
+  startedAt: z.iso.datetime({ offset: true }).nullable(),
+  endedAt: z.iso.datetime({ offset: true }).nullable(),
+  resumes: z.string().min(1).nullable(),
+  tally: checklistRunTallySchema,
+});
+export type ChecklistRunContext = z.output<typeof checklistRunContextSchema>;
+
+const turnTextRefSchema = z.strictObject({ task: taskIdSchema, turn: z.string().min(1), job: z.string().min(1) });
+const timelineTime = z.iso.datetime({ offset: true });
+
+export const checklistTimelineEntrySchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('run_start'),
+    id: z.string().min(1),
+    at: timelineTime,
+    run: z.string().min(1),
+    actor: checklistTimelineActorSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('conversation'),
+    id: z.string().min(1),
+    at: timelineTime,
+    run: z.string().min(1),
+    actor: checklistTimelineActorSchema,
+    change: z.enum(['new', 'compacted']),
+    because: z.string().min(1).nullable().optional(),
+    beforeTokens: z.number().int().nonnegative().nullable().optional(),
+    afterTokens: z.number().int().nonnegative().nullable().optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('skill_read'),
+    id: z.string().min(1),
+    at: timelineTime,
+    run: z.string().min(1),
+    actor: checklistTimelineActorSchema,
+    skills: z.array(z.string().min(1)).min(1),
+    timeSource: z.enum(['reported', 'observed', 'transcript']),
+    state: z.enum(['done', 'failed', 'running', 'unknown']),
+  }),
+  z.strictObject({
+    kind: z.literal('instruction'),
+    id: z.string().min(1),
+    at: timelineTime,
+    relation: z.enum(['run_request', 'member_request', 'parent_request', 'answer']),
+    run: z.string().min(1).nullable(),
+    from: checklistTimelineActorSchema,
+    to: checklistTimelineActorSchema.nullable().optional(),
+    userQuote: z.string().optional(),
+    preview: z.string(),
+    body: z.string().nullable(),
+    more: z.boolean(),
+    turnRef: turnTextRefSchema.nullable(),
+  }),
+]);
+export type ChecklistTimelineEntry = z.output<typeof checklistTimelineEntrySchema>;
+
+/** On-demand recorded context around one checklist item: related Runs, run-wide tallies, timed skill reads, conversation boundaries, and linked instructions. */
+export const taskChecklistTimelineSchema = z.strictObject({
+  task: taskIdSchema,
+  item: checklistIdSchema,
+  runs: z.record(z.string(), checklistRunContextSchema),
+  entries: z.array(checklistTimelineEntrySchema),
+});
+export type TaskChecklistTimeline = z.output<typeof taskChecklistTimelineSchema>;

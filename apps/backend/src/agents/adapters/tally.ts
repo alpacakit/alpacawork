@@ -15,10 +15,12 @@ export type Tally = z.infer<typeof tallySchema>;
 
 const builtins = new Set<string>(BUILTIN_ADAPTER_IDS);
 export const supportsTally = (adapter: string) => builtins.has(adapter);
+/** Adapters whose native tool stream `TallyParser.observe` extracts skill reads from. */
+export const tallyTracksSkills = (adapter: string) => adapter === 'claude' || adapter === 'codex';
 const nonTools = new Set(['agent_message', 'user_message', 'reasoning', 'error', 'agent_configuration', 'context_compaction', 'plan', 'plan_update']);
 const readVerbs = new Set(['cat', 'sed', 'head', 'tail', 'nl', 'less', 'more', 'wc', 'grep', 'rg', 'awk', 'bat']);
-const safeName = (value: unknown) => typeof value === 'string' && name.safeParse(value).success ? value : null;
-const skillPathName = (path: string) => /(?:^|\/)skills\/([A-Za-z0-9_.-]+)\/(?:SKILL\.md|references\/[A-Za-z0-9_./-]+\.md)$/.exec(path)?.[1];
+export const safeName = (value: unknown) => typeof value === 'string' && name.safeParse(value).success ? value : null;
+export const skillPathName = (path: string) => /(?:^|\/)skills\/([A-Za-z0-9_.-]+)\/(?:SKILL\.md|references\/[A-Za-z0-9_./-]+\.md)$/.exec(path)?.[1];
 function editsInPlace(args: (string | null)[]) {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
@@ -31,7 +33,7 @@ function editsInPlace(args: (string | null)[]) {
   return false;
 }
 
-function skillReads(command: unknown) {
+export function skillReads(command: unknown) {
   const skills = new Set<string>();
   for (const [program, ...args] of simpleInvocations(command)) {
     const verb = program?.split('/').at(-1);

@@ -3,9 +3,11 @@ import { cleanup, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { TaskChecklistView } from "@alpacawork/contract";
 
-const read = vi.hoisted(() => ({ checklist: vi.fn() }));
+const read = vi.hoisted(() => ({ checklist: vi.fn(), timeline: vi.fn(async () => ({ runs: {}, entries: [] })) }));
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root" }));
 vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnResources: {
+  request: () => ({ queryKey: ["request"], queryFn: async () => null }),
+  checklistTimeline: (_root: string, task: string, item: string, seq: number) => ({ queryKey: ["timeline", task, item, seq], queryFn: read.timeline, retry: false }),
   checklist: (root: string, task: string, last: string) => ({ queryKey: ["history-checklist", root, task],
     queryFn: async () => ({ of: last, checklist: await read.checklist(last) }), staleTime: Infinity, retry: false }),
 } }));
@@ -15,7 +17,7 @@ import { ChecklistOf, turnChecks } from "@/features/reader/turns/turn-checks";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 import { useViewStore } from "@/state/view-store";
 
-afterEach(() => { cleanup(); read.checklist.mockReset(); });
+afterEach(() => { cleanup(); read.checklist.mockReset(); read.timeline.mockClear(); });
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
 type Status = Item["status"];
@@ -134,20 +136,20 @@ test("a check in a record opens to the result that set its mark then, and every 
   expect(said(row)).toContain("turns.checklist.nth 1");
   expect(said(row)).not.toContain("turns.checklist.afterThis");
   const marks = tryMarks(row);
-  expect(marks.map(mark => mark.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+  expect(marks.map(mark => mark.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
   // The result that came after the request is there, told apart as after it.
-  expect(marks[1]!.getAttribute("aria-label")).toContain("turns.checklist.afterThis");
-  marks[1]!.click();
+  expect(marks[0]!.getAttribute("aria-label")).toContain("turns.checklist.afterThis");
+  marks[0]!.click();
   await waitFor(() => expect(said(row)).toContain("ok said at 2026-12-04T11:30:00Z"));
   // Read in its place, it says it came after the request too.
   expect(said(row)).toContain("turns.checklist.afterThis");
-  expect(tryMarks(row).map(mark => mark.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+  expect(tryMarks(row).map(mark => mark.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
   // Closed and opened again, it leads with what set its mark then once more.
   row.click();
   await waitFor(() => expect(row.getAttribute("aria-expanded")).toBe("false"));
   row.click();
   await waitFor(() => expect(said(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
-  expect(tryMarks(row).map(mark => mark.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+  expect(tryMarks(row).map(mark => mark.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
 });
 
 test("a check opens to the last thing said of it, numbered among its results, each earlier one a press away", async () => {
@@ -160,11 +162,31 @@ test("a check opens to the last thing said of it, numbered among its results, ea
   row!.click();
   await waitFor(() => expect(said(row!)).toContain("ok said at 2026-12-04T10:40:00Z"));
   expect(said(row!)).toContain("turns.checklist.nth 3");
-  expect(tryMarks(row!).map(mark => mark.textContent)).toEqual(["1turns.checklist.status.ng", "2turns.checklist.status.ng", "3turns.checklist.status.ok"]);
-  tryMarks(row!)[0]!.click();
+  expect(tryMarks(row!).map(mark => mark.getAttribute("aria-label"))).toEqual(["turns.checklist.nth 3", "turns.checklist.nth 2", "turns.checklist.nth 1"]);
+  tryMarks(row!)[2]!.click();
   await waitFor(() => expect(said(row!)).toContain("ng said at 2026-12-04T10:05:00Z"));
   // One result alone is what the part leads with already: no row of results.
   single!.click();
   await waitFor(() => expect(said(single!)).toContain("ok said at 2026-12-04T10:20:00Z"));
   expect(tryMarks(single!)).toEqual([]);
+});
+
+test("opening a check reads its context on demand, and a failed read still leaves the results selectable", async () => {
+  const list = { summary: summary([retried]), senders: {}, groups: [group("Screen", [retried])] };
+  read.checklist.mockResolvedValue(list);
+  read.timeline.mockRejectedValueOnce(new Error("Offline"));
+  const { container } = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
+  await waitFor(() => expect(container.querySelector("li li > button")).not.toBeNull());
+  const row = container.querySelector("li li > button") as HTMLButtonElement;
+  expect(read.timeline).not.toHaveBeenCalled();
+  row.click();
+  await waitFor(() => expect(container.textContent).toContain("turns.checklist.timeline.unread"));
+  tryMarks(row)[1]!.click();
+  await waitFor(() => expect(said(row)).toContain("turns.checklist.nth 2"));
+  row.click();
+  await waitFor(() => expect(tryMarks(row)).toEqual([]));
+  row.click();
+  await waitFor(() => expect(read.timeline).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(container.textContent).not.toContain("turns.checklist.timeline.unread"));
+  expect(said(row)).toContain("turns.checklist.nth 3");
 });

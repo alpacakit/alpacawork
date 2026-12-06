@@ -824,6 +824,35 @@
         "migration": "Trazida das condições de conclusão",
         "result": "Informado pela IA",
         "test": "Executou o teste"
+      },
+      "timeline": {
+        "heading": "Histórico da verificação",
+        "counts": "{{results}} resultados · {{events}} eventos",
+        "resultsOnly": "{{results}} resultados",
+        "newestFirst": "Mais recente primeiro",
+        "oldestFirst": "Mais antigo primeiro",
+        "showing": "Exibindo",
+        "show": "Mostrar",
+        "nthResult": "#{{n}} {{what}}",
+        "runStart": "Início da execução",
+        "skillRead": "Leitura de skill",
+        "stepTime": "horário da etapa",
+        "tallyRecorded": "contagem geral · sem horário",
+        "tallyEmpty": "Nenhuma skill registrada (contagem geral; não se sabe se veio de execuções anteriores)",
+        "tallyOutOfScope": "Fora da contagem geral (ver etapas separadamente)",
+        "tallyPending": "Contagem da execução indisponível",
+        "tallyPartial": "contagem parcial sem horários",
+        "tallyUnsupported": "Contagem não suportada",
+        "tallyPrior": "Leitura em execução anterior: {{skills}} (herança desconhecida)",
+        "tallyUntimedSteps": "Registro de etapas (sem horário): {{skills}}",
+        "relation": {
+          "run_request": "Instrução",
+          "member_request": "Solicitação",
+          "parent_request": "Solicitação do pai",
+          "answer": "Resposta"
+        },
+        "unread": "Não foi possível carregar os registros extras (os resultados continuam visíveis)",
+        "unreadBody": "Não foi possível carregar o texto completo"
       }
     }
   },

@@ -12,6 +12,7 @@ import type { TaskActor, TaskLog } from '@alpacawork/raw';
 import type { StoredPlacement, StoredRequest } from '@alpacawork/runs';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { AnalysisTurnReader } from '@alpacawork/backend/test-dist/analysis/turn-reads.js';
+import { checklistTimeline } from '@alpacawork/backend/test-dist/receiver/checklist-timeline.js';
 import { historyRunStats } from '@alpacawork/backend/test-dist/receiver/history-run-stats.js';
 import { historyTurnBoundaries } from '@alpacawork/backend/test-dist/receiver/history-turn-boundaries.js';
 import { RunTallyCache } from '@alpacawork/backend/test-dist/receiver/history-turn-tallies.js';
@@ -821,4 +822,30 @@ test('analysis links a child return to the original words and accounts for share
     const runs = (await detail(turn)).records.flatMap(item => item.type === 'run' ? [item.run] : []);
     assert.deepEqual(runs.map(run => [run.id, run.attribution]), [['R4', 'merged'], ['R9', 'merged']]);
   }
+});
+
+test('a checklist relates requests by their receiving run and answers by their question, even when other work coincides', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'checklist-context-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const task = bundle('T2', 'P1', [
+    entry('question', 4, { kind: 'asked', actor: owner, runId: 'R2', askedTo: null,
+      decide: [{ decide_kind: 'choose', decide_question: 'Which layout?' }] }),
+    entry('original-answer', 5, { kind: 'answered', questionId: 'question' }),
+  ]);
+  const current = { ...task, placements: [place('T2', 'worker'), place('T2', 'owner')],
+    answerTexts: { 'original-answer': 'Keep the heading.' },
+    checklist: [{ kind: 'added' as const, seq: 1, item: 1, at: at(1), run: 'R2', because: null,
+      detail: { text: 'Layout', pass: 'Readable', how: 'review' as const, path: null, source: { kind: 'none' as const } } }],
+    requests: [request('first', 'T2', 'worker', 1, human, 'R2'),
+      request('joined', 'T2', 'worker', 5, owner, 'R3', { answersQuestion: 'question' }),
+      request('unrelated', 'T2', 'owner', 5, human, 'R4')],
+    runs: [run('R1', 'T2', 'owner', 'initial', 0, 6), run('R2', 'T2', 'worker', 'first', 1, 6),
+      run('R3', 'T2', 'worker', 'joined', 5, 5, { caller: { run: 'R1' }, state: 'joined', into: 'R2' }),
+      run('R4', 'T2', 'owner', 'unrelated', 5, 6)] };
+  const result = await checklistTimeline(frame(new FakeRecords([bundle('P1'), current])), 'T2', 'C1', root, new ProjectedHistory());
+  assert.deepEqual(result.entries.filter(event => event.kind === 'instruction')
+    .map(event => [event.id, event.from.role, event.run]), [
+    ['req:first', 'user', 'R2'], ['req:joined', 'owner', 'R2'], ['ans:original-answer', 'user', 'R2'],
+  ]);
+  assert.deepEqual(Object.keys(result.runs), ['R2']);
 });

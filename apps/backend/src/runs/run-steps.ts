@@ -23,6 +23,8 @@ import type { ActivityEvent } from './activity-events.js';
 import { runStepKind } from './recent-work.js';
 import { STEP_LINE_LIMIT } from './readers/jsonl.js';
 import { callOmitted, hiddenFiles, joinStepCalls, stepInputDocument } from '../agents/adapters/activity.js';
+import { safeName, skillPathName, skillReads } from '../agents/adapters/tally.js';
+import { object } from '../agents/adapters/output.js';
 import { stepEvidence, type ObservedStep } from './step-evidence.js';
 import { readStepJournalFrom } from './step-journal.js';
 import { RunStore } from '@alpacawork/runs';
@@ -38,7 +40,46 @@ const CHUNK = 1024 * 1024;
 type Settled = 'done' | 'failed';
 type Step = Omit<RunStepEntry, 'n' | Timed | 'subagentSteps'> & { start: number; end: number | null;
   /** The number (from 0) of the output line that started it: with its ID, how the step journal names it. */ line: number;
-  /** A line that could not be read came while it ran. */ unsure: boolean; evidence?: ObservedStep['evidence'] };
+  /** A line that could not be read came while it ran. */ unsure: boolean; evidence?: ObservedStep['evidence'];
+  /** Skills read or invoked by this step, collected through the same rules as `tally.ts`. */ skills?: string[] };
+export type ObservedSkillStep = {
+  n: number;
+  skills: string[];
+  startedAt: string | null;
+  startSource: RunStepEntry['startSource'];
+  endedAt: string | null;
+  endSource: RunStepEntry['endSource'];
+  state: RunStepEntry['state'];
+};
+
+const FILE_READ_TOOLS = new Set(['read', 'read_file', 'view', 'view_file', 'readfile']);
+const COMMAND_TOOLS = new Set(['bash', 'command_execution', 'run_command', 'shell', 'exec_command']);
+
+function stepSkills(tool: string, kind: RunStepEntry['kind'], event: ActivityEvent): string[] {
+  const found = new Set<string>();
+  const lower = tool.toLowerCase();
+  const input = object(event.call?.input);
+  if (lower === 'skill') {
+    const called = safeName(input.skill ?? input.name);
+    if (called) found.add(called);
+  }
+  const addPath = (value: unknown) => {
+    if (typeof value !== 'string') return;
+    const match = skillPathName(value);
+    if (match) found.add(match);
+  };
+  if (FILE_READ_TOOLS.has(lower)) {
+    for (const key of ['file_path', 'path', 'Path', 'AbsolutePath', 'target_file']) addPath(input[key]);
+    addPath(event.detail?.text);
+  }
+  if (kind === 'command' || COMMAND_TOOLS.has(lower)) {
+    for (const candidate of [input.command, input.cmd, input.CommandLine, event.detail?.text]) {
+      if (typeof candidate !== 'string') continue;
+      for (const skill of skillReads(candidate)) found.add(skill);
+    }
+  }
+  return [...found];
+}
 /** What of a step only its Run's step journal knows. */
 type Timed = 'startedAt' | 'startSource' | 'endedAt' | 'endSource' | 'fingerprint' | 'output' | 'rawDigest' | 'head';
 const untimed: Pick<RunStepEntry, Timed> = { startedAt: null, startSource: null, endedAt: null, endSource: null, fingerprint: null, output: null };
@@ -106,6 +147,14 @@ export class RunStepIndex {
     if (this.cwd !== undefined) {
       const evidence = stepEvidence(step.evidence, event, this.byId.get(id)!, this.cwd, this.readTests);
       if (evidence !== undefined) step.evidence = evidence;
+    }
+    if (step.parentId === null && (kind === 'tool_start' || event.call || event.command)) {
+      const extracted = stepSkills(step.tool, step.kind, event);
+      if (extracted.length) {
+        const merged = new Set(step.skills ?? []);
+        for (const skill of extracted) merged.add(skill);
+        step.skills = [...merged];
+      }
     }
     step.changed = ++this.version;
   }
@@ -223,6 +272,22 @@ export class RunStepIndex {
     }
   }
 
+  /** Top-level steps that read or invoked skills, with their journal timestamps and states. */
+  skillReads(): ObservedSkillStep[] {
+    const found: ObservedSkillStep[] = [];
+    for (const [n, step] of this.steps.entries()) {
+      if (step.parentId !== null || step.end === null || step.state !== 'done' || !step.skills?.length) continue;
+      const times = this.times.get(`${step.line}\0${step.id}`) ?? untimed;
+      found.push({
+        n, skills: [...step.skills],
+        startedAt: times.startedAt, startSource: times.startSource,
+        endedAt: times.endedAt, endSource: times.endSource,
+        state: step.state,
+      });
+    }
+    return found;
+  }
+
   /** Steps `from` on, at most `limit` (the latest `limit` when `from` is not given). */
   range(from: number | undefined, limit: number): RunStepsPage {
     const count = Math.max(1, Math.min(limit, RUN_STEPS_PAGE_LIMIT)), total = this.steps.length;
@@ -319,7 +384,11 @@ export async function readRunStepIndex(root: string, run: string): Promise<RunSt
 }
 
 /** Read steps from an existing Run snapshot, optionally bounding the stdout prefix. */
-export async function runStepIndexOf(root: string, record: RunRecord, maxBytes = Infinity): Promise<RunStepIndex | null> {
+export async function runStepIndexOf(
+  root: string,
+  record: Pick<RunRecord, 'id' | 'state' | 'cwd'> & { launch: { adapter: RunRecord['launch']['adapter'] } },
+  maxBytes = Infinity,
+): Promise<RunStepIndex | null> {
   const adapter = runtimeAdapter(record.launch.adapter);
   if (!adapter) return null;
   return runStepIndex(runFolder(root, record.id), record.launch.adapter, adapter,

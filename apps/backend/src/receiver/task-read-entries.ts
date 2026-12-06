@@ -1,7 +1,7 @@
 import { codecs, defineEntry, defineEntryEndpoint, defineParameter, optional, required } from '@alpacakit/channels';
 import { bindHttpEntry } from '@alpacakit/channels/http';
 import { z } from 'zod';
-import { taskIdSchema, taskRunStatsInput, taskTurnsInput } from '@alpacawork/contract';
+import { taskChecklistTimelineInput, taskIdSchema, taskRunStatsInput, taskTurnsInput } from '@alpacawork/contract';
 import { taskViewInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { requireRoot, SCREEN, withAct, type Context as TaskContext } from '../entries.js';
@@ -12,6 +12,7 @@ import { RunTallyCache } from './history-turn-tallies.js';
 import { askText, requestText } from './history-request-words.js';
 import { historyWindowInput } from './task-read-inputs.js';
 import { checklistView } from '../control/checklist-events.js';
+import { checklistTimeline as readChecklistTimeline } from './checklist-timeline.js';
 
 /** The server captures the arrival floor and supplies the published frame after it reaches that floor. */
 export type ProjectedReadContext = { readFrame?: () => PublishedFrame | Promise<PublishedFrame> };
@@ -117,6 +118,20 @@ export const checklist = withAct(defineEntryEndpoint(checklistEntry, {
     requireListedTask(frame, task);
     const bundle = frame.records.bundle(task);
     return checklistView(bundle?.checklist ?? [], bundle?.runs ?? []);
+  }, channels: [bindHttpEntry({ method: 'GET' })],
+}), SCREEN);
+
+const checklistTimelineEntry = defineEntry({
+  name: 'timeline',
+  parameters: [query('task', 'Task ID'), query('item', 'Checklist item ID')],
+  project: ({ values }) => values,
+});
+export const checklistTimeline = withAct(defineEntryEndpoint(checklistTimelineEntry, {
+  handler: async (input: ReturnType<typeof checklistTimelineEntry.project>, context: Context) => {
+    const { task, item } = parseInput(taskChecklistTimelineInput, input);
+    const frame = await requireReadFrame(context);
+    requireListedTask(frame, task);
+    return readChecklistTimeline(frame, task, item, requireRoot(context), historyReads);
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
 
