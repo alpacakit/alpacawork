@@ -11,7 +11,7 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { ApiError } from "../src/data/client";
 import { queryClient } from "../src/data/query-client";
 import { SILENT_STREAM_MS, UNANSWERED_TRY_MS, useWorkspace } from "../src/data/feed";
-import { readStreamCursor, receiveFullIndex } from "../src/data/resources";
+import { readStreamCursor, receiveFullIndex, resources } from "../src/data/resources";
 import { useStreamedTurn } from "../src/data/turns";
 import { canSendWrites, onBackInReach, useConnection } from "../src/data/connection";
 import { useWriteDisabled } from "../src/data/queries";
@@ -850,4 +850,76 @@ test("stream cursor stays independent from HTTP index versions, ingests settledT
   expect(readStreamCursor(queryClient)?.rev).toBe(80);
   expect(turnHook.result.current?.work.version).toBe("v11");
   turnHook.unmount();
+});
+
+test("HTTP generation switch retires the prior SSE connection immediately, ignores held old-generation events, and preserves reverse-order SSE generation switches", async () => {
+  const { current, view, subscriptions } = mount();
+  await waitFor(() => expect(current()).toBeDefined());
+  const oldStream = current()!;
+
+  // 1. Old SSE connection establishes gen-1 at rev 10.
+  const gen1Rev10: ProjectedIndexDTO = { ...snapshot, generation: "gen-z-old", rev: 10, sourcePv: 10 as ProjectedIndexDTO["sourcePv"] };
+  act(() => oldStream.send(snapshotData(gen1Rev10)));
+  await waitFor(() => expect(view.result.current.data?.generation).toBe("gen-z-old"));
+  expect(readStreamCursor(queryClient)).toEqual({ root: snapshot.root, generation: "gen-z-old", rev: 10 });
+
+  // 2. Prepare a held old-generation index event (intentionally lexicographically larger generation ID than gen-a-new).
+  const heldOldIndex = snapshotData({ ...gen1Rev10, rev: 11, sourcePv: 11 as ProjectedIndexDTO["sourcePv"] });
+
+  // 3. HTTP /api/workspace/live confirms switch to new generation (gen-a-new) and populates new-generation History cache.
+  const gen2Rev1: ProjectedIndexDTO = {
+    ...snapshot, generation: "gen-a-new", rev: 1, sourcePv: 1 as ProjectedIndexDTO["sourcePv"],
+    tasks: indexOf(tree({ tasks: [dto({ title: "New generation task" })] })).tasks,
+  };
+  const historyKey = resources.history(snapshot.root, "T1").queryKey;
+  act(() => {
+    receiveFullIndex(queryClient, gen2Rev1);
+    queryClient.setQueryData(historyKey, { pages: [{ events: [], nextBefore: null }], pageParams: [null] });
+  });
+
+  // Old SSE connection must be retired/aborted immediately and a new connection opened without the old generation's cursor.
+  expect(oldStream.options.signal.aborted).toBe(true);
+  await waitFor(() => expect(subscriptions()).toBe(2));
+  expect(current()!.options.headers).toEqual({});
+  expect(readStreamCursor(queryClient)).toBeUndefined();
+
+  // 4. Release the held old-generation event on the retired connection: must NOT revert index, cursor, or wipe new-gen history cache.
+  act(() => oldStream.send(heldOldIndex, "index"));
+  expect(queryClient.getQueryData<ProjectedIndexDTO>(["index"])?.generation).toBe("gen-a-new");
+  expect(queryClient.getQueryData<ProjectedIndexDTO>(["index"])?.rev).toBe(1);
+  expect(readStreamCursor(queryClient)).toBeUndefined();
+  expect(queryClient.getQueryData(historyKey)).toBeDefined();
+
+  // 5. New connection receives gen-a-new full index and continues applying gen-a-new patches.
+  const newStream = current()!;
+  act(() => newStream.send(snapshotData(gen2Rev1), "index"));
+  expect(readStreamCursor(queryClient)).toEqual({ root: snapshot.root, generation: "gen-a-new", rev: 1 });
+  const gen2Patch2 = {
+    ...serverPatch(gen2Rev1, indexOf(tree({ tasks: [dto({ title: "Gen2 live update" })] })).tasks),
+    generation: "gen-a-new",
+    rev: 2,
+    sourcePv: 2,
+  };
+  act(() => newStream.send(JSON.stringify(gen2Patch2), "patch"));
+  await waitFor(() => expect(view.result.current.data?.tasks[0]?.title).toBe("Gen2 live update"));
+  expect(queryClient.getQueryData<ProjectedIndexDTO>(["index"])?.generation).toBe("gen-a-new");
+  expect(readStreamCursor(queryClient)?.rev).toBe(2);
+
+  // 6. Reverse order: SSE confirms the next generation (gen-0-third) BEFORE HTTP does -> accepted cleanly and continues.
+  const gen3Rev1: ProjectedIndexDTO = {
+    ...snapshot, generation: "gen-0-third", rev: 1, sourcePv: 1 as ProjectedIndexDTO["sourcePv"],
+    tasks: indexOf(tree({ tasks: [dto({ title: "SSE first gen3" })] })).tasks,
+  };
+  act(() => newStream.send(snapshotData(gen3Rev1), "index"));
+  await waitFor(() => expect(view.result.current.data?.generation).toBe("gen-0-third"));
+  expect(newStream.options.signal.aborted).toBe(false);
+  expect(readStreamCursor(queryClient)).toEqual({ root: snapshot.root, generation: "gen-0-third", rev: 1 });
+  const gen3Patch2 = {
+    ...serverPatch(gen3Rev1, indexOf(tree({ tasks: [dto({ title: "Gen3 patch after SSE switch" })] })).tasks),
+    generation: "gen-0-third",
+    rev: 2,
+    sourcePv: 2,
+  };
+  act(() => newStream.send(JSON.stringify(gen3Patch2), "patch"));
+  await waitFor(() => expect(view.result.current.data?.tasks[0]?.title).toBe("Gen3 patch after SSE switch"));
 });

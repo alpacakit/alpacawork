@@ -297,6 +297,20 @@ export function receiveFullIndex(client: QueryClient, index: ProjectedIndexDTO, 
   return readIndex(client)!;
 }
 
+/**
+ * Applies a streamed full index only if its connection's scope epoch still matches the applied workspace scope
+ * (or the event carries the already-applied root/generation). Returns null when a superseded SSE connection
+ * delivers an older generation after HTTP switched generations, leaving index, cursor, and new-gen cache untouched.
+ */
+export function receiveStreamIndex(client: QueryClient, index: ProjectedIndexDTO, settledTurns: Record<string, LiveWorkingTurnDTO[]> | undefined, expectedEpoch: number): ProjectedIndexDTO | null {
+  const current = readIndex(client);
+  if (expectedEpoch !== readScopeEpoch(client) && current && (current.root !== index.root || current.generation !== index.generation)) {
+    return null;
+  }
+  applyReadEvidence(client, index, false, undefined, settledTurns, true);
+  return readIndex(client)!;
+}
+
 /** Changed entries of a keyed record replace or leave it; the rest stay the same objects. */
 function patchRecord<V>(record: Record<string, V>, change: { upsert: Record<string, V>; remove: string[] }): Record<string, V> {
   if (!change.remove.length && !Object.keys(change.upsert).length) return record;
@@ -382,6 +396,16 @@ function applyWrittenTask(client: QueryClient, task: ControlTaskHeadDTO) {
 
 // Session reception is tied to the index Query identity. Disk hydration never sets it.
 const liveIndexes = new WeakMap<object, { root: string; generation: string; rev: number; receivedAt: number }>();
+// Monotonic local epoch incremented on every applied root/generation change or clear, shared by index ingestion and SSE transport.
+const scopeEpochs = new WeakMap<QueryClient, number>();
+export function readScopeEpoch(client: QueryClient): number {
+  return scopeEpochs.get(client) ?? 0;
+}
+function bumpScopeEpoch(client: QueryClient): number {
+  const next = (scopeEpochs.get(client) ?? 0) + 1;
+  scopeEpochs.set(client, next);
+  return next;
+}
 // Last applied SSE event cursor, independent from HTTP /api/workspace/live index versions.
 const streamCursors = new WeakMap<object, { root: string; generation: string; rev: number }>();
 export function readStreamCursor(client: QueryClient) {
@@ -650,6 +674,7 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
     return;
   }
   const scopeChanged = !!before && (before.root !== index.root || before.generation !== index.generation);
+  if (!before || scopeChanged) bumpScopeEpoch(client);
   if (scopeChanged) {
     const existing = readQuery(client, indexKey);
     if (existing) streamCursors.delete(existing);
@@ -703,6 +728,7 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   emitReadEvent(client, { kind: 'live', scopeChanged });
 }
 export function discardReadResources(client: QueryClient) {
+  bumpScopeEpoch(client);
   const existing = readQuery(client, indexKey);
   if (existing) streamCursors.delete(existing);
   clearStreamedTurns(client);

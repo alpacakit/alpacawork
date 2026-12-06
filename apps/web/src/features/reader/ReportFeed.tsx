@@ -551,9 +551,6 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const addressedRow = picked ? targets.get(picked) : eventRow;
   const addressedTurn = useMemo(() => address ? everyTurn.find(turn => turn.told.includes(address)
     || turn.work.some(row => row.key === addressedRow?.key)) : undefined, [address, addressedRow, everyTurn]);
-  // Once History has rendered its first screen (including any URL-addressed turn), hand off streamed-turn protection
-  // from the whole task to the turns actually being read.
-  useHistoryRendered(root, task.id, historyReady && (!address || !!addressedTurn || historySearch === "end" || historySearch === "failed"));
   // Once for each address: closed again, it stays closed whatever comes after.
   const addressed = useRef<string | null>(null);
   useEffect(() => {
@@ -563,6 +560,17 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     const key = `${WORK}${addressedTurn.key}${WORK_PART}${EVERYONE}`;
     setChosen(now => now.get(key) ? now : new Map(now).set(key, true));
   }, [address, addressedTurn]);
+  // Latch initial History render completion per (root, task) visit: hold whole-task protection until any deep-link
+  // target turn has opened and claimed its own pin, and never re-enable whole-task protection on later refetches.
+  const visitScope = root && task.id ? `${root}\0${task.id}` : "";
+  const [renderedVisit, setRenderedVisit] = useState<string | null>(null);
+  const addressedHandedOff = !address
+    || (addressedTurn ? workOpen.get(addressedTurn.key) !== undefined : historySearch === "end" || historySearch === "failed");
+  const initialHistoryDone = !!visitScope && historyReady && addressedHandedOff;
+  useEffect(() => {
+    if (initialHistoryDone && renderedVisit !== visitScope) setRenderedVisit(visitScope);
+  }, [initialHistoryDone, renderedVisit, visitScope]);
+  useHistoryRendered(root, task.id, renderedVisit === visitScope || initialHistoryDone);
   const toggle = useCallback((row: HistoryRow, wasOpen: boolean) => {
     setChosen(now => new Map(now).set(row.key, !wasOpen));
     // Each row is its own address; a dialogue's reply is the dialogue's, whose address opens your words.
@@ -744,7 +752,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     return { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, historyPv, records: turn.work,
       open: typeof explicit === "string" ? explicit : null, explicitClosed: explicit === false,
       rowStates: workRowStates.get(turn.key) ?? EMPTY_ROW_STATES, openPeople: openLivePeople.get(turn.key) ?? EMPTY_OPEN_PEOPLE, onRowOpenChange: setFlowRowOpen,
-      named: address && (turn.told.includes(address) || turn.work.some(row => row.key === address)) ? address : null, setOpen: openWork, task: rowTask, onFollow };
+      named: address && (addressedTurn?.key === turn.key || turn.told.includes(address) || turn.work.some(row => row.key === address)) ? (addressedRow?.key ?? address) : null, setOpen: openWork, task: rowTask, onFollow };
   };
   const liveWorkOf = (turn: FeedTurn | null): TurnWorkProps | null => {
     const key = liveWorkingTurn?.key ?? turn?.key;

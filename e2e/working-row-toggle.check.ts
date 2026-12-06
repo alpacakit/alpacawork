@@ -551,6 +551,114 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
         await Promise.allSettled(pendingFlowTurns);
         await page.unroute('**/task/turns?*', flowTurnsHandler);
       }
+
+      // 4. When both DoneRow and LiveFlow have the same long report open simultaneously, whichever copy is read keeps outer Y and inner scroll.
+      for (const activeSurface of ['live-done', 'live-flow'] as const) {
+        const dual = await makeOwnedTask(`Dual open ${activeSurface} ${width}`);
+        // Add a prior turn below so outer scroll never hits the document floor after handoff.
+        await reports.report({
+          task: dual.id, state: 'waiting', askTo: 'user', title: `Prior turn ${width}`,
+          description: Array.from({ length: 10 }, (_, i) => `Prior paragraph ${i + 1} keeping room below.`).join('\n\n'),
+          opId: randomUUID(), expectedTaskHash: (await taskStore.get(dual.id)).hash,
+        }, dual.ownerActor, dual.runActor(dual.ownerRunId));
+        await scene.end(dual.ownerRunId, 'Prior turn finished');
+        const activeReq = await requests.request({
+          task: dual.id, body: 'Active turn work', opId: randomUUID(),
+          expectedTaskHash: (await taskStore.get(dual.id)).hash,
+          expectedPlacementRevision: store.write(tx => tx.getPlacement(dual.owner.id)!.revision),
+        }, { kind: 'human' }, { kind: 'human' });
+        const activeOwnerRun = (activeReq.outcome as { request: { runId: string } }).request.runId;
+        await scene.start(activeOwnerRun);
+
+        const dualAux = await dual.placeMember();
+        const dualAuxRun = await dual.askMember(dualAux, activeOwnerRun, 'Aux member work');
+        await scene.start(dualAuxRun);
+        await scene.end(dualAuxRun, `Aux reply ${width}.\n\n` + Array.from({ length: 8 }, (_, i) => `Aux paragraph ${i + 1}.`).join('\n\n'));
+
+        await page.goto(`${runtime.origin}/?agent=1&task=${dual.id}`);
+        await expect(workingRow).toBeVisible();
+        await page.waitForTimeout(300);
+
+        let holdDualTurns = true;
+        const heldDualTurns: Array<() => void> = [];
+        const pendingDualTurns: Promise<void>[] = [];
+        const dualTurnsHandler = async (route: Parameters<Parameters<typeof page.route>[1]>[0]) => {
+          if (!holdDualTurns) return route.continue();
+          const done = new Promise<void>(resolve => heldDualTurns.push(resolve)).then(() => route.continue().catch(() => {}));
+          pendingDualTurns.push(done);
+          await done;
+        };
+        await page.route('**/task/turns?*', dualTurnsHandler);
+        try {
+          const dualMember = await dual.placeMember();
+          const dualRun = await dual.askMember(dualMember, activeOwnerRun, 'Long dual report');
+          await scene.start(dualRun);
+          const needle = `Marker-${activeSurface}-${width}-P22`;
+          const longReply = `Dual report ${activeSurface} ${width}.\n\n` + Array.from({ length: 33 }, (_, i) =>
+            `Paragraph ${i + 2}: Continuous reading check across last-run handoff (Marker-${activeSurface}-${width}-P${i + 2}).`,
+          ).join('\n\n');
+          await scene.end(dualRun, longReply);
+
+          const doneBtn = workingRow.locator('[data-live-person] button[aria-expanded]', { hasText: `Dual report ${activeSurface}` }).first();
+          await expect(doneBtn).toBeVisible();
+          await doneBtn.click();
+          await expect(doneBtn).toHaveAttribute('aria-expanded', 'true');
+          await workingRow.locator('[data-turn-everyone]').click();
+          const surfaceAnchor = workingRow.locator(`[data-reading-surface="${activeSurface}"][data-reading-anchor]`).first();
+          await expect(surfaceAnchor).toBeVisible();
+          await settleMotion(page, workingRow, true);
+          expect(await workingRow.locator('[data-reading-anchor]').count()).toBe(2);
+
+          const before = await page.evaluate(({ surface, text, offset }) => {
+            const area = document.querySelector<HTMLElement>('[data-reader-content]')!;
+            const anchor = document.querySelector<HTMLElement>(`li[data-working-row] [data-reading-surface="${surface}"][data-reading-anchor]`)!;
+            const scroller = anchor.closest<HTMLElement>('[data-turn-whole]') ?? anchor;
+            area.scrollTop = Math.max(0, area.scrollTop + (scroller.getBoundingClientRect().top - (area.getBoundingClientRect().top + offset)));
+            area.dispatchEvent(new Event('scroll', { bubbles: false }));
+            const para = [...anchor.querySelectorAll('p')].find(p => p.textContent?.includes(text))!;
+            if (scroller.scrollHeight > scroller.clientHeight + 2) {
+              scroller.scrollTop = Math.max(0, scroller.scrollTop + (para.getBoundingClientRect().top - scroller.getBoundingClientRect().top) - 40);
+              scroller.dispatchEvent(new Event('scroll', { bubbles: false }));
+            } else {
+              area.scrollTop = Math.max(0, area.scrollTop + (para.getBoundingClientRect().top - area.getBoundingClientRect().top) - offset);
+              area.dispatchEvent(new Event('scroll', { bubbles: false }));
+            }
+            return { y: Math.round(para.getBoundingClientRect().top), inner: Math.round(scroller.scrollTop) };
+          }, { surface: activeSurface, text: needle, offset: width === 390 ? 140 : 180 });
+          await page.waitForTimeout(100);
+
+          await scene.end(activeOwnerRun, 'Final dual owner result');
+          await expect(workingRow).toBeHidden();
+          const workRow = page.locator('li[data-work-row]').first();
+          await expect(workRow).toBeVisible();
+          await expect(workRow.locator('[data-reading-surface="history"][data-reading-anchor]').first()).toBeVisible();
+          await settleMotion(page, workRow, true);
+
+          const measureHistory = () => page.evaluate((text: string) => {
+            const anchor = document.querySelector<HTMLElement>('li[data-work-row] [data-reading-surface="history"][data-reading-anchor]')!;
+            const scroller = anchor.closest<HTMLElement>('[data-turn-whole]') ?? anchor;
+            const para = [...anchor.querySelectorAll('p')].find(p => p.textContent?.includes(text))!;
+            return { y: Math.round(para.getBoundingClientRect().top), inner: Math.round(scroller.scrollTop) };
+          }, needle);
+
+          const heldPos = await measureHistory();
+          expect(Math.abs(heldPos.y - before.y), `${width}px ${activeSurface} held outer Y (${before.y} -> ${heldPos.y})`).toBeLessThanOrEqual(4);
+          expect(Math.abs(heldPos.inner - before.inner), `${width}px ${activeSurface} held inner scroll (${before.inner} -> ${heldPos.inner})`).toBeLessThanOrEqual(4);
+
+          holdDualTurns = false;
+          while (heldDualTurns.length) heldDualTurns.shift()!();
+          await Promise.allSettled(pendingDualTurns);
+          await page.waitForTimeout(300);
+          const afterPos = await measureHistory();
+          expect(Math.abs(afterPos.y - before.y), `${width}px ${activeSurface} after outer Y (${before.y} -> ${afterPos.y})`).toBeLessThanOrEqual(4);
+          expect(Math.abs(afterPos.inner - before.inner), `${width}px ${activeSurface} after inner scroll (${before.inner} -> ${afterPos.inner})`).toBeLessThanOrEqual(4);
+        } finally {
+          holdDualTurns = false;
+          while (heldDualTurns.length) heldDualTurns.shift()!();
+          await Promise.allSettled(pendingDualTurns);
+          await page.unroute('**/task/turns?*', dualTurnsHandler);
+        }
+      }
     }
   } finally {
     store.close();

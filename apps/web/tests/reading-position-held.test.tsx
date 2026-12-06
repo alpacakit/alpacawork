@@ -280,3 +280,76 @@ test("DetailBody preserves inner scrollTop across handoff remounts, keeps user s
   expect(readInnerScroll(area, "turn-row:t1:report:j1")).toBeUndefined();
   view.unmount();
 });
+
+test("dual-opened live-done and live-flow surfaces preserve the actively read surface's outer and inner position across handoff", async () => {
+  const scroll = { top: 200, height: 2400 };
+  const innerScroll = new WeakMap<Element, number>();
+  let doneTop = 180;
+  let flowTop = 980;
+  let settledTop = 420;
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    if (this.dataset.readingSurface === "live-done") return doneTop;
+    if (this.dataset.readingSurface === "live-flow") return flowTop;
+    if (this.dataset.readingSurface === "history") return settledTop;
+    return 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.dataset.readingAnchor ? 500 : 100;
+  });
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) {
+    if (this.hasAttribute("data-reader-content")) return scroll.top;
+    return innerScroll.get(this) ?? 0;
+  });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) {
+    if (this.hasAttribute("data-reader-content")) scroll.top = value;
+    else innerScroll.set(this, value);
+  });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-turn-whole") ? 500 : 600;
+  });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-turn-whole") ? 3000 : scroll.height;
+  });
+
+  function DualColumn({ working }: { working: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, rebase);
+    return <div ref={content} data-reader-content><ul data-report-feed>
+      {working
+        ? <li key="working" data-working-row="" data-motion-key="working work:t1">
+            <DetailBody readingAnchor="turn-row:t1:report:j1" readingSurface="live-done"><p>Report body</p></DetailBody>
+            <DetailBody readingAnchor="turn-row:t1:report:j1" readingSurface="live-flow"><p>Report body</p></DetailBody>
+          </li>
+        : <li key="work" data-work-row="t1" data-motion-key="work:t1">
+            <DetailBody readingAnchor="turn-row:t1:report:j1" readingSurface="history"><p>Report body</p></DetailBody>
+          </li>}
+    </ul></div>;
+  }
+
+  // Case A: User is reading upper live-done (offset = 180 - 200 = -20px, inner scrollTop = 1243) while live-flow is below fold.
+  const viewA = render(<DualColumn working />);
+  const areaA = viewA.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const doneWholeA = viewA.container.querySelector<HTMLElement>('[data-reading-surface="live-done"]')!.closest<HTMLElement>("[data-turn-whole]")!;
+  await act(async () => { areaA.dispatchEvent(new Event("scroll")); await Promise.resolve(); });
+  doneWholeA.scrollTop = 1243;
+  doneWholeA.dispatchEvent(new Event("scroll", { bubbles: true }));
+  await act(async () => { viewA.rerender(<DualColumn working={false} />); await Promise.resolve(); });
+  // Outer scroll aligns settledTop (420) to keep offset -20px -> scrollTop = 440; inner scroll restores 1243.
+  expect(scroll.top).toBe(440);
+  expect(viewA.container.querySelector<HTMLElement>("[data-turn-whole]")!.scrollTop).toBe(1243);
+  viewA.unmount();
+
+  // Case B: User scrolled down to lower live-flow (scrollTop = 900 -> offset = 980 - 900 = +80px, inner scrollTop = 880) while live-done is above fold.
+  scroll.top = 900;
+  const viewB = render(<DualColumn working />);
+  const areaB = viewB.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const flowWholeB = viewB.container.querySelector<HTMLElement>('[data-reading-surface="live-flow"]')!.closest<HTMLElement>("[data-turn-whole]")!;
+  await act(async () => { areaB.dispatchEvent(new Event("scroll")); await Promise.resolve(); });
+  flowWholeB.scrollTop = 880;
+  flowWholeB.dispatchEvent(new Event("scroll", { bubbles: true }));
+  await act(async () => { viewB.rerender(<DualColumn working={false} />); await Promise.resolve(); });
+  // Outer scroll aligns settledTop (420) to keep offset +80px -> scrollTop = 340; inner scroll restores 880.
+  expect(scroll.top).toBe(340);
+  expect(viewB.container.querySelector<HTMLElement>("[data-turn-whole]")!.scrollTop).toBe(880);
+  viewB.unmount();
+});

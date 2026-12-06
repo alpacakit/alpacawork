@@ -34,26 +34,73 @@ const heldIn = new WeakMap<HTMLElement, () => Held | null>();
 const restoredIn = new WeakMap<HTMLElement, (restored: number) => void>();
 /** Each reading column's explicit-scroll owner: tracks active programmatic jumps and records intentional scroll writes. */
 const explicitIn = new WeakMap<HTMLElement, { begin: () => () => void; note: () => void }>();
-/** Each reading column's inner scroll offsets for opened report bodies (`data-turn-whole`), keyed by `readingAnchor`. */
-const innerScrollsIn = new WeakMap<HTMLElement, Map<string, number>>();
+/** Display surface carrying an opened report body (`data-reading-surface`), distinct from report identity (`data-reading-anchor`). */
+export type ReadingSurface = "live-done" | "live-flow" | "history";
+const DEFAULT_SURFACE: ReadingSurface = "history";
+
+type InnerScrollState = {
+  /** Per-surface inner scrollTop inside `area` for one report identity (`readingAnchor`). */
+  bySurface: Map<string, number>;
+  /** Surface currently representing the user's active reading copy for handoff when it unmounts. */
+  activeSurface: string;
+  /** Most recently inner-scrolled surface for disambiguating dual-opened views that are both visible. */
+  lastScrolledSurface?: string;
+};
+
+/** Each reading column's inner scroll states for opened report bodies (`data-turn-whole`), keyed by `readingAnchor`. */
+const innerScrollsIn = new WeakMap<HTMLElement, Map<string, InnerScrollState>>();
+/** Each reading column's hook invoked when an inner report body scrolls, keeping the active outer anchor aligned. */
+const innerScrolledIn = new WeakMap<HTMLElement, () => void>();
+
+function isLiveIn(area: HTMLElement, row: HTMLElement): boolean {
+  const gone = row.closest("[inert]");
+  return area.contains(row) && !(gone && area.contains(gone));
+}
+
+function isSurfaceLive(area: HTMLElement, readingAnchor: string, surface: string): boolean {
+  for (const node of area.querySelectorAll<HTMLElement>("[data-reading-anchor]")) {
+    if (node.dataset.readingAnchor !== readingAnchor) continue;
+    if ((node.dataset.readingSurface ?? DEFAULT_SURFACE) === surface && isLiveIn(area, node)) return true;
+  }
+  return false;
+}
 
 /**
- * Remembers the scrollTop inside an opened report body (`data-turn-whole`) scoped to its reading column and anchor ID,
- * so handing the report off between the working card and History restores the exact inner reading position before paint.
+ * Remembers the scrollTop inside an opened report body (`data-turn-whole`) scoped to its reading column, report
+ * identity (`readingAnchor`), and display surface (`surface`), so handing off from either the working card's person
+ * row (`live-done`) or its flow (`live-flow`) to History (`history`) restores the exact surface the user was reading.
  */
-export function rememberInnerScroll(area: HTMLElement, readingAnchor: string, top: number): void {
+export function rememberInnerScroll(area: HTMLElement, readingAnchor: string, top: number, surface: string = DEFAULT_SURFACE): void {
   let map = innerScrollsIn.get(area);
   if (!map) innerScrollsIn.set(area, map = new Map());
-  if (top > 0) map.set(readingAnchor, top);
-  else map.delete(readingAnchor);
+  let state = map.get(readingAnchor);
+  if (!state) map.set(readingAnchor, state = { bySurface: new Map(), activeSurface: surface });
+  if (top > 0) state.bySurface.set(surface, top);
+  else state.bySurface.delete(surface);
+  state.activeSurface = surface;
+  state.lastScrolledSurface = surface;
+  innerScrolledIn.get(area)?.();
 }
 
-/** Reads the remembered inner scrollTop for an opened report body inside `area`, if any. */
-export function readInnerScroll(area: HTMLElement, readingAnchor: string): number | undefined {
-  return innerScrollsIn.get(area)?.get(readingAnchor);
+/**
+ * Reads the remembered inner scrollTop for an opened report body inside `area`.
+ * Returns the surface's own scrollTop if present; on handoff after the active reading surface unmounts, inherits that
+ * surface's scrollTop into the newly mounted surface without copying between two live surfaces shown simultaneously.
+ */
+export function readInnerScroll(area: HTMLElement, readingAnchor: string, surface: string = DEFAULT_SURFACE): number | undefined {
+  const state = innerScrollsIn.get(area)?.get(readingAnchor);
+  if (!state) return undefined;
+  if (state.bySurface.has(surface)) return state.bySurface.get(surface);
+  if (state.activeSurface !== surface && !isSurfaceLive(area, readingAnchor, state.activeSurface)) {
+    const handed = state.bySurface.get(state.activeSurface);
+    state.activeSurface = surface;
+    if (handed !== undefined && handed > 0) state.bySurface.set(surface, handed);
+    return handed;
+  }
+  return undefined;
 }
 
-/** Clears the remembered inner scrollTop for a report body (e.g. when the user explicitly closes it). */
+/** Clears the remembered inner scroll state for a report body (e.g. when the user explicitly closes it). */
 export function forgetInnerScroll(area: HTMLElement, readingAnchor: string): void {
   innerScrollsIn.get(area)?.delete(readingAnchor);
 }
@@ -128,10 +175,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     const topIn = (row: HTMLElement) => layoutTop(row) - layoutTop(area);
     // A row still read in the column: not one gone and drawn only as it fades out (inert, out of the flow), or in one.
     // What covers the whole column for a while (inert around it) leaves its rows read.
-    const live = (row: HTMLElement) => {
-      const gone = row.closest("[inert]");
-      return area.contains(row) && !(gone && area.contains(gone));
-    };
+    const live = (row: HTMLElement) => isLiveIn(area, row);
     const motionKeysOf = (row: HTMLElement): readonly string[] =>
       row.closest<HTMLElement>("[data-motion-key]")?.dataset.motionKey?.split(" ").filter(Boolean) ?? [];
     const anchorAt = (row: HTMLElement, offset: number, handoffOnly = false): Anchor => ({
@@ -141,17 +185,37 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       readingKey: row.dataset.readingAnchor || undefined,
       handoffOnly: handoffOnly || undefined,
     });
-    const findReadingAnchor = (readingKey: string) =>
-      [...area.querySelectorAll<HTMLElement>("[data-report-feed] [data-reading-anchor]")]
-        .find(other => live(other) && other.dataset.readingAnchor === readingKey);
+    const findReadingAnchor = (readingKey: string) => {
+      const matches = [...area.querySelectorAll<HTMLElement>("[data-report-feed] [data-reading-anchor]")]
+        .filter(other => live(other) && other.dataset.readingAnchor === readingKey);
+      return matches.find(other => (other.dataset.readingSurface ?? DEFAULT_SURFACE) === DEFAULT_SURFACE) ?? matches[0];
+    };
     const collectReadingAnchors = (selector: string, scrollTop: number, handoffOnly: boolean): Anchor[] => {
       const columnTop = layoutTop(area);
-      const found: Anchor[] = [];
+      const candidates = new Map<string, Array<{ node: HTMLElement; top: number; overlap: number; surface: string }>>();
       for (const node of area.querySelectorAll<HTMLElement>(selector)) {
         if (!live(node) || !node.dataset.readingAnchor) continue;
         const top = layoutTop(node) - columnTop;
-        if (top > scrollTop + area.clientHeight) continue;
-        if (top + node.offsetHeight > scrollTop) found.push(anchorAt(node, top - scrollTop, handoffOnly));
+        const height = node.offsetHeight;
+        if (top > scrollTop + area.clientHeight || top + height <= scrollTop) continue;
+        const overlap = Math.min(top + height, scrollTop + area.clientHeight) - Math.max(top, scrollTop);
+        const key = node.dataset.readingAnchor;
+        const surface = node.dataset.readingSurface ?? DEFAULT_SURFACE;
+        const list = candidates.get(key) ?? [];
+        list.push({ node, top, overlap, surface });
+        candidates.set(key, list);
+      }
+      const found: Anchor[] = [];
+      for (const [readingKey, list] of candidates) {
+        const inner = innerScrollsIn.get(area)?.get(readingKey);
+        let best = list[0]!;
+        for (const item of list) if (item.overlap > best.overlap) best = item;
+        if (inner?.lastScrolledSurface) {
+          const preferred = list.find(item => item.surface === inner.lastScrolledSurface);
+          if (preferred && preferred.overlap >= best.overlap * 0.5) best = preferred;
+        }
+        if (inner) inner.activeSurface = best.surface;
+        found.push(anchorAt(best.node, best.top - scrollTop, handoffOnly));
         if (found.length === HELD_ROWS) break;
       }
       return found;
@@ -339,6 +403,11 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         remember(area.scrollTop);
       },
     });
+    innerScrolledIn.set(area, () => {
+      if (placing.current || pressed) return;
+      if (area.scrollTop <= 0) syncHandoffAnchors();
+      else remember(area.scrollTop);
+    });
     pressedIn.set(area, row => {
       if (placing.current || !area.contains(row)) return;
       pressed = row;
@@ -387,7 +456,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     return () => {
       mutations.disconnect(); sizes.disconnect(); area.removeEventListener("scroll", scrolled);
       for (const type of ["transitionrun", "transitionend", "transitioncancel"] as const) area.removeEventListener(type, type === "transitionrun" ? unfolding : unfolded);
-      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrollsIn.delete(area); lend(0);
+      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrolledIn.delete(area); innerScrollsIn.delete(area); lend(0);
     };
   }, [content, place, placing, rebaseDirection]);
 }

@@ -24,9 +24,9 @@ const touches = (item: WorkItem, seat: string) => item.seat === seat
 const FEW = 3;
 
 /** The work uses the same rows and hand-overs as History, on the lanes of the people who did it. */
-export const TurnFlow = memo(function TurnFlow({ work: told, records, named, task, taskId, turnKey, onFollow, openRows, onRowOpenChange }: {
+export const TurnFlow = memo(function TurnFlow({ work: told, records, named, task, taskId, turnKey, onFollow, surface = "history", openRows, onRowOpenChange }: {
   work: TurnWork; records: readonly HistoryRow[]; named: string | null; task: WorkReading["task"]; taskId: string; turnKey: string; onFollow: WorkReading["onFollow"];
-  openRows?: ReadonlySet<string>; onRowOpenChange?: (rowKey: string, open: boolean) => void;
+  surface?: WorkReading["surface"]; openRows?: ReadonlySet<string>; onRowOpenChange?: (rowKey: string, open: boolean) => void;
 }) {
   const { t, role } = useTurnWords();
   const narrow = useNarrow();
@@ -82,7 +82,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
       bands.map(band => ({ ...band, tone: band.verdict ? verdictTone(band.verdict) : "var(--error)" }))) };
   }, [bySeat, columns, folded, rows]);
   const ordered = useMemo(() => rows.map((row, index) => ({ row, track: tracks[index]!, unmet: unmet[index]! })), [rows, tracks, unmet]);
-  const reading = useMemo(() => ({ task, taskId, turnKey, onFollow }), [task, taskId, turnKey, onFollow]);
+  const reading = useMemo(() => ({ task, taskId, turnKey, onFollow, surface }), [task, taskId, turnKey, onFollow, surface]);
   const jumpKeys = useMemo(() => new Set(work.jobs.map(job => job.id)), [work.jobs]);
 
   /** Keep the controls under the pointer when the list below them changes. */

@@ -212,13 +212,13 @@ export function LiveRest({ live }: { live: LiveTurn }) {
   const keys = listed.map(each => each.key).join("\n");
   useRowsMove(list, keys);
   const reading = useMemo<WorkReading | null>(() => turn
-    ? { task: turn.task, taskId: turn.task.id, turnKey: turn.turnKey, onFollow: turn.onFollow }
+    ? { task: turn.task, taskId: turn.task.id, turnKey: turn.turnKey, onFollow: turn.onFollow, surface: "live-done" }
     : null, [turn?.task, turn?.turnKey, turn?.onFollow]);
   if (!turn || !reading) return null;
   if (read.isError && !work) return <div className="border-t border-rule px-4 py-3 text-xs narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div>;
   return <WorkingSection>
     <ul ref={list} className="m-0 list-none p-0 text-xs">{listed.map(each => <li key={each.key} data-moving-row={each.key} data-live-person className="border-t border-rule">
-      <DoneRow part={each} reading={reading} open={isDoneOpen(each)} inFlow={live.all} toggle={toggleReport} onFollow={turn.onFollow} /></li>)}
+      <DoneRow part={each} reading={reading} open={isDoneOpen(each)} toggle={toggleReport} onFollow={turn.onFollow} /></li>)}
       {folded.length < done.length && <li className="border-t border-rule"><MoreRow open={more} onToggle={toggleMore}>
         {more ? t("reportFeed.childWorking.fold") : t("turns.moreSeats", { count: done.length - folded.length })}</MoreRow></li>}</ul>
   </WorkingSection>;
@@ -229,7 +229,7 @@ export function LiveRest({ live }: { live: LiveTurn }) {
  * leads to it; a person's row opens only when their words are cut short or have a fuller body, using the same report
  * body component as History's TurnFlow so width, wrapping, frame, and inner scroll match across handoff.
  */
-function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome }, reading, open, inFlow, toggle, onFollow }: { part: DonePart; reading: WorkReading; open: boolean; inFlow: boolean;
+function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome }, reading, open, toggle, onFollow }: { part: DonePart; reading: WorkReading; open: boolean;
   toggle: (reportKey: string, personKey: string, currentlyOpen: boolean, row: HTMLElement) => void; onFollow: (id: string) => void }) {
   const { t, role, clock } = useTurnWords();
   const button = useRef<HTMLButtonElement>(null);
@@ -245,7 +245,7 @@ function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome }
   }, [measured, words]); // eslint-disable-line react-hooks/exhaustive-deps -- measured anew for new words
   const opens = !task && (open || more || !!words && cut);
   const anchorKey = reading.turnKey ? `turn-row:${reading.turnKey}:${reportKey}` : undefined;
-  const readingAnchor = open && !inFlow && !task ? anchorKey : undefined;
+  const readingAnchor = open && !task ? anchorKey : undefined;
   const handleToggle = useCallback((row: HTMLElement) => {
     if (open && anchorKey) {
       const area = row.closest<HTMLElement>("[data-reader-content]");

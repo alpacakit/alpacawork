@@ -983,3 +983,176 @@ test("transient detail fetch error keeps streamed turn body readable in TurnWork
   expect(container.textContent).toContain("readable despite detail failure");
   expect(container.querySelector("[data-turn-work-wait]")).toBeNull();
 });
+
+test("dual-opened DoneRow and LiveFlow both keep reading anchors and hand off inner scroll from whichever surface the user read", async () => {
+  const innerScroll = new WeakMap<Element, number>();
+  const sTopGet = vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return innerScroll.get(this) ?? 0; });
+  const sTopSet = vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { innerScroll.set(this, value); });
+  const cHeight = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-turn-whole") ? 600 : 800; });
+  const sHeight = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-turn-whole") ? 3000 : 2400; });
+  try {
+    const member = { ...seat("m", "member"), agent: "codex", modelId: "gpt-6.2-sol" };
+    const reportJob: TurnJob = {
+      ...job("j-rep", 1),
+      seat: "m",
+      placement: "PL1",
+      report: { at: at(2), receivedAt: at(2), run: "R-dual" as never, words: "Long dual-open report summary", more: true, failure: null },
+    };
+    const settledWork: Work = { ...work([reportJob], "v-dual"), seats: [seat("o", "owner"), member] };
+    const liveHead = { ...head("v-dual", 2), live: true };
+    const finishedHead = { ...head("v-dual", 2), live: false };
+    read.work.mockImplementation(() => new Promise(() => {}));
+
+    function DualHarness({ active }: { active: boolean }) {
+      const openPeople = useMemo(() => new Set(["@person:PL1"]), []);
+      const rowStates = useMemo(() => new Map([["report:j-rep", true]]), []);
+      const disclosure: LiveDisclosure = useMemo(() => ({
+        people: () => openPeople,
+        togglePerson: () => {},
+        rowStates: () => rowStates,
+        toggleReport: () => {},
+        moreDone: () => false,
+        toggleMoreDone: () => {},
+      }), [openPeople, rowStates]);
+      const live = useLiveTurn(
+        active ? { turnKey: "t1", head: liveHead, historyPv: 2, records, open: EVERYONE, rowStates, openPeople, named: null, setOpen: none, task, onFollow: none } : null,
+        active ? settledWork : null, [], [], disclosure,
+      );
+      return <div data-reader-content><ul data-report-feed>
+        {active
+          ? <li data-working-row=""><LiveRest live={live} /><LiveFlow live={live} ask={null} inTurn /></li>
+          : <li data-work-row="t1"><TurnWork turnKey="t1" head={finishedHead} historyPv={2} records={records} open={EVERYONE} rowStates={rowStates} openPeople={openPeople} named={null} setOpen={none} task={task} onFollow={none} /></li>}
+      </ul></div>;
+    }
+
+    // Case A: Both DoneRow (upper) and LiveFlow (lower) are open; user reads/scrolls upper DoneRow to 1243px.
+    const qA = client();
+    recordStreamedTurns(qA, "root", 2, [["T1", { key: "t1", head: finishedHead, work: settledWork }]]);
+    const viewA = render(page(qA, <DualHarness active />));
+    const doneAnchor = viewA.container.querySelector<HTMLElement>("[data-live-person] [data-reading-anchor]");
+    const flowAnchor = viewA.container.querySelector<HTMLElement>("[data-live-flow] [data-reading-anchor]");
+    expect(doneAnchor?.dataset.readingAnchor).toBe("turn-row:t1:report:j-rep");
+    expect(flowAnchor?.dataset.readingAnchor).toBe("turn-row:t1:report:j-rep");
+    const doneBox = viewA.container.querySelector<HTMLElement>("[data-live-person] [data-turn-whole]")!;
+    doneBox.scrollTop = 1243;
+    doneBox.dispatchEvent(new Event("scroll", { bubbles: true }));
+    viewA.rerender(page(qA, <DualHarness active={false} />));
+    expect(viewA.container.querySelector<HTMLElement>("[data-work-row] [data-turn-whole]")!.scrollTop).toBe(1243);
+    viewA.unmount();
+
+    // Case B: Both DoneRow and LiveFlow are open; user reads/scrolls lower LiveFlow to 980px.
+    const qB = client();
+    recordStreamedTurns(qB, "root", 2, [["T1", { key: "t1", head: finishedHead, work: settledWork }]]);
+    const viewB = render(page(qB, <DualHarness active />));
+    const flowBox = viewB.container.querySelector<HTMLElement>("[data-live-flow] [data-turn-whole]")!;
+    flowBox.scrollTop = 980;
+    flowBox.dispatchEvent(new Event("scroll", { bubbles: true }));
+    viewB.rerender(page(qB, <DualHarness active={false} />));
+    expect(viewB.container.querySelector<HTMLElement>("[data-work-row] [data-turn-whole]")!.scrollTop).toBe(980);
+    viewB.unmount();
+  } finally {
+    sTopGet.mockRestore(); sTopSet.mockRestore(); cHeight.mockRestore(); sHeight.mockRestore();
+  }
+});
+
+test("closed TurnWork rows prefetch near viewport without permanently pinning streamed turns once scrolled away", async () => {
+  const callbacks: Array<{ cb: IntersectionObserverCallback; margin: string; targets: Element[] }> = [];
+  const origIO = globalThis.IntersectionObserver;
+  class FakeIO implements IntersectionObserver {
+    readonly root = null;
+    readonly rootMargin: string;
+    readonly thresholds = [0];
+    private record: { cb: IntersectionObserverCallback; margin: string; targets: Element[] };
+    constructor(cb: IntersectionObserverCallback, init?: IntersectionObserverInit) {
+      this.rootMargin = init?.rootMargin ?? "0px";
+      this.record = { cb, margin: this.rootMargin, targets: [] };
+      callbacks.push(this.record);
+    }
+    observe(target: Element) { this.record.targets.push(target); }
+    unobserve() {}
+    disconnect() {}
+    takeRecords() { return []; }
+  }
+  globalThis.IntersectionObserver = FakeIO as unknown as typeof IntersectionObserver;
+  const queries = client();
+  const prevView = useViewStore.getState();
+  useViewStore.setState({ selected: "T1", reader: { ...prevView.reader, open: true, pane: "task", address: null } });
+  read.work.mockImplementation(() => new Promise(() => {}));
+  try {
+    for (let i = 1; i <= 65; i++) {
+      recordStreamedTurns(queries, "root", i, [["T1", { key: `t-${i}`, head: head(`v-${i}`, 2), work: work([job(`j-${i}`, 1)], `v-${i}`) }]]);
+    }
+    function ClosedList() {
+      useHistoryRendered("root", "T1", true);
+      const all = useTaskStreamedTurns("root", "T1");
+      const other = useStreamedTurn("root", "T2", "t-other", false);
+      return <div data-reader-content>
+        <span data-summary>{`${all.size}:${other?.work.version ?? "none"}`}</span>
+        {Array.from({ length: 65 }, (_, idx) => (
+          <TurnWork key={`t-${idx + 1}`} turnKey={`t-${idx + 1}`} head={head(`v-${idx + 1}`, 2)} historyPv={idx + 1}
+            records={records} open={null} named={null} setOpen={none} task={task} onFollow={none} />
+        ))}
+      </div>;
+    }
+    const { container, unmount } = render(page(queries, <ClosedList />));
+    // Every closed row enters the 600px prefetch zone (triggering HTTP prefetch), then scrolls away (not intersecting).
+    act(() => {
+      for (const rec of callbacks) {
+        if (rec.margin.includes("600px")) {
+          rec.cb(rec.targets.map(target => ({ isIntersecting: true, target } as IntersectionObserverEntry)), {} as IntersectionObserver);
+        }
+      }
+    });
+    expect(read.work).toHaveBeenCalled();
+
+    // Another task settles a new report: closed rows that were only prefetched must be evictable, keeping total bounded at 64.
+    act(() => {
+      recordStreamedTurns(queries, "root", 66, [["T2", { key: "t-other", head: head("v-other", 2), work: work([job("jo", 1)], "v-other") }]]);
+    });
+    expect(container.querySelector("[data-summary]")!.textContent).toBe("63:v-other");
+    unmount();
+  } finally {
+    globalThis.IntersectionObserver = origIO;
+    useViewStore.setState({ selected: prevView.selected, reader: prevView.reader });
+  }
+});
+
+test("re-delivered settled turn carrying a newer global sourcePv releases once History and detail match its version, while stale History or detail keeps holding it", () => {
+  const v10 = work([job("j10", 1)], "v10");
+  const v11 = work([{ ...job("j11", 1), report: { run: "R11" as never, at: at(2), receivedAt: at(2), words: "settled v11 body", more: false, failure: null } }], "v11");
+  const v10Head = head("v10", 2);
+  const v11Head = head("v11", 2);
+  read.work.mockImplementation(() => new Promise(() => {}));
+
+  function Probe({ turn }: { turn: string }) {
+    const s = useStreamedTurn("root", "T1", turn);
+    return <span data-streamed-state>{s ? s.work.version : "released"}</span>;
+  }
+
+  // Case 1: History and HTTP detail already match v11 (at task pv=11), then reconnect re-delivers the same turn at global pv=12.
+  const q1 = client();
+  q1.setQueryData(["turn", "root", "T1", "t1"], { work: v11 });
+  recordStreamedTurns(q1, "root", 12, [["T1", { key: "t1", head: v11Head, work: v11 }]]);
+  const r1 = render(page(q1, <><TurnWork turnKey="t1" head={v11Head} historyPv={11} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} /><Probe turn="t1" /></>));
+  expect(r1.container.textContent).toContain("settled v11 body");
+  expect(r1.container.querySelector("[data-streamed-state]")!.textContent).toBe("released");
+  r1.unmount();
+
+  // Case 2: History is caught up to v11 (pv=11), but HTTP detail is still stale v10 -> must KEEP holding streamed v11.
+  const q2 = client();
+  q2.setQueryData(["turn", "root", "T1", "t1"], { work: v10 });
+  recordStreamedTurns(q2, "root", 12, [["T1", { key: "t1", head: v11Head, work: v11 }]]);
+  const r2 = render(page(q2, <><TurnWork turnKey="t1" head={v11Head} historyPv={11} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} /><Probe turn="t1" /></>));
+  expect(r2.container.textContent).toContain("settled v11 body");
+  expect(r2.container.querySelector("[data-streamed-state]")!.textContent).toBe("v11");
+  r2.unmount();
+
+  // Case 3: HTTP detail is v11, but History head is still stale v10 (pv=10) -> must KEEP holding streamed v11.
+  const q3 = client();
+  q3.setQueryData(["turn", "root", "T1", "t1"], { work: v11 });
+  recordStreamedTurns(q3, "root", 12, [["T1", { key: "t1", head: v11Head, work: v11 }]]);
+  const r3 = render(page(q3, <><TurnWork turnKey="t1" head={v10Head} historyPv={10} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} /><Probe turn="t1" /></>));
+  expect(r3.container.textContent).toContain("settled v11 body");
+  expect(r3.container.querySelector("[data-streamed-state]")!.textContent).toBe("v11");
+  r3.unmount();
+});

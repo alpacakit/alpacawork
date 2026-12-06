@@ -130,8 +130,8 @@ class StreamedTurnStore {
     for (const [task, dto] of turns) {
       const key = turnEntryKey(root, task, dto.key), scope = taskScopeKey(root, task);
       const prior = this.entries.get(key)?.value;
-      // Strict monotonic retention: never roll back a streamed turn to an older projection version or duplicate payload.
-      if (prior && (prior.pv > pv || prior.pv === pv && prior.head.version === dto.head.version && prior.work.version === dto.work.version)) continue;
+      // Strict monotonic retention: never roll back a streamed turn to an older projection version or churn on identical re-delivery.
+      if (prior && (prior.pv > pv || prior.head.version === dto.head.version && prior.head.live === dto.head.live && prior.work.version === dto.work.version)) continue;
       const value: StreamedTurn = { head: dto.head, work: dto.work, pv };
       this.entries.delete(key);
       this.entries.set(key, { root, task, turn: dto.key, value });
@@ -147,13 +147,12 @@ class StreamedTurnStore {
     return flush;
   }
 
-  /** Release a streamed snapshot once both History and HTTP turn detail have caught up to its projection version. */
-  reconcile(root: string, task: string, turn: string, historyPv: number, fetchedPv: number | undefined, fetchedVersion?: string) {
+  /** Release a streamed snapshot once both History and HTTP turn detail satisfy the shared caught-up rule. */
+  reconcile(root: string, task: string, turn: string, evidence: Omit<TurnWorkComparisonInput, 'streamed'>) {
     const key = turnEntryKey(root, task, turn);
     const entry = this.entries.get(key);
     if (!entry) return;
-    if (historyPv < entry.value.pv) return;
-    if (fetchedVersion !== entry.value.work.version && (fetchedPv === undefined || fetchedPv < entry.value.pv)) return;
+    if (!assessStreamedTurn({ ...evidence, streamed: entry.value }).canRelease) return;
     const scope = taskScopeKey(root, task);
     if (this.handoffTurns.get(scope) === turn) this.handoffTurns.delete(scope);
     const notifyTurns = new Set<string>(), notifyTasks = new Set<string>();
@@ -227,9 +226,9 @@ export function recordStreamedTurns(client: QueryClient, root: string, pv: numbe
   return streamedStore(client).record(root, pv, turns, notify);
 }
 
-/** Release a streamed turn snapshot once HTTP History and turn detail reads have caught up to it. */
-export function reconcileStreamedTurn(client: QueryClient, root: string, task: string, turn: string, historyPv: number, fetchedPv: number | undefined, fetchedVersion?: string) {
-  streamedStores.get(client)?.reconcile(root, task, turn, historyPv, fetchedPv, fetchedVersion);
+/** Release a streamed turn snapshot once HTTP History and turn detail reads satisfy the shared caught-up rule. */
+export function reconcileStreamedTurn(client: QueryClient, root: string, task: string, turn: string, evidence: Omit<TurnWorkComparisonInput, 'streamed'>) {
+  streamedStores.get(client)?.reconcile(root, task, turn, evidence);
 }
 
 /** Keep a single live turn protected across WorkingCard -> WorkRow handoff while staying on the task's History pane. */
@@ -271,21 +270,51 @@ export function useTaskStreamedTurns(root: string, task: string): ReadonlyMap<st
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
-/**
- * Resolve one turn's effective head and work across HTTP history/detail reads and SSE streamed snapshots using their
- * canonical projection versions (`sourcePv`) and `TurnWork.version`. Full HTTP detail wins once it matches the target
- * version; otherwise the streamed snapshot bridges the gap without falling back to stale details or a skeleton.
- */
-export function resolveTurnWork(input: {
+export type TurnWorkComparisonInput = {
   historyHead?: TurnHead;
   historyPv?: number;
   fetched?: TurnWork | null;
   fetchedPv?: number;
   streamed?: StreamedTurn | null;
-}): { head: TurnHead | undefined; work: TurnWork | undefined; gone: boolean } {
+};
+
+/**
+ * Single shared comparison rule deciding both display preference (`resolveTurnWork`) and store release (`reconcile`):
+ * - `historyCaughtUp`: HTTP History either matches the streamed head's exact `(version, live)` state (covering reconnect
+ *   re-delivery stamped with a newer global `sourcePv` for an unchanged turn) or is proven at/beyond `streamed.pv`.
+ * - `detailCaughtUp`: HTTP turn detail matches `streamed.work.version`, or both History and detail are proven at/beyond `streamed.pv`.
+ * - `canRelease`: true only when both History and detail are caught up with authenticated HTTP evidence (never while either
+ *   is older, missing, or unproven).
+ */
+export function assessStreamedTurn(input: TurnWorkComparisonInput): {
+  historyCaughtUp: boolean;
+  detailCaughtUp: boolean;
+  canRelease: boolean;
+} {
   const { historyHead, historyPv, fetched, fetchedPv, streamed } = input;
-  const streamedAhead = !!streamed && (!historyHead || historyPv === undefined || streamed.pv > historyPv);
-  const head = streamedAhead ? streamed.head : (historyHead ?? streamed?.head);
+  if (!streamed) return { historyCaughtUp: true, detailCaughtUp: true, canRelease: false };
+  const historyMatchesHead = !!historyHead
+    && historyHead.version === streamed.head.version
+    && historyHead.live === streamed.head.live;
+  const historyProvenAtPv = historyPv !== undefined && historyPv >= streamed.pv;
+  const historyCaughtUp = historyMatchesHead || historyProvenAtPv;
+
+  const detailMatchesWork = !!fetched && fetched.version === streamed.work.version;
+  const detailProvenAtPv = fetchedPv !== undefined && fetchedPv >= streamed.pv;
+  const detailCaughtUp = detailMatchesWork || (historyProvenAtPv && detailProvenAtPv);
+  const canRelease = historyCaughtUp && detailCaughtUp && historyPv !== undefined && (fetchedPv !== undefined || detailMatchesWork);
+  return { historyCaughtUp, detailCaughtUp, canRelease };
+}
+
+/**
+ * Resolve one turn's effective head and work across HTTP history/detail reads and SSE streamed snapshots using the shared
+ * `assessStreamedTurn` rule. Full HTTP detail wins once it matches the target version; otherwise the streamed snapshot
+ * bridges the gap without falling back to stale details or a skeleton.
+ */
+export function resolveTurnWork(input: TurnWorkComparisonInput): { head: TurnHead | undefined; work: TurnWork | undefined; gone: boolean } {
+  const { historyHead, fetched, fetchedPv, streamed } = input;
+  const { historyCaughtUp } = assessStreamedTurn(input);
+  const head = !historyCaughtUp && streamed ? streamed.head : (historyHead ?? streamed?.head);
   const wanted = head?.version;
   let work: TurnWork | undefined;
   if (fetched && wanted !== undefined && fetched.version === wanted) {

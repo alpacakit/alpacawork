@@ -21,12 +21,12 @@ import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import { LaneTrack, LANE_TINT, sameLanes, type Flow, type LaneInk, type RowLanes } from "../lanes";
 import type { MarkdownTask } from "../MarkdownBody";
 import { AgentNames } from "../feed-context";
-import { forgetInnerScroll, noteExplicitScroll, readInnerScroll, rememberInnerScroll } from "../reading-position";
+import { forgetInnerScroll, noteExplicitScroll, readInnerScroll, rememberInnerScroll, type ReadingSurface } from "../reading-position";
 import { ReportBody } from "../ReportBody";
 import { meantEnding, SeatMark, seatModelLabel, SENT_BACK_INK, UseMark, useEndingWords, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
 import { AnswerPicks, VerdictCompletion, useVerdictDetails } from "./TurnVerdict";
 
-export type WorkReading = { task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void };
+export type WorkReading = { task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void; surface?: ReadingSurface };
 type RowProps = {
   row: WorkRow; track: RowLanes<LaneInk>; count: number; flow: Flow; sender?: TurnSeat; receiver?: TurnSeat; home: string;
   named: boolean; namedSeats: boolean; reading: WorkReading; open?: boolean; onOpenChange?: (rowKey: string, open: boolean) => void; jump?: (id: string) => void;
@@ -79,7 +79,7 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, track, count, fl
     text={text} outcome={used ? <Usage job={row.job} /> : undefined}
     tone={failed ? "var(--error)" : undefined} tag={request?.again ? t("turns.redoTag") : undefined}
     addressed={{ job: request?.id ?? (row.job.requests.some(each => each.id === row.job.id) ? undefined : row.job.id), piece: row.job.id, run: report?.run, open: request ? "request" : "report" }}
-    more={!!more || !!about} replacesPreview={!!more} readingAnchor={readingAnchor} open={open} onOpenChange={onOpenChange ? setRowOpen : undefined} expanded={more || about ? (close, settle, anchor) => <>
+    more={!!more || !!about} replacesPreview={!!more} readingAnchor={readingAnchor} readingSurface={reading.surface} open={open} onOpenChange={onOpenChange ? setRowOpen : undefined} expanded={more || about ? (close, settle, anchor) => <>
       {about}
       {more && <Whole job={row.job} part={request?.id ?? null} home={home} reading={reading} readingAnchor={anchor} close={close} say={settle} />}
     </> : undefined}
@@ -102,12 +102,12 @@ function sameContent(a: WorkRow, b: WorkRow) {
 type Address = { job?: string; piece?: string; run?: string; record?: string; open?: "request" | "report" };
 
 /** The heading and its two-line preview have the same geometry before and after expansion. */
-function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName, initialAgent, recipient, receiverVisible, lines, text, outcome, action, tone, tag, more, named, addressed, verdict, readingAnchor,
+function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName, initialAgent, recipient, receiverVisible, lines, text, outcome, action, tone, tag, more, named, addressed, verdict, readingAnchor, readingSurface,
   open: controlledOpen, onOpenChange, expanded, renderText, replacesPreview }: {
   at: string; kind: string; sender?: TurnSeat; /** Who said it where they have no seat here, as its record names them. */ from?: string;
   senderName?: NameEnd; receiverName?: NameEnd; receiver?: TurnSeat; recipient?: string; receiverVisible?: boolean; lines: ReactNode;
   initialAgent?: NonNullable<TurnJob["request"]>["initialAgent"];
-  text: string; outcome?: ReactNode; action?: ReactNode; tone?: string; tag?: string; more?: boolean; named?: boolean; addressed?: Address; verdict?: string; readingAnchor?: string;
+  text: string; outcome?: ReactNode; action?: ReactNode; tone?: string; tag?: string; more?: boolean; named?: boolean; addressed?: Address; verdict?: string; readingAnchor?: string; readingSurface?: ReadingSurface;
   open?: boolean; onOpenChange?: (open: boolean) => void;
   expanded?: (close: () => void, settle: (state: string) => void, readingAnchor?: string) => ReactNode; renderText?: (text: string) => ReactNode; replacesPreview?: boolean;
 }) {
@@ -203,7 +203,7 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
     </div>
     {canOpen && <DisclosureBody release open={shown} swap={arrival} className="relative z-1 -ml-(--turn-words) mr-0 overflow-clip pr-0">
       {expanded ? expanded(close, setArrival, shown ? readingAnchor : undefined)
-        : text && <DetailBody readingAnchor={shown ? readingAnchor : undefined}>{renderText ? renderText(text) : text}</DetailBody>}
+        : text && <DetailBody readingAnchor={shown ? readingAnchor : undefined} readingSurface={readingSurface}>{renderText ? renderText(text) : text}</DetailBody>}
     </DisclosureBody>}
   </li>;
 }
@@ -216,26 +216,26 @@ function RequestContext({ again, answers }: { again?: string | null; answers?: s
 }
 
 /** Shared scrollable report/request body frame used across both the working card and History turn details. */
-export function DetailBody({ readingAnchor, restoreKey, children }: { readingAnchor?: string; restoreKey?: string | number; children: ReactNode }) {
+export function DetailBody({ readingAnchor, readingSurface = "history", restoreKey, children }: { readingAnchor?: string; readingSurface?: ReadingSurface; restoreKey?: string | number; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = box.current;
     const area = el?.closest<HTMLElement>("[data-reader-content]");
     if (!el || !area || !readingAnchor) return;
-    const saved = readInnerScroll(area, readingAnchor);
+    const saved = readInnerScroll(area, readingAnchor, readingSurface);
     if (saved !== undefined && saved > 0 && el.scrollTop !== saved) el.scrollTop = saved;
-  }, [readingAnchor, restoreKey]);
+  }, [readingAnchor, readingSurface, restoreKey]);
   const handleScroll = useCallback(() => {
     const el = box.current;
     const area = el?.closest<HTMLElement>("[data-reader-content]");
     if (!el || !area || !readingAnchor) return;
     // Do not let a transient non-scrollable placeholder collapse overwrite a remembered positive scroll offset.
-    if (el.scrollTop === 0 && el.scrollHeight <= el.clientHeight && (readInnerScroll(area, readingAnchor) ?? 0) > 0) return;
-    rememberInnerScroll(area, readingAnchor, el.scrollTop);
-  }, [readingAnchor]);
+    if (el.scrollTop === 0 && el.scrollHeight <= el.clientHeight && (readInnerScroll(area, readingAnchor, readingSurface) ?? 0) > 0) return;
+    rememberInnerScroll(area, readingAnchor, el.scrollTop, readingSurface);
+  }, [readingAnchor, readingSurface]);
   return <div ref={box} data-turn-whole onScroll={readingAnchor ? handleScroll : undefined}
     className="mb-2 max-h-[70vh] overflow-y-auto rounded-md bg-lit px-3 py-2 text-sm narrow:max-h-none">
-    {readingAnchor ? <div data-reading-anchor={readingAnchor}>{children}</div> : children}
+    {readingAnchor ? <div data-reading-anchor={readingAnchor} data-reading-surface={readingSurface}>{children}</div> : children}
   </div>;
 }
 
@@ -247,7 +247,7 @@ export function TurnReportBody({ job, text, home, reading, readingAnchor, close,
   if (!job.report?.failure && job.report?.more) {
     return <Whole job={job} part={null} home={home} reading={reading} readingAnchor={readingAnchor} close={close} say={say ?? noop} />;
   }
-  return <DetailBody readingAnchor={readingAnchor}>
+  return <DetailBody readingAnchor={readingAnchor} readingSurface={reading.surface}>
     <ReportBody text={text} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />
   </DetailBody>;
 }
@@ -270,7 +270,7 @@ function Whole({ job, part, home, reading, readingAnchor, close, say }: {
   const previewFallback = waiting && part === null && home === reading.taskId && job.report?.words ? job.report.words : null;
   const shownText = text ?? previewFallback;
   useLayoutEffect(() => { say(waiting && !previewFallback ? "wait" : "read"); }, [say, waiting, previewFallback]);
-  return <DetailBody readingAnchor={readingAnchor} restoreKey={shownText?.length ?? 0}>
+  return <DetailBody readingAnchor={readingAnchor} readingSurface={reading.surface} restoreKey={shownText?.length ?? 0}>
     {waiting && !previewFallback ? <RegionSkeleton shape="text" />
       : shownText === null ? <ReadFailure error={read.error} what={t("turns.unread")} retry={() => read.refetch()} />
       : <ReportBody text={shownText} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />}
@@ -326,10 +326,10 @@ function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, read
   const renderText = (text: string) => <ReportBody text={text} sourceTaskId={report.taskId} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />;
   return <DetailRow at={at} kind={t(`reportFeed.row.kind.${saidAs}`)} sender={sender} senderName={senderName} from={from} receiver={receiver} receiverName={receiverName} receiverVisible={namedSeats}
     recipient={recipient} lines={lines} text={text} outcome={tail || used ? <>{tail && <span className="block truncate">{tail}</span>}{used && <Usage job={used} />}</> : undefined}
-    named={named} more={more || !!extra} replacesPreview={!!body?.trimStart().startsWith(text.slice(0, 40))} readingAnchor={readingAnchor}
+    named={named} more={more || !!extra} replacesPreview={!!body?.trimStart().startsWith(text.slice(0, 40))} readingAnchor={readingAnchor} readingSurface={reading.surface}
     open={open} onOpenChange={onOpenChange}
     verdict={verdict?.code} addressed={{ record: row.key }}
-    expanded={more || extra ? (_close, _settle, anchor) => <DetailBody readingAnchor={anchor}>{renderText(more ? body! : original)}
+    expanded={more || extra ? (_close, _settle, anchor) => <DetailBody readingAnchor={anchor} readingSurface={reading.surface}>{renderText(more ? body! : original)}
       {options && <div className="flex flex-wrap items-baseline gap-1.5"><AnswerPicks picks={options} /></div>}
       {detail.reason && <p>{t("turns.reason")} {detail.reason}</p>}{detail.after}{completion}</DetailBody> : undefined} renderText={renderText} />;
 }

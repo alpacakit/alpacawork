@@ -7,7 +7,7 @@ import { RegionSkeleton, turnWorkRoom, useWaitFrom, workLineRoom } from "@/compo
 import { useWorkspaceInfo } from "@/data/queries";
 import { useOfflineShown } from "@/data/reach";
 import { getReadProof, readQuery } from "@/data/read-model";
-import { pinHandoffTurn, reconcileStreamedTurn, resolveTurnWork, turnResources, useKeptUp, useStreamedTurn } from "@/data/turns";
+import { assessStreamedTurn, pinHandoffTurn, reconcileStreamedTurn, resolveTurnWork, turnResources, useKeptUp, useStreamedTurn } from "@/data/turns";
 import { tokenText } from "@/domain/tokens";
 import { adopted, listedSeats, notUsed, workItems } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
@@ -87,7 +87,8 @@ const verdictBy = (verdict: TurnVerdict, t: ReturnType<typeof useTurnWords>["t"]
 export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivElement | null>, inView = false, liveWork?: TurnWorkDTO | null) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  const [near, setNear] = useState(inView);
+  const [prefetched, setPrefetched] = useState(inView);
+  const [inViewport, setInViewport] = useState(inView);
   const { turnKey = "", head: propHead, historyPv, records = NONE, open = null, explicitClosed = false, rowStates, openPeople, onRowOpenChange, named = null, setOpen, task, onFollow } = turn ?? {};
   const taskId = task?.id ?? "";
   const hasExplicitOpenRow = useMemo(() => {
@@ -95,41 +96,53 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
     for (const on of rowStates.values()) if (on) return true;
     return false;
   }, [rowStates]);
-  const activeDemand = near || open !== null || (!explicitClosed && (hasExplicitOpenRow || (openPeople?.size ?? 0) > 0));
-  const storedStreamed = useStreamedTurn(root, taskId, turnKey, activeDemand);
+  // Separate closed-row HTTP prefetch (`prefetched`, one-way 600px margin) from active reading retention (`reading`:
+  // live working card, currently visible in viewport, explicitly open, or deep-link target) so scrolled-past closed
+  // rows never stay permanently pinned in StreamedTurnStore.
+  const opened = open !== null || (!explicitClosed && (hasExplicitOpenRow || (openPeople?.size ?? 0) > 0));
+  const reading = inView || inViewport || opened || (named !== null && !explicitClosed);
+  const storedStreamed = useStreamedTurn(root, taskId, turnKey, reading);
   const streamed = liveWork
     ? (storedStreamed && storedStreamed.work.version === liveWork.version ? storedStreamed : propHead ? { head: propHead, work: liveWork, pv: Number.MAX_SAFE_INTEGER } : storedStreamed)
     : storedStreamed;
-  const provisionalHead = streamed && (!propHead || historyPv === undefined || streamed.pv > historyPv) ? streamed.head : (propHead ?? streamed?.head);
+  const provisionalHead = !assessStreamedTurn({ historyHead: propHead, historyPv, streamed }).historyCaughtUp && streamed
+    ? streamed.head : (propHead ?? streamed?.head);
   const worked = !!provisionalHead && provisionalHead.seats > 0;
   useEffect(() => {
     if (inView && root && taskId && turnKey) pinHandoffTurn(client, root, taskId, turnKey);
   }, [client, inView, root, taskId, turnKey]);
   useEffect(() => {
     const el = box.current;
-    if (!el || near) return;
-    if (typeof IntersectionObserver === "undefined") { setNear(true); return; }
-    const seen = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) setNear(true); }, { root: el.closest("[data-reader-content]"), rootMargin: "600px 0px" });
+    if (!el || prefetched) return;
+    if (typeof IntersectionObserver === "undefined") { setPrefetched(true); return; }
+    const seen = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) setPrefetched(true); }, { root: el.closest("[data-reader-content]"), rootMargin: "600px 0px" });
     seen.observe(el);
     return () => seen.disconnect();
-  }, [near, worked, box]);
-  const wanted = worked && activeDemand;
+  }, [prefetched, worked, box]);
+  useEffect(() => {
+    if (inView) { setInViewport(true); return; }
+    const el = box.current;
+    if (!el || typeof IntersectionObserver === "undefined") { setInViewport(false); return; }
+    const visible = new IntersectionObserver(entries => { setInViewport(entries.some(entry => entry.isIntersecting)); }, { root: el.closest("[data-reader-content]"), rootMargin: "0px" });
+    visible.observe(el);
+    return () => visible.disconnect();
+  }, [inView, worked, box]);
+  const wanted = worked && (prefetched || reading);
   const read = useQuery({ ...turnResources.work(root, taskId, turnKey), enabled: wanted });
   const turnQuery = taskId && turnKey ? readQuery(client, turnResources.work(root, taskId, turnKey).queryKey) : undefined;
   const fetchedPv = turnQuery ? getReadProof(turnQuery)?.sourcePv : undefined;
   // What is held is drawn at once, whatever version it is of; its version says when to read it again.
   // Streamed snapshots (live or just-settled) bridge the gap until /api/task/turns catches up to the same version.
-  const resolved = resolveTurnWork({ historyHead: propHead, historyPv, fetched: worked ? read.data?.work : undefined, fetchedPv, streamed });
+  const fetched = worked ? read.data?.work : undefined;
+  const resolved = resolveTurnWork({ historyHead: propHead, historyPv, fetched, fetchedPv, streamed });
   const head = resolved.head ?? propHead;
   const work = worked ? resolved.work : undefined;
   const gone = !work && resolved.gone;
-  const fetchedVersion = read.data?.work?.version;
+  const canRelease = !!storedStreamed && assessStreamedTurn({ historyHead: propHead, historyPv, fetched, fetchedPv, streamed: storedStreamed }).canRelease;
   useEffect(() => {
-    if (!storedStreamed || !root || !taskId || !turnKey || historyPv === undefined) return;
-    if (historyPv >= storedStreamed.pv && (fetchedVersion === storedStreamed.work.version || (fetchedPv !== undefined && fetchedPv >= storedStreamed.pv))) {
-      reconcileStreamedTurn(client, root, taskId, turnKey, historyPv, fetchedPv, fetchedVersion);
-    }
-  }, [client, root, taskId, turnKey, storedStreamed, historyPv, fetchedPv, fetchedVersion]);
+    if (!canRelease || !root || !taskId || !turnKey) return;
+    reconcileStreamedTurn(client, root, taskId, turnKey, { historyHead: propHead, historyPv, fetched, fetchedPv });
+  }, [client, root, taskId, turnKey, canRelease, propHead, historyPv, fetched, fetchedPv]);
   useKeptUp(read, read.data && (read.data.work?.version ?? ""), head?.version, wanted);
   const pickAll = useCallback((row: HTMLElement) => { const all = open === EVERYONE; if (!all) reveal(row); setOpen?.(turnKey, all ? null : EVERYONE); }, [open, setOpen, turnKey]);
   const effectiveOpenRows = useMemo(() => {
@@ -148,9 +161,9 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
   const handleRowOpenChange = useCallback((rowKey: string, nextOpen: boolean) => { onRowOpenChange?.(turnKey, rowKey, nextOpen); }, [onRowOpenChange, turnKey]);
   /** Everyone's work in one flow: the only place the turn's hand-overs are read, in its details and in the working card alike. */
   const flow = useCallback(() => work && task && onFollow && <TurnFlow work={work} records={records} named={named} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow}
-    openRows={effectiveOpenRows} onRowOpenChange={onRowOpenChange ? handleRowOpenChange : undefined} />, [work, records, named, task, turnKey, onFollow, effectiveOpenRows, onRowOpenChange, handleRowOpenChange]);
+    surface={inView ? "live-flow" : "history"} openRows={effectiveOpenRows} onRowOpenChange={onRowOpenChange ? handleRowOpenChange : undefined} />, [work, records, named, task, turnKey, onFollow, inView, effectiveOpenRows, onRowOpenChange, handleRowOpenChange]);
   const hasOpenDetail = (effectiveOpenRows?.size ?? 0) > 0 || (!work && hasExplicitOpenRow);
-  return { read, head, work, gone, worked, near, pickAll, flow, hasOpenDetail };
+  return { read, head, work, gone, worked, near: prefetched, pickAll, flow, hasOpenDetail };
 }
 const NONE: readonly HistoryRow[] = [];
 
