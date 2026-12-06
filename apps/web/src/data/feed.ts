@@ -1,4 +1,4 @@
-import { readIndex, serverReadFacts, readScope } from './read-model';
+import { serverReadFacts, readScope } from './read-model';
 import { useEffect, useRef, useState } from "react";
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
@@ -7,7 +7,7 @@ import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
 import { problemSchema } from "@alpacawork/contract/problem";
-import { discardReadResources, indexKey, liveRead, recoverReads, receivePatch, receiveFullIndex, resources } from "./resources";
+import { discardReadResources, indexKey, liveRead, readStreamCursor, recoverReads, receivePatch, receiveFullIndex, resources } from "./resources";
 import { useConnection } from "./connection";
 import { receiveServerFacts } from "../state/read-store";
 import { later } from "@/lib/later";
@@ -120,7 +120,7 @@ export function useWorkspace() {
         const parsed = streamedIndexSchema.safeParse(value);
         if (!parsed.success) throw invalid();
         const { settledTurns, ...indexData } = parsed.data;
-        index = receiveFullIndex(queryClient, indexData, settledTurns);
+        index = receiveFullIndex(queryClient, indexData, settledTurns, true);
         useConnection.setState((was) => ({ wholes: was.wholes + 1 }));
       } else {
         const parsed = indexPatchSchema.safeParse(value);
@@ -129,33 +129,33 @@ export function useWorkspace() {
         if (!index) throw new Gap();
       }
       failures = 0;
-      resume = true;
+      expectWhole = false;
       followReceipt(Date.now());
     };
-    // A reconnection asks for the changes after the index it holds; the server answers with
-    // them, or with the whole index when it no longer has them.
-    let resume = !whole.current && !!liveRead(queryClient);
+    // A normal reconnection resumes immediately once open; Gap and manual refresh wait for a full index event while
+    // still carrying the same-generation SSE cursor so the server includes settledTurns missed since that cursor.
+    let expectWhole = whole.current || !liveRead(queryClient);
     whole.current = false;
     setServerBuild(null);
     setConnection({ state: "connecting", message: () => i18n.t("workspace.connecting") });
     async function run() {
-      // Once an event has been applied, retries resume strictly from the last applied index revision.
-      const held = resume ? readIndex(queryClient) : undefined;
-      let resuming = !!held;
+      // Always send Last-Event-ID strictly from the last applied SSE cursor (independent of HTTP /api/workspace/live).
+      const initialCursor = readStreamCursor(queryClient);
+      let resuming = !expectWhole && !!initialCursor && !!liveRead(queryClient);
       await fetchEventSource("/api/events", {
         signal: controller.signal,
         openWhenHidden: true,
         // The library reads comments without telling; count every chunk the stream carries as heard.
-        // Also overwrite `last-event-id` from the last *applied* index revision so a stream broken after an `id:` line
-        // never advances the reconnect cursor past unapplied payloads.
+        // Also overwrite `last-event-id` from the last *applied* SSE cursor so a stream broken after an `id:` line
+        // or overtaken by an HTTP index never advances the reconnect cursor past unapplied SSE payloads.
         async fetch(input, init) {
           askedAt = Date.now();
           unanswered = 0;
           const headers = new Headers(init?.headers);
-          const applied = resume ? readIndex(queryClient) : undefined;
-          if (applied) headers.set("last-event-id", `${applied.generation}:${applied.rev}`);
+          const cursor = readStreamCursor(queryClient);
+          if (cursor) headers.set("last-event-id", `${cursor.generation}:${cursor.rev}`);
           else headers.delete("last-event-id");
-          resuming = !!applied;
+          resuming = !expectWhole && !!cursor && !!liveRead(queryClient);
           let response: Response;
           try { response = await fetch(input, { ...init, headers }); } finally { askedAt = null; }
           if (!response.ok || !response.body) return response;
@@ -165,7 +165,7 @@ export function useWorkspace() {
           }));
           return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
         },
-        headers: held ? { "last-event-id": `${held.generation}:${held.rev}` } : {},
+        headers: initialCursor ? { "last-event-id": `${initialCursor.generation}:${initialCursor.rev}` } : {},
         async onopen(response) {
           if (controller.signal.aborted || !onlineManager.isOnline()) return;
           if (!response.ok) {
@@ -216,7 +216,7 @@ export function useWorkspace() {
         await run();
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (error instanceof Gap) { resume = false; void connect(); return; }
+        if (error instanceof Gap) { expectWhole = true; void connect(); return; }
         try {
           retryTimer = setTimeout(() => void connect(), retry(error));
         } catch {

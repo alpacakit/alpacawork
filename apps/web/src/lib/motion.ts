@@ -1180,18 +1180,29 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     };
     let was = seenFrom(now);
     if (!sameWidth || !canAnimate(root)) return;
-    const seen = (top: number) => top + screen > -120 && top + screen < window.innerHeight + 120;
+    const seen = (top: number, height = 0) => top + height + screen > -120 && top + screen < window.innerHeight + 120;
     // An item laid out only once in sight (content-visibility) stands at a stand-in height in the frame it is drawn and
     // takes its own a frame later, which no change tells: one drawn anew in sight (arriving, or taking another's place) is
     // laid out now, so the items under it make room for what it is. It is left to the browser again once it has been drawn.
-    const unseen = items.filter(item => !keysOf(item).some(key => was.get(key)?.item === item) && seen(now.get(keysOf(item)[0]!)!.top)
-      && getComputedStyle(item).contentVisibility === "auto");
+    const unseen = items.filter(item => {
+      if (keysOf(item).some(key => was.get(key)?.item === item)) return false;
+      const spot = now.get(keysOf(item)[0]!)!;
+      return seen(spot.top, spot.height) && (getComputedStyle(item).contentVisibility === "auto" || item.hasAttribute("data-open-work"));
+    });
     if (unseen.length) {
-      for (const item of unseen) item.style.contentVisibility = "visible";
+      for (const item of unseen) {
+        item.style.contentVisibility = "visible";
+        item.setAttribute("data-placing-row", "");
+      }
       ({ now, base } = measure(root, true));
       spots.current = now;
       was = seenFrom(now);
-      requestAnimationFrame(() => requestAnimationFrame(() => { for (const item of unseen) item.style.removeProperty("content-visibility"); }));
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        for (const item of unseen) {
+          item.style.removeProperty("content-visibility");
+          item.removeAttribute("data-placing-row");
+        }
+      }));
     }
     if (reducedMotion()) return;
     // An item standing for several comes from where the first of them that was there was drawn (keys go top down): a

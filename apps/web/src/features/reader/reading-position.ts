@@ -34,6 +34,29 @@ const heldIn = new WeakMap<HTMLElement, () => Held | null>();
 const restoredIn = new WeakMap<HTMLElement, (restored: number) => void>();
 /** Each reading column's explicit-scroll owner: tracks active programmatic jumps and records intentional scroll writes. */
 const explicitIn = new WeakMap<HTMLElement, { begin: () => () => void; note: () => void }>();
+/** Each reading column's inner scroll offsets for opened report bodies (`data-turn-whole`), keyed by `readingAnchor`. */
+const innerScrollsIn = new WeakMap<HTMLElement, Map<string, number>>();
+
+/**
+ * Remembers the scrollTop inside an opened report body (`data-turn-whole`) scoped to its reading column and anchor ID,
+ * so handing the report off between the working card and History restores the exact inner reading position before paint.
+ */
+export function rememberInnerScroll(area: HTMLElement, readingAnchor: string, top: number): void {
+  let map = innerScrollsIn.get(area);
+  if (!map) innerScrollsIn.set(area, map = new Map());
+  if (top > 0) map.set(readingAnchor, top);
+  else map.delete(readingAnchor);
+}
+
+/** Reads the remembered inner scrollTop for an opened report body inside `area`, if any. */
+export function readInnerScroll(area: HTMLElement, readingAnchor: string): number | undefined {
+  return innerScrollsIn.get(area)?.get(readingAnchor);
+}
+
+/** Clears the remembered inner scrollTop for a report body (e.g. when the user explicitly closes it). */
+export function forgetInnerScroll(area: HTMLElement, readingAnchor: string): void {
+  innerScrollsIn.get(area)?.delete(readingAnchor);
+}
 
 /**
  * The History row the reading column keeps where it stands on the screen as rows arrive or go, if any, and by how much
@@ -364,7 +387,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     return () => {
       mutations.disconnect(); sizes.disconnect(); area.removeEventListener("scroll", scrolled);
       for (const type of ["transitionrun", "transitionend", "transitioncancel"] as const) area.removeEventListener(type, type === "transitionrun" ? unfolding : unfolded);
-      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); lend(0);
+      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrollsIn.delete(area); lend(0);
     };
   }, [content, place, placing, rebaseDirection]);
 }

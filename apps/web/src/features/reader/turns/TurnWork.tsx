@@ -7,7 +7,7 @@ import { RegionSkeleton, turnWorkRoom, useWaitFrom, workLineRoom } from "@/compo
 import { useWorkspaceInfo } from "@/data/queries";
 import { useOfflineShown } from "@/data/reach";
 import { getReadProof, readQuery } from "@/data/read-model";
-import { reconcileStreamedTurn, resolveTurnWork, turnResources, useKeptUp, useStreamedTurn } from "@/data/turns";
+import { pinHandoffTurn, reconcileStreamedTurn, resolveTurnWork, turnResources, useKeptUp, useStreamedTurn } from "@/data/turns";
 import { tokenText } from "@/domain/tokens";
 import { adopted, listedSeats, notUsed, workItems } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
@@ -55,7 +55,7 @@ export function useHeldTurnWork(task: string, turn: string, worked: boolean, his
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
   const held = useQuery({ ...turnResources.work(root, task, turn), enabled: false });
-  const streamed = useStreamedTurn(root, task, turn);
+  const streamed = useStreamedTurn(root, task, turn, false);
   if (!worked || held.isError && !streamed) return null;
   const turnQuery = task && turn ? readQuery(client, turnResources.work(root, task, turn).queryKey) : undefined;
   const fetchedPv = turnQuery ? getReadProof(turnQuery)?.sourcePv : undefined;
@@ -90,12 +90,21 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
   const [near, setNear] = useState(inView);
   const { turnKey = "", head: propHead, historyPv, records = NONE, open = null, explicitClosed = false, rowStates, openPeople, onRowOpenChange, named = null, setOpen, task, onFollow } = turn ?? {};
   const taskId = task?.id ?? "";
-  const storedStreamed = useStreamedTurn(root, taskId, turnKey);
+  const hasExplicitOpenRow = useMemo(() => {
+    if (!rowStates) return false;
+    for (const on of rowStates.values()) if (on) return true;
+    return false;
+  }, [rowStates]);
+  const activeDemand = near || open !== null || (!explicitClosed && (hasExplicitOpenRow || (openPeople?.size ?? 0) > 0));
+  const storedStreamed = useStreamedTurn(root, taskId, turnKey, activeDemand);
   const streamed = liveWork
     ? (storedStreamed && storedStreamed.work.version === liveWork.version ? storedStreamed : propHead ? { head: propHead, work: liveWork, pv: Number.MAX_SAFE_INTEGER } : storedStreamed)
     : storedStreamed;
   const provisionalHead = streamed && (!propHead || historyPv === undefined || streamed.pv > historyPv) ? streamed.head : (propHead ?? streamed?.head);
   const worked = !!provisionalHead && provisionalHead.seats > 0;
+  useEffect(() => {
+    if (inView && root && taskId && turnKey) pinHandoffTurn(client, root, taskId, turnKey);
+  }, [client, inView, root, taskId, turnKey]);
   useEffect(() => {
     const el = box.current;
     if (!el || near) return;
@@ -104,12 +113,7 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
     seen.observe(el);
     return () => seen.disconnect();
   }, [near, worked, box]);
-  const hasExplicitOpenRow = useMemo(() => {
-    if (!rowStates) return false;
-    for (const on of rowStates.values()) if (on) return true;
-    return false;
-  }, [rowStates]);
-  const wanted = worked && (near || open !== null || (!explicitClosed && (hasExplicitOpenRow || (openPeople?.size ?? 0) > 0)));
+  const wanted = worked && activeDemand;
   const read = useQuery({ ...turnResources.work(root, taskId, turnKey), enabled: wanted });
   const turnQuery = taskId && turnKey ? readQuery(client, turnResources.work(root, taskId, turnKey).queryKey) : undefined;
   const fetchedPv = turnQuery ? getReadProof(turnQuery)?.sourcePv : undefined;

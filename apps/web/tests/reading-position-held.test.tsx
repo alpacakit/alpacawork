@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 import { act, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { heldReport, restoreClampedScroll, useReaderReportPosition } from "../src/features/reader/reading-position";
+import { forgetInnerScroll, heldReport, readInnerScroll, rememberInnerScroll, restoreClampedScroll, useReaderReportPosition } from "../src/features/reader/reading-position";
+import { DetailBody } from "../src/features/reader/turns/TurnJob";
 import { scrollReport } from "../src/features/reader/scroll-report";
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -229,4 +230,53 @@ test("an opened live report keeps its exact reading position across WorkingCard 
   });
   expect(scroll.top).toBe(300);
   second.unmount();
+});
+
+test("DetailBody preserves inner scrollTop across handoff remounts, keeps user scrolls while waiting, and clears on close or place change", async () => {
+  const innerScroll = new WeakMap<Element, number>();
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return innerScroll.get(this) ?? 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { innerScroll.set(this, value); });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-turn-whole") ? 600 : 800; });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-turn-whole") ? 3000 : 1200; });
+
+  function Column({ place, variant, restoreKey = 1 }: { place: string; variant: "live" | "settled"; restoreKey?: number }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, place, placing, () => {});
+    return <div ref={content} data-reader-content>
+      {variant === "live"
+        ? <div key="live"><DetailBody readingAnchor="turn-row:t1:report:j1" restoreKey={restoreKey}><p>Long body</p></DetailBody></div>
+        : <div key="settled"><DetailBody readingAnchor="turn-row:t1:report:j1" restoreKey={restoreKey}><p>Long body</p></DetailBody></div>}
+    </div>;
+  }
+
+  const view = render(<Column place="T1" variant="live" />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const liveBox = view.container.querySelector<HTMLElement>("[data-turn-whole]")!;
+
+  // User scrolls inside the opened report body to paragraph 22 (1663px).
+  liveBox.scrollTop = 1663;
+  liveBox.dispatchEvent(new Event("scroll", { bubbles: true }));
+  expect(readInnerScroll(area, "turn-row:t1:report:j1")).toBe(1663);
+
+  // WorkingCard unmounts and History mounts a new DetailBody: inner scroll restores synchronously in useLayoutEffect.
+  view.rerender(<Column place="T1" variant="settled" />);
+  const settledBox = view.container.querySelector<HTMLElement>("[data-turn-whole]")!;
+  expect(settledBox).not.toBe(liveBox);
+  expect(settledBox.scrollTop).toBe(1663);
+
+  // User scrolls further while waiting for detail -> detail arrival (restoreKey change) keeps the user's new position.
+  settledBox.scrollTop = 1920;
+  settledBox.dispatchEvent(new Event("scroll", { bubbles: true }));
+  view.rerender(<Column place="T1" variant="settled" restoreKey={2} />);
+  expect(settledBox.scrollTop).toBe(1920);
+
+  // Explicit close forgets the saved inner scroll.
+  forgetInnerScroll(area, "turn-row:t1:report:j1");
+  expect(readInnerScroll(area, "turn-row:t1:report:j1")).toBeUndefined();
+
+  // Changing reader place clears all remembered inner scrolls for the column.
+  rememberInnerScroll(area, "turn-row:t1:report:j1", 500);
+  view.rerender(<Column place="T2" variant="settled" />);
+  expect(readInnerScroll(area, "turn-row:t1:report:j1")).toBeUndefined();
+  view.unmount();
 });

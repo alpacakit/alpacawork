@@ -2,7 +2,7 @@ import { wholeLinesHeight } from "@/lib/use-line-clip";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { orderRecordWords } from './StartOrder';
 import { getHistorySource, getReadProof, readQuery } from '@/data/read-model';
-import { useTaskStreamedTurns } from '@/data/turns';
+import { useHistoryRendered, useTaskStreamedTurns } from '@/data/turns';
 import { holdHistory, type HistoryReader } from '@/data/history-window';
 import { historyCursor } from '@alpacawork/contract';
 import { taskStatement } from '@alpacawork/contract/coordinator';
@@ -533,6 +533,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
         next.delete(personFull);
       } else {
         next.set(full, true);
+        next.set(personFull, true);
         if (next.get(workKey) === false) next.delete(workKey);
       }
       return next;
@@ -550,6 +551,9 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const addressedRow = picked ? targets.get(picked) : eventRow;
   const addressedTurn = useMemo(() => address ? everyTurn.find(turn => turn.told.includes(address)
     || turn.work.some(row => row.key === addressedRow?.key)) : undefined, [address, addressedRow, everyTurn]);
+  // Once History has rendered its first screen (including any URL-addressed turn), hand off streamed-turn protection
+  // from the whole task to the turns actually being read.
+  useHistoryRendered(root, task.id, historyReady && (!address || !!addressedTurn || historySearch === "end" || historySearch === "failed"));
   // Once for each address: closed again, it stays closed whatever comes after.
   const addressed = useRef<string | null>(null);
   useEffect(() => {
@@ -884,7 +888,8 @@ const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { 
   const label = useFeedClock(true);
   // Its head names the owner's model open as well as folded, as every row's head does.
   const shown = turn.open !== null, names = useContext(AgentNames);
-  return <li data-work-row={turn.turnKey} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT.self} ${RAIL_INK}`}>
+  const openWork = shown || (!turn.explicitClosed && ((turn.openPeople?.size ?? 0) > 0 || [...(turn.rowStates?.values() ?? [])].some(Boolean)));
+  return <li data-work-row={turn.turnKey} data-open-work={openWork ? "" : undefined} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT.self} ${RAIL_INK}`}>
     {/* The whole row is its record (data-record). Folded, a press anywhere on it opens it, so pointed at anywhere its
         work's box lights its head (group/work, TurnWork), as that head does pointed at once open: the one place that answers the
         pointer is the same open or folded, and no ground of the row's own stands half behind the box. Under it the row

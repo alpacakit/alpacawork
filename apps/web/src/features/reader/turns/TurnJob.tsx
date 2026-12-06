@@ -21,7 +21,7 @@ import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import { LaneTrack, LANE_TINT, sameLanes, type Flow, type LaneInk, type RowLanes } from "../lanes";
 import type { MarkdownTask } from "../MarkdownBody";
 import { AgentNames } from "../feed-context";
-import { noteExplicitScroll } from "../reading-position";
+import { forgetInnerScroll, noteExplicitScroll, readInnerScroll, rememberInnerScroll } from "../reading-position";
 import { ReportBody } from "../ReportBody";
 import { meantEnding, SeatMark, seatModelLabel, SENT_BACK_INK, UseMark, useEndingWords, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
 import { AnswerPicks, VerdictCompletion, useVerdictDetails } from "./TurnVerdict";
@@ -121,7 +121,7 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
     else setLocalOpen(next);
   }, [controlledOpen, onOpenChange]);
   const button = useRef<HTMLButtonElement>(null);
-  const canOpen = !!more || cut;
+  const canOpen = !!more || cut || (open && !!text);
   const shown = canOpen && open;
   const original = initialAgent && receiver && (initialAgent.agent !== receiver.agent ||
     initialAgent.modelId !== receiver.modelId || initialAgent.effort !== receiver.effort)
@@ -137,7 +137,19 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
     if (!named) { openedNamed.current = false; return; }
     if (canOpen && !openedNamed.current) { openedNamed.current = true; setOpen(true); }
   }, [canOpen, named, setOpen]);
-  const close = () => { setOpen(false); button.current?.focus({ preventScroll: true }); };
+  const close = () => {
+    const area = button.current?.closest<HTMLElement>("[data-reader-content]");
+    if (area && readingAnchor) forgetInnerScroll(area, readingAnchor);
+    setOpen(false);
+    button.current?.focus({ preventScroll: true });
+  };
+  const toggleOpen = (next: boolean) => {
+    if (!next) {
+      const area = button.current?.closest<HTMLElement>("[data-reader-content]");
+      if (area && readingAnchor) forgetInnerScroll(area, readingAnchor);
+    }
+    setOpen(next);
+  };
   const labelOf = (seat: TurnSeat | undefined, recorded: NameEnd | undefined, word: string | undefined) => {
     const named = seat && own(seat);
     const model = seat && seatModelLabel(seat, named?.family);
@@ -166,14 +178,14 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
   // as that room, under the work's head's ∨; the ground it is lit on stands out by as much again, so the ∨ keeps a little
   // room from its edge.
   const opens = canOpen && !shown;
-  return <li data-opens={opens || undefined} onClick={opens ? event => { if (!(event.target as Element).closest("button, a")) setOpen(true); } : undefined}
+  return <li data-opens={opens || undefined} data-row-open={shown ? "" : undefined} onClick={opens ? event => { if (!(event.target as Element).closest("button, a")) setOpen(true); } : undefined}
     className="turn-row relative -mr-1.5 min-w-0 pr-1.5 rounded-sm pl-(--turn-words) data-opens:cursor-pointer data-opens:hover:bg-(--card-hover)"
     data-turn-job={addressed?.job} data-turn-piece={addressed?.piece} data-turn-run={addressed?.run}
     data-turn-record={addressed?.record} data-report-key={addressed?.record} data-verdict={verdict}>
     {lines}
     <div className="min-w-0 pt-2.5 pr-1.5 pb-2">
       {canOpen
-        ? <button ref={button} type="button" data-turn-open={addressed?.open} aria-expanded={shown} onClick={() => setOpen(!shown)}
+        ? <button ref={button} type="button" data-turn-open={addressed?.open} aria-expanded={shown} onClick={() => toggleOpen(!shown)}
           className={`${trigger} rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink`}>{lead}</button>
         : <div className={trigger}>{lead}</div>}
       {hasTail && <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-soft">
@@ -189,7 +201,7 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
       {recipient && !toShown && receiver !== sender && <span className="sr-only">→ {toText}</span>}
       {action}
     </div>
-    {canOpen && <DisclosureBody release open={shown} swap={arrival} className="mr-0 overflow-clip pr-0">
+    {canOpen && <DisclosureBody release open={shown} swap={arrival} className="relative z-1 -ml-(--turn-words) mr-0 overflow-clip pr-0">
       {expanded ? expanded(close, setArrival, shown ? readingAnchor : undefined)
         : text && <DetailBody readingAnchor={shown ? readingAnchor : undefined}>{renderText ? renderText(text) : text}</DetailBody>}
     </DisclosureBody>}
@@ -198,15 +210,46 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
 
 function RequestContext({ again, answers }: { again?: string | null; answers?: string }) {
   const { t, clock } = useTurnWords();
-  return <div className="pb-1 text-xs text-soft">
+  return <div className="pl-(--turn-words) pb-1 text-xs text-soft">
     {again && t("turns.askedAgain.of", { at: clock(again) })}{again && answers && " · "}{answers && t("turns.requestAnswer", { title: answers })}
   </div>;
 }
 
-function DetailBody({ readingAnchor, children }: { readingAnchor?: string; children: ReactNode }) {
-  return <div data-turn-whole className="mb-2 max-h-[70vh] overflow-y-auto rounded-md bg-lit px-3 py-2 text-sm narrow:max-h-none">
+/** Shared scrollable report/request body frame used across both the working card and History turn details. */
+export function DetailBody({ readingAnchor, restoreKey, children }: { readingAnchor?: string; restoreKey?: string | number; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const area = el?.closest<HTMLElement>("[data-reader-content]");
+    if (!el || !area || !readingAnchor) return;
+    const saved = readInnerScroll(area, readingAnchor);
+    if (saved !== undefined && saved > 0 && el.scrollTop !== saved) el.scrollTop = saved;
+  }, [readingAnchor, restoreKey]);
+  const handleScroll = useCallback(() => {
+    const el = box.current;
+    const area = el?.closest<HTMLElement>("[data-reader-content]");
+    if (!el || !area || !readingAnchor) return;
+    // Do not let a transient non-scrollable placeholder collapse overwrite a remembered positive scroll offset.
+    if (el.scrollTop === 0 && el.scrollHeight <= el.clientHeight && (readInnerScroll(area, readingAnchor) ?? 0) > 0) return;
+    rememberInnerScroll(area, readingAnchor, el.scrollTop);
+  }, [readingAnchor]);
+  return <div ref={box} data-turn-whole onScroll={readingAnchor ? handleScroll : undefined}
+    className="mb-2 max-h-[70vh] overflow-y-auto rounded-md bg-lit px-3 py-2 text-sm narrow:max-h-none">
     {readingAnchor ? <div data-reading-anchor={readingAnchor}>{children}</div> : children}
   </div>;
+}
+
+/** Shared expanded report body for both DoneRow in the working card and WorkDetailRow in TurnFlow. */
+export function TurnReportBody({ job, text, home, reading, readingAnchor, close, say }: {
+  job: TurnJob; text: string; home: string; reading: WorkReading; readingAnchor?: string; close: () => void; say?: (state: string) => void;
+}) {
+  const noop = useCallback(() => {}, []);
+  if (!job.report?.failure && job.report?.more) {
+    return <Whole job={job} part={null} home={home} reading={reading} readingAnchor={readingAnchor} close={close} say={say ?? noop} />;
+  }
+  return <DetailBody readingAnchor={readingAnchor}>
+    <ReportBody text={text} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />
+  </DetailBody>;
 }
 
 /** Each row reads just its own full request or report on demand. */
@@ -227,7 +270,7 @@ function Whole({ job, part, home, reading, readingAnchor, close, say }: {
   const previewFallback = waiting && part === null && home === reading.taskId && job.report?.words ? job.report.words : null;
   const shownText = text ?? previewFallback;
   useLayoutEffect(() => { say(waiting && !previewFallback ? "wait" : "read"); }, [say, waiting, previewFallback]);
-  return <DetailBody readingAnchor={readingAnchor}>
+  return <DetailBody readingAnchor={readingAnchor} restoreKey={shownText?.length ?? 0}>
     {waiting && !previewFallback ? <RegionSkeleton shape="text" />
       : shownText === null ? <ReadFailure error={read.error} what={t("turns.unread")} retry={() => read.refetch()} />
       : <ReportBody text={shownText} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />}

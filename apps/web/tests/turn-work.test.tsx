@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork as Work } from "@alpacawork/contract";
@@ -22,7 +22,7 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";
 import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
 import { EVERYONE, HeldVerdicts, plainlyAdopted, TurnWork, type WorkOpen } from "@/features/reader/turns/TurnWork";
-import { recordStreamedTurns, resolveTurnWork, useStreamedTurn, useTaskStreamedTurns } from "@/data/turns";
+import { recordStreamedTurns, resolveTurnWork, useHistoryRendered, useStreamedTurn, useTaskStreamedTurns } from "@/data/turns";
 import { LiveFlow, LiveOutcome, LiveRest, partAim, personKey, useLiveTurn, type LiveDisclosure, type LiveTurn } from "@/features/reader/turns/LiveWork";
 import { receiveFullIndex } from "@/data/resources";
 import { useViewStore } from "@/state/view-store";
@@ -737,7 +737,7 @@ test("disclosure ownership preserves open member reports and flow details across
         toggleReport: (tKey, rKey, person, currentlyOpen) => setChosen(now => {
           const copy = new Map(now);
           if (currentlyOpen) { copy.set(rowKey(tKey, rKey), false); copy.delete(personKeyOf(tKey, person)); }
-          else { copy.set(rowKey(tKey, rKey), true); if (copy.get(workKey(tKey)) === false) copy.delete(workKey(tKey)); }
+          else { copy.set(rowKey(tKey, rKey), true); copy.set(personKeyOf(tKey, person), true); if (copy.get(workKey(tKey)) === false) copy.delete(workKey(tKey)); }
           return copy;
         }),
         moreDone: () => false,
@@ -884,29 +884,102 @@ test("StreamedTurnStore retains subscribed and active-task turns across 64+ othe
     }
     receiveFullIndex(queries, { ...base, rev: base.rev + 1, sourcePv: (base.sourcePv + 1) as ProjectionVersion }, bulkSettled);
 
-    function Watch({ taskId, turn }: { taskId: string; turn: string }) {
-      const one = useStreamedTurn(base.root, taskId, turn);
+    function Watch({ taskId, turn, pin = true }: { taskId: string; turn: string; pin?: boolean }) {
+      const one = useStreamedTurn(base.root, taskId, turn, pin);
       const all = useTaskStreamedTurns(base.root, taskId);
       return <span data-watch>{one ? `${one.work.version}:${all.size}` : "evicted"}</span>;
     }
-    const { container, unmount } = render(<QueryClientProvider client={queries}><Watch taskId="T2" turn="t-open" /></QueryClientProvider>);
+    const { container, unmount } = render(<QueryClientProvider client={queries}><Watch taskId="T2" turn="t-open" pin /></QueryClientProvider>);
     expect(container.querySelector("[data-watch]")!.textContent).toBe("v-open:1");
 
     // 70 subsequent settled turns on other tasks never evict the actively watched turn.
-    useViewStore.setState({ selected: null, reader: { ...prevView.reader, open: false, address: null } });
-    for (let i = 1; i <= 70; i++) {
-      const id = `T${200 + i}`;
-      recordStreamedTurns(queries, base.root, base.sourcePv + 1 + i, [[id, { key: `t-later-${i}`, head: head(`v-later-${i}`, 2), work: work([job(`jl-${i}`, 1)], `v-later-${i}`) }]]);
-    }
+    act(() => { useViewStore.setState({ selected: null, reader: { ...prevView.reader, open: false, address: null } }); });
+    act(() => {
+      for (let i = 1; i <= 70; i++) {
+        const id = `T${200 + i}`;
+        recordStreamedTurns(queries, base.root, base.sourcePv + 1 + i, [[id, { key: `t-later-${i}`, head: head(`v-later-${i}`, 2), work: work([job(`jl-${i}`, 1)], `v-later-${i}`) }]]);
+      }
+    });
     expect(container.querySelector("[data-watch]")!.textContent).toBe("v-open:1");
 
-    // Once the reader unmounts and is no longer active, the next eviction cycle prunes the now-unpinned oldest entry.
+    // Once the reader unmounts and is no longer active, eviction prunes the now-unpinned oldest entry.
     unmount();
-    recordStreamedTurns(queries, base.root, base.sourcePv + 100, [["T271", { key: "t-later-71", head: head("v-later-71", 2), work: work([job("jl-71", 1)], "v-later-71") }]]);
-    const afterUnmount = render(<QueryClientProvider client={queries}><Watch taskId="T2" turn="t-open" /></QueryClientProvider>);
+    act(() => {
+      recordStreamedTurns(queries, base.root, base.sourcePv + 100, [["T271", { key: "t-later-71", head: head("v-later-71", 2), work: work([job("jl-71", 1)], "v-later-71") }]]);
+    });
+    const afterUnmount = render(<QueryClientProvider client={queries}><Watch taskId="T2" turn="t-open" pin={false} /></QueryClientProvider>);
     expect(afterUnmount.container.querySelector("[data-watch]")!.textContent).toBe("evicted");
     afterUnmount.unmount();
   } finally {
     useViewStore.setState({ selected: prevView.selected, reader: prevView.reader });
   }
+});
+
+test("heading-only list subscription and non-History panes do not pin 65 turns against another task's new report, and older pv never rolls back", () => {
+  const queries = client();
+  const base = indexOf(tree());
+  const prevView = useViewStore.getState();
+  useViewStore.setState({ selected: "T1", reader: { ...prevView.reader, open: true, pane: "task", address: null } });
+  try {
+    receiveFullIndex(queries, base);
+    // Record 65 turns for T1 while History is booting; all 65 are protected until initial render completes.
+    for (let i = 1; i <= 65; i++) {
+      recordStreamedTurns(queries, base.root, i, [["T1", { key: `t-${i}`, head: head(`v-${i}`, 2), work: work([job(`j-${i}`, 1)], `v-${i}`) }]]);
+    }
+
+    function HeadingAndOneReader({ ready }: { ready: boolean }) {
+      const all = useTaskStreamedTurns(base.root, "T1");
+      const active = useStreamedTurn(base.root, "T1", "t-65", true);
+      const other = useStreamedTurn(base.root, "T2", "t-other", false);
+      useHistoryRendered(base.root, "T1", ready);
+      return <span data-state>{`${all.size}:${active?.work.version ?? "none"}:${other?.work.version ?? "none"}`}</span>;
+    }
+
+    // Once History renders, heading-only turns become evictable while the actively read turn stays pinned.
+    const view = render(<QueryClientProvider client={queries}><HeadingAndOneReader ready /></QueryClientProvider>);
+    act(() => {
+      recordStreamedTurns(queries, base.root, 66, [["T2", { key: "t-other", head: head("v-other", 2), work: work([job("j-o", 1)], "v-other") }]]);
+    });
+    expect(view.container.querySelector("[data-state]")!.textContent).toBe("63:v-65:v-other");
+
+    // Reverse-order delivery with lower pv and a different version must never overwrite the newer snapshot.
+    act(() => {
+      recordStreamedTurns(queries, base.root, 10, [["T2", { key: "t-other", head: head("v-stale", 2), work: work([job("j-o", 1)], "v-stale") }]]);
+    });
+    expect(view.container.querySelector("[data-state]")!.textContent).toBe("63:v-65:v-other");
+
+    // Leaving History for Files (even before any component renders) releases T1 protection immediately.
+    view.unmount();
+    act(() => {
+      for (let i = 1; i <= 65; i++) {
+        recordStreamedTurns(queries, base.root, 100 + i, [["T1", { key: `t-re-${i}`, head: head(`v-re-${i}`, 2), work: work([job(`jr-${i}`, 1)], `v-re-${i}`) }]]);
+      }
+      useViewStore.setState({ selected: "T1", reader: { ...prevView.reader, open: true, pane: "files", address: null } });
+      recordStreamedTurns(queries, base.root, 200, [["T3", { key: "t-new", head: head("v-new", 2), work: work([job("j-n", 1)], "v-new") }]]);
+    });
+    function CheckT3() {
+      const t3 = useStreamedTurn(base.root, "T3", "t-new", false);
+      const t1 = useTaskStreamedTurns(base.root, "T1");
+      return <span data-check>{`${t3?.work.version ?? "none"}:${t1.size}`}</span>;
+    }
+    const check = render(<QueryClientProvider client={queries}><CheckT3 /></QueryClientProvider>);
+    expect(check.container.querySelector("[data-check]")!.textContent).toBe("v-new:63");
+    check.unmount();
+  } finally {
+    useViewStore.setState({ selected: prevView.selected, reader: prevView.reader });
+  }
+});
+
+test("transient detail fetch error keeps streamed turn body readable in TurnWork", async () => {
+  const doneJob: TurnJob = { ...job("j-err", 1), report: { run: "R1" as never, at: at(2), receivedAt: at(2), words: "readable despite detail failure", more: false, failure: null } };
+  const v2 = work([doneJob], "v2");
+  const v2Head = head("v2", 2);
+  read.work.mockRejectedValue(new Error("temporary 503"));
+
+  const queries = client();
+  recordStreamedTurns(queries, "root", 2, [["T1", { key: "t-err", head: v2Head, work: v2 }]]);
+  const { container } = render(page(queries, <TurnWork turnKey="t-err" head={v2Head} historyPv={2} records={records} open={EVERYONE} named={null} setOpen={none} task={task} onFollow={none} />));
+  await waitFor(() => expect(read.work).toHaveBeenCalled());
+  expect(container.textContent).toContain("readable despite detail failure");
+  expect(container.querySelector("[data-turn-work-wait]")).toBeNull();
 });

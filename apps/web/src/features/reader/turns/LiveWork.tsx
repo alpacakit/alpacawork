@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
 import type { TurnJob, TurnSeat, TurnWork as Work } from "@alpacawork/contract";
 import type { ControlRunDTO } from "@alpacawork/contract/control";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -7,16 +6,15 @@ import { Icon } from "@/components/ui/icon";
 import { CapCentred } from "@/components/ui/text-mark";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { useWorkspaceInfo } from "@/data/queries";
-import { resources } from "@/data/resources";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { seatOutcome, workItems, type SeatOutcome } from "@/domain/history-turns";
 import type { ChildWork } from "@/domain/working";
 import { useFadeIn, useRowsMove } from "@/lib/motion";
 import { watchCut } from "@/lib/words-cut";
-import { keepPressedRow } from "../reading-position";
+import { forgetInnerScroll, keepPressedRow } from "../reading-position";
 import { followReference } from "@/state/reader-position";
 import { OutcomeLines } from "./TurnAgents";
+import { TurnReportBody, type WorkReading } from "./TurnJob";
 import { EVERYONE, useTurnWork, type TurnWorkProps } from "./TurnWork";
 import { seatModelLabel, useTurnWords } from "./turn-words";
 
@@ -25,7 +23,7 @@ const LISTED = 3;
 
 /** One person's part of a turn, whatever seats it went over (another model is another seat): those on one seat each have their own. `seat` is the last. */
 type Part = { key: string; seat: TurnSeat; jobs: readonly TurnJob[]; ids: ReadonlySet<string>; outcome: SeatOutcome | null };
-type DonePart = Part & { at: string; words: string; reportKey: string; reportRun?: string };
+type DonePart = Part & { at: string; words: string; reportKey: string; reportJob: TurnJob };
 
 export const personKey = (placement: string) => `@person:${placement}`;
 /** A turn's work as if this part's jobs, and no others, were done on its seat. */
@@ -86,7 +84,7 @@ export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, r
       const reported = inOrder(job => job.report?.receivedAt, jobs.filter(job => job.report?.receivedAt)).at(-1);
       if (reported?.report) done.push({
         ...part, seat: seats.get(reported.seat)!, at: reported.report.receivedAt!, words: reported.report.words,
-        reportKey: `report:${reported.id}`, reportRun: reported.report.run,
+        reportKey: `report:${reported.id}`, reportJob: reported,
       });
     }
     done.sort((a, b) => a.at < b.at ? 1 : -1);
@@ -109,7 +107,12 @@ export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, r
     if (disclosure) { disclosure.toggleReport(turnKey, reportKey, person, currentlyOpen); return; }
     const scopedRow = `${turnKey}\n${reportKey}`, scopedPerson = `${turnKey}\n${person}`;
     setLocalRowStates(now => { const next = new Map(now); next.set(scopedRow, !currentlyOpen); return next; });
-    if (currentlyOpen) setLocalOpened(now => { if (!now.has(scopedPerson)) return now; const next = new Set(now); next.delete(scopedPerson); return next; });
+    setLocalOpened(now => {
+      const next = new Set(now);
+      if (currentlyOpen) { if (!next.delete(scopedPerson)) return now; }
+      else next.add(scopedPerson);
+      return next;
+    });
   }, [disclosure, turnKey]);
   const people = useMemo(() => {
     if (disclosure) return disclosure.people(turnKey);
@@ -202,17 +205,20 @@ export function WorkingSection({ children }: { children: ReactNode }) {
 export function LiveRest({ live }: { live: LiveTurn }) {
   const { t } = useTurnWords();
   const { turn, read, work, done, people, rowStates, toggleReport, more, toggleMore } = live;
-  const isDoneOpen = (each: DonePart) => rowStates.get(each.reportKey) ?? people.has(each.key);
+  const isDoneOpen = (each: DonePart) => people.has(each.key) && rowStates.get(each.reportKey) !== false;
   const folded = done.filter((each, at) => at < LISTED || !!each.outcome?.back || isDoneOpen(each));
   const listed = more ? done : folded;
   const list = useRef<HTMLUListElement>(null);
   const keys = listed.map(each => each.key).join("\n");
   useRowsMove(list, keys);
-  if (!turn) return null;
+  const reading = useMemo<WorkReading | null>(() => turn
+    ? { task: turn.task, taskId: turn.task.id, turnKey: turn.turnKey, onFollow: turn.onFollow }
+    : null, [turn?.task, turn?.turnKey, turn?.onFollow]);
+  if (!turn || !reading) return null;
   if (read.isError && !work) return <div className="border-t border-rule px-4 py-3 text-xs narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div>;
   return <WorkingSection>
     <ul ref={list} className="m-0 list-none p-0 text-xs">{listed.map(each => <li key={each.key} data-moving-row={each.key} data-live-person className="border-t border-rule">
-      <DoneRow part={each} turnKey={turn.turnKey} open={isDoneOpen(each)} inFlow={live.all} toggle={toggleReport} onFollow={turn.onFollow} /></li>)}
+      <DoneRow part={each} reading={reading} open={isDoneOpen(each)} inFlow={live.all} toggle={toggleReport} onFollow={turn.onFollow} /></li>)}
       {folded.length < done.length && <li className="border-t border-rule"><MoreRow open={more} onToggle={toggleMore}>
         {more ? t("reportFeed.childWorking.fold") : t("turns.moreSeats", { count: done.length - folded.length })}</MoreRow></li>}</ul>
   </WorkingSection>;
@@ -220,39 +226,65 @@ export function LiveRest({ live }: { live: LiveTurn }) {
 
 /**
  * One who is done, said as a History row is: when they reported, who, then their report's first sentence. A Task's row
- * leads to it; a person's row opens only when their words are cut short, to the words whole. Nothing else presses.
+ * leads to it; a person's row opens only when their words are cut short or have a fuller body, using the same report
+ * body component as History's TurnFlow so width, wrapping, frame, and inner scroll match across handoff.
  */
-function DoneRow({ part: { key, reportKey, reportRun, seat, at, words, outcome }, turnKey, open, inFlow, toggle, onFollow }: { part: DonePart; turnKey: string; open: boolean; inFlow: boolean;
+function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome }, reading, open, inFlow, toggle, onFollow }: { part: DonePart; reading: WorkReading; open: boolean; inFlow: boolean;
   toggle: (reportKey: string, personKey: string, currentlyOpen: boolean, row: HTMLElement) => void; onFollow: (id: string) => void }) {
   const { t, role, clock } = useTurnWords();
-  const root = useWorkspaceInfo(info => info.root);
+  const button = useRef<HTMLButtonElement>(null);
   const task = seat.role === "child" ? seat.task ?? undefined : undefined;
-  // Warm the full report result once opened so handing off from DoneRow to WorkDetailRow renders without a loading gap.
-  useQuery({ ...resources.runResult(root, reportRun ?? ""), enabled: open && !task && !!reportRun });
   const model = !task && seatModelLabel(seat);
+  const more = !task && !reportJob.report?.failure && !!reportJob.report?.more;
   // Measured where it is folded (watchCut, as a History row's words): the row is a button or a still box by the answer,
   // so its words are drawn anew when it turns, and the watch moves to them with it.
   const [cut, setCut] = useState(false);
-  const measured = !task && !open;
+  const measured = !task && !open && !more;
   const said = useCallback((box: HTMLSpanElement | null) => {
     if (measured && box) return watchCut(box, setCut);
   }, [measured, words]); // eslint-disable-line react-hooks/exhaustive-deps -- measured anew for new words
-  const opens = !task && (open || !!words && cut);
-  const inner = <>
-    <span className="flex min-w-0 items-baseline gap-2">
-      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span>
-        <span className="flex min-w-0 max-w-full items-center gap-1.5">
-          <span className="flex-none whitespace-nowrap font-medium text-muted">{role(seat)}</span>
-          {model && <AgentLabel label={model} agent={seat.agent ?? undefined} mark={!!seat.agent} />}
-        </span>
+  const opens = !task && (open || more || !!words && cut);
+  const anchorKey = reading.turnKey ? `turn-row:${reading.turnKey}:${reportKey}` : undefined;
+  const readingAnchor = open && !inFlow && !task ? anchorKey : undefined;
+  const handleToggle = useCallback((row: HTMLElement) => {
+    if (open && anchorKey) {
+      const area = row.closest<HTMLElement>("[data-reader-content]");
+      if (area) forgetInnerScroll(area, anchorKey);
+    }
+    toggle(reportKey, key, open, row);
+  }, [open, anchorKey, toggle, reportKey, key]);
+  const close = useCallback(() => {
+    if (button.current) {
+      handleToggle(button.current);
+      button.current.focus({ preventScroll: true });
+    }
+  }, [handleToggle]);
+  const head = <span className="flex min-w-0 items-baseline gap-2">
+    <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span>
+      <span className="flex min-w-0 max-w-full items-center gap-1.5">
+        <span className="flex-none whitespace-nowrap font-medium text-muted">{role(seat)}</span>
+        {model && <AgentLabel label={model} agent={seat.agent ?? undefined} mark={!!seat.agent} />}
       </span>
-      <CardEnd task={task} open={opens ? open : undefined} /></span>
-    {/* Their report's first sentence, cut to a line folded and whole open, in its place above what came of it. */}
-    <span ref={said} data-working-said data-reading-anchor={open && !inFlow && !task && turnKey ? `turn-row:${turnKey}:${reportKey}` : undefined} dir="auto" className={`mt-1 min-w-0 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5 ${open ? "" : "line-clamp-1"}`}>{words}</span>
+    </span>
+    <CardEnd task={task} open={opens ? open : undefined} /></span>;
+  const foldedBody = <>
+    <span ref={said} data-working-said dir="auto" className={`mt-1 min-w-0 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5 line-clamp-1`}>{words}</span>
     {speaks(outcome) && <span className="mt-1"><OutcomeLines outcome={outcome!} seat={seat} /></span>}</>;
   const frame = `${CARD_ROW} text-xs`;
   if (task) return <button type="button" data-turn-seat={key} data-open-task={task} data-task-reference={task}
-    onClick={event => followReference(event.currentTarget, task, () => onFollow(task))} className={`${frame} ${CARD_PRESS}`}>{inner}</button>;
-  return opens ? <button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => toggle(reportKey, key, open, event.currentTarget)} className={`${frame} ${CARD_PRESS}`}>{inner}</button>
-    : <div data-turn-seat={key} className={frame}>{inner}</div>;
+    onClick={event => followReference(event.currentTarget, task, () => onFollow(task))} className={`${frame} ${CARD_PRESS}`}>{head}{foldedBody}</button>;
+  if (!opens) return <div data-turn-seat={key} className={frame}>{head}{foldedBody}</div>;
+  if (!open) return <button ref={button} type="button" data-turn-seat={key} aria-expanded={false}
+    onClick={event => handleToggle(event.currentTarget)} className={`${frame} ${CARD_PRESS}`}>{head}{foldedBody}</button>;
+  const home = seat.task ?? reading.taskId;
+  return <>
+    <button ref={button} type="button" data-turn-seat={key} aria-expanded={true}
+      onClick={event => handleToggle(event.currentTarget)} className={`${CARD_ROW} pb-2 text-xs ${CARD_PRESS}`}>{head}</button>
+    <div className="px-4 pb-1 text-xs narrow:px-3">
+      <div data-working-said>
+        <TurnReportBody job={reportJob} text={words} home={home} reading={reading} readingAnchor={readingAnchor} close={close} />
+      </div>
+      {speaks(outcome) && <span className="mt-1 block pb-2"><OutcomeLines outcome={outcome!} seat={seat} /></span>}
+    </div>
+  </>;
 }

@@ -231,13 +231,13 @@ for (const width of [1440, 390]) {
       await done;
     };
     await page.route('**/task/turns?*', hold);
-    let followUpReported!: ReturnType<typeof row.getByRole>;
+    let followUpReported!: Locator;
     let followUpSettledBeforeDetails = 0;
     let turnsResponse: Promise<unknown> | null = null;
     try {
       const followUpRun = await scene.queueMemberFollowUp(memberRun);
       const reply = 'The work is complete. ' + 'The history preview and nearby controls maintained their place during every update. '.repeat(3).trimEnd();
-      const reported = row.getByRole('button', { name: /The work is complete/, expanded: true });
+      const reported = row.locator('[data-live-person]', { hasText: /The work is complete/ }).locator('button[aria-expanded="true"]');
       const firstFinish = await watchUpdate('member finishes working with follow-up queued and details held', async () => {
         await scene.end(memberRun, reply);
         await expect(member).toHaveCount(0);
@@ -263,7 +263,7 @@ for (const width of [1440, 390]) {
       await exchanges.scrollIntoViewIfNeeded();
 
       const followUpReply = 'The follow-up check is complete. ' + 'The history preview and nearby controls maintained their place during every update. '.repeat(3).trimEnd();
-      followUpReported = row.getByRole('button', { name: /The follow-up check is complete/, expanded: true });
+      followUpReported = row.locator('[data-live-person]', { hasText: /The follow-up check is complete/ }).locator('button[aria-expanded="true"]');
       const secondFinish = await watchUpdate('member finishes follow-up while details remain held from before queueing', async () => {
         await scene.end(followUpRun, followUpReply);
         await expect(followUp).toHaveCount(0);

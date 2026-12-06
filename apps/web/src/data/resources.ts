@@ -292,8 +292,8 @@ export const resources = {
  * A whole index replaces the held one after a fresh subscription or a recovery read. What it made old is read again by
  * the one rule every patch follows (applyReadEvidence): a resource whose required version moved.
  */
-export function receiveFullIndex(client: QueryClient, index: ProjectedIndexDTO, settledTurns?: Record<string, LiveWorkingTurnDTO[]>): ProjectedIndexDTO {
-  applyReadEvidence(client, index, false, undefined, settledTurns);
+export function receiveFullIndex(client: QueryClient, index: ProjectedIndexDTO, settledTurns?: Record<string, LiveWorkingTurnDTO[]>, fromStream = false): ProjectedIndexDTO {
+  applyReadEvidence(client, index, false, undefined, settledTurns, fromStream);
   return readIndex(client)!;
 }
 
@@ -334,10 +334,24 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
 /** Apply a patch to the cache; what it made old is read again where it is on screen. A patch that does not follow is a gap. */
 export function receivePatch(client: QueryClient, patch: IndexPatchDTO): ProjectedIndexDTO | null {
   const current = readIndex(client);
-  if (!current || patch.generation !== current.generation || patch.rev !== current.rev + 1) return null;
+  if (!current || patch.generation !== current.generation) return null;
+  if (patch.rev !== current.rev + 1) {
+    // Behind a newer HTTP index (e.g. SSE 10 -> HTTP 12 -> SSE finish patch 11): never roll back the index,
+    // yet ingest any newer working/settled turn snapshots immediately. Duplicate/older patches <= streamCursor
+    // do not need a Gap reconnect; patches ahead of streamCursor still trigger Gap from streamCursor.
+    if (patch.rev <= current.rev) {
+      const streamed = [...Object.entries(patch.workingTurns.upsert), ...Object.entries(patch.settledTurns ?? {})];
+      if (streamed.length) recordStreamedTurns(client, current.root, patch.sourcePv, streamed, true);
+      const cursor = readStreamCursor(client);
+      if (cursor && cursor.root === current.root && cursor.generation === patch.generation && patch.rev <= cursor.rev) {
+        return current;
+      }
+    }
+    return null;
+  }
   const next = applyIndexPatch(current, patch);
   if (!next) return null;
-  applyReadEvidence(client, next, true, patch);
+  applyReadEvidence(client, next, true, patch, undefined, true);
   return readIndex(client)!;
 }
 
@@ -368,6 +382,20 @@ function applyWrittenTask(client: QueryClient, task: ControlTaskHeadDTO) {
 
 // Session reception is tied to the index Query identity. Disk hydration never sets it.
 const liveIndexes = new WeakMap<object, { root: string; generation: string; rev: number; receivedAt: number }>();
+// Last applied SSE event cursor, independent from HTTP /api/workspace/live index versions.
+const streamCursors = new WeakMap<object, { root: string; generation: string; rev: number }>();
+export function readStreamCursor(client: QueryClient) {
+  const query = readQuery(client, indexKey);
+  return query ? streamCursors.get(query) : undefined;
+}
+function advanceStreamCursor(query: Query, root: string, generation: string, rev: number) {
+  const prior = streamCursors.get(query);
+  if (prior && prior.root === root && prior.generation === generation) {
+    if (rev > prior.rev) streamCursors.set(query, { root, generation, rev });
+  } else {
+    streamCursors.set(query, { root, generation, rev });
+  }
+}
 type ReadEvent = { kind: 'live'; scopeChanged: boolean } | { kind: 'clear' | 'remove' };
 const listeners = new WeakMap<QueryClient, Set<(event: ReadEvent) => void>>();
 export function onReadEvent(client: QueryClient, listener: (event: ReadEvent) => void) {
@@ -592,7 +620,7 @@ export function sameReadScope(client: QueryClient, source: Pick<ProjectedIndexDT
 }
 /** The sole application point for live source/scope evidence; adapters describe their event, not freshness. */
 export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexDTO | { kind: 'written'; task: ControlTaskHeadDTO; source?: ProjectedIndexDTO }
-  | { kind: 'refused'; query: Query }, fromDelta = false, patch?: IndexPatchDTO, settledTurns?: Record<string, LiveWorkingTurnDTO[]>) {
+  | { kind: 'refused'; query: Query }, fromDelta = false, patch?: IndexPatchDTO, settledTurns?: Record<string, LiveWorkingTurnDTO[]>, fromStream = fromDelta) {
   if ('kind' in evidence) {
     if (evidence.kind !== 'refused' && evidence.source && !sameReadScope(client, evidence.source))
       throw new ApiError('Read scope changed while awaiting the write receipt', 'scope_changed', 'check');
@@ -608,9 +636,23 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   const before = readIndex(client);
   const continuing = fromDelta && before?.projectShelfVersion === index.projectShelfVersion && readScope(client)?.anchored;
   const live = liveRead(client);
-  if (live && live.root === index.root && live.generation === index.generation && live.rev > index.rev) return;
+  if (live && live.root === index.root && live.generation === index.generation && live.rev > index.rev) {
+    if (fromStream) {
+      const streamed = patch
+        ? [...Object.entries(patch.workingTurns.upsert), ...Object.entries(patch.settledTurns ?? {})]
+        : [...Object.entries(index.workingTurns), ...(settledTurns
+          ? Object.entries(settledTurns).flatMap(([task, turns]) => turns.map(turn => [task, turn] as const))
+          : [])];
+      if (streamed.length) recordStreamedTurns(client, index.root, index.sourcePv, streamed, true);
+      const query = readQuery(client, indexKey);
+      if (query) advanceStreamCursor(query, index.root, index.generation, index.rev);
+    }
+    return;
+  }
   const scopeChanged = !!before && (before.root !== index.root || before.generation !== index.generation);
   if (scopeChanged) {
+    const existing = readQuery(client, indexKey);
+    if (existing) streamCursors.delete(existing);
     clearStreamedTurns(client);
     emitReadEvent(client, { kind: 'clear' });
     for (const query of client.getQueryCache().getAll()) if (query.queryKey[0] !== 'index') client.removeQueries({ queryKey: query.queryKey, exact: true });
@@ -634,6 +676,7 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   const proof = captureReadProof(index, indexKey);
   recordIndexProof(client, index);
   liveIndexes.set(query, { root: index.root, generation: index.generation, rev: index.rev, receivedAt: proof.acquiredAt });
+  if (fromStream) advanceStreamCursor(query, index.root, index.generation, index.rev);
   const connection = useConnection.getState();
   if (!connection.fresh || connection.writable !== index.writable) useConnection.setState({ fresh: true, writable: index.writable });
   for (const read of client.getQueryCache().getAll()) {
@@ -660,6 +703,8 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   emitReadEvent(client, { kind: 'live', scopeChanged });
 }
 export function discardReadResources(client: QueryClient) {
+  const existing = readQuery(client, indexKey);
+  if (existing) streamCursors.delete(existing);
   clearStreamedTurns(client);
   useConnection.setState({ fresh: false, writable: false });
   emitReadEvent(client, { kind: 'clear' });
