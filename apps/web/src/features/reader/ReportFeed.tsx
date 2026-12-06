@@ -1647,12 +1647,13 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
   }, [open, shut, clip]);
   // What stays shown folded: the words' first whole lines as they are drawn now, open or not, so a fold always ends
   // on the words it holds then.
-  const [least, setLeast] = useState(0);
+  const [least, setLeast] = useState<number>();
+  const measurePreview = useCallback(() => clip.current ? wholeLinesHeight(clip.current) : 0, []);
   useLayoutEffect(() => {
     const box = clip.current, content = box?.firstElementChild;
     if (!box || !content) return;
     const measure = () => {
-      const lines = wholeLinesHeight(box);
+      const lines = measurePreview();
       // Folded, what the clamp hides still overflows the box; open, the words are taller than the lines shown folded.
       const more = box.scrollHeight > box.clientHeight + 1 || content.getBoundingClientRect().height > lines + 1;
       setLeast(lines);
@@ -1662,10 +1663,10 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(content);
     return () => observer?.disconnect();
-  }, [words, cut]);
+  }, [words, cut, measurePreview]);
   // Resize where the words sit, so the latest step immediately below them also moves without being covered.
   return <DisclosureBody open={!!words} swap={`${least}:${words}`} release className="mr-0 overflow-clip pr-0">
-    <DisclosureBody open={open} least={least} className="mt-1 narrow:mt-1.5">
+    <DisclosureBody open={open} least={least ?? measurePreview} className="mt-1 narrow:mt-1.5">
       {/* Folded, clipped rather than hidden: a link the keys reach under the fold does not scroll the words inside it. */}
       <div ref={clip} data-working-note dir="auto" style={shut ? { maxHeight: least || undefined, overflow: "clip" } : undefined} className={`${NOTE} ${shut ? "line-clamp-2" : "block"}`}>
         <MarkdownBody text={words} task={task} onFollow={onFollow} report variant="note" /></div>

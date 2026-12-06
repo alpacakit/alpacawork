@@ -369,12 +369,17 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
         }, { kind: 'human' }, { kind: 'human' });
         const nextOwnerRun = (nextReq.outcome as { request: { runId: string } }).request.runId;
         await scene.start(nextOwnerRun);
+        const plan = 'Compare the source material with the checklist, record the differences, and review the result before reporting.';
+        const ownerFolder = store.folder(nextOwnerRun);
+        appendFileSync(join(ownerFolder, 'stdout.log'), JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: plan } }) + '\n');
+        new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.codex).poll(ownerFolder);
         const nextMemberRun = await moving.askMember({ id: movingMember.id, revision: store.write(tx => tx.getPlacement(movingMember.id)!.revision) }, nextOwnerRun, 'Second turn member task', 'adopted');
         await scene.start(nextMemberRun);
         const nextReply = 'Next turn report preserved across placement. '.repeat(6).trimEnd();
         await scene.end(nextMemberRun, nextReply);
 
         await expect.poll(() => workingRow.locator('[data-motion-ground]').getAttribute('data-turn-work')).not.toBe(previousKey);
+        await expect(workingRow.locator('[data-working-note]')).toHaveText(plan);
         const reportBtn = workingRow.locator('[data-live-person] button[aria-expanded]').first();
         await expect(reportBtn).toContainText('Next turn report preserved');
         await reportBtn.click();

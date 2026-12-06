@@ -11,13 +11,14 @@ import { cn } from "@/lib/utils";
  * the rows' nesting and reading position another way (e2e/perf/README.md). It moves as a transition, so the reader keeps
  * its place by its events (reading-position). With `least`,
  * folded it still shows that many pixels of its top, read and pressed as they are (the Working row's lines, LeadNote).
+ * A preview that needs its DOM to measure can supply that measurement for the first layout.
  * With `swap`, open, what it holds taking another's place (a wait's placeholder giving way to what was read) moves its
  * height the same way, from the one to the other, rather than at once. With `release`, what it held goes once it has
  * folded (a long list, drawn only while it is looked at), never while it folds. What it holds stands in one box of its
  * own (flow-root) whose height is the body's: a margin at its foot is inside it, so the move goes to all of it whatever
  * the body clips with, rather than stopping short and growing by that margin once it ends.
  */
-export function DisclosureBody({ open, least, swap, release, className, children }: { open: boolean; least?: number; swap?: string; release?: boolean; className?: string;
+export function DisclosureBody({ open, least, swap, release, className, children }: { open: boolean; least?: number | (() => number); swap?: string; release?: boolean; className?: string;
   children: ReactNode }) {
   const [seen, setSeen] = useState(open);
   // Latch before committing: the body's first opening must not cause a second commit just to remember it was seen.
@@ -66,7 +67,8 @@ export function DisclosureBody({ open, least, swap, release, className, children
   useLayoutEffect(() => {
     const box = body.current;
     if (!box) return;
-    const folded = `${least ?? 0}px`;
+    const preview = typeof least === "function" ? least() : least ?? 0;
+    const folded = `${preview}px`;
     const moving = shown.current !== open;
     shown.current = open;
     // Not turned: folded, it keeps to what it still shows, at once (first measured, or its words changed), as words in
@@ -83,7 +85,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
       return;
     }
     // From where it is drawn, a move turned back on the way included.
-    const from = box.getBoundingClientRect().height, to = open ? whole() : least ?? 0;
+    const from = box.getBoundingClientRect().height, to = open ? whole() : preview;
     if (reducedMotion() || !glide(box, from, to)) { box.style.height = open ? "" : folded; if (!open && release) setSeen(false); }
   }, [open, least, release]);
   // Arrived open (or stopped on the way while open), it follows its body again.
