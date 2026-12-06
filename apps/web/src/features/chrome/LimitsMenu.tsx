@@ -22,7 +22,7 @@ import { TONE_FILL, TONE_TEXT, UsageRing, percentText } from "@/components/ui/us
 /** A rounded label must not show 100% while the provider still reports room. */
 const limitPercentText = (value: number) => percentText(isLimitSpent(value) ? 100 : Math.min(value, 99));
 
-const LIMIT_COLUMNS = "grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.35fr)_minmax(0,1.05fr)] items-center gap-x-4 narrow:grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] narrow:gap-x-3";
+const LIMIT_COLUMNS = "grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.35fr)_minmax(0,1.05fr)] items-center gap-x-4 narrow:grid-cols-[minmax(0,8rem)_minmax(0,1fr)] narrow:gap-x-3";
 const LIMIT_USAGE = "grid grid-cols-[minmax(0,1fr)_2.5rem] items-center gap-x-2";
 
 /** Align usage and the reset across agents. On a phone, place the reset beneath the metric line so spacing stays uniform. */
@@ -35,9 +35,11 @@ function WindowRow({ window, now, scoped, shown }: { window: LimitWindow; now: n
   const width = Math.min(100, window.usedPercent);
   return <li data-limit-window={window.kind} data-limit-shown={shown || undefined} className="flex flex-col gap-1">
     <div className={cn(LIMIT_COLUMNS, "min-h-4")}>
-      <span className={cn("relative cap-box wrap-anywhere", shown && "font-semibold")}>
-        {shown && <span aria-hidden className={cn("absolute top-1/2 -left-2 h-3.5 w-0.5 -translate-y-1/2 rounded-full", TONE_FILL[tone])} />}
-        {windowLabel(window, t, scoped)}</span>
+      <span className="grid grid-cols-[0.125rem_minmax(0,1fr)] items-center gap-x-1.5">
+        {shown && <span aria-hidden className={cn("col-start-1 row-start-1 h-3.5 rounded-full", TONE_FILL[tone])} />}
+        <span className={cn("col-start-2 row-start-1 cap-box wrap-anywhere", shown && "font-semibold")}>
+          {windowLabel(window, t, scoped)}</span>
+      </span>
       <div className={LIMIT_USAGE}>
         <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-line">
           {current && width > 0 && <span className={cn("block h-full min-w-1.5 rounded-full", TONE_FILL[tone])} style={{ width: `${width}%` }} />}
@@ -53,8 +55,8 @@ function WindowRow({ window, now, scoped, shown }: { window: LimitWindow; now: n
       </span>
     </div>
     {current
-      ? reset && <p className="m-0 hidden text-xs text-muted narrow:block">{reset}</p>
-      : <p className="m-0 text-xs text-muted">{t("limits.reset.done")}</p>}
+      ? reset && <p className="m-0 hidden pl-2 text-xs text-muted narrow:block">{reset}</p>
+      : <p className="m-0 pl-2 text-xs text-muted">{t("limits.reset.done")}</p>}
   </li>;
 }
 
@@ -80,14 +82,14 @@ function AgentBlock({ agent, stack, now, shown }: { agent: AgentLimits; stack: A
     : agent.windows.length === 0 ? t("limits.none") : null;
   const places = placeWords(agent, stack, t);
   return <section data-limit-agent={agent.adapter} aria-label={name}
-    className="flex flex-col gap-2 border-t border-rule py-3 first:border-t-0 last:pb-0.5 narrow:gap-3 narrow:py-3.5 narrow:first:border-t narrow:first:border-line narrow:last:pb-0">
-    <div className={cn("grid items-center gap-x-2.5 gap-y-1 narrow:grid-cols-[auto_minmax(0,1fr)]",
+    className="flex flex-col gap-2 border-t border-rule py-3 last:pb-0.5 narrow:gap-3 narrow:py-3.5 narrow:last:pb-0">
+    <div className={cn("grid items-start gap-x-2.5 gap-y-1 narrow:grid-cols-[auto_minmax(0,1fr)]",
       agent.account ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[auto_minmax(0,1fr)]")}>
       <h3 className="m-0 flex items-center gap-2 text-sm font-semibold">
         <span className="grid size-5 flex-none place-items-center"><AgentMark name={agent.adapter} kind={agent.adapter} roomy /></span>
         <span className="cap-box">{name}</span></h3>
-      <span data-limit-place className="min-w-0 cap-truncate text-xs text-muted narrow:order-3 narrow:col-span-full narrow:overflow-visible narrow:whitespace-normal narrow:wrap-anywhere" title={places}>{places}</span>
-      {agent.account && <span data-limit-account className="min-w-0 max-w-44 justify-self-end pl-1.5 cap-truncate text-xs text-soft narrow:max-w-full narrow:pl-0" title={agent.account}>{agent.account}</span>}
+      <span data-limit-place className="min-h-5 content-center wrap-anywhere text-xs text-muted narrow:order-last narrow:col-span-full">{places}</span>
+      {agent.account && <span data-limit-account className="min-h-5 max-w-44 content-center justify-self-end wrap-anywhere text-right text-xs text-soft">{agent.account}</span>}
     </div>
     {note && <p className="m-0 text-xs text-muted">{note}</p>}
     {/* The latest read failed: the windows are the older ones, and say from when. */}
@@ -163,13 +165,11 @@ export function LimitsMenu() {
         edge as from the side. The button's box is wider than its mark, so it is pulled out to end the mark where the
         percents under it end (a phone's sheet closes with × beside it, and keeps it in). */}
     {open && <Popup open onOpenChange={setOpen} label={t("limits.title")} align="end" className="w-lg p-4 pt-3" anchorRef={trigger}
-      heading={<span className="flex min-w-0 items-center gap-2">
-        {/* One line at every width and in every language: the title and the buttons keep their room, and when the read
-            time has too little it is cut (whole in its tooltip and to a screen reader), so a refresh never moves the height. */}
-        <span className="flex-none whitespace-nowrap">{t("limits.title")}</span>
-        <span aria-live="polite" title={status ?? undefined}
-          className="min-w-0 flex-1 truncate text-right text-xs font-normal text-muted">{status}</span>
-        <span className={cn("flex flex-none items-center", HEAD_MARK_GAP)}>
+      heading={<span className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 narrow:grid-cols-[minmax(0,1fr)_auto] narrow:gap-y-0.5 narrow:py-1.5">
+        <span>{t("limits.title")}</span>
+        <span aria-live="polite"
+          className="text-right text-xs font-normal text-muted empty:sr-only narrow:col-start-1 narrow:row-start-2 narrow:text-left">{status}</span>
+        <span className={cn("col-start-3 row-start-1 flex items-center narrow:col-start-2 narrow:row-span-2", HEAD_MARK_GAP)}>
           <Button variant="ghost" size="icon" data-limits-refresh aria-label={t("limits.refresh")} title={t("limits.refresh")}
             disabled={refreshing} onClick={() => void refresh().catch(error =>
               notify.failure(error, { about: "limits", text: t("limits.refreshFailed"), from: trigger.current }))} className={cn(HEAD_MARK, "text-muted hover:text-ink")}>
@@ -180,8 +180,8 @@ export function LimitsMenu() {
             <Icon name="settings" className="size-3.5" /></Button>
         </span></span>}>
       <div data-limits-menu lang={i18n.language}>
-        <div aria-hidden className={cn(LIMIT_COLUMNS, "border-b border-line pb-2 text-xs text-soft narrow:hidden")}>
-          <span>{t("limits.columns.window")}</span>
+        <div aria-hidden className={cn(LIMIT_COLUMNS, "pb-2 text-xs text-soft narrow:hidden")}>
+          <span className="pl-2">{t("limits.columns.window")}</span>
           <span>{t("limits.columns.usage")}</span>
           <span className="text-right">{t("limits.columns.reset")}</span>
         </div>

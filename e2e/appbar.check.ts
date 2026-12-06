@@ -1,4 +1,5 @@
 import type { AgentLimits } from "@alpacawork/contract/agent-limits";
+import { SAMPLE_NOW } from "./fixture/sample.ts";
 import { test, expect, openDiagnostics, settleMotion, touch } from "./fixtures.ts";
 
 // The compact bar, ⌘K and Escape are apps/web/tests/chrome-bar.test.tsx; a real page keeps the query and results it already had.
@@ -47,6 +48,33 @@ test("the settings shortcut opens the settings from a field and over another dia
   await expect(page.getByRole("dialog")).toHaveCount(1);
   // The closing diagnostics hand focus back to their opener first; it must not stay outside the settings.
   await expect.poll(() => settings.evaluate(dialog => dialog.contains(document.activeElement))).toBe(true);
+});
+
+test("limits show the full model, account, and update time on desktop and a narrow phone", async ({ page, runtime }) => {
+  const model = "opencode-go/deepseek-v4.1-flash#high";
+  const account = "team.workspace.owner@long-company-domain.example.com";
+  const agent: AgentLimits = { adapter: "opencode", state: "ok", account, failedAt: null,
+    observedAt: new Date(Date.parse(SAMPLE_NOW) - 3 * 60_000).toISOString(),
+    windows: [{ kind: "weekly", minutes: 10_080, model: null, usedPercent: 30, resetsAt: null }] };
+  await page.route("**/api/limits*", route => route.fulfill({ json: { stack: [{ adapter: "opencode", model }], agents: [agent] } }));
+
+  for (const width of [960, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto(runtime.origin);
+    await page.locator("header [data-limits-trigger]").click();
+    const popup = page.getByRole("dialog");
+    for (const text of [`Primary (${model})`, account, "Updated 3 min ago"]) {
+      const value = popup.getByText(text, { exact: true });
+      await expect(value).toBeVisible();
+      // An ellipsis leaves the full value in the DOM, but its text runs extend past the displayed box.
+      expect(await value.evaluate(element => {
+        const box = element.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return Array.from(range.getClientRects()).every(run => run.left >= box.left - 1 && run.right <= box.right + 1);
+      }), `${width}px: ${text}`).toBe(true);
+    }
+  }
 });
 
 // A phone's bar is one row: ☰ opens its menu, and the notification state's menu from there comes up from the bottom and
