@@ -191,7 +191,7 @@ test("a broken YAML read and a limit below its minimum block saving without drop
 });
 
 test("a server 409 keeps the draft blocked until loading the latest succeeds", async () => {
-  const reads = [serverSettings(), new TypeError("No answer")];
+  const reads = [answer(serverSettings()), new TypeError("No answer")];
   const fetcher = serverFetch([refusal(409), answer(serverSettings(SAVED_1))], reads);
   await openServer();
   fireEvent.change(parallel(), { target: { value: "3" } });
@@ -206,7 +206,7 @@ test("a server 409 keeps the draft blocked until loading the latest succeeds", a
   expect(parallel().value).toBe("3");
   expect(save().disabled).toBe(true);
   expect(reload.matches(":disabled")).toBe(false);
-  reads.splice(0, reads.length, { ...serverSettings(LATEST), limits: { ...DEFAULT_LIMITS, parallel: 6 } });
+  reads.splice(0, reads.length, answer({ ...serverSettings(LATEST), limits: { ...DEFAULT_LIMITS, parallel: 6 } }));
   fireEvent.click(reload);
   await waitFor(() => expect(parallel().value).toBe("6"));
   fireEvent.change(parallel(), { target: { value: "7" } });
