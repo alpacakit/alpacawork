@@ -9,26 +9,27 @@ import { SHEET_SHARE_RANGE } from "@/lib/sheet-motion";
  */
 /** At first a sheet stands at two thirds of the screen. */
 export const FIRST_SHARE = 2 / 3;
-export const sheetShare = deviceValue("alpacawork.sheetHeight", {
-  read: (raw) => { const value = Number(raw); return value >= SHEET_SHARE_RANGE[0] && value <= SHEET_SHARE_RANGE[1] ? value : null; },
+/** A share of the screen a sheet may be left at, rounded into its range (the one rule every kept height follows). */
+export const clampShare = (share: number) => Math.min(SHEET_SHARE_RANGE[1], Math.max(SHEET_SHARE_RANGE[0], share));
+/** The shares a sheet keeps on this device: the same validation for the reader's and the checklist's. */
+const shareCodec = {
+  read: (raw: string) => { const value = Number(raw); return value >= SHEET_SHARE_RANGE[0] && value <= SHEET_SHARE_RANGE[1] ? value : null; },
   write: String,
-}, FIRST_SHARE);
+};
+export const sheetShare = deviceValue("alpacawork.sheetHeight", shareCodec, FIRST_SHARE);
 
 export function setSheetShare(share: number) {
-  sheetShare.set(Math.min(SHEET_SHARE_RANGE[1], Math.max(SHEET_SHARE_RANGE[0], share)));
+  sheetShare.set(clampShare(share));
 }
 
 /**
  * The height a phone's checklist sheet was last left at, kept on this device: apart from the reader's, so changing one
  * does not move the other. Empty until it is first moved (the sheet opens at the reader's height then).
  */
-export const checklistSheetShare = deviceValue<number | null>("alpacawork.checklistSheetHeight", {
-  read: (raw) => { const value = Number(raw); return value >= SHEET_SHARE_RANGE[0] && value <= SHEET_SHARE_RANGE[1] ? value : null; },
-  write: String,
-}, null);
+export const checklistSheetShare = deviceValue<number | null>("alpacawork.checklistSheetHeight", shareCodec, null);
 
 export function setChecklistSheetShare(share: number) {
-  checklistSheetShare.set(Math.min(SHEET_SHARE_RANGE[1], Math.max(SHEET_SHARE_RANGE[0], share)));
+  checklistSheetShare.set(clampShare(share));
 }
 
 /** How much of the list's scrollport the current task sheet covers. */

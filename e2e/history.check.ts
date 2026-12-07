@@ -230,6 +230,8 @@ checklistTest('the checklist opens from partway through History and returns focu
   expect(await history.evaluate(element => element.scrollTop)).toBe(400);
 });
 
+const longRoute = `https://example.com/${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(5)}`;
+
 const checklistPlaceTest = readOnlyTest(root => {
   projectRows(root, ['T111', 'T112']);
   writeFileSync(join(taskFolder(root, 'T111'), 'read-back.txt'), Array.from({ length: 180 }, (_, n) => `Reference line ${n}`).join('\n'));
@@ -239,19 +241,35 @@ const checklistPlaceTest = readOnlyTest(root => {
   const control = new ControlStore(root);
   try {
     control.write(db => {
-      const { id } = db.prepare("SELECT id FROM tasks WHERE external_id='T111'").get()!;
+      const { id, project_task_id } = db.prepare("SELECT id, project_task_id FROM tasks WHERE external_id='T111'").get()! as
+        { id: string; project_task_id: string };
       const append = (event: Parameters<typeof appendChecklistEvent>[2]) => appendChecklistEvent(db, String(id), event);
       for (let item = 1; item <= 12; item++)
         append({ kind: 'added', item, at: `2026-10-01T12:${String(item).padStart(2, '0')}:00.000Z`, run: null, because: null,
           detail: { text: `Waiting check ${item}`, pass: `Waiting check ${item} is clear`, how: 'self', path: 'Screens', source: { kind: 'none' } } });
       append({ kind: 'added', item: 13, at: '2026-10-01T12:30:00.000Z', run: null, because: null,
-        detail: { text: 'The long comment keeps its place', pass: 'The comment stays where it was read', how: 'self', path: 'Screens', source: { kind: 'none' } } });
+        detail: { text: 'The long comment keeps its place', pass: `The comment stays where it was read. ${longRoute}`, how: 'self', path: 'Screens', source: { kind: 'none' } } });
       append({ kind: 'ng', item: 13, at: '2026-10-02T09:10:00.000Z', run: null, because: null,
         detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ng',
-          note: `${'The first comment is long. '.repeat(20)}End of the first comment.` } });
+          note: `${'The first comment is long. '.repeat(20)}End of the first comment. ${longRoute}` } });
       append({ kind: 'ok', item: 13, at: '2026-10-03T09:10:00.000Z', run: null, because: null,
         detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: 'self', via: 'ok',
-          note: `${'The latest comment is long. '.repeat(20)}End of the latest comment.` } });
+          note: `${'The latest comment is long. '.repeat(20)}End of the latest comment. ${longRoute}` } });
+      append({ kind: 'added', item: 14, at: '2026-10-01T12:40:00.000Z', run: null, because: null,
+        detail: { text: 'A check set aside', pass: 'It was needed here', how: 'self', path: 'Screens', source: { kind: 'none' } } });
+      append({ kind: 'excluded', item: 14, at: '2026-10-03T10:10:00.000Z', run: null, because: null,
+        detail: { version: 1, generation: 0, reason: `Not needed in this task: ${longRoute}`, trigger: 'found' } });
+      append({ kind: 'added', item: 15, at: '2026-10-01T12:50:00.000Z', run: null, because: null,
+        detail: { text: 'The single result wraps its comment', pass: `Its result is read whole. ${longRoute}`, how: 'self', path: 'Screens', source: { kind: 'none' } } });
+      append({ kind: 'ok', item: 15, at: '2026-10-03T10:20:00.000Z', run: null, because: null,
+        detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ok',
+          note: `One result, one comment: ${longRoute}` } });
+      const catalog = db.prepare('INSERT INTO check_catalog_events(seq,project_task_id,entry,kind,definition,at,actor,source_task_id,run_id) VALUES (?,?,?,?,?,?,?,NULL,NULL)');
+      const actor = JSON.stringify({ kind: 'user' });
+      catalog.run(1, project_task_id, '/Screens', 'folder', JSON.stringify({ path: 'Screens', when: 'When a screen changes' }), '2026-09-25T00:00:00.000Z', actor);
+      catalog.run(2, project_task_id, 'K2', 'added', JSON.stringify({ path: 'Screens', when: 'When a screen changes',
+        text: 'The check list wraps its words', pass: `The pass condition is read whole: ${longRoute}`, how: 'self', from: ['T112'] }),
+        '2026-09-25T00:00:00.000Z', actor);
     });
   } finally { control.close(); }
 });
@@ -295,10 +313,16 @@ checklistPlaceTest("the checklist and file share a viewer and Back and Forward r
   await expect(older).toHaveAttribute('data-check-selected', 'true');
   await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(checkScroll);
 
-  await panel.locator('[data-check-catalog-open]').click();
-  await expect(panel.locator('[data-check-catalog]')).toBeVisible();
+  const catalogButton = panel.locator('[data-check-catalog-open]');
+  await catalogButton.click();
+  const catalog = panel.locator('[data-check-catalog]');
+  await expect(catalog).toBeVisible();
+  await expectMatchingGround(catalog, panel);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectMatchingGround(catalog, panel);
   await page.keyboard.press('Escape');
-  await expect(panel.locator('[data-check-catalog]')).toHaveCount(0);
+  await expect(catalog).toHaveCount(0);
+  await expect(catalogButton).toBeFocused();
   await expect(check).toBeVisible();
   await panel.locator('[data-viewer-close]').click();
   await expect(panel).toHaveCount(0);
@@ -355,8 +379,75 @@ checklistPlaceTest("a result chosen low in a phone's checklist sheet keeps its p
   await expect(sheet).toHaveCount(0);
   await expect(page.locator('[data-checklist-toggle]')).toBeFocused();
   expect(new URL(page.url()).searchParams.get('view')).toBeNull();
+  await page.locator('[data-reader-entry="files"]').focus();
   await page.goForward();
   await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator('[data-checklist-toggle]')).toBeFocused();
+});
+
+const ground = (surface: import('@playwright/test').Locator) => surface.evaluate(element => getComputedStyle(element).backgroundColor);
+async function expectMatchingGround(catalog: import('@playwright/test').Locator, frame: import('@playwright/test').Locator) {
+  expect(await ground(catalog)).toBe(await ground(frame));
+}
+
+async function expectWrapped(root: import('@playwright/test').Locator) {
+  const paragraphs = root.locator('p', { hasText: longRoute });
+  expect(await paragraphs.count()).toBeGreaterThan(0);
+  expect(await paragraphs.evaluateAll(elements => elements.filter(each => each.scrollWidth > each.clientWidth + 1).map(each => each.textContent))).toEqual([]);
+}
+
+checklistPlaceTest('the phone checklist wraps long text and Back from a catalog source restores its viewer', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, runtime, '?agent=1');
+  const sourceTask = page.locator('[data-read="T111"]');
+  await sourceTask.click();
+  const sheet = page.locator("[role=dialog][data-slot='sheet']");
+  const bar = page.locator('[data-checklist-toggle]');
+  await bar.click();
+  await expect(sheet).toBeVisible();
+  await settleMotion(page, sheet);
+  const labels = ['The long comment keeps its place', 'The single result wraps its comment', 'A check set aside'];
+  for (const label of labels) await sheet.locator('li li > button').filter({ hasText: label }).click();
+  for (const [width, height] of [[390, 844], [320, 700]] as const) {
+    await page.setViewportSize({ width, height });
+    await settleMotion(page, sheet);
+    for (const label of labels) await expectWrapped(sheet.locator('li li > button').filter({ hasText: label }).locator('xpath=..'));
+  }
+  const rule = await sheet.locator('[data-checklist-scroll]').evaluate(element => getComputedStyle(element.previousElementSibling!).borderBottomWidth);
+  expect(parseFloat(rule)).toBeGreaterThan(0);
+  await sheet.locator('[data-check-catalog-open]').click();
+  const catalog = sheet.locator('[data-check-catalog]');
+  await expect(catalog).toBeVisible();
+  await expectMatchingGround(catalog, sheet);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectMatchingGround(catalog, sheet);
+  await catalog.locator('[data-check-folder="Screens"] > button').click();
+  const catalogCheck = catalog.locator('[data-check="K2"]');
+  await catalogCheck.locator(':scope > button').click();
+  const source = catalogCheck.getByRole('button', { name: 'T112' });
+  await expect(source).toBeVisible();
+  await expectWrapped(catalogCheck);
+  await source.click();
+  await expect(page).toHaveURL(/task=T112/);
+  await expect(sheet).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/view=checklist%3AT111/);
+  await expect(sheet).toBeVisible();
+  await expect(catalog).toHaveCount(0);
+  await expect(sheet.locator('li li > button').filter({ hasText: labels[0] })).toHaveAttribute('aria-expanded', 'true');
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(bar).toBeVisible();
+  await page.goForward();
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await page.goBack();
+  await expect(sourceTask).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.has('task')).toBe(false);
 });
 
 reportLoadingTest('Reader history starts beside its view, reopens from cache, and waits only for a missing past page at 1280px', async ({ page, runtime }) => {

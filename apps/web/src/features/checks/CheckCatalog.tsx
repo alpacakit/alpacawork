@@ -30,13 +30,13 @@ const within = (path: string, focus: Focus | undefined) => !!focus?.path && (foc
  * where it was. Read only: an AI registers checks, and a person asks the coordinator to change one.
  * `over` names the surface it was opened from: the reader (the default), or the checklist in the viewer.
  */
-export function CheckCatalogLayer({ task, over = "reader" }: { task: string; over?: "reader" | CheckCatalogPlace["over"] }) {
+export function CheckCatalogLayer({ task, over = "reader", raised = false }: { task: string; over?: "reader" | CheckCatalogPlace["over"]; raised?: boolean }) {
   const place = useCheckCatalog(state => state.place);
   if (!place || place.task !== task || (place.over ?? "reader") !== over) return null;
-  return <CheckCatalog key={`${place.project}/${place.check ?? ""}`} place={place} />;
+  return <CheckCatalog key={`${place.project}/${place.check ?? ""}`} place={place} raised={raised} />;
 }
 
-function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
+function CheckCatalog({ place, raised }: { place: CheckCatalogPlace; raised: boolean }) {
   const { t } = useTranslation("reader");
   const project = useProjects().find(({ id }) => id === place.project);
   const [words, setWords] = useState("");
@@ -45,7 +45,8 @@ function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
   useEscapeLayer(true, ESCAPE_LAYER.dialog, () => closeCheckCatalog());
   // Opened for the whole list the focus starts on its way back; opened at one check, that check's row takes it.
   useEffect(() => { if (!place.check) back.current?.focus({ preventScroll: true }); }, [place.check]);
-  return <section aria-label={t("checkCatalog.title")} data-check-catalog className="absolute inset-0 z-20 flex animate-rise flex-col bg-lit">
+  return <section aria-label={t("checkCatalog.title")} data-check-catalog
+    className={cn("absolute inset-0 z-20 flex animate-rise flex-col", raised ? "bg-raised" : "bg-lit")}>
     <div className="flex min-h-12 flex-none items-center gap-2 border-b border-rule pt-2 pe-3 pb-1.5 ps-4 narrow:ps-3">
       <button ref={back} type="button" onClick={() => closeCheckCatalog()}
         className="-ms-2 inline-flex h-8 flex-none items-center gap-0.5 rounded-md ps-1 pe-2.5 text-muted hover:bg-hover hover:text-ink narrow:h-11">
@@ -142,10 +143,10 @@ function CheckDetail({ project, check, when }: { project: string; check: Summary
   // A task it came from is read in the reader's place, the list closing for it.
   const open = (task: string) => useViewStore.getState().openTask(task, { reader: true });
   return <div className={cn(CHECK_WELL, "bg-well")} data-check-detail>
-    {full.when.trim() !== when?.trim() && <Part label={t("checkCatalog.when")}><p className="m-0 whitespace-pre-wrap text-ink">{full.when}</p></Part>}
-    <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{full.pass}</p></Part>
+    {full.when.trim() !== when?.trim() && <Part label={t("checkCatalog.when")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.when}</p></Part>}
+    <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.pass}</p></Part>
     <Part label={t("turns.checklist.howLabel")}><p className="m-0 text-ink">{t(`turns.checklist.how.${full.how}`)}</p>
-      {full.howText && <p className="m-0 whitespace-pre-wrap text-ink">{full.global ? t("turns.checklist.howHere", { how: full.howText }) : full.howText}</p>}
+      {full.howText && <p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.global ? t("turns.checklist.howHere", { how: full.howText }) : full.howText}</p>}
       {full.global && full.command && !full.howText && <p className="m-0 text-ink">{t("turns.checklist.howHereCommand")}</p>}
       {full.command && <code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{full.command}</code>}</Part>
     {(from || full.global || full.sourceTasks.length > 0) && <Part label={t("turns.checklist.sourceLabel")}>

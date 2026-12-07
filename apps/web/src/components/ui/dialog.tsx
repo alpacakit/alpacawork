@@ -151,7 +151,7 @@ function DialogContent({
           if (event.defaultPrevented) return;
           event.preventDefault();
           // Radix calls this a task after the dialog is gone. Whatever was opened since (a click is handled ahead
-          // of that task) keeps the focus, as a closed popup leaves it (popup.tsx `returnFocus`).
+          // of that task) keeps the focus, as a closed surface leaves it (lib/focus-return.ts).
           giveFocusBack(opener);
         }}
         {...props}

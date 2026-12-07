@@ -262,14 +262,14 @@ function CheckRow({ item, status, at, senders, tagged, inWell, reading }: Shown 
         leadPlacement={current ? (leadInTimeline ? "timeline" : "above") : "record"} />
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
       {(item.pass.trim() !== item.text.trim() || item.reason) && <div className="flex flex-col gap-3 border-t border-rule pt-3">
-        {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{item.pass}</p></Part>}
-        {item.reason && <Part label={t("turns.checklist.reasonLabel")}><p className="m-0 whitespace-pre-wrap text-ink">{item.reason}</p></Part>}</div>}
+        {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.pass}</p></Part>}
+        {item.reason && <Part label={t("turns.checklist.reasonLabel")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.reason}</p></Part>}</div>}
       {/* How it is checked and where it comes from, as small print under the rest: each named beside what it says. */}
       <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
         {/* A check that follows a global one is checked its global way, and this project's own way under it. */}
         <dt className="text-soft">{t("turns.checklist.howLabel")}</dt>
         <dd className="m-0 flex min-w-0 flex-col text-ink"><span>{t(`turns.checklist.how.${item.how}`)}</span>
-          {global && item.howText && <span className="whitespace-pre-wrap">{t("turns.checklist.howHere", { how: item.howText })}</span>}
+          {global && item.howText && <span className="whitespace-pre-wrap wrap-anywhere">{t("turns.checklist.howHere", { how: item.howText })}</span>}
           {global && item.command && <>{!item.howText && <span>{t("turns.checklist.howHereCommand")}</span>}
             <code className="font-mono wrap-anywhere whitespace-pre-wrap">{item.command}</code></>}</dd>
         {/* A reused one by its number, opening it in the list of checks, or what this task's own was made from. */}
@@ -323,7 +323,7 @@ function ResultBody({ event, via = true }: { event: Sent; via?: boolean }) {
       <span>{trial.commit ? t("turns.checklist.commit", { commit: trial.commit.slice(0, 7) }) : t("turns.checklist.noCommit")}</span>
       <span className={trial.dirty === true ? "font-semibold text-ink" : undefined}>{t(trial.dirty === null ? "turns.checklist.dirtyUnknown" : trial.dirty ? "turns.checklist.dirty" : "turns.checklist.clean")}</span></p>}
     {!trial && detail.exitCode !== undefined && <p className="m-0 text-xs text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</p>}
-    {detail.note && <p className="m-0 whitespace-pre-wrap text-ink">{detail.note}</p>}
+    {detail.note && <p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{detail.note}</p>}
   </>;
 }
 

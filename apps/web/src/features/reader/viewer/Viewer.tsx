@@ -20,7 +20,7 @@ import { textClip } from "@/lib/clipboard";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { listenSheetPress, pullsFrom } from "@/lib/sheet-press";
 import { leaveSheet, sheetHand, sheetMotion } from "@/lib/sheet-motion";
-import { giveFocusBack, openerChain } from "@/lib/focus-return";
+import { giveFocusBackLater, openerChain } from "@/lib/focus-return";
 import { useSurfaceDocument } from "@/lib/surface";
 import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
@@ -91,18 +91,21 @@ function OpenViewer({ task, target, address, place, renderProse, onFollow }: Rea
   const entry = useSyncExternalStore(subscribeStep, viewerEntryId);
   const checklist = target.kind === "checklist";
   const [openedChecklist] = useState(checklist);
-  const [opener] = useState(() => openedChecklist && at.activeElement === at.body ? [] : openerChain(at.activeElement));
+  const [opener] = useState(() => {
+    const active = at.activeElement;
+    // A checklist restored by Back or Forward may open while a different tab's control still has focus.
+    return openedChecklist && !active?.closest("[data-checklist-toggle]") ? [] : openerChain(active);
+  });
   const returnTo = useRef<readonly Element[]>(opener);
   // An opener belongs to the frame, through content and responsive changes. A new surface can take focus first.
   useLayoutEffect(() => () => {
-    const view = at.defaultView;
-    view?.requestAnimationFrame(() => {
+    giveFocusBackLater(() => {
       const { selected, reader } = useViewStore.getState();
       // A direct link (or a reload) can open before the History bar has been drawn.
       const bar = openedChecklist && selected === task.id && reader.open && reader.pane === "task"
         ? at.querySelector("[data-checklist-toggle]") : null;
-      giveFocusBack(bar ? [...opener, bar] : opener);
-    });
+      return bar ? [...opener, bar] : opener;
+    }, at.defaultView);
   }, [at, openedChecklist, opener, task.id]);
   const reading = { renderProse, onFollow };
   const key = entry ?? address;

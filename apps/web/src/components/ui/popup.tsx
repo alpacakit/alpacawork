@@ -1,7 +1,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { giveFocusBack, openerChain, rememberOpener } from "@/lib/focus-return";
+import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useNarrow } from "@/state/view-store";
 import { useSurfaceDocument } from "@/lib/surface";
 import { ModalSheet, SHEET_HEADING } from "./modal-sheet";
@@ -104,8 +104,7 @@ export function Popup({
       {narrow ? (
         <>
           {anchor}
-          <ModalSheet open={open} onOpenChange={onOpenChange} label={label} heading={heading} returnTo={opener} takeFocus={takeFocus}
-            scrollClassName="px-4 pb-6">
+          <ModalSheet open={open} onOpenChange={onOpenChange} label={label} heading={heading} returnTo={opener} takeFocus={takeFocus}>
             <div ref={attach} />
           </ModalSheet>
         </>
@@ -123,7 +122,10 @@ export function Popup({
                   ":is(input, textarea, select, button, [tabindex='0']):not(:disabled)") : null;
                 if (first) { event.preventDefault(); first.focus(); }
               }}
-              onCloseAutoFocus={(event) => returnFocus(event, opener)}>
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                giveFocusBackLater(opener.current, page.defaultView);
+              }}>
               {heading && <h2 id={headingId} className={POPUP_HEADING}>{heading}</h2>}
               <div ref={attach} />
             </PopoverContent>
@@ -135,16 +137,6 @@ export function Popup({
   );
 }
 
-/**
- * Closed, the focus goes back to what opened the popup, unless the reader has
- * already moved on: an input opened elsewhere takes the focus itself, and is
- * not robbed of it. Decided a frame later, once the closed surface is gone.
- */
-function returnFocus(event: Event, returnTo: React.RefObject<readonly Element[]>) {
-  event.preventDefault();
-  const chain = returnTo.current;
-  requestAnimationFrame(() => giveFocusBack(chain));
-}
 
 /** A popup's heading, as its sheet draws one. */
 const POPUP_HEADING = SHEET_HEADING;

@@ -124,7 +124,7 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
   // The viewer's reading belongs to a browser entry, even when the same document is opened twice.
   const viewer = after.has("view")
     ? (!push && before.get("view") === after.get("view") && before.get("task") === after.get("task") && previous?.viewer)
-      || { id: crypto.randomUUID() }
+      || { id: crypto.getRandomValues(new Uint32Array(4)).join("-") }
     : undefined;
   const was = surfacesOf(location.search);
   const now = surfacesOf(new URL(url, location.href).search);

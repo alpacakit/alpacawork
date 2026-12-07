@@ -2,7 +2,7 @@ import * as React from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useTranslation } from "react-i18next";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { giveFocusBack } from "@/lib/focus-return";
+import { giveFocusBackLater } from "@/lib/focus-return";
 import { useCloseOnBack } from "@/lib/close-on-back";
 import { BottomSheetFrame, SheetGrip, SheetScrollRoom, useBottomSheet } from "./bottom-sheet";
 import { cn } from "@/lib/utils";
@@ -74,16 +74,6 @@ export type SheetHeight = {
   onRest?: (share: number) => void;
 };
 
-/**
- * Closed, the focus goes back to what opened the sheet, unless the reader has already moved on: an input opened
- * elsewhere takes the focus itself, and is not robbed of it. Decided a frame later, once the closed surface is gone.
- */
-function returnFocus(event: Event, returnTo: React.RefObject<readonly Element[]>) {
-  event.preventDefault();
-  const chain = returnTo.current;
-  requestAnimationFrame(() => giveFocusBack(chain));
-}
-
 /** The sheet's modal behavior and the shared frame's height and motion. The caller's parts stand inside its frame. */
 function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, initialFocus, height, headingClassName, subhead, scrollRef,
   scrollProps, scrollClassName, overlay, children }: {
@@ -117,7 +107,10 @@ function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, initi
         event.preventDefault();
         title.focus({ preventScroll: true });
       }}
-      onCloseAutoFocus={(event) => returnFocus(event, returnTo)}>
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        giveFocusBackLater(returnTo.current);
+      }}>
       <BottomSheetFrame ref={control.frame} whole={whole} data-slot="sheet"
         data-sheet-fit={control.height === null || undefined}
         className="z-(--layer-dialog) flex flex-col border-t border-lit-line bg-raised pb-(--screen-foot) text-ink outline-none
@@ -132,7 +125,7 @@ function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, initi
           </DialogPrimitive.Close>
         </div>
         <div className="relative flex min-h-0 flex-1 flex-col">
-          {subhead && <div className="flex-none px-4 py-2 text-xs">{subhead}</div>}
+          {subhead && <div className="flex-none border-b border-rule px-4 py-2 text-xs">{subhead}</div>}
           <div ref={scrollRef} data-sheet-scroll {...scrollProps}
             className={cn("min-h-0 overflow-auto overscroll-contain px-4 pb-6", scrollClassName)}>
             {children}<SheetScrollRoom />

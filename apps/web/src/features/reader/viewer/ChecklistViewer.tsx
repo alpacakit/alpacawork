@@ -5,9 +5,8 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useChecklistHistory, useWorkspaceInfo } from "@/data/queries";
 import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
 import { useDeviceValue } from "@/lib/device-storage";
-import { SHEET_SHARE_RANGE } from "@/lib/sheet-motion";
 import { closeView } from "@/state/history-step";
-import { checklistSheetShare, setChecklistSheetShare, sheetShare } from "@/state/sheets";
+import { checklistSheetShare, clampShare, setChecklistSheetShare, sheetShare } from "@/state/sheets";
 import { useCheckCatalog } from "@/state/check-catalog";
 import { ChecklistBody, Tally } from "../turns/Checklist";
 import { useChecklistRead } from "../turns/turn-checks";
@@ -30,7 +29,7 @@ export function ChecklistViewer({ task, phone, returnTo }: {
     : history.error ? <ReadFailure className="my-2" error={history.error} what={t("turns.checklist.unread")} retry={history.retry} />
     : history.head ? <p className="text-sm"><Tally summary={{ ok: 0, ng: 0, unchecked: 0, excluded: 0 }} /></p>
     : <RegionSkeleton shape="checklist" className="mt-2" />;
-  const catalog = <CheckCatalogLayer task={task.id} over="checklist" />;
+  const catalog = <CheckCatalogLayer task={task.id} over="checklist" raised={phone} />;
   const catalogOpen = useCheckCatalog(state => state.place?.task === task.id && state.place.over === "checklist");
   const scroll = useChecklistScroll(task.id, !phone);
   if (phone) return <ChecklistSheet heading={heading} title={task.title} tally={tally} returnTo={returnTo}
@@ -58,13 +57,14 @@ function ChecklistSheet({ heading, title, tally, returnTo, scroll, catalog, cove
 }) {
   const kept = useDeviceValue(checklistSheetShare), readerShare = useDeviceValue(sheetShare);
   // The initial edge stands a little above the reader until the person chooses its own height.
-  const startShare = Math.min(SHEET_SHARE_RANGE[1], Math.max(SHEET_SHARE_RANGE[0], kept ?? readerShare + 0.02));
+  const startShare = clampShare(kept ?? readerShare + 0.02);
   return <ModalSheet open onOpenChange={open => { if (!open) closeView(); }} back="url" initialFocus="title"
     label={heading} heading={<span className="flex min-w-0 flex-col">
       <span className="truncate">{heading}</span>
       <span className="truncate text-xs font-normal text-soft">{title}</span>
     </span>}
-    headingClassName="border-b border-rule pb-2" height={{ startShare, onRest: setChecklistSheetShare }}
+    headingClassName={tally ? "border-b border-transparent pb-2" : "border-b border-rule pb-2"}
+    height={{ startShare, onRest: setChecklistSheetShare }}
     subhead={tally} returnTo={returnTo} scrollRef={scroll} scrollClassName="wrap-anywhere"
     scrollProps={{ "data-checklist-scroll": "", "data-checklist-sheet": "", inert: covered }}
     overlay={catalog}>{children}</ModalSheet>;

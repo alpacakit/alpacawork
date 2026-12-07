@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { giveFocusBack } from "@/lib/focus-return";
+import { giveFocusBackLater } from "@/lib/focus-return";
 import { readerShows, useViewStore } from "./view-store";
 
 /**
@@ -26,7 +26,7 @@ export function closeCheckCatalog(refocus = true) {
   useCheckCatalog.setState({ place: null });
   const back = opener;
   opener = null;
-  if (refocus && back) back.ownerDocument.defaultView?.requestAnimationFrame(() => giveFocusBack([back]));
+  if (refocus && back) giveFocusBackLater([back], back.ownerDocument.defaultView);
 }
 
 // The list belongs to the task it was opened over: another task, or the reader closing, closes it.

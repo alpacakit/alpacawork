@@ -83,7 +83,7 @@ type ViewState = {
   /** The image named by the URL in either the report or file slider. */
   image: string | null;
   setImage: (image: string | null) => void;
-  /** The file read in the viewer over the reader, as the URL's `view` names it. */
+  /** The document read in the viewer over the reader, as the URL's `view` names it. */
   view: string | null;
   setView: (view: string | null) => void;
   /** The report row open in the task's column, as the URL's `event` names it: a time mark, a link or the row itself. */
