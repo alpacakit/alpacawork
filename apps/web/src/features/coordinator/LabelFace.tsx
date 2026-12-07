@@ -16,7 +16,7 @@ const faceClass = {
 /** The editor and its folded preview draw the same label; each place supplies its own interactions. `className` is the
  * face's; the other props, such as `contentEditable` and `ref`, are the place's, the box a caret beside it meets. */
 export function LabelFace({ kind, className, children, ...props }: ComponentProps<'span'> & { kind: keyof typeof faceClass }) {
-  return <span {...props} className={cn(labelPlaceClass, 'select-none')}><span className={cn(badgeClass, 'max-w-44', faceClass[kind], className)}>{children}</span></span>;
+  return <span {...props} className={cn(labelPlaceClass, 'select-none')}><span data-label-face className={cn(badgeClass, 'max-w-44', faceClass[kind], className)}>{children}</span></span>;
 }
 /** A skill's mark: the square with its slash, wherever a skill is named. */
 export const SkillMark = () => <span className="grid size-4 place-items-center rounded-xs bg-ink text-xs text-bg">/</span>;

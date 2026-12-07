@@ -12,7 +12,7 @@ const button = document.createElement('button');
 // The input already holds the answer's chip: a pending press keeps it hidden until it is released.
 const input = document.createElement('div');
 input.dataset.labelEditor = '';
-input.innerHTML = '<span data-answer-task="T1" data-answer-question="Q1" data-answer-n="1"><span>Option1</span></span>';
+input.innerHTML = '<span data-answer-task="T1" data-answer-question="Q1" data-answer-n="1"><span class="label-line"><span data-label-face>Option1</span></span></span>';
 afterEach(() => { cleanup(); button.remove(); input.remove(); });
 function pending() {
   document.body.append(button, input);
@@ -65,7 +65,7 @@ it('locking the input releases a pending press before it can hide a committed an
 it('a chip the editor puts back while its flight is pending is hidden before it is painted', async () => {
   const reader = render(<Reader />);
   pending();
-  input.innerHTML = '<span data-answer-task="T1" data-answer-question="Q1" data-answer-n="1"><span>Option1</span></span>';
+  input.innerHTML = '<span data-answer-task="T1" data-answer-question="Q1" data-answer-n="1"><span class="label-line"><span data-label-face>Option1</span></span></span>';
   await Promise.resolve();
   expect(input.firstElementChild!.hasAttribute('data-answer-cue-hidden')).toBe(true);
   reader.unmount();
@@ -83,11 +83,10 @@ it('a chip the editor reuses for another question is shown again', async () => {
   reader.unmount();
 });
 
-it('the copy of a replaced chip stays out of the body\'s own children, whose styles the whole page inherits', () => {
-  input.innerHTML = '<span data-answer-task="T1" data-answer-question="Q1" data-answer-n="1"><span class="label-line">Option1</span></span>';
+it('unmount releases the previous answer while its replacement is pending', () => {
   const reader = render(<Reader />);
   pending();
-  expect(document.querySelector('[data-cue-leaving] .label-line')).not.toBeNull();
-  expect(document.querySelector('body > .label-line')).toBeNull();
+  expect(document.querySelector('[data-cue-leaving]')?.textContent).toBe('Option1');
   reader.unmount();
+  expect(document.querySelector('[data-cue-leaving]')).toBeNull();
 });

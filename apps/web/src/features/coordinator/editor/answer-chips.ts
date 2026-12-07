@@ -6,8 +6,10 @@ export const desktopAnswers = () => !matchMedia(NARROW_QUERY).matches;
 export const chipKey = (task: string, question: string, n: string) => JSON.stringify([task, question, n]);
 export const chipSelector = (task: string, question: string, n: string) =>
   `[data-label-editor] [data-answer-task="${CSS.escape(task)}"][data-answer-question="${CSS.escape(question)}"][data-answer-n="${CSS.escape(n)}"]`;
+// The outer place aligns the caret. Only the inner face paints and travels.
+const faceSelector = '[data-label-face]';
 export const answerFace = (task: string, question: string, n: string, answer?: string) => document.querySelector<HTMLElement>(
-  `${chipSelector(task, question, n)}${answer === undefined ? '' : `[data-answer-answer="${CSS.escape(answer)}"]`} > *`);
+  `${chipSelector(task, question, n)}${answer === undefined ? '' : `[data-answer-answer="${CSS.escape(answer)}"]`} ${faceSelector}`);
 
 type Slide = { face: HTMLElement; animation: Animation };
 const motions = new Map<Element, ChipMotion>();
@@ -58,7 +60,7 @@ class ChipMotion {
     if (this.cap !== null) clearTimeout(this.cap);
     const pending = new Set([...this.root.querySelectorAll<HTMLElement>('[data-answer-task]')].flatMap(chip => {
       const task = chip.dataset.answerTask!, question = chip.dataset.answerQuestion!, n = chip.dataset.answerN!, key = chipKey(task, question, n);
-      const face = chip.firstElementChild as HTMLElement | null;
+      const face = chip.querySelector<HTMLElement>(faceSelector);
       return face && key !== except ? [{ task, question, n, key, ...this.measure(face, key) }] : [];
     }));
     this.observer = new MutationObserver(() => {

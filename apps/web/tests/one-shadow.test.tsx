@@ -35,7 +35,7 @@ test("no part writes a shadow of its own", () => {
 });
 
 test("the answered card's flying shape takes the one shadow, shown as much as it has lifted", () => {
-  const look: Look = { size: { width: 100, height: 40 }, tokens: [], ground: "white", background: "white", border: "red", radius: 8, content: [], padding: "0", gap: "0", weight: "400", color: "black", layout: {} };
+  const look: Look = { size: { width: 100, height: 40 }, tokens: [], ground: "white", background: "white", border: "red", radius: 8, content: [], layout: {} };
   const shape = shapeOf("k", look, look);
   try {
     expect(shape.parts.shadow.classList.contains("shadow-float")).toBe(true);

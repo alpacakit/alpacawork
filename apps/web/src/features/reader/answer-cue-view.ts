@@ -1,7 +1,7 @@
 import { poseOf, type Box, type Sample } from "./answer-cue-motion";
 
 /** How a card or a chip looks: what the flying shape takes from each end. */
-export type Look = { size: { width: number; height: number }; tokens: [string, string][]; ground: string; background: string; border: string; radius: number; content: Node[]; padding: string; gap: string; weight: string; color: string; layout: Partial<CSSStyleDeclaration> };
+export type Look = { size: { width: number; height: number }; tokens: [string, string][]; ground: string; background: string; border: string; radius: number; content: Node[]; layout: Partial<CSSStyleDeclaration> };
 /** The first solid colour behind an element: what a see-through background (a chosen card's tint) lies on. */
 function groundOf(element: Element | null): string {
   for (let at = element; at; at = at.parentElement) {
@@ -23,10 +23,12 @@ const carry = (element: HTMLElement, tokens: [string, string][]) => { for (const
 export function lookOf(element: HTMLElement): Look {
   const style = getComputedStyle(element), box = element.getBoundingClientRect();
   return { size: { width: box.width, height: box.height }, tokens: tokensOf(style), ground: groundOf(element.parentElement), background: style.backgroundColor, border: style.borderTopColor, radius: Number.parseFloat(style.borderTopLeftRadius) || 0,
-    content: [...element.cloneNode(true).childNodes], padding: `0 ${style.paddingRight} 0 ${style.paddingLeft}`, gap: style.columnGap, weight: style.fontWeight, color: style.color,
+    content: [...element.cloneNode(true).childNodes],
     layout: { width: `${box.width - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth)}px`,
       height: `${box.height - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth)}px`, boxSizing: 'border-box',
+      // Both word layers fit inside the painted surface's border. Copy the face's children without duplicating its border.
       padding: style.padding, display: style.display, alignItems: style.alignItems, justifyContent: style.justifyContent,
+      columnGap: style.columnGap, fontWeight: style.fontWeight, color: style.color,
       whiteSpace: style.whiteSpace, overflowWrap: style.overflowWrap, wordBreak: style.wordBreak, hyphens: style.hyphens, lineHeight: style.lineHeight, textAlign: style.textAlign, fontSize: style.fontSize,
       fontFamily: style.fontFamily, letterSpacing: style.letterSpacing, flexDirection: style.flexDirection, flexWrap: style.flexWrap } };
 }
@@ -49,22 +51,20 @@ export function shapeOf(key: string, card: Look, chip: Look) {
   shape.dataset.cueCopy = key;
   shape.inert = true;
   shape.className = "text-sm";
-  Object.assign(shape.style, { position: "fixed", left: "0px", top: "0px", zIndex: "26", pointerEvents: "none", willChange: "transform, opacity" });
+  Object.assign(shape.style, { position: "fixed", left: "0px", top: "0px", zIndex: "var(--layer-answer-cue)", pointerEvents: "none", willChange: "transform, opacity" });
   // The one shadow (styles.css), shown as much as the shape has lifted.
   const shadow = part(shape);
   shadow.className = "shadow-float";
   const surface = { borderStyle: "solid", borderWidth: "1px", boxSizing: "border-box", backgroundColor: "var(--lit)" };
   const parts = { shape, shadow, chip: part(shape, surface), card: part(shape, surface), clip: part(shape, { overflow: "hidden" }) };
   const words = part(parts.clip);
-  const layer = (look: Look, fixed = false) => {
-    const element = part(words, { left: "1px", top: "1px", display: "flex", alignItems: "center", whiteSpace: "nowrap",
-      padding: look.padding, columnGap: look.gap, fontWeight: look.weight, color: look.color });
-    if (fixed) Object.assign(element.style, look.layout);
+  const layer = (look: Look) => {
+    const element = part(words, { left: "1px", top: "1px", ...look.layout });
     carry(element, look.tokens);
     element.append(...look.content.map(node => node.cloneNode(true)));
     return element;
   };
-  const view = { shape, parts: { ...parts, words, cardWords: layer(card, true), chipWords: layer(chip) }, looks: { card, chip }, flight: [] as Animation[] };
+  const view = { shape, parts: { ...parts, words, cardWords: layer(card), chipWords: layer(chip) }, looks: { card, chip }, flight: [] as Animation[] };
   dress(view);
   document.body.append(shape);
   return view;
@@ -81,7 +81,6 @@ function dress({ parts, looks: { card, chip } }: Shape) {
   paint(parts.chip, chip, chipRadius);
   Object.assign(parts.shadow.style, { width: `${sizes.shadow.width}px`, height: `${sizes.shadow.height}px`, borderRadius: `${(card.radius + chipRadius) / 2}px` });
   Object.assign(parts.clip.style, { width: `${card.size.width}px`, height: `${card.size.height}px` });
-  Object.assign(parts.chipWords.style, { height: `${chip.size.height - 2}px` });
 }
 const sizesOf = (card: Look, chip: Look) => ({ card: card.size, chip: chip.size,
   shadow: { width: (card.size.width + chip.size.width) / 2, height: (card.size.height + chip.size.height) / 2 } });
@@ -101,21 +100,17 @@ export function fly(view: Shape, samples: Sample[], start: number | null, span: 
   });
 }
 
-/**
- * A still copy of the chip being replaced, where it is, above the hidden chip. The copy sits in a holder of its own: a
- * chip's face is a `label-line`, and as a child of the body it would change a property the whole page inherits
- * (parts.css), which WebKit restyles the page for, about 50 ms, when the copy comes and when it goes.
- */
+/** Hold the replaced face at its measured size while the new answer travels. */
 export function stillOf(face: HTMLElement, key: string) {
   const copy = face.cloneNode(true) as HTMLElement;
   carry(copy, tokensOf(getComputedStyle(face)));
-  copy.style.margin = "0";
   const holder = document.createElement("div");
   holder.setAttribute("aria-hidden", "true");
   holder.dataset.cueLeaving = key;
   holder.inert = true;
   const box = face.getBoundingClientRect();
-  Object.assign(holder.style, { position: "fixed", left: "0px", top: "0px", display: "flex", zIndex: "25", pointerEvents: "none",
+  Object.assign(copy.style, { width: `${box.width}px`, height: `${box.height}px` });
+  Object.assign(holder.style, { position: "fixed", left: "0px", top: "0px", display: "flex", zIndex: "var(--layer-answer-cue)", pointerEvents: "none",
     transform: `translate3d(${box.left}px, ${box.top}px, 0)` });
   holder.append(copy);
   document.body.append(holder);
@@ -128,7 +123,7 @@ export function become(view: Shape, face: HTMLElement) {
   for (const [name] of view.looks.chip.tokens) words.style.removeProperty(name);
   view.looks.chip = chip;
   carry(words, chip.tokens);
-  Object.assign(words.style, { padding: chip.padding, columnGap: chip.gap, fontWeight: chip.weight, color: chip.color });
+  Object.assign(words.style, chip.layout);
   words.replaceChildren(...chip.content.map(node => node.cloneNode(true)));
   dress(view);
 }
