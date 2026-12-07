@@ -20,6 +20,7 @@ import { restoreId } from '../release/journal.js';
 import { coordinatorFileRunChanges } from './coordinator-file-runs.js';
 import { ProjectedHistory } from './task-reads.js';
 import type { WatchedRunUpdate } from './workspace-file-thread.js';
+import { isAnalysisFactChange } from '../analysis/facts.js';
 
 export type ProjectionMeta = Required<IndexPatchDTO['meta']>;
 export type PersonalProjection = Pick<ProjectionMeta, 'person' | 'presence' | 'host' | 'coordinatorWork'> & { errors?: ProjectionMeta['errors'] };
@@ -338,7 +339,8 @@ export class ProjectionOwner {
         return usable ? [{ id: project.id, title: usable.meta.title, parentId: usable.meta.parentId,
           depth: readable.ancestors(project.id).length, color: usable.settings!.color, cwd: this.locations[project.id] || null, counts: aggregate.menu(project.id) }] : [];
       });
-    const meta: ProjectionMeta = { ...environment, projects, projectShelfVersion: records.shelf().revision, staleIds: [...taskFailures.keys()],
+    const analysisPv = full || keys.some(isAnalysisFactChange) ? pv : before!.meta.analysisPv;
+    const meta: ProjectionMeta = { ...environment, analysisPv, projects, projectShelfVersion: records.shelf().revision, staleIds: [...taskFailures.keys()],
       person: personal.person, presence: personal.presence, host: personal.host, coordinatorWork: personal.coordinatorWork,
       errors: [...environment.errors, ...personal.errors ?? [], ...[...taskFailures.values()].map(failure => failure.error)] };
     let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, structural, good, aggregate,

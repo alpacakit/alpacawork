@@ -209,6 +209,10 @@ const sameTimes = (a: readonly number[] | undefined, b: readonly number[]) => a?
  */
 const HISTORY_SLICE = 500;
 
+export const isAnalysisFactChange = ({ kind }: ChangeKey) =>
+  kind === 'task' || kind === 'decision' || kind === 'run' || kind === 'placement' ||
+  kind === 'task_value' || kind === 'request' || kind === 'dialogue';
+
 /**
  * A single serve owns this reader. Its journal cursor only advances after a full committed read. A read after changes
  * reads again only what they name (the Tasks, values, Runs and placements changed) and counts again only the units
@@ -260,10 +264,9 @@ export class FactsCache {
     // The transaction's first statement: the read point is taken here.
     const identity = db.prepare('SELECT id FROM workspace_identity WHERE singleton=1').get()?.id;
     const full = !this.data || this.workspace !== identity || !change || change.kind === 'overflow';
-    if (!full && change.kind === 'changes' && !change.batches.length) return this.data!;
     try {
-      const keys = full || change.kind !== 'changes' ? [] : change.batches.flatMap(batch => batch.keys);
-      const next = await this.refresh(db, full, keys, slices);
+      const keys = full || change.kind !== 'changes' ? [] : change.batches.flatMap(batch => batch.keys.filter(isAnalysisFactChange));
+      const next = full || keys.length ? await this.refresh(db, full, keys, slices) : this.data!;
       if (change) this.journal!.acknowledge('analysis', change.through);
       this.workspace = identity;
       return this.data = next;
@@ -332,7 +335,6 @@ export class FactsCache {
     const placementIds = keys.filter(key => key.kind === 'placement').map(key => key.id);
     const valuesIds = new Set(keys.filter(key => key.kind === 'task_value').map(key => (JSON.parse(key.id) as [string])[0]));
     const messaged = keys.some(key => key.kind === 'request' || key.kind === 'dialogue');
-    if (!full && !changedTasks.size && !runIds.size && !valuesIds.size && !placementIds.length && !messaged) return this.data!;
     const previous = this.data, taskIds = new Set(changedTasks);
     if (full) {
       for (const kept of [this.logs, this.values, this.runs, this.runsByTask, this.firstOwners, this.sessions, this.sessionOf, this.firstOf, this.acts]) kept.clear();

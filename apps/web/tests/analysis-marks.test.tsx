@@ -24,18 +24,24 @@ const today = (count: number, { total = count, cursor = null as string | null, o
   rows: Array.from({ length: count }, (_, at) => ({ id: `T${at + from}`, title: "t", project: "P100", outcome, finishedAt: "2026-11-24T01:00:00Z", value: null })),
 });
 
-test("today's marks are read again when the workspace changes while the list stays open", async () => {
+test("today's marks refresh for saved analysis changes while live activity leaves the answer in place", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date("2026-11-24T12:00:00Z"));
   const answers = [today(1), today(2)];
   const marks = vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("analysis/list") ? answers.shift() ?? today(2) : {}), { status: 200 }));
   vi.stubGlobal("fetch", (input: RequestInfo | URL) => marks(String(input)));
   const data = screenData();
   const view = render(<TestWorkspace data={data}><TodayMarks /></TestWorkspace>);
   await vi.waitFor(() => expect(view.container.querySelectorAll("button i")).toHaveLength(1));
-  // A change notice: the index moves on, and after the short wait the marks are asked for again.
-  view.rerender(<TestWorkspace data={{ ...data, info: { ...data.info, rev: data.info.rev + 1 } }}><TodayMarks /></TestWorkspace>);
+  const activity = { ...data.info, rev: data.info.rev + 1 };
+  view.rerender(<TestWorkspace data={{ ...data, info: activity }}><TodayMarks /></TestWorkspace>);
+  await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 10); });
+  expect(marks).toHaveBeenCalledTimes(1);
+
+  view.rerender(<TestWorkspace data={{ ...data, analysisVersion: "a:2", info: { ...activity, rev: activity.rev + 1 } }}><TodayMarks /></TestWorkspace>);
   await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 10); });
   await vi.waitFor(() => expect(view.container.querySelectorAll("button i")).toHaveLength(2));
+  expect(marks).toHaveBeenCalledTimes(2);
 });
 
 test("today's marks show only a whole reading, and a page that fails is not asked for again", async () => {

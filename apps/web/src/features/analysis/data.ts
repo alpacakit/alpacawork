@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { api, resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
@@ -124,9 +124,10 @@ export function useUnitList(project: string | null, span: Span, list: ListPlace 
  */
 export function useTodayFinished(project: string | null) {
   const root = useWorkspaceInfo(info => info.root);
-  useAnalysisFreshness();
-  const input = { project, period: "today", set: "finished", limit: String(LIST_PAGE) };
-  const query = useInfiniteQuery({ queryKey: ["analysis", root, "list", input, "marks"], initialPageParam: null as string | null,
+  const input = useMemo(() => ({ project, period: "today", set: "finished", limit: String(LIST_PAGE) }), [project]);
+  const queryKey = useMemo(() => ["analysis", root, "list", input, "marks"] as const, [root, input]);
+  useAnalysisFreshness(queryKey);
+  const query = useInfiniteQuery({ queryKey, initialPageParam: null as string | null,
     queryFn: ({ signal, pageParam }) => api.request(route("list", { ...input, cursor: pageParam }), unitListSchema, signal),
     getNextPageParam: page => page.cursor, retry: false });
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
@@ -162,24 +163,36 @@ export const answerOf = <T,>(query: { data: T | undefined; isPlaceholderData: bo
   query.data === undefined ? null : { data: query.data, current: !query.isPlaceholderData };
 
 /**
- * Asks the analysis read on screen again a few seconds after the workspace's index changes: once for a burst of changes
- * (the first change starts the wait; those during it are covered by the same reading), so steady work still refreshes it.
- * The index it is mounted with is already read.
+ * Re-read once for a burst of changes. The analysis face has clocks for ongoing work; the finished marks depend on
+ * saved facts and the server's calendar. Either read can recover from a failure on the next relevant observation.
  */
-export function useAnalysisFreshness() {
+export function useAnalysisFreshness(marksKey?: readonly unknown[]) {
   const client = useQueryClient();
   const workspace = useWorkspaceStore();
   useEffect(() => {
+    const queryKey = marksKey ?? ["analysis-view"];
     let waiting: ReturnType<typeof setTimeout> | undefined;
-    const stop = workspace.subscribe(({ info }, before) => {
-      if (info.rev === before.info.rev || waiting !== undefined) return;
+    let serverDay: { zone: string; format: Intl.DateTimeFormat } | undefined;
+    const stop = workspace.subscribe(({ info, analysisVersion }, before) => {
+      const analysisChanged = analysisVersion !== before.analysisVersion;
+      if (waiting !== undefined || (info.rev === before.info.rev && !analysisChanged)) return;
+      if (marksKey && !analysisChanged) {
+        const state = client.getQueryState<InfiniteData<UnitList>>(marksKey);
+        const head = state?.data?.pages[0]?.head;
+        if (state?.status !== "error" && head) {
+          if (serverDay?.zone !== head.timeZone)
+            serverDay = { zone: head.timeZone, format: new Intl.DateTimeFormat("en-CA", { timeZone: head.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }) };
+          if (serverDay.format.format(Date.now()) === head.today) return;
+        }
+        if (state?.status === "pending") return;
+      }
       waiting = setTimeout(() => {
         waiting = undefined;
-        for (const kind of ["analysis", "analysis-view"]) void client.invalidateQueries({ queryKey: [kind] });
+        void client.invalidateQueries({ queryKey });
       }, FRESH_AFTER_MS);
     });
     return () => { stop(); clearTimeout(waiting); };
-  }, [client, workspace]);
+  }, [client, workspace, marksKey]);
 }
 export const FRESH_AFTER_MS = 4000;
 

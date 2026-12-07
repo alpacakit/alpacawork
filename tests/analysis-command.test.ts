@@ -17,7 +17,7 @@ import { AnalysisReader, analysisKept } from '@alpacawork/backend/test-dist/anal
 import { openTallyScope } from '@alpacawork/backend/test-dist/analysis/tally-scope.js';
 import { setAnalysisSlice } from '@alpacawork/backend/test-dist/analysis/slices.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
+import { decideTask } from '@alpacawork/backend/test-dist/control/task-decide.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { noOutputs, noProduced } from '@alpacawork/backend/test-dist/runs/step-evidence.js';
 import { TALLY_VERSION } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
@@ -589,10 +589,18 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.equal((await reader.usage(params, actor)).counts.value.launches, 4);
       await t.test('the next analysis read sees a committed acceptance without an owner Run in its own row', async () => {
         assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 1);
-        const committed = await new TaskReportService(root).report({ task: id, state: 'done', opId: randomUUID(),
-          expectedTaskHash: shown.hash, title: 'Accepted', description: 'Accepted synthetic work.' }, actor, actor);
-        assert.equal(committed.task.state, 'done');
+        const finished = { period: 'all', set: 'finished', limit: 1 } as const;
+        assert.equal((await reader.list(finished, actor)).total, 1);
+        const committed = await decideTask(root, { task: id, decision: 'adopted',
+          result: shown.meta.log.at(-1)!.id, expectedTaskHash: shown.hash }, randomUUID(), actor, actor);
+        assert.equal(committed.outcome.kind, 'accepted');
         assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 2);
+        const first = await reader.list(finished, actor);
+        assert.equal(first.total, 2);
+        assert.ok(first.cursor);
+        const second = await reader.list({ ...finished, cursor: first.cursor }, actor);
+        assert.equal(second.cursor, null);
+        assert.deepEqual([...first.rows, ...second.rows].map(row => row.id).sort(), [rowId(3), id].sort());
         for (const by of ['model', 'agent'] as const) {
           const rows = analysisTasksViewSchema.parse((await reader.tasks({ ...params, by }, actor))).breakdown!.rows;
           assert.equal(rows.length, 2);

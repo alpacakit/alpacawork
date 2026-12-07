@@ -951,6 +951,11 @@ export type LiveWorkingTurnDTO = z.infer<typeof liveWorkingTurnSchema>;
 /** Changed entries of a keyed record, and the keys that left it. */
 const keyedPatch = <K extends z.ZodType<string>, V extends z.ZodType>(key: K, value: V) =>
   z.object({ upsert: z.record(key, value), remove: z.array(key) }).strict();
+const projectedIndexFields = {
+  /** Advances when a source of the analysis changes, independently of live display activity. */
+  analysisPv: projectionVersionSchema,
+};
+
 /**
  * The SSE `patch` event: what changed since `rev - 1`, key by key. Rows, placements and Runs as the delta sends them;
  * the home list's changed rows with the row each now follows (`after`: null for the first), not its whole order; the
@@ -978,11 +983,12 @@ export const indexPatchSchema = z.object({
     page: keyedPatch(z.string().min(1), projectionVersionSchema), timeline: keyedPatch(taskIdSchema, projectionVersionSchema),
     search: keyedPatch(projectionScopeSchema, projectionVersionSchema),
   }).strict(),
-  meta: z.object(indexFields).partial().strict(),
+  meta: z.object({ ...indexFields, ...projectedIndexFields }).partial().strict(),
 }).strict();
 export type IndexPatchDTO = z.infer<typeof indexPatchSchema>;
 /** The whole index of the projection: the current one with its generation's versions and every resource's requiredPv. */
 export const projectedIndexSchema = controlIndexSchema.omit({ counts: true }).extend({
+  ...projectedIndexFields,
   sourcePv: projectionVersionSchema,
   counts: controlIndexSchema.shape.counts,
   workingTurns: z.record(taskIdSchema, liveWorkingTurnSchema),
