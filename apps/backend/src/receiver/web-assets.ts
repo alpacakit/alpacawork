@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, extname } from "node:path";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
-import { gzipSync } from "node:zlib";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { WEB_BUILD_HEADER, WEB_BUILD_META } from '@alpacawork/contract/control';
 import { offeredVoice } from '../voice.js';
 import { savedTheme } from './person-state.js';
@@ -32,17 +32,26 @@ const IMMUTABLE = "max-age=31536000, immutable";
 const digest = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("base64url");
 const entityTag = (bytes: Buffer) => `"${digest(bytes).slice(0, 27)}"`;
 type Representation = { bytes: Buffer; tag: string };
-type Asset = Representation & { type: string; gzip?: Representation };
-/** An explicit refusal wins over a wildcard; absent negotiation keeps the identity representation. */
-function acceptsGzip(header: string | undefined): boolean {
+type Encoding = 'br' | 'gzip';
+type Asset = Representation & { type: string; encoded?: Partial<Record<Encoding, Representation>> };
+const encoders = {
+  br: (bytes: Buffer) => brotliCompressSync(bytes, { params: {
+    [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT, [constants.BROTLI_PARAM_QUALITY]: 5,
+  } }),
+  gzip: gzipSync,
+};
+/** Honor explicit refusals and prefer Brotli when both encodings are equally acceptable. */
+function preferredEncoding(header: string | undefined): Encoding | undefined {
   const qualities = new Map<string, number>();
   for (const item of header?.split(',') ?? []) {
     const [coding, ...parameters] = item.trim().toLowerCase().split(';').map(part => part.trim());
     const quality = parameters.find(parameter => parameter.startsWith('q='))?.slice(2) ?? '1';
     qualities.set(coding!, /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(quality) ? Number(quality) : 0);
   }
-  const gzip = qualities.get('gzip') ?? qualities.get('*') ?? 0;
-  return gzip > 0 && gzip >= (qualities.get('identity') ?? 0);
+  const qualityOf = (coding: Encoding) => qualities.get(coding) ?? qualities.get('*') ?? 0;
+  const preferred = qualityOf('br') >= qualityOf('gzip') ? 'br' : 'gzip';
+  const quality = qualityOf(preferred);
+  return quality > 0 && quality >= (qualities.get('identity') ?? 0) ? preferred : undefined;
 }
 export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
   // Exact build manifest avoids arbitrary path resolution or SPA fallback into private files.
@@ -140,12 +149,16 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
     // Compress a packaged text representation once, when first requested. Its decoded bytes and the
     // Service Worker's build identity stay canonical; optional chunks need no eager compression work.
     const compressible = asset.type.startsWith('text/') || ['image/svg+xml; charset=utf-8', 'application/manifest+json; charset=utf-8'].includes(asset.type);
-    const compressed = compressible && acceptsGzip(headers['accept-encoding']);
-    if (compressed && !asset.gzip) {
-      const bytes = gzipSync(asset.bytes);
-      asset.gzip = { bytes, tag: entityTag(bytes) };
+    const encoding = compressible ? preferredEncoding(headers['accept-encoding']) : undefined;
+    let representation: Representation = asset;
+    if (encoding) {
+      const encoded = asset.encoded ??= {};
+      if (!encoded[encoding]) {
+        const bytes = encoders[encoding](asset.bytes);
+        encoded[encoding] = { bytes, tag: entityTag(bytes) };
+      }
+      representation = encoded[encoding]!;
     }
-    const representation = compressed ? asset.gzip! : asset;
     // Files outside `/assets/` may be kept but are checked each time; an unchanged one costs a 304.
     const ifNoneMatch = headers['if-none-match'];
     const fresh = ifNoneMatch !== undefined && ifNoneMatch.split(",").some(tag => tag.trim().replace(/^W\//, "") === representation.tag);
@@ -155,7 +168,7 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
       ETag: representation.tag,
       ...(version ? { [WEB_BUILD_HEADER]: version } : {}),
       ...(compressible ? { Vary: 'Accept-Encoding' } : {}),
-      ...(compressed ? { 'Content-Encoding': 'gzip' } : {}),
+      ...(encoding ? { 'Content-Encoding': encoding } : {}),
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
       "Content-Security-Policy": pathname === MERMAID_FRAME ? MERMAID_CSP :

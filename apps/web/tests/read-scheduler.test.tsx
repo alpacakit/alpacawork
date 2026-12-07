@@ -5,7 +5,6 @@ import { readScheduler, startReadScheduler } from '../src/data/read-scheduler';
 import { useConnection } from '../src/data/connection';
 import { observeReadProofs } from '../src/data/read-model';
 import { indexKey, receiveFullIndex, receivePatch, resources } from '../src/data/resources';
-import { analysisHome } from '../src/features/analysis/place';
 import { useViewStore } from '../src/state/view-store';
 import { dto, homeFixture, indexOf, tree, viewsOf } from './fixtures';
 
@@ -111,17 +110,19 @@ test('in a background tab nothing is read ahead until the tab is shown again', a
   await eventually(() => expect(s.asked).toEqual(['view T2', 'files T2', 'history T2']));
 });
 
-test('a held view is read again ahead only when its required version rises, and not while its reader shows it', async () => {
+test('a held view catches up when opened after a live update', async () => {
   const s = screen();
   await s.client.prefetchQuery(resources.taskView('/fixture', 'T1'));
-  await s.client.prefetchQuery(resources.taskView('/fixture', 'T2'));
-  expect(s.asked).toEqual(['view T1', 'view T2']);
-  // A patch that raises no held view reads nothing.
-  raise(s.client, { T4: 1 });
-  await new Promise(resolve => setTimeout(resolve, 10));
-  expect(s.asked).toEqual(['view T1', 'view T2']);
-  raise(s.client, { T2: 3 });
-  await eventually(() => expect(s.asked).toEqual(['view T1', 'view T2', 'view T2']));
+  await s.client.prefetchQuery(resources.taskFiles('/fixture', 'T1'));
+  await s.client.prefetchQuery(resources.history('/fixture', 'T1'));
+  s.asked.length = 0;
+  raise(s.client, { T1: 3 });
+  raise(s.client, { T1: 4 });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(s.asked).toEqual([]);
+
+  s.scheduler.opened('T1', true);
+  await eventually(() => expect(s.asked).toEqual(['view T1']));
 });
 
 test('a read already current is not read ahead', async () => {
@@ -134,57 +135,19 @@ test('a read already current is not read ahead', async () => {
   expect(s.asked).toEqual(['view T1', 'files T1', 'history T1']);
 });
 
-test("the user's turn rows nothing is held of are read ahead, after what is opened; working rows are not", async () => {
-  // T1 and T3 wait for the user's review, T2 is at work; T3's view, files and History are already held.
-  const turns = tree({ tasks: ids.map(id => dto({ id })), home: homeFixture([{ taskId: 'T1', section: 'review' },
-    { taskId: 'T2', section: 'doing' }, { taskId: 'T3', section: 'review' }]) });
-  const s = screen(turns);
-  await s.client.prefetchQuery(resources.taskView('/fixture', 'T3'));
-  await s.client.prefetchQuery(resources.taskFiles('/fixture', 'T3'));
-  await s.client.prefetchQuery(resources.history('/fixture', 'T3'));
-  s.asked.length = 0;
-  s.hold(true);
-  s.scheduler.opened('T4', false);
-  // The list moves on: T3's view needs the new version, T1 has nothing held yet.
-  raise(s.client, { T3: 2 });
-  await eventually(() => expect(s.asked).toEqual(['view T4', 'files T4']));
-  for (let at = 3; at <= 6; at++) { s.answerAll(); await eventually(() => expect(s.asked).toHaveLength(at)); }
-  s.answerAll();
-  await new Promise(resolve => setTimeout(resolve, 10));
-  expect(s.asked).toEqual(['view T4', 'files T4', 'view T3', 'view T1', 'files T1', 'history T1']);
-});
-
-test("opening analysis skips the home list's reads until the list is shown", async () => {
-  const turns = tree({ tasks: ids.map(id => dto({ id })), home: homeFixture([{ taskId: 'T1', section: 'review' }]) });
+test('an unread review list issues no detail reads until a task is opened', async () => {
+  const reviewIds = Array.from({ length: 41 }, (_, offset) => `T${offset + 1}`);
+  const turns = tree({ tasks: reviewIds.map(id => dto({ id })),
+    home: homeFixture(reviewIds.map(taskId => ({ taskId, section: 'review' }))) });
   const s = screen(turns, false);
-  raise(s.client, {});
-  useViewStore.setState({ navigationReady: true, analysis: analysisHome() });
-  raise(s.client, {});
-  // A task opened over the analysis still reads its detail and History.
-  s.scheduler.opened('T2', true);
-  await eventually(() => expect(s.asked).toEqual(['view T2', 'files T2', 'history T2']));
-  // Returning to the list needs no new index receipt to prepare its rows.
-  useViewStore.setState({ analysis: null });
-  await eventually(() => expect(s.asked).toEqual(['view T2', 'files T2', 'history T2', 'view T1', 'files T1', 'history T1']));
-});
+  useViewStore.setState({ navigationReady: true });
+  raise(s.client, { T1: 2 });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(s.asked).toEqual([]);
 
-test("a home row's read that failed is not made again by the next live update, even one that came while it was out", async () => {
-  const turns = tree({ tasks: ids.map(id => dto({ id })), home: homeFixture([{ taskId: 'T1', section: 'review' }]) });
-  const s = screen(turns);
-  s.failing.add('view T1');
-  s.hold(true);
-  raise(s.client, {});
-  await eventually(() => expect(s.asked).toEqual(['view T1']));
-  // The list moves on while T1's view is still being read: T1 is wanted again behind it.
-  raise(s.client, {});
-  s.answerAll();
-  await eventually(() => expect(s.asked).toHaveLength(2));
-  s.answerAll();
-  await eventually(() => expect(s.asked).toHaveLength(3));
-  s.answerAll();
-  raise(s.client, {});
-  await new Promise(resolve => setTimeout(resolve, 10));
-  s.answerAll();
-  await new Promise(resolve => setTimeout(resolve, 10));
-  expect(s.asked).toEqual(['view T1', 'files T1', 'history T1']);
+  s.scheduler.opened('T41', true);
+  await eventually(() => expect(s.asked).toEqual(['view T41', 'files T41', 'history T41']));
+  raise(s.client, { T1: 3 });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(s.asked).toEqual(['view T41', 'files T41', 'history T41']);
 });

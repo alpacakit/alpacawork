@@ -93,9 +93,14 @@ for (const phone of [false]) test.describe(phone ? 'phone' : 'pc', () => {
         expect(await (await page.request.get(new URL(href!, runtime.origin).href)).text()).toBe('Opened the attached file.');
         const popupWait = page.waitForEvent('popup'); await link.click(); const popup = await popupWait;
         await expect(popup.locator('body')).toContainText('Opened the attached file.'); await popup.close();
-        const poster = body.locator('[data-report-image-trigger]').filter({ has: page.locator('video') });
-        for (let i = 0; i < await poster.count(); i++) {
-          await poster.nth(i).click();
+        for (const name of ['Conversation video', 'Task video']) {
+          const poster = body.locator(`[data-report-image-trigger][data-image-alt="${name}"]`);
+          const still = poster.locator('canvas');
+          await expect(still).toBeVisible();
+          expect(await still.evaluate((canvas: HTMLCanvasElement) =>
+            canvas.getContext('2d')?.getImageData(0, 0, 1, 1).data[3])).toBe(255);
+          await expect(poster.locator('video')).toHaveCount(0);
+          await poster.click();
           const video = page.locator('[data-image-slider-modal] video[data-image-slider-large]');
           await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
           await video.evaluate(async (v: HTMLVideoElement) => { v.muted = true; await v.play(); });

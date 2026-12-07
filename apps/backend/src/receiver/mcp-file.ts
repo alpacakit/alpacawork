@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
-import { closeSync, fstatSync, read, readSync } from 'node:fs';
+import { closeSync, fstatSync, read } from 'node:fs';
 import { promisify } from 'node:util';
 import { basename, extname } from 'node:path';
 import { type McpFileReadOptions } from '@alpacawork/contract/mcp';
 import { taskFileRoute } from '@alpacawork/contract/task-file-route';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { openTaskFile } from '../control/task-files.js';
+import { readFileRange } from '../raw/storage.js';
 
 const readChunk = promisify(read);
 const IMAGE_BYTES = 1024 * 1024;
@@ -20,17 +21,6 @@ function versionOf(fd: number) {
   const stat = fstatSync(fd, { bigint: true });
   return { size: Number(stat.size), version: createHash('sha256')
     .update([stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')).digest('hex') };
-}
-
-function readRange(fd: number, offset: number, length: number): Buffer {
-  const buffer = Buffer.allocUnsafe(length);
-  let read = 0;
-  while (read < buffer.length) {
-    const count = readSync(fd, buffer, read, buffer.length - read, offset + read);
-    if (!count) break;
-    read += count;
-  }
-  return buffer.subarray(0, read);
 }
 
 function textRange(bytes: Buffer, continues: boolean): { text: string; bytesRead: number } | null {
@@ -100,18 +90,18 @@ export async function readMcpFile(root: string, task: string, path: string, orig
     if (input.encoding === 'base64') {
       const length = Math.min(requestedLength, size - offset,
         Math.floor((READ_JSON_CHARS - RESTORE_ROOM - JSON.stringify({ ...base, contentBase64: '', nextOffset: size }).length) / 4) * 3);
-      const bytes = readRange(fd, offset, length);
+      const bytes = readFileRange(fd, offset, length);
       const end = offset + bytes.length;
       result = { data: { ...base, contentBase64: bytes.toString('base64'), nextOffset: end < size ? end : null } };
     } else if (mimeType && input.encoding === undefined && size <= IMAGE_BYTES && offset === 0 && input.length === undefined) {
-      result = { data: base, image: { mimeType, data: readRange(fd, 0, size).toString('base64') } };
+      result = { data: base, image: { mimeType, data: readFileRange(fd, 0, size).toString('base64') } };
     } else if (TEXT_TYPES.has(suffix) || input.encoding === 'text') {
-      const bytes = readRange(fd, offset, Math.min(requestedLength, size - offset));
+      const bytes = readFileRange(fd, offset, Math.min(requestedLength, size - offset));
       const utf8 = textRange(bytes, offset + bytes.length < size);
       if (utf8?.bytesRead || utf8 && offset === size) result = { data: truncateText(base, utf8.text, offset, size) };
       else if (utf8 && offset < size) {
         // A range shorter than its first code point must still make progress.
-        const first = textRange(readRange(fd, offset, Math.min(4, size - offset)), offset + 4 < size);
+        const first = textRange(readFileRange(fd, offset, Math.min(4, size - offset)), offset + 4 < size);
         if (first?.bytesRead) result = { data: truncateText(base, Array.from(first.text)[0]!, offset, size) };
       }
     }

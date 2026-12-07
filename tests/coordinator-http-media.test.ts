@@ -184,9 +184,13 @@ test('coordinator media share Task byte ranges, keep sent bytes immutable, and r
     assert.match(etag, /^"[^"]+"$/);
     assert.equal(whole.headers.get('cache-control'), 'private, no-cache');
     assert.equal(first.headers.get('etag'), etag);
-    const unchanged = await fetch(file, { headers: { 'If-None-Match': etag } });
+    const unchanged = await fetch(file, { headers: { 'If-None-Match': etag, Range: 'bytes=-7' } });
     assert.equal(unchanged.status, 304);
     assert.equal(unchanged.headers.get('etag'), etag);
+    assert.equal((await unchanged.arrayBuffer()).byteLength, 0);
+    const stale = await fetch(file, { headers: { 'If-Range': '"old-revision"', Range: 'bytes=-7' } });
+    assert.equal(stale.status, 200);
+    assert.deepEqual(Buffer.from(await stale.arrayBuffer()), bytes);
     for (const range of [`bytes=${bytes.length}-`, 'bytes=3-2', 'bytes=0-1,3-4', 'bytes=-0', 'bytes=-', 'invalid']) {
       const rejected = await fetch(file, { headers: { range } });
       assert.equal(rejected.status, 416, range); assert.equal(rejected.headers.get('content-range'), `bytes */${bytes.length}`);

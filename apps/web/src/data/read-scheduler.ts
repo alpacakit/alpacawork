@@ -1,17 +1,11 @@
-import type { Query as QueryRecord, QueryClient, QueryKey } from '@tanstack/react-query';
-import { admitsRead, captureReadBoundary, readIndex, readMarker, readQuery, readRefused } from './read-model';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import { admitsRead, captureReadBoundary, readIndex, readQuery, readRefused } from './read-model';
 import { assessRead, onReadEvent, resources } from './resources';
 import { useConnection } from './connection';
-import { withinProject } from '@/domain/tasks';
-import { gathering, useViewStore } from '@/state/view-store';
 
-type Query = QueryRecord<any, any, any, any>;
-/**
- * Why a read is asked for ahead of its reader, the strongest first: a pointer resting on it, the next card, a held read
- * gone old, a row of the home list where it is the user's turn that nothing has been read of yet.
- */
-type Intent = 'pointed' | 'next' | 'required' | 'turn';
-const RANK: Record<Intent, number> = { pointed: 0, next: 1, required: 2, turn: 3 };
+/** Read ahead on pointer intent or for the next card, in that order. */
+type Intent = 'pointed' | 'next';
+const RANK: Record<Intent, number> = { pointed: 0, next: 1 };
 type Wanted = { key: QueryKey; intent: Intent };
 // Leave time for the opened card to draw before fetching cards the user might open next.
 const NEXT_CARD_PAUSE_MS = 650;
@@ -31,15 +25,12 @@ const schedulers = new WeakMap<QueryClient, ReadScheduler>();
 export const readScheduler = (client: QueryClient): ReadScheduler | undefined => schedulers.get(client);
 
 /**
- * The one owner of reading ahead. Only five things ask: a Task opened, the next cards, a pointer resting on a link, a
- * held Query whose required version rose, and the home list's rows where it is the user's turn (waiting for a review or
- * an answer) in the project in view that nothing is held of yet: those are the rows opened next. What is opened is read at once and first; everything else is read one at a
- * time after it, never while the tab is in the background or the feed is not live, and only while it still needs a read.
- * A History is read ahead as its newest events alone (an unread or closed window is its newest HISTORY_WINDOW_SIZE).
+ * The one owner of reading ahead. Opened tasks are read first. Pointer intent and the reader's next cards can ask
+ * for reads one at a time, while the feed is live and the tab is visible. A closed reader keeps its acquired data
+ * and catches up when opened. A History is read ahead as its newest events alone.
  */
 export function startReadScheduler(client: QueryClient, host: Window = window): () => void {
   const wanted = new Map<string, Wanted>();
-  const markers = new WeakMap<Query, string | null>();
   let opening: Promise<unknown> | undefined, running = false, stopped = false;
   let nextTimer: number | undefined;
   const hash = (key: QueryKey) => JSON.stringify(key);
@@ -54,16 +45,11 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
     const options = kind === 'task' ? resources.taskView(at, id) : kind === 'task-files' ? resources.taskFiles(at, id) : resources.history(at, id);
     return client.prefetchQuery({ ...options, retry: false } as Parameters<typeof client.prefetchQuery>[0]);
   };
-  /**
-   * Whether a read ahead still has something to do now: nothing held, or what is held needs reading again. The home
-   * list's read of a Task that failed is not made again on its own: opening the Task reads it, or its Retry does.
-   */
-  const due = ({ key, intent }: Wanted) => {
+  /** A queued read is only useful while its query still needs the resource. */
+  const due = ({ key }: Wanted) => {
     const query = readQuery(client, key);
     if (!admitsRead(client, key, captureReadBoundary(client))) return false;
-    if (!query) return true;
-    if (intent === 'turn' && query.state.status === 'error') return false;
-    return !readRefused(query) && query.state.fetchStatus === 'idle' && assessRead(client, query).needsRead;
+    return !query || !readRefused(query) && query.state.fetchStatus === 'idle' && assessRead(client, query).needsRead;
   };
   const allowed = () => !stopped && host.document.visibilityState !== 'hidden' && !useConnection.getState().offline
     && useConnection.getState().state === 'live';
@@ -113,57 +99,16 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
     },
     stop() { stopped = true; host.clearTimeout(nextTimer); wanted.clear(); },
   };
-  // The home list can suggest reads only after navigation has chosen to show it. Reads requested by the
-  // reader, a pointed link, or a raised version have their own lifetime.
-  const homeProject = (view: ReturnType<typeof useViewStore.getState>) =>
-    view.navigationReady && !view.analysis && !gathering(view) ? view.project : undefined;
-  const wantHomeTurns = () => {
-    const project = homeProject(useViewStore.getState());
-    if (project === undefined) return;
-    const index = readIndex(client);
-    if (!index) return;
-    const list = { byId: new Map(index.tasks.map(row => [row.id, row])), projects: index.projects };
-    for (const row of index.home) {
-      if (row.section !== 'review' || !withinProject(row.taskId, project, list)) continue;
-      for (const key of opens(row.taskId)) if (readQuery(client, key)?.state.data === undefined) want(key, 'turn');
-    }
-  };
-  const stopView = useViewStore.subscribe((view, before) => {
-    if (homeProject(view) === homeProject(before)) return;
-    for (const [key, queued] of wanted) if (queued.intent === 'turn') wanted.delete(key);
-    wantHomeTurns();
-    void pump();
-  });
-  // A held view or History whose required version rose, and that no reader shows now, is read again ahead of its reader.
-  // A folder's files are not: a working Task's list moves every few seconds, and a held one is shown while opening reads it.
   const stopLive = onReadEvent(client, event => {
-    if (event.kind === 'clear') { host.clearTimeout(nextTimer); wanted.clear(); return; }
-    if (event.kind !== 'live') return;
-    const index = readIndex(client);
-    if (!index) return;
-    wantHomeTurns();
-    for (const query of client.getQueryCache().getAll()) {
-      const kind = query.queryKey[0];
-      if (kind !== 'task' && kind !== 'task-history' || query.queryKey[1] !== index.root || query.state.data === undefined) continue;
-      const marker = readMarker(index, query.queryKey), before = markers.get(query);
-      markers.set(query, marker);
-      if (before === undefined || before === marker || query.isActive()) continue;
-      if (assessRead(client, query).needsRead) want(query.queryKey, 'required');
-    }
-    void pump();
-  });
-  // What each read was made against, recorded as it lands, so the next index can say whether that moved.
-  const stopCache = client.getQueryCache().subscribe(event => {
-    if (event.type !== 'updated' || event.action.type !== 'success') return;
-    const index = readIndex(client), kind = event.query.queryKey[0];
-    if (index && (kind === 'task' || kind === 'task-history')) markers.set(event.query, readMarker(index, event.query.queryKey));
+    if (event.kind === 'clear') { host.clearTimeout(nextTimer); wanted.clear(); }
+    if (event.kind === 'live') void pump();
   });
   const resume = () => { if (host.document.visibilityState !== 'hidden') void pump(); };
   host.document.addEventListener('visibilitychange', resume);
   const stopConnection = useConnection.subscribe(resume);
   schedulers.set(client, scheduler);
   return () => {
-    scheduler.stop(); stopLive(); stopView(); stopCache(); stopConnection(); host.document.removeEventListener('visibilitychange', resume);
+    scheduler.stop(); stopLive(); stopConnection(); host.document.removeEventListener('visibilitychange', resume);
     if (schedulers.get(client) === scheduler) schedulers.delete(client);
   };
 }

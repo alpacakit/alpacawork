@@ -1,6 +1,7 @@
 /** Byte responses share media types, sandboxing, cache policy and ranges across managed file owners. */
+import { fstatSync } from 'node:fs';
 import { fileInline, fileMediaType, fileStreams } from '@alpacawork/contract';
-import { checkFileSize, readOpenedFile, type OpenedFile } from '../raw/storage.js';
+import { checkFileSize, fileRevision, readFileRange, readOpenedFile, type OpenedFile } from '../raw/storage.js';
 
 /** Transformed previews and code files have no revision and stay out of the cache. */
 export const BYTE_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } as const;
@@ -74,23 +75,30 @@ export function fileResponsePlan(name: string, size: number, options: FileRespon
   return { start, end, status: range === undefined ? 200 : 206, hasBody: size > 0, headers };
 }
 
-function bufferedResponse(plan: FileResponsePlan, bytes: Buffer | null): Response {
-  const { start, end, status, headers } = plan;
-  return new Response(bytes && plan.hasBody ? new Uint8Array(bytes.subarray(start, end + 1)) : null, { status, headers });
+function bufferedResponse(plan: FileResponsePlan, payload: Buffer | null): Response {
+  return new Response(payload && plan.hasBody ? new Uint8Array(payload) : null, { status: plan.status, headers: plan.headers });
+}
+
+function fromWholeFile(plan: FileResponsePlan, bytes: Buffer): Response {
+  return bufferedResponse(plan, bytes.subarray(plan.start, plan.end + 1));
 }
 
 export function fileOpenedResponse(name: string, file: OpenedFile, max: number, options: FileResponseOptions): Response {
   const request = { ...options, revision: file.revision };
   const plan = fileResponsePlan(name, file.size, request);
-  if (!plan.hasBody) {
-    checkFileSize(file.size, max);
-    return bufferedResponse(plan, null);
+  checkFileSize(file.size, max);
+  if (!plan.hasBody) return bufferedResponse(plan, null);
+  if (plan.start > 0 || plan.end < file.size - 1) {
+    const length = plan.end - plan.start + 1;
+    const bytes = readFileRange(file.fd, plan.start, length);
+    // A concurrent in-place write invalidates the range plan. Let the whole-file path re-plan from the bytes read.
+    if (bytes.length === length && fileRevision(fstatSync(file.fd)) === file.revision) return bufferedResponse(plan, bytes);
   }
   const bytes = readOpenedFile(file.fd, file.size, max);
   // An in-place write can change the length while we read. The revision still comes from the open.
-  return bufferedResponse(bytes.length === file.size ? plan : fileResponsePlan(name, bytes.length, request), bytes);
+  return fromWholeFile(bytes.length === file.size ? plan : fileResponsePlan(name, bytes.length, request), bytes);
 }
 
-export function fileBytesResponse(name: string, bytes: Buffer, options: FileResponseOptions = {}): Response {
-  return bufferedResponse(fileResponsePlan(name, bytes.length, options), bytes);
+export function fileBytesResponse(name: string, bytes: Buffer, options: FileResponseOptions): Response {
+  return fromWholeFile(fileResponsePlan(name, bytes.length, options), bytes);
 }
