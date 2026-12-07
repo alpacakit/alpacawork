@@ -251,7 +251,7 @@ const openTask = intent((id: string, { pane: requestedPane, reader = false, whol
         : state.reader.open ? closedReader(state.reader) : state.reader,
     };
   });
-}, (_id, options) => !!options?.turnSequence);
+}, (...[, options]) => !!options?.turnSequence);
 
 export const useViewStore = create<ViewState>((set, get) => ({
   project: null,
