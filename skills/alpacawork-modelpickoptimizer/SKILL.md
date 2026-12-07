@@ -9,7 +9,7 @@ These rules add to the [alpacawork request procedure](../alpacawork/references/r
 
 ## 1. Assign work
 
-Set the model and effort once per assignee and conversation. Give work its own assignee when it forms a distinct piece covered by another policy rule, such as building and reviewing. Use a child task for a substantial part whose result can be accepted separately. Keep checks the owner can answer from material already read with the owner. Assign new research to the applicable research rule, even when the question is small. Split on the work that can be handed off together.
+Set the model and effort once per assignee and conversation. Give work its own assignee when it forms a distinct piece covered by another policy rule, such as building and reviewing. Use a child task for a substantial part whose result can be accepted separately. Keep checks the owner can answer from material already read with the owner. Assign new research to the applicable research rule, even when the question is small. Keep the same assignee across stages when the work still fits the same policy rule.
 
 ## 2. Review a rule trial
 

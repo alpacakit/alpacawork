@@ -21,12 +21,13 @@ const catalog = {
     'claude-deep-1': { family: 'claude-deep', release_date: '2025-01-01', cost: { input: 9, output: 11 } },
     'claude-deep-2': {
       family: 'claude-deep', release_date: '2025-02-01',
+      experimental: { modes: { fast: {} } },
       reasoning_options: [{ type: 'effort', values: ['low', 'medium', 'high'] }],
       cost: { input: 4, output: 6, tiers: [{ tier: { type: 'context', size: 200_000 }, input: 8, output: 12 }] },
     },
     'claude-steady-2': {
       reasoning_options: [{ type: 'effort', values: ['low', 'high'] }],
-      cost: { input: 2, output: 3, tiers: [{ tier: { type: 'context', size: 100_000 }, input: 3, output: 7 }] },
+      cost: { input: 2, output: 3.556, tiers: [{ tier: { type: 'context', size: 100_000 }, input: 3, output: 5.777 }] },
     },
     'claude-swift-1': { family: 'claude-swift', cost: { input: 1, output: 1 } },
     'claude-unpriced-1': { family: 'claude-unpriced', cost: { input: 3 } },
@@ -80,7 +81,7 @@ test('offers only the adjacent effort and cheaper model from the same agent', t 
     },
     {
       change: 'model', pick: 'reader:claude-steady-2:high', modelsDevId: 'anthropic/claude-steady-2', match: 'exact',
-      priceRatio: { base: 0.5, longContext: [{ aboveInputTokens: 100_000, ratio: 1 }, { aboveInputTokens: 200_000, ratio: 0.5 }] },
+      priceRatio: { base: 0.556, longContext: [{ aboveInputTokens: 100_000, ratio: 0.878 }, { aboveInputTokens: 200_000, ratio: 0.439 }] },
     },
   ]);
   assert.deepEqual(run('reader:claude-steady-2:high').candidates.map(({ pick }: { pick: string }) => pick),
