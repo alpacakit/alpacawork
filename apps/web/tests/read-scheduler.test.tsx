@@ -110,17 +110,19 @@ test('in a background tab nothing is read ahead until the tab is shown again', a
   await eventually(() => expect(s.asked).toEqual(['view T2', 'files T2', 'history T2']));
 });
 
-test('a held view is read again ahead only when its required version rises, and not while its reader shows it', async () => {
+test('a held view catches up when opened after a live update', async () => {
   const s = screen();
   await s.client.prefetchQuery(resources.taskView('/fixture', 'T1'));
-  await s.client.prefetchQuery(resources.taskView('/fixture', 'T2'));
-  expect(s.asked).toEqual(['view T1', 'view T2']);
-  // A patch that raises no held view reads nothing.
-  raise(s.client, { T4: 1 });
-  await new Promise(resolve => setTimeout(resolve, 10));
-  expect(s.asked).toEqual(['view T1', 'view T2']);
-  raise(s.client, { T2: 3 });
-  await eventually(() => expect(s.asked).toEqual(['view T1', 'view T2', 'view T2']));
+  await s.client.prefetchQuery(resources.taskFiles('/fixture', 'T1'));
+  await s.client.prefetchQuery(resources.history('/fixture', 'T1'));
+  s.asked.length = 0;
+  raise(s.client, { T1: 3 });
+  raise(s.client, { T1: 4 });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(s.asked).toEqual([]);
+
+  s.scheduler.opened('T1', true);
+  await eventually(() => expect(s.asked).toEqual(['view T1']));
 });
 
 test('a read already current is not read ahead', async () => {

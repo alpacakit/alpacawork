@@ -1,15 +1,11 @@
-import type { Query as QueryRecord, QueryClient, QueryKey } from '@tanstack/react-query';
-import { admitsRead, captureReadBoundary, readIndex, readMarker, readQuery, readRefused } from './read-model';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import { admitsRead, captureReadBoundary, readIndex, readQuery, readRefused } from './read-model';
 import { assessRead, onReadEvent, resources } from './resources';
 import { useConnection } from './connection';
 
-type Query = QueryRecord<any, any, any, any>;
-/**
- * Why a read is asked for ahead of its reader, the strongest first: a pointer resting on it, the next card, or a held
- * read gone old.
- */
-type Intent = 'pointed' | 'next' | 'required';
-const RANK: Record<Intent, number> = { pointed: 0, next: 1, required: 2 };
+/** Read ahead on pointer intent or for the next card, in that order. */
+type Intent = 'pointed' | 'next';
+const RANK: Record<Intent, number> = { pointed: 0, next: 1 };
 type Wanted = { key: QueryKey; intent: Intent };
 // Leave time for the opened card to draw before fetching cards the user might open next.
 const NEXT_CARD_PAUSE_MS = 650;
@@ -29,13 +25,12 @@ const schedulers = new WeakMap<QueryClient, ReadScheduler>();
 export const readScheduler = (client: QueryClient): ReadScheduler | undefined => schedulers.get(client);
 
 /**
- * The one owner of reading ahead. Opened tasks are read first. Pointer intent, the reader's next cards, and new
- * versions of already acquired views and histories can each ask for reads, one at a time, while the feed is live
- * and the tab is visible. An unread or closed History window is read ahead as its newest events alone.
+ * The one owner of reading ahead. Opened tasks are read first. Pointer intent and the reader's next cards can ask
+ * for reads one at a time, while the feed is live and the tab is visible. A closed reader keeps its acquired data
+ * and catches up when opened. A History is read ahead as its newest events alone.
  */
 export function startReadScheduler(client: QueryClient, host: Window = window): () => void {
   const wanted = new Map<string, Wanted>();
-  const markers = new WeakMap<Query, string | null>();
   let opening: Promise<unknown> | undefined, running = false, stopped = false;
   let nextTimer: number | undefined;
   const hash = (key: QueryKey) => JSON.stringify(key);
@@ -104,35 +99,16 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
     },
     stop() { stopped = true; host.clearTimeout(nextTimer); wanted.clear(); },
   };
-  // A held view or History whose required version rose, and that no reader shows now, is read again ahead of its reader.
-  // A folder's files are not: a working Task's list moves every few seconds, and a held one is shown while opening reads it.
   const stopLive = onReadEvent(client, event => {
-    if (event.kind === 'clear') { host.clearTimeout(nextTimer); wanted.clear(); return; }
-    if (event.kind !== 'live') return;
-    const index = readIndex(client);
-    if (!index) return;
-    for (const query of client.getQueryCache().getAll()) {
-      const kind = query.queryKey[0];
-      if (kind !== 'task' && kind !== 'task-history' || query.queryKey[1] !== index.root || query.state.data === undefined) continue;
-      const marker = readMarker(index, query.queryKey), before = markers.get(query);
-      markers.set(query, marker);
-      if (before === undefined || before === marker || query.isActive()) continue;
-      if (assessRead(client, query).needsRead) want(query.queryKey, 'required');
-    }
-    void pump();
-  });
-  // What each read was made against, recorded as it lands, so the next index can say whether that moved.
-  const stopCache = client.getQueryCache().subscribe(event => {
-    if (event.type !== 'updated' || event.action.type !== 'success') return;
-    const index = readIndex(client), kind = event.query.queryKey[0];
-    if (index && (kind === 'task' || kind === 'task-history')) markers.set(event.query, readMarker(index, event.query.queryKey));
+    if (event.kind === 'clear') { host.clearTimeout(nextTimer); wanted.clear(); }
+    if (event.kind === 'live') void pump();
   });
   const resume = () => { if (host.document.visibilityState !== 'hidden') void pump(); };
   host.document.addEventListener('visibilitychange', resume);
   const stopConnection = useConnection.subscribe(resume);
   schedulers.set(client, scheduler);
   return () => {
-    scheduler.stop(); stopLive(); stopCache(); stopConnection(); host.document.removeEventListener('visibilitychange', resume);
+    scheduler.stop(); stopLive(); stopConnection(); host.document.removeEventListener('visibilitychange', resume);
     if (schedulers.get(client) === scheduler) schedulers.delete(client);
   };
 }
