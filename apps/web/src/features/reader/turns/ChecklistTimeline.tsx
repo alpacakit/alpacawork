@@ -267,36 +267,10 @@ function RunFacts({ context, tally }: {
   tally: ChecklistRunTally | undefined;
 }) {
   const { t } = useTurnWords();
-  const names = (skills: readonly string[]) => skills.join(t("turns.and"));
-  const skills = (state: "done" | "failed" | "unknown") => [...new Set(context.skills
-    .filter(entry => state === "unknown" ? entry.state === "running" || entry.state === "unknown" : entry.state === state)
-    .flatMap(entry => entry.skills))];
-  const done = skills("done"), failed = skills("failed"), uncertain = skills("unknown");
-  const runWide = context.continuation === undefined ? tally : undefined;
-  const untimed = runWide?.skills.filter(skill => !done.includes(skill) && !failed.includes(skill) && !uncertain.includes(skill)) ?? [];
-  const missing = runWide && runWide.status !== "recorded" && runWide.status !== "empty"
-    ? t(`turns.checklist.timeline.tally${{ partial: "Partial", pending: "Pending", unsupported: "Unsupported", out_of_scope: "OutOfScope" }[runWide.status]}`)
-    : null;
-  const empty = runWide?.status === "empty" && !done.length && !failed.length && !uncertain.length
-    && !runWide.stepSkillsUntimed.length;
   const compactions = context.conversation.filter(entry => entry.change === "compacted");
   const starts = context.conversation.filter(entry => entry.change === "new");
   return <>
-    {(done.length || failed.length || uncertain.length || untimed.length || missing || empty || runWide?.stepSkillsUntimed.length || runWide?.priorSkills.length) ?
-      <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs" data-check-tally={runWide?.status}>
-        {done.length > 0 && <SkillFact label={t("turns.skills")}>{names(done)}</SkillFact>}
-        {failed.length > 0 && <SkillFact label={t("turns.checklist.timeline.skillsFailed", { skills: names(failed) })} mark="error">{names(failed)}</SkillFact>}
-        {uncertain.length > 0 && <SkillFact label={t("turns.checklist.timeline.skillsUnconfirmed", { skills: names(uncertain) })} mark="help">{names(uncertain)}</SkillFact>}
-        {untimed.length > 0 && <SkillFact label={t("turns.checklist.timeline.tallyRecorded")} quiet>{names(untimed)}</SkillFact>}
-        {!!runWide?.stepSkillsUntimed.length && <SkillFact label={t("turns.checklist.timeline.tallyUntimedSteps", { skills: names(runWide.stepSkillsUntimed) })} quiet>
-          {names(runWide.stepSkillsUntimed)}
-        </SkillFact>}
-        {!!runWide?.priorSkills.length && <SkillFact label={t("turns.checklist.timeline.tallyPrior", { skills: names(runWide.priorSkills) })} quiet>
-          {names(runWide.priorSkills)} <span className="whitespace-nowrap">· {t("turns.checklist.timeline.priorRun")}</span>
-        </SkillFact>}
-        {missing && <SkillFact label={missing} quiet />}
-        {empty && <SkillFact label={t("turns.checklist.timeline.tallyEmpty")} quiet />}
-      </div> : null}
+    <SkillRecord entries={context.skills} tally={context.continuation === undefined ? tally : undefined} />
     {starts.map(entry => <span key={entry.id} className="flex gap-1.5 text-xs text-conversation">
       <TimeCell at={entry.at} />{t("turns.anew")}{entry.because ? t(`turns.because.${entry.because}`, { defaultValue: "" }) : null}
     </span>)}
@@ -311,18 +285,50 @@ function RunFacts({ context, tally }: {
   </>;
 }
 
-/** Show the record status directly when there are no skill names to label. */
-function SkillFact({ label, mark, quiet, children }: {
-  label: string; mark?: "error" | "help"; quiet?: boolean; children?: ReactNode;
-}) {
-  const hasNames = children != null;
-  return <span className={`inline-flex min-w-0 items-start gap-1 ${quiet ? "text-soft" : "text-row-words"}`} title={hasNames ? label : undefined}>
-    {hasNames && <span className="sr-only">{label} </span>}
-    <span aria-hidden className={`flex-none ${quiet ? "rounded-sm border border-dashed border-rule px-px" : ""}`}>
-      {mark ? <Icon name={mark} className={`size-3.5 ${mark === "error" ? "text-(--sent-back)" : "text-soft"}`} /> : <UseMark kind="skill" />}
-    </span>
-    <span className="min-w-0 wrap-anywhere">{children ?? label}</span>
-  </span>;
+function SkillRecord({ entries, tally }: { entries: ResultContext["skills"]; tally: ChecklistRunTally | undefined }) {
+  const { t } = useTurnWords();
+  const [open, setOpen] = useState(false);
+  const skills = (state: "done" | "failed" | "unknown") => [...new Set(entries
+    .filter(entry => state === "unknown" ? entry.state === "running" || entry.state === "unknown" : entry.state === state)
+    .flatMap(entry => entry.skills))];
+  const done = skills("done"), failed = skills("failed"), uncertain = skills("unknown");
+  const untimed = tally?.skills.filter(skill => !done.includes(skill) && !failed.includes(skill) && !uncertain.includes(skill)) ?? [];
+  const hasSteps = done.length || failed.length || uncertain.length || tally?.stepSkillsUntimed.length;
+  if (!tally && !hasSteps) return null;
+
+  // Step records can contain evidence missing from the run-wide tally.
+  const status = !tally || (tally.status === "empty" && hasSteps) ? "individual" : tally.status;
+  const facts = [
+    ["skillsRead", done],
+    ["skillsFailed", failed],
+    ["skillsUnconfirmed", uncertain],
+    ["tallyRecorded", untimed],
+    ["tallyUntimedSteps", tally?.stepSkillsUntimed],
+    ["tallyPrior", tally?.priorSkills],
+  ] as const;
+  return <div data-check-tally={tally?.status} className="min-w-0 rounded-md border border-rule text-xs">
+    <button type="button" aria-expanded={open}
+      className={`flex min-h-9 w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md px-2 py-1.5 text-left ${PRESS}`}
+      onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }}>
+      <UseMark kind="skill" />
+      <span className="min-w-0 flex-1 basis-auto font-medium text-row-words">{t("turns.checklist.timeline.skillRecord.heading")}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-muted">
+        {t(`turns.checklist.timeline.skillRecord.${status}.label`)}
+        <DisclosureChevron open={open} />
+      </span>
+    </button>
+    <DisclosureBody open={open}>
+      <div className="flex min-w-0 flex-col gap-1.5 px-2 pb-2 text-row-words">
+        <p className="m-0 wrap-anywhere">{t(`turns.checklist.timeline.skillRecord.${status}.detail`)}</p>
+        {facts.some(([, list]) => list?.length) && <dl className="m-0 space-y-1">
+          {facts.map(([label, list]) => list?.length ? <div key={label} className="flex flex-wrap gap-x-1.5">
+            <dt className="text-muted">{t(`turns.checklist.timeline.${label}`)}</dt>
+            <dd className="m-0 min-w-0 wrap-anywhere">{list.join(t("turns.and"))}</dd>
+          </div> : null)}
+        </dl>}
+      </div>
+    </DisclosureBody>
+  </div>;
 }
 
 /** The recorded instruction behind a result or the creation of the check itself. */

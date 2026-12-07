@@ -789,23 +789,49 @@
         "reportAt": "At the time of this report",
         "nearbyRequest": "Most recent request received",
         "sameRun": "Continued from result {{n}}",
-        "skillsFailed": "Failed: {{skills}}",
-        "skillsUnconfirmed": "Unconfirmed: {{skills}}",
-        "tallyRecorded": "Run-wide, timing unknown",
+        "skillsRead": "Confirmed for this check",
+        "skillsFailed": "Read failed",
+        "skillsUnconfirmed": "Read unconfirmed",
+        "tallyRecorded": "Confirmed in this run (time unknown)",
+        "tallyUntimedSteps": "Step records from this run (time unknown)",
+        "tallyPrior": "Confirmed in earlier runs",
         "recipient": "Recipient",
-        "priorRun": "Earlier run",
-        "tallyPrior": "From prior runs: {{skills}}",
         "newestFirst": "Newest first",
         "oldestFirst": "Oldest first",
         "nthResult": "#{{n}} {{what}}",
         "sourceUnknown": "Source unavailable",
         "bodyUnknown": "Text not recorded",
-        "tallyOutOfScope": "This run's read record for skills (work instructions): not tallied",
-        "tallyPending": "This run's read record for skills (work instructions): tally unavailable",
-        "tallyEmpty": "This run's read record for skills (work instructions): 0 reads",
-        "tallyPartial": "This run's read record for skills (work instructions): partial",
-        "tallyUnsupported": "This run's read record for skills (work instructions): tally unsupported",
-        "tallyUntimedSteps": "Step log (untimed): {{skills}}",
+        "skillRecord": {
+          "heading": "Work instructions record",
+          "pending": {
+            "label": "Tally unavailable",
+            "detail": "The tally for this check’s run is unavailable. The total number of work instructions the AI read is unknown."
+          },
+          "empty": {
+            "label": "0 reads",
+            "detail": "The tally for this check’s run shows that the AI read zero work instructions."
+          },
+          "partial": {
+            "label": "Partial record",
+            "detail": "The record shows some of the work instructions the AI read during this run."
+          },
+          "recorded": {
+            "label": "Recorded",
+            "detail": "This record shows the work instructions the AI read during this run."
+          },
+          "individual": {
+            "label": "Step records",
+            "detail": "These are the individual step records associated with this check."
+          },
+          "unsupported": {
+            "label": "Tally unsupported",
+            "detail": "The AI used for this run does not support tallying work instruction reads."
+          },
+          "out_of_scope": {
+            "label": "Outside tally scope",
+            "detail": "This run’s tally does not include work instruction reads."
+          }
+        },
         "relation": {
           "run_request": "Instruction",
           "member_request": "Request",

@@ -747,23 +747,49 @@
         "reportAt": "此报告发出时",
         "nearbyRequest": "最近收到的请求",
         "sameRun": "接续第 {{n}} 次结果的同一运行",
-        "skillsFailed": "读取失败：{{skills}}",
-        "skillsUnconfirmed": "未确认：{{skills}}",
-        "tallyRecorded": "整次运行，时间不明",
+        "skillsRead": "本次检查已确认",
+        "skillsFailed": "读取失败",
+        "skillsUnconfirmed": "读取未确认",
+        "tallyRecorded": "本次运行已确认（时间未知）",
+        "tallyUntimedSteps": "本次运行的步骤记录（时间未知）",
+        "tallyPrior": "此前运行已确认",
         "recipient": "接收方",
-        "priorRun": "先前运行",
-        "tallyPrior": "此前运行读取：{{skills}}",
         "newestFirst": "最新优先",
         "oldestFirst": "最早优先",
         "nthResult": "第{{n}}次 {{what}}",
         "sourceUnknown": "无法确认来源",
         "bodyUnknown": "未记录正文",
-        "tallyOutOfScope": "本次运行的技能（工作指引）读取记录：统计范围外",
-        "tallyPending": "本次运行的技能（工作指引）读取记录：统计未获取",
-        "tallyEmpty": "本次运行的技能（工作指引）读取记录：0 条",
-        "tallyPartial": "本次运行的技能（工作指引）读取记录：仅部分统计",
-        "tallyUnsupported": "本次运行的技能（工作指引）读取记录：不支持统计",
-        "tallyUntimedSteps": "步骤记录（无时间）：{{skills}}",
+        "skillRecord": {
+          "heading": "工作指引记录",
+          "pending": {
+            "label": "未获取统计",
+            "detail": "尚未获取这次检查所在运行的统计，无法确定 AI 共读取了多少条工作指引。"
+          },
+          "empty": {
+            "label": "0 次读取",
+            "detail": "这次检查所在运行的统计显示，AI 读取工作指引的次数为 0。"
+          },
+          "partial": {
+            "label": "部分记录",
+            "detail": "记录列出了 AI 在本次运行中读取的部分工作指引。"
+          },
+          "recorded": {
+            "label": "已有记录",
+            "detail": "记录列出了 AI 在本次运行中读取的工作指引。"
+          },
+          "individual": {
+            "label": "步骤记录",
+            "detail": "这些是与本次检查相关的各步骤记录。"
+          },
+          "unsupported": {
+            "label": "不支持统计",
+            "detail": "本次运行使用的 AI 不支持统计工作指引的读取次数。"
+          },
+          "out_of_scope": {
+            "label": "不纳入统计",
+            "detail": "本次运行的统计不包含工作指引的读取次数。"
+          }
+        },
         "relation": {
           "run_request": "指示",
           "member_request": "请求",

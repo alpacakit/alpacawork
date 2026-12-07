@@ -832,23 +832,49 @@
         "reportAt": "Hora do relatório",
         "nearbyRequest": "Última solicitação recebida",
         "sameRun": "Continuação do resultado {{n}}",
-        "skillsFailed": "Falha na leitura: {{skills}}",
-        "skillsUnconfirmed": "Sem confirmação: {{skills}}",
-        "tallyRecorded": "Execução inteira, horário desconhecido",
+        "skillsRead": "Confirmado nesta verificação",
+        "skillsFailed": "Falha na leitura",
+        "skillsUnconfirmed": "Leitura não confirmada",
+        "tallyRecorded": "Confirmado nesta execução (horário desconhecido)",
+        "tallyUntimedSteps": "Registros de etapas desta execução (horário desconhecido)",
+        "tallyPrior": "Confirmado em execuções anteriores",
         "recipient": "Destinatário",
-        "priorRun": "Execução anterior",
-        "tallyPrior": "De execuções anteriores: {{skills}}",
         "newestFirst": "Mais recente primeiro",
         "oldestFirst": "Mais antigo primeiro",
         "nthResult": "#{{n}} {{what}}",
         "sourceUnknown": "Origem indisponível",
         "bodyUnknown": "Texto não registrado",
-        "tallyOutOfScope": "Registro de leitura de skills (instruções de trabalho) nesta execução: fora da contagem",
-        "tallyPending": "Registro de leitura de skills (instruções de trabalho) nesta execução: contagem indisponível",
-        "tallyEmpty": "Registro de leitura de skills (instruções de trabalho) nesta execução: 0 leituras",
-        "tallyPartial": "Registro de leitura de skills (instruções de trabalho) nesta execução: parcial",
-        "tallyUnsupported": "Registro de leitura de skills (instruções de trabalho) nesta execução: contagem não suportada",
-        "tallyUntimedSteps": "Registro de etapas (sem horário): {{skills}}",
+        "skillRecord": {
+          "heading": "Registro de instruções de trabalho",
+          "pending": {
+            "label": "Contagem indisponível",
+            "detail": "A contagem da execução desta verificação está indisponível. Não se sabe quantas instruções de trabalho a IA leu no total."
+          },
+          "empty": {
+            "label": "0 leituras",
+            "detail": "A contagem da execução desta verificação indica que a IA não leu nenhuma instrução de trabalho."
+          },
+          "partial": {
+            "label": "Registro parcial",
+            "detail": "O registro mostra algumas das instruções de trabalho que a IA leu durante esta execução."
+          },
+          "recorded": {
+            "label": "Registrado",
+            "detail": "O registro mostra as instruções de trabalho que a IA leu durante esta execução."
+          },
+          "individual": {
+            "label": "Registros por etapa",
+            "detail": "Estes são os registros de etapas associados a esta verificação."
+          },
+          "unsupported": {
+            "label": "Contagem sem suporte",
+            "detail": "A IA usada nesta execução não oferece suporte à contagem de leituras de instruções de trabalho."
+          },
+          "out_of_scope": {
+            "label": "Fora da contagem",
+            "detail": "A contagem desta execução não inclui leituras de instruções de trabalho."
+          }
+        },
         "relation": {
           "run_request": "Instrução",
           "member_request": "Solicitação",

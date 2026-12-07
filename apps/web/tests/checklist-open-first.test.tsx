@@ -422,7 +422,10 @@ test("a single result with its Run keeps its place in the timeline while its rec
   await waitFor(() => expect(shown(row)).toContain("Run result note."));
   const before = row.parentElement!.querySelector("[data-check-row=result][data-check-selected]");
   resolveTimeline({ runs: {}, entries: [{ kind: "skill_read", id: "rs1", at: from, run: "R1", actor: { role: "member", agent: "claude" }, skills: ["sample-skill"], timeSource: "reported", state: "done" }] });
-  await waitFor(() => expect(row.parentElement!.textContent).toContain("sample-skill"));
+  const skillToggle = await within(row.parentElement!).findByRole("button", { name: /skillRecord\.individual\.label/ });
+  expect(shown(row)).not.toContain("sample-skill");
+  skillToggle.click();
+  await waitFor(() => expect(shown(row)).toContain("sample-skill"));
   // The late record is added around it; the result keeps the same row and the same words.
   expect(row.parentElement!.querySelector("[data-check-row=result][data-check-selected]")).toBe(before);
   expect(shown(row)).toContain("Run result note.");
@@ -520,8 +523,12 @@ test("a result uses a linked request first, or the nearest recorded request in i
     expect(panel).not.toBeNull();
     return panel!;
   });
-  expect(within(initialSkills).getByText("turns.checklist.timeline.tallyEmpty")).toBeTruthy();
-  expect(initialSkills.textContent).not.toContain("turns.checklist.timeline.tallyPending");
+  const emptyToggle = within(initialSkills).getByRole("button", { name: /skillRecord\.empty\.label/ });
+  expect(emptyToggle.getAttribute("aria-expanded")).toBe("false");
+  expect(initialSkills.textContent).not.toContain("skillRecord.empty.detail");
+  emptyToggle.click();
+  await waitFor(() => expect(emptyToggle.getAttribute("aria-expanded")).toBe("true"));
+  expect(within(initialSkills).getByText("turns.checklist.timeline.skillRecord.empty.detail")).toBeTruthy();
   const fold = [...row.parentElement!.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent!.includes("timeline.earlier"))!;
   fold.click();
   await waitFor(() => expect(tryMarks(row)).toHaveLength(4));
@@ -534,7 +541,7 @@ test("a result uses a linked request first, or the nearest recorded request in i
   tryMarks(row)[2]!.click();
   await waitFor(() => expect(shown(row)).toContain("previous run request"));
   expect(shown(row)).toContain("timeline.nearbyRequest");
-  expect(shown(row)).toContain("timed-skill");
+  expect(shown(row)).not.toContain("timed-skill");
   expect(shown(row)).not.toContain("standalone answer");
   expect(shown(row)).not.toContain("duplicate original words");
   expect(shown(row)).not.toContain("unrelated request");
@@ -544,12 +551,18 @@ test("a result uses a linked request first, or the nearest recorded request in i
   (instruction.querySelector("button") as HTMLButtonElement).click();
   await waitFor(() => expect(instruction.querySelector("[data-check-instruction-recipient]")?.textContent)
     .toContain("reportFeed.row.party.member"));
-  const skills = selected.querySelector("[data-check-tally=pending]")!;
-  const tallyNotice = within(skills as HTMLElement).getByText("turns.checklist.timeline.tallyPending");
-  expect(tallyNotice.closest(".sr-only, [hidden], [aria-hidden=true]")).toBeNull();
-  expect(skills.textContent).not.toContain("turns.checklist.timeline.tallyEmpty");
-  expect(skills.textContent).toContain("previous-skill");
-  expect(skills.textContent).toContain("turns.checklist.timeline.priorRun");
+  const skills = selected.querySelector<HTMLElement>("[data-check-tally=pending]")!;
+  const pendingToggle = within(skills).getByRole("button", { name: /skillRecord\.pending\.label/ });
+  expect(pendingToggle.getAttribute("aria-expanded")).toBe("false");
+  expect(skills.textContent).not.toContain("previous-skill");
+  pendingToggle.click();
+  await waitFor(() => expect(pendingToggle.getAttribute("aria-expanded")).toBe("true"));
+  expect(within(skills).getByText("turns.checklist.timeline.skillRecord.pending.detail")).toBeTruthy();
+  expect(within(skills).getByText("timed-skill").previousElementSibling?.textContent).toBe("turns.checklist.timeline.skillsRead");
+  expect(within(skills).getByText("previous-skill").previousElementSibling?.textContent).toBe("turns.checklist.timeline.tallyPrior");
+  pendingToggle.click();
+  await waitFor(() => expect(pendingToggle.getAttribute("aria-expanded")).toBe("false"));
+  expect(skills.querySelector("[data-disclosure-body]")?.getAttribute("aria-hidden")).toBe("true");
 });
 
 test("a long history initially shows only checks since the last reopening and can disclose every prior counted result", async () => {

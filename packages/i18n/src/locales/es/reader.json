@@ -832,23 +832,49 @@
         "reportAt": "Hora del informe",
         "nearbyRequest": "Última solicitud recibida",
         "sameRun": "Continuación del resultado {{n}}",
-        "skillsFailed": "Falló la carga: {{skills}}",
-        "skillsUnconfirmed": "Sin confirmar: {{skills}}",
-        "tallyRecorded": "Ejecución completa, hora desconocida",
+        "skillsRead": "Confirmado en esta comprobación",
+        "skillsFailed": "Error de lectura",
+        "skillsUnconfirmed": "Lectura sin confirmar",
+        "tallyRecorded": "Confirmado en esta ejecución (hora desconocida)",
+        "tallyUntimedSteps": "Registros de pasos de esta ejecución (hora desconocida)",
+        "tallyPrior": "Confirmado en ejecuciones anteriores",
         "recipient": "Destinatario",
-        "priorRun": "Ejecución anterior",
-        "tallyPrior": "De ejecuciones anteriores: {{skills}}",
         "newestFirst": "Más reciente primero",
         "oldestFirst": "Más antiguo primero",
         "nthResult": "#{{n}} {{what}}",
         "sourceUnknown": "Fuente no disponible",
         "bodyUnknown": "Texto sin registrar",
-        "tallyOutOfScope": "Registro de lectura de skills (instrucciones de trabajo) en esta ejecución: fuera del conteo",
-        "tallyPending": "Registro de lectura de skills (instrucciones de trabajo) en esta ejecución: conteo no disponible",
-        "tallyEmpty": "Registro de lectura de skills (instrucciones de trabajo) en esta ejecución: 0 lecturas",
-        "tallyPartial": "Registro de lectura de skills (instrucciones de trabajo) en esta ejecución: parcial",
-        "tallyUnsupported": "Registro de lectura de skills (instrucciones de trabajo) en esta ejecución: conteo no admitido",
-        "tallyUntimedSteps": "Registro de pasos (sin hora): {{skills}}",
+        "skillRecord": {
+          "heading": "Registro de instrucciones de trabajo",
+          "pending": {
+            "label": "Recuento no disponible",
+            "detail": "No está disponible el recuento de la ejecución de esta comprobación. Se desconoce cuántas instrucciones de trabajo leyó la IA en total."
+          },
+          "empty": {
+            "label": "0 lecturas",
+            "detail": "El recuento de la ejecución de esta comprobación indica que la IA no leyó ninguna instrucción de trabajo."
+          },
+          "partial": {
+            "label": "Registro parcial",
+            "detail": "El registro muestra algunas de las instrucciones de trabajo que leyó la IA durante esta ejecución."
+          },
+          "recorded": {
+            "label": "Registrado",
+            "detail": "El registro muestra las instrucciones de trabajo que leyó la IA durante esta ejecución."
+          },
+          "individual": {
+            "label": "Registros por paso",
+            "detail": "Estos son los registros de pasos relacionados con esta comprobación."
+          },
+          "unsupported": {
+            "label": "Recuento no compatible",
+            "detail": "La IA de esta ejecución no permite contar las lecturas de instrucciones de trabajo."
+          },
+          "out_of_scope": {
+            "label": "Fuera del recuento",
+            "detail": "El recuento de esta ejecución no incluye las lecturas de instrucciones de trabajo."
+          }
+        },
         "relation": {
           "run_request": "Instrucción",
           "member_request": "Solicitud",
