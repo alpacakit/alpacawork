@@ -124,16 +124,6 @@ export function useChecklistTimeline(taskId: string | null, item: Item, open: bo
 }
 
 /**
- * Whether an opened record's timeline says anything: two or more results to compare, a reopening or setting aside, a
- * recorded instruction or run, or a failed read to show.
- */
-export function timelineIsShown(item: Item, results: readonly Try[], data: { entries: readonly unknown[] } | undefined, failed: boolean) {
-  return results.length >= 2
-    || item.events.some(event => event.kind === "reopened" || event.kind === "excluded")
-    || (data?.entries.length ?? 0) > 0 || failed;
-}
-
-/**
  * Whether a current check's result belongs in its timeline from the start: two or more to compare, a reopening or
  * setting aside, or one whose Run (or a record it cites) the timeline draws around it. It reads the item's own events
  * only, so a timeline read that arrives late or fails cannot move the result out of the place chosen here.
@@ -141,7 +131,6 @@ export function timelineIsShown(item: Item, results: readonly Try[], data: { ent
 export function timelineHasLead(item: Item, results: readonly Try[]) {
   return results.length >= 2
     || item.events.some(event => event.kind === "reopened" || event.kind === "excluded")
-    || results.some(({ event }) => event.run !== null)
     || item.events.some(event => event.run !== null || event.because !== null || citedInstruction(event));
 }
 
@@ -172,8 +161,7 @@ export function ChecklistTimeline({
   timelineRead,
   first = false,
   detailBody,
-  leadHere = false,
-  leadAbove = false,
+  leadPlacement,
 }: {
   taskId: string | null;
   item: Item;
@@ -189,10 +177,8 @@ export function ChecklistTimeline({
   first?: boolean;
   /** What a chosen result says beyond its row, where the lead is drawn here rather than said above the timeline. */
   detailBody?: (event: Sent) => React.ReactNode;
-  /** The current list puts its lead here, decided from the item's own events before any read: draw it even alone. */
-  leadHere?: boolean;
-  /** The current list says its lead above: draw only what is beside it, never the lead's own row again. */
-  leadAbove?: boolean;
+  /** Current checks show their lead once. A report also includes the timeline as it stood at the time. */
+  leadPlacement: "timeline" | "above" | "record";
 }) {
   const { t } = useTurnWords();
   const [order, setOrder] = useState<"desc" | "asc">("desc");
@@ -203,7 +189,10 @@ export function ChecklistTimeline({
     entry.kind === "instruction" && entry.sourceId ? [[entry.sourceId, entry] as const] : [])), [data]);
 
   // The lead said above is not drawn here again; what stands beside it still is.
-  const drawn = useMemo(() => leadAbove && shown ? all.filter(each => each.event !== shown) : all, [all, leadAbove, shown]);
+  const drawn = useMemo(
+    () => leadPlacement === "above" && shown ? all.filter(each => each.event !== shown) : all,
+    [all, leadPlacement, shown],
+  );
 
   const rows = useMemo(() => {
     const list: TimelineRow[] = [];
@@ -244,12 +233,11 @@ export function ChecklistTimeline({
 
   const resultCount = drawn.length;
   const extraCount = rows.length - resultCount;
-  const shows = leadHere
-    || (leadAbove ? extraCount > 0 || timelineRead.isError : timelineIsShown(item, all, data, timelineRead.isError));
+  const shows = leadPlacement === "timeline" || resultCount >= 2 || extraCount > 0 || timelineRead.isError;
   if (!shows) return null;
 
   const countText = resultCount === 0
-    ? extraCount > 0 ? t("turns.checklist.timeline.eventsOnly", { n: extraCount }) : null
+    ? extraCount > 0 ? t("turns.checklist.timeline.eventsOnly", { ns: "reader", n: extraCount }) : null
     : extraCount > 0
       ? t("turns.checklist.timeline.counts", { results: resultCount, events: extraCount })
       : t("turns.checklist.timeline.resultsOnly", { results: resultCount });

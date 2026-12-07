@@ -221,7 +221,7 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
   useEffect(() => {
     const head = headRef.current, well = wellRef.current;
     if (!open || !head?.closest("[data-checklist-scroll]") || !well) return;
-    return scrollReport(head, { revealThrough: checklistOpening(well) ?? well, keepTargetTop: true });
+    return scrollReport(head, { revealThrough: checklistOpening(well) ?? well });
   }, [open]);
   const all = tries(item), until = asOf(at), standing = standingAt(item, at);
   const chosen = all.find(each => each.event.seq === picked) ?? all.find(each => each.event === standing);
@@ -260,7 +260,7 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
       {sayLead && lead && <Said saidRef={saidRef} event={lead} n={chosen?.n} after={Date.parse(lead.at) > until} senders={senders} />}
       <ChecklistTimeline taskId={scope?.task ?? null} item={item} timelineRead={timelineRead} senders={senders} inWell={inWell} saidRef={saidRef} all={all} until={until} shown={lead} pick={pick}
         first={!sayLead} detailBody={current ? event => <ResultBody event={event} /> : undefined}
-        leadHere={leadInTimeline} leadAbove={current && !leadInTimeline} />
+        leadPlacement={current ? (leadInTimeline ? "timeline" : "above") : "record"} />
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
       {(item.pass.trim() !== item.text.trim() || item.reason) && <div className="flex flex-col gap-3 border-t border-rule pt-3">
         {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{item.pass}</p></Part>}
