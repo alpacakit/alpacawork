@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { get, type IncomingHttpHeaders, type ServerResponse } from 'node:http';
-import { gunzipSync } from 'node:zlib';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { createWebAssets } from '../apps/backend/test-dist/receiver/web-assets.js';
 import { runInNewContext } from 'node:vm';
 import { startServer } from '../apps/backend/test-dist/receiver/server.js';
@@ -44,12 +44,22 @@ function wire(url: string, headers: IncomingHttpHeaders) {
   });
 }
 
-test('packaged text gzip preserves decoded bytes and validators follow the selected representation', async () => {
+test('packaged text compression preserves decoded bytes and keeps a validator for each encoding', async () => {
   await serve(async base => {
     const html = await (await fetch(base)).text();
     const script = html.match(/src="(\/assets\/[^" ]+\.js)"/)![1]!;
     const identity = await wire(base + script, { 'accept-encoding': 'identity' });
-    const compressed = await wire(base + script, { 'accept-encoding': 'br, gzip' });
+    const compressed = await wire(base + script, { 'accept-encoding': 'br;q=0, gzip' });
+    const brotli = await wire(base + script, { 'accept-encoding': 'br, gzip' });
+    assert.equal(brotli.status, 200);
+    assert.equal(brotli.headers['content-encoding'], 'br');
+    assert.deepEqual(brotliDecompressSync(brotli.body), identity.body);
+    assert.notEqual(brotli.headers.etag, compressed.headers.etag);
+    assert.ok(brotli.body.length < compressed.body.length, 'Brotli saves bytes on the packaged entry');
+    const brotliCached = await wire(base + script, { 'accept-encoding': 'br, gzip', 'if-none-match': brotli.headers.etag });
+    assert.equal(brotliCached.status, 304);
+    assert.equal(brotliCached.body.length, 0);
+
     assert.equal(compressed.status, 200);
     assert.equal(compressed.headers['content-encoding'], 'gzip');
     assert.equal(compressed.headers.vary, 'Accept-Encoding');
@@ -74,12 +84,12 @@ test('packaged text gzip preserves decoded bytes and validators follow the selec
     const reverse = await wire(base + script, { 'accept-encoding': 'gzip', 'if-none-match': identity.headers.etag });
     assert.equal(reverse.status, 200);
     assert.deepEqual(reverse.body, compressed.body);
-    for (const encoding of ['', 'br', 'gzip;q=0, *;q=1', 'gzip;q=0.3, identity;q=1']) {
+    for (const encoding of ['', 'br;q=0, gzip;q=0, *;q=1', 'br;q=0.5, gzip;q=0.3, identity;q=1']) {
       const refused = await wire(base + script, { 'accept-encoding': encoding });
       assert.equal(refused.headers['content-encoding'], undefined, encoding);
       assert.deepEqual(refused.body, identity.body, encoding);
     }
-    const wildcard = await wire(base + script, { 'accept-encoding': '*;q=0.5' });
+    const wildcard = await wire(base + script, { 'accept-encoding': '*;q=0.5, br;q=0' });
     assert.equal(wildcard.headers['content-encoding'], 'gzip');
     assert.deepEqual(wildcard.body, compressed.body);
     const image = await wire(base + '/icons/icon-192-2c.png', { 'accept-encoding': 'gzip' });
