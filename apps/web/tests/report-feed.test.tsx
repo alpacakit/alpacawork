@@ -46,7 +46,7 @@ afterEach(cleanup);
 const idle = (id = "P1", taskId = "T1") => ({ id, taskId, agentId: `A${id}`, profileKey: "codex", responsible: true,
   active: true, revision: 1, startedAt: at, endedAt: null, headRunId: null,
   runtime: { displayState: "idle" as const, reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-    since: null, lastOutputAt: null, activityKind: null, toolName: null } });
+    since: null } });
 
 /** What a row says of who it was between, as a screen reader hears it, and its kind. */
 const said = (row: Element | null) => `${row?.querySelector("[data-row-said]")?.textContent ?? ""} · ${row?.querySelector("[data-row-kind]")?.textContent ?? ""}`;
@@ -739,7 +739,7 @@ test("the failed run's row opens close for that run only", () => {
 const workingPlacement = (id: string) => ({ id, taskId: "T1", agentId: `A${id}`, profileKey: "codex", responsible: id === "P1",
   active: true, revision: 1, startedAt: at, endedAt: null, headRunId: id === "P1" ? "R1" : `R${id.slice(1)}`,
   runtime: { displayState: "running" as const, reason: null, sourceRunIds: [], runningCount: 1, queuedCount: 0,
-    since: at, lastOutputAt: at, activityKind: null, toolName: null } });
+    since: at } });
 const note = (text: string) => ({ at, kind: "tool_start" as const, toolName: "Bash", doing: null, note: { at, text }, context: null, steps: [] });
 
 test("the working row heads the report column with the responsible person's time, words and model, each other person a row", async () => {
@@ -1144,7 +1144,7 @@ test("a waiting report with an estimate uses its saved title, description and lo
   const placement = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true,
     active: true, revision: 1, startedAt: at, endedAt: null, headRunId: "R1", runtime: {
       displayState: "idle" as const, reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-      since: null, lastOutputAt: null, activityKind: null, toolName: null } };
+      since: null } };
   const data = screenData(tree({ tasks: [task], placements: [placement],
     balls: { T1: userBall("review", saved.id, saved.at, { aboutRunId: "R1" }) }, runs: [run("R1")],
     history: { T1: historyFixture([{ id: "Lestimate", kind: "review", at: saved.at, state: "waiting", title: "Ready for review",
@@ -1210,7 +1210,7 @@ test("the reading column owns the title; the working row shows progress without 
   const placement = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true,
     active: true, revision: 1, startedAt: at, endedAt: null, headRunId: "R1",
     runtime: { displayState: "running" as const, reason: null, sourceRunIds: ["R1"], runningCount: 1, queuedCount: 0,
-      since: at, lastOutputAt: at, activityKind: null, toolName: null } };
+      since: at } };
   const data = screenData(tree({ tasks: [task], placements: [placement], runs: [run("R1", { state: "running", endedAt: null })] }));
   useViewStore.setState(useViewStore.getInitialState());
   useViewStore.getState().openTask("T1", { reader: true });

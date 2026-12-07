@@ -1,7 +1,7 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
 import { analysisChangesViewSchema, analysisUnitListSchema } from "@alpacawork/contract/analysis";
-import { AGENT_CHECK_READ_MS, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
+import { AGENT_CHECK_READ_MS, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, applyIndexRunPatch, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
 import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskProjectedFilesSchema, taskShelvedDetailSchema, taskProjectedTimelineAxisSchema, taskTimelineLanesSchema, applyTimelinePatch, type TaskTimelineLaneDTO, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type LiveWorkingTurnDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient, type QueryKey, type Query as QueryRecord } from "@tanstack/react-query";
 import { ApiError, createApi, retryOf } from "./client";
@@ -325,9 +325,8 @@ function patchRecord<V>(record: Record<string, V>, change: { upsert: Record<stri
   return next;
 }
 /**
- * One `patch` on the index it follows, key by key: rows, placements and Runs replaced or removed by ID; each changed
- * home row placed after the row it names (null: first, placeHomeRows); the counts, required versions and small fields
- * that changed. Null when the home rows it names are not the ones held: the patch does not follow this index.
+ * One `patch` on the index it follows, key by key: rows, placements, Runs, home positions, counts and required versions.
+ * Null when a Run's activity or a home position refers to a row missing from the resulting index.
  */
 export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO): ProjectedIndexDTO | null {
   const merge = <T extends { id: string }>(items: T[], change: { upsert: T[]; remove: string[] }) => {
@@ -338,10 +337,11 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
     return [...byId.values()];
   };
   const home = patch.home.upsert.length || patch.home.remove.length ? placeHomeRows(index.home, patch.home) : index.home;
-  if (!home) return null;
+  const runs = applyIndexRunPatch(index.runs, patch.runs);
+  if (!home || !runs) return null;
   const { counts, workingTurns, requiredPv } = patch;
   return { ...index, ...patch.meta, rev: patch.rev, sourcePv: patch.sourcePv,
-    tasks: merge(index.tasks, patch.tasks), placements: merge(index.placements, patch.placements), runs: merge(index.runs, patch.runs), home,
+    tasks: merge(index.tasks, patch.tasks), placements: merge(index.placements, patch.placements), runs, home,
     counts: { closed: patchRecord(index.counts.closed, counts.closed), home: patchRecord(index.counts.home, counts.home),
       tasks: patchRecord(index.counts.tasks, counts.tasks), children: patchRecord(index.counts.children, counts.children),
       all: counts.all ?? index.counts.all },

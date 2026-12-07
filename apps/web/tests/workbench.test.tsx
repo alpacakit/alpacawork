@@ -87,7 +87,7 @@ test("the C title key on a list row opens nothing: the screen makes no Task, eve
   const responsible = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true,
     active: true, revision: 1, startedAt: "2026-09-24T09:00:00Z", endedAt: null, headRunId: null,
     runtime: { displayState: "idle" as const, reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-      since: null, lastOutputAt: null, activityKind: null, toolName: null } };
+      since: null } };
   useViewStore.getState().openReader("T1");
   mount(screenData(tree({ tasks: [dto({ hash: "a".repeat(64), body: "Body h0\n" }), dto({ id: "T11", parentId: "T1", title: "Child one" })],
     placements: [responsible], home: homeFixture([{ taskId: "T1", section: "doing", summary: { done: 0, total: 1 } }]) })));

@@ -229,8 +229,10 @@ export type Projection = {
 export type FixtureTree = ControlTreeDTO & Projection;
 /** A tree the fixture answers from: one `tree` made, or a bare control tree, of which nothing is projected. */
 type Served = ControlTreeDTO & Partial<Projection>;
-export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks"> & { tasks?: (ControlTaskDTO | TaskFixture)[] } = {}): FixtureTree => {
-  const { projectIds = {}, home = [], questions = [], userQuestions = {}, userReviews = {}, history = {}, children = {}, usage = {}, runningRuns = {}, workingTurns = {}, tasks: given = [dto()], ...read } = overrides;
+export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks" | "placements"> & {
+  tasks?: (ControlTaskDTO | TaskFixture)[]; placements?: ProjectedIndexDTO["placements"];
+} = {}): FixtureTree => {
+  const { placements = [], projectIds = {}, home = [], questions = [], userQuestions = {}, userReviews = {}, history = {}, children = {}, usage = {}, runningRuns = {}, workingTurns = {}, tasks: given = [dto()], ...read } = overrides;
   const fixtures = given.map((item): TaskFixture => "task" in item ? item : { task: item });
   const listed = fixtures.map(({ task }) => ({ ...task, parentId: parentOf(task) }));
   const tasks = listed.some(task => task.id === PROJECT_TASK) ? listed : [...listed, project()];
@@ -243,7 +245,9 @@ export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks"> & { tasks?: 
       .map(task => [task.id, { fields: [...DEFAULT_SCHEMA], from: null }])),
     taskValues: Object.fromEntries(tasks.map(task => [task.id, task.values])),
     working: [], historyFacts: { answerTexts: {}, placementRoles: {}, runRoles: {}, deliveries: [], coordinatorRuns: {} }, dialogues: [], requestedByUser: {}, errors: [], writable: true, ...read,
-    tasks, placements: read.placements ?? [], runs: read.runs ?? [], requests: read.requests ?? [], replies: read.replies ?? {},
+    tasks, placements: placements.map(placement => ({ ...placement,
+      runtime: { lastOutputAt: null, activityKind: null, toolName: null, ...placement.runtime } })),
+    runs: read.runs ?? [], requests: read.requests ?? [], replies: read.replies ?? {},
     balls: { ...read.balls, ...Object.fromEntries(fixtures.flatMap(({ task, ball }) => ball ? [[task.id, ball]] : [])) },
   }), projectIds: { ...projectIds, ...Object.fromEntries(fixtures.flatMap(({ task, projectId }) => projectId ? [[task.id, projectId]] : [])) },
   home, questions, userQuestions, userReviews, history, children, usage, runningRuns, workingTurns };
@@ -308,6 +312,12 @@ export function rowOf(task: ControlTaskDTO, value: Served = tree()): TaskRowDTO 
  * A fixture task's values: its body as the `notes` field, in the default schema, with the context they render as.
  */
 const valuesOf = (task: ControlTaskDTO) => valuesView(task.values as TaskValues);
+/** Some test inputs come from the command tree, which includes a placement's activity summary. */
+function screenPlacement(placement: ControlTreeDTO['placements'][number]): ProjectedIndexDTO['placements'][number] {
+  const { runtime: { lastOutputAt: _output, activityKind: _kind, toolName: _tool, ...runtime }, context: _context, ...row } = placement;
+  return { ...row, runtime };
+}
+
 /** `field list` as the server answers it: the app's default fields, none changed. */
 export const fieldList = () => ({ fields: DEFAULT_FIELDS.map(def => ({ ...def,
   system: isSystemField(def.id), default: true, stored: false,
@@ -317,9 +327,8 @@ export const valuesView = (values: TaskValues) =>
   ({ values, fields: [...DEFAULT_SCHEMA], from: null, context: renderContext(DEFAULT_SCHEMA, values, fieldCatalog([])) });
 const viewOf = ({ files: _files, ...task }: ControlTaskDTO, value: Served) => ({ task: { ...task,
   log: viewReportLog(task.log, new Set(value.placements.filter(item => item.taskId === task.id && item.responsible).map(item => item.id))) },
-  // What activity files say reaches the screen through the list alone: a view carries none of it.
-  placements: value.placements.filter(placement => placement.taskId === task.id)
-    .map(({ runtime: { lastOutputAt: _o, activityKind: _k, toolName: _t, ...runtime }, ...placement }) => ({ ...placement, runtime })),
+  placements: value.placements.filter(placement => placement.taskId === task.id).map(screenPlacement),
+  // What activity files say reaches the screen through the list alone.
   runs: value.runs.filter(run => value.placements.some(placement => placement.taskId === task.id && placement.headRunId === run.id))
     .map(({ activity: _a, errorCause: _e, ...run }) => run),
   requestHeads: value.requests.filter((request) => request.taskId === task.id).map(({ body, ...request }) => ({
@@ -358,7 +367,7 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
     running: rows.filter(row => running.has(row.id) && within(scope, row.id)).length });
   return projectedIndexSchema.parse({ restoreId: "initial", generation: "a", rev, sourcePv: Math.max(0, ...Object.values(requiredPv).flatMap(Object.values)),
     requiredPv: { view: {}, files: {}, history: {}, page: {}, timeline: {}, search: {}, ...requiredPv }, root: value.root, tasks: rows,
-    placements: value.placements, runs: value.runs, home: home.filter((row) => row.section !== "done"),
+    placements: value.placements.map(screenPlacement), runs: value.runs, home: home.filter((row) => row.section !== "done"),
     workingTurns: value.workingTurns ?? {},
     projectShelfVersion: "a".repeat(64),
     projects: listed.map(project => ({ ...project, counts: menu(project.id) })),

@@ -63,7 +63,7 @@ const placement = (id: string, responsible: boolean): PlacementDTO => ({
   id, taskId: "T1", agentId: `A-${id}`, profileKey: "codex", responsible, active: true,
   revision: 1, startedAt: at(0), endedAt: null, headRunId: null,
   runtime: { displayState: "idle", reason: null, sourceRunIds: [], runningCount: 0,
-    queuedCount: 0, since: null, lastOutputAt: null, activityKind: null, toolName: null },
+    queuedCount: 0, since: null },
 });
 const request = (id: string, placementId: string, recipientRole: "owner" | "worker"): ControlRequestDTO => ({
   id, taskId: "T1", placementId, runId: null, aboutRunId: null, purpose: "instruction",

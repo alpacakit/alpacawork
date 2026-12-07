@@ -34,7 +34,7 @@ const flushReads = () => new Promise<void>(resolve => setTimeout(resolve, 20));
 const person = { id: 'P1', taskId: 'T1', agentId: 'A1', profileKey: 'codex', responsible: true, active: true,
   revision: 1, startedAt: '2026-09-24T09:00:00Z', endedAt: null, headRunId: null,
   runtime: { displayState: 'idle', reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-    since: null, lastOutputAt: null, activityKind: null, toolName: null } } as any;
+    since: null } } as any;
 
 beforeAll(() => startI18n());
 beforeEach(() => {

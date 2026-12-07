@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { startReadRetention } from './read-retention';
 import { hashKey, notifyManager, replaceEqualDeep, type Query as QueryRecord, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { projectShelfSchema, type ProjectShelfDTO, controlTaskHeadSchema, projectedIndexSchema, taskHistorySchema, taskProjectedPageSchema, taskProjectedFilesSchema, taskProjectedViewSchema, taskTimelineLaneSchema, taskProjectedTimelineAxisSchema, taskProjectedSearchSchema, closedPageScope,
-  type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewPlacementDTO, type TaskViewRunDTO, type PlacementDTO, type ControlRunDTO } from '@alpacawork/contract/control';
+  type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewRunDTO, type ControlRunDTO } from '@alpacawork/contract/control';
 import { noticeStateResponseSchema, personalSettingsResponseSchema, taskChecklistViewSchema, taskRunStatsSchema, turnWorkSchema } from '@alpacawork/contract';
 import { analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema,
   analysisUsageViewSchema, analysisChangesViewSchema } from '@alpacawork/contract/analysis';
@@ -839,17 +839,8 @@ export function losesReadProtection(index: ProjectedIndexDTO, before: ReadEntry[
   const a = readProtections(index, before), b = readProtections(index, remaining);
   return [...a.refusals].some(id => !b.refusals.has(id)) || [...a.versions].some(([id, version]) => (b.versions.get(id) ?? 0) < version);
 }
-/**
- * A view's placement or Run in the list's shape. What activity files say (a placement's last output and tool, a Run's
- * activity) reaches the screen through the list alone: a view carries none, so one the list does not hold has none yet,
- * and the list's own entry is always the one kept (folds put the list first).
- */
-const listedPlacements = new WeakMap<TaskViewPlacementDTO, PlacementDTO>(), listedRuns = new WeakMap<TaskViewRunDTO, ControlRunDTO>();
-export function listedPlacement(placement: TaskViewPlacementDTO): PlacementDTO {
-  let listed = listedPlacements.get(placement);
-  if (!listed) { listed = { ...placement, runtime: { ...placement.runtime, lastOutputAt: null, activityKind: null, toolName: null } }; listedPlacements.set(placement, listed); }
-  return listed;
-}
+// A Task view supplies Run records independently of live activity.
+const listedRuns = new WeakMap<TaskViewRunDTO, ControlRunDTO>();
 export function listedRun(run: TaskViewRunDTO): ControlRunDTO {
   let listed = listedRuns.get(run);
   if (!listed) { listed = { ...run, activity: null }; listedRuns.set(run, listed); }
@@ -944,7 +935,7 @@ function foldReadFacts(client: QueryClient, display: boolean): ProjectedIndexDTO
       // A Task no list holds (a closed one opened directly) is a fact of what the server last said by its view, so a
       // write to it is checked against it; it invents no row on screen (only lists and pages draw rows).
       else if (!row && !display) offer(viewRow(value, undefined));
-      for (const placement of value.placements) if (display || !refused.has(placement.taskId)) placements.set(placement.id, listedPlacement(placement));
+      for (const placement of value.placements) if (display || !refused.has(placement.taskId)) placements.set(placement.id, placement);
       for (const run of value.runs) if (display || !refused.has(run.taskId)) runs.set(run.id, listedRun(run));
     }
   }

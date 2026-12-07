@@ -152,12 +152,9 @@ const runsAwaitingDecision = (people: PeopleIndex) => {
   return known;
 };
 /**
- * A Run or placement as it stands apart from its agent's work going on: a Run's activity and usage, a placement's last
- * output and tool. These change many times a second while it works; the working card reads them itself.
+ * Run activity and usage can change many times a second while the agent works. The working card reads them itself.
  */
-const apartFromWork = (item: ControlRunDTO | PlacementDTO) => "runtime" in item
-  ? { ...item, runtime: { ...item.runtime, lastOutputAt: null, activityKind: null, toolName: null } }
-  : { ...item, activity: null, usage: null };
+const apartFromWork = (item: ControlRunDTO | PlacementDTO) => "runtime" in item ? item : { ...item, activity: null, usage: null };
 const sameItemApartFromWork = (a: ControlRunDTO | PlacementDTO | undefined, b: ControlRunDTO | PlacementDTO | undefined) =>
   a === b || !!a && !!b && sameValue(apartFromWork(a), apartFromWork(b));
 const sameApartFromWork = <T extends ControlRunDTO | PlacementDTO>(a: readonly T[], b: readonly T[]) =>

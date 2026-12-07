@@ -16,7 +16,7 @@ import { emptyWorkspaceRecords, ownerLookup, resultHeadOf, type DatabaseWorkspac
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
 import { readTask } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
-import { affected, withoutActivity } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
+import { affected, taskViewRun } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { coordinatorRecord } from './runs-fixtures.ts';
 import type { PublishedFrame, RunFileRecord } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 const pv = (n: number) => n as ProjectionVersion;
@@ -84,15 +84,24 @@ test('activity updates list patches without aging the opened view, while batched
       const impact = affected({ before: before.records, after: after.records, keys, owners: new Set([task]) });
       assert.deepEqual([...impact.tasks.get(task)!], ['row'], 'activity reaches only the list');
       assert.equal(after.requiredPv.view[task], before.requiredPv.view[task], 'activity must not request a detail reload');
-      assert.deepEqual(withoutActivity(after.derived(task)!), withoutActivity(before.derived(task)!));
+      assert.deepEqual(after.derived(task)!.placements, before.derived(task)!.placements);
+      assert.deepEqual(after.derived(task)!.runs.map(taskViewRun), before.derived(task)!.runs.map(taskViewRun));
       const patch = after.patch!;
       assert.deepEqual(patch.requiredPv.view.upsert, {});
       assert.deepEqual(patch.tasks.upsert, [], 'activity leaves the list row facts intact');
-      assert.deepEqual(patch.runs.upsert.find(run => run.id === 'R4')?.activity, files.activity);
-      assert.equal(patch.runs.upsert.find(run => run.id === 'R4')?.errorCause, files.errorCause);
-      assert.equal(patch.placements.upsert.find(placement => placement.taskId === task)?.runtime.lastOutputAt, files.activity!.at);
+      assert.deepEqual(patch.placements, { upsert: [], remove: [] });
+      if (files.errorCause) {
+        const run = patch.runs.upsert.find(run => run.id === 'R4');
+        assert.deepEqual(run?.activity, files.activity);
+        assert.equal(run?.errorCause, files.errorCause);
+      } else {
+        assert.deepEqual(patch.runs, { upsert: [], remove: [], activity: { R4: files.activity } });
+      }
       before = after;
     }
+    const unchanged = await owner.read(journal.append([{ kind: 'activity', id: 'R4' }]));
+    assert.equal(unchanged.rev, before.rev);
+    assert.equal(unchanged.patch, null);
     // Activity in the same publication must never suppress a real record change.
     for (const kind of ['log', 'run'] as const) {
       const keys: ChangeKey[] = [{ kind: 'activity', id: 'R4' }];

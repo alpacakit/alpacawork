@@ -187,9 +187,12 @@ export const placementRuntimeSchema = z.object({
   reason: z.string().nullable(),
   sourceRunIds: z.array(runIdSchema), runningCount: z.number().int().nonnegative(),
   queuedCount: z.number().int().nonnegative(), since: z.iso.datetime({ offset: true }).nullable(),
+}).strict();
+/** The activity summary included in command reads of a placement. */
+const placementActivityFields = {
   lastOutputAt: z.iso.datetime({ offset: true }).nullable(),
   activityKind: runActivityKindSchema.nullable(), toolName: z.string().nullable(),
-}).strict();
+};
 /**
  * Compacting a conversation before the instruction of `run` (task request --compact, task report --next-conversation
  * compact). pending: the Run waits to start; sent: went with its first input; compacted / failed: what the agent said;
@@ -224,12 +227,17 @@ const placementFields = {
   compaction: compactionSchema.nullable().optional(),
   runtime: placementRuntimeSchema,
 };
-export const placementSchema = z.strictObject({
+export const placementSchema = z.strictObject(placementFields).superRefine(checkPlacement);
+const controlPlacementFields = {
   ...placementFields,
+  runtime: placementRuntimeSchema.extend(placementActivityFields),
+};
+const controlTreePlacementSchema = z.strictObject({
+  ...controlPlacementFields,
   context: contextViewSchema.nullable().optional(),
 }).superRefine(checkPlacement);
 export const taskGetPlacementSchema = z.strictObject({
-  ...placementFields,
+  ...controlPlacementFields,
   context: contextViewSchema.extend({
     /** Null until this model has reported its first reading. */
     observedAt: contextViewSchema.shape.observedAt.nullable(),
@@ -311,7 +319,7 @@ export const startOrderSchema = z.object({
 }).strict();
 export type StartOrderDTO = z.infer<typeof startOrderSchema>;
 export const controlTreeSchema = z.object({
-  root: z.string(), tasks: z.array(controlTaskSchema), placements: z.array(placementSchema),
+  root: z.string(), tasks: z.array(controlTaskSchema), placements: z.array(controlTreePlacementSchema),
   runs: z.array(controlRunSchema), requests: z.array(controlRequestSchema),
   replies: z.record(taskIdSchema, controlReplySchema),
   /** Each Task's ball as the server derives it; absent when nobody's move is awaited. */
@@ -887,10 +895,6 @@ export type TaskAncestorHeadDTO = z.infer<typeof taskAncestorHeadSchema>;
 export const taskViewRowSchema = taskRowSchema.omit({ movedAt: true, usageBelow: true, runsBelow: true, rowFacts: true }).strict();
 export type TaskViewRowDTO = z.infer<typeof taskViewRowSchema>;
 /** Activity files reach the screen through the live index alone, independently of opened Task freshness. */
-export const taskViewPlacementSchema = z.object({ ...placementSchema.shape,
-  runtime: placementRuntimeSchema.omit({ lastOutputAt: true, activityKind: true, toolName: true }),
-}).strict().superRefine(checkPlacement);
-export type TaskViewPlacementDTO = z.infer<typeof taskViewPlacementSchema>;
 export const taskViewRunSchema = controlRunSchema.omit({ activity: true, errorCause: true }).strict();
 export type TaskViewRunDTO = z.infer<typeof taskViewRunSchema>;
 /** `GET /api/task/view` as the projection answers it: its own row, its ancestors' heads, and no home section. */
@@ -898,7 +902,7 @@ export const taskProjectedViewSchema = taskViewSchema.extend({
   ...projectionSourceFields,
   task: viewedTaskSchema,
   row: taskViewRowSchema,
-  placements: z.array(taskViewPlacementSchema), runs: z.array(taskViewRunSchema),
+  runs: z.array(taskViewRunSchema),
   /** From the top project down to the parent. */
   ancestors: z.array(taskAncestorHeadSchema),
 }).strict();
@@ -959,7 +963,11 @@ const keyedPatch = <K extends z.ZodType<string>, V extends z.ZodType>(key: K, va
 export const indexPatchSchema = z.object({
   rev: z.number().int().positive(),
   ...projectionSourceFields,
-  tasks: upserts(taskRowSchema).extend({ remove: z.array(taskIdSchema) }), placements: upserts(placementSchema), runs: upserts(controlRunSchema),
+  tasks: upserts(taskRowSchema).extend({ remove: z.array(taskIdSchema) }), placements: upserts(placementSchema),
+  runs: upserts(controlRunSchema).extend({
+    /** Activity for existing Runs whose other fields stayed the same. */
+    activity: z.record(runIdSchema, controlRunSchema.shape.activity).optional(),
+  }),
   home: z.object({ upsert: z.array(z.object({ row: homeRowSchema, after: taskIdSchema.nullable() }).strict()),
     remove: z.array(taskIdSchema) }).strict(),
   counts: z.object({
@@ -981,6 +989,22 @@ export const indexPatchSchema = z.object({
   meta: z.object(indexFields).partial().strict(),
 }).strict();
 export type IndexPatchDTO = z.infer<typeof indexPatchSchema>;
+
+/** Apply Run changes in index order. An activity update needs the Run record from the preceding index. */
+export function applyIndexRunPatch(runs: ControlRunDTO[], change: IndexPatchDTO['runs']): ControlRunDTO[] | null {
+  const activity = Object.entries(change.activity ?? {});
+  if (!change.upsert.length && !change.remove.length && !activity.length) return runs;
+  const byId = new Map(runs.map(run => [run.id, run]));
+  for (const run of change.upsert) byId.set(run.id, run);
+  for (const id of change.remove) byId.delete(id);
+  for (const [id, value] of activity) {
+    const run = byId.get(id);
+    if (!run) return null;
+    byId.set(id, { ...run, activity: value });
+  }
+  return [...byId.values()];
+}
+
 /** The whole index of the projection: the current one with its generation's versions and every resource's requiredPv. */
 export const projectedIndexSchema = controlIndexSchema.omit({ counts: true }).extend({
   sourcePv: projectionVersionSchema,

@@ -123,7 +123,7 @@ test("opening a finished task supplies its responsible placement without enlargi
     id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true, active: true,
     revision: 1, startedAt: "2026-09-24T09:00:00Z", endedAt: null, headRunId: null,
     runtime: { displayState: "idle", reason: null, sourceRunIds: [], runningCount: 0,
-      queuedCount: 0, since: null, lastOutputAt: null, activityKind: null, toolName: null },
+      queuedCount: 0, since: null },
   };
   const value = tree({ tasks: [dto({ state: "done" })], placements: [person] });
   const index = { ...indexOf(value), tasks: [], placements: [] };

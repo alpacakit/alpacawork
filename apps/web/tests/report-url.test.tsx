@@ -41,7 +41,7 @@ afterEach(() => { cleanup(); history.replaceState(null, "", "/"); });
 const owner = { kind: "placement" as const, placementId: "P1" };
 const placement = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true, active: true, revision: 1,
   startedAt: "2026-10-10T09:00:00Z", endedAt: null, headRunId: null, runtime: { displayState: "idle" as const, reason: null,
-    sourceRunIds: [], runningCount: 0, queuedCount: 0, since: null, lastOutputAt: null, activityKind: null, toolName: null } };
+    sourceRunIds: [], runningCount: 0, queuedCount: 0, since: null } };
 const instruction = controlRequestSchema.parse({ id: "Q1", taskId: "T1", placementId: "P1", runId: "R1", aboutRunId: null, recipientRole: "owner",
   purpose: "instruction", author: { kind: "human" }, mode: "new", body: "First instruction\n\nInstruction continued", submittedAt: "2026-10-10T09:00:00Z",
   deliveryState: "queued" });

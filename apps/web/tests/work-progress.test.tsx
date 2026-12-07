@@ -6,7 +6,7 @@ import { at, logEntry, run, screenData, taskFixture, tree } from "./fixtures";
 const placement = { id: "P1", taskId: "T1", agentId: "A-P1", profileKey: "codex", responsible: true, active: true, revision: 1,
   startedAt: at, endedAt: null, headRunId: "R1",
   runtime: { displayState: "attention" as const, reason: "exit" as const, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-    since: null, lastOutputAt: null, activityKind: null, toolName: null } };
+    since: null } };
 const report = (id: string, time: string, title = " report ", runId: string | undefined = "R1") =>
   logEntry({ id, kind: "reported", at: time, title, runId });
 function fixture(runs: ControlRunDTO[] = [run()]) {

@@ -4,7 +4,7 @@ import { CONFIG_FILE } from '@alpacawork/raw';
 import { RunStore, type ReadRunSnapshot } from '@alpacawork/runs';
 import { runFolder, type ReadRunRecord, type RunActivityView, type RunRecord } from '@alpacawork/contract/run';
 import type { PlacementStore } from './placements.js';
-import { projectPlacementRuntimes } from './runtime.js';
+import { placementActivity, projectPlacementRuntimes } from './runtime.js';
 import { recordedRun } from '../runs/run-view.js';
 import { readRunActivity } from '../runs/activity.js';
 import { readRunActivityView } from '../agents/context-limits.js';
@@ -46,11 +46,13 @@ export function projectPlacements(root: string, placed: ReturnType<PlacementStor
   runs: readonly ControlRunDTO[] | null) {
   const byTask = new Map(tasks.map(task => [task.id, runtimeTask(task)]));
   const activity = (id: RunRecord['id']) => readRunActivity(runFolder(root, id));
-  const runtimes = projectPlacementRuntimes(placed, byTask, runs, activity);
+  const runtimes = projectPlacementRuntimes(placed, byTask, runs);
   const compactions = readControl(root, db => latestCompactions(db, placed.map(placement => placement.id)));
-  return placed.map(placement => ({ ...placement,
-    responsible: placement.active && placement.responsible,
-    runtime: runtimes.get(placement.id)!, compaction: compactions.get(placement.id) ?? null }));
+  return placed.map(placement => {
+    const runtime = runtimes.get(placement.id)!;
+    return { ...placement, responsible: placement.active && placement.responsible,
+      runtime: { ...runtime, ...placementActivity(runtime, activity) }, compaction: compactions.get(placement.id) ?? null };
+  });
 }
 
 /** Workspace facts exist independently of any listed project. */
