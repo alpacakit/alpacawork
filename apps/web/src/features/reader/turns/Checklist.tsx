@@ -86,7 +86,9 @@ function ChecklistDropdown({ taskId, projectId, title, read, last }: {
 }) {
   const { t } = useTurnWords();
   const [open, setOpen] = useState(false);
-  const phone = useNarrow() && useSurfaceDocument() === document;
+  // The document is read before the width decides the surface, as Popup does: a hook cannot be left to the condition.
+  const page = useSurfaceDocument();
+  const phone = useNarrow() && page === document;
   const bar = useRef<HTMLElement>(null), trigger = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element[]>([]);
   const id = useId();
@@ -177,7 +179,7 @@ function ChecklistSheet({ open, onOpenChange, taskId, projectId, title, read, la
   const kept = useDeviceValue(checklistSheetShare), readerShare = useDeviceValue(sheetShare);
   // A little above the reader's sheet, so a sheet over a sheet reads as two.
   const startShare = Math.min(SHEET_SHARE_RANGE[1], Math.max(SHEET_SHARE_RANGE[0], kept ?? readerShare + 0.02));
-  const scroll = useChecklistScroll("history-checklist-sheet");
+  const scroll = useChecklistScroll(open ? "history-checklist-sheet" : null);
   const list = read.data?.checklist;
   // The list of checks opened from the sheet is the sheet's page: it goes when the sheet does (so reopening the sheet
   // shows the checks, not the list a last opening went on to).
@@ -199,12 +201,18 @@ function ChecklistSheet({ open, onOpenChange, taskId, projectId, title, read, la
   </ModalSheet>;
 }
 
-/** The scrollport of a list of checks, held where a person pressed through the reader's reading-position owner. */
-function useChecklistScroll(place: string) {
+/**
+ * The scrollport of a list of checks, held where a person pressed through the reader's reading-position owner. The owner
+ * takes its scrollport once, so it is told when the port is here: a phone's sheet mounts its content a commit after it
+ * opens (a Radix portal), and closes without it. `place` null leaves the list unheld (no sheet is open).
+ */
+function useChecklistScroll(place: string | null) {
   const scroll = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
   const stay = useCallback(() => {}, []);
-  useReaderReportPosition(scroll, place, placing, stay);
-  return scroll;
+  const [here, setHere] = useState(false);
+  const attach = useCallback((node: HTMLDivElement | null) => { scroll.current = node; setHere(node !== null); }, []);
+  useReaderReportPosition(scroll, place && here ? place : null, placing, stay);
+  return attach;
 }
 
 /**
@@ -212,8 +220,8 @@ function useChecklistScroll(place: string) {
  * chosen result keeps its place when the timeline above it shrinks, and the History behind the dropdown stays still.
  */
 function ChecklistScroll({ children }: { children: ReactNode }) {
-  const scroll = useChecklistScroll("history-checklist");
-  return <div ref={scroll} data-checklist-scroll className="overflow-y-auto overscroll-contain rounded-b-md border-x border-b border-lit-line bg-lit px-2.5 pb-1">{children}</div>;
+  const attach = useChecklistScroll("history-checklist");
+  return <div ref={attach} data-checklist-scroll className="overflow-y-auto overscroll-contain rounded-b-md border-x border-b border-lit-line bg-lit px-2.5 pb-1">{children}</div>;
 }
 
 /**

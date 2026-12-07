@@ -223,6 +223,64 @@ checklistTest('the checklist ends at its last item when opened partway through H
   expect(await history.evaluate(element => element.scrollTop)).toBe(400);
 });
 
+const checklistPlaceTest = readOnlyTest(root => {
+  projectRows(root, ['T111']);
+  const control = new ControlStore(root);
+  try {
+    control.write(db => {
+      const { id } = db.prepare("SELECT id FROM tasks WHERE external_id='T111'").get()!;
+      const append = (event: Parameters<typeof appendChecklistEvent>[2]) => appendChecklistEvent(db, String(id), event);
+      for (let item = 1; item <= 12; item++)
+        append({ kind: 'added', item, at: `2026-10-01T12:${String(item).padStart(2, '0')}:00.000Z`, run: null, because: null,
+          detail: { text: `Waiting check ${item}`, pass: `Waiting check ${item} is clear`, how: 'self', path: 'Screens', source: { kind: 'none' } } });
+      append({ kind: 'added', item: 13, at: '2026-10-01T12:30:00.000Z', run: null, because: null,
+        detail: { text: 'The long comment keeps its place', pass: 'The comment stays where it was read', how: 'self', path: 'Screens', source: { kind: 'none' } } });
+      append({ kind: 'ng', item: 13, at: '2026-10-02T09:10:00.000Z', run: null, because: null,
+        detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ng',
+          note: `${'The first comment is long. '.repeat(20)}End of the first comment.` } });
+      append({ kind: 'ok', item: 13, at: '2026-10-03T09:10:00.000Z', run: null, because: null,
+        detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: 'self', via: 'ok',
+          note: `${'The latest comment is long. '.repeat(20)}End of the latest comment.` } });
+    });
+  } finally { control.close(); }
+});
+
+checklistPlaceTest("a result chosen low in a phone's checklist sheet keeps its place", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, runtime, '?task=T111&agent=1');
+  const sheet = page.locator("[role=dialog][data-slot='sheet']");
+  await page.locator('[data-checklist-toggle]').click();
+  await expect(sheet).toBeVisible();
+  await settleMotion(page, sheet);
+  const check = sheet.locator('li li > button').filter({ hasText: 'The long comment keeps its place' });
+  await check.scrollIntoViewIfNeeded();
+  await check.click();
+  await expect(check).toHaveAttribute('aria-expanded', 'true');
+  await settleMotion(page, sheet);
+  // The latest result is open; the older one is a row to pick lower down.
+  const results = sheet.locator('[data-check-row=result]');
+  await expect(results).toHaveCount(2);
+  const older = results.nth(1).locator('button[data-check-result-head]');
+  // A person's touch stops the reveal's glide; the row is then brought to the middle of what scrolls.
+  const area = sheet.locator('[data-checklist-scroll]');
+  await area.hover();
+  await page.mouse.wheel(0, 1);
+  await settleMotion(page, sheet);
+  await older.evaluate((element: HTMLElement) => {
+    const scroller = element.closest<HTMLElement>('[data-checklist-scroll]')!;
+    const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    scroller.scrollTop = top - scroller.clientHeight / 2;
+  });
+  await settleMotion(page, sheet);
+  const before = (await older.boundingBox())!;
+  await older.click();
+  await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
+  await settleMotion(page, sheet);
+  // Its body uncollapses above it: the chosen row stays where it was pressed, and its comment is read there.
+  expect(Math.abs((await older.boundingBox())!.y - before.y)).toBeLessThanOrEqual(2);
+  await expect(results.nth(1).locator('[data-check-result-body]')).toBeInViewport();
+});
+
 reportLoadingTest('Reader history starts beside its view, reopens from cache, and waits only for a missing past page at 1280px', async ({ page, runtime }) => {
   seedReportRange(runtime.root);
   await page.setViewportSize({ width: 1280, height: 844 });

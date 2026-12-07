@@ -47,7 +47,7 @@ export function ModalSheet({
   /** What stands under the heading and does not scroll with the body (a sheet's counts). */
   subhead?: React.ReactNode;
   /** The body's scrollport, when the caller holds the rows it keeps in place itself. */
-  scrollRef?: React.RefObject<HTMLDivElement | null>;
+  scrollRef?: React.Ref<HTMLDivElement>;
   scrollProps?: React.ComponentProps<"div"> & { [key: `data-${string}`]: string | boolean | undefined };
   scrollClassName?: string;
   /** A page drawn over the body, filling it (a list of checks opened from it). */
@@ -116,7 +116,7 @@ function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, initi
   height?: SheetHeight;
   headingClassName?: string;
   subhead?: React.ReactNode;
-  scrollRef?: React.RefObject<HTMLDivElement | null>;
+  scrollRef?: React.Ref<HTMLDivElement>;
   scrollProps?: React.ComponentProps<"div"> & { [key: `data-${string}`]: string | boolean | undefined };
   scrollClassName?: string;
   overlay?: React.ReactNode;
