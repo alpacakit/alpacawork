@@ -122,7 +122,7 @@ test('a failed worker promoted to child responsible does not answer the parent r
     h.start(worker.runId);
     h.end(child.runId);
     h.end(worker.runId, 'failed', 'output');
-    (await new PlacementCommands(h.root).setResponsible({ placedAs: 'policy', taskId: h.C.id, placementId: h.WC.id,
+    (await new PlacementCommands(h.root).setResponsible({ placedAs: 'policy', rule: 'Implementation', taskId: h.C.id, placementId: h.WC.id,
         expectedTaskHash: (await h.current(h.C.id)).hash, expectedPlacementRevision: h.WC.revision },
     { kind: 'placement', placementId: h.OT.id }));
     const wake = (await pass(h.root));

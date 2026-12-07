@@ -78,8 +78,8 @@ test('an AI declares default exactly when it gives no launch values, another rea
   const ai = { kind: 'placement', placementId: 'P1' } as const;
   const refused = (kind: string) => ({ code: 'invalid_input', reason: { kind } });
   assert.deepEqual(placementReason({ placedAs: 'default' }, ai, { given: false, asked: true }), { code: 'default' });
-  assert.deepEqual(placementReason({ placedAs: 'policy' }, ai, { given: true, asked: true }), { code: 'policy' });
-  assert.throws(() => placementReason({ placedAs: 'policy' }, ai, { given: false, asked: true }), refused('placement_reason_needs_selection'));
+  assert.deepEqual(placementReason({ placedAs: 'policy', rule: 'Implementation' }, ai, { given: true, asked: true }), { code: 'policy', rule: 'Implementation' });
+  assert.throws(() => placementReason({ placedAs: 'policy', rule: 'Implementation' }, ai, { given: false, asked: true }), refused('placement_reason_needs_selection'));
   assert.throws(() => placementReason({ placedAs: 'default' }, ai, { given: true, asked: true }), refused('placement_default_names_an_ai'));
   assert.deepEqual(placementReason({ placedAs: 'default' }, ai, { asked: true }), { code: 'default' });
 });

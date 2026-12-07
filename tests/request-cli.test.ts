@@ -1,7 +1,7 @@
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { stringify } from 'yaml';
 import { agentReleaseInput, taskAnswerInput, taskDecideInput, taskReportInput, taskRequestInput } from '@alpacawork/contract/inputs';
-import { assignResponsible, initializeControlFixture } from './helpers/control-fixture.ts';
+import { assignResponsible, currentTaskLog, initializeControlFixture } from './helpers/control-fixture.ts';
 import type { TestContext } from 'node:test';
 import { evidenceTest as test, rememberEvidenceWorkspace } from './helpers/failure-workspace.ts';
 import { createServer } from 'node:http';
@@ -88,6 +88,47 @@ function keepRunning(t: TestContext, root: string, runId: string) {
   finally { store.close(); }
   return { ALPACAWORK_RUN: runId, ALPACAWORK_RUN_TOKEN: issueRunCredential(root, runId) };
 }
+
+test('the CLI requires a named policy placement and returns its history on assignment, handover and request', async t => {
+  const h = await setup(t, false), app = await h.start();
+  const rule = 'Implementation', path = join(h.root, 'brief.txt');
+  const stack = '[{"agent":"codex","values":{"model":"gpt-6.2-sol","effort":"high"}}]';
+  writeFileSync(path, 'Do the work.');
+  const assign = ['agent', 'assign', '--task', h.task.id, '--role', 'responsible', '--replace', h.owner.id,
+    '--expected-placement-revision', String(h.owner.revision), '--expected-task-hash', h.task.hash,
+    '--ai-stack', stack, '--placed-as', 'policy'];
+  const refused = await cliRun(app.url, assign);
+  assert.equal(refused.code, 2);
+  assert.match(refused.stderr, /--rule is required/);
+  const placed = await cliRun(app.url, [...assign, '--rule', rule]);
+  assert.equal(placed.code, 0, placed.stderr);
+  const { ruleHistory, task } = JSON.parse(placed.stdout);
+  assert.match(ruleHistory, /^Implementation \/ codex.*: recent OK 0, NG 0 \(2 more NG to reach the threshold\)$/);
+  assert.equal(currentTaskLog(h.root, h.task.id).at(-1)?.reason?.placed?.rule, rule);
+  const people = new PlacementStore(h.root);
+  const member = people.createAndPlace({ taskId: h.task.id, profileKey: 'codex', responsible: false }).placement;
+  people.close();
+  const current = await new ControlTaskStore(h.root).get(task.id);
+  const handed = await cliRun(app.url, ['agent', 'handover', '--task', task.id, '--agent', member.id,
+    '--expected-task-hash', current.hash, '--expected-placement-revision', String(member.revision),
+    '--placed-as', 'exception', '--placed-note', 'Use the existing placement.', '--rule', rule]);
+  assert.equal(handed.code, 0, handed.stderr);
+  const handover = JSON.parse(handed.stdout);
+  assert.match(handover.ruleHistory, /^Implementation \/ codex.*: recent OK 0, NG 0/);
+  assert.equal(currentTaskLog(h.root, h.task.id).at(-1)?.reason?.placed?.rule, rule);
+  const request = ['task', 'request', '--task', task.id, '--instruction-file', path, '--expected-task-hash', handover.task.hash,
+    '--expected-placement-revision', String(handover.agent.placement.revision), '--ai-stack', stack, '--placed-as', 'lighter'];
+  const missing = await cliRun(app.url, request);
+  assert.equal(missing.code, 2);
+  assert.match(missing.stderr, /--rule is required/);
+  const sent = await cliRun(app.url, [...request, '--rule', rule]);
+  assert.equal(sent.code, 0, sent.stderr);
+  const receipt = JSON.parse(sent.stdout);
+  assert.equal(receipt.ruleHistory, ruleHistory);
+  const accepted = currentTaskLog(h.root, task.id).find(entry => entry.id === receipt.outcome.request.requestId);
+  assert.equal(accepted?.reason?.placed?.rule, rule);
+  t.diagnostic(receipt.ruleHistory);
+});
 
 test('CLI task request reads a UTF-8 brief file and refuses a person\'s instruction to a member', async t => {
   const h = await setup(t, false), path = join(h.root, 'brief.txt');

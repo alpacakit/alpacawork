@@ -776,6 +776,7 @@ export const taskReportResultSchema = taskWriteResultSchema.extend({
 }).strict();
 /** `task request` sends a Request (an instruction or a send-back) or records an answer to the Task's question. */
 export const taskRequestResultSchema = taskWriteResultSchema.extend({
+  ruleHistory: z.string().optional(),
   ignoredDecision: z.literal(true).optional(),
   warnings: z.array(checklistWarningSchema).optional(),
   outcome: z.discriminatedUnion('kind', [
@@ -826,7 +827,7 @@ export const releaseMemberInputSchema = z.object({ taskId: taskIdSchema,
   expectedPlacementRevision: z.number().int().positive(),
 }).strict();
 export const releaseMemberReceiptSchema = releaseAgentReceiptSchema;
-export const taskPlacementResultSchema = taskWriteResultSchema.extend({ agent: z.union([
+export const taskPlacementResultSchema = taskWriteResultSchema.extend({ ruleHistory: z.string().optional(), agent: z.union([
   placeAgentReceiptSchema, setResponsibleReceiptSchema, placeMemberReceiptSchema, releaseAgentReceiptSchema,
 ]) }).strict();
 /**

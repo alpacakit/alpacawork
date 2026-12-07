@@ -93,6 +93,7 @@ export class TaskRequestService {
         note: input.note,
         placedAs: input.placedAs,
         placedNote: input.placedNote,
+        rule: input.rule,
       },
     };
     const service = new RequestService(this.root);
