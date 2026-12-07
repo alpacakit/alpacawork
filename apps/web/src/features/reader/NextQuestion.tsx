@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import type { Task } from "@/data/types";
 import { readerHasTask } from "@/data/queries";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { readScheduler } from "@/data/read-scheduler";
@@ -10,15 +11,14 @@ import { untilLeaving } from "./departure";
 import { useViewStore } from "@/state/view-store";
 import { closeReaderStep } from "@/state/history-step";
 import { listNeighbours, useListNavigation } from "@/features/tree/list-navigation";
-import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, upNext, useSitting, useWaiting, type Answer, type Departure } from "./next-question";
+import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, upNext, useSitting, type Answer, type Departure } from "./next-question";
 
 /**
  * Kept once, by the reader: when an operation is admitted here, its copy leaves and the reader moves to the next
  * question (a step in the browser's history, so Back returns to the answered one and moves nothing again), or, with
  * none left, on the answered card saying so.
  */
-export function useMoveOn() {
-  const waiting = useWaiting();
+export function useMoveOn(waiting: readonly Task[]) {
   const sent = useSitting(state => state.sent);
   const selected = useViewStore(state => state.selected);
   useLayoutEffect(() => {
@@ -37,7 +37,7 @@ export function useMoveOn() {
  * whichever way (a row, a link, Back), is read as it is opened, before the screen draws the opening; the next displayed
  * row and the next two cards an answer can bring forward are read after the opening settles. The reader's own Queries join these reads.
  */
-export function useReaderReads() {
+export function useReaderReads(waiting: readonly Task[]) {
   const client = useQueryClient();
   const workspace = useWorkspaceStore();
   useEffect(() => useViewStore.subscribe((view, before) => {
@@ -46,7 +46,6 @@ export function useReaderReads() {
     if (!readerHasTask(client, workspace.getState(), id)) return;
     readScheduler(client)?.opened(id, view.reader.pane === "task");
   }), [client, workspace]);
-  const waiting = useWaiting();
   const selected = useViewStore(state => state.selected);
   const open = useViewStore(state => state.reader.open);
   const { order } = useSitting();

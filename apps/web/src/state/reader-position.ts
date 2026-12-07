@@ -27,7 +27,11 @@ export function noteReaderRows(task: string, rows: ReadonlyMap<string, boolean>)
 }
 const rowsOf = (place: ReaderPlace, kept: ReaderPosition | null | undefined) =>
   place.pane === "task" ? readerRows?.task === place.task ? readerRows.rows : kept?.rows : undefined;
-const sameRows = (a?: Record<string, boolean>, b?: Record<string, boolean>) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+const sameRows = (a?: Record<string, boolean>, b?: Record<string, boolean>) =>
+  a === b || JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+const samePosition = (a: ReaderPosition, b: ReaderPosition) => samePlace(a, b) && a.scroll === b.scroll
+  && a.referenceId === b.referenceId && a.occurrence === b.occurrence && a.referenceScroll === b.referenceScroll
+  && a.heldRange === b.heldRange && sameRows(a.rows, b.rows);
 /**
  * Where the reader stands is kept in the step it stands on, once it has stopped moving (and before Back leaves it), so
  * Back and Forward land where it was last read, not where it was first left.
@@ -56,12 +60,8 @@ function keepReaderPosition() {
     if (!entry || !place || !samePlace(place, noted)) return;
     const kept = entry.readerPosition;
     const rows = rowsOf(noted, kept && samePlace(kept, noted) ? kept : null);
-    if (kept && samePlace(kept, noted) && kept.scroll === noted.scroll && kept.referenceId === noted.referenceId
-      && kept.occurrence === noted.occurrence && kept.referenceScroll === noted.referenceScroll
-      && kept.heldRange === noted.heldRange && sameRows(kept.rows, rows)) return;
-    const position: ReaderPosition = { ...noted };
-    delete position.rows;
-    replaceStep({ ...entry, readerPosition: { ...position, ...rows ? { rows } : {} } }, location.href);
+    const { rows: _rows, ...position } = noted;
+    writeReaderPosition(entry, { ...position, ...rows ? { rows } : {} }, location.href);
   });
 }
 
@@ -172,8 +172,14 @@ function keepPlaceLeft(prior: HistoryEntry, leaving: ReaderPlace, followed: Retu
   };
   const rows = rowsOf(leaving, kept);
   const heldRange = (read ?? kept)?.heldRange;
-  if (read !== null || reference || !kept || !sameRows(kept.rows, rows))
-    replaceStep({ ...prior, readerPosition: { ...leaving, scroll: read?.scroll ?? kept?.scroll ?? 0, ...from, ...rows ? { rows } : {}, ...heldRange ? { heldRange } : {} } }, url);
+  if (read || reference || !kept || !sameRows(kept.rows, rows))
+    writeReaderPosition(prior, { ...leaving, scroll: read?.scroll ?? kept?.scroll ?? 0, ...from, ...rows ? { rows } : {}, ...heldRange ? { heldRange } : {} }, url);
+}
+
+/** Replacing an unchanged browser entry can synchronously lay out the reader during navigation. */
+function writeReaderPosition(entry: HistoryEntry, position: ReaderPosition, url: string | URL) {
+  if (entry.readerPosition && samePosition(entry.readerPosition, position)) return;
+  replaceStep({ ...entry, readerPosition: position }, url);
 }
 
 /**

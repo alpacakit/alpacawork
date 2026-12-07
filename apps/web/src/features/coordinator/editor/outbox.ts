@@ -153,21 +153,29 @@ const isReaderTurnEntry = (key: string, entry: DraftEntry, root: string): entry 
 export const readerTurnEntries = (entries: Record<string, DraftEntry>, root: string) =>
   Object.fromEntries(Object.entries(entries).filter(([key, entry]) => isReaderTurnEntry(key, entry, root)));
 
-/** Each unreturned binding belongs to its fixed send, including the minimal fact kept after settlement. */
-function readerTurnSubmissions(entries: Record<string, DraftEntry>, root: string, current: ReturnType<typeof readerTurn>) {
-  return Object.entries(entries).flatMap(([key, entry]) => {
-    if (!isReaderTurnEntry(key, entry, root) || entry.status !== 'editing') return [];
+/** A fixed draft is published as a new entry when its bindings, stage or returns change. */
+const activeBindings = new WeakMap<DraftEntry, readonly ReaderSubmission[]>();
+function unreturnedBindings(entry: DraftEntry & { values: { reader: string } }) {
+  let active = activeBindings.get(entry);
+  if (!active) {
     const binding = readerSubmissionSchema.array().safeParse(JSON.parse(entry.values.reader));
-    if (!binding.success) return [];
-    const returned = returnedSubmissions(entry.values);
-    return binding.data.filter(each => !returned.includes(readerSubmissionKey(each)) && sameReaderTurn(each, current))
-      .map(submission => ({ submission, stage: entry.values.stage }));
-  });
+    if (binding.success) {
+      const returned = new Set(returnedSubmissions(entry.values));
+      active = binding.data.filter(each => !returned.has(readerSubmissionKey(each)));
+    } else active = [];
+    activeBindings.set(entry, active);
+  }
+  return active;
+}
+function someReaderSubmission(entries: Record<string, DraftEntry>, root: string, current: ReturnType<typeof readerTurn>,
+  match: (submission: ReaderSubmission, stage?: string) => boolean) {
+  return Object.entries(entries).some(([key, entry]) => isReaderTurnEntry(key, entry, root) && entry.status === 'editing'
+    && unreturnedBindings(entry).some(submission => sameReaderTurn(submission, current) && match(submission, entry.values.stage)));
 }
 /** Whether a submission on the turn is not yet past `passed`; an explicit operation holds the turn even after its result. */
 const holdsUntil = (passed: (stage: string | undefined) => boolean) =>
   (entries: Record<string, DraftEntry>, root: string, current: ReturnType<typeof readerTurn>) =>
-    readerTurnSubmissions(entries, root, current).some(({ submission, stage }) => !passed(stage) || expectedTaskWrites(submission) !== null);
+    someReaderSubmission(entries, root, current, (submission, stage) => !passed(stage) || expectedTaskWrites(submission) !== null);
 /**
  * The next message for the turn. A conversational answer (words or answer labels) holds it only until serve has
  * admitted it: the coordinator takes its messages in order, so the person can go on writing while it answers.
@@ -177,7 +185,7 @@ export const holdsReaderTurn = holdsUntil(stage => stage === 'accepted' || stage
 export const awaitsReaderResult = holdsUntil(stage => stage === 'settled');
 /** The automatic deck skips a submitted turn until the Task leaves it, even when completed free text allows follow-up. */
 export function hasReaderSubmission(entries: Record<string, DraftEntry>, root: string, current: ReturnType<typeof readerTurn>) {
-  return readerTurnSubmissions(entries, root, current).length > 0;
+  return someReaderSubmission(entries, root, current, () => true);
 }
 /** A successful result releases the original input; its minimal submission fact lasts until a fresh Task observation ends that turn. */
 export function observeReaderTurns(root: string, tasks: readonly Task[]) {

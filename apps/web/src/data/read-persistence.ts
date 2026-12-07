@@ -148,10 +148,14 @@ function slotBytes(slot: Slot): number {
   return bytes;
 }
 /** Compare every metadata field independent of property order; proven shared payloads need no serialization. */
-const sameSlot = (before: Slot | undefined, after: Slot) => before === after || !!before
-  && hashKey([slotRecord(before, null)]) === hashKey([slotRecord(after, null)])
-  && (before.query.state.data === after.query.state.data
-    || sameReadPayload(before.query.state.data, after.query.state.data));
+function sameSlot(before: Slot, after: Slot) {
+  if (before === after) return true;
+  if (before.slotId !== after.slotId || before.acquisitionId !== after.acquisitionId || before.usedAt !== after.usedAt) return false;
+  const was = slotRecord(before, null), next = slotRecord(after, null);
+  // Rows published by this session usually have the same field order. Only sort keys when that fast comparison differs.
+  return (JSON.stringify(was) === JSON.stringify(next) || hashKey([was]) === hashKey([next]))
+    && (before.query.state.data === after.query.state.data || sameReadPayload(before.query.state.data, after.query.state.data));
+}
 const checkpointBytes = (control: Control, slots: Slot[]) => readSize({ control, slots: [] })
   + slots.reduce((bytes, slot) => bytes + slotBytes(slot), 0) + Math.max(0, slots.length - 1);
 function decode(held: { control: unknown; slots: unknown[] }, client: QueryClient, written?: Written): Checkpoint | undefined {
@@ -312,10 +316,20 @@ function composeCheckpoint(client: QueryClient, state: Session, held: Checkpoint
   const scope = { origin: readOrigin(), root: index.root, generation: index.generation };
   const sameScope = held.control.scope && JSON.stringify(held.control.scope) === JSON.stringify(scope);
   if (sameScope && previousIndex && previousIndex.rev > index.rev) return;
-  const rows = new Map((sameScope ? held.slots : []).filter(slot => !negative(slot.key) && validSlot(slot, index, now)).map(slot => [slot.hash, slot]));
+  // This selection uses one index, refusal set and clock. A held row kept as-is needs its eligibility checked once.
+  const eligibility = new Map<Slot, boolean>();
+  const accepts = (slot: Slot) => {
+    let valid = eligibility.get(slot);
+    if (valid === undefined) {
+      valid = !negative(slot.key) && validSlot(slot, index, now);
+      eligibility.set(slot, valid);
+    }
+    return valid;
+  };
+  const rows = new Map((sameScope ? held.slots : []).filter(accepts).map(slot => [slot.hash, slot]));
   for (const candidate of current) {
     const { slot, acquisition, binding } = candidate;
-    if (negative(slot.key) || !validSlot(slot, index, now)) continue;
+    if (!accepts(slot)) continue;
     const floor = Math.max(0, ...revocations.filter(source => readRefusalCovers(source.queryKey, slot.key)).map(readRefusalSequence));
     if (acquisition.issued <= floor && floor > 0 || acquisition.source !== 'index-publication' && binding.initialPresent === false && acquisition.issued <= state.basisFloor) continue;
     const old = rows.get(slot.hash), inherited = binding.slotId !== undefined && binding.acquisitionId === slot.acquisitionId;
@@ -343,7 +357,7 @@ function composeCheckpoint(client: QueryClient, state: Session, held: Checkpoint
       query: { ...next.query, dehydratedAt: old.query.dehydratedAt } };
     rows.set(slot.hash, sameSlot(old, snapshot) ? old : next);
   }
-  const eligible = [...rows.values()].filter(slot => !negative(slot.key) && validSlot(slot, index, now));
+  const eligible = [...rows.values()].filter(accepts);
   const indexSlot = eligible.find(slot => slot.key[0] === 'index');
   if (!indexSlot) return;
   // Only actual index reception can renew this checkpoint's 14-day envelope.
@@ -437,7 +451,8 @@ export function startReadPersistence(client: QueryClient, subscribe: ReadEvents)
           if (next.unavailable) { useReadPersistence.setState({ status: 'over-budget', error: undefined }); return; }
           const previous = new Map(held.slots.map(slot => [slot.hash, slot]));
           const undecodable = new Set<string>();
-          for (const slot of next.slots) if (!sameSlot(previous.get(slot.hash), slot)) {
+          // composeCheckpoint keeps the held object's identity when it selects the same stored snapshot.
+          for (const slot of next.slots) if (previous.get(slot.hash) !== slot) {
             const record = encodeSlot(slot); slots.put(record);
             if (!decodable(record)) undecodable.add(slot.hash);
           }

@@ -278,7 +278,7 @@ export function stillCopy(element: HTMLElement) {
   const moving = [...new Set((element.getAnimations?.({ subtree: true }) ?? []).map((each) => (each.effect as KeyframeEffect | null)?.target)
     .filter((each): each is Element => each instanceof Element))].map((each) => {
     const drawn = getComputedStyle(each);
-    return [pathIn(element, each), { opacity: drawn.opacity, transform: drawn.transform, translate: drawn.translate, scale: drawn.scale }] as const;
+    return [pathIn(element, each), { opacity: drawn.opacity, transform: drawn.transform, translate: drawn.translate, rotate: drawn.rotate, scale: drawn.scale }] as const;
   });
   const copy = document.createElement("div");
   for (const { name, value } of element.attributes) copy.setAttribute(name, value);
@@ -321,20 +321,20 @@ function unseenPast(root: HTMLElement, elements: readonly HTMLElement[]) {
     if (style.overflowY === "visible" || !stacks(style) || !fillsUpTo(root, scroller)) continue;
     const end = scroller.scrollTop + 2 * scroller.clientHeight;
     const top = topIn(scroller);
-    // `box` lays out what `parent` holds (itself, or the box around a parent that draws no box of its own).
-    const visit = (parent: Element, box: HTMLElement) => {
+    // A parent that draws no box of its own still lays its children out in the same containing box.
+    const visit = (parent: Element, boxStyle: CSSStyleDeclaration) => {
       for (const child of parent.children) {
         if (!(child instanceof HTMLElement) || unseen.has(child)) continue;
         const drawn = getComputedStyle(child);
-        if (drawn.display === "contents") { visit(child, box); continue; }
-        if (!stacked(drawn, getComputedStyle(box))) continue;
+        if (drawn.display === "contents") { visit(child, boxStyle); continue; }
+        if (!stacked(drawn, boxStyle)) continue;
         const at = top(child);
         if (at === null) continue;
         if (at >= end) unseen.set(child, drawn.height);
-        else if (at + child.offsetHeight > end && stacks(drawn) && fills(child, getComputedStyle(box))) visit(child, child);
+        else if (at + child.offsetHeight > end && stacks(drawn) && fills(child, boxStyle)) visit(child, drawn);
       }
     };
-    visit(scroller, scroller);
+    visit(scroller, style);
   }
   return unseen;
 }
@@ -958,6 +958,8 @@ const contentSpot = (body: Element): ContentSpot => {
  * A list item can mark a room whose content grows above controls already drawn. Move that room in layout so its
  * controls and the rows below it follow together. The content's margin offsets only its abrupt change in size:
  * disclosures moving inside it still lay it out on every frame, and a later update keeps the current offset.
+ * Traces show layout on those frames. The margin keeps the clipping edge, the controls and subsequent rows on the same
+ * moving boundary. A transform alone would move the pixels while leaving the scroll range and that boundary behind.
  */
 function moveContent(room: Element, body: HTMLElement, before: ContentSpot, after: ContentSpot): number {
   if (before.width !== after.width || reducedMotion()) return 0;

@@ -56,7 +56,7 @@ import { TurnReason } from "./TurnReason";
 import { ReaderPanel, ReaderPanelSlot } from "./ReaderPanel";
 import { ReaderEntries } from "./ReaderEntries";
 import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReaderReads } from "./NextQuestion";
-import { ReaderCardContext, useShowCard, useSitting, type ReaderCard, type Shelf } from "./next-question";
+import { ReaderCardContext, useReaderShelf, useShowCard, useSitting, type ReaderCard, type Shelf } from "./next-question";
 import { BottomSheetFrame, SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { keepFocusInside, SHEET_SURFACE, SheetControlContext, StandingGrip, useCloseOnPressBehind, useSheetControl, useTaskSheet } from "./TaskSheet";
 
@@ -324,12 +324,13 @@ function readerDrawn(reader: HTMLElement | null, id: string | null) {
  * the home list and the list's rows, and none of those changes redraws the reader.
  */
 function ReaderSitting({ card, taskId, byHand }: { card: ReaderCard | null; taskId: string | undefined; byHand: boolean }) {
-  useMoveOn();
-  useReaderReads();
   // A card opened on a row of Your turn or Hold goes on through that shelf's questions, as the home list sections them.
   const section = useHomeList().rows.find((row) => row.taskId === taskId)?.section;
   const shelf: Shelf | null = section === "review" || section === "held" ? section : null;
-  useShowCard(card, shelf, byHand);
+  const order = useReaderShelf(card, shelf);
+  useMoveOn(order.waiting);
+  useReaderReads(order.waiting);
+  useShowCard(card, shelf, byHand, order);
   return null;
 }
 
