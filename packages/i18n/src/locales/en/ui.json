@@ -239,7 +239,7 @@
       "title": "Name"
     },
     "decide_choice_detail": {
-      "hint": "In 3 lines: what changes if chosen and what is weak. Images as `![subject or action](relative path in the task)`, one per line. Review history and the steps after choosing go in the notes.",
+      "hint": "In 3 lines: what changes if chosen and what is weak. Images as `![subject or action](relative path in the task)`, one per line.",
       "title": "Description"
     },
     "decide_choice_recommended": {
@@ -254,7 +254,7 @@
       "title": "Question kind"
     },
     "decide_note": {
-      "hint": "Links to samples and when things stop. Do not repeat the choices’ descriptions or review notes.",
+      "hint": "Where a running sample is and when it stops. Do not repeat the choices’ descriptions or review notes.",
       "title": "Note"
     },
     "decide_question": {

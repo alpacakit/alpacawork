@@ -248,7 +248,7 @@
       "title": "Nome"
     },
     "decide_choice_detail": {
-      "hint": "Em 3 linhas: o que muda se for escolhida e qual é o ponto fraco. Imagens como `![assunto ou ação](caminho relativo na tarefa)`, uma por linha. O histórico de revisões e os passos depois da escolha vão nas notas.",
+      "hint": "Em 3 linhas: o que muda se for escolhida e qual é o ponto fraco. Imagens como `![assunto ou ação](caminho relativo na tarefa)`, uma por linha.",
       "title": "Descrição"
     },
     "decide_choice_recommended": {
@@ -263,7 +263,7 @@
       "title": "Tipo de pergunta"
     },
     "decide_note": {
-      "hint": "Links para prévias e quando as coisas param. Não repita as descrições das opções nem as notas de revisão.",
+      "hint": "Onde está uma prévia em execução e quando ela para. Não repita as descrições das opções nem as notas de revisão.",
       "title": "Nota"
     },
     "decide_question": {
