@@ -73,6 +73,8 @@
   --layer-coordinator-input: 26;
   --layer-card: 30;
   --layer-edit-surface: 50;
+  /* The answer crosses the folded controls above the coordinator input. */
+  --layer-answer-cue: 51;
   /* The getting-started guide's balloon and the ring round the part it points at: over the page and what is edited
      in it (the row over the input stands there), under a dialog, which puts it away. */
   --layer-guide: 55;
