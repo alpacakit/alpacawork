@@ -110,9 +110,12 @@ for (const phone of [false]) test.describe(phone ? 'phone' : 'pc', () => {
       expect(turn.answer).toBe(answer);
       expect(turn.answerFiles).toHaveLength(3);
       expect(turn.answerFiles.every((file: { href: string }) => file.href.startsWith(source))).toBe(true);
-      await body.getByRole('button', { name: 'Task absolute-path image', exact: true }).click();
+      const preview = body.getByRole('button', { name: 'Task absolute-path image', exact: true });
+      await preview.click();
       await expect.poll(() => page.locator('[data-image-slider-large]').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-      await page.keyboard.press('Escape');
+      await page.goBack();
+      await expect(page.locator('[data-image-slider-modal]')).toHaveCount(0);
+      await expect(preview).toBeVisible();
       rmSync(source, { recursive: true, force: true });
       // An agent view records no read: show the latest reply and reveal earlier unread replies on reload.
       await page.reload(); await openCoordinator(page); await revealReplies(page); await check();

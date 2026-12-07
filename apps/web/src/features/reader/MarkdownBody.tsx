@@ -53,7 +53,7 @@ export type MarkdownFile = { path: string; name: string; src: string | null; hre
 
 /** One body owns opening; the feed can supply its wider gallery and URL identity. */
 const MarkdownGallery = createContext<{
-  open: (from: HTMLElement | null, id: string) => void;
+  open: (from: HTMLElement | null, id: string) => boolean;
 } | null>(null);
 
 type EmbedScope = ReferenceScope & { root: string; report: boolean; files?: MarkdownFile[] };
@@ -200,23 +200,25 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
     const slides: SliderImage[] = [];
     for (const medium of document.media) {
       const id = markdownMediumId(key, medium);
-      if (medium.kind !== "file") {
+      if ("source" in medium) {
         slides.push({ id, path: "", src: "", source: medium.source, alt: fenceLabel(t, medium) });
         continue;
       }
+      if (medium.kind === "link" && !sourceFile) continue;
       const source = imageSource(imageTarget(medium.path, scope));
       const slide = source && fileMediaSlide(id, medium.alt, source);
       if (slide) slides.push(slide);
     }
     return slides;
-  }, [gallery, document, key, scope, t]);
+  }, [gallery, document, key, scope, sourceFile, t]);
   const open = (from: HTMLElement | null, id: string) => {
     const images = gallery?.() ?? bodyImages;
     const active = images.findIndex(image => image.id === id);
-    if (active < 0) return;
+    if (active < 0) return false;
     pauseTaskMedia();
     if (gallery && from?.closest("[data-report-feed]")) openUrl(from, id);
     else openViewer(from, images, active);
+    return true;
   };
   const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }) => <InlineMarkdown content={value} html={html} mediaKey={key} galleryReportKey={galleryReportKey} scope={scope} onFollow={onFollow} variant={variant} mediaBlockSpace={mediaBlockSpace} />;
   // A list under an item stands under the item's text, its bullets in the next shape (disc, circle, square) as GitHub draws them.
@@ -445,6 +447,7 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
       openScreenLink(href);
     } : undefined}>{label ?? href}</a>;
   };
+  const gallery = useContext(MarkdownGallery);
   const place = (target: LocalTarget, label: ReactNode, image = false, mediaId?: string): ReactNode => {
     // The place flows with the sentence: the path folds at any letter but keeps its copy beside its last one, and
     // on a phone the copy's 44px press reaches past its 20px mark instead of making its line taller.
@@ -475,7 +478,7 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
       onClick={(event) => {
         if (!plainPress(event)) return;
         event.preventDefault();
-        useViewStore.getState().openTaskFile(owner, path);
+        if (!mediaId || !gallery?.open(event.currentTarget, mediaId)) useViewStore.getState().openTaskFile(owner, path);
       }}>{name}</a>;
   };
   // Words outside code read their character references (&amp;, &middot;) as GitHub does.
@@ -484,10 +487,13 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
     return ids.length === 2 ? <>{reference(ids[0]!)}/{reference(ids[1]!)}</> : reference(written);
   }, decodeEntities);
   /** Where a written link leads, a Markdown one or an HTML one alike; `label` empty shows the address's own name. */
-  const linkTo = (href: string, label: ReactNode): ReactNode => {
+  const linkTo = (href: string, label: ReactNode, mediaId?: string): ReactNode => {
     const published = files?.find(file => file.path === href);
     if (published?.removed) return <Removed name={typeof label === "string" && label ? label : published.name} path={href} />;
-    if (published) return published.href ? <a href={published.href} target="_blank" rel="noreferrer noopener">{label || published.name}</a>
+    if (published) return published.href ? <a href={published.href} target="_blank" rel="noreferrer noopener"
+      onClick={mediaId ? event => {
+        if (plainPress(event) && gallery?.open(event.currentTarget, mediaId)) event.preventDefault();
+      } : undefined}>{label || published.name}</a>
         : <span className="text-muted" title={href}>{t("files.unavailable", { name: typeof label === "string" && label ? label : published.name })}</span>;
     // A heading of the same text: scrolled to in place, the screen's own address kept.
     if (href.startsWith("#")) return <a href={href} onClick={event => {
@@ -497,7 +503,7 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
       event.currentTarget.closest("[data-markdown-body]")?.querySelector(`[data-anchor="${CSS.escape(name)}"]`)?.scrollIntoView({ block: "start" });
     }}>{label || href}</a>;
     const target = writtenTarget(href, scope);
-    if (target) return place(target, label || null);
+    if (target) return place(target, label || null, false, mediaId);
     // Only HTTP(S) and mail addresses open outside.
     if (/^https?:\/\//i.test(href)) return web(href, label || null);
     if (/^mailto:/i.test(href)) return <a href={href}>{label || href.slice(7)}</a>;
@@ -524,7 +530,7 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
         : <MarkdownMedia file={target} alt={node.label} inline={mediaBlockSpace === undefined} space={mediaBlockSpace}
           variant={variant} mediaId={mediaId} galleryReportKey={galleryReportKey} />;
     }
-    return linkTo(href, label);
+    return linkTo(href, label, mediaId);
   };
   const code = (inner: string) => {
     const target = codeTarget(inner, scope);

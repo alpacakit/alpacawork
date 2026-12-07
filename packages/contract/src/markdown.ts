@@ -1,4 +1,4 @@
-import { fenceKind, galleryFenceKinds, inGallery, type GalleryFenceKind } from "./markdown-embeds.js";
+import { fenceKind, fileKind, galleryFenceKinds, inGallery, type GalleryFenceKind } from "./markdown-embeds.js";
 import { inlineLinks } from "./report-media.js";
 import { isDrawnTag } from "./markdown-html.js";
 import { LIST_ITEM, THEMATIC_BREAK, fenceLines } from "./markdown-fences.js";
@@ -208,7 +208,7 @@ function parseBlocks<T>(text: string, inline: (value: string, at: number) => T,
 
 /** Each occurrence keeps its own identity, including invalid file references and repeated diagrams. */
 export type MarkdownMedium =
-  | { kind: "file"; occurrence: number; path: string; alt: string }
+  | { kind: "file" | "link"; occurrence: number; path: string; alt: string }
   | { kind: GalleryFenceKind; occurrence: number; source: string };
 /** A fenced block in the media list (EMBEDS: a diagram), numbered per kind. */
 export type FenceMedium = Extract<MarkdownMedium, { source: string }>;
@@ -223,16 +223,16 @@ export function isMarkdownMediumId(value: string): boolean {
     const parsed: unknown = JSON.parse(value);
     if (!Array.isArray(parsed) || typeof parsed[0] !== "string" || !parsed[0]) return false;
     const occurrence: unknown = parsed.length === 2 ? parsed[1]
-      : parsed.length === 3 && (galleryFenceKinds as unknown[]).includes(parsed[1]) ? parsed[2] : null;
+      : parsed.length === 3 && (parsed[1] === "link" || (galleryFenceKinds as unknown[]).includes(parsed[1])) ? parsed[2] : null;
     return typeof occurrence === "number" && Number.isSafeInteger(occurrence) && occurrence >= 0;
   } catch { return false; }
 }
 
-/** The sole inventory for both the renderer and galleries. File numbering is the existing image-only URL numbering.
+/** The sole inventory for both the renderer and galleries. Link and embed occurrences have independent URL identities.
  * Inline offsets survive emphasis/code splitting, so duplicate links never depend on a DOM search or their labels. */
 export function markdownDocument(text: string): { blocks: MarkdownBlock[]; media: MarkdownMedium[] } {
   const media: MarkdownMedium[] = [];
-  let files = 0;
+  let files = 0, links = 0;
   let lineMedia: InlineContent["media"] = [];
   const fenced: FenceMedium[] = [];
   const counts = new Map<GalleryFenceKind, number>();
@@ -240,10 +240,14 @@ export function markdownDocument(text: string): { blocks: MarkdownBlock[]; media
     // Count the original line before headings/lists/tables strip their marks. This keeps the writer's
     // existing image-only numbering even for a malformed table or an invalid/unrendered reference.
     lineMedia = [];
-    if (!text.includes("![")) return;
     inlineLinks(text).forEach(({ at, image, label, href }) => {
-      if (!image) return;
-      const medium: MarkdownMedium = { kind: "file", occurrence: files++, alt: label, path: href };
+      if (!image) {
+        const kind = fileKind(href);
+        if (!kind || !inGallery(kind)) return;
+      }
+      const medium: MarkdownMedium = {
+        kind: image ? "file" : "link", occurrence: image ? files++ : links++, alt: label, path: href,
+      };
       media.push(medium);
       lineMedia.push({ at, medium });
     });

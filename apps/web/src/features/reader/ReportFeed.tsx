@@ -116,18 +116,18 @@ const AHEAD = 800;
 /** The first paint includes a screen of rail places, even if one turn contains all of them. */
 const FIRST_SCREEN_PLACES = 18;
 
-function historyGallery(reports: ReportEvent[], taskId: string, files: TaskDetail["files"], folder: string, t: TFunction): GalleryImage[] {
+function historyGallery(reports: ReportEvent[], taskId: string, files: TaskDetail["files"], t: TFunction): GalleryImage[] {
   const galleryFiles = new Map<string, TaskDetail["files"][number]>();
   for (const file of files) if (isMedia(file.name) && !galleryFiles.has(file.name)) galleryFiles.set(file.name, file);
   const images: GalleryImage[] = [];
   const append = (each: ReportEvent, key: string, description: ReportEvent["description"]) => {
     if (!description) return;
-    // Shared with the body's own parse: the gallery adds its attachments to a copy.
-    const media = [...markdownMedia(description)];
-    if (isInstruction(each) && !key.endsWith(":note")) {
-      let occurrence = 0;
-      for (const item of media) if (item.kind === "file") occurrence++;
-      for (const file of splitAttachments(description, folder).files) if (file.media)
+    // Attachments follow the Markdown words in the open row and have their own occurrences after the embeds.
+    const sent = isInstruction(each) && !key.endsWith(":note") ? splitAttachments(description, taskFileUrl(each.taskId, "")) : null;
+    const media = [...markdownMedia(sent?.words ?? description)];
+    if (sent) {
+      let occurrence = media.filter(item => item.kind === "file").length;
+      for (const file of sent.files) if (file.media)
         media.push({ kind: "file", occurrence: occurrence++, path: file.path, alt: file.name });
     }
     // A coordinator answer's kept copies stand for the local files it links to, as its body draws them.
@@ -135,7 +135,7 @@ function historyGallery(reports: ReportEvent[], taskId: string, files: TaskDetai
       ? answerBodyFiles({ id: each.answerFiles.requestId, answerFiles: each.answerFiles.files }) : undefined;
     for (const medium of media) {
       const id = markdownMediumId(key, medium);
-      if (medium.kind !== "file") {
+      if ("source" in medium) {
         images.push({ id, reportKey: key, path: "", src: "", source: medium.source, alt: fenceLabel(t, medium) });
         continue;
       }
@@ -155,8 +155,8 @@ function historyGallery(reports: ReportEvent[], taskId: string, files: TaskDetai
     }
   };
   for (const each of reports) {
-    append(each, each.key, each.description);
     if (each.note?.description) append(each, `${each.key}:note`, each.note.description);
+    append(each, each.key, each.description);
   }
   return images;
 }
@@ -226,7 +226,6 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const failure = useDeferredValue(history.isError ? history.error : null);
   // So does the shape of an older page: it stands until the rows read take its place.
   const readingOlder = useDeferredValue(history.isFetchingNextPage);
-  const folder = taskFileUrl(task.id, "");
   // The server's History, one row per record and newest first (the task's own and what it sees of its children): this
   // only says how each looks. A page read again after a write brings a record once more; it is drawn once.
   const named = useMemo(() => {
@@ -366,8 +365,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // Build the History-wide gallery only when a trigger or URL needs it.
   const readGallery = useMemo(() => {
     let images: GalleryImage[] | undefined;
-    return () => images ??= historyGallery(reports, task.id, task.files, folder, t);
-  }, [reports, task.id, task.files, folder, t]);
+    return () => images ??= historyGallery(reports, task.id, task.files, t);
+  }, [reports, task.id, task.files, t]);
   const committedGallery = useRef(readGallery);
   useLayoutEffect(() => { committedGallery.current = readGallery; }, [readGallery]);
   const gallery = useCallback(() => committedGallery.current(), []);

@@ -144,7 +144,7 @@ test("the viewer's portal owns control clicks and keys instead of toggling the r
   fireEvent.keyDown(screen.getByRole("slider", { name: "Playback position" }), { key: "ArrowRight" });
   expect(click).not.toHaveBeenCalled(); expect(key).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Close viewer" }));
-  expect(screen.queryByRole("dialog", { name: "clip" })).toBeNull();
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "clip" })).toBeNull());
   expect(click).not.toHaveBeenCalled();
 });
 
@@ -250,15 +250,15 @@ test("a report image traps focus in its modal and restores focus on Escape or th
   fireEvent.keyDown(document.activeElement!, { key: "Tab" });
   expect(close).toBe(document.activeElement);
   fireEvent.keyDown(close, { key: "Escape" });
-  expect(document.querySelector("[data-image-slider-modal]")).toBeNull();
   await waitFor(() => expect(trigger).toBe(document.activeElement));
+  expect(document.querySelector("[data-image-slider-modal]")).toBeNull();
   expect(useViewStore.getState().reader.open).toBe(true);
   fireEvent.keyDown(trigger, { key: "Escape" });
   expect(useViewStore.getState().reader.open).toBe(false);
   fireEvent.click(trigger);
   fireEvent.click(document.querySelector("[data-image-slider-modal]")!);
-  expect(document.querySelector("[data-image-slider-modal]")).toBeNull();
   await waitFor(() => expect(trigger).toBe(document.activeElement));
+  expect(document.querySelector("[data-image-slider-modal]")).toBeNull();
   useViewStore.setState(useViewStore.getInitialState());
 });
 
