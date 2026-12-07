@@ -770,7 +770,6 @@
       "commit": "commit {{commit}}",
       "dirty": "alterações sem commit",
       "dirtyUnknown": "alterações sem commit: desconhecido",
-      "dot": " · ",
       "event": {
         "added": "Adicionada à lista",
         "excluded": "Excluída",

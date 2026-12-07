@@ -1125,7 +1125,8 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
       {report.runId && <CloseRun runId={report.runId} taskId={task.id} />}
       {open && copy && <HeadCopy text={copy} />}
     </div>
-    <DisclosureBody key={waits ? "waits" : "measured"} open={open}><div className={`min-w-0 pb-2.5 font-normal ${LEADING_WORDS}`}>
+    {/* The count returns to the head as the body starts folding. Keep its space but hide the copy that folds away. */}
+    <DisclosureBody key={waits ? "waits" : "measured"} open={open} className="data-[open=false]:[&_[data-turn-checks]]:invisible"><div className={`min-w-0 pb-2.5 font-normal ${LEADING_WORDS}`}>
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
       {report.quote && report.kind === "answer" && <p className="mb-2">{report.quote}</p>}

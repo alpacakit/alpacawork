@@ -727,7 +727,6 @@
       "commit": "commit {{commit}}",
       "dirty": "uncommitted changes",
       "dirtyUnknown": "uncommitted changes unknown",
-      "dot": " · ",
       "event": {
         "added": "Added to the checklist",
         "excluded": "Excluded",

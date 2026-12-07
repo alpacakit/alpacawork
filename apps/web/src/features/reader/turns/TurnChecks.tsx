@@ -8,22 +8,18 @@ import { ChecklistOf, type TurnChecks } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
 /**
- * How many checks passed in a request and how many it left NG or still to check; or that every check had passed before it.
+ * How many checks passed in a request and how many it left NG or still to check. If every check passed earlier, say so.
  */
 export function TurnCheckCount({ checks }: { checks: TurnChecks }) {
   const { t } = useTurnWords();
   const { ok, ng, unchecked } = checks;
-  const parts = [
-    ok.length > 0 && <span key="ok" className="whitespace-nowrap">{t("turns.checklist.turn.ok", { n: ok.length })}</span>,
-    ng.length > 0 && <span key="ng" className="whitespace-nowrap text-(--sent-back)">{t("turns.checklist.ng", { n: ng.length })}</span>,
-    unchecked.length > 0 && <span key="unchecked" className="whitespace-nowrap">{t("turns.checklist.unchecked", { n: unchecked.length })}</span>,
-  ].filter(Boolean);
-  // Each count stays whole and the line wraps between them, as the checklist's own line does.
-  // With none, it is one sentence that names the checks itself, so it stands without the label before the counts.
-  if (!parts.length) return <span data-turn-checks className="text-soft">{t("turns.checklist.turn.none")}</span>;
-  return <span data-turn-checks className="min-w-0 tabular-nums text-soft">
-    <span className="mr-1.5">{t("turns.checklist.title")}</span>{" "}
-    {parts.flatMap((part, at) => at ? [<span key={`dot${at}`} className="text-muted">{t("turns.checklist.dot")}</span>, part] : [part])}</span>;
+  if (!ok.length && !ng.length && !unchecked.length) return <span data-turn-checks className="text-soft">{t("turns.checklist.turn.none")}</span>;
+  return <span data-turn-checks className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 tabular-nums text-soft">
+    <span>{t("turns.checklist.title")}</span>{" "}
+    {ok.length > 0 && <span className="whitespace-nowrap">{t("turns.checklist.turn.ok", { n: ok.length })}</span>}
+    {ng.length > 0 && <span className="whitespace-nowrap text-(--sent-back)">{t("turns.checklist.ng", { n: ng.length })}</span>}
+    {unchecked.length > 0 && <span className="whitespace-nowrap">{t("turns.checklist.unchecked", { n: unchecked.length })}</span>}
+  </span>;
 }
 
 /**

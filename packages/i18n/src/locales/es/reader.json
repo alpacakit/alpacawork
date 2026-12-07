@@ -770,7 +770,6 @@
       "commit": "commit {{commit}}",
       "dirty": "cambios sin confirmar",
       "dirtyUnknown": "cambios sin confirmar: desconocido",
-      "dot": " · ",
       "event": {
         "added": "Añadida a la lista",
         "excluded": "Excluida",

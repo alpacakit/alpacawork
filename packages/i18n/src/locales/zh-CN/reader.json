@@ -685,7 +685,6 @@
       "commit": "提交 {{commit}}",
       "dirty": "有未提交的更改",
       "dirtyUnknown": "是否有未提交的更改未知",
-      "dot": " · ",
       "event": {
         "added": "添加到检查清单",
         "excluded": "设为不适用",

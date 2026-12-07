@@ -685,7 +685,6 @@
       "commit": "コミット {{commit}}",
       "dirty": "未コミットの変更あり",
       "dirtyUnknown": "未コミットの変更は不明",
-      "dot": "・",
       "event": {
         "added": "チェックリストに追加",
         "excluded": "対象外に変更",
