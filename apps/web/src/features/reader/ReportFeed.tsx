@@ -722,13 +722,13 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
    * on holds a turn's work (`carded`), that card is its work: the owner's row at the top of the turn, going on now.
    */
   const railOf = ({ turn, places, carded }: TurnPlan) => {
-    const work = workOf(turn), endRow = turnEnd(turn), end = !!endRow;
+    const work = workOf(turn), end = !!turnEnd(turn);
     return places.map(place => {
       if (place.part === "work") return carded ? <WorkingCard key={`work:${turn.key}`} task={task} turn={liveWorkOf(turn)} liveWork={liveWorkingTurn?.key === turn.key ? liveWorkingTurn.work : null} disclosure={liveDisclosure} asks={turn.asks} onFollow={onFollow} inTurn />
         : <WorkRow key={`work:${turn.key}`} at={place.at} agent={agentAt(selfFlow.from, place.at, "from")} {...work!} hang={end} />;
       if (place.part === "reply") return item(place.row, { hands: place.hands, reply: true, passed: false, answers: false, handed: place.handed, verdicts: null, endAbove: false, figures: null });
       return item(place.row, { hands: place.hands, reply: false, passed: place.passed, answers: place.answers, handed: NO_ROWS,
-        verdicts: place.verdicts ? turn : null, endAbove: place.endAbove, figures: turn.head && !turn.head.live && place.row.key === endRow?.key ? { turn: turn.key, from: turn.head.from, worked: turn.head.seats > 0, head: turn.head, historyPv } : null });
+        verdicts: place.verdicts ? turn : null, endAbove: place.endAbove, figures: place.ends && turn.head ? { turn: turn.key, from: turn.head.from, worked: turn.head.seats > 0, head: turn.head, historyPv } : null });
     });
   };
   /**
@@ -920,8 +920,8 @@ const WorkRow = memo(function WorkRow({ at, agent, ...turn }: TurnWorkProps & { 
 
 /**
  * How long a turn took from its request to the record it ended with, and the tokens its work took (the work's own
- * total, read with the work), said under that record's words once the turn's work is over (until then the card of
- * the work going on says it is at work, and the tokens are still growing). The time says it is from the request; what each figure
+ * total, read with the work), said under that record's words once the turn's work is over or the turn waits on you
+ * (turnRail's `ends`; until then the card of the work going on says it is at work). The time says it is from the request; what each figure
  * is in whole (request to question, in all) is said to a screen reader. What is not known is not said.
  */
 type TurnSpan = { turn: string; from: string; worked: boolean; head?: TurnHead; historyPv?: number };
@@ -1513,7 +1513,7 @@ function WorkingCard({ task, turn, liveWork, disclosure, asks, onFollow, inTurn 
   const ask = said ? { at: said.report.at, words: taskStatement((said.report.note?.title ?? said.report.text).replace(/\s+/g, " ").trim(), said.report.taskId) || said.report.text } : null;
   // The Tasks past the first unfold under it as every History disclosure does (DisclosureBody), not at once.
   // The card stands between the edges the boxes of work below do, with their room inside. First in the column, it hides the rail over its mark.
-  // In its turn it stands at the top and keeps a row's room after it. Its mark is
+  // In its turn it stands at the top, or where it will when it ends if the turn waits on you (turnRail), and keeps a row's room after it. Its mark is
   // the dot every row has (LIVE_DOT), in the colour of work going on as its line is: it stands on the row itself, its
   // ground's room (GROUND_ROOM) and 23px down (the middle of the lead's head line, --dot), so nothing that opens
   // inside the card moves it off the rail's line.

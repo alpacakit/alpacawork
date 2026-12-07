@@ -306,6 +306,24 @@ test("a turn's rail: work going on now is the newest of its turn, at its top, wh
   expect(rail.some(place => place.part === "record" && place.verdicts)).toBe(false);
 });
 
+test("a turn's rail: a turn that waits on you is laid out as it ends while its Run still ends, so nothing in it moves then", () => {
+  const you = { party: "you" } as const, owner = { party: "self", taskId: "T1", role: "owner" } as const;
+  const said = (key: string, minute: number, kind: string, from: object, to: object | null, part: string, more: object = {}) =>
+    ({ ...row(key, minute, kind, { key: "t", part }, more), flow: { from, to } }) as unknown as HistoryRow;
+  const ask = said("ask", 1, "request", you, owner, "ask"), told = said("told", 3, "report", owner, you, "result");
+  const asked = said("asked", 5, "question", owner, you, "result", { currentWait: true });
+  const self = { from: owner, to: owner };
+  const laid = (rows: HistoryRow[], live: boolean) => {
+    const [turn] = feedTurns(rows, new Map([["t", { ...head(live ? "a" : "b"), live }]]));
+    return turnRail(turn!, self, true, live).map(place => place.part === "record" ? `${place.row.key}${place.verdicts ? "+verdicts" : ""}${place.ends ? "+ends" : ""}` : place.part);
+  };
+  expect(laid([asked, ask], true)).toEqual(["asked+verdicts+ends", "work", "ask"]);
+  expect(laid([asked, ask], false)).toEqual(laid([asked, ask], true));
+  expect(laid([asked, told, ask], true)).toEqual(laid([asked, told, ask], false));
+  // A turn that waits on nobody keeps its work going on at the top, and what it ended with waits for it to end.
+  expect(laid([told, ask], true)).toEqual(["work", "told", "ask"]);
+});
+
 test("a row's head names who it went to only where its kind does not say it", () => {
   const you = { party: "you" } as const, coordinator = { party: "coordinator" } as const, owner = { party: "self", taskId: "T1", role: "owner" } as const;
   const member = { ...owner, role: "member" } as const, child = { party: "child", taskId: "T2" } as const, parent = { party: "parent", taskId: "T0" } as const;

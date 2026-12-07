@@ -239,11 +239,12 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
  * A record (`record`) says whether it is the Coordinator's request passing on your words (`passed`), whether it answers
  * a question (`answers`: what was passed on is the answer, or the words it was passed on of) and which ones
  * (`answering`, questionKey: one message can answer several), that what ended it stands right above it (`endAbove`: your confirmation, or the answer
- * to it), and that how the turn's result was taken stands under it (`verdicts`). A dialogue's reply (`reply`) is the
+ * to it), that how the turn's result was taken stands under it (`verdicts`), and that it is what the turn ended with, the
+ * turn's work over or waiting on you (`ends`: its time, tokens and checks stand under it). A dialogue's reply (`reply`) is the
  * Coordinator's row right above your words. The turn's work (`work`) is the owner's row of its own, from `at`: under
  * the report or question it produced, or, until one comes, above the record it is of.
  */
-export type RailPlace = { hands: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: readonly string[]; endAbove: boolean; verdicts: boolean }
+export type RailPlace = { hands: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: readonly string[]; endAbove: boolean; verdicts: boolean; ends: boolean }
   | { part: "reply"; row: HistoryRow; handed: readonly HistoryRow[] } | { part: "work"; row: null; at: string });
 
 /** A question by its Task and its ID: what an answer names (its `answers`). */
@@ -262,15 +263,17 @@ type Placed = { part: "record"; row: HistoryRow; passed: boolean; answers: boole
  * which holds what was passed on of them (`handed`; a row of its own only where there is no reply); and when the turn shows its work (`worked`), that work as
  * the owner's row right under the report or question it produced or, until one comes, right above the record it is of.
  * Work going on now (`now`) is the newest thing of its turn: it stands at the top, and how a result was taken waits for
- * it to end. `self` is the open Task's owner's flow, the one the work has. A reply that passed your words on hands up as
+ * it to end. A turn that waits on you (a question asked while its Run still ends) is laid out as it ends from the
+ * start, so what waits on you comes first as the list says and nothing in it moves when the Run ends. `self` is the open Task's owner's flow, the one the work has. A reply that passed your words on hands up as
  * the request did, so following the rail up from your words goes through the reply on to the work. Your answer stands where you
  * gave it, in the turn it started; when that is right over its question, the question hands up to it (handedUp).
  */
 export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = false): RailPlace[] {
-  const end = turn.head && !now ? turnEnd(turn) : null, lead = verdictsRow(turn), standing = worked && !end && !now;
+  const waits = turn.above.some(row => row.report.currentWait);
+  const end = turn.head && (!now || waits) ? turnEnd(turn) : null, lead = verdictsRow(turn), standing = worked && !end && !now;
   const work: Placed = { part: "work", row: null };
   const items: Placed[] = [];
-  if (worked && (now || !turn.above.length && standing)) items.push(work);
+  if (worked && (now && !end || !turn.above.length && standing)) items.push(work);
   for (const row of turnRows(turn)) {
     const passed = [...turn.passed.get(row.key) ?? []].sort((a, b) => b.report.at.localeCompare(a.report.at));
     const dialogue = dialogueRows(row);
@@ -295,7 +298,7 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
     if (each.part === "work") return { part: each.part, row: each.row, hands: hands[at]!, at: hands[at + 1] && (sent(at + 1) ?? items[at + 1]?.row)?.report.at || turn.head?.from || "" };
     if (each.part === "reply") return { part: each.part, row: each.row, handed: each.handed, hands: hands[at]! };
     return { part: each.part, row: each.row, passed: each.passed, answers: each.answers, answering: each.answering, hands: hands[at]!,
-      endAbove: endsAbove(each.row, items[at - 1]), verdicts: worked && !!end && each.row === lead };
+      endAbove: endsAbove(each.row, items[at - 1]), verdicts: worked && !!end && each.row === lead, ends: each.row === end && (waits || !turn.head?.live) };
   });
 }
 /** Whether the place right above a question (`over`) is an answer to it. */
