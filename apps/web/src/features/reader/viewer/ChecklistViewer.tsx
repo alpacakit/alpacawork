@@ -11,6 +11,7 @@ import { useCheckCatalog } from "@/state/check-catalog";
 import { ChecklistBody, Tally } from "../turns/Checklist";
 import { useChecklistRead } from "../turns/turn-checks";
 import { useTurnWords } from "../turns/turn-words";
+import { COLUMN } from "../reading-column";
 import { useReaderReportPosition } from "../reading-position";
 import { useViewerReading, useViewerScroll } from "./reading";
 import { ViewerDesktopBack, ViewerDesktopClose } from "./ViewerPanel";
@@ -47,7 +48,9 @@ export function ChecklistViewer({ task, phone, returnTo }: {
       {tally && <div className="mt-2 text-xs">{tally}</div>}
     </div>
     <div ref={scroll} tabIndex={-1} data-viewer-scroll data-checklist-scroll inert={catalogOpen}
-      className="min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-6 outline-none wrap-anywhere">{list}</div>
+      className="min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-6 outline-none wrap-anywhere">
+      <div className={COLUMN.body}>{list}</div>
+    </div>
     {catalog}
   </>;
 }

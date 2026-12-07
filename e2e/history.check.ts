@@ -310,7 +310,10 @@ checklistPlaceTest("the checklist and file share a viewer with Back to what was 
   await expect(older).toHaveAttribute('data-check-selected', 'true');
   await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(checkScroll);
   await page.setViewportSize({ width: 1000, height: 900 });
-  await expect(page.locator('[data-viewer-place="reader"] [data-viewer-back]')).toBeVisible();
+  const overlay = page.locator('[data-viewer-place="reader"][data-viewer="checklist"]');
+  await expect(overlay.locator('[data-viewer-back]')).toBeVisible();
+  const overlayCheck = overlay.getByRole('button', { name: /The long comment keeps its place/ });
+  expect((await overlayCheck.boundingBox())!.width).toBeLessThanOrEqual(768);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('[data-checklist-sheet]')).toBeVisible();
   await expect(page.locator('[data-viewer-back]')).toHaveCount(0);
