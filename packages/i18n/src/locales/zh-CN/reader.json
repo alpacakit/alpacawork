@@ -728,6 +728,7 @@
         "unchecked": "未检查"
       },
       "title": "检查",
+      "heading": "检查清单",
       "turn": {
         "ok": "通过 {{n}}",
         "none": "所有检查在本次请求之前均已通过"
@@ -743,6 +744,7 @@
       "timeline": {
         "heading": "检查经过",
         "counts": "结果 {{results}} · 事件 {{events}}",
+        "eventsOnly": "事件 {{n}}",
         "resultsOnly": "结果 {{results}}",
         "newestFirst": "最新优先",
         "oldestFirst": "最早优先",

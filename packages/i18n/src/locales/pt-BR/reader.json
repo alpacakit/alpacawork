@@ -813,6 +813,7 @@
         "unchecked": "Não verificada"
       },
       "title": "Verificações",
+      "heading": "Lista de verificações",
       "turn": {
         "ok": "Aprovadas {{n}}",
         "none": "Todas as verificações já aprovadas"
@@ -828,6 +829,7 @@
       "timeline": {
         "heading": "Histórico da verificação",
         "counts": "{{results}} resultados · {{events}} eventos",
+        "eventsOnly": "{{n}} eventos",
         "resultsOnly": "{{results}} resultados",
         "newestFirst": "Mais recente primeiro",
         "oldestFirst": "Mais antigo primeiro",

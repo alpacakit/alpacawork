@@ -5,15 +5,15 @@ import { useToday } from "@/state/clock";
 import { FeedWords, Today } from "../feed-context";
 
 /**
- * The versions the Task's checklist and figures are read for on the Context and Stats pages: what the History held
- * says while it is current, these pages starting no read of History themselves. Otherwise the version History must come from: they
+ * The versions the Task's figures are read for on the Stats page: what the History held
+ * says while it is current, with no read of History from the Stats page. Otherwise the version History must come from: they
  * are read again whenever any record of the Task moves. Undefined: History says the Task has none.
  */
 export function useTaskMarks(taskId: string) {
   const root = useWorkspaceInfo(info => info.root);
   const marks = useHeldHistoryMarks(root, taskId);
   const said = (version: string | undefined) => marks.held ? version : marks.history && `history:${marks.history}`;
-  return { checklist: said(marks.checklist), self: said(marks.self), subtree: said(marks.subtree) };
+  return { self: said(marks.self), subtree: said(marks.subtree) };
 }
 
 /** The words History's parts are drawn with (FeedWords): the reader's, the screen's and people's, in the reader's language. */

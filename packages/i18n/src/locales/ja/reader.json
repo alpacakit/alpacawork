@@ -728,6 +728,7 @@
         "unchecked": "未確認"
       },
       "title": "チェック",
+      "heading": "チェックリスト",
       "turn": {
         "ok": "OK {{n}}",
         "none": "チェックはすべてこの依頼の前から OK"
@@ -743,6 +744,7 @@
       "timeline": {
         "heading": "点検の経緯",
         "counts": "結果 {{results}}・出来事 {{events}}",
+        "eventsOnly": "出来事 {{n}}",
         "resultsOnly": "結果 {{results}}",
         "newestFirst": "新しい順",
         "oldestFirst": "古い順",

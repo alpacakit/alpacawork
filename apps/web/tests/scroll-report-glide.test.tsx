@@ -78,3 +78,28 @@ test.each([
   expect(frames).toHaveLength(0);
   expect(settled).toHaveBeenCalledOnce();
 });
+
+test.each([
+  { situation: "skips when the opened row and detail already fit", areaHeight: 200, headTop: 40, headHeight: 40, detailHeight: 100, expected: 0 },
+  { situation: "scrolls only as far as needed to fit a short detail", areaHeight: 200, headTop: 180, headHeight: 40, detailHeight: 100, expected: 120 },
+  { situation: "stops at the row heading when the detail is taller than the scrollport", areaHeight: 200, headTop: 180, headHeight: 40, detailHeight: 320, expected: 180 },
+  { situation: "keeps the opened row's head when the opening would push it out", areaHeight: 140, headTop: 0, headHeight: 120, detailHeight: 90, expected: 0 },
+])("revealing a disclosed row $situation", ({ areaHeight, headTop, headHeight, detailHeight, expected }) => {
+  const frames: FrameRequestCallback[] = [];
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
+  onTestFinished(() => { frame.mockRestore(); document.body.replaceChildren(); });
+  const area = document.createElement("div"), head = document.createElement("button"), detail = document.createElement("div");
+  area.setAttribute("data-checklist-scroll", "");
+  area.append(head, detail);
+  document.body.append(area);
+  Object.defineProperties(area, { scrollHeight: { value: 800 }, clientHeight: { value: areaHeight } });
+  area.getBoundingClientRect = () => new DOMRect(0, 0, 300, areaHeight);
+  head.getBoundingClientRect = () => new DOMRect(0, headTop - area.scrollTop, 300, headHeight);
+  detail.getBoundingClientRect = () => new DOMRect(0, headTop + headHeight - area.scrollTop, 300, detailHeight);
+  const settled = vi.fn();
+  scrollReport(head, { revealThrough: detail }, settled);
+  for (let n = 0; frames.length && n < 200; n++) frames.shift()!(1000 + n * 1000 / 60);
+  expect(area.scrollTop).toBeCloseTo(expected);
+  expect(frames).toHaveLength(0);
+  expect(settled).toHaveBeenCalledOnce();
+});
