@@ -68,7 +68,7 @@ export function webTarget(href: string, origin: string): WebTarget {
   const files = query.get("tab") === "files";
   // A file read in the viewer over the Files tab is its Task's file (taskFilesLink), whichever task the tab is of.
   const read = files ? viewerTarget(query.get("view") ?? "") : null;
-  if (address && read?.where === "task") return { kind: "here", screen, task: { address: read.owner, path: read.path } };
+  if (address && read?.kind === "file" && read.where === "task") return { kind: "here", screen, task: { address: read.owner, path: read.path } };
   return { kind: "here", screen,
     task: address ? { address, path: files ? query.get("image") || query.get("path") || null : null } : null };
 }

@@ -13,7 +13,7 @@ import { taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
 import { fileOpening, fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
 import { NARROW_QUERY, openingPane, readerOn, readerPlace, readerShows, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { belowSurface, currentEntry, isStep, isTurnSequenceNavigation, stepEntry, surfacesOf, writeStep } from "./history-step";
-import { leavePlace, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
+import { carryReaderPosition, leavePlace, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
 import { addressesIn, screenSettings, setUrlValue, urlValue } from "./screen-settings";
 import { applyTimeViewUrl, useTimeView } from "./time-view";
@@ -66,7 +66,7 @@ function filesPlace(path: string | null, file: string | null, detail: TaskDetail
 function openFile(task: string | null, image: string | null, view: string | null): string | null {
   if (image) return image;
   const target = view ? viewerTarget(view) : null;
-  return target && target.where === "task" && target.owner === task ? target.path : null;
+  return target?.kind === "file" && target.where === "task" && target.owner === task ? target.path : null;
 }
 
 function validImage(value: string | null, pane: ReaderPane, path: string | null, detail: TaskDetail | undefined, root: string): string | null {
@@ -82,10 +82,12 @@ function validImage(value: string | null, pane: ReaderPane, path: string | null,
 }
 
 /**
- * A file read in the viewer over the reader, on any of its tabs (viewer-target.ts). One the Task does not hold, or may not
- * read, opens the viewer on its failure, as a missing picture does.
+ * A file can be read over any tab. A checklist belongs to the current Task's History.
  */
-const validView = (value: string | null): string | null => value && value.length <= 4096 && viewerTarget(value) ? value : null;
+function validView(value: string | null, task: string | null, pane: ReaderPane): string | null {
+  const target = value && value.length <= 4096 ? viewerTarget(value) : null;
+  return target && (target.kind === "file" || target.task === task && pane === "task") ? value : null;
+}
 
 /** A report row's key (`log:T1:L2`, `request:Q1`, …) as the column draws it; one it does not have opens nothing. */
 function validEvent(value: string | null): string | null {
@@ -169,7 +171,10 @@ function readNavigation(url: URL, index: TaskIndex, root: string, projects: Proj
   // What the reader shows of a task waited for is kept as the URL says it, and checked once the task is known.
   const shown = task ?? taskAddress;
   const target = linkedReaderPlace(url);
-  const pane = shown ? openingPane({ task: shown, ...target }, from && { task: readerOn(from), pane: from.pane }) : "task";
+  const addressedView = target.view ? viewerTarget(target.view) : null;
+  const pane = shown ? openingPane({ task: shown, ...target,
+    pane: target.pane ?? (addressedView?.kind === "checklist" && addressedView.task === shown ? "task" : undefined),
+  }, from && { task: readerOn(from), pane: from.pane }) : "task";
   // The Files tab's path names a folder; a file named there (a link written before files opened in the viewer) opens as
   // a file opens now (fileOpening), and the URL is written so.
   const named = urlValue("path", url);
@@ -181,7 +186,7 @@ function readNavigation(url: URL, index: TaskIndex, root: string, projects: Proj
   const path = validPath(pane === "files" ? filesPlace(folder, opened, detail, root) : folder, shown, pane, detail, root);
   return { project, task, taskAddress, full: !!shown && urlValue("width", url) === "full", pane, path,
     image: shown ? validImage(image, pane, path, detail, root) : null,
-    view: validView(view),
+    view: validView(view, shown, pane),
     event: shown && pane === "task" ? target.event : null,
     query: urlValue("q", url) ?? "", turnSequence, analysis };
 }
@@ -341,7 +346,8 @@ export function useUrlBootstrap(index: TaskIndex) {
       const push = write ? write === "step" : isStep(was, after, beforeUrl, nextUrl);
       const prior = currentEntry();
       const behind = leavePlace(prior, readerPlace(was), readerPlace(after), push, followed, beforeUrl);
-      writeStep(push, stepEntry({ behind, turnSequence: after.turnSequence }), nextUrl);
+      const readerPosition = carryReaderPosition(prior, was, after, push, beforeUrl);
+      writeStep(push, stepEntry({ behind, readerPosition, turnSequence: after.turnSequence }), nextUrl);
       rememberNavigation(root, nextUrl, !!after.taskAddress);
       if (!useViewStore.getState().navigationReady) applyUrl();
     };

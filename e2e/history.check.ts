@@ -1,9 +1,11 @@
 import { projectRows } from './fixture/list-rows.ts';
 import { ControlStore } from '@alpacawork/db';
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { seedReviewRun } from "./fixture-writes.ts";
 import { expect, open, readOnlyTest, settleMotion, test } from "./fixtures.ts";
-import { patchTask } from "./fixture/task-state.ts";
+import { patchTask, taskFolder } from "./fixture/task-state.ts";
 import { instructionText, seedInstruction } from "./fixture/instruction.ts";
 
 // These interaction scenarios need independent rows, rather than hidden ordinary children.
@@ -207,7 +209,7 @@ const checklistTest = readOnlyTest(root => {
   } finally { control.close(); }
 });
 
-checklistTest('the checklist ends at its last item when opened partway through History', async ({ page, runtime }) => {
+checklistTest('the checklist opens from partway through History and returns focus there', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
   const history = page.locator('[data-reader-content]');
@@ -216,15 +218,24 @@ checklistTest('the checklist ends at its last item when opened partway through H
   await history.evaluate(element => { element.scrollTop = 400; });
   await expect.poll(() => history.evaluate(element => element.scrollTop)).toBe(400);
   await check.click();
-  const checklist = history.locator('[data-checklist-scroll]');
+  const viewer = page.locator('[data-viewer="checklist"][data-viewer-place="page"]');
+  const checklist = viewer.locator('[data-checklist-scroll]');
   await expect(checklist.getByRole('button', { name: 'Check the saved file' })).toBeInViewport();
   await settleMotion(page, history);
   expect(await checklist.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
   expect(await history.evaluate(element => element.scrollTop)).toBe(400);
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(check).toBeFocused();
+  expect(await history.evaluate(element => element.scrollTop)).toBe(400);
 });
 
 const checklistPlaceTest = readOnlyTest(root => {
-  projectRows(root, ['T111']);
+  projectRows(root, ['T111', 'T112']);
+  writeFileSync(join(taskFolder(root, 'T111'), 'read-back.txt'), Array.from({ length: 180 }, (_, n) => `Reference line ${n}`).join('\n'));
+  patchTask(root, 'T111', { logs: [{ id: 'checklist-viewer-file', at: '2026-10-19T09:00:00.000Z', kind: 'reported',
+    actor: { kind: 'human' }, fromState: null, toState: null, title: 'Reference for the check',
+    description: 'Compare the comment with [Reference text](read-back.txt).' }] });
   const control = new ControlStore(root);
   try {
     control.write(db => {
@@ -243,6 +254,56 @@ const checklistPlaceTest = readOnlyTest(root => {
           note: `${'The latest comment is long. '.repeat(20)}End of the latest comment.` } });
     });
   } finally { control.close(); }
+});
+
+checklistPlaceTest("the checklist and file share a viewer and Back and Forward restore what was read", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, runtime, '?task=T111&agent=1');
+  const bar = page.locator('[data-checklist-toggle]');
+  const report = page.locator('[data-report-key="log:T111:checklist-viewer-file"]');
+  const file = report.getByRole('link', { name: 'Reference text' });
+  if (!await file.isVisible()) await report.locator('button[aria-expanded]').click();
+  await file.click();
+  const panel = page.locator('[data-viewer-place="page"]');
+  await expect(panel).toHaveAttribute('data-viewer', 'file');
+  await expect(panel).toContainText('Reference line 179');
+  const scroll = panel.locator('[data-viewer-scroll]');
+  await scroll.evaluate(element => { element.scrollTop = 550; });
+  await bar.click();
+  await expect(panel).toHaveAttribute('data-viewer', 'checklist');
+  const check = panel.getByRole('button', { name: /The long comment keeps its place/ });
+  await check.click();
+  const older = panel.locator('[data-check-row=result]').nth(1);
+  await older.locator('[data-check-result-head]').click();
+  await expect(older).toHaveAttribute('data-check-selected', 'true');
+  await expect(older).toContainText('End of the first comment.');
+  await settleMotion(page, panel);
+  await scroll.evaluate(element => { element.scrollTop = 370; });
+  const checkScroll = await scroll.evaluate(element => element.scrollTop);
+  expect(checkScroll).toBeGreaterThan(0);
+
+  await file.click();
+  await expect(panel).toHaveAttribute('data-viewer', 'file');
+  await page.goBack();
+  await expect(check).toHaveAttribute('aria-expanded', 'true');
+  await expect(older).toHaveAttribute('data-check-selected', 'true');
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(checkScroll);
+  await page.goBack();
+  await expect(panel).toHaveAttribute('data-viewer', 'file');
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(550);
+  await page.goForward();
+  await expect(older).toHaveAttribute('data-check-selected', 'true');
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(checkScroll);
+
+  await panel.locator('[data-check-catalog-open]').click();
+  await expect(panel.locator('[data-check-catalog]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel.locator('[data-check-catalog]')).toHaveCount(0);
+  await expect(check).toBeVisible();
+  await panel.locator('[data-viewer-close]').click();
+  await expect(panel).toHaveCount(0);
+  await expect(file).toBeFocused();
+  expect(new URL(page.url()).searchParams.get('view')).toBeNull();
 });
 
 checklistPlaceTest("a result chosen low in a phone's checklist sheet keeps its place", async ({ page, runtime }) => {
@@ -279,6 +340,23 @@ checklistPlaceTest("a result chosen low in a phone's checklist sheet keeps its p
   // Its body uncollapses above it: the chosen row stays where it was pressed, and its comment is read there.
   expect(Math.abs((await older.boundingBox())!.y - before.y)).toBeLessThanOrEqual(2);
   await expect(results.nth(1).locator('[data-check-result-body]')).toBeInViewport();
+  expect(new URL(page.url()).searchParams.get('view')).toBe('checklist:T111');
+  await page.reload();
+  await expect(sheet).toBeVisible();
+  await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect(sheet).toHaveCount(0);
+  const overlay = page.locator('[data-viewer="checklist"][data-viewer-place="reader"]');
+  await expect(overlay.locator('[data-check-selected]')).toContainText('End of the first comment.');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(sheet).toBeVisible();
+  await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator('[data-checklist-toggle]')).toBeFocused();
+  expect(new URL(page.url()).searchParams.get('view')).toBeNull();
+  await page.goForward();
+  await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
 });
 
 reportLoadingTest('Reader history starts beside its view, reopens from cache, and waits only for a missing past page at 1280px', async ({ page, runtime }) => {

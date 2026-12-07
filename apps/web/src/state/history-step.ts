@@ -26,7 +26,10 @@ export type ReaderBehind = ReaderPlace | "list" | null;
  * What this page keeps in a step of the browser's. Each step taken while the reader stays open keeps the place it left
  * (`behind`): the reader's Back goes back to it. An opening from the list records that as its place.
  */
-export type HistoryEntry = { [HISTORY_KEY]: 1; behind?: ReaderBehind; readerPosition?: ReaderPosition; turnSequence?: boolean; opened?: Opened[] };
+export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean; checks?: Record<string, number | null> };
+type ViewerEntry = { id: string; position?: ViewerPosition };
+export type HistoryEntry = { [HISTORY_KEY]: 1; behind?: ReaderBehind; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
+  turnSequence?: boolean; opened?: Opened[] };
 /** The step the browser stands on, when this page wrote it. */
 export function currentEntry(): HistoryEntry | null {
   const entry = history.state as Partial<HistoryEntry> | null;
@@ -36,9 +39,36 @@ export const stepEntry = (fields: Omit<HistoryEntry, typeof HISTORY_KEY | "opene
 export const isTurnSequenceNavigation = () => currentEntry()?.turnSequence === true;
 export const samePlace = (a: ReaderPlace, b: ReaderPlace) => a.task === b.task && a.pane === b.pane && (a.path ?? null) === (b.path ?? null);
 
+// Keep the latest scroll for a quick Back/Forward even when the old entry's debounced write had not run.
+const viewerPositions = new Map<string, ViewerPosition>();
+let saveViewerTimer: ReturnType<typeof setTimeout> | undefined;
+export const viewerEntryId = () => currentEntry()?.viewer?.id ?? null;
+export function viewerPosition(id: string): ViewerPosition | undefined {
+  const saved = currentEntry()?.viewer;
+  return viewerPositions.get(id) ?? (saved?.id === id ? saved.position : undefined);
+}
+function saveViewerPosition() {
+  clearTimeout(saveViewerTimer);
+  const entry = currentEntry(), viewer = entry?.viewer;
+  if (!viewer) return;
+  const position = viewerPositions.get(viewer.id);
+  if (!position) return;
+  replaceStep({ ...entry, viewer: { ...viewer, position } }, location.href);
+  viewerPositions.delete(viewer.id);
+}
+export function noteViewerPosition(id: string, move: Partial<ViewerPosition>) {
+  if (id !== viewerEntryId()) return;
+  viewerPositions.set(id, { ...viewerPosition(id), ...move });
+  clearTimeout(saveViewerTimer);
+  // A chosen row is discrete and must survive an immediate reload. Scrolling writes once it settles.
+  if (move.scroll === undefined) saveViewerPosition();
+  else saveViewerTimer = setTimeout(saveViewerPosition, 200);
+}
+if (typeof window !== "undefined") window.addEventListener("pagehide", saveViewerPosition);
+
 /**
  * The URL is what the screen shows: the list (project, q) and the one reader over it (task, and in it the
- * tab, path, event and image, or a file in the viewer). Reading another task is the reader showing it, one history step, wherever it is pressed
+ * tab, path, event and image, or a document in the viewer). Reading another task is the reader showing it, one history step, wherever it is pressed
  * (a reference in a report, a row, a card, a notice): Back shows the task before. Of what the URL shows, the reader and
  * what is over it (a picture or the viewer: OVER_READER) are surfaces a person closes; one
  * rule for all of them:
@@ -87,7 +117,15 @@ export function subscribeStep(notify: () => void) {
  * is pushed); one new here was opened by this step.
  */
 export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL) {
-  const prior = currentEntry()?.opened ?? [];
+  saveViewerPosition();
+  const previous = currentEntry();
+  const prior = previous?.opened ?? [];
+  const before = new URLSearchParams(location.search), after = new URL(url, location.href).searchParams;
+  // The viewer's reading belongs to a browser entry, even when the same document is opened twice.
+  const viewer = after.has("view")
+    ? (!push && before.get("view") === after.get("view") && before.get("task") === after.get("task") && previous?.viewer)
+      || { id: crypto.randomUUID() }
+    : undefined;
   const was = surfacesOf(location.search);
   const now = surfacesOf(new URL(url, location.href).search);
   // The step written over keeps its key; a pushed one comes after it.
@@ -97,8 +135,8 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
     if (standing && prior[depth]) return prior[depth]!;
     return push ? { key: here, here: true } : { key: here, here: false };
   });
-  if (push) pushStep({ ...entry, opened }, url);
-  else replaceStep({ ...entry, opened }, url);
+  if (push) pushStep({ ...entry, opened, viewer }, url);
+  else replaceStep({ ...entry, opened, viewer }, url);
   window.dispatchEvent(new Event(STEP_WRITTEN));
 }
 

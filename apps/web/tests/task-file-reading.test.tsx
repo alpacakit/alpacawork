@@ -34,6 +34,15 @@ test("the viewer moving to another document is a step of its own, as opening and
 });
 
 test("a Task's file read in the viewer copies with its Task; a code file by its absolute path; a diff's pages their own", () => {
-  expect(["T151/samples/a.yml", "T150//repo/src/a.ts", "T151/diffs/x.diff"].map(address => viewerCopy(viewerTarget(address)!)))
+  expect(["T151/samples/a.yml", "T150//repo/src/a.ts", "T151/diffs/x.diff"].map(address => {
+    const target = viewerTarget(address);
+    return target?.kind === "file" && viewerCopy(target);
+  }))
     .toEqual(["T151/samples/a.yml", "/repo/src/a.ts", null]);
+});
+
+test("a checklist address and a file with checklist words resolve separately", () => {
+  expect(viewerTarget("checklist:T1")).toEqual({ kind: "checklist", task: "T1" });
+  expect(viewerTarget("T1/checklist:T1")).toMatchObject({ kind: "file", owner: "T1", path: "checklist:T1" });
+  expect(viewerTarget("checklist:T1/notes.md")).toBeNull();
 });

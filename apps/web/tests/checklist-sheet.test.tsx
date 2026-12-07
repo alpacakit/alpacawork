@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { TaskChecklistTimeline, TaskChecklistView } from "@alpacawork/contract";
 
 const read = vi.hoisted(() => ({ checklist: vi.fn(), timeline: vi.fn(async (): Promise<Pick<TaskChecklistTimeline, "runs" | "entries">> => ({ runs: {}, entries: [] })) }));
-vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root", useProjects: () => [] }));
+vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root", useProjects: () => [], useChecklistHistory: () => ({ head: { checklist: "1:" } }) }));
 vi.mock("@/data/checks", () => ({
   useCheckFolder: (_project: string, under: string) => ({ data: { projects: [], splitSuggested: false,
     folders: under === "" ? [{ path: "Screens", when: "When a screen changes", project: "P1", count: 0 }] : [],
@@ -20,7 +20,7 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
     queryFn: async () => ({ of: last, checklist: await read.checklist(last) }), staleTime: Infinity, retry: false }),
 } }));
 import { TaskChecklist } from "@/features/reader/turns/Checklist";
-import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
+import { UrlViewer } from "@/features/reader/viewer/Viewer";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 import { closeCheckCatalog, useCheckCatalog } from "@/state/check-catalog";
 import { useViewStore } from "@/state/view-store";
@@ -49,7 +49,7 @@ const phone = () => {
 };
 
 let restore: () => void;
-beforeEach(() => { restore = phone(); });
+beforeEach(() => { restore = phone(); useViewStore.setState({ view: null }); });
 afterEach(() => { cleanup(); restore(); read.checklist.mockReset(); closeCheckCatalog(false); window.history.replaceState(null, "", "/"); });
 
 const seed = () => {
@@ -59,55 +59,15 @@ const seed = () => {
 
 const bar = (root: ParentNode) => root.querySelector<HTMLButtonElement>("[data-checklist-toggle]")!;
 const sheet = () => document.querySelector<HTMLElement>("[role=dialog]");
-const localStep = () => (window.history.state as { alpacaworkLocalStep?: unknown } | null)?.alpacaworkLocalStep;
-
-test("on a phone the bar opens the checks as a sheet over the reader, and × closes it back to the bar", async () => {
-  seed();
-  useViewStore.setState({ selected: "T1" });
-  const { container } = render(ui(<div data-reader-content><TaskChecklist taskId="T1" projectId="P1" title="Save the file" last="1:" /></div>));
-  const history = container.querySelector<HTMLElement>("[data-reader-content]")!;
-  history.scrollTop = 300;
-  const toggle = bar(container);
-  expect(toggle.getAttribute("aria-haspopup")).toBe("dialog");
-
-  act(() => toggle.click());
-  const dialog = await waitFor(() => { expect(sheet()).toBeTruthy(); return sheet()!; });
-  // The same checks, with the task named, and no dropdown in History behind it.
-  expect(dialog.textContent).toContain("Save the file");
-  await waitFor(() => expect(dialog.querySelectorAll("li li > button").length).toBe(2));
-  expect(dialog.querySelector("[data-checklist-scroll]")).toBeTruthy();
-  expect(container.querySelector("[data-checklist]")).toBeNull();
-  expect(localStep()).toBeTruthy();
-
-  act(() => dialog.querySelector<HTMLButtonElement>("[aria-label='popup.close']")!.click());
-  await waitFor(() => expect(sheet()).toBeNull());
-  await waitFor(() => expect(document.activeElement).toBe(toggle));
-  // History stayed where it was read, the task stays open, and the sheet's browser entry is gone.
-  expect(history.scrollTop).toBe(300);
-  expect(useViewStore.getState().selected).toBe("T1");
-  await waitFor(() => expect(localStep()).toBeUndefined());
-});
-
-test("the device's Back closes the checklist sheet alone, keeping the task and the History read", async () => {
-  seed();
-  useViewStore.setState({ selected: "T1" });
-  const { container } = render(ui(<div data-reader-content><TaskChecklist taskId="T1" projectId="P1" title="Save the file" last="1:" /></div>));
-  const history = container.querySelector<HTMLElement>("[data-reader-content]")!;
-  history.scrollTop = 300;
-  act(() => bar(container).click());
-  await waitFor(() => expect(sheet()).toBeTruthy());
-  expect(localStep()).toBeTruthy();
-
-  act(() => window.history.back());
-  await waitFor(() => expect(sheet()).toBeNull());
-  expect(useViewStore.getState().selected).toBe("T1");
-  expect(history.scrollTop).toBe(300);
-  expect(localStep()).toBeUndefined();
-});
+const screen = () => ui(<div data-reader-content>
+  <TaskChecklist taskId="T1" last="1:" />
+  <UrlViewer task={{ id: "T1", projectId: "P1", title: "Save the file" }}
+    renderProse={text => text} onFollow={() => {}} place="reader" />
+</div>);
 
 test("Escape closes the checklist sheet, and a press on the scrim does too", async () => {
   seed();
-  const { container } = render(ui(<div data-reader-content><TaskChecklist taskId="T1" projectId="P1" last="1:" /></div>));
+  const { container } = render(screen());
   act(() => bar(container).click());
   await waitFor(() => expect(sheet()).toBeTruthy());
   act(() => { fireEvent.keyDown(document, { key: "Escape" }); });
@@ -122,15 +82,14 @@ test("Escape closes the checklist sheet, and a press on the scrim does too", asy
 
 test("the sheet's catalog entry stands over the sheet, and Escape leaves the checks still open", async () => {
   seed();
-  const { container } = render(ui(<div data-reader-content>
-    <TaskChecklist taskId="T1" projectId="P1" last="1:" /><CheckCatalogLayer task="T1" /></div>));
+  const { container } = render(screen());
   act(() => bar(container).click());
   const dialog = await waitFor(() => { expect(sheet()).toBeTruthy(); return sheet()!; });
   // The checks are drawn (the catalog stands in their first folder, not in the waiting list).
   await waitFor(() => expect(dialog.querySelectorAll("li li > button").length).toBe(2));
   const entry = await waitFor(() => { const found = dialog.querySelector<HTMLButtonElement>("[data-check-catalog-open]"); expect(found?.isConnected).toBe(true); return found!; });
   act(() => entry.click());
-  expect(useCheckCatalog.getState().place).toEqual({ task: "T1", project: "P1", over: "sheet" });
+  expect(useCheckCatalog.getState().place).toEqual({ task: "T1", project: "P1", over: "checklist" });
   // The list stands inside the sheet, not over the reader behind it.
   await waitFor(() => expect(dialog.querySelector("[data-check-catalog]")).not.toBeNull());
   expect(container.querySelector("[data-check-catalog]")).toBeNull();

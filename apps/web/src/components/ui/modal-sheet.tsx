@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBack } from "@/lib/focus-return";
 import { useCloseOnBack } from "@/lib/close-on-back";
-import { closeLocalStep, currentLocalStep, openLocalStep, subscribeLocalStep } from "@/lib/history";
 import { BottomSheetFrame, SheetGrip, SheetScrollRoom, useBottomSheet } from "./bottom-sheet";
 import { cn } from "@/lib/utils";
 import { Button, HEAD_MARK } from "./button";
@@ -38,10 +37,9 @@ export function ModalSheet({
   takeFocus?: (event: Event) => boolean;
   initialFocus?: "first" | "title";
   /**
-   * How a person's Back closes it: `page`, with the step the page stands on (a menu opened over a place); `step`, at the
-   * page's own address, so what the sheet stands over keeps its place (a sheet a person opens to look something up).
+   * A transient sheet closes with the page's Back. A sheet named by the URL follows that navigation.
    */
-  back?: "page" | "step";
+  back?: "page" | "url";
   height?: SheetHeight;
   headingClassName?: string;
   /** What stands under the heading and does not scroll with the body (a sheet's counts). */
@@ -57,24 +55,6 @@ export function ModalSheet({
   const close = React.useCallback(() => onOpenChange(false), [onOpenChange]);
   useEscapeLayer(open, ESCAPE_LAYER.popup, close);
   useCloseOnBack(open && back === "page", close);
-  // Back at the page's address: the sheet keeps one entry of this address while it is open, so Back closes it and the
-  // place behind it stays as it was (lib/history.ts, openLocalStep).
-  const local = React.useSyncExternalStore(subscribeLocalStep, currentLocalStep);
-  const step = React.useRef<string | null>(null);
-  React.useEffect(() => {
-    if (back !== "step" || !open || step.current === null || local === step.current) return;
-    close();
-  }, [back, open, local, close]);
-  React.useEffect(() => {
-    if (back !== "step" || !open) return;
-    let opened: string | null = null;
-    openLocalStep(id => { step.current = opened = id; });
-    return () => {
-      const id = opened ?? step.current;
-      step.current = null;
-      if (id && currentLocalStep() === id) closeLocalStep(id);
-    };
-  }, [back, open]);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       {open && <DialogPrimitive.Portal>

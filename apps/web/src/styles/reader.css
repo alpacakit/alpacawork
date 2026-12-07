@@ -30,14 +30,12 @@
   --day-clear: 0px;
   --history-checklist-room: 0px;
   --history-sticky-edge: -0.5rem;
-  --history-view-h: 100cqh;
   --history-bands-top: calc(var(--history-sticky-edge) + var(--history-checklist-room));
   --history-scroll-clear: calc(var(--reader-head-over, 0px) + var(--history-checklist-room));
 }
 .reader-reading:has([data-reader-header="hidden"]) [data-report-feed] {
   @variant narrow {
     --history-sticky-edge: calc(-0.5rem - var(--reader-header-h, 0px));
-    --history-view-h: calc(100cqh + var(--reader-header-h, 0px));
   }
 }
 /* The checklist is the first sticky band on History. On a phone its top follows the reader header. */
@@ -46,13 +44,6 @@
   top: var(--history-sticky-edge);
   z-index: 3;
   background: var(--color-lit);
-}
-[data-reader-content]:has([data-history-checklist]) { container-type: size; }
-/* 100cqh is the scroller's content-box height (excluding padding-top's reader header room); when the phone header hides,
- * that room opens up above the sticky checklist bar too (--history-view-h). A sheet's list scrolls in the sheet's own
- * scrollport instead, which is the frame's remaining height: it takes no cap of its own. */
-[data-checklist-scroll]:not([data-checklist-sheet]) {
-  max-height: min(24rem, calc(var(--history-view-h) * 0.65), calc(var(--history-view-h) - var(--history-checklist-room, 0px) - 0.5rem));
 }
 /* Keep the divider nearer the rows it heads, and let its rail reach back through the gap to the previous day. */
 [data-day]:has(> .day-head) {

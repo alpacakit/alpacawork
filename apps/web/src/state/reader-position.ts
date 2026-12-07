@@ -3,7 +3,7 @@ import { atHeldScrollLimit } from "@/features/reader/reading-position";
 import { goBack, navigate, replaceStep, showScreen } from "@/lib/history";
 import { closeReaderStep, currentEntry, samePlace, subscribeStep, type HistoryEntry, type ReaderBehind, type ReaderPosition } from "./history-step";
 import { setUrlValue } from "./screen-settings";
-import { readerPlace, screenNavigation, shownInReader, useViewStore, type ReaderPane, type ReaderPlace } from "./view-store";
+import { readerPlace, screenNavigation, shownInReader, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 
 /**
  * Where the person last read in the place the reader shows (Reader tells it as they scroll; never the scrolls it makes
@@ -143,6 +143,17 @@ export function leavePlace(prior: HistoryEntry | null, from: ReaderPlace | null,
   const leaving = push && from && to && !samePlace(from, to) ? from : null;
   if (leaving && prior) keepPlaceLeft(prior, leaving, followed, url);
   return leaving ?? (!push || from && to && samePlace(from, to) ? prior?.behind ?? null : null);
+}
+
+/** A step in the viewer leaves the same reader underneath. Keep its place on both browser entries. */
+export function carryReaderPosition(prior: HistoryEntry | null, before: Navigation, after: Navigation, push: boolean, url: URL) {
+  const from = readerPlace(before), to = readerPlace(after);
+  if (!prior || !from || !to || !samePlace(from, to) || before.event !== after.event) return undefined;
+  if (before.view !== after.view) {
+    keepPlaceLeft(prior, from, null, url);
+    return currentEntry()?.readerPosition;
+  }
+  return push ? undefined : prior.readerPosition;
 }
 /**
  * What the person read in the place left, and the reference followed from it, go into the step left. Read nothing new
