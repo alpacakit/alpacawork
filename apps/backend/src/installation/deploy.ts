@@ -1,3 +1,4 @@
+import { planRepositorySkillUpdate, readRepositorySkillUpdate } from './repository-skill-update.js';
 import { uiLocaleFromEnvironment } from '@alpacawork/core/ui-language';
 import { releasePath } from '../release/edition.js';
 /** Local acquisition composes with the existing setup and update Owners. */
@@ -18,7 +19,8 @@ import { PACKAGE_TARGETS } from '../release/package-closure.js';
 import { acquireNpmCandidate, observeNpmCandidate } from '../release/npm-candidate.js';
 import { stable } from '../release/npm-records.js';
 import { readUpdateRecord, updateJournal, completedUpdate, controllerAlive } from '../release/update-record.js';
-import { acceptPreparedUpdate } from '../release/update-operation.js';
+import { readRepositorySkillReview, saveRepositorySkillReview } from '../release/repository-skill-plan.js';
+import { acceptPreparedUpdate, preparedUpdateResume, repositorySkillPreview } from '../release/update-operation.js';
 import { launchUpdateController } from '../release/update-controller.js';
 import { resolveUpdateRuntime, candidateEnvironment, npmAcquisitionRuntime } from '../release/update-runtime.js';
 import { InstallationStore, installationPath } from './store.js';
@@ -87,17 +89,26 @@ export async function applyDeployArtifact(request: SetupRequest & {source?:strin
   if (receipt?.state !== 'complete') throw new Problem(PROBLEM_CODE.conflict,'Managed skills are not installed; finish setup first');
   const skills = {root:installationSkillsRoot(request.env),place:bundledSkillSelection(receipt.skills.map(s=>s.name))};
   const target = releasePath(plan.releases,artifact.facts);
+  const resumed = preparedUpdateResume(plan.releases, plan.workspace, current, target, skills);
+  const repositorySkills = resumed?.plan ?? (request.confirm === undefined
+    ? await planRepositorySkillUpdate(skills.root, request.env)
+    : readRepositorySkillReview(plan.releases, request.confirm));
   const preview = {workspace:plan.workspace,releases:plan.releases,service:managed.definition.name,
-    current:{release:current,version:readPackageVersion(current).version},target:{release:target,version:artifact.facts.version},skills};
-  const confirmation = deployConfirmation({...preview,installation:plan.installation}), t = serverText(uiLocaleFromEnvironment(request.env));
+    current:{release:current,version:readPackageVersion(current).version},target:{release:target,version:artifact.facts.version},skills,...repositorySkillPreview(repositorySkills)};
+  const reviewed = {...preview, installation:plan.installation, resume:resumed?.opId ?? null, repositorySkills};
+  const confirmation = deployConfirmation(reviewed), t = serverText(uiLocaleFromEnvironment(request.env));
   const application = {current:preview.current.version,target:preview.target.version};
   say(t('server:deploy.preview',{workspace:plan.workspace,...application,confirmation}));
-  if (request.confirm !== undefined) assertDeployConfirmation({...preview,installation:plan.installation},request.confirm);
-  else if (!request.yes && (!(terminal?.input??process.stdin).isTTY || !(terminal?.output??process.stdout).isTTY))
+  const repositoryTargets = repositorySkills.filter(skill => skill.revision !== null).map(skill => skill.name);
+  if (repositoryTargets.length) say(t('server:deploy.repositorySkills', { skills: repositoryTargets.join(', ') }));
+  if (request.confirm !== undefined) assertDeployConfirmation(reviewed, request.confirm);
+  else if (!request.yes && (!(terminal?.input??process.stdin).isTTY || !(terminal?.output??process.stdout).isTTY)) {
+    if (!resumed) saveRepositorySkillReview(plan.releases, confirmation, repositorySkills);
     return {installed:false,reason:'confirmation_required',plan:preview,confirm:confirmation};
+  }
   else {
     const approved = await confirmInstallation({workspace:plan.workspace,releases:plan.releases,showReleases:request.releases !== undefined,existing:true,
-      service:serviceDescription(managed.definition,t),agents:[],application,skills:skills.place.map(name=>({name,destination:join(skills.root,name),action:'replace'})),links:inspectAgentSkillLinks(skills.root,skills.place,[]),
+      service:serviceDescription(managed.definition,t),agents:[],application,skills:[...skills.place,...repositoryTargets].map(name=>({name,destination:join(skills.root,name),action:'replace'})),links:inspectAgentSkillLinks(skills.root,skills.place,[]),
       notes:[t('server:deploy.overwrite.switch')],overwrite:[t('server:deploy.overwrite.noRestore')]},terminal,{yes:request.yes});
     if (!approved.approved) return {installed:false,reason:approved.reason};
   }
@@ -105,20 +116,29 @@ export async function applyDeployArtifact(request: SetupRequest & {source?:strin
   const release=await artifact.publish(plan.releases,say);
   const facts=readPackageVersion(release),runtime=resolveUpdateRuntime(plan.workspace,request.env);
   const opId=acceptPreparedUpdate(runtime,{kind:'prepared',origin:request.source ?? 'installed package',candidateId:randomUUID(),exactVersion:facts.version,
-    edition:facts.edition,facts,expectedActive:current},skills,current,plan.installation);
+    edition:facts.edition,facts,expectedActive:current},skills,current,plan.installation,repositorySkills,resumed?.opId);
   // The controller compacts successful operations; keep the accepted identity to read its readiness proof afterward.
   const accepted = readUpdateRecord(plan.releases).operation;
   await launchUpdateController(plan.workspace,opId);
   say(t('server:deploy.accepted',{opId}));
+  const installed = (ready?: import('../release/switch.js').Serving): InstallationResult => {
+    const report = repositorySkills.length ? readRepositorySkillUpdate(skills.root) : undefined;
+    const items = report?.operationId === opId ? report.items : repositorySkills.map(({ name }) =>
+      ({ name, state: 'failed' as const, reason: 'other' as const, detail: 'The release did not report a repository skill result.' }));
+    const failed = items.filter(item => item.state === 'failed').map(item => item.name);
+    if (failed.length) say(t('server:deploy.repositorySkillsFailed', { version: facts.version, skills: failed.join(', ') }));
+    return { installed:true,opId,workspace:plan.workspace,release,version:facts.version,...ready,
+      ...(items.length ? { repositorySkills: items } : {}) };
+  };
   for (const deadline=performance.now()+300_000;;) {
     const state=readUpdateRecord(plan.releases),op=state.operation;
     if (op?.opId===opId) {
       const journal=updateJournal(plan.releases,op), result=completedUpdate(plan.releases,op,journal);
-      if(result==='committed') return {installed:true,opId,workspace:plan.workspace,release,version:facts.version,...journal?.ready};
+      if(result==='committed') return installed(journal?.ready);
       if(result || op.failure&&!controllerAlive(op)) throw new Problem(PROBLEM_CODE.unavailable,op.failure?.cause??`Deployment did not commit: ${result}`,{opId,log:join(plan.releases,'.updates/controller.log')});
     } else if (state.lastResult?.opId===opId&&state.lastResult.result==='committed') {
       const journal = accepted?.opId === opId ? updateJournal(plan.releases, accepted) : null;
-      return {installed:true,opId,workspace:plan.workspace,release,version:facts.version,...journal?.ready};
+      return installed(journal?.ready);
     }
     else throw new Problem(PROBLEM_CODE.conflict,'Deployment operation was replaced; inspect its saved result',{opId});
     if(performance.now()>=deadline)throw new Problem(PROBLEM_CODE.unavailable,'Deployment is still pending; inspect the saved operation and retry the same target',{opId});

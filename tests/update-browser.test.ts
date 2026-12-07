@@ -4,12 +4,15 @@ import { randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect, type Request } from '@playwright/test';
 import { managedUpdateFixture } from './helpers/managed-update.ts';
+import { fixtureRepositorySkills } from './helpers/update-service.ts';
 import { simpleUpdateCandidate } from './helpers/simple-update-candidate.ts';
 
 test('browser confirms after a manual skill edit, retries the same operation and reaches the updated release', { skip: process.platform !== 'linux' && 'GNU tar --transform and a linux-x64-glibc fixture image', timeout: 600000 }, async t => {
   const f = await managedUpdateFixture(t), candidate = await simpleUpdateCandidate(t, f);
+  const skills = fixtureRepositorySkills(f);
+  skills.failNextVersionCheck();
   // An unused older release and an obsolete/unpublished DB group must be collected by the real target controller.
   const obsoleteSource='e'.repeat(40),obsolete=join(f.releases,obsoleteSource),oldBackup=join(f.releases,'backups','obsolete');
   cpSync(f.release,obsolete,{recursive:true});writeFileSync(join(obsolete,'SOURCE'),obsoleteSource+'\n');
@@ -34,9 +37,23 @@ test('browser confirms after a manual skill edit, retries the same operation and
     await page.goto(origin + '/?agent=1');
     await expect(page.locator('[data-update-mark="available"]')).toBeVisible({ timeout: 30000 });
     await page.getByRole('button', { name: /^Settings \(.+ available\)$/ }).click();
+    await page.getByRole('tab', { name: 'Update', exact: true }).click();
+    await expect(page.locator('[data-update-target="askmeclearly"]')).toBeVisible();
+    assert.ok(await page.locator('[data-settings-update]').evaluate(el => el.scrollWidth <= el.clientWidth));
+    const repeatedReview: string[] = [];
+    const observeReview = (request: Request) => {
+      if (new URL(request.url()).pathname === '/api/update/review') repeatedReview.push(request.url());
+    };
+    page.on('request', observeReview);
+    await expect(page.locator('[data-update-target="agent-browser"]')).toHaveCount(0);
     await page.locator('[data-update-action]').click();
     await expect(page.locator('[data-update-confirm]')).toBeVisible();
-    await expect(page.locator('[data-update-overwrite]')).toContainText('The alpacawork skill');
+    await expect(page.locator('[data-update-overwrite]')).toContainText('alpacawork');
+    await expect(page.locator('[data-update-overwrite]')).toContainText('askmeclearly');
+    await expect(page.locator('[data-update-target="doyourjob"]')).toHaveCount(0);
+    await expect(page.locator('[data-update-overwrite]')).not.toContainText('doyourjob');
+    page.off('request', observeReview);
+    assert.deepEqual(repeatedReview, [], 'the button reuses the visible review');
 
     // This happens after the real review. It must not invalidate the one confirmation.
     const skill = join(f.skills, 'alpacawork', 'SKILL.md'), edited = 'Manual edit after opening the confirmation.\n';
@@ -65,6 +82,25 @@ test('browser confirms after a manual skill edit, retries the same operation and
     assert.notEqual(readFileSync(skill, 'utf8'), edited, 'the confirmed update overwrote the edited managed skill');
     assert.equal((await f.call('/api/update/status')).body.kind, 'done');
     await f.awaitUpdateControllers(confirmation.opId);
+    assert.equal(readFileSync(join(f.skills,'askmeclearly/SKILL.md'),'utf8'),'updated askmeclearly');
+    assert.equal(readFileSync(join(f.skills,'doyourjob/SKILL.md'),'utf8'),'original doyourjob');
+    await page.getByRole('button', { name: 'Reload', exact: true }).click();
+    await page.setViewportSize({width:390,height:844});
+    await page.locator('[data-bar-menu-trigger]').click();
+    await page.locator('[data-bar-menu-settings]').click();
+    await page.getByRole('tab', { name: 'Update', exact: true }).click();
+    await expect(page.locator('[data-settings-update] [data-message=caution]')).toContainText('doyourjob');
+    assert.ok(await page.locator('[data-settings-update]').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.locator('[data-settings-update]').getByRole('button', { name: 'Recommended skills', exact: true }).click();
+    const doyourjob = page.locator('[data-settings-skill="doyourjob"]');
+    const retry = doyourjob.getByRole('button', { name: 'Retry', exact: true });
+    await expect(retry).toBeVisible();
+    assert.equal((await f.call('/api/skills')).body.repositoryUpdateFailures?.[0]?.reason, 'unreachable');
+    skills.allowRetry();
+    await retry.click();
+    await expect.poll(async () => (await f.call('/api/skills')).body.repositoryUpdateFailures ?? []).toEqual([]);
+    await expect(retry).toHaveCount(0);
+    assert.equal(readFileSync(join(f.skills,'doyourjob/SKILL.md'),'utf8'),'updated doyourjob');
     const journal=JSON.parse(readFileSync(join(f.releases,'switch.json'),'utf8'));
     assert.equal(journal.phase,'committed');assert(existsSync(journal.backup));
     assert.deepEqual(readdirSync(join(f.releases,'backups')),[confirmation.opId]);

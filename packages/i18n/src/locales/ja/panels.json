@@ -754,8 +754,9 @@
       "appSkill": "alpacawork を使うためのスキル",
       "handEdits": "これらのスキルを手で書き換えていた場合、その内容は新しい版で上書きされます。",
       "skill": "スキル",
+      "skillUpdateFailed": "更新できなかったおすすめスキルがあります（{{skills}}）。",
       "targets": "アップデートで新しくなるもの",
-      "targetsNote": "alpacawork と、一緒に入っているスキルがまとめて新しい版になります。スキルをひとつずつ更新する必要はありません。"
+      "targetsNote": "本体と同梱スキルに加え、管理中のおすすめスキルも新しい版があれば一緒に更新します。"
     }
   },
   "workspaceStop": {

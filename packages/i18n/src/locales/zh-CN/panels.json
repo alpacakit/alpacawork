@@ -754,8 +754,9 @@
       "appSkill": "使用 alpacawork 的技能",
       "handEdits": "如果你手动改过这些技能，新版本会覆盖你的修改。",
       "skill": "技能",
+      "skillUpdateFailed": "部分推荐技能未能更新（{{skills}}）。",
       "targets": "更新后会换新的内容",
-      "targetsNote": "alpacawork 及其附带的技能会一起换成新版本，无需逐个更新技能。"
+      "targetsNote": "应用、随附技能以及已有新版的受管理推荐技能会一起更新。"
     }
   },
   "workspaceStop": {

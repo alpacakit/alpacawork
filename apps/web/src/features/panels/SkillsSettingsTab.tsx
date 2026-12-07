@@ -43,7 +43,8 @@ export function SkillsSettingsTab() {
         const bundled = offer.from.kind === "bundled";
         const latestAt = bundled ? null : latest.data?.skills.find(each => each.name === offer.name)?.latestAt ?? null;
         const state = skillVersionState({ bundled, installed: status.installed, installedAt: status.installedAt, latestAt });
-        const item = job?.items.find(each => each.name === offer.name);
+        const item = job?.items.find(each => each.name === offer.name)
+          ?? skills.data!.repositoryUpdateFailures?.find(each => each.name === offer.name);
         const working = busy && (item?.state === "waiting" || item?.state === "installing");
         const failed = item?.state === "failed" ? item : null;
         const press = state.kind === "absent" || state.kind === "behind" || failed;

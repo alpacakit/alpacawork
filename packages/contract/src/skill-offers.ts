@@ -42,17 +42,28 @@ export const skillStatusSchema = z.object({
 }).strict();
 export type SkillStatus = z.infer<typeof skillStatusSchema>;
 export const skillFailureReasonSchema = z.enum(['unreachable', 'link_conflict', 'npm', 'timeout', 'other']);
-export const skillJobItemSchema = z.discriminatedUnion('state', [
-  z.object({ name: skillNameSchema, state: z.enum(['waiting', 'installing', 'done']) }).strict(),
-  z.object({ name: skillNameSchema, state: z.literal('failed'), reason: skillFailureReasonSchema, detail: z.string().max(4000).optional() }).strict(),
-]);
+const failedSkillSchema = z.object({
+  name: skillNameSchema, state: z.literal('failed'), reason: skillFailureReasonSchema, detail: z.string().max(4000).optional(),
+}).strict();
+const completedSkillSchema = z.object({ name: skillNameSchema, state: z.literal('done') }).strict();
+const pendingSkillSchema = z.object({ name: skillNameSchema, state: z.enum(['waiting', 'installing']) }).strict();
+export const skillJobItemSchema = z.discriminatedUnion('state', [pendingSkillSchema, completedSkillSchema, failedSkillSchema]);
+const repositorySkillFailureSchema = failedSkillSchema.extend({ name: repositorySkillNameSchema });
 const uniqueNames = <T extends { name: SkillName }>(items: T[]) => new Set(items.map(item => item.name)).size === items.length;
 export const skillJobSchema = z.object({
   id: z.string().min(1), items: z.array(skillJobItemSchema).min(1).max(SKILL_OFFERS.length).refine(uniqueNames), finished: z.boolean(),
 }).strict().refine(job => job.finished === job.items.every(item => item.state === 'done' || item.state === 'failed'));
 export type SkillJob = z.infer<typeof skillJobSchema>;
+export const repositorySkillUpdateResultSchema = z.object({
+  operationId: z.uuid(),
+  failures: z.array(repositorySkillFailureSchema).max(REPOSITORY_SKILL_OFFERS.length).refine(uniqueNames),
+  items: z.array(z.discriminatedUnion('state', [completedSkillSchema.extend({ name: repositorySkillNameSchema }), repositorySkillFailureSchema]))
+    .min(1).max(REPOSITORY_SKILL_OFFERS.length).refine(uniqueNames),
+}).strict();
+export type RepositorySkillUpdateResult = z.infer<typeof repositorySkillUpdateResultSchema>;
 export const skillsResponseSchema = z.object({
   skills: z.array(skillStatusSchema).length(SKILL_OFFERS.length).refine(uniqueNames), place: z.string().min(1), job: skillJobSchema.nullable(),
+  repositoryUpdateFailures: repositorySkillUpdateResultSchema.shape.failures.optional(),
 }).strict();
 export type SkillsResponse = z.infer<typeof skillsResponseSchema>;
 export const skillsLatestResponseSchema = z.object({

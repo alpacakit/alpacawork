@@ -1,5 +1,10 @@
 /** The accepted operation authorizes placement; the journal owns write start and the Store owns completion. */
-import { bundledSkillSelection } from '@alpacawork/core/installed-skills';
+import { InstalledSkillsStore, bundledSkillSelection } from '@alpacawork/core/installed-skills';
+import { updateSkillsSchema } from '@alpacawork/contract';
+import { readRepositorySkillUpdate } from '../installation/repository-skill-update.js';
+import { installationSkillsRoot } from '../installation/setup.js';
+import { FirstRunSkills } from '../installation/first-run-skills.js';
+import { readRepositorySkillPlan } from './repository-skill-plan.js';
 import { ManagedSkillsWriter } from '../installation/skills.js';
 import { saveJournal, type SwitchJournal } from './journal.js';
 import { updateTarget, type UpdateOperation } from './update-record.js';
@@ -11,4 +16,20 @@ export async function completeUpdateSkills(place: SwitchPlace, journal: SwitchJo
   if (!journal.skillsWriteStarted) { journal.skillsWriteStarted = true; saveJournal(place, journal); }
   await new ManagedSkillsWriter({ root: op.skills.root }).install({ version: 2, operationId: op.opId,
     release: journal.target, intent: { place: bundledSkillSelection(op.skills.place), remove: [] } });
+  const plan = readRepositorySkillPlan(place.releases, op.opId);
+  if (!plan.length) return;
+  const skills = new FirstRunSkills({ release: journal.target });
+  if (skills.root !== op.skills.root) throw new Error('Repository skill update requires the same skill root');
+  await skills.updateRepositories(op.opId, plan);
+}
+
+/** The update tab needs the managed bundled names and outstanding repository failures only. */
+export function updateSkillSummary() {
+  const root = installationSkillsRoot();
+  const receipt = new InstalledSkillsStore(root).read()?.receipt;
+  const failures = readRepositorySkillUpdate(root)?.failures ?? [];
+  return updateSkillsSchema.parse({
+    bundled: receipt?.state === 'complete' ? bundledSkillSelection(receipt.skills.map(skill => skill.name)) : [],
+    failed: failures.map(item => item.name),
+  });
 }

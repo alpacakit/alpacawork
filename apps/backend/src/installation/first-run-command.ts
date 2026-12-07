@@ -5,10 +5,10 @@ export class FirstRunCommandFailure extends Error {
   constructor(readonly kind: 'missing' | 'timeout' | 'exit') { super(`Command ${kind}`); }
 }
 export type FirstRunCommand = (command: string, args: readonly string[], options: {
-  env: NodeJS.ProcessEnv; signal?: AbortSignal; timeout?: number;
+  env: NodeJS.ProcessEnv; cwd?: string; signal?: AbortSignal; timeout?: number;
 }) => Promise<string>;
 export const runFirstRunCommand: FirstRunCommand = (command, args, options) => new Promise((resolve, reject) => {
-  const child = spawn(command, [...args], { env: options.env, cwd: options.env.HOME, stdio: ['ignore', 'pipe', 'ignore'],
+  const child = spawn(command, [...args], { env: options.env, cwd: options.cwd ?? options.env.HOME, stdio: ['ignore', 'pipe', 'ignore'],
     detached: process.platform !== 'win32', shell: false });
   let output = '', size = 0, expired = false, closed = false, code: number | null = null;
   let failure: FirstRunCommandFailure | undefined, escalation: ReturnType<typeof setTimeout> | undefined;

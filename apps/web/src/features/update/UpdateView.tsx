@@ -6,12 +6,14 @@
  */
 import { useState } from "react";
 import { SKILL_OFFERS } from "@alpacawork/contract";
-import { useSkills } from "@/data/skills";
-import { useDialogStore } from "@/state/dialog-store";
+import { useUpdateSkills } from "@/data/skills";
+import { formatCalendarDate } from "@/domain/time";
+import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ConsequenceNote } from "@/components/ui/consequence-note";
 import { Message } from "@/components/ui/message";
+import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -158,31 +160,44 @@ export function useOpenSettingsFromGear() {
  * Settings' Update: the one place the app's update is read and done. On top, where this PC stands: a new version
  * offered (from which to which, its release notes, the one press), the latest running, or the switch under way or
  * needing the person. Under it, everything an update replaces, by name: alpacawork itself
- * and each skill that comes with it, so none of them is looked for or updated on its own.
+ * and the skills selected by the same review used for confirmation.
  */
 export function UpdateSettingsTab() {
-  const { t } = useTranslation("panels");
+  const { t, i18n } = useTranslation("panels");
   const { t: setup } = useTranslation("setup");
   const status = useUpdateStatus(), known = useUpdateStatusKnown();
-  const skills = useSkills().data?.skills;
+  const skillSummary = useUpdateSkills();
   const latest = !updateHasNews(status);
-  // The version an update offered or under way brings, whatever its state; none once it is running or none is offered.
   const next = !latest && status.kind !== "done" && "version" in status ? status.version : null;
-  // What a candidate replaces is what its confirmation names; with none offered, what this PC has that comes with alpacawork.
-  const targets = useUpdateTargets("candidateId" in status ? status.candidateId : null)
-    ?? (skills ? ["alpacawork", ...SKILL_OFFERS.filter(offer => offer.from.kind === "bundled" && skills.find(each => each.name === offer.name)?.installed).map(offer => offer.name)] : null);
+  const review = useUpdateTargets(status);
+  const reviewed = review.data?.kind === "ready" ? review.data : null;
+  const bundled = reviewed?.skills ?? (!review.isEnabled ? skillSummary.data?.bundled ?? null : null);
+  const repositories = reviewed?.repositorySkills ?? [];
+  const day = (date: string | null) => date ? formatCalendarDate(Date.parse(date), Date.now(), i18n.language) : t("settings.skills.versions.unknown");
+  const appVersion = status.kind === "done" ? status.version : APP_VERSION;
   const skillTitle = (name: string) => name === "alpacawork" ? t("update.page.appSkill")
     : SKILL_OFFERS.some(offer => offer.name === name) ? setup(`skills.items.${name}.title`) : null;
-  // A skill reads as Recommended skills shows it: what it is for, then its name, the one that is in the skills folder.
-  const items = [{ key: "app", title: t("update.page.app"), isSkill: false, name: null },
-    ...(targets ?? []).map(name => { const title = skillTitle(name); return { key: name, title: title ?? name, isSkill: true, name: title ? name : null }; })];
+  const items = [{ key: "app", title: t("update.page.app"), isSkill: false, name: null, from: appVersion, to: next },
+    ...[...(bundled ?? []).map(name => ({ name, from: appVersion, to: next })),
+      ...repositories.map(skill => ({ name: skill.name, from: day(skill.installedAt), to: day(skill.latestAt) }))]
+      .map(({ name, from, to }) => {
+        const title = skillTitle(name);
+        return { key: name, title: title ?? name, isSkill: true, name: title ? name : null, from, to };
+      })];
+  const failed = skillSummary.data?.failed ?? [];
   if (!known) return <RegionSkeleton shape="settingRows" rows={4} />;
   return <div data-settings-update className="space-y-8">
     <UpdateCard />
+    {failed.length > 0 && <Message tone="caution" size="band" title={t("update.page.skillUpdateFailed", { skills: failed })}
+      action={{ label: t("settings.tabs.skills"), run: () => openSettings("skills") }} />}
     <section>
       <h4 className="m-0 text-base font-semibold">{t("update.page.targets")}</h4>
       <p className="m-0 mt-1 text-sm text-muted [word-break:auto-phrase]">{t("update.page.targetsNote")}</p>
-      {targets === null ? <RegionSkeleton shape="settingRows" rows={3} className="mt-3" /> : <ul className="m-0 mt-3 list-none border-t border-line p-0">
+      {review.isError || review.data?.kind === "unavailable"
+        ? <ReadFailure what={t("update.page.targets")} error={review.error} retry={() => void review.refetch()} />
+        : !review.isEnabled && skillSummary.isError
+        ? <ReadFailure what={t("update.page.targets")} error={skillSummary.error} retry={() => void skillSummary.refetch()} />
+        : bundled === null ? <RegionSkeleton shape="settingRows" rows={3} className="mt-3" /> : <ul className="m-0 mt-3 list-none border-t border-line p-0">
         {items.map(item => <li key={item.key} data-update-target={item.key} className="flex min-h-12 items-center gap-3 border-b border-line py-2">
           <span className="min-w-0 flex-1">
             <span className="block text-sm [word-break:auto-phrase]">{item.title}</span>
@@ -192,7 +207,7 @@ export function UpdateSettingsTab() {
             </span>}
           </span>
           <span className="w-28 flex-none text-end text-xs text-soft tabular-nums">
-            {status.kind === "done" ? status.version : next ? <>{APP_VERSION}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3" /></TextMark><span className="font-semibold text-ink">{next}</span></> : APP_VERSION}</span>
+            {item.to ? <>{item.from}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3" /></TextMark><span className="font-semibold text-ink">{item.to}</span></> : item.from}</span>
         </li>)}
       </ul>}
       <p className="m-0 mt-3 text-xs text-soft [word-break:auto-phrase]">{t("update.page.handEdits")}</p>

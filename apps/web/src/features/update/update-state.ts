@@ -74,15 +74,12 @@ export function useUpdateStatusKnown(): boolean {
   return useQuery(updateStatusQuery(root ?? "")).data !== undefined;
 }
 
-/**
- * The skills an update to the candidate offered replaces, by name, as its confirmation says them (the release decides
- * them from what it installed); null while none is offered or not read yet.
- */
-export function useUpdateTargets(candidateId: string | null): string[] | null {
+/** The same review supplies the target list and the confirmation. */
+export function useUpdateTargets(status: UpdateStatus) {
   const root = useFrameSelector((data) => data?.info.root ?? null);
-  const review = useQuery({ queryKey: ["update-review", root, candidateId] as const, enabled: !!candidateId,
-    queryFn: () => readReview(candidateId!), staleTime: 60_000 });
-  return review.data?.kind === "ready" ? review.data.skills : null;
+  const candidateId = "candidateId" in status ? status.candidateId : undefined;
+  const operationId = "opId" in status ? status.opId : undefined;
+  return useQuery({ ...updateReviewQuery(root ?? "", status.kind, candidateId, operationId ?? undefined), enabled: !!candidateId || !!operationId });
 }
 
 export function useUpdateStatus(): UpdateStatus {
@@ -160,8 +157,13 @@ function closeOnceKept(on: boolean, boundary: ReturnType<typeof captureReadBound
   watching = stop;
 }
 
-const readReview = (candidateId?: string) =>
-  api.request(`update/review${candidateId ? `?candidateId=${encodeURIComponent(candidateId)}` : ""}`, updateReviewSchema);
+const readReview = (candidateId?: string, signal?: AbortSignal) =>
+  api.request(`update/review${candidateId ? `?candidateId=${encodeURIComponent(candidateId)}` : ""}`, updateReviewSchema, signal);
+const updateReviewQuery = (root: string, kind: UpdateStatus["kind"], candidateId?: string, operationId?: string) => queryOptions({
+  queryKey: ["update-review", root, candidateId ?? operationId, kind] as const,
+  queryFn: ({ signal }) => readReview(candidateId, signal),
+  staleTime: 60_000,
+});
 /** Nothing can be started or resumed now (the release keeps why in its logs): said so, to try again later. */
 const unavailable = () => new ApiError(() => i18n.t("panels:update.unavailable"), "unavailable", "later", undefined, [], undefined);
 /** The operation the screen shows is no longer the one the review is about: read the status again. */
@@ -193,6 +195,7 @@ async function send(work: () => Promise<unknown>, about: string, failed: () => s
   followUntil = Date.now() + AFTER_PRESS_MS;
   try { await work(); }
   catch (error) {
+    void queryClient.invalidateQueries({ queryKey: ["update-review"] });
     // Not known whether it was taken (no answer within the write's time, the serve restarting in a switch): nothing is
     // said, the status line says what became of it. Otherwise the one sentence for the person; why the release refused
     // stays in the record (and its logs), not on screen.
@@ -215,12 +218,12 @@ const confirmUpdate = (body: Resume) =>
  * confirmation, or at once when "confirm before updating" is off.
  */
 type Shown = Pick<Confirmation, "version" | "runs" | "requiresNoRuns" | "changes">;
-async function begin(candidateId: string, shown: Shown, at = placeHere()) {
-  const review = await readReview(candidateId);
+async function begin(candidateId: string, kind: "available" | "failed", shown: Shown, at = placeHere()) {
+  const review = await queryClient.fetchQuery(updateReviewQuery(at.root, kind, candidateId));
   if (!stillAt(at)) throw moved();
   if (review.kind !== "ready") throw unavailable();
   if (review.resume) return confirmUpdate(review.resume);
-  const confirmation: Confirmation = { at, candidateId, ...shown, skills: review.skills, reviewDigest: review.reviewDigest };
+  const confirmation: Confirmation = { at, candidateId, ...shown, skills: [...review.skills, ...(review.repositorySkills?.map(skill => skill.name) ?? [])], reviewDigest: review.reviewDigest };
   if (!confirmSettingOn()) return startConfirmed(confirmation);
   useUpdateLocal.setState({ confirm: confirmation });
 }
@@ -232,12 +235,12 @@ export function postponeUpdate(opId: string) {
 }
 /** The update button's press: the review first, then the one confirmation (or the start itself). */
 export function pressUpdate(status: Extract<UpdateStatus, { kind: "available" }>) {
-  return send(() => begin(status.candidateId, { version: status.version, runs: status.runs, requiresNoRuns: status.requiresNoRuns, changes: status.changes }), "update start");
+  return send(() => begin(status.candidateId, status.kind, { version: status.version, runs: status.runs, requiresNoRuns: status.requiresNoRuns, changes: status.changes }), "update start");
 }
 /** Try a failed update again: the same operation when the release still holds it, else a new one confirmed anew. */
 export function retryUpdate(status: Extract<UpdateStatus, { kind: "failed" }>) {
   // A refusal for working agents is tried again after they ended: this version is the one that needs none.
-  return send(() => begin(status.candidateId, { version: status.version, runs: 0, requiresNoRuns: !!status.runConflict, changes: null }), "update start");
+  return send(() => begin(status.candidateId, status.kind, { version: status.version, runs: 0, requiresNoRuns: !!status.runConflict, changes: null }), "update start");
 }
 /** The confirmation's Update: and (only from the dialog) whether to ask next time. */
 export function approveStart(c: Confirmation, showNextTime: boolean) {
@@ -254,7 +257,7 @@ export function approveStart(c: Confirmation, showNextTime: boolean) {
 export function continueUpdate(status: Extract<UpdateStatus, { kind: "attention" }>) {
   return send(async () => {
     const at = placeHere();
-    const review = await readReview();
+    const review = await queryClient.fetchQuery(updateReviewQuery(at.root, status.kind, undefined, status.opId ?? undefined));
     if (!stillAt(at)) throw moved();
     if (review.kind !== "ready" || !review.resume || review.resume.opId !== status.opId) throw unavailable();
     await confirmUpdate(review.resume);

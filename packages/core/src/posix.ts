@@ -49,3 +49,16 @@ export function trySharedLock(fd: number): boolean {
 export function unlock(fd: number): void {
   checked(flockNative(fd, LOCK_UN), 'flock');
 }
+
+
+/** Replace both names in one filesystem operation, so either complete directory survives an interruption. */
+export function exchangePaths(first: string, second: string): void {
+  if (process.platform === 'darwin') {
+    const swap = libc.func('int renamex_np(const char *, const char *, unsigned int)');
+    checked(swap(first, second, 2 /* RENAME_SWAP */), 'renamex_np');
+  } else {
+    const swap = libc.func('int renameat2(int, const char *, int, const char *, unsigned int)');
+    const cwd = -100; // AT_FDCWD
+    checked(swap(cwd, first, cwd, second, 2 /* RENAME_EXCHANGE */), 'renameat2');
+  }
+}

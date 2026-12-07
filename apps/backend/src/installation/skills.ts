@@ -14,9 +14,9 @@ export class SkillWriteFailure extends Error {
   }
 }
 /** Make staged files writable and durable before moving them into the scan root. */
-function prepareTree(path: string): void {
+export function prepareTree(path: string): void {
   const info = lstatSync(path);
-  if (!info.isDirectory() && !info.isFile()) throw new Error('Distribution skills must be regular files and directories');
+  if (!info.isDirectory() && !info.isFile()) throw new Error('Skill files must be regular files and directories');
   chmodSync(path, info.isDirectory() || (info.mode & 0o100) ? 0o700 : 0o600);
   if (info.isDirectory()) for (const name of readdirSync(path)) prepareTree(join(path, name));
   withResources(resources => {
