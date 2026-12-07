@@ -786,6 +786,7 @@
       "timeline": {
         "heading": "Inspection timeline",
         "counts": "{{results}} results · {{events}} events",
+        "eventsOnly": "{{n}} events",
         "resultsOnly": "{{results}} results",
         "newestFirst": "Newest first",
         "oldestFirst": "Oldest first",

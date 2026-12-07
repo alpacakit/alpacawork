@@ -11,10 +11,11 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
   checklist: (root: string, task: string, last: string) => ({ queryKey: ["history-checklist", root, task],
     queryFn: async () => ({ of: last, checklist: await read.checklist(last) }), staleTime: Infinity, retry: false }),
 } }));
-import { TaskChecklist } from "@/features/reader/turns/Checklist";
+import { TaskChecklist, checklistOpening } from "@/features/reader/turns/Checklist";
 import { TurnCheckFold } from "@/features/reader/turns/TurnChecks";
 import { ChecklistOf, turnChecks } from "@/features/reader/turns/turn-checks";
 import { FeedWords, Today } from "@/features/reader/feed-context";
+import { heldReport, keepPressedRow } from "../src/features/reader/reading-position";
 import { useViewStore } from "@/state/view-store";
 
 afterEach(() => { cleanup(); read.checklist.mockReset(); read.timeline.mockClear(); });
@@ -368,9 +369,11 @@ test("opening and jumping inside the History checklist dropdown scrolls only the
       expect(found).toBeTruthy(); return found!;
     });
     well.getBoundingClientRect = () => new DOMRect(0, 304 - scroller.scrollTop, 300, 220);
+    // The result line is what the reveal brings in; the pressed row (the check's own line) stays above it.
+    const opening = well.querySelector<HTMLElement>("[data-check-said] > p")!;
+    opening.getBoundingClientRect = () => new DOMRect(0, 304 - scroller.scrollTop, 300, 24);
     for (let n = 0; frames.length && n < 200; n++) frames.shift()!(1000 + n * 1000 / 60);
-    // Detail overflows the short scroller, so it brings the pressed row to the top of the dropdown.
-    expect(scroller.scrollTop).toBeCloseTo(160);
+    expect(scroller.scrollTop).toBeCloseTo(28);
     expect(outer.scrollTop).toBe(300);
 
     // Jumping from the chosen result back to it also stays within the dropdown.
@@ -416,4 +419,113 @@ test("opening a check glides its disclosure height when async timeline entries a
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
+});
+
+const runSent = (seq: number, kind: "ok" | "ng", at: string, run: string, detail: Record<string, unknown> = {}) => ({
+  ...sent(seq, kind, at), run, detail: { ...sent(seq, kind, at).detail, ...detail } });
+const sendersOf = (...runs: string[]) => Object.fromEntries(runs.map(run => [run,
+  { role: "member" as const, agent: "claude" as const, modelId: null, effort: null }]));
+
+test("opening a check reveals the chosen result's own line, not the timeline's whole height", async () => {
+  read.checklist.mockResolvedValueOnce({ summary: summary([retried]), senders: {}, groups: [group("Screen", [retried])] });
+  const first = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
+  (first.container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
+  const row = await waitFor(() => { const found = first.container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
+  row.click();
+  await waitFor(() => expect(shown(row)).toContain("ok said at 2026-12-04T10:40:00Z"));
+  const well = row.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] > .flow-root > div")!;
+  const lead = checklistOpening(well)!;
+  expect(lead.hasAttribute("data-check-result-head")).toBe(true);
+  expect(lead.closest("[data-check-row=result]")?.getAttribute("data-check-selected")).toBe("true");
+  expect(lead).not.toBe(well.firstElementChild);
+  cleanup();
+
+  // A single result said above the timeline reveals that one line, not the whole comment it opens.
+  read.checklist.mockResolvedValueOnce({ summary: summary([passed]), senders: {}, groups: [group("Screen", [passed])] });
+  const second = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
+  (second.container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
+  const single = await waitFor(() => { const found = second.container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
+  single.click();
+  await waitFor(() => expect(said(single)).toContain("ok said at 2026-12-04T10:20:00Z"));
+  const singleWell = single.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] > .flow-root > div")!;
+  expect(checklistOpening(singleWell)!.closest("[data-check-said]")).toBeTruthy();
+});
+
+test("a single result with its Run keeps its place in the timeline while its records arrive", async () => {
+  const check = item("runResult", "ng", [added("2026-12-04T09:00:00Z"),
+    runSent(1, "ng", "2026-12-04T10:05:00Z", "R1", { note: "Run result note." })]);
+  read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: sendersOf("R1"), groups: [group("Screen", [check])] });
+  let resolveTimeline!: (value: Pick<TaskChecklistTimeline, "runs" | "entries">) => void;
+  read.timeline.mockImplementationOnce(() => new Promise(resolve => { resolveTimeline = resolve; }));
+  const { container } = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
+  (container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
+  const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
+  row.click();
+  // The Run is already recorded, so the result is drawn in the timeline from the start, before any read returns.
+  await waitFor(() => expect(shown(row)).toContain("Run result note."));
+  expect(said(row)).toBe("");
+  const before = row.parentElement!.querySelector("[data-check-row=result][data-check-selected]");
+  resolveTimeline({ runs: {}, entries: [{ kind: "run_start", id: "rs1", at: "2026-12-04T10:00:00Z", run: "R1", actor: { role: "member", agent: "claude" } }] });
+  await waitFor(() => expect(row.parentElement!.textContent).toContain("turns.checklist.timeline.runStart"));
+  // The late record is added around it; the result keeps the same row and the same words.
+  expect(row.parentElement!.querySelector("[data-check-row=result][data-check-selected]")).toBe(before);
+  expect(shown(row)).toContain("Run result note.");
+  expect(said(row)).toBe("");
+});
+
+test("a single result with its Run keeps its place when its records fail and are retried", async () => {
+  const check = item("runResult", "ng", [added("2026-12-04T09:00:00Z"),
+    runSent(1, "ng", "2026-12-04T10:05:00Z", "R1", { note: "Run result note." })]);
+  read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: sendersOf("R1"), groups: [group("Screen", [check])] });
+  read.timeline.mockRejectedValueOnce(new Error("Offline"));
+  const { container } = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
+  (container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
+  const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
+  row.click();
+  await waitFor(() => expect(row.parentElement!.textContent).toContain("turns.checklist.timeline.unread"));
+  const before = row.parentElement!.querySelector("[data-check-row=result][data-check-selected]");
+  expect(shown(row)).toContain("Run result note.");
+  expect(said(row)).toBe("");
+  read.timeline.mockResolvedValueOnce({ runs: {}, entries: [] });
+  (row.parentElement!.querySelector("[data-read-failure] button") as HTMLButtonElement).click();
+  await waitFor(() => expect(row.parentElement!.textContent).not.toContain("turns.checklist.timeline.unread"));
+  expect(row.parentElement!.querySelector("[data-check-row=result][data-check-selected]")).toBe(before);
+  expect(shown(row)).toContain("Run result note.");
+  expect(said(row)).toBe("");
+});
+
+test("the chosen result's comment and command are text outside its button, read after it", async () => {
+  const trial = { id: "00000000-0000-4000-8000-000000000001", startedAt: "2026-12-04T10:19:00Z", endedAt: "2026-12-04T10:21:00Z",
+    argv: ["pnpm", "test:web"], commit: "a".repeat(40), dirty: false, outputChars: 42 };
+  const check = item("runResult", "ng", [added("2026-12-04T09:00:00Z"),
+    runSent(1, "ng", "2026-12-04T10:20:00Z", "R1", { via: "test", exitCode: 1, trial, note: "The column drifts\nat the narrow width." })]);
+  read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: sendersOf("R1"), groups: [group("Screen", [check])] });
+  const { container } = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
+  (container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
+  const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
+  row.click();
+  await waitFor(() => expect(shown(row)).toContain("The column drifts"));
+  const result = row.parentElement!.querySelector("[data-check-row=result][data-check-selected]")!;
+  const head = result.querySelector("[data-check-result-head]")!;
+  const body = result.querySelector("[data-check-result-body]")!;
+  expect(head.nextElementSibling).toBe(body);
+  expect(head.contains(body)).toBe(false);
+  expect(body.closest("button")).toBeNull();
+  expect(body.textContent).toContain("The column drifts\nat the narrow width.");
+  expect(body.textContent).toContain("pnpm test:web");
+  expect(head.textContent).not.toContain("pnpm test:web");
+});
+
+test("the checklist's own scrollport holds the row a person pressed and leaves History still", async () => {
+  read.checklist.mockResolvedValueOnce({ summary: summary([retried]), senders: {}, groups: [group("Screen", [retried])] });
+  const { container } = render(ui(<div data-reader-content><TaskChecklist taskId="T1" projectId="P1" last="1:" /></div>));
+  const outer = container.querySelector<HTMLElement>("[data-reader-content]")!;
+  outer.scrollTop = 300;
+  (container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
+  const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
+  const scroller = container.querySelector<HTMLElement>("[data-checklist-scroll]")!;
+  // The dropdown's own scrollport, not History behind it, holds the pressed row.
+  keepPressedRow(row);
+  expect(heldReport(scroller)?.row).toBe(row);
+  expect(outer.scrollTop).toBe(300);
 });

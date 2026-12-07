@@ -6,7 +6,7 @@ import { layoutTop } from "@/lib/reading-scroll";
 const pressedIn = new WeakMap<HTMLElement, (row: HTMLElement) => void>();
 
 /** History's own reading scope; the sticky checklist dropdown owns its own disclosures and scrollport. */
-const READING_SCOPE = "[data-reader-content], [data-history-checklist]";
+const READING_SCOPE = "[data-reader-content], [data-history-checklist], [data-checklist-scroll]";
 
 /**
  * A row a person pressed opens where it was pressed, in any pane of the reader: in History only one report card stands

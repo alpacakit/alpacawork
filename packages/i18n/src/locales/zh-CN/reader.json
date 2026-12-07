@@ -744,6 +744,7 @@
       "timeline": {
         "heading": "检查经过",
         "counts": "结果 {{results}} · 事件 {{events}}",
+        "eventsOnly": "事件 {{n}}",
         "resultsOnly": "结果 {{results}}",
         "newestFirst": "最新优先",
         "oldestFirst": "最早优先",

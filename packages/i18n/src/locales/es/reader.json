@@ -829,6 +829,7 @@
       "timeline": {
         "heading": "Historial de comprobación",
         "counts": "{{results}} resultados · {{events}} eventos",
+        "eventsOnly": "{{n}} eventos",
         "resultsOnly": "{{results}} resultados",
         "newestFirst": "Más reciente primero",
         "oldestFirst": "Más antiguo primero",

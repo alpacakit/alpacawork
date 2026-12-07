@@ -124,14 +124,33 @@ export function useChecklistTimeline(taskId: string | null, item: Item, open: bo
 }
 
 /**
- * Whether an opened check's timeline says anything: two or more results to compare, a reopening or setting aside, a
- * recorded instruction or run, or a failed read to show. One result alone with nothing around it is what the lead above
- * the timeline already says, so the timeline and the lead read this one rule.
+ * Whether an opened record's timeline says anything: two or more results to compare, a reopening or setting aside, a
+ * recorded instruction or run, or a failed read to show.
  */
 export function timelineIsShown(item: Item, results: readonly Try[], data: { entries: readonly unknown[] } | undefined, failed: boolean) {
   return results.length >= 2
     || item.events.some(event => event.kind === "reopened" || event.kind === "excluded")
     || (data?.entries.length ?? 0) > 0 || failed;
+}
+
+/**
+ * Whether a current check's result belongs in its timeline from the start: two or more to compare, a reopening or
+ * setting aside, or one whose Run (or a record it cites) the timeline draws around it. It reads the item's own events
+ * only, so a timeline read that arrives late or fails cannot move the result out of the place chosen here.
+ */
+export function timelineHasLead(item: Item, results: readonly Try[]) {
+  return results.length >= 2
+    || item.events.some(event => event.kind === "reopened" || event.kind === "excluded")
+    || results.some(({ event }) => event.run !== null)
+    || item.events.some(event => event.run !== null || event.because !== null || citedInstruction(event));
+}
+
+/** Whether an added check cites one of the person's instructions, which the timeline then shows. */
+function citedInstruction(event: Event) {
+  if (event.kind !== "added") return false;
+  const source = event.detail.source;
+  const authority = source.kind === "catalog" ? source.authority : source;
+  return authority?.kind === "instruction";
 }
 
 /**
@@ -153,6 +172,8 @@ export function ChecklistTimeline({
   timelineRead,
   first = false,
   detailBody,
+  leadHere = false,
+  leadAbove = false,
 }: {
   taskId: string | null;
   item: Item;
@@ -168,6 +189,10 @@ export function ChecklistTimeline({
   first?: boolean;
   /** What a chosen result says beyond its row, where the lead is drawn here rather than said above the timeline. */
   detailBody?: (event: Sent) => React.ReactNode;
+  /** The current list puts its lead here, decided from the item's own events before any read: draw it even alone. */
+  leadHere?: boolean;
+  /** The current list says its lead above: draw only what is beside it, never the lead's own row again. */
+  leadAbove?: boolean;
 }) {
   const { t } = useTurnWords();
   const [order, setOrder] = useState<"desc" | "asc">("desc");
@@ -177,9 +202,12 @@ export function ChecklistTimeline({
   const sources = useMemo(() => new Map(data?.entries.flatMap(entry =>
     entry.kind === "instruction" && entry.sourceId ? [[entry.sourceId, entry] as const] : [])), [data]);
 
+  // The lead said above is not drawn here again; what stands beside it still is.
+  const drawn = useMemo(() => leadAbove && shown ? all.filter(each => each.event !== shown) : all, [all, leadAbove, shown]);
+
   const rows = useMemo(() => {
     const list: TimelineRow[] = [];
-    for (const each of all) {
+    for (const each of drawn) {
       list.push({
         kind: "result",
         id: `res:${each.event.seq}`,
@@ -212,15 +240,19 @@ export function ChecklistTimeline({
       }
     }
     return list.sort((a, b) => compareRows(a, b, order));
-  }, [all, item.events, data, until, order]);
+  }, [drawn, item.events, data, until, order]);
 
-  const resultCount = all.length;
+  const resultCount = drawn.length;
   const extraCount = rows.length - resultCount;
-  if (!timelineIsShown(item, all, data, timelineRead.isError)) return null;
+  const shows = leadHere
+    || (leadAbove ? extraCount > 0 || timelineRead.isError : timelineIsShown(item, all, data, timelineRead.isError));
+  if (!shows) return null;
 
-  const countText = extraCount > 0
-    ? t("turns.checklist.timeline.counts", { results: resultCount, events: extraCount })
-    : t("turns.checklist.timeline.resultsOnly", { results: resultCount });
+  const countText = resultCount === 0
+    ? extraCount > 0 ? t("turns.checklist.timeline.eventsOnly", { n: extraCount }) : null
+    : extraCount > 0
+      ? t("turns.checklist.timeline.counts", { results: resultCount, events: extraCount })
+      : t("turns.checklist.timeline.resultsOnly", { results: resultCount });
   const railGround = inWell ? "bg-raised" : "bg-well";
   // The disc's ring and the glyph cut out of it take the same ground, so the rail stops at the disc.
   const discGround = inWell ? "ring-raised text-raised" : "ring-well text-well";
@@ -228,7 +260,7 @@ export function ChecklistTimeline({
   return <div data-check-timeline className={`flex min-w-0 flex-col gap-1.5 ${first ? "" : "border-t border-rule pt-2.5"}`}>
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
       <span className="font-semibold text-soft">{t("turns.checklist.timeline.heading")}</span>
-      <span className="text-soft tabular-nums">{countText}</span>
+      {countText && <span className="text-soft tabular-nums">{countText}</span>}
       <button type="button" data-check-order onClick={() => setOrder(prev => prev === "desc" ? "asc" : "desc")}
         className="ml-auto inline-flex min-h-7 items-center gap-1 rounded-sm px-1.5 text-xs text-soft hover:bg-row-pointed hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-9">
         <span>{t(order === "desc" ? "turns.checklist.timeline.newestFirst" : "turns.checklist.timeline.oldestFirst")}</span>
@@ -260,42 +292,49 @@ export function ChecklistTimeline({
           const full = chosen ? detailBody : undefined;
           return <RailRow key={row.id} place={place} data-check-row="result" data-check-selected={chosen ? "true" : undefined}
             mark={<VerdictDisc kind={event.kind} ground={discGround} />}>
-              <button
-                type="button"
-                aria-pressed={chosen}
-                aria-label={`${t("turns.checklist.nth", { n, what })}${row.after ? ` (${t("turns.checklist.afterThis")})` : ""}`}
-                title={row.after ? t("turns.checklist.afterThis") : undefined}
-                onClick={press => {
-                  if (chosen) {
-                    jumpTo(saidRef.current ?? press.currentTarget);
-                    return;
-                  }
-                  keepPressedRow(press.currentTarget);
-                  pick(event.seq);
-                }}
-                className={`group/tlrow flex w-full min-w-0 flex-col gap-1 ${ROW_BOX} text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${
-                  chosen
-                    ? "border-lit-line bg-row-picked"
-                    : "border-transparent bg-transparent hover:bg-row-pointed"
-                }`}
-              >
-                <span className="flex w-full min-w-0 items-center gap-2">
-                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-                    <ResultMeta at={event.at} n={n} kind={event.kind} what={what} actor={actor} run={event.run} after={row.after} />
+              {/* The words of the result stand beside the button, not inside it: they are read in place and can be
+                  selected and copied, while the button alone picks the round. */}
+              <div className={`group/tlrow flex min-w-0 flex-col rounded-md border ${
+                chosen ? "border-lit-line bg-row-picked" : "border-transparent hover:bg-row-pointed"
+              }`}>
+                <button
+                  type="button"
+                  data-check-result-head
+                  aria-pressed={chosen}
+                  aria-label={`${t("turns.checklist.nth", { n, what })}${row.after ? ` (${t("turns.checklist.afterThis")})` : ""}`}
+                  title={row.after ? t("turns.checklist.afterThis") : undefined}
+                  onClick={press => {
+                    if (chosen) {
+                      jumpTo(saidRef.current ?? press.currentTarget);
+                      return;
+                    }
+                    keepPressedRow(press.currentTarget);
+                    pick(event.seq);
+                  }}
+                  className="flex w-full min-w-0 flex-col gap-1 rounded-md px-2.5 py-[9px] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
+                >
+                  <span className="flex w-full min-w-0 items-center gap-2">
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+                      <ResultMeta at={event.at} n={n} kind={event.kind} what={what} actor={actor} run={event.run} after={row.after} />
+                    </span>
+                    <span className={LINE_END}><span className="grid items-center justify-items-end">
+                      <span data-check-showing={chosen || undefined} aria-hidden={!chosen}
+                        className={`col-start-1 row-start-1 rounded-full border border-line ${railGround} px-2 py-0.5 text-xs font-medium text-ink whitespace-nowrap ${chosen ? "" : "invisible"}`}>
+                        {t("turns.checklist.timeline.showing")}
+                      </span>
+                      <span aria-hidden={chosen} className={`col-start-1 row-start-1 px-1 py-0.5 text-xs text-soft underline underline-offset-2 whitespace-nowrap group-hover/tlrow:text-ink ${chosen ? "invisible" : ""}`}>
+                        {t("turns.checklist.timeline.show")}
+                      </span>
+                    </span></span>
                   </span>
-                  <span className={LINE_END}><span className="grid items-center justify-items-end">
-                    <span data-check-showing={chosen || undefined} aria-hidden={!chosen}
-                      className={`col-start-1 row-start-1 rounded-full border border-line ${railGround} px-2 py-0.5 text-xs font-medium text-ink whitespace-nowrap ${chosen ? "" : "invisible"}`}>
-                      {t("turns.checklist.timeline.showing")}
-                    </span>
-                    <span aria-hidden={chosen} className={`col-start-1 row-start-1 px-1 py-0.5 text-xs text-soft underline underline-offset-2 whitespace-nowrap group-hover/tlrow:text-ink ${chosen ? "invisible" : ""}`}>
-                      {t("turns.checklist.timeline.show")}
-                    </span>
-                  </span></span>
-                </span>
-                {full ? full(event) : notePreview && <span className="min-w-0 line-clamp-2 wrap-anywhere text-sm text-row-words">{notePreview}</span>}
-                {runContext && <RunTallyNote tally={runContext.tally} />}
-              </button>
+                  {!full && notePreview && <span className="min-w-0 line-clamp-2 wrap-anywhere text-sm text-row-words">{notePreview}</span>}
+                  {!full && runContext && <RunTallyNote tally={runContext.tally} />}
+                </button>
+                {full && <div data-check-result-body className="flex flex-col gap-1 px-2.5 pb-2">
+                  {full(event)}
+                  {runContext && <RunTallyNote tally={runContext.tally} />}
+                </div>}
+              </div>
           </RailRow>;
         }
 

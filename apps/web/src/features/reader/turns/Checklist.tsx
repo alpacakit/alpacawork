@@ -10,9 +10,9 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { watchLayerHeight } from "@/lib/scroll-away";
 import { openCheckCatalog } from "@/state/check-catalog";
 import { FeedTask } from "../WaitingReportActions";
-import { keepPressedRow } from "../reading-position";
+import { keepPressedRow, useReaderReportPosition } from "../reading-position";
 import { scrollReport } from "../scroll-report";
-import { ChecklistActor, ChecklistTimeline, senderActor, timelineIsShown, useChecklistTimeline, VerdictDisc } from "./ChecklistTimeline";
+import { ChecklistActor, ChecklistTimeline, senderActor, timelineHasLead, useChecklistTimeline, VerdictDisc } from "./ChecklistTimeline";
 import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
@@ -109,16 +109,27 @@ function ChecklistDropdown({ taskId, projectId, read, last }: { taskId: string; 
     <div data-checklist id={id} className="absolute inset-x-0 top-full">
       <DisclosureBody open={open} swap={swap} release className="mr-0 rounded-b-md pr-0 has-[[data-checklist-scroll]]:shadow-float">
         <CatalogScope value={{ task: taskId, project: projectId }}>
-          <div data-checklist-scroll className="overflow-y-auto overscroll-contain rounded-b-md border-x border-b border-lit-line bg-lit px-2.5 pb-1">
+          <ChecklistScroll>
             {list ? <>{behind && failure}
               <ul className="m-0 list-none p-0"><Folders list={list} shown={item => ({ item, status: item.status })} counts={list.groups.length > 1} headingAction={catalog} /></ul></>
               : <><div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
                 {read.errorUpdateCount ? failure : <RegionSkeleton shape="checklist" className="mt-2" />}</>}
-          </div>
+          </ChecklistScroll>
         </CatalogScope>
       </DisclosureBody>
     </div>
   </section>;
+}
+
+/**
+ * The dropdown's own scrollport. It holds the row a person pressed through the reader's reading-position owner, so a
+ * chosen result keeps its place when the timeline above it shrinks, and the History behind the dropdown stays still.
+ */
+function ChecklistScroll({ children }: { children: ReactNode }) {
+  const scroll = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+  const stay = useCallback(() => {}, []);
+  useReaderReportPosition(scroll, "history-checklist", placing, stay);
+  return <div ref={scroll} data-checklist-scroll className="overflow-y-auto overscroll-contain rounded-b-md border-x border-b border-lit-line bg-lit px-2.5 pb-1">{children}</div>;
 }
 
 /**
@@ -181,6 +192,18 @@ const madeMarked = (list: TaskChecklistView) =>
   new Set(list.groups.flatMap(group => group.items.map(item => item.source.kind === "catalog"))).size > 1;
 
 /**
+ * What an opened check's reveal brings into view: the chosen result's own line (not the whole timeline's tall body),
+ * or the one line that says what set the mark. The timeline's heading is the fallback when a reopening or setting aside
+ * is the lead and no result row is chosen. The list keeps the check's own name at the top of whatever it scrolls.
+ */
+export function checklistOpening(well: HTMLElement) {
+  return well.querySelector<HTMLElement>("[data-check-row=result][data-check-selected] [data-check-result-head]")
+    ?? well.querySelector<HTMLElement>("[data-check-said] > p")
+    ?? well.querySelector<HTMLElement>("[data-check-timeline] > div")
+    ?? (well.firstElementChild instanceof HTMLElement ? well.firstElementChild : undefined);
+}
+
+/**
  * One check as every list of them draws it: its mark, its words and the results it had, opened to what it holds. A
  * record draws it as it stood then (`at`): its mark, its results up to then, and opened, what set its mark then first;
  * the rest of what it holds is the check as it is. Drawn in a well (`inWell`), what it holds sits on the panel's own
@@ -198,8 +221,7 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
   useEffect(() => {
     const head = headRef.current, well = wellRef.current;
     if (!open || !head?.closest("[data-checklist-scroll]") || !well) return;
-    const revealLead = well.firstElementChild instanceof HTMLElement ? well.firstElementChild : undefined;
-    return scrollReport(head, { revealThrough: well, revealLead });
+    return scrollReport(head, { revealThrough: checklistOpening(well) ?? well, keepTargetTop: true });
   }, [open]);
   const all = tries(item), until = asOf(at), standing = standingAt(item, at);
   const chosen = all.find(each => each.event.seq === picked) ?? all.find(each => each.event === standing);
@@ -208,10 +230,10 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
   const scope = useCatalogScope();
   const reused = item.source.kind === "catalog" ? item.source.check : null;
   const timelineRead = useChecklistTimeline(scope?.task ?? null, item, open);
-  // The current list draws its lead in the timeline whenever the timeline has that result or event, so it is said once;
-  // a record keeps its lead above the timeline, as it reads it then.
+  // Where the current list's lead is drawn is decided from the item's own events before any timeline read, so a read
+  // that comes late, fails or is retried never moves it. A record keeps its lead above the timeline, as it reads it then.
   const current = at === undefined;
-  const leadInTimeline = current && lead?.kind !== "added" && timelineIsShown(item, all, timelineRead.data, timelineRead.isError);
+  const leadInTimeline = current && lead !== null && lead.kind !== "added" && timelineHasLead(item, all);
   const sayLead = lead !== null && !leadInTimeline;
   const swap = `${timelineRead.status}:${timelineRead.data?.entries.length ?? 0}:${timelineRead.isError ? 1 : 0}:${lead?.seq ?? ""}`;
   return <li>
@@ -237,7 +259,8 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
     <DisclosureBody open={open} swap={swap} release className="mr-0 pr-0"><div ref={wellRef} className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
       {sayLead && lead && <Said saidRef={saidRef} event={lead} n={chosen?.n} after={Date.parse(lead.at) > until} senders={senders} />}
       <ChecklistTimeline taskId={scope?.task ?? null} item={item} timelineRead={timelineRead} senders={senders} inWell={inWell} saidRef={saidRef} all={all} until={until} shown={lead} pick={pick}
-        first={!sayLead} detailBody={current ? event => <ResultBody event={event} /> : undefined} />
+        first={!sayLead} detailBody={current ? event => <ResultBody event={event} /> : undefined}
+        leadHere={leadInTimeline} leadAbove={current && !leadInTimeline} />
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
       {(item.pass.trim() !== item.text.trim() || item.reason) && <div className="flex flex-col gap-3 border-t border-rule pt-3">
         {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{item.pass}</p></Part>}
@@ -295,13 +318,13 @@ function ResultBody({ event, via = true }: { event: Sent; via?: boolean }) {
   const { detail } = event;
   const trial = detail.trial;
   return <>
-    {via && detail.via !== "ok" && detail.via !== "ng" && <span className="text-xs text-soft">{t(`turns.checklist.via.${detail.via}`)}</span>}
-    {trial && <span className="flex flex-wrap gap-x-2 text-xs text-soft"><code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{shellCommand(trial.argv)}</code>
+    {via && detail.via !== "ok" && detail.via !== "ng" && <p className="m-0 text-xs text-soft">{t(`turns.checklist.via.${detail.via}`)}</p>}
+    {trial && <p className="m-0 flex flex-wrap gap-x-2 text-xs text-soft"><code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{shellCommand(trial.argv)}</code>
       <span className="whitespace-nowrap">{t("turns.checklist.exit", { code: detail.exitCode })}</span>
       <span>{trial.commit ? t("turns.checklist.commit", { commit: trial.commit.slice(0, 7) }) : t("turns.checklist.noCommit")}</span>
-      <span className={trial.dirty === true ? "font-semibold text-ink" : undefined}>{t(trial.dirty === null ? "turns.checklist.dirtyUnknown" : trial.dirty ? "turns.checklist.dirty" : "turns.checklist.clean")}</span></span>}
-    {!trial && detail.exitCode !== undefined && <span className="text-xs text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</span>}
-    {detail.note && <span className="wrap-anywhere whitespace-pre-wrap text-ink">{detail.note}</span>}
+      <span className={trial.dirty === true ? "font-semibold text-ink" : undefined}>{t(trial.dirty === null ? "turns.checklist.dirtyUnknown" : trial.dirty ? "turns.checklist.dirty" : "turns.checklist.clean")}</span></p>}
+    {!trial && detail.exitCode !== undefined && <p className="m-0 text-xs text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</p>}
+    {detail.note && <p className="m-0 whitespace-pre-wrap text-ink">{detail.note}</p>}
   </>;
 }
 

@@ -38,7 +38,7 @@ export function glide(from: number, goal: number, now: number, instant = false) 
 
 const px = (value: string) => Number.parseFloat(value) || 0;
 const SCROLLPORT = "[data-checklist-scroll], [data-reader-content]";
-type Alignment = "start" | "center" | { revealFrom?: HTMLElement; revealThrough: HTMLElement; revealLead?: HTMLElement };
+type Alignment = "start" | "center" | { revealFrom?: HTMLElement; revealThrough: HTMLElement; revealLead?: HTMLElement; keepTargetTop?: boolean };
 /**
  * The scrollTop that brings `target` to `block` in `area` as the page lays out now, by the same CSS rules a native
  * jump follows (the target's scroll-margin, the area's scroll-padding), within the area's scroll range. A reveal
@@ -66,6 +66,9 @@ function landing(area: HTMLElement, target: HTMLElement, block: Alignment, first
           if (leadCap > cap) cap = leadCap;
         }
       }
+      // A list that must keep what it opened named never passes the head: whatever the opening asks for, the head
+      // stops at the top and the rest is read by scrolling.
+      if (block.keepTargetTop) cap = Math.min(cap, start);
       shift = cap < 0 ? cap : through > 0 ? Math.min(through, cap) : 0;
     } else if (first || through > shift) {
       const head = block.revealFrom;
