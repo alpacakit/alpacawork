@@ -574,7 +574,9 @@ test('an existing SSE subscriber receives CLI task, project and settings commits
       '--op-id', 'sse-placement');
     const placementId = assigned.agent.placement.id;
     while (!current.placements.some(item => item.id === placementId)) current = await stream.index();
-    assert.equal(current.placements.find(item => item.id === placementId)?.agentId, assigned.agent.agent.id);
+    const placed = current.placements.find(item => item.id === placementId);
+    assert.equal(placed?.taskId, h.lone.id);
+    assert.equal(placed?.responsible, true);
     const settings = await readServerSettings(h.root);
     const response = await fetch(new URL('/api/commands/config/set', h.server.url), { method: 'POST',
       headers: { 'content-type': 'application/json' },

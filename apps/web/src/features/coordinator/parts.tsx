@@ -132,7 +132,7 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
     <div ref={block} data-answer-steps={running ? undefined : ''} className={cn("scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))] text-xs", !running && ANSWERED_PLACE)}>
     {!worked ? <WorkLine data-ask-thinking step={undefined} idle={t('coordinatorCard.thinking')} end={<WorkSeconds at={turn.at} />} />
       : <button type="button" data-turn-work-line data-working-steps={running ? '' : undefined} aria-expanded={open} onClick={toggle} className={running ? STEPS_BUTTON : ANSWERED_LINE}>
-        {running ? <WorkLine data-ask-thinking step={mine?.steps.at(-1)} idle={t('coordinatorCard.thinking')} label={count === undefined ? undefined : p('now.step.count', { count })}
+        {running ? <WorkLine data-ask-thinking step={mine?.latestStep ?? undefined} idle={t('coordinatorCard.thinking')} label={count === undefined ? undefined : p('now.step.count', { count })}
           className="min-w-0 flex-1 group-hover/steps:text-ink" end={<><WorkSeconds at={turn.at} /><Chevron open={open} /></>} />
         : <><span className="min-w-0 cap-truncate">{count === undefined ? p('now.step.answered') : p('now.step.answeredCount', { count })}</span>
           <Icon name="right" className={cn("size-3 flex-none text-muted transition-transform duration-(--motion-base) group-hover/steps:text-ink", open && "rotate-90")} /></>}</button>}

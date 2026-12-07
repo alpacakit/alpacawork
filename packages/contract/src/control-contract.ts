@@ -180,6 +180,16 @@ export function failureAttentionWindow(
   return { startAt, endAt, ongoing: !resolvedBy && !placement?.endedAt && !taskEnd && !taskIsTerminal };
 }
 
+/** Project already-typed values using the same field list that defines their wire schema. */
+function selectFields<K extends string>(shape: Record<K, z.ZodType>) {
+  const keys = Object.keys(shape) as K[];
+  return <T extends Partial<Record<K, unknown>>>(record: T): Pick<T, Extract<K, keyof T>> => {
+    const selected = {} as Pick<T, Extract<K, keyof T>>;
+    for (const key of keys as Extract<K, keyof T>[]) if (Object.hasOwn(record, key)) selected[key] = record[key];
+    return selected;
+  };
+}
+
 /** Unknown is reserved for a failed run-store read. */
 export const displayStateSchema = z.enum(['attention', 'running', 'idle', 'unknown']);
 export const placementRuntimeSchema = z.object({
@@ -228,6 +238,19 @@ const placementFields = {
   runtime: placementRuntimeSchema,
 };
 export const placementSchema = z.strictObject(placementFields).superRefine(checkPlacement);
+/** A placement in the workspace feed: identity, current ownership and the status the screen draws. */
+const livePlacementHead = z.object(placementFields).pick({
+  id: true, taskId: true, profileKey: true, responsible: true, active: true, revision: true,
+  startedAt: true, endedAt: true, headRunId: true,
+});
+export const livePlacementSchema = livePlacementHead.extend({
+  runtime: placementRuntimeSchema.pick({ displayState: true }),
+}).strict().superRefine(checkPlacement);
+export type LivePlacementDTO = z.infer<typeof livePlacementSchema>;
+const selectPlacementHead = selectFields(livePlacementHead.shape);
+export function livePlacementOf(placement: PlacementDTO): LivePlacementDTO {
+  return { ...selectPlacementHead(placement), runtime: { displayState: placement.runtime.displayState } };
+}
 const controlPlacementFields = {
   ...placementFields,
   runtime: placementRuntimeSchema.extend(placementActivityFields),
@@ -283,16 +306,20 @@ const liveRunActivitySchema = runActivityViewSchema.omit({ steps: true }).extend
 export type LiveRunActivityDTO = z.infer<typeof liveRunActivitySchema>;
 
 /** Run information used by the workspace, leaving launch and conversation details to their own reads. */
-export const liveRunSchema = controlRunSchema.omit({
-  launchValues: true, caller: true, cwd: true, session: true, compactions: true,
-}).extend({ activity: liveRunActivitySchema.nullable() });
+const liveRunHead = controlRunSchema.pick({
+  id: true, taskId: true, placementId: true, agent: true, modelId: true, effort: true,
+  requestId: true, resumes: true, state: true, reason: true, errorCause: true, availability: true, supersededBy: true,
+  createdAt: true, startedAt: true, endedAt: true, processStarted: true, usage: true,
+});
+export const liveRunSchema = liveRunHead.extend({ activity: liveRunActivitySchema.nullable() });
 export type LiveRunDTO = z.infer<typeof liveRunSchema>;
 
-export function liveRunOf({ launchValues: _launch, caller: _caller, cwd: _cwd, session: _session, compactions: _compactions,
-  activity, ...run }: Omit<ControlRunDTO, 'activity'> & { activity?: ControlRunDTO['activity'] }): LiveRunDTO {
-  if (!activity) return { ...run, activity: null };
-  const { steps, ...summary } = activity;
-  return { ...run, activity: { ...summary, latestStep: steps.at(-1) ?? null } };
+const selectRunHead = selectFields(liveRunHead.shape);
+export function liveRunOf(run: Omit<ControlRunDTO, 'activity'> & { activity?: ControlRunDTO['activity'] }): LiveRunDTO {
+  const head = selectRunHead(run);
+  if (!run.activity) return { ...head, activity: null };
+  const { steps, ...summary } = run.activity;
+  return { ...head, activity: { ...summary, latestStep: steps.at(-1) ?? null } };
 }
 /** The command read gives the activity summary; full tool previews belong to the screen. */
 export const taskGetRunSchema = controlRunSchema.extend({ activity: runActivityViewSchema.omit({ steps: true }).nullable() });
@@ -573,7 +600,7 @@ const indexFields = {
 /** The bounded live workspace read and SSE `index` event. `rev` counts published changes within one server `generation`. */
 export const controlIndexSchema = z.object({
   restoreId: restoreIdSchema, generation: z.string().min(1), rev: z.number().int().nonnegative(),
-  tasks: z.array(taskRowSchema), placements: z.array(placementSchema), runs: z.array(liveRunSchema),
+  tasks: z.array(taskRowSchema), placements: z.array(livePlacementSchema), runs: z.array(liveRunSchema),
   /** The home list's rows of the listed Tasks, one per Task it lists, in the list's order (index-feed's homeRows). */
   home: z.array(homeRowSchema), ...indexFields,
   counts: z.object({
@@ -979,7 +1006,7 @@ const keyedPatch = <K extends z.ZodType<string>, V extends z.ZodType>(key: K, va
 export const indexPatchSchema = z.object({
   rev: z.number().int().positive(),
   ...projectionSourceFields,
-  tasks: upserts(taskRowSchema).extend({ remove: z.array(taskIdSchema) }), placements: upserts(placementSchema),
+  tasks: upserts(taskRowSchema).extend({ remove: z.array(taskIdSchema) }), placements: upserts(livePlacementSchema),
   runs: upserts(liveRunSchema).extend({
     /** Activity for existing Runs whose other fields stayed the same. */
     activity: z.record(runIdSchema, liveRunSchema.shape.activity).optional(),

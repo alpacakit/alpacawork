@@ -118,10 +118,10 @@ export class CoordinatorConversation {
     const run = this.running;
     if (!run) return null;
     const label = readRecentWork(runFolder(this.root, run.id)), activity = readRunActivityView(this.root, run);
-    const steps = activity?.steps ?? [], words = activity?.note?.text ?? null, context = activity?.context ?? null;
-    return label || steps.length || words || context || tookSteps(activity) ? {
-      conversation: run.conversationId, turn: run.requestId, run: run.id, context,
-      name: label?.name ?? null, count: label?.count ?? 0, steps, stepEvents: activity?.stepEvents ?? 0,
+    const latestStep = activity?.steps.at(-1) ?? null, words = activity?.note?.text ?? null;
+    return label || latestStep || words || tookSteps(activity) ? {
+      conversation: run.conversationId, turn: run.requestId, run: run.id,
+      name: label?.name ?? null, latestStep, stepEvents: activity?.stepEvents ?? 0,
       stepsStarted: activity?.stepsStarted ?? 0, words } : null;
   }
   private seen(conversationId: string): ReadonlySet<string> {

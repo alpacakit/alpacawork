@@ -13,7 +13,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { onTestFinished, vi } from "vitest";
 import { adapterCatalog, joinBusy, runSpan, timeMarkAt, standingRecord, DEFAULT_FIELDS, DEFAULT_LIMITS, DEFAULT_SCHEMA, isSystemField, eventOf, fieldCatalog, historyEventSchema, homeRowSchema, placeHome, questionSchema, userTurn,
   renderContext, type Ball, type TaskValues } from "@alpacawork/contract";
-import { liveRunOf, projectedIndexSchema, controlRunSchema, controlTaskSchema, controlTreeSchema,
+import { livePlacementOf, liveRunOf, projectedIndexSchema, controlRunSchema, controlTaskSchema, controlTreeSchema,
   timelineNoteOf, taskLogSchema, taskRowFields, taskRowSchema, taskProjectedSearchSchema, taskProjectedViewSchema, viewReportLog,
   type ProjectedIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTaskHeadDTO, type ControlTreeDTO, type TaskHistoryDTO, type TaskRowDTO,
   type TaskProjectedFilesDTO, type TaskProjectedViewDTO, type TaskTimelineLaneDTO, type RequiredPvDTO } from "@alpacawork/contract/control";
@@ -230,7 +230,7 @@ export type FixtureTree = ControlTreeDTO & Projection;
 /** A tree the fixture answers from: one `tree` made, or a bare control tree, of which nothing is projected. */
 type Served = ControlTreeDTO & Partial<Projection>;
 export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks" | "placements"> & {
-  tasks?: (ControlTaskDTO | TaskFixture)[]; placements?: ProjectedIndexDTO["placements"];
+  tasks?: (ControlTaskDTO | TaskFixture)[]; placements?: TaskProjectedViewDTO["placements"];
 } = {}): FixtureTree => {
   const { placements = [], projectIds = {}, home = [], questions = [], userQuestions = {}, userReviews = {}, history = {}, children = {}, usage = {}, runningRuns = {}, workingTurns = {}, tasks: given = [dto()], ...read } = overrides;
   const fixtures = given.map((item): TaskFixture => "task" in item ? item : { task: item });
@@ -313,7 +313,7 @@ export function rowOf(task: ControlTaskDTO, value: Served = tree()): TaskRowDTO 
  */
 const valuesOf = (task: ControlTaskDTO) => valuesView(task.values as TaskValues);
 /** Some test inputs come from the command tree, which includes a placement's activity summary. */
-function screenPlacement(placement: ControlTreeDTO['placements'][number]): ProjectedIndexDTO['placements'][number] {
+function screenPlacement(placement: ControlTreeDTO['placements'][number]): TaskProjectedViewDTO['placements'][number] {
   const { runtime: { lastOutputAt: _output, activityKind: _kind, toolName: _tool, ...runtime }, context: _context, ...row } = placement;
   return { ...row, runtime };
 }
@@ -367,7 +367,7 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
     running: rows.filter(row => running.has(row.id) && within(scope, row.id)).length });
   return projectedIndexSchema.parse({ restoreId: "initial", generation: "a", rev, sourcePv: Math.max(0, ...Object.values(requiredPv).flatMap(Object.values)),
     requiredPv: { view: {}, files: {}, history: {}, page: {}, timeline: {}, search: {}, ...requiredPv }, root: value.root, tasks: rows,
-    placements: value.placements.map(screenPlacement), runs: value.runs.map(liveRunOf), home: home.filter((row) => row.section !== "done"),
+    placements: value.placements.map(livePlacementOf), runs: value.runs.map(liveRunOf), home: home.filter((row) => row.section !== "done"),
     workingTurns: value.workingTurns ?? {},
     projectShelfVersion: "a".repeat(64),
     projects: listed.map(project => ({ ...project, counts: menu(project.id) })),

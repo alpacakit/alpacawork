@@ -1,4 +1,4 @@
-import { liveRunOf } from '@alpacawork/contract/control';
+import { livePlacementOf, liveRunOf } from '@alpacawork/contract/control';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { serverView, serverPatch, jsonAnswer } from './receipt-fixture';
 import { fixtureReceipt } from './read-fixtures';
@@ -120,7 +120,7 @@ test("a receipt retains canonical page membership; only server reads move it", a
 });
 
 test("opening a finished task supplies its responsible placement without enlarging the live index", () => {
-  const person: ProjectedIndexDTO["placements"][number] = {
+  const person: TaskProjectedViewDTO["placements"][number] = {
     id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true, active: true,
     revision: 1, startedAt: "2026-09-24T09:00:00Z", endedAt: null, headRunId: null,
     runtime: { displayState: "idle", reason: null, sourceRunIds: [], runningCount: 0,
@@ -131,7 +131,7 @@ test("opening a finished task supplies its responsible placement without enlargi
   expect(index.placements).toEqual([]);
   fixtureReceipt(indexKey, index);
   fixtureReceipt(resources.taskView(index.root, "T1").queryKey, viewsOf(value)[0]);
-  expect(serverReadFacts(queryClient)!.placements).toEqual([person]);
+  expect(serverReadFacts(queryClient)!.placements).toEqual([livePlacementOf(person)]);
 });
 
 test("a receipt displays its document while the server index and question remain canonical", async () => {

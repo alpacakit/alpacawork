@@ -22,7 +22,7 @@ const of = (tasks: (ReturnType<typeof dto> | TaskFixture)[], placements: ReturnT
   const data = screenData(tree({ tasks, placements, ...projected }));
   return (id = "T1", runningBelow = 0) => {
     const task = data.people.tasks.get(id)!;
-    const { kind, ...status } = projectRowFacts(task, [...data.people.placements.values()], projected.runs ?? [], runningBelow, runningBelow, 0);
+    const { kind, ...status } = projectRowFacts(task, placements.filter(placement => placement.taskId === id), projected.runs ?? [], runningBelow, runningBelow, 0);
     return { status, kind };
   };
 };

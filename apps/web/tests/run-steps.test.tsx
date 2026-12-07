@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { createStore } from 'zustand';
 import { WorkspaceContext, type WorkspaceStore } from '../src/data/workspace-store';
 import { startI18n, i18n } from '@alpacawork/i18n';
+import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
 import type { RunStep, RunStepDetail, RunStepEntry } from '@alpacawork/contract/run';
 import { StepList, WorkLine, WorkMark, takeIn, useRunSteps } from '../src/features/people/RunSteps';
 import { stylesheet } from './stylesheet';
@@ -283,8 +284,10 @@ test('a change reaching a long opened list draws again the changed step alone, n
 test("a running turn's work changing draws that turn again, not an answered turn's work", () => {
   const at = '2026-11-01T00:00:00.000Z';
   // The live work of the turn at work, as the index carries it, at its nth step.
-  const work = (n: number) => ({ conversation: undefined as unknown as string, turn: 'now', run: 'R8', name: null, count: 0, words: null,
-    stepEvents: n, stepsStarted: n, steps: [{ id: `s${n}`, at, tool: 'Bash', kind: 'command' as const, text: `echo ${n}`, more: 0, about: null, state: 'running' as const, result: null }] });
+  const work = (n: number): ProjectedIndexDTO['coordinatorWork'] => ({
+    conversation: undefined as unknown as string, turn: 'now', run: 'R8', name: null, words: null, stepEvents: n, stepsStarted: n,
+    latestStep: { id: `s${n}`, at, tool: 'Bash', kind: 'command', text: `echo ${n}`, more: 0, about: null, state: 'running', result: null },
+  });
   const store = createStore(() => ({ info: { coordinatorWork: work(1) } })) as unknown as WorkspaceStore;
   const drawn = { answered: 0, running: 0 };
   render(<WorkspaceContext.Provider value={store}>

@@ -1,5 +1,5 @@
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
-import type { LiveRunDTO, PlacementDTO } from "@alpacawork/contract/control";
+import type { LiveRunDTO, LivePlacementDTO } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import type { PeopleIndex } from "./people";
 
@@ -76,7 +76,7 @@ export function visibleAgentNames(fullNames: readonly string[], known: readonly 
 export const runAgentLabel = (run: Pick<LiveRunDTO, "agent" | "modelId" | "effort">): string =>
   agentLabel(run.modelId, run.effort, run.agent);
 
-export function placementAgentLabel(placement: PlacementDTO, people: PeopleIndex): string {
+export function placementAgentLabel(placement: LivePlacementDTO, people: PeopleIndex): string {
   const latest = people.runsByPlacement.get(placement.id)?.at(-1);
   return latest ? runAgentLabel(latest) : agentLabel(null, null, placement.profileKey, false);
 }
@@ -118,8 +118,8 @@ export function samePeopleAgentNames(a: PeopleIndex, b: PeopleIndex): boolean {
 }
 
 /** Only selectable labels that would look identical get a shortest unique placement suffix. */
-export function selectionAgentLabels(placements: readonly PlacementDTO[], people: PeopleIndex,
-  detail: (placement: PlacementDTO) => string = () => ""): ReadonlyMap<string, ModelLabel> {
+export function selectionAgentLabels(placements: readonly LivePlacementDTO[], people: PeopleIndex,
+  detail: (placement: LivePlacementDTO) => string = () => ""): ReadonlyMap<string, ModelLabel> {
   const peers = visibleAgentNames(placements.map(placement => placementAgentLabel(placement, people)), peopleAgentNames(people));
   const labels = placements.map((placement) => {
     const agent = modelLabel(placementAgentLabel(placement, people), peers);

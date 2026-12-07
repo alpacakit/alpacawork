@@ -1,6 +1,5 @@
 /** Rounded work labels and bounded previews of observed tool calls. */
 import { z } from 'zod';
-import { contextViewSchema } from './agent-context.js';
 import { runIdSchema } from './fields.js';
 
 export const RUN_TOOL_NAME_LIMIT = 128;
@@ -131,9 +130,8 @@ export const runStepDetailSchema = z.object({ input: runStepTextSchema, output: 
   /** Its record was too large to keep its details: what it ran and got back could not be kept. */
   detailsDropped: z.literal(true).optional() }).strict();
 export type RunStepDetail = z.infer<typeof runStepDetailSchema>;
-/** The running turn's recent work: its rounded name (null once it has gone quiet), and its latest words and steps as they are. */
-export const coordinatorWorkSchema = z.object({ name: workNameSchema.nullable(), count: z.number().int().nonnegative(),
-  conversation: z.string(), turn: z.string(), run: runIdSchema, steps: runStepsSchema, stepEvents: z.number().int().nonnegative(),
-  stepsStarted: z.number().int().nonnegative(),
-  context: contextViewSchema.nullable(),
+/** The running turn's work line. The full list is read separately when opened. */
+export const coordinatorWorkSchema = z.object({ name: workNameSchema.nullable(),
+  conversation: z.string(), turn: z.string(), run: runIdSchema, latestStep: runStepSchema.nullable(),
+  stepEvents: z.number().int().nonnegative(), stepsStarted: z.number().int().nonnegative(),
   words: z.string().max(RUN_NOTE_LIMIT).nullable() }).strict().nullable();

@@ -1,3 +1,4 @@
+import { livePlacementOf, type TaskProjectedViewDTO } from '@alpacawork/contract/control';
 import { afterEach, expect, test, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -13,10 +14,11 @@ afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); });
 
 test.each([403, 503])('mounted closed-detail facts follow the real Query after HTTP %i', async status => {
   queryClient.clear();
-  const person = { id: 'P1', taskId: 'T1', agentId: 'A1', profileKey: 'codex', responsible: true, active: true,
+  const person: TaskProjectedViewDTO['placements'][number] = { id: 'P1', taskId: 'T1', agentId: 'A1', profileKey: 'codex', responsible: true, active: true,
     revision: 1, startedAt: '2026-09-24T09:00:00Z', endedAt: null, headRunId: null,
     runtime: { displayState: 'idle', reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-      since: null } } as any;
+      since: null } };
+  const listed = livePlacementOf(person);
   const value = tree({ tasks: [dto({ state: 'done' })], placements: [person] });
   const index = { ...indexOf(value), tasks: [], placements: [] };
   receiveFullIndex(queryClient, index);
@@ -27,7 +29,7 @@ test.each([403, 503])('mounted closed-detail facts follow the real Query after H
   const hook = renderHook(() => useServerReadFacts(), {
     wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
   });
-  expect(hook.result.current?.placements).toEqual([person]);
+  expect(hook.result.current?.placements).toEqual([listed]);
   observeReadRefusals(queryClient);
   const events: string[] = [];
   const unsubscribe = queryClient.getQueryCache().subscribe(event => {
@@ -41,7 +43,7 @@ test.each([403, 503])('mounted closed-detail facts follow the real Query after H
     console.log('projection-before-control', JSON.stringify({ status, dataPresent, assessment, direct, mounted, events }));
     expect(queryClient.getQueryCache().find({ queryKey: key, exact: true })).toBe(query);
     expect(dataPresent).toBe(status === 503);
-    expect(direct.placements).toEqual(status === 403 ? [] : [person]);
+    expect(direct.placements).toEqual(status === 403 ? [] : [listed]);
     expect(mounted).toEqual(direct);
     // The same Query's removal is a control after preserving the original mismatch, never its repair.
     await act(async () => { queryClient.removeQueries({ queryKey: key, exact: true }); await flushReads(); });

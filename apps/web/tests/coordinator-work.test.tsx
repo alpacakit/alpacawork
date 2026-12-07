@@ -23,7 +23,7 @@ test('every place shows one paced work name and the seconds since sending: held 
   useConnection.setState({ offline: false });
   const base = screenData();
   const at = (work: Partial<NonNullable<typeof base.info.coordinatorWork>> | null, rev = base.info.rev) => ({ ...base, info: { ...base.info, rev,
-    coordinatorWork: work && { conversation: 'conversation', turn: turn.id, run: 'R1', name: 'command' as const, count: 1, steps: [], stepEvents: 0, stepsStarted: 0, words: null, context: null, ...work } } });
+    coordinatorWork: work && { conversation: 'conversation', turn: turn.id, run: 'R1', name: 'command' as const, latestStep: null, stepEvents: 0, stepsStarted: 0, words: null, ...work } } });
   function RunWork() {
     const text = useActivityText();
     return <span data-testid="run">{text({ at: turn.at, kind: 'output', toolName: null,
@@ -40,9 +40,9 @@ test('every place shows one paced work name and the seconds since sending: held 
   view.rerender(page(at({})));
   shown('Command');
   expect(screen.getByTestId('run').textContent).toBe('Creating a task…');
-  // A repeat of the same work is no change: no count is shown, and the hold is not started again.
+  // Another read of the same work does not restart the hold.
   until(3000);
-  view.rerender(page(at({ count: 2 })));
+  view.rerender(page(at({})));
   shown('Command');
   until(4010);
   view.rerender(page(at({ name: 'file' })));
@@ -65,7 +65,7 @@ test('every place shows one paced work name and the seconds since sending: held 
   until(7000);
   shown('File read');
   // A delta is an ordinary work update under the same hold.
-  view.rerender(page(at({ name: 'file', count: 2 }, base.info.rev + 1)));
+  view.rerender(page(at({ name: 'file', stepEvents: 2 }, base.info.rev + 1)));
   until(8999);
   shown('File read');
   until(9000);

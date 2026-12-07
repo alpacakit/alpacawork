@@ -1,7 +1,5 @@
 /**
- * The one pace of the coordinator's work words. Serve says which recent work applies now (its name, or none; its count is
- * not shown, so a repeat of the same work is no change);
- * this alone decides when the screen changes to it: whatever is on screen stays for HOLD_MS from when it reached the
+ * The coordinator's work words follow the name in the feed. Whatever is on screen stays for HOLD_MS from when it reached the
  * DOM, values that come meanwhile are dropped for the latest, and a turn that ends, work of another turn or
  * conversation, or a lost connection goes back to the turn's own words at once. Every place that shows the words reads one pacer per
  * workspace store, so opening or folding the conversation neither restarts nor splits the hold.

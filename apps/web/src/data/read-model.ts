@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { startReadRetention } from './read-retention';
 import { hashKey, notifyManager, replaceEqualDeep, type Query as QueryRecord, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { projectShelfSchema, type ProjectShelfDTO, controlTaskHeadSchema, projectedIndexSchema, taskHistorySchema, taskProjectedPageSchema, taskProjectedFilesSchema, taskProjectedViewSchema, taskTimelineLaneSchema, taskProjectedTimelineAxisSchema, taskProjectedSearchSchema, closedPageScope,
-  liveRunOf, type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewRunDTO, type LiveRunDTO } from '@alpacawork/contract/control';
+  livePlacementOf, liveRunOf, type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewRunDTO, type LiveRunDTO } from '@alpacawork/contract/control';
 import { noticeStateResponseSchema, personalSettingsResponseSchema, taskChecklistViewSchema, taskRunStatsSchema, turnWorkSchema } from '@alpacawork/contract';
 import { analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema,
   analysisUsageViewSchema, analysisChangesViewSchema } from '@alpacawork/contract/analysis';
@@ -839,6 +839,13 @@ export function losesReadProtection(index: ProjectedIndexDTO, before: ReadEntry[
   const a = readProtections(index, before), b = readProtections(index, remaining);
   return [...a.refusals].some(id => !b.refusals.has(id)) || [...a.versions].some(([id, version]) => (b.versions.get(id) ?? 0) < version);
 }
+// An opened Task can supply people beyond the live list. Keep their screen rows stable between reads.
+const listedPlacements = new WeakMap<TaskProjectedViewDTO['placements'][number], ProjectedIndexDTO['placements'][number]>();
+function listedPlacement(placement: TaskProjectedViewDTO['placements'][number]): ProjectedIndexDTO['placements'][number] {
+  let listed = listedPlacements.get(placement);
+  if (!listed) { listed = livePlacementOf(placement); listedPlacements.set(placement, listed); }
+  return listed;
+}
 // A Task view supplies Run records independently of live activity.
 const listedRuns = new WeakMap<TaskViewRunDTO, LiveRunDTO>();
 export function listedRun(run: TaskViewRunDTO): LiveRunDTO {
@@ -935,7 +942,7 @@ function foldReadFacts(client: QueryClient, display: boolean): ProjectedIndexDTO
       // A Task no list holds (a closed one opened directly) is a fact of what the server last said by its view, so a
       // write to it is checked against it; it invents no row on screen (only lists and pages draw rows).
       else if (!row && !display) offer(viewRow(value, undefined));
-      for (const placement of value.placements) if (display || !refused.has(placement.taskId)) placements.set(placement.id, placement);
+      for (const placement of value.placements) if (display || !refused.has(placement.taskId)) placements.set(placement.id, listedPlacement(placement));
       for (const run of value.runs) if (display || !refused.has(run.taskId)) runs.set(run.id, listedRun(run));
     }
   }

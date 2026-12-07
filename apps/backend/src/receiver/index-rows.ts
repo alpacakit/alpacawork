@@ -1,5 +1,5 @@
 /** Rows and keyed patches from the published incremental projection. */
-import { currentTransition, waitStates, type ControlIndexDTO, type LiveRunDTO, type IndexPatchDTO, type LiveWorkingTurnDTO, type PlacementDTO,
+import { currentTransition, waitStates, type ControlIndexDTO, type LiveRunDTO, type IndexPatchDTO, type LiveWorkingTurnDTO, type LivePlacementDTO,
   type ProjectionVersion, type RequiredPvDTO, type TaskRowDTO } from '@alpacawork/contract/control';
 import { aggregateRowFacts } from './row-facts.js';
 import type { AffectedSet, AggregateChanges, ScreenAggregate, TaskDerived, TaskId } from './projection-contract.js';
@@ -94,7 +94,7 @@ export interface PatchSource {
   /** Its live row (liveRow), or undefined when the live index does not carry it. */
   row(task: TaskId): TaskRowDTO | undefined;
   /** The placements and Runs the live index carries of it (none when it is not live). */
-  placements(task: TaskId): readonly PlacementDTO[];
+  placements(task: TaskId): readonly LivePlacementDTO[];
   runs(task: TaskId): readonly LiveRunDTO[];
   home(task: TaskId): { readonly row: HomeRowDTO; readonly after: TaskId | null } | undefined;
   children(task: TaskId): ChildCounts | undefined;
@@ -145,7 +145,7 @@ export class IndexPatcher {
 
   private build(source: PatchSource, undo: MapUndo): IndexPatchDTO | null {
     const tasks = { upsert: [] as TaskRowDTO[], remove: [] as string[] };
-    const placements = { upsert: [] as PlacementDTO[], remove: [] as string[] };
+    const placements = { upsert: [] as LivePlacementDTO[], remove: [] as string[] };
     const runs: IndexPatchDTO['runs'] = { upsert: [], remove: [] };
     const home = { upsert: [] as { row: HomeRowDTO; after: TaskId | null }[], remove: [] as string[] };
     const children = { upsert: {} as Record<string, ChildCounts>, remove: [] as string[] };

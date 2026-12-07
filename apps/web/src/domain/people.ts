@@ -1,4 +1,4 @@
-import type { ProjectedIndexDTO, LiveRunDTO, PlacementDTO, TaskRowDTO, TaskTimelineLaneDTO } from "@alpacawork/contract/control";
+import type { ProjectedIndexDTO, LiveRunDTO, LivePlacementDTO, TaskRowDTO, TaskTimelineLaneDTO } from "@alpacawork/contract/control";
 import { runFailureResolution } from "@alpacawork/contract/run";
 import type { TimelineLog, TimelineRun } from "./history";
 import { sameValue } from "./history-rows";
@@ -12,14 +12,14 @@ import { sameValue } from "./history-rows";
 
 type Crew = {
   /** The current responsible placement; null when the task has none. */
-  responsible: PlacementDTO | null;
+  responsible: LivePlacementDTO | null;
   /** Active placements other than the responsible one, in the order they started. */
-  members: PlacementDTO[];
+  members: LivePlacementDTO[];
 };
 export type PeopleIndex = {
   tasks: ReadonlyMap<string, TaskRowDTO>;
   children: ReadonlyMap<string | null, TaskRowDTO[]>;
-  placements: ReadonlyMap<string, PlacementDTO>;
+  placements: ReadonlyMap<string, LivePlacementDTO>;
   crews: ReadonlyMap<string, Crew>;
   runs: ReadonlyMap<string, LiveRunDTO>;
   runsByTask: ReadonlyMap<string, LiveRunDTO[]>;
@@ -27,7 +27,7 @@ export type PeopleIndex = {
   runsByPlacement: ReadonlyMap<string, LiveRunDTO[]>;
 };
 
-const byStart = (a: PlacementDTO, b: PlacementDTO) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id);
+const byStart = (a: LivePlacementDTO, b: LivePlacementDTO) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id);
 const runNumbers = new Intl.Collator(undefined, { numeric: true });
 /** Request order: accepted time, then the Run ID, so equal times stay fixed. */
 const byRequest = (a: LiveRunDTO, b: LiveRunDTO) =>
@@ -72,7 +72,7 @@ function indexTasks(rows: PeopleRows["tasks"], previous?: PeopleIndex) {
 }
 
 function indexPlacements(rows: PeopleRows["placements"], previous?: PeopleIndex) {
-  const placements = new Map<string, PlacementDTO>();
+  const placements = new Map<string, LivePlacementDTO>();
   const crews = new Map<string, Crew>();
   for (const placement of rows) {
     placements.set(placement.id, placement);
@@ -154,10 +154,10 @@ const runsAwaitingDecision = (people: PeopleIndex) => {
 /**
  * Run activity and usage can change many times a second while the agent works. The working card reads them itself.
  */
-const apartFromWork = (item: LiveRunDTO | PlacementDTO) => "runtime" in item ? item : { ...item, activity: null, usage: null };
-const sameItemApartFromWork = (a: LiveRunDTO | PlacementDTO | undefined, b: LiveRunDTO | PlacementDTO | undefined) =>
+const apartFromWork = (item: LiveRunDTO | LivePlacementDTO) => "runtime" in item ? item : { ...item, activity: null, usage: null };
+const sameItemApartFromWork = (a: LiveRunDTO | LivePlacementDTO | undefined, b: LiveRunDTO | LivePlacementDTO | undefined) =>
   a === b || !!a && !!b && sameValue(apartFromWork(a), apartFromWork(b));
-const sameApartFromWork = <T extends LiveRunDTO | PlacementDTO>(a: readonly T[], b: readonly T[]) =>
+const sameApartFromWork = <T extends LiveRunDTO | LivePlacementDTO>(a: readonly T[], b: readonly T[]) =>
   a === b || a.length === b.length && a.every((item, at) => sameItemApartFromWork(item, b[at]));
 
 export const sameRunsApartFromWork = (a: readonly LiveRunDTO[] | undefined, b: readonly LiveRunDTO[] | undefined) =>
@@ -192,7 +192,7 @@ export const sameForFeed = (a: PeopleIndex, b: PeopleIndex, taskId: string) => a
 export const crewOf = (taskId: string, people: PeopleIndex): Crew => people.crews.get(taskId) ?? emptyCrew;
 
 /** Responsible first, then members: the people currently placed on the task. */
-export function placedOn(taskId: string, people: PeopleIndex): PlacementDTO[] {
+export function placedOn(taskId: string, people: PeopleIndex): LivePlacementDTO[] {
   const crew = crewOf(taskId, people);
   return crew.responsible ? [crew.responsible, ...crew.members] : crew.members;
 }

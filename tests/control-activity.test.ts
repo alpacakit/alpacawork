@@ -60,7 +60,11 @@ test('live steps reach the SSE index while CLI and MCP keep the activity summary
     const placement = index.placements.find(item => item.id === h.placement.id)!;
     assert.equal(placement.runtime.displayState, 'running');
     const initial = index.runs.find(run => run.id === h.run.id)!;
-    assert.equal(placement.runtime.since, initial.startedAt);
+    assert.ok(initial.startedAt);
+    assert.equal('previousValues' in placement, false);
+    assert.equal('sourceRunIds' in placement.runtime, false);
+    assert.equal('continues' in initial, false);
+    assert.equal('takesInput' in initial, false);
     assert.equal('launchValues' in initial, false);
     assert.equal('cwd' in initial, false);
     const nextPatch = async () => {
@@ -106,7 +110,10 @@ test('live steps reach the SSE index while CLI and MCP keep the activity summary
 
     const cli = await cliRun(server.url, ['task', 'get', '--task', h.task.id, '--runs', '1']);
     assert.equal(cli.code, 0, cli.stderr);
-    assert.deepEqual(JSON.parse(cli.stdout).runs[0].activity, resolved);
+    const command = JSON.parse(cli.stdout);
+    assert.deepEqual(command.runs[0].activity, resolved);
+    assert.equal(command.runs[0].continues, false);
+    assert.deepEqual(command.agents.find((item: { id: string }) => item.id === h.placement.id).runtime.sourceRunIds, [h.run.id]);
     const mcp = await fetch(new URL('/mcp', server.url), {
       method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
