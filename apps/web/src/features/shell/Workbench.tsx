@@ -22,7 +22,7 @@ import { useOpenFromNotification } from "@/data/push";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { useInputMode } from "@/state/input-mode";
 import { useKeyboardUp } from "@/state/keyboard-up";
-import { awaitedTask, isSearchShown, shownInReader, useNarrow, useViewStore } from "@/state/view-store";
+import { awaitedTask, isSearchShown, readerSheetWhole, shownInReader, useNarrow, useViewStore } from "@/state/view-store";
 import { AppBar } from "@/features/chrome/AppBar";
 import { useProjectShortcuts } from "@/features/chrome/ProjectMenu";
 import { SearchResults } from "@/features/chrome/SearchResults";
@@ -129,7 +129,7 @@ export function Workbench() {
   const windowFull = readerFull || layerOpen && full;
   // On a phone the task is a sheet from the bottom over the list, which stays in reach until the sheet is pulled whole.
   const mode: ReaderMode = narrow ? "sheet" : !canDock || windowFull ? "overlay" : "docked";
-  const sheetWhole = useViewStore((state) => state.reader.whole === true);
+  const sheetWhole = useViewStore(readerSheetWhole);
   // The list drawn in the analysis's place just now comes in, as the analysis does in the list's (TimeTree `entering`).
   const analysisWas = useRef(false);
   const leavingAnalysis = analysisWas.current && !analysisShown;

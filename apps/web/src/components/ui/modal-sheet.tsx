@@ -68,9 +68,9 @@ export function ModalSheet({
 }
 
 export type SheetHeight = {
-  /** The share of the screen it opens at; absent, its content decides (up to most of the screen). */
+  /** The share of the screen it opens at. 1 opens full height. When absent, the contents decide. */
   startShare?: number | null;
-  /** Each height it comes to rest at, for a caller that keeps it as the opening height next time. */
+  /** The resting share, including 1 at full height, for a caller to keep as the next opening height. */
   onRest?: (share: number) => void;
 };
 
@@ -94,9 +94,13 @@ function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, initi
 }) {
   const { t } = useTranslation();
   const [share, setShare] = React.useState<number | null>(height?.startShare ?? null);
-  const [whole, setWhole] = React.useState(false);
+  const [whole, setWhole] = React.useState(height?.startShare === 1);
   const rest = (next: number) => { setShare(next); height?.onRest?.(next); };
-  const control = useBottomSheet({ share, whole, onRest: rest, onWhole: setWhole, onAway: () => onOpenChange(false), rising: true });
+  const changeWhole = (next: boolean) => {
+    setWhole(next);
+    if (next) height?.onRest?.(1);
+  };
+  const control = useBottomSheet({ share, whole, onRest: rest, onWhole: changeWhole, onAway: () => onOpenChange(false), rising: true });
   return (
     <DialogPrimitive.Content asChild aria-describedby={undefined}
       onOpenAutoFocus={(event) => {

@@ -209,7 +209,7 @@ const checklistTest = readOnlyTest(root => {
   } finally { control.close(); }
 });
 
-checklistTest('the checklist opens from partway through History and returns focus there', async ({ page, runtime }) => {
+checklistTest('the checklist entry scrolls with History and returns focus when closed', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
   const history = page.locator('[data-reader-content]');
@@ -217,17 +217,64 @@ checklistTest('the checklist opens from partway through History and returns focu
   await expect(check).toBeVisible();
   await history.evaluate(element => { element.scrollTop = 400; });
   await expect.poll(() => history.evaluate(element => element.scrollTop)).toBe(400);
+  await expect(check).not.toBeInViewport();
+  await history.evaluate(element => { element.scrollTop = 0; });
+  await expect(check).toBeInViewport();
   await check.click();
   const viewer = page.locator('[data-viewer="checklist"][data-viewer-place="page"]');
   const checklist = viewer.locator('[data-checklist-scroll]');
   await expect(checklist.getByRole('button', { name: 'Check the saved file' })).toBeInViewport();
   await settleMotion(page, history);
   expect(await checklist.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
-  expect(await history.evaluate(element => element.scrollTop)).toBe(400);
+  expect(await history.evaluate(element => element.scrollTop)).toBe(0);
   await page.keyboard.press('Escape');
   await expect(viewer).toHaveCount(0);
   await expect(check).toBeFocused();
-  expect(await history.evaluate(element => element.scrollTop)).toBe(400);
+  expect(await history.evaluate(element => element.scrollTop)).toBe(0);
+});
+
+checklistTest('the phone checklist remembers its height and expands the reader behind it', async ({ page, runtime }) => {
+  const height = 844;
+  await page.setViewportSize({ width: 390, height });
+  await page.addInitScript(() => {
+    localStorage.setItem('alpacawork.sheetHeight', '0.32');
+    localStorage.setItem('alpacawork.checklistSheetHeight', '0.5');
+  });
+  await open(page, runtime, '?task=T111&agent=1');
+  const reader = page.locator('aside[data-reader-mode=sheet]');
+  const frame = page.locator('[data-sheet]').filter({ has: reader });
+  const history = reader.locator('[data-reader-content]');
+  const check = history.locator('[data-checklist-toggle]');
+  const sheet = page.locator('[role=dialog][data-slot=sheet]');
+  await expect(frame).toHaveCSS('height', `${Math.round(height * 0.32)}px`);
+  await history.evaluate(element => { element.scrollTop = 400; });
+  await expect.poll(() => history.evaluate(element => element.scrollTop)).toBe(400);
+  await expect(check).not.toBeInViewport();
+  await history.evaluate(element => { element.scrollTop = 0; });
+  await expect(check).toBeInViewport();
+
+  await check.click();
+  await expect(frame).toHaveAttribute('data-whole', 'true');
+  await expect(frame).toHaveCSS('height', `${height}px`);
+  await expect(sheet).toHaveCSS('height', `${height / 2}px`);
+  await settleMotion(page, sheet);
+
+  // Drag the shared handle near the top to settle at full height.
+  const grip = (await sheet.locator('[data-task-sheet-grip]').boundingBox())!;
+  const x = grip.x + grip.width / 2;
+  await page.mouse.move(x, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, 20, { steps: 8 });
+  await page.mouse.up();
+  await expect(sheet).toHaveAttribute('data-whole', 'true');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(frame).toHaveCSS('height', `${Math.round(height * 0.32)}px`);
+  await expect(check).toBeFocused();
+
+  await check.click();
+  await expect(sheet).toHaveAttribute('data-whole', 'true');
+  await expect(sheet).toHaveCSS('height', `${height}px`);
 });
 
 const longRoute = `https://example.com/${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(5)}`;
