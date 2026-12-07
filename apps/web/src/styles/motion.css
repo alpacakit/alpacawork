@@ -137,7 +137,8 @@
   --animate-pulse: motion-pulse 2s var(--ease-in-out) infinite;
   /* A placeholder while a region reads: its blocks come in slowly (slow, ease-in), so one that the data cuts short is
      hardly seen, then pulse. It never holds the data back: what arrives replaces it at once (Loadable). */
-  --animate-placeholder: motion-fade var(--motion-slow) var(--ease-in) both, motion-pulse 2s var(--ease-in-out) var(--motion-slow) infinite;
+  --animate-placeholder-fade: motion-fade var(--motion-slow) var(--ease-in) both;
+  --animate-placeholder: var(--animate-placeholder-fade), motion-pulse 2s var(--ease-in-out) var(--motion-slow) infinite;
 
   /* A value that changed without a press on it (the effort that came with another kind of agent): ringed, then let go
      to the thin line a chosen value has. The ring is a line (an outline), not a shadow: the site has one shadow. It is
@@ -207,7 +208,7 @@
     --animate-pop: motion-fade var(--motion-fast) var(--ease-out) both;
     --animate-pulse: none;
     --animate-spin: none;
-    --animate-placeholder: motion-fade var(--motion-fast) var(--ease-in) both;
+    --animate-placeholder: var(--animate-placeholder-fade);
     --animate-progress-flow: none;
     /* Still ends, so the line goes. */
     --animate-progress-fill: progress-fill 1ms linear both;
@@ -227,6 +228,15 @@
 }
 [data-placeholder-at] .animate-placeholder {
   animation-delay: var(--placeholder-at), calc(var(--motion-slow) + var(--placeholder-at));
+}
+
+/* One opacity effect per box keeps the bars' fade and pulse on the compositor. The pulse starts as the fade ends. */
+[data-placeholder-bar] {
+  --animate-placeholder: var(--animate-placeholder-fade);
+}
+[data-placeholder-bar] > .animate-placeholder {
+  --animate-placeholder: var(--animate-pulse);
+  animation-delay: calc(var(--motion-slow) + var(--placeholder-at, 0ms));
 }
 
 @keyframes send-grace-ring { from { stroke-dashoffset: 37.7; } to { stroke-dashoffset: 0; } }

@@ -601,7 +601,7 @@ function SectionHead({ section, first, shared, onToggle }: { section: Section; f
             </TextMark>
             <span>{name}</span>
             <span className="font-normal tabular-nums text-muted">{section.count}</span>
-            <TextMark><Icon name="right" className={cn("size-3 text-muted transition-transform motion-reduce:transition-none", section.open && "rotate-90")} /></TextMark>
+            <TextMark><span className={cn("block size-3 text-muted transition-transform motion-reduce:transition-none", section.open && "rotate-90")}><Icon name="right" className="block size-full" /></span></TextMark>
           </span>
         </button>
         {section.section === "done" && <TodayMarks />}
@@ -661,7 +661,7 @@ function DayHead(props: { section: HomeSection; shared: Shared } &
     <span className={cn(DAY_WORD, "font-medium text-ink")}>{day ? dayAge(day.age, t) : t("day.earlier")}</span>
     {day?.at != null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, now, t, i18n.language).date}</span>}
     {count > 0 ? <span className={cn(DAY_WORD, "tabular-nums")}>{count}</span> : <span className={NONE_WORDS}>{tt("home.turnNone")}</span>}
-    {fold && <TextMark><Icon name="right" className={cn("size-3 transition-transform motion-reduce:transition-none", fold.open && "rotate-90")} /></TextMark>}
+    {fold && <TextMark><span className={cn("block size-3 transition-transform motion-reduce:transition-none", fold.open && "rotate-90")}><Icon name="right" className="block size-full" /></span></TextMark>}
   </span>;
   return <SectionLine shared={shared} data={{ "data-list-day": key, "data-motion-key": `head:${key}` }}>
     {fold ? <button type="button" data-list-fold={key} aria-expanded={fold.open} onClick={onToggle} className={cn(line, "-ml-list-text flex-1 pl-list-text", HEAD_PRESS, "-outline-offset-2")}>{words}</button>

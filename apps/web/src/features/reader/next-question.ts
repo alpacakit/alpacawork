@@ -42,16 +42,18 @@ export type ReaderAdmission = "rejected" | "retained" | "retired";
 /** The home list's sections whose questions the reader goes on through: Your turn, and Hold when it opened a held one. */
 export type Shelf = Extract<(typeof HOME_SECTIONS)[number], "review" | "held">;
 /** The Tasks in view on one shelf, in the order the server lists them. */
-function useShelfTasks(shelf: Shelf): Task[] {
+function useShelfTasks(sitting: Shelf, active: Shelf) {
   // Rows and Tasks from the one projection the list draws: a row never stands on a shelf its Task has already left (the two reads arrive apart).
   const index = useEveryTaskIndex();
   const { rows } = useHomeList();
-  const tasks: Task[] = [];
-  rows.forEach((row) => {
-    const task = row.section === shelf ? index.byId.get(row.taskId) : undefined;
-    if (task && (shelf === "held" ? task.state === "held" : !!userTurn(task.ball))) tasks.push(task);
-  });
-  return tasks;
+  const shelves: Record<Shelf, Task[]> = { review: [], held: [] };
+  for (const row of rows) {
+    const shelf = row.section;
+    if (shelf !== sitting && shelf !== active) continue;
+    const task = index.byId.get(row.taskId);
+    if (task && (shelf === "held" ? task.state === "held" : !!userTurn(task.ball))) shelves[shelf].push(task);
+  }
+  return { sitting: shelves[sitting], active: shelves[active] };
 }
 
 export type Departure = { readonly release?: number; answer: Answer; id: string | null; turn: string; admitted: () => boolean; status: () => "pending" | "confirmed" | "unconfirmed" | "conflict" | "refused" };
@@ -256,28 +258,32 @@ export function upNext(order: readonly string[], waiting: readonly string[], fro
   return [...left.filter(id => place.indexOf(id) > at), ...left.filter(id => place.indexOf(id) < at)];
 }
 
-/** The questions still waiting on this shelf, in the home list's current order, without those answered here. */
-export function useWaiting(): Task[] {
-  const shelf = useSitting(state => state.shelf);
-  const { submitted } = useSubmittedTurns();
-  return useShelfTasks(shelf).filter(task => !submitted(task));
-}
-
-/** Project the current home-list order before the displayed card can accept an answer. */
-export function useShowCard(card: ReaderCard | null, shelf: Shelf | null, byHand: boolean) {
-  const server = useServerTasks();
-  const open = useViewStore(state => state.reader.open);
+/** Project both shelves while a new card is taking over from the one still shown. */
+export function useReaderShelf(card: ReaderCard | null, shelf: Shelf | null) {
   const sittingShelf = useSitting(state => state.shelf);
   const shownCard = useSitting(state => state.card);
   const activeShelf = card !== shownCard ? shelf ?? sittingShelf : sittingShelf;
-  const tasks = useShelfTasks(activeShelf);
-  const ids = JSON.stringify(tasks.map(task => [task.id, userTurn(task.ball)?.key ?? ""]));
+  const { active, sitting } = useShelfTasks(sittingShelf, activeShelf);
   const { root, entries, submitted: isSubmitted } = useSubmittedTurns();
-  const submitted = JSON.stringify(tasks.filter(isSubmitted).map(task => task.id));
+  const submitted: string[] = [], waiting: Task[] = [];
+  for (const task of active) {
+    if (isSubmitted(task)) submitted.push(task.id);
+    else if (sitting === active) waiting.push(task);
+  }
+  return { root, entries, active, submitted, waiting: sitting === active ? waiting : sitting.filter(task => !isSubmitted(task)) };
+}
+
+/** Project the current home-list order before the displayed card can accept an answer. */
+export function useShowCard(card: ReaderCard | null, shelf: Shelf | null, byHand: boolean,
+  { root, entries, active, submitted }: ReturnType<typeof useReaderShelf>) {
+  const server = useServerTasks();
+  const open = useViewStore(state => state.reader.open);
+  const ids = JSON.stringify(active.map(task => [task.id, userTurn(task.ball)?.key ?? ""]));
+  const sent = JSON.stringify(submitted);
   useEffect(() => { if (server) observeReaderTurns(root, server); }, [root, server, entries]);
   useLayoutEffect(() => {
     if (!open) { useSitting.setState(state => ({ ...idle, cardVersion: state.cardVersion })); return; }
     if (!server) return;
-    showCard(card, shelf, byHand, JSON.parse(ids) as [string, string][], JSON.parse(submitted));
-  }, [card, ids, submitted, open, shelf, byHand, server]);
+    showCard(card, shelf, byHand, JSON.parse(ids) as [string, string][], JSON.parse(sent));
+  }, [card, ids, sent, open, shelf, byHand, server]);
 }

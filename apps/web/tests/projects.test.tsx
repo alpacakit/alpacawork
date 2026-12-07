@@ -12,7 +12,7 @@ import { useViewStore } from "../src/state/view-store";
 import { useTimeView } from "../src/state/time-view";
 import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
-import { useWaiting } from "../src/features/reader/next-question";
+import { useReaderShelf } from "../src/features/reader/next-question";
 import { headOf, PROJECT_TASK, TestWorkspace, homeFixture, indexOf, logEntry, narrowScreen, project, screenData, taskFixture, tree, userBall, viewsOf,
   type TaskFixture, fieldList } from "./fixtures";
 import { QueryClientProvider, type InfiniteData } from "@tanstack/react-query";
@@ -252,7 +252,7 @@ test("a phone's list reads the chronology only while it draws the time strips: n
 
 test("what waits on the reader (remaining) is counted in view: every project's, or the one project's tree", async () => {
   const seen: number[] = [];
-  function Left() { seen.push(useWaiting().length); return null; }
+  function Left() { seen.push(useReaderShelf(null, null).waiting.length); return null; }
   render(<TestWorkspace data={screenData(projectsTree())}><Left /></TestWorkspace>);
   expect(seen.at(-1)).toBe(3);
   act(() => useViewStore.getState().setProject("P100"));
