@@ -292,7 +292,7 @@ function RunFacts({ context, tally }: {
         {!!runWide?.priorSkills.length && <SkillFact label={t("turns.checklist.timeline.tallyPrior", { skills: names(runWide.priorSkills) })} quiet>
           {names(runWide.priorSkills)} <span className="whitespace-nowrap">· {t("turns.checklist.timeline.priorRun")}</span>
         </SkillFact>}
-        {missing && <SkillFact label={missing} quiet>—</SkillFact>}
+        {missing && <SkillFact label={missing} quiet />}
       </div> : null}
     {starts.map(entry => <span key={entry.id} className="flex gap-1.5 text-xs text-conversation">
       <TimeCell at={entry.at} />{t("turns.anew")}{entry.because ? t(`turns.because.${entry.because}`, { defaultValue: "" }) : null}
@@ -308,16 +308,17 @@ function RunFacts({ context, tally }: {
   </>;
 }
 
-/** A compact skill record with its evidence available to assistive technology and on hover. */
+/** Show the record status directly when there are no skill names to label. */
 function SkillFact({ label, mark, quiet, children }: {
-  label: string; mark?: "error" | "help"; quiet?: boolean; children: ReactNode;
+  label: string; mark?: "error" | "help"; quiet?: boolean; children?: ReactNode;
 }) {
-  return <span className={`inline-flex min-w-0 items-start gap-1 ${quiet ? "text-soft" : "text-row-words"}`} title={label}>
-    <span className="sr-only">{label} </span>
+  const hasNames = children != null;
+  return <span className={`inline-flex min-w-0 items-start gap-1 ${quiet ? "text-soft" : "text-row-words"}`} title={hasNames ? label : undefined}>
+    {hasNames && <span className="sr-only">{label} </span>}
     <span aria-hidden className={`flex-none ${quiet ? "rounded-sm border border-dashed border-rule px-px" : ""}`}>
       {mark ? <Icon name={mark} className={`size-3.5 ${mark === "error" ? "text-(--sent-back)" : "text-soft"}`} /> : <UseMark kind="skill" />}
     </span>
-    <span className="min-w-0 wrap-anywhere">{children}</span>
+    <span className="min-w-0 wrap-anywhere">{children ?? label}</span>
   </span>;
 }
 

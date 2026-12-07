@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { TaskChecklistTimeline, TaskChecklistView } from "@alpacawork/contract";
 
@@ -536,7 +536,8 @@ test("a result uses a linked request first, or the nearest recorded request in i
   await waitFor(() => expect(instruction.querySelector("[data-check-instruction-recipient]")?.textContent)
     .toContain("reportFeed.row.party.member"));
   const skills = selected.querySelector("[data-check-tally=pending]")!;
-  expect(skills.querySelector('[title="turns.checklist.timeline.tallyPending"]')?.textContent).toContain("—");
+  const tallyNotice = within(skills as HTMLElement).getByText("turns.checklist.timeline.tallyPending");
+  expect(tallyNotice.closest(".sr-only, [hidden], [aria-hidden=true]")).toBeNull();
   expect(skills.textContent).toContain("previous-skill");
   expect(skills.textContent).toContain("turns.checklist.timeline.priorRun");
 });
