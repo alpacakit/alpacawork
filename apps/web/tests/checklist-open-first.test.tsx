@@ -127,10 +127,9 @@ test("a record whose request added no check says so, and opens straight to every
   expect(foldersOf(fold.querySelector("ul")!)).toEqual([["Screen", "kept"]]);
 });
 
-const said = (row: Element) => row.parentElement!.querySelector("[data-check-said]")?.textContent ?? "";
 const shown = (row: Element) => row.parentElement!.querySelector("[data-check-row=result][data-check-selected]")?.textContent ?? "";
 const trail = (row: Element) => row.querySelector("[data-check-trail]");
-const tryMarks = (row: Element) => [...row.parentElement!.querySelectorAll("[data-check-tries] button")] as HTMLButtonElement[];
+const tryMarks = (row: Element) => [...row.parentElement!.querySelectorAll("[data-check-result-head]")] as HTMLButtonElement[];
 
 test("a check in a record opens to the result that set its mark then, and every result can be read in its place", async () => {
   const list = { summary: summary([fixed]), senders: {}, groups: [group("Screen", [fixed])] };
@@ -139,24 +138,22 @@ test("a check in a record opens to the result that set its mark then, and every 
   await waitFor(() => expect(container.querySelector("[data-turn-check-fold] ul ul > li > button")).not.toBeNull());
   const row = container.querySelector("[data-turn-check-fold] ul ul > li > button") as HTMLButtonElement;
   row.click();
-  await waitFor(() => expect(said(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
-  expect(said(row)).toContain("turns.checklist.nth 1");
-  expect(said(row)).not.toContain("turns.checklist.afterThis");
-  const marks = tryMarks(row);
-  expect(marks.map(mark => mark.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
-  // The result that came after the request is there, told apart as after it.
-  expect(marks[0]!.getAttribute("aria-label")).toContain("turns.checklist.afterThis");
-  marks[0]!.click();
-  await waitFor(() => expect(said(row)).toContain("ok said at 2026-12-04T11:30:00Z"));
-  // Read in its place, it says it came after the request too.
-  expect(said(row)).toContain("turns.checklist.afterThis");
-  expect(tryMarks(row).map(mark => mark.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
-  // Closed and opened again, it leads with what set its mark then once more.
+  await waitFor(() => expect(shown(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
+  const boundary = row.parentElement!.querySelector("[data-check-report-boundary]")!;
+  expect(boundary.querySelector("time")!.dateTime).toBe(to);
+  expect(boundary.previousElementSibling!.textContent).toContain("timeline.nthResult 2");
+  expect(boundary.nextElementSibling!.textContent).toContain("timeline.nthResult 1");
+  expect(tryMarks(row).map(mark => mark.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
+  tryMarks(row)[0]!.click();
+  await waitFor(() => expect(shown(row)).toContain("ok said at 2026-12-04T11:30:00Z"));
+  expect(tryMarks(row).map(mark => mark.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+  (row.parentElement!.querySelector("[data-check-order]") as HTMLButtonElement).click();
+  await waitFor(() => expect(boundary.previousElementSibling!.textContent).toContain("timeline.nthResult 1"));
+  expect(boundary.nextElementSibling!.textContent).toContain("timeline.nthResult 2");
   row.click();
   await waitFor(() => expect(row.getAttribute("aria-expanded")).toBe("false"));
   row.click();
-  await waitFor(() => expect(said(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
-  expect(tryMarks(row).map(mark => mark.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+  await waitFor(() => expect(shown(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
 });
 
 test("a check opens to the last thing said of it once, numbered among its results, each earlier one a press away", async () => {
@@ -169,34 +166,18 @@ test("a check opens to the last thing said of it once, numbered among its result
   row!.click();
   // The latest result is said once, by its row in the timeline: no second copy above it.
   await waitFor(() => expect(shown(row!)).toContain("ok said at 2026-12-04T10:40:00Z"));
-  expect(said(row!)).toBe("");
   expect(shown(row!)).toContain("turns.checklist.timeline.nthResult 3");
-  expect(tryMarks(row!).map(mark => mark.getAttribute("aria-label"))).toEqual(["turns.checklist.nth 3", "turns.checklist.nth 2", "turns.checklist.nth 1"]);
+  expect(tryMarks(row!).map(mark => mark.textContent?.match(/nthResult (\d)/)?.[1])).toEqual(["3", "2", "1"]);
   tryMarks(row!)[2]!.click();
   await waitFor(() => expect(shown(row!)).toContain("ng said at 2026-12-04T10:05:00Z"));
   expect(shown(row!)).not.toContain("ok said at 2026-12-04T10:40:00Z");
-  const heading = tryMarks(row!)[2]!;
-  const scroller = container.querySelector<HTMLElement>("[data-checklist-scroll]")!;
-  Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 600 });
-  Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 300 });
-  scroller.scrollTop = 200;
-  scroller.getBoundingClientRect = () => new DOMRect(0, 100, 300, 300);
-  heading.getBoundingClientRect = () => new DOMRect(0, 220 - scroller.scrollTop, 300, 20);
-  const frames: FrameRequestCallback[] = [];
-  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation(cb => frames.push(cb));
-  try {
-    tryMarks(row!)[2]!.click();
-    expect(document.activeElement).toBe(heading);
-    for (let n = 0; frames.length && n < 200; n++) frames.shift()!(1000 + n * 1000 / 60);
-    expect(scroller.scrollTop).toBeCloseTo(120);
-  } finally {
-    raf.mockRestore();
-  }
-  // One result alone is what the part leads with already: no row of results.
+  tryMarks(row!)[2]!.click();
+  await waitFor(() => expect(tryMarks(row!)[2]!.getAttribute("aria-expanded")).toBe("false"));
+  expect(shown(row!)).toBe("");
+
   single!.click();
-  await waitFor(() => expect(said(single!)).toContain("ok said at 2026-12-04T10:20:00Z"));
-  expect(single!.parentElement!.querySelector("[data-check-timeline]")).toBeNull();
-  expect(tryMarks(single!)).toEqual([]);
+  await waitFor(() => expect(shown(single!)).toContain("ok said at 2026-12-04T10:20:00Z"));
+  expect(tryMarks(single!)).toHaveLength(1);
 });
 
 test("a closed line under its words reads every try in order and its latest round at the end", async () => {
@@ -236,7 +217,6 @@ test("an opened check says its chosen result once, whole, with how a test ended"
   row.click();
   // Its timeline row is the latest result, so the lead above it would say the same date, writer and words again.
   await waitFor(() => expect(shown(row)).toContain("The column drifts"));
-  expect(said(row)).toBe("");
   expect(shown(row)).toContain("The column drifts\nat the narrow width.");
   expect(shown(row)).toContain("pnpm test:web");
   expect(shown(row)).toContain("turns.checklist.exit");
@@ -244,18 +224,17 @@ test("an opened check says its chosen result once, whole, with how a test ended"
   tryMarks(row)[1]!.click();
   await waitFor(() => expect(shown(row)).toContain("ng said at 2026-12-04T10:05:00Z"));
   expect(shown(row)).not.toContain("pnpm test:web");
-  expect(said(row)).toBe("");
 });
 
-test("a single result whose timeline is not drawn keeps its whole result in the opened part", async () => {
-  const check = item("single", "ok", [added("2026-12-04T09:00:00Z"), { ...sent(1, "ok", "2026-12-04T10:20:00Z"),
-    detail: { ...pin, receivedVersion: 1, receivedGeneration: 1, how: "self" as const, via: "result" as const, note: "One finding.\nAnd its second line." } }]);
+test("a migrated result without additional evidence is shown without a disclosure", async () => {
+  const check = item("migration", "ok", [added("2026-12-04T09:00:00Z"), { ...sent(1, "ok", "2026-12-04T10:20:00Z"),
+    detail: { ...pin, receivedVersion: 1, receivedGeneration: 1, how: "self" as const, via: "migration" as const } }]);
   read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: {}, groups: [group("Screen", [check])] });
   const { container } = render(ui(viewer));
   const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   row.click();
-  await waitFor(() => expect(said(row)).toContain("One finding.\nAnd its second line."));
-  expect(row.parentElement!.querySelector("[data-check-timeline]")).toBeNull();
+  await waitFor(() => expect(row.parentElement!.textContent).toContain("turns.checklist.via.migration"));
+  expect(tryMarks(row)).toHaveLength(0);
 });
 
 test("a check reopened or set aside after a result keeps that result readable without saying it twice", async () => {
@@ -279,7 +258,6 @@ test("a check reopened or set aside after a result keeps that result readable wi
     // The reopening or setting aside leads the timeline; the result below it still reads whole when pressed, and the
     // lead above the timeline is gone.
     await waitFor(() => expect(row.parentElement!.querySelector("[data-check-row=event]")!.textContent).toContain(`turns.checklist.event.${event}`));
-    expect(said(row)).toBe("");
     tryMarks(row)[0]!.click();
     await waitFor(() => expect(shown(row)).toContain(note));
     expect(trail(row)).toBeNull();
@@ -296,7 +274,6 @@ test("opening a check reads its context on demand, and a failed read still leave
   expect(read.timeline).not.toHaveBeenCalled();
   row.click();
   await waitFor(() => expect(container.textContent).toContain("turns.checklist.timeline.unread"));
-  expect(said(row)).toBe("");
   tryMarks(row)[1]!.click();
   await waitFor(() => expect(shown(row)).toContain("turns.checklist.timeline.nthResult 2"));
   expect(shown(row)).toContain("ng said at 2026-12-04T10:10:00Z");
@@ -308,28 +285,31 @@ test("opening a check reads its context on demand, and a failed read still leave
   expect(shown(row)).toContain("turns.checklist.timeline.nthResult 3");
 });
 
-test("a reopened row leads to its recorded answer and leaves an unresolved cause unlinked", async () => {
+test("a reopening discloses its recorded answer in place and describes an unresolved cause", async () => {
   const again = (seq: number, because: string) => ({ ...sent(seq, "ng", to), kind: "reopened", detail: pin, because });
-  const check = item("layout", "ng", [...fixed.events, again(3, "answer-id"), again(4, "missing-id")]);
+  const check = item("layout", "unchecked", [...fixed.events.slice(0, 2), again(3, "answer-id"), again(4, "missing-id")]);
   read.checklist.mockResolvedValueOnce({ summary: summary([check]), groups: [group("Screen", [check])], senders: {} });
   read.timeline.mockResolvedValueOnce({ runs: {}, entries: [{ kind: "instruction", id: "ans:answer-id", sourceId: "answer-id",
     from: { role: "user" }, relation: "answer", at: from, run: null, body: "Keep the heading.", preview: "Keep the heading.", more: false, turnRef: null }] });
   const { container } = render(ui(viewer));
   const row = await waitFor(() => { const row = container.querySelector<HTMLButtonElement>("li li > button"); expect(row).toBeTruthy(); return row!; });
   row.click();
-  const source = await waitFor(() => {
-    const links = container.querySelectorAll<HTMLButtonElement>("[data-check-row=event] button");
-    expect(links.length).toBe(1); return links[0]!;
+  const changes = await waitFor(() => {
+    const rows = container.querySelectorAll<HTMLElement>("[data-check-row=event]");
+    expect(rows).toHaveLength(2); return rows;
   });
-  expect(source.querySelector("time")?.dateTime).toBe(from);
-  const answer = container.querySelector<HTMLElement>("[data-check-row=user]")!;
-  answer.scrollIntoView = vi.fn();
-  source.click();
-  expect(document.activeElement).toBe(answer);
-  expect(answer.textContent).toContain("Keep the heading.");
+  changes[1]!.querySelector("button")!.click();
+  const answer = await waitFor(() => {
+    const found = changes[1]!.querySelector("[data-check-instruction]");
+    expect(found?.textContent).toContain("Keep the heading."); return found!;
+  });
+  expect(answer.querySelector("time")?.dateTime).toBe(from);
+  changes[0]!.querySelector("button")!.click();
+  await waitFor(() => expect(changes[0]!.textContent).toContain("turns.checklist.timeline.sourceUnknown"));
+  expect(changes[1]!.querySelector("[data-check-instruction]")).toBeNull();
 });
 
-test("opening and jumping inside the checklist viewer scrolls only the viewer and leaves the outer reader alone", async () => {
+test("opening inside the checklist viewer scrolls only the viewer and leaves the outer reader alone", async () => {
   const list = { summary: summary([retried, passed]), senders: {}, groups: [group("Screen", [retried, passed])] };
   read.checklist.mockResolvedValueOnce(list);
   const { container } = render(ui(<div data-reader-content>{viewer}</div>));
@@ -354,26 +334,13 @@ test("opening and jumping inside the checklist viewer scrolls only the viewer an
       expect(found).toBeTruthy(); return found!;
     });
     well.getBoundingClientRect = () => new DOMRect(0, 304 - scroller.scrollTop, 300, 220);
-    const opening = well.querySelector<HTMLElement>("[data-check-said]")!;
+    const opening = checklistOpening(well)!;
     opening.getBoundingClientRect = () => new DOMRect(0, 304 - scroller.scrollTop, 300, 88);
     for (let n = 0; frames.length && n < 200; n++) frames.shift()!(1000 + n * 1000 / 60);
     expect(opening.getBoundingClientRect().bottom).toBeCloseTo(scroller.getBoundingClientRect().bottom);
     expect(lower.getBoundingClientRect().top).toBeGreaterThan(scroller.getBoundingClientRect().top);
     expect(outer.scrollTop).toBe(300);
 
-    // Jumping from the chosen result back to it also stays within the viewer.
-    rows[0]!.click();
-    await waitFor(() => expect(shown(rows[0]!)).toContain("ok said at 2026-12-04T10:40:00Z"));
-    expect(said(rows[0]!)).toBe("");
-    frames.length = 0;
-    const heading = rows[0]!.parentElement!.querySelector<HTMLElement>("[data-check-row=result][data-check-selected] button")!;
-    scroller.scrollTop = 250;
-    heading.getBoundingClientRect = () => new DOMRect(0, 260 - scroller.scrollTop, 300, 20);
-    tryMarks(rows[0]!)[0]!.click();
-    expect(document.activeElement).toBe(heading);
-    for (let n = 0; frames.length && n < 200; n++) frames.shift()!(5000 + n * 1000 / 60);
-    expect(scroller.scrollTop).toBeCloseTo(160);
-    expect(outer.scrollTop).toBe(300);
   } finally {
     raf.mockRestore();
   }
@@ -397,7 +364,7 @@ test("opening a check glides its disclosure height when async timeline entries a
     for (const cb of callbacks) cb();
     body.style.height = "";
     height = 520;
-    resolveTimeline({ runs: {}, entries: [{ kind: "run_start", id: "rs1", at: from, run: "R1", actor: { role: "member", agent: "claude" } }] });
+    resolveTimeline({ runs: {}, entries: [{ kind: "skill_read", id: "rs1", at: from, run: "R1", actor: { role: "member", agent: "claude" }, skills: ["sample-skill"], timeSource: "reported", state: "done" }] });
     await waitFor(() => expect(body.style.height).toBe("520px"));
   } finally {
     vi.restoreAllMocks();
@@ -426,9 +393,9 @@ test("opening a check reveals the chosen result with its comment", async () => {
   const second = render(ui(viewer));
   const single = await waitFor(() => { const found = second.container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   single.click();
-  await waitFor(() => expect(said(single)).toContain("ok said at 2026-12-04T10:20:00Z"));
+  await waitFor(() => expect(shown(single)).toContain("ok said at 2026-12-04T10:20:00Z"));
   const singleWell = single.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] > .flow-root > div")!;
-  expect(checklistOpening(singleWell)).toBe(singleWell.querySelector("[data-check-said]"));
+  expect(checklistOpening(singleWell)).toBe(singleWell.querySelector("[data-check-row=result][data-check-selected]"));
 });
 
 test("a single result with its Run keeps its place in the timeline while its records arrive", async () => {
@@ -442,14 +409,12 @@ test("a single result with its Run keeps its place in the timeline while its rec
   row.click();
   // The Run is already recorded, so the result is drawn in the timeline from the start, before any read returns.
   await waitFor(() => expect(shown(row)).toContain("Run result note."));
-  expect(said(row)).toBe("");
   const before = row.parentElement!.querySelector("[data-check-row=result][data-check-selected]");
-  resolveTimeline({ runs: {}, entries: [{ kind: "run_start", id: "rs1", at: "2026-12-04T10:00:00Z", run: "R1", actor: { role: "member", agent: "claude" } }] });
-  await waitFor(() => expect(row.parentElement!.textContent).toContain("turns.checklist.timeline.runStart"));
+  resolveTimeline({ runs: {}, entries: [{ kind: "skill_read", id: "rs1", at: from, run: "R1", actor: { role: "member", agent: "claude" }, skills: ["sample-skill"], timeSource: "reported", state: "done" }] });
+  await waitFor(() => expect(row.parentElement!.textContent).toContain("sample-skill"));
   // The late record is added around it; the result keeps the same row and the same words.
   expect(row.parentElement!.querySelector("[data-check-row=result][data-check-selected]")).toBe(before);
   expect(shown(row)).toContain("Run result note.");
-  expect(said(row)).toBe("");
 });
 
 test("a single result with its Run keeps its place when its records fail and are retried", async () => {
@@ -463,13 +428,11 @@ test("a single result with its Run keeps its place when its records fail and are
   await waitFor(() => expect(row.parentElement!.textContent).toContain("turns.checklist.timeline.unread"));
   const before = row.parentElement!.querySelector("[data-check-row=result][data-check-selected]");
   expect(shown(row)).toContain("Run result note.");
-  expect(said(row)).toBe("");
   read.timeline.mockResolvedValueOnce({ runs: {}, entries: [] });
   (row.parentElement!.querySelector("[data-read-failure] button") as HTMLButtonElement).click();
   await waitFor(() => expect(row.parentElement!.textContent).not.toContain("turns.checklist.timeline.unread"));
   expect(row.parentElement!.querySelector("[data-check-row=result][data-check-selected]")).toBe(before);
   expect(shown(row)).toContain("Run result note.");
-  expect(said(row)).toBe("");
 });
 
 test("the chosen result's comment and command are text outside its button, read after it", async () => {
@@ -504,4 +467,77 @@ test("the checklist's own scrollport holds the row a person pressed and leaves H
   keepPressedRow(row);
   expect(heldReport(scroller)?.row).toBe(row);
   expect(outer.scrollTop).toBe(300);
+});
+
+test("a result uses a linked request first, or the nearest recorded request in its conversation since the previous check", async () => {
+  const at = (minute: string) => `2026-12-04T10:${minute}:00Z`;
+  const result = (seq: number, minute: string, run: string, because: string | null = null) =>
+    ({ ...runSent(seq, seq === 5 ? "ok" : "ng", at(minute), run), because });
+  const check = item("layout", "ok", [added(at("00")), result(1, "05", "R1", "linked"),
+    result(2, "15", "R3"), result(3, "20", "R3", "linked"),
+    { ...result(4, "21", "R3"), kind: "reopened", detail: pin },
+    result(5, "25", "R4")]);
+  const request = (id: string, run: string, minute: string) => ({
+    kind: "instruction" as const, relation: "run_request" as const, id: `req:${id}`, sourceId: id, run, at: at(minute),
+    from: { role: "coordinator" as const }, body: id, preview: id, more: false, turnRef: null,
+  });
+  const run = (id: string, predecessor: string | null = null) => ({
+    id, role: "owner" as const, agent: "codex" as const, modelId: "gpt-6.2-sol", effort: "high",
+    startedAt: null, endedAt: null, resumes: predecessor,
+    tally: { status: "empty" as const, resumedFrom: predecessor, skills: [], priorSkills: [], stepSkillsUntimed: [] },
+  });
+  read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: {}, groups: [group("Screen", [check])] });
+  read.timeline.mockResolvedValueOnce({
+    runs: { R1: run("R1"), R2: run("R2", "R1"), R3: run("R3", "R2"), R4: run("R4", "R3"), Other: run("Other") },
+    entries: [
+      request("linked", "R1", "01"), request("previous run request", "R2", "10"),
+      { ...request("standalone answer", "R3", "12"), relation: "answer" },
+      request("same-time unrelated request", "Other", "14"),
+      { ...request("duplicate original words", "R3", "11"), sourceId: undefined },
+      { kind: "conversation", id: "compact", at: at("17"), change: "compacted", run: "R3",
+        actor: { role: "owner" }, beforeTokens: 1400, afterTokens: 300 },
+      { kind: "skill_read", id: "skill", at: at("14"), run: "R3", actor: { role: "owner" },
+        skills: ["timed-skill"], timeSource: "reported", state: "done" },
+    ],
+  });
+  const { container } = render(ui(viewer));
+  const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
+  row.click();
+  await waitFor(() => expect(shown(row)).toContain("ok said"));
+  expect(shown(row)).not.toContain("previous run request");
+  const fold = [...row.parentElement!.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent!.includes("timeline.earlier"))!;
+  fold.click();
+  await waitFor(() => expect(tryMarks(row)).toHaveLength(4));
+  tryMarks(row)[1]!.click();
+  await waitFor(() => expect(shown(row)).toContain("linked"));
+  expect(shown(row)).toContain("timeline.sameRun 2");
+  expect(shown(row)).toContain("turns.compacted");
+  expect(shown(row)).not.toContain("timed-skill");
+  expect(shown(row)).not.toContain("timeline.nearbyRequest");
+  tryMarks(row)[2]!.click();
+  await waitFor(() => expect(shown(row)).toContain("previous run request"));
+  expect(shown(row)).toContain("timeline.nearbyRequest");
+  expect(shown(row)).toContain("timed-skill");
+  expect(shown(row)).not.toContain("standalone answer");
+  expect(shown(row)).not.toContain("duplicate original words");
+  expect(shown(row)).not.toContain("unrelated request");
+});
+
+test("a long history initially shows only checks since the last reopening and can disclose every prior counted result", async () => {
+  const results = Array.from({ length: 16 }, (_, index) => sent(index + 1, "ok", `2026-12-04T10:${String(index).padStart(2, "0")}:00Z`));
+  const reopening = { ...added("2026-12-04T10:09:30Z"), seq: 21, kind: "reopened", detail: pin };
+  const check = item("long-history", "ok", [added("2026-12-04T09:00:00Z"),
+    ...results.slice(0, 10), reopening, { ...results[9], seq: 22, uncounted: "earlier" }, ...results.slice(10)]);
+  read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: {}, groups: [group("Screen", [check])] });
+  const { container } = render(ui(viewer));
+  const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
+  row.click();
+  await waitFor(() => expect(tryMarks(row)).toHaveLength(6));
+  const fold = [...row.parentElement!.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent!.includes("timeline.earlier 10"))!;
+  expect(fold.getAttribute("aria-expanded")).toBe("false");
+  fold.click();
+  await waitFor(() => expect(tryMarks(row)).toHaveLength(16));
+  expect(tryMarks(row).at(-1)!.textContent).toContain("timeline.nthResult 1");
+  fold.click();
+  await waitFor(() => expect(tryMarks(row)).toHaveLength(6));
 });

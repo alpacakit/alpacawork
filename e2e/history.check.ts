@@ -233,6 +233,33 @@ checklistTest('the checklist entry scrolls with History and returns focus when c
   expect(await history.evaluate(element => element.scrollTop)).toBe(0);
 });
 
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+  checklistTest(`the History reading line clears the checklist entry at ${width}px`, async ({ page, runtime }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, runtime, '?task=T111&agent=1');
+    const history = page.locator('[data-reader-content]');
+    const check = history.getByRole('button', { name: /Checklist/ });
+    await expect(check).toBeVisible();
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/api/task/history?**', async route => {
+      if (new URL(route.request().url()).searchParams.get('task') === 'T111') await pending;
+      await route.continue();
+    });
+    try {
+      patchTask(runtime.root, 'T111', { logs: [{ id: `checklist-reread-${width}`, at: '2026-10-19T09:00:00.000Z',
+        kind: 'reported', actor: { kind: 'human' }, fromState: null, toState: null, title: 'A new report', description: 'After the first read.' }] });
+      const line = history.locator('[data-reading-line="loading"]');
+      await expect(line).toBeVisible();
+      const lineBox = (await line.boundingBox())!;
+      const checkBox = (await check.boundingBox())!;
+      expect(checkBox.y).toBeGreaterThanOrEqual(lineBox.y + lineBox.height);
+      await check.click();
+      await expect(check).toHaveAttribute('aria-expanded', 'true');
+    } finally { release(); }
+  });
+}
+
 checklistTest('the phone checklist remembers its height and expands the reader behind it', async ({ page, runtime }) => {
   const height = 844;
   await page.setViewportSize({ width: 390, height });

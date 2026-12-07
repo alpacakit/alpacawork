@@ -14,8 +14,8 @@ import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
 import { useViewerReading } from "../viewer/reading";
 import { scrollReport } from "../scroll-report";
-import { ChecklistActor, ChecklistTimeline, senderActor, timelineHasLead, useChecklistTimeline, VerdictDisc } from "./ChecklistTimeline";
-import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
+import { ChecklistOriginInstruction, ChecklistTimeline, useChecklistTimeline, VerdictDisc } from "./ChecklistTimeline";
+import { ChecklistOf, resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
 type Group = TaskChecklistView["groups"][number];
@@ -66,7 +66,7 @@ function ChecklistBar({ taskId, list }: { taskId: string; list: TaskChecklistVie
   const phone = useNarrow();
   const address = checklistAddress(taskId);
   const open = useViewStore(state => state.view === address);
-  return <section className="-mt-2">
+  return <section>
     <button type="button" data-checklist-toggle aria-expanded={open}
       aria-haspopup={phone ? "dialog" : undefined}
       className={`${ROW} min-h-9 items-center justify-between border-b border-rule bg-lit px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11`}
@@ -163,22 +163,16 @@ function Folder({ group, rows, count, senders, tagged, inWell, headingAction, re
 const madeMarked = (list: TaskChecklistView) =>
   new Set(list.groups.flatMap(group => group.items.map(item => item.source.kind === "catalog"))).size > 1;
 
-/**
- * Reveal the chosen result with its comment, or the standalone result above the timeline. Use the timeline heading
- * if reopening or setting aside the check leaves no result chosen. Keep the check's name in view in either case.
- */
+/** Reveal the chosen result with its comment, or the heading if no result is open. */
 export function checklistOpening(well: HTMLElement) {
   return well.querySelector<HTMLElement>("[data-check-row=result][data-check-selected]")
-    ?? well.querySelector<HTMLElement>("[data-check-said]")
     ?? well.querySelector<HTMLElement>("[data-check-timeline] > div")
     ?? (well.firstElementChild instanceof HTMLElement ? well.firstElementChild : undefined);
 }
 
 /**
  * One check as every list of them draws it: its mark, its words and the results it had, opened to what it holds. A
- * record draws it as it stood then (`at`): its mark, its results up to then, and opened, what set its mark then first;
- * the rest of what it holds is the check as it is. Drawn in a well (`inWell`), what it holds sits on the panel's own
- * ground so it still stands apart.
+ * record draws the item's state at `at` and opens the result in effect then. Later results remain readable in place.
  */
 function CheckRow({ item, status, at, senders, tagged, inWell, reading }: Shown & {
   senders: Senders; tagged: boolean; inWell: boolean; reading?: ReturnType<typeof useViewerReading>;
@@ -191,13 +185,13 @@ function CheckRow({ item, status, at, senders, tagged, inWell, reading }: Shown 
   // it is closed again.
   const headRef = useRef<HTMLButtonElement>(null);
   const wellRef = useRef<HTMLDivElement>(null);
-  const saidRef = useRef<HTMLParagraphElement>(null);
+  // null follows the recorded state, while 0 remembers that the reader closed its detail.
   const [picked, setPicked] = useState<number | null>(saved ?? null);
   const saveChoice = (opening: boolean, seq: number | null) => {
     if (!reading) return;
     reading.noteChecks(item.id, opening, seq);
   };
-  const pick = (seq: number | null) => {
+  const pick = (seq = 0) => {
     setPicked(seq);
     saveChoice(open, seq);
   };
@@ -207,19 +201,15 @@ function CheckRow({ item, status, at, senders, tagged, inWell, reading }: Shown 
     reveal.current = false;
     return scrollReport(head, { revealThrough: checklistOpening(well) ?? well });
   }, [open]);
-  const all = tries(item), until = asOf(at), standing = standingAt(item, at);
-  const chosen = all.find(each => each.event.seq === picked) ?? all.find(each => each.event === standing);
-  const lead = chosen?.event ?? standing;
+  const all = tries(item);
+  const standing = standingAt(item, at);
+  const selected = picked ?? (standing?.kind === "excluded" ? standing.seq : all.find(result => result.event === standing)?.event.seq);
   const global = globalCheck(item.source);
   const scope = useCatalogScope();
   const reused = item.source.kind === "catalog" ? item.source.check : null;
   const timelineRead = useChecklistTimeline(scope?.task ?? null, item, open);
-  // Where the current list's lead is drawn is decided from the item's own events before any timeline read, so a read
-  // that comes late, fails or is retried never moves it. A record keeps its lead above the timeline, as it reads it then.
   const current = at === undefined;
-  const leadInTimeline = current && lead !== null && lead.kind !== "added" && timelineHasLead(item, all);
-  const sayLead = lead !== null && !leadInTimeline;
-  const swap = `${timelineRead.status}:${timelineRead.data?.entries.length ?? 0}:${timelineRead.isError ? 1 : 0}:${lead?.seq ?? ""}`;
+  const swap = `${timelineRead.status}:${timelineRead.data?.entries.length ?? 0}:${timelineRead.isError ? 1 : 0}:${selected ?? ""}`;
   return <li>
     {/* Its results stay where they were as the line unfolds to its whole text (CHECK_LINE). */}
     <button ref={headRef} type="button" aria-expanded={open} onClick={event => {
@@ -242,19 +232,12 @@ function CheckRow({ item, status, at, senders, tagged, inWell, reading }: Shown 
         {current && <ResultTrail results={all} status={status} />}
       </span>
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
-    {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
-        line's and ends before the next line starts. A record first says the result that set its mark, whole; the current
-        list says it in its timeline row. Then every result as a row to read any of them in its place, then what it asks
-        and where it comes from. */}
     <DisclosureBody open={open} swap={swap} release className="mr-0 pr-0"><div ref={wellRef} className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
-      {sayLead && lead && <Said saidRef={saidRef} event={lead} n={chosen?.n} after={Date.parse(lead.at) > until} senders={senders} />}
-      <ChecklistTimeline taskId={scope?.task ?? null} item={item} timelineRead={timelineRead} senders={senders} inWell={inWell} saidRef={saidRef} all={all} until={until} shown={lead} pick={pick}
-        first={!sayLead} detailBody={current ? event => <ResultBody event={event} /> : undefined}
-        leadPlacement={current ? (leadInTimeline ? "timeline" : "above") : "record"} />
-      {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
-      {(item.pass.trim() !== item.text.trim() || item.reason) && <div className="flex flex-col gap-3 border-t border-rule pt-3">
-        {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.pass}</p></Part>}
-        {item.reason && <Part label={t("turns.checklist.reasonLabel")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.reason}</p></Part>}</div>}
+      <ChecklistTimeline item={item} timelineRead={timelineRead} senders={senders} inWell={inWell}
+        all={all} reportAt={at} selected={selected} pick={pick} detailBody={event => <ResultBody event={event} />} />
+      {item.pass.trim() !== item.text.trim() && <div className="border-t border-rule pt-3">
+        <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.pass}</p></Part>
+      </div>}
       {/* How it is checked and where it comes from, as small print under the rest: each named beside what it says. */}
       <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
         {/* A check that follows a global one is checked its global way, and this project's own way under it. */}
@@ -272,43 +255,17 @@ function CheckRow({ item, status, at, senders, tagged, inWell, reading }: Shown 
             : <span>{sourceWords(item.source, t)}</span>}
           {global && global !== (item.source.kind === "catalog" ? item.source.check : undefined) && <span className="text-soft">{t("turns.checklist.follows", { check: global })}</span>}</dd>
       </dl>
+      <ChecklistOriginInstruction item={item} timelineRead={timelineRead} />
     </div></DisclosureBody></li>;
 }
 
-/** The rule beside what was said: the colour of the result it is. */
-const SAID_RULE = { ok: "border-done", ng: "border-(--sent-back)" } as const;
-
-/**
- * What a check's opened part leads with: one event, whole. A result is named by which of the item's results it was
- * ("Result 3: NG"), then when and who sent it, and in a record whether it came after the request (`after`); what was done
- * to the item itself (added, reopened, set aside) by what it was.
- */
-function Said({ event, n, after, senders, saidRef }: { saidRef: React.RefObject<HTMLParagraphElement | null>; event: CheckEvent; n: number | undefined; after: boolean; senders: Senders }) {
-  const { t, clock } = useTurnWords();
-  const actor = senderActor(event.run, senders);
-  const sent = event.kind === "ok" || event.kind === "ng" ? event : null;
-  const what = sent ? t(`turns.checklist.status.${sent.kind}`) : t(`turns.checklist.event.${event.kind}`);
-  return <div data-check-said className={`flex min-w-0 flex-col gap-1 border-l-2 pl-3 ${sent ? SAID_RULE[sent.kind] : "border-rule"}`}>
-    <p ref={saidRef} tabIndex={-1} className="checklist-destination m-0 flex flex-wrap items-baseline gap-x-2 rounded-sm focus-visible:outline-2">
-      <span className={sent ? `font-semibold ${TONE[sent.kind]}` : "text-ink"}>{sent && n ? t("turns.checklist.nth", { n, what }) : what}</span>
-      <span className="text-xs text-soft tabular-nums">{clock(event.at)}</span>
-      {(actor || event.run) && <span className="text-xs text-soft">{actor ? <ChecklistActor actor={actor} /> : event.run}</span>}
-      {sent && sent.detail.via !== "ok" && sent.detail.via !== "ng" && <span className="text-xs text-soft">{t(`turns.checklist.via.${sent.detail.via}`)}</span>}
-      {after && <span className="text-xs text-soft">{t("turns.checklist.afterThis")}</span>}</p>
-    {sent && <ResultBody event={sent} via={false} />}
-  </div>;
-}
-
-/**
- * What a result says beyond its verdict: how it was sent, a test's command and outcome, and what was found, whole. Said
- * once, either under the lead or in the timeline row a person chose, so a result is never read twice.
- */
-function ResultBody({ event, via = true }: { event: Sent; via?: boolean }) {
+/** A result's complete comment and any recorded test evidence. */
+function ResultBody({ event }: { event: Sent }) {
   const { t } = useTurnWords();
   const { detail } = event;
   const trial = detail.trial;
   return <>
-    {via && detail.via !== "ok" && detail.via !== "ng" && <p className="m-0 text-xs text-soft">{t(`turns.checklist.via.${detail.via}`)}</p>}
+    {detail.via !== "ok" && detail.via !== "ng" && <p className="m-0 text-xs text-soft">{t(`turns.checklist.via.${detail.via}`)}</p>}
     {trial && <p className="m-0 flex flex-wrap gap-x-2 text-xs text-soft"><code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{shellCommand(trial.argv)}</code>
       <span className="whitespace-nowrap">{t("turns.checklist.exit", { code: detail.exitCode })}</span>
       <span>{trial.commit ? t("turns.checklist.commit", { commit: trial.commit.slice(0, 7) }) : t("turns.checklist.noCommit")}</span>
