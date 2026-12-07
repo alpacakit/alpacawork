@@ -84,17 +84,19 @@ function ChecklistBar({ taskId, projectId, list, read, last }: {
     toggle.current?.focus({ preventScroll: true });
     closeView();
   });
-  return <section className="-mt-2">
+  return <section>
     <button ref={toggle} type="button" data-checklist-toggle aria-expanded={open}
       aria-controls={drawer}
-      className={`${ROW} min-h-9 items-center justify-between border-b border-rule bg-lit px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11`}
+      className={`${ROW} min-h-9 items-center justify-between gap-2 border-b border-rule bg-lit px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11 narrow:py-2`}
       onClick={event => {
         event.currentTarget.focus({ preventScroll: true });
         keepPressedRow(event.currentTarget);
         if (open) closeView(); else useViewStore.getState().setView(address);
       }}>
-      <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap font-semibold text-ink"><Icon name="review" className="size-4 flex-none text-soft" />{t("turns.checklist.heading")}</span>
-      <span className="flex min-w-0 items-center gap-2 text-right text-xs text-soft">
+      <span className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap font-semibold text-ink">
+        <TextMark className="text-soft"><Icon name="review" className="size-4" /></TextMark>{t("turns.checklist.heading")}
+      </span>
+      <span className="flex min-w-0 items-center gap-2 text-right text-xs leading-tight text-soft">
         {list && <Tally summary={list.summary} />}<DisclosureChevron open={open} />
       </span>
     </button>
@@ -163,15 +165,19 @@ export function CountOf({ status, className, children }: { status: CheckStatus; 
     <TextMark><Icon name={MARK[status]} className={`size-3 flex-none ${TONE[status]}`} /></TextMark>{children}</span>;
 }
 
-/** "OK 4/6  NG 1  Unchecked 1": what passed of what is to be checked, then only the counts that are there. */
-export function Tally({ summary }: { summary: ChecklistSummary }) {
+/** Keep results and outstanding states together when the tally takes two lines. */
+function Tally({ summary }: { summary: ChecklistSummary }) {
   const { t } = useTurnWords();
-  // Each count already leads with its own status mark and stays whole, wrapping cleanly between counts when narrow.
-  return <span className="inline-flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-0.5 tabular-nums">
-    <CountOf status="ok" className="text-ink">{t("turns.checklist.ok", { ok: summary.ok, total: counted(summary) })}</CountOf>
-    {summary.ng > 0 && <CountOf status="ng" className="text-(--sent-back)">{t("turns.checklist.ng", { n: summary.ng })}</CountOf>}
-    {summary.unchecked > 0 && <CountOf status="unchecked" className="text-ink">{t("turns.checklist.unchecked", { n: summary.unchecked })}</CountOf>}
-    {summary.excluded > 0 && <CountOf status="excluded" className="text-muted">{t("turns.checklist.excluded", { n: summary.excluded })}</CountOf>}
+  const pair = "flex max-w-full flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5";
+  return <span className="flex min-w-0 flex-wrap justify-end gap-x-2 gap-y-0.5 tabular-nums">
+    <span className={pair}>
+      <CountOf status="ok" className="text-ink">{t("turns.checklist.ok", { ok: summary.ok, total: counted(summary) })}</CountOf>
+      {summary.ng > 0 && <CountOf status="ng" className="text-(--sent-back)">{t("turns.checklist.ng", { n: summary.ng })}</CountOf>}
+    </span>
+    {(summary.unchecked > 0 || summary.excluded > 0) && <span className={pair}>
+      {summary.unchecked > 0 && <CountOf status="unchecked" className="text-ink">{t("turns.checklist.unchecked", { n: summary.unchecked })}</CountOf>}
+      {summary.excluded > 0 && <CountOf status="excluded" className="text-muted">{t("turns.checklist.excluded", { n: summary.excluded })}</CountOf>}
+    </span>}
   </span>;
 }
 
