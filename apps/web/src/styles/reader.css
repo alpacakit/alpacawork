@@ -49,8 +49,9 @@
 }
 [data-reader-content]:has([data-history-checklist]) { container-type: size; }
 /* 100cqh is the scroller's content-box height (excluding padding-top's reader header room); when the phone header hides,
- * that room opens up above the sticky checklist bar too (--history-view-h). */
-[data-checklist-scroll] {
+ * that room opens up above the sticky checklist bar too (--history-view-h). A sheet's list scrolls in the sheet's own
+ * scrollport instead, which is the frame's remaining height: it takes no cap of its own. */
+[data-checklist-scroll]:not([data-checklist-sheet]) {
   max-height: min(24rem, calc(var(--history-view-h) * 0.65), calc(var(--history-view-h) - var(--history-checklist-room, 0px) - 0.5rem));
 }
 /* Keep the divider nearer the rows it heads, and let its rail reach back through the gap to the previous day. */

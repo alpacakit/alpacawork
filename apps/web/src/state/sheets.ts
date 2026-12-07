@@ -18,5 +18,18 @@ export function setSheetShare(share: number) {
   sheetShare.set(Math.min(SHEET_SHARE_RANGE[1], Math.max(SHEET_SHARE_RANGE[0], share)));
 }
 
+/**
+ * The height a phone's checklist sheet was last left at, kept on this device: apart from the reader's, so changing one
+ * does not move the other. Empty until it is first moved (the sheet opens at the reader's height then).
+ */
+export const checklistSheetShare = deviceValue<number | null>("alpacawork.checklistSheetHeight", {
+  read: (raw) => { const value = Number(raw); return value >= SHEET_SHARE_RANGE[0] && value <= SHEET_SHARE_RANGE[1] ? value : null; },
+  write: String,
+}, null);
+
+export function setChecklistSheetShare(share: number) {
+  checklistSheetShare.set(Math.min(SHEET_SHARE_RANGE[1], Math.max(SHEET_SHARE_RANGE[0], share)));
+}
+
 /** How much of the list's scrollport the current task sheet covers. */
 export const useSheetCover = create<{ height: number }>(() => ({ height: 0 }));

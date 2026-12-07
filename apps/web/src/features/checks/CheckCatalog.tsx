@@ -28,10 +28,11 @@ const within = (path: string, focus: Focus | undefined) => !!focus?.path && (foc
  * (on a phone, its sheet): the task's project's own, its parents' and the global ones, folder by folder, each opened to
  * when it is needed, its pass condition, how it is checked and the tasks it came from. Back (and Escape) is the task again,
  * where it was. Read only: an AI registers checks, and a person asks the coordinator to change one.
+ * `over` names the surface it was opened from: the reader (the default), or the checklist sheet drawn over it.
  */
-export function CheckCatalogLayer({ task }: { task: string }) {
+export function CheckCatalogLayer({ task, over = "reader" }: { task: string; over?: "reader" | "sheet" }) {
   const place = useCheckCatalog(state => state.place);
-  if (!place || place.task !== task) return null;
+  if (!place || place.task !== task || (place.over ?? "reader") !== over) return null;
   return <CheckCatalog key={`${place.project}/${place.check ?? ""}`} place={place} />;
 }
 

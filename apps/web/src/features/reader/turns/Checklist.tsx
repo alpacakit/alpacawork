@@ -1,14 +1,22 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
 import { HEAD_MARK } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
+import { ModalSheet } from "@/components/ui/modal-sheet";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TextMark } from "@/components/ui/text-mark";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { openerChain } from "@/lib/focus-return";
+import { SHEET_SHARE_RANGE } from "@/lib/sheet-motion";
+import { useDeviceValue } from "@/lib/device-storage";
+import { useSurfaceDocument } from "@/lib/surface";
 import { watchLayerHeight } from "@/lib/scroll-away";
-import { openCheckCatalog } from "@/state/check-catalog";
+import { closeCheckCatalog, openCheckCatalog, useCheckCatalog } from "@/state/check-catalog";
+import { checklistSheetShare, setChecklistSheetShare, sheetShare } from "@/state/sheets";
+import { useNarrow } from "@/state/view-store";
+import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow, useReaderReportPosition } from "../reading-position";
 import { scrollReport } from "../scroll-report";
@@ -40,20 +48,23 @@ export const WORDS_MARK = "mr-1 inline-flex h-lh items-center align-top";
 /** Under a line of checks, what it holds when unfolded: a well, so it reads as this line's and ends before the next line starts. */
 export const CHECK_WELL = "mb-2 flex flex-col gap-3 rounded-md px-3 py-2.5";
 
-/** The task a checklist is drawn for and its project, whose list of checks its items open. */
-const CatalogScope = createContext<{ task: string; project: string } | null>(null);
+/** The task a checklist is drawn for and its project, whose list of checks its items open. `over` says which surface
+ * opens the list (a phone's sheet, when it is the sheet's own list). */
+const CatalogScope = createContext<{ task: string; project: string; over?: "sheet" } | null>(null);
 function useCatalogScope() {
   const feed = useContext(FeedTask);
   return useContext(CatalogScope) ?? (feed && { task: feed.id, project: feed.projectId });
 }
 
 /** One read for the current checklist and every result in History that shows checks as of that result. */
-export function TaskChecklist({ taskId, projectId, last, children }: { taskId: string; projectId: string; last: string | undefined; children?: ReactNode }) {
+export function TaskChecklist({ taskId, projectId, title, last, children }: {
+  taskId: string; projectId: string; title?: string; last: string | undefined; children?: ReactNode;
+}) {
   const read = useChecklistRead(taskId, last);
   const list = last === undefined ? undefined : read.data?.checklist ?? (read.isError ? undefined : null);
   return <ChecklistOf.Provider value={list}>
     {last !== undefined && (!list || list.groups.length > 0) &&
-      <ChecklistDropdown taskId={taskId} projectId={projectId} read={read} last={last} />}
+      <ChecklistDropdown taskId={taskId} projectId={projectId} title={title} read={read} last={last} />}
     {children}
   </ChecklistOf.Provider>;
 }
@@ -65,18 +76,28 @@ function measureChecklist(bar: HTMLElement | null) {
   return () => { stop(); feed.style.removeProperty("--history-checklist-room"); };
 }
 
-function ChecklistDropdown({ taskId, projectId, read, last }: { taskId: string; projectId: string; read: ReturnType<typeof useChecklistRead>; last: string }) {
+/**
+ * History's checklist: a bar under the task's head, whatever the width, opening to the checks. A phone opens them as a
+ * sheet over the reader, as the task's own sheet does (the history behind stays where it was); a computer opens them in
+ * History, under the bar (`data-checklist`), and a separate window keeps the computer's sizes.
+ */
+function ChecklistDropdown({ taskId, projectId, title, read, last }: {
+  taskId: string; projectId: string; title?: string; read: ReturnType<typeof useChecklistRead>; last: string;
+}) {
   const { t } = useTurnWords();
   const [open, setOpen] = useState(false);
+  const phone = useNarrow() && useSurfaceDocument() === document;
   const bar = useRef<HTMLElement>(null), trigger = useRef<HTMLButtonElement>(null);
+  const opener = useRef<Element[]>([]);
   const id = useId();
   const registerBar = useCallback((node: HTMLElement | null) => { bar.current = node; return measureChecklist(node); }, []);
-  useEscapeLayer(open, ESCAPE_LAYER.popup, () => {
+  // In History the bar's own Escape closes the dropdown; a phone's sheet brings its own.
+  useEscapeLayer(open && !phone, ESCAPE_LAYER.popup, () => {
     setOpen(false);
     trigger.current?.focus({ preventScroll: true });
   });
   useEffect(() => {
-    if (!open || !bar.current) return;
+    if (!open || phone || !bar.current) return;
     const box = bar.current, reader = box.closest("[data-reader-content]");
     if (!reader) return;
     const dismiss = (event: Event) => {
@@ -85,40 +106,105 @@ function ChecklistDropdown({ taskId, projectId, read, last }: { taskId: string; 
     reader.addEventListener("pointerdown", dismiss, true);
     reader.addEventListener("focusin", dismiss);
     return () => { reader.removeEventListener("pointerdown", dismiss, true); reader.removeEventListener("focusin", dismiss); };
-  }, [open]);
+  }, [open, phone]);
 
   const list = read.data?.checklist;
-  const failure = <ReadFailure className="my-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
   // History has a newer version than the one held locally, and reading it failed.
   const behind = read.isError && read.data?.of !== last;
-  const catalog = <button type="button" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
-    onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
-    className={`${HEAD_MARK} ms-auto inline-flex items-center justify-center text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
-    <Icon name="book" className="size-4" />
-  </button>;
   const swap = list ? `ready:${list.groups.length}:${behind ? 1 : 0}` : read.errorUpdateCount ? "error" : "loading";
+  const toggle = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    // A sheet opening returns the focus to this bar: what had it when the sheet opened, and what opened it.
+    if (!open && phone) opener.current = openerChain(event.currentTarget);
+    setOpen(!open);
+  };
   return <section data-history-checklist ref={registerBar} className="-mt-2">
-    <button ref={trigger} type="button" data-checklist-toggle aria-expanded={open} aria-controls={id}
+    <button ref={trigger} type="button" data-checklist-toggle aria-expanded={open}
+      {...phone ? { "aria-haspopup": "dialog" } : { "aria-controls": id }}
       className={`${ROW} relative z-1 min-h-9 items-center justify-between border-b border-rule bg-lit px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11`}
-      onClick={() => setOpen(!open)}>
+      onClick={toggle}>
       <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap font-semibold text-ink"><Icon name="review" className="size-4 flex-none text-soft" />{t("turns.checklist.heading")}</span>
       <span className="flex min-w-0 items-center gap-2 text-right text-xs text-soft">
         {list && <Tally summary={list.summary} />}<DisclosureChevron open={open} />
       </span>
     </button>
-    <div data-checklist id={id} className="absolute inset-x-0 top-full">
-      <DisclosureBody open={open} swap={swap} release className="mr-0 rounded-b-md pr-0 has-[[data-checklist-scroll]]:shadow-float">
-        <CatalogScope value={{ task: taskId, project: projectId }}>
+    {phone
+      ? <ChecklistSheet open={open} onOpenChange={setOpen} taskId={taskId} projectId={projectId} title={title} read={read} last={last} returnTo={opener} />
+      : <div data-checklist id={id} className="absolute inset-x-0 top-full">
+        <DisclosureBody open={open} swap={swap} release className="mr-0 rounded-b-md pr-0 has-[[data-checklist-scroll]]:shadow-float">
           <ChecklistScroll>
-            {list ? <>{behind && failure}
-              <ul className="m-0 list-none p-0"><Folders list={list} shown={item => ({ item, status: item.status })} counts={list.groups.length > 1} headingAction={catalog} /></ul></>
-              : <><div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
-                {read.errorUpdateCount ? failure : <RegionSkeleton shape="checklist" className="mt-2" />}</>}
+            <ChecklistBody taskId={taskId} projectId={projectId} read={read} last={last} />
           </ChecklistScroll>
-        </CatalogScope>
-      </DisclosureBody>
-    </div>
+        </DisclosureBody>
+      </div>}
   </section>;
+}
+
+/**
+ * The checks a checklist shows, and the way to the list they are taken from: what History's dropdown and a phone's sheet
+ * draw alike, so a check opens the same way in both.
+ */
+function ChecklistBody({ taskId, projectId, read, last, over }: {
+  taskId: string; projectId: string; read: ReturnType<typeof useChecklistRead>; last: string; over?: "sheet";
+}) {
+  const { t } = useTurnWords();
+  const list = read.data?.checklist;
+  const failure = <ReadFailure className="my-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
+  const behind = read.isError && read.data?.of !== last;
+  const catalog = <button type="button" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
+    onClick={() => openCheckCatalog({ task: taskId, project: projectId, over })}
+    className={`${HEAD_MARK} ms-auto inline-flex items-center justify-center text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
+    <Icon name="book" className="size-4" />
+  </button>;
+  return <CatalogScope value={{ task: taskId, project: projectId, over }}>
+    {list ? <>{behind && failure}
+      <ul className="m-0 list-none p-0"><Folders list={list} shown={item => ({ item, status: item.status })} counts={list.groups.length > 1} headingAction={catalog} /></ul></>
+      : <><div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
+        {read.errorUpdateCount ? failure : <RegionSkeleton shape="checklist" className="mt-2" />}</>}
+  </CatalogScope>;
+}
+
+/**
+ * A phone's checklist: the same checks as a sheet from the bottom, over the reader, as the task's own sheet is. It opens
+ * at the height that sheet is at (a little above it), is pulled by the same grip, and closes by its ×, a press outside
+ * it, Escape, a flick down or the device's Back — Back at the page's address, so the task and the History read stay as
+ * they were. The list of checks opened from it stands over it, and goes with it.
+ */
+function ChecklistSheet({ open, onOpenChange, taskId, projectId, title, read, last, returnTo }: {
+  open: boolean; onOpenChange: (open: boolean) => void; taskId: string; projectId: string; title?: string;
+  read: ReturnType<typeof useChecklistRead>; last: string; returnTo: React.RefObject<readonly Element[]>;
+}) {
+  const { t } = useTurnWords();
+  const kept = useDeviceValue(checklistSheetShare), readerShare = useDeviceValue(sheetShare);
+  // A little above the reader's sheet, so a sheet over a sheet reads as two.
+  const startShare = Math.min(SHEET_SHARE_RANGE[1], Math.max(SHEET_SHARE_RANGE[0], kept ?? readerShare + 0.02));
+  const scroll = useChecklistScroll("history-checklist-sheet");
+  const list = read.data?.checklist;
+  // The list of checks opened from the sheet is the sheet's page: it goes when the sheet does (so reopening the sheet
+  // shows the checks, not the list a last opening went on to).
+  useEffect(() => {
+    if (!open) return;
+    return () => { if (useCheckCatalog.getState().place?.over === "sheet") closeCheckCatalog(false); };
+  }, [open]);
+  return <ModalSheet open={open} onOpenChange={onOpenChange} back="step" initialFocus="title"
+    label={t("turns.checklist.heading")}
+    heading={<span className="flex min-w-0 flex-col">
+      <span className="truncate">{t("turns.checklist.heading")}</span>
+      {title && <span className="truncate text-xs font-normal text-soft">{title}</span>}</span>}
+    headingClassName="border-b border-rule pb-2"
+    height={{ startShare, onRest: setChecklistSheetShare }}
+    subhead={list ? <Tally summary={list.summary} /> : undefined}
+    returnTo={returnTo} scrollRef={scroll} scrollProps={{ "data-checklist-scroll": "", "data-checklist-sheet": "" }}
+    overlay={<CheckCatalogLayer task={taskId} over="sheet" />}>
+    <ChecklistBody taskId={taskId} projectId={projectId} read={read} last={last} over="sheet" />
+  </ModalSheet>;
+}
+
+/** The scrollport of a list of checks, held where a person pressed through the reader's reading-position owner. */
+function useChecklistScroll(place: string) {
+  const scroll = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+  const stay = useCallback(() => {}, []);
+  useReaderReportPosition(scroll, place, placing, stay);
+  return scroll;
 }
 
 /**
@@ -126,9 +212,7 @@ function ChecklistDropdown({ taskId, projectId, read, last }: { taskId: string; 
  * chosen result keeps its place when the timeline above it shrinks, and the History behind the dropdown stays still.
  */
 function ChecklistScroll({ children }: { children: ReactNode }) {
-  const scroll = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
-  const stay = useCallback(() => {}, []);
-  useReaderReportPosition(scroll, "history-checklist", placing, stay);
+  const scroll = useChecklistScroll("history-checklist");
   return <div ref={scroll} data-checklist-scroll className="overflow-y-auto overscroll-contain rounded-b-md border-x border-b border-lit-line bg-lit px-2.5 pb-1">{children}</div>;
 }
 
