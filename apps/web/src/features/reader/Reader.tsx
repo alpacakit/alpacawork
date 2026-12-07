@@ -130,8 +130,6 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   const hidden = hidesHeldContent(assessment, fetching, !!detail) && !(pane === "task" && reports);
   const readReady = useReadReady();
   // Navigation may precede the personal checkpoint. A currently visible, qualified reader owns that later observation.
-  // A task opened from the screen takes its time until its content shows.
-  useEffect(() => { if (open && !hidden && detail && detail.id === task!.id) endTime('task', task!.id); }, [open, hidden, detail?.id, task?.id]);
   useEffect(() => {
     if (open && readReady && !hidden && assessment.project && detail) void markRead(task!.id);
   }, [open, readReady, hidden, assessment.project, detail?.id, task?.id]);
@@ -264,7 +262,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
           <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{reading}</div>
         <div ref={column} data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
           className={cn(!wide && COLUMN.body, hidden && "invisible", dim && "opacity-50")}>
-        <ReaderBody headingFirst={headingFirst}>
+        <ReaderBody headingFirst={headingFirst} measuredTask={!hidden && detail?.id === task.id ? task.id : null}>
         {/* A History read back too far to read again whole keeps what it showed, and offers its newest events instead. */}
         {pane === "task" && historyWindowRefused(history.error) && <Message data-read-failure tone="error" size="line" title={problemText(history.error)}
           action={{ label: t("reportFeed.jumpToLatest"), run: () => moveHistoryToLatest(client, root, task.id) }} />}
@@ -312,7 +310,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   </>;
 }
 
-function ReaderBody({ headingFirst, children }: { headingFirst: boolean; children: ReactNode }) {
+function ReaderBody({ headingFirst, measuredTask, children }: { headingFirst: boolean; measuredTask: string | null; children: ReactNode }) {
   const [shown, setShown] = useState(!headingFirst);
   // A switch or a restored entry can take over while the initial heading is up.
   if (!headingFirst && !shown) setShown(true);
@@ -324,6 +322,8 @@ function ReaderBody({ headingFirst, children }: { headingFirst: boolean; childre
     const frame = requestAnimationFrame(() => later(() => { if (active) setShown(true); }));
     return () => { active = false; cancelAnimationFrame(frame); };
   }, [shown]);
+  // Measure a task opening through its visible content commit, including a staged mount.
+  useEffect(() => { if (shown && measuredTask) endTime('task', measuredTask); }, [shown, measuredTask]);
   return shown ? children : null;
 }
 
