@@ -159,7 +159,7 @@ const END_ROW = "min-w-0 flex-1";
  * scrolled to) read it from there. On a phone the area under the head keeps at least the head's height, so the grip
  * never stands over the foot's controls.
  */
-const PANE_SCROLL = "flex-1 overflow-y-auto overscroll-contain [&:has([data-coordinator-start])]:[container-type:size]";
+const PANE_SCROLL = "thread-scrollbar flex-1 overflow-y-auto overscroll-contain [&:has([data-coordinator-start])]:[container-type:size]";
 const HEAD_WITH_CONTROLS = "[--pane-head:3rem]";
 const HEAD_GRIP_ONLY = "[--pane-head:2rem]";
 /** In its own window there is no head: the window's own bar has the way back, so the thread starts at its top. */
