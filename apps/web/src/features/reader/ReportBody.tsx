@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { ReadFailure } from "@/components/ui/loadable";
 import { useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
-import { mayNameFiles } from "@/domain/file-references";
+import { namesOwnFiles } from "@/domain/file-references";
 import { MarkdownBody, type ReadGallery, type MarkdownFile, type MarkdownTask } from "./MarkdownBody";
 
 const NO_FILES: MarkdownTask["files"] = [];
@@ -18,8 +18,8 @@ export function ReportBody({ text, sourceTaskId, parentTask, gallery, galleryRep
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
   const child = sourceTaskId !== parentTask?.id;
-  // A child's files are read only where its words may name one: what they name is drawn once, with them.
-  const naming = useMemo(() => child && mayNameFiles(text), [child, text]);
+  // A child's files are read only where its words name one of them: what they name is drawn once, with them.
+  const naming = useMemo(() => child && namesOwnFiles(text, { task: sourceTaskId, root, origin: location.origin }), [child, text, sourceTaskId, root]);
   const query = useQuery({ ...resources.taskView(root, sourceTaskId), enabled: child });
   const listed = useQuery({ ...resources.taskFiles(root, sourceTaskId), enabled: naming });
   const read = query.data, held = naming ? listed.data?.files : NO_FILES;

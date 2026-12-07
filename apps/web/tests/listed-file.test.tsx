@@ -11,6 +11,7 @@ import { observeReadProofs } from '../src/data/read-model';
 import { indexKey, receiveFullIndex, receivePatch, resources } from '../src/data/resources';
 import { queryClient } from '../src/data/query-client';
 import { ReportBody } from '../src/features/reader/ReportBody';
+import { namesOwnFiles } from '../src/domain/file-references';
 import { dto, indexOf, screenData, TestWorkspace, tree } from './fixtures';
 
 // A held files list that a live update made old says nothing of a file it lacks: its refresh failing is said as a failure.
@@ -43,6 +44,18 @@ test('a file a held list lacks is missing only while that list is current; an ol
   client.clear();
 });
 
+// Words whose drawing no list of T2's folder changes: a pull request's link, a bare web address, a heading of the
+// same text, another Task's file.
+const WITHOUT_FILES = "All checks passed. See [the pull request](https://github.com/example/repo/pull/1), "
+  + "https://example.com/build/7, [the summary](#summary) and tasks/T1/work/plan.md.";
+
+test("only words that name a file of the child's own folder are drawn by its files", () => {
+  const scope = { task: 'T2', root: '/home/me/ws', origin: 'http://localhost' };
+  expect(namesOwnFiles(WITHOUT_FILES, scope)).toBe(false);
+  for (const text of ['Wrote `work/note.md`.', 'See [the note](work/note.md).', '![diff](diffs/x.diff)', 'Read /home/me/ws/tasks/T2/work/note.md.'])
+    expect(namesOwnFiles(text, scope), text).toBe(true);
+});
+
 test("a child's report that names no file is drawn without its folder's files, read or not", async () => {
   await startI18n();
   const value = tree({ tasks: [dto({ id: 'T1' }), dto({ id: 'T2', parentId: 'T1' })] });
@@ -51,9 +64,9 @@ test("a child's report that names no file is drawn without its folder's files, r
   const asked = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
     new Response(JSON.stringify({ error: { code: 'unavailable', message: 'busy' } }), { status: 503, headers: { 'content-type': 'application/json' } }));
   const view = render(<I18nextProvider i18n={i18n}><TestWorkspace data={seeded}>
-    <ReportBody text="All checks passed." sourceTaskId="T2" parentTask={{ id: 'T1', title: 'Parent', files: [] }} onFollow={() => {}} />
+    <ReportBody text={WITHOUT_FILES} sourceTaskId="T2" parentTask={{ id: 'T1', title: 'Parent', files: [] }} onFollow={() => {}} />
   </TestWorkspace></I18nextProvider>);
-  await waitFor(() => expect(view.getByText('All checks passed.')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/All checks passed\./)).toBeTruthy());
   expect(asked.mock.calls.filter(([url]) => String(url).includes('/api/task/files'))).toEqual([]);
   queryClient.clear();
 });
