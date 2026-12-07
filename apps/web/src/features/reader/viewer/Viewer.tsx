@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type * as React from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -15,7 +15,7 @@ import { useAttachmentBytes, useListedFiles, useWorkspaceInfo } from "@/data/que
 import { ApiError } from "@/data/client";
 import { FILE_READ_BYTES, resources } from "@/data/resources";
 import { showable } from "@/domain/task-files";
-import { viewerAddress, viewerCopy, viewerTarget, type FileViewerTarget, type ViewerTarget } from "@/domain/viewer-target";
+import { viewerAddress, viewerCopy, viewerTarget, type FileViewerTarget } from "@/domain/viewer-target";
 import { textClip } from "@/lib/clipboard";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { listenSheetPress, pullsFrom } from "@/lib/sheet-press";
@@ -24,7 +24,7 @@ import { giveFocusBackLater, openerChain } from "@/lib/focus-return";
 import { useSurfaceDocument } from "@/lib/surface";
 import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
-import { closeView, subscribeStep, viewerEntryId } from "@/state/history-step";
+import { closeView } from "@/state/history-step";
 import { NARROW_QUERY, useNarrow, useViewStore } from "@/state/view-store";
 import { diffDocument, useDiffNaming, type DiffNaming } from "../diff/DiffPages";
 import { CommitList, CommitsToggle, DiffTitle } from "../diff/commits";
@@ -34,10 +34,8 @@ import { FileLinkAnchor } from "../FileLinkAnchor";
 import { groupFiles } from "../diff/diff-files";
 import { readsSideBySide, viewerLayout } from "./viewer-layout";
 import { chooseLook, useLookChoice } from "./viewer-look";
-import { ChecklistViewer } from "./ChecklistViewer";
 import { ViewerDesktopBack, ViewerDesktopClose, ViewerPanel, type ViewerPlace } from "./ViewerPanel";
-import { ViewerEntryId, useViewerReading, useViewerScroll } from "./reading";
-import { TurnWordsScope } from "../turns/task-facts";
+import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "./reading";
 
 /**
  * What the viewer shows of what it read, a diff and a file alike: its pages (a diff's files; a file is one), read open
@@ -72,53 +70,32 @@ export type ViewerDocument =
 /** Opens a file in the viewer over the reader: a Task's file (relative path) or one of its code locations (absolute). */
 export const openView = (owner: string, path: string) => useViewStore.getState().setView(viewerAddress(owner, path));
 
-type ViewerTask = { id: string; projectId: string; title: string };
-
 /** The URL names the viewer's content, and its current browser entry keeps the place being read. */
-export function UrlViewer({ task, renderProse, onFollow, place }: Reading & { task: ViewerTask; place: ViewerPlace }) {
+export function UrlViewer({ task, renderProse, onFollow, place }: Reading & { task: { id: string }; place: ViewerPlace }) {
   const address = useViewStore(state => state.view);
   const target = address ? viewerTarget(address) : null;
-  if (!address || !target || target.kind === "checklist" && target.task !== task.id) return null;
-  return <OpenViewer key={task.id} task={task} target={target} address={address} place={place} renderProse={renderProse} onFollow={onFollow} />;
+  if (!address || target?.kind !== "file") return null;
+  return <OpenViewer key={task.id} target={target} address={address} place={place} renderProse={renderProse} onFollow={onFollow} />;
 }
 
-function OpenViewer({ task, target, address, place, renderProse, onFollow }: Reading & {
-  task: ViewerTask; target: ViewerTarget; address: string; place: ViewerPlace;
+function OpenViewer({ target, address, place, renderProse, onFollow }: Reading & {
+  target: FileViewerTarget; address: string; place: ViewerPlace;
 }) {
   const at = useSurfaceDocument();
-  const phone = useNarrow() && at === document;
   const { t } = useTranslation("reader");
-  const entry = useSyncExternalStore(subscribeStep, viewerEntryId);
-  const checklist = target.kind === "checklist";
-  const [openedChecklist] = useState(checklist);
-  const [opener] = useState(() => {
-    const active = at.activeElement;
-    // A checklist restored by Back or Forward may open while a different tab's control still has focus.
-    return openedChecklist && !active?.closest("[data-checklist-toggle]") ? [] : openerChain(active);
-  });
-  const returnTo = useRef<readonly Element[]>(opener);
+  const entry = useViewerEntry();
+  const sheet = useNarrow() && at === document;
+  const [opener] = useState(() => openerChain(at.activeElement));
   // An opener belongs to the frame, through content and responsive changes. A new surface can take focus first.
-  useLayoutEffect(() => () => {
-    giveFocusBackLater(() => {
-      const { selected, reader } = useViewStore.getState();
-      // A direct link (or a reload) can open before the History bar has been drawn.
-      const bar = openedChecklist && selected === task.id && reader.open && reader.pane === "task"
-        ? at.querySelector("[data-checklist-toggle]") : null;
-      return bar ? [...opener, bar] : opener;
-    }, at.defaultView);
-  }, [at, openedChecklist, opener, task.id]);
+  useLayoutEffect(() => () => giveFocusBackLater(opener, at.defaultView), [at, opener]);
   const reading = { renderProse, onFollow };
   const key = entry ?? address;
-  const checklistBody = checklist && <TurnWordsScope>
-    <ChecklistViewer task={task} phone={phone} returnTo={returnTo} />
-  </TurnWordsScope>;
-  if (phone) return <ViewerEntryId key={key} value={entry}>
-    {checklist ? checklistBody : <ViewerDialog target={target} reading={reading} address={address} />}
+  if (sheet) return <ViewerEntryId key={key} value={entry}>
+    <ViewerDialog target={target} reading={reading} address={address} />
   </ViewerEntryId>;
-  return <ViewerPanel kind={checklist ? "checklist" : target.reads}
-    label={t(checklist ? "turns.checklist.heading" : "viewer.label")} place={place}>
+  return <ViewerPanel kind={target.reads} label={t("viewer.label")} place={place}>
     <ViewerEntryId key={key} value={entry}>
-      {checklist ? checklistBody : <FileViewer target={target} reading={reading} desktop={place} address={address} />}
+      <FileViewer target={target} reading={reading} desktop={place} address={address} />
     </ViewerEntryId>
   </ViewerPanel>;
 }

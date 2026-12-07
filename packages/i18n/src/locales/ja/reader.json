@@ -685,7 +685,6 @@
       "commit": "コミット {{commit}}",
       "dirty": "未コミットの変更あり",
       "dirtyUnknown": "未コミットの変更は不明",
-      "dot": "・",
       "event": {
         "added": "チェックリストに追加",
         "excluded": "対象外に変更",
@@ -727,7 +726,7 @@
         "ok": "OK",
         "unchecked": "未確認"
       },
-      "title": "チェック",
+      "title": "この依頼のチェック",
       "heading": "チェックリスト",
       "turn": {
         "ok": "OK {{n}}",

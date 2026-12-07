@@ -89,7 +89,7 @@ test.each([
   const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
   onTestFinished(() => { frame.mockRestore(); document.body.replaceChildren(); });
   const area = document.createElement("div"), head = document.createElement("button"), detail = document.createElement("div");
-  area.setAttribute("data-checklist-scroll", "");
+  area.setAttribute("data-reader-content", "");
   area.append(head, detail);
   document.body.append(area);
   Object.defineProperties(area, { scrollHeight: { value: 800 }, clientHeight: { value: areaHeight } });

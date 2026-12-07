@@ -727,7 +727,6 @@
       "commit": "commit {{commit}}",
       "dirty": "uncommitted changes",
       "dirtyUnknown": "uncommitted changes unknown",
-      "dot": " · ",
       "event": {
         "added": "Added to the checklist",
         "excluded": "Excluded",
@@ -769,7 +768,7 @@
         "ok": "Passed",
         "unchecked": "Not checked yet"
       },
-      "title": "Checks",
+      "title": "Checks for this request",
       "heading": "Checklist",
       "turn": {
         "ok": "Passed {{n}}",

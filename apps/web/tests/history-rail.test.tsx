@@ -97,6 +97,7 @@ test("a record that ended a request keeps the room of its check count and tokens
   const heldFold = open.querySelector<HTMLElement>("[data-disclosure-body] [data-turn-check-held]");
   expect(heldFold).not.toBeNull();
   expect(open.querySelector("[data-turn-check-fold]")).toBeNull();
+  expect(open.querySelector("[data-row-foot] [data-turn-check-held]")).toBeNull();
   const heldTokens = open.querySelector<HTMLElement>("[data-row-foot] [data-turn-figures] [data-held-words]");
   expect(heldTokens?.textContent).toMatch(/tokens$/);
   expect(open.querySelector("[data-turn-tokens]")).toBeNull();
@@ -120,6 +121,8 @@ test("a record that ended a request keeps the room of its check count and tokens
   await waitFor(() => expect(open.querySelector("[data-row-foot] [data-turn-tokens]")?.textContent).toMatch(/1\.2M tokens$/));
   expect(document.querySelector("[data-turn-check-held], [data-held-words]")).toBeNull();
   expect(closed.querySelector("[data-row-foot] [data-turn-checks]")).not.toBeNull();
+  expect(open.querySelectorAll("[data-turn-checks]")).toHaveLength(1);
+  expect(fold.querySelector("[data-turn-checks]")).not.toBeNull();
 });
 
 test("a record whose question waits shows its checks before the question, closed for an NG; without one they close the record, open", async () => {
@@ -150,7 +153,7 @@ test("a record whose question waits shows its checks before the question, closed
   const card = await waitFor(() => { const found = question.querySelector<HTMLElement>("[data-waiting-report-actions]"); expect(found).not.toBeNull(); return found!; });
   expect(before.nextElementSibling).toBe(card);
   expect(expanded(before)).toBe("false");
-  expect(before.querySelector(":scope > button")?.textContent).toBe("ChecksFailed 1");
+  expect(before.querySelector(":scope > button")?.textContent).toBe("Checks for this request Failed 1");
 });
 
 test("while a turn is still at work, the record it ended with says no time or tokens yet, and its work row says it is at work", async () => {

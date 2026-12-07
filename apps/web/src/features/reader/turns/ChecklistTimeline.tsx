@@ -389,7 +389,7 @@ function FactMark() {
 function jumpTo(target: HTMLElement | null) {
   if (!target) return;
   target.focus({ preventScroll: true });
-  if (target.closest("[data-checklist-scroll], [data-reader-content]")) scrollReport(target, "start");
+  if (target.closest("[data-reader-content]")) scrollReport(target, "start");
   else target.scrollIntoView({ block: "start" });
 }
 

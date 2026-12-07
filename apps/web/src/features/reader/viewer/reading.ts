@@ -1,6 +1,10 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useState } from "react";
-import { noteViewerPosition, viewerPosition, type ViewerPosition } from "@/state/history-step";
+import { createContext, useCallback, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { noteViewerPosition, subscribeStep, viewerEntryId, viewerPosition, type ViewerPosition } from "@/state/history-step";
 import { onReadingMove } from "../reading-move";
+
+export function useViewerEntry() {
+  return useSyncExternalStore(subscribeStep, viewerEntryId);
+}
 
 export const ViewerEntryId = createContext<string | null>(null);
 
