@@ -50,7 +50,8 @@ const POSITION_RULES: readonly { id: string; when: (f: PositionFacts) => boolean
   { id: 'L03', when: f => f.hold, section: () => 'held' },
   { id: 'L04', when: f => f.turn !== null, section: f => TURN_SECTION[f.turn!] },
   { id: 'L05', when: f => f.baseState === 'error', section: () => 'error' },
-  { id: 'L06', when: f => f.baseState === 'waiting', section: () => 'review' },
+  // A report becomes a review only once its Run has ended and the review is the user's turn; while that Run still runs, the Task is working.
+  { id: 'L06', when: f => f.baseState === 'waiting' && !f.working, section: () => 'review' },
   { id: 'L07', when: f => f.baseState === 'todo', section: () => 'todo' },
   { id: 'L08', when: f => isFinished(f.baseState), section: () => 'done' },
   { id: 'L09', when: f => f.working, section: () => 'doing' },

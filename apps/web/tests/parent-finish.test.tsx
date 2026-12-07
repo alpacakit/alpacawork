@@ -264,6 +264,12 @@ test("the position alone says whether a task's end is its agents': a Run needing
   expect(finishOf("T1", { index, now, factsOf: id => own.get(id) ?? null })).toEqual({ kind: "subtree", at: now + 60 * minute, count: 2, open: 1 });
 });
 
+test("a report says its review while the Run that reported still runs, not the estimate", () => {
+  const estimate = { minutes: 40, usedMinutes: 0, remainingMinutes: 40, pending: false };
+  expect(finishFacts({ state: "waiting", position: "doing", interrupted: false, working: true, estimate, since: now - minute }))
+    .toEqual({ kind: "reported", at: now - minute, turn: false });
+});
+
 test("a row not started says what the tasks under it say, and nothing of its own", () => {
   const index = indexTasks(data([parent({ state: "todo" }), kid("T11")]).tasks);
   const own = new Map([["T1", finishFacts({ state: "todo", position: "todo", interrupted: false, working: false, estimate: null, since: null })],
