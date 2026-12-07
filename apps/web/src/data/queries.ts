@@ -442,6 +442,14 @@ export function useTaskHistory(root: string, id: string) {
     fetchNextPage };
 }
 
+/** The checklist revision on the newest History page. The Reader owns acquiring that page. */
+export function useChecklistHistory(root: string, task: string) {
+  const options = resources.history(root, task);
+  const read = useReadState(options.queryKey);
+  const head = useQuery({ ...options, enabled: false, select: data => data.pages[0] });
+  return { ...read, head: read.assessment.display ? head.data : undefined };
+}
+
 /** An opened task: its row, and what `GET /api/task/view` adds once it has arrived. */
 export function useTaskDetail(task: Task | undefined, reports = false) {
   const root = useWorkspaceInfo((info) => info.root);

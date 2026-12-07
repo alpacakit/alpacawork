@@ -1,16 +1,11 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { Dialog as DialogPrimitive } from "radix-ui";
 import { useTranslation } from "react-i18next";
-import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { giveFocusBack, openerChain, rememberOpener } from "@/lib/focus-return";
-import { useCloseOnBack } from "@/lib/close-on-back";
+import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useNarrow } from "@/state/view-store";
 import { useSurfaceDocument } from "@/lib/surface";
-import { BottomSheetFrame, SheetGrip, SheetScrollRoom, useBottomSheet } from "./bottom-sheet";
+import { ModalSheet, SHEET_HEADING } from "./modal-sheet";
 import { cn } from "@/lib/utils";
-import { Button, HEAD_MARK } from "./button";
-import { Icon } from "./icon";
 import { Popover, PopoverAnchor, PopoverContent } from "./popover";
 
 /**
@@ -109,9 +104,9 @@ export function Popup({
       {narrow ? (
         <>
           {anchor}
-          <Sheet open={open} onOpenChange={onOpenChange} label={label} heading={heading} returnTo={opener} takeFocus={takeFocus}>
+          <ModalSheet open={open} onOpenChange={onOpenChange} label={label} heading={heading} returnTo={opener} takeFocus={takeFocus}>
             <div ref={attach} />
-          </Sheet>
+          </ModalSheet>
         </>
       ) : (
         <Popover open={open} onOpenChange={onOpenChange}>
@@ -127,7 +122,10 @@ export function Popup({
                   ":is(input, textarea, select, button, [tabindex='0']):not(:disabled)") : null;
                 if (first) { event.preventDefault(); first.focus(); }
               }}
-              onCloseAutoFocus={(event) => returnFocus(event, opener)}>
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                giveFocusBackLater(opener.current, page.defaultView);
+              }}>
               {heading && <h2 id={headingId} className={POPUP_HEADING}>{heading}</h2>}
               <div ref={attach} />
             </PopoverContent>
@@ -139,70 +137,6 @@ export function Popup({
   );
 }
 
-/**
- * Closed, the focus goes back to what opened the popup, unless the reader has
- * already moved on: an input opened elsewhere takes the focus itself, and is
- * not robbed of it. Decided a frame later, once the closed surface is gone.
- */
-function returnFocus(event: Event, returnTo: React.RefObject<readonly Element[]>) {
-  event.preventDefault();
-  const chain = returnTo.current;
-  requestAnimationFrame(() => giveFocusBack(chain));
-}
 
-/** A popup's heading: a head's weight at its rows' size, as a menu's group names lead their rows (tokens.css). */
-const POPUP_HEADING = "mb-2 text-base font-semibold [overflow-wrap:anywhere]";
-
-/** The popup supplies modal behavior while the shared frame handles height and motion. */
-function Sheet({ open, onOpenChange, ...content }: SheetContentProps & {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const close = () => onOpenChange(false);
-  useEscapeLayer(open, ESCAPE_LAYER.popup, close);
-  useCloseOnBack(open, close);
-  return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      {open && <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-(--layer-dialog) animate-fade bg-dim" />
-        <SheetContent {...content} close={close} />
-      </DialogPrimitive.Portal>}
-    </DialogPrimitive.Root>
-  );
-}
-
-type SheetContentProps = {
-  label: string;
-  heading: React.ReactNode;
-  returnTo: React.RefObject<readonly Element[]>;
-  takeFocus: (event: Event) => boolean;
-  children: React.ReactNode;
-};
-
-function SheetContent({ label, heading, returnTo, takeFocus, children, close }: SheetContentProps & { close: () => void }) {
-  const { t } = useTranslation();
-  const [share, setShare] = React.useState<number | null>(null);
-  const [whole, setWhole] = React.useState(false);
-  const control = useBottomSheet({ share, whole, onRest: setShare, onWhole: setWhole, onAway: close, rising: true });
-  return (
-    <DialogPrimitive.Content asChild aria-describedby={undefined} onOpenAutoFocus={takeFocus}
-      onCloseAutoFocus={(event) => returnFocus(event, returnTo)}>
-      <BottomSheetFrame ref={control.frame} whole={whole} data-slot="sheet"
-        data-sheet-fit={control.height === null || undefined}
-        className="z-(--layer-dialog) flex flex-col border-t border-lit-line bg-raised pb-(--screen-foot) text-ink outline-none
-          [&[data-sheet-fit]:not([data-sheet-held])]:max-h-[80dvh] data-whole:border-transparent data-whole:pt-(--screen-top)">
-        <SheetGrip title={t("reader:sheet.grip")} />
-        <div {...control.grip} data-sheet-handle className="flex min-h-11 flex-none items-center gap-2 px-4">
-          <DialogPrimitive.Title className={heading ? cn(POPUP_HEADING, "mb-0 min-w-0 flex-1") : "sr-only"}>{heading ?? label}</DialogPrimitive.Title>
-          <DialogPrimitive.Close asChild>
-            <Button variant="ghost" size="icon" aria-label={t("popup.close")} title={t("popup.close")}
-              className={cn(HEAD_MARK, "-mr-1.5 ml-auto text-muted")}><Icon name="close" /></Button>
-          </DialogPrimitive.Close>
-        </div>
-        <div data-sheet-scroll className="min-h-0 overflow-auto overscroll-contain px-4 pb-6">
-          {children}<SheetScrollRoom />
-        </div>
-      </BottomSheetFrame>
-    </DialogPrimitive.Content>
-  );
-}
+/** A popup's heading, as its sheet draws one. */
+const POPUP_HEADING = SHEET_HEADING;

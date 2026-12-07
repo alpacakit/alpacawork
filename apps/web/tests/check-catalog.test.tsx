@@ -15,12 +15,18 @@ vi.mock("@/data/checks", () => ({
 }));
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useProjects: () => [], useWorkspaceInfo: () => "root" }));
 import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
-import { TaskChecklist } from "@/features/reader/turns/Checklist";
+import { ChecklistBody } from "@/features/reader/turns/Checklist";
+import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 import { closeCheckCatalog, useCheckCatalog } from "@/state/check-catalog";
 
 afterEach(() => { cleanup(); closeCheckCatalog(false); });
 const words = ((key: string) => key) as never;
+
+function Checklist() {
+  const read = useChecklistRead("T9", "1:");
+  return <ChecklistBody taskId="T9" projectId="P1" last="1:" read={read} />;
+}
 
 test("the task's checklist opens the list of checks from its heading, and at a check from an item taken from it", async () => {
   const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
@@ -30,11 +36,10 @@ test("the task's checklist opens the list of checks from its heading, and at a c
   const client = new QueryClient();
   client.setQueryData(["history-checklist", "root", "T9"], { of: "1:", checklist: { summary, senders: {}, groups: [{ path: "Screens/Phone", summary, items: [item] }] } });
   const { container } = render(<QueryClientProvider client={client}><FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
-    <Today.Provider value={0}><TaskChecklist taskId="T9" projectId="P1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
-  (container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
+    <Today.Provider value={0}><Checklist /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
   await waitFor(() => expect(container.querySelector("[data-check-catalog-open]")).not.toBeNull());
   (container.querySelector("[data-check-catalog-open]") as HTMLButtonElement).click();
-  expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1" });
+  expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1", over: "checklist" });
   await waitFor(() => expect(container.querySelector("li li button")).not.toBeNull());
   (container.querySelector("li li button") as HTMLButtonElement).click();
   const link = await waitFor(() => {
@@ -43,7 +48,7 @@ test("the task's checklist opens the list of checks from its heading, and at a c
     return found;
   });
   link.click();
-  expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1", check: "K7", path: "Screens/Phone" });
+  expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1", over: "checklist", check: "K7", path: "Screens/Phone" });
 });
 
 test("the list stands over its own task only, opens at a check with the folders on its way, and Escape is the task again", async () => {

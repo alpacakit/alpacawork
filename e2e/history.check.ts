@@ -1,9 +1,11 @@
 import { projectRows } from './fixture/list-rows.ts';
 import { ControlStore } from '@alpacawork/db';
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { seedReviewRun } from "./fixture-writes.ts";
 import { expect, open, readOnlyTest, settleMotion, test } from "./fixtures.ts";
-import { patchTask } from "./fixture/task-state.ts";
+import { patchTask, taskFolder } from "./fixture/task-state.ts";
 import { instructionText, seedInstruction } from "./fixture/instruction.ts";
 
 // These interaction scenarios need independent rows, rather than hidden ordinary children.
@@ -207,7 +209,7 @@ const checklistTest = readOnlyTest(root => {
   } finally { control.close(); }
 });
 
-checklistTest('the checklist ends at its last item when opened partway through History', async ({ page, runtime }) => {
+checklistTest('the checklist opens from partway through History and returns focus there', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
   const history = page.locator('[data-reader-content]');
@@ -216,11 +218,264 @@ checklistTest('the checklist ends at its last item when opened partway through H
   await history.evaluate(element => { element.scrollTop = 400; });
   await expect.poll(() => history.evaluate(element => element.scrollTop)).toBe(400);
   await check.click();
-  const checklist = history.locator('[data-checklist-scroll]');
+  const viewer = page.locator('[data-viewer="checklist"][data-viewer-place="page"]');
+  const checklist = viewer.locator('[data-checklist-scroll]');
   await expect(checklist.getByRole('button', { name: 'Check the saved file' })).toBeInViewport();
   await settleMotion(page, history);
   expect(await checklist.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
   expect(await history.evaluate(element => element.scrollTop)).toBe(400);
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(check).toBeFocused();
+  expect(await history.evaluate(element => element.scrollTop)).toBe(400);
+});
+
+const longRoute = `https://example.com/${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(5)}`;
+
+const checklistPlaceTest = readOnlyTest(root => {
+  projectRows(root, ['T111', 'T112']);
+  writeFileSync(join(taskFolder(root, 'T111'), 'read-back.txt'), Array.from({ length: 180 }, (_, n) => `Reference line ${n}`).join('\n'));
+  patchTask(root, 'T111', { logs: [{ id: 'checklist-viewer-file', at: '2026-10-19T09:00:00.000Z', kind: 'reported',
+    actor: { kind: 'human' }, fromState: null, toState: null, title: 'Reference for the check',
+    description: 'Compare the comment with [Reference text](read-back.txt).' }] });
+  const control = new ControlStore(root);
+  try {
+    control.write(db => {
+      const { id, project_task_id } = db.prepare("SELECT id, project_task_id FROM tasks WHERE external_id='T111'").get()! as
+        { id: string; project_task_id: string };
+      const append = (event: Parameters<typeof appendChecklistEvent>[2]) => appendChecklistEvent(db, String(id), event);
+      for (let item = 1; item <= 12; item++)
+        append({ kind: 'added', item, at: `2026-10-01T12:${String(item).padStart(2, '0')}:00.000Z`, run: null, because: null,
+          detail: { text: `Waiting check ${item}`, pass: `Waiting check ${item} is clear`, how: 'self', path: 'Screens', source: { kind: 'none' } } });
+      append({ kind: 'added', item: 13, at: '2026-10-01T12:30:00.000Z', run: null, because: null,
+        detail: { text: 'The long comment keeps its place', pass: `The comment stays where it was read. ${longRoute}`, how: 'self', path: 'Screens', source: { kind: 'none' } } });
+      append({ kind: 'ng', item: 13, at: '2026-10-02T09:10:00.000Z', run: null, because: null,
+        detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ng',
+          note: `${'The first comment is long. '.repeat(20)}End of the first comment. ${longRoute}` } });
+      append({ kind: 'ok', item: 13, at: '2026-10-03T09:10:00.000Z', run: null, because: null,
+        detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: 'self', via: 'ok',
+          note: `${'The latest comment is long. '.repeat(20)}End of the latest comment. ${longRoute}` } });
+      append({ kind: 'added', item: 14, at: '2026-10-01T12:40:00.000Z', run: null, because: null,
+        detail: { text: 'A check set aside', pass: 'It was needed here', how: 'self', path: 'Screens', source: { kind: 'none' } } });
+      append({ kind: 'excluded', item: 14, at: '2026-10-03T10:10:00.000Z', run: null, because: null,
+        detail: { version: 1, generation: 0, reason: `Not needed in this task: ${longRoute}`, trigger: 'found' } });
+      append({ kind: 'added', item: 15, at: '2026-10-01T12:50:00.000Z', run: null, because: null,
+        detail: { text: 'The single result wraps its comment', pass: `Its result is read whole. ${longRoute}`, how: 'self', path: 'Screens', source: { kind: 'none' } } });
+      append({ kind: 'ok', item: 15, at: '2026-10-03T10:20:00.000Z', run: null, because: null,
+        detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ok',
+          note: `One result, one comment: ${longRoute}` } });
+      const catalog = db.prepare('INSERT INTO check_catalog_events(seq,project_task_id,entry,kind,definition,at,actor,source_task_id,run_id) VALUES (?,?,?,?,?,?,?,NULL,NULL)');
+      const actor = JSON.stringify({ kind: 'user' });
+      catalog.run(1, project_task_id, '/Screens', 'folder', JSON.stringify({ path: 'Screens', when: 'When a screen changes' }), '2026-09-25T00:00:00.000Z', actor);
+      catalog.run(2, project_task_id, 'K2', 'added', JSON.stringify({ path: 'Screens', when: 'When a screen changes',
+        text: 'The check list wraps its words', pass: `The pass condition is read whole: ${longRoute}`, how: 'self', from: ['T112'] }),
+        '2026-09-25T00:00:00.000Z', actor);
+    });
+  } finally { control.close(); }
+});
+
+checklistPlaceTest("the checklist and file share a viewer with Back to what was read", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, runtime, '?task=T111&agent=1');
+  const bar = page.locator('[data-checklist-toggle]');
+  const report = page.locator('[data-report-key="log:T111:checklist-viewer-file"]');
+  const file = report.getByRole('link', { name: 'Reference text' });
+  if (!await file.isVisible()) await report.locator('button[aria-expanded]').click();
+  await file.click();
+  const panel = page.locator('[data-viewer-place="page"]');
+  const back = panel.getByRole('button', { name: 'Back', exact: true });
+  await expect(panel).toHaveAttribute('data-viewer', 'file');
+  await expect(back).toHaveCount(0);
+  await expect(panel).toContainText('Reference line 179');
+  const scroll = panel.locator('[data-viewer-scroll]');
+  await scroll.evaluate(element => { element.scrollTop = 550; });
+  await bar.click();
+  await expect(panel).toHaveAttribute('data-viewer', 'checklist');
+  await expect(back).toBeVisible();
+  const check = panel.getByRole('button', { name: /The long comment keeps its place/ });
+  await check.click();
+  const older = panel.locator('[data-check-row=result]').nth(1);
+  await older.locator('[data-check-result-head]').click();
+  await expect(older).toHaveAttribute('data-check-selected', 'true');
+  await expect(older).toContainText('End of the first comment.');
+  await settleMotion(page, panel);
+  await scroll.evaluate(element => { element.scrollTop = 370; });
+  const checkScroll = await scroll.evaluate(element => element.scrollTop);
+  expect(checkScroll).toBeGreaterThan(0);
+
+  await file.click();
+  await expect(panel).toHaveAttribute('data-viewer', 'file');
+  await back.click();
+  await expect(check).toHaveAttribute('aria-expanded', 'true');
+  await expect(older).toHaveAttribute('data-check-selected', 'true');
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(checkScroll);
+  await page.setViewportSize({ width: 1000, height: 900 });
+  const overlay = page.locator('[data-viewer-place="reader"][data-viewer="checklist"]');
+  await expect(overlay.locator('[data-viewer-back]')).toBeVisible();
+  const overlayCheck = overlay.getByRole('button', { name: /The long comment keeps its place/ });
+  expect((await overlayCheck.boundingBox())!.width).toBeLessThanOrEqual(768);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('[data-checklist-sheet]')).toBeVisible();
+  await expect(page.locator('[data-viewer-back]')).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await back.click();
+  await expect(panel).toHaveAttribute('data-viewer', 'file');
+  await expect(back).toHaveCount(0);
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(550);
+  await page.goForward();
+  await expect(older).toHaveAttribute('data-check-selected', 'true');
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(checkScroll);
+
+  const catalogButton = panel.locator('[data-check-catalog-open]');
+  await catalogButton.click();
+  const catalog = panel.locator('[data-check-catalog]');
+  await expect(catalog).toBeVisible();
+  await expectMatchingGround(catalog, panel);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectMatchingGround(catalog, panel);
+  await page.keyboard.press('Escape');
+  await expect(catalog).toHaveCount(0);
+  await expect(catalogButton).toBeFocused();
+  await expect(check).toBeVisible();
+  await panel.locator('[data-viewer-close]').click();
+  await expect(panel).toHaveCount(0);
+  await expect(file).toBeFocused();
+  expect(new URL(page.url()).searchParams.get('view')).toBeNull();
+
+  await file.click();
+  await scroll.evaluate(element => { element.scrollTop = 610; });
+  await bar.click();
+  await expect(back).toBeVisible();
+  await page.reload();
+  await back.click();
+  await expect(panel).toHaveAttribute('data-viewer', 'file');
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(610);
+  // Loading a viewer URL after a separate navigation starts a new frame, even with another viewer immediately behind it.
+  const direct = new URL(page.url());
+  direct.searchParams.set('view', 'checklist:T111');
+  await page.goto(direct.href);
+  await expect(panel).toHaveAttribute('data-viewer', 'checklist');
+  await expect(back).toHaveCount(0);
+});
+
+checklistPlaceTest("a result chosen low in a phone's checklist sheet keeps its place", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, runtime, '?task=T111&agent=1');
+  const sheet = page.locator("[role=dialog][data-slot='sheet']");
+  await page.locator('[data-checklist-toggle]').click();
+  await expect(sheet).toBeVisible();
+  await settleMotion(page, sheet);
+  const check = sheet.locator('li li > button').filter({ hasText: 'The long comment keeps its place' });
+  await check.scrollIntoViewIfNeeded();
+  await check.click();
+  await expect(check).toHaveAttribute('aria-expanded', 'true');
+  await settleMotion(page, sheet);
+  // The latest result is open; the older one is a row to pick lower down.
+  const results = sheet.locator('[data-check-row=result]');
+  await expect(results).toHaveCount(2);
+  const older = results.nth(1).locator('button[data-check-result-head]');
+  // A person's touch stops the reveal's glide; the row is then brought to the middle of what scrolls.
+  const area = sheet.locator('[data-checklist-scroll]');
+  await area.hover();
+  await page.mouse.wheel(0, 1);
+  await settleMotion(page, sheet);
+  await older.evaluate((element: HTMLElement) => {
+    const scroller = element.closest<HTMLElement>('[data-checklist-scroll]')!;
+    const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    scroller.scrollTop = top - scroller.clientHeight / 2;
+  });
+  await settleMotion(page, sheet);
+  const before = (await older.boundingBox())!;
+  await older.click();
+  await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
+  await settleMotion(page, sheet);
+  // Its body uncollapses above it: the chosen row stays where it was pressed, and its comment is read there.
+  expect(Math.abs((await older.boundingBox())!.y - before.y)).toBeLessThanOrEqual(2);
+  await expect(results.nth(1).locator('[data-check-result-body]')).toBeInViewport();
+  expect(new URL(page.url()).searchParams.get('view')).toBe('checklist:T111');
+  await page.reload();
+  await expect(sheet).toBeVisible();
+  await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect(sheet).toHaveCount(0);
+  const overlay = page.locator('[data-viewer="checklist"][data-viewer-place="reader"]');
+  await expect(overlay.locator('[data-check-selected]')).toContainText('End of the first comment.');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(sheet).toBeVisible();
+  await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator('[data-checklist-toggle]')).toBeFocused();
+  expect(new URL(page.url()).searchParams.get('view')).toBeNull();
+  await page.locator('[data-reader-entry="files"]').focus();
+  await page.goForward();
+  await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator('[data-checklist-toggle]')).toBeFocused();
+});
+
+const ground = (surface: import('@playwright/test').Locator) => surface.evaluate(element => getComputedStyle(element).backgroundColor);
+async function expectMatchingGround(catalog: import('@playwright/test').Locator, frame: import('@playwright/test').Locator) {
+  expect(await ground(catalog)).toBe(await ground(frame));
+}
+
+async function expectWrapped(root: import('@playwright/test').Locator) {
+  const paragraphs = root.locator('p', { hasText: longRoute });
+  expect(await paragraphs.count()).toBeGreaterThan(0);
+  expect(await paragraphs.evaluateAll(elements => elements.filter(each => each.scrollWidth > each.clientWidth + 1).map(each => each.textContent))).toEqual([]);
+}
+
+checklistPlaceTest('the phone checklist wraps long text and Back from a catalog source restores its viewer', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, runtime, '?agent=1');
+  const sourceTask = page.locator('[data-read="T111"]');
+  await sourceTask.click();
+  const sheet = page.locator("[role=dialog][data-slot='sheet']");
+  const bar = page.locator('[data-checklist-toggle]');
+  await bar.click();
+  await expect(sheet).toBeVisible();
+  await settleMotion(page, sheet);
+  const labels = ['The long comment keeps its place', 'The single result wraps its comment', 'A check set aside'];
+  for (const label of labels) await sheet.locator('li li > button').filter({ hasText: label }).click();
+  for (const [width, height] of [[390, 844], [320, 700]] as const) {
+    await page.setViewportSize({ width, height });
+    await settleMotion(page, sheet);
+    for (const label of labels) await expectWrapped(sheet.locator('li li > button').filter({ hasText: label }).locator('xpath=..'));
+  }
+  const rule = await sheet.locator('[data-checklist-scroll]').evaluate(element => getComputedStyle(element.previousElementSibling!).borderBottomWidth);
+  expect(parseFloat(rule)).toBeGreaterThan(0);
+  await sheet.locator('[data-check-catalog-open]').click();
+  const catalog = sheet.locator('[data-check-catalog]');
+  await expect(catalog).toBeVisible();
+  await expectMatchingGround(catalog, sheet);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectMatchingGround(catalog, sheet);
+  await catalog.locator('[data-check-folder="Screens"] > button').click();
+  const catalogCheck = catalog.locator('[data-check="K2"]');
+  await catalogCheck.locator(':scope > button').click();
+  const source = catalogCheck.getByRole('button', { name: 'T112' });
+  await expect(source).toBeVisible();
+  await expectWrapped(catalogCheck);
+  await source.click();
+  await expect(page).toHaveURL(/task=T112/);
+  await expect(sheet).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/view=checklist%3AT111/);
+  await expect(sheet).toBeVisible();
+  await expect(catalog).toHaveCount(0);
+  await expect(sheet.locator('li li > button').filter({ hasText: labels[0] })).toHaveAttribute('aria-expanded', 'true');
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(bar).toBeVisible();
+  await page.goForward();
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await page.goBack();
+  await expect(sourceTask).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.has('task')).toBe(false);
 });
 
 reportLoadingTest('Reader history starts beside its view, reopens from cache, and waits only for a missing past page at 1280px', async ({ page, runtime }) => {

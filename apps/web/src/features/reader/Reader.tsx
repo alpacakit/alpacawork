@@ -282,7 +282,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
       </div>
       {/* A diff or a file the URL names: over the page on a phone; on a computer right of the docked reader, which moves
           to the screen's left for it, or over the reports while the reader takes the whole screen. */}
-      <UrlViewer renderProse={renderProse} onFollow={follow} place={mode === "docked" ? "page" : "reader"} />
+      <UrlViewer task={task} renderProse={renderProse} onFollow={follow} place={mode === "docked" ? "page" : "reader"} />
       <ReaderMoves box={box} mode={mode} />
       </div>
       </div>

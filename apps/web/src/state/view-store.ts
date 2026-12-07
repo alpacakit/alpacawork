@@ -39,7 +39,7 @@ export function openingPane({ task, pane, event, image }: { task: string; pane?:
  * (`taskAddress`, with `task` null): the screen waits for it, and writes it back as it is.
  */
 export type Navigation = { project: string | null; task: string | null; taskAddress: string | null; full: boolean; pane: ReaderPane; path: string | null; query: string; image: string | null;
-  /** A file read over the reader in the viewer (viewer-target.ts: a Task's file, or one of its code locations): a surface as `image` is. */
+  /** The document read in the viewer (see viewer-target.ts), a surface as `image` is. */
   view: string | null; event: string | null; turnSequence?: boolean;
   /** The analysis face and what is open on it; null on the list of tasks. A task open over it is the reader, as on the list. */
   analysis: AnalysisPlace | null };
@@ -83,7 +83,7 @@ type ViewState = {
   /** The image named by the URL in either the report or file slider. */
   image: string | null;
   setImage: (image: string | null) => void;
-  /** The file read in the viewer over the reader, as the URL's `view` names it. */
+  /** The document read in the viewer over the reader, as the URL's `view` names it. */
   view: string | null;
   setView: (view: string | null) => void;
   /** The report row open in the task's column, as the URL's `event` names it: a time mark, a link or the row itself. */

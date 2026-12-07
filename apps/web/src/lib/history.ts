@@ -23,9 +23,10 @@
  * The part of the browser's Navigation API the page uses: the entry it stands on and those of this page it keeps, each
  * by its key, and a move to one by its key. Missing it (an old browser), the page has none of that to go by.
  */
+type NavigationEntry = { key: string; url: string | null };
 type Navigation = {
-  currentEntry: { key: string } | null;
-  entries: () => { key: string }[];
+  currentEntry: NavigationEntry | null;
+  entries: () => NavigationEntry[];
   traverseTo: (key: string) => { finished: Promise<unknown> };
 };
 const navigationApi = (): Navigation | null => {
@@ -35,6 +36,14 @@ const navigationApi = (): Navigation | null => {
 
 /** The key of the step the page stands on, or null without the Navigation API. */
 export const currentStepKey = () => navigationApi()?.currentEntry?.key ?? null;
+
+/** The actual preceding browser entry, when the browser exposes it to this page. */
+export function previousStep() {
+  const navigation = navigationApi();
+  const entries = navigation?.entries() ?? [];
+  const at = entries.findIndex(entry => entry.key === navigation?.currentEntry?.key);
+  return at > 0 ? entries[at - 1] : undefined;
+}
 
 export type Screen = {
   /** Runs an intent's changes of the screen and writes what it then shows into the URL (as `write` says, if it says). */
