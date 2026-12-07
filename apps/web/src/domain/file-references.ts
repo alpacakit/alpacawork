@@ -70,36 +70,39 @@ export const drawnWords = (nodes: InlineNode[]): string => nodes.map(node => nod
 /** A reference drawn as a link to a file or folder of a Task folder; `label` its words, null where the drawing names it. */
 export type FileReference = { target: Extract<LocalTarget, { kind: "task" }>; label: string | null };
 
+/** One place a Markdown text may name a file, as written: a link's or image's address, code, a bare path or web address. */
+type Written = { kind: "link"; href: string; label: string } | { kind: "code"; text: string } | { kind: "path" | "address"; text: string };
 /**
- * The file references a Markdown text draws, in its order, read as MarkdownBody reads them: each block's line tree
+ * Every place a Markdown text may name a file, in its order, read as MarkdownBody reads them: each block's line tree
  * (inlineNodes; an HTML block's as written), links and images, code, and the addresses and paths in plain words.
+ * Whether one does depends on the Task's files (fileReferences); stops once `visit` says so.
  */
-export function fileReferences(text: string, scope: ReferenceScope): FileReference[] {
-  const found: FileReference[] = [];
-  const add = (target: LocalTarget | null, label: string | null) => {
-    if (target?.kind === "task") found.push({ target, label: label || null });
-  };
+function eachWritten(text: string, visit: (written: Written) => boolean | void) {
+  let done = false;
+  const see = (written: Written) => { if (!done && visit(written) === true) done = true; };
   const words = (value: string) => {
     let last = 0;
-    const paths = (between: string) => { for (const match of between.matchAll(BARE_PATH)) add(pathTarget(match[1]!, scope), null); };
+    const paths = (between: string) => { for (const match of between.matchAll(BARE_PATH)) see({ kind: "path", text: match[1]! }); };
     for (const url of bareUrls(value)) {
       paths(value.slice(last, url.index));
-      add(addressTarget(url.captured, scope), null);
+      see({ kind: "address", text: url.captured });
       last = url.index + url.length;
     }
     paths(value.slice(last));
   };
   const walk = (nodes: InlineNode[], reading: Reading) => {
     for (const node of nodes) {
+      if (done) return;
       const { link, words: own, children } = nodeReading(node, reading);
       if (own === "addresses" && node.kind === "text") words(node.text);
-      if (own === "code" && node.kind === "code") add(codeTarget(node.text, scope), null);
-      if (link) add(writtenTarget(link, scope), linkWords(node));
+      if (own === "code" && node.kind === "code") see({ kind: "code", text: node.text });
+      if (link) see({ kind: "link", href: link, label: linkWords(node) });
       if (children && "children" in node) walk(node.children, children);
     }
   };
   const inline = (content: InlineContent) => walk(inlineNodes(content.text, { markdown: true }), { asWritten: false, inLink: false });
   for (const block of markdownDocument(text).blocks) {
+    if (done) return;
     if (block.type === "heading" || block.type === "p") inline(block.text);
     else if (block.type === "quote") block.paragraphs.forEach(inline);
     else if (block.type === "list") listTexts(block).forEach(inline);
@@ -107,5 +110,22 @@ export function fileReferences(text: string, scope: ReferenceScope): FileReferen
     // An HTML block is drawn in pieces where it closes a fold an earlier block left open, each as written.
     else if (block.type === "html") for (const piece of htmlPieces(block.text)) walk(htmlNodes(piece.text), { asWritten: true, inLink: false });
   }
+}
+
+/** The file references a Markdown text draws, in its order (eachWritten), as its Task's files say they are. */
+export function fileReferences(text: string, scope: ReferenceScope): FileReference[] {
+  const found: FileReference[] = [];
+  eachWritten(text, written => {
+    const target = written.kind === "link" ? writtenTarget(written.href, scope) : written.kind === "code" ? codeTarget(written.text, scope)
+      : written.kind === "path" ? pathTarget(written.text, scope) : addressTarget(written.text, scope);
+    if (target?.kind === "task") found.push({ target, label: written.kind === "link" && written.label || null });
+  });
   return found;
+}
+
+/** Whether a Markdown text may name a file of a Task folder anywhere (eachWritten): only then is it drawn with its Task's files. */
+export function mayNameFiles(text: string): boolean {
+  let any = false;
+  eachWritten(text, () => (any = true));
+  return any;
 }

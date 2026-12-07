@@ -85,10 +85,9 @@ function ownParagraphSource(text: string, scope: EmbedScope): { kind: keyof type
   const kind = href ? fileKind(href) : null;
   if (!href || !kind || !FILE_PARTS[kind].ownParagraph) return null;
   const target = imageTarget(href, scope);
-  if (target && "kind" in target) return target.kind === "task" ? { kind, source: { owner: target.id, path: target.path, known: target.id === task?.id,
-    file: target.file ?? (target.id === task?.id ? task.files.find(file => file.name === target.path) : undefined) } } : null;
+  if (target && "kind" in target) return target.kind === "task" ? { kind, source: { owner: target.id, path: target.path } } : null;
   const embed = !target && task ? reportEmbed(href) : null;
-  return embed && task ? { kind, source: { owner: task.id, path: embed.path, known: true } } : null;
+  return embed && task ? { kind, source: { owner: task.id, path: embed.path } } : null;
 }
 
 /**

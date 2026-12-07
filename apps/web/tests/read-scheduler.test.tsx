@@ -28,6 +28,7 @@ function screen(value = plain, navigationReady = true) {
   onTestFinished(startReadScheduler(client));
   const asked: string[] = [], pending: (() => void)[] = [];
   let hold = false;
+  const failing = new Set<string>();
   vi.spyOn(globalThis, 'fetch').mockImplementation(url => new Promise<Response>(resolve => {
     const query = new URL(String(url), 'http://x'), id = query.searchParams.get('task')!;
     const kind = query.pathname.split('/').pop() as 'view' | 'files' | 'history';
@@ -36,10 +37,12 @@ function screen(value = plain, navigationReady = true) {
     const body = kind === 'view' ? { ...viewsOf(value, sourcePv).find(each => each.task.id === id)! }
       : kind === 'files' ? { generation: 'a', sourcePv, files: [] }
       : { generation: 'a', sourcePv, events: [], oldestKey: null, hasOlder: false, tasks: {} };
-    const answer = () => resolve(new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } }));
+    const answer = () => resolve(failing.has(`${kind} ${id}`)
+      ? new Response(JSON.stringify({ error: { code: 'unavailable', message: 'busy' } }), { status: 503, headers: { 'content-type': 'application/json' } })
+      : new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } }));
     if (hold) pending.push(answer); else answer();
   }));
-  return { client, scheduler: readScheduler(client)!, asked, pending, hold: (value: boolean) => { hold = value; },
+  return { client, scheduler: readScheduler(client)!, asked, pending, failing, hold: (value: boolean) => { hold = value; },
     answerAll: () => { while (pending.length) pending.shift()!(); } };
 }
 const emptyKeyed = { upsert: {}, remove: [] };
@@ -163,4 +166,25 @@ test("opening analysis skips the home list's reads until the list is shown", asy
   // Returning to the list needs no new index receipt to prepare its rows.
   useViewStore.setState({ analysis: null });
   await eventually(() => expect(s.asked).toEqual(['view T2', 'files T2', 'history T2', 'view T1', 'files T1', 'history T1']));
+});
+
+test("a home row's read that failed is not made again by the next live update, even one that came while it was out", async () => {
+  const turns = tree({ tasks: ids.map(id => dto({ id })), home: homeFixture([{ taskId: 'T1', section: 'review' }]) });
+  const s = screen(turns);
+  s.failing.add('view T1');
+  s.hold(true);
+  raise(s.client, {});
+  await eventually(() => expect(s.asked).toEqual(['view T1']));
+  // The list moves on while T1's view is still being read: T1 is wanted again behind it.
+  raise(s.client, {});
+  s.answerAll();
+  await eventually(() => expect(s.asked).toHaveLength(2));
+  s.answerAll();
+  await eventually(() => expect(s.asked).toHaveLength(3));
+  s.answerAll();
+  raise(s.client, {});
+  await new Promise(resolve => setTimeout(resolve, 10));
+  s.answerAll();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(s.asked).toEqual(['view T1', 'files T1', 'history T1']);
 });

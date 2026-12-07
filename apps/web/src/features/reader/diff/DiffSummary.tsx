@@ -7,11 +7,10 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadFailure } from "@/components/ui/loadable";
-import { listedFile, useAttachmentBytes, useWorkspaceInfo } from "@/data/queries";
+import { useAttachmentBytes, useListedFiles, useWorkspaceInfo } from "@/data/queries";
 import { FILE_READ_BYTES, resources } from "@/data/resources";
 import { taskFileLink } from "@/data/task-file-url";
 import { FileLinkAnchor } from "../FileLinkAnchor";
-import type { TaskDetail } from "@/data/types";
 import { showable } from "@/domain/task-files";
 import { viewerAddress } from "@/domain/viewer-target";
 import { useNarrow, useViewStore } from "@/state/view-store";
@@ -22,17 +21,15 @@ import { openView, useViewedCount } from "../viewer/Viewer";
 import { diffNaming, FilesLink, SummaryCounts, type DiffNaming } from "./DiffPages";
 import { CommitCount, DiffTitle } from "./commits";
 
-/** A diff file a body embeds (`![diff](diffs/x.diff)`): the Task that holds it, and its metadata when the body's Task is that one. */
-export type DiffSource = { owner: string; path: string; file?: TaskDetail["files"][number]; known: boolean };
+/** A diff file a body embeds (`![diff](diffs/x.diff)`): the Task that holds it. */
+export type DiffSource = { owner: string; path: string };
 
-const viewFiles = (results: ({ data?: { files: TaskDetail["files"] }; error: unknown; isFetching: boolean; refetch: () => unknown })[]) =>
-  results.map(result => ({ data: result.data, error: result.error, isFetching: result.isFetching, refetch: result.refetch }));
 const headStates = (results: { data?: string; isError: boolean }[]) => results.map(result => ({ data: result.data, error: result.isError }));
 
 /** What a report diff's header says (diffNaming, and the command it was written with); a plain patch has none (`report: null`) until opened. */
 type Head = { report: (DiffNaming & { written: string }) | null };
 type Loaded = { source: DiffSource; name: string } & (
-  | { state: "loading" } | { state: "missing" } | { state: "failed" } | { state: "unreadable" } | { state: "tooLarge"; head: Head | null } | { state: "ready"; head: Head });
+  | { state: "loading" } | { state: "missing" } | { state: "failed"; error: unknown; retry: () => void } | { state: "unreadable" } | { state: "tooLarge"; head: Head | null } | { state: "ready"; head: Head });
 
 /**
  * The diffs a body embeds, in its flow: for each, a row that says how many files and lines it changes and, under that,
@@ -48,9 +45,8 @@ export function DiffSummaryCard({ sources, commands, className }: { sources: Dif
   const narrow = useNarrow();
   const root = useWorkspaceInfo(info => info.root);
   const maxBytes = useAttachmentBytes();
-  const views = useQueries({ queries: sources.map(source => ({ ...resources.taskFiles(root, source.owner), enabled: !source.known })), combine: viewFiles });
-  const listings = sources.map((source, i) => source.known ? undefined : listedFile(views[i]!, source.path));
-  const files = sources.map((source, i) => { const listing = listings[i]; return source.known ? source.file : listing?.state === "found" ? listing.file : undefined; });
+  const listings = useListedFiles(root, sources.map(source => ({ ...source, enabled: true })));
+  const files = listings.map(listing => listing?.state === "found" ? listing.file : undefined);
   const readable = files.map(file => !!file && file.readable !== false && showable(file, maxBytes));
   const heads = useQueries({ queries: sources.map((source, i) => ({
     ...resources.diffHead(root, source.owner, source.path, files[i]?.revision ?? ""), enabled: readable[i]! })), combine: headStates });
@@ -58,7 +54,8 @@ export function DiffSummaryCard({ sources, commands, className }: { sources: Dif
     const file = files[i], head = heads[i]!;
     const base = { source, name: source.path.split("/").at(-1)! };
     const listing = listings[i];
-    if (!file) return { ...base, state: listing?.state === "pending" ? "loading" : listing?.state === "failed" ? "failed" : "missing" };
+    if (listing?.state === "failed") return { ...base, ...listing };
+    if (!file) return { ...base, state: listing?.state === "missing" ? "missing" : "loading" };
     if (file.readable === false || head.error) return { ...base, state: "unreadable" };
     if (!readable[i]) return { ...base, state: "tooLarge", head: null };
     if (head.data === undefined) return { ...base, state: "loading" };
@@ -96,7 +93,7 @@ export function DiffSummaryCard({ sources, commands, className }: { sources: Dif
               {/* How far it has been checked beside the report, once it has been. */}
               <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">{changes}<CommitCount commits={report.commits} />{viewed}</span></>
             : <>{changes}{viewed && <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">{viewed}</span>}</>}
-          {each.state === "failed" && <ReadFailure what={t("diffCard.unreadable", { name: each.name })} error={views[i]!.error} retry={() => void views[i]!.refetch()} />}
+          {each.state === "failed" && <ReadFailure what={t("diffCard.unreadable", { name: each.name })} error={each.error} retry={each.retry} />}
           {each.state !== "ready" && each.state !== "failed" && <p data-diff-failure={each.state} className="m-0 text-sm text-muted">
             {each.state === "missing" ? t("diffCard.missing", { name: each.name }) : each.state === "unreadable"
               ? t("diffCard.unreadable", { name: each.name }) : t("diffCard.tooLarge", { name: each.name })}{" "}

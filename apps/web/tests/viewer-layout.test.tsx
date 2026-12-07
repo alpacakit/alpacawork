@@ -35,7 +35,7 @@ function openViewer(files: Record<string, string>, path: string, unreadable: str
   // The Task's file list, as its files read answers it, put in place once the workspace has seeded its own.
   const Seed = () => { useState(() => {
     queryClient.setQueryData(resources.taskView(data.info.root, "T1").queryKey, { task: { id: "T1" } } as never);
-    queryClient.setQueryData(resources.taskFiles(data.info.root, "T1").queryKey, {
+    queryClient.setQueryData(resources.taskFiles(data.info.root, "T1").queryKey, { generation: "a", sourcePv: 0,
       files: Object.entries(files).map(([name, text]) => ({ name, size: text.length, revision: "r", at: "2026-11-08T00:00:00.000Z",
         ...unreadable.includes(name) ? { readable: false } : {} })) } as never);
   }); return null; };

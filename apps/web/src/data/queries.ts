@@ -559,19 +559,31 @@ export function heldTaskFiles(client: QueryClient, root: string, id: string): Ta
 }
 /** What a Task's files read says of one of its files: there, not there, not known yet, or not readable now. */
 export type ListedFile = { state: "found"; file: TaskDetail["files"][number] } | { state: "missing" } | { state: "pending" }
-  | { state: "failed"; error: unknown };
+  | { state: "failed"; error: unknown; retry: () => void };
 /**
- * One file as its Task's files read (a Query result) says it is. A held list without it says "missing" only once no
- * newer list is being read; a list refused as not there says so too. A list that could not be read is "failed".
+ * One file as its Task's files read says it is (read-model's assessment of `task-files`). "missing" only where that is
+ * known: a current list without it, or the list refused as not there. A held list that is not current says nothing of
+ * a file it lacks: it is "pending" while a newer one is read, "failed" where that read failed.
  */
-export function listedFile(read: { data?: { files: TaskDetail["files"] }; error: unknown; isFetching: boolean }, path: string): ListedFile {
-  const file = read.data?.files.find(each => each.name === path);
+function listedFile(client: QueryClient, root: string, owner: string, path: string): ListedFile {
+  const key = resources.taskFiles(root, owner).queryKey, query = readQuery(client, key);
+  const state = readState<TaskProjectedFilesDTO>(client, key);
+  const file = state.data?.files.find(each => each.name === path);
   if (file) return { state: "found", file };
-  const failure = read.error as { code?: string; detail?: { status?: number } } | null;
+  const failure = query?.state.error as { code?: string; detail?: { status?: number } } | null | undefined;
   if (failure && (["not_found", "task_not_found"].includes(failure.code ?? "") || failure.detail?.status === 404)) return { state: "missing" };
-  if (read.isFetching) return { state: "pending" };
-  if (read.data) return { state: "missing" };
-  return failure ? { state: "failed", error: read.error } : { state: "pending" };
+  if (state.assessment.state === "current") return { state: "missing" };
+  if (query?.state.fetchStatus === "fetching" || !failure) return { state: "pending" };
+  return { state: "failed", error: failure, retry: () => void state.retry?.().catch(() => {}) };
+}
+const sameListing = (a: ListedFile | undefined, b: ListedFile | undefined) => a?.state === b?.state
+  && (a?.state !== "found" || a.file === (b as typeof a).file) && (a?.state !== "failed" || a.error === (b as typeof a).error);
+/** Files of Tasks' folders as their files reads say (listedFile), each read while it is wanted (`enabled`). */
+export function useListedFiles(root: string, wanted: { owner: string; path: string; enabled: boolean }[]): (ListedFile | undefined)[] {
+  const client = useQueryClient();
+  useQueries({ queries: wanted.map(each => ({ ...resources.taskFiles(root, each.owner), enabled: each.enabled })) });
+  return useCacheSnapshot(() => wanted.map(each => each.enabled ? listedFile(client, root, each.owner, each.path) : undefined),
+    (a, b) => a.length === b.length && a.every((each, i) => sameListing(each, b[i])), [root, JSON.stringify(wanted)]);
 }
 /** A Task's detail once both its view and its folder's files are held: a path or file named in it is judged on both. */
 export function taskDetail(task: Task, read: TaskRead, files: TaskDetail["files"] | undefined): TaskDetail | undefined {

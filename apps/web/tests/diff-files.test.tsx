@@ -95,9 +95,10 @@ test("a report diff lists every file with what its header says was done to it, a
 });
 
 function show(text: string, names: string[], served: Record<string, string>, report = true, roots: string[] = []) {
-  const data = screenData(tree({ tasks: [dto()] }));
-  const task = { ...data.tasks[0]!, body: "", logs: [], requestHeads: [], extractRows: {}, reply: undefined,
-    files: names.map(name => ({ name, size: (served[name] ?? "").length, revision: "r", at: "2001-02-04T00:00:00.000Z" })) } as TaskDetail;
+  // The Task's folder holds the files as its files read says.
+  const files = names.map(name => ({ name, size: (served[name] ?? "").length, revision: "r", at: "2001-02-04T00:00:00.000Z" }));
+  const data = screenData(tree({ tasks: [dto({ files })] }));
+  const task = { ...data.tasks[0]!, body: "", logs: [], requestHeads: [], extractRows: {}, reply: undefined, files } as TaskDetail;
   const asked: string[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
     const url = new URL(String(input), "http://localhost"), name = url.searchParams.get("path")!;

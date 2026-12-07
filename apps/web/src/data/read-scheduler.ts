@@ -54,11 +54,15 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
     const options = kind === 'task' ? resources.taskView(at, id) : kind === 'task-files' ? resources.taskFiles(at, id) : resources.history(at, id);
     return client.prefetchQuery({ ...options, retry: false } as Parameters<typeof client.prefetchQuery>[0]);
   };
-  /** Whether a read ahead still has something to do now: nothing held, or what is held needs reading again. */
-  const due = (key: QueryKey) => {
+  /**
+   * Whether a read ahead still has something to do now: nothing held, or what is held needs reading again. The home
+   * list's read of a Task that failed is not made again on its own: opening the Task reads it, or its Retry does.
+   */
+  const due = ({ key, intent }: Wanted) => {
     const query = readQuery(client, key);
     if (!admitsRead(client, key, captureReadBoundary(client))) return false;
     if (!query) return true;
+    if (intent === 'turn' && query.state.status === 'error') return false;
     return !readRefused(query) && query.state.fetchStatus === 'idle' && assessRead(client, query).needsRead;
   };
   const allowed = () => !stopped && host.document.visibilityState !== 'hidden' && !useConnection.getState().offline
@@ -77,7 +81,7 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
         if (opening) { await opening; continue; }
         const [at, next] = [...wanted].sort(([, a], [, b]) => RANK[a.intent] - RANK[b.intent])[0]!;
         wanted.delete(at);
-        if (!due(next.key)) continue;
+        if (!due(next)) continue;
         // One at a time; Query owns the result and its error, so nothing is retried here.
         await read(next.key).catch(() => {});
       }
@@ -121,11 +125,7 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
     const list = { byId: new Map(index.tasks.map(row => [row.id, row])), projects: index.projects };
     for (const row of index.home) {
       if (row.section !== 'review' || !withinProject(row.taskId, project, list)) continue;
-      // A read that failed is not asked again by every live update: opening the Task reads it, or its Retry does.
-      for (const key of opens(row.taskId)) {
-        const query = readQuery(client, key);
-        if (query?.state.data === undefined && query?.state.status !== 'error') want(key, 'turn');
-      }
+      for (const key of opens(row.taskId)) if (readQuery(client, key)?.state.data === undefined) want(key, 'turn');
     }
   };
   const stopView = useViewStore.subscribe((view, before) => {

@@ -12,7 +12,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { listedFile, useAttachmentBytes, useWorkspaceInfo } from "@/data/queries";
+import { useAttachmentBytes, useListedFiles, useWorkspaceInfo } from "@/data/queries";
 import { ApiError } from "@/data/client";
 import { FILE_READ_BYTES, resources } from "@/data/resources";
 import { showable } from "@/domain/task-files";
@@ -133,8 +133,9 @@ function useTaskFile(target: ViewerTarget, enabled: boolean): Read {
   const maxBytes = useAttachmentBytes();
   const view = useQuery({ ...resources.taskView(root, target.owner), enabled });
   const listed = useQuery({ ...resources.taskFiles(root, target.owner), enabled });
-  const task = view.data?.task, files = listed.data?.files, listing = listedFile(listed, target.path);
-  const file = listing.state === "found" ? listing.file : undefined;
+  const [listing] = useListedFiles(root, [{ owner: target.owner, path: target.path, enabled }]);
+  const task = view.data?.task, files = listed.data?.files;
+  const file = listing?.state === "found" ? listing.file : undefined;
   const readable = enabled && !!file && file.readable !== false && showable(file, maxBytes) && file.size <= FILE_READ_BYTES;
   const range = useDiffNaming(target.owner, target.reads === "diff" ? file : undefined);
   const fromText = target.reads === "diff" || drawnFromText(fileReading(target.path));
@@ -152,8 +153,8 @@ function useTaskFile(target: ViewerTarget, enabled: boolean): Read {
   // text (these two with the file itself to open).
   const original = file && <FileLinkAnchor link={taskFileLink(target.owner, file, maxBytes)} />;
   // Missing as the list read says (listedFile); a list that could not be read says so and is read again.
-  const failure = listing.state === "missing" ? <Message tone="caution" icon="file" title={t("viewer.missing")} />
-    : listing.state === "failed" ? <ReadFailure what={t("viewer.cannotOpen")} error={listing.error} retry={() => void listed.refetch()} />
+  const failure = listing?.state === "missing" ? <Message tone="caution" icon="file" title={t("viewer.missing")} />
+    : listing?.state === "failed" ? <ReadFailure what={t("viewer.cannotOpen")} error={listing.error} retry={listing.retry} />
     : file?.readable === false ? <ReadFailure what={t("ruleTab.readFailed")} note={t("ruleTab.readFailedHelp")} />
     : file && !readable ? <Message tone="caution" icon="file" title={t("viewer.tooLarge")} description={original} />
     : fromText && text.data === null && file ? <NotText link={savedFileLink(taskFileUrl(target.owner, file.name, file.revision))} />
