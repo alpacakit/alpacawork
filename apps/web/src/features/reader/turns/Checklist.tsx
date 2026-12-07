@@ -192,13 +192,12 @@ const madeMarked = (list: TaskChecklistView) =>
   new Set(list.groups.flatMap(group => group.items.map(item => item.source.kind === "catalog"))).size > 1;
 
 /**
- * What an opened check's reveal brings into view: the chosen result's own line (not the whole timeline's tall body),
- * or the one line that says what set the mark. The timeline's heading is the fallback when a reopening or setting aside
- * is the lead and no result row is chosen. The list keeps the check's own name at the top of whatever it scrolls.
+ * Reveal the chosen result with its comment, or the standalone result above the timeline. Use the timeline heading
+ * if reopening or setting aside the check leaves no result chosen. Keep the check's name in view in either case.
  */
 export function checklistOpening(well: HTMLElement) {
-  return well.querySelector<HTMLElement>("[data-check-row=result][data-check-selected] [data-check-result-head]")
-    ?? well.querySelector<HTMLElement>("[data-check-said] > p")
+  return well.querySelector<HTMLElement>("[data-check-row=result][data-check-selected]")
+    ?? well.querySelector<HTMLElement>("[data-check-said]")
     ?? well.querySelector<HTMLElement>("[data-check-timeline] > div")
     ?? (well.firstElementChild instanceof HTMLElement ? well.firstElementChild : undefined);
 }

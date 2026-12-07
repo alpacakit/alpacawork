@@ -369,11 +369,11 @@ test("opening and jumping inside the History checklist dropdown scrolls only the
       expect(found).toBeTruthy(); return found!;
     });
     well.getBoundingClientRect = () => new DOMRect(0, 304 - scroller.scrollTop, 300, 220);
-    // The result line is what the reveal brings in; the pressed row (the check's own line) stays above it.
-    const opening = well.querySelector<HTMLElement>("[data-check-said] > p")!;
-    opening.getBoundingClientRect = () => new DOMRect(0, 304 - scroller.scrollTop, 300, 24);
+    const opening = well.querySelector<HTMLElement>("[data-check-said]")!;
+    opening.getBoundingClientRect = () => new DOMRect(0, 304 - scroller.scrollTop, 300, 88);
     for (let n = 0; frames.length && n < 200; n++) frames.shift()!(1000 + n * 1000 / 60);
-    expect(scroller.scrollTop).toBeCloseTo(28);
+    expect(opening.getBoundingClientRect().bottom).toBeCloseTo(scroller.getBoundingClientRect().bottom);
+    expect(lower.getBoundingClientRect().top).toBeGreaterThan(scroller.getBoundingClientRect().top);
     expect(outer.scrollTop).toBe(300);
 
     // Jumping from the chosen result back to it also stays within the dropdown.
@@ -426,7 +426,7 @@ const runSent = (seq: number, kind: "ok" | "ng", at: string, run: string, detail
 const sendersOf = (...runs: string[]) => Object.fromEntries(runs.map(run => [run,
   { role: "member" as const, agent: "claude" as const, modelId: null, effort: null }]));
 
-test("opening a check reveals the chosen result's own line, not the timeline's whole height", async () => {
+test("opening a check reveals the chosen result with its comment", async () => {
   read.checklist.mockResolvedValueOnce({ summary: summary([retried]), senders: {}, groups: [group("Screen", [retried])] });
   const first = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
   (first.container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
@@ -435,12 +435,10 @@ test("opening a check reveals the chosen result's own line, not the timeline's w
   await waitFor(() => expect(shown(row)).toContain("ok said at 2026-12-04T10:40:00Z"));
   const well = row.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] > .flow-root > div")!;
   const lead = checklistOpening(well)!;
-  expect(lead.hasAttribute("data-check-result-head")).toBe(true);
-  expect(lead.closest("[data-check-row=result]")?.getAttribute("data-check-selected")).toBe("true");
-  expect(lead).not.toBe(well.firstElementChild);
+  expect(lead).toBe(well.querySelector("[data-check-row=result][data-check-selected]"));
+  expect(lead.textContent).toContain("ok said at 2026-12-04T10:40:00Z");
   cleanup();
 
-  // A single result said above the timeline reveals that one line, not the whole comment it opens.
   read.checklist.mockResolvedValueOnce({ summary: summary([passed]), senders: {}, groups: [group("Screen", [passed])] });
   const second = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
   (second.container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
@@ -448,7 +446,7 @@ test("opening a check reveals the chosen result's own line, not the timeline's w
   single.click();
   await waitFor(() => expect(said(single)).toContain("ok said at 2026-12-04T10:20:00Z"));
   const singleWell = single.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] > .flow-root > div")!;
-  expect(checklistOpening(singleWell)!.closest("[data-check-said]")).toBeTruthy();
+  expect(checklistOpening(singleWell)).toBe(singleWell.querySelector("[data-check-said]"));
 });
 
 test("a single result with its Run keeps its place in the timeline while its records arrive", async () => {
