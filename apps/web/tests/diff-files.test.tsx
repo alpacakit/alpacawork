@@ -166,8 +166,9 @@ test("the viewer is a surface over the reader; what it reads is a Task's file or
     view: "T1/diffs/a.diff", event: null, analysis: null };
   expect([1, 0].map(depth => { const below = belowSurface(shown, depth); return [below.task, below.view]; })).toEqual([["T1", null], [null, null]]);
   expect(["T1/diffs/a.diff", "T1/notes.md", "T1//home/me/repo/src/a.patch", "T1/../x", "nothing"].map(viewerTarget)).toEqual([
-    { owner: "T1", path: "diffs/a.diff", where: "task", reads: "diff" }, { owner: "T1", path: "notes.md", where: "task", reads: "file" },
-    { owner: "T1", path: "/home/me/repo/src/a.patch", where: "code", reads: "diff" }, null, null]);
+    { kind: "file", owner: "T1", path: "diffs/a.diff", where: "task", reads: "diff" },
+    { kind: "file", owner: "T1", path: "notes.md", where: "task", reads: "file" },
+    { kind: "file", owner: "T1", path: "/home/me/repo/src/a.patch", where: "code", reads: "diff" }, null, null]);
 });
 
 // A patch a member put in the Task folder by hand: git format-patch's mail head, its diffstat and signature around git's diff.

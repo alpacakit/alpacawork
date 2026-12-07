@@ -339,7 +339,7 @@ test("report disclosures share one height and arrow transition on the base motio
   const row = document.querySelector('[data-report-key="log:T1:Lmotion"]')!;
   const body = row.querySelector<HTMLElement>("[data-disclosure-body]")!;
   const button = row.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
-  const arrow = button.querySelector("[data-icon='down']")!;
+  const arrow = button.querySelector("[data-icon='down']")!.parentElement!;
   expect(body.className).toContain("transition-[height]");
   expect(arrow.getAttribute("class")).toContain("duration-(--motion-base)");
   // The newest thing you wrote stands open while no report has come; fold it to see it open again.
