@@ -1,6 +1,6 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { readExecution, readPageFailed, requestOlder } from './read-demand';
-import { listedPlacement, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, requiredReadKeys, subscribeReads } from './read-model';
+import { listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, requiredReadKeys, subscribeReads } from './read-model';
 import { fetchAcceptedResource, ensureReadAnchor, readerTaskRow, readState, recoverReads } from './resources';
 import type { ReadAssessment } from './read-model';
 import { sendDirectIntent } from "./direct-write";
@@ -8,7 +8,7 @@ import { bindIntentTransport, intentKey } from "./write-intent";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { attachmentBytes, DEFAULT_LIMITS, serverSettingsSchema, type ServerSettings } from "@alpacawork/contract";
-import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type ControlRunDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
+import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type LiveRunDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
 import { descendants, indexTasks, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
 import { api, indexKey, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
@@ -377,7 +377,7 @@ function combinePeopleRows<View extends { id: string }, Listed extends { id: str
     return rows;
   };
 }
-const readerPlacements = combinePeopleRows(listedPlacement);
+const readerPlacements = combinePeopleRows((placement: ProjectedIndexDTO['placements'][number]) => placement);
 const readerRuns = combinePeopleRows(listedRun);
 // For a Task listed in the live index, the index carries every running Run as of server.sourcePv:
 // an older view must not resurrect a running Run that the live index already evicted (e.g. finished while a follow-up is queued).
@@ -668,7 +668,7 @@ export function useRefreshAgentLimits(): { refresh: () => Promise<void>; refresh
 export function useStopRun(meta?: WriteOptions) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  return useMutation({ meta, mutationFn: async (run: ControlRunDTO) => {
+  return useMutation({ meta, mutationFn: async (run: Pick<LiveRunDTO, "id">) => {
     await sendDirectIntent(client, intentKey(root, "run/stop", run.id),
       { path: "run/stop", response: "stop", label: run.id }, () => ({ run: run.id }), workspaceWriteBasis());
   } });

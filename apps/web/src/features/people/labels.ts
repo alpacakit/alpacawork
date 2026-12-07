@@ -5,7 +5,7 @@ import { usePeopleStatusFor, useTaskIndexFor } from "@/data/queries";
 import { estimateOf } from "@/domain/estimate";
 import { finishFacts, finishOf, finishWords, type FinishFacts, type FinishWords, type OwnFinish } from "@/domain/finish-words";
 import { placedOn, type PeopleIndex } from "@/domain/people";
-import type { RunActivity } from "@alpacawork/contract/run";
+import type { LiveRunActivityDTO } from "@alpacawork/contract";
 import { minutesSince } from "@/domain/time";
 import { useNow } from "@/state/clock";
 import { stateSince, type TaskIndex } from "@/domain/tasks";
@@ -68,7 +68,7 @@ export function useActivityText() {
   const { t } = useTranslation("people");
   const duration = useDuration();
   const now = useNow();
-  return (activity: RunActivity | null): string => {
+  return (activity: Pick<LiveRunActivityDTO, "at" | "doing" | "kind" | "toolName"> | null): string => {
     if (!activity) return "";
     const ago = duration(activity.at);
     if (ago === null) return "";
@@ -85,7 +85,7 @@ export function useActivityText() {
   };
 }
 
-function activityKindWord(kind: RunActivity["kind"], t: TFunction<"people">): string {
+function activityKindWord(kind: LiveRunActivityDTO["kind"], t: TFunction<"people">): string {
   switch (kind) {
     case "output": return t("people:now.kind.output");
     case "tool_start": return t("people:now.kind.tool_start");

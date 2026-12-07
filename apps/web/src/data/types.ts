@@ -1,5 +1,5 @@
 import type { WriteBasis } from './connection';
-import type { ProjectedIndexDTO, ControlReplyDTO, ControlRunDTO, ControlTaskDTO, RequestHeadDTO, StateLogEntryDTO, TaskProjectedViewDTO } from "@alpacawork/contract/control";
+import type { ProjectedIndexDTO, ControlReplyDTO, LiveRunDTO, ControlTaskDTO, RequestHeadDTO, StateLogEntryDTO, TaskProjectedViewDTO } from "@alpacawork/contract/control";
 
 /** The contract's TASK_STATE is the only list of task states; the screen shows them in its order. */
 export type TaskState = ControlTaskDTO["state"];
@@ -94,7 +94,7 @@ export type WorkspaceInfo = {
   errors: ProjectedIndexDTO["errors"];
   /** Tasks kept from an earlier snapshot because the latest one could not read them. */
   staleIds: string[];
-  runs: ControlRunDTO[];
+  runs: LiveRunDTO[];
   /**
    * Each child list's numbers, each closed page's version, the top level's closed Tasks per scope (`closed`), how many
    * rows the home list has per scope and section (`home`) and every project's menu numbers (`all`).

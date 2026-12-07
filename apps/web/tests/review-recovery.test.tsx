@@ -28,7 +28,7 @@ function setup({restored=true, changed=false, changedTurn=false, changedPlacemen
  {restored?:boolean;changed?:boolean;changedTurn?:boolean;changedPlacement?:boolean;action?:SentIntent['action'];ordinary?:boolean;snapshot?:boolean;failFirst?:boolean;unknownFirst?:boolean}={}) {
  const review=logEntry({id:'submitted',kind:'reported',fromState:'doing',toState:'waiting',title:'Review',...snapshot?{}:{runId:'R3'}});
  const placement={id:'P3',taskId:'T3',agentId:'A1',profileKey:'codex',responsible:true,active:true,revision:changedPlacement?8:7,
-  startedAt:at,endedAt:null,headRunId:null,runtime:{displayState:'idle' as const,reason:null,sourceRunIds:[],runningCount:0,queuedCount:0,since:null,lastOutputAt:null,activityKind:null,toolName:null}};
+  startedAt:at,endedAt:null,headRunId:null,runtime:{displayState:'idle' as const,reason:null,sourceRunIds:[],runningCount:0,queuedCount:0,since:null}};
  const data=screenData(tree({placements:[placement],tasks:[dto({id:'T1'}),taskFixture({id:'T3',parentId:'T1',state:ordinary?'doing':'waiting',hash:changed?currentHash:originalHash,
   log:ordinary?[logEntry()]:[review],ball:ordinary?null:userBall('review',changedTurn?'revised':'submitted',at,snapshot?{}:{aboutRunId:'R3'})})]}));
  const current=data.tasks.find(task=>task.id==='T3')!, original={...current,hash:originalHash,ball:ordinary?null:userBall('review','submitted',at,snapshot?{}:{aboutRunId:'R3'})};

@@ -29,7 +29,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const placement = { id: "P2", taskId: "T2", agentId: "A2", profileKey: "codex", responsible: true,
   active: true, revision: 1, startedAt: at, endedAt: null, headRunId: null,
   runtime: { displayState: "idle" as const, reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-    since: null, lastOutputAt: null, activityKind: null, toolName: null } };
+    since: null } };
 const source = dto({ id: "T1", title: "Source", body: "T2 Please review", log: [logEntry({ id: "L1", kind: "reported",
   title: "Report with links", description: "T2 Please review", actor: { kind: "placement", placementId: "P1" } })] });
 /** T2's history remains separate from its compact reference card. */

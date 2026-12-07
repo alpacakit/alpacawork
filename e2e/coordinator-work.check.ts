@@ -8,17 +8,23 @@ import { test, expect, open, openCoordinator, settleMotion, writeCoordinator } f
 import { readyCoordinator, foldConversation } from './coordinator-fixture.ts';
 import { markCentreGap } from './mark-centre.ts';
 
+function configureWorkAgent(root: string) {
+  const agent = new URL('../tests/fixtures/fake-work-agent.mjs', import.meta.url).pathname;
+  const existing = parse(readFileSync(join(root, 'config.yaml'), 'utf8'));
+  installAgentStub(root, 'claude', [process.execPath, agent]);
+  const setting = fixtureAgentSetting('claude');
+  setting.params.model = ['opus'];
+  setting.params.effort = ['medium'];
+  writeFixtureConfig(root, stringify({ ...existing, agents: { ...existing.agents, fake: setting },
+    coordinatorAiStack: [{ agent: 'fake', values: { model: 'opus', effort: 'medium' } }] }));
+}
+
 test.use({ isolated: true, fixedTime: false });
 for (const phone of [false]) test(`observed work reaches folded and open conversation without rereading it (${phone ? 'phone' : 'pc'})`, async ({ page, runtime }, info) => {
   test.setTimeout(120_000);
   if (phone) await page.setViewportSize({ width: 390, height: 844 });
   else await page.setViewportSize({ width: 1440, height: 1000 });
-  const agent = new URL('../tests/fixtures/fake-work-agent.mjs', import.meta.url).pathname;
-  const existing = parse(readFileSync(join(runtime.root, 'config.yaml'), 'utf8'));
-  installAgentStub(runtime.root, 'claude', [process.execPath, agent]);
-  const setting = fixtureAgentSetting('claude');
-  setting.params.model = ['opus', 'sonnet']; setting.params.effort = ['medium', 'high'];
-  writeFixtureConfig(runtime.root, stringify({ ...existing, agents: { fake: setting, ...existing.agents } }));
+  configureWorkAgent(runtime.root);
   let reads = 0;
   page.on('request', request => { if (request.method() === 'GET' && new URL(request.url()).pathname === '/api/coordinator') reads++; });
   await open(page, runtime);
@@ -97,12 +103,7 @@ for (const phone of [false]) test(`observed work reaches folded and open convers
 /** A long answer's turn at work, its last step under way, in the open conversation at PC width; `finish` ends it. */
 async function longWork(page: import('@playwright/test').Page, runtime: { root: string; origin: string }) {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const agent = new URL('../tests/fixtures/fake-work-agent.mjs', import.meta.url).pathname;
-  const existing = parse(readFileSync(join(runtime.root, 'config.yaml'), 'utf8'));
-  installAgentStub(runtime.root, 'claude', [process.execPath, agent]);
-  const setting = fixtureAgentSetting('claude');
-  setting.params.model = ['opus']; setting.params.effort = ['medium'];
-  writeFixtureConfig(runtime.root, stringify({ ...existing, agents: { fake: setting, ...existing.agents } }));
+  configureWorkAgent(runtime.root);
   await open(page, runtime);
   await writeCoordinator(page);
   await readyCoordinator(page, runtime);
@@ -201,12 +202,7 @@ test('an opened log, a step opened in it and the focus there stay as they are wh
 test('an answer\'s work opens with the conversation moved only as far as its list needs', async ({ page, runtime }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
-  const agent = new URL('../tests/fixtures/fake-work-agent.mjs', import.meta.url).pathname;
-  const existing = parse(readFileSync(join(runtime.root, 'config.yaml'), 'utf8'));
-  installAgentStub(runtime.root, 'claude', [process.execPath, agent]);
-  const setting = fixtureAgentSetting('claude');
-  setting.params.model = ['opus']; setting.params.effort = ['medium'];
-  writeFixtureConfig(runtime.root, stringify({ ...existing, agents: { fake: setting, ...existing.agents } }));
+  configureWorkAgent(runtime.root);
   for (const stage of ['end', 'unknown', 'update', 'finish']) writeFileSync(join(runtime.root, `work-${stage}`), '');
   await open(page, runtime);
   await writeCoordinator(page);
@@ -268,12 +264,7 @@ test('an answer\'s work opens with the conversation moved only as far as its lis
 test('a sent message goes to the end, under what was said; nothing moves under a held hand; a press goes back down', async ({ page, runtime }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
-  const agent = new URL('../tests/fixtures/fake-work-agent.mjs', import.meta.url).pathname;
-  const existing = parse(readFileSync(join(runtime.root, 'config.yaml'), 'utf8'));
-  installAgentStub(runtime.root, 'claude', [process.execPath, agent]);
-  const setting = fixtureAgentSetting('claude');
-  setting.params.model = ['opus']; setting.params.effort = ['medium'];
-  writeFixtureConfig(runtime.root, stringify({ ...existing, agents: { fake: setting, ...existing.agents } }));
+  configureWorkAgent(runtime.root);
   const gate = (stage: string) => join(runtime.root, `work-${stage}`);
   for (const stage of ['end', 'unknown', 'update', 'finish']) writeFileSync(gate(stage), '');
   await open(page, runtime);

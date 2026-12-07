@@ -431,7 +431,7 @@ function RowTitle({ task }: { task: Task }) {
 test("title keys respect active responsible runs and offline sends; C makes no Task anywhere", async () => {
   vi.spyOn(globalThis, "fetch");
   const runtime: PlacementDTO["runtime"] = { displayState: "idle", reason: null, sourceRunIds: [], runningCount: 0,
-    queuedCount: 0, since: null, lastOutputAt: null, activityKind: null, toolName: null };
+    queuedCount: 0, since: null };
   const placement = (id: string, taskId: string, headRunId: string | null, running: boolean): PlacementDTO => ({ id, taskId, agentId: `A-${id}`,
     profileKey: "codex", responsible: true, active: true, revision: 1, startedAt: at, endedAt: null, headRunId,
     runtime: running ? { ...runtime, displayState: "running", sourceRunIds: [headRunId!], runningCount: 1, since: at } : runtime });

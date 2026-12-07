@@ -217,7 +217,7 @@ test.each([false, true])('a queued child keeps its grouped parent working, with 
       log: [created(now - 30 * minute), report('Lqueued', now - 20 * minute, 'doing', 60)] })];
     const placement = { ...canonical.placements[0]!, id: 'P2', taskId: 'T2',
       runtime: { ...canonical.placements[0]!.runtime, displayState: 'idle' as const, runningCount: 0, queuedCount: 1,
-        sourceRunIds: ['R22'], since: null, lastOutputAt: null } };
+        sourceRunIds: ['R22'], since: null } };
     const data = served(tree({ tasks, placements: [placement],
       runs: [run('R22', { taskId: 'T2', placementId: 'P2', state: 'queued', startedAt: null, endedAt: null })],
       home: homeFixture([{ taskId: 'T1', section: 'doing' }]) }));
@@ -298,7 +298,7 @@ test.each([false, true])('no row counts the children at work under it; each keep
   const phone = narrowScreen(narrow);
   try {
     const at = (id: string, taskId: string, displayState: 'running' | 'attention') => ({ ...canonical.placements[0]!, id, taskId,
-      runtime: { ...canonical.placements[0]!.runtime, displayState, since: iso(now - 5 * minute), lastOutputAt: iso(now) } });
+      runtime: { ...canonical.placements[0]!.runtime, displayState, since: iso(now - 5 * minute) } });
     const tasks = [dto({ id: 'T1', state: 'doing' }), dto({ id: 'T2', state: 'doing' }), taskFixture({ id: 'T3', state: 'todo' }),
       taskFixture({ id: 'T4', state: 'doing', ball: userBall('limit', 'L2', iso(now - minute), { count: 1 }) })];
     const placements = [at('P1', 'T1', 'running'), at('P2', 'T2', 'attention')];

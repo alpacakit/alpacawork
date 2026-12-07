@@ -1,3 +1,4 @@
+import { liveRunOf } from '@alpacawork/contract/control';
 import { memo } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen } from '@testing-library/react';
@@ -70,7 +71,7 @@ test('real patches preserve unrelated Run subscribers, but publish subtree Run c
   const priorRuns = people.runsByTask.get('T11');
   delta('unrelated Task', { tasks: { upsert: [{ ...index.tasks.find(task => task.id === 'T2')!, title: 'Renamed sibling', hash: '4'.repeat(64), version: 2 }], remove: [] } });
   const unchangedRuns = people.runsByTask.get('T11') === priorRuns;
-  const continuation = run('R3', { taskId: 'T11', resumes: 'R1', state: 'queued', startedAt: null, endedAt: null });
+  const continuation = liveRunOf(run('R3', { taskId: 'T11', resumes: 'R1', state: 'queued', startedAt: null, endedAt: null }));
   delta('add Run', { runs: { upsert: [continuation], remove: [] } });
   expect(probe('T11')).toEqual({ runs: [['R1', 'failed'], ['R3', 'queued']], failures: [['R1', null]] });
   const startedAt = '2026-09-24T09:00:00Z';
@@ -80,7 +81,7 @@ test('real patches preserve unrelated Run subscribers, but publish subtree Run c
   const beforeActivity = statusDraws;
   delta('live output', { runs: { upsert: [{ ...running, activity: {
     at: startedAt, kind: 'tool_start', toolName: 'Bash', doing: null, note: { at: startedAt, text: 'Checking the result' }, context: null,
-    steps: [],
+    latestStep: null,
   } }], remove: [] } });
   expect(screen.getByTestId('note-T11').textContent).toBe('Checking the result');
   expect(statusDraws).toBe(beforeActivity);

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { contextPercent, type ContextView } from "@alpacawork/contract/agent-context";
+import { contextPercent, type ContextUsage } from "@alpacawork/contract/agent-context";
 import { HelpTip, Tip } from "@/components/ui/tip";
 import { TONE_TEXT, UsageRing, percentText } from "@/components/ui/usage-ring";
 import { compactionCut } from "@alpacawork/contract/run";
@@ -24,7 +24,7 @@ const LOST_IN_CONVERSATION = "https://arxiv.org/abs/2505.06120";
  * The words a context's figures are said in: the face's figure (the percent, else the tokens; "—" while it waits), the
  * tokens used and the window in full, and the name a reader and a pointer's tip give them.
  */
-export function useContextWords(context: ContextView | null) {
+export function useContextWords(context: ContextUsage | null) {
   const { t, i18n } = useTranslation("people");
   // None yet (a conversation that has not answered): it waits, as one just compacted does.
   const figure = context ? contextFigure(context) : { percent: null, tone: "normal" as const, open: false, waiting: true };
@@ -60,7 +60,7 @@ function ContextFigures({ words }: { words: ReturnType<typeof useContextWords> }
  * `conversations`, the Task's conversation changes by time (ConversationList); on a line that is itself pressed (a
  * child's), the figures are its tooltip instead.
  */
-export function ContextMeter({ context, press, conversations }: { context: ContextView | null; press: boolean; conversations?: TaskConversations }) {
+export function ContextMeter({ context, press, conversations }: { context: ContextUsage | null; press: boolean; conversations?: TaskConversations }) {
   const { t } = useTranslation("people");
   const words = useContextWords(context);
   const { figure, label } = words;

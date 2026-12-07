@@ -1,12 +1,11 @@
 /** Prepare own and subtree Run time for display clocks. */
 import { addTokenCounters, runUsage, sumUsage, type TokenCounters } from "@alpacawork/contract";
-import type { ControlRunDTO } from "@alpacawork/contract/control";
 import type { TaskIndex } from "./tasks";
 
 /** Recorded elapsed time plus the starts of live Runs; the display clock adds the time still passing. */
 export type WorkTime = { doneMs: number; runningSince: readonly number[] };
 
-export function taskWorkTime(taskId: string, index: TaskIndex, runsByTask: ReadonlyMap<string, readonly ControlRunDTO[]>): { own: WorkTime; subtree: WorkTime } {
+export function taskWorkTime(taskId: string, index: TaskIndex, runsByTask: ReadonlyMap<string, readonly Parameters<typeof runUsage>[0][]>): { own: WorkTime; subtree: WorkTime } {
   const task = index.byId.get(taskId);
   const runs = runsByTask.get(taskId) ?? [];
   const doneMs = task?.usage?.runMs ?? sumUsage(runs, null).runMs;

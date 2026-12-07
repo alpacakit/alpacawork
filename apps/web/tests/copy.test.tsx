@@ -26,7 +26,7 @@ async function inEnglish() {
 const owner = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true,
   active: true, revision: 1, startedAt: at, endedAt: null, headRunId: null,
   runtime: { displayState: "idle" as const, reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-    since: null, lastOutputAt: null, activityKind: null, toolName: null } };
+    since: null } };
 
 test("a task is copied as its id, one space, and its title; a report as its title, a blank line, and its Markdown", () => {
   expect(taskCopy({ id: "T11", title: "Build the Working column using option A (fold to one line; use ⌄ for each agent's time, tokens and stop)" }))

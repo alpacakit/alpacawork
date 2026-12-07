@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupIndexFixture as setup } from './helpers/index-fixture.ts';
 import {
-  bodyHash, controlRunSchema, placementSchema, taskHistoryWindowSchema as taskHistorySchema,
+  bodyHash, controlRunSchema, controlTreeSchema, taskHistoryWindowSchema as taskHistorySchema,
   taskTimelineLaneSchema, applyTimelinePatch, timelineNoteOf, type ControlTreeDTO,
 } from '@alpacawork/contract/control';
 import { canonicalValues, PARENT_VISIBLE_EVENTS, type Ball, type TaskValues } from '@alpacawork/contract';
@@ -63,7 +63,7 @@ test('History: one row per record, the event it is and who wrote it, none made u
   const feed = snapshotReads();
   feed.update(h.screen({ ...tree,
     tasks: [...tree.tasks.map(task => task.id === child.id ? { ...task, state: 'done' as const, log } : task), grandchild],
-    placements: [...tree.placements.filter(each => each.id !== 'P1'), placementSchema.parse({ id: 'P1', taskId: child.id, agentId: 'A1', profileKey: 'codex',
+    placements: [...tree.placements.filter(each => each.id !== 'P1'), controlTreeSchema.shape.placements.element.parse({ id: 'P1', taskId: child.id, agentId: 'A1', profileKey: 'codex',
       responsible: true, active: true, revision: 1, startedAt: at(0), endedAt: null, headRunId: null,
       runtime: { displayState: 'idle', reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0, since: null, lastOutputAt: null, activityKind: null, toolName: null } })],
     requests: [request('Q1', 'human', 1), request('Qret', 'returns', 6)],
@@ -382,7 +382,7 @@ test('History projects authors, recipients, answer words and causal delivery lin
   const parent = tree.tasks.find(task => task.id === h.parent.id)!;
   const child = tree.tasks.find(task => task.id === h.child.id)!;
   const at = (minute: number) => new Date(Date.UTC(2026, 9, 24, 10, minute)).toISOString();
-  const placementOf = (id: string, taskId: string, responsible: boolean, profileKey = 'fake') => placementSchema.parse({
+  const placementOf = (id: string, taskId: string, responsible: boolean, profileKey = 'fake') => controlTreeSchema.shape.placements.element.parse({
     ...tree.placements[0]!, id, taskId, responsible, profileKey, active: true, endedAt: null,
   });
   const own = placementOf('Powner', parent.id, false); // Released/current role does not rewrite historical authorship.

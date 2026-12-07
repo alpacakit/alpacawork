@@ -4,7 +4,7 @@ import { intentKey, useWriteIntent } from "@/data/write-intent";
 import { useTranslation } from "react-i18next";
 import { notify } from "@/lib/notify";
 import { useQueryClient } from "@tanstack/react-query";
-import type { ControlRunDTO } from "@alpacawork/contract/control";
+import type { LiveRunDTO } from "@alpacawork/contract/control";
 import { runStopInput } from "@alpacawork/contract/inputs";
 import { rereadWorkspaceIndex, useStopRun, useWorkspaceInfo } from "@/data/queries";
 import { useDialogStore, type RunFormTarget } from "@/state/dialog-store";
@@ -22,7 +22,7 @@ export function RunFormDialog({ target }: { target: RunFormTarget }) {
   return <RunActionForm run={run} />;
 }
 
-function RunActionForm({ run }: { run: ControlRunDTO }) {
+function RunActionForm({ run }: { run: LiveRunDTO }) {
   const { t } = useTranslation("forms");
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);

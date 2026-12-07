@@ -1,4 +1,4 @@
-import type { ProjectedIndexDTO, ControlRunDTO, PlacementDTO, TaskRowDTO, TaskTimelineLaneDTO } from "@alpacawork/contract/control";
+import type { ProjectedIndexDTO, LiveRunDTO, LivePlacementDTO, TaskRowDTO, TaskTimelineLaneDTO } from "@alpacawork/contract/control";
 import { runFailureResolution } from "@alpacawork/contract/run";
 import type { TimelineLog, TimelineRun } from "./history";
 import { sameValue } from "./history-rows";
@@ -12,25 +12,25 @@ import { sameValue } from "./history-rows";
 
 type Crew = {
   /** The current responsible placement; null when the task has none. */
-  responsible: PlacementDTO | null;
+  responsible: LivePlacementDTO | null;
   /** Active placements other than the responsible one, in the order they started. */
-  members: PlacementDTO[];
+  members: LivePlacementDTO[];
 };
 export type PeopleIndex = {
   tasks: ReadonlyMap<string, TaskRowDTO>;
   children: ReadonlyMap<string | null, TaskRowDTO[]>;
-  placements: ReadonlyMap<string, PlacementDTO>;
+  placements: ReadonlyMap<string, LivePlacementDTO>;
   crews: ReadonlyMap<string, Crew>;
-  runs: ReadonlyMap<string, ControlRunDTO>;
-  runsByTask: ReadonlyMap<string, ControlRunDTO[]>;
-  failuresByTask: ReadonlyMap<string, { run: ControlRunDTO; resolvedBy: ControlRunDTO | null }[]>;
-  runsByPlacement: ReadonlyMap<string, ControlRunDTO[]>;
+  runs: ReadonlyMap<string, LiveRunDTO>;
+  runsByTask: ReadonlyMap<string, LiveRunDTO[]>;
+  failuresByTask: ReadonlyMap<string, { run: LiveRunDTO; resolvedBy: LiveRunDTO | null }[]>;
+  runsByPlacement: ReadonlyMap<string, LiveRunDTO[]>;
 };
 
-const byStart = (a: PlacementDTO, b: PlacementDTO) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id);
+const byStart = (a: LivePlacementDTO, b: LivePlacementDTO) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id);
 const runNumbers = new Intl.Collator(undefined, { numeric: true });
 /** Request order: accepted time, then the Run ID, so equal times stay fixed. */
-const byRequest = (a: ControlRunDTO, b: ControlRunDTO) =>
+const byRequest = (a: LiveRunDTO, b: LiveRunDTO) =>
   a.createdAt.localeCompare(b.createdAt) || runNumbers.compare(a.id, b.id);
 
 const emptyCrew: Crew = { responsible: null, members: [] };
@@ -72,7 +72,7 @@ function indexTasks(rows: PeopleRows["tasks"], previous?: PeopleIndex) {
 }
 
 function indexPlacements(rows: PeopleRows["placements"], previous?: PeopleIndex) {
-  const placements = new Map<string, PlacementDTO>();
+  const placements = new Map<string, LivePlacementDTO>();
   const crews = new Map<string, Crew>();
   for (const placement of rows) {
     placements.set(placement.id, placement);
@@ -97,9 +97,9 @@ function indexPlacements(rows: PeopleRows["placements"], previous?: PeopleIndex)
 }
 
 function indexRuns(rows: PeopleRows["runs"], previous?: PeopleIndex) {
-  const runs = new Map<string, ControlRunDTO>();
-  const runsByPlacement = new Map<string, ControlRunDTO[]>();
-  const runsByTask = new Map<string, ControlRunDTO[]>();
+  const runs = new Map<string, LiveRunDTO>();
+  const runsByPlacement = new Map<string, LiveRunDTO[]>();
+  const runsByTask = new Map<string, LiveRunDTO[]>();
   // All three indexes read the same Runs; retain input order until the placement lists are sorted below.
   for (const run of rows) {
     runs.set(run.id, run);
@@ -152,18 +152,15 @@ const runsAwaitingDecision = (people: PeopleIndex) => {
   return known;
 };
 /**
- * A Run or placement as it stands apart from its agent's work going on: a Run's activity and usage, a placement's last
- * output and tool. These change many times a second while it works; the working card reads them itself.
+ * Run activity and usage can change many times a second while the agent works. The working card reads them itself.
  */
-const apartFromWork = (item: ControlRunDTO | PlacementDTO) => "runtime" in item
-  ? { ...item, runtime: { ...item.runtime, lastOutputAt: null, activityKind: null, toolName: null } }
-  : { ...item, activity: null, usage: null };
-const sameItemApartFromWork = (a: ControlRunDTO | PlacementDTO | undefined, b: ControlRunDTO | PlacementDTO | undefined) =>
+const apartFromWork = (item: LiveRunDTO | LivePlacementDTO) => "runtime" in item ? item : { ...item, activity: null, usage: null };
+const sameItemApartFromWork = (a: LiveRunDTO | LivePlacementDTO | undefined, b: LiveRunDTO | LivePlacementDTO | undefined) =>
   a === b || !!a && !!b && sameValue(apartFromWork(a), apartFromWork(b));
-const sameApartFromWork = <T extends ControlRunDTO | PlacementDTO>(a: readonly T[], b: readonly T[]) =>
+const sameApartFromWork = <T extends LiveRunDTO | LivePlacementDTO>(a: readonly T[], b: readonly T[]) =>
   a === b || a.length === b.length && a.every((item, at) => sameItemApartFromWork(item, b[at]));
 
-export const sameRunsApartFromWork = (a: readonly ControlRunDTO[] | undefined, b: readonly ControlRunDTO[] | undefined) =>
+export const sameRunsApartFromWork = (a: readonly LiveRunDTO[] | undefined, b: readonly LiveRunDTO[] | undefined) =>
   a === b || !!a && !!b && sameApartFromWork(a, b);
 
 export const sameCrewApartFromWork = (a: Crew | undefined, b: Crew | undefined) => {
@@ -195,7 +192,7 @@ export const sameForFeed = (a: PeopleIndex, b: PeopleIndex, taskId: string) => a
 export const crewOf = (taskId: string, people: PeopleIndex): Crew => people.crews.get(taskId) ?? emptyCrew;
 
 /** Responsible first, then members: the people currently placed on the task. */
-export function placedOn(taskId: string, people: PeopleIndex): PlacementDTO[] {
+export function placedOn(taskId: string, people: PeopleIndex): LivePlacementDTO[] {
   const crew = crewOf(taskId, people);
   return crew.responsible ? [crew.responsible, ...crew.members] : crew.members;
 }

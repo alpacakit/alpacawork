@@ -14,9 +14,12 @@ export function runSpan(run: TimedRun, now: number | null): { from: number; to: 
   return { from, to };
 }
 
-type UsageSource = Pick<ControlRunDTO, 'startedAt' | 'endedAt' | 'state' | 'processStarted' | 'usage'>;
+type UsageRecord = TimedRun & Pick<ControlRunDTO, 'processStarted' | 'usage'>;
+type UsageSource = Omit<UsageRecord, 'usage'> & {
+  usage?: Pick<NonNullable<UsageRecord['usage']>, 'run'> | null;
+};
 
-export function runUsageSource(run: Pick<ReadRunRecord, 'started_at' | 'ended_at' | 'state' | 'pids' | 'usage'>): UsageSource {
+export function runUsageSource(run: Pick<ReadRunRecord, 'started_at' | 'ended_at' | 'state' | 'pids' | 'usage'>): UsageRecord {
   return { startedAt: run.started_at, endedAt: run.ended_at, state: run.state,
     processStarted: run.pids.agent !== null,
     usage: run.usage ? { run: run.usage.run, includesEarlier: run.usage.includesEarlier } : null };

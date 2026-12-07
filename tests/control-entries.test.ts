@@ -516,11 +516,12 @@ test('SSE notices an external Run database commit without a Task file change', a
       });
       let current = await nextSnapshot();
       while (!current.runs.some(run => run.id === id)) current = await nextSnapshot();
-      assert.equal(current.runs.find(run => run.id === id)?.session, null);
+      assert.equal(current.runs.find(run => run.id === id)?.usage, null);
       // Updating an existing row does not touch a Run folder or a Task document.
-      store.write(tx => tx.update({ ...tx.get(id)!, session: { provider: 'codex', id: 'synthetic-session' } }));
-      while (current.runs.find(run => run.id === id)?.session?.id !== 'synthetic-session') current = await nextSnapshot();
-      assert.equal(current.runs.find(run => run.id === id)?.session?.id, 'synthetic-session');
+      const usage = { run: { input: 12, cacheRead: 2, cacheWrite: 0, output: 6 }, conversation: null, includesEarlier: false };
+      store.write(tx => tx.update({ ...tx.get(id)!, usage }));
+      while (!current.runs.find(run => run.id === id)?.usage) current = await nextSnapshot();
+      assert.deepEqual(current.runs.find(run => run.id === id)?.usage, { run: usage.run });
       assert.ok(store.read().every(run => run.state === 'succeeded'));
     } finally { store.close(); }
   } catch (error) {
@@ -573,7 +574,9 @@ test('an existing SSE subscriber receives CLI task, project and settings commits
       '--op-id', 'sse-placement');
     const placementId = assigned.agent.placement.id;
     while (!current.placements.some(item => item.id === placementId)) current = await stream.index();
-    assert.equal(current.placements.find(item => item.id === placementId)?.agentId, assigned.agent.agent.id);
+    const placed = current.placements.find(item => item.id === placementId);
+    assert.equal(placed?.taskId, h.lone.id);
+    assert.equal(placed?.responsible, true);
     const settings = await readServerSettings(h.root);
     const response = await fetch(new URL('/api/commands/config/set', h.server.url), { method: 'POST',
       headers: { 'content-type': 'application/json' },

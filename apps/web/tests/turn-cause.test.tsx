@@ -13,8 +13,7 @@ beforeAll(() => startI18n());
 
 const placement = { id: "P1", taskId: "T1", agentId: "A-P1", profileKey: "codex", responsible: true, active: true, revision: 1,
   startedAt: at, endedAt: null, headRunId: "R2",
-  runtime: { displayState: "attention" as const, reason: "exit" as const, sourceRunIds: [], runningCount: 0, queuedCount: 0, since: null,
-    lastOutputAt: null, activityKind: null, toolName: null } };
+  runtime: { displayState: "attention" as const, reason: "exit" as const, sourceRunIds: [], runningCount: 0, queuedCount: 0, since: null } };
 /** The error record a Run's end links on its Task (task-transition's link): it names the Run whose end failed it. */
 const failedBy = (runId: string, extra: ReturnType<typeof logEntry>[] = []) => [logEntry({ id: "L1", userRequested: true }),
   logEntry({ id: `LEND${runId}`, kind: "linked", at: "2026-09-24T09:05:00Z", fromState: "doing", toState: "error", runId }), ...extra];

@@ -1,3 +1,4 @@
+import { liveRunOf } from '@alpacawork/contract/control';
 import { sendDirectIntent, checkDirectIntent } from '../src/data/direct-write';
 import { intentKey, useWriteIntentStore, checkWriteIntent } from '../src/data/write-intent';
 import { rememberWriteIdentity } from '../src/data/write-identity';
@@ -488,7 +489,7 @@ test('readerPeopleFor does not resurrect a running Run evicted by a newer live i
     ...initialIndex,
     rev: initialIndex.rev + 1,
     sourcePv: nextPv,
-    runs: [queued],
+    runs: [liveRunOf(queued)],
     requiredPv: { ...initialIndex.requiredPv, view: { ...initialIndex.requiredPv.view, T9: nextPv } },
   };
   receiveFullIndex(queryClient, nextIndex);

@@ -5,11 +5,11 @@ import type { Ball } from "@alpacawork/contract";
 import { dto, logEntry, decideItem, questionFixture, screenData, taskFixture, tree, userBall, run, type TaskFixture } from "./fixtures";
 
 type Display = "running" | "attention" | "idle" | "unknown";
-const placement = (id: string, taskId: string, displayState: Display, extra: { since?: string; lastOutputAt?: string; queued?: number; responsible?: boolean } = {}) => ({
+const placement = (id: string, taskId: string, displayState: Display, extra: { since?: string; queued?: number; responsible?: boolean } = {}) => ({
   id, taskId, agentId: `A-${id}`, profileKey: "codex", responsible: extra.responsible ?? true,
   active: true, revision: 1, startedAt: "2026-10-16T09:00:00Z", endedAt: null, headRunId: null,
   runtime: { displayState, reason: null, sourceRunIds: [], runningCount: displayState === "running" ? 1 : 0, queuedCount: extra.queued ?? 0,
-    since: extra.since ?? null, lastOutputAt: extra.lastOutputAt ?? null, activityKind: null, toolName: null } });
+    since: extra.since ?? null } });
 /** T1 waiting since its report at 10:00, on the turn the server gives it (none unless given). */
 const waiting = (ball: Ball | null = null) => taskFixture({ state: "waiting", ball,
   log: [logEntry(), logEntry({ id: "L2", kind: "reported", at: "2026-10-16T10:00:00Z", toState: "waiting" })] });
@@ -22,15 +22,15 @@ const of = (tasks: (ReturnType<typeof dto> | TaskFixture)[], placements: ReturnT
   const data = screenData(tree({ tasks, placements, ...projected }));
   return (id = "T1", runningBelow = 0) => {
     const task = data.people.tasks.get(id)!;
-    const { kind, ...status } = projectRowFacts(task, [...data.people.placements.values()], projected.runs ?? [], runningBelow, runningBelow, 0);
+    const { kind, ...status } = projectRowFacts(task, placements.filter(placement => placement.taskId === id), projected.runs ?? [], runningBelow, runningBelow, 0);
     return { status, kind };
   };
 };
 
 test("a running task says when its oldest running Run started, whoever runs", () => {
   const facts = of([dto({ state: "doing" })], [
-    placement("P1", "T1", "running", { since: "2026-10-16T11:00:00Z", lastOutputAt: "2026-10-16T11:10:00Z" }),
-    placement("P2", "T1", "running", { since: "2026-10-16T11:30:00Z", lastOutputAt: "2026-10-16T11:40:00Z", responsible: false }),
+    placement("P1", "T1", "running", { since: "2026-10-16T11:00:00Z" }),
+    placement("P2", "T1", "running", { since: "2026-10-16T11:30:00Z", responsible: false }),
   ], {runs:[
     run('R1',{placementId:'P1',state:'running',startedAt:'2026-10-16T11:00:00Z',activity:{at:'2026-10-16T11:10:00Z',kind:'output',toolName:null,doing:null,note:null,context:null,steps:[]}}),
     run('R2',{placementId:'P2',state:'running',startedAt:'2026-10-16T11:30:00Z',activity:{at:'2026-10-16T11:40:00Z',kind:'output',toolName:null,doing:null,note:null,context:null,steps:[]}}),

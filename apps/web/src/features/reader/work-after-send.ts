@@ -1,4 +1,4 @@
-import type { TaskHistoryWindowDTO, ControlRunDTO } from "@alpacawork/contract/control";
+import type { TaskHistoryWindowDTO, LiveRunDTO } from "@alpacawork/contract/control";
 import { isWorking } from "@/domain/working";
 import { scrollReport } from "./scroll-report";
 
@@ -27,7 +27,7 @@ export function cancelWorkAfterSend(message?: string) {
 
 /** A read of the newest History window and a Run change may land in either order. */
 export function showWorkAfterSend(taskId: string, events: readonly HistoryEvent[] | undefined,
-  runs: readonly ControlRunDTO[] | undefined, feed: HTMLElement | null) {
+  runs: readonly LiveRunDTO[] | undefined, feed: HTMLElement | null) {
   const waiting = reveal;
   if (waiting?.taskId !== taskId || waiting.stop || !runs?.length || !events || !feed) return;
   for (const event of events) {

@@ -13,7 +13,7 @@ import { errorRunReason, historyRunKind, historyRunReason } from './row-facts.js
 import { controlTaskView } from '../control/task-dto.js';
 import { PROJECT_VALUES } from '../control/task-values-store.js';
 import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
-import { replyOf, withoutActivity } from './screen-derive.js';
+import { replyOf, taskViewRun } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
 import { nameConversationReports, recordedRequests, recordedRun } from './projected-records.js';
 import { historyTurnBoundaries } from './history-turn-boundaries.js';
@@ -379,7 +379,7 @@ export function projectedView(frame: PublishedFrame, id: string): TaskProjectedV
       return ancestor ? [{ id: ancestor.id, title: ancestor.meta.title, parentId: ancestor.meta.parentId,
         kind: ancestor.meta.kind, lifecycle: ancestor.meta.lifecycle }] : [];
     }),
-    ...withoutActivity({ placements, runs: derived.runs.filter(run => ids.has(run.id)) }),
+    placements, runs: derived.runs.filter(run => ids.has(run.id)).map(taskViewRun),
     requestHeads: recordedRequests(records, id).map(({ body, ...request }) => ({ ...request,
       headline: requestHeading(body).words, bodyBytes: Buffer.byteLength(body, 'utf8') })),
     values: { values: task.values, fields: [...schema.fields], from: schema.from,

@@ -1,9 +1,13 @@
 import { controlRunFixture } from './helpers/control-run-fixture.ts';
 import type { RunRecord } from '@alpacawork/contract/run';
 import { test } from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { failureAttentionWindow, placementRuntimeSchema, type ControlRunDTO } from '@alpacawork/contract';
-import { projectPlacementRuntimes } from '@alpacawork/backend/test-dist/control/runtime.js';
+import { placementActivity, projectPlacementRuntimes } from '@alpacawork/backend/test-dist/control/runtime.js';
+import { initializeControlFixture } from './helpers/control-fixture.ts';
 import { projectPlacements } from '@alpacawork/backend/test-dist/control/tree.js';
 
 const at = (minute: number) => `2026-09-29T00:${String(minute).padStart(2, '0')}:00.000Z`;
@@ -14,15 +18,15 @@ function run(id: string, fields: Partial<RunRecord> = {}): ControlRunDTO {
 const activity = (id: string) => id === 'R2' ? { at: at(3), kind: 'tool_start' as const, toolName: 'Bash', note: null, doing: null, context: null, steps: [] } : null;
 const placement = { id: 'P1', endedAt: null as string | null };
 const task = { state: 'doing', stateLog: [{ at: at(0), toState: 'doing' }] };
-const runtime = (runs: readonly ControlRunDTO[] | null, activityOf = activity,
+const runtime = (runs: readonly ControlRunDTO[] | null,
   currentPlacement = placement, currentTask = task) =>
   projectPlacementRuntimes([{ ...currentPlacement, taskId: 'T1' }], new Map([['T1', currentTask]]),
-    runs, activityOf).get(currentPlacement.id)!;
+    runs).get(currentPlacement.id)!;
 
 test('running is based on Run state; absent output does not imply idle', () => {
   const current = run('R1', { state: 'running', started_at: at(1) });
-  const view = placementRuntimeSchema.parse(runtime([current], () => null));
-  assert.deepEqual([view.displayState, view.since, view.lastOutputAt], ['running', at(1), null]);
+  const view = placementRuntimeSchema.parse(runtime([current]));
+  assert.deepEqual([view.displayState, view.since], ['running', at(1)]);
 });
 
 test('a failed series clears when its resumed Run starts, but not while it is queued', () => {
@@ -53,12 +57,12 @@ test('one shared Run projection gives each placement the same state as a direct 
     run('R4', { state: 'running', started_at: at(4) }),
   ];
   const prepared = projectPlacementRuntimes(placements.map(item => ({ ...item, taskId: 'T1' })),
-    new Map([['T1', task]]), runs, activity);
+    new Map([['T1', task]]), runs);
   assert.equal(prepared.get('P1')?.displayState, 'running', 'the other placement resolved P1 failure');
   assert.deepEqual(prepared.get('P1')?.sourceRunIds, ['R4']);
   assert.deepEqual(prepared.get('P2')?.sourceRunIds, ['R2']);
   const unavailable = projectPlacementRuntimes(placements.map(item => ({ ...item, taskId: 'T1' })),
-    new Map([['T1', task]]), null, activity);
+    new Map([['T1', task]]), null);
   assert.equal(unavailable.get('P1')?.displayState, 'unknown');
   assert.equal(unavailable.get('P2')?.displayState, 'unknown');
 });
@@ -67,17 +71,20 @@ test('handover and Task completion clear current attention without a successful 
   const failed = run('R1', { state: 'failed', reason: 'conversation_busy', started_at: at(1), ended_at: at(2) });
   const unrelated = run('R2', { placementId: 'P2', state: 'succeeded', started_at: at(4), ended_at: at(5) });
   assert.equal(runtime([failed, unrelated]).displayState, 'attention');
-  assert.equal(runtime([failed, unrelated], activity, { id: 'P1', endedAt: at(3) }).displayState, 'idle');
-  assert.equal(runtime([failed], activity, placement,
+  assert.equal(runtime([failed, unrelated], { id: 'P1', endedAt: at(3) }).displayState, 'idle');
+  assert.equal(runtime([failed], placement,
     { state: 'done', stateLog: [...task.stateLog, { at: at(3), toState: 'done' }] }).displayState, 'idle');
-  assert.equal(runtime([failed], activity, placement,
+  assert.equal(runtime([failed], placement,
     { state: 'stopped', stateLog: [...task.stateLog, { at: at(3), toState: 'stopped' }] }).displayState, 'idle');
-  assert.equal(runtime([failed], activity, placement,
+  assert.equal(runtime([failed], placement,
     { state: 'doing', stateLog: [...task.stateLog, { at: at(3), toState: 'done' },
       { at: at(4), toState: 'doing' }] }).displayState, 'idle');
 });
 
-test('the backend tree passes the recorded Task and placement ends to current attention', () => {
+test('the backend tree passes the recorded Task and placement ends to current attention', t => {
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-placement-runtime-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  initializeControlFixture(root);
   const failed = run('R1', { state: 'failed', reason: 'conversation_busy', started_at: at(1), ended_at: at(2) });
   const people = { agents: [{ id: 'A1', createdAt: at(0) }],
     placed: [{ id: 'P1', taskId: 'T1', agentId: 'A1', profileKey: 'codex', responsible: true,
@@ -85,7 +92,7 @@ test('the backend tree passes the recorded Task and placement ends to current at
   const tasks = [{ id: 'T1', state: 'done', log: [
     { at: at(0), toState: 'doing' }, { at: at(3), toState: 'done' },
   ] }];
-  assert.equal(projectPlacements('/synthetic', people.placed, tasks, [failed])[0]?.runtime.displayState, 'idle');
+  assert.equal(projectPlacements(root, people.placed, tasks, [failed])[0]?.runtime.displayState, 'idle');
 });
 
 test('alerts take precedence over running and stdout activity exposes only kind, tool and time', () => {
@@ -95,7 +102,8 @@ test('alerts take precedence over running and stdout activity exposes only kind,
   assert.equal(view.displayState, 'attention');
   assert.equal(view.runningCount, 1);
   assert.deepEqual(view.sourceRunIds, ['R1']);
-  assert.deepEqual(runtime([running]).toolName, 'Bash');
+  assert.deepEqual(placementActivity(runtime([running]), activity),
+    { lastOutputAt: at(3), activityKind: 'tool_start', toolName: 'Bash' });
 });
 
 test('Run DB failure is unknown, not a hollow dot', () => {

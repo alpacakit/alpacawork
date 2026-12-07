@@ -14,10 +14,11 @@ import { AGENTS_TEMPLATE } from '@alpacawork/backend/test-dist/agents-settings.j
 import { recordReportedContext } from '@alpacawork/backend/test-dist/agents/context-reported.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { runFolder } from '@alpacawork/contract/run';
+import { indexPatchSchema, projectedIndexSchema } from '@alpacawork/contract/control';
 import { mcpReadTool } from '@alpacawork/contract/mcp';
 import { tryLock, unlock } from '@alpacawork/core';
 import { cliRun } from './helpers/http-cli.ts';
-import { openIndexStream } from './index-stream.ts';
+import { applyIndexPatch, openIndexStream } from './index-stream.ts';
 
 async function setup(t: TestContext) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-activity-')));
@@ -55,32 +56,65 @@ test('live steps reach the SSE index while CLI and MCP keep the activity summary
   try {
     server = await startServer(h.root, 0, { mcp: true });
     const stream = await openIndexStream(new URL('/api/events', server.url), controller.signal);
-    await stream.index();
+    let index = await stream.index();
+    const placement = index.placements.find(item => item.id === h.placement.id)!;
+    assert.equal(placement.runtime.displayState, 'running');
+    const initial = index.runs.find(run => run.id === h.run.id)!;
+    assert.ok(initial.startedAt);
+    assert.equal('previousValues' in placement, false);
+    assert.equal('sourceRunIds' in placement.runtime, false);
+    assert.equal('continues' in initial, false);
+    assert.equal('takesInput' in initial, false);
+    assert.equal('launchValues' in initial, false);
+    assert.equal('cwd' in initial, false);
+    const nextPatch = async () => {
+      const event = await stream.event();
+      assert.equal(event.event, 'patch');
+      const patch = indexPatchSchema.parse(JSON.parse(event.data));
+      index = applyIndexPatch(index, patch);
+      return patch;
+    };
     const at = '2026-10-05T03:43:14.000Z';
     const step = { id: 'read', at, tool: 'Bash', kind: 'command', text: 'sed -n 1p catalog.txt', more: 0,
       about: 'Read the catalog', state: 'running', result: null };
+    const latestStep = { tool: 'Bash', kind: 'command', text: 'rg title catalog.txt', about: 'Find the title', more: 0 };
+    const finishedStep = { ...latestStep, id: 'search', at, state: 'done', result: { text: 'Two matches', more: 0 } };
     const context = { observedAt: at, usedTokens: 1234, compacted: false };
     recordReportedContext(h.root, 'codex', 'gpt-6-sol', { windowTokens: 500_000 });
     const summary = { at, kind: 'tool_start', toolName: 'Bash',
       doing: { at, toolName: 'Bash', command: null }, note: { at, text: 'Checking the catalog' }, context };
     const resolved = { ...summary, context: { ...context, windowTokens: 200_000, windowFrom: 'reported' } };
-    writeFileSync(join(runFolder(h.root, h.run.id), 'activity.json'), JSON.stringify({ ...summary, steps: [step],
+    writeFileSync(join(runFolder(h.root, h.run.id), 'activity.json'), JSON.stringify({ ...summary, steps: [step, finishedStep],
       context: { ...context, reportedWindowTokens: 200_000 } }));
-    const changed = await Promise.race([
+    const patch = await Promise.race([
       (async () => {
         for (;;) {
-          const index = await stream.index();
-          if (index.runs.find(run => run.id === h.run.id)?.activity?.toolName === 'Bash') return index;
+          const change = await nextPatch();
+          if (index.runs.find(run => run.id === h.run.id)?.activity?.toolName === 'Bash') return change;
         }
       })(),
       new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error('activity SSE timed out')), 3500); }),
     ]);
-    assert.deepEqual(changed.runs.find(run => run.id === h.run.id)?.activity, { ...resolved, steps: [step] });
-    assert.equal(changed.placements.find(item => item.id === h.placement.id)?.runtime.toolName, 'Bash');
+    const activity = { ...summary, doing: { command: null }, context: { usedTokens: 1234, windowTokens: 200_000 }, latestStep };
+    assert.deepEqual(index.runs.find(run => run.id === h.run.id)?.activity, activity);
+    assert.deepEqual(patch.runs, { upsert: [], remove: [], activity: { [h.run.id]: activity } });
+    assert.deepEqual(patch.placements, { upsert: [], remove: [] });
+    const snapshot = projectedIndexSchema.parse(await (await fetch(new URL('/api/workspace/live', server.url))).json());
+    assert.deepEqual(snapshot.runs.find(run => run.id === h.run.id)?.activity, activity);
+    assert.deepEqual(snapshot.placements.find(item => item.id === h.placement.id), placement);
+    const reconnect = new AbortController();
+    try {
+      const fresh = await openIndexStream(new URL('/api/events', server.url), reconnect.signal);
+      assert.deepEqual((await fresh.index()).runs.find(run => run.id === h.run.id)?.activity, activity);
+    } finally { reconnect.abort(); }
+
 
     const cli = await cliRun(server.url, ['task', 'get', '--task', h.task.id, '--runs', '1']);
     assert.equal(cli.code, 0, cli.stderr);
-    assert.deepEqual(JSON.parse(cli.stdout).runs[0].activity, resolved);
+    const command = JSON.parse(cli.stdout);
+    assert.deepEqual(command.runs[0].activity, resolved);
+    assert.equal(command.runs[0].continues, false);
+    assert.deepEqual(command.agents.find((item: { id: string }) => item.id === h.placement.id).runtime.sourceRunIds, [h.run.id]);
     const mcp = await fetch(new URL('/mcp', server.url), {
       method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
@@ -90,6 +124,15 @@ test('live steps reach the SSE index while CLI and MCP keep the activity summary
     const reply = await mcp.json();
     assert.equal(mcp.status, 200, JSON.stringify(reply));
     assert.deepEqual(JSON.parse(reply.result.content[0].text).runs[0].activity, resolved);
+
+    const store = new RunStore(h.root, { busyTimeoutMs: 0 });
+    try {
+      store.write(tx => tx.finish({ ...tx.runtimeGet(h.run.id)!, state: 'succeeded', ended_at: new Date().toISOString() },
+        { state: 'present', text: 'Catalog checked' }));
+    } finally { store.close(); }
+    while (index.runs.find(run => run.id === h.run.id)?.state === 'running') await nextPatch();
+    assert.equal(index.runs.find(run => run.id === h.run.id)?.activity, null);
+    assert.equal(index.placements.find(item => item.id === h.placement.id)?.runtime.displayState, 'idle');
   } finally {
     clearTimeout(timeout);
     controller.abort();

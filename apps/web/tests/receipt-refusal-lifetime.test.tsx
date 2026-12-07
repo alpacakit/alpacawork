@@ -21,7 +21,7 @@ test(`403 A → ${loss} → old page/GET cannot revive actual Reader details; B 
   const person = { id: 'P1', taskId: 'T1', agentId: 'A1', profileKey: 'codex', responsible: true, active: true,
     revision: 1, startedAt: '2026-09-24T09:00:00Z', endedAt: null, headRunId: null,
     runtime: { displayState: 'idle' as const, reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-      since: null, lastOutputAt: null, activityKind: null, toolName: null } };
+      since: null } };
   const a = dto({ state: 'done', title: 'Closed A', body: 'A SECRET BODY' });
   const b = dto({ id: 'T2', title: 'Known B', body: 'B ACQUIRED BODY' });
   const value = tree({ tasks: [a, b], placements: [person], history: {

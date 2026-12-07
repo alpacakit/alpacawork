@@ -5,7 +5,7 @@
  * A wait for an event fails after `EVENT_DEADLINE_MS` instead of holding the test run open.
  */
 import assert from 'node:assert/strict';
-import { placeHomeRows } from '@alpacawork/contract';
+import { applyIndexRunPatch, placeHomeRows } from '@alpacawork/contract';
 import {
   projectedIndexSchema, indexPatchSchema, type ProjectedIndexDTO, type IndexPatchDTO,
 } from '@alpacawork/contract/control';
@@ -34,8 +34,10 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
   // The screen's own rule, so a stream test sees the list the screen would show.
   const home = placeHomeRows(index.home, patch.home);
   assert.ok(home, 'every changed home position has a predecessor in the resulting list');
+  const runs = applyIndexRunPatch(index.runs, patch.runs);
+  assert.ok(runs, 'every activity update has a Run in the resulting list');
   return { ...index, ...patch.meta, generation: patch.generation, sourcePv: patch.sourcePv, rev: patch.rev,
-    tasks: merge(index.tasks, patch.tasks), placements: merge(index.placements, patch.placements), runs: merge(index.runs, patch.runs), home,
+    tasks: merge(index.tasks, patch.tasks), placements: merge(index.placements, patch.placements), runs, home,
     workingTurns: keyed(index.workingTurns, patch.workingTurns),
     counts: { closed: keyed(index.counts.closed, patch.counts.closed), home: keyed(index.counts.home, patch.counts.home),
       tasks: keyed(index.counts.tasks, patch.counts.tasks), children: keyed(index.counts.children, patch.counts.children),

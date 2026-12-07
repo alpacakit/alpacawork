@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TurnJob, TurnSeat, TurnWork as Work } from "@alpacawork/contract";
-import type { ControlRunDTO } from "@alpacawork/contract/control";
+import type { LiveRunDTO } from "@alpacawork/contract/control";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred } from "@/components/ui/text-mark";
@@ -57,7 +57,7 @@ export function latestReportKeysByPerson(work: Work): ReadonlyMap<string, string
 }
 
 /** What the card of the work going on says of the turn it is for: who works and on what, who is done, and the way to all of it. */
-export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, runs: readonly ControlRunDTO[], below: readonly ChildWork[], disclosure?: LiveDisclosure) {
+export function useLiveTurn(turn: TurnWorkProps | null, liveWork: Work | null, runs: readonly LiveRunDTO[], below: readonly ChildWork[], disclosure?: LiveDisclosure) {
   const box = useRef<HTMLDivElement>(null);
   const reading = useTurnWork(turn, box, true, liveWork);
   const { work, read } = reading, open = turn?.open ?? null, records = turn?.records;

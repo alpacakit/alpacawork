@@ -1,3 +1,4 @@
+import { livePlacementOf, liveRunOf } from '@alpacawork/contract/control';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { serverView, serverPatch, jsonAnswer } from './receipt-fixture';
 import { fixtureReceipt } from './read-fixtures';
@@ -119,18 +120,18 @@ test("a receipt retains canonical page membership; only server reads move it", a
 });
 
 test("opening a finished task supplies its responsible placement without enlarging the live index", () => {
-  const person: ProjectedIndexDTO["placements"][number] = {
+  const person: TaskProjectedViewDTO["placements"][number] = {
     id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true, active: true,
     revision: 1, startedAt: "2026-09-24T09:00:00Z", endedAt: null, headRunId: null,
     runtime: { displayState: "idle", reason: null, sourceRunIds: [], runningCount: 0,
-      queuedCount: 0, since: null, lastOutputAt: null, activityKind: null, toolName: null },
+      queuedCount: 0, since: null },
   };
   const value = tree({ tasks: [dto({ state: "done" })], placements: [person] });
   const index = { ...indexOf(value), tasks: [], placements: [] };
   expect(index.placements).toEqual([]);
   fixtureReceipt(indexKey, index);
   fixtureReceipt(resources.taskView(index.root, "T1").queryKey, viewsOf(value)[0]);
-  expect(serverReadFacts(queryClient)!.placements).toEqual([person]);
+  expect(serverReadFacts(queryClient)!.placements).toEqual([livePlacementOf(person)]);
 });
 
 test("a receipt displays its document while the server index and question remain canonical", async () => {
@@ -297,7 +298,7 @@ test("a patch replaces and removes rows, placements and Runs by ID, keeps the re
   const three = indexOf(tree({ tasks: [dto({ id: "T3", path: "tasks/T3" })] })).tasks[0]!;
   const patch = serverPatch(index, [two, three]);
   const next = applyIndexPatch(index, { ...patch, tasks: { upsert: [two, three], remove: ["T1"] },
-    runs: { upsert: [run("R2")], remove: ["R1"] }, meta: { staleIds: ["T2"], writable: false } })!;
+    runs: { upsert: [liveRunOf(run("R2"))], remove: ["R1"] }, meta: { staleIds: ["T2"], writable: false } })!;
   expect(next.tasks.map((row) => [row.id, row.title])).toEqual([["T2", "Two again"], [PROJECT_TASK, "default"], ["T3", "Task one"]]);
   expect(next.runs.map((item) => item.id)).toEqual(["R2"]);
   expect(next).toMatchObject({ rev: index.rev + 1, generation: index.generation, sourcePv: patch.sourcePv, staleIds: ["T2"], writable: false });
