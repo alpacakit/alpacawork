@@ -722,13 +722,11 @@
     "workUnread": "Could not load work details",
     "you": "you",
     "checklist": {
-      "atThisPoint": "Checks at this point",
       "passedBefore": "Passed before this request ({{n}})",
       "clean": "no uncommitted changes",
       "commit": "commit {{commit}}",
       "dirty": "uncommitted changes",
       "dirtyUnknown": "uncommitted changes unknown",
-      "dot": " · ",
       "event": {
         "added": "Added to the checklist",
         "excluded": "Excluded",
@@ -770,7 +768,7 @@
         "ok": "Passed",
         "unchecked": "Not checked yet"
       },
-      "title": "Checks",
+      "title": "Checks for this request",
       "heading": "Checklist",
       "turn": {
         "ok": "Passed {{n}}",
@@ -803,7 +801,8 @@
         "sourceUnknown": "Source unavailable",
         "bodyUnknown": "Text not recorded",
         "tallyOutOfScope": "Outside run-wide tally (see step log separately)",
-        "tallyPending": "Run-wide tally unavailable",
+        "tallyPending": "Full run skill records unavailable",
+        "tallyEmpty": "0 skill reads recorded",
         "tallyPartial": "partial input tally · success and time unknown",
         "tallyUnsupported": "Tally unsupported",
         "tallyUntimedSteps": "Step log (untimed): {{skills}}",

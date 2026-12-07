@@ -35,7 +35,6 @@ import { RowLines } from "./RowLines";
 import { RowProjectTile } from "./RowProjectTile";
 import { RowEnd, RowTime, RowTimeRoom } from "./RowStatus";
 import { capitalized, dayAge, dayClock, dayHeading } from "@/domain/day-clock";
-import { formatCalendarDate } from "@/domain/time";
 import type { FinishWords } from "@/domain/finish-words";
 import { saysRuns } from "@/domain/row-status";
 import { advanceNow, useNow } from "@/state/clock";
@@ -602,7 +601,7 @@ function SectionHead({ section, first, shared, onToggle }: { section: Section; f
             </TextMark>
             <span>{name}</span>
             <span className="font-normal tabular-nums text-muted">{section.count}</span>
-            <TextMark><Icon name="right" className={cn("size-3 text-muted transition-transform motion-reduce:transition-none", section.open && "rotate-90")} /></TextMark>
+            <TextMark><span className={cn("block size-3 text-muted transition-transform motion-reduce:transition-none", section.open && "rotate-90")}><Icon name="right" className="block size-full" /></span></TextMark>
           </span>
         </button>
         {section.section === "done" && <TodayMarks />}
@@ -624,14 +623,21 @@ function SectionLine({ shared, data, children }: { shared: Shared; data: Record<
 }
 const LINE_PRESS = "flex min-h-8 items-center gap-1 pr-2 text-sm text-muted hover:text-ink narrow:min-h-11";
 
-/** The line of a day or of the days before: room above it parts the days; its words stay under the section's name and the rows' titles. */
-const DAY_LINE = "flex h-10 items-end pb-1.5 text-xs text-muted";
-const DAY_WORDS = "flex items-baseline gap-1.5";
+/**
+ * The line of a day or of the days before: room above it parts the days; its words stay under the section's name and the
+ * rows' titles. The room is padding, so in a narrow title column the line grows downward and keeps it rather than
+ * spilling over the line above.
+ */
+const DAY_LINE = "flex min-w-0 items-end pt-4 pr-2 pb-1.5 text-xs text-muted";
+const DAY_WORDS = "flex min-w-0 items-baseline gap-1.5";
+/** A day's name, date or count, kept whole on its line; only the words saying a section holds none wrap. */
+const DAY_WORD = "shrink-0 whitespace-nowrap";
+const NONE_WORDS = "min-w-0 [overflow-wrap:anywhere] [word-break:auto-phrase]";
 
 /** Nothing in a section of days, said where its days would stand. */
 function NoneLine({ section, shared }: { section: HomeSection; shared: Shared }) {
   const { t } = useTranslation("tree");
-  return <SectionLine shared={shared} data={{ "data-none-line": section, "data-motion-key": `none:${section}` }}><p className={cn(DAY_LINE, "m-0 h-8")}>{t("home.turnNone")}</p></SectionLine>;
+  return <SectionLine shared={shared} data={{ "data-none-line": section, "data-motion-key": `none:${section}` }}><p className={cn(DAY_LINE, NONE_WORDS, "m-0 pt-2")}>{t("home.turnNone")}</p></SectionLine>;
 }
 
 /**
@@ -650,12 +656,12 @@ function DayHead(props: { section: HomeSection; shared: Shared } &
   // The first stands right under the section's heading, which has the room above it.
   const first = day?.age === 0;
   // A line holding rows is as tall as a press on a narrow screen.
-  const line = cn(DAY_LINE, first && "h-8", count > 0 && "narrow:min-h-11");
+  const line = cn(DAY_LINE, first && "pt-2", count > 0 && "narrow:min-h-11");
   const words = <span className={DAY_WORDS}>
-    <span className="font-medium text-ink">{day ? dayAge(day.age, t) : t("day.earlier")}</span>
-    {day?.at != null && <span className="tabular-nums">{dayHeading(day.at, now, t, i18n.language).date}</span>}
-    {count > 0 ? <span className="tabular-nums">{count}</span> : <span>{tt("home.turnNone")}</span>}
-    {fold && <TextMark><Icon name="right" className={cn("size-3 transition-transform motion-reduce:transition-none", fold.open && "rotate-90")} /></TextMark>}
+    <span className={cn(DAY_WORD, "font-medium text-ink")}>{day ? dayAge(day.age, t) : t("day.earlier")}</span>
+    {day?.at != null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, now, t, i18n.language).date}</span>}
+    {count > 0 ? <span className={cn(DAY_WORD, "tabular-nums")}>{count}</span> : <span className={NONE_WORDS}>{tt("home.turnNone")}</span>}
+    {fold && <TextMark><span className={cn("block size-3 transition-transform motion-reduce:transition-none", fold.open && "rotate-90")}><Icon name="right" className="block size-full" /></span></TextMark>}
   </span>;
   return <SectionLine shared={shared} data={{ "data-list-day": key, "data-motion-key": `head:${key}` }}>
     {fold ? <button type="button" data-list-fold={key} aria-expanded={fold.open} onClick={onToggle} className={cn(line, "-ml-list-text flex-1 pl-list-text", HEAD_PRESS, "-outline-offset-2")}>{words}</button>
@@ -668,10 +674,10 @@ function DayLine({ section, day, shared }: { section: HomeSection; day: Day<List
   const { t, i18n } = useTranslation("people");
   const now = useNow();
   return <SectionLine shared={shared} data={{ "data-day-line": section, "data-motion-key": `day:${section}/${day.key}` }}>
-    <h3 className={cn(DAY_LINE, "m-0 h-9 font-normal")}>
+    <h3 className={cn(DAY_LINE, "m-0 pt-3 font-normal")}>
       <span className={DAY_WORDS}>
-        <span className="font-medium">{day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t)}</span>
-        {day.at !== null && <span className="tabular-nums">{dayHeading(day.at, now, t, i18n.language).date}</span>}
+        <span className={cn(DAY_WORD, "font-medium")}>{day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t)}</span>
+        {day.at !== null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, now, t, i18n.language).date}</span>}
       </span>
     </h3>
   </SectionLine>;
@@ -887,11 +893,9 @@ const Strip = memo(function Strip({ node, narrow, level, title, enter, history, 
   const clock = (at: number) => dayClock(at, now, pt, i18n.language, node.day ?? now);
   const turn = useMemo(() => rowTurn(task), [task]);
   const edge = history && seen ? edgeOf(task, history, line, marks, seen, now, scale, turn) : null;
-  // The room is judged by the longest time a row of the list commonly writes, yesterday's ("yesterday 13:56") or a date
-  // this year's ("12/28 23:59"), so the rows write the same form; or by the row's own if longer still (a date with its year).
+  // The room is judged by the time the row itself writes, so a short clock ("22:38") keeps its "From" where a date would not fit.
   const written = edge?.side === "left" && seen ? edgeForm(scale.x(Math.min(now, seen.to)) - scale.x(seen.from),
-    [dayClock(now - 26 * HOUR, now, pt, i18n.language), longDate(now, pt, i18n.language), clock(edge.kind === "turn" ? edge.turn.at : edge.at)],
-    (time) => t("timeView.edge.since", { time }), textScale()) : "since";
+    clock(edge.kind === "turn" ? edge.turn.at : edge.at), (time) => t("timeView.edge.since", { time }), textScale()) : "since";
   const turnNote = (at: number) =>
     written === "since" ? t("timeView.edge.since", { time: clock(at) }) : written === "time" ? capitalized(clock(at)) : "";
   return <svg ref={strip} data-time-strip width={scale.width} height={height} tabIndex={-1} className="flex-none cursor-pointer outline-none"
@@ -918,23 +922,19 @@ const TURN_EDGE_X = 12;
 /**
  * How far every left edge's note reaches from the strip's left edge besides its words, to the end of its ground: its
  * words start past its icon or "‹" (a state's and a quiet row's at 6 + 15, a turn's at 12 + 10) and the ground goes 4
- * beyond them. One width for every kind, so the rows of a list write the same form.
+ * beyond them. One width for every kind, so the times of a list stand in one column.
  */
 const EDGE_LEAD = 26;
-/** A date this year as a row writes it, of two-digit month and day ("12/28 23:59"). */
-const longDate = (now: number, pt: Parameters<typeof dayClock>[2], locale: string) =>
-  pt("clock.date", { date: formatCalendarDate(new Date(new Date(now).getFullYear(), 11, 28).getTime(), now, locale), clock: "23:59" });
 /** How far short of now's rule a left edge's note ends. */
 const EDGE_GAP = 2;
 /**
- * What a left edge's note writes in `room`, the strip's width from its left edge to now's rule: as much as ends before
- * the rule, "From …", the time alone, then only its icon; with no room for that, nothing over the future band. It is
- * judged by the longest of `times`, so rows whose own times differ a little still write the same form.
+ * What a left edge's note writes in `room`, the strip's width from its left edge to now's rule: as much of its own
+ * `time` as ends before the rule, "From …", the time alone, then only its icon; with no room for that, nothing over
+ * the future band.
  */
-export function edgeForm(room: number, times: string[], since: (time: string) => string, k: number): EdgeForm {
-  const long = times.reduce((one, other) => wordsW(other, k) > wordsW(one, k) ? other : one);
+export function edgeForm(room: number, time: string, since: (time: string) => string, k: number): EdgeForm {
   const fits = (words: string) => EDGE_LEAD + wordsW(words, k) + EDGE_GAP <= room;
-  return fits(since(long)) ? "since" : fits(capitalized(long)) ? "time" : fits("") ? "icon" : "none";
+  return fits(since(time)) ? "since" : fits(capitalized(time)) ? "time" : fits("") ? "icon" : "none";
 }
 type Edge = { side: "left" | "right"; kind: "done" | "stopped" | "todo" | "quiet" | "starts"; at: number; go: [number, number] }
   | { side: "left"; kind: "turn"; turn: RowTurn };

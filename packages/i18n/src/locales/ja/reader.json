@@ -680,13 +680,11 @@
     "workUnread": "作業の詳細を読み込めませんでした",
     "you": "あなた",
     "checklist": {
-      "atThisPoint": "その時点のチェック",
       "passedBefore": "この依頼の前から OK（{{n}} 件）",
       "clean": "未コミットの変更なし",
       "commit": "コミット {{commit}}",
       "dirty": "未コミットの変更あり",
       "dirtyUnknown": "未コミットの変更は不明",
-      "dot": "・",
       "event": {
         "added": "チェックリストに追加",
         "excluded": "対象外に変更",
@@ -728,7 +726,7 @@
         "ok": "OK",
         "unchecked": "未確認"
       },
-      "title": "チェック",
+      "title": "この依頼のチェック",
       "heading": "チェックリスト",
       "turn": {
         "ok": "OK {{n}}",
@@ -761,7 +759,8 @@
         "sourceUnknown": "参照元を確認できません",
         "bodyUnknown": "本文の記録なし",
         "tallyOutOfScope": "既存集計の対象外（ステップ記録を別参照）",
-        "tallyPending": "実行全体の集計は未取得",
+        "tallyPending": "実行全体のスキル記録を取得できていません",
+        "tallyEmpty": "記録されたスキルの読み込みは0件",
         "tallyPartial": "一部の入力を集計・成否と時刻は不明",
         "tallyUnsupported": "集計対象外",
         "tallyUntimedSteps": "ステップ記録（時刻なし）: {{skills}}",

@@ -321,7 +321,7 @@ test("on a strip with little room before now, a left edge note writes less rathe
   vi.setSystemTime(now);
   const day = 24 * 60 * minute;
   const data = served(tree({ tasks: [dto({ id: "T2", title: "Running", state: "doing", log: [created(now - 90 * minute)] }),
-    // Not started since a date: its time ("11/26 02:32") is longer than "yesterday 13:56".
+    // Not started since a date: its time ("11/26 02:32") is longer than "yesterday 13:56" in Japanese.
     dto({ id: "T3", title: "Still not started", state: "todo", log: [created(now - 8 * day)] }),
     dto({ id: "T4", title: "Not started since yesterday", state: "todo", log: [created(now - day)] }),
     // Another kind of note, a question since earlier today: its icon and words stand where the others' do.
@@ -354,20 +354,22 @@ test("on a strip with little room before now, a left edge note writes less rathe
     view.unmount();
     return notes;
   });
-  // The rows write the same form at each width, whatever their note and time. In English "yesterday" is the longer
-  // time, in Japanese the date.
-  expect(forms([1200, 640, 600])).toEqual([["since", "since", "since"], ["time", "time", "time"], ["icon", "icon", "icon"]]);
+  // Each row writes as much of its own time as fits: today's clock (T5) keeps "From" where a date (T3) or yesterday
+  // (T4) gives up words. In English "yesterday" is the longer time, in Japanese the date.
+  expect(forms([1200, 640, 600])).toEqual([["since", "since", "since"], ["since", "time", "since"], ["time", "icon", "since"]]);
   await act(async () => { await i18n.changeLanguage("ja"); });
   onTestFinished(async () => { await i18n.changeLanguage("en"); });
-  expect(forms([1200, 540, 480])).toEqual([["since", "since", "since"], ["time", "time", "time"], ["icon", "icon", "icon"]]);
+  expect(forms([1200, 540, 480])).toEqual([["since", "since", "since"], ["time", "time", "since"], ["icon", "time", "since"]]);
 });
 
-test("a left edge note writes as much as ends before now's rule, and nothing where the rule is at the edge", () => {
-  const since = (time: string) => `${time} から`, times = ["昨日 13:56", "11/26 02:32"];
-  // The date is the longer time: "○ 11/26 02:32" ends 103px from the edge, "○ 11/26 02:32 から" 134px, and 2px before the rule.
-  expect([136, 135, 105, 104, 28, 27].map((room) => edgeForm(room, times, since, 1))).toEqual(["since", "time", "time", "icon", "icon", "none"]);
+test("a left edge note writes as much of its own time as ends before now's rule, and nothing where the rule is at the edge", () => {
+  const since = (time: string) => `${time} から`;
+  // "○ 11/26 02:32" ends 103px from the edge, "○ 11/26 02:32 から" 134px, and 2px before the rule.
+  expect([136, 135, 105, 104, 28, 27].map((room) => edgeForm(room, "11/26 02:32", since, 1))).toEqual(["since", "time", "time", "icon", "icon", "none"]);
+  // Today's clock keeps its "から" in a room a date would not fit (a docked reader leaves about 104px before now).
+  expect(edgeForm(104, "22:38", since, 1)).toBe("since");
   // At a larger text the same room holds less.
-  expect(edgeForm(105, times, since, 1.25)).toBe("icon");
+  expect(edgeForm(105, "11/26 02:32", since, 1.25)).toBe("icon");
 });
 
 test("an edge note rides with the strip while it scrolls or is held, and stands at the edge once it rests", () => {

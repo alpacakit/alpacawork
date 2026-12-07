@@ -4,9 +4,7 @@ import { layoutTop } from "@/lib/reading-scroll";
 
 /** Each reading column's way to hold the row a person pressed (keepPressedRow), while its position is owned here. */
 const pressedIn = new WeakMap<HTMLElement, (row: HTMLElement) => void>();
-
-/** The reader and the checklist each hold where a person presses in their own scrollport. */
-const READING_SCOPE = "[data-reader-content], [data-checklist-scroll]";
+const READING_SCOPE = "[data-reader-content]";
 
 /**
  * A row a person pressed opens where it was pressed, in any pane of the reader: in History only one report card stands

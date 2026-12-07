@@ -11,24 +11,20 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
   checklist: (root: string, task: string, last: string) => ({ queryKey: ["history-checklist", root, task],
     queryFn: async () => ({ of: last, checklist: await read.checklist(last) }), staleTime: Infinity, retry: false }),
 } }));
-import { ChecklistBody, shellCommand } from "@/features/reader/turns/Checklist";
-import { useChecklistRead } from "@/features/reader/turns/turn-checks";
+import { TaskChecklist, shellCommand } from "@/features/reader/turns/Checklist";
+import { useViewStore } from "@/state/view-store";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 
-afterEach(() => { cleanup(); read.checklist.mockReset(); });
+afterEach(() => { cleanup(); read.checklist.mockReset(); useViewStore.setState({ view: null }); });
 const t = ((key: string) => key) as never;
 const list = (ok: number): TaskChecklistView => ({ summary: { unchecked: 0, ok, ng: 1 - ok, excluded: 0 }, senders: {},
   groups: [{ path: null, summary: { unchecked: 0, ok, ng: 1 - ok, excluded: 0 }, items: [] }] });
 
-function Checklist({ last }: { last: string }) {
-  const read = useChecklistRead("T1", last);
-  return <ChecklistBody taskId="T1" projectId="P1" read={read} last={last} />;
-}
-
 test("a list History moved past that could not be read again says so, rather than standing as the latest", async () => {
+  useViewStore.setState({ view: "checklist:T1" });
   const queries = new QueryClient();
   const ui = (last: string) => <QueryClientProvider client={queries}><FeedWords.Provider value={{ reader: t, ui: t, people: t, locale: "en" }}>
-    <Today.Provider value={0}><Checklist last={last} /></Today.Provider></FeedWords.Provider></QueryClientProvider>;
+    <Today.Provider value={0}><TaskChecklist taskId="T1" projectId="P1" last={last} /></Today.Provider></FeedWords.Provider></QueryClientProvider>;
   read.checklist.mockResolvedValueOnce(list(1));
   const { container, rerender } = render(ui("1:0"));
   await waitFor(() => expect(container.querySelector("[data-check-catalog-open]")).not.toBeNull());
@@ -47,6 +43,7 @@ test("a test's command reads as a shell would need it typed to run the same", ()
 });
 
 test("an item that follows a global check names it and this project's way of checking, and its row looks as any other", async () => {
+  useViewStore.setState({ view: "checklist:T1" });
   const words = ((key: string, values?: { check?: string; how?: string }) => values?.check ? `${key} ${values.check}` : values?.how ? `${key} ${values.how}` : key) as never;
   const item = { pass: "Every case passes", how: "test" as const, command: "pnpm test", path: null, version: 1, generation: 1,
     status: "unchecked" as const, ngs: 0, events: [] };
@@ -58,7 +55,7 @@ test("an item that follows a global check names it and this project's way of che
   const summary = { unchecked: 3, ok: 0, ng: 0, excluded: 0 };
   read.checklist.mockResolvedValueOnce({ summary, senders: {}, groups: [{ path: null, summary, items: [followed, own, commandOnly] }] });
   const { container } = render(<QueryClientProvider client={new QueryClient()}><FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
-    <Today.Provider value={0}><Checklist last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
+    <Today.Provider value={0}><TaskChecklist taskId="T1" projectId="P1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
   await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(3));
   const [first, second, third] = [...container.querySelectorAll("li li")] as HTMLElement[];
   expect(first!.querySelector("button")!.textContent).toBe(second!.querySelector("button")!.textContent!.replace("Lint passes", "Unit tests pass"));

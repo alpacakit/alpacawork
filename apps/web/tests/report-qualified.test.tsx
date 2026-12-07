@@ -8,7 +8,7 @@ import { canSendWrites, detailWriteBasis, workspaceWriteBasis, useConnection } f
 import { getReadProof, readIndex, readQuery, recordReadProof, refuseRead, restoreReadScope, taskReadState, serverReadFacts } from '../src/data/read-model';
 import { receiveFullIndex, resources } from '../src/data/resources';
 import { useTaskReport, captureReportOpening, useTaskReportTarget } from '../src/features/reader/use-task-report';
-import { useReaderTurnHeld, useShowCard, useWaiting, useSitting } from '../src/features/reader/next-question';
+import { useReaderTurnHeld, useShowCard, useReaderShelf, useSitting } from '../src/features/reader/next-question';
 import { useWriteIntentStore, readWriteIntents, checkWriteIntent, intentKey } from '../src/data/write-intent';
 import { sendDirectIntent } from '../src/data/direct-write';
 import { reportRequest, taskReportTarget } from '../src/data/task-report';
@@ -144,7 +144,7 @@ for(const state of ['pending','unconfirmed','confirmed'] as const) test(`W5 ${st
  const held={status:state,operationId:'fixed',attempt:'attempt',transport:'receipt' as const,payload:{words:'original'},draft:{title:'original'},reader:binding,at};
  useWriteIntentStore.setState({entries:{[key]:held}});
  useViewStore.getState().openTask(task.id,{reader:true});const card={taskId:task.id};
- const {result}=renderHook(()=>{useShowCard(card,'review',false);return {submitted:useReaderTurnHeld(task),waiting:useWaiting()};},
+ const {result}=renderHook(()=>{const shelf=useReaderShelf(card,'review');useShowCard(card,'review',false,shelf);return {submitted:useReaderTurnHeld(task),waiting:shelf.waiting};},
   {wrapper:({children})=><TestWorkspace data={data}>{children}</TestWorkspace>});
  expect(result.current.submitted).toBe(true);expect(result.current.waiting).toEqual([]);
  const before=structuredClone(useWriteIntentStore.getState().entries), sitting=useSitting.getState();

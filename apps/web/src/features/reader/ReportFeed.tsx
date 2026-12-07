@@ -762,7 +762,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       setOpen: openWork, task: rowTask, onFollow };
   };
   const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight="" data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
-      <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} last={heldPages?.[0]?.checklist}>
+      <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} projectId={task.projectId} last={heldPages?.[0]?.checklist}>
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       {activeGallery && <UrlImageSlider images={activeGallery} />}
@@ -1036,8 +1036,7 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   // themselves, closed, and only on such a row (watchCut: one observer, no reads on scroll). Until the first measure
   // comes (before the first paint) the row waits closed, so one asked open (standing, pressed before, named by an
   // address) never shows a body that says nothing more; a row named by a jump then only lights.
-  // Where the checklist stood when the request it ended was over: counted beside its figures, and opened, after what it
-  // says, the count opens to the checks it counts.
+  // The checks stand beside the figures while closed and can be opened after the body while reading the record.
   const checklist = useContext(ChecklistOf), checks = useTurnChecks(checklist, figures && { from: figures.from, to: report.at });
   // While History's checklist is read, a record that ended a request keeps the room its count will take.
   const checksHeld = !checks && checklist === null && !!figures;
@@ -1050,7 +1049,7 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   // Open while it was read, the record keeps the room of a closed count: its checks then come closed, not opened under the reader.
   const [heldOpen, setHeldOpen] = useState(false);
   if (open && checksHeld && !heldOpen) setHeldOpen(true);
-  // Open, the count stands again after what the record says, a press of its own away from the head, which is the row's:
+  // Open, the count stands after what the record says, a press of its own away from the head, which is the row's:
   // what was checked is read after what was done, and before a question that waits, which is answered last. While a
   // question waits, its list does not open by itself for an NG, which would push the question down; the NG count stays
   // on the line.
@@ -1112,7 +1111,8 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
     {/* The place to answer, open below, says it waits: the words would push the first choice off a phone's screen. How
         it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own. */}
     {!(open && report.question) && (ended || figures) && <span data-row-foot className="col-span-2 col-start-1 mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-xs">
-      {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}{checks && <TurnCheckCount checks={checks} />}{checksHeld && <HeldCheckCount />}</span>}
+      {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}
+      {!open && (checks ? <TurnCheckCount checks={checks} /> : checksHeld && <HeldCheckCount />)}</span>}
   </>;
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
@@ -1125,7 +1125,8 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
       {report.runId && <CloseRun runId={report.runId} taskId={task.id} />}
       {open && copy && <HeadCopy text={copy} />}
     </div>
-    <DisclosureBody key={waits ? "waits" : "measured"} open={open}><div className={`min-w-0 pb-2.5 font-normal ${LEADING_WORDS}`}>
+    {/* The count returns to the head as the body starts folding. Keep its space but hide the copy that folds away. */}
+    <DisclosureBody key={waits ? "waits" : "measured"} open={open} className="data-[open=false]:[&_[data-turn-checks]]:invisible"><div className={`min-w-0 pb-2.5 font-normal ${LEADING_WORDS}`}>
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
       {report.quote && report.kind === "answer" && <p className="mb-2">{report.quote}</p>}

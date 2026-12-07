@@ -765,13 +765,11 @@
     "workUnread": "Não foi possível ler os detalhes do trabalho",
     "you": "você",
     "checklist": {
-      "atThisPoint": "Verificações daquele momento",
       "passedBefore": "Aprovadas antes desta solicitação ({{n}})",
       "clean": "sem alterações sem commit",
       "commit": "commit {{commit}}",
       "dirty": "alterações sem commit",
       "dirtyUnknown": "alterações sem commit: desconhecido",
-      "dot": " · ",
       "event": {
         "added": "Adicionada à lista",
         "excluded": "Excluída",
@@ -813,7 +811,7 @@
         "ok": "Aprovada",
         "unchecked": "Não verificada"
       },
-      "title": "Verificações",
+      "title": "Verificações desta solicitação",
       "heading": "Lista de verificações",
       "turn": {
         "ok": "Aprovadas {{n}}",
@@ -846,7 +844,8 @@
         "sourceUnknown": "Origem indisponível",
         "bodyUnknown": "Texto não registrado",
         "tallyOutOfScope": "Fora da contagem geral (ver etapas separadamente)",
-        "tallyPending": "Contagem da execução indisponível",
+        "tallyPending": "Registros de habilidades da execução completa indisponíveis",
+        "tallyEmpty": "0 leituras de habilidades registradas",
         "tallyPartial": "contagem parcial das entradas · sucesso e horário desconhecidos",
         "tallyUnsupported": "Contagem não suportada",
         "tallyUntimedSteps": "Registro de etapas (sem horário): {{skills}}",

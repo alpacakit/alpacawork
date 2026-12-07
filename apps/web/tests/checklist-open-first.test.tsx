@@ -4,22 +4,22 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { TaskChecklistTimeline, TaskChecklistView } from "@alpacawork/contract";
 
 const read = vi.hoisted(() => ({ checklist: vi.fn(), timeline: vi.fn(async (): Promise<Pick<TaskChecklistTimeline, "runs" | "entries">> => ({ runs: {}, entries: [] })) }));
-vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root", useChecklistHistory: () => ({ head: { checklist: "1:" } }) }));
+vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root" }));
 vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnResources: {
   request: () => ({ queryKey: ["request"], queryFn: async () => null }),
   checklistTimeline: (_root: string, task: string, item: string, seq: number) => ({ queryKey: ["timeline", task, item, seq], queryFn: read.timeline, retry: false }),
   checklist: (root: string, task: string, last: string) => ({ queryKey: ["history-checklist", root, task],
     queryFn: async () => ({ of: last, checklist: await read.checklist(last) }), staleTime: Infinity, retry: false }),
 } }));
-import { checklistOpening } from "@/features/reader/turns/Checklist";
-import { ChecklistViewer } from "@/features/reader/viewer/ChecklistViewer";
+import { useRef } from "react";
+import { checklistOpening, TaskChecklist } from "@/features/reader/turns/Checklist";
 import { TurnCheckFold } from "@/features/reader/turns/TurnChecks";
 import { ChecklistOf, turnChecks } from "@/features/reader/turns/turn-checks";
 import { FeedWords, Today } from "@/features/reader/feed-context";
-import { heldReport, keepPressedRow } from "../src/features/reader/reading-position";
+import { heldReport, keepPressedRow, useReaderReportPosition } from "../src/features/reader/reading-position";
 import { useViewStore } from "@/state/view-store";
 
-afterEach(() => { cleanup(); read.checklist.mockReset(); read.timeline.mockClear(); });
+afterEach(() => { cleanup(); useViewStore.setState({ view: null }); read.checklist.mockReset(); read.timeline.mockClear(); });
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
 type Status = Item["status"];
@@ -36,7 +36,16 @@ const summary = (items: Item[]) => Object.fromEntries((["unchecked", "ok", "ng",
 const group = (path: string, items: Item[]) => ({ path, summary: summary(items), items });
 const ui = (children: React.ReactNode) => <QueryClientProvider client={new QueryClient()}>
   <FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}><Today.Provider value={0}>{children}</Today.Provider></FeedWords.Provider></QueryClientProvider>;
-const viewer = <ChecklistViewer task={{ id: "T1", projectId: "P1", title: "Read the checks" }} phone={false} returnTo={{ current: [] }} />;
+function HistoryChecklist() {
+  const area = useRef<HTMLDivElement>(null);
+  const placing = useRef<string | null>(null);
+  useReaderReportPosition(area, "T1/task", placing, () => {});
+  return <div ref={area} data-reader-content><TaskChecklist taskId="T1" projectId="P1" last="1:" /></div>;
+}
+function renderChecklist() {
+  useViewStore.setState({ view: "checklist:T1" });
+  return render(ui(<HistoryChecklist />));
+}
 const rowWords = (root: ParentNode) => [...root.querySelectorAll("li li button")].map(row => row.textContent!.replace(/turns\.checklist\.status\.(ng|ok|unchecked|excluded)/g, ""));
 
 test("the checklist lists NG items, then unchecked ones, within each group, and the groups with open items first", async () => {
@@ -44,9 +53,9 @@ test("the checklist lists NG items, then unchecked ones, within each group, and 
   const open = group("Open", [item("openOk", "ok"), item("openOut", "excluded"), item("openUnchecked", "unchecked"), item("openNg", "ng")]);
   const all = [...settled.items, ...open.items];
   read.checklist.mockResolvedValueOnce({ summary: summary(all), senders: {}, groups: [settled, open] });
-  const { container } = render(ui(viewer));
+  const { container } = renderChecklist();
   await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(6));
-  expect(container.querySelector("[data-checklist-scroll]")).toBeTruthy();
+  expect(container.querySelector("[data-reader-content] [data-checklist-drawer]")).toBeTruthy();
   expect(rowWords(container)).toEqual(["openNg", "openUnchecked", "openOk", "openOut", "settledOk", "settledOut"]);
 
 });
@@ -78,7 +87,7 @@ test("a record's count opens to the checks it counts under their folders, each w
   const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
   const fold = container.querySelector("[data-turn-check-fold]")!;
   const count = fold.querySelector(":scope > button") as HTMLButtonElement;
-  expect(count.textContent).toContain("turns.checklist.atThisPoint");
+  expect(count.textContent).toContain("turns.checklist.title");
   expect(count.getAttribute("aria-expanded")).toBe("false");
   count.click();
   await waitFor(() => expect(count.getAttribute("aria-expanded")).toBe("true"));
@@ -160,7 +169,7 @@ test("a check in a record opens to the result that set its mark then, and every 
 test("a check opens to the last thing said of it once, numbered among its results, each earlier one a press away", async () => {
   const list = { summary: summary([retried, passed]), senders: {}, groups: [group("Screen", [retried, passed])] };
   read.checklist.mockResolvedValueOnce(list);
-  const { container } = render(ui(viewer));
+  const { container } = renderChecklist();
   await waitFor(() => expect(container.querySelector("li li button")).not.toBeNull());
   const [row, single] = [...container.querySelectorAll("li li > button")] as HTMLButtonElement[];
   expect(trail(row!)).not.toBeNull();
@@ -193,7 +202,7 @@ test("a closed line under its words reads every try in order and its latest roun
     { ...pin, kind: "excluded", seq: 10, item: 1, at: "2026-12-04T10:40:00Z", run: null, because: null, uncounted: null,
       detail: { ...pin, reason: "No longer applies", trigger: "found" } }]);
   read.checklist.mockResolvedValueOnce({ summary: summary([many, reopened, excluded]), senders: {}, groups: [group("Screen", [many, reopened, excluded])] });
-  const { container } = render(ui(viewer));
+  const { container } = renderChecklist();
   await waitFor(() => expect(container.querySelectorAll("li li > button").length).toBe(3));
   const [manyRow, reopenedRow, excludedRow] = [...container.querySelectorAll("li li > button")] as HTMLButtonElement[];
   const marks = trail(manyRow!)!;
@@ -213,7 +222,7 @@ test("an opened check says its chosen result once, whole, with how a test ended"
     how: "test" as const, via: "test" as const, exitCode: 1, trial, note: "The column drifts\nat the narrow width." } };
   const check = item("tested", "ng", [added("2026-12-04T09:00:00Z"), sent(1, "ng", "2026-12-04T10:05:00Z"), tested]);
   read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: {}, groups: [group("Screen", [check])] });
-  const { container } = render(ui(viewer));
+  const { container } = renderChecklist();
   const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   row.click();
   // Its timeline row is the latest result, so the lead above it would say the same date, writer and words again.
@@ -231,7 +240,7 @@ test("a migrated result without additional evidence is shown without a disclosur
   const check = item("migration", "ok", [added("2026-12-04T09:00:00Z"), { ...sent(1, "ok", "2026-12-04T10:20:00Z"),
     detail: { ...pin, receivedVersion: 1, receivedGeneration: 1, how: "self" as const, via: "migration" as const } }]);
   read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: {}, groups: [group("Screen", [check])] });
-  const { container } = render(ui(viewer));
+  const { container } = renderChecklist();
   const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   row.click();
   await waitFor(() => expect(row.parentElement!.textContent).toContain("turns.checklist.via.migration"));
@@ -249,7 +258,7 @@ test("a check reopened or set aside after a result keeps that result readable wi
     { ...pin, kind: "excluded", seq: 4, item: 1, at: "2026-12-04T10:20:00Z", run: null, because: null, uncounted: null,
       detail: { ...pin, reason: "No longer applies", trigger: "found" } }]);
   read.checklist.mockResolvedValueOnce({ summary: summary([reopened, excluded]), senders: {}, groups: [group("Screen", [reopened, excluded])] });
-  const { container } = render(ui(viewer));
+  const { container } = renderChecklist();
   await waitFor(() => expect(container.querySelectorAll("li li > button").length).toBe(2));
   for (const [row, note, event] of [
     [container.querySelectorAll("li li > button")[0] as HTMLButtonElement, "Found the drift.", "reopened"],
@@ -269,7 +278,7 @@ test("opening a check reads its context on demand, and a failed read still leave
   const list = { summary: summary([retried]), senders: {}, groups: [group("Screen", [retried])] };
   read.checklist.mockResolvedValue(list);
   read.timeline.mockRejectedValueOnce(new Error("Offline"));
-  const { container } = render(ui(viewer));
+  const { container } = renderChecklist();
   await waitFor(() => expect(container.querySelector("li li > button")).not.toBeNull());
   const row = container.querySelector("li li > button") as HTMLButtonElement;
   expect(read.timeline).not.toHaveBeenCalled();
@@ -292,7 +301,7 @@ test("a reopening discloses its recorded answer in place and describes an unreso
   read.checklist.mockResolvedValueOnce({ summary: summary([check]), groups: [group("Screen", [check])], senders: sendersOf("R1") });
   read.timeline.mockResolvedValueOnce({ runs: {}, entries: [{ kind: "instruction", id: "ans:answer-id", sourceId: "answer-id",
     from: { role: "user" }, relation: "answer", at: from, run: null, body: "Keep the heading.", preview: "Keep the heading.", more: false, turnRef: null }] });
-  const { container } = render(ui(viewer));
+  const { container } = renderChecklist();
   const row = await waitFor(() => { const row = container.querySelector<HTMLButtonElement>("li li > button"); expect(row).toBeTruthy(); return row!; });
   row.click();
   const changes = await waitFor(() => {
@@ -314,17 +323,15 @@ test("a reopening discloses its recorded answer in place and describes an unreso
   expect(changes[1]!.querySelector("[data-check-instruction]")).toBeNull();
 });
 
-test("opening inside the checklist viewer scrolls only the viewer and leaves the outer reader alone", async () => {
+test("opening a check inside the drawer scrolls History", async () => {
   const list = { summary: summary([retried, passed]), senders: {}, groups: [group("Screen", [retried, passed])] };
   read.checklist.mockResolvedValueOnce(list);
-  const { container } = render(ui(<div data-reader-content>{viewer}</div>));
-  const outer = container.querySelector<HTMLElement>("[data-reader-content]")!;
-  outer.scrollTop = 300;
+  const { container } = renderChecklist();
   const rows = await waitFor(() => {
     const found = [...container.querySelectorAll<HTMLButtonElement>("li li > button")];
     expect(found.length).toBe(2); return found;
   });
-  const scroller = container.querySelector<HTMLElement>("[data-checklist-scroll]")!;
+  const scroller = container.querySelector<HTMLElement>("[data-reader-content]")!;
   Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 600 });
   Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 200 });
   scroller.getBoundingClientRect = () => new DOMRect(0, 100, 300, 200);
@@ -344,7 +351,6 @@ test("opening inside the checklist viewer scrolls only the viewer and leaves the
     for (let n = 0; frames.length && n < 200; n++) frames.shift()!(1000 + n * 1000 / 60);
     expect(opening.getBoundingClientRect().bottom).toBeCloseTo(scroller.getBoundingClientRect().bottom);
     expect(lower.getBoundingClientRect().top).toBeGreaterThan(scroller.getBoundingClientRect().top);
-    expect(outer.scrollTop).toBe(300);
 
   } finally {
     raf.mockRestore();
@@ -361,7 +367,7 @@ test("opening a check glides its disclosure height when async timeline entries a
   read.timeline.mockImplementationOnce(() => new Promise(resolve => { resolveTimeline = resolve; }));
   read.checklist.mockResolvedValueOnce({ summary: summary([retried]), senders: {}, groups: [group("Screen", [retried])] });
   try {
-    const { container } = render(ui(viewer));
+    const { container } = renderChecklist();
     const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
     row.click();
     const body = await waitFor(() => { const found = row.parentElement!.querySelector<HTMLElement>("[data-disclosure-body]"); expect(found?.dataset.open).toBe("true"); return found!; });
@@ -384,7 +390,7 @@ const sendersOf = (...runs: string[]) => Object.fromEntries(runs.map(run => [run
 
 test("opening a check reveals the chosen result with its comment", async () => {
   read.checklist.mockResolvedValueOnce({ summary: summary([retried]), senders: {}, groups: [group("Screen", [retried])] });
-  const first = render(ui(viewer));
+  const first = renderChecklist();
   const row = await waitFor(() => { const found = first.container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   row.click();
   await waitFor(() => expect(shown(row)).toContain("ok said at 2026-12-04T10:40:00Z"));
@@ -395,7 +401,7 @@ test("opening a check reveals the chosen result with its comment", async () => {
   cleanup();
 
   read.checklist.mockResolvedValueOnce({ summary: summary([passed]), senders: {}, groups: [group("Screen", [passed])] });
-  const second = render(ui(viewer));
+  const second = renderChecklist();
   const single = await waitFor(() => { const found = second.container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   single.click();
   await waitFor(() => expect(shown(single)).toContain("ok said at 2026-12-04T10:20:00Z"));
@@ -409,7 +415,7 @@ test("a single result with its Run keeps its place in the timeline while its rec
   read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: sendersOf("R1"), groups: [group("Screen", [check])] });
   let resolveTimeline!: (value: Pick<TaskChecklistTimeline, "runs" | "entries">) => void;
   read.timeline.mockImplementationOnce(() => new Promise(resolve => { resolveTimeline = resolve; }));
-  const { container } = render(ui(viewer));
+  const { container } = renderChecklist();
   const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   row.click();
   // The Run is already recorded, so the result is drawn in the timeline from the start, before any read returns.
@@ -427,7 +433,7 @@ test("a single result with its Run keeps its place when its records fail and are
     runSent(1, "ng", "2026-12-04T10:05:00Z", "R1", { note: "Run result note." })]);
   read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: sendersOf("R1"), groups: [group("Screen", [check])] });
   read.timeline.mockRejectedValueOnce(new Error("Offline"));
-  const { container } = render(ui(viewer));
+  const { container } = renderChecklist();
   const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   row.click();
   await waitFor(() => expect(row.parentElement!.textContent).toContain("turns.checklist.timeline.unread"));
@@ -446,7 +452,7 @@ test("the chosen result's comment and command are text outside its button, read 
   const check = item("runResult", "ng", [added("2026-12-04T09:00:00Z"),
     runSent(1, "ng", "2026-12-04T10:20:00Z", "R1", { via: "test", exitCode: 1, trial, note: "The column drifts\nat the narrow width." })]);
   read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: sendersOf("R1"), groups: [group("Screen", [check])] });
-  const { container } = render(ui(viewer));
+  const { container } = renderChecklist();
   const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   row.click();
   await waitFor(() => expect(shown(row)).toContain("The column drifts"));
@@ -461,17 +467,13 @@ test("the chosen result's comment and command are text outside its button, read 
   expect(head.textContent).not.toContain("pnpm test:web");
 });
 
-test("the checklist's own scrollport holds the row a person pressed and leaves History still", async () => {
+test("History holds a pressed row within the checklist disclosure", async () => {
   read.checklist.mockResolvedValueOnce({ summary: summary([retried]), senders: {}, groups: [group("Screen", [retried])] });
-  const { container } = render(ui(<div data-reader-content>{viewer}</div>));
-  const outer = container.querySelector<HTMLElement>("[data-reader-content]")!;
-  outer.scrollTop = 300;
+  const { container } = renderChecklist();
   const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
-  const scroller = container.querySelector<HTMLElement>("[data-checklist-scroll]")!;
-  // The checklist's scrollport holds the pressed row.
+  const scroller = container.querySelector<HTMLElement>("[data-reader-content]")!;
   keepPressedRow(row);
   expect(heldReport(scroller)?.row).toBe(row);
-  expect(outer.scrollTop).toBe(300);
 });
 
 test("a result uses a linked request first, or the nearest recorded request in its conversation since the previous check", async () => {
@@ -508,11 +510,18 @@ test("a result uses a linked request first, or the nearest recorded request in i
         skills: ["timed-skill"], timeSource: "reported", state: "done" },
     ],
   });
-  const { container } = render(ui(viewer));
+  const { container } = renderChecklist();
   const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   row.click();
   await waitFor(() => expect(shown(row)).toContain("ok said"));
   expect(shown(row)).not.toContain("previous run request");
+  const initialSkills = await waitFor(() => {
+    const panel = row.parentElement!.querySelector<HTMLElement>("[data-check-tally=empty]");
+    expect(panel).not.toBeNull();
+    return panel!;
+  });
+  expect(within(initialSkills).getByText("turns.checklist.timeline.tallyEmpty")).toBeTruthy();
+  expect(initialSkills.textContent).not.toContain("turns.checklist.timeline.tallyPending");
   const fold = [...row.parentElement!.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent!.includes("timeline.earlier"))!;
   fold.click();
   await waitFor(() => expect(tryMarks(row)).toHaveLength(4));
@@ -538,6 +547,7 @@ test("a result uses a linked request first, or the nearest recorded request in i
   const skills = selected.querySelector("[data-check-tally=pending]")!;
   const tallyNotice = within(skills as HTMLElement).getByText("turns.checklist.timeline.tallyPending");
   expect(tallyNotice.closest(".sr-only, [hidden], [aria-hidden=true]")).toBeNull();
+  expect(skills.textContent).not.toContain("turns.checklist.timeline.tallyEmpty");
   expect(skills.textContent).toContain("previous-skill");
   expect(skills.textContent).toContain("turns.checklist.timeline.priorRun");
 });
@@ -548,7 +558,7 @@ test("a long history initially shows only checks since the last reopening and ca
   const check = item("long-history", "ok", [added("2026-12-04T09:00:00Z"),
     ...results.slice(0, 10), reopening, { ...results[9], seq: 22, uncounted: "earlier" }, ...results.slice(10)]);
   read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: {}, groups: [group("Screen", [check])] });
-  const { container } = render(ui(viewer));
+  const { container } = renderChecklist();
   const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   row.click();
   await waitFor(() => expect(tryMarks(row)).toHaveLength(6));

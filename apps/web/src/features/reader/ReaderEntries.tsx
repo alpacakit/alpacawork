@@ -27,9 +27,11 @@ const FADE = 32;
 export function ReaderEntries({ task, detail, pane }: { task: Task; detail: TaskDetail | undefined; pane: ReaderPane }) {
   const { t } = useTranslation("reader");
   const row = useRef<HTMLDivElement>(null);
+  const overflows = useRef(false);
   const [beyond, setBeyond] = useState({ start: false, end: false });
   const measure = (box: HTMLDivElement) => {
     const start = box.scrollLeft > 1, end = box.scrollLeft + box.clientWidth < box.scrollWidth - 1;
+    overflows.current = start || end;
     setBeyond(was => was.start === start && was.end === end ? was : { start, end });
   };
   // Clear of the fade, not only inside the row; at an end of the row there is none to clear.
@@ -72,8 +74,8 @@ export function ReaderEntries({ task, detail, pane }: { task: Task; detail: Task
     const first = !mounted.current;
     mounted.current = true;
     const box = row.current;
-    // ResizeObserver places the first selection before paint; a later selection can change without resizing.
-    if (!box || first) return;
+    // ResizeObserver handles size changes before paint. If the row already fits, changing its selection needs no scroll.
+    if (!box || first || !overflows.current) return;
     bringShown(box);
     measure(box);
   }, [pane, task.id]);

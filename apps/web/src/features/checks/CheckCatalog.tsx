@@ -28,15 +28,14 @@ const within = (path: string, focus: Focus | undefined) => !!focus?.path && (foc
  * (on a phone, its sheet): the task's project's own, its parents' and the global ones, folder by folder, each opened to
  * when it is needed, its pass condition, how it is checked and the tasks it came from. Back (and Escape) is the task again,
  * where it was. Read only: an AI registers checks, and a person asks the coordinator to change one.
- * `over` names the surface it was opened from: the reader (the default), or the checklist in the viewer.
  */
-export function CheckCatalogLayer({ task, over = "reader", raised = false }: { task: string; over?: "reader" | CheckCatalogPlace["over"]; raised?: boolean }) {
+export function CheckCatalogLayer({ task }: { task: string }) {
   const place = useCheckCatalog(state => state.place);
-  if (!place || place.task !== task || (place.over ?? "reader") !== over) return null;
-  return <CheckCatalog key={`${place.project}/${place.check ?? ""}`} place={place} raised={raised} />;
+  if (!place || place.task !== task) return null;
+  return <CheckCatalog key={`${place.project}/${place.check ?? ""}`} place={place} />;
 }
 
-function CheckCatalog({ place, raised }: { place: CheckCatalogPlace; raised: boolean }) {
+function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
   const { t } = useTranslation("reader");
   const project = useProjects().find(({ id }) => id === place.project);
   const [words, setWords] = useState("");
@@ -46,7 +45,7 @@ function CheckCatalog({ place, raised }: { place: CheckCatalogPlace; raised: boo
   // Opened for the whole list the focus starts on its way back; opened at one check, that check's row takes it.
   useEffect(() => { if (!place.check) back.current?.focus({ preventScroll: true }); }, [place.check]);
   return <section aria-label={t("checkCatalog.title")} data-check-catalog
-    className={cn("absolute inset-0 z-20 flex animate-rise flex-col", raised ? "bg-raised" : "bg-lit")}>
+    className="absolute inset-0 z-20 flex animate-rise flex-col bg-lit">
     <div className="flex min-h-12 flex-none items-center gap-2 border-b border-rule pt-2 pe-3 pb-1.5 ps-4 narrow:ps-3">
       <button ref={back} type="button" onClick={() => closeCheckCatalog()}
         className="-ms-2 inline-flex h-8 flex-none items-center gap-0.5 rounded-md ps-1 pe-2.5 text-muted hover:bg-hover hover:text-ink narrow:h-11">

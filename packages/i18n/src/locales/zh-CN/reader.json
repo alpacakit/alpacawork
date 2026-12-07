@@ -680,13 +680,11 @@
     "workUnread": "无法读取工作详情",
     "you": "你",
     "checklist": {
-      "atThisPoint": "当时的检查",
       "passedBefore": "本次请求之前已通过（{{n}} 项）",
       "clean": "无未提交的更改",
       "commit": "提交 {{commit}}",
       "dirty": "有未提交的更改",
       "dirtyUnknown": "是否有未提交的更改未知",
-      "dot": " · ",
       "event": {
         "added": "添加到检查清单",
         "excluded": "设为不适用",
@@ -728,7 +726,7 @@
         "ok": "通过",
         "unchecked": "未检查"
       },
-      "title": "检查",
+      "title": "本次请求的检查",
       "heading": "检查清单",
       "turn": {
         "ok": "通过 {{n}}",
@@ -761,7 +759,8 @@
         "sourceUnknown": "无法确认来源",
         "bodyUnknown": "未记录正文",
         "tallyOutOfScope": "不在整体统计范围内（请另行查看步骤记录）",
-        "tallyPending": "暂无本次运行的汇总统计",
+        "tallyPending": "未能获取本次运行的完整技能记录",
+        "tallyEmpty": "记录到的技能读取次数为 0",
         "tallyPartial": "部分输入统计 · 成功与时间未知",
         "tallyUnsupported": "不支持统计",
         "tallyUntimedSteps": "步骤记录（无时间）：{{skills}}",

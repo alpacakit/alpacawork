@@ -17,7 +17,7 @@ function oracle(top: boolean, state: TaskBaseState, hold: boolean, turn: Reason 
   if (!top) return turn === null ? null : turnSection;
   if (turn !== null) return turnSection;
   if (state === 'error') return 'error';
-  if (state === 'waiting') return 'review';
+  if (state === 'waiting' && !working) return 'review';
   if (state === 'todo') return 'todo';
   if (state === 'done' || state === 'stopped') return 'done';
   return working ? 'doing' : 'awaited';

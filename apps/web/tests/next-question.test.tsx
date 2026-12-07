@@ -27,7 +27,7 @@ import { useTitleKeys } from "../src/features/forms/title-keys";
 import type { Task } from "../src/data/types";
 import { Toaster } from "../src/components/ui/toaster";
 import { notify, useToasts } from "../src/lib/notify";
-import { acceptedInReader, projectDepartures, upNext, useSitting, useWaiting, useShowCard, type Answer } from "../src/features/reader/next-question";
+import { acceptedInReader, projectDepartures, upNext, useSitting, useReaderShelf, useShowCard, type Answer } from "../src/features/reader/next-question";
 import { duration } from "../src/lib/motion";
 import type { ReaderCard } from "../src/features/reader/next-question";
 import { useViewStore } from "../src/state/view-store";
@@ -155,8 +155,8 @@ async function flightOf(card: Element) {
   return animations.find(item => item.target === card)!;
 }
 
-// Ordinary typing must not redraw the reader; submitted answers still have to invalidate both readers of the outbox.
-for (const hook of ['waiting', 'shown'] as const) test(`${hook} reader ignores editable drafts but follows submitted answer entries`, async () => {
+// Ordinary typing must not redraw the reader; the shared shelf still follows fixed submissions.
+test('reader shelf ignores editable drafts but follows submitted answer entries', async () => {
   const data = screenOf([waits('T1', 1)]), root = data.info.root;
   const key = draftKey(root, 'coordinator', 'c1');
   const values = { doc: JSON.stringify(textDocument('first words')), requestId: crypto.randomUUID() };
@@ -164,8 +164,9 @@ for (const hook of ['waiting', 'shown'] as const) test(`${hook} reader ignores e
   let renders = 0, waiting: string[] = [];
   function Probe() {
     renders++;
-    if (hook === 'waiting') waiting = useWaiting().map(task => task.id);
-    else useShowCard(null, 'review', false);
+    const shelf = useReaderShelf(null, 'review');
+    waiting = shelf.waiting.map(task => task.id);
+    useShowCard(null, 'review', false, shelf);
     return null;
   }
   render(<TestWorkspace data={data}><Probe /></TestWorkspace>);
@@ -183,21 +184,21 @@ for (const hook of ['waiting', 'shown'] as const) test(`${hook} reader ignores e
     { ...values, requestId }, undefined,
     [{ ...readerTurn(data.tasks[0]!), title: 'Question', kind: 'answer', answer: 'send', expectedWrites: null }]); });
   expect(renders).toBeGreaterThan(initial);
-  if (hook === 'waiting') expect(waiting).toEqual([]);
+  expect(waiting).toEqual([]);
   act(() => { reconcileOutbox(served({ id:'c1',nextLaunch: { agent: 'claude', values: {} },...SERVED,busy:false,cancelled:[],admitted:{},turns:[{
     id:requestId,at:new Date().toISOString(),ask:'answer',attachments:[],status:'succeeded',waiting:false,
     answer:null,seen:false,answeredAt:null,error:null,result:{writes:[],refused:[]}
   }] }),root, null,true); });
   expect(useDraftStore.getState().entries[outgoingKey(root,requestId)]?.values.stage).toBe('settled');
-  if (hook === 'waiting') expect(waiting).toEqual([]);
+  expect(waiting).toEqual([]);
   const submitted = renders;
   act(() => { returnReaderSubmission(root, requestId, 'refused'); });
   expect(renders).toBeGreaterThan(submitted);
-  if (hook === 'waiting') expect(waiting).toEqual(['T1']);
+  expect(waiting).toEqual(['T1']);
   const returned = renders;
   act(() => { discardDraft(outgoingKey(root, requestId)); });
   expect(renders).toBeGreaterThan(returned);
-  if (hook === 'waiting') expect(waiting).toEqual(['T1']);
+  expect(waiting).toEqual(['T1']);
   cleanup();
   useDraftStore.setState({ entries: {}, unavailable: false });
 });

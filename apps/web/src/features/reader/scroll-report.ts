@@ -37,7 +37,7 @@ export function glide(from: number, goal: number, now: number, instant = false) 
 }
 
 const px = (value: string) => Number.parseFloat(value) || 0;
-const SCROLLPORT = "[data-checklist-scroll], [data-reader-content]";
+const SCROLLPORT = "[data-reader-content]";
 type Alignment = "start" | "center" | { revealFrom?: HTMLElement; revealThrough: HTMLElement };
 /**
  * The scrollTop that brings `target` to `block` in `area` as the page lays out now, by the same CSS rules a native
@@ -79,7 +79,7 @@ export const lightRow = (row: HTMLElement) => { row.animate([{ background: "colo
 
 const pending = new WeakMap<HTMLElement, () => void>();
 /**
- * Brings a target in its scrollport (the checklist dropdown or its reading column) to `block`: it glides there (at once
+ * Brings a target in the reader's scrollport to `block`: it glides there (at once
  * under reduced motion) and stands still on the goal for a frame before it is over, so whatever moves the goal on the
  * way is followed to its end. A person's input takes the scroll over; a later jump replaces this one. `landed` is told
  * once, when the jump is over in any of these ways.

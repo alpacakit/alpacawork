@@ -277,10 +277,12 @@ function RunFacts({ context, tally }: {
   const missing = runWide && runWide.status !== "recorded" && runWide.status !== "empty"
     ? t(`turns.checklist.timeline.tally${{ partial: "Partial", pending: "Pending", unsupported: "Unsupported", out_of_scope: "OutOfScope" }[runWide.status]}`)
     : null;
+  const empty = runWide?.status === "empty" && !done.length && !failed.length && !uncertain.length
+    && !runWide.stepSkillsUntimed.length;
   const compactions = context.conversation.filter(entry => entry.change === "compacted");
   const starts = context.conversation.filter(entry => entry.change === "new");
   return <>
-    {(done.length || failed.length || uncertain.length || untimed.length || missing || runWide?.stepSkillsUntimed.length || runWide?.priorSkills.length) ?
+    {(done.length || failed.length || uncertain.length || untimed.length || missing || empty || runWide?.stepSkillsUntimed.length || runWide?.priorSkills.length) ?
       <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs" data-check-tally={runWide?.status}>
         {done.length > 0 && <SkillFact label={t("turns.skills")}>{names(done)}</SkillFact>}
         {failed.length > 0 && <SkillFact label={t("turns.checklist.timeline.skillsFailed", { skills: names(failed) })} mark="error">{names(failed)}</SkillFact>}
@@ -293,6 +295,7 @@ function RunFacts({ context, tally }: {
           {names(runWide.priorSkills)} <span className="whitespace-nowrap">· {t("turns.checklist.timeline.priorRun")}</span>
         </SkillFact>}
         {missing && <SkillFact label={missing} quiet />}
+        {empty && <SkillFact label={t("turns.checklist.timeline.tallyEmpty")} quiet />}
       </div> : null}
     {starts.map(entry => <span key={entry.id} className="flex gap-1.5 text-xs text-conversation">
       <TimeCell at={entry.at} />{t("turns.anew")}{entry.because ? t(`turns.because.${entry.because}`, { defaultValue: "" }) : null}

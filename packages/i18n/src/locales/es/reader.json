@@ -765,13 +765,11 @@
     "workUnread": "No se pudieron leer los detalles del trabajo",
     "you": "ti",
     "checklist": {
-      "atThisPoint": "Comprobaciones de ese momento",
       "passedBefore": "Aprobadas antes de esta solicitud ({{n}})",
       "clean": "sin cambios sin confirmar",
       "commit": "commit {{commit}}",
       "dirty": "cambios sin confirmar",
       "dirtyUnknown": "cambios sin confirmar: desconocido",
-      "dot": " · ",
       "event": {
         "added": "Añadida a la lista",
         "excluded": "Excluida",
@@ -813,7 +811,7 @@
         "ok": "Aprobada",
         "unchecked": "Sin comprobar"
       },
-      "title": "Comprobaciones",
+      "title": "Comprobaciones de esta solicitud",
       "heading": "Lista de comprobaciones",
       "turn": {
         "ok": "Aprobadas {{n}}",
@@ -846,7 +844,8 @@
         "sourceUnknown": "Fuente no disponible",
         "bodyUnknown": "Texto sin registrar",
         "tallyOutOfScope": "Fuera del conteo general (ver pasos por separado)",
-        "tallyPending": "Recuento de la ejecución no disponible",
+        "tallyPending": "Registros de habilidades de toda la ejecución no disponibles",
+        "tallyEmpty": "0 lecturas de habilidades registradas",
         "tallyPartial": "recuento parcial de entradas · éxito y hora desconocidos",
         "tallyUnsupported": "Conteo no admitido",
         "tallyUntimedSteps": "Registro de pasos (sin hora): {{skills}}",

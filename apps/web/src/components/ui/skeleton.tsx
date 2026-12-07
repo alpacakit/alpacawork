@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
 export function Bar({ className }: { className?: string }) {
+  // Splitting the fade and pulse across boxes increased Chromium's style work during the history wait.
   return <span className={cn("block animate-placeholder rounded-sm bg-placeholder", className)} />;
 }
 
