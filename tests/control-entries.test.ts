@@ -521,7 +521,7 @@ test('SSE notices an external Run database commit without a Task file change', a
       const usage = { run: { input: 12, cacheRead: 2, cacheWrite: 0, output: 6 }, conversation: null, includesEarlier: false };
       store.write(tx => tx.update({ ...tx.get(id)!, usage }));
       while (!current.runs.find(run => run.id === id)?.usage) current = await nextSnapshot();
-      assert.deepEqual(current.runs.find(run => run.id === id)?.usage, { run: usage.run, includesEarlier: false });
+      assert.deepEqual(current.runs.find(run => run.id === id)?.usage, { run: usage.run });
       assert.ok(store.read().every(run => run.state === 'succeeded'));
     } finally { store.close(); }
   } catch (error) {

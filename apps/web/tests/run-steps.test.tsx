@@ -286,7 +286,7 @@ test("a running turn's work changing draws that turn again, not an answered turn
   // The live work of the turn at work, as the index carries it, at its nth step.
   const work = (n: number): ProjectedIndexDTO['coordinatorWork'] => ({
     conversation: undefined as unknown as string, turn: 'now', run: 'R8', name: null, words: null, stepEvents: n, stepsStarted: n,
-    latestStep: { id: `s${n}`, at, tool: 'Bash', kind: 'command', text: `echo ${n}`, more: 0, about: null, state: 'running', result: null },
+    latestStep: { tool: 'Bash', kind: 'command', text: `echo ${n}`, more: 0, about: null },
   });
   const store = createStore(() => ({ info: { coordinatorWork: work(1) } })) as unknown as WorkspaceStore;
   const drawn = { answered: 0, running: 0 };

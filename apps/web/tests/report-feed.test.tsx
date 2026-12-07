@@ -1512,7 +1512,7 @@ test("the context meter lists the task's conversation changes newest first, with
     { at: "2026-11-26T02:00:00.000Z", change: "compacted", beforeTokens: 500_000, afterTokens: 100_000, windowTokens: 1_000_000 },
   ] as const;
   render(<ContextMeter press conversations={{ anew: 1, compacted: 23, cutTokens: 9_870_000, changes: [...changes] }}
-    context={{ usedTokens: 140_000, windowTokens: 1_000_000, windowFrom: "reported", compacted: false, observedAt: "2026-11-26T00:00:00.000Z" }} />);
+    context={{ usedTokens: 140_000, windowTokens: 1_000_000 }} />);
   fireEvent.click(document.querySelector<HTMLElement>("[data-context-meter]")!);
   const list = await waitFor(() => document.querySelector<HTMLElement>("[data-conversation-list]")!);
   // The total is the task's whole, from the server, and what the list leaves out is said.

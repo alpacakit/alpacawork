@@ -1,6 +1,7 @@
 import { checklistIdSchema, checklistSubmissionSchema } from './checklists.js';
 import { aiStackPrefixSchema } from './ai-stack.js';
-import { contextViewSchema } from './agent-context.js';
+import { contextUsageSchema, contextViewSchema } from './agent-context.js';
+import { selectFields } from './project-fields.js';
 import { agentSettingShapeSchema, selectionSchema } from './agent-settings.js';
 import { runAvailabilitySchema, runErrorCauseSchema, runFailureSchema } from './run-failure.js';
 import { restoreIdSchema } from './recovery.js';
@@ -8,7 +9,7 @@ import { answerFilesSchema } from './coordinator-files.js';
 import { projectColorSchema, projectSettingsSchema } from '@alpacawork/raw/project-settings';
 import { launchChoicesSchema } from './agent-selection.js';
 import { coordinatorMarkerSchema } from './coordinator-contract.js';
-import { coordinatorWorkSchema } from './work-contract.js';
+import { coordinatorWorkSchema, latestStepOf, runStepPreviewSchema } from './work-contract.js';
 /** The idle screen stream cadence; clients allow two missed beats before reconnecting. */
 export const INDEX_HEARTBEAT_MS = 15_000;
 /** The packaged browser build, published in the page and on its live feed. */
@@ -22,7 +23,7 @@ import { taskBaseStateSchema } from './fields.js';
 import { reportMark } from './report-mark.js';
 import { TASK_LIFECYCLES, TASK_STATE } from '@alpacawork/raw/task-enums';
 import { taskActorSchema as actorSchema, taskLogSchema } from '@alpacawork/raw/task-log-schema';
-import { agentNameSchema, runActivityKindSchema, runActivityViewSchema, runCallerSchema, runCompactionSchema, newConversationSchema, runReasonSchema, runResultStateSchema, runRoleSchema, runStateSchema, runStepSchema, sessionProviderSchema, tokenCountersSchema } from './run-contract.js';
+import { agentNameSchema, runActivityKindSchema, runActivityViewSchema, runCallerSchema, runCompactionSchema, newConversationSchema, runReasonSchema, runResultStateSchema, runRoleSchema, runStateSchema, sessionProviderSchema, tokenCountersSchema } from './run-contract.js';
 import { bodyMarkSchema, descriptionSchema, reportTitleSchema, digestSchema, estimateMinutesSchema, logIdSchema, runIdSchema, taskIdSchema, projectIdSchema, taskKindSchema, taskStateSchema } from './fields.js';
 import { errorEntrySchema, problemErrorSchema } from './problem.js';
 import { hostNoticeSchema } from './host-contract.js';
@@ -180,16 +181,6 @@ export function failureAttentionWindow(
   return { startAt, endAt, ongoing: !resolvedBy && !placement?.endedAt && !taskEnd && !taskIsTerminal };
 }
 
-/** Project already-typed values using the same field list that defines their wire schema. */
-function selectFields<K extends string>(shape: Record<K, z.ZodType>) {
-  const keys = Object.keys(shape) as K[];
-  return <T extends Partial<Record<K, unknown>>>(record: T): Pick<T, Extract<K, keyof T>> => {
-    const selected = {} as Pick<T, Extract<K, keyof T>>;
-    for (const key of keys as Extract<K, keyof T>[]) if (Object.hasOwn(record, key)) selected[key] = record[key];
-    return selected;
-  };
-}
-
 /** Unknown is reserved for a failed run-store read. */
 export const displayStateSchema = z.enum(['attention', 'running', 'idle', 'unknown']);
 export const placementRuntimeSchema = z.object({
@@ -243,13 +234,13 @@ const livePlacementHead = z.object(placementFields).pick({
   id: true, taskId: true, profileKey: true, responsible: true, active: true, revision: true,
   startedAt: true, endedAt: true, headRunId: true,
 });
-export const livePlacementSchema = livePlacementHead.extend({
-  runtime: placementRuntimeSchema.pick({ displayState: true }),
-}).strict().superRefine(checkPlacement);
+const livePlacementRuntime = placementRuntimeSchema.pick({ displayState: true });
+export const livePlacementSchema = livePlacementHead.extend({ runtime: livePlacementRuntime }).strict().superRefine(checkPlacement);
 export type LivePlacementDTO = z.infer<typeof livePlacementSchema>;
 const selectPlacementHead = selectFields(livePlacementHead.shape);
+const selectPlacementRuntime = selectFields(livePlacementRuntime.shape);
 export function livePlacementOf(placement: PlacementDTO): LivePlacementDTO {
-  return { ...selectPlacementHead(placement), runtime: { displayState: placement.runtime.displayState } };
+  return { ...selectPlacementHead(placement), runtime: selectPlacementRuntime(placement.runtime) };
 }
 const controlPlacementFields = {
   ...placementFields,
@@ -302,24 +293,39 @@ export const controlRunSchema = z.object({
   usage: z.object({ run: tokenCountersSchema.nullable(), includesEarlier: z.boolean() }).strict().nullable(),
 }).strict();
 /** The work line uses the latest step. Opening the list reads its steps separately. */
-const liveRunActivitySchema = runActivityViewSchema.omit({ steps: true }).extend({ latestStep: runStepSchema.nullable() });
+const liveRunActivityHead = runActivityViewSchema.pick({
+  at: true, kind: true, toolName: true, note: true, output: true, stepEvents: true, stepsStarted: true,
+});
+const liveRunDoing = runActivityViewSchema.shape.doing.unwrap().pick({ command: true });
+const liveRunActivitySchema = liveRunActivityHead.extend({
+  doing: liveRunDoing.nullable(), context: contextUsageSchema.nullable(), latestStep: runStepPreviewSchema.nullable(),
+});
 export type LiveRunActivityDTO = z.infer<typeof liveRunActivitySchema>;
 
 /** Run information used by the workspace, leaving launch and conversation details to their own reads. */
 const liveRunHead = controlRunSchema.pick({
   id: true, taskId: true, placementId: true, agent: true, modelId: true, effort: true,
   requestId: true, resumes: true, state: true, reason: true, errorCause: true, availability: true, supersededBy: true,
-  createdAt: true, startedAt: true, endedAt: true, processStarted: true, usage: true,
+  createdAt: true, startedAt: true, endedAt: true, processStarted: true,
 });
-export const liveRunSchema = liveRunHead.extend({ activity: liveRunActivitySchema.nullable() });
+const liveRunUsage = controlRunSchema.shape.usage.unwrap().pick({ run: true });
+export const liveRunSchema = liveRunHead.extend({ usage: liveRunUsage.nullable(), activity: liveRunActivitySchema.nullable() });
 export type LiveRunDTO = z.infer<typeof liveRunSchema>;
 
 const selectRunHead = selectFields(liveRunHead.shape);
+const selectRunUsage = selectFields(liveRunUsage.shape);
+const selectActivityHead = selectFields(liveRunActivityHead.shape);
+const selectDoing = selectFields(liveRunDoing.shape);
+const selectContextUsage = selectFields(contextUsageSchema.shape);
 export function liveRunOf(run: Omit<ControlRunDTO, 'activity'> & { activity?: ControlRunDTO['activity'] }): LiveRunDTO {
-  const head = selectRunHead(run);
-  if (!run.activity) return { ...head, activity: null };
-  const { steps, ...summary } = run.activity;
-  return { ...head, activity: { ...summary, latestStep: steps.at(-1) ?? null } };
+  const { usage, activity } = run;
+  return {
+    ...selectRunHead(run), usage: usage && selectRunUsage(usage),
+    activity: activity ? {
+      ...selectActivityHead(activity), doing: activity.doing && selectDoing(activity.doing),
+      context: activity.context && selectContextUsage(activity.context), latestStep: latestStepOf(activity.steps),
+    } : null,
+  };
 }
 /** The command read gives the activity summary; full tool previews belong to the screen. */
 export const taskGetRunSchema = controlRunSchema.extend({ activity: runActivityViewSchema.omit({ steps: true }).nullable() });

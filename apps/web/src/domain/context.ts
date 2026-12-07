@@ -1,5 +1,5 @@
 /** How a conversation's context fill is said beside its agent (contract: agent-context). */
-import { contextPercent, type ContextView } from "@alpacawork/contract/agent-context";
+import { contextPercent, type ContextUsage } from "@alpacawork/contract/agent-context";
 import type { TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { limitTone, type LimitTone } from "./limits";
 
@@ -16,7 +16,7 @@ export type ContextFigure = {
 /** How a Task's agents' conversations went (the Task view's `conversations`): counts and the latest changes, oldest first. */
 export type TaskConversations = TaskProjectedViewDTO["conversations"];
 /** The ring's reading; the same 80% rule as the plan limits. */
-export function contextFigure(context: ContextView): ContextFigure {
+export function contextFigure(context: ContextUsage): ContextFigure {
   const percent = contextPercent(context);
   return { percent, tone: limitTone(percent ?? 0), open: context.windowTokens === null, waiting: context.usedTokens === null };
 }

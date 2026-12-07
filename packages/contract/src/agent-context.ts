@@ -80,9 +80,11 @@ export const contextViewSchema = fillSchema.extend({
   windowTokens: limit.nullable(), windowFrom: z.enum(CONTEXT_SOURCES).nullable(),
 }).strict();
 export type ContextView = z.infer<typeof contextViewSchema>;
+export const contextUsageSchema = contextViewSchema.pick({ usedTokens: true, windowTokens: true });
+export type ContextUsage = z.infer<typeof contextUsageSchema>;
 
 /** Percent of the window used: only when both are known, never above 100. */
-export function contextPercent(context: Pick<ContextView, 'usedTokens' | 'windowTokens'>): number | null {
+export function contextPercent(context: ContextUsage): number | null {
   const { usedTokens, windowTokens } = context;
   return usedTokens === null || windowTokens === null ? null : Math.min(100, usedTokens / windowTokens * 100);
 }

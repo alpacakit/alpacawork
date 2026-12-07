@@ -27,7 +27,7 @@ test('every place shows one paced work name and the seconds since sending: held 
   function RunWork() {
     const text = useActivityText();
     return <span data-testid="run">{text({ at: turn.at, kind: 'output', toolName: null,
-      doing: { at: turn.at, toolName: 'Bash', command: 'task.new' } })}</span>;
+      doing: { command: 'task.new' } })}</span>;
   }
   const page = (data: ReturnType<typeof at>, open = true) =>
     <TestWorkspace data={data}><LastWordsPill style={{}} />{open && <Thinking turn={turn} />}<RunWork /></TestWorkspace>;

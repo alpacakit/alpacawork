@@ -31,8 +31,8 @@ test('coordinator steps and words survive quiet in the index and clear on Run en
   assert.deepEqual(current.person.coordinator, revision);
   const at = '2026-11-24T01:00:00.000Z';
   const earlier = { id: 'read', at, tool: 'Bash', kind: 'command', text: 'cat catalog.txt', more: 0, about: null, state: 'done', result: null };
-  const latestStep = { ...earlier, id: 'check', text: 'wc -l catalog.txt' };
-  const steps = [earlier, latestStep];
+  const latestStep = { tool: 'Bash', kind: 'command', text: 'wc -l catalog.txt', more: 0, about: null };
+  const steps = [earlier, { ...earlier, ...latestStep, id: 'check', result: { text: '20 catalog.txt', more: 0 } }];
   const words = 'The catalog is ready.';
   writeFileSync(join(folder, 'activity.json'), JSON.stringify({
     at, kind: 'tool_end', toolName: 'Bash', doing: null, note: { at, text: words }, context: null, steps, stepEvents: 7, stepsStarted: 3,

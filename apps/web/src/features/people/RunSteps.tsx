@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { type RunStep, type RunStepDetail, type RunStepEntry, type RunStepsPage, type RunStepText } from "@alpacawork/contract/run";
+import { type RunStepDetail, type RunStepPreview, type RunStepEntry, type RunStepsPage, type RunStepText } from "@alpacawork/contract/run";
 import { readRunStep, readRunSteps } from "@/data/run-steps";
 import { ApiError } from "@/data/client";
 import { Message } from "@/components/ui/message";
@@ -53,8 +53,7 @@ export const WorkMark = memo(function WorkMark({ className }: { className?: stri
   </span>;
 });
 
-type Line = Pick<RunStep, "tool" | "kind" | "about" | "text" | "more">;
-const sameLine = (a: { line: Line }, b: { line: Line }) => a.line.tool === b.line.tool && a.line.kind === b.line.kind &&
+const sameLine = (a: { line: RunStepPreview }, b: { line: RunStepPreview }) => a.line.tool === b.line.tool && a.line.kind === b.line.kind &&
   a.line.about === b.line.about && a.line.text === b.line.text && a.line.more === b.line.more;
 /**
  * A step on one line, the same in the chat and the detail: the agent's own words for it when it gave them, alone, as
@@ -62,7 +61,7 @@ const sameLine = (a: { line: Line }, b: { line: Line }) => a.line.tool === b.lin
  * its name, with how many lines follow. Opened, the step shows what it ran in full. Drawn again only when
  * what it says changes, not each time the activity it comes from is read anew.
  */
-const LineWords = memo(function LineWords({ line }: { line: Line }) {
+const LineWords = memo(function LineWords({ line }: { line: RunStepPreview }) {
   const { t } = useTranslation("people");
   if (line.about) return <span dir="auto" className="min-w-0 flex-1 cap-truncate">{line.about}</span>;
   const command = line.kind === "command";
@@ -80,7 +79,7 @@ const LineWords = memo(function LineWords({ line }: { line: Line }) {
  * words for an agent that has run nothing yet). `label` takes the step's place where the steps are listed under it (how
  * many there are). `end` closes the line (seconds, a chevron).
  */
-export function WorkLine({ step, idle, label, end, className, ...data }: { step: RunStep | undefined; idle?: ReactNode; label?: string; end?: ReactNode; className?: string;
+export function WorkLine({ step, idle, label, end, className, ...data }: { step: RunStepPreview | undefined; idle?: ReactNode; label?: string; end?: ReactNode; className?: string;
   [data: `data-${string}`]: true | undefined }) {
   if (!step && !idle && !label) return null;
   // Centred, not on one baseline: words and a command's monospace sit on different baselines, which would make a line

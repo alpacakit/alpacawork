@@ -75,10 +75,11 @@ test('activity updates list patches without aging the opened view, while batched
     await owner.start();
     let before = owner.current!;
     const task = before.records.runOwner('R4')!;
+    const context = { observedAt: at, usedTokens: 13_000, compacted: false, windowTokens: 200_000, windowFrom: 'reported' as const };
     for (const [index, kind] of (['output', 'output', 'tool_start', 'tool_end'] as const).entries()) {
       files = { activity: { at: new Date(Date.parse(at) + index * 1000).toISOString(),
         kind, toolName: kind.startsWith('tool') ? 'Synthetic tool' : null,
-        doing: null, note: { at, text: `Synthetic output ${index}` }, context: null, steps: [] }, errorCause: index === 3 ? 'weekly_limit' : undefined };
+        doing: null, note: { at, text: `Synthetic output ${index}` }, context, steps: [] }, errorCause: index === 3 ? 'weekly_limit' : undefined };
       const keys: ChangeKey[] = [{ kind: 'activity', id: 'R4' }];
       const after = await owner.read(journal.append(keys));
       const impact = affected({ before: before.records, after: after.records, keys, owners: new Set([task]) });
@@ -91,7 +92,7 @@ test('activity updates list patches without aging the opened view, while batched
       assert.deepEqual(patch.tasks.upsert, [], 'activity leaves the list row facts intact');
       assert.deepEqual(patch.placements, { upsert: [], remove: [] });
       const { steps: _steps, ...summary } = files.activity;
-      const activity = { ...summary, latestStep: null };
+      const activity = { ...summary, context: { usedTokens: 13_000, windowTokens: 200_000 }, latestStep: null };
       if (files.errorCause) {
         const run = patch.runs.upsert.find(run => run.id === 'R4');
         assert.deepEqual(run?.activity, activity);
@@ -101,8 +102,10 @@ test('activity updates list patches without aging the opened view, while batched
       }
       before = after;
     }
+    assert.ok(files.activity);
+    files = { ...files, activity: { ...files.activity, context: { ...context, observedAt: '2026-11-16T00:00:09.000Z' } } };
     const unchanged = await owner.read(journal.append([{ kind: 'activity', id: 'R4' }]));
-    assert.equal(unchanged.rev, before.rev);
+    assert.equal(unchanged.rev, before.rev, 'a newer reading with the same context counts does not publish a patch');
     assert.equal(unchanged.patch, null);
     // Activity in the same publication must never suppress a real record change.
     for (const kind of ['log', 'run'] as const) {

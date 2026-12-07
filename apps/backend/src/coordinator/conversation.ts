@@ -38,7 +38,7 @@ import { replySource, replyPrompt } from './reply.js';
 import { coordinatorAttachmentFile, coordinatorFolders, coordinatorRequestId, discardCoordinatorFiles } from './files.js';
 import { readRecentWork } from '../runs/recent-work.js';
 import { conversationBoundaryPolicy, readRunActivityView } from '../agents/context-limits.js';
-import { runFolder, tookSteps } from '@alpacawork/contract/run';
+import { latestStepOf, runFolder, tookSteps } from '@alpacawork/contract/run';
 import type { ControlIndexDTO } from '@alpacawork/contract/control';
 
 type Message = z.output<typeof coordinatorMessageInputSchema>;
@@ -118,7 +118,7 @@ export class CoordinatorConversation {
     const run = this.running;
     if (!run) return null;
     const label = readRecentWork(runFolder(this.root, run.id)), activity = readRunActivityView(this.root, run);
-    const latestStep = activity?.steps.at(-1) ?? null, words = activity?.note?.text ?? null;
+    const latestStep = activity ? latestStepOf(activity.steps) : null, words = activity?.note?.text ?? null;
     return label || latestStep || words || tookSteps(activity) ? {
       conversation: run.conversationId, turn: run.requestId, run: run.id,
       name: label?.name ?? null, latestStep, stepEvents: activity?.stepEvents ?? 0,
