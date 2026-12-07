@@ -266,8 +266,8 @@ test("the position alone says whether a task's end is its agents': a Run needing
 
 test("a report says its review while the Run that reported still runs, not the estimate", () => {
   const estimate = { minutes: 40, usedMinutes: 0, remainingMinutes: 40, pending: false };
-  expect(finishFacts({ state: "waiting", position: "doing", interrupted: false, working: true, estimate, since: now - minute, turn: true }))
-    .toEqual({ kind: "reported", at: now - minute, turn: true });
+  expect(finishFacts({ state: "waiting", position: "doing", interrupted: false, working: true, estimate, since: now - minute }))
+    .toEqual({ kind: "reported", at: now - minute, turn: false });
 });
 
 test("a row not started says what the tasks under it say, and nothing of its own", () => {

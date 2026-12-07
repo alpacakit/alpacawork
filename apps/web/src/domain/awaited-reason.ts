@@ -5,7 +5,7 @@ import { childrenOf, type TaskIndex } from "@/domain/tasks";
 /**
  * Why a Waiting row (the home list's `awaited`: no work runs on it or below it, and nothing is asked of the reader on
  * it) does not move: the tasks under it that stopped on an error, wait on a question or a review (told apart by the
- * row's kind; a review may be the reader's or still at work), or were set aside, each by its position (the server's
+ * row's kind; a review may be the reader's or not yet theirs), or were set aside, each by its position (the server's
  * rowFacts.position). A row with none of them under it waits for no reason the reader can act on, and says none.
  */
 export type AwaitedReason = "error" | "question" | "review" | "held";
@@ -24,7 +24,7 @@ function reasonOf(task: Task): AwaitedReason | null {
 export type AwaitedReasons = {
   /**
    * The reason to say, the first task's, with how many tasks under the row are said as it is: of the same reason and
-   * alike in whether they wait on the reader (taskLook's turn), so the count never joins a review of yours to one at work.
+   * alike in whether they wait on the reader (taskLook's turn), so the count never joins a review of yours to one not yet yours.
    */
   reason: AwaitedReason; count: number;
   /** Every task under the row with a reason: in REASON_ORDER, those that wait on the reader first, then in tree order. */
