@@ -103,7 +103,7 @@
       },
       "alpacawork-modelpickoptimizer": {
         "title": "Optimized model choice",
-        "what": "Work that gets reviewed can run on a lighter model or lower effort first. When asked, it also scans past turns for work with mismatched settings, replays a few in an isolated copy to verify, and saves its findings in the project to continue next time. If the lighter setting is enough, the AI proposes updating the project policy."
+        "what": "With your approval, the AI tries a model rule in your project policy one step lighter (one effort level lower, or the next cheaper model from the same provider). A reviewer checks the next three tasks using that rule: if the lighter setting causes no major fixes, it stays; otherwise, it reverts to the original. When asked, the AI also scans past turns for work with mismatched settings, replays a few in an isolated copy to verify, and saves its findings in the project to continue next time."
       },
       "askmeclearly": {
         "title": "Shorter, easier-to-read questions and reports",
