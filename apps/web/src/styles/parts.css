@@ -133,6 +133,21 @@
   mask-image: linear-gradient(to bottom, #000 calc(100% - --spacing(4)), transparent);
 }
 
+/* A conversation's thread scrolls under a thin bar in the pane's greys, with no track, so it does not stand as a band
+   down the pane's side. Where a pointer can rest, the bar shows only while the pointer is over the thread or the
+   keyboard is in it, and fades in and out. It hides as the same grey made clear, so the fade never passes through
+   a colour darker than the ground. */
+@utility thread-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--color-muted) 50%, transparent) transparent;
+  @media (hover: hover) {
+    transition: scrollbar-color var(--motion-base) var(--ease-out);
+    &:not(:hover, :focus-visible, :has(:focus-visible)) {
+      scrollbar-color: color-mix(in oklab, var(--color-muted) 0%, transparent) transparent;
+    }
+  }
+}
+
 /* A conversation surface's head and foot over what scrolls between them: what passes under either fades into the
    surface's ground over 16px, as a dialog's last lines do (pane-scroll) and the reader's rows under a day head, so the
    thread never ends on a ruled cut at an edge that shows no reason for it. The head is sticky over what scrolls; the
