@@ -35,7 +35,6 @@ import { RowLines } from "./RowLines";
 import { RowProjectTile } from "./RowProjectTile";
 import { RowEnd, RowTime, RowTimeRoom } from "./RowStatus";
 import { capitalized, dayAge, dayClock, dayHeading } from "@/domain/day-clock";
-import { formatCalendarDate } from "@/domain/time";
 import type { FinishWords } from "@/domain/finish-words";
 import { saysRuns } from "@/domain/row-status";
 import { advanceNow, useNow } from "@/state/clock";
@@ -887,11 +886,9 @@ const Strip = memo(function Strip({ node, narrow, level, title, enter, history, 
   const clock = (at: number) => dayClock(at, now, pt, i18n.language, node.day ?? now);
   const turn = useMemo(() => rowTurn(task), [task]);
   const edge = history && seen ? edgeOf(task, history, line, marks, seen, now, scale, turn) : null;
-  // The room is judged by the longest time a row of the list commonly writes, yesterday's ("yesterday 13:56") or a date
-  // this year's ("12/28 23:59"), so the rows write the same form; or by the row's own if longer still (a date with its year).
+  // The room is judged by the time the row itself writes, so a short clock ("22:38") keeps its "From" where a date would not fit.
   const written = edge?.side === "left" && seen ? edgeForm(scale.x(Math.min(now, seen.to)) - scale.x(seen.from),
-    [dayClock(now - 26 * HOUR, now, pt, i18n.language), longDate(now, pt, i18n.language), clock(edge.kind === "turn" ? edge.turn.at : edge.at)],
-    (time) => t("timeView.edge.since", { time }), textScale()) : "since";
+    clock(edge.kind === "turn" ? edge.turn.at : edge.at), (time) => t("timeView.edge.since", { time }), textScale()) : "since";
   const turnNote = (at: number) =>
     written === "since" ? t("timeView.edge.since", { time: clock(at) }) : written === "time" ? capitalized(clock(at)) : "";
   return <svg ref={strip} data-time-strip width={scale.width} height={height} tabIndex={-1} className="flex-none cursor-pointer outline-none"
@@ -918,23 +915,19 @@ const TURN_EDGE_X = 12;
 /**
  * How far every left edge's note reaches from the strip's left edge besides its words, to the end of its ground: its
  * words start past its icon or "‹" (a state's and a quiet row's at 6 + 15, a turn's at 12 + 10) and the ground goes 4
- * beyond them. One width for every kind, so the rows of a list write the same form.
+ * beyond them. One width for every kind, so the times of a list stand in one column.
  */
 const EDGE_LEAD = 26;
-/** A date this year as a row writes it, of two-digit month and day ("12/28 23:59"). */
-const longDate = (now: number, pt: Parameters<typeof dayClock>[2], locale: string) =>
-  pt("clock.date", { date: formatCalendarDate(new Date(new Date(now).getFullYear(), 11, 28).getTime(), now, locale), clock: "23:59" });
 /** How far short of now's rule a left edge's note ends. */
 const EDGE_GAP = 2;
 /**
- * What a left edge's note writes in `room`, the strip's width from its left edge to now's rule: as much as ends before
- * the rule, "From …", the time alone, then only its icon; with no room for that, nothing over the future band. It is
- * judged by the longest of `times`, so rows whose own times differ a little still write the same form.
+ * What a left edge's note writes in `room`, the strip's width from its left edge to now's rule: as much of its own
+ * `time` as ends before the rule, "From …", the time alone, then only its icon; with no room for that, nothing over
+ * the future band.
  */
-export function edgeForm(room: number, times: string[], since: (time: string) => string, k: number): EdgeForm {
-  const long = times.reduce((one, other) => wordsW(other, k) > wordsW(one, k) ? other : one);
+export function edgeForm(room: number, time: string, since: (time: string) => string, k: number): EdgeForm {
   const fits = (words: string) => EDGE_LEAD + wordsW(words, k) + EDGE_GAP <= room;
-  return fits(since(long)) ? "since" : fits(capitalized(long)) ? "time" : fits("") ? "icon" : "none";
+  return fits(since(time)) ? "since" : fits(capitalized(time)) ? "time" : fits("") ? "icon" : "none";
 }
 type Edge = { side: "left" | "right"; kind: "done" | "stopped" | "todo" | "quiet" | "starts"; at: number; go: [number, number] }
   | { side: "left"; kind: "turn"; turn: RowTurn };
