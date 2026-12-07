@@ -255,7 +255,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       const checkBox = (await check.boundingBox())!;
       expect(checkBox.y).toBeGreaterThanOrEqual(lineBox.y + lineBox.height);
       await check.click();
-      await expect(check).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.locator('[data-checklist-scroll]').getByRole('button', { name: 'Check the saved file' })).toBeVisible();
     } finally { release(); }
   });
 }
