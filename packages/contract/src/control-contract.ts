@@ -952,8 +952,8 @@ export type LiveWorkingTurnDTO = z.infer<typeof liveWorkingTurnSchema>;
 const keyedPatch = <K extends z.ZodType<string>, V extends z.ZodType>(key: K, value: V) =>
   z.object({ upsert: z.record(key, value), remove: z.array(key) }).strict();
 const projectedIndexFields = {
-  /** Advances when a source of the analysis changes, independently of live display activity. */
-  analysisPv: projectionVersionSchema,
+  /** Advances when the plain marks for today’s finished tasks change or the server’s day turns. */
+  finishedMarksPv: projectionVersionSchema,
 };
 
 /**

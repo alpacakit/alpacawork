@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { api, resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
-import { useWorkspaceStore } from "@/data/workspace-store";
+import { useWorkspaceStore, type WorkspaceData } from "@/data/workspace-store";
 import { tasksBreakdownSchema, tasksViewSchema, unitListSchema, usageBreakdownSchema, usageViewSchema, type Bucket, type Group, type UnitList, type UsageBreakdownView, type UsageSeriesView } from "./contract";
 import { filterQuery, type LaunchFilter, type SeriesBy } from "./series";
 import { cardDays, spanQuery, type CardSpan, type ListPlace, type Span } from "./place";
@@ -120,13 +120,13 @@ export function useUnitList(project: string | null, span: Span, list: ListPlace 
 
 /**
  * Today's finished tasks, for their marks beside Done on the list of tasks: every page of them (they come oldest first,
- * so the newest are on the last), read again when the workspace changes as the analysis is.
+ * so the newest are on the last), read again when the server says the marks may have changed.
  */
 export function useTodayFinished(project: string | null) {
   const root = useWorkspaceInfo(info => info.root);
   const input = useMemo(() => ({ project, period: "today", set: "finished", limit: String(LIST_PAGE) }), [project]);
   const queryKey = useMemo(() => ["analysis", root, "list", input, "marks"] as const, [root, input]);
-  useAnalysisFreshness(queryKey);
+  usePublicationRefresh(queryKey, marksChanged);
   const query = useInfiniteQuery({ queryKey, initialPageParam: null as string | null,
     queryFn: ({ signal, pageParam }) => api.request(route("list", { ...input, cursor: pageParam }), unitListSchema, signal),
     getNextPageParam: page => page.cursor, retry: false });
@@ -162,37 +162,31 @@ export type Answer<T> = { data: T; current: boolean };
 export const answerOf = <T,>(query: { data: T | undefined; isPlaceholderData: boolean }): Answer<T> | null =>
   query.data === undefined ? null : { data: query.data, current: !query.isPlaceholderData };
 
-/**
- * Re-read once for a burst of changes. The analysis face has clocks for ongoing work; the finished marks depend on
- * saved facts and the server's calendar. Either read can recover from a failure on the next relevant observation.
- */
-export function useAnalysisFreshness(marksKey?: readonly unknown[]) {
+const analysisKey = ["analysis-view"] as const;
+const revisionChanged = (next: WorkspaceData, before: WorkspaceData) => next.info.rev !== before.info.rev;
+const marksChanged = (next: WorkspaceData, before: WorkspaceData) => next.finishedMarksVersion !== before.finishedMarksVersion;
+
+/** Analysis charts include live clocks and refresh on workspace publications. */
+export function useAnalysisFreshness() {
+  usePublicationRefresh(analysisKey, revisionChanged);
+}
+
+/** Coalesce publications for a read and let a failed read recover on the next workspace update. */
+function usePublicationRefresh(queryKey: readonly unknown[], changed: (next: WorkspaceData, before: WorkspaceData) => boolean) {
   const client = useQueryClient();
   const workspace = useWorkspaceStore();
   useEffect(() => {
-    const queryKey = marksKey ?? ["analysis-view"];
     let waiting: ReturnType<typeof setTimeout> | undefined;
-    let serverDay: { zone: string; format: Intl.DateTimeFormat } | undefined;
-    const stop = workspace.subscribe(({ info, analysisVersion }, before) => {
-      const analysisChanged = analysisVersion !== before.analysisVersion;
-      if (waiting !== undefined || (info.rev === before.info.rev && !analysisChanged)) return;
-      if (marksKey && !analysisChanged) {
-        const state = client.getQueryState<InfiniteData<UnitList>>(marksKey);
-        const head = state?.data?.pages[0]?.head;
-        if (state?.status !== "error" && head) {
-          if (serverDay?.zone !== head.timeZone)
-            serverDay = { zone: head.timeZone, format: new Intl.DateTimeFormat("en-CA", { timeZone: head.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }) };
-          if (serverDay.format.format(Date.now()) === head.today) return;
-        }
-        if (state?.status === "pending") return;
-      }
+    const stop = workspace.subscribe((next, before) => {
+      if (waiting !== undefined) return;
+      if (!changed(next, before) && (!revisionChanged(next, before) || client.getQueryState(queryKey)?.status !== "error")) return;
       waiting = setTimeout(() => {
         waiting = undefined;
         void client.invalidateQueries({ queryKey });
       }, FRESH_AFTER_MS);
     });
     return () => { stop(); clearTimeout(waiting); };
-  }, [client, workspace, marksKey]);
+  }, [client, workspace, queryKey, changed]);
 }
 export const FRESH_AFTER_MS = 4000;
 

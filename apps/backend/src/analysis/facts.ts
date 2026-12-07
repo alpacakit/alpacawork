@@ -75,6 +75,22 @@ function runRows(db: DatabaseSync, tallySince: number, ids?: Set<string>) {
     .iterate(tallySince, JSON.stringify([...ids].map(id => Number(id.slice(1)))));
 }
 
+/** Analysis units gather their task subtree under the nearest project. */
+export function analysisLineage<Node extends { kind: string; lifecycle: string }>(
+  node: Node | undefined, parentOf: (node: Node) => Node | undefined,
+) {
+  if (node?.kind !== 'task') return;
+  let top = node, hasDeletedTask = node.lifecycle === 'deleted';
+  let parent = parentOf(top);
+  while (parent?.kind === 'task') {
+    top = parent;
+    hasDeletedTask ||= top.lifecycle === 'deleted';
+    parent = parentOf(top);
+  }
+  if (parent?.kind !== 'project' || parent.lifecycle === 'deleted' || top.lifecycle === 'deleted') return;
+  return { top, project: parent, hasDeletedTask };
+}
+
 /** Which unit each Task counts toward (its top Task under a project), and the Tasks each unit gathers. */
 function ancestry(nodes: ReadonlyMap<string, TaskNode>) {
   const rootOf = new Map<string, string>(), usageRootOf = new Map<string, string>();
@@ -85,15 +101,9 @@ function ancestry(nodes: ReadonlyMap<string, TaskNode>) {
     else groups.set(top, [id]);
   };
   for (const node of nodes.values()) {
-    if (node.kind !== 'task') continue;
-    let top = node, hasDeletedTask = node.lifecycle === 'deleted';
-    let parent = nodes.get(top.parent ?? '');
-    while (parent?.kind === 'task') {
-      top = parent;
-      hasDeletedTask ||= top.lifecycle === 'deleted';
-      parent = nodes.get(top.parent ?? '');
-    }
-    if (parent?.kind !== 'project' || parent.lifecycle === 'deleted' || top.lifecycle === 'deleted') continue;
+    const lineage = analysisLineage(node, each => nodes.get(each.parent ?? ''));
+    if (!lineage) continue;
+    const { top, hasDeletedTask } = lineage;
     // Usage follows the whole subtree. Task history still stops at a deleted Task.
     usageRootOf.set(node.id, top.id);
     join(usageMembers, top.id, node.id);

@@ -38,7 +38,7 @@ test("today's marks refresh for saved analysis changes while live activity leave
   await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 10); });
   expect(marks).toHaveBeenCalledTimes(1);
 
-  view.rerender(<TestWorkspace data={{ ...data, analysisVersion: "a:2", info: { ...activity, rev: activity.rev + 1 } }}><TodayMarks /></TestWorkspace>);
+  view.rerender(<TestWorkspace data={{ ...data, finishedMarksVersion: "a:2", info: { ...activity, rev: activity.rev + 1 } }}><TodayMarks /></TestWorkspace>);
   await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 10); });
   await vi.waitFor(() => expect(view.container.querySelectorAll("button i")).toHaveLength(2));
   expect(marks).toHaveBeenCalledTimes(2);

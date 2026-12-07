@@ -11,7 +11,7 @@ type ReadPlan = { kind: 'full'; depth: number } | { kind: 'older'; before: strin
 export type ReadExecution = { through: number; recovery: number; plan: ReadPlan };
 type NeedState = {
   requested: number; served: number; failedThrough: number; recovery: number; recovered: number;
-  fullThrough: number; projected?: { through: number; sourcePv: number };
+  fullThrough: number; projected?: { through: number; requiredPv: number };
   older?: { through: number; before: string; depth: number };
   running?: ReadExecution; failedPlan?: ReadPlan;
   waiters: { through: number; settle: () => void }[];
@@ -43,7 +43,7 @@ export const readExecution = (query: Query) => stateFor(query).running;
 export function requestRead(query: Query, requiredPv?: number) {
   const s = stateFor(query), through = ++s.requested;
   if (requiredPv === undefined) s.fullThrough = through;
-  else s.projected = { through, sourcePv: requiredPv };
+  else s.projected = { through, requiredPv };
   if (query.state.isInvalidated) query.setState({}); else query.invalidate();
   return through;
 }
@@ -96,7 +96,7 @@ export function completeReadDemand(query: Query, run: ReadExecution, sourcePv?: 
   let through = run.through;
   if (run.plan.kind === 'full') {
     // Keep later explicit reads and recoveries queued even when the response covers the projected update.
-    if (s.projected && sourcePv !== undefined && sourcePv >= s.projected.sourcePv
+    if (s.projected && sourcePv !== undefined && sourcePv >= s.projected.requiredPv
       && s.fullThrough <= run.through && s.recovery === run.recovery) {
       through = Math.max(through, s.projected.through);
     }
