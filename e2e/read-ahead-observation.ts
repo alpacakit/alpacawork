@@ -5,7 +5,7 @@ export function observeReadAhead(page: Page) {
   const requests: string[] = [], completed: string[] = [];
   const key = (url: string) => {
     const parsed = new URL(url), kind = parsed.pathname.split('/').at(-1);
-    return ['/api/task/view', '/api/task/history'].includes(parsed.pathname) ? `${parsed.searchParams.get('task')}:${kind}` : null;
+    return ['/api/task/view', '/api/task/files', '/api/task/history'].includes(parsed.pathname) ? `${parsed.searchParams.get('task')}:${kind}` : null;
   };
   page.on('request', request => { const id = key(request.url()); if (id) requests.push(id); });
   page.on('response', async response => {
@@ -15,7 +15,7 @@ export function observeReadAhead(page: Page) {
   });
   return {
     async ready(task: string) {
-      await expect.poll(() => completed.filter(id => id.startsWith(`${task}:`)).sort()).toEqual([`${task}:history`, `${task}:view`]);
+      await expect.poll(() => completed.filter(id => id.startsWith(`${task}:`)).sort()).toEqual([`${task}:files`, `${task}:history`, `${task}:view`]);
       await page.evaluate(task => {
         const observations: string[] = [];
         Object.assign(window, { readAheadObservations: observations });
@@ -34,7 +34,7 @@ export function observeReadAhead(page: Page) {
       await expect(reader.locator('[data-report-feed]')).toHaveAttribute('data-history-ready', 'true');
       await expect(reader.locator('[data-skeleton]')).toHaveCount(0);
       expect(await page.evaluate(() => (window as unknown as { readAheadObservations: string[] }).readAheadObservations)).toEqual([]);
-      expect(requests.filter(id => id.startsWith(`${task}:`)).sort()).toEqual([`${task}:history`, `${task}:view`]);
+      expect(requests.filter(id => id.startsWith(`${task}:`)).sort()).toEqual([`${task}:files`, `${task}:history`, `${task}:view`]);
     },
     requests,
   };

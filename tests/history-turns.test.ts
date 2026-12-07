@@ -210,7 +210,7 @@ test('a grandchild launch and a new tally invalidate only the work that can chan
   const ready = affected({ keys: [{ kind: 'tally', id: 'R4' }], before: v3, after: v4, owners: new Set() }, rows);
   assert.ok(ready.tasks.get('T2')?.has('history'));
   const history = new ProjectedHistory(), cache = new RunTallyCache(root);
-  const point = (records: FakeRecords) => frame(records, { requiredPv: { view: {}, history: { T2: records.pv }, page: {}, search: {}, timeline: {} } });
+  const point = (records: FakeRecords) => frame(records, { requiredPv: { view: {}, files: {}, history: { T2: records.pv }, page: {}, search: {}, timeline: {} } });
   const before = history.read(point(v1), 'T2').turns;
   const running = history.read(point(v2), 'T2').turns;
   const ended = history.read(point(v3), 'T2').turns;

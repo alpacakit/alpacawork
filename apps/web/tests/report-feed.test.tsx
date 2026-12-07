@@ -74,7 +74,7 @@ test("live updates keep an older report mounted while History refreshes", async 
   act(() => receivePatch(queryClient, { rev: index.rev + 1, generation: index.generation, sourcePv: 1 as never,
     tasks: { upsert: [{ ...index.tasks[0]!, hash: "b".repeat(64) }], remove: [] }, placements: { upsert: [], remove: [] },
     runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] }, workingTurns: keyed, counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
-    requiredPv: { view: keyed, history: { upsert: { T1: 1 as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {} }));
+    requiredPv: { view: keyed, files: keyed, history: { upsert: { T1: 1 as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {} }));
   expect(row.isConnected).toBe(true);
   expect(document.querySelector('[data-report-key="log:T1:Lolder"]')).toBe(row);
   expect(phases.filter(phase => phase === "mount")).toHaveLength(1);
@@ -1822,7 +1822,7 @@ test("deep link to the oldest of 65 turns hands off initial protection to the li
       tasks: { upsert: [{ ...index.tasks[0]!, hash: "c".repeat(64) }], remove: [] },
       placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
       workingTurns: keyed, counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
-      requiredPv: { view: keyed, history: { upsert: { T1: 66 as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {},
+      requiredPv: { view: keyed, files: keyed, history: { upsert: { T1: 66 as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {},
     }));
     await waitFor(() => expect(queryClient.getQueryState(key)?.fetchStatus).toBe("fetching"));
 

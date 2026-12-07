@@ -240,9 +240,9 @@ test('Task file URLs use the listing revision to cache originals and revalidate 
   const original = 'original bytes', changed = 'modified bytes';
   for (const name of ['note.txt', 'clip.mp4']) writeFileSync(join(folder, name), original);
   const server = await start();
-  const view = await fetch(new URL(`/api/task/view?task=${task.id}`, server.url));
-  assert.equal(view.status, 200);
-  const { task: { files } } = await view.json() as { task: { files: Array<{ name: string; revision: string }> } };
+  const listed = await fetch(new URL(`/api/task/files?task=${task.id}`, server.url));
+  assert.equal(listed.status, 200);
+  const { files } = await listed.json() as { files: Array<{ name: string; revision: string }> };
   assert.deepEqual(files.map(file => file.name), ['clip.mp4', 'note.txt']);
   for (const { name, revision } of files) {
     const url = fileUrl(server.url, task.id, name);
@@ -567,8 +567,8 @@ test('HTTP attachments share a request folder, deduplicate bytes, resolve names,
   assert.equal(saved.path, second.path);
   const collision = attachmentResultSchema.parse(await (await upload('shot.png', Buffer.from('different'))).json());
   assert.equal(collision.path, `attachments/${requestId}/shot-2.png`);
-  const view = await (await fetch(new URL(`/api/task/view?task=${task.id}`, server.url))).json() as { task: { files?: { name: string }[] } };
-  assert.deepEqual(view.task.files?.map(item => item.name).sort(),
+  const listed = await (await fetch(new URL(`/api/task/files?task=${task.id}`, server.url))).json() as { files: { name: string }[] };
+  assert.deepEqual(listed.files.map(item => item.name).sort(),
     [saved.path, collision.path].sort());
   assert.deepEqual((await filesOf(root, task)).map(item => item.name).sort(),
     [saved.path, collision.path].sort());

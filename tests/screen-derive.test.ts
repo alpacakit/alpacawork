@@ -180,9 +180,12 @@ test('settings, files, activity and the coordinator reach what they name, and no
   const config = change(bundles, bundles, [], [{ kind: 'config', id: '*' }]);
   for (const item of bundles) has(config, item.task.id, 'seat', 'row', 'view', 'history');
   assert.equal(config.meta, true);
-  const files = change(bundles, bundles.map(item => item.task.id === 'T5' ? { ...item, files: [] } : item), ['T5'], [{ kind: 'files', id: 'T5' }]);
-  has(files, 'T5', 'files', 'view');
-  lacks(files, 'T5', 'history');
+  // A file written under T5: its bundle's list gains it, and the change names its folder.
+  const written = { name: 'work/note.md', size: 4, revision: 'r1', at: time(5) };
+  const files = change(bundles, bundles.map(item => item.task.id === 'T5' ? { ...item, files: [...item.files ?? [], written] } : item), ['T5'], [{ kind: 'files', id: 'T5' }]);
+  // A working Task's folder changes far more often than its records: only the files read moves.
+  has(files, 'T5', 'files');
+  lacks(files, 'T5', 'view', 'row', 'history');
   assert.equal(files.tasks.has('T3'), false);
   const activity = change(bundles, bundles, [], [{ kind: 'activity', id: 'R2' }]);
   has(activity, 'T2', 'row');

@@ -42,7 +42,7 @@ export async function coreDriver() {
       scopes: source.scopes(id), menuRunning: derived.get(id)!.runs.some(run => run.state === 'running'),
     } satisfies AggregateFacts]));
     let aggregate = createScreenAggregate([...cache.values()].map(v => v.contribution), facts(reader, cache));
-    let required: RequiredPvDTO = { view: {}, history: {}, page: {}, timeline: {}, search: {} };
+    let required: RequiredPvDTO = { view: {}, files: {}, history: {}, page: {}, timeline: {}, search: {} };
     let changed: ReadonlyMap<string, ReadonlySet<Facet>> | undefined;
     const reads = new ReadResources(), executed = new Set<string>();
     const frame = (source: RecordsReader, values: ReadonlyMap<string, TaskDerived>, tree: AggregateSnapshot): PublishedFrame => ({

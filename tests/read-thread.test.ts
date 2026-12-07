@@ -137,19 +137,19 @@ test('a Run\'s own project bounds what the thread answers', async t => {
 
 test('opening a Task shows what its work folder holds, which no watch reports', async t => {
   const { root, server, task } = await serve(t);
-  const view = async () => (await (await fetch(new URL(`/api/task/view?task=${task}`, server.url))).json()) as { task: { files: { name: string }[] } };
-  assert.deepEqual((await view()).task.files, []);
+  const listed = async () => (await (await fetch(new URL(`/api/task/files?task=${task}`, server.url))).json()) as { files: { name: string }[] };
+  assert.deepEqual((await listed()).files, []);
   mkdirSync(join(root, 'tasks', task, 'work', 'deep'), { recursive: true });
   writeFileSync(join(root, 'tasks', task, 'work', 'deep', 'note.md'), 'x');
-  assert.deepEqual((await view()).task.files.map(file => file.name), ['work/deep/note.md']);
+  assert.deepEqual((await listed()).files.map(file => file.name), ['work/deep/note.md']);
 });
 
 test('what a running Task\'s work folder holds reaches the screen without opening it again', async t => {
   const { server, task, headers } = await serveWithRun(t, { provider: 'codex', id: 'session-3' });
   assert.ok(headers.authorization);
   const { root } = await (await fetch(new URL('/api/identity', server.url))).json() as { root: string };
-  const view = async () => (await (await fetch(new URL('/api/task/view?task=' + task, server.url))).json()) as { task: { files: { name: string }[] } };
-  assert.deepEqual((await view()).task.files, []);
+  const listed = async () => (await (await fetch(new URL('/api/task/files?task=' + task, server.url))).json()) as { files: { name: string }[] };
+  assert.deepEqual((await listed()).files, []);
   const events = await fetch(new URL('/api/events', server.url));
   const reader = events.body!.getReader();
   await reader.read();
@@ -158,7 +158,7 @@ test('what a running Task\'s work folder holds reaches the screen without openin
   const seen = await Promise.race([reader.read().then(() => true), new Promise<boolean>(resolve => setTimeout(resolve, 10_000, false))]);
   await reader.cancel();
   assert.equal(seen, true, 'the index moves on its own');
-  assert.deepEqual((await view()).task.files.map(file => file.name), ['work/deep/made.md']);
+  assert.deepEqual((await listed()).files.map(file => file.name), ['work/deep/made.md']);
 });
 
 test('a Task folder that cannot be read keeps its own project out, not the others', { skip: process.getuid?.() === 0 }, async t => {

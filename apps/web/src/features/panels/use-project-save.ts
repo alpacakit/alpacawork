@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { ControlTaskHeadDTO } from "@alpacawork/contract/control";
 import { retryOf } from "@/data/client";
 import { rowWriteBasis, workspaceWriteBasis, type WriteBasis } from "@/data/connection";
-import { useEveryTaskIndex, useTaskDetail, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { useEveryTaskIndex, useTaskView, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { saveSchema, useTaskSchema } from "@/data/fields";
 import type { WorkspaceInfo } from "@/data/types";
 import { intentKey, useWriteIntent } from "@/data/write-intent";
@@ -31,7 +31,7 @@ export function useProjectSave(project: Project) {
   const root = useWorkspaceInfo((info) => info.root);
   const writeDisabled = useWriteDisabled(project.id);
   const task = useEveryTaskIndex().byId.get(project.id);
-  const { detail, query } = useTaskDetail(task);
+  const { detail, query } = useTaskView(task);
   // The fields the project's Tasks use (field get at the project): its own values (summary, policy) are not among them.
   const tasksSchema = useTaskSchema(project.id);
   const [base, setBase] = useState<Base | null>(null);

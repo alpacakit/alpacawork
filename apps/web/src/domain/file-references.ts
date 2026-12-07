@@ -109,3 +109,19 @@ export function fileReferences(text: string, scope: ReferenceScope): FileReferen
   }
   return found;
 }
+
+/** A folder's list that holds whatever is asked of it: what a reference would be if the folder held what it names. */
+function everyFile(): TaskFile[] {
+  const files: TaskFile[] = [];
+  files.find = (() => ({ name: "", size: 0, revision: "", at: "" })) as TaskFile[]["find"];
+  files.some = () => true;
+  return files;
+}
+/**
+ * Whether a Task's words are drawn by what its folder holds: some reference in them (fileReferences, resolved as
+ * MarkdownBody resolves it) would name a file of that Task's folder if the folder held it. Another Task's file, a web
+ * address elsewhere, or a heading of the same text does not depend on it.
+ */
+export function namesOwnFiles(text: string, scope: Omit<ReferenceScope, "task"> & { task: string }): boolean {
+  return fileReferences(text, { ...scope, task: { id: scope.task, files: everyFile() } }).some(each => each.target.id === scope.task);
+}

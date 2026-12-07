@@ -14,7 +14,7 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { DEFAULT_SCHEMA } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
-import { useEveryTaskIndex, useTaskDetail, useWorkspaceInfo } from "@/data/queries";
+import { useEveryTaskIndex, useTaskView, useWorkspaceInfo } from "@/data/queries";
 import type { WorkspaceInfo } from "@/data/types";
 import { Textarea } from "@/components/ui/textarea";
 import { ProjectArchiveSection } from "@/features/archive/ProjectArchiveSection";
@@ -197,7 +197,7 @@ function InheritedLines({ project, projects }: { project: Project; projects: Wor
 /** What one project above passes on, as its agents are given it: its summary on one line, then its policy. */
 function AncestorContext({ project }: { project: Project }) {
   const task = useEveryTaskIndex().byId.get(project.id);
-  const { detail, query } = useTaskDetail(task);
+  const { detail, query } = useTaskView(task);
   if (!detail) return query.isError ? <ReadFailure error={query.error} className="mt-2" retry={() => void query.refetch()} /> : <RegionSkeleton shape="text" />;
   const { summary, policy } = draftValues(detail.values.values);
   return <div className="mt-2" data-project-inherited-from={project.id}>

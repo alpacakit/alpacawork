@@ -8,7 +8,7 @@ import { bindIntentTransport, intentKey } from "./write-intent";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { attachmentBytes, DEFAULT_LIMITS, serverSettingsSchema, type ServerSettings } from "@alpacawork/contract";
-import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type ControlRunDTO } from "@alpacawork/contract/control";
+import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type ControlRunDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
 import { descendants, indexTasks, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
 import { api, indexKey, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
@@ -447,24 +447,37 @@ export function useTaskDetail(task: Task | undefined, reports = false) {
   const root = useWorkspaceInfo((info) => info.root);
   const client = useQueryClient();
   const query = useQuery({ ...resources.taskView(root, task?.id ?? ""), enabled: !!task });
+  const filesQuery = useQuery({ ...resources.taskFiles(root, task?.id ?? ""), enabled: !!task });
+  const files = useCacheSnapshot(() => task ? heldTaskFiles(client, root, task.id) : undefined, Object.is, [root, task?.id]);
   // The parent that qualifies this group also owns both acquisitions. If the History proof expires,
   // ReportFeed can unmount; its child observer must not be the only thing keeping recovery active.
   const history = useQuery({ ...resources.history(root, task?.id ?? ''), enabled: !!task && reports });
   // The existing group assessment owns display; raw Query data cannot bypass its identity/refusal gates.
   const { assessment, fetching, refreshing, viewSettled, view } = useTaskReadState(root, task?.id ?? '', reports);
-  const detail = useMemo(() => task && view && view.task.id === task.id ? taskDetail(task, view) : undefined, [task, view]);
+  const detail = useMemo(() => task && view && view.task.id === task.id ? taskDetail(task, view, files) : undefined, [task, view, files]);
   const presentation = readerPresentation(client, root, task?.id ?? '');
-  const retry = () => recoverReads(client, [resources.taskView(root, task?.id ?? '').queryKey,
+  const retry = () => recoverReads(client, [resources.taskView(root, task?.id ?? '').queryKey, resources.taskFiles(root, task?.id ?? '').queryKey,
     ...(reports ? [resources.history(root, task?.id ?? '').queryKey] : [])]);
   // Loadable consumes the qualified group, not the Task GET's unrelated success status.
-  const error = query.error ?? (reports ? history.error : null);
+  const error = query.error ?? filesQuery.error ?? (reports ? history.error : null);
   // Whether the view is held and shown (detail) and whether its last read failed (failure) are separate: a held view
-  // stays on screen while a failed read of it is said and can be read again.
-  const failure = query.isError ? query.error : null;
+  // stays on screen while a failed read of it, or of its folder's files, is said and both can be read again (retry).
+  const failure = query.isError ? query.error : filesQuery.isError ? filesQuery.error : null;
   return { detail, failure, refreshing, query: { isPending: !detail && !error, isError: !detail && !!error,
     isFetching: fetching, error, refetch: async (options?: Parameters<typeof query.refetch>[0]) => {
       await ensureReadAnchor(client); return query.refetch(options);
     } }, assessment, fetching, viewSettled, presentation, retry };
+}
+
+/** A Task's own view without its folder's files, for what reads only its title, settings and values (a project's settings). */
+export function useTaskView(task: Task | undefined) {
+  const root = useWorkspaceInfo((info) => info.root);
+  const client = useQueryClient();
+  const query = useQuery({ ...resources.taskView(root, task?.id ?? ""), enabled: !!task });
+  const { view } = useTaskReadState(root, task?.id ?? '', false);
+  const detail = useMemo(() => task && view && view.task.id === task.id ? taskViewDetail(task, view) : undefined, [task, view]);
+  return { detail, query: { isError: !detail && query.isError, error: query.error, isFetching: query.isFetching,
+    refetch: async () => { await ensureReadAnchor(client); return query.refetch(); } } };
 }
 
 const sameAssessment = (a: ReadAssessment, b: ReadAssessment) => a.state === b.state && a.display === b.display
@@ -535,17 +548,54 @@ export function useReaderUserQuestion(root: string, id: string | undefined, ques
     return document?.questions.find(each => each.id === questionId && each.destination.kind === 'user');
   }, Object.is, [root, id, questionId]);
 }
-/** One empty list for every Task without files, so a reader of them sees the same list from read to read. */
-const NO_FILES: TaskDetail["files"] = [];
-/** A Task's files as a read holds them: a written document's own, else those of the view it was written over. */
-export const filesOfRead = (read: TaskRead) => read.task.files ?? (isWrittenRead(read) ? read.earlier : read)?.task.files;
-export function taskDetail(task: Task, read: TaskProjectedViewDTO): TaskDetail;
-export function taskDetail(task: Task, read: TaskRead): TaskDetail | undefined;
-export function taskDetail(task: Task, read: TaskRead): TaskDetail | undefined {
+/**
+ * A Task's folder's files as held and shown (read-model's assessment of `task-files`): held ones stay while they are
+ * read again; undefined until first read, which is not "no files".
+ */
+export function heldTaskFiles(client: QueryClient, root: string, id: string): TaskDetail["files"] | undefined {
+  const key = resources.taskFiles(root, id).queryKey;
+  const data = readQuery(client, key)?.state.data as TaskProjectedFilesDTO | undefined;
+  return data && readState(client, key).assessment.display ? data.files : undefined;
+}
+/** What a Task's files read says of one of its files: there, not there, not known yet, or not readable now. */
+export type ListedFile = { state: "found"; file: TaskDetail["files"][number] } | { state: "missing" } | { state: "pending" }
+  | { state: "failed"; error: unknown; retry: () => void };
+/**
+ * One file as its Task's files read says it is (read-model's assessment of `task-files`). "missing" only where that is
+ * known: a current list without it, or the list refused as not there. A held list that is not current says nothing of
+ * a file it lacks: it is "pending" while a newer one is read, "failed" where that read failed.
+ */
+function listedFile(client: QueryClient, root: string, owner: string, path: string): ListedFile {
+  const key = resources.taskFiles(root, owner).queryKey, query = readQuery(client, key);
+  const state = readState<TaskProjectedFilesDTO>(client, key);
+  const file = state.data?.files.find(each => each.name === path);
+  if (file) return { state: "found", file };
+  const failure = query?.state.error as { code?: string; detail?: { status?: number } } | null | undefined;
+  if (failure && (["not_found", "task_not_found"].includes(failure.code ?? "") || failure.detail?.status === 404)) return { state: "missing" };
+  if (state.assessment.state === "current") return { state: "missing" };
+  if (query?.state.fetchStatus === "fetching" || !failure) return { state: "pending" };
+  return { state: "failed", error: failure, retry: () => void state.retry?.().catch(() => {}) };
+}
+const sameListing = (a: ListedFile | undefined, b: ListedFile | undefined) => a?.state === b?.state
+  && (a?.state !== "found" || a.file === (b as typeof a).file) && (a?.state !== "failed" || a.error === (b as typeof a).error);
+/** Files of Tasks' folders as their files reads say (listedFile), each read while it is wanted (`enabled`). */
+export function useListedFiles(root: string, wanted: { owner: string; path: string; enabled: boolean }[]): (ListedFile | undefined)[] {
+  const client = useQueryClient();
+  useQueries({ queries: wanted.map(each => ({ ...resources.taskFiles(root, each.owner), enabled: each.enabled })) });
+  return useCacheSnapshot(() => wanted.map(each => each.enabled ? listedFile(client, root, each.owner, each.path) : undefined),
+    (a, b) => a.length === b.length && a.every((each, i) => sameListing(each, b[i])), [root, JSON.stringify(wanted)]);
+}
+/** A Task's detail once both its view and its folder's files are held: a path or file named in it is judged on both. */
+export function taskDetail(task: Task, read: TaskRead, files: TaskDetail["files"] | undefined): TaskDetail | undefined {
+  const own = files && taskViewDetail(task, read);
+  return own && { ...own, files };
+}
+/** What a Task's view says of it: its detail but its folder's files. */
+export function taskViewDetail(task: Task, read: TaskRead): Omit<TaskDetail, "files"> | undefined {
   const view = isWrittenRead(read) ? read.earlier : read;
   if (!view) return;
   return { ...task, responsibleRevision: view.placements.find(placement => placement.active && placement.responsible)?.revision ?? null, title: read.task.title, hash: read.task.hash, version: read.task.version, values: view.values, settings: read.task.settings,
-    logs: view.task.log, files: filesOfRead(read) ?? NO_FILES, requestHeads: view.requestHeads, reply: view.reply ?? undefined,
+    logs: view.task.log, requestHeads: view.requestHeads, reply: view.reply ?? undefined,
     questions: view.questions, userQuestions: view.userQuestions, userReviews: view.userReviews, requestedByUser: view.requestedByUser,
     conversations: view.conversations };
 }

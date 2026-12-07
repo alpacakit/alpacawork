@@ -67,14 +67,15 @@ export const patchCandidates = (affected: AffectedSet, changed: AggregateChanges
  */
 export function raiseRequiredPv(previous: RequiredPvDTO, affected: AffectedSet, pv: ProjectionVersion,
   aggregate: AggregateResources = { page: new Set(), search: new Set() }): { next: RequiredPvDTO; patch: IndexPatchDTO['requiredPv'] } {
-  const raised = { view: [] as string[], history: [] as string[], page: [...new Set([...affected.scopes.page, ...aggregate.page])],
+  const raised = { view: [] as string[], files: [] as string[], history: [] as string[], page: [...new Set([...affected.scopes.page, ...aggregate.page])],
     timeline: [...affected.scopes.timeline], search: [...new Set([...affected.scopes.search, ...aggregate.search])] };
   for (const [task, facets] of affected.tasks) {
     if (facets.has('view')) raised.view.push(task);
+    if (facets.has('files')) raised.files.push(task);
     if (facets.has('history')) raised.history.push(task);
   }
   const next = { ...previous }, patch = {} as IndexPatchDTO['requiredPv'];
-  for (const kind of ['view', 'history', 'page', 'timeline', 'search'] as const) {
+  for (const kind of ['view', 'files', 'history', 'page', 'timeline', 'search'] as const) {
     const keys = raised[kind].filter(key => previous[kind][key] !== pv);
     patch[kind] = { upsert: Object.fromEntries(keys.map(key => [key, pv])), remove: [] };
     if (keys.length) next[kind] = { ...previous[kind], ...patch[kind].upsert };

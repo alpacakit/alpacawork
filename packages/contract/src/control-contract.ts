@@ -78,6 +78,10 @@ const taskStateFields = {
 };
 const TASK_ROW_COPIED = [...Object.keys(taskPlaceFields), ...Object.keys(taskStateFields)] as
   readonly (keyof typeof taskPlaceFields | keyof typeof taskStateFields)[];
+/** One file of a Task's folder, as its list names it. */
+export const taskFileSchema = z.object({ name: z.string(), size: z.number().int().nonnegative(),
+  revision: z.string().min(1), at: z.iso.datetime({ offset: true }), readable: z.literal(false).optional() }).strict();
+export type TaskFileDTO = z.infer<typeof taskFileSchema>;
 const controlTaskHeadFields = {
   ...taskPlaceFields,
   /** Whether the person asked for this Task (a project Task never is). */
@@ -87,8 +91,7 @@ const controlTaskHeadFields = {
   analysisSubject: analysisSubjectSchema.optional(),
   values: z.record(fieldIdSchema, z.unknown()), settings: projectSettingsSchema.optional(),
   folder: z.string().min(1).optional(),
-  files: z.array(z.object({ name: z.string(), size: z.number().int().nonnegative(),
-    revision: z.string().min(1), at: z.iso.datetime({ offset: true }), readable: z.literal(false).optional() }).strict()).optional(),
+  files: z.array(taskFileSchema).optional(),
 };
 const projectSettingsRule = (task: { kind: string; settings?: unknown }, context: z.RefinementCtx) => {
   if ((task.kind === 'project') !== (task.settings !== undefined))
@@ -98,6 +101,9 @@ const projectSettingsRule = (task: { kind: string; settings?: unknown }, context
 export const controlTaskHeadSchema = z.object(controlTaskHeadFields).strict().superRefine(projectSettingsRule);
 /** A read Task: its head and its History. */
 export const controlTaskSchema = z.object({ ...controlTaskHeadFields, log: z.array(taskLogSchema) }).strict().superRefine(projectSettingsRule);
+/** An opened Task's document: its folder's files are their own read (`GET /api/task/files`), which moves on its own. */
+const { files: _files, ...viewedTaskFields } = controlTaskHeadFields;
+export const viewedTaskSchema = z.object({ ...viewedTaskFields, log: z.array(taskLogSchema) }).strict().superRefine(projectSettingsRule);
 
 /** A person's hold and its restoration pause one wait rather than begin another: the state changes with
  * each restored pause left out, so the wait reads as begun by the report that asked for it. */
@@ -860,6 +866,7 @@ export const projectionScopeSchema = z.union([taskIdSchema, z.literal('root')]);
  */
 export const requiredPvSchema = z.object({
   view: z.record(taskIdSchema, projectionVersionSchema),
+  files: z.record(taskIdSchema, projectionVersionSchema),
   history: z.record(taskIdSchema, projectionVersionSchema),
   page: z.record(z.string().min(1), projectionVersionSchema),
   timeline: z.record(taskIdSchema, projectionVersionSchema),
@@ -889,12 +896,16 @@ export type TaskViewRunDTO = z.infer<typeof taskViewRunSchema>;
 /** `GET /api/task/view` as the projection answers it: its own row, its ancestors' heads, and no home section. */
 export const taskProjectedViewSchema = taskViewSchema.extend({
   ...projectionSourceFields,
+  task: viewedTaskSchema,
   row: taskViewRowSchema,
   placements: z.array(taskViewPlacementSchema), runs: z.array(taskViewRunSchema),
   /** From the top project down to the parent. */
   ancestors: z.array(taskAncestorHeadSchema),
 }).strict();
 export type TaskProjectedViewDTO = z.infer<typeof taskProjectedViewSchema>;
+/** `GET /api/task/files`: an opened Task's folder's files, current while `sourcePv` reaches `requiredPv.files[task]`. */
+export const taskProjectedFilesSchema = z.object({ ...projectionSourceFields, files: z.array(taskFileSchema) }).strict();
+export type TaskProjectedFilesDTO = z.infer<typeof taskProjectedFilesSchema>;
 
 /** How many History events a window starts with, and how many the server returns at most while a position is protected. */
 export const HISTORY_WINDOW_SIZE = 80;
@@ -962,7 +973,8 @@ export const indexPatchSchema = z.object({
   /** Final snapshots of turns leaving workingTurns in this patch, for handoff to history rows without retaining finished turns in the index. */
   settledTurns: z.record(taskIdSchema, liveWorkingTurnSchema).optional(),
   requiredPv: z.object({
-    view: keyedPatch(taskIdSchema, projectionVersionSchema), history: keyedPatch(taskIdSchema, projectionVersionSchema),
+    view: keyedPatch(taskIdSchema, projectionVersionSchema), files: keyedPatch(taskIdSchema, projectionVersionSchema),
+    history: keyedPatch(taskIdSchema, projectionVersionSchema),
     page: keyedPatch(z.string().min(1), projectionVersionSchema), timeline: keyedPatch(taskIdSchema, projectionVersionSchema),
     search: keyedPatch(projectionScopeSchema, projectionVersionSchema),
   }).strict(),

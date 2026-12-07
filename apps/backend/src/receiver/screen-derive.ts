@@ -196,7 +196,7 @@ export const deriveTask: DeriveTask = (records, id) => {
   const bundle = records.bundle(id);
   if (!bundle) throw new Error(`Task ${id} is not in the records`);
   const runsAvailable = runRecordsAvailable(records);
-  const view = { ...controlTaskView(bundle.task), files: bundle.files };
+  const view = controlTaskView(bundle.task);
   const ordered = runsAvailable ? [...bundle.runs].sort(compareRunIds) : [];
   const runs = ordered.map(run => runView(run, bundle.runFiles?.get(run.id)));
   const runById = new Map(bundle.runs.map(run => [run.id, run]));
@@ -286,10 +286,13 @@ const same = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined) =>
 const sameMap = <K, V>(a: ReadonlyMap<K, V> | undefined, b: ReadonlyMap<K, V> | undefined) =>
   a === b || !!a && !!b && a.size === b.size && [...a].every(([key, value]) => b.get(key) === value);
 
-/** Run folder observations are not compared as records: activity marks the list, and a changed failure cause History too (keyRelations). */
+/**
+ * Folder observations are not compared as records: a Run folder's activity marks the list, and a changed failure cause
+ * History too (keyRelations); a Task folder's list is its own read (`files`).
+ */
 function durableRecords(bundle: TaskBundle | undefined) {
   if (!bundle) return undefined;
-  const { runFiles: _runFiles, ...records } = bundle;
+  const { runFiles: _runFiles, files: _files, ...records } = bundle;
   return records;
 }
 
@@ -413,11 +416,12 @@ export const affected = (change: RecordsChange, rows?: DerivedRows): AffectedSet
     const was = before.bundle(y), is = after.bundle(y);
     const c = changesOf(was, is);
     if (coordinator) gather.add(y, ['history']);
+    // The folder's list is its own read: a file written under a working Task moves nothing else.
+    if (c.files) gather.add(y, ['files']);
     if (!c.any) continue;
     // The owner itself: its row, ball, view and seat read its own records.
     gather.add(y, ALL_ROW);
     if (c.log || c.requests || c.runs || c.returns || c.dialogues || c.placements || c.checklist) gather.add(y, ['history']);
-    if (c.files) gather.add(y, ['files', 'view']);
     // The timeline also carries what no row does: the Task's History events, its Runs' spans and its placements.
     if (c.log || c.runs || c.placements) gather.add(y, ['timeline']);
 
@@ -537,7 +541,7 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
       gather.meta = true;
       return;
     case 'files':
-      gather.add(key.id, ['files', 'view']);
+      gather.add(key.id, ['files']);
       return;
     case 'tally': {
       const run = key.id as RunId;

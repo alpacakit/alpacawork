@@ -8,7 +8,7 @@ import { minimumTaskVersion, readGetTicket, readAcquisition, readGetCoveredByBas
   readIndex, readScope, restoreReadScope, cutReadScope, readEntry, losesReadProtection, configureReadRetention, evaluateRead, reuseReadPayload, readCheckpointIndex,
   getReadProof, READ_BUNDLE_AGE, READ_DAY, READ_MAX_BYTES, readCodec, readOrigin, readProofSchema, readUsedAt,
   recordReadProof, requiredReadKeys, readLifetime, type Acquisition } from './read-model';
-import { coversTimelineWindow, protectReadRefusals, readDataSize, readSize, selectGroups } from './read-retention';
+import { protectReadRefusals, readDataSize, readSize, selectGroups, windowCover } from './read-retention';
 import { later } from '@/lib/later';
 
 export const useReadPersistence = create<{
@@ -200,7 +200,8 @@ function checkpointIndex(checkpoint: Checkpoint): ProjectedIndexDTO | undefined 
 function selection(control: Control, slots: Slot[], index: ProjectedIndexDTO, now: number, active: ReadonlySet<string>) {
   const required = new Set(requiredReadKeys(index).map(hashKey));
   const window = (slot: Slot) => ({ key: slot.key, data: slot.query.state.data, acquiredAt: slot.acquiredAt });
-  const kept = slots.filter(slot => active.has(slot.hash) || !slots.some(later => coversTimelineWindow(window(later), window(slot))));
+  const covered = windowCover(slots, window);
+  const kept = slots.filter(slot => active.has(slot.hash) || !covered(slot));
   const selected = selectGroups(kept.map(slot => ({ value: slot, key: slot.key, hash: slot.hash, data: slot.query.state.data, usedAt: slot.usedAt,
     bytes: slotBytes(slot), required: required.has(slot.hash), protected: active.has(slot.hash) })), now, checkpointBytes(control, []), true);
   const values = selected.selected.map(item => item.value), present = new Set(values.map(slot => slot.hash));
@@ -392,7 +393,11 @@ export function startReadPersistence(client: QueryClient, subscribe: ReadEvents)
   }
   function reserve(delay: number) {
     if (state.stopped || state.terminal) return;
-    dueAt = Math.min(dueAt ?? Infinity, performance.now() + delay);
+    const due = performance.now() + delay;
+    // A save already waited for, no later than this one, stands: replacing its timer for every cache event is all the
+    // work a busy screen would otherwise do here. Leaving, erasing and revoking still write at once.
+    if (dueAt !== undefined && dueAt <= due && (timer !== undefined || idle !== undefined) && !leaving && !state.erase && !state.revoke) return;
+    dueAt = Math.min(dueAt ?? Infinity, due);
     service();
   }
   const checkPins = () => {

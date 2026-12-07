@@ -25,7 +25,7 @@ import { useDialogStore } from "../src/state/dialog-store";
 import { usePersonalSettings } from "../src/data/personal-settings";
 import { useWriteIntentStore } from "../src/data/write-intent";
 import { taskBaseline } from "../src/data/notice-model";
-import { dto, logEntry, recordHistory, historyFixture, homeFixture, indexOf, rowOf, timelineAxisAnswer, timelineAnswer, tree, viewsOf, PROJECT_TASK } from "./fixtures";
+import { dto, filesOf, logEntry, recordHistory, historyFixture, homeFixture, indexOf, rowOf, timelineAxisAnswer, timelineAnswer, tree, viewsOf, PROJECT_TASK } from "./fixtures";
 import { historyWindowAnswer, serverPatch } from "./receipt-fixture";
 import { problemResponse } from "./problem";
 
@@ -44,7 +44,7 @@ let rev = 1;
 /** The projection version the top level's finished page was last changed at. */
 let finishedPv = 0;
 /** Which reads serve fails (503, a passing failure), and whether the network is gone (fetch rejects). */
-const failing = new Set<"settings" | "finished" | "view" | "history">();
+const failing = new Set<"settings" | "finished" | "view" | "files" | "history">();
 let unreachable = false;
 let personalLanguage: 'en' | 'ja' = 'en';
 const calls: string[] = [];
@@ -105,6 +105,11 @@ function serve() {
       if (failing.has("view")) return problemResponse("unavailable");
       const view = viewsOf(served, indexNow()?.sourcePv ?? 0).find(each => each.task.id === (target.searchParams.get("task") ?? target.searchParams.get("address")));
       return view ? new Response(snapshotJson(view)) : problemResponse("not_found", "No task");
+    }
+    if (target.pathname === "/api/task/files") {
+      if (failing.has("files")) return problemResponse("unavailable");
+      const task = served.tasks.find(each => each.id === target.searchParams.get("task"));
+      return task ? new Response(snapshotJson(filesOf(task, indexNow()?.sourcePv ?? 0))) : problemResponse("not_found", "No task");
     }
     if (target.pathname === "/api/task/history") {
       if (failing.has("history")) return problemResponse("unavailable");

@@ -75,8 +75,8 @@ test('a report shows its diffs as a summary; opened, a diff is read over the scr
   writeFileSync(join(folder, '2222222222222222.diff'), formatReportDiff(merged(TWO)));
   publishFixtureFiles(runtime.root);
   await expect.poll(async () => {
-    const view = await (await fetch(`${runtime.origin}/api/task/view?task=T112`)).json() as { task: { files: { name: string }[] } };
-    return view.task.files.filter(file => file.name.startsWith('diffs/')).length;
+    const view = await (await fetch(`${runtime.origin}/api/task/files?task=T112`)).json() as { files: { name: string }[] };
+    return view.files.filter(file => file.name.startsWith('diffs/')).length;
   }).toBe(2);
   seedReview(runtime.root, 'T112', { title: '架空の図鑑の差分を提出しました', description: DESCRIPTION });
   const asked: string[] = [];

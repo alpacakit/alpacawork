@@ -35,8 +35,8 @@ async function seed(runtime: Runtime, task = "T111", first = clip) {
   writeFileSync(join(folder, "c.png"), png);
   publishFixtureFiles(runtime.root);
   await expect.poll(async () => {
-    const view = await (await fetch(`${runtime.origin}/api/task/view?task=${task}`)).json() as { task: { files: { name: string }[] } };
-    return view.task.files.filter(file => file.name.startsWith("media/")).length;
+    const view = await (await fetch(`${runtime.origin}/api/task/files?task=${task}`)).json() as { files: { name: string }[] };
+    return view.files.filter(file => file.name.startsWith("media/")).length;
   }).toBe(3);
 }
 

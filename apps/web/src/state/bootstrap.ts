@@ -4,10 +4,10 @@ import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { taskIdSchema } from "@alpacawork/contract";
 import { viewerTarget } from "@/domain/viewer-target";
-import { readerTask, taskDetail, useReaderTask, useWorkspaceInfo } from "@/data/queries";
+import { heldTaskFiles, readerTask, taskDetail, useReaderTask, useWorkspaceInfo } from "@/data/queries";
 import { queryClient } from "@/data/query-client";
 import { ApiError } from "@/data/client";
-import { resources, shelvedReadDetail } from "@/data/resources";
+import { readState, resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
 import { taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
 import { fileOpening, fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
@@ -137,10 +137,14 @@ function fitProject(before: { project: string | null; selected: string | null },
     useViewStore.setState({ project: null });
 }
 
-/** A task's detail as it is read now; undefined before its view is. */
+/**
+ * A task's detail as the URL is judged on; undefined before its view and a current list of its folder's files are read.
+ * A held list that the folder has moved past is not: a file written since would be dropped from the URL as missing.
+ */
 function detailOf(task: string | null, row: Parameters<typeof taskDetail>[0] | undefined, root: string): TaskDetail | undefined {
   const view = task && row ? taskReadState(queryClient, root, task).view : undefined;
-  return view ? taskDetail(row!, view) : undefined;
+  const current = !!task && readState(queryClient, resources.taskFiles(root, task).queryKey).assessment.state === "current";
+  return view && current ? taskDetail(row!, view, heldTaskFiles(queryClient, root, task!)) : undefined;
 }
 
 /**
@@ -376,12 +380,13 @@ export function useUrlBootstrap(index: TaskIndex) {
     const stopSettings = Object.values(screenSettings).map(setting => setting.subscribe(() => navigate(show)));
     return () => { live = false; resume?.stop(); detach(); offPersonMove(); stopSettings.forEach(stop => stop()); if (showAt === showLink) showAt = null; refresh.current = () => {}; };
   }, []);
-  // The opened task's view, as the reader reads it: once it arrives, a tab it does not show is repaired.
+  // The opened task's view and files, as the reader reads them: once they arrive, a tab or path they do not show is repaired.
   const opened = useViewStore(readerShows);
   const readable = useReaderTask(opened);
   const view = useQuery({ ...resources.taskView(root, opened ?? ""), enabled: false }).data;
+  const files = useQuery({ ...resources.taskFiles(root, opened ?? ""), enabled: false }).data;
   useEffect(() => {
     // A task or pane can disappear after a feed update; the URL is read again, in turn with every other intent.
     navigate(refresh.current);
-  }, [index, root, view, readable, projects]);
+  }, [index, root, view, files, readable, projects]);
 }

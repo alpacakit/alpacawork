@@ -17,11 +17,11 @@ type Wanted = { key: QueryKey; intent: Intent };
 const NEXT_CARD_PAUSE_MS = 650;
 
 export type ReadScheduler = {
-  /** A Task was opened in the reader: its view, and its History on the reports pane, are read now, before anything ahead. */
+  /** A Task was opened in the reader: its view and files, and its History on the reports pane, are read now, before anything ahead. */
   opened(id: string, history: boolean): void;
   /** The cards that come next (the list's next row, the next questions): read ahead, after what is open. */
   next(ids: readonly string[]): void;
-  /** A pointer rests on (or a key or finger chose) a Task's link: what opening it shows, its view and History, is read ahead first. */
+  /** A pointer rests on (or a key or finger chose) a Task's link: what opening it shows, its view, files and History, is read ahead first. */
   pointed(id: string): void;
   stop(): void;
 };
@@ -46,14 +46,23 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
   const root = () => readIndex(client)?.root;
   const viewKey = (id: string) => resources.taskView(root() ?? '', id).queryKey;
   const historyKey = (id: string) => resources.history(root() ?? '', id).queryKey;
-  const read = (key: QueryKey) => key[0] === 'task'
-    ? client.prefetchQuery({ ...resources.taskView(String(key[1]), String(key[2])), retry: false })
-    : client.prefetchQuery({ ...resources.history(String(key[1]), String(key[2])), retry: false });
-  /** Whether a read ahead still has something to do now: nothing held, or what is held needs reading again. */
-  const due = (key: QueryKey) => {
+  const filesKey = (id: string) => resources.taskFiles(root() ?? '', id).queryKey;
+  /** What opening a Task shows: its view and its folder's files, and its History where asked. */
+  const opens = (id: string, history = true) => [viewKey(id), filesKey(id), ...(history ? [historyKey(id)] : [])];
+  const read = (key: QueryKey) => {
+    const [kind, at, id] = [key[0], String(key[1]), String(key[2])];
+    const options = kind === 'task' ? resources.taskView(at, id) : kind === 'task-files' ? resources.taskFiles(at, id) : resources.history(at, id);
+    return client.prefetchQuery({ ...options, retry: false } as Parameters<typeof client.prefetchQuery>[0]);
+  };
+  /**
+   * Whether a read ahead still has something to do now: nothing held, or what is held needs reading again. The home
+   * list's read of a Task that failed is not made again on its own: opening the Task reads it, or its Retry does.
+   */
+  const due = ({ key, intent }: Wanted) => {
     const query = readQuery(client, key);
     if (!admitsRead(client, key, captureReadBoundary(client))) return false;
     if (!query) return true;
+    if (intent === 'turn' && query.state.status === 'error') return false;
     return !readRefused(query) && query.state.fetchStatus === 'idle' && assessRead(client, query).needsRead;
   };
   const allowed = () => !stopped && host.document.visibilityState !== 'hidden' && !useConnection.getState().offline
@@ -72,7 +81,7 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
         if (opening) { await opening; continue; }
         const [at, next] = [...wanted].sort(([, a], [, b]) => RANK[a.intent] - RANK[b.intent])[0]!;
         wanted.delete(at);
-        if (!due(next.key)) continue;
+        if (!due(next)) continue;
         // One at a time; Query owns the result and its error, so nothing is retried here.
         await read(next.key).catch(() => {});
       }
@@ -82,7 +91,7 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
     opened(id, history) {
       const index = readIndex(client);
       if (stopped || !index) return;
-      const keys = [viewKey(id), ...(history ? [historyKey(id)] : [])];
+      const keys = opens(id, history);
       for (const key of keys) wanted.delete(hash(key));
       const reads = Promise.allSettled(keys.map(key => read(key)));
       const mine = opening = reads.finally(() => { if (opening === mine) opening = undefined; void pump(); });
@@ -92,14 +101,15 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
       for (const [key, queued] of wanted) if (queued.intent === 'next') wanted.delete(key);
       if (stopped || !ids.length) return;
       nextTimer = host.setTimeout(() => {
-        for (const id of ids) { want(viewKey(id), 'next'); want(historyKey(id), 'next'); }
+        for (const id of ids) for (const key of opens(id)) want(key, 'next');
         void pump();
       }, NEXT_CARD_PAUSE_MS);
     },
     pointed(id) {
       // The pointer has moved on: what it rested on before and is still unread is no longer what is opened next.
       for (const [at, queued] of wanted) if (queued.intent === 'pointed') wanted.delete(at);
-      want(viewKey(id), 'pointed'); want(historyKey(id), 'pointed'); void pump();
+      for (const key of opens(id)) want(key, 'pointed');
+      void pump();
     },
     stop() { stopped = true; host.clearTimeout(nextTimer); wanted.clear(); },
   };
@@ -115,7 +125,7 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
     const list = { byId: new Map(index.tasks.map(row => [row.id, row])), projects: index.projects };
     for (const row of index.home) {
       if (row.section !== 'review' || !withinProject(row.taskId, project, list)) continue;
-      for (const key of [viewKey(row.taskId), historyKey(row.taskId)]) if (readQuery(client, key)?.state.data === undefined) want(key, 'turn');
+      for (const key of opens(row.taskId)) if (readQuery(client, key)?.state.data === undefined) want(key, 'turn');
     }
   };
   const stopView = useViewStore.subscribe((view, before) => {
@@ -124,7 +134,8 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
     wantHomeTurns();
     void pump();
   });
-  // A held read whose required version rose, and that no reader shows now, is read again ahead of its reader.
+  // A held view or History whose required version rose, and that no reader shows now, is read again ahead of its reader.
+  // A folder's files are not: a working Task's list moves every few seconds, and a held one is shown while opening reads it.
   const stopLive = onReadEvent(client, event => {
     if (event.kind === 'clear') { host.clearTimeout(nextTimer); wanted.clear(); return; }
     if (event.kind !== 'live') return;

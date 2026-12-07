@@ -2,7 +2,7 @@ import { commandRoute } from '@alpacawork/contract/command-path';
 import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
 import { analysisChangesViewSchema, analysisUnitListSchema } from "@alpacawork/contract/analysis";
 import { AGENT_CHECK_READ_MS, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
-import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskShelvedDetailSchema, taskProjectedTimelineAxisSchema, taskTimelineLanesSchema, applyTimelinePatch, type TaskTimelineLaneDTO, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type LiveWorkingTurnDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
+import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskProjectedFilesSchema, taskShelvedDetailSchema, taskProjectedTimelineAxisSchema, taskTimelineLanesSchema, applyTimelinePatch, type TaskTimelineLaneDTO, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type LiveWorkingTurnDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient, type QueryKey, type Query as QueryRecord } from "@tanstack/react-query";
 import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
@@ -240,6 +240,12 @@ export const resources = {
     queryFn: ({ client, queryKey, signal }) => readResource<TaskRead>(client, queryKey, () => api.request(`task/view?task=${encodeURIComponent(id)}`, readViewSchema, signal)),
     staleTime: Infinity,
   }),
+  /** An opened task's folder's files: read apart from its view, as only what shows files reads them. */
+  taskFiles: (root: string, id: string) => queryOptions({
+    queryKey: ["task-files", root, id] as const,
+    queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, () => api.request(`task/files?task=${encodeURIComponent(id)}`, taskProjectedFilesSchema, signal)),
+    staleTime: Infinity,
+  }),
   history: historyResource(api, readResource),
   /**
    * IDs of the tasks whose title, body, ID or responsible person's name contains the words; in `scope`'s subtree (the
@@ -340,7 +346,8 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
       tasks: patchRecord(index.counts.tasks, counts.tasks), children: patchRecord(index.counts.children, counts.children),
       all: counts.all ?? index.counts.all },
     workingTurns: patchRecord(index.workingTurns, workingTurns),
-    requiredPv: { view: patchRecord(index.requiredPv.view, requiredPv.view), history: patchRecord(index.requiredPv.history, requiredPv.history),
+    requiredPv: { view: patchRecord(index.requiredPv.view, requiredPv.view), files: patchRecord(index.requiredPv.files, requiredPv.files),
+      history: patchRecord(index.requiredPv.history, requiredPv.history),
       page: patchRecord(index.requiredPv.page, requiredPv.page), timeline: patchRecord(index.requiredPv.timeline, requiredPv.timeline),
       search: patchRecord(index.requiredPv.search, requiredPv.search) } };
 }
@@ -892,7 +899,7 @@ function observeLaterReadDemand(client: QueryClient) {
     queueMicrotask(() => queueMicrotask(drain));
   });
 }
-function readCodecManaged(key: QueryKey) { return ['coordinator', 'task', 'task-history', 'person-settings', 'person-notices', 'task-finished', 'task-shelved', 'project-shelf', 'task-search', 'task-timeline'].includes(String(key[0])); }
+function readCodecManaged(key: QueryKey) { return ['coordinator', 'task', 'task-files', 'task-history', 'person-settings', 'person-notices', 'task-finished', 'task-shelved', 'project-shelf', 'task-search', 'task-timeline'].includes(String(key[0])); }
 
 /** Root/generation session pins required person reads through real observers, before live recovery. */
 export function startRequiredReadSession(client: QueryClient): () => void {

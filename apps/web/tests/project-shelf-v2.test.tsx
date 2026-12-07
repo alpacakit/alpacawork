@@ -40,7 +40,10 @@ for (const concurrent of [false, true]) test(`R4: direct detail/hover/URL share 
   const data = screenData(tree({ tasks: [] }));
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
-  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => { await gate; return jsonAnswer(serverView(source(), 'T9')); });
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+    await gate; return String(input).includes('/task/files') ? jsonAnswer({ generation: 'a', sourcePv: 0, files: [] }) : jsonAnswer(serverView(source(), 'T9'));
+  });
+  const viewReads = () => fetcher.mock.calls.filter(([input]) => String(input).includes('/task/view')).length;
   const hoverTask = mapWorkspace(indexOf(source()), baselines([])).tasks.find(row => row.id === 'T9');
   function Probe() {
     useTaskDetail(concurrent ? hoverTask : undefined);
@@ -55,7 +58,7 @@ for (const concurrent of [false, true]) test(`R4: direct detail/hover/URL share 
   await waitFor(() => expect(useViewStore.getState().selected).toBe('T9'));
   expect(useViewStore.getState().reader.address).toBeNull();
   expect(taskReadState(client, data.info.root, 'T9').view?.task.values?.notes).toBe('Newest body');
-  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(viewReads()).toBe(1);
 });
 
 test('R3: a patch that changes the view with unchanged shelf refreshes the body', async () => {

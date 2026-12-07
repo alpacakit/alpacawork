@@ -40,7 +40,8 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
     counts: { closed: keyed(index.counts.closed, patch.counts.closed), home: keyed(index.counts.home, patch.counts.home),
       tasks: keyed(index.counts.tasks, patch.counts.tasks), children: keyed(index.counts.children, patch.counts.children),
       all: patch.counts.all ?? index.counts.all },
-    requiredPv: { view: keyed(index.requiredPv.view, patch.requiredPv.view), history: keyed(index.requiredPv.history, patch.requiredPv.history),
+    requiredPv: { view: keyed(index.requiredPv.view, patch.requiredPv.view), files: keyed(index.requiredPv.files, patch.requiredPv.files),
+      history: keyed(index.requiredPv.history, patch.requiredPv.history),
       page: keyed(index.requiredPv.page, patch.requiredPv.page), timeline: keyed(index.requiredPv.timeline, patch.requiredPv.timeline),
       search: keyed(index.requiredPv.search, patch.requiredPv.search) } };
 }

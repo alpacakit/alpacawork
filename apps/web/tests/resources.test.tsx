@@ -133,13 +133,12 @@ test("opening a finished task supplies its responsible placement without enlargi
   expect(serverReadFacts(queryClient)!.placements).toEqual([person]);
 });
 
-test("a receipt displays its document and held files while the server index and question remain canonical", async () => {
+test("a receipt displays its document while the server index and question remain canonical", async () => {
   const value = tree();
   const index = indexOf(value);
   fixtureReceipt(indexKey, { ...index, tasks: index.tasks.map((row) => row.id === "T1" ? { ...row, question: "Which option?" } : row) });
   const file = { name: "a.md", size: 1, revision: "f".repeat(64), at: "2026-09-24T09:00:00Z" };
-  const view: TaskProjectedViewDTO = { ...viewsOf(value)[0]!, task: { ...value.tasks[0]!, files: [file] } };
-  fixtureReceipt(resources.taskView(value.root, "T1").queryKey, view);
+  fixtureReceipt(resources.taskView(value.root, "T1").queryKey, viewsOf(value)[0]!);
   const written = dto({ hash: "e".repeat(64), state: "waiting", body: "Edited",
     log: [logEntry(), logEntry({ id: "L2", kind: "reported", toState: "waiting", title: "Done" })] });
   showWrittenTask(queryClient, headOf(written));
@@ -151,8 +150,9 @@ test("a receipt displays its document and held files while the server index and 
   expect(displayed).toMatchObject({ hash: written.hash, title: written.title, state: row.state,
     question: 'Which option?', notice: row.notice, stateLog: row.stateLog });
   const presentation = readerPresentation(queryClient, value.root, 'T1');
-  expect(presentation).toMatchObject({ kind: 'written', document: { hash: written.hash, values: { notes: 'Edited' } }, earlier: { task: { files: [file] } } });
-  expect(taskDetail(mapWorkspace(canonical, baselines(value.tasks)).tasks[0]!, queryClient.getQueryData(resources.taskView(value.root, 'T1').queryKey)!))
+  expect(presentation).toMatchObject({ kind: 'written', document: { hash: written.hash, values: { notes: 'Edited' } }, earlier: { task: { id: 'T1' } } });
+  // A write answers the document alone: the folder's files are their own read, kept as they were.
+  expect(taskDetail(mapWorkspace(canonical, baselines(value.tasks)).tasks[0]!, queryClient.getQueryData(resources.taskView(value.root, 'T1').queryKey)!, [file]))
     .toMatchObject({ hash: written.hash, files: [file] });
   const created = dto({ id: "T9", path: "tasks/T9", title: "Created", version: 2, body: "Written document" });
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonAnswer(serverView(tree({ tasks: [created] }), created.id)));
@@ -193,7 +193,7 @@ test("an older write answer cannot replace a newer opened view", () => {
 test("an opened task carries the hash and version of the document it shows, so an edit is based on what is read", () => {
   const shownValue = tree({ tasks: [dto({ hash: "a".repeat(64), version: 3, body: "Read body" })] });
   const newerRow = mapWorkspace(indexOf(tree({ tasks: [dto({ hash: "b".repeat(64), version: 4 })] })), baselines()).tasks[0]!;
-  const opened = taskDetail(newerRow, viewsOf(shownValue)[0]!);
+  const opened = taskDetail(newerRow, viewsOf(shownValue)[0]!, [])!;
   expect([opened.hash, opened.version, opened.values.values.notes]).toEqual(["a".repeat(64), 3, "Read body"]);
 });
 

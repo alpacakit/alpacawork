@@ -9,7 +9,7 @@ import { EventEmitter } from 'node:events';
 import { Worker } from 'node:worker_threads';
 import type { RunId } from '@alpacawork/contract';
 import { RUN_FILES } from '@alpacawork/contract/run';
-import { taskProjectedViewSchema } from '@alpacawork/contract/control';
+import { taskProjectedFilesSchema } from '@alpacawork/contract/control';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { WorkspaceFileThread, type WorkspaceFileObservation } from '@alpacawork/backend/test-dist/receiver/workspace-file-thread.js';
 import { backendEntry } from '@alpacawork/backend/test-dist/app-paths.js';
@@ -132,15 +132,14 @@ test('an unexpected real worker exit restores watches and Task files through HTT
   server = await startServer(root, 0);
   const thread = captured.thread;
   assert.ok(thread);
-  const readView = async () => {
-    const response = await fetch(new URL(`/api/task/view?task=${task}`, server!.url), { signal: AbortSignal.timeout(10_000) });
+  const readFiles = async () => {
+    const response = await fetch(new URL(`/api/task/files?task=${task}`, server!.url), { signal: AbortSignal.timeout(10_000) });
     const body = await response.json();
     assert.equal(response.status, 200, JSON.stringify(body));
-    return taskProjectedViewSchema.parse(body);
+    return taskProjectedFilesSchema.parse(body);
   };
-  const initial = await readView();
-  assert.equal(initial.row.id, task);
-  assert.ok(initial.task.files?.some(file => file.name === 'work/initial.md'));
+  const initial = await readFiles();
+  assert.ok(initial.files.some(file => file.name === 'work/initial.md'));
   thread.observeRuns([{ id: 'R1' as RunId, task, state: 'running' }]);
   await thread.repair();
   await workers[0]!.terminate();
@@ -149,10 +148,9 @@ test('an unexpected real worker exit restores watches and Task files through HTT
   await writeFile(join(root, 'tasks', task, 'work', 'recovered.md'), 'written while down');
   thread.updateRuns({ upsert: [{ id: 'R2' as RunId, task, state: 'running' }], remove: ['R1' as RunId] });
   thread.observeExecution([tail]);
-  const recovered = await readView();
-  assert.equal(recovered.row.id, task);
-  assert.ok(recovered.task.files?.some(file => file.name === 'work/initial.md'));
-  assert.ok(recovered.task.files?.some(file => file.name === 'work/recovered.md'), 'opening the Task over HTTP observes files after worker recovery');
+  const recovered = await readFiles();
+  assert.ok(recovered.files.some(file => file.name === 'work/initial.md'));
+  assert.ok(recovered.files.some(file => file.name === 'work/recovered.md'), 'opening the Task over HTTP observes files after worker recovery');
   assert.equal(workers.length, 2);
   assert.equal(thread.healthy, true);
   assert.deepEqual(latest(observations, removedTask), [], 'a folder deleted while down cannot retain its old file list');
@@ -163,7 +161,7 @@ test('an unexpected real worker exit restores watches and Task files through HTT
   await until(() => observations.some(value => value.keys.some(key => key.kind === 'activity' && key.id === 'R2')), 'replacement worker lost its Run watches');
   await until(() => observations.some(value => value.paths.includes(tail)), 'replacement worker lost execution-tail watches');
   await until(() => !!latest(observations, task)?.some(file => file.name === 'work/polled.md'), 'replacement worker lost active Task polling');
-  assert.ok((await readView()).task.files?.some(file => file.name === 'work/polled.md'), 'the HTTP view receives file observations from the replacement worker');
+  assert.ok((await readFiles()).files.some(file => file.name === 'work/polled.md'), 'the HTTP files read receives file observations from the replacement worker');
   await server.close();
   await thread.close();
   const closed = workers.length;

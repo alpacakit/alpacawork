@@ -27,6 +27,24 @@ export function coversTimelineWindow(later: { key: QueryKey; acquiredAt: number 
     && (!Number.isFinite(earlier.acquiredAt) || String(earlier.key[5]) >= new Date(earlier.acquiredAt).toISOString())
     && String(later.key[5]) > String(earlier.key[5]) && String(later.key[4]) <= String(earlier.key[5]);
 }
+type HeldWindow = { key: QueryKey; acquiredAt: number };
+/**
+ * Whether a held strip gives way to another strip of its row among `held` (coversTimelineWindow), each compared only
+ * with its own row's strips rather than with every held read.
+ */
+export function windowCover<T>(held: Iterable<T>, window: (item: T) => HeldWindow): (item: T) => boolean {
+  const rows = new Map<string, HeldWindow[]>(), rowOf = (key: QueryKey) => JSON.stringify(key.slice(0, 4));
+  for (const item of held) {
+    const each = window(item);
+    if (!isTimelineLane(each.key)) continue;
+    const row = rowOf(each.key), strips = rows.get(row);
+    if (strips) strips.push(each); else rows.set(row, [each]);
+  }
+  return item => {
+    const each = window(item);
+    return isTimelineLane(each.key) && (rows.get(rowOf(each.key)) ?? []).some(later => coversTimelineWindow(later, each));
+  };
+}
 type RetentionItem<T> = { value: T; key: QueryKey; hash: string; data: unknown; usedAt: number; bytes: number; required: boolean; protected: boolean };
 /** One group/deadline/rank/budget policy. Adapters decide which values are eligible and what protection means. */
 export function selectGroups<T>(items: RetentionItem<T>[], now: number, envelopeBytes: number, budgetProtected: boolean) {
@@ -68,13 +86,8 @@ export function startReadRetention(client: QueryClient) {
       // An idle strip of a row gives way to another acquired strip of the same row the clock moved on (coversTimelineWindow).
       // When it was read is its proof's, as in the checkpoint (a restored strip keeps the time it was read).
       const window = (query: Query) => ({ key: query.queryKey, acquiredAt: query.state.data === undefined ? 0 : getReadProof(query)?.acquiredAt ?? query.state.dataUpdatedAt });
-      const rows = new Map<string, Query[]>();
-      for (const query of all) if (isTimelineLane(query.queryKey) && query.state.data !== undefined) {
-        const row = JSON.stringify(query.queryKey.slice(0, 4)), held = rows.get(row);
-        if (held) held.push(query); else rows.set(row, [query]);
-      }
-      const superseded = new Set(all.filter(query => !query.isActive() && query.state.fetchStatus === 'idle' && isTimelineLane(query.queryKey)
-        && (rows.get(JSON.stringify(query.queryKey.slice(0, 4))) ?? []).some(later => coversTimelineWindow(window(later), window(query)))));
+      const covered = windowCover(all.filter(query => query.state.data !== undefined), window);
+      const superseded = new Set(all.filter(query => !query.isActive() && query.state.fetchStatus === 'idle' && covered(query)));
       for (const query of superseded) client.removeQueries({ queryKey: query.queryKey, exact: true });
       const queries = all.filter(query => !superseded.has(query));
       const selection = selectGroups(queries.map(query => ({ value: query, key: query.queryKey, hash: query.queryHash, data: query.state.data,
