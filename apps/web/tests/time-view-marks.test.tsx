@@ -321,7 +321,7 @@ test("on a strip with little room before now, a left edge note writes less rathe
   vi.setSystemTime(now);
   const day = 24 * 60 * minute;
   const data = served(tree({ tasks: [dto({ id: "T2", title: "Running", state: "doing", log: [created(now - 90 * minute)] }),
-    // Not started since a date: its time ("11/26 02:32") is longer than "yesterday 13:56".
+    // Not started since a date: its time ("11/26 02:32") is longer than "yesterday 13:56" in Japanese.
     dto({ id: "T3", title: "Still not started", state: "todo", log: [created(now - 8 * day)] }),
     dto({ id: "T4", title: "Not started since yesterday", state: "todo", log: [created(now - day)] }),
     // Another kind of note, a question since earlier today: its icon and words stand where the others' do.
