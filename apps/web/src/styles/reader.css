@@ -90,6 +90,7 @@
 /* Both scrollports hold the pressed row in script. Keep the browser's anchoring out of that decision and leave
  * enough scroll range for the script to position the row even when the content shrinks. */
 :is([data-reader-content], [data-checklist-scroll]) {
+  --reader-scroll-floor: 0px;
   position: relative;
   overflow-anchor: none;
 }

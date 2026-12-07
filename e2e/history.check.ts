@@ -1,4 +1,6 @@
 import { projectRows } from './fixture/list-rows.ts';
+import { ControlStore } from '@alpacawork/db';
+import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { seedReviewRun } from "./fixture-writes.ts";
 import { expect, open, readOnlyTest, settleMotion, test } from "./fixtures.ts";
 import { patchTask } from "./fixture/task-state.ts";
@@ -191,6 +193,35 @@ const seedReportRange = (root: string) => patchTask(root, "T111", { logs: Array.
   id: `L-history-${n}`, at: new Date(Date.UTC(2026, 9, 1, 12, n)).toISOString(), kind: "reported", actor: { kind: "human" }, fromState: null, toState: null,
   title: `Report range ${n}`, description: `Body ${n}: ${"readable text ".repeat(12)}`,
 })) });
+
+const checklistTest = readOnlyTest(root => {
+  projectRows(root, ['T111']);
+  seedReportRange(root);
+  const control = new ControlStore(root);
+  try {
+    control.write(db => {
+      const { id } = db.prepare("SELECT id FROM tasks WHERE external_id='T111'").get()!;
+      appendChecklistEvent(db, String(id), { kind: 'added', item: 1, at: '2026-10-01T12:00:00.000Z', run: null, because: null,
+        detail: { text: 'Check the saved file', pass: 'The file opens', how: 'self', path: null, source: { kind: 'none' } } });
+    });
+  } finally { control.close(); }
+});
+
+checklistTest('the checklist ends at its last item when opened partway through History', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, runtime, '?task=T111&agent=1');
+  const history = page.locator('[data-reader-content]');
+  const check = history.getByRole('button', { name: /Checklist/ });
+  await expect(check).toBeVisible();
+  await history.evaluate(element => { element.scrollTop = 400; });
+  await expect.poll(() => history.evaluate(element => element.scrollTop)).toBe(400);
+  await check.click();
+  const checklist = history.locator('[data-checklist-scroll]');
+  await expect(checklist.getByRole('button', { name: 'Check the saved file' })).toBeInViewport();
+  await settleMotion(page, history);
+  expect(await checklist.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+  expect(await history.evaluate(element => element.scrollTop)).toBe(400);
+});
 
 reportLoadingTest('Reader history starts beside its view, reopens from cache, and waits only for a missing past page at 1280px', async ({ page, runtime }) => {
   seedReportRange(runtime.root);
