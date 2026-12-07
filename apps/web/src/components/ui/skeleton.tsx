@@ -3,9 +3,8 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
 export function Bar({ className }: { className?: string }) {
-  return <span data-placeholder-bar className={cn("block animate-placeholder rounded-sm", className)}>
-    <span className="block size-full animate-placeholder rounded-[inherit] bg-placeholder" />
-  </span>;
+  // Splitting the fade and pulse across boxes increased Chromium's style work during the history wait.
+  return <span className={cn("block animate-placeholder rounded-sm bg-placeholder", className)} />;
 }
 
 /** A placeholder that fits the text's own width and follows its line breaks. */
