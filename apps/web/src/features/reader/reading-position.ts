@@ -5,16 +5,13 @@ import { layoutTop } from "@/lib/reading-scroll";
 /** Each reading column's way to hold the row a person pressed (keepPressedRow), while its position is owned here. */
 const pressedIn = new WeakMap<HTMLElement, (row: HTMLElement) => void>();
 
-/** The reader and the checklist each hold where a person presses in their own scrollport. */
-const READING_SCOPE = "[data-reader-content], [data-checklist-scroll]";
-
 /**
  * A row a person pressed opens where it was pressed, in any pane of the reader: in History only one report card stands
  * open, so the press can close one above it, and the row itself changes its head; elsewhere what it opens or shows above
  * it can change its length. The reading position holds that row, not the first one in view.
  */
 export function keepPressedRow(row: HTMLElement): void {
-  const area = row.closest<HTMLElement>(READING_SCOPE);
+  const area = row.closest<HTMLElement>("[data-reader-content]");
   if (area) pressedIn.get(area)?.(row);
 }
 

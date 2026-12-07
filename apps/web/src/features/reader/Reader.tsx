@@ -1,4 +1,5 @@
 import { UrlViewer } from "./viewer/Viewer";
+import { useCheckCatalog } from "@/state/check-catalog";
 import { TaskStats } from "./turns/TaskStats";
 import { TurnWordsScope } from "./turns/task-facts";
 import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
@@ -19,7 +20,7 @@ import { AwaitedLookup } from "./AwaitedLookup";
 import { failureCause, titleTurn } from "@/domain/lead";
 import { OpeningForm, focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { useDialogStore, type OpenInput } from "@/state/dialog-store";
-import { readerOpenedByPress, readerSheetWhole, readerShows, useNarrow, useViewStore } from "@/state/view-store";
+import { fileViewerOpen, readerOpenedByPress, readerShows, useNarrow, useViewStore } from "@/state/view-store";
 import { readerWidthBeside, windowMargin } from "@/state/screen-settings";
 import { VIEW_BESIDE_WIDTH } from "./viewer/viewer-layout";
 import { ResponsibleSection } from "@/features/forms/ResponsibleInputs";
@@ -82,11 +83,12 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   const selected = useViewStore((state) => state.selected);
   const people = useReaderPeople(selected);
   const reader = useViewStore((state) => state.reader);
-  const whole = useViewStore(readerSheetWhole);
+  const whole = reader.whole === true;
   const filePath = useViewStore((state) => state.filePath);
   const task = useReaderTask(selected);
   const completed = useDeckEmptied(task?.id);
   const open = reader.open && !!task;
+  const coveredByCatalog = useCheckCatalog(state => !!task && state.place?.task === task.id);
   const openingInput = useDialogStore(state => state.dialog?.kind === "input" && state.dialog.taskId === selected ? state.dialog : null);
   const { titleRef, formRef } = useFocusOnOpen(open, openingInput);
   const pane = reader.pane;
@@ -241,8 +243,8 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
       className={readerBox(mode)}
     >
       <EmptyDeck taskId={task.id} />
-      {/* The completed card covers this whole region: keep its DOM and layout, but expose only the visible surface. */}
-      <div className="contents" inert={completed} aria-hidden={completed || undefined}>
+      {/* Keep the reading layout when a completion card or the catalog covers it, and expose only the visible surface. */}
+      <div className="contents" inert={completed || coveredByCatalog} aria-hidden={completed || coveredByCatalog || undefined}>
       {canDock && <ReaderWidthHandle label={t("reader.resize")} taskId={task.id} />}
       <div ref={readArea} className="reader-reading relative flex min-h-0 flex-1 flex-col">
         <div ref={headerLayer} data-reader-header="shown" data-input-view={task.id} className="reader-heading relative flex-none bg-lit">
@@ -378,7 +380,7 @@ function ReaderFrame({ sheet, whole, children }: { sheet: boolean; whole: boolea
  * and when it moves, apart from what the reader draws.
  */
 function ReaderMoves({ box, mode }: { box: RefObject<HTMLElement | null>; mode: ReaderMode }) {
-  const viewingBeside = useViewStore((state) => state.view !== null);
+  const viewingBeside = useViewStore(fileViewerOpen);
   const stood = useRef({ beside: viewingBeside, mode });
   useLayoutEffect(() => {
     const element = box.current, was = stood.current;
@@ -404,7 +406,7 @@ export function readerBox(mode: ReaderMode) {
 
 /** The reader's edge: while a diff or a file stands beside it, it widens only as far as leaves that its place. */
 function ReaderWidthHandle({ label, taskId }: { label: string; taskId: string | null }) {
-  const viewing = useViewStore((state) => state.view !== null);
+  const viewing = useViewStore(fileViewerOpen);
   return <WindowWidthHandle label={label} taskId={taskId} widest={viewing ? viewport => readerWidthBeside(viewport, VIEW_BESIDE_WIDTH) : undefined} />;
 }
 

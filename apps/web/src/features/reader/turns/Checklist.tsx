@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
 import { HEAD_MARK } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -9,10 +9,11 @@ import { TextMark } from "@/components/ui/text-mark";
 import { openCheckCatalog } from "@/state/check-catalog";
 import { checklistAddress } from "@/domain/viewer-target";
 import { closeView } from "@/state/history-step";
-import { useNarrow, useViewStore } from "@/state/view-store";
+import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { useViewStore } from "@/state/view-store";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
-import { useViewerReading } from "../viewer/reading";
+import { ViewerEntryId, useViewerEntry, useViewerReading } from "../viewer/reading";
 import { scrollReport } from "../scroll-report";
 import { ChecklistActor, ChecklistTimeline, senderActor, timelineHasLead, useChecklistTimeline, VerdictDisc } from "./ChecklistTimeline";
 import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
@@ -43,35 +44,53 @@ export const WORDS_MARK = "mr-1 inline-flex h-lh items-center align-top";
 export const CHECK_WELL = "mb-2 flex flex-col gap-3 rounded-md px-3 py-2.5";
 
 /** The task and project whose catalog a check opens. */
-const CatalogScope = createContext<{ task: string; project: string; over: "checklist" } | null>(null);
+const CatalogScope = createContext<{ task: string; project: string } | null>(null);
 function useCatalogScope() {
   const feed = useContext(FeedTask);
   return useContext(CatalogScope) ?? (feed && { task: feed.id, project: feed.projectId });
 }
 
 /** The checklist at History's revision, also used by the reports that show checks as of their result. */
-export function TaskChecklist({ taskId, last, children }: {
-  taskId: string; last: string | undefined; children?: ReactNode;
+export function TaskChecklist({ taskId, projectId, last, children }: {
+  taskId: string; projectId: string; last: string | undefined; children?: ReactNode;
 }) {
   const read = useChecklistRead(taskId, last);
   const list = last === undefined ? undefined : read.data?.checklist ?? (read.isError ? undefined : null);
   return <ChecklistOf.Provider value={list}>
-    {last !== undefined && (!list || list.groups.length > 0) && <ChecklistBar taskId={taskId} list={list} />}
+    {last !== undefined && (!list || list.groups.length > 0) && <ChecklistBar taskId={taskId} list={list} read={read} last={last} projectId={projectId} />}
     {children}
   </ChecklistOf.Provider>;
 }
 
-function ChecklistBar({ taskId, list }: { taskId: string; list: TaskChecklistView | null | undefined }) {
+function ChecklistBar({ taskId, projectId, list, read, last }: {
+  taskId: string; projectId: string; list: TaskChecklistView | null | undefined;
+  read: ReturnType<typeof useChecklistRead>; last: string;
+}) {
   const { t } = useTurnWords();
-  const phone = useNarrow();
   const address = checklistAddress(taskId);
   const open = useViewStore(state => state.view === address);
+  const entry = useViewerEntry();
+  const [shownEntry, setShownEntry] = useState(entry);
+  // Leave the contents attached to the same history entry until the closing animation is over.
+  if (open && shownEntry !== entry) setShownEntry(entry);
+  const drawer = useId();
+  const contents = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const body = contents.current;
+    if (!open && body?.contains(body.ownerDocument.activeElement)) toggle.current?.focus({ preventScroll: true });
+  }, [open]);
+  useEscapeLayer(open, ESCAPE_LAYER.dialog - 1, () => {
+    toggle.current?.focus({ preventScroll: true });
+    closeView();
+  });
   return <section className="-mt-2">
-    <button type="button" data-checklist-toggle aria-expanded={open}
-      aria-haspopup={phone ? "dialog" : undefined}
+    <button ref={toggle} type="button" data-checklist-toggle aria-expanded={open}
+      aria-controls={drawer}
       className={`${ROW} min-h-9 items-center justify-between border-b border-rule bg-lit px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11`}
       onClick={event => {
         event.currentTarget.focus({ preventScroll: true });
+        keepPressedRow(event.currentTarget);
         if (open) closeView(); else useViewStore.getState().setView(address);
       }}>
       <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap font-semibold text-ink"><Icon name="review" className="size-4 flex-none text-soft" />{t("turns.checklist.heading")}</span>
@@ -79,11 +98,19 @@ function ChecklistBar({ taskId, list }: { taskId: string; list: TaskChecklistVie
         {list && <Tally summary={list.summary} />}<DisclosureChevron open={open} />
       </span>
     </button>
+    <div ref={contents} id={drawer}>
+      <DisclosureBody open={open} release>
+        <div data-checklist-drawer className="mt-1 rounded-md bg-well px-3 py-1">
+          <ViewerEntryId key={shownEntry ?? address} value={shownEntry}>
+            <ChecklistBody taskId={taskId} projectId={projectId} read={read} last={last} />
+          </ViewerEntryId>
+        </div>
+      </DisclosureBody>
+    </div>
   </section>;
 }
 
-/** The current checklist and its catalog, shared by the desktop viewer and the phone sheet. */
-export function ChecklistBody({ taskId, projectId, read, last }: {
+function ChecklistBody({ taskId, projectId, read, last }: {
   taskId: string; projectId: string; read: ReturnType<typeof useChecklistRead>; last: string;
 }) {
   const { t } = useTurnWords();
@@ -91,14 +118,14 @@ export function ChecklistBody({ taskId, projectId, read, last }: {
   const failure = <ReadFailure className="my-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
   const behind = read.isError && read.data?.of !== last;
   const catalog = <button type="button" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
-    onClick={() => openCheckCatalog({ task: taskId, project: projectId, over: "checklist" })}
+    onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
     className={`${HEAD_MARK} ms-auto inline-flex items-center justify-center text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
     <Icon name="book" className="size-4" />
   </button>;
   const reading = useViewerReading();
-  return <CatalogScope value={{ task: taskId, project: projectId, over: "checklist" }}>
+  return <CatalogScope value={{ task: taskId, project: projectId }}>
     {list ? <>{behind && failure}
-      <ul className="m-0 list-none p-0"><Folders list={list} shown={item => ({ item, status: item.status })} counts={list.groups.length > 1} headingAction={catalog} reading={reading} /></ul></>
+      <ul className="m-0 list-none p-0"><Folders list={list} inWell shown={item => ({ item, status: item.status })} counts={list.groups.length > 1} headingAction={catalog} reading={reading} /></ul></>
       : <><div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
         {read.errorUpdateCount ? failure : <RegionSkeleton shape="checklist" className="mt-2" />}</>}
   </CatalogScope>;
@@ -203,7 +230,7 @@ function CheckRow({ item, status, at, senders, tagged, inWell, reading }: Shown 
   };
   useEffect(() => {
     const head = headRef.current, well = wellRef.current;
-    if (!open || !reveal.current || !head?.closest("[data-checklist-scroll]") || !well) return;
+    if (!open || !reveal.current || !head?.closest("[data-checklist-drawer]") || !well) return;
     reveal.current = false;
     return scrollReport(head, { revealThrough: checklistOpening(well) ?? well });
   }, [open]);

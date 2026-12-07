@@ -16,7 +16,7 @@ export type ViewerPlace = "page" | "reader";
 
 /** The desktop viewer's frame, shared by everything read in it. The reader sets its available width. */
 export function ViewerPanel({ kind, label, place, children }: {
-  kind: "file" | "diff" | "checklist"; label: string; place: ViewerPlace; children: ReactNode;
+  kind: "file" | "diff"; label: string; place: ViewerPlace; children: ReactNode;
 }) {
   const at = useSurfaceDocument();
   // Menus and the catalog can stand over this panel.

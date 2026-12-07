@@ -64,18 +64,17 @@
   scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-clear, 0px));
 }
 .checklist-destination { scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-clear, 0px) + 0.5rem); }
-[data-checklist-scroll] :is(button[aria-expanded], .checklist-destination) { scroll-margin-top: 0.5rem; }
 /* A row of a turn's work clears the names over its lines as well (.lane-head). */
 [data-report-feed] li.turn-row { scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-over) + 4.5rem); }
 [data-reader-content] { isolation: isolate; }
-/* Both scrollports hold the pressed row in script. Keep the browser's anchoring out of that decision and leave
+/* The reader holds the pressed row in script. Keep the browser's anchoring out of that decision and leave
  * enough scroll range for the script to position the row even when the content shrinks. */
-:is([data-reader-content], [data-checklist-scroll]) {
+[data-reader-content] {
   --reader-scroll-floor: 0px;
   position: relative;
   overflow-anchor: none;
 }
-:is([data-reader-content], [data-checklist-scroll])::after {
+[data-reader-content]::after {
   content: "";
   position: absolute;
   inset-inline-start: 0;

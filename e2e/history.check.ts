@@ -220,61 +220,57 @@ checklistTest('the checklist entry scrolls with History and returns focus when c
   await expect(check).not.toBeInViewport();
   await history.evaluate(element => { element.scrollTop = 0; });
   await expect(check).toBeInViewport();
+  const checklist = history.locator('[data-checklist-drawer]');
+  const next = history.locator('[data-report-feed] ol').first();
+  const before = (await next.boundingBox())!.y;
+  const reader = page.locator('[data-reader-mode]');
+  const bounds = (await reader.boundingBox())!;
   await check.click();
-  const viewer = page.locator('[data-viewer="checklist"][data-viewer-place="page"]');
-  const checklist = viewer.locator('[data-checklist-scroll]');
+  await expect(check).toHaveAttribute('aria-expanded', 'true');
   await expect(checklist.getByRole('button', { name: 'Check the saved file' })).toBeInViewport();
   await settleMotion(page, history);
-  expect(await checklist.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
-  expect(await history.evaluate(element => element.scrollTop)).toBe(0);
+  expect((await next.boundingBox())!.y).toBeGreaterThan(before);
+  expect((await reader.boundingBox())!.x).toBe(bounds.x);
+  expect((await reader.boundingBox())!.width).toBe(bounds.width);
+  await expect(page.locator('[data-viewer-place]')).toHaveCount(0);
+  await expect(check).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(viewer).toHaveCount(0);
+  await expect(check).toHaveAttribute('aria-expanded', 'false');
+  await settleMotion(page, history);
+  expect((await next.boundingBox())!.y).toBeCloseTo(before, 0);
   await expect(check).toBeFocused();
   expect(await history.evaluate(element => element.scrollTop)).toBe(0);
 });
 
-checklistTest('the phone checklist remembers its height and expands the reader behind it', async ({ page, runtime }) => {
+checklistTest('the phone checklist unfolds inside the task sheet at its current height', async ({ page, runtime }) => {
   const height = 844;
   await page.setViewportSize({ width: 390, height });
-  await page.addInitScript(() => {
-    localStorage.setItem('alpacawork.sheetHeight', '0.32');
-    localStorage.setItem('alpacawork.checklistSheetHeight', '0.5');
-  });
+  await page.addInitScript(() => localStorage.setItem('alpacawork.sheetHeight', '0.5'));
   await open(page, runtime, '?task=T111&agent=1');
   const reader = page.locator('aside[data-reader-mode=sheet]');
   const frame = page.locator('[data-sheet]').filter({ has: reader });
   const history = reader.locator('[data-reader-content]');
   const check = history.locator('[data-checklist-toggle]');
-  const sheet = page.locator('[role=dialog][data-slot=sheet]');
-  await expect(frame).toHaveCSS('height', `${Math.round(height * 0.32)}px`);
+  const drawer = history.locator('[data-checklist-drawer]');
+  const next = history.locator('[data-report-feed] ol').first();
+  await expect(frame).toHaveCSS('height', `${height / 2}px`);
+  const before = (await next.boundingBox())!.y;
+  await check.click();
+  await expect(check).toHaveAttribute('aria-expanded', 'true');
+  await expect(drawer.getByRole('button', { name: 'Check the saved file' })).toBeInViewport();
+  await settleMotion(page, history);
+  expect((await next.boundingBox())!.y).toBeGreaterThan(before);
+  await expect(frame).toHaveCSS('height', `${height / 2}px`);
+  await expect(page.locator('[role=dialog][data-slot=sheet]')).toHaveCount(0);
   await history.evaluate(element => { element.scrollTop = 400; });
-  await expect.poll(() => history.evaluate(element => element.scrollTop)).toBe(400);
   await expect(check).not.toBeInViewport();
+  await expect(drawer).not.toBeInViewport();
   await history.evaluate(element => { element.scrollTop = 0; });
-  await expect(check).toBeInViewport();
-
   await check.click();
-  await expect(frame).toHaveAttribute('data-whole', 'true');
-  await expect(frame).toHaveCSS('height', `${height}px`);
-  await expect(sheet).toHaveCSS('height', `${height / 2}px`);
-  await settleMotion(page, sheet);
-
-  // Drag the shared handle near the top to settle at full height.
-  const grip = (await sheet.locator('[data-task-sheet-grip]').boundingBox())!;
-  const x = grip.x + grip.width / 2;
-  await page.mouse.move(x, grip.y + grip.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(x, 20, { steps: 8 });
-  await page.mouse.up();
-  await expect(sheet).toHaveAttribute('data-whole', 'true');
-  await page.keyboard.press('Escape');
-  await expect(sheet).toHaveCount(0);
-  await expect(frame).toHaveCSS('height', `${Math.round(height * 0.32)}px`);
+  await expect(check).toHaveAttribute('aria-expanded', 'false');
   await expect(check).toBeFocused();
-
-  await check.click();
-  await expect(sheet).toHaveAttribute('data-whole', 'true');
-  await expect(sheet).toHaveCSS('height', `${height}px`);
+  await settleMotion(page, history);
+  expect((await next.boundingBox())!.y).toBeCloseTo(before, 0);
 });
 
 const longRoute = `https://example.com/${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(5)}`;
@@ -321,7 +317,7 @@ const checklistPlaceTest = readOnlyTest(root => {
   } finally { control.close(); }
 });
 
-checklistPlaceTest("the checklist and file share a viewer with Back to what was read", async ({ page, runtime }) => {
+checklistPlaceTest("the desktop checklist unfolds in History and restores its selection", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
   const bar = page.locator('[data-checklist-toggle]');
@@ -330,135 +326,108 @@ checklistPlaceTest("the checklist and file share a viewer with Back to what was 
   if (!await file.isVisible()) await report.locator('button[aria-expanded]').click();
   await file.click();
   const panel = page.locator('[data-viewer-place="page"]');
-  const back = panel.getByRole('button', { name: 'Back', exact: true });
-  await expect(panel).toHaveAttribute('data-viewer', 'file');
-  await expect(back).toHaveCount(0);
-  await expect(panel).toContainText('Reference line 179');
   const scroll = panel.locator('[data-viewer-scroll]');
+  await expect(panel).toHaveAttribute('data-viewer', 'file');
+  await expect(panel).toContainText('Reference line 179');
   await scroll.evaluate(element => { element.scrollTop = 550; });
+
   await bar.click();
-  await expect(panel).toHaveAttribute('data-viewer', 'checklist');
-  await expect(back).toBeVisible();
-  const check = panel.getByRole('button', { name: /The long comment keeps its place/ });
+  await expect(panel).toHaveCount(0);
+  const drawer = page.locator('[data-checklist-drawer]');
+  const check = drawer.getByRole('button', { name: /The long comment keeps its place/ });
   await check.click();
-  const older = panel.locator('[data-check-row=result]').nth(1);
+  const older = drawer.locator('[data-check-row=result]').nth(1);
   await older.locator('[data-check-result-head]').click();
   await expect(older).toHaveAttribute('data-check-selected', 'true');
   await expect(older).toContainText('End of the first comment.');
-  await settleMotion(page, panel);
-  await scroll.evaluate(element => { element.scrollTop = 370; });
-  const checkScroll = await scroll.evaluate(element => element.scrollTop);
-  expect(checkScroll).toBeGreaterThan(0);
-
-  await file.click();
+  await page.goBack();
   await expect(panel).toHaveAttribute('data-viewer', 'file');
-  await back.click();
-  await expect(check).toHaveAttribute('aria-expanded', 'true');
-  await expect(older).toHaveAttribute('data-check-selected', 'true');
-  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(checkScroll);
-  await page.setViewportSize({ width: 1000, height: 900 });
-  const overlay = page.locator('[data-viewer-place="reader"][data-viewer="checklist"]');
-  await expect(overlay.locator('[data-viewer-back]')).toBeVisible();
-  const overlayCheck = overlay.getByRole('button', { name: /The long comment keeps its place/ });
-  expect((await overlayCheck.boundingBox())!.width).toBeLessThanOrEqual(768);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('[data-checklist-sheet]')).toBeVisible();
-  await expect(page.locator('[data-viewer-back]')).toHaveCount(0);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await back.click();
-  await expect(panel).toHaveAttribute('data-viewer', 'file');
-  await expect(back).toHaveCount(0);
   await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(550);
   await page.goForward();
+  await expect(check).toHaveAttribute('aria-expanded', 'true');
   await expect(older).toHaveAttribute('data-check-selected', 'true');
-  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(checkScroll);
 
-  const catalogButton = panel.locator('[data-check-catalog-open]');
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect(check).toBeVisible();
+  await expect(page.locator('[data-viewer-place]')).toHaveCount(0);
+  await page.reload();
+  await expect(older).toHaveAttribute('data-check-selected', 'true');
+
+  const catalogButton = drawer.locator('[data-check-catalog-open]');
   await catalogButton.click();
-  const catalog = panel.locator('[data-check-catalog]');
+  const catalog = page.locator('[data-check-catalog]');
   await expect(catalog).toBeVisible();
-  await expectMatchingGround(catalog, panel);
+  const reader = page.locator('[data-reader-mode]');
+  await expectMatchingGround(catalog, reader);
   await page.emulateMedia({ colorScheme: 'dark' });
-  await expectMatchingGround(catalog, panel);
+  await expectMatchingGround(catalog, reader);
   await page.keyboard.press('Escape');
   await expect(catalog).toHaveCount(0);
   await expect(catalogButton).toBeFocused();
-  await expect(check).toBeVisible();
-  await panel.locator('[data-viewer-close]').click();
-  await expect(panel).toHaveCount(0);
-  await expect(file).toBeFocused();
-  expect(new URL(page.url()).searchParams.get('view')).toBeNull();
-
-  await file.click();
-  await scroll.evaluate(element => { element.scrollTop = 610; });
   await bar.click();
-  await expect(back).toBeVisible();
-  await page.reload();
-  await back.click();
-  await expect(panel).toHaveAttribute('data-viewer', 'file');
-  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(610);
-  // Loading a viewer URL after a separate navigation starts a new frame, even with another viewer immediately behind it.
+  await expect(bar).toHaveAttribute('aria-expanded', 'false');
+  await expect(bar).toBeFocused();
+
   const direct = new URL(page.url());
   direct.searchParams.set('view', 'checklist:T111');
   await page.goto(direct.href);
-  await expect(panel).toHaveAttribute('data-viewer', 'checklist');
-  await expect(back).toHaveCount(0);
+  await expect(bar).toHaveAttribute('aria-expanded', 'true');
+  await expect(check).toBeVisible();
 });
 
-checklistPlaceTest("a result chosen low in a phone's checklist sheet keeps its place", async ({ page, runtime }) => {
+checklistPlaceTest("a result chosen low in a phone's checklist drawer keeps its place", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, runtime, '?task=T111&agent=1');
-  const sheet = page.locator("[role=dialog][data-slot='sheet']");
+  const drawer = page.locator("[data-checklist-drawer]");
+  const area = page.locator("[data-reader-content]");
   await page.locator('[data-checklist-toggle]').click();
-  await expect(sheet).toBeVisible();
-  await settleMotion(page, sheet);
-  const check = sheet.locator('li li > button').filter({ hasText: 'The long comment keeps its place' });
+  await expect(drawer).toBeVisible();
+  await settleMotion(page, area);
+  const check = drawer.locator('li li > button').filter({ hasText: 'The long comment keeps its place' });
   await check.scrollIntoViewIfNeeded();
   await check.click();
   await expect(check).toHaveAttribute('aria-expanded', 'true');
-  await settleMotion(page, sheet);
+  await settleMotion(page, area);
   // The latest result is open; the older one is a row to pick lower down.
-  const results = sheet.locator('[data-check-row=result]');
+  const results = drawer.locator('[data-check-row=result]');
   await expect(results).toHaveCount(2);
   const older = results.nth(1).locator('button[data-check-result-head]');
   // A person's touch stops the reveal's glide; the row is then brought to the middle of what scrolls.
-  const area = sheet.locator('[data-checklist-scroll]');
   await area.hover();
   await page.mouse.wheel(0, 1);
-  await settleMotion(page, sheet);
+  await settleMotion(page, area);
   await older.evaluate((element: HTMLElement) => {
-    const scroller = element.closest<HTMLElement>('[data-checklist-scroll]')!;
+    const scroller = element.closest<HTMLElement>('[data-reader-content]')!;
     const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
     scroller.scrollTop = top - scroller.clientHeight / 2;
   });
-  await settleMotion(page, sheet);
+  await settleMotion(page, area);
   const before = (await older.boundingBox())!;
   await older.click();
   await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
-  await settleMotion(page, sheet);
+  await settleMotion(page, area);
   // Its body uncollapses above it: the chosen row stays where it was pressed, and its comment is read there.
   expect(Math.abs((await older.boundingBox())!.y - before.y)).toBeLessThanOrEqual(2);
   await expect(results.nth(1).locator('[data-check-result-body]')).toBeInViewport();
   expect(new URL(page.url()).searchParams.get('view')).toBe('checklist:T111');
   await page.reload();
-  await expect(sheet).toBeVisible();
+  await expect(drawer).toBeVisible();
   await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
   await page.setViewportSize({ width: 1000, height: 900 });
-  await expect(sheet).toHaveCount(0);
-  const overlay = page.locator('[data-viewer="checklist"][data-viewer-place="reader"]');
-  await expect(overlay.locator('[data-check-selected]')).toContainText('End of the first comment.');
+  await expect(drawer.locator('[data-check-selected]')).toContainText('End of the first comment.');
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(sheet).toBeVisible();
+  await expect(drawer).toBeVisible();
   await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
+  await older.focus();
   await page.goBack();
-  await expect(sheet).toHaveCount(0);
+  await expect(drawer).toHaveCount(0);
   await expect(page.locator('[data-checklist-toggle]')).toBeFocused();
   expect(new URL(page.url()).searchParams.get('view')).toBeNull();
   await page.locator('[data-reader-entry="files"]').focus();
   await page.goForward();
   await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
   await page.keyboard.press('Escape');
-  await expect(sheet).toHaveCount(0);
+  await expect(drawer).toHaveCount(0);
   await expect(page.locator('[data-checklist-toggle]')).toBeFocused();
 });
 
@@ -473,31 +442,31 @@ async function expectWrapped(root: import('@playwright/test').Locator) {
   expect(await paragraphs.evaluateAll(elements => elements.filter(each => each.scrollWidth > each.clientWidth + 1).map(each => each.textContent))).toEqual([]);
 }
 
-checklistPlaceTest('the phone checklist wraps long text and Back from a catalog source restores its viewer', async ({ page, runtime }) => {
+checklistPlaceTest('the phone checklist wraps long text and Back from a catalog source restores the drawer', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, runtime, '?agent=1');
   const sourceTask = page.locator('[data-read="T111"]');
   await sourceTask.click();
-  const sheet = page.locator("[role=dialog][data-slot='sheet']");
+  const reader = page.locator("[data-reader-mode=sheet]");
+  const history = reader.locator("[data-reader-content]");
+  const drawer = history.locator("[data-checklist-drawer]");
   const bar = page.locator('[data-checklist-toggle]');
   await bar.click();
-  await expect(sheet).toBeVisible();
-  await settleMotion(page, sheet);
+  await expect(drawer).toBeVisible();
+  await settleMotion(page, history);
   const labels = ['The long comment keeps its place', 'The single result wraps its comment', 'A check set aside'];
-  for (const label of labels) await sheet.locator('li li > button').filter({ hasText: label }).click();
+  for (const label of labels) await drawer.locator('li li > button').filter({ hasText: label }).click();
   for (const [width, height] of [[390, 844], [320, 700]] as const) {
     await page.setViewportSize({ width, height });
-    await settleMotion(page, sheet);
-    for (const label of labels) await expectWrapped(sheet.locator('li li > button').filter({ hasText: label }).locator('xpath=..'));
+    await settleMotion(page, history);
+    for (const label of labels) await expectWrapped(drawer.locator('li li > button').filter({ hasText: label }).locator('xpath=..'));
   }
-  const rule = await sheet.locator('[data-checklist-scroll]').evaluate(element => getComputedStyle(element.previousElementSibling!).borderBottomWidth);
-  expect(parseFloat(rule)).toBeGreaterThan(0);
-  await sheet.locator('[data-check-catalog-open]').click();
-  const catalog = sheet.locator('[data-check-catalog]');
+  await drawer.locator('[data-check-catalog-open]').click();
+  const catalog = reader.locator('[data-check-catalog]');
   await expect(catalog).toBeVisible();
-  await expectMatchingGround(catalog, sheet);
+  await expectMatchingGround(catalog, reader);
   await page.emulateMedia({ colorScheme: 'dark' });
-  await expectMatchingGround(catalog, sheet);
+  await expectMatchingGround(catalog, reader);
   await catalog.locator('[data-check-folder="Screens"] > button').click();
   const catalogCheck = catalog.locator('[data-check="K2"]');
   await catalogCheck.locator(':scope > button').click();
@@ -506,19 +475,19 @@ checklistPlaceTest('the phone checklist wraps long text and Back from a catalog 
   await expectWrapped(catalogCheck);
   await source.click();
   await expect(page).toHaveURL(/task=T112/);
-  await expect(sheet).toHaveCount(0);
+  await expect(drawer).toHaveCount(0);
   await page.goBack();
   await expect(page).toHaveURL(/view=checklist%3AT111/);
-  await expect(sheet).toBeVisible();
+  await expect(drawer).toBeVisible();
   await expect(catalog).toHaveCount(0);
-  await expect(sheet.locator('li li > button').filter({ hasText: labels[0] })).toHaveAttribute('aria-expanded', 'true');
+  await expect(drawer.locator('li li > button').filter({ hasText: labels[0] })).toHaveAttribute('aria-expanded', 'true');
   await page.goBack();
-  await expect(sheet).toHaveCount(0);
+  await expect(drawer).toHaveCount(0);
   await expect(bar).toBeVisible();
   await page.goForward();
-  await expect(sheet).toBeVisible();
-  await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(sheet).toHaveCount(0);
+  await expect(drawer).toBeVisible();
+  await bar.click();
+  await expect(drawer).toHaveCount(0);
   await page.goBack();
   await expect(sourceTask).toBeVisible();
   await expect(bar).toHaveCount(0);
