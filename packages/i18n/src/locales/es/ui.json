@@ -248,7 +248,7 @@
       "title": "Nombre"
     },
     "decide_choice_detail": {
-      "hint": "En 3 líneas: qué cambia si se elige y cuál es su punto débil. Las imágenes como `![sujeto o acción](ruta relativa dentro de la tarea)`, una por línea. El historial de revisiones y los pasos posteriores a la elección van en las notas.",
+      "hint": "En 3 líneas: qué cambia si se elige y cuál es su punto débil. Las imágenes como `![sujeto o acción](ruta relativa dentro de la tarea)`, una por línea.",
       "title": "Descripción"
     },
     "decide_choice_recommended": {
@@ -263,7 +263,7 @@
       "title": "Tipo de pregunta"
     },
     "decide_note": {
-      "hint": "Enlaces a ejemplos y cuándo se detienen las cosas. No repitas las descripciones de las opciones ni las notas de revisión.",
+      "hint": "Dónde está un ejemplo en marcha y cuándo se detiene. No repitas las descripciones de las opciones ni las notas de revisión.",
       "title": "Nota"
     },
     "decide_question": {
