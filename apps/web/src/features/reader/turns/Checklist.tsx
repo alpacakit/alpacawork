@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
 import { HEAD_MARK } from "@/components/ui/button";
+import { rememberOpener } from "@/lib/focus-return";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -78,7 +79,9 @@ function ChecklistBar({ taskId, projectId, list, read, last }: {
   const toggle = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const body = contents.current;
-    if (!open && body?.contains(body.ownerDocument.activeElement)) toggle.current?.focus({ preventScroll: true });
+    const trigger = toggle.current;
+    if (open && trigger) rememberOpener(body, [trigger]);
+    if (!open && body?.contains(body.ownerDocument.activeElement)) trigger?.focus({ preventScroll: true });
   }, [open]);
   useEscapeLayer(open, ESCAPE_LAYER.dialog - 1, () => {
     toggle.current?.focus({ preventScroll: true });

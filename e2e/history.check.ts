@@ -481,9 +481,12 @@ checklistPlaceTest('the phone checklist wraps long text and Back from a catalog 
   await expect(drawer).toBeVisible();
   await expect(catalog).toHaveCount(0);
   await expect(drawer.locator('li li > button').filter({ hasText: labels[0] })).toHaveAttribute('aria-expanded', 'true');
+  await drawer.locator('[data-check-catalog-open]').click();
+  await expect(catalog).toBeVisible();
   await page.goBack();
+  await expect(catalog).toHaveCount(0);
   await expect(drawer).toHaveCount(0);
-  await expect(bar).toBeVisible();
+  await expect(bar).toBeFocused();
   await page.goForward();
   await expect(drawer).toBeVisible();
   await bar.click();
