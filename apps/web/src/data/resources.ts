@@ -8,7 +8,7 @@ import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
 import { historyResource, missingHistoryRange, trimClosedHistory } from './history-resource';
 import { pendingReadPage, readDemandPending, readDemandReady, readExecution, readHasLaterDemand, readPageFailed, readRecoveryPending, requestRead, requestReadRecovery } from './read-demand';
-import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
+import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
 
 import { decodeText } from "@/domain/text-bytes";
 import { DIFF_LIMITS } from "@alpacawork/contract/report-diff";
@@ -117,8 +117,9 @@ export const resources = {
   /** The rows' full-lifetime activity (the axis): read again when any of its rows' versions moves. */
   timelineAxis: (root: string, lanes: string[]) => queryOptions({
     queryKey: ["task-timeline", root, "axis", lanes.join(",")] as const,
-    queryFn: ({ client, queryKey, signal }) => readTimeline(client, queryKey, lanes, () => api.request(`task/timeline-axis?lanes=${encodeURIComponent(lanes.join(","))}`,
-      taskProjectedTimelineAxisSchema, signal)),
+    // Let a compact axis read finish within the HTTP deadline when the list unmounts. Returning can join the same Query.
+    queryFn: ({ client, queryKey }) => readTimeline(client, queryKey, lanes, () => api.request(`task/timeline-axis?lanes=${encodeURIComponent(lanes.join(","))}`,
+      taskProjectedTimelineAxisSchema)),
     staleTime: Infinity,
   }),
   /**
@@ -728,7 +729,7 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
         if (!liveWindowReads.has(read)) liveWindowReads.set(read, null);
       } else clearLiveWindowRead(read);
       // An in-flight read begun with this marker already serves this evidence.
-      if (read.state.fetchStatus === 'idle' || readStartedProof(read)?.startedMarker !== marker) requestRead(read);
+      if (read.state.fetchStatus === 'idle' || readStartedProof(read)?.startedMarker !== marker) requestRead(read, requiredVersion(index, read.queryKey));
       if (!background && read.isActive()) void client.refetchQueries({ queryKey: read.queryKey, exact: true, type: 'active' }, { cancelRefetch: false });
     }
   }

@@ -145,7 +145,7 @@ test("a second press while the first is answered sends nothing more", async () =
 });
 
 test("after a press the status is followed closely for a while, even while it still reads as before", async () => {
-  const interval = () => (updateStatusQuery("/fixture").refetchInterval as (query: unknown) => number)({ state: { data: failed } });
+  const interval = () => (updateStatusQuery.refetchInterval as (query: unknown) => number)({ state: { data: failed } });
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     vi.setSystemTime(Date.now() + 600_000); // past any press of an earlier test
@@ -159,7 +159,7 @@ test("after a press the status is followed closely for a while, even while it st
 });
 
 test("while a page that only waits for the update is shown, a stopped update is read every 3 s; 30 s otherwise", async () => {
-  const interval = () => (updateStatusQuery("/fixture").refetchInterval as (query: unknown) => number)({ state: { data: attention } });
+  const interval = () => (updateStatusQuery.refetchInterval as (query: unknown) => number)({ state: { data: attention } });
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     vi.setSystemTime(Date.now() + 1_200_000);
@@ -172,7 +172,7 @@ test("while a page that only waits for the update is shown, a stopped update is 
 });
 
 test("a version that switches only while no agent works is read every 30 s, also when none works now, so its button follows an agent that starts", () => {
-  const interval = (data: object) => (updateStatusQuery("/fixture").refetchInterval as (query: unknown) => number)({ state: { data } });
+  const interval = (data: object) => (updateStatusQuery.refetchInterval as (query: unknown) => number)({ state: { data } });
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     vi.setSystemTime(Date.now() + 1_800_000);

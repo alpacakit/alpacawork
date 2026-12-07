@@ -20,6 +20,8 @@ import { restoreId } from '../release/journal.js';
 import { coordinatorFileRunChanges } from './coordinator-file-runs.js';
 import { ProjectedHistory } from './task-reads.js';
 import type { WatchedRunUpdate } from './workspace-file-thread.js';
+import { calendar, serverZone } from '../analysis/calendar.js';
+import { finishedMarksChanged } from '../analysis/finished-marks.js';
 
 export type ProjectionMeta = Required<IndexPatchDTO['meta']>;
 export type PersonalProjection = Pick<ProjectionMeta, 'person' | 'presence' | 'host' | 'coordinatorWork'> & { errors?: ProjectionMeta['errors'] };
@@ -39,7 +41,7 @@ const emptyRequired = (): RequiredPvDTO => ({ view: {}, files: {}, history: {}, 
 const emptyPatch = (): IndexPatchDTO['requiredPv'] => ({ view: { upsert: {}, remove: [] }, files: { upsert: {}, remove: [] }, history: { upsert: {}, remove: [] },
   page: { upsert: {}, remove: [] }, timeline: { upsert: {}, remove: [] }, search: { upsert: {}, remove: [] } });
 type HeldFrame = PublishedFrame & { readonly records: DatabaseWorkspaceRecords; readonly aggregate: AggregateSnapshot;
-  readonly values: RecordsMap<TaskDerived>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<TaskBundle>; readonly meta: ProjectionMeta; readonly rev: number };
+  readonly values: RecordsMap<TaskDerived>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<TaskBundle>; readonly meta: ProjectionMeta; readonly rev: number; readonly marksDay: string };
 type TaskFailure = { readonly error: ProjectionMeta['errors'][number]; readonly failures: number; readonly at: number };
 const failureErrors = (failures: ReadonlyMap<string, TaskFailure>) => [...failures].map(([id, failure]) => [id, failure.error]);
 const retainedRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, TaskBundle['runs'][number]>>();
@@ -73,6 +75,7 @@ const MAX_SETTLED_LOG = 256;
 
 export class ProjectionOwner {
   private frame?: HeldFrame;
+  private readonly marksCalendar = calendar(serverZone());
   private readonly readFrames = new WeakMap<HeldFrame, PublishedFrame>();
   private patcher = new IndexPatcher();
   private readonly settledLog = new Map<string, { rev: number; task: string; turnKey: string }>();
@@ -116,10 +119,16 @@ export class ProjectionOwner {
   }
   async start(): Promise<void> { await this.catchUp(true); }
   private accepting(): boolean { return this.options.accepting?.() ?? true; }
+  private calendarChanged(now: number) {
+    return this.frame !== undefined && this.frame.marksDay !== this.marksCalendar(now);
+  }
+  checkCalendar(now: number) {
+    if (this.calendarChanged(now)) this.schedule();
+  }
   private schedule() {
     if (this.closed || this.paused || !this.accepting() || this.running) return;
     const now = Date.now();
-    const changed = this.options.log.latest > (this.frame?.applied ?? -1) || this.repairs.size || this.repairKeys.size || this.globalFailure;
+    const changed = this.options.log.latest > (this.frame?.applied ?? -1) || this.repairs.size || this.repairKeys.size || this.globalFailure || this.calendarChanged(now);
     const due = Math.max(now + 25, this.retryAt, changed ? now : Math.min(...[...this.taskFailures.values()].map(failure => failure.at)));
     if (!Number.isFinite(due) || this.timer && this.timerAt <= due) return;
     if (this.timer) clearTimeout(this.timer);
@@ -170,7 +179,7 @@ export class ProjectionOwner {
       }).finally(() => {
         this.running = undefined;
         if (!this.closed && (this.options.log.latest > (this.frame?.applied ?? -1) || this.repairs.size || this.repairKeys.size
-          || this.taskFailures.size || this.globalFailure)) this.schedule();
+          || this.taskFailures.size || this.globalFailure || this.calendarChanged(Date.now()))) this.schedule();
       });
     this.running = promise;
     return promise;
@@ -208,11 +217,12 @@ export class ProjectionOwner {
     if (this.closed) return;
     // No yield between capturing R and establishing SQLite's first read in load/advance.
     const range = this.options.log.read('projection'), full = force || !before || range.kind === 'overflow';
-    const through = range.through;
+    const through = range.through, marksDay = this.marksCalendar(Date.now());
+    const marksDayChanged = before?.marksDay !== marksDay;
     const keys = range.kind === 'changes' ? [...new Map(range.batches.flatMap(batch => batch.keys).map(key => [JSON.stringify(key), key])).values()] : [];
     const repairing = new Map(this.repairs);
     const retrying = new Set([...this.taskFailures].filter(([, failure]) => failure.at <= Date.now()).map(([id]) => id));
-    if (!full && through === before!.applied && !repairing.size && !this.repairKeys.size && !retrying.size && !this.globalFailure) return;
+    if (!full && !marksDayChanged && through === before!.applied && !repairing.size && !this.repairKeys.size && !retrying.size && !this.globalFailure) return;
     const pv = ((before?.pv ?? 0) + 1) as ProjectionVersion;
     const reloadKeys = new Map(this.repairKeys);
     const changeKeys = [...keys, ...reloadKeys.values()];
@@ -308,7 +318,7 @@ export class ProjectionOwner {
       if (value) facts.set(id, aggregateFactsOf(readable, id));
       if (performance.now() - slice >= 4) { await yieldTurn(); slice = performance.now(); }
     }
-    if (!full && through === before!.applied && !repairing.size && !reloadKeys.size && !this.globalFailure
+    if (!full && !marksDayChanged && through === before!.applied && !repairing.size && !reloadKeys.size && !this.globalFailure
       && JSON.stringify(failureErrors(taskFailures)) === JSON.stringify(failureErrors(this.taskFailures)) && !changes.size) {
       this.taskFailures = taskFailures;
       return;
@@ -338,11 +348,14 @@ export class ProjectionOwner {
         return usable ? [{ id: project.id, title: usable.meta.title, parentId: usable.meta.parentId,
           depth: readable.ancestors(project.id).length, color: usable.settings!.color, cwd: this.locations[project.id] || null, counts: aggregate.menu(project.id) }] : [];
       });
-    const meta: ProjectionMeta = { ...environment, projects, projectShelfVersion: records.shelf().revision, staleIds: [...taskFailures.keys()],
+    const taskEdits = [...changeKeys.filter(key => key.kind === 'task').map(key => key.id), ...reloadTasks];
+    const finishedMarksPv = full || marksDayChanged || finishedMarksChanged(before!.records, records, taskEdits, marksDay, this.marksCalendar)
+      ? pv : before!.meta.finishedMarksPv;
+    const meta: ProjectionMeta = { ...environment, finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, staleIds: [...taskFailures.keys()],
       person: personal.person, presence: personal.presence, host: personal.host, coordinatorWork: personal.coordinatorWork,
       errors: [...environment.errors, ...personal.errors ?? [], ...[...taskFailures.values()].map(failure => failure.error)] };
     let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, structural, good, aggregate,
-      derived: id => values.get(id), requiredPv: required.next, patch: null, meta, rev: (before?.rev ?? 0) + 1 };
+      derived: id => values.get(id), requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
     // The patcher mutates only after every asynchronous assembly stage succeeded, immediately before publication.
     const readFrame = taskFailures.size ? { ...next, records: readable } : next;
     const source = this.source(next, patchCandidates(effects, changed), required.patch, changed.counts || full, readFrame);

@@ -6,8 +6,9 @@ import { WorkspaceNotice } from "../src/features/chrome/WorkspaceNotice";
 import { useConnection } from "../src/data/connection";
 import { OFFLINE_SHOWN_AFTER_MS } from "../src/data/reach";
 import { useToasts } from "../src/lib/notify";
-import { TestWorkspace, screenData } from "./fixtures";
+import { TestWorkspace, screenData, indexOf, tree } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
+import { applyReadEvidence } from "../src/data/resources";
 
 beforeAll(() => startI18n());
 afterEach(() => {
@@ -110,8 +111,10 @@ test("out of reach before anything was read still draws the grey line", () => {
 test("a status left from another workspace does not silence this workspace's offline notice", () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   queryClient.clear();
-  queryClient.setQueryData(["update-status", "/previous-workspace"], { kind: "applying", opId: "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11", version: "0.10.0" });
-  queryClient.setQueryData(["update-status", "/fixture"], { kind: "none" });
+  const index = indexOf(tree());
+  applyReadEvidence(queryClient, { ...index, root: "/previous-workspace" });
+  queryClient.setQueryData(["update-status"], { kind: "applying", opId: "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11", version: "0.10.0" });
+  applyReadEvidence(queryClient, index);
   mount();
   set("reconnecting", 1); wait(OFFLINE_SHOWN_AFTER_MS);
   expect(line()).toBe("offline");
@@ -121,7 +124,7 @@ test("a status left from another workspace does not silence this workspace's off
 test("a switch under way in this workspace silences the offline notice", () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   queryClient.clear();
-  queryClient.setQueryData(["update-status", "/fixture"], { kind: "applying", opId: "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11", version: "0.10.0" });
+  queryClient.setQueryData(["update-status"], { kind: "applying", opId: "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11", version: "0.10.0" });
   mount();
   set("reconnecting", 1); wait(OFFLINE_SHOWN_AFTER_MS);
   expect(line()).toBe("offline");
@@ -131,11 +134,11 @@ test("a switch under way in this workspace silences the offline notice", () => {
 test("an offline notice already shown ends once the switch is known to be under way", () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   queryClient.clear();
-  queryClient.setQueryData(["update-status", "/fixture"], { kind: "none" });
+  queryClient.setQueryData(["update-status"], { kind: "none" });
   mount();
   set("reconnecting", 1); wait(OFFLINE_SHOWN_AFTER_MS);
   expect(offlineToasts()).toHaveLength(1);
-  act(() => { queryClient.setQueryData(["update-status", "/fixture"], { kind: "applying", opId: "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11", version: "0.10.0" }); });
+  act(() => { queryClient.setQueryData(["update-status"], { kind: "applying", opId: "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11", version: "0.10.0" }); });
   expect(offlineToasts()).toHaveLength(0);
 });
 

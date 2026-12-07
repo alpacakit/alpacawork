@@ -5,6 +5,7 @@
 const BUILD = /*__PWA_BUILD__*/{ version: "dev", files: [], precache: [] };
 const CACHE = "alpacawork-" + BUILD.version;
 const FILES = new Set(BUILD.files);
+const hashed = (path) => path.startsWith("/assets/");
 const NETWORK_DEADLINE_MS = 5000;
 
 // A redirect is a routing decision, and no-store is authoritative even for Cache.put().
@@ -20,9 +21,12 @@ self.addEventListener("install", (event) => {
     const cache = await caches.open(CACHE);
     try {
       const responses = await Promise.all(BUILD.precache.map(async (file) => {
-        const response = await fetch(new Request(file, { cache: "no-cache" }));
+        const response = await fetch(new Request(file, { cache: hashed(file) ? "default" : "no-cache" }));
         if (!canKeep(response)) return null;
-        if (!response.ok || response.headers.get("X-Alpacawork-Build") !== BUILD.version)
+        const version = response.headers.get("X-Alpacawork-Build");
+        // A shared hash identifies the same bytes even when the browser cached them during an earlier build.
+        const sharedAsset = hashed(file) && version && /\bimmutable\b/i.test(response.headers.get("Cache-Control") ?? "");
+        if (!response.ok || (version !== BUILD.version && !sharedAsset))
           throw new Error(`Cannot install ${BUILD.version}: ${file} is unavailable or belongs to another build`);
         return [file, response];
       }));
@@ -85,7 +89,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (FILES.has(url.pathname) && !url.pathname.startsWith("/assets/") && (url.pathname !== "/" || request.mode === "navigate")) {
+  if (FILES.has(url.pathname) && !hashed(url.pathname) && (url.pathname !== "/" || request.mode === "navigate")) {
     event.respondWith(networkFirst(event, url.pathname));
   } else if (url.pathname !== "/" && FILES.has(url.pathname)) {
     event.respondWith((async () => {

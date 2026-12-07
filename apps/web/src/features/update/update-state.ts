@@ -47,10 +47,14 @@ export function useWaitingForUpdate() {
   }, []);
 }
 const AFTER_PRESS_MS = 60_000;
-export const updateStatusQuery = (root: string) => queryOptions({
-  queryKey: ["update-status", root] as const,
+// The same server answers before and after the first index. A change of workspace or generation retires
+// this query along with the other reads.
+export const updateStatusQuery = queryOptions({
+  queryKey: ["update-status"] as const,
   queryFn: ({ signal }) => api.request("update/status", updateStatusSchema, signal),
-  staleTime: 0,
+  // Polling owns freshness even when the workspace feed is unavailable.
+  staleTime: Infinity,
+  refetchOnReconnect: "always",
   refetchInterval: (query) => { const kind = query.state.data?.kind;
     // Not read (the serve restarting in a switch, say): asked again soon, not at the next regular check.
     // A version that switches only while no agent works is read as often as one stopped for a person, whatever the count
@@ -61,17 +65,12 @@ export const updateStatusQuery = (root: string) => queryOptions({
 });
 
 const needsNoRuns = (status: UpdateStatus | undefined) => status?.kind === "available" && status.requiresNoRuns;
-/** Every copy of the status read again (one per workspace the page has shown; "" before any index). */
-const rereadStatus = () => queryClient.invalidateQueries({ queryKey: ["update-status"] });
-/**
- * The projection as last read; none until read, and none when it cannot be read (no mark is better than a wrong one).
- * The bar's gear is drawn before the first index, so the root is read from the frame. While an update holds the
- * workspace (its switch not ended), nothing else can be read, the frame never comes, and the status is read alone.
- */
-/** Whether the status has been read at all: until then, and when it cannot be read, nothing is said of it. */
+/** Presses and the held page can read the status immediately, between automatic checks. */
+const rereadStatus = () => queryClient.invalidateQueries({ queryKey: updateStatusQuery.queryKey });
+
+/** Opening the Update settings refreshes the status and can show what it was last known to be meanwhile. */
 export function useUpdateStatusKnown(): boolean {
-  const root = useFrameSelector((data) => data?.info.root ?? null);
-  return useQuery(updateStatusQuery(root ?? "")).data !== undefined;
+  return useQuery({ ...updateStatusQuery, refetchOnMount: "always" }).data !== undefined;
 }
 
 /**
@@ -86,8 +85,7 @@ export function useUpdateTargets(candidateId: string | null): string[] | null {
 }
 
 export function useUpdateStatus(): UpdateStatus {
-  const root = useFrameSelector((data) => data?.info.root ?? null);
-  const status = useQuery(updateStatusQuery(root ?? "")).data ?? NONE;
+  const status = useQuery(updateStatusQuery).data ?? NONE;
   // "Done" stays recorded; once this page itself runs that version there is nothing left to load again.
   return status.kind === "done" && status.version === APP_VERSION ? NONE : status;
 }
@@ -98,8 +96,7 @@ export function useUpdateStatus(): UpdateStatus {
  */
 export function useUpdateSwitching() {
   return useSyncExternalStore((changed) => queryClient.getQueryCache().subscribe(changed), () => {
-    // Only the workspace shown now (a status left from another one says nothing of this one's reach).
-    const kind = queryClient.getQueryData<UpdateStatus>(updateStatusQuery(readIndex(queryClient)?.root ?? "").queryKey)?.kind;
+    const kind = queryClient.getQueryData(updateStatusQuery.queryKey)?.kind;
     // Done just after a press here: the serve restarts into the new version right after saying so.
     return kind === "fetching" || kind === "applying" || kind === "recovering" || kind === "done" && Date.now() < followUntil;
   });

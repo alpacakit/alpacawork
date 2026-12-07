@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { api, resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
-import { useWorkspaceStore } from "@/data/workspace-store";
+import { useWorkspaceStore, type WorkspaceData } from "@/data/workspace-store";
 import { tasksBreakdownSchema, tasksViewSchema, unitListSchema, usageBreakdownSchema, usageViewSchema, type Bucket, type Group, type UnitList, type UsageBreakdownView, type UsageSeriesView } from "./contract";
 import { filterQuery, type LaunchFilter, type SeriesBy } from "./series";
 import { cardDays, spanQuery, type CardSpan, type ListPlace, type Span } from "./place";
@@ -120,13 +120,14 @@ export function useUnitList(project: string | null, span: Span, list: ListPlace 
 
 /**
  * Today's finished tasks, for their marks beside Done on the list of tasks: every page of them (they come oldest first,
- * so the newest are on the last), read again when the workspace changes as the analysis is.
+ * so the newest are on the last), read again when the server says the marks may have changed.
  */
 export function useTodayFinished(project: string | null) {
   const root = useWorkspaceInfo(info => info.root);
-  useAnalysisFreshness();
-  const input = { project, period: "today", set: "finished", limit: String(LIST_PAGE) };
-  const query = useInfiniteQuery({ queryKey: ["analysis", root, "list", input, "marks"], initialPageParam: null as string | null,
+  const input = useMemo(() => ({ project, period: "today", set: "finished", limit: String(LIST_PAGE) }), [project]);
+  const queryKey = useMemo(() => ["analysis", root, "list", input, "marks"] as const, [root, input]);
+  usePublicationRefresh(queryKey, marksChanged);
+  const query = useInfiniteQuery({ queryKey, initialPageParam: null as string | null,
     queryFn: ({ signal, pageParam }) => api.request(route("list", { ...input, cursor: pageParam }), unitListSchema, signal),
     getNextPageParam: page => page.cursor, retry: false });
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
@@ -161,25 +162,31 @@ export type Answer<T> = { data: T; current: boolean };
 export const answerOf = <T,>(query: { data: T | undefined; isPlaceholderData: boolean }): Answer<T> | null =>
   query.data === undefined ? null : { data: query.data, current: !query.isPlaceholderData };
 
-/**
- * Asks the analysis read on screen again a few seconds after the workspace's index changes: once for a burst of changes
- * (the first change starts the wait; those during it are covered by the same reading), so steady work still refreshes it.
- * The index it is mounted with is already read.
- */
+const analysisKey = ["analysis-view"] as const;
+const revisionChanged = (next: WorkspaceData, before: WorkspaceData) => next.info.rev !== before.info.rev;
+const marksChanged = (next: WorkspaceData, before: WorkspaceData) => next.finishedMarksVersion !== before.finishedMarksVersion;
+
+/** Analysis charts include live clocks and refresh on workspace publications. */
 export function useAnalysisFreshness() {
+  usePublicationRefresh(analysisKey, revisionChanged);
+}
+
+/** Coalesce publications for a read and let a failed read recover on the next workspace update. */
+function usePublicationRefresh(queryKey: readonly unknown[], changed: (next: WorkspaceData, before: WorkspaceData) => boolean) {
   const client = useQueryClient();
   const workspace = useWorkspaceStore();
   useEffect(() => {
     let waiting: ReturnType<typeof setTimeout> | undefined;
-    const stop = workspace.subscribe(({ info }, before) => {
-      if (info.rev === before.info.rev || waiting !== undefined) return;
+    const stop = workspace.subscribe((next, before) => {
+      if (waiting !== undefined) return;
+      if (!changed(next, before) && (!revisionChanged(next, before) || client.getQueryState(queryKey)?.status !== "error")) return;
       waiting = setTimeout(() => {
         waiting = undefined;
-        for (const kind of ["analysis", "analysis-view"]) void client.invalidateQueries({ queryKey: [kind] });
+        void client.invalidateQueries({ queryKey });
       }, FRESH_AFTER_MS);
     });
     return () => { stop(); clearTimeout(waiting); };
-  }, [client, workspace]);
+  }, [client, workspace, queryKey, changed]);
 }
 export const FRESH_AFTER_MS = 4000;
 

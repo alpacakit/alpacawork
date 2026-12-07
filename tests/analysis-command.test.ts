@@ -13,11 +13,13 @@ import { commandPath } from '@alpacawork/contract/command-path';
 import { mcpReadTool } from '@alpacawork/contract/mcp';
 import { analysisTasksViewSchema, analysisTurnDetailSchema, analysisTurnsListSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
   type AnalysisTasksView, type AnalysisUnitList, type AnalysisUnitValues, type AnalysisUsageView } from '@alpacawork/contract/analysis';
+import { projectedIndexSchema } from '@alpacawork/contract/control';
+import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { AnalysisReader, analysisKept } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { openTallyScope } from '@alpacawork/backend/test-dist/analysis/tally-scope.js';
 import { setAnalysisSlice } from '@alpacawork/backend/test-dist/analysis/slices.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
+import { decideTask } from '@alpacawork/backend/test-dist/control/task-decide.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { noOutputs, noProduced } from '@alpacawork/backend/test-dist/runs/step-evidence.js';
 import { TALLY_VERSION } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
@@ -539,8 +541,6 @@ test('analysis commands share selection, contribution and tally rules over a sma
     const id = task!.id;
     patchTask(root, id, { state: 'waiting', logs: [{ id: randomUUID(), kind: 'reported', at: new Date().toISOString(),
       actor, fromState: 'doing', toState: 'waiting', title: 'Ready for review', description: null }] });
-    const shown = await new ControlTaskStore(root).get(id);
-
     const journal = new ChangeLog(), changes = keepControlChanges(root, journal), tables = keepControlTables(root);
     const reader = new AnalysisReader(root, Date.parse(tallySince), journal);
     const store = new ControlStore(root, { busyTimeoutMs: 1000 });
@@ -587,12 +587,45 @@ test('analysis commands share selection, contribution and tally rules over a sma
       });
       assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 1);
       assert.equal((await reader.usage(params, actor)).counts.value.launches, 4);
-      await t.test('the next analysis read sees a committed acceptance without an owner Run in its own row', async () => {
+      await t.test('the finished marks ignore Run boundaries and advance on acceptance or calendar rollover', async t => {
+        const projection = new ProjectionOwner({ root, generation: 'finished-marks-test', log: journal, locations: () => ({}),
+          personal: async () => ({ person: { settings: null, notices: null, snippets: null, coordinator: null },
+            presence: { state: 'away', until: null }, host: null, coordinatorWork: null }), published: () => {} });
+        t.after(() => projection.close());
+        await projection.start();
+        const index = () => projectedIndexSchema.parse(JSON.parse(projection.index()));
+        const initial = index();
+        const logId = randomUUID(), at = new Date().toISOString();
+        patchTask(root, id, { logs: [{ id: logId, kind: 'linked', at, actor, fromState: 'waiting', toState: null,
+          title: null, description: null, stage: { version: 1, baseState: 'waiting', hold: false, action: 'link',
+            policyVersion: 'synthetic', ruleId: 'synthetic-run-ended', boundary: 'settled_end' } }] });
+        journal.append([{ kind: 'task', id }, { kind: 'log', id: logId }]);
+        await projection.catchUp();
+        assert.ok(index().rev > initial.rev);
+        assert.equal(index().finishedMarksPv, initial.finishedMarksPv);
+        const shown = await new ControlTaskStore(root).get(id);
         assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 1);
-        const committed = await new TaskReportService(root).report({ task: id, state: 'done', opId: randomUUID(),
-          expectedTaskHash: shown.hash, title: 'Accepted', description: 'Accepted synthetic work.' }, actor, actor);
-        assert.equal(committed.task.state, 'done');
+        const finished = { period: 'all', set: 'finished', limit: 1 } as const;
+        assert.equal((await reader.list(finished, actor)).total, 1);
+        const committed = await decideTask(root, { task: id, decision: 'adopted',
+          result: shown.meta.log.findLast(entry => entry.kind === 'reported')!.id, expectedTaskHash: shown.hash }, randomUUID(), actor, actor);
+        assert.equal(committed.outcome.kind, 'accepted');
+        await projection.catchUp();
+        const accepted = index();
+        assert.ok(accepted.finishedMarksPv > initial.finishedMarksPv);
+        const savedNow = Date.now();
+        t.mock.timers.enable({ apis: ['Date'], now: savedNow + 26 * 60 * 60 * 1_000 });
+        try {
+          await projection.catchUp();
+          assert.ok(index().finishedMarksPv > accepted.finishedMarksPv);
+        } finally { t.mock.timers.reset(); }
         assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 2);
+        const first = await reader.list(finished, actor);
+        assert.equal(first.total, 2);
+        assert.ok(first.cursor);
+        const second = await reader.list({ ...finished, cursor: first.cursor }, actor);
+        assert.equal(second.cursor, null);
+        assert.deepEqual([...first.rows, ...second.rows].map(row => row.id).sort(), [rowId(3), id].sort());
         for (const by of ['model', 'agent'] as const) {
           const rows = analysisTasksViewSchema.parse((await reader.tasks({ ...params, by }, actor))).breakdown!.rows;
           assert.equal(rows.length, 2);

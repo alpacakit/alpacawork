@@ -59,6 +59,28 @@ test('a held History reads a burst of live changes once, through its final versi
   expect(assessRead(queryClient, read).project).toBe(true);
 });
 
+test.each([
+  { resource: 'view', coversChange: true, reads: 1 },
+  { resource: 'history', coversChange: true, reads: 1 },
+  { resource: 'history', coversChange: false, reads: 2 },
+] as const)('$resource GET count is $reads when a live update arrives during a read (covered: $coversChange)', async ({ resource, coversChange, reads }) => {
+  const value = tree(), index = indexOf(value), id = 'T1';
+  receiveFullIndex(queryClient, index);
+  const patch = serverPatch(index, [], { [resource]: [id] });
+  const answer = (sourcePv: number) => response(resource === 'view' ? viewsOf(value, sourcePv)[0] : { ...historyWindowAnswer(), sourcePv });
+  let reply!: (response: Response) => void;
+  const waiting = new Promise<Response>(resolve => { reply = resolve; });
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() => waiting).mockImplementation(async () => answer(patch.sourcePv));
+  const observer = resource === 'view' ? new QueryObserver(queryClient, resources.taskView(index.root, id))
+    : new QueryObserver(queryClient, resources.history(index.root, id));
+  cleanups.push(observer.subscribe(() => {}));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  receivePatch(queryClient, patch);
+  reply(answer(coversChange ? patch.sourcePv : index.sourcePv));
+  await vi.waitFor(() => expect(assessRead(queryClient, observer.getCurrentQuery()).state).toBe('current'));
+  expect(fetcher).toHaveBeenCalledTimes(reads);
+});
+
 test('K1 hydrate → ordinary load → new live marker → recover → forced load installs the actual new settings once', async () => {
   const index = indexOf(tree()); index.person.settings = 'old'; receiveFullIndex(queryClient, index);
   const key = resources.personalSettings(index.root).queryKey;
