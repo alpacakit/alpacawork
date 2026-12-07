@@ -1,5 +1,5 @@
 /** Rows and keyed patches from the published incremental projection. */
-import { currentTransition, waitStates, type ControlIndexDTO, type ControlRunDTO, type IndexPatchDTO, type LiveWorkingTurnDTO, type PlacementDTO,
+import { currentTransition, waitStates, type ControlIndexDTO, type LiveRunDTO, type IndexPatchDTO, type LiveWorkingTurnDTO, type PlacementDTO,
   type ProjectionVersion, type RequiredPvDTO, type TaskRowDTO } from '@alpacawork/contract/control';
 import { aggregateRowFacts } from './row-facts.js';
 import type { AffectedSet, AggregateChanges, ScreenAggregate, TaskDerived, TaskId } from './projection-contract.js';
@@ -95,7 +95,7 @@ export interface PatchSource {
   row(task: TaskId): TaskRowDTO | undefined;
   /** The placements and Runs the live index carries of it (none when it is not live). */
   placements(task: TaskId): readonly PlacementDTO[];
-  runs(task: TaskId): readonly ControlRunDTO[];
+  runs(task: TaskId): readonly LiveRunDTO[];
   home(task: TaskId): { readonly row: HomeRowDTO; readonly after: TaskId | null } | undefined;
   children(task: TaskId): ChildCounts | undefined;
   /** The active turn for the live working card while this Task or its subtree has running Runs; undefined otherwise. */

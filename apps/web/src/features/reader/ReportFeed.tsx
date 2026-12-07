@@ -17,7 +17,7 @@ import { usePeopleFor, usePeopleStatusFor, useTaskHistory } from "@/data/queries
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { compareHistoryEvents, inGallery, reportEmbed, toldByWork, type TurnHead, type TurnWork as TurnWorkDTO } from "@alpacawork/contract";
-import type { ControlRunDTO, HistoryCrewDTO, TaskHistoryDTO } from "@alpacawork/contract/control";
+import type { LiveRunActivityDTO, LiveRunDTO, HistoryCrewDTO, TaskHistoryDTO } from "@alpacawork/contract/control";
 import { Button } from "@/components/ui/button";
 import { PendingRegion } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
@@ -49,7 +49,7 @@ import { useToday } from "@/state/clock";
 import { agentModelName, modelLabel, peopleAgentNames, placementAgentLabel, runAgentLabel, samePeopleAgentNames, visibleAgentNames, type ModelName } from "@/domain/agent-label";
 import { useActivityText, useDuration } from "@/features/people/labels";
 import { StepList, WorkLine, stepCount, useRunSteps } from "@/features/people/RunSteps";
-import { tookSteps, type RunActivity } from "@alpacawork/contract/run";
+import { tookSteps } from "@alpacawork/contract/run";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { ContextMeter } from "@/features/people/ContextMeter";
 import { sameForFeed } from "@/domain/people";
@@ -1538,7 +1538,7 @@ function WorkingCard({ task, turn, liveWork, disclosure, asks, onFollow, inTurn 
 const PersonTime = memo(function PersonTime({ since }: { since: string | null }) { return useDuration()(since); });
 
 /** The Run it took the request over from and the reason it stopped. */
-function TookOver({ run }: { run: ControlRunDTO }) {
+function TookOver({ run }: { run: LiveRunDTO }) {
   const { t } = useTranslation("reader"), { t: ui } = useTranslation("ui");
   const people = useTaskPeople(), names = useContext(AgentNames);
   const before = people ? [...people.runsByTask.get(run.taskId) ?? []].find(each => each.supersededBy === run.id) : undefined;
@@ -1553,12 +1553,12 @@ function TookOver({ run }: { run: ControlRunDTO }) {
  * so they do not ride a disclosure's move. There is a list once the Run has taken more than the one step its work line
  * already shows (stepsListed); it is brought up to date whenever any of its steps starts or ends.
  */
-function PersonSteps({ run, open }: { run: ControlRunDTO; /** The row it stands in is open: its steps are listed under its work line. */ open: boolean }) {
+function PersonSteps({ run, open }: { run: LiveRunDTO; /** The row it stands in is open: its steps are listed under its work line. */ open: boolean }) {
   const { t: say } = useTranslation("people");
   const worked = tookSteps(run.activity), listed = stepsListed(run.activity);
   const reading = open && listed;
   const full = useRunSteps(run.id, reading, run.activity?.stepEvents ?? 0);
-  const count = stepCount(full), latest = run.activity?.steps?.at(-1);
+  const count = stepCount(full), latest = run.activity?.latestStep ?? undefined;
   // Before it has run anything, the line says so in the words a Run's last sign of life has.
   const idle = latest ? undefined : <IdleWorkWords activity={run.activity} />;
   return <>
@@ -1567,9 +1567,9 @@ function PersonSteps({ run, open }: { run: ControlRunDTO; /** The row it stands 
 }
 
 /** A Run's steps make a list worth opening once there are more than the one its work line shows. */
-const stepsListed = (activity: RunActivity | null | undefined) => (activity?.stepsStarted ?? 0) > 1;
+const stepsListed = (activity: LiveRunActivityDTO | null | undefined) => (activity?.stepsStarted ?? 0) > 1;
 
-function IdleWorkWords({ activity }: { activity: RunActivity | null }) {
+function IdleWorkWords({ activity }: { activity: LiveRunActivityDTO | null }) {
   const { t } = useTranslation("ui");
   const words = useActivityText()(activity);
   return words || t("coordinatorCard.thinking");
@@ -1582,7 +1582,7 @@ function IdleWorkWords({ activity }: { activity: RunActivity | null }) {
  * a pointer's press, never at the keys', so the links in the words stay their own. What went to and from them is in
  * the turn's exchanges at the card's foot (LiveFlow).
  */
-function WorkingLead({ run, live, task, onFollow, mark }: { run: ControlRunDTO; live: LiveTurn; task: TaskDetail; onFollow: (id: string) => void;
+function WorkingLead({ run, live, task, onFollow, mark }: { run: LiveRunDTO; live: LiveTurn; task: TaskDetail; onFollow: (id: string) => void;
   /** The first person in the card: the lead the page finds it by. */ mark: boolean }) {
   const { t } = useTranslation("reader");
   const key = personKey(run.placementId), open = live.people.has(key);

@@ -1,5 +1,5 @@
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
-import type { ControlRunDTO, PlacementDTO } from "@alpacawork/contract/control";
+import type { LiveRunDTO, PlacementDTO } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import type { PeopleIndex } from "./people";
 
@@ -73,7 +73,7 @@ export function visibleAgentNames(fullNames: readonly string[], known: readonly 
   return [...new Set(fullNames)].map(full => byFull.get(full) ?? full);
 }
 
-export const runAgentLabel = (run: Pick<ControlRunDTO, "agent" | "modelId" | "effort">): string =>
+export const runAgentLabel = (run: Pick<LiveRunDTO, "agent" | "modelId" | "effort">): string =>
   agentLabel(run.modelId, run.effort, run.agent);
 
 export function placementAgentLabel(placement: PlacementDTO, people: PeopleIndex): string {

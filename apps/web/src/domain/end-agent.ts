@@ -1,4 +1,4 @@
-import type { ControlRunDTO, HistoryCrewDTO, PlacementDTO } from '@alpacawork/contract/control';
+import type { LiveRunDTO, HistoryCrewDTO, PlacementDTO } from '@alpacawork/contract/control';
 import { agentLabel } from './agent-label';
 import type { FlowEnd } from './flow';
 import type { PeopleIndex } from './people';
@@ -21,14 +21,14 @@ export const recordedAgent = (end: FlowEnd) => end.party !== 'you' && end.profil
   ? endAgentName(end.modelId, end.effort, end.profileKey) : undefined;
 
 type Placed = Pick<PlacementDTO, 'id' | 'taskId' | 'profileKey' | 'responsible' | 'startedAt' | 'endedAt'>;
-type Ran = Pick<ControlRunDTO, 'id' | 'placementId' | 'agent' | 'modelId' | 'effort' | 'createdAt'> & { startedAt?: string | null };
+type Ran = Pick<LiveRunDTO, 'id' | 'placementId' | 'agent' | 'modelId' | 'effort' | 'createdAt'> & { startedAt?: string | null };
 
 /**
  * The live index's placements and Runs, with those the History pages bring of the Tasks they name (`crews`, each page's
  * as it came): finished Tasks are in no live index, and the live index holds only each placement's latest Run. Every Run
  * is counted once by its ID, whichever brought it, so an older row is said by the Run of its own time.
  */
-export function endAgents(people: Pick<PeopleIndex, 'placements' | 'runsByPlacement'>, crews: readonly (readonly [string, HistoryCrewDTO])[] = []): EndAgent {
+export function endAgents(people: Pick<PeopleIndex, 'placements'> & { runsByPlacement: ReadonlyMap<string, readonly Ran[]> }, crews: readonly (readonly [string, HistoryCrewDTO])[] = []): EndAgent {
   const placements = new Map<string, Placed>(people.placements);
   const runs = new Map<string, Ran>();
   for (const list of people.runsByPlacement.values()) for (const run of list) runs.set(run.id, run);

@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { startReadRetention } from './read-retention';
 import { hashKey, notifyManager, replaceEqualDeep, type Query as QueryRecord, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { projectShelfSchema, type ProjectShelfDTO, controlTaskHeadSchema, projectedIndexSchema, taskHistorySchema, taskProjectedPageSchema, taskProjectedFilesSchema, taskProjectedViewSchema, taskTimelineLaneSchema, taskProjectedTimelineAxisSchema, taskProjectedSearchSchema, closedPageScope,
-  type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewRunDTO, type ControlRunDTO } from '@alpacawork/contract/control';
+  liveRunOf, type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewRunDTO, type LiveRunDTO } from '@alpacawork/contract/control';
 import { noticeStateResponseSchema, personalSettingsResponseSchema, taskChecklistViewSchema, taskRunStatsSchema, turnWorkSchema } from '@alpacawork/contract';
 import { analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema,
   analysisUsageViewSchema, analysisChangesViewSchema } from '@alpacawork/contract/analysis';
@@ -840,10 +840,10 @@ export function losesReadProtection(index: ProjectedIndexDTO, before: ReadEntry[
   return [...a.refusals].some(id => !b.refusals.has(id)) || [...a.versions].some(([id, version]) => (b.versions.get(id) ?? 0) < version);
 }
 // A Task view supplies Run records independently of live activity.
-const listedRuns = new WeakMap<TaskViewRunDTO, ControlRunDTO>();
-export function listedRun(run: TaskViewRunDTO): ControlRunDTO {
+const listedRuns = new WeakMap<TaskViewRunDTO, LiveRunDTO>();
+export function listedRun(run: TaskViewRunDTO): LiveRunDTO {
   let listed = listedRuns.get(run);
-  if (!listed) { listed = { ...run, activity: null }; listedRuns.set(run, listed); }
+  if (!listed) { listed = liveRunOf(run); listedRuns.set(run, listed); }
   return listed;
 }
 /** The versions this screen's writes reached, by Task: no row older than one of them is a current fact (the version floor). */

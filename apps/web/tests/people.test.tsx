@@ -35,7 +35,7 @@ test("an agent's work going on leaves the people the same apart from it; a Run's
   // What moves many times a second while it works: the Run's activity and usage.
   const worked = indexRows({ ...source,
     runs: source.runs.map(each => each === run ? { ...each, usage: null, activity: { at, kind: "tool_start" as const, toolName: "Bash", doing: null,
-      note: { at, text: "Reading the notes" }, context: null, steps: [], stepEvents: 1, stepsStarted: 1 } } : each) }, first);
+      note: { at, text: "Reading the notes" }, context: null, latestStep: null, stepEvents: 1, stepsStarted: 1 } } : each) }, first);
   expect(samePeopleApartFromWork(first, worked)).toBe(true);
   expect(sameForFeed(first, worked, run.taskId)).toBe(true);
   const ended = indexRows({ ...source, runs: source.runs.map(each => each === run ? { ...each, state: "failed" as const } : each) }, first);

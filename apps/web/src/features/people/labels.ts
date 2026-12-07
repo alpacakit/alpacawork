@@ -68,7 +68,7 @@ export function useActivityText() {
   const { t } = useTranslation("people");
   const duration = useDuration();
   const now = useNow();
-  return (activity: RunActivity | null): string => {
+  return (activity: Pick<RunActivity, "at" | "doing" | "kind" | "toolName"> | null): string => {
     if (!activity) return "";
     const ago = duration(activity.at);
     if (ago === null) return "";

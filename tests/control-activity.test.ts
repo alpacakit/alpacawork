@@ -59,7 +59,10 @@ test('live steps reach the SSE index while CLI and MCP keep the activity summary
     let index = await stream.index();
     const placement = index.placements.find(item => item.id === h.placement.id)!;
     assert.equal(placement.runtime.displayState, 'running');
-    assert.equal(placement.runtime.since, index.runs.find(run => run.id === h.run.id)?.startedAt);
+    const initial = index.runs.find(run => run.id === h.run.id)!;
+    assert.equal(placement.runtime.since, initial.startedAt);
+    assert.equal('launchValues' in initial, false);
+    assert.equal('cwd' in initial, false);
     const nextPatch = async () => {
       const event = await stream.event();
       assert.equal(event.event, 'patch');
@@ -70,12 +73,13 @@ test('live steps reach the SSE index while CLI and MCP keep the activity summary
     const at = '2026-10-05T03:43:14.000Z';
     const step = { id: 'read', at, tool: 'Bash', kind: 'command', text: 'sed -n 1p catalog.txt', more: 0,
       about: 'Read the catalog', state: 'running', result: null };
+    const latestStep = { ...step, id: 'search', text: 'rg title catalog.txt', about: 'Find the title' };
     const context = { observedAt: at, usedTokens: 1234, compacted: false };
     recordReportedContext(h.root, 'codex', 'gpt-6-sol', { windowTokens: 500_000 });
     const summary = { at, kind: 'tool_start', toolName: 'Bash',
       doing: { at, toolName: 'Bash', command: null }, note: { at, text: 'Checking the catalog' }, context };
     const resolved = { ...summary, context: { ...context, windowTokens: 200_000, windowFrom: 'reported' } };
-    writeFileSync(join(runFolder(h.root, h.run.id), 'activity.json'), JSON.stringify({ ...summary, steps: [step],
+    writeFileSync(join(runFolder(h.root, h.run.id), 'activity.json'), JSON.stringify({ ...summary, steps: [step, latestStep],
       context: { ...context, reportedWindowTokens: 200_000 } }));
     const patch = await Promise.race([
       (async () => {
@@ -86,13 +90,19 @@ test('live steps reach the SSE index while CLI and MCP keep the activity summary
       })(),
       new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error('activity SSE timed out')), 3500); }),
     ]);
-    const activity = { ...resolved, steps: [step] };
+    const activity = { ...resolved, latestStep };
     assert.deepEqual(index.runs.find(run => run.id === h.run.id)?.activity, activity);
     assert.deepEqual(patch.runs, { upsert: [], remove: [], activity: { [h.run.id]: activity } });
     assert.deepEqual(patch.placements, { upsert: [], remove: [] });
     const snapshot = projectedIndexSchema.parse(await (await fetch(new URL('/api/workspace/live', server.url))).json());
     assert.deepEqual(snapshot.runs.find(run => run.id === h.run.id)?.activity, activity);
     assert.deepEqual(snapshot.placements.find(item => item.id === h.placement.id), placement);
+    const reconnect = new AbortController();
+    try {
+      const fresh = await openIndexStream(new URL('/api/events', server.url), reconnect.signal);
+      assert.deepEqual((await fresh.index()).runs.find(run => run.id === h.run.id)?.activity, activity);
+    } finally { reconnect.abort(); }
+
 
     const cli = await cliRun(server.url, ['task', 'get', '--task', h.task.id, '--runs', '1']);
     assert.equal(cli.code, 0, cli.stderr);

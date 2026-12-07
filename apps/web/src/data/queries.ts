@@ -8,7 +8,7 @@ import { bindIntentTransport, intentKey } from "./write-intent";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { attachmentBytes, DEFAULT_LIMITS, serverSettingsSchema, type ServerSettings } from "@alpacawork/contract";
-import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type ControlRunDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
+import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type LiveRunDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
 import { descendants, indexTasks, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
 import { api, indexKey, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
@@ -668,7 +668,7 @@ export function useRefreshAgentLimits(): { refresh: () => Promise<void>; refresh
 export function useStopRun(meta?: WriteOptions) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  return useMutation({ meta, mutationFn: async (run: ControlRunDTO) => {
+  return useMutation({ meta, mutationFn: async (run: Pick<LiveRunDTO, "id">) => {
     await sendDirectIntent(client, intentKey(root, "run/stop", run.id),
       { path: "run/stop", response: "stop", label: run.id }, () => ({ run: run.id }), workspaceWriteBasis());
   } });

@@ -22,7 +22,7 @@ import { taskBaseStateSchema } from './fields.js';
 import { reportMark } from './report-mark.js';
 import { TASK_LIFECYCLES, TASK_STATE } from '@alpacawork/raw/task-enums';
 import { taskActorSchema as actorSchema, taskLogSchema } from '@alpacawork/raw/task-log-schema';
-import { agentNameSchema, runActivityKindSchema, runActivityViewSchema, runCallerSchema, runCompactionSchema, newConversationSchema, runReasonSchema, runResultStateSchema, runRoleSchema, runStateSchema, sessionProviderSchema, tokenCountersSchema } from './run-contract.js';
+import { agentNameSchema, runActivityKindSchema, runActivityViewSchema, runCallerSchema, runCompactionSchema, newConversationSchema, runReasonSchema, runResultStateSchema, runRoleSchema, runStateSchema, runStepSchema, sessionProviderSchema, tokenCountersSchema } from './run-contract.js';
 import { bodyMarkSchema, descriptionSchema, reportTitleSchema, digestSchema, estimateMinutesSchema, logIdSchema, runIdSchema, taskIdSchema, projectIdSchema, taskKindSchema, taskStateSchema } from './fields.js';
 import { errorEntrySchema, problemErrorSchema } from './problem.js';
 import { hostNoticeSchema } from './host-contract.js';
@@ -278,6 +278,22 @@ export const controlRunSchema = z.object({
   processStarted: z.boolean(),
   usage: z.object({ run: tokenCountersSchema.nullable(), includesEarlier: z.boolean() }).strict().nullable(),
 }).strict();
+/** The work line uses the latest step. Opening the list reads its steps separately. */
+const liveRunActivitySchema = runActivityViewSchema.omit({ steps: true }).extend({ latestStep: runStepSchema.nullable() });
+export type LiveRunActivityDTO = z.infer<typeof liveRunActivitySchema>;
+
+/** Run information used by the workspace, leaving launch and conversation details to their own reads. */
+export const liveRunSchema = controlRunSchema.omit({
+  launchValues: true, caller: true, cwd: true, session: true, compactions: true,
+}).extend({ activity: liveRunActivitySchema.nullable() });
+export type LiveRunDTO = z.infer<typeof liveRunSchema>;
+
+export function liveRunOf({ launchValues: _launch, caller: _caller, cwd: _cwd, session: _session, compactions: _compactions,
+  activity, ...run }: Omit<ControlRunDTO, 'activity'> & { activity?: ControlRunDTO['activity'] }): LiveRunDTO {
+  if (!activity) return { ...run, activity: null };
+  const { steps, ...summary } = activity;
+  return { ...run, activity: { ...summary, latestStep: steps.at(-1) ?? null } };
+}
 /** The command read gives the activity summary; full tool previews belong to the screen. */
 export const taskGetRunSchema = controlRunSchema.extend({ activity: runActivityViewSchema.omit({ steps: true }).nullable() });
 export type TaskGetRunDTO = z.infer<typeof taskGetRunSchema>;
@@ -557,7 +573,7 @@ const indexFields = {
 /** The bounded live workspace read and SSE `index` event. `rev` counts published changes within one server `generation`. */
 export const controlIndexSchema = z.object({
   restoreId: restoreIdSchema, generation: z.string().min(1), rev: z.number().int().nonnegative(),
-  tasks: z.array(taskRowSchema), placements: z.array(placementSchema), runs: z.array(controlRunSchema),
+  tasks: z.array(taskRowSchema), placements: z.array(placementSchema), runs: z.array(liveRunSchema),
   /** The home list's rows of the listed Tasks, one per Task it lists, in the list's order (index-feed's homeRows). */
   home: z.array(homeRowSchema), ...indexFields,
   counts: z.object({
@@ -964,9 +980,9 @@ export const indexPatchSchema = z.object({
   rev: z.number().int().positive(),
   ...projectionSourceFields,
   tasks: upserts(taskRowSchema).extend({ remove: z.array(taskIdSchema) }), placements: upserts(placementSchema),
-  runs: upserts(controlRunSchema).extend({
+  runs: upserts(liveRunSchema).extend({
     /** Activity for existing Runs whose other fields stayed the same. */
-    activity: z.record(runIdSchema, controlRunSchema.shape.activity).optional(),
+    activity: z.record(runIdSchema, liveRunSchema.shape.activity).optional(),
   }),
   home: z.object({ upsert: z.array(z.object({ row: homeRowSchema, after: taskIdSchema.nullable() }).strict()),
     remove: z.array(taskIdSchema) }).strict(),
@@ -991,7 +1007,7 @@ export const indexPatchSchema = z.object({
 export type IndexPatchDTO = z.infer<typeof indexPatchSchema>;
 
 /** Apply Run changes in index order. An activity update needs the Run record from the preceding index. */
-export function applyIndexRunPatch(runs: ControlRunDTO[], change: IndexPatchDTO['runs']): ControlRunDTO[] | null {
+export function applyIndexRunPatch(runs: LiveRunDTO[], change: IndexPatchDTO['runs']): LiveRunDTO[] | null {
   const activity = Object.entries(change.activity ?? {});
   if (!change.upsert.length && !change.remove.length && !activity.length) return runs;
   const byId = new Map(runs.map(run => [run.id, run]));

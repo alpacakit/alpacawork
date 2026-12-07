@@ -1,3 +1,4 @@
+import { liveRunOf } from '@alpacawork/contract/control';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { serverView, serverPatch, jsonAnswer } from './receipt-fixture';
 import { fixtureReceipt } from './read-fixtures';
@@ -297,7 +298,7 @@ test("a patch replaces and removes rows, placements and Runs by ID, keeps the re
   const three = indexOf(tree({ tasks: [dto({ id: "T3", path: "tasks/T3" })] })).tasks[0]!;
   const patch = serverPatch(index, [two, three]);
   const next = applyIndexPatch(index, { ...patch, tasks: { upsert: [two, three], remove: ["T1"] },
-    runs: { upsert: [run("R2")], remove: ["R1"] }, meta: { staleIds: ["T2"], writable: false } })!;
+    runs: { upsert: [liveRunOf(run("R2"))], remove: ["R1"] }, meta: { staleIds: ["T2"], writable: false } })!;
   expect(next.tasks.map((row) => [row.id, row.title])).toEqual([["T2", "Two again"], [PROJECT_TASK, "default"], ["T3", "Task one"]]);
   expect(next.runs.map((item) => item.id)).toEqual(["R2"]);
   expect(next).toMatchObject({ rev: index.rev + 1, generation: index.generation, sourcePv: patch.sourcePv, staleIds: ["T2"], writable: false });

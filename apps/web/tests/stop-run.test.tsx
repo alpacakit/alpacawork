@@ -1,3 +1,4 @@
+import { liveRunOf } from '@alpacawork/contract/control';
 import { beforeEach as beforeSendCase } from 'vitest';
 import { allowFixtureWrites } from './read-fixtures';
 beforeSendCase(allowFixtureWrites);
@@ -30,7 +31,7 @@ test("stop settles with the server's answer; the stopped record arrives with the
   const hook = renderHook(() => useStopRun(), { wrapper: ({ children }) => <TestWorkspace data={data}>{children}</TestWorkspace> });
   await act(async () => { await hook.result.current.mutateAsync(before); });
   expect(fetch).toHaveBeenCalledOnce();
-  expect(queryClient.getQueryData<ProjectedIndexDTO>(indexKey)!.runs).toEqual([before]);
+  expect(queryClient.getQueryData<ProjectedIndexDTO>(indexKey)!.runs).toEqual([liveRunOf(before)]);
 });
 
 test("a run review's close confirmation is the one modal dialog and closes with the store", () => {

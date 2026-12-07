@@ -13,7 +13,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { onTestFinished, vi } from "vitest";
 import { adapterCatalog, joinBusy, runSpan, timeMarkAt, standingRecord, DEFAULT_FIELDS, DEFAULT_LIMITS, DEFAULT_SCHEMA, isSystemField, eventOf, fieldCatalog, historyEventSchema, homeRowSchema, placeHome, questionSchema, userTurn,
   renderContext, type Ball, type TaskValues } from "@alpacawork/contract";
-import { projectedIndexSchema, controlRunSchema, controlTaskSchema, controlTreeSchema,
+import { liveRunOf, projectedIndexSchema, controlRunSchema, controlTaskSchema, controlTreeSchema,
   timelineNoteOf, taskLogSchema, taskRowFields, taskRowSchema, taskProjectedSearchSchema, taskProjectedViewSchema, viewReportLog,
   type ProjectedIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTaskHeadDTO, type ControlTreeDTO, type TaskHistoryDTO, type TaskRowDTO,
   type TaskProjectedFilesDTO, type TaskProjectedViewDTO, type TaskTimelineLaneDTO, type RequiredPvDTO } from "@alpacawork/contract/control";
@@ -367,7 +367,7 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
     running: rows.filter(row => running.has(row.id) && within(scope, row.id)).length });
   return projectedIndexSchema.parse({ restoreId: "initial", generation: "a", rev, sourcePv: Math.max(0, ...Object.values(requiredPv).flatMap(Object.values)),
     requiredPv: { view: {}, files: {}, history: {}, page: {}, timeline: {}, search: {}, ...requiredPv }, root: value.root, tasks: rows,
-    placements: value.placements.map(screenPlacement), runs: value.runs, home: home.filter((row) => row.section !== "done"),
+    placements: value.placements.map(screenPlacement), runs: value.runs.map(liveRunOf), home: home.filter((row) => row.section !== "done"),
     workingTurns: value.workingTurns ?? {},
     projectShelfVersion: "a".repeat(64),
     projects: listed.map(project => ({ ...project, counts: menu(project.id) })),
@@ -481,7 +481,7 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
     shelved: mapped.shelved.map((item) => ({ ...item, task: opened(item.task) })),
     people, workingTurns: index.workingTurns, seed, drawing: { root: value.root, restoredAt: null as number | null },
     info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, writable: value.writable,
-      errors: value.errors, staleIds: [] as string[], runs: value.runs, profiles: value.profiles, attachmentBytes: value.attachmentBytes, projects: index.projects,
+      errors: value.errors, staleIds: [] as string[], runs: index.runs, profiles: value.profiles, attachmentBytes: value.attachmentBytes, projects: index.projects,
       presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } };
 }
 export function TestWorkspace({ children, data: provided }: { children: ReactNode; data?: ReturnType<typeof screenData> }) {

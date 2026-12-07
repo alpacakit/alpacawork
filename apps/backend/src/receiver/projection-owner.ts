@@ -5,7 +5,7 @@ import { retryDelay } from './retry-delay.js';
 import { structuralFallback } from './projection-fallback.js';
 import { ControlStore, type ChangeKey, type ChangeLog, type ChangeSeq } from '@alpacawork/db';
 import { faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import type { IndexPatchDTO, LiveWorkingTurnDTO, ProjectedIndexDTO, ProjectionVersion, RequiredPvDTO } from '@alpacawork/contract/control';
+import { liveRunOf, type IndexPatchDTO, type LiveWorkingTurnDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
 import { isRunMoving } from '@alpacawork/contract/run';
 import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution } from './projection-contract.js';
 import { emptyWorkspaceRecords, type DatabaseWorkspaceRecords, type WorkspaceObservations } from './workspace-records.js';
@@ -406,7 +406,7 @@ export class ProjectionOwner {
     const row = (id: string) => { const value = frame.derived(id); return value && visible(id) ? liveRow(composeRow(value, frame.aggregate)) : undefined; };
     return { rev: frame.rev, generation: frame.generation, pv: frame.pv, candidates, requiredPv, meta: frame.meta,
       row, placements: id => { const value = frame.derived(id); return value && visible(id) ? value.placements.filter(p => value.live.placements.has(p.id)) : []; },
-      runs: id => { const value = frame.derived(id); return value && visible(id) ? value.runs.filter(run => value.live.runs.has(run.id)) : []; },
+      runs: id => { const value = frame.derived(id); return value && visible(id) ? value.runs.filter(run => value.live.runs.has(run.id)).map(liveRunOf) : []; },
       home: id => { const value = frame.aggregate.home(id), after = frame.aggregate.homeAfter(id); return value && value.section !== 'done' && after !== undefined && visible(id) ? { row: value, after } : undefined; },
       children: id => frame.aggregate.children(id),
       workingTurn: id => working(id) ? this.history.liveTurn(readFrame, id) : undefined,

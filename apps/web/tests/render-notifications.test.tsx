@@ -1,3 +1,4 @@
+import { liveRunOf } from '@alpacawork/contract/control';
 /** Render delivery through the production adapter and real read/write callers. */
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { useLayoutEffect, useSyncExternalStore } from 'react';
@@ -55,10 +56,10 @@ afterEach(async () => {
 
 test.each([serverReadFacts, displayReadFacts])('workspace tasks can stay drawn while the feed publishes new work output', factsOf => {
   const { client, index } = fixture(undefined, '/work', false);
-  const active = run('R1', { state: 'running', endedAt: null });
+  const active = liveRunOf(run('R1', { state: 'running', endedAt: null }));
   receiveFullIndex(client, { ...index, rev: index.rev + 1, runs: [active] });
   const before = factsOf(client)!;
-  const activity = { at: active.createdAt, kind: 'output' as const, toolName: null, doing: null, context: null, steps: [],
+  const activity = { at: active.createdAt, kind: 'output' as const, toolName: null, doing: null, context: null, latestStep: null,
     note: { at: active.createdAt, text: 'latest output' } };
   receiveFullIndex(client, { ...index, rev: index.rev + 2, runs: [{ ...active, activity }] });
   const working = factsOf(client)!;
