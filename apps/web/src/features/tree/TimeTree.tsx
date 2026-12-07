@@ -625,9 +625,10 @@ const LINE_PRESS = "flex min-h-8 items-center gap-1 pr-2 text-sm text-muted hove
 
 /**
  * The line of a day or of the days before: room above it parts the days; its words stay under the section's name and the
- * rows' titles. In a narrow title column the line grows downward rather than spilling over the line above it.
+ * rows' titles. The room is padding, so in a narrow title column the line grows downward and keeps it rather than
+ * spilling over the line above.
  */
-const DAY_LINE = "flex min-h-10 min-w-0 items-end pt-1 pb-1.5 text-xs text-muted";
+const DAY_LINE = "flex min-w-0 items-end pt-4 pr-2 pb-1.5 text-xs text-muted";
 const DAY_WORDS = "flex min-w-0 items-baseline gap-1.5";
 /** A day's name, date or count, kept whole on its line; only the words saying a section holds none wrap. */
 const DAY_WORD = "shrink-0 whitespace-nowrap";
@@ -636,7 +637,7 @@ const NONE_WORDS = "min-w-0 [overflow-wrap:anywhere] [word-break:auto-phrase]";
 /** Nothing in a section of days, said where its days would stand. */
 function NoneLine({ section, shared }: { section: HomeSection; shared: Shared }) {
   const { t } = useTranslation("tree");
-  return <SectionLine shared={shared} data={{ "data-none-line": section, "data-motion-key": `none:${section}` }}><p className={cn(DAY_LINE, NONE_WORDS, "m-0 min-h-8")}>{t("home.turnNone")}</p></SectionLine>;
+  return <SectionLine shared={shared} data={{ "data-none-line": section, "data-motion-key": `none:${section}` }}><p className={cn(DAY_LINE, NONE_WORDS, "m-0 pt-2")}>{t("home.turnNone")}</p></SectionLine>;
 }
 
 /**
@@ -655,7 +656,7 @@ function DayHead(props: { section: HomeSection; shared: Shared } &
   // The first stands right under the section's heading, which has the room above it.
   const first = day?.age === 0;
   // A line holding rows is as tall as a press on a narrow screen.
-  const line = cn(DAY_LINE, first && "min-h-8", count > 0 && "narrow:min-h-11");
+  const line = cn(DAY_LINE, first && "pt-2", count > 0 && "narrow:min-h-11");
   const words = <span className={DAY_WORDS}>
     <span className={cn(DAY_WORD, "font-medium text-ink")}>{day ? dayAge(day.age, t) : t("day.earlier")}</span>
     {day?.at != null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, now, t, i18n.language).date}</span>}
@@ -673,7 +674,7 @@ function DayLine({ section, day, shared }: { section: HomeSection; day: Day<List
   const { t, i18n } = useTranslation("people");
   const now = useNow();
   return <SectionLine shared={shared} data={{ "data-day-line": section, "data-motion-key": `day:${section}/${day.key}` }}>
-    <h3 className={cn(DAY_LINE, "m-0 min-h-9 font-normal")}>
+    <h3 className={cn(DAY_LINE, "m-0 pt-3 font-normal")}>
       <span className={DAY_WORDS}>
         <span className={cn(DAY_WORD, "font-medium")}>{day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t)}</span>
         {day.at !== null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, now, t, i18n.language).date}</span>}
