@@ -22,7 +22,6 @@ type Cost = Rates & { tiers?: (Rates & { tier: { type: string; size: number } })
 type Model = {
   family?: string;
   release_date?: string;
-  experimental?: boolean;
   status?: string;
   reasoning_options?: { type: string; values?: string[] }[];
   cost?: Cost;
@@ -51,7 +50,7 @@ function resolveModel(catalog: Catalog, adapter: string, value: string) {
     if (typeof family !== 'string' || (family !== name && !family.endsWith(`-${name}`))) return false;
     // Match versioned family IDs, keeping preview and special-purpose variants out of alias resolution.
     return id.startsWith(`${family}-`) && /^\d+(?:[.-]\d+)*$/.test(id.slice(family.length + 1)) &&
-      !entry.experimental && !entry.status;
+      !entry.status;
   }).sort(([idA, a], [idB, b]) => releaseDate(b).localeCompare(releaseDate(a)) ||
     idB.localeCompare(idA, 'en', { numeric: true }))[0];
   if (latest) return { id: `${provider}/${latest[0]}`, entry: latest[1], match: 'estimated' } as const;
@@ -76,13 +75,13 @@ function priceModel(catalog: Catalog, agent: Agent, adapter: string, model: stri
   const { entry, id, match } = resolved;
   const cost = entry.cost;
   const input = cost?.input, output = cost?.output;
-  if (!validRate(input) || !validRate(output)) return;
+  if (!isNonNegativeFiniteNumber(input) || !isNonNegativeFiniteNumber(output)) return;
 
   const tiers: PricedModel['tiers'] = [];
   for (const row of Array.isArray(cost?.tiers) ? cost.tiers : []) {
     if (row?.tier?.type !== 'context' || !Number.isSafeInteger(row.tier.size) || row.tier.size <= 0) continue;
     const tierInput = row.input ?? input, tierOutput = row.output ?? output;
-    if (validRate(tierInput) && validRate(tierOutput)) {
+    if (isNonNegativeFiniteNumber(tierInput) && isNonNegativeFiniteNumber(tierOutput)) {
       tiers.push({ aboveInputTokens: row.tier.size, price: tierInput + tierOutput });
     }
   }
@@ -90,8 +89,12 @@ function priceModel(catalog: Catalog, agent: Agent, adapter: string, model: stri
   return { model, modelsDevId: id, match, ...modelEfforts(agent, model, entry), price: input + output, tiers };
 }
 
-function validRate(value: unknown): value is number {
+function isNonNegativeFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function roundedRatio(price: number, baseline: number) {
+  return baseline === 0 ? null : Number((price / baseline).toFixed(3));
 }
 
 function priceRatio(candidate: PricedModel, baseline: PricedModel) {
@@ -99,11 +102,11 @@ function priceRatio(candidate: PricedModel, baseline: PricedModel) {
   const priceAbove = (model: PricedModel, threshold: number) =>
     model.tiers.find(row => row.aboveInputTokens <= threshold)?.price ?? model.price;
   return {
-    base: candidate.price / baseline.price,
-    longContext: thresholds.map(aboveInputTokens => {
-      const base = priceAbove(baseline, aboveInputTokens);
-      return { aboveInputTokens, ratio: base === 0 ? null : priceAbove(candidate, aboveInputTokens) / base };
-    }),
+    base: roundedRatio(candidate.price, baseline.price),
+    longContext: thresholds.map(aboveInputTokens => ({
+      aboveInputTokens,
+      ratio: roundedRatio(priceAbove(candidate, aboveInputTokens), priceAbove(baseline, aboveInputTokens)),
+    })),
   };
 }
 
@@ -179,7 +182,7 @@ async function loadCatalog(file: string) {
     const fetchError = errorMessage(error);
     try {
       const copy: unknown = JSON.parse(await readFile(file, 'utf8'));
-      if (!record(copy) || !validRate(copy.savedAt) || !isCatalog(copy.catalog)) throw new Error('Invalid catalog copy');
+      if (!record(copy) || !isNonNegativeFiniteNumber(copy.savedAt) || !isCatalog(copy.catalog)) throw new Error('Invalid catalog copy');
       const ageSeconds = Math.max(0, Math.floor((Date.now() - copy.savedAt) / 1_000));
       return { catalog: copy.catalog, data: { source: 'cache', ageSeconds, fetchError } };
     } catch (cacheError) {
@@ -203,7 +206,7 @@ async function main(args: string[]) {
   if (!match) throw new Error('Usage: node models.ts agent:model:effort (leave effort empty when omitted)');
   const start = { agent: match[1]!, model: match[2]!, effort: match[3] || null };
   const config: Config = JSON.parse(execFileSync('alpacawork', ['config', 'get'], {
-    encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'ignore'],
+    encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'pipe'],
   }));
   if (!record(config?.agents)) throw new Error('alpacawork config get returned no agents');
   const { catalog, data } = await loadCatalog(join(homedir(), '.cache', 'alpacawork', 'models.json'));
