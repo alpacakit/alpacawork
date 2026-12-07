@@ -7,7 +7,7 @@ import { viewerTarget } from "@/domain/viewer-target";
 import { heldTaskFiles, readerTask, taskDetail, useReaderTask, useWorkspaceInfo } from "@/data/queries";
 import { queryClient } from "@/data/query-client";
 import { ApiError } from "@/data/client";
-import { resources, shelvedReadDetail } from "@/data/resources";
+import { readState, resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
 import { taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
 import { fileOpening, fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
@@ -137,10 +137,14 @@ function fitProject(before: { project: string | null; selected: string | null },
     useViewStore.setState({ project: null });
 }
 
-/** A task's detail as it is read now; undefined before its view is. */
+/**
+ * A task's detail as the URL is judged on; undefined before its view and a current list of its folder's files are read.
+ * A held list that the folder has moved past is not: a file written since would be dropped from the URL as missing.
+ */
 function detailOf(task: string | null, row: Parameters<typeof taskDetail>[0] | undefined, root: string): TaskDetail | undefined {
   const view = task && row ? taskReadState(queryClient, root, task).view : undefined;
-  return view ? taskDetail(row!, view, heldTaskFiles(queryClient, root, task!)) : undefined;
+  const current = !!task && readState(queryClient, resources.taskFiles(root, task).queryKey).assessment.state === "current";
+  return view && current ? taskDetail(row!, view, heldTaskFiles(queryClient, root, task!)) : undefined;
 }
 
 /**

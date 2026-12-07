@@ -151,8 +151,12 @@ function useTaskFile(target: ViewerTarget, enabled: boolean): Read {
   // Why it cannot be shown, in the body's place: no such file, one that cannot be read, one too large to show or not
   // text (these two with the file itself to open).
   const original = file && <FileLinkAnchor link={taskFileLink(target.owner, file, maxBytes)} />;
-  // Missing by the list read, whatever a later read of it did; with none read, by its failure.
-  const failure = (listed.data ? !file : listed.isError) ? <Message tone="caution" icon="file" title={t("viewer.missing")} />
+  // Missing by the list read, whatever a later read of it did; with none read, by a list that is not there. A list that
+  // could not be read (refused, unreachable) says so and is read again.
+  const missing = listed.data ? !file : listed.isError && listed.error instanceof ApiError
+    && (["not_found", "task_not_found"].includes(listed.error.code) || (listed.error.detail as { status?: number } | undefined)?.status === 404);
+  const failure = missing ? <Message tone="caution" icon="file" title={t("viewer.missing")} />
+    : !listed.data && listed.isError ? <ReadFailure what={t("viewer.cannotOpen")} error={listed.error} retry={() => void listed.refetch()} />
     : file?.readable === false ? <ReadFailure what={t("ruleTab.readFailed")} note={t("ruleTab.readFailedHelp")} />
     : file && !readable ? <Message tone="caution" icon="file" title={t("viewer.tooLarge")} description={original} />
     : fromText && text.data === null && file ? <NotText link={savedFileLink(taskFileUrl(target.owner, file.name, file.revision))} />

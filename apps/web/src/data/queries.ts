@@ -461,12 +461,23 @@ export function useTaskDetail(task: Task | undefined, reports = false) {
   // Loadable consumes the qualified group, not the Task GET's unrelated success status.
   const error = query.error ?? filesQuery.error ?? (reports ? history.error : null);
   // Whether the view is held and shown (detail) and whether its last read failed (failure) are separate: a held view
-  // stays on screen while a failed read of it is said and can be read again.
-  const failure = query.isError ? query.error : null;
+  // stays on screen while a failed read of it, or of its folder's files, is said and both can be read again (retry).
+  const failure = query.isError ? query.error : filesQuery.isError ? filesQuery.error : null;
   return { detail, failure, refreshing, query: { isPending: !detail && !error, isError: !detail && !!error,
     isFetching: fetching, error, refetch: async (options?: Parameters<typeof query.refetch>[0]) => {
       await ensureReadAnchor(client); return query.refetch(options);
     } }, assessment, fetching, viewSettled, presentation, retry };
+}
+
+/** A Task's own view without its folder's files, for what reads only its title, settings and values (a project's settings). */
+export function useTaskView(task: Task | undefined) {
+  const root = useWorkspaceInfo((info) => info.root);
+  const client = useQueryClient();
+  const query = useQuery({ ...resources.taskView(root, task?.id ?? ""), enabled: !!task });
+  const { view } = useTaskReadState(root, task?.id ?? '', false);
+  const detail = useMemo(() => task && view && view.task.id === task.id ? taskViewDetail(task, view) : undefined, [task, view]);
+  return { detail, query: { isError: !detail && query.isError, error: query.error, isFetching: query.isFetching,
+    refetch: async () => { await ensureReadAnchor(client); return query.refetch(); } } };
 }
 
 const sameAssessment = (a: ReadAssessment, b: ReadAssessment) => a.state === b.state && a.display === b.display
@@ -548,10 +559,15 @@ export function heldTaskFiles(client: QueryClient, root: string, id: string): Ta
 }
 /** A Task's detail once both its view and its folder's files are held: a path or file named in it is judged on both. */
 export function taskDetail(task: Task, read: TaskRead, files: TaskDetail["files"] | undefined): TaskDetail | undefined {
+  const own = files && taskViewDetail(task, read);
+  return own && { ...own, files };
+}
+/** What a Task's view says of it: its detail but its folder's files. */
+export function taskViewDetail(task: Task, read: TaskRead): Omit<TaskDetail, "files"> | undefined {
   const view = isWrittenRead(read) ? read.earlier : read;
-  if (!view || !files) return;
+  if (!view) return;
   return { ...task, responsibleRevision: view.placements.find(placement => placement.active && placement.responsible)?.revision ?? null, title: read.task.title, hash: read.task.hash, version: read.task.version, values: view.values, settings: read.task.settings,
-    logs: view.task.log, files, requestHeads: view.requestHeads, reply: view.reply ?? undefined,
+    logs: view.task.log, requestHeads: view.requestHeads, reply: view.reply ?? undefined,
     questions: view.questions, userQuestions: view.userQuestions, userReviews: view.userReviews, requestedByUser: view.requestedByUser,
     conversations: view.conversations };
 }
