@@ -14,6 +14,7 @@ import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import { agentModelName, modelLabel } from "@/domain/agent-label";
 import { tokenText } from "@/domain/tokens";
+import { reducedMotion } from "@/lib/motion";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { scrollReport } from "../scroll-report";
 import { LANE_TINT } from "../lanes";
@@ -104,6 +105,15 @@ function compareRows(a: TimelineRow, b: TimelineRow, order: "desc" | "asc") {
   return order === "desc" ? b.id.localeCompare(a.id) : a.id.localeCompare(b.id);
 }
 
+/** On-demand read of recorded context (run starts, skill reads, compactions, instructions) for an opened check item. */
+export function useChecklistTimeline(taskId: string | null, item: Item, open: boolean) {
+  const root = useWorkspaceInfo(info => info.root);
+  return useQuery({
+    ...turnResources.checklistTimeline(root, taskId ?? "", item.id, item.events.at(-1)?.seq ?? 0),
+    enabled: open && !!taskId,
+  });
+}
+
 /**
  * Unified inspection timeline inside an opened checklist item.
  * Renders check results immediately from `TaskChecklistView` and layers on-demand
@@ -117,10 +127,10 @@ export function ChecklistTimeline({
   until,
   shown,
   senders,
-  open,
   inWell,
   pick,
   saidRef,
+  timelineRead,
 }: {
   taskId: string | null;
   item: Item;
@@ -128,19 +138,14 @@ export function ChecklistTimeline({
   until: number;
   shown: Event | null;
   senders: Senders;
-  open: boolean;
   inWell: boolean;
   pick: (seq: number) => void;
   saidRef: React.RefObject<HTMLParagraphElement | null>;
+  timelineRead: ReturnType<typeof useChecklistTimeline>;
 }) {
   const { t } = useTurnWords();
-  const root = useWorkspaceInfo(info => info.root);
   const [order, setOrder] = useState<"desc" | "asc">("desc");
 
-  const timelineRead = useQuery({
-    ...turnResources.checklistTimeline(root, taskId ?? "", item.id, item.events.at(-1)?.seq ?? 0),
-    enabled: open && !!taskId,
-  });
   const data = timelineRead.data;
   const timelineId = useId();
   const sources = useMemo(() => new Map(data?.entries.flatMap(entry =>
@@ -332,6 +337,15 @@ function FactMark() {
 function jumpTo(target: HTMLElement | null) {
   if (!target) return;
   target.focus({ preventScroll: true });
+  const scroller = target.closest<HTMLElement>("[data-checklist-scroll]");
+  if (scroller) {
+    const margin = Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+    const delta = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - margin;
+    const top = Math.min(Math.max(scroller.scrollTop + delta, 0), Math.max(0, scroller.scrollHeight - scroller.clientHeight));
+    if (typeof scroller.scrollTo === "function") scroller.scrollTo({ top, behavior: reducedMotion() ? "auto" : "smooth" });
+    else scroller.scrollTop = top;
+    return;
+  }
   if (target.closest("[data-reader-content]")) scrollReport(target, "start");
   else target.scrollIntoView({ block: "start" });
 }
@@ -473,7 +487,7 @@ function InstructionRow({
         {entry.userQuote && <blockquote className="mx-2.5 mb-2 border-l-2 border-rule pl-2 text-sm whitespace-pre-wrap wrap-anywhere">
           <span className="mr-1 text-xs text-soft">{t("reportFeed.row.party.you")}</span>{entry.userQuote}
         </blockquote>}
-        {expandable && <DisclosureBody open={open} className="mr-0 pr-0">
+        {expandable && <DisclosureBody open={open} swap={needsRemote && remoteBody.isPending ? "loading" : remoteBody.isError ? "error" : "ready"} className="mr-0 pr-0">
           <div className="px-2.5 pb-2">
             <div data-check-instruction-body className="max-h-72 overflow-y-auto rounded-md bg-lit px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere text-ink">
               {needsRemote && remoteBody.isPending ? <RegionSkeleton shape="text" />

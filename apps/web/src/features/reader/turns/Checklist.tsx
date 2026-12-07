@@ -11,7 +11,7 @@ import { watchLayerHeight } from "@/lib/scroll-away";
 import { openCheckCatalog } from "@/state/check-catalog";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
-import { ChecklistActor, ChecklistTimeline, senderActor } from "./ChecklistTimeline";
+import { ChecklistActor, ChecklistTimeline, senderActor, useChecklistTimeline } from "./ChecklistTimeline";
 import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
@@ -94,9 +94,10 @@ function ChecklistDropdown({ taskId, projectId, read, last }: { taskId: string; 
     className={`${HEAD_MARK} ms-auto inline-flex items-center justify-center text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
     <Icon name="book" className="size-4" />
   </button>;
-  return <section data-history-checklist ref={registerBar}>
+  const swap = list ? `ready:${list.groups.length}:${behind ? 1 : 0}` : read.errorUpdateCount ? "error" : "loading";
+  return <section data-history-checklist ref={registerBar} className="-mt-2">
     <button ref={trigger} type="button" data-checklist-toggle aria-expanded={open} aria-controls={id}
-      className={`${ROW} min-h-9 items-center justify-between border-y border-rule px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11`}
+      className={`${ROW} min-h-9 items-center justify-between border-b border-rule px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11`}
       onClick={() => setOpen(!open)}>
       <span className="flex max-w-[55%] shrink-0 items-center gap-1.5 font-semibold text-ink"><Icon name="review" className="size-4 flex-none text-soft" />{t("turns.checklist.heading")}</span>
       <span className="flex min-w-0 items-center gap-2 text-right text-xs text-soft">
@@ -104,7 +105,7 @@ function ChecklistDropdown({ taskId, projectId, read, last }: { taskId: string; 
       </span>
     </button>
     <div data-checklist id={id} className="absolute inset-x-0 top-full">
-      <DisclosureBody open={open} release>
+      <DisclosureBody open={open} swap={swap} release className="mr-0 pr-0">
         <CatalogScope value={{ task: taskId, project: projectId }}>
           <div data-checklist-scroll className="overflow-y-auto overscroll-contain border-x border-b border-rule bg-lit px-2.5 pb-1">
             {list ? <>{behind && failure}
@@ -197,6 +198,8 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
   const global = globalCheck(item.source);
   const scope = useCatalogScope();
   const reused = item.source.kind === "catalog" ? item.source.check : null;
+  const timelineRead = useChecklistTimeline(scope?.task ?? null, item, open);
+  const swap = `${timelineRead.status}:${timelineRead.data?.entries.length ?? 0}:${timelineRead.isError ? 1 : 0}:${lead?.seq ?? ""}`;
   return <li>
     {/* Its results stay where they were as the line unfolds to its whole text (CHECK_LINE). */}
     <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); if (open) pick(null); setOpen(!open); }} className={CHECK_LINE}>
@@ -211,9 +214,9 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
         line's and ends before the next line starts. First the answer: the result that set its mark, whole; then every
         result as a row of marks to read any of them in its place; then what it asks and where it comes from. */}
-    <DisclosureBody open={open} release><div className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
+    <DisclosureBody open={open} swap={swap} release className="mr-0 pr-0"><div className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
       {lead && <Said saidRef={saidRef} event={lead} n={chosen?.n} after={Date.parse(lead.at) > until} senders={senders} />}
-      <ChecklistTimeline taskId={scope?.task ?? null} item={item} open={open} senders={senders} inWell={inWell} saidRef={saidRef} all={all} until={until} shown={lead} pick={pick} />
+      <ChecklistTimeline taskId={scope?.task ?? null} item={item} timelineRead={timelineRead} senders={senders} inWell={inWell} saidRef={saidRef} all={all} until={until} shown={lead} pick={pick} />
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
       {(item.pass.trim() !== item.text.trim() || item.reason) && <div className="flex flex-col gap-3 border-t border-rule pt-3">
         {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{item.pass}</p></Part>}

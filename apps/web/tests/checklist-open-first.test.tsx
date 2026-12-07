@@ -176,10 +176,16 @@ test("a check opens to the last thing said of it, numbered among its results, ea
   tryMarks(row!)[2]!.click();
   await waitFor(() => expect(said(row!)).toContain("ng said at 2026-12-04T10:05:00Z"));
   const heading = row!.parentElement!.querySelector<HTMLElement>("[data-check-said] > p")!;
-  heading.scrollIntoView = vi.fn();
+  const scroller = container.querySelector<HTMLElement>("[data-checklist-scroll]")!;
+  Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 600 });
+  Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 300 });
+  scroller.scrollTop = 200;
+  scroller.getBoundingClientRect = () => ({ top: 100 } as DOMRect);
+  heading.getBoundingClientRect = () => ({ top: 20 } as DOMRect);
+  scroller.scrollTo = vi.fn();
   tryMarks(row!)[2]!.click();
   expect(document.activeElement).toBe(heading);
-  expect(heading.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+  expect(scroller.scrollTo).toHaveBeenCalledWith({ top: 120, behavior: "smooth" });
   // One result alone is what the part leads with already: no row of results.
   single!.click();
   await waitFor(() => expect(said(single!)).toContain("ok said at 2026-12-04T10:20:00Z"));
@@ -227,4 +233,55 @@ test("a reopened row leads to its recorded answer and leaves an unresolved cause
   source.click();
   expect(document.activeElement).toBe(answer);
   expect(answer.textContent).toContain("Keep the heading.");
+});
+
+test("jumping inside the History checklist dropdown scrolls only the dropdown and leaves the outer reader alone", async () => {
+  const list = { summary: summary([retried]), senders: {}, groups: [group("Screen", [retried])] };
+  read.checklist.mockResolvedValueOnce(list);
+  const { container } = render(ui(<div data-reader-content><TaskChecklist taskId="T1" projectId="P1" last="1:" /></div>));
+  const outer = container.querySelector<HTMLElement>("[data-reader-content]")!;
+  outer.scrollTop = 300;
+  (container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
+  const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
+  row.click();
+  await waitFor(() => expect(said(row)).toContain("ok said at 2026-12-04T10:40:00Z"));
+  const heading = row.parentElement!.querySelector<HTMLElement>("[data-check-said] > p")!;
+  const scroller = container.querySelector<HTMLElement>("[data-checklist-scroll]")!;
+  Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 600 });
+  Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 300 });
+  scroller.scrollTop = 250;
+  scroller.getBoundingClientRect = () => ({ top: 100 } as DOMRect);
+  heading.getBoundingClientRect = () => ({ top: 10 } as DOMRect);
+  scroller.scrollTo = vi.fn();
+  tryMarks(row)[0]!.click();
+  expect(document.activeElement).toBe(heading);
+  expect(scroller.scrollTo).toHaveBeenCalledWith({ top: 160, behavior: "smooth" });
+  expect(outer.scrollTop).toBe(300);
+});
+
+test("opening a check glides its disclosure height when async timeline entries arrive after it opens", async () => {
+  const callbacks: (() => void)[] = [];
+  vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { callbacks.push(cb); } observe() {} unobserve() {} disconnect() {} });
+  let height = 240;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("flow-root") ? height : 0; });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ height: 240 } as DOMRect));
+  let resolveTimeline!: (value: Pick<TaskChecklistTimeline, "runs" | "entries">) => void;
+  read.timeline.mockImplementationOnce(() => new Promise(resolve => { resolveTimeline = resolve; }));
+  read.checklist.mockResolvedValueOnce({ summary: summary([retried]), senders: {}, groups: [group("Screen", [retried])] });
+  try {
+    const { container } = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
+    (container.querySelector("[data-checklist-toggle]") as HTMLButtonElement).click();
+    const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
+    row.click();
+    const body = await waitFor(() => { const found = row.parentElement!.querySelector<HTMLElement>("[data-disclosure-body]"); expect(found?.dataset.open).toBe("true"); return found!; });
+    // Simulate settled initial disclosure height before the async timeline resolves.
+    for (const cb of callbacks) cb();
+    body.style.height = "";
+    height = 520;
+    resolveTimeline({ runs: {}, entries: [{ kind: "run_start", id: "rs1", at: from, run: "R1", actor: { role: "member", agent: "claude" } }] });
+    await waitFor(() => expect(body.style.height).toBe("520px"));
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
 });

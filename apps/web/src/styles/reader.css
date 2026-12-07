@@ -44,8 +44,9 @@
   background: var(--color-lit);
 }
 [data-reader-content]:has([data-history-checklist]) { container-type: size; }
+/* 100cqh is the scroller's content-box height (already excluding padding-top's reader header room). */
 [data-checklist-scroll] {
-  max-height: min(24rem, 50cqh, calc(100cqh - var(--history-scroll-clear, 0px) - 1rem));
+  max-height: min(24rem, 65cqh, calc(100cqh - var(--history-checklist-room, 0px) - 0.5rem));
 }
 /* Keep the divider nearer the rows it heads, and let its rail reach back through the gap to the previous day. */
 [data-day]:has(> .day-head) {
@@ -72,9 +73,10 @@
   @variant narrow { --reader-head-over: var(--reader-header-h, 0px); }
 }
 [data-reader-divider] { scroll-margin-top: var(--reader-head-over, 0px); }
-[data-report-feed] :is([data-report-key], [data-folded-report], [data-working-run], button[aria-expanded]) {
+[data-report-feed] :is([data-report-key], [data-folded-report], [data-working-run], button[aria-expanded]:not([data-checklist-toggle])) {
   scroll-margin-top: calc(var(--history-scroll-clear) + var(--day-clear, 0px));
 }
+[data-checklist-toggle] { scroll-margin-top: 0px; }
 .checklist-destination { scroll-margin-top: calc(var(--history-scroll-clear, var(--reader-head-over, 0px)) + var(--day-clear, 0px) + 0.5rem); }
 [data-checklist-scroll] :is(button[aria-expanded], .checklist-destination) { scroll-margin-top: 0.5rem; }
 /* A row of a turn's work clears the names over its lines as well (.lane-head). */
