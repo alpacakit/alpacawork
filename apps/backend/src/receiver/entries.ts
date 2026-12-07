@@ -1,3 +1,6 @@
+import { readRuleHistory } from '../analysis/rule-history.js';
+import { authorize } from '../control/authorize.js';
+import { ControlStore } from '@alpacawork/db';
 import { isBreakdownView } from '@alpacawork/contract/analysis';
 import { mcpCommandHelp, mcpSkill } from './mcp-help.js';
 import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, defineParameter, optional, required, } from '@alpacakit/channels';
@@ -398,6 +401,17 @@ const implementations = {
   'guide': { run: (_root, input) => mcpSkill(input.name) },
   ...taskCommands,
   ...checklistCommands,
+  'analysis/rules': {
+    run: (root, input, context) => {
+      const store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
+      try {
+        return store.read(db => {
+          const { readScope } = authorize(db, requireCaller(context), { name: 'task.list' }, { task: null, quote: null });
+          return readRuleHistory(db, input, readScope);
+        });
+      } finally { store.close(); }
+    },
+  },
   'analysis/tasks': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.tasksBreakdown(input, requireCaller(context))
     : context.analysis!.tasks(input, requireCaller(context), async (allows, slices) => activeAnalysisWork(await requireReadFrame(context), allows, slices)) },
   'analysis/usage': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.usageBreakdown(input, requireCaller(context))

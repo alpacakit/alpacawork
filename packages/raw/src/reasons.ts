@@ -55,6 +55,12 @@ export const causeNoteProblem = (cause: string | null | undefined, note: string 
     : cause == null && note !== undefined ? '--note needs --cause' : undefined;
 
 export const reasonNoteSchema = z.string().trim().min(1).max(200).regex(/^[^\r\n\u0085\u2028\u2029]+$/u);
+export const PLACEMENT_RULE_MAX = 80;
+export const placementRuleSchema = z.string().trim().min(1).max(PLACEMENT_RULE_MAX).regex(/^[^\r\n\u0085\u2028\u2029]+$/u);
+export const placementRuleProblem = (code: string | undefined, rule: string | undefined) =>
+  rule === undefined && (code === 'policy' || code === 'lighter') ? '--rule is required with --placed-as policy or lighter'
+    : rule !== undefined && code === undefined ? '--rule needs --placed-as' : undefined;
+
 export const aspectsSchema = z.array(z.enum(ASPECTS)).max(ASPECTS.length)
   .refine(aspects => new Set(aspects).size === aspects.length, 'Name each aspect once');
 const id = z.string().min(1).max(128);
@@ -66,7 +72,7 @@ export const takenReasonSchema = z.strictObject({ code: z.enum(DECISION_CODES), 
     const message = causeNoteProblem(cause, note);
     if (message) ctx.addIssue({ code: 'custom', path: ['note'], message });
   });
-export const placedReasonSchema = z.strictObject({ code: z.enum(PLACED_AS), note: reasonNoteSchema.optional() })
+export const placedReasonSchema = z.strictObject({ code: z.enum(PLACED_AS), note: reasonNoteSchema.optional(), rule: placementRuleSchema.optional() })
   .refine(placed => (placed.code === 'exception') === (placed.note !== undefined), 'Only a placement exception needs a note');
 export const triggerReasonSchema = z.strictObject({ code: z.enum(TRIGGERS), fields: z.array(z.string()).min(1), note: reasonNoteSchema.optional() });
 

@@ -56,7 +56,7 @@ export { prLinks } from '../references.js';
 
 const instruction = (entry: TaskLog) => entry.kind === 'request_accepted' && !entry.answers && speaksForUser(entry.actor);
 const sendBack = (entry: TaskLog) => entry.kind === 'review_sent_back' && speaksForUser(entry.actor);
-const accepts = (entry: TaskLog) => entry.toState === 'done' && entry.fromState !== 'done' &&
+export const isUserAcceptance = (entry: TaskLog) => entry.toState === 'done' && entry.fromState !== 'done' &&
   speaksForUser(entry.actor) && (entry.kind === 'review_approved' ||
     entry.kind === 'reported' && (entry.stage ? entry.stage.action === 'report_done' : entry.fromState !== 'held'));
 
@@ -112,7 +112,7 @@ export function userJudgments(log: readonly TaskLog[], questions: readonly UserQ
     if (at !== null) judgments.push({ kind: 'answers', at });
   }
   for (const entry of log) {
-    if (accepts(entry)) judgments.push({ kind: 'accepts', at: Date.parse(entry.at) });
+    if (isUserAcceptance(entry)) judgments.push({ kind: 'accepts', at: Date.parse(entry.at) });
     else if (sendBack(entry)) judgments.push({ kind: 'sendBacks', at: Date.parse(entry.at) });
     else if (entry.kind === 'reported' && entry.stage?.action !== 'unhold' && speaksForUser(entry.actor) &&
       (entry.toState === 'stopped' || entry.toState === 'held') && entry.fromState !== entry.toState)
@@ -123,7 +123,7 @@ export function userJudgments(log: readonly TaskLog[], questions: readonly UserQ
 
 /** The first acceptance or the most recent transition into the current terminal state. */
 export function taskEnd(log: readonly TaskLog[], state: TaskBaseState) {
-  const acceptedIndex = log.findIndex(accepts);
+  const acceptedIndex = log.findIndex(isUserAcceptance);
   const acceptedAt = acceptedIndex < 0 ? null : normalized(log[acceptedIndex]!.at);
   let stoppedAt: string | null = null, doneAt: string | null = null;
   let base: TaskBaseState = 'todo';

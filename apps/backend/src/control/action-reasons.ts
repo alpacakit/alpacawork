@@ -1,14 +1,14 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { ReadRunRecord } from '@alpacawork/contract/run';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { PLACED_AS, TRIGGERS, isRequestLog, type ControlTask, type PlacedReason,
+import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
+import { PLACED_AS, TRIGGERS, isRequestLog, placedReasonSchema, placementRuleProblem, type ControlTask, type PlacedReason,
   type TaskActor, type TaskLog, type TaskValues, type TriggerReason } from '@alpacawork/raw';
 import type { StoredReturn } from '@alpacawork/runs';
 import type { DatabaseSync } from 'node:sqlite';
 import { readFieldCatalog } from './task-values-store.js';
 import { answerReceipts, decisionEntries } from './recorded-verdicts.js';
 
-export type PlacementOptions = { placedAs?: PlacedReason['code']; placedNote?: string };
+export type PlacementOptions = { placedAs?: PlacedReason['code']; placedNote?: string; rule?: string };
 export type DirectionOptions = { trigger?: TriggerReason['code']; triggerNote?: string };
 
 function required(option: string, choices: readonly string[], subject?: { request: string; run: string }): never {
@@ -32,6 +32,10 @@ export const givesLaunchValues = (input: { selected?: unknown; aiStack?: unknown
 export function placementReason(input: PlacementOptions, actor: TaskActor, { given, asked }: { given?: boolean; asked: boolean }):
   PlacedReason | undefined {
   if (asked && requiresActionReason(actor) && input.placedAs === undefined) required('placedAs', PLACED_AS);
+  const rule = input.rule?.trim();
+  const ruleProblem = placementRuleProblem(input.placedAs, rule);
+  if (ruleProblem) throw new Problem(PROBLEM_CODE.invalidInput, ruleProblem, undefined,
+    { issues: [{ path: 'rule', code: 'invalid_combination', message: ruleProblem }] });
   if (input.placedAs === undefined) return undefined;
   if (input.placedAs === 'default' && given === true)
     throw new Problem(PROBLEM_CODE.invalidInput, '--placed-as default goes with neither --ai-stack nor --selected', undefined,
@@ -40,7 +44,8 @@ export function placementReason(input: PlacementOptions, actor: TaskActor, { giv
     throw new Problem(PROBLEM_CODE.invalidInput,
       `--placed-as ${input.placedAs} describes a model or effort given with --ai-stack or --selected`, undefined,
       { reason: { kind: 'placement_reason_needs_selection' } });
-  return { code: input.placedAs, ...(input.placedNote === undefined ? {} : { note: input.placedNote }) };
+  return parseInput(placedReasonSchema, { code: input.placedAs,
+    ...(input.placedNote === undefined ? {} : { note: input.placedNote }), ...(rule === undefined ? {} : { rule }) });
 }
 
 /** One definition of a direction rewrite, for deciding at the write and reading recorded value versions. */

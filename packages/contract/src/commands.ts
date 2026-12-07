@@ -10,7 +10,7 @@ import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTask
   analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
   analysisTasksViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
   analysisJudgmentValues, analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues, analysisWaitingValues } from './analysis.js';
-import { analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
+import { analysisTurnsInput, analysisTurnsViewSchema, analysisRulesInput, analysisRulesViewSchema, RULE_HISTORY_PERIOD, RULE_HISTORY_THRESHOLD } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { AGENT_CHECK_MS, agentInspectionInput } from './server-settings.js';
 import { codecs, createOutputContract, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, optional, required, verifyEntryOutput,
@@ -35,7 +35,7 @@ import { COORDINATOR_MEMO_LIMIT, coordinatorMemoSchema, coordinatorMemoSetInputS
 import { taskValuesAtSchema, taskValuesChangeSchema, fieldGetResultSchema, fieldListResultSchema, fieldSetResultSchema,
   fieldDeleteResultSchema, PROJECT_SCHEMA, PROJECT_SUMMARY, DEFAULT_DIRECTION_FIELDS } from './task-schema.js';
 import { ESTIMATE_MINUTES, MAX_CONTROL_BODY, MAX_DETAIL_LENGTH, MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
-import { ASPECTS, CAUSES, PLACED_AS, REQUEST_DECISIONS, TAKEN, TRIGGERS, REASON_MEANINGS, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
+import { ASPECTS, CAUSES, PLACED_AS, PLACEMENT_RULE_MAX, REQUEST_DECISIONS, TAKEN, TRIGGERS, REASON_MEANINGS, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
 import { digestSchema, REPORT_TITLE_GUIDE_WIDTH, REPORT_TITLE_MAX_WIDTH, reportStateSchema, runIdSchema, taskIdSchema,
   taskKindSchema, taskStateSchema } from './fields.js';
 import {
@@ -205,6 +205,7 @@ const decisionOptions = (choices: readonly string[] = TAKEN) => [
 const placementOptions = [
   text('placedAs', `Why this agent or launch selection: ${PLACED_AS.join(', ')}`),
   text('placedNote', 'One line for a placement exception'),
+  text('rule', `Name at the start of the project policy rule (one line, up to ${PLACEMENT_RULE_MAX} characters). Required with --placed-as policy or lighter, optional with default or exception`),
 ];
 const directionOptions = [
   text('trigger', `What prompted the rewrite of a direction field: ${TRIGGERS.join(', ')}`),
@@ -341,6 +342,15 @@ const definitions = {
   'guide': command('read', 'Read a bundled alpacawork skill document',
     z.object({ name: mcpGuideName }).strict(), [text('name', 'Skill file name; start with SKILL.md')],
     { cli: false, output: z.object({ name: mcpGuideName, text: z.string() }).strict() }),
+  'analysis/rules': command('read', 'Count first result decisions and direct owner rework by policy rule and launch values', analysisRulesInput, [
+    ...analysisScope, text('rule', 'Only this policy rule name'),
+    text('period', `Period for totals (today, 7d, 28d or all, default ${RULE_HISTORY_PERIOD}); recent decisions can predate it`),
+  ], { output: analysisRulesViewSchema, help: help(
+    'One first result per placement and role, and one result per Task, rule, model and effort. The earliest qualifying decision wins.',
+    'OK is adopted. NG is fix, redo or dropped for shortfall or misread. Other is shown separately. Remaining causes are excluded.',
+    `The threshold is ${RULE_HISTORY_THRESHOLD.ng} NG in the last ${RULE_HISTORY_THRESHOLD.window} OK or NG results.`,
+    'A missing rule is null. Direct owner rework is measured among accepted Tasks with a recorded owner Run, with no threshold.',
+  ) }),
   'analysis/tasks': command('read', 'Count finished tasks, acceptance totals and user judgments by period and trend bucket, with counts by wait kind and age at the end of each bucket and period (now for today), lifetime totals, unfinished waits and active analysis work', analysisTasksInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),
     text('view', 'breakdown: return the --by breakdown alone'),

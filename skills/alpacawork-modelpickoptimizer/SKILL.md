@@ -1,6 +1,6 @@
 ---
 name: alpacawork-modelpickoptimizer
-description: Improve model and effort choices through trials of project policy rules. Owners use it when requesting work under a marked rule. Coordinators use it when choosing candidates, starting or resolving a rule trial, or proposing a model rule. Use the replay procedure when the user asks to survey and replay past work.
+description: Improve model and effort choices through trials of project policy rules. Owners use it when requesting work under a policy rule or when a placement reply reaches the rework threshold. Coordinators use it when choosing candidates, starting or resolving a rule trial, or proposing a model rule. Use the replay procedure when the user asks to survey and replay past work.
 ---
 
 # Optimize the choice of model and effort
@@ -10,6 +10,10 @@ These rules add to the [alpacawork request procedure](../alpacawork/references/r
 ## 1. Assign work
 
 Set the model and effort once per assignee and conversation. Give work its own assignee when it forms a distinct piece covered by another policy rule, such as building and reviewing. Use a child task for a substantial part whose result can be accepted separately. Keep checks the owner can answer from material already read with the owner. Assign new research to the applicable research rule, even when the question is small. Keep the same assignee across stages when the work still fits the same policy rule.
+
+Read the placement or request reply. If its rule reaches the threshold, [handle the recorded result](references/marked-rule.md#act-on-rule-history) before the next placement.
+
+Proposed policy line: “If a member's result needs major rework twice in a row, ask again with a one-step stronger setting in a fresh conversation and record it as an exception.”
 
 ## 2. Review a rule trial
 
