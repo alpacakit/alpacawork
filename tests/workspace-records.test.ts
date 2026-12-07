@@ -90,12 +90,14 @@ test('activity updates list patches without aging the opened view, while batched
       assert.deepEqual(patch.requiredPv.view.upsert, {});
       assert.deepEqual(patch.tasks.upsert, [], 'activity leaves the list row facts intact');
       assert.deepEqual(patch.placements, { upsert: [], remove: [] });
+      const { steps: _steps, ...summary } = files.activity;
+      const activity = { ...summary, latestStep: null };
       if (files.errorCause) {
         const run = patch.runs.upsert.find(run => run.id === 'R4');
-        assert.deepEqual(run?.activity, files.activity);
+        assert.deepEqual(run?.activity, activity);
         assert.equal(run?.errorCause, files.errorCause);
       } else {
-        assert.deepEqual(patch.runs, { upsert: [], remove: [], activity: { R4: files.activity } });
+        assert.deepEqual(patch.runs, { upsert: [], remove: [], activity: { R4: activity } });
       }
       before = after;
     }
