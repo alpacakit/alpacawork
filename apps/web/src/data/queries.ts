@@ -557,6 +557,22 @@ export function heldTaskFiles(client: QueryClient, root: string, id: string): Ta
   const data = readQuery(client, key)?.state.data as TaskProjectedFilesDTO | undefined;
   return data && readState(client, key).assessment.display ? data.files : undefined;
 }
+/** What a Task's files read says of one of its files: there, not there, not known yet, or not readable now. */
+export type ListedFile = { state: "found"; file: TaskDetail["files"][number] } | { state: "missing" } | { state: "pending" }
+  | { state: "failed"; error: unknown };
+/**
+ * One file as its Task's files read (a Query result) says it is. A held list without it says "missing" only once no
+ * newer list is being read; a list refused as not there says so too. A list that could not be read is "failed".
+ */
+export function listedFile(read: { data?: { files: TaskDetail["files"] }; error: unknown; isFetching: boolean }, path: string): ListedFile {
+  const file = read.data?.files.find(each => each.name === path);
+  if (file) return { state: "found", file };
+  const failure = read.error as { code?: string; detail?: { status?: number } } | null;
+  if (failure && (["not_found", "task_not_found"].includes(failure.code ?? "") || failure.detail?.status === 404)) return { state: "missing" };
+  if (read.isFetching) return { state: "pending" };
+  if (read.data) return { state: "missing" };
+  return failure ? { state: "failed", error: read.error } : { state: "pending" };
+}
 /** A Task's detail once both its view and its folder's files are held: a path or file named in it is judged on both. */
 export function taskDetail(task: Task, read: TaskRead, files: TaskDetail["files"] | undefined): TaskDetail | undefined {
   const own = files && taskViewDetail(task, read);

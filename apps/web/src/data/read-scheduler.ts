@@ -121,7 +121,11 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
     const list = { byId: new Map(index.tasks.map(row => [row.id, row])), projects: index.projects };
     for (const row of index.home) {
       if (row.section !== 'review' || !withinProject(row.taskId, project, list)) continue;
-      for (const key of opens(row.taskId)) if (readQuery(client, key)?.state.data === undefined) want(key, 'turn');
+      // A read that failed is not asked again by every live update: opening the Task reads it, or its Retry does.
+      for (const key of opens(row.taskId)) {
+        const query = readQuery(client, key);
+        if (query?.state.data === undefined && query?.state.status !== 'error') want(key, 'turn');
+      }
     }
   };
   const stopView = useViewStore.subscribe((view, before) => {
