@@ -258,7 +258,7 @@
       "title": "Note"
     },
     "decide_question": {
-      "hint": "One sentence on what to choose. Background goes in the note.",
+      "hint": "One sentence on what to choose.",
       "title": "What to decide"
     },
     "decide_stop": {

@@ -92,7 +92,7 @@ export const DEFAULT_FIELDS: readonly FieldDef[] = [
   { id: 'decide', title: 'Questions', type: 'schema', many: true, required: false, direction: false, maxChars: null, maxItems: 7,
     members: ['decide_question', 'decide_choices', 'decide_note', 'decide_stop', 'decide_kind'],
     hint: 'Write only when something needs deciding. One question at a time: what to decide, the choices (name and description) and a note. Numbers follow the order. The first word of a choice’s name (up to its first space) becomes its answer button and answer word; do not repeat it within a question, and do not start a name with `stop` or `other`, which the app keeps. The answer arrives as `<number>-<first word of the name>` with any words added; `<number>-other` says none of the choices, with what to do instead. Clear it with null once answered.' },
-  text('decide_question', 'What to decide', 60, 'One sentence on what to choose. Background goes in the note.'),
+  text('decide_question', 'What to decide', 60, 'One sentence on what to choose.'),
   text('decide_kind', 'Question kind', 6, '`accept` when it asks whether to take a result this task made as it is (merge it, adopt it); `choose` for every other decision (options, permission to publish or deploy, a question without choices). Required when asking.'),
   { id: 'decide_choices', title: 'Choices', type: 'schema', many: true, required: false, direction: false, maxChars: null, maxItems: 3,
     members: ['decide_choice', 'decide_choice_detail', 'decide_choice_recommended'], hint: '' },

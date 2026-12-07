@@ -267,7 +267,7 @@
       "title": "Nota"
     },
     "decide_question": {
-      "hint": "Uma frase sobre o que escolher. O contexto vai na nota.",
+      "hint": "Uma frase sobre o que escolher.",
       "title": "O que decidir"
     },
     "decide_stop": {
