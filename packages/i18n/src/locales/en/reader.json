@@ -813,7 +813,7 @@
           },
           "partial": {
             "label": "Partial record",
-            "detail": "The record shows some of the work instructions the AI read during this run."
+            "detail": "The record for this run is incomplete, so the total number of work instructions the AI read is unknown."
           },
           "recorded": {
             "label": "Recorded",

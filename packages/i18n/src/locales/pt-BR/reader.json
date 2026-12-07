@@ -856,7 +856,7 @@
           },
           "partial": {
             "label": "Registro parcial",
-            "detail": "O registro mostra algumas das instruções de trabalho que a IA leu durante esta execução."
+            "detail": "O registro desta execução está incompleto, por isso não se sabe quantas instruções de trabalho a IA leu no total."
           },
           "recorded": {
             "label": "Registrado",
