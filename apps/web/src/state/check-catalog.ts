@@ -24,7 +24,8 @@ export function closeCheckCatalog(refocus = true) {
   useCheckCatalog.setState({ place: null });
   const back = opener;
   opener = [];
-  if (refocus && back.length) giveFocusBackLater(back, back[0].ownerDocument.defaultView);
+  const first = back[0];
+  if (refocus && first) giveFocusBackLater(back, first.ownerDocument.defaultView);
 }
 
 // Return focus when Back closes the view under the catalog. A different task or pane owns its own focus.
