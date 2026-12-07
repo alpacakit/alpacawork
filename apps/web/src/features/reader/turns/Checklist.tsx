@@ -13,7 +13,7 @@ import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
 import { scrollReport } from "../scroll-report";
 import { ChecklistActor, ChecklistTimeline, senderActor, timelineIsShown, useChecklistTimeline, VerdictDisc } from "./ChecklistTimeline";
-import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead } from "./turn-checks";
+import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
 type Group = TaskChecklistView["groups"][number];
@@ -211,8 +211,8 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
   // The current list draws its lead in the timeline whenever the timeline has that result or event, so it is said once;
   // a record keeps its lead above the timeline, as it reads it then.
   const current = at === undefined;
-  const timelineShows = current && timelineIsShown(item, all, timelineRead.data, timelineRead.isError);
-  const sayLead = lead !== null && !timelineShows;
+  const leadInTimeline = current && lead?.kind !== "added" && timelineIsShown(item, all, timelineRead.data, timelineRead.isError);
+  const sayLead = lead !== null && !leadInTimeline;
   const swap = `${timelineRead.status}:${timelineRead.data?.entries.length ?? 0}:${timelineRead.isError ? 1 : 0}:${lead?.seq ?? ""}`;
   return <li>
     {/* Its results stay where they were as the line unfolds to its whole text (CHECK_LINE). */}
@@ -227,7 +227,7 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
           <span className={`min-w-0 flex-1 ${open ? "break-words" : "line-clamp-2 break-words"} ${status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{tagged && item.source.kind !== "catalog" && <MadeMark />}{item.text}</span>
           {!current && <Runs item={item} at={at} />}
         </span>
-        {current && <ResultTrail item={item} status={status} />}
+        {current && <ResultTrail results={all} status={status} />}
       </span>
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
@@ -295,13 +295,13 @@ function ResultBody({ event, via = true }: { event: Sent; via?: boolean }) {
   const { detail } = event;
   const trial = detail.trial;
   return <>
-    {via && detail.via !== "ok" && detail.via !== "ng" && <p className="m-0 text-xs text-soft">{t(`turns.checklist.via.${detail.via}`)}</p>}
-    {trial && <p className="m-0 flex flex-wrap gap-x-2 text-xs text-soft"><code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{shellCommand(trial.argv)}</code>
+    {via && detail.via !== "ok" && detail.via !== "ng" && <span className="text-xs text-soft">{t(`turns.checklist.via.${detail.via}`)}</span>}
+    {trial && <span className="flex flex-wrap gap-x-2 text-xs text-soft"><code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{shellCommand(trial.argv)}</code>
       <span className="whitespace-nowrap">{t("turns.checklist.exit", { code: detail.exitCode })}</span>
       <span>{trial.commit ? t("turns.checklist.commit", { commit: trial.commit.slice(0, 7) }) : t("turns.checklist.noCommit")}</span>
-      <span className={trial.dirty === true ? "font-semibold text-ink" : undefined}>{t(trial.dirty === null ? "turns.checklist.dirtyUnknown" : trial.dirty ? "turns.checklist.dirty" : "turns.checklist.clean")}</span></p>}
-    {!trial && detail.exitCode !== undefined && <p className="m-0 text-xs text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</p>}
-    {detail.note && <p className="m-0 whitespace-pre-wrap text-ink">{detail.note}</p>}
+      <span className={trial.dirty === true ? "font-semibold text-ink" : undefined}>{t(trial.dirty === null ? "turns.checklist.dirtyUnknown" : trial.dirty ? "turns.checklist.dirty" : "turns.checklist.clean")}</span></span>}
+    {!trial && detail.exitCode !== undefined && <span className="text-xs text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</span>}
+    {detail.note && <span className="wrap-anywhere whitespace-pre-wrap text-ink">{detail.note}</span>}
   </>;
 }
 
@@ -331,23 +331,25 @@ const SHOWN_TRAIL = 5;
  * end. A single result is the line's mark already, and an item still to check or set aside is not repainted by a past
  * verdict: the line keeps the state the checklist gives it.
  */
-function ResultTrail({ item, status }: { item: Item; status: CheckStatus }) {
+function ResultTrail({ results, status }: { results: Try[]; status: CheckStatus }) {
   const { t } = useTurnWords();
-  const all = tries(item);
-  if (all.length < 2 || (status !== "ok" && status !== "ng")) return null;
-  const latest = all[all.length - 1]!;
-  const earlier = all.slice(0, -1);
+  const latest = results.at(-1);
+  if (!latest || results.length < 2 || (status !== "ok" && status !== "ng")) return null;
+  const earlier = results.slice(0, -1);
   const cut = Math.max(0, earlier.length - SHOWN_TRAIL);
   return <span data-check-trail className="flex min-h-lh min-w-0 flex-wrap items-center gap-x-1 gap-y-1 text-xs whitespace-nowrap tabular-nums">
     {cut > 0 && <span aria-hidden className="text-muted">…</span>}
     {earlier.slice(cut).map(({ event, n }) => <span key={event.seq} className="flex flex-none items-center gap-1">
       <VerdictDisc kind={event.kind} ground="ring-lit text-lit" />
       <span className="sr-only">{t("turns.checklist.timeline.nthResult", { n, what: t(`turns.checklist.status.${event.kind}`) })}</span>
-      <span aria-hidden className="text-muted">→</span>
+      {n !== latest.n - 1 && <span aria-hidden className="w-1 border-t border-line" />}
     </span>)}
-    <span data-check-latest className={`inline-flex flex-none items-center gap-1 rounded-full border border-lit-line bg-well py-0.5 ps-1 pe-2 font-semibold ${TONE[latest.event.kind]}`}>
-      <VerdictDisc kind={latest.event.kind} ground="ring-well text-well" />
-      {t("turns.checklist.timeline.nthResult", { n: latest.n, what: t(`turns.checklist.status.${latest.event.kind}`) })}
+    <span className="inline-flex flex-none items-center gap-1">
+      <span aria-hidden className="text-muted">→</span>
+      <span data-check-latest className={`inline-flex items-center gap-1 rounded-full border border-lit-line bg-well py-0.5 ps-1 pe-2 font-semibold ${TONE[latest.event.kind]}`}>
+        <VerdictDisc kind={latest.event.kind} ground="ring-well text-well" />
+        {t("turns.checklist.timeline.nthResult", { n: latest.n, what: t(`turns.checklist.status.${latest.event.kind}`) })}
+      </span>
     </span>
   </span>;
 }
