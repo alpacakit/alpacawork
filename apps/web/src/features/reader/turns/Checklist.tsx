@@ -87,7 +87,7 @@ function ChecklistBar({ taskId, projectId, list, read, last }: {
   return <section>
     <button ref={toggle} type="button" data-checklist-toggle aria-expanded={open}
       aria-controls={drawer}
-      className={`${ROW} min-h-9 items-center justify-between gap-2 border-b border-rule bg-lit px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11 narrow:py-2`}
+      className={`${ROW} min-h-9 items-center justify-between gap-2 rounded-t-md border-b border-rule bg-lit px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11 narrow:py-2`}
       onClick={event => {
         event.currentTarget.focus({ preventScroll: true });
         keepPressedRow(event.currentTarget);
