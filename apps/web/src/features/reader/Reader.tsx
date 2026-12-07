@@ -91,7 +91,8 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   const open = reader.open && !!task;
   const coveredByCatalog = useCheckCatalog(state => !!task && state.place?.task === task.id);
   const openingInput = useDialogStore(state => state.dialog?.kind === "input" && state.dialog.taskId === selected ? state.dialog : null);
-  const headingFirst = useViewStore(readerStartsWithHeading) && !openingInput;
+  const narrow = useNarrow();
+  const headingFirst = useViewStore(state => readerStartsWithHeading(state, narrow)) && !openingInput;
   const { titleRef, formRef } = useFocusOnOpen(open, openingInput);
   const pane = reader.pane;
   useAnswerCueLifetime(open ? task!.id : null, pane);
@@ -146,7 +147,6 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   // The reader card comes in when opened; its header shares the list bar's reading direction.
   const box = useRef<HTMLElement>(null);
   const headerLayer = useRef<HTMLDivElement>(null);
-  const narrow = useNarrow();
   const placing = useRef<string | null>(null);
   const { reset: resetHeader, rebase: rebaseHeader } = useReaderHeaderAway(headerLayer, content, open && narrow,
     `${open}/${task?.id}/${pane}/${shownPath ?? ""}`, placing);

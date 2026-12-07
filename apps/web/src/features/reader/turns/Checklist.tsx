@@ -99,7 +99,7 @@ function ChecklistBar({ taskId, projectId, list, read, last }: {
       <span className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap font-semibold text-ink">
         <TextMark className="text-soft"><Icon name="review" className="size-4" /></TextMark>{t("turns.checklist.heading")}
       </span>
-      <span className="flex min-w-0 items-center gap-2 text-right text-xs text-soft">
+      <span className="flex min-w-0 items-center gap-2 text-right text-xs leading-tight text-soft">
         {list && <Tally summary={list.summary} />}<DisclosureChevron open={open} />
       </span>
     </button>

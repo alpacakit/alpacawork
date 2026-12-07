@@ -189,8 +189,8 @@ export function readerFocusReturn(): () => void {
 /** The current reader opening. Screen presses animate it. Only a fresh opening from the list stages History. */
 let readerOpening: "list" | "press" | "navigation" = "navigation";
 export const readerOpenedByPress = () => readerOpening !== "navigation";
-export const readerStartsWithHeading = ({ reader, event }: Pick<ViewState, "reader" | "event">) =>
-  readerOpening === "list" && reader.open && reader.pane === "task" && event === null;
+export const readerStartsWithHeading = ({ reader, event }: Pick<ViewState, "reader" | "event">, narrow: boolean) =>
+  !narrow && readerOpening === "list" && reader.open && reader.pane === "task" && event === null;
 
 /**
  * The task the reader waits for, as the URL names it: the reader is open on no task selected, which only the URL makes

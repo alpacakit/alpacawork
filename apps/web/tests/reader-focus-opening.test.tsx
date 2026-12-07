@@ -59,7 +59,8 @@ for (const mode of ['docked', 'sheet'] as const) {
     } finally { narrow.restore(); }
   });
 
-  test(`${mode}: a list opening shows the title and tabs while History waits for the following paint`, async () => {
+  const openingPaint = mode === 'sheet' ? 'includes History' : 'shows the title and tabs before History';
+  test(`${mode}: the initial paint of a list opening ${openingPaint}`, async () => {
     const narrow = narrowScreen(mode === 'sheet');
     try {
       mount(mode, '?agent=1', StrictMode);
@@ -67,9 +68,9 @@ for (const mode of ['docked', 'sheet'] as const) {
       opener.focus(); fireEvent.click(opener);
       expect(title()).not.toBeNull();
       expect(document.querySelector('[data-reader-entries]')).not.toBeNull();
-      expect(body()).toBeNull();
+      expect(Boolean(body())).toBe(mode === 'sheet');
       await waitFor(() => expect(body()).not.toBeNull());
-      expect(document.activeElement).toBe(title());
+      await waitFor(() => expect(document.activeElement).toBe(title()));
     } finally { narrow.restore(); }
   });
 }
