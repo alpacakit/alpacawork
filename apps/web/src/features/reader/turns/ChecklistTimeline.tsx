@@ -14,7 +14,6 @@ import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import { agentModelName, modelLabel } from "@/domain/agent-label";
 import { tokenText } from "@/domain/tokens";
-import { reducedMotion } from "@/lib/motion";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { scrollReport } from "../scroll-report";
 import { LANE_TINT } from "../lanes";
@@ -337,16 +336,7 @@ function FactMark() {
 function jumpTo(target: HTMLElement | null) {
   if (!target) return;
   target.focus({ preventScroll: true });
-  const scroller = target.closest<HTMLElement>("[data-checklist-scroll]");
-  if (scroller) {
-    const margin = Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
-    const delta = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - margin;
-    const top = Math.min(Math.max(scroller.scrollTop + delta, 0), Math.max(0, scroller.scrollHeight - scroller.clientHeight));
-    if (typeof scroller.scrollTo === "function") scroller.scrollTo({ top, behavior: reducedMotion() ? "auto" : "smooth" });
-    else scroller.scrollTop = top;
-    return;
-  }
-  if (target.closest("[data-reader-content]")) scrollReport(target, "start");
+  if (target.closest("[data-checklist-scroll], [data-reader-content]")) scrollReport(target, "start");
   else target.scrollIntoView({ block: "start" });
 }
 

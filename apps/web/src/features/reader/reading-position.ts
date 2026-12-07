@@ -5,14 +5,16 @@ import { layoutTop } from "@/lib/reading-scroll";
 /** Each reading column's way to hold the row a person pressed (keepPressedRow), while its position is owned here. */
 const pressedIn = new WeakMap<HTMLElement, (row: HTMLElement) => void>();
 
+/** History's own reading scope; the sticky checklist dropdown owns its own disclosures and scrollport. */
+const READING_SCOPE = "[data-reader-content], [data-history-checklist]";
+
 /**
  * A row a person pressed opens where it was pressed, in any pane of the reader: in History only one report card stands
  * open, so the press can close one above it, and the row itself changes its head; elsewhere what it opens or shows above
  * it can change its length. The reading position holds that row, not the first one in view.
  */
 export function keepPressedRow(row: HTMLElement): void {
-  if (row.closest("[data-history-checklist]")) return;
-  const area = row.closest<HTMLElement>("[data-reader-content]");
+  const area = row.closest<HTMLElement>(READING_SCOPE);
   if (area) pressedIn.get(area)?.(row);
 }
 
@@ -424,18 +426,21 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       for (const node of watched) if (!next.has(node)) { sizes.unobserve(node); watched.delete(node); }
       for (const node of next) if (!watched.has(node)) { sizes.observe(node); watched.add(node); }
     };
-    const disclosing = () => (area.getAnimations?.({ subtree: true }) ?? []).some(each => each.playState === "running" && each.effect instanceof KeyframeEffect
-      && each.effect.target instanceof Element && !!each.effect.target.closest("[data-disclosure-body]") && !each.effect.target.closest("[data-history-checklist]"));
+    const ownsDisclosure = (node: EventTarget | null): node is Element =>
+      node instanceof Element && node.matches("[data-disclosure-body]") && node.closest(READING_SCOPE) === area;
+    const disclosing = () => (area.getAnimations?.({ subtree: true }) ?? []).some(each => each.playState === "running"
+      && each.effect instanceof KeyframeEffect && each.effect.target instanceof Element
+      && ownsDisclosure(each.effect.target.closest("[data-disclosure-body]")));
     const letGo = () => { settle(); pressed = null; remember(area.scrollTop); };
     // A card closing above while the pressed one opens below can leave the column's height as it was: each moving
     // disclosure is observed itself while it moves, so the report is held on every frame, after its layout.
     const unfolding = (event: Event) => {
-      if (event.target instanceof Element && event.target.matches("[data-disclosure-body]") && !event.target.closest("[data-history-checklist]")) sizes.observe(event.target);
+      if (ownsDisclosure(event.target)) sizes.observe(event.target);
     };
     // Once the press's own disclosures have settled, the pressed row is held no longer than any other: what comes after
     // (a new report at the top) is placed as it was before the press.
     const unfolded = (event: Event) => {
-      if (!(event.target instanceof Element) || !event.target.matches("[data-disclosure-body]") || event.target.closest("[data-history-checklist]")) return;
+      if (!ownsDisclosure(event.target)) return;
       if (!watched.has(event.target)) sizes.unobserve(event.target);
       if (pressed && !disclosing()) letGo();
     };

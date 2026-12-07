@@ -37,7 +37,8 @@ export function glide(from: number, goal: number, now: number, instant = false) 
 }
 
 const px = (value: string) => Number.parseFloat(value) || 0;
-type Alignment = "start" | "center" | { revealFrom: HTMLElement; revealThrough: HTMLElement };
+const SCROLLPORT = "[data-checklist-scroll], [data-reader-content]";
+type Alignment = "start" | "center" | { revealFrom?: HTMLElement; revealThrough: HTMLElement };
 /**
  * The scrollTop that brings `target` to `block` in `area` as the page lays out now, by the same CSS rules a native
  * jump follows (the target's scroll-margin, the area's scroll-padding), within the area's scroll range. A reveal
@@ -52,7 +53,11 @@ function landing(area: HTMLElement, target: HTMLElement, block: Alignment, first
   let shift = block === "center" ? (from + to - top - bottom) / 2 : from - top;
   if (typeof block === "object") {
     const through = block.revealThrough.getBoundingClientRect().bottom - bottom;
-    if (first || through > shift) {
+    if (!block.revealFrom) {
+      const start = from - top;
+      if (first && start >= 0 && through <= 0) return null;
+      shift = start < 0 ? start : through > 0 ? Math.min(through, start) : 0;
+    } else if (first || through > shift) {
       const head = block.revealFrom;
       const start = head.getBoundingClientRect().top - px(getComputedStyle(head).scrollMarginTop) - top;
       if (first && start >= 0 && through <= 0) return null;
@@ -60,21 +65,27 @@ function landing(area: HTMLElement, target: HTMLElement, block: Alignment, first
       if (through > shift) shift = Math.min(through, start);
     }
   }
-  return Math.min(Math.max(area.scrollTop + shift, 0), area.scrollHeight - area.clientHeight);
+  const max = Math.max(0, area.scrollHeight - area.clientHeight);
+  const want = Math.max(area.scrollTop + shift, 0);
+  return { goal: Math.min(want, max), clamped: want > max };
 }
+
+const growing = (area: HTMLElement) => (area.getAnimations?.({ subtree: true }) ?? []).some(
+  each => each.playState === "running" && "transitionProperty" in each && each.transitionProperty === "height",
+);
 
 /** A row reached inside a list is lit a moment, so the eye finds it. */
 export const lightRow = (row: HTMLElement) => { row.animate([{ background: "color-mix(in oklab, var(--ink) 14%, transparent)" }, { background: "transparent" }], { duration: 1800 }); };
 
 const pending = new WeakMap<HTMLElement, () => void>();
 /**
- * Brings a report in its reading column to `block`: it glides there (at once under reduced motion) and stands still on
- * the goal for a frame before it is over, so whatever moves the goal on the way is followed to its end. A person's
- * input takes the scroll over; a later jump replaces this one. `landed` is told once, when the jump is over in any of
- * these ways.
+ * Brings a target in its scrollport (the checklist dropdown or its reading column) to `block`: it glides there (at once
+ * under reduced motion) and stands still on the goal for a frame before it is over, so whatever moves the goal on the
+ * way is followed to its end. A person's input takes the scroll over; a later jump replaces this one. `landed` is told
+ * once, when the jump is over in any of these ways.
  */
 export function scrollReport(target: HTMLElement, block: Alignment, landed?: () => void) {
-  const area = target.closest<HTMLElement>("[data-reader-content]");
+  const area = target.closest<HTMLElement>(SCROLLPORT);
   if (!area) { landed?.(); return; }
   pending.get(area)?.();
   const releaseExplicit = holdExplicitScroll(area);
@@ -89,12 +100,13 @@ export function scrollReport(target: HTMLElement, block: Alignment, landed?: () 
     landed?.();
   };
   const step = (time: number) => {
-    if (!target.isConnected || (typeof block === "object" && !block.revealFrom.isConnected)) { stop(); return; }
+    if (over || !target.isConnected || (typeof block === "object" && ((block.revealFrom && !block.revealFrom.isConnected) || !block.revealThrough.isConnected))) { stop(); return; }
     // Each frame is a frame later, even where frames are called with no time between them or Safari stamps them unevenly.
     const now = clock?.(time) ?? time;
     clock ??= frameClock(time);
-    const goal = landing(area, target, block, !path);
-    if (goal === null) { stop(); return; }
+    const landedAt = landing(area, target, block, !path);
+    if (landedAt === null) { stop(); return; }
+    const { goal, clamped } = landedAt;
     // It stood on the goal last frame, and the goal stayed there: the jump is over.
     if (Math.abs(goal - stood) < 0.5 && Math.abs(area.scrollTop - goal) < 1) { stop(); return; }
     // The glide sets out from where the column is at its first frame, so what moved it before then is already in it.
@@ -105,7 +117,7 @@ export function scrollReport(target: HTMLElement, block: Alignment, landed?: () 
     // A goal that never stays put (nothing known does this) does not keep the column gliding: it stops where it is.
     if (now - began > LONGEST + 1000) { stop(); return; }
     const next = path.at(goal, now);
-    stood = next.over ? goal : Number.NaN;
+    stood = next.over && !(clamped && growing(area)) ? goal : Number.NaN;
     area.scrollTop = next.at;
     noteExplicitScroll(area);
     written = area.scrollTop;

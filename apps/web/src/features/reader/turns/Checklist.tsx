@@ -11,6 +11,7 @@ import { watchLayerHeight } from "@/lib/scroll-away";
 import { openCheckCatalog } from "@/state/check-catalog";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
+import { scrollReport } from "../scroll-report";
 import { ChecklistActor, ChecklistTimeline, senderActor, useChecklistTimeline } from "./ChecklistTimeline";
 import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
@@ -97,17 +98,17 @@ function ChecklistDropdown({ taskId, projectId, read, last }: { taskId: string; 
   const swap = list ? `ready:${list.groups.length}:${behind ? 1 : 0}` : read.errorUpdateCount ? "error" : "loading";
   return <section data-history-checklist ref={registerBar} className="-mt-2">
     <button ref={trigger} type="button" data-checklist-toggle aria-expanded={open} aria-controls={id}
-      className={`${ROW} min-h-9 items-center justify-between border-b border-rule px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11`}
+      className={`${ROW} relative z-1 min-h-9 items-center justify-between border-b border-rule bg-lit px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11`}
       onClick={() => setOpen(!open)}>
-      <span className="flex max-w-[55%] shrink-0 items-center gap-1.5 font-semibold text-ink"><Icon name="review" className="size-4 flex-none text-soft" />{t("turns.checklist.heading")}</span>
+      <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap font-semibold text-ink"><Icon name="review" className="size-4 flex-none text-soft" />{t("turns.checklist.heading")}</span>
       <span className="flex min-w-0 items-center gap-2 text-right text-xs text-soft">
         {list && <Tally summary={list.summary} />}<DisclosureChevron open={open} />
       </span>
     </button>
     <div data-checklist id={id} className="absolute inset-x-0 top-full">
-      <DisclosureBody open={open} swap={swap} release className="mr-0 pr-0">
+      <DisclosureBody open={open} swap={swap} release className="mr-0 rounded-b-md pr-0 data-[open=true]:shadow-float">
         <CatalogScope value={{ task: taskId, project: projectId }}>
-          <div data-checklist-scroll className="overflow-y-auto overscroll-contain border-x border-b border-rule bg-lit px-2.5 pb-1">
+          <div data-checklist-scroll className="overflow-y-auto overscroll-contain rounded-b-md border-x border-b border-lit-line bg-lit px-2.5 pb-1">
             {list ? <>{behind && failure}
               <ul className="m-0 list-none p-0"><Folders list={list} shown={item => ({ item, status: item.status })} counts={list.groups.length > 1} headingAction={catalog} /></ul></>
               : <><div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
@@ -151,17 +152,16 @@ export function CountOf({ status, className, children }: { status: CheckStatus; 
     <TextMark><Icon name={MARK[status]} className={`size-3 flex-none ${TONE[status]}`} /></TextMark>{children}</span>;
 }
 
-/** "OK 4/6 · NG 1 · Unchecked 1": what passed of what is to be checked, then only the counts that are there. */
+/** "OK 4/6  NG 1  Unchecked 1": what passed of what is to be checked, then only the counts that are there. */
 function Tally({ summary }: { summary: ChecklistSummary }) {
   const { t } = useTurnWords();
-  const parts = [
-    <CountOf key="ok" status="ok" className="text-ink">{t("turns.checklist.ok", { ok: summary.ok, total: counted(summary) })}</CountOf>,
-    summary.ng > 0 && <CountOf key="ng" status="ng" className="text-(--sent-back)">{t("turns.checklist.ng", { n: summary.ng })}</CountOf>,
-    summary.unchecked > 0 && <CountOf key="unchecked" status="unchecked" className="text-ink">{t("turns.checklist.unchecked", { n: summary.unchecked })}</CountOf>,
-    summary.excluded > 0 && <CountOf key="excluded" status="excluded" className="text-muted">{t("turns.checklist.excluded", { n: summary.excluded })}</CountOf>,
-  ].filter(Boolean);
-  // Each count stays whole and the line wraps between them where a language's words do not fit the width.
-  return <span className="min-w-0 tabular-nums">{parts.flatMap((part, at) => at ? [<span key={`dot${at}`} className="text-muted">{t("turns.checklist.dot")}</span>, part] : [part])}</span>;
+  // Each count already leads with its own status mark and stays whole, wrapping cleanly between counts when narrow.
+  return <span className="inline-flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-0.5 tabular-nums">
+    <CountOf status="ok" className="text-ink">{t("turns.checklist.ok", { ok: summary.ok, total: counted(summary) })}</CountOf>
+    {summary.ng > 0 && <CountOf status="ng" className="text-(--sent-back)">{t("turns.checklist.ng", { n: summary.ng })}</CountOf>}
+    {summary.unchecked > 0 && <CountOf status="unchecked" className="text-ink">{t("turns.checklist.unchecked", { n: summary.unchecked })}</CountOf>}
+    {summary.excluded > 0 && <CountOf status="excluded" className="text-muted">{t("turns.checklist.excluded", { n: summary.excluded })}</CountOf>}
+  </span>;
 }
 
 function Folder({ group, rows, count, senders, tagged, inWell, headingAction }: {
@@ -190,8 +190,15 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
   const [open, setOpen] = useState(false);
   // Opened, it leads with what set its mark (now, or when the record ended), or with the result its reader picked until
   // it is closed again.
+  const headRef = useRef<HTMLButtonElement>(null);
+  const wellRef = useRef<HTMLDivElement>(null);
   const saidRef = useRef<HTMLParagraphElement>(null);
   const [picked, pick] = useState<number | null>(null);
+  useEffect(() => {
+    const head = headRef.current, well = wellRef.current;
+    if (!open || !head?.closest("[data-checklist-scroll]") || !well) return;
+    return scrollReport(head, { revealThrough: well });
+  }, [open]);
   const all = tries(item), until = asOf(at), standing = standingAt(item, at);
   const chosen = all.find(each => each.event.seq === picked) ?? all.find(each => each.event === standing);
   const lead = chosen?.event ?? standing;
@@ -202,7 +209,7 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
   const swap = `${timelineRead.status}:${timelineRead.data?.entries.length ?? 0}:${timelineRead.isError ? 1 : 0}:${lead?.seq ?? ""}`;
   return <li>
     {/* Its results stay where they were as the line unfolds to its whole text (CHECK_LINE). */}
-    <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); if (open) pick(null); setOpen(!open); }} className={CHECK_LINE}>
+    <button ref={headRef} type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); if (open) pick(null); setOpen(!open); }} className={CHECK_LINE}>
       <CheckMark status={status} />
       {/* Most checks are reused ones; those made in this task lead their words with a mark, wherever their folder, so the
           words keep the line's width and the mark is read with them. */}
@@ -214,7 +221,7 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
         line's and ends before the next line starts. First the answer: the result that set its mark, whole; then every
         result as a row of marks to read any of them in its place; then what it asks and where it comes from. */}
-    <DisclosureBody open={open} swap={swap} release className="mr-0 pr-0"><div className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
+    <DisclosureBody open={open} swap={swap} release className="mr-0 pr-0"><div ref={wellRef} className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
       {lead && <Said saidRef={saidRef} event={lead} n={chosen?.n} after={Date.parse(lead.at) > until} senders={senders} />}
       <ChecklistTimeline taskId={scope?.task ?? null} item={item} timelineRead={timelineRead} senders={senders} inWell={inWell} saidRef={saidRef} all={all} until={until} shown={lead} pick={pick} />
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
