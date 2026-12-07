@@ -44,15 +44,17 @@ test("the checklist lists NG items, then unchecked ones, within each group, and 
   const { container } = render(ui(<TaskChecklist taskId="T1" projectId="P1" last="1:" />));
   const toggle = container.querySelector<HTMLButtonElement>("[data-checklist-toggle]")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(container.querySelector("li li")).toBeNull();
+  expect(container.querySelector("[data-checklist-scroll]")).toBeNull();
   toggle.click();
   await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
   await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(6));
+  expect(container.querySelector("[data-checklist-scroll]")).toBeTruthy();
   expect(rowWords(container)).toEqual(["openNg", "openUnchecked", "openOk", "openOut", "settledOk", "settledOut"]);
   container.querySelector<HTMLButtonElement>("li li button")!.focus();
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(document.activeElement).toBe(toggle);
+  await waitFor(() => expect(container.querySelector("[data-checklist-scroll]")).toBeNull());
 });
 
 // The request was asked at 10:00 and ended at 11:00; the check was sent back in it, and again after it.

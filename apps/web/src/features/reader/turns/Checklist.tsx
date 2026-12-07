@@ -106,7 +106,7 @@ function ChecklistDropdown({ taskId, projectId, read, last }: { taskId: string; 
       </span>
     </button>
     <div data-checklist id={id} className="absolute inset-x-0 top-full">
-      <DisclosureBody open={open} swap={swap} release className="mr-0 rounded-b-md pr-0 data-[open=true]:shadow-float">
+      <DisclosureBody open={open} swap={swap} release className="mr-0 rounded-b-md pr-0 has-[[data-checklist-scroll]]:shadow-float">
         <CatalogScope value={{ task: taskId, project: projectId }}>
           <div data-checklist-scroll className="overflow-y-auto overscroll-contain rounded-b-md border-x border-b border-lit-line bg-lit px-2.5 pb-1">
             {list ? <>{behind && failure}
@@ -197,7 +197,8 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
   useEffect(() => {
     const head = headRef.current, well = wellRef.current;
     if (!open || !head?.closest("[data-checklist-scroll]") || !well) return;
-    return scrollReport(head, { revealThrough: well });
+    const revealLead = well.firstElementChild instanceof HTMLElement ? well.firstElementChild : undefined;
+    return scrollReport(head, { revealThrough: well, revealLead });
   }, [open]);
   const all = tries(item), until = asOf(at), standing = standingAt(item, at);
   const chosen = all.find(each => each.event.seq === picked) ?? all.find(each => each.event === standing);

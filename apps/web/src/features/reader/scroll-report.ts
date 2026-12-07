@@ -38,7 +38,7 @@ export function glide(from: number, goal: number, now: number, instant = false) 
 
 const px = (value: string) => Number.parseFloat(value) || 0;
 const SCROLLPORT = "[data-checklist-scroll], [data-reader-content]";
-type Alignment = "start" | "center" | { revealFrom?: HTMLElement; revealThrough: HTMLElement };
+type Alignment = "start" | "center" | { revealFrom?: HTMLElement; revealThrough: HTMLElement; revealLead?: HTMLElement };
 /**
  * The scrollTop that brings `target` to `block` in `area` as the page lays out now, by the same CSS rules a native
  * jump follows (the target's scroll-margin, the area's scroll-padding), within the area's scroll range. A reveal
@@ -56,7 +56,17 @@ function landing(area: HTMLElement, target: HTMLElement, block: Alignment, first
     if (!block.revealFrom) {
       const start = from - top;
       if (first && start >= 0 && through <= 0) return null;
-      shift = start < 0 ? start : through > 0 ? Math.min(through, start) : 0;
+      let cap = start;
+      if (block.revealLead) {
+        const lead = block.revealLead.getBoundingClientRect();
+        // When a tall heading leaves the opening of the disclosed body out of view on a short scrollport, raise the
+        // ceiling far enough to show that opening without scrolling past its own top.
+        if (lead.height > 0) {
+          const leadCap = Math.min(lead.bottom - bottom, lead.top - px(getComputedStyle(block.revealLead).scrollMarginTop) - top);
+          if (leadCap > cap) cap = leadCap;
+        }
+      }
+      shift = cap < 0 ? cap : through > 0 ? Math.min(through, cap) : 0;
     } else if (first || through > shift) {
       const head = block.revealFrom;
       const start = head.getBoundingClientRect().top - px(getComputedStyle(head).scrollMarginTop) - top;
@@ -100,7 +110,7 @@ export function scrollReport(target: HTMLElement, block: Alignment, landed?: () 
     landed?.();
   };
   const step = (time: number) => {
-    if (over || !target.isConnected || (typeof block === "object" && ((block.revealFrom && !block.revealFrom.isConnected) || !block.revealThrough.isConnected))) { stop(); return; }
+    if (over || !target.isConnected || (typeof block === "object" && ((block.revealFrom && !block.revealFrom.isConnected) || !block.revealThrough.isConnected || (block.revealLead && !block.revealLead.isConnected)))) { stop(); return; }
     // Each frame is a frame later, even where frames are called with no time between them or Safari stamps them unevenly.
     const now = clock?.(time) ?? time;
     clock ??= frameClock(time);
