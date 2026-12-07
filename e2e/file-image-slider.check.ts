@@ -10,7 +10,7 @@ function prepare(root: string) {
   for (const name of ["first.png", "linked.png", "last.png"]) writeFileSync(join(folder, name), picture);
   const paragraphs = Array.from({ length: 32 }, (_, at) => `Paragraph ${at + 1} of the comparison.`).join("\n\n");
   writeFileSync(join(folder, "comparison.md"),
-    `# Comparison\n\n${paragraphs}\n\n| View | Detail |\n| --- | --- |\n| [Result](first.png) | [Details](linked.png) |\n\n${paragraphs}\n`);
+    `# Comparison\n\n${paragraphs}\n\n| View | Detail |\n| --- | --- |\n| [Result](first.png) | [Details](linked.png) |\n\n<a href="last.png">Open the original image</a>\n\n${paragraphs}\n`);
   seedReview(root, "T112", { title: "Comparison report",
     description: "![First](images/first.png)\n\n[Details](images/linked.png)\n\n![Last](images/last.png)" });
 }
@@ -69,6 +69,13 @@ test.describe("phone file viewer", () => {
     await page.goBack();
     await expect(modal).toHaveCount(0);
     await expect(page).toHaveURL(location);
+    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
+
+    await viewer.getByRole("link", { name: "Open the original image" }).tap();
+    await expect(modal.locator("[data-image-slider-current] img")).toHaveAttribute("src", /last\.png/);
+    await expect(page).toHaveURL(location);
+    await page.keyboard.press("Escape");
+    await expect(modal).toHaveCount(0);
     await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
 
     await page.goBack();

@@ -244,7 +244,8 @@ export function markdownDocument(text: string): { blocks: MarkdownBlock[]; media
     inlineLinks(text).forEach(({ at, image, label, href }) => {
       if (!image) {
         const kind = fileKind(href);
-        if (!kind || !inGallery(kind)) return;
+        // The inline scanner can stop at the inner image of a linked thumbnail.
+        if (label.startsWith("![") || !kind || !inGallery(kind)) return;
       }
       const medium: MarkdownMedium = {
         kind: image ? "file" : "link", occurrence: image ? files++ : links++, alt: label, path: href,

@@ -53,7 +53,7 @@ export type MarkdownFile = { path: string; name: string; src: string | null; hre
 
 /** One body owns opening; the feed can supply its wider gallery and URL identity. */
 const MarkdownGallery = createContext<{
-  open: (from: HTMLElement | null, id: string) => boolean;
+  open: (from: HTMLElement | null, medium: string | SliderImage) => boolean;
 } | null>(null);
 
 type EmbedScope = ReferenceScope & { root: string; report: boolean; files?: MarkdownFile[] };
@@ -211,12 +211,12 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
     }
     return slides;
   }, [gallery, document, key, scope, sourceFile, t]);
-  const open = (from: HTMLElement | null, id: string) => {
-    const images = gallery?.() ?? bodyImages;
-    const active = images.findIndex(image => image.id === id);
+  const open = (from: HTMLElement | null, medium: string | SliderImage) => {
+    const images = typeof medium === "string" ? gallery?.() ?? bodyImages : [medium];
+    const active = typeof medium === "string" ? images.findIndex(image => image.id === medium) : 0;
     if (active < 0) return false;
     pauseTaskMedia();
-    if (gallery && from?.closest("[data-report-feed]")) openUrl(from, id);
+    if (typeof medium === "string" && gallery && from?.closest("[data-report-feed]")) openUrl(from, medium);
     else openViewer(from, images, active);
     return true;
   };
@@ -472,13 +472,19 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
     if (image && !(kind && FILE_PARTS[kind].inSentence === "link")) return <TaskMarkdownMedia owner={owner} path={path} knownFile={file} known={owner === task?.id}
       alt={typeof label === "string" ? label : ""} inline={mediaBlockSpace === undefined} space={mediaBlockSpace} variant={variant} mediaId={mediaId} galleryReportKey={galleryReportKey} />;
     const name = label || (path.endsWith("/") ? path : path.split("/").at(-1));
+    const href = taskFilesLink(owner, path);
     // Keep the native inline hit box: a font's glyph box need not be 1em tall. Padding derived from
     // that assumption can reach into the next line on macOS and steal its link's press.
-    return <a href={taskFilesLink(owner, path)} title={path}
+    return <a href={href} title={path}
       onClick={(event) => {
         if (!plainPress(event)) return;
         event.preventDefault();
-        if (!mediaId || !gallery?.open(event.currentTarget, mediaId)) useViewStore.getState().openTaskFile(owner, path);
+        const from = event.currentTarget;
+        if (mediaId && gallery?.open(from, mediaId)) return;
+        // Every managed path in a file viewer is resolved here, including paths without a gallery occurrence.
+        const slide = scope.sourceFile && fileMediaSlide(href, from.textContent || path, taskMediaSource(owner, path, file));
+        if (slide && gallery?.open(from, slide)) return;
+        useViewStore.getState().openTaskFile(owner, path);
       }}>{name}</a>;
   };
   // Words outside code read their character references (&amp;, &middot;) as GitHub does.
