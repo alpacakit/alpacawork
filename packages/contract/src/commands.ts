@@ -10,7 +10,7 @@ import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTask
   analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
   analysisTasksViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
   analysisJudgmentValues, analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues, analysisWaitingValues } from './analysis.js';
-import { analysisTurnsInput, analysisTurnsViewSchema, analysisRulesInput, analysisRulesViewSchema, RULE_HISTORY_PERIOD, RULE_HISTORY_THRESHOLD } from './analysis.js';
+import { analysisTurnsInput, analysisTurnsViewSchema, analysisRulesInput, analysisRulesViewSchema, RULE_HISTORY_PERIOD, RULE_HISTORY_RECENT_DAYS, RULE_HISTORY_THRESHOLD } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { AGENT_CHECK_MS, agentInspectionInput } from './server-settings.js';
 import { codecs, createOutputContract, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, optional, required, verifyEntryOutput,
@@ -205,7 +205,7 @@ const decisionOptions = (choices: readonly string[] = TAKEN) => [
 const placementOptions = [
   text('placedAs', `Why this agent or launch selection: ${PLACED_AS.join(', ')}`),
   text('placedNote', 'One line for a placement exception'),
-  text('rule', `Name at the start of the project policy rule (one line, up to ${PLACEMENT_RULE_MAX} characters). Required with --placed-as policy or lighter, optional with default or exception`),
+  text('placedRule', `Name at the start of the project policy rule (one line, up to ${PLACEMENT_RULE_MAX} characters). Use user for a value named by the user when no rule applies. Required with --placed-as policy or lighter, optional with default or exception`),
 ];
 const directionOptions = [
   text('trigger', `What prompted the rewrite of a direction field: ${TRIGGERS.join(', ')}`),
@@ -344,12 +344,13 @@ const definitions = {
     { cli: false, output: z.object({ name: mcpGuideName, text: z.string() }).strict() }),
   'analysis/rules': command('read', 'Count first result decisions and direct owner rework by policy rule and launch values', analysisRulesInput, [
     ...analysisScope, text('rule', 'Only this policy rule name'),
-    text('period', `Period for totals (today, 7d, 28d or all, default ${RULE_HISTORY_PERIOD}); recent decisions can predate it`),
+    text('period', `Period for totals (today, 7d, 28d or all, default ${RULE_HISTORY_PERIOD})`),
   ], { output: analysisRulesViewSchema, help: help(
-    'One first result per placement and role, and one result per Task, rule, model and effort. The earliest qualifying decision wins.',
-    'OK is adopted. NG is fix, redo or dropped for shortfall or misread. Other is shown separately. Remaining causes are excluded.',
-    `The threshold is ${RULE_HISTORY_THRESHOLD.ng} NG in the last ${RULE_HISTORY_THRESHOLD.window} OK or NG results.`,
-    'A missing rule is null. Direct owner rework is measured among accepted Tasks with a recorded owner Run, with no threshold.',
+    'Count the first result per placement and role. For each Task, rule, model and effort, take the earliest OK or NG and tally other separately.',
+    'OK is adopted. NG is fix, redo or dropped for shortfall or misread. Only those causes and other count toward the totals.',
+    `The threshold is ${RULE_HISTORY_THRESHOLD.ng} NG in the latest ${RULE_HISTORY_THRESHOLD.window} OK or NG results from the last ${RULE_HISTORY_RECENT_DAYS} calendar days, including today.`,
+    'A missing rule is null.',
+    'Direct owner rework is the share of accepted Tasks the user requested directly whose owner was sent back after submission, as counted by analysis tasks. It has no threshold.',
   ) }),
   'analysis/tasks': command('read', 'Count finished tasks, acceptance totals and user judgments by period and trend bucket, with counts by wait kind and age at the end of each bucket and period (now for today), lifetime totals, unfinished waits and active analysis work', analysisTasksInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),

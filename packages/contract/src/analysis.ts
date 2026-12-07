@@ -56,29 +56,12 @@ const scope = {
   timeZone: z.string().refine(validTimeZone, 'Expected an IANA time zone').optional(),
 };
 export const RULE_HISTORY_PERIOD = '28d';
+export const RULE_HISTORY_RECENT_DAYS = 2 * analysisPeriodDays[RULE_HISTORY_PERIOD];
 export const RULE_HISTORY_THRESHOLD = { window: 5, ng: 2 } as const;
 export const analysisRulesInput = z.strictObject({
   ...scope, period: analysisPeriodSchema.optional(), rule: placementRuleSchema.optional(),
 });
-const ruleCounts = z.strictObject({ ok: z.number().int().nonnegative(), ng: z.number().int().nonnegative() });
-const ruleGroup = z.strictObject({
-  rule: placementRuleSchema.nullable(), model: z.string().nullable(), effort: z.string().nullable(),
-  agent: z.string().nullable(),
-});
-const dayRange = z.strictObject({ from: analysisDaySchema, to: analysisDaySchema });
-export const analysisRulesViewSchema = z.strictObject({
-  project: projectIdSchema.nullable(), timeZone: z.string(), period: dayRange, threshold: z.literal(RULE_HISTORY_THRESHOLD.ng),
-  window: z.literal(RULE_HISTORY_THRESHOLD.window),
-  results: z.array(ruleGroup.extend({
-    period: ruleCounts.extend({ other: z.number().int().nonnegative() }), recent: ruleCounts,
-    thresholdReached: z.boolean(),
-  })),
-  ownerRework: z.array(ruleGroup.extend({
-    accepted: z.number().int().positive(), reworked: z.number().int().nonnegative(), share: z.number().min(0).max(1),
-  })),
-});
 export type AnalysisRulesInput = z.infer<typeof analysisRulesInput>;
-export type AnalysisRulesView = z.infer<typeof analysisRulesViewSchema>;
 
 const dates = z.strictObject({
   period: analysisPeriodSchema.optional(), end: analysisDaySchema.optional(),
@@ -173,6 +156,24 @@ export const analysisHeadSchema = z.strictObject({
   timeZone: z.string(), today: analysisDaySchema, firstDay: analysisDaySchema.nullable(), project: projectIdSchema.nullable(),
   period: days, previous: days.nullable(),
 });
+
+const ruleCounts = z.strictObject({ ok: z.number().int().nonnegative(), ng: z.number().int().nonnegative() });
+const ruleGroup = z.strictObject({
+  rule: placementRuleSchema.nullable(), model: z.string().nullable(), effort: z.string().nullable(),
+  agent: z.string().nullable(),
+});
+export const analysisRulesViewSchema = z.strictObject({
+  head: analysisHeadSchema, threshold: z.literal(RULE_HISTORY_THRESHOLD.ng),
+  window: z.literal(RULE_HISTORY_THRESHOLD.window),
+  results: z.array(ruleGroup.extend({
+    period: ruleCounts.extend({ other: z.number().int().nonnegative() }), recent: ruleCounts,
+    thresholdReached: z.boolean(),
+  })),
+  ownerRework: z.array(ruleGroup.extend({
+    accepted: z.number().int().positive(), reworked: z.number().int().nonnegative(), share: z.number().min(0).max(1),
+  })),
+});
+export type AnalysisRulesView = z.infer<typeof analysisRulesViewSchema>;
 
 const turnTokensSchema = z.strictObject({ input: count, output: count, cacheRead: count, cacheWrite: count });
 export const analysisTurnUsageSchema = z.strictObject({

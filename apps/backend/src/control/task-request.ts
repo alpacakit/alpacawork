@@ -72,7 +72,7 @@ export class TaskRequestService {
       selected: input.selected, aiStack: input.aiStack, cwd: input.cwd },
     { purpose: 'instruction', actor, actorRunId: caller.kind === 'run' ? caller.runId : undefined,
       reasons: { decision: input.decision, result: input.result, cause: input.cause, aspects: input.aspects, note: input.note,
-        placedAs: input.placedAs, placedNote: input.placedNote, rule: input.rule } });
+        placedAs: input.placedAs, placedNote: input.placedNote, placedRule: input.placedRule } });
     const task = await new ControlTaskStore(this.root).get(input.task);
     return { task: controlTaskHead(task), ...(ignoredDecision && { ignoredDecision: true }),
       outcome: { kind: 'request_accepted', opId: input.opId, request } };

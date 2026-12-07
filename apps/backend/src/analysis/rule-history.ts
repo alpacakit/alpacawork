@@ -1,11 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { isReviewMark } from '@alpacawork/contract';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
-import { RULE_HISTORY_PERIOD, RULE_HISTORY_THRESHOLD, type AnalysisRulesInput, type AnalysisRulesView } from '@alpacawork/contract/analysis';
+import { addAnalysisDays, RULE_HISTORY_PERIOD, RULE_HISTORY_RECENT_DAYS, RULE_HISTORY_THRESHOLD,
+  type AnalysisRulesInput, type AnalysisRulesView } from '@alpacawork/contract/analysis';
 import { compareRunIds, type RunRecord } from '@alpacawork/contract/run';
-import { settlesResult, type TaskBaseState, type TaskLog } from '@alpacawork/raw';
+import { DECISION_CODES, settlesResult, type TaskBaseState, type TaskLog } from '@alpacawork/raw';
 import { decisionEntries } from '../control/recorded-verdicts.js';
-import { taskLogsOf } from '../control/task-history.js';
+import { taskLogs } from '../control/task-history.js';
 import { calendar, inDays, makeHead, serverZone } from './calendar.js';
 import { isUserAcceptance, taskOutcome, userQuestions } from './rules.js';
 import { analysisProject, matchingProject } from './scope.js';
@@ -18,6 +19,7 @@ type Verdict = { group: Group; at: number; run: string; result: 'ok' | 'ng' | 'o
 type TaskRow = { internal: string; id: string; parent: string; requested: number; state: TaskBaseState; created: string };
 export type RuleLaunch = { rule: string | null; agent: string; modelId: string | null; effort: string | null };
 
+const verdictCodes = DECISION_CODES.filter(settlesResult);
 const groupOf = (launch: RuleLaunch): Group => ({ rule: launch.rule, agent: launch.modelId === null ? launch.agent : null,
   model: launch.modelId, effort: launch.effort });
 const groupKey = ({ rule, model, effort, agent }: Group) => JSON.stringify([rule, model, effort, agent]);
@@ -68,7 +70,7 @@ function firstVerdicts(log: readonly TaskLog[], runs: ReadonlyMap<string, RuleRu
       see(entry.runId, Date.parse(entry.at), entry.id);
   for (const { fact } of decisions) see(fact.subjectRun!, Date.parse(fact.at), fact.subjectLog ?? undefined);
 
-  const settled = new Set<string>(), grouped = new Map<string, Verdict>();
+  const settled = new Set<string>(), judged = new Map<string, Verdict>(), other = new Map<string, Verdict>();
   decisions.sort((a, b) => Date.parse(a.fact.at) - Date.parse(b.fact.at));
   for (const { fact, taken } of decisions) {
     const run = runs.get(fact.subjectRun!);
@@ -82,9 +84,10 @@ function firstVerdicts(log: readonly TaskLog[], runs: ReadonlyMap<string, RuleRu
     if (!result) continue;
     const group = groupOf({ rule: ruleOf(run), agent: run.agent, ...launchModelAndEffort(run.launch) });
     const key = groupKey(group);
+    const grouped = result === 'other' ? other : judged;
     if (!grouped.has(key)) grouped.set(key, { group, result, at: Date.parse(fact.at), run: run.id });
   }
-  return [...grouped.values()];
+  return [...judged.values(), ...other.values()];
 }
 
 function readRuns(db: DatabaseSync, ids: string[]) {
@@ -112,6 +115,27 @@ function readRuns(db: DatabaseSync, ids: string[]) {
     returned.set(task, results);
   }
   return { tasks, returned };
+}
+
+function decidedTasks(db: DatabaseSync, ids: string[], from: string, before: string, only?: Group) {
+  const where = `task_id IN (SELECT value FROM json_each(?)) AND subject_run_id IS NOT NULL
+    AND code IN (${verdictCodes.map(() => '?').join(',')}) AND julianday(at) BETWEEN julianday(?) AND julianday(?)`;
+  const params = [JSON.stringify(ids), ...verdictCodes, from, before];
+  if (!only)
+    return new Set(db.prepare(`SELECT DISTINCT task_id FROM result_decisions WHERE ${where}`)
+      .all(...params).map(row => String(row.task_id)));
+  // A receipt needs only tasks with a decision on the requested launch. Older Runs still determine the first result.
+  const matching = new Set<string>();
+  for (const row of db.prepare(`WITH decisions AS (SELECT task_id, subject_run_id FROM result_decisions WHERE ${where})
+    SELECT d.task_id, json_extract(r.record,'$.agent') AS agent, json_extract(r.record,'$.launch.adapter') AS adapter,
+      json_extract(r.record,'$.launch.values') AS launchValues
+    FROM decisions d JOIN runs r ON r.id=CAST(substr(d.subject_run_id,2) AS INTEGER) AND r.task_id=d.task_id`).iterate(...params)) {
+    const task = String(row.task_id);
+    if (matching.has(task)) continue;
+    const { modelId, effort } = launchModelAndEffort({ adapter: row.adapter as string, values: JSON.parse(String(row.launchValues)) });
+    if (modelId === only.model && effort === only.effort && (modelId !== null || only.agent === row.agent)) matching.add(task);
+  }
+  return matching;
 }
 
 function projectTasks(db: DatabaseSync, project: string | null, ownProject: string | null): TaskRow[] {
@@ -152,47 +176,58 @@ export function readRuleHistory(db: DatabaseSync, input: AnalysisRulesInput, own
   const project = analysisProject(input.project, ownProject), timeZone = input.timeZone ?? serverZone();
   const date = calendar(timeZone), today = date(now), window = RULE_HISTORY_THRESHOLD.window, threshold = RULE_HISTORY_THRESHOLD.ng;
   const rows = projectTasks(db, project, ownProject);
-  const firstDay = rows.reduce((first, task) => Math.min(first, Date.parse(task.created)), now);
-  const { period } = makeHead(project, timeZone, today, date(firstDay), { period: input.period ?? RULE_HISTORY_PERIOD });
-  const answer: AnalysisRulesView = { project, timeZone, period, window, threshold, results: [], ownerRework: [] };
+  const firstDay = rows.reduce<number | null>((first, task) => {
+    const at = Date.parse(task.created);
+    return first === null ? at : Math.min(first, at);
+  }, null);
+  const head = makeHead(project, timeZone, today, firstDay === null ? null : date(firstDay), { period: input.period ?? RULE_HISTORY_PERIOD });
+  const { period } = head;
+  const recent = { from: addAnalysisDays(today, 1 - RULE_HISTORY_RECENT_DAYS), to: today };
+  const answer: AnalysisRulesView = { head, window, threshold, results: [], ownerRework: [] };
   const matches = (group: Group) => only ? groupKey(group) === groupKey(only.group) : input.rule === undefined || group.rule === input.rule;
   const name = only?.group.rule ?? input.rule;
-  // A matching named group must have that name in either of its two source records.
-  const named = name === undefined ? null : new Set(db.prepare(`SELECT q.task_id AS id FROM requests q
-    WHERE q.task_id IN (SELECT value FROM json_each(?)) AND json_extract(q.reason,'$.placed.rule') = ?
-    UNION SELECT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id
-    WHERE l.task_id IN (SELECT value FROM json_each(?)) AND l.kind IN ('placement_changed','responsible_changed')
-      AND json_extract(l.entry,'$.reason.placed.rule') = ?`)
-    .all(JSON.stringify(rows.map(row => row.id)), name, JSON.stringify(rows.map(row => row.internal)), name).map(row => String(row.id)));
-  const candidates = rows.filter(row => !named || named.has(row.id));
-  const decided = new Set(only?.direct ? [] : db.prepare(`SELECT DISTINCT task_id FROM result_decisions
-    WHERE task_id IN (SELECT value FROM json_each(?)) AND subject_run_id IS NOT NULL`)
-    .all(JSON.stringify(candidates.map(row => row.id))).map(row => String(row.task_id)));
+  // Widen the lower bound by one UTC day for zone offsets. The calendar check below sets the exact civil day.
+  const before = new Date(now).toISOString();
+  const decisionFrom = addAnalysisDays(period.from < recent.from ? period.from : recent.from, -1);
+  const decided = only?.direct ? new Set<string>() : decidedTasks(db, rows.map(row => row.id), decisionFrom, before, only?.group);
   const direct = new Set(only && !only.direct ? [] : db.prepare(`SELECT DISTINCT task_id FROM task_log
     WHERE task_id IN (SELECT value FROM json_each(?)) AND kind IN ('review_approved','reported')
-      AND json_extract(entry,'$.toState')='done'`).all(JSON.stringify(candidates.filter(row => row.requested).map(row => row.internal)))
+      AND json_extract(entry,'$.toState')='done' AND julianday(at) BETWEEN julianday(?) AND julianday(?)`)
+    .all(JSON.stringify(rows.filter(row => row.requested).map(row => row.internal)), addAnalysisDays(period.from, -1), before)
     .map(row => String(row.task_id)));
+  // A matching name must be present on a request or a placement in a task with a candidate decision or acceptance.
+  let candidates = rows.filter(row => decided.has(row.id) || direct.has(row.internal));
+  if (name !== undefined && candidates.length) {
+    const named = new Set(db.prepare(`SELECT t.external_id AS id FROM tasks t
+      WHERE t.id IN (SELECT value FROM json_each(?)) AND (
+        EXISTS (SELECT 1 FROM requests q WHERE q.task_id=t.external_id AND json_extract(q.reason,'$.placed.rule')=?)
+        OR EXISTS (SELECT 1 FROM task_log l WHERE l.task_id=t.id AND l.kind IN ('placement_changed','responsible_changed')
+          AND json_extract(l.entry,'$.reason.placed.rule')=?))`)
+      .all(JSON.stringify(candidates.map(row => row.internal)), name, name).map(row => String(row.id)));
+    candidates = candidates.filter(row => named.has(row.id));
+  }
+  if (!candidates.length) return answer;
   const children = new Map<string, TaskRow[]>();
   for (const row of rows) {
     const siblings = children.get(row.parent) ?? [];
     siblings.push(row);
     children.set(row.parent, siblings);
   }
-  const needed = new Set(rows.filter(row => decided.has(row.id)).map(row => row.internal));
-  for (const id of direct) needed.add(id);
+  const needed = new Set(candidates.map(row => row.internal));
   const includeQuestions = (id: string) => {
     for (const row of children.get(id) ?? []) {
       needed.add(row.internal);
       includeQuestions(row.internal);
     }
   };
-  for (const id of direct) includeQuestions(id);
-  const logs = taskLogsOf(db, [...needed]);
-  const { tasks, returned } = readRuns(db, rows.filter(row => decided.has(row.id) || direct.has(row.internal)).map(row => row.id));
+  for (const row of candidates) if (direct.has(row.internal)) includeQuestions(row.internal);
+  // First results and task deduplication still depend on earlier records of these tasks.
+  const logs = taskLogs(db, undefined, [...needed]);
+  const { tasks, returned } = readRuns(db, candidates.map(row => row.id));
   const verdicts: Verdict[] = [], owners = new Map<string, OwnerRow>();
   const childQuestions = (id: string): ReturnType<typeof userQuestions> => (children.get(id) ?? [])
     .flatMap(child => [...userQuestions(logs.get(child.internal) ?? []), ...childQuestions(child.internal)]);
-  for (const row of rows) {
+  for (const row of candidates) {
     const log = logs.get(row.internal), runs = tasks.get(row.id);
     if (!log || !runs) continue;
     const ruleOf = ruleLookup(log, runs);
@@ -212,10 +247,12 @@ export function readRuleHistory(db: DatabaseSync, input: AnalysisRulesInput, own
   const groups = new Map<string, ResultRow>();
   for (const { group, result, at } of verdicts.sort(byTime).reverse()) {
     if (at > now) continue;
+    const day = date(at), inPeriod = inDays(day, period), inRecent = result !== 'other' && inDays(day, recent);
+    if (!inPeriod && !inRecent) continue;
     const key = groupKey(group);
     const summary = groups.get(key) ?? { ...group, period: { ...counts(), other: 0 }, recent: counts(), thresholdReached: false };
-    if (inDays(date(at), period)) summary.period[result]++;
-    if (result !== 'other' && summary.recent.ok + summary.recent.ng < window) summary.recent[result]++;
+    if (inPeriod) summary.period[result]++;
+    if (inRecent && summary.recent.ok + summary.recent.ng < window) summary.recent[result]++;
     summary.thresholdReached = summary.recent.ng >= threshold;
     groups.set(key, summary);
   }
@@ -226,13 +263,14 @@ export function readRuleHistory(db: DatabaseSync, input: AnalysisRulesInput, own
 }
 
 export function ruleHistoryLine(db: DatabaseSync, task: string, launch: RuleLaunch, responsible: boolean) {
+  if (launch.rule === null) return undefined;
   const current = db.prepare(`SELECT p.external_id AS project, t.user_requested AS requested
     FROM tasks t JOIN tasks p ON p.id=t.project_task_id WHERE t.external_id=?`).get(task);
   if (!current) throw new Error(`Rule history has no project for ${task}`);
   const group = groupOf(launch), direct = responsible && current.requested === 1;
   const history = readRuleHistory(db, {}, String(current.project), Date.now(), { group, direct });
   const choices = [launch.agent, launch.modelId, launch.effort].filter(Boolean).join(' ');
-  const label = `${launch.rule ?? 'No rule name'} / ${choices}`;
+  const label = `${launch.rule} / ${choices}`;
   if (direct) {
     const row = history.ownerRework[0];
     return row ? `${label}: owner rework ${row.reworked}/${row.accepted} accepted (${Math.round(row.share * 100)}%, ${RULE_HISTORY_PERIOD})`
@@ -241,7 +279,7 @@ export function ruleHistoryLine(db: DatabaseSync, task: string, launch: RuleLaun
   const result = history.results[0];
   const { ok, ng } = result?.recent ?? counts();
   const status = result?.thresholdReached
-    ? launch.rule && launch.modelId
+    ? launch.modelId
       ? 'threshold reached. Restore the marked previous value (was:/from: or 前:/元:) or ask if there is no previous value'
       : 'threshold reached. Identify the policy value before acting'
     : `${history.threshold - ng} more NG to reach the threshold`;

@@ -6,11 +6,13 @@ Commands come in two groups. `task checklist` works on one task's checklist. `ch
 
 ## Build the checklist (owner)
 
-Build it before the work it judges: at the start of the task, and, when a new requirement appears, before the work it brings. Use checklist categories to spot distinct deliverables covered by a model rule other than your own, and assign an agent by that rule for each deliverable, keeping checks of the same deliverable together. Then check what you built against the items ([When to check](#when-to-check)).
+Build it before the work it judges: at the start of the task, and, when a new requirement appears, before the work it brings. Then check what you built against the items ([When to check](#when-to-check)).
 
 1. **Required checks.** Pick out every check that the user's words, the request and the project policy require, whether named by ID or written in words. Add a check with its source: `task checklist add K12 --source instruction` when the user's words or the request require it, `--source policy` when only the policy does. One `--source` applies to the whole call. `instruction` records the request your Run took in; when it took in more than one, name the one with `--because <ID>`.
 2. **Checks to reuse.** `checklist list` shows the top folders, each with when it is needed. Open only the fitting ones with `checklist list --under <folder>`, read a candidate with `checklist get K12` when its "when" is not enough, or search with `checklist list --text <part of the wording>`. Add every check whose "when" fits this task: `task checklist add K12 K31`.
 3. **No check to reuse.** Add a task-only item: `task checklist add --new --text "<state to reach>" --pass "<pass condition>" --how test|review|self [--command …] [--path <folder>] [--source …]`. Give `--path` the `checklist list` folder whose "when" fits it, so the user sees it under that folder with related checks; without one it is listed among the task-only checks. If the reply's `similarChecks` has the same check, add that ID and exclude the new item; if `similar` has the same item in another task, register the check (below).
+
+Use the checklist folders to spot distinct deliverables covered by rules other than your own, and give each to the agent the project policy names for that work, keeping checks of the same deliverable together.
 
 ## Writing items
 

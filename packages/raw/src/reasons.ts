@@ -58,8 +58,8 @@ export const reasonNoteSchema = z.string().trim().min(1).max(200).regex(/^[^\r\n
 export const PLACEMENT_RULE_MAX = 80;
 export const placementRuleSchema = z.string().trim().min(1).max(PLACEMENT_RULE_MAX).regex(/^[^\r\n\u0085\u2028\u2029]+$/u);
 export const placementRuleProblem = (code: string | undefined, rule: string | undefined) =>
-  rule === undefined && (code === 'policy' || code === 'lighter') ? '--rule is required with --placed-as policy or lighter'
-    : rule !== undefined && code === undefined ? '--rule needs --placed-as' : undefined;
+  rule === undefined && (code === 'policy' || code === 'lighter') ? '--placed-rule is required with --placed-as policy or lighter'
+    : rule !== undefined && code === undefined ? '--placed-rule needs --placed-as' : undefined;
 
 export const aspectsSchema = z.array(z.enum(ASPECTS)).max(ASPECTS.length)
   .refine(aspects => new Set(aspects).size === aspects.length, 'Name each aspect once');

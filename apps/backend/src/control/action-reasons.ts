@@ -8,7 +8,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { readFieldCatalog } from './task-values-store.js';
 import { answerReceipts, decisionEntries } from './recorded-verdicts.js';
 
-export type PlacementOptions = { placedAs?: PlacedReason['code']; placedNote?: string; rule?: string };
+export type PlacementOptions = { placedAs?: PlacedReason['code']; placedNote?: string; placedRule?: string };
 export type DirectionOptions = { trigger?: TriggerReason['code']; triggerNote?: string };
 
 function required(option: string, choices: readonly string[], subject?: { request: string; run: string }): never {
@@ -32,10 +32,10 @@ export const givesLaunchValues = (input: { selected?: unknown; aiStack?: unknown
 export function placementReason(input: PlacementOptions, actor: TaskActor, { given, asked }: { given?: boolean; asked: boolean }):
   PlacedReason | undefined {
   if (asked && requiresActionReason(actor) && input.placedAs === undefined) required('placedAs', PLACED_AS);
-  const rule = input.rule?.trim();
+  const rule = input.placedRule?.trim();
   const ruleProblem = placementRuleProblem(input.placedAs, rule);
   if (ruleProblem) throw new Problem(PROBLEM_CODE.invalidInput, ruleProblem, undefined,
-    { issues: [{ path: 'rule', code: 'invalid_combination', message: ruleProblem }] });
+    { issues: [{ path: 'placedRule', code: 'invalid_combination', message: ruleProblem }] });
   if (input.placedAs === undefined) return undefined;
   if (input.placedAs === 'default' && given === true)
     throw new Problem(PROBLEM_CODE.invalidInput, '--placed-as default goes with neither --ai-stack nor --selected', undefined,
