@@ -22,8 +22,8 @@ export function TurnCheckCount({ checks }: { checks: TurnChecks }) {
   // Each count stays whole and the line wraps between them, as the checklist's own line does.
   // With none, it is one sentence that names the checks itself, so it stands without the label before the counts.
   if (!parts.length) return <span data-turn-checks className="flex-none whitespace-nowrap text-soft">{t("turns.checklist.turn.none")}</span>;
-  return <span data-turn-checks className="flex-none tabular-nums">
-    <span className="mr-1.5 whitespace-nowrap text-soft">{t("turns.checklist.title")}</span>
+  return <span data-turn-checks className="min-w-0 tabular-nums">
+    <span className="mr-1.5 whitespace-nowrap text-soft">{t("turns.checklist.atThisPoint")}</span>
     {parts.flatMap((part, at) => at ? [<span key={`dot${at}`} className="text-muted">{t("turns.checklist.dot")}</span>, part] : [part])}</span>;
 }
 
@@ -37,7 +37,7 @@ const FOLD = "flex min-h-8 w-full items-center text-xs narrow:min-h-11";
 /** What a request's count says when it passed one check: the words whose room is kept while the checklist is read. */
 function useHeldCount() {
   const { t } = useTurnWords();
-  return `${t("turns.checklist.title")} ${t("turns.checklist.turn.ok", { n: 1 })}`;
+  return `${t("turns.checklist.atThisPoint")} ${t("turns.checklist.turn.ok", { n: 1 })}`;
 }
 /**
  * The count's line while the checklist is read, opened: a pale block where the count will stand, in the room a count

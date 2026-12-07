@@ -680,6 +680,7 @@
     "workUnread": "作業の詳細を読み込めませんでした",
     "you": "あなた",
     "checklist": {
+      "atThisPoint": "その時点のチェック",
       "passedBefore": "この依頼の前から OK（{{n}} 件）",
       "clean": "未コミットの変更なし",
       "commit": "コミット {{commit}}",

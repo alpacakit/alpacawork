@@ -722,6 +722,7 @@
     "workUnread": "Could not load work details",
     "you": "you",
     "checklist": {
+      "atThisPoint": "Checks at this point",
       "passedBefore": "Passed before this request ({{n}})",
       "clean": "no uncommitted changes",
       "commit": "commit {{commit}}",

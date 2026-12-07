@@ -680,6 +680,7 @@
     "workUnread": "无法读取工作详情",
     "you": "你",
     "checklist": {
+      "atThisPoint": "当时的检查",
       "passedBefore": "本次请求之前已通过（{{n}} 项）",
       "clean": "无未提交的更改",
       "commit": "提交 {{commit}}",

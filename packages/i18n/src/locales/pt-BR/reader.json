@@ -765,6 +765,7 @@
     "workUnread": "Não foi possível ler os detalhes do trabalho",
     "you": "você",
     "checklist": {
+      "atThisPoint": "Verificações daquele momento",
       "passedBefore": "Aprovadas antes desta solicitação ({{n}})",
       "clean": "sem alterações sem commit",
       "commit": "commit {{commit}}",

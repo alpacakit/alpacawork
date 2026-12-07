@@ -78,6 +78,7 @@ test("a record's count opens to the checks it counts under their folders, each w
   const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
   const fold = container.querySelector("[data-turn-check-fold]")!;
   const count = fold.querySelector(":scope > button") as HTMLButtonElement;
+  expect(count.textContent).toContain("turns.checklist.atThisPoint");
   expect(count.getAttribute("aria-expanded")).toBe("false");
   count.click();
   await waitFor(() => expect(count.getAttribute("aria-expanded")).toBe("true"));
