@@ -1,40 +1,84 @@
-import { commandFetch as fetch } from "../tests/helpers/command-fetch.ts";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { seedReview, taskFolder } from "./fixture/task-state.ts";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test, expect, open } from "./fixtures.ts";
-import { publishFixtureFiles } from "./fixture-writes.ts";
+import { seedReview, taskFolder } from "./fixture/task-state.ts";
+import { test, expect, open, openFile } from "./fixtures.ts";
 
-test.use({ isolated: true });
-
-test("a report text link opens a Task image on its folder sheet and Close returns to the report", async ({ page, runtime }) => {
-  test.setTimeout(90_000);
-  const folder = join(taskFolder(runtime.root, "T112"), "images");
+function prepare(root: string) {
+  const folder = join(taskFolder(root, "T112"), "images");
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, "linked.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9vRhcAAAAASUVORK5CYII=", "base64"));
-  publishFixtureFiles(runtime.root);
-  await expect.poll(async () => {
-    const view = await (await fetch(`${runtime.origin}/api/task/files?task=T112`)).json() as { files: { name: string }[] };
-    return view.files.some(file => file.name === "images/linked.png");
-  }).toBe(true);
-  seedReview(runtime.root, "T112", { title: "Image link", description: "[Image file](images/linked.png)" });
-  await open(page, runtime, "?task=T112");
+  const picture = readFileSync(new URL("./fixture/wide-report.png", import.meta.url));
+  for (const name of ["first.png", "linked.png", "last.png"]) writeFileSync(join(folder, name), picture);
+  const paragraphs = Array.from({ length: 32 }, (_, at) => `Paragraph ${at + 1} of the comparison.`).join("\n\n");
+  writeFileSync(join(folder, "comparison.md"),
+    `# Comparison\n\n${paragraphs}\n\n| View | Detail |\n| --- | --- |\n| [Result](first.png) | [Details](linked.png) |\n\n<a href="last.png">Open the original image</a>\n\n${paragraphs}\n`);
+  seedReview(root, "T112", { title: "Comparison report",
+    description: "![First](images/first.png)\n\n[Details](images/linked.png)\n\n![Last](images/last.png)" });
+}
+
+test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(prepare); } });
+
+test("History slides follow the report body across embedded and linked images", async ({ page, runtime }) => {
+  await open(page, runtime, "?task=T112&agent=1");
   const reader = page.getByRole("complementary");
-  // The newest report stands open.
-  await expect(reader.getByRole("button", { name: /Image link/ })).toHaveAttribute("aria-expanded", "true");
-  await reader.getByRole("link", { name: "Image file" }).click();
   const modal = page.locator("[data-image-slider-modal]");
-  await expect(modal).toBeVisible();
-  expect(new URL(page.url()).searchParams.get("tab")).toBe("files");
-  expect(new URL(page.url()).searchParams.get("path")).toBe("images/");
-  expect(new URL(page.url()).searchParams.get("image")).toBe("images/linked.png");
+  const slide = modal.locator("[data-image-slider-current] img");
+  const details = reader.getByRole("link", { name: "Details", exact: true });
+  await reader.getByRole("button", { name: "First", exact: true }).click();
+  await expect(slide).toHaveAttribute("alt", "First");
+  await modal.getByRole("button", { name: "Next image" }).click();
+  await expect(slide).toHaveAttribute("alt", "Details");
+  await modal.getByRole("button", { name: "Next image" }).click();
+  await expect(slide).toHaveAttribute("alt", "Last");
   await modal.getByRole("button", { name: "Close image" }).click();
   await expect(modal).toHaveCount(0);
-  expect(new URL(page.url()).searchParams.get("tab")).toBeNull();
-  expect(new URL(page.url()).searchParams.get("image")).toBeNull();
-  await expect(reader.getByRole("button", { name: /Image link/ })).toBeVisible();
+  await expect(details).toBeVisible();
   await page.goForward();
-  await expect(modal).toBeVisible();
+  await expect(slide).toHaveAttribute("alt", "Last");
   await page.goBack();
   await expect(modal).toHaveCount(0);
+  await details.click();
+  await expect(slide).toHaveAttribute("alt", "Details");
+  await modal.getByRole("button", { name: "Previous image" }).click();
+  await expect(slide).toHaveAttribute("alt", "First");
+});
+
+test.describe("phone file viewer", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("Close and browser Back return to the same place in the Markdown file", async ({ page, runtime }) => {
+    await openFile(page, runtime, "T112", "images/comparison.md", "&agent=1");
+    const viewer = page.locator("[data-viewer]");
+    const scroll = viewer.locator("[data-viewer-scroll]");
+    const result = viewer.getByRole("link", { name: "Result", exact: true });
+    const details = viewer.getByRole("link", { name: "Details", exact: true });
+    const modal = page.locator("[data-image-slider-modal]");
+    await result.evaluate(link => link.scrollIntoView({ block: "center" }));
+    const position = await scroll.evaluate(element => element.scrollTop);
+    expect(position).toBeGreaterThan(0);
+    const location = page.url();
+
+    await result.tap();
+    await expect(modal.locator("[data-image-slider-current] img")).toHaveAttribute("src", /first\.png/);
+    await modal.getByRole("button", { name: "Close image" }).tap();
+    await expect(modal).toHaveCount(0);
+    await expect(page).toHaveURL(location);
+    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
+
+    await details.tap();
+    await expect(modal.locator("[data-image-slider-current] img")).toHaveAttribute("src", /linked\.png/);
+    await page.goBack();
+    await expect(modal).toHaveCount(0);
+    await expect(page).toHaveURL(location);
+    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
+
+    await viewer.getByRole("link", { name: "Open the original image" }).tap();
+    await expect(modal.locator("[data-image-slider-current] img")).toHaveAttribute("src", /last\.png/);
+    await expect(page).toHaveURL(location);
+    await page.keyboard.press("Escape");
+    await expect(modal).toHaveCount(0);
+    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
+
+    await page.goBack();
+    await expect(viewer).toHaveCount(0);
+  });
 });
