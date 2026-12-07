@@ -61,7 +61,7 @@ function ChecklistSheet({ heading, title, tally, returnTo, scroll, catalog, cove
 }) {
   const kept = useDeviceValue(checklistSheetShare), readerShare = useDeviceValue(sheetShare);
   // The initial edge stands a little above the reader until the person chooses its own height.
-  const startShare = clampShare(kept ?? readerShare + 0.02);
+  const startShare = kept ?? clampShare(readerShare + 0.02);
   return <ModalSheet open onOpenChange={open => { if (!open) closeView(); }} back="url" initialFocus="title"
     label={heading} heading={<span className="flex min-w-0 flex-col">
       <span className="truncate">{heading}</span>

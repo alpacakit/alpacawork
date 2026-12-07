@@ -19,7 +19,7 @@ import { AwaitedLookup } from "./AwaitedLookup";
 import { failureCause, titleTurn } from "@/domain/lead";
 import { OpeningForm, focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { useDialogStore, type OpenInput } from "@/state/dialog-store";
-import { readerOpenedByPress, readerShows, useNarrow, useViewStore } from "@/state/view-store";
+import { readerOpenedByPress, readerSheetWhole, readerShows, useNarrow, useViewStore } from "@/state/view-store";
 import { readerWidthBeside, windowMargin } from "@/state/screen-settings";
 import { VIEW_BESIDE_WIDTH } from "./viewer/viewer-layout";
 import { ResponsibleSection } from "@/features/forms/ResponsibleInputs";
@@ -82,6 +82,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   const selected = useViewStore((state) => state.selected);
   const people = useReaderPeople(selected);
   const reader = useViewStore((state) => state.reader);
+  const whole = useViewStore(readerSheetWhole);
   const filePath = useViewStore((state) => state.filePath);
   const task = useReaderTask(selected);
   const completed = useDeckEmptied(task?.id);
@@ -205,7 +206,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   if (!open || !task) return <>
     {awaited && <ReadRetryContext value={retryReading}>
     <ReaderCardContext value={null}>
-    <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={mode === "sheet"} whole={reader.whole === true}><AwaitedSurface address={awaited} mode={mode} canDock={canDock} /></ReaderFrame></ReaderStatusPeopleContext>
+    <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={mode === "sheet"} whole={whole}><AwaitedSurface address={awaited} mode={mode} canDock={canDock} /></ReaderFrame></ReaderStatusPeopleContext>
     </ReaderCardContext>
     </ReadRetryContext>}{family}{sitting}</>;
 
@@ -221,7 +222,6 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   // Why the user's turn came, answered here: Continue and Retry go to the coordinator; Stop reports directly.
   const turn = titleTurn(task);
   const notes = turn && <p className="my-type-close text-sm text-turn"><TurnReason turn={turn} task={task} cause={failureCause(task, people)} /></p>;
-  const whole = reader.whole === true;
   // What it shows being read again flows along the rule under the task's head (title and tabs), standing in for
   // that rule as the screen's line does for the feed. It goes with the rule when that is scrolled away; each task's
   // reads are its own. Only over what the pane shows read: while its placeholder stands, that says the wait instead.

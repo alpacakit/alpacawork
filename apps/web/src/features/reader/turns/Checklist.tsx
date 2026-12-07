@@ -6,7 +6,6 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TextMark } from "@/components/ui/text-mark";
-import { watchLayerHeight } from "@/lib/scroll-away";
 import { openCheckCatalog } from "@/state/check-catalog";
 import { checklistAddress } from "@/domain/viewer-target";
 import { closeView } from "@/state/history-step";
@@ -62,23 +61,15 @@ export function TaskChecklist({ taskId, last, children }: {
   </ChecklistOf.Provider>;
 }
 
-function measureChecklist(bar: HTMLElement | null) {
-  const feed = bar?.closest<HTMLElement>("[data-report-feed]");
-  if (!bar || !feed || typeof ResizeObserver === "undefined") return;
-  const stop = watchLayerHeight(bar, height => feed.style.setProperty("--history-checklist-room", `${height}px`));
-  return () => { stop(); feed.style.removeProperty("--history-checklist-room"); };
-}
-
-/** The entrance stays in reach while History scrolls behind it. */
 function ChecklistBar({ taskId, list }: { taskId: string; list: TaskChecklistView | null | undefined }) {
   const { t } = useTurnWords();
   const phone = useNarrow();
   const address = checklistAddress(taskId);
   const open = useViewStore(state => state.view === address);
-  return <section data-history-checklist ref={measureChecklist} className="-mt-2">
+  return <section className="-mt-2">
     <button type="button" data-checklist-toggle aria-expanded={open}
       aria-haspopup={phone ? "dialog" : undefined}
-      className={`${ROW} relative z-1 min-h-9 items-center justify-between border-b border-rule bg-lit px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11`}
+      className={`${ROW} min-h-9 items-center justify-between border-b border-rule bg-lit px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11`}
       onClick={event => {
         event.currentTarget.focus({ preventScroll: true });
         if (open) closeView(); else useViewStore.getState().setView(address);

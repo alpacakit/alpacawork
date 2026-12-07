@@ -2,6 +2,7 @@ import { startTime } from '@/features/telemetry/count';
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
+import { checklistAddress } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
 import { useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
@@ -201,6 +202,12 @@ export const awaitedTask = ({ reader, selected }: Pick<ViewState, "reader" | "se
 export const shownInReader = ({ reader, selected }: Pick<ViewState, "reader" | "selected">) => reader.open ? selected : null;
 /** What the reader shows: its task, or the address it waits for. */
 export const readerShows = (state: Pick<ViewState, "reader" | "selected">) => shownInReader(state) ?? awaitedTask(state);
+
+/** A phone's checklist stands over the whole reader while preserving the reader's own resting height. */
+export function readerSheetWhole(state: ViewState): boolean {
+  const task = readerShows(state);
+  return state.reader.whole === true || (task !== null && state.view === checklistAddress(task));
+}
 
 /** A search edit made before the first URL navigation takes precedence over that URL (`queryEditedBeforeNavigation`). */
 const queryEdit = (state: Pick<ViewState, "navigationReady" | "queryEditedBeforeNavigation">) =>
