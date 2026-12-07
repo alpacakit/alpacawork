@@ -287,9 +287,9 @@ test("opening a check reads its context on demand, and a failed read still leave
 });
 
 test("a reopening discloses its recorded answer in place and describes an unresolved cause", async () => {
-  const again = (seq: number, because: string) => ({ ...sent(seq, "ng", to), kind: "reopened", detail: pin, because });
+  const again = (seq: number, because: string) => ({ ...sent(seq, "ng", to), run: "R1", kind: "reopened", detail: pin, because });
   const check = item("layout", "unchecked", [...fixed.events.slice(0, 2), again(3, "answer-id"), again(4, "missing-id")]);
-  read.checklist.mockResolvedValueOnce({ summary: summary([check]), groups: [group("Screen", [check])], senders: {} });
+  read.checklist.mockResolvedValueOnce({ summary: summary([check]), groups: [group("Screen", [check])], senders: sendersOf("R1") });
   read.timeline.mockResolvedValueOnce({ runs: {}, entries: [{ kind: "instruction", id: "ans:answer-id", sourceId: "answer-id",
     from: { role: "user" }, relation: "answer", at: from, run: null, body: "Keep the heading.", preview: "Keep the heading.", more: false, turnRef: null }] });
   const { container } = render(ui(viewer));
@@ -299,7 +299,11 @@ test("a reopening discloses its recorded answer in place and describes an unreso
     const rows = container.querySelectorAll<HTMLElement>("[data-check-row=event]");
     expect(rows).toHaveLength(2); return rows;
   });
-  changes[1]!.querySelector("button")!.click();
+  const reset = changes[1]!.querySelector("button")!;
+  await waitFor(() => expect(reset.textContent).toContain("Keep the heading."));
+  expect(reset.textContent).toContain("reportFeed.row.party.you");
+  expect(reset.textContent).not.toContain("reportFeed.row.party.member");
+  reset.click();
   const answer = await waitFor(() => {
     const found = changes[1]!.querySelector("[data-check-instruction]");
     expect(found?.textContent).toContain("Keep the heading."); return found!;
@@ -480,7 +484,7 @@ test("a result uses a linked request first, or the nearest recorded request in i
     result(5, "25", "R4")]);
   const request = (id: string, run: string, minute: string) => ({
     kind: "instruction" as const, relation: "run_request" as const, id: `req:${id}`, sourceId: id, run, at: at(minute),
-    from: { role: "coordinator" as const }, body: id, preview: id, more: false, turnRef: null,
+    from: { role: "coordinator" as const }, to: { role: "member" as const }, body: id, preview: id, more: false, turnRef: null,
   });
   const run = (id: string, predecessor: string | null = null) => ({
     id, role: "owner" as const, agent: "codex" as const, modelId: "gpt-6.2-sol", effort: "high",
@@ -488,8 +492,11 @@ test("a result uses a linked request first, or the nearest recorded request in i
     tally: { status: "empty" as const, resumedFrom: predecessor, skills: [], priorSkills: [], stepSkillsUntimed: [] },
   });
   read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: {}, groups: [group("Screen", [check])] });
+  const currentRun = run("R3", "R2");
   read.timeline.mockResolvedValueOnce({
-    runs: { R1: run("R1"), R2: run("R2", "R1"), R3: run("R3", "R2"), R4: run("R4", "R3"), Other: run("Other") },
+    runs: { R1: run("R1"), R2: run("R2", "R1"), R3: { ...currentRun,
+      tally: { ...currentRun.tally, status: "pending", priorSkills: ["previous-skill"] } },
+      R4: run("R4", "R3"), Other: run("Other") },
     entries: [
       request("linked", "R1", "01"), request("previous run request", "R2", "10"),
       { ...request("standalone answer", "R3", "12"), relation: "answer" },
@@ -522,6 +529,16 @@ test("a result uses a linked request first, or the nearest recorded request in i
   expect(shown(row)).not.toContain("standalone answer");
   expect(shown(row)).not.toContain("duplicate original words");
   expect(shown(row)).not.toContain("unrelated request");
+  const selected = row.parentElement!.querySelector("[data-check-selected]")!;
+  const instruction = selected.querySelector("[data-check-instruction]")!;
+  expect(instruction.querySelector("[data-check-instruction-recipient]")).toBeNull();
+  (instruction.querySelector("button") as HTMLButtonElement).click();
+  await waitFor(() => expect(instruction.querySelector("[data-check-instruction-recipient]")?.textContent)
+    .toContain("reportFeed.row.party.member"));
+  const skills = selected.querySelector("[data-check-tally=pending]")!;
+  expect(skills.querySelector('[title="turns.checklist.timeline.tallyPending"]')?.textContent).toContain("—");
+  expect(skills.textContent).toContain("previous-skill");
+  expect(skills.textContent).toContain("turns.checklist.timeline.priorRun");
 });
 
 test("a long history initially shows only checks since the last reopening and can disclose every prior counted result", async () => {

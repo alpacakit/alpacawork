@@ -794,6 +794,8 @@
         "skillsFailed": "Failed: {{skills}}",
         "skillsUnconfirmed": "Unconfirmed: {{skills}}",
         "tallyRecorded": "Run-wide, timing unknown",
+        "recipient": "Recipient",
+        "priorRun": "Earlier run",
         "tallyPrior": "From prior runs: {{skills}}",
         "newestFirst": "Newest first",
         "oldestFirst": "Oldest first",

@@ -752,6 +752,8 @@
         "skillsFailed": "读取失败：{{skills}}",
         "skillsUnconfirmed": "未确认：{{skills}}",
         "tallyRecorded": "整次运行，时间不明",
+        "recipient": "接收方",
+        "priorRun": "先前运行",
         "tallyPrior": "此前运行读取：{{skills}}",
         "newestFirst": "最新优先",
         "oldestFirst": "最早优先",

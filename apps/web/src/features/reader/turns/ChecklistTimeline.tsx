@@ -140,12 +140,13 @@ export function ChecklistTimeline({
     return ordered.map((row, index) => {
       const { event, result } = row;
       const run = event.run ? data?.runs[event.run] : undefined;
-      const actor = senderActor(event.run, senders) ?? (run ? {
-        role: run.role === "owner" ? "owner" as const : "member" as const,
+      const source = event.because ? sources.get(event.because) : undefined;
+      const sentBy: ChecklistTimelineActor | null = senderActor(event.run, senders) ?? (run ? {
+        role: run.role === "owner" ? "owner" : "member",
         agent: run.agent, modelId: run.modelId, effort: run.effort,
       } : null);
+      const actor = !result && source ? source.from : sentBy;
       const around = context.get(event.seq);
-      const source = event.because ? sources.get(event.because) : undefined;
       const isCurrent = event === current && (!reportAt || after(row));
       const subject = result
         ? t("turns.checklist.timeline.nthResult", { n: result.n, what: t(`turns.checklist.status.${result.event.kind}`) })
@@ -163,7 +164,8 @@ export function ChecklistTimeline({
         {isCurrent && <span className="ml-auto flex-none rounded-sm bg-lit px-1 text-soft">{t("turns.checklist.timeline.now")}</span>}
         {expandable && <span className={`flex-none text-soft ${actor || isCurrent ? "" : "ml-auto"}`}><DisclosureChevron open={open} /></span>}
       </span>;
-      const preview = !open && note && <span className="line-clamp-2 min-w-0 wrap-anywhere text-sm text-row-words">{compact(note)}</span>;
+      const excerpt = note ?? (event.kind === "reopened" ? source?.preview : undefined);
+      const preview = !open && excerpt && <span className="line-clamp-2 min-w-0 wrap-anywhere text-sm text-row-words">{compact(excerpt)}</span>;
       const fullModel = actorModel(actor)?.label.full;
       const related = result ? around?.request ?? (!event.run ? source : undefined) : source;
       return <RailRow key={event.seq} first={index === 0} last={index === ordered.length - 1}
@@ -278,19 +280,20 @@ function RunFacts({ context, tally }: {
   const compactions = context.conversation.filter(entry => entry.change === "compacted");
   const starts = context.conversation.filter(entry => entry.change === "new");
   return <>
-    {(done.length > 0 || failed.length > 0 || uncertain.length > 0 || runWide && (untimed.length > 0 || missing || runWide.stepSkillsUntimed.length > 0 || runWide.priorSkills.length > 0)) &&
-      <div className="flex min-w-0 gap-1.5 text-xs text-soft" data-check-tally={runWide?.status}>
-        <span className="shrink-0"><UseMark kind="skill" /></span>
-        <div className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
-          {done.length > 0 && <span className="text-row-words">{names(done)}</span>}
-          {failed.length > 0 && <span>{t("turns.checklist.timeline.skillsFailed", { skills: names(failed) })}</span>}
-          {uncertain.length > 0 && <span>{t("turns.checklist.timeline.skillsUnconfirmed", { skills: names(uncertain) })}</span>}
-          {untimed.length > 0 && <span>{names(untimed)} · {t("turns.checklist.timeline.tallyRecorded")}</span>}
-          {missing && <span>{missing}</span>}
-          {!!runWide?.stepSkillsUntimed.length && <span>{t("turns.checklist.timeline.tallyUntimedSteps", { skills: names(runWide.stepSkillsUntimed) })}</span>}
-          {!!runWide?.priorSkills.length && <span>{t("turns.checklist.timeline.tallyPrior", { skills: names(runWide.priorSkills) })}</span>}
-        </div>
-      </div>}
+    {(done.length || failed.length || uncertain.length || untimed.length || missing || runWide?.stepSkillsUntimed.length || runWide?.priorSkills.length) ?
+      <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs" data-check-tally={runWide?.status}>
+        {done.length > 0 && <SkillFact label={t("turns.skills")}>{names(done)}</SkillFact>}
+        {failed.length > 0 && <SkillFact label={t("turns.checklist.timeline.skillsFailed", { skills: names(failed) })} mark="error">{names(failed)}</SkillFact>}
+        {uncertain.length > 0 && <SkillFact label={t("turns.checklist.timeline.skillsUnconfirmed", { skills: names(uncertain) })} mark="help">{names(uncertain)}</SkillFact>}
+        {untimed.length > 0 && <SkillFact label={t("turns.checklist.timeline.tallyRecorded")} quiet>{names(untimed)}</SkillFact>}
+        {!!runWide?.stepSkillsUntimed.length && <SkillFact label={t("turns.checklist.timeline.tallyUntimedSteps", { skills: names(runWide.stepSkillsUntimed) })} quiet>
+          {names(runWide.stepSkillsUntimed)}
+        </SkillFact>}
+        {!!runWide?.priorSkills.length && <SkillFact label={t("turns.checklist.timeline.tallyPrior", { skills: names(runWide.priorSkills) })} quiet>
+          {names(runWide.priorSkills)} <span className="whitespace-nowrap">· {t("turns.checklist.timeline.priorRun")}</span>
+        </SkillFact>}
+        {missing && <SkillFact label={missing} quiet>—</SkillFact>}
+      </div> : null}
     {starts.map(entry => <span key={entry.id} className="flex gap-1.5 text-xs text-conversation">
       <TimeCell at={entry.at} />{t("turns.anew")}{entry.because ? t(`turns.because.${entry.because}`, { defaultValue: "" }) : null}
     </span>)}
@@ -303,6 +306,19 @@ function RunFacts({ context, tally }: {
       </span>)}
     </div>}
   </>;
+}
+
+/** A compact skill record with its evidence available to assistive technology and on hover. */
+function SkillFact({ label, mark, quiet, children }: {
+  label: string; mark?: "error" | "help"; quiet?: boolean; children: ReactNode;
+}) {
+  return <span className={`inline-flex min-w-0 items-start gap-1 ${quiet ? "text-soft" : "text-row-words"}`} title={label}>
+    <span className="sr-only">{label} </span>
+    <span aria-hidden className={`flex-none ${quiet ? "rounded-sm border border-dashed border-rule px-px" : ""}`}>
+      {mark ? <Icon name={mark} className={`size-3.5 ${mark === "error" ? "text-(--sent-back)" : "text-soft"}`} /> : <UseMark kind="skill" />}
+    </span>
+    <span className="min-w-0 wrap-anywhere">{children}</span>
+  </span>;
 }
 
 /** The recorded instruction behind a result or the creation of the check itself. */
@@ -318,7 +334,7 @@ function Instruction({ entry, nearby }: { entry: CheckInstruction; nearby?: bool
   const root = useWorkspaceInfo(info => info.root);
   const [open, setOpen] = useState(false);
   const model = actorModel(entry.from);
-  const expandable = entry.more || !!entry.userQuote || !!model;
+  const expandable = entry.more || !!entry.userQuote || !!model || !!entry.to;
   const needsRemote = open && entry.body === null && entry.turnRef !== null;
   const remote = useQuery({
     ...turnResources.request(root, entry.turnRef?.task ?? "", entry.turnRef?.turn ?? "", entry.turnRef?.job ?? ""),
@@ -344,6 +360,10 @@ function Instruction({ entry, nearby }: { entry: CheckInstruction; nearby?: bool
       : <div className={HEAD}>{preview}</div>}
 
     {open && <div data-check-instruction-body className="space-y-1.5 px-2 pb-2 text-sm whitespace-pre-wrap wrap-anywhere text-ink">
+      {entry.to && <div data-check-instruction-recipient className="flex min-w-0 items-center gap-1.5 text-xs text-soft">
+        <span className="shrink-0">{t("turns.checklist.timeline.recipient")}</span>
+        <ChecklistActor actor={entry.to} />
+      </div>}
       {needsRemote && remote.isPending ? <RegionSkeleton shape="text" />
         : remote.isError ? <ReadFailure error={remote.error} what={t("turns.checklist.timeline.unreadBody")} retry={() => remote.refetch()} />
         : entry.body ?? remote.data?.text ?? entry.preview}

@@ -752,6 +752,8 @@
         "skillsFailed": "読込失敗: {{skills}}",
         "skillsUnconfirmed": "読込未確認: {{skills}}",
         "tallyRecorded": "実行全体・時刻不明",
+        "recipient": "宛先",
+        "priorRun": "前の実行",
         "tallyPrior": "前の実行で読込: {{skills}}",
         "newestFirst": "新しい順",
         "oldestFirst": "古い順",

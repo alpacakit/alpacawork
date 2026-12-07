@@ -837,6 +837,8 @@
         "skillsFailed": "Falha na leitura: {{skills}}",
         "skillsUnconfirmed": "Sem confirmação: {{skills}}",
         "tallyRecorded": "Execução inteira, horário desconhecido",
+        "recipient": "Destinatário",
+        "priorRun": "Execução anterior",
         "tallyPrior": "De execuções anteriores: {{skills}}",
         "newestFirst": "Mais recente primeiro",
         "oldestFirst": "Mais antigo primeiro",
