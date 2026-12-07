@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
-import { aiStackPrefixSchema, compileAgentSetting, resolveAgentSelection, type AiRow, type Selection } from '@alpacawork/contract';
+import { aiStackPrefixSchema, type AiRow, type Selection } from '@alpacawork/contract';
 import type { RequestInput } from '@alpacawork/contract/control';
 import type { RunRecord } from '@alpacawork/contract/run';
 import type { StoredPlacement } from '@alpacawork/runs';
@@ -17,17 +17,8 @@ function standingChoice(config: AgentsSettings, agent: string, placedRow?: AiRow
   return (placedRow?.agent === agent ? placedRow.values : undefined) ?? config.aiStack?.find(row => row.agent === agent)?.values;
 }
 
-/** The configured first launch of a placement, before a Request chooses a conversation or overrides it. */
-export function firstPlacementLaunch(db: DatabaseSync, config: AgentsSettings, placement: Pick<StoredPlacement, 'id' | 'profileKey'>,
-  initial: Selection) {
-  const agent = placement.profileKey, prefix = prefixOf(db, placement.id);
-  const placedRow = prefix?.[0] && prefix[0] !== 'stop' ? standingAiRows(config, prefix)[0] : undefined;
-  const compiled = compileAgentSetting(agent, config.agents[agent]);
-  return { agent, adapter: compiled.adapter, values: resolveAgentSelection(compiled, initial, standingChoice(config, agent, placedRow)).values };
-}
-
 /** The starting AI, its values and the remaining fallback order are resolved together for each Task Request. */
-export function requestAiPlan(db: DatabaseSync, config: AgentsSettings, placement: StoredPlacement,
+export function requestAiPlan(db: DatabaseSync, config: AgentsSettings, placement: Pick<StoredPlacement, 'id' | 'profileKey'>,
   input: Pick<RequestInput, 'aiStack' | 'mode' | 'selected'>, head: RunRecord | null, runs: readonly RunRecord[]) {
   const placementPrefix = prefixOf(db, placement.id);
   const rows = aiRows(config, input.aiStack, placementPrefix);

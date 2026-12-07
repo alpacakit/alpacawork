@@ -89,7 +89,7 @@ function keepRunning(t: TestContext, root: string, runId: string) {
   return { ALPACAWORK_RUN: runId, ALPACAWORK_RUN_TOKEN: issueRunCredential(root, runId) };
 }
 
-test('the CLI requires a named policy placement and returns its history on assignment, handover and request', async t => {
+test('a named policy placement returns history and preserves a committed handover if history fails', async t => {
   const h = await setup(t, false), app = await h.start();
   const rule = 'Implementation', path = join(h.root, 'brief.txt');
   const stack = '[{"agent":"codex","values":{"model":"gpt-6.2-sol","effort":"high"}}]';
@@ -99,29 +99,43 @@ test('the CLI requires a named policy placement and returns its history on assig
     '--ai-stack', stack, '--placed-as', 'policy'];
   const refused = await cliRun(app.url, assign);
   assert.equal(refused.code, 2);
-  assert.match(refused.stderr, /--rule is required/);
-  const placed = await cliRun(app.url, [...assign, '--rule', rule]);
+  assert.match(refused.stderr, /--placed-rule is required/);
+  const placed = await cliRun(app.url, [...assign, '--placed-rule', rule]);
   assert.equal(placed.code, 0, placed.stderr);
-  const { ruleHistory, task } = JSON.parse(placed.stdout);
-  assert.match(ruleHistory, /^Implementation \/ codex.*: recent OK 0, NG 0 \(2 more NG to reach the threshold\)$/);
+  const { ruleHistory, task, agent } = JSON.parse(placed.stdout);
+  assert.match(ruleHistory, /^Implementation \/ codex gpt-6\.2-sol high: recent OK 0, NG 0 \(2 more NG to reach the threshold\)$/);
   assert.equal(currentTaskLog(h.root, h.task.id).at(-1)?.reason?.placed?.rule, rule);
+  const defaultPlacement = await cliRun(app.url, ['agent', 'assign', '--task', task.id, '--role', 'responsible',
+    '--replace', agent.placement.id,
+    '--expected-placement-revision', String(agent.placement.revision),
+    '--expected-task-hash', task.hash, '--placed-as', 'default', '--placed-rule', rule]);
+  assert.equal(defaultPlacement.code, 0, defaultPlacement.stderr);
+  assert.equal('ruleHistory' in JSON.parse(defaultPlacement.stdout), false);
   const people = new PlacementStore(h.root);
   const member = people.createAndPlace({ taskId: h.task.id, profileKey: 'codex', responsible: false }).placement;
   people.close();
   const current = await new ControlTaskStore(h.root).get(task.id);
-  const handed = await cliRun(app.url, ['agent', 'handover', '--task', task.id, '--agent', member.id,
-    '--expected-task-hash', current.hash, '--expected-placement-revision', String(member.revision),
-    '--placed-as', 'exception', '--placed-note', 'Use the existing placement.', '--rule', rule]);
+  const prepare = DatabaseSync.prototype.prepare;
+  const historyFailure = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+    if (sql.includes('FROM result_decisions') && sql.includes('julianday(at)')) throw new Error('Rule history read failed');
+    return prepare.call(this, sql);
+  });
+  let handed;
+  try {
+    handed = await cliRun(app.url, ['agent', 'handover', '--task', task.id, '--agent', member.id,
+      '--expected-task-hash', current.hash, '--expected-placement-revision', String(member.revision),
+      '--placed-as', 'exception', '--placed-note', 'Use the existing placement.', '--placed-rule', rule]);
+  } finally { historyFailure.mock.restore(); }
   assert.equal(handed.code, 0, handed.stderr);
   const handover = JSON.parse(handed.stdout);
-  assert.match(handover.ruleHistory, /^Implementation \/ codex.*: recent OK 0, NG 0/);
+  assert.equal(handover.ruleHistory, 'Rule history unavailable.');
   assert.equal(currentTaskLog(h.root, h.task.id).at(-1)?.reason?.placed?.rule, rule);
   const request = ['task', 'request', '--task', task.id, '--instruction-file', path, '--expected-task-hash', handover.task.hash,
     '--expected-placement-revision', String(handover.agent.placement.revision), '--ai-stack', stack, '--placed-as', 'lighter'];
   const missing = await cliRun(app.url, request);
   assert.equal(missing.code, 2);
-  assert.match(missing.stderr, /--rule is required/);
-  const sent = await cliRun(app.url, [...request, '--rule', rule]);
+  assert.match(missing.stderr, /--placed-rule is required/);
+  const sent = await cliRun(app.url, [...request, '--placed-rule', rule]);
   assert.equal(sent.code, 0, sent.stderr);
   const receipt = JSON.parse(sent.stdout);
   assert.equal(receipt.ruleHistory, ruleHistory);

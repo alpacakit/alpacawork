@@ -92,10 +92,13 @@ function seed(db: DatabaseSync) {
   work(6, -4, ok, { owner: true });
   work(7, -3, ok, { fromPlacement: true });
   work(8, -2, { code: 'dropped', cause: 'other' });
+  work(8, -1, ok);
   work(9, -1, { code: 'fix', cause: 'external' });
   const unjudged = work(10, -5, null);
   work(10, -2, ok, { seat: unjudged });
   work(11, -1, ok, { unnamed: true });
+  work(12, -70, fix);
+  work(12, -1, fix); // A recent duplicate cannot displace an earlier verdict outside the window.
   work(2, -1, ok, { owner: true, direct: true });
 }
 
@@ -109,18 +112,26 @@ test('policy rule history counts the first result of each placement and each tas
     seed(db);
     const launch = { rule, modelId: model, effort, agent: 'fixture' };
     const line = ruleHistoryLine(db, 'T2', launch, false);
+    assert.ok(line);
     assert.match(line, /recent OK 3, NG 2 .*threshold reached.*Restore.*or ask/);
-    assert.match(ruleHistoryLine(db, 'T2', launch, true), /owner rework 1\/1 accepted/);
+    assert.match(ruleHistoryLine(db, 'T2', launch, true) ?? '', /owner rework 1\/1 accepted/);
     t.diagnostic(line);
   } finally { db.close(); }
   const server = await startServer(root, 0);
   try {
+    const help = await cliRun(server.url, ['analysis', 'rules', '-h']);
+    assert.equal(help.code, 0, help.stderr);
+    assert.match(help.stdout, /Direct owner rework.*sent back after submission/);
+    assert.match(help.stdout, /Access/);
     const args = ['analysis', 'rules', '--project', 'P1', '--time-zone', 'UTC'];
     const listed = await cliRun(server.url, args);
     assert.equal(listed.code, 0, listed.stderr);
     const result = analysisRulesViewSchema.parse(JSON.parse(listed.stdout));
+    assert.equal(result.head.project, 'P1');
+    assert.equal(result.head.timeZone, 'UTC');
+    assert.equal(result.head.period.to, result.head.today);
     const group = { rule, agent: null, model, effort };
-    const named = { ...group, period: { ok: 3, ng: 3, other: 1 }, recent: { ok: 3, ng: 2 }, thresholdReached: true };
+    const named = { ...group, period: { ok: 4, ng: 3, other: 1 }, recent: { ok: 3, ng: 2 }, thresholdReached: true };
     assert.deepEqual(result.results, [named, { ...group, rule: null, period: { ok: 1, ng: 0, other: 0 },
       recent: { ok: 1, ng: 0 }, thresholdReached: false }]);
     assert.deepEqual(result.ownerRework, [{ ...group, accepted: 1, reworked: 1, share: 1 }]);
