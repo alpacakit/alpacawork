@@ -812,7 +812,7 @@
         "ok": "Aprobada",
         "unchecked": "Sin comprobar"
       },
-      "title": "Comprobaciones",
+      "title": "Comprobaciones de esta solicitud",
       "heading": "Lista de comprobaciones",
       "turn": {
         "ok": "Aprobadas {{n}}",

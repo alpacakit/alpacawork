@@ -159,27 +159,18 @@ export function Folders({ list, shown, counts = false, inWell = false, headingAc
   return folders.map(({ group, rows }, index) => <Folder key={group.path ?? ""} group={group} rows={rows} count={counts} senders={list.senders} tagged={tagged} inWell={inWell} headingAction={index === 0 ? headingAction : undefined} reading={reading} />);
 }
 
-/**
- * One count of a state in a line of counts, after the mark its checks carry in the list, a size down to stand with
- * the count's words; the words keep the colour the line gives them.
- */
-export function CountOf({ status, className, children }: { status: CheckStatus; className: string; children: ReactNode }) {
-  return <span className={`inline-flex items-baseline gap-0.5 whitespace-nowrap ${className}`}>
-    <TextMark><Icon name={MARK[status]} className={`size-3 flex-none ${TONE[status]}`} /></TextMark>{children}</span>;
-}
-
 /** Keep results and outstanding states together when the tally takes two lines. */
 function Tally({ summary }: { summary: ChecklistSummary }) {
   const { t } = useTurnWords();
   const pair = "flex max-w-full flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5";
   return <span className="flex min-w-0 flex-wrap justify-end gap-x-2 gap-y-0.5 tabular-nums">
     <span className={pair}>
-      <CountOf status="ok" className="text-ink">{t("turns.checklist.ok", { ok: summary.ok, total: counted(summary) })}</CountOf>
-      {summary.ng > 0 && <CountOf status="ng" className="text-(--sent-back)">{t("turns.checklist.ng", { n: summary.ng })}</CountOf>}
+      <span className="whitespace-nowrap text-ink">{t("turns.checklist.ok", { ok: summary.ok, total: counted(summary) })}</span>
+      {summary.ng > 0 && <span className="whitespace-nowrap text-(--sent-back)">{t("turns.checklist.ng", { n: summary.ng })}</span>}
     </span>
     {(summary.unchecked > 0 || summary.excluded > 0) && <span className={pair}>
-      {summary.unchecked > 0 && <CountOf status="unchecked" className="text-ink">{t("turns.checklist.unchecked", { n: summary.unchecked })}</CountOf>}
-      {summary.excluded > 0 && <CountOf status="excluded" className="text-muted">{t("turns.checklist.excluded", { n: summary.excluded })}</CountOf>}
+      {summary.unchecked > 0 && <span className="whitespace-nowrap text-ink">{t("turns.checklist.unchecked", { n: summary.unchecked })}</span>}
+      {summary.excluded > 0 && <span className="whitespace-nowrap text-muted">{t("turns.checklist.excluded", { n: summary.excluded })}</span>}
     </span>}
   </span>;
 }
@@ -191,7 +182,7 @@ function Folder({ group, rows, count, senders, tagged, inWell, headingAction, re
   return <li className="border-t border-rule first:border-t-0">
     {/* A folder is a heading under the line above it: quieter than the line, its count right beside its name. */}
     <div className="flex min-h-9 items-center gap-2 font-semibold text-soft narrow:min-h-11"><span className="min-w-0 truncate">{group.path ?? t("turns.checklist.made")}</span>
-      {count && <CountOf status="ok" className="flex-none text-xs font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</CountOf>}{headingAction}</div>
+      {count && <span className="flex-none whitespace-nowrap text-xs font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: counted(group.summary) })}</span>}{headingAction}</div>
     <ul className="m-0 list-none p-0 pb-1 pl-3">{rows.map(row => <CheckRow key={row.item.id} {...row} senders={senders} tagged={tagged} inWell={inWell} reading={reading} />)}</ul></li>;
 }
 

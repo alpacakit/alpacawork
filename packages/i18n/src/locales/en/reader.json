@@ -769,7 +769,7 @@
         "ok": "Passed",
         "unchecked": "Not checked yet"
       },
-      "title": "Checks",
+      "title": "Checks for this request",
       "heading": "Checklist",
       "turn": {
         "ok": "Passed {{n}}",

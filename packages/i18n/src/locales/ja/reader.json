@@ -727,7 +727,7 @@
         "ok": "OK",
         "unchecked": "未確認"
       },
-      "title": "チェック",
+      "title": "この依頼のチェック",
       "heading": "チェックリスト",
       "turn": {
         "ok": "OK {{n}}",
