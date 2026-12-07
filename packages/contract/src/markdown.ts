@@ -207,8 +207,9 @@ function parseBlocks<T>(text: string, inline: (value: string, at: number) => T,
 }
 
 /** Each occurrence keeps its own identity, including invalid file references and repeated diagrams. */
+type FileMedium<Kind extends "file" | "link"> = { kind: Kind; occurrence: number; path: string; alt: string };
 export type MarkdownMedium =
-  | { kind: "file" | "link"; occurrence: number; path: string; alt: string }
+  | FileMedium<"file"> | FileMedium<"link">
   | { kind: GalleryFenceKind; occurrence: number; source: string };
 /** A fenced block in the media list (EMBEDS: a diagram), numbered per kind. */
 export type FenceMedium = Extract<MarkdownMedium, { source: string }>;
@@ -217,7 +218,7 @@ type MarkdownBlock = Block<InlineContent> & { medium?: FenceMedium };
 export const markdownMediumId = (key: string, medium: MarkdownMedium) => JSON.stringify(
   medium.kind === "file" ? [key, medium.occurrence] : [key, medium.kind, medium.occurrence]);
 
-/** The URL accepts the existing file identity and a fenced medium's (a diagram's) identity owned here. */
+/** The URL accepts embedded file, media link, and fenced gallery media identities. */
 export function isMarkdownMediumId(value: string): boolean {
   try {
     const parsed: unknown = JSON.parse(value);

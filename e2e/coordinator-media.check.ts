@@ -150,7 +150,7 @@ for (const phone of [false]) test.describe(phone ? 'phone' : 'pc', () => {
       await expect.poll(() => actual.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(.2);
       await actual.evaluate((v: HTMLVideoElement) => v.pause());
       await reader.getByRole('link', { name: 'Report file', exact: true }).click();
-      await expect(reader.getByText('Report document body: REPORT-BODY-MARK', { exact: true })).toBeVisible();
+      await expect(page.locator('[data-viewer-scroll]')).toContainText('Report document body: REPORT-BODY-MARK');
     } finally { rmSync(source, { recursive: true, force: true }); }
   });
 
