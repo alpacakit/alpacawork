@@ -263,11 +263,11 @@
       "title": "Tipo de pergunta"
     },
     "decide_note": {
-      "hint": "Premissas em comum, links para prévias e quando as coisas param. Não repita as descrições das opções nem as notas de revisão.",
+      "hint": "Links para prévias e quando as coisas param. Não repita as descrições das opções nem as notas de revisão.",
       "title": "Nota"
     },
     "decide_question": {
-      "hint": "Uma frase sobre o que escolher. O contexto vai na nota.",
+      "hint": "Uma frase sobre o que escolher.",
       "title": "O que decidir"
     },
     "decide_stop": {

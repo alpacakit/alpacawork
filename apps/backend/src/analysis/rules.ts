@@ -102,14 +102,8 @@ export function userQuestions(log: readonly TaskLog[]): UserQuestion[] {
   });
 }
 
-/**
- * How a unit went, from its own log and the user's questions of its whole subtree (`questions`). A review round is a
- * submit for review or a question to the user that asks to take a result as it is; an instruction that came in place of
- * the answer to such a question is rework, as an instruction at review is.
- */
-export function taskOutcome(log: readonly TaskLog[], state: TaskBaseState, createdAt: string, questions: readonly UserQuestion[] = []) {
-  const initial = log.find(instruction);
-  const requestedAt = normalized(initial?.at ?? log.find(entry => entry.kind === 'created')?.at ?? createdAt);
+/** The first acceptance or the most recent transition into the current terminal state. */
+export function taskEnd(log: readonly TaskLog[], state: TaskBaseState) {
   const acceptedIndex = log.findIndex(accepts);
   const acceptedAt = acceptedIndex < 0 ? null : normalized(log[acceptedIndex]!.at);
   let stoppedAt: string | null = null, doneAt: string | null = null;
@@ -124,6 +118,18 @@ export function taskOutcome(log: readonly TaskLog[], state: TaskBaseState, creat
       }
       base = next;
     }
+  return { acceptedIndex, acceptedAt, stoppedAt, doneAt, finishedAt: acceptedAt ?? stoppedAt };
+}
+
+/**
+ * How a unit went, from its own log and the user's questions of its whole subtree (`questions`). A review round is a
+ * submit for review or a question to the user that asks to take a result as it is; an instruction that came in place of
+ * the answer to such a question is rework, as an instruction at review is.
+ */
+export function taskOutcome(log: readonly TaskLog[], state: TaskBaseState, createdAt: string, questions: readonly UserQuestion[] = []) {
+  const initial = log.find(instruction);
+  const requestedAt = normalized(initial?.at ?? log.find(entry => entry.kind === 'created')?.at ?? createdAt);
+  const { acceptedIndex, acceptedAt, stoppedAt, doneAt, finishedAt } = taskEnd(log, state);
   const finishIndex = acceptedIndex < 0 ? log.length : acceptedIndex + 1;
   const stopTime = stoppedAt === null ? Infinity : Date.parse(stoppedAt);
   const finishTime = Date.parse(acceptedAt ?? stoppedAt ?? doneAt ?? '') || Infinity, requestTime = Date.parse(requestedAt);
@@ -159,7 +165,7 @@ export function taskOutcome(log: readonly TaskLog[], state: TaskBaseState, creat
   }
   const passed = acceptedAt !== null && reviews <= 1 &&
     !instructions.sendBacks && !instructions.instructionsAtReview && !instructions.instructionsAfterAccept;
-  return { requestedAt, acceptedAt, stoppedAt, doneAt, finishedAt: acceptedAt ?? stoppedAt, passed, submits: reviews + rounds.length,
+  return { requestedAt, acceptedAt, stoppedAt, doneAt, finishedAt, passed, submits: reviews + rounds.length,
     instructions, rework,
     leadMs: acceptedAt === null ? null : Math.max(0, Date.parse(acceptedAt) - Date.parse(requestedAt)),
     outcome: acceptedAt ? passed ? 'passed' as const : 'reworked' as const : stoppedAt ? 'stopped' as const

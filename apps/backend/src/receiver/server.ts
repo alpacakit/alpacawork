@@ -1130,6 +1130,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     timer = setInterval(() => {
       const now = Date.now();
       if (lifecycle.state !== 'accepting') return;
+      projection.checkCalendar(now);
       const settleDue = now - lastPeriodicSettle >= 30_000;
       const executionDue = executionPrompt || !settling && new RunEventImporter(runStore()).hasPublishedTail();
       if (!settling && (settleDue || executionDue)) {

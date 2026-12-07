@@ -374,6 +374,7 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
     profiles: value.profiles, attachmentBytes: value.attachmentBytes,
     errors: value.errors, writable: value.writable, staleIds: [],
     person: { settings: null, notices: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
+    finishedMarksPv: rev,
     counts: { children: value.children ?? {},
       closed: Object.fromEntries(scopes.map(scope => [scope, { finished: listing(scope, "done"),
         shelved: rows.filter(row => row.lifecycle !== "active" && within(scope, row.id)).length }])),
@@ -480,6 +481,7 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
   return { ...mapped, tasks: mapped.tasks.map(opened),
     shelved: mapped.shelved.map((item) => ({ ...item, task: opened(item.task) })),
     people, workingTurns: index.workingTurns, seed, drawing: { root: value.root, restoredAt: null as number | null },
+    finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
     info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, writable: value.writable,
       errors: value.errors, staleIds: [] as string[], runs: index.runs, profiles: value.profiles, attachmentBytes: value.attachmentBytes, projects: index.projects,
       presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } };

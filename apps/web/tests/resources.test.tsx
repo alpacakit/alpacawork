@@ -8,7 +8,7 @@ import { InfiniteQueryObserver, QueryObserver, type InfiniteData } from "@tansta
 import type { ControlTaskDTO, IndexPatchDTO, ProjectedIndexDTO, TaskProjectedPageDTO, TaskPageRowDTO, TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { queryClient } from "../src/data/query-client";
 import { applyIndexPatch, indexKey, receivePatch, resources, showWrittenTask } from "../src/data/resources";
-import { headOf, at, dto, homeFixture, indexOf, logEntry, decideItem, questionFixture, rowOf, run, searchAnswer, served0, taskFixture, timelineLaneAnswer, tree, userBall, viewsOf, PROJECT_TASK } from "./fixtures";
+import { headOf, at, dto, homeFixture, indexOf, logEntry, decideItem, questionFixture, rowOf, run, searchAnswer, served0, taskFixture, timelineAxisAnswer, timelineLaneAnswer, tree, userBall, viewsOf, PROJECT_TASK } from "./fixtures";
 import { taskDetail } from "../src/data/queries";
 import { displayReadFacts, readerPresentation } from '../src/data/read-model';
 import { serverReadFacts } from '../src/data/read-model';
@@ -383,6 +383,26 @@ test("reopening a detail uses its cached response until its required version ris
   fetcher.mockImplementation(async () => jsonAnswer(viewsOf(value, 1)[0]));
   await queryClient.fetchQuery(options);
   expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+test('returning to the same timeline axis joins the read already sent', async () => {
+  const value = tree({ tasks: [dto()], runs: [run('R1')] });
+  const index = indexOf(value), options = resources.timelineAxis(index.root, ['T1']);
+  fixtureReceipt(indexKey, index);
+  const answer = timelineAxisAnswer(value, ['T1']);
+  let reply!: (response: Response) => void;
+  const waiting = new Promise<Response>(resolve => { reply = resolve; });
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() => waiting).mockImplementation(async () => jsonAnswer(answer));
+  const leave = new QueryObserver(queryClient, options).subscribe(() => {});
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  leave();
+  const returned = new QueryObserver(queryClient, options);
+  const stop = returned.subscribe(() => {});
+  try {
+    reply(jsonAnswer(answer));
+    await vi.waitFor(() => expect(returned.getCurrentResult().data).toEqual(answer));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  } finally { stop(); }
 });
 
 test("a closed row removed by another writer cannot return from a held search or page", () => {

@@ -254,11 +254,11 @@
       "title": "Question kind"
     },
     "decide_note": {
-      "hint": "Shared assumptions, links to samples and when things stop. Do not repeat the choices’ descriptions or review notes.",
+      "hint": "Links to samples and when things stop. Do not repeat the choices’ descriptions or review notes.",
       "title": "Note"
     },
     "decide_question": {
-      "hint": "One sentence on what to choose. Background goes in the note.",
+      "hint": "One sentence on what to choose.",
       "title": "What to decide"
     },
     "decide_stop": {

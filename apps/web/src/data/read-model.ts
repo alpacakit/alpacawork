@@ -580,7 +580,7 @@ function acceptGet(client: QueryClient, raw: unknown, query: Query) {
   // Completion is deliberately later than the reducer's synchronous success listener window.
   queueMicrotask(() => {
     if (!acceptedGetTarget(ticket)) { failReadDemand(query, ticket.execution); return; }
-    completeReadDemand(query, ticket.execution);
+    completeReadDemand(query, ticket.execution, source?.sourcePv);
     query.setState({});
   });
 }

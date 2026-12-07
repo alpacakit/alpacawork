@@ -151,6 +151,20 @@ const searchCalls = (fetcher: ReturnType<typeof serveSettings>) => fetcher.mock.
   .filter(([url]) => String(url).startsWith("/api/task/search?"))
   .map(([url]) => new URL(String(url), "http://screen").searchParams.get("text"));
 
+test("the update status read before the index still serves the ready screen", async () => {
+  const fetcher = serveSettings(), respond = fetcher.getMockImplementation()!;
+  const isStatus = (url: unknown) => String(url) === "/api/update/status";
+  fetcher.mockImplementation((url, init) => isStatus(url) ? Promise.resolve(Response.json({ kind: "none" })) : respond(url, init));
+  mount();
+  await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => isStatus(url))).toHaveLength(1));
+  await feed();
+  await listed();
+  expect(fetcher.mock.calls.filter(([url]) => isStatus(url))).toHaveLength(1);
+
+  await send(listing(), "b:1");
+  await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => isStatus(url))).toHaveLength(2));
+});
+
 test("search entered before the first snapshot survives navigation startup", async () => {
   const fetcher = serveSettings();
   mount();
@@ -952,7 +966,7 @@ test("a workspace held by an update comes back by itself once it can be read aga
   // Put back, the release may still say it needs the person (no reason told): the page asks again by itself.
   maintenance=false;
   status={kind:"attention",opId:status.opId,version:"0.10.0"};
-  await act(async()=>{queryClient.setQueryData(["update-status",""],status);queryClient.setQueryData(["update-status","/fixture"],status);});
+  await act(async()=>{queryClient.setQueryData(["update-status"],status);});
   await new Promise(resolve=>setTimeout(resolve,10_500));
   const after=fetcher.mock.calls.filter(([url])=>["/api/commands/settings/get","/api/person/notices"].includes(String(url))).length;
   expect(after).toBeGreaterThan(before);
@@ -985,7 +999,7 @@ const heldConversationR3 = async () => {
   return {...conversation, finish:async()=>{
     maintenance=false;
     status={kind:"failed",candidateId:"c1",version:"0.10.0"};
-    await act(async()=>{queryClient.setQueryData(["update-status",""],status);queryClient.setQueryData(["update-status","/fixture"],status);});
+    await act(async()=>{queryClient.setQueryData(["update-status"],status);});
   }};
 };
 test("the conversation refused while an update holds the workspace puts no retry notice over the held page",async()=>{

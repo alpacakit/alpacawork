@@ -11,7 +11,8 @@ type ReadPlan = { kind: 'full'; depth: number } | { kind: 'older'; before: strin
 export type ReadExecution = { through: number; recovery: number; plan: ReadPlan };
 type NeedState = {
   requested: number; served: number; failedThrough: number; recovery: number; recovered: number;
-  fullThrough: number; older?: { through: number; before: string; depth: number };
+  fullThrough: number; projected?: { through: number; requiredPv: number };
+  older?: { through: number; before: string; depth: number };
   running?: ReadExecution; failedPlan?: ReadPlan;
   waiters: { through: number; settle: () => void }[];
 };
@@ -21,13 +22,14 @@ const stateFor = (query: Query) => {
   if (!state) { state = { requested: 0, served: 0, failedThrough: -1, recovery: 0, recovered: 0, fullThrough: 0, waiters: [] }; needs.set(query, state); }
   return state;
 };
+const fullReadPending = (state: NeedState) => Math.max(state.fullThrough, state.projected?.through ?? 0) > state.served;
 export const readDemandStamp = (query: Query) => stateFor(query).requested;
 export const readDemandPending = (query: Query) => stateFor(query).requested > stateFor(query).served;
 /** A missing older page owes acquisition without making the already acquired head out of date. */
 export const readFreshnessPending = (query: Query) => {
   if (query.queryKey[0] !== 'task-history') return readDemandPending(query);
   const s = stateFor(query);
-  return s.fullThrough > s.served || !!s.running && s.running.plan.kind !== 'older' && s.running.through > s.served
+  return fullReadPending(s) || !!s.running && s.running.plan.kind !== 'older' && s.running.through > s.served
     || !!s.failedPlan && s.failedPlan.kind !== 'older' && s.failedThrough > s.served;
 };
 export const readDemandReady = (query: Query) => readDemandPending(query) && stateFor(query).requested > stateFor(query).failedThrough;
@@ -37,10 +39,11 @@ export const pendingReadPage = (query: Query) => !!stateFor(query).older && stat
 export const readPageFailed = (query: Query) => stateFor(query).failedPlan?.kind === 'older';
 export const readExecution = (query: Query) => stateFor(query).running;
 
-/** Numbered demand and acquired range are distinct. Only completeReadDemand publishes coverage. */
-export function requestRead(query: Query) {
+/** A projected update can be covered by a GET already in flight. An explicit read needs a new execution. */
+export function requestRead(query: Query, requiredPv?: number) {
   const s = stateFor(query), through = ++s.requested;
-  s.fullThrough = through;
+  if (requiredPv === undefined) s.fullThrough = through;
+  else s.projected = { through, requiredPv };
   if (query.state.isInvalidated) query.setState({}); else query.invalidate();
   return through;
 }
@@ -78,7 +81,7 @@ export function planRead(query: Query): ReadExecution {
   }
   const depth = Math.max(1, pages?.length ?? 1, (s.requested > s.failedThrough ? s.older?.depth : undefined) ?? 1);
   // Reading the newest part again comes first; a wider window is asked for once that has landed.
-  const plan: ReadPlan = s.fullThrough > s.served || !s.older || s.requested <= s.failedThrough || !pages?.length
+  const plan: ReadPlan = fullReadPending(s) || !s.older || s.requested <= s.failedThrough || !pages?.length
     ? { kind: 'full', depth } : { kind: 'older', before: s.older.before, depth: s.older.depth };
   const run = { through: s.requested, recovery: s.recovery, plan };
   s.running = run;
@@ -88,10 +91,19 @@ const settle = (s: NeedState, through: number) => {
   const done = s.waiters.filter(w => w.through <= through); s.waiters = s.waiters.filter(w => w.through > through);
   done.forEach(w => w.settle());
 };
-export function completeReadDemand(query: Query, run: ReadExecution) {
+export function completeReadDemand(query: Query, run: ReadExecution, sourcePv?: number) {
   const s = stateFor(query);
-  s.served = Math.max(s.served, run.through); s.recovered = Math.max(s.recovered, run.recovery);
-  if (s.fullThrough <= run.through && run.plan.kind === 'full') s.fullThrough = 0;
+  let through = run.through;
+  if (run.plan.kind === 'full') {
+    // Keep later explicit reads and recoveries queued even when the response covers the projected update.
+    if (s.projected && sourcePv !== undefined && sourcePv >= s.projected.requiredPv
+      && s.fullThrough <= run.through && s.recovery === run.recovery) {
+      through = Math.max(through, s.projected.through);
+    }
+    if (s.fullThrough <= through) s.fullThrough = 0;
+    if (s.projected && s.projected.through <= through) s.projected = undefined;
+  }
+  s.served = Math.max(s.served, through); s.recovered = Math.max(s.recovered, run.recovery);
   // A History window's wider read waits for the newer one to land, then follows as its own demand.
   if (query.queryKey[0] === 'task-history' && run.plan.kind === 'full' && s.older) {
     const was = s.older.through; s.older.through = ++s.requested;
@@ -103,7 +115,7 @@ export function completeReadDemand(query: Query, run: ReadExecution) {
   }
   s.failedPlan = undefined;
   if (s.running === run) s.running = undefined;
-  settle(s, run.through);
+  settle(s, through);
 }
 export function failReadDemand(query: Query, run = stateFor(query).running) {
   if (!run) return;

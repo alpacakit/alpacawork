@@ -238,7 +238,7 @@ function row(unit: Unit, value: number | null): AnalysisListRow {
  * share of those days and their day sums (`ScopeView`, references and sums only, kept with their zone). The least used
  * goes past the bounds; all of it goes when the facts change. Each is made once, giving the loop back as it goes.
  */
-const ZONES_KEPT = 3, SCOPES_KEPT = 4;
+const ZONES_KEPT = 3, SCOPES_KEPT = 4, LISTS_KEPT = 6;
 /** One unit's part of a zone's days: kept with the unit, so facts that change only other units date only theirs again. */
 type UnitDays = { project: string; dated: DatedUnit | null; first: number; launches: ZoneLaunch[];
   /** A requested unit open now: not yet ended (accepted, stopped or done), or reopened after it ended. */
@@ -251,7 +251,7 @@ type UsageCountBy = Exclude<AnalysisUsageBy, AnalysisTallyBy>;
 type DimensionDays = DimensionValue & { daily: DailyUsage };
 /** A scope's units and launches indexed by day. Usage sums and axis counts are built only when read. */
 type ScopeView = { units: DatedUnit[]; launches: DatedLaunch[]; first: number; open: Unit[]; daily?: Promise<DailyUsage>;
-  byDay: Map<string, DatedLaunch[]>; axes: WeakMap<ReadonlyMap<string, string>, Map<string, Promise<AxisCount[]>>>;
+  taskLists: Kept<string, Entry[]>; byDay: Map<string, DatedLaunch[]>; axes: WeakMap<ReadonlyMap<string, string>, Map<string, Promise<AxisCount[]>>>;
   dimensions: Map<UsageCountBy, { models: ReadonlyMap<string, string> | null; days: Promise<DimensionDays[]> }> };
 /**
  * A zone's days for the facts they were made from and, with them, its scopes' (a zone let go takes its scopes and its
@@ -303,7 +303,7 @@ async function scopeView(zone: ZoneDays, allows: (project: string) => boolean, s
     if (found === undefined) allowed.set(project, found = allows(project));
     return found;
   };
-  const view: ScopeView = { units: [], launches: [], byDay: new Map(), axes: new WeakMap(), dimensions: new Map(), first: Infinity, open: [] };
+  const view: ScopeView = { units: [], launches: [], byDay: new Map(), axes: new WeakMap(), dimensions: new Map(), taskLists: new Kept(LISTS_KEPT), first: Infinity, open: [] };
   for (const unit of zone.units) {
     if (!inScope(unit.project)) continue;
     view.first = Math.min(view.first, unit.first);
@@ -702,15 +702,26 @@ class ScopedAnalysis {
     return rows;
   }
 
-  async list(input: AnalysisListInput, slices: Slices): Promise<AnalysisUnitList> {
-    const head = this.head(input);
-    const home = input.set === 'finished' && input.period === 'today' && !input.end && !input.by && !input.value;
-    // The page's rows are written out after the order is known: only they become rows.
+  private async orderedEntries(input: AnalysisListInput, head: AnalysisHead, oldestFirst: boolean, slices: Slices): Promise<Entry[]> {
     const entries = (input.set === 'used' ? await this.usageEntries(input, head, slices) : await this.taskEntries(input, head, slices))
       .filter(item => !input.value || item.value !== null && (item.value > 0 || input.value === 'lead' || input.value === 'submits'));
     if (slices.due) await slices.pause();
     entries.sort((a, b) => ((b.value ?? 0) - (a.value ?? 0)) ||
-      (home ? 1 : -1) * (a.finishedAt < b.finishedAt ? -1 : a.finishedAt > b.finishedAt ? 1 : 0) || a.number - b.number);
+      (oldestFirst ? 1 : -1) * (a.finishedAt < b.finishedAt ? -1 : a.finishedAt > b.finishedAt ? 1 : 0) || a.number - b.number);
+    return entries;
+  }
+
+  async list(input: AnalysisListInput, slices: Slices): Promise<AnalysisUnitList> {
+    const head = this.head(input);
+    const oldestFirst = input.set === 'finished' && input.period === 'today' && !input.end && !input.by && !input.value;
+    // Plain task counts depend only on the date selection and this scope's facts. Reuse the order across pages.
+    const lists = input.set !== 'used' && !input.value && !input.by ? this.view?.taskLists : undefined;
+    const key = JSON.stringify([head.period, input.set, oldestFirst]);
+    let entries = lists?.get(key);
+    if (!entries) {
+      entries = await this.orderedEntries(input, head, oldestFirst, slices);
+      lists?.set(key, entries);
+    }
     const page = pageOf(entries, [head.project, head.timeZone, head.period, input.set, input.by, input.key, input.value,
       input.model, input.effort, input.effortMissing === true], input.cursor, input.limit ?? 100);
     return { head, ...page, rows: page.rows.map(({ unit, value }) => row(unit, value)) };

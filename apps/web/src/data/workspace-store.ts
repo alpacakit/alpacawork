@@ -6,7 +6,7 @@ import type { mapWorkspace } from "./map";
 import type { WorkspaceInfo } from "./types";
 import { sameDrawingSource, type DrawingSource } from "@/lib/drawing";
 
-export type WorkspaceData = ReturnType<typeof mapWorkspace> & { info: WorkspaceInfo; people: PeopleIndex; workingTurns: ProjectedIndexDTO["workingTurns"]; drawing: DrawingSource };
+export type WorkspaceData = ReturnType<typeof mapWorkspace> & { info: WorkspaceInfo; people: PeopleIndex; workingTurns: ProjectedIndexDTO["workingTurns"]; drawing: DrawingSource; finishedMarksVersion: string };
 export type WorkspaceStore = StoreApi<WorkspaceData>;
 
 // The context carries a stable store, not its changing contents. The mapped workspace is

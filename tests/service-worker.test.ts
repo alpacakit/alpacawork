@@ -91,7 +91,7 @@ test('packaged text gzip preserves decoded bytes and validators follow the selec
 
 type Listener = (event: Record<string, unknown>) => void;
 /** Runs the served sw.js against an in-memory Cache Storage and a fetch that can go offline. */
-function worker(base: string, source: string) {
+function worker(base: string, source: string, httpCache?: (request: Request) => Response | undefined) {
   const listeners = new Map<string, Listener>();
   const stores = new Map<string, Map<string, Response>>();
   const network: string[] = [];
@@ -103,6 +103,8 @@ function worker(base: string, source: string) {
   const net = async (request: string | Request | { url: string }, init?: RequestInit) => {
     const url = new URL(typeof request === 'string' ? request : request.url, base);
     if (!online) throw new TypeError('Failed to fetch');
+    const cached = request instanceof Request ? httpCache?.(request) : undefined;
+    if (cached) return cached;
     network.push(url.pathname + url.search);
     return fetch(url, init);
   };
@@ -324,6 +326,35 @@ test('the Service Worker keeps this build, drops earlier builds, and leaves the 
     const offline = await sw.request('/?task=T2', { mode: 'navigate' });
     assert.equal(offline?.status, 200);
     assert.match(await offline!.text(), new RegExp(script.replace(/[.]/g, '\\.')));
+  });
+});
+
+test('installation reuses immutable HTTP-cached startup files and still requires the current shell', async () => {
+  await serve(async base => {
+    const html = await (await fetch(base)).text();
+    const script = html.match(/src="(\/assets\/[^" ]+\.js)"/)![1]!;
+    const priorAsset = await fetch(base + script);
+    const source = await (await fetch(base + '/sw.js')).text();
+    const headers = new Headers(priorAsset.headers);
+    headers.set('X-Alpacawork-Build', 'earlier-build');
+    const bytes = await priorAsset.arrayBuffer();
+    const cached = new Response(bytes, { headers });
+    const fromCache = (request: Request) => request.cache === 'default' && new URL(request.url).pathname === script
+      ? cached.clone() : undefined;
+
+    const sw = worker(base, source, fromCache);
+    await sw.lifecycle('install');
+    assert.ok(!sw.network.includes(script), 'the asset already loaded by the page needs no network check');
+    assert.ok(sw.network.includes('/'), 'the mutable shell is still checked');
+    await sw.lifecycle('activate');
+    sw.offline();
+    assert.deepEqual(await (await sw.request(script))?.arrayBuffer(), bytes);
+
+    const nextSource = source.replace(/const BUILD = (.*);/, (_line, json) =>
+      `const BUILD = ${JSON.stringify({ ...JSON.parse(json), version: 'next-build', precache: ['/', script] })};`);
+    const next = worker(base, nextSource, fromCache);
+    await assert.rejects(next.lifecycle('install'), /Cannot install next-build: \/ is unavailable or belongs to another build/);
+    assert.ok(!next.stores.has('alpacawork-next-build'));
   });
 });
 
