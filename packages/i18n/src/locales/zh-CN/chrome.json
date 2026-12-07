@@ -24,18 +24,22 @@
     "barStopped": "AI 用量上限：{{agent}}：{{state}}",
     "barUnknown": "AI 用量上限：无法读取 {{agent}} 的上限",
     "barUnlimited": "AI 用量上限：{{agent}} 目前没有上限",
+    "columns": {
+      "reset": "重置时间",
+      "usage": "用量",
+      "window": "周期"
+    },
     "none": "当前没有上限",
     "openStack": "在设置中打开“{{title}}”",
-    "place": {
-      "model": "{{role}}（{{model}}）",
-      "notListed": "不在“{{title}}”中"
-    },
     "readAgo_other": "{{count}} 分钟前更新",
     "readNow": "刚刚更新",
     "refresh": "立即刷新",
     "refreshFailed": "无法刷新 AI 用量上限",
     "refreshing": "正在刷新…",
     "reset": {
+      "compactHours": "{{hours}} 小时 {{minutes}} 分后",
+      "compactMinutes_other": "{{count}} 分钟后",
+      "compactWholeHours": "{{hours}} 小时后",
       "at": "{{when}} 重置",
       "done": "已重置（尚未读取新的用量）",
       "inHours": "{{hours}} 小时 {{minutes}} 分后重置",

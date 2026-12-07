@@ -10,15 +10,19 @@
       "sendAnswer": "Send your answer with this button.",
       "working": "The AI on the task has your instructions and is continuing. When a question or report arrives, the task moves back to “{{section}}”."
     },
-    "close": "End the getting-started guide",
-    "closed": "The guide has ended. You can show it again from {{settings}} → {{tab}}, under “{{guide}}”.",
-    "closedPhone": "The guide has ended.",
+    "close": "End the tutorial",
+    "closed": "The tutorial has ended. You can show it again from {{settings}} → {{tab}}, under “{{guide}}”.",
+    "closedPhone": "The tutorial has ended.",
+    "confirmExitDescription": "You can show it again from the beginning in {{settings}} → {{tab}}, under “{{guide}}”.",
+    "confirmExitTitle": "End the tutorial?",
+    "continue": "Continue",
+    "end": "End",
     "example": "This is a demo to try the alpacawork flow.\nCreate an HTML page that shows \"Hello\" in two fonts, then ask me which one is better.",
     "moreExample": "Make one more version so I can compare them.",
     "next": "Got it",
     "openNotifications": "Open notification settings",
     "openSteps": "Open the steps",
-    "over": "That's the end of the getting-started guide. You can show it again from {{settings}} → {{tab}}, under “{{guide}}”.",
+    "over": "That's the end of the tutorial. You can show it again from {{settings}} → {{tab}}, under “{{guide}}”.",
     "reopen": "Undo",
     "roles": {
       "task": "Task",
@@ -188,7 +192,7 @@
     "yourTurn": "Your turn"
   },
   "welcome": {
-    "guideOnComputer": "The getting-started guide is shown on a wider screen, such as a computer's.",
+    "guideOnComputer": "The tutorial is shown on a wider screen, such as a computer's.",
     "lead": "Run multiple AIs from one chat",
     "picture": {
       "listed": "Tasks are listed, and questions and reports appear under <b>“{{section}}”</b>",

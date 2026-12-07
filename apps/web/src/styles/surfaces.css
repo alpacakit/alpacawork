@@ -106,6 +106,16 @@ html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] :is([data-reader-
  * manage their own layers for ordinary entrances and departures. */
 [data-sheet-held] { will-change: transform; }
 
+/* The compositor moves a full-height frame. Keep a scrolled port from clamping while that temporary frame is taller. */
+[data-sheet-scroll-held] {
+  overflow-anchor: none;
+}
+[data-sheet-scroll-room] { display: none; }
+[data-sheet-scroll-held] > [data-sheet-scroll-room] {
+  display: block;
+  height: var(--sheet-scroll-room, 0px);
+}
+
 /* A surface reshaping (lib/motion.ts `reshape`): its own look (ground, edge, corners) drawn as tall as the taller of the
  * two shapes from the edge it keeps (its foot, or its top: the attribute's value), behind what it holds; the clip that moves shows as much of it as the shape is now. Its sizes
  * are set on the surface and read only by the skin (not inherited: setting them restyles nothing that it holds). */

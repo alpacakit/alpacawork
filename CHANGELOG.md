@@ -26,6 +26,31 @@ GitHub Release text, and folds the full list of pull requests below it by itself
 - Do not edit a section after its version is released.
 -->
 
+## 0.1.13
+
+Open a checklist item to see how its result came about. The AI plan limits menu and the AI settings are easier to read, on a phone too.
+
+**Update:** Settings → Update, or `alpacawork deploy npm:alpacawork@0.1.13`. The database schema and Run execution format did not change from 0.1.12. From 0.1.0-beta.9 or earlier, follow the [older-beta update instructions](https://github.com/alpacakit/alpacawork/blob/v0.1.1/CHANGELOG.md#011), using `alpacawork@0.1.13` in step 4.
+
+### Highlights
+- **History behind each check.** Open a checklist item to see the events around each result, newest first: earlier verdicts, the instruction or answer that reopened the check, and who checked it with which model. ([#440](https://github.com/alpacakit/alpacawork/pull/440))
+- **A clearer AI plan limits menu.** Each period lines up with its usage and reset time, the account sits beside each agent's name, and long model and account names are shown whole. On a phone, the menu opens as a sheet you can drag to resize. ([#433](https://github.com/alpacakit/alpacawork/pull/433), [#435](https://github.com/alpacakit/alpacawork/pull/435), [#441](https://github.com/alpacakit/alpacawork/pull/441))
+- **Faster AI settings.** Settings → AI opens from the last read settings while it checks for changes. The two AI order lists show their first rows, so the settings for each agent stay within reach, and on a phone the choices fit the screen. ([#436](https://github.com/alpacakit/alpacawork/pull/436), [#438](https://github.com/alpacakit/alpacawork/pull/438))
+- **Asked about the next step.** When a task's result is ready and the next step needs your decision, such as merging its pull request, the task's agent asks you instead of only reporting it done. ([#439](https://github.com/alpacakit/alpacawork/pull/439))
+
+### Setup
+- First-run setup shows the skills and project steps while they load, and Back stays available. ([#428](https://github.com/alpacakit/alpacawork/pull/428))
+- Closing the tutorial asks before it ends and, on a computer, tells you where to start it again. The Settings item is now called Tutorial. ([#430](https://github.com/alpacakit/alpacawork/pull/430))
+- An installed web app is named alpacawork instead of the workspace's project title. ([#429](https://github.com/alpacakit/alpacawork/pull/429))
+
+### Screens
+- The History line continues across day dividers. ([#432](https://github.com/alpacakit/alpacawork/pull/432))
+
+### Fixes
+- A parent task's timeline no longer jumps when a child task's agent finishes. ([#434](https://github.com/alpacakit/alpacawork/pull/434))
+
+If alpacawork helps you, a ⭐ on GitHub is welcome.
+
 ## 0.1.12
 
 Task checklists and reusable snippets are now built in. History groups work by request and keeps your reading position when an agent starts or finishes.

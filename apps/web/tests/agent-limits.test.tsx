@@ -110,7 +110,7 @@ test("an agent whose limits are unknown shows none in its place, and no bar unti
   expect(barLimit(response([agent("claude", "unavailable"), agent("pi", "unsupported")], [row("claude")]), NOW)).toBeNull();
 });
 
-test("the bar shows two agents in the stack's order, always with the one work goes on with, then the others whose limits are read", () => {
+test("the bar shows two agents in the stack's order, always with the one work goes on with", () => {
   const shown = (agents: AgentLimits[], stack: ReturnType<typeof row>[]) => barLimits(response(agents, stack), NOW).map(shownOf);
   const claude = agent("claude", "ok", [week(37)]), codex = agent("codex", "ok", [week(8)]), copilot = agent("copilot", "ok", [week(5)]);
   const spent = (adapter: AgentLimits["adapter"]) => agent(adapter, "ok", [week(100)]);
@@ -122,11 +122,7 @@ test("the bar shows two agents in the stack's order, always with the one work go
   // An agent listed twice is one place, said by its first row that can work.
   expect(shown([agent("claude", "ok", [week(40), week(100, "Fable")]), codex], [row("claude", "fable"), row("claude", "opus"), row("codex")]))
     .toEqual([{ kind: "limited", agent: "claude", percent: 40 }, { kind: "limited", agent: "codex", percent: 8 }]);
-  // Beyond the stack: one whose limits are read fills the room; one whose limits are not, does not.
-  expect(shown([claude, agent("pi", "unsupported"), codex], [row("claude")]))
-    .toEqual([{ kind: "limited", agent: "claude", percent: 37 }, { kind: "limited", agent: "codex", percent: 8 }]);
-  expect(shown([claude, agent("codex", "unavailable")], [row("claude")])).toEqual([{ kind: "limited", agent: "claude", percent: 37 }]);
-  // Listed in the stack, an unknown one keeps its place: work may go there.
+  // An unknown one keeps its place: work may go there.
   expect(shown([claude, agent("codex", "unavailable")], [row("claude"), row("codex")]))
     .toEqual([{ kind: "limited", agent: "claude", percent: 37 }, { kind: "unknown", agent: "codex", percent: null }]);
 });
@@ -147,6 +143,8 @@ test("a reset within a day says how long until it, a later one when; a past one 
   const now = Date.parse("2026-11-24T00:00:00Z");
   const soon = resetWords("2026-11-24T02:10:00Z", now, "en", t), later = resetWords("2026-11-29T15:00:00Z", now, "en", t);
   expect(soon).toMatch(/2.*10/);
+  expect(resetWords("2026-11-24T02:10:00Z", now, "en", t, true)).toBe("in 2h 10m");
+  expect(resetWords("2026-11-24T04:00:00Z", now, "en", t, true)).toBe("in 4h");
   // Whole hours say no "0 minutes".
   expect(resetWords("2026-11-24T04:00:00Z", now, "en", t)).not.toMatch(/\b0/);
   expect(later).not.toBeNull();
@@ -159,6 +157,7 @@ test("a reset within a day says how long until it, a later one when; a past one 
   const resetAt = minuteStart + 29_000;
   const window = at(new Date(resetAt).toISOString(), week(100));
   expect(resetWords(window.resetsAt, minuteStart, "en", t)).toBe("Resets in 1 min");
+  expect(resetWords(window.resetsAt, minuteStart, "en", t, true)).toBe("in 1 min");
   expect(stoppedWords(window, minuteStart, "en", t, true)).toMatch(/^Until 3:01\sPM$/);
   expect(resetWords(window.resetsAt, resetAt, "en", t)).toBeNull();
   expect(stoppedWords(window, resetAt, "en", t, true)).toBe("Stopped");

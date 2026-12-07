@@ -7,8 +7,7 @@ import { giveFocusBack, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useCloseOnBack } from "@/lib/close-on-back";
 import { useNarrow } from "@/state/view-store";
 import { useSurfaceDocument } from "@/lib/surface";
-import { leaveSheet, sheetLanding, sheetMotion } from "@/lib/sheet-motion";
-import { listenSheetGrip, type SheetPress } from "@/lib/sheet-press";
+import { BottomSheetFrame, SheetGrip, SheetScrollRoom, useBottomSheet } from "./bottom-sheet";
 import { cn } from "@/lib/utils";
 import { Button, HEAD_MARK } from "./button";
 import { Icon } from "./icon";
@@ -154,94 +153,56 @@ function returnFocus(event: Event, returnTo: React.RefObject<readonly Element[]>
 /** A popup's heading: a head's weight at its rows' size, as a menu's group names lead their rows (tokens.css). */
 const POPUP_HEADING = "mb-2 text-base font-semibold [overflow-wrap:anywhere]";
 
-/**
- * The narrow width's bottom sheet: the dialog primitive, laid along the bottom edge. It closes as every sheet on a
- * phone does: × at its head's right, its grip (and the head under it, and what it shows when a finger goes down from
- * its top) pulled down, a press on the dim around it, Esc and Back. Its height is what it holds, so a hand only takes
- * it down: let go, it closes by the rule every sheet lets go by (sheetLanding), else it goes back up.
- */
-function Sheet({
-  open,
-  onOpenChange,
-  label,
-  heading,
-  returnTo,
-  takeFocus,
-  children,
-}: {
+/** The popup supplies modal behavior while the shared frame handles height and motion. */
+function Sheet({ open, onOpenChange, ...content }: SheetContentProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  label: string;
-  heading: React.ReactNode;
-  /** The chain of openers read when the sheet opened (`openerChain`). */
-  returnTo: React.RefObject<readonly Element[]>;
-  /** The popup's own start of focus; where it has none, the sheet's first field takes it. */
-  takeFocus: (event: Event) => boolean;
-  children: React.ReactNode;
 }) {
-  const { t } = useTranslation();
-  useEscapeLayer(open, ESCAPE_LAYER.popup, () => onOpenChange(false));
-  // Open for a moment only: Back closes it along with the page's step. It is only drawn on a phone.
-  useCloseOnBack(open, () => onOpenChange(false));
-  const [surface, setSurface] = React.useState<HTMLDivElement | null>(null);
-  const close = React.useRef(onOpenChange);
-  close.current = onOpenChange;
-  React.useEffect(() => surface ? listenToHand(surface, () => close.current(false)) : undefined, [surface]);
+  const close = () => onOpenChange(false);
+  useEscapeLayer(open, ESCAPE_LAYER.popup, close);
+  useCloseOnBack(open, close);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
+      {open && <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-(--layer-dialog) animate-fade bg-dim" />
-        <DialogPrimitive.Content
-          ref={setSurface}
-          data-slot="sheet"
-          aria-label={label}
-          className="fixed inset-x-0 bottom-0 z-(--layer-dialog) flex max-h-[80dvh] animate-sheet flex-col border-t border-lit-line bg-raised pb-(--screen-foot) text-ink outline-none"
-          onOpenAutoFocus={takeFocus}
-          onCloseAutoFocus={(event) => returnFocus(event, returnTo)}
-        >
-          {/* The grip and the head under it are held to take the sheet down, as a task's sheet's are (TaskSheet). */}
-          <div data-task-sheet-grab data-sheet-handle className="flex-none px-4">
-            <div aria-hidden="true" className="flex h-3 items-end justify-center"><span className="h-1 w-9 rounded-sm bg-line" /></div>
-            <div className="flex min-h-11 items-center gap-2">
-              <DialogPrimitive.Title className={heading ? cn(POPUP_HEADING, "mb-0 min-w-0 flex-1") : "sr-only"}>{heading ?? label}</DialogPrimitive.Title>
-              <DialogPrimitive.Close asChild>
-                <Button variant="ghost" size="icon" aria-label={t("popup.close")} title={t("popup.close")}
-                  className={cn(HEAD_MARK, "-mr-1.5 ml-auto text-muted")}><Icon name="close" /></Button>
-              </DialogPrimitive.Close>
-            </div>
-          </div>
-          <div className="min-h-0 overflow-auto overscroll-contain px-4 pb-6">{children}</div>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
+        <SheetContent {...content} close={close} />
+      </DialogPrimitive.Portal>}
     </DialogPrimitive.Root>
   );
 }
 
-/**
- * A finger (or a mouse on the grip) moving `surface` down: from the grip and the head (a field there aside), or from
- * what it shows once it goes down from its top (pullsFrom). It follows the finger down, never above where it stands.
- * Let go, it closes (`away`, leaving at the finger's speed) where sheetLanding sends a sheet away, else goes back up.
- */
-function listenToHand(surface: HTMLElement, away: () => void) {
-  const motion = sheetMotion(surface, { most: () => surface.getBoundingClientRect().height });
-  const unpin = () => { surface.style.height = ""; };
-  const press = (pull: boolean): SheetPress => ({
-    pull,
-    take: () => {
-      const from = surface.getBoundingClientRect().height;
-      let height = from;
-      motion.hold(from);
-      return {
-        follow: (rise) => { height = Math.max(0, Math.min(from, from + rise)); motion.follow(height); },
-        release: (speed) => {
-          const landing = speed === undefined ? null : sheetLanding({ height, from, speed, screen: innerHeight, rests: [from, from] });
-          if (landing?.to !== "away") return motion.settle(from, unpin, () => from);
-          leaveSheet(surface, speed);
-          away();
-        },
-      };
-    },
-  });
-  const stop = listenSheetGrip(surface, press);
-  return () => { stop(); unpin(); };
+type SheetContentProps = {
+  label: string;
+  heading: React.ReactNode;
+  returnTo: React.RefObject<readonly Element[]>;
+  takeFocus: (event: Event) => boolean;
+  children: React.ReactNode;
+};
+
+function SheetContent({ label, heading, returnTo, takeFocus, children, close }: SheetContentProps & { close: () => void }) {
+  const { t } = useTranslation();
+  const [share, setShare] = React.useState<number | null>(null);
+  const [whole, setWhole] = React.useState(false);
+  const control = useBottomSheet({ share, whole, onRest: setShare, onWhole: setWhole, onAway: close, rising: true });
+  return (
+    <DialogPrimitive.Content asChild aria-describedby={undefined} onOpenAutoFocus={takeFocus}
+      onCloseAutoFocus={(event) => returnFocus(event, returnTo)}>
+      <BottomSheetFrame ref={control.frame} whole={whole} data-slot="sheet"
+        data-sheet-fit={control.height === null || undefined}
+        className="z-(--layer-dialog) flex flex-col border-t border-lit-line bg-raised pb-(--screen-foot) text-ink outline-none
+          [&[data-sheet-fit]:not([data-sheet-held])]:max-h-[80dvh] data-whole:border-transparent data-whole:pt-(--screen-top)">
+        <SheetGrip title={t("reader:sheet.grip")} />
+        <div {...control.grip} data-sheet-handle className="flex min-h-11 flex-none items-center gap-2 px-4">
+          <DialogPrimitive.Title className={heading ? cn(POPUP_HEADING, "mb-0 min-w-0 flex-1") : "sr-only"}>{heading ?? label}</DialogPrimitive.Title>
+          <DialogPrimitive.Close asChild>
+            <Button variant="ghost" size="icon" aria-label={t("popup.close")} title={t("popup.close")}
+              className={cn(HEAD_MARK, "-mr-1.5 ml-auto text-muted")}><Icon name="close" /></Button>
+          </DialogPrimitive.Close>
+        </div>
+        <div data-sheet-scroll className="min-h-0 overflow-auto overscroll-contain px-4 pb-6">
+          {children}<SheetScrollRoom />
+        </div>
+      </BottomSheetFrame>
+    </DialogPrimitive.Content>
+  );
 }

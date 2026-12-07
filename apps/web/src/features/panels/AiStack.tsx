@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { AgentMark } from '@/components/ui/agent-mark';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,8 @@ export const stackHeadingId = (kind: StackKind) => `settings-ai-stack-${kind}`;
 /** The heading each list is named by, where a refused save says which list it is. */
 export const stackTitleKey = (kind: StackKind) => kind === 'tasks' ? 'agentSettings.aiStack.title' as const : 'agentSettings.coordinatorStack.title' as const;
 
+const FOLDED_ROWS = 2;
+
 /**
  * One AI stack: the rows its AIs run on, in order. The first is where they start (the default); when one is unavailable,
  * the next takes over. Each row is an agent and a value of each of its choices; the same
@@ -32,6 +34,15 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: 
 }) {
   const { t } = useTranslation('panels');
   const issues = stackIssues(rows, agents);
+  const hiddenRows = rows.slice(FOLDED_ROWS);
+  const hiddenIssue = hiddenRows.some(row => refusedRows?.get(row.id) || issues.some(issue => issue.rowId === row.id));
+  const [expanded, setExpanded] = useState(false);
+  // A row brought into view for an error stays in view while the person fixes it.
+  if (hiddenIssue && !expanded) setExpanded(true);
+  const canFold = hiddenRows.length > 0;
+  const folded = canFold && !expanded;
+  const shown = folded ? rows.slice(0, FOLDED_ROWS + 1) : rows;
+  const listId = `${stackHeadingId(kind)}-rows`;
   const enabled = defaultAgentOrder(agents.filter(agent => agent.enabled !== false), agent => agent.name);
   const start = kind === 'coordinator' ? coordinatorStart : startValues;
   const added = newStackRow(agents, rows, start);
@@ -44,7 +55,8 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: 
   useEffect(() => {
     if (!focus) return;
     setFocus(null);
-    const row = focus.row === null ? null : list.current?.querySelector<HTMLElement>(`[data-ai-stack-row-id="${focus.row}"]`);
+    const rows = list.current?.querySelectorAll<HTMLElement>('[data-ai-stack-row-id]') ?? [];
+    const row = Array.from(rows).find(element => element.dataset.aiStackRowId === focus.row);
     if (!row) { add.current?.focus(); return; }
     if (focus.part === 'choice') (row.querySelector<HTMLElement>('[data-ai-stack-choice] select') ?? row.querySelector<HTMLElement>('select'))?.focus();
     // A control the move made unusable still holds the focus for a moment (the other row moved past it): that is lost too.
@@ -53,24 +65,43 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: 
   }, [focus]);
   return <div className="flex flex-col gap-2">
     {/* Brought into view with room above it, so its edge stands clear of the tabs' rule. */}
-    <section aria-labelledby={stackHeadingId(kind)} data-ai-stack={kind} className="@container/ai-stack min-w-0 scroll-mt-4 rounded-lg border border-line bg-raised">
+    <section aria-labelledby={stackHeadingId(kind)} data-ai-stack={kind} className="@container/ai-stack min-w-0 scroll-mt-4 rounded-lg border border-line bg-raised [--stack-peek:--spacing(11)] narrow:[--stack-peek:--spacing(18)]">
       <div className="px-4 pt-4 pb-3 narrow:px-3">
         {/* Focusable by the screen alone: the input's AI opens the settings onto it. */}
         <h3 id={stackHeadingId(kind)} tabIndex={-1} className="text-base font-semibold">{t(stackTitleKey(kind))}</h3>
         <p className="mt-1 text-sm text-pretty text-muted [word-break:auto-phrase]">{t(kind === 'tasks' ? 'agentSettings.aiStack.lead' : 'agentSettings.coordinatorStack.lead')}</p>
       </div>
-      <ol ref={list} aria-labelledby={stackHeadingId(kind)} className="m-0 list-none p-0">
-        {rows.map((row, index) => <StackRow key={row.id} row={row} index={index} count={rows.length}
+      <ol id={listId} ref={list} aria-labelledby={stackHeadingId(kind)} className="m-0 list-none p-0">
+        {shown.map((row, index) => <StackRow key={row.id} row={row} index={index} count={rows.length} peek={folded && index === FOLDED_ROWS}
           canRemove={!enabled.some(agent => agent.name === row.agent) || rows.some(other => other !== row && other.agent === row.agent)}
           agents={agents} enabled={enabled} start={start}
           issues={issues.filter(issue => issue.rowId === row.id)} refused={refusedRows?.get(row.id)} repeats={repeatedRow(rows, index, agents)}
           onChange={next => onChange(rows.map(was => was.id === row.id ? next : was))}
-          onMove={by => { onChange(moveRow(rows, index, by)); setFocus({ row: row.id, part: 'control' }); }}
+          onMove={by => {
+            if (index + by >= FOLDED_ROWS) setExpanded(true);
+            onChange(moveRow(rows, index, by));
+            setFocus({ row: row.id, part: 'control' });
+          }}
           onRemove={() => { onChange(rows.filter(was => was.id !== row.id)); setFocus({ row: (rows[index + 1] ?? rows[index - 1])?.id ?? null, part: 'control' }); }} />)}
       </ol>
-      <div className="border-t border-line px-4 py-3 narrow:px-3">
-        <Button ref={add} type="button" variant="outline" disabled={!added} data-ai-stack-add onClick={() => { if (added) { onChange([...rows, added]); setFocus({ row: added.id, part: 'choice' }); } }}>
-          {t(rows.length ? 'agentSettings.aiStack.add' : 'agentSettings.aiStack.addFirst')}</Button>
+      <div className="relative border-t border-line px-4 py-3 narrow:px-3">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {canFold && <Button type="button" variant="quiet" aria-expanded={!folded} aria-controls={listId} disabled={hiddenIssue}
+            className={cn(folded && 'before:absolute before:inset-x-0 before:bottom-full before:h-(--stack-peek)')}
+            onClick={() => setExpanded(folded)}>
+            <Icon name={folded ? 'down' : 'up'} className="size-4" />
+            {folded ? t('agentSettings.aiStack.showMore', { count: hiddenRows.length }) : t('agentSettings.aiStack.collapse')}
+          </Button>}
+          <Button ref={add} type="button" variant="outline" disabled={!added} data-ai-stack-add className={cn(canFold && 'ms-auto')}
+            onClick={() => {
+              if (!added) return;
+              setExpanded(true);
+              onChange([...rows, added]);
+              setFocus({ row: added.id, part: 'choice' });
+            }}>
+            {t(rows.length ? 'agentSettings.aiStack.add' : 'agentSettings.aiStack.addFirst')}
+          </Button>
+        </div>
         {issues.some(issue => issue.kind === 'empty') && <FieldError className="mt-2">{t('agentSettings.aiStack.issue.empty')}</FieldError>}
         {refused && <FieldError className="mt-2">{refused}</FieldError>}
       </div>
@@ -80,14 +111,12 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: 
 
 /**
  * One AI in the order: its place (the primary, or which fallback), the AI itself — its agent and the values it runs with,
- * on one line, each value named inside its own box as wide as what it holds — and its controls, at the end of the line.
- * Values follow the agent when the line is full. In a list too narrow for that (Settings beside its side list in a small
- * window, a phone) the place and the controls head each row and the AI takes the whole width under them, its values under
- * its agent, so every row keeps one shape. A move the row cannot make is not offered; its room is kept, so the controls
- * line up. What is wrong with the row is said under the AI, and a refused value's box is marked.
+ * on one line when there is room, and its controls at the end. In a narrow list the place and the controls head the row.
+ * On a phone short choices share a line, and long values wrap inside their own box. A move the row cannot make keeps
+ * its space so the controls line up. Row errors are shown below the choices and a refused value's box is marked.
  */
-function StackRow({ row, index, count, canRemove, agents, enabled, start, issues, refused, repeats, onChange, onMove, onRemove }: {
-  row: StackRowDraft; index: number; count: number; canRemove: boolean; agents: AgentDraft[]; enabled: AgentDraft[]; start: typeof startValues; issues: StackIssue[]; refused?: string;
+function StackRow({ row, index, count, peek, canRemove, agents, enabled, start, issues, refused, repeats, onChange, onMove, onRemove }: {
+  row: StackRowDraft; index: number; count: number; peek: boolean; canRemove: boolean; agents: AgentDraft[]; enabled: AgentDraft[]; start: typeof startValues; issues: StackIssue[]; refused?: string;
   repeats: number | null; onChange: (row: StackRowDraft) => void; onMove: (by: -1 | 1) => void; onRemove: () => void;
 }) {
   const { t } = useTranslation('panels');
@@ -110,36 +139,29 @@ function StackRow({ row, index, count, canRemove, agents, enabled, start, issues
   };
   const invalid = issues.some(issue => issue.kind !== 'value') || !!refused;
   return <li data-ai-stack-row={row.agent} data-ai-stack-row-id={row.id} data-invalid={issues.length || refused ? '' : undefined} data-repeats={repeats === null ? undefined : repeats + 1}
-    className="flex flex-wrap items-start gap-x-3 gap-y-1 border-t border-line px-4 py-2.5 narrow:px-3">
+    inert={peek || undefined} aria-hidden={peek || undefined}
+    className={cn('flex flex-wrap items-start gap-x-3 gap-y-1 border-t border-line px-4 py-2.5 narrow:px-3',
+      peek && 'h-(--stack-peek) overflow-hidden opacity-60 mask-[linear-gradient(to_bottom,black_40%,transparent)]')}>
     <span aria-hidden className={cn('flex h-control-md min-w-12 flex-none items-center whitespace-nowrap @max-[36.5rem]/ai-stack:flex-1', index === 0 ? 'font-semibold' : 'text-muted')}>{name}</span>
     <div className="flex min-w-0 flex-1 flex-col gap-1.5 @max-[36.5rem]/ai-stack:order-last @max-[36.5rem]/ai-stack:basis-full">
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        {/* The agent's logo stands inside its box, before its name (a choice's own words cannot carry a drawing). The box is
-            the control, as the values' boxes are: Safari keeps no room inside a select for the logo. */}
-        <label
-          className={cn('flex h-control-md max-w-full min-w-0 items-center gap-1.5 rounded-sm border border-line ps-2.5 hover:border-lit-line has-[:focus-visible]:[outline:1px_solid_var(--muted)] has-[:focus-visible]:[outline-offset:2px] @max-[36.5rem]/ai-stack:basis-full', invalid && 'border-warn hover:border-warn')}>
-          <AgentMark name={row.agent} className="pointer-events-none size-4 flex-none" />
-          <NativeSelect className="h-full min-h-0 min-w-0 border-0 bg-transparent ps-0 pe-1.5 font-semibold [field-sizing:content] focus-visible:outline-none narrow:text-md"
-            value={row.agent} aria-invalid={invalid || undefined}
-            aria-label={t('agentSettings.aiStack.agentFor', { role: name })}
-            onChange={event => { const next = agents.find(each => each.name === event.target.value); if (next) onChange(withRowAgent(next, row, start)); }}>
-            {!listed && <option value={row.agent}>{row.agent}</option>}
-            {enabled.map(each => <option key={each.id} value={each.name}>{each.name}</option>)}
-          </NativeSelect>
-        </label>
-        {/* Each value is named by its key as the agent's settings write it, the same for every agent. */}
-        {choices.map(({ key, value, refused, candidates }) => <label key={key} data-ai-stack-choice={key}
-                    // The box is the control: the keyboard's mark is drawn round it, not round the select inside.
-          className={cn('flex h-control-md max-w-full min-w-0 items-center rounded-sm border border-line hover:border-lit-line has-[:focus-visible]:[outline:1px_solid_var(--muted)] has-[:focus-visible]:[outline-offset:2px]', refused && 'border-warn hover:border-warn')}>
-          <span className="ps-2.5 font-mono text-xs text-soft">{key}</span>
-          <NativeSelect className={cn('h-full min-h-0 min-w-0 border-0 bg-transparent ps-1.5 pe-1.5 font-mono [field-sizing:content] focus-visible:outline-none narrow:text-md', value === null && 'text-soft')}
-            value={optionValue(value)} aria-invalid={refused || undefined} aria-label={t('agentSettings.aiStack.valueFor', { role: name, row: text.row(key) })}
-            onChange={event => onChange(withRowValue(row, key, event.target.value === '-' ? null : event.target.value))}>
-            {/* A refused value is still shown as it is written; the box's mark and the line under the AI say why. */}
-            {refused && <option value={optionValue(value)}>{shown(value)}</option>}
-            {candidates.map(each => <option key={optionValue(each)} value={optionValue(each)}>{shown(each)}</option>)}
-          </NativeSelect>
-        </label>)}
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 narrow:items-stretch narrow:gap-2">
+        <StackSelect
+          leading={<AgentMark name={row.agent} className="pointer-events-none size-4 flex-none" />}
+          selectedText={row.agent} value={row.agent} aria-invalid={invalid || undefined}
+          aria-label={t('agentSettings.aiStack.agentFor', { role: name })}
+          onChange={event => { const next = agents.find(each => each.name === event.target.value); if (next) onChange(withRowAgent(next, row, start)); }}>
+          {!listed && <option value={row.agent}>{row.agent}</option>}
+          {enabled.map(each => <option key={each.id} value={each.name}>{each.name}</option>)}
+        </StackSelect>
+        {choices.map(({ key, value, refused, candidates }) => <StackSelect key={key} choice={key}
+          leading={<span className="ps-2.5 font-mono text-xs text-soft narrow:max-w-24 narrow:shrink-0 narrow:ps-0 narrow:[overflow-wrap:anywhere]">{key}</span>}
+          selectedText={shown(value)} value={optionValue(value)} aria-invalid={refused || undefined}
+          aria-label={t('agentSettings.aiStack.valueFor', { role: name, row: text.row(key) })}
+          onChange={event => onChange(withRowValue(row, key, event.target.value === '-' ? null : event.target.value))}>
+          {/* A refused value stays visible with the error until the user chooses a replacement. */}
+          {refused && <option value={optionValue(value)}>{shown(value)}</option>}
+          {candidates.map(each => <option key={optionValue(each)} value={optionValue(each)}>{shown(each)}</option>)}
+        </StackSelect>)}
       </div>
       {(issues.length > 0 || refused || repeats !== null) && <div className="flex flex-col gap-1">
         {issues.map((issue, at) => <FieldError key={at}>{issueText(issue)}</FieldError>)}
@@ -154,4 +176,28 @@ function StackRow({ row, index, count, canRemove, agents, enabled, start, issues
         disabled={!canRemove} onClick={onRemove}><Icon name="close" className="size-4" /></Button>
     </div>
   </li>;
+}
+
+
+// Native selects display their selected option on a single line. On phones the separate text sets the box's size
+// and wraps when needed. The native control still covers the entire box and owns focus, input and the system menu.
+function StackSelect({ leading, choice, selectedText, ...select }: ComponentProps<typeof NativeSelect> & {
+  leading: ReactNode;
+  choice?: string;
+  selectedText: string;
+}) {
+  const textStyle = choice ? 'font-mono' : 'font-semibold';
+  const muted = select.value === '-' && !!choice;
+  return <label data-ai-stack-choice={choice}
+    className={cn('flex h-control-md max-w-full min-w-0 items-center rounded-sm border border-line hover:border-lit-line has-[:focus-visible]:[outline:1px_solid_var(--muted)] has-[:focus-visible]:[outline-offset:2px]',
+      choice ? '' : 'gap-1.5 ps-2.5 @max-[36.5rem]/ai-stack:basis-full',
+      'narrow:relative narrow:h-auto narrow:min-h-11 narrow:grow narrow:basis-auto narrow:gap-[5px] narrow:py-1.5 narrow:ps-2 narrow:pe-[22px]',
+      select['aria-invalid'] && 'border-warn hover:border-warn')}>
+    {leading}
+    <span aria-hidden="true" className={cn('hidden min-w-0 text-base [overflow-wrap:anywhere] narrow:block', textStyle, muted && 'text-soft')}>{selectedText}</span>
+    <Icon name="down" aria-hidden="true" className="pointer-events-none absolute end-1.5 top-1/2 hidden size-3 -translate-y-1/2 narrow:block" />
+    <NativeSelect {...select} className={cn('h-full min-h-0 min-w-0 border-0 bg-transparent pe-1.5 [field-sizing:content] focus-visible:outline-none',
+      choice ? 'ps-1.5' : 'ps-0', textStyle, muted && 'text-soft',
+      'narrow:absolute narrow:inset-0 narrow:w-full narrow:text-md narrow:opacity-0')} />
+  </label>;
 }

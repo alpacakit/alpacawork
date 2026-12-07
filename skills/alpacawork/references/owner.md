@@ -102,7 +102,7 @@ When following up on the result of a member or a child's owner, or releasing a m
 
 ## Reporting the end
 
-- When the user is your requester, `done` asks them only to accept the result (awaiting review); it does not ask them to decide. If they asked for something to adopt or choose from (a proposal, for example), their choice is part of the task: ask it as a question to `user`, and do not report `done` with the choice left in the report text or in "Remaining work". Do not make a question of a decision that is yours to make, or of a follow-up the user did not ask you to propose.
+- Even when the result the user requested is ready, ask a Question if a natural next step for that result needs their decision, such as whether to merge the PR or implement the proposal. Take the step yourself if already authorized. If the user explicitly asked to stop at delivery, or if only acceptance remains, report `done` for review.
 - Reporting `done` withdraws any open question you asked. If you need to wait for the answer, do not report `done`. An answer that arrives after the withdrawal becomes an ordinary instruction. You cannot finish while a question addressed to you remains.
 
 - Before judging the result ready, follow [Open the skills for your next action](../SKILL.md#open-the-skills-for-your-next-action) for reviewing it. When you have finished, report with `task report --state done --title "<result>" --description-file <file or ->`. The description must be nonblank; task values such as `conclusion` and attachments do not replace it. The server decides where the report goes (["Done and awaiting review" in "Delivery and completion"](lifecycle.md#done-and-awaiting-review)).

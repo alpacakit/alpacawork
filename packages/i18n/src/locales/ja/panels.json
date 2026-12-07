@@ -7,6 +7,7 @@
     "aiStack": {
       "add": "＋ 予備の AI を追加",
       "addFirst": "＋ メインの AI を追加",
+      "collapse": "折りたたむ",
       "agentFor": "「{{role}}」のエージェント",
       "agentsNote": "有効なエージェントは、上の2つの一覧に自動で追加されます。",
       "agentsTitle": "エージェントごとの設定",
@@ -22,6 +23,7 @@
       "remove": "「{{role}}」を消す",
       "repeated": "「{{role}}」と同じなので使われません。",
       "saveRefused": "「{{list}}」に直す所があるため、保存できませんでした。赤字の所を直してから、もう一度保存してください。",
+      "showMore_other": "他 {{count}} 件を表示",
       "showRow": "直す行へ",
       "title": "タスクを進める AI",
       "up": "「{{role}}」を上へ",
@@ -421,8 +423,8 @@
       "aiLanguage": "AI とのやり取りの言語",
       "awayAfter": "操作がないと離席に",
       "awayAfterHelp": "離席中にだけ通知を送ります",
-      "guide": "はじめかたの案内",
-      "guideHelp": "初めて使うときの案内を、最初の一歩からもう一度表示します。",
+      "guide": "チュートリアル",
+      "guideHelp": "初めて使うときのチュートリアルを、最初からもう一度表示します。",
       "guideShow": "もう一度表示",
       "issue": {
         "conflict": "別の画面で変更されました。最新値を確認してください。",

@@ -13,9 +13,12 @@ import { markRead } from "@/state/read-store";
 /** The AI and General tabs show limits, Jev, typed agents and the AI stacks of one draft; config/set receives one derived agents: block. */
 export type ServerDraft = z.infer<typeof serverAgentDraftSchema>;
 
-export function serverDraft(settings: ServerSettings): ServerDraft {
+export function serverDraft(settings: ServerSettings, previous?: ServerDraft): ServerDraft {
   const agents = readServerAgents(settings.agentsText);
-  const stacks = { aiStack: readStack(settings.aiStack), coordinatorAiStack: readStack(settings.coordinatorAiStack) };
+  const stacks = {
+    aiStack: readStack(settings.aiStack, previous?.aiStack),
+    coordinatorAiStack: readStack(settings.coordinatorAiStack, previous?.coordinatorAiStack),
+  };
   return { limits: { ...settings.limits }, /* jev: { ...settings.jev }, */ agents,
     ...(agents.ok ? syncAiStacks(stacks, agents.value.agents) : stacks) };
 }

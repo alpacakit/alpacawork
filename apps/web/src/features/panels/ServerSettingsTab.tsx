@@ -9,7 +9,7 @@ import { Caret, DisclosureSummary } from "@/components/ui/caret";
 import { SettingsActions } from "@/components/settings/SettingsActions";
 import { FieldError, FieldHint } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ReadFailure } from "@/components/ui/loadable";
+import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { cn } from "@/lib/utils";
 import { useSettingsDraft } from "./settings-leave";
 import { AgentSettings } from './AgentSettings';
@@ -22,7 +22,6 @@ import { agentDraftIssueText } from './agent-settings-issues';
 import { STACK_FIELDS, serverAgentDraftSchema, serverAgentsYaml, stackKind, type StackField } from './server-agent-draft';
 import { apiError } from "@/data/client";
 import type { WriteBasis } from "@/data/connection";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useAgentStatus, useSaveServerSettings, useServerSettings, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { intentKey, useWriteIntent } from "@/data/write-intent";
 import { useAnswerGuard } from "@/features/forms/answer-guard";
@@ -89,14 +88,11 @@ function focusStackIssue(field: StackField) {
 
 type ServerDraftContextValue = {
   form: ServerForm<ServerDraft>;
-  /** What stands in the draft's place while config.yaml is read, or when it can't be: null once the draft is ready. */
-  unready: ReactNode;
-  /** The draft is still being read (no failure): the places it fills show their placeholders. */
-  loading: boolean;
+  ready: boolean;
+  readFailure: ReactNode;
+  recovery: { failure: ReactNode; unconfirmed: boolean; unproven: boolean } | null;
   actions: ReturnType<typeof serverDraftActions>;
   reload: () => Promise<void>;
-  unconfirmed: boolean;
-  unproven: boolean;
   save: () => void;
   discard: () => void;
   /** Shows a refused stack's row to fix, in the AI tab. */
@@ -124,8 +120,10 @@ export function ServerDraftProvider({ show, focusStack, children }: {
 }) {
   const { t } = useTranslation("panels");
   const server = useServerSettings(true);
+  const loaded = readableSettings(server.data) ? server.data : undefined;
+  const [initial] = useState(() => loaded && { hash: loaded.hash, draft: serverDraft(loaded) });
+  const [hash, setHash] = useState<string | null>(initial?.hash ?? null);
   const environmentFile = useEnvironmentFile().data;
-  const [hash, setHash] = useState<string | null>(null);
   const root = useWorkspaceInfo(info => info.root);
   const writeDisabled = useWriteDisabled();
   /** Advanced options start folded; a save their limits refuse opens them. */
@@ -134,7 +132,7 @@ export function ServerDraftProvider({ show, focusStack, children }: {
   const intent = useWriteIntent<ConfigPayload, ServerSettings>(intentKey(root, "server-settings", null), input => ({ path: 'config/set', response: 'settings', body: { expectedConfigHash: input.expected, config: input.yaml, agents: input.agents } }));
   const send = (input: ConfigPayload, opId: string, basis?: WriteBasis) => saveSettings.mutateAsync({ ...input, opId, basis });
   const writes = settingsWrites([intent], send);
-  const form = useServerForm<ServerDraft>({ schema: serverAgentDraftSchema, issueField: draftFieldOf,
+  const form = useServerForm<ServerDraft>({ schema: serverAgentDraftSchema, issueField: draftFieldOf, defaultValues: initial?.draft,
     submit: async valid => {
       if (hash === null || writeDisabled || writes.busy) return false;
       const answer = capture();
@@ -152,21 +150,22 @@ export function ServerDraftProvider({ show, focusStack, children }: {
     },
   });
   const capture = useAnswerGuard(form);
-  const [reloading, setReloading] = useState(false);
+  const [reloadKind, setReloadKind] = useState<"read" | "check" | null>(null);
   const { isSubmitting, isDirty } = useFormState({ control: form.control });
-  const { reset } = form;
+  const { getValues, reset } = form;
   const applySettings = useCallback((settings: ServerSettings, nextHash: string) => {
-    reset(serverDraft(settings));
+    reset(serverDraft(settings, getValues()));
     setHash(nextHash);
-  }, [reset]);
-  const loaded = readableSettings(server.data) ? server.data : undefined;
+  }, [getValues, reset]);
   const ready = hash !== null;
-  // The draft starts from a read of config.yaml made for this opening, not a cached one; later reads do not move it.
+  // A cached copy opens the editor. Only a clean draft can pick up a new baseline in the background.
+  // Edits keep their original hash for the conflict check, and uncertain writes still need explicit recovery.
+  const canRefresh = !isDirty && !isSubmitting && !reloadKind && !writes.busy && !form.blocked;
   useEffect(() => {
-    if (loaded && !ready && server.isFetchedAfterMount) applySettings(loaded, loaded.hash);
-  }, [loaded, ready, applySettings, server.isFetchedAfterMount]);
+    if (loaded && loaded.hash !== hash && (!ready || canRefresh)) applySettings(loaded, loaded.hash);
+  }, [loaded, hash, ready, canRefresh, applySettings]);
 
-  const actions = serverDraftActions({ dirty: isDirty, writeDisabled, awaited: isSubmitting || reloading, writes });
+  const actions = serverDraftActions({ dirty: isDirty, writeDisabled, awaited: isSubmitting || reloadKind !== null, writes });
   const focusKind = focusStack?.kind, focusRequest = focusStack?.request;
   useEffect(() => {
     if (focusKind === undefined || !ready) return;
@@ -216,24 +215,27 @@ export function ServerDraftProvider({ show, focusStack, children }: {
 
   // Marked while it runs, so neither place reads again or saves meanwhile.
   const reload = async () => {
-    setReloading(true);
+    setReloadKind(writes.unconfirmed ? "check" : "read");
     try {
       const answer = capture();
       if (writes.unconfirmed && await writes.check(form) === "retained") return;
-      const latest = (await server.refetch()).data;
-      if (!readableSettings(latest) || !answer.sameDraft()) return;
+      const latest = await server.refetch();
+      if (!latest.isSuccess || !readableSettings(latest.data) || !answer.sameDraft()) return;
       writes.clear(form);
-      applySettings(latest, latest.hash);
-    } finally { setReloading(false); }
+      applySettings(latest.data, latest.data.hash);
+    } finally { setReloadKind(null); }
   };
-  const unready = server.data?.error ? <ReadFailure what={t("settings.server.readError")} error={apiError(server.data.error)} retry={() => void reload()} disabled={!actions.reread} />
-    : server.isError ? <ReadFailure what={t("settings.personal.loadError")} error={server.error} retry={() => void reload()} disabled={!actions.reread} />
-    : null;
-  // Still reading: each place the draft fills draws its own shape meanwhile (`unready` is only a read that failed).
-  const loading = !unready && (!loaded || !ready);
+  const fileError = server.isSuccess ? server.data.error : undefined;
+  const readError = server.error ?? (fileError ? apiError(fileError) : null);
+  // Acquire the draft before offering save recovery. After that, the footer owns its action and any read failure.
+  const unconfirmed = writes.unconfirmed || reloadKind === "check";
+  const recoveringSave = ready && (form.blocked || unconfirmed);
+  const readFailure = readError && <ReadFailure what={t(fileError ? "settings.server.readError" : "settings.personal.loadError")} error={readError}
+    retry={recoveringSave ? undefined : () => void server.refetch()} disabled={server.isFetching || !actions.reread} />;
+  const recovery = recoveringSave ? { failure: readFailure, unconfirmed, unproven: writes.unproven } : null;
 
-  return <ServerDraftContext.Provider value={{ form, unready, loading, actions, reload,
-    unconfirmed: writes.unconfirmed, unproven: writes.unproven, save, discard, showStack, advancedOpen, setAdvancedOpen,
+  return <ServerDraftContext.Provider value={{ form, ready, actions, reload,
+    readFailure: recovery ? null : readFailure, recovery, save, discard, showStack, advancedOpen, setAdvancedOpen,
     environmentFile }}>
     <FormProvider {...form}>{children}</FormProvider>
   </ServerDraftContext.Provider>;
@@ -242,21 +244,23 @@ export function ServerDraftProvider({ show, focusStack, children }: {
 /** One action row for the server draft, shown with either of its editors. */
 export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
   const { t } = useTranslation("panels");
-  const { form, actions, reload, unconfirmed, unproven, save, discard, showStack, loading, unready, advancedOpen } = useServerDraft();
+  const { form, actions, reload, recovery, save, discard, showStack, ready, advancedOpen } = useServerDraft();
   const { isDirty, isSubmitting, errors, dirtyFields } = useFormState({ control: form.control });
-  if (loading || unready || tab === "general" && !advancedOpen && !isDirty && !form.blocked) return null;
+  if (!ready || tab === "general" && !advancedOpen && !isDirty && !recovery) return null;
 
+  const unconfirmed = recovery?.unconfirmed ?? false;
   const changed = PLACE_ORDER.filter(place => Object.keys(dirtyFields).some(name => partOf(name)?.place === place));
   const placeName = (place: DraftPlace) => place === "ai" ? t("settings.tabs.ai") : `${t("settings.tabs.general")} → ${t("settings.server.advanced")}`;
   let status = "";
   if (isSubmitting) status = t("settings.personal.saving");
   else if (!unconfirmed && isDirty) status = changed.length
     ? t("settings.status.dirtyIn", { places: changed.map(placeName).join(t("settings.status.placeSeparator")) }) : t("settings.status.dirty");
-  else if (!unconfirmed && !form.blocked) status = t("settings.status.saved");
-  const hasIssues = errors.root?.server || unconfirmed || STACK_FIELDS.some(field => errors[field]);
+  else if (!recovery) status = t("settings.status.saved");
+  const hasIssues = errors.root?.server || unconfirmed || recovery?.failure || STACK_FIELDS.some(field => errors[field]);
   return <div data-settings-foot className="flex-none">
     <SettingsActions status={status} issues={hasIssues && <>
-      <SettingsSaveError form={form} reread={reload} unconfirmed={unconfirmed} unproven={unproven} disabled={!actions.reread} />
+      <SettingsSaveError form={form} reread={reload} unconfirmed={unconfirmed} unproven={recovery?.unproven ?? false} disabled={!actions.reread} />
+      {recovery?.failure}
       {STACK_FIELDS.map(field => errors[field] && <FieldError key={field} data-ai-stack-refused={stackKind(field)} className="mt-type-close">
         {t('agentSettings.aiStack.saveRefused', { list: t(stackTitleKey(stackKind(field))) })}{' '}
         <Button type="button" variant="ref" onClick={() => showStack(field)}>{t('agentSettings.aiStack.showRow')}</Button></FieldError>)}
@@ -273,12 +277,13 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
  */
 export function AiSettingsTab() {
   const { t } = useTranslation("panels");
-  const { unready, loading, actions, environmentFile } = useServerDraft();
+  const { ready, readFailure, actions, environmentFile } = useServerDraft();
   const scope = <FieldHint className="mb-6">{t("settings.server.aiNote")}</FieldHint>;
-  if (loading) return <>{scope}<RegionSkeleton shape="settingsAi" /></>;
-  if (unready) return <>{scope}{unready}<WorkspaceFolderLine /></>;
+  if (!ready) return <>{scope}{readFailure ? <>{readFailure}<WorkspaceFolderLine /></>
+    : <PendingRegion pending shape="settingsAi" />}</>;
   return <>
     {scope}
+    {readFailure}
     <EnvironmentFileProblems file={environmentFile} />
     <AiFields disabled={!actions.edit} environmentFile={environmentFile?.path} />
     <FieldHint className="mt-4">{t("settings.server.effect")}</FieldHint>
@@ -358,18 +363,21 @@ function AiFields({ disabled, environmentFile }: { disabled: boolean; environmen
  */
 export function AdvancedServerOptions() {
   const { t } = useTranslation("panels");
-  const { unready, loading, advancedOpen, setAdvancedOpen } = useServerDraft();
+  const { ready, readFailure, advancedOpen, setAdvancedOpen } = useServerDraft();
   return <details id="server-advanced" className="border-t border-line" open={advancedOpen}
     onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}>
     {/* Closed, the fold is a row of the tab's list: the same line over it and the same height. */}
     <DisclosureSummary className={cn(SETTING_ROW_SIZE, "flex-wrap content-center gap-x-2 text-base font-semibold")}>
       <Caret open={advancedOpen} />{t("settings.server.advanced")}</DisclosureSummary>
     <FieldHint>{t("settings.server.advancedNote")}</FieldHint>
-    <div className="mt-2 pb-6">{loading ? <RegionSkeleton shape="settingRows" rows={3} /> : unready ?? <>
-      <LimitFields />
-      <ServerYamlExample />
-      <FieldHint className="mt-3">{t("settings.server.effect")}</FieldHint>
-    </>}</div>
+    <div className="mt-2 pb-6">
+      {readFailure}
+      {ready ? <>
+        <LimitFields />
+        <ServerYamlExample />
+        <FieldHint className="mt-3">{t("settings.server.effect")}</FieldHint>
+      </> : <PendingRegion pending={!readFailure} shape="settingRows" />}
+    </div>
   </details>;
 }
 

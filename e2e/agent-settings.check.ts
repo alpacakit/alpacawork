@@ -45,6 +45,8 @@ test('a model added in the settings is kept, offered when asking, and given to t
   }
   for (const [kind, effort] of [['tasks', 'medium'], ['coordinator', 'low']] as const) {
     const stack = page.locator(`[data-ai-stack="${kind}"]`);
+    await expect(stack.getByRole('listitem')).toHaveCount(2);
+    await stack.getByRole('button', { name: 'Show 4 more' }).click();
     await expect.poll(() => stack.locator('[data-ai-stack-row]').evaluateAll(items => items.map(item => item.getAttribute('data-ai-stack-row'))))
       .toEqual(['fake', 'agy', 'grok', 'copilot', 'pi', 'opencode']);
     await expect(stack.locator('[data-ai-stack-row="agy"] [data-ai-stack-choice="effort"] select')).toHaveValue(effort);
@@ -111,4 +113,48 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await form.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.locator('[data-agent-name="codex-review"]')).toBeVisible();
   await expect(fromHeading).toBeFocused();
+});
+
+test.describe('AI stack controls on a phone', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('short choices share a line and a long model fits at a narrower width', async ({ page, runtime }) => {
+    const longModel = 'example-provider/long-reasoning-model-preview-2026-12';
+    writeFixtureConfig(runtime.root, stringify({
+      agents: {
+        claude: { enabled: false },
+        pi: { enabled: true },
+        codex: { enabled: true, params: { model: ['gpt-6.2-astra', longModel] } },
+      },
+      aiStack: [{ agent: 'pi', values: {} }, { agent: 'codex', values: { model: 'gpt-6.2-astra' } }],
+      coordinatorAiStack: [{ agent: 'codex', values: { model: longModel } }],
+    }));
+    await open(page, runtime);
+    await page.keyboard.press('Control+,');
+    await page.getByRole('tab', { name: 'AI', exact: true }).click();
+
+    const pi = page.locator('[data-ai-stack="tasks"] [data-ai-stack-row="pi"]');
+    const agent = pi.getByLabel('Primary: Agent');
+    await expect(agent).toHaveValue('pi');
+    const [agentBox, effortBox] = await Promise.all([
+      pi.locator('label').filter({ has: page.getByLabel('Primary: Agent') }).boundingBox(),
+      pi.locator('label').filter({ has: page.getByLabel('Primary: Effort') }).boundingBox(),
+    ]);
+    expect(agentBox!.y).toBeCloseTo(effortBox!.y, 0);
+    expect(effortBox!.height).toBeGreaterThanOrEqual(44);
+
+    await page.setViewportSize({ width: 320, height: 844 });
+    const row = page.locator('[data-ai-stack="coordinator"] [data-ai-stack-row="codex"]');
+    const model = row.getByLabel('Primary: Model');
+    const choice = row.locator('[data-ai-stack-choice="model"]');
+    await expect(choice.getByText(longModel, { exact: true }).filter({ visible: true })).toBeVisible();
+    await choice.scrollIntoViewIfNeeded();
+    const box = (await choice.boundingBox())!;
+    expect(box.height).toBeGreaterThan(44);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    await page.touchscreen.tap(box.x + box.width - 8, box.y + box.height / 2);
+    await expect(model).toBeFocused();
+    await model.selectOption('gpt-6.2-astra');
+    await expect(choice.getByText('gpt-6.2-astra', { exact: true }).filter({ visible: true })).toBeVisible();
+  });
 });

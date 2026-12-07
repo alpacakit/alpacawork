@@ -7,6 +7,7 @@
     "aiStack": {
       "add": "+ Add a fallback AI",
       "addFirst": "+ Add the primary AI",
+      "collapse": "Collapse",
       "agentFor": "{{role}}: Agent",
       "agentsNote": "Enabled agents appear automatically in both lists above.",
       "agentsTitle": "Settings for each agent",
@@ -22,6 +23,8 @@
       "remove": "Remove {{role}}",
       "repeated": "Same as {{role}}, so this row is never used.",
       "saveRefused": "Not saved: “{{list}}” has errors to fix. Fix the items marked in red, then save again.",
+      "showMore_one": "Show {{count}} more",
+      "showMore_other": "Show {{count}} more",
       "showRow": "Go to the row",
       "title": "AI for tasks",
       "up": "Move {{role}} up",
@@ -428,8 +431,8 @@
       "aiLanguage": "Language for AI conversations",
       "awayAfter": "Away when idle",
       "awayAfterHelp": "Notifications are sent only while you are away.",
-      "guide": "Getting-started guide",
-      "guideHelp": "Shows the first-use guide again, from its first step.",
+      "guide": "Tutorial",
+      "guideHelp": "Shows the first-use tutorial again, from the beginning.",
       "guideShow": "Show again",
       "issue": {
         "conflict": "Changed in another view. Check the latest value.",

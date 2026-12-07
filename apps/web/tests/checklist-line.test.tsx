@@ -6,6 +6,8 @@ import type { TaskChecklistView } from "@alpacawork/contract";
 const read = vi.hoisted(() => ({ checklist: vi.fn() }));
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root" }));
 vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnResources: {
+  request: () => ({ queryKey: ["request"], queryFn: async () => null }),
+  checklistTimeline: () => ({ queryKey: ["timeline"], queryFn: async () => ({ runs: {}, entries: [] }) }),
   checklist: (root: string, task: string, last: string) => ({ queryKey: ["history-checklist", root, task],
     queryFn: async () => ({ of: last, checklist: await read.checklist(last) }), staleTime: Infinity, retry: false }),
 } }));

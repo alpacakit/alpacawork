@@ -740,6 +740,38 @@
         "migration": "沿用之前的完成条件",
         "result": "AI 报告",
         "test": "运行了测试"
+      },
+      "timeline": {
+        "heading": "检查经过",
+        "counts": "结果 {{results}} · 事件 {{events}}",
+        "resultsOnly": "结果 {{results}}",
+        "newestFirst": "最新优先",
+        "oldestFirst": "最早优先",
+        "showing": "显示中",
+        "show": "显示",
+        "nthResult": "第{{n}}次 {{what}}",
+        "runStart": "开始执行",
+        "skillRead": "读取技能",
+        "stepTime": "步骤时间",
+        "source": "来源",
+        "sourceUnknown": "无法确认来源",
+        "bodyUnknown": "未记录正文",
+        "tallyRecorded": "执行输入中提及 · 成功与时间未知",
+        "tallyEmpty": "未记录技能（整体统计・无法确认是否沿用前次执行）",
+        "tallyOutOfScope": "不在整体统计范围内（请另行查看步骤记录）",
+        "tallyPending": "暂无本次运行的汇总统计",
+        "tallyPartial": "部分输入统计 · 成功与时间未知",
+        "tallyUnsupported": "不支持统计",
+        "tallyPrior": "前次执行读取记录：{{skills}}（是否沿用不明）",
+        "tallyUntimedSteps": "步骤记录（无时间）：{{skills}}",
+        "relation": {
+          "run_request": "指示",
+          "member_request": "请求",
+          "parent_request": "父任务指示",
+          "answer": "回答"
+        },
+        "unread": "无法加载补充经过记录（检查结果仍正常显示）",
+        "unreadBody": "无法加载全文"
       }
     }
   },

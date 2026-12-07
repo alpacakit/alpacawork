@@ -7,6 +7,7 @@
     "aiStack": {
       "add": "+ Añadir una IA alternativa",
       "addFirst": "+ Añadir la IA principal",
+      "collapse": "Contraer",
       "agentFor": "{{role}}: Agente",
       "agentsNote": "Los agentes activados aparecen automáticamente en las dos listas de arriba.",
       "agentsTitle": "Ajustes de cada agente",
@@ -22,6 +23,8 @@
       "remove": "Quitar {{role}}",
       "repeated": "Igual que {{role}}, así que esta fila nunca se usa.",
       "saveRefused": "No se guardó: “{{list}}” tiene algo que corregir. Corrige lo marcado en rojo y vuelve a guardar.",
+      "showMore_one": "Mostrar {{count}} más",
+      "showMore_other": "Mostrar {{count}} más",
       "showRow": "Ir a la fila",
       "title": "IA de las tareas",
       "up": "Subir {{role}}",
@@ -435,8 +438,8 @@
       "aiLanguage": "Idioma de las conversaciones con la IA",
       "awayAfter": "Ausente tras inactividad",
       "awayAfterHelp": "Las notificaciones solo se envían mientras estás ausente.",
-      "guide": "Guía de primeros pasos",
-      "guideHelp": "Vuelve a mostrar la guía del primer uso, desde su primer paso.",
+      "guide": "Tutorial",
+      "guideHelp": "Vuelve a mostrar el tutorial de primer uso desde el principio.",
       "guideShow": "Mostrar de nuevo",
       "issue": {
         "conflict": "Cambió en otra vista. Comprueba el valor más reciente.",

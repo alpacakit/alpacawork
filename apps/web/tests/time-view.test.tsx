@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { projectTimeHistory, timeHistoryBase } from "../src/domain/time-history";
 import { TimeTree, timelineWindow } from "../src/features/tree/TimeTree";
@@ -10,7 +10,7 @@ import * as motion from "../src/lib/motion";
 import * as usage from "../src/domain/usage";
 import * as timePeople from "../src/features/tree/time-people";
 import * as timeLine from "../src/features/tree/time-line";
-import { TestWorkspace, dto, homeFixture, logEntry, narrowScreen, run, tree } from "./fixtures";
+import { TestWorkspace, dto, homeFixture, logEntry, narrowScreen, run, timelineLaneAnswer, tree } from "./fixtures";
 import { recordNotes, timeHistory } from "./time-history-fixture";
 import { queryClient } from "../src/data/query-client";
 import { setupTimeView, canonical, minute, iso, now, created, report, fixture, served } from "./time-view-fixture";
@@ -30,6 +30,37 @@ test("a visible timeline window keeps its query through small axis shifts and re
   expect(timelineWindow(first, { from: 101 * minute, to: 198 * minute })).toBe(first);
   expect(timelineWindow(first, { from: 102 * minute, to: 201 * minute })).toBe(first);
   expect(timelineWindow(first, { from: 130 * minute, to: 160 * minute })).not.toBe(first);
+});
+
+test("a child Run ending keeps the parent's past work at the same height while its strip refreshes", async () => {
+  const started = now - 8 * minute;
+  const tasks = [dto({ id: "T1", state: "doing", log: [created(started)] }),
+    dto({ id: "T2", parentId: "T1", state: "doing", log: [created(started)] })];
+  const own = run("R1", { startedAt: iso(started), endedAt: null, state: "running" });
+  const children = [2, 3, 4].map((n) => run(`R${n}`, { taskId: "T2", startedAt: iso(started + 2 * minute),
+    endedAt: null, state: "running" }));
+  const scene = (runs: typeof children) => tree({ tasks, runs, home: homeFixture([{ taskId: "T1", section: "doing" }]),
+    usage: { T1: { usage: null, usageBelow: null,
+      runsBelow: runs.filter((run) => run.taskId === "T2" && run.state === "running").map((run) => [run.id, Date.parse(run.startedAt!)]) } } });
+  const before = scene([own, ...children]);
+  const after = scene([own, ...children.slice(0, -1), { ...children[2]!, state: "succeeded", endedAt: iso(now - minute / 2) }]);
+  const view = render(<TestWorkspace data={served(before)}><TimeTree /></TestWorkspace>);
+  const heights = () => {
+    const path = document.querySelector('[data-row="T1"] svg[data-time-strip] path.fill-work-area');
+    return Array.from((path?.getAttribute("d") ?? "").matchAll(/V([\d.]+)/g), match => Number(match[1])).slice(0, -1);
+  };
+  const initial = heights();
+  expect(initial).toHaveLength(2);
+
+  view.rerender(<TestWorkspace data={served(after)}><TimeTree /></TestWorkspace>);
+  expect(heights()).toEqual(initial);
+
+  act(() => {
+    queryClient.setQueriesData({ queryKey: ["task-timeline", after.root, "lane", "T1"] }, timelineLaneAnswer(after, "T1"));
+  });
+  await waitFor(() => expect(heights()).toHaveLength(3));
+  expect(heights().slice(0, 2)).toEqual(initial);
+  expect(heights()[2]).toBeGreaterThan(initial[1]!);
 });
 
 test("a hold is the line's quiet stretch alone: the row and its section say it, and you set it", () => {

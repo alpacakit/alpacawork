@@ -10,6 +10,7 @@ import { loadAnalysisLayers } from "@/features/analysis/AnalysisLayers";
 import { analysisSurfaces } from "@/features/analysis/place";
 import { readerHasTask, useEveryTaskIndex, useListPlace } from "@/data/queries";
 import { subscribeReads } from "@/data/read-model";
+import { resources } from "@/data/resources";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFrameSelector, WorkspaceContext } from "@/data/workspace-store";
 import { Loadable } from "@/components/ui/loadable";
@@ -264,6 +265,18 @@ function IndexRegions({ ready, skeleton, children }: { ready: boolean; skeleton:
 
 /** Index and preference changes perform navigation work without redrawing the page frame. */
 function WorkspaceEffects() {
+  const client = useQueryClient();
+  const root = useFrameSelector(data => data?.info.root);
+  useEffect(() => {
+    if (!root) return;
+    let current = true;
+    const settings = resources.serverSettings(root);
+    later(() => {
+      // A reader already using this query owns its initial result, including a failed read.
+      if (current && !client.getQueryState(settings.queryKey)) void client.prefetchQuery({ ...settings, retry: false });
+    }, { priority: 'background' });
+    return () => { current = false; };
+  }, [client, root]);
   useDirectWriteRecovery();
   useProjectShortcuts();
   // A URL or a notice may name a task of any project by its ID; opening one outside the project in view widens the list
