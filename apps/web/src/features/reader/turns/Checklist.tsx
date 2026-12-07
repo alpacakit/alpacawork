@@ -12,13 +12,14 @@ import { openCheckCatalog } from "@/state/check-catalog";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
 import { scrollReport } from "../scroll-report";
-import { ChecklistActor, ChecklistTimeline, senderActor, useChecklistTimeline } from "./ChecklistTimeline";
+import { ChecklistActor, ChecklistTimeline, senderActor, timelineIsShown, useChecklistTimeline, VerdictDisc } from "./ChecklistTimeline";
 import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead } from "./turn-checks";
 import { useTurnWords } from "./turn-words";
 
 type Group = TaskChecklistView["groups"][number];
 type Item = Group["items"][number];
 type CheckEvent = Item["events"][number];
+type Sent = Extract<CheckEvent, { kind: "ok" | "ng" }>;
 type Senders = TaskChecklistView["senders"];
 
 /** An item's state in the colour the rest of the screen gives it: passed, sent back, still to check, set aside. */
@@ -207,6 +208,11 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
   const scope = useCatalogScope();
   const reused = item.source.kind === "catalog" ? item.source.check : null;
   const timelineRead = useChecklistTimeline(scope?.task ?? null, item, open);
+  // The current list draws its lead in the timeline whenever the timeline has that result or event, so it is said once;
+  // a record keeps its lead above the timeline, as it reads it then.
+  const current = at === undefined;
+  const timelineShows = current && timelineIsShown(item, all, timelineRead.data, timelineRead.isError);
+  const sayLead = lead !== null && !timelineShows;
   const swap = `${timelineRead.status}:${timelineRead.data?.entries.length ?? 0}:${timelineRead.isError ? 1 : 0}:${lead?.seq ?? ""}`;
   return <li>
     {/* Its results stay where they were as the line unfolds to its whole text (CHECK_LINE). */}
@@ -214,17 +220,24 @@ function CheckRow({ item, status, at, senders, tagged, inWell }: Shown & { sende
       <CheckMark status={status} />
       {/* Most checks are reused ones; those made in this task lead their words with a mark, wherever their folder, so the
           words keep the line's width and the mark is read with them. */}
-      {/* Its results stand beside its words, or on a phone under them, so the words keep the line's width. */}
-      <span className="flex min-w-0 flex-1 items-start gap-2 narrow:flex-col narrow:gap-0.5">
-        <span className={`min-w-0 flex-1 ${open ? "break-words" : "line-clamp-2 break-words"} ${status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{tagged && item.source.kind !== "catalog" && <MadeMark />}{item.text}</span>
-        <Runs item={item} at={at} /></span>
+      {/* Its results stand beside its words, or on a phone under them, so the words keep the line's width; the current list
+          puts them under the words, where the latest round at the end reads with the run it came from. */}
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex min-w-0 items-start gap-2 narrow:flex-col narrow:gap-0.5">
+          <span className={`min-w-0 flex-1 ${open ? "break-words" : "line-clamp-2 break-words"} ${status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{tagged && item.source.kind !== "catalog" && <MadeMark />}{item.text}</span>
+          {!current && <Runs item={item} at={at} />}
+        </span>
+        {current && <ResultTrail item={item} status={status} />}
+      </span>
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
-        line's and ends before the next line starts. First the answer: the result that set its mark, whole; then every
-        result as a row of marks to read any of them in its place; then what it asks and where it comes from. */}
+        line's and ends before the next line starts. A record first says the result that set its mark, whole; the current
+        list says it in its timeline row. Then every result as a row to read any of them in its place, then what it asks
+        and where it comes from. */}
     <DisclosureBody open={open} swap={swap} release className="mr-0 pr-0"><div ref={wellRef} className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
-      {lead && <Said saidRef={saidRef} event={lead} n={chosen?.n} after={Date.parse(lead.at) > until} senders={senders} />}
-      <ChecklistTimeline taskId={scope?.task ?? null} item={item} timelineRead={timelineRead} senders={senders} inWell={inWell} saidRef={saidRef} all={all} until={until} shown={lead} pick={pick} />
+      {sayLead && lead && <Said saidRef={saidRef} event={lead} n={chosen?.n} after={Date.parse(lead.at) > until} senders={senders} />}
+      <ChecklistTimeline taskId={scope?.task ?? null} item={item} timelineRead={timelineRead} senders={senders} inWell={inWell} saidRef={saidRef} all={all} until={until} shown={lead} pick={pick}
+        first={!sayLead} detailBody={current ? event => <ResultBody event={event} /> : undefined} />
       {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
       {(item.pass.trim() !== item.text.trim() || item.reason) && <div className="flex flex-col gap-3 border-t border-rule pt-3">
         {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap text-ink">{item.pass}</p></Part>}
@@ -261,23 +274,35 @@ function Said({ event, n, after, senders, saidRef }: { saidRef: React.RefObject<
   const { t, clock } = useTurnWords();
   const actor = senderActor(event.run, senders);
   const sent = event.kind === "ok" || event.kind === "ng" ? event : null;
-  const detail = sent?.detail;
-  const trial = detail?.trial;
   const what = sent ? t(`turns.checklist.status.${sent.kind}`) : t(`turns.checklist.event.${event.kind}`);
   return <div data-check-said className={`flex min-w-0 flex-col gap-1 border-l-2 pl-3 ${sent ? SAID_RULE[sent.kind] : "border-rule"}`}>
     <p ref={saidRef} tabIndex={-1} className="checklist-destination m-0 flex flex-wrap items-baseline gap-x-2 rounded-sm focus-visible:outline-2">
       <span className={sent ? `font-semibold ${TONE[sent.kind]}` : "text-ink"}>{sent && n ? t("turns.checklist.nth", { n, what }) : what}</span>
       <span className="text-xs text-soft tabular-nums">{clock(event.at)}</span>
       {(actor || event.run) && <span className="text-xs text-soft">{actor ? <ChecklistActor actor={actor} /> : event.run}</span>}
-      {detail && detail.via !== "ok" && detail.via !== "ng" && <span className="text-xs text-soft">{t(`turns.checklist.via.${detail.via}`)}</span>}
+      {sent && sent.detail.via !== "ok" && sent.detail.via !== "ng" && <span className="text-xs text-soft">{t(`turns.checklist.via.${sent.detail.via}`)}</span>}
       {after && <span className="text-xs text-soft">{t("turns.checklist.afterThis")}</span>}</p>
+    {sent && <ResultBody event={sent} via={false} />}
+  </div>;
+}
+
+/**
+ * What a result says beyond its verdict: how it was sent, a test's command and outcome, and what was found, whole. Said
+ * once, either under the lead or in the timeline row a person chose, so a result is never read twice.
+ */
+function ResultBody({ event, via = true }: { event: Sent; via?: boolean }) {
+  const { t } = useTurnWords();
+  const { detail } = event;
+  const trial = detail.trial;
+  return <>
+    {via && detail.via !== "ok" && detail.via !== "ng" && <p className="m-0 text-xs text-soft">{t(`turns.checklist.via.${detail.via}`)}</p>}
     {trial && <p className="m-0 flex flex-wrap gap-x-2 text-xs text-soft"><code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{shellCommand(trial.argv)}</code>
       <span className="whitespace-nowrap">{t("turns.checklist.exit", { code: detail.exitCode })}</span>
       <span>{trial.commit ? t("turns.checklist.commit", { commit: trial.commit.slice(0, 7) }) : t("turns.checklist.noCommit")}</span>
       <span className={trial.dirty === true ? "font-semibold text-ink" : undefined}>{t(trial.dirty === null ? "turns.checklist.dirtyUnknown" : trial.dirty ? "turns.checklist.dirty" : "turns.checklist.clean")}</span></p>}
-    {detail && !trial && detail.exitCode !== undefined && <p className="m-0 text-xs text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</p>}
-    {detail?.note && <p className="m-0 whitespace-pre-wrap text-ink">{detail.note}</p>}
-  </div>;
+    {!trial && detail.exitCode !== undefined && <p className="m-0 text-xs text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</p>}
+    {detail.note && <p className="m-0 whitespace-pre-wrap text-ink">{detail.note}</p>}
+  </>;
 }
 
 /** The last results a check's line shows; every one of them is in its opened part. */
@@ -297,6 +322,34 @@ function Runs({ item, at }: { item: Item; at?: string }) {
     {runs.slice(cut).map((run, index) => <span key={cut + index}>
       {index + cut > 0 && <span className="text-muted"><span aria-hidden>→ </span><span className="sr-only">, </span></span>}
       <span className={TONE[run.kind]}>{run.n > 1 ? t("turns.checklist.times", { what: t(`turns.checklist.status.${run.kind}`), n: run.n }) : t(`turns.checklist.status.${run.kind}`)}</span></span>)}</span>;
+}
+
+/** How many of a current line's earlier results stand under its words: the tail, with … for the rest. */
+const SHOWN_TRAIL = 5;
+/**
+ * Under a current check's words, each result it had in the order they came, with how many and what the latest was at the
+ * end. A single result is the line's mark already, and an item still to check or set aside is not repainted by a past
+ * verdict: the line keeps the state the checklist gives it.
+ */
+function ResultTrail({ item, status }: { item: Item; status: CheckStatus }) {
+  const { t } = useTurnWords();
+  const all = tries(item);
+  if (all.length < 2 || (status !== "ok" && status !== "ng")) return null;
+  const latest = all[all.length - 1]!;
+  const earlier = all.slice(0, -1);
+  const cut = Math.max(0, earlier.length - SHOWN_TRAIL);
+  return <span data-check-trail className="flex min-h-lh min-w-0 flex-wrap items-center gap-x-1 gap-y-1 text-xs whitespace-nowrap tabular-nums">
+    {cut > 0 && <span aria-hidden className="text-muted">…</span>}
+    {earlier.slice(cut).map(({ event, n }) => <span key={event.seq} className="flex flex-none items-center gap-1">
+      <VerdictDisc kind={event.kind} ground="ring-lit text-lit" />
+      <span className="sr-only">{t("turns.checklist.timeline.nthResult", { n, what: t(`turns.checklist.status.${event.kind}`) })}</span>
+      <span aria-hidden className="text-muted">→</span>
+    </span>)}
+    <span data-check-latest className={`inline-flex flex-none items-center gap-1 rounded-full border border-lit-line bg-well py-0.5 ps-1 pe-2 font-semibold ${TONE[latest.event.kind]}`}>
+      <VerdictDisc kind={latest.event.kind} ground="ring-well text-well" />
+      {t("turns.checklist.timeline.nthResult", { n: latest.n, what: t(`turns.checklist.status.${latest.event.kind}`) })}
+    </span>
+  </span>;
 }
 
 /** A check's state as every list of checks draws it: its mark on the first line of the words, and its state in words for a reader. */

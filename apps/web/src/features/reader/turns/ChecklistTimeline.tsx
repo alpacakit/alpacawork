@@ -23,11 +23,21 @@ import { SeatMark, UseMark, useTurnWords } from "./turn-words";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
 type Event = Item["events"][number];
+type Sent = Extract<Event, { kind: "ok" | "ng" }>;
 type Senders = TaskChecklistView["senders"];
 
 const TONE = { ok: "text-done", ng: "text-(--sent-back)" } as const;
 /** A result's mark: its verdict as a filled disc, the glyph cut out of it in the ground under the rail. */
 const DISC = { ok: "bg-done", ng: "bg-(--sent-back)" } as const;
+/**
+ * A result as a filled disc, its verdict cut out in `ground` (the surface it stands on): the rail's mark on a timeline
+ * row and the mark of a result in a checklist line are the same part.
+ */
+export function VerdictDisc({ kind, ground }: { kind: "ok" | "ng"; ground: string }) {
+  return <span className={`flex size-4 items-center justify-center rounded-full ring-2 ${ground} ${DISC[kind]}`}>
+    <VerdictGlyph kind={kind} />
+  </span>;
+}
 /**
  * Every row of the timeline is laid out alike, as History's are: its words stand 10px inside a box (its 1px edge and 9px),
  * the box takes a ground only when it is chosen, pointed at or yours, and every row but the last keeps 4px after its box,
@@ -114,6 +124,17 @@ export function useChecklistTimeline(taskId: string | null, item: Item, open: bo
 }
 
 /**
+ * Whether an opened check's timeline says anything: two or more results to compare, a reopening or setting aside, a
+ * recorded instruction or run, or a failed read to show. One result alone with nothing around it is what the lead above
+ * the timeline already says, so the timeline and the lead read this one rule.
+ */
+export function timelineIsShown(item: Item, results: readonly Try[], data: { entries: readonly unknown[] } | undefined, failed: boolean) {
+  return results.length >= 2
+    || item.events.some(event => event.kind === "reopened" || event.kind === "excluded")
+    || (data?.entries.length ?? 0) > 0 || failed;
+}
+
+/**
  * Unified inspection timeline inside an opened checklist item.
  * Renders check results immediately from `TaskChecklistView` and layers on-demand
  * recorded context (run starts, timed skill reads, run-wide tallies, conversation boundaries,
@@ -130,6 +151,8 @@ export function ChecklistTimeline({
   pick,
   saidRef,
   timelineRead,
+  first = false,
+  detailBody,
 }: {
   taskId: string | null;
   item: Item;
@@ -141,6 +164,10 @@ export function ChecklistTimeline({
   pick: (seq: number) => void;
   saidRef: React.RefObject<HTMLParagraphElement | null>;
   timelineRead: ReturnType<typeof useChecklistTimeline>;
+  /** The timeline leads the opened part: no rule over it. */
+  first?: boolean;
+  /** What a chosen result says beyond its row, where the lead is drawn here rather than said above the timeline. */
+  detailBody?: (event: Sent) => React.ReactNode;
 }) {
   const { t } = useTurnWords();
   const [order, setOrder] = useState<"desc" | "asc">("desc");
@@ -189,8 +216,7 @@ export function ChecklistTimeline({
 
   const resultCount = all.length;
   const extraCount = rows.length - resultCount;
-  // Hide only when there is a single check result and no extra recorded timeline entries or error.
-  if (resultCount < 2 && extraCount === 0 && !timelineRead.isError) return null;
+  if (!timelineIsShown(item, all, data, timelineRead.isError)) return null;
 
   const countText = extraCount > 0
     ? t("turns.checklist.timeline.counts", { results: resultCount, events: extraCount })
@@ -199,7 +225,7 @@ export function ChecklistTimeline({
   // The disc's ring and the glyph cut out of it take the same ground, so the rail stops at the disc.
   const discGround = inWell ? "ring-raised text-raised" : "ring-well text-well";
 
-  return <div data-check-timeline className="flex min-w-0 flex-col gap-1.5 border-t border-rule pt-2.5">
+  return <div data-check-timeline className={`flex min-w-0 flex-col gap-1.5 ${first ? "" : "border-t border-rule pt-2.5"}`}>
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
       <span className="font-semibold text-soft">{t("turns.checklist.timeline.heading")}</span>
       <span className="text-soft tabular-nums">{countText}</span>
@@ -230,10 +256,10 @@ export function ChecklistTimeline({
             : null);
           const runContext = event.run ? data?.runs[event.run] : undefined;
           const notePreview = event.detail.note ? compact(event.detail.note) : null;
+          // Where the lead is drawn here, the chosen result says all of it once: the rest keep a preview to pick from.
+          const full = chosen ? detailBody : undefined;
           return <RailRow key={row.id} place={place} data-check-row="result" data-check-selected={chosen ? "true" : undefined}
-            mark={<span className={`flex size-4 items-center justify-center rounded-full ring-2 ${discGround} ${DISC[event.kind]}`}>
-              <VerdictGlyph kind={event.kind} />
-            </span>}>
+            mark={<VerdictDisc kind={event.kind} ground={discGround} />}>
               <button
                 type="button"
                 aria-pressed={chosen}
@@ -241,7 +267,7 @@ export function ChecklistTimeline({
                 title={row.after ? t("turns.checklist.afterThis") : undefined}
                 onClick={press => {
                   if (chosen) {
-                    jumpTo(saidRef.current);
+                    jumpTo(saidRef.current ?? press.currentTarget);
                     return;
                   }
                   keepPressedRow(press.currentTarget);
@@ -267,7 +293,7 @@ export function ChecklistTimeline({
                     </span>
                   </span></span>
                 </span>
-                {notePreview && <span className="min-w-0 line-clamp-2 wrap-anywhere text-sm text-row-words">{notePreview}</span>}
+                {full ? full(event) : notePreview && <span className="min-w-0 line-clamp-2 wrap-anywhere text-sm text-row-words">{notePreview}</span>}
                 {runContext && <RunTallyNote tally={runContext.tally} />}
               </button>
           </RailRow>;
