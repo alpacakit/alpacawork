@@ -102,6 +102,7 @@ export const e2eAreas = {
   ],
   "list": [
     "analysis-first-open",
+    "day-line",
     "appbar",
     "family-panel",
     "navigation-resume",
