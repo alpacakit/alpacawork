@@ -1,4 +1,4 @@
-import { currentStepKey, navigate, pushStep, replaceStep, traverse } from "@/lib/history";
+import { currentStepKey, navigate, previousStep, pushStep, replaceStep, traverse } from "@/lib/history";
 import { gathering, readerFocusReturn, readerOn, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 import { analysisMoved, analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
 
@@ -109,6 +109,31 @@ export function subscribeStep(notify: () => void) {
   window.addEventListener(STEP_WRITTEN, notify);
   window.addEventListener("popstate", notify);
   return () => { window.removeEventListener(STEP_WRITTEN, notify); window.removeEventListener("popstate", notify); };
+}
+
+/** The viewer can go one step back while the same frame stays open. Its opening belongs to the frame's close. */
+export function viewerBackStep(): string | null {
+  const current = new URL(location.href);
+  const stack = surfacesOf(current.search);
+  const viewer = stack.at(-1);
+  if (!viewer?.startsWith("view:")) return null;
+  const opened = currentEntry()?.opened?.[stack.length - 1];
+  if (!opened || opened.key === currentStepKey()) return null;
+  const preceding = previousStep();
+  if (!preceding?.url || opened.here && opened.key === preceding.key) return null;
+  const before = new URL(preceding.url);
+  if (current.origin !== before.origin || current.pathname !== before.pathname
+    || current.searchParams.get("tab") !== before.searchParams.get("tab")) return null;
+  const prior = surfacesOf(before.search);
+  const previousViewer = prior.at(-1);
+  return previousViewer?.startsWith("view:") && previousViewer !== viewer && sameStack(prior.slice(0, -1), stack.slice(0, -1))
+    ? preceding.key : null;
+}
+
+export function backInViewer() {
+  const target = viewerBackStep();
+  if (!target) return;
+  navigate(() => { if (viewerBackStep() === target) traverse(target); }, { bound: true });
 }
 
 /**

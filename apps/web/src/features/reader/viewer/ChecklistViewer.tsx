@@ -13,7 +13,7 @@ import { useChecklistRead } from "../turns/turn-checks";
 import { useTurnWords } from "../turns/turn-words";
 import { useReaderReportPosition } from "../reading-position";
 import { useViewerReading, useViewerScroll } from "./reading";
-import { ViewerDesktopClose } from "./ViewerPanel";
+import { ViewerDesktopBack, ViewerDesktopClose } from "./ViewerPanel";
 
 export function ChecklistViewer({ task, phone, returnTo }: {
   task: { id: string; projectId: string; title: string }; phone: boolean; returnTo: RefObject<readonly Element[]>;
@@ -35,8 +35,9 @@ export function ChecklistViewer({ task, phone, returnTo }: {
   if (phone) return <ChecklistSheet heading={heading} title={task.title} tally={tally} returnTo={returnTo}
     scroll={scroll} catalog={catalog} covered={catalogOpen}>{list}</ChecklistSheet>;
   return <>
-    <div data-viewer-head className="flex-none border-b border-rule bg-lit px-4 pt-head-room pb-2">
+    <div data-viewer-head inert={catalogOpen} className="flex-none border-b border-rule bg-lit px-4 pt-head-room pb-2">
       <div className="flex min-h-head min-w-0 items-start gap-2">
+        <ViewerDesktopBack />
         <div className="min-w-0 flex-1">
           <h2 className="m-0 text-xl font-semibold text-ink">{heading}</h2>
           <div className="truncate text-sm text-soft">{task.title}</div>

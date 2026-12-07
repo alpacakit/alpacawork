@@ -274,7 +274,7 @@ const checklistPlaceTest = readOnlyTest(root => {
   } finally { control.close(); }
 });
 
-checklistPlaceTest("the checklist and file share a viewer and Back and Forward restore what was read", async ({ page, runtime }) => {
+checklistPlaceTest("the checklist and file share a viewer with Back to what was read", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
   const bar = page.locator('[data-checklist-toggle]');
@@ -283,12 +283,15 @@ checklistPlaceTest("the checklist and file share a viewer and Back and Forward r
   if (!await file.isVisible()) await report.locator('button[aria-expanded]').click();
   await file.click();
   const panel = page.locator('[data-viewer-place="page"]');
+  const back = panel.getByRole('button', { name: 'Back', exact: true });
   await expect(panel).toHaveAttribute('data-viewer', 'file');
+  await expect(back).toHaveCount(0);
   await expect(panel).toContainText('Reference line 179');
   const scroll = panel.locator('[data-viewer-scroll]');
   await scroll.evaluate(element => { element.scrollTop = 550; });
   await bar.click();
   await expect(panel).toHaveAttribute('data-viewer', 'checklist');
+  await expect(back).toBeVisible();
   const check = panel.getByRole('button', { name: /The long comment keeps its place/ });
   await check.click();
   const older = panel.locator('[data-check-row=result]').nth(1);
@@ -302,12 +305,19 @@ checklistPlaceTest("the checklist and file share a viewer and Back and Forward r
 
   await file.click();
   await expect(panel).toHaveAttribute('data-viewer', 'file');
-  await page.goBack();
+  await back.click();
   await expect(check).toHaveAttribute('aria-expanded', 'true');
   await expect(older).toHaveAttribute('data-check-selected', 'true');
   await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(checkScroll);
-  await page.goBack();
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect(page.locator('[data-viewer-place="reader"] [data-viewer-back]')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('[data-checklist-sheet]')).toBeVisible();
+  await expect(page.locator('[data-viewer-back]')).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await back.click();
   await expect(panel).toHaveAttribute('data-viewer', 'file');
+  await expect(back).toHaveCount(0);
   await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(550);
   await page.goForward();
   await expect(older).toHaveAttribute('data-check-selected', 'true');
@@ -328,6 +338,21 @@ checklistPlaceTest("the checklist and file share a viewer and Back and Forward r
   await expect(panel).toHaveCount(0);
   await expect(file).toBeFocused();
   expect(new URL(page.url()).searchParams.get('view')).toBeNull();
+
+  await file.click();
+  await scroll.evaluate(element => { element.scrollTop = 610; });
+  await bar.click();
+  await expect(back).toBeVisible();
+  await page.reload();
+  await back.click();
+  await expect(panel).toHaveAttribute('data-viewer', 'file');
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(610);
+  // Loading a viewer URL after a separate navigation starts a new frame, even with another viewer immediately behind it.
+  const direct = new URL(page.url());
+  direct.searchParams.set('view', 'checklist:T111');
+  await page.goto(direct.href);
+  await expect(panel).toHaveAttribute('data-viewer', 'checklist');
+  await expect(back).toHaveCount(0);
 });
 
 checklistPlaceTest("a result chosen low in a phone's checklist sheet keeps its place", async ({ page, runtime }) => {

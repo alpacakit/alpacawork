@@ -1,13 +1,14 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { BackButton } from "@/components/ui/back-button";
 import { Button, HEAD_MARK } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { arise, duration } from "@/lib/motion";
 import { useSurfaceDocument } from "@/lib/surface";
 import { cn } from "@/lib/utils";
-import { closeView } from "@/state/history-step";
+import { backInViewer, closeView, subscribeStep, viewerBackStep } from "@/state/history-step";
 import { usePanelGoing } from "../panel-going";
 
 /** Beside the docked reader, or over its reports when it takes the screen. */
@@ -41,4 +42,10 @@ export function ViewerDesktopClose() {
   const label = t("viewer.close");
   return <Button variant="ghost" size="icon" data-viewer-close="" aria-label={label} title={label} className={HEAD_MARK}
     onClick={closeView}><Icon name="close" /></Button>;
+}
+
+export function ViewerDesktopBack() {
+  const { t } = useTranslation("reader");
+  const previous = useSyncExternalStore(subscribeStep, viewerBackStep);
+  return previous && <BackButton data-viewer-back label={t("readerHeader.back")} onClick={backInViewer} />;
 }

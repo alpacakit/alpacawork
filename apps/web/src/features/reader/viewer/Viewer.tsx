@@ -35,7 +35,7 @@ import { groupFiles } from "../diff/diff-files";
 import { readsSideBySide, viewerLayout } from "./viewer-layout";
 import { chooseLook, useLookChoice } from "./viewer-look";
 import { ChecklistViewer } from "./ChecklistViewer";
-import { ViewerDesktopClose, ViewerPanel, type ViewerPlace } from "./ViewerPanel";
+import { ViewerDesktopBack, ViewerDesktopClose, ViewerPanel, type ViewerPlace } from "./ViewerPanel";
 import { ViewerEntryId, useViewerReading, useViewerScroll } from "./reading";
 import { TurnWordsScope } from "../turns/task-facts";
 
@@ -307,6 +307,7 @@ function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }
     // A diff named by its commits leads with that name beside its ×, then how much it changes (`below`), then its tools.
     if (named) return <div data-viewer-head="" className="sticky top-0 z-1 flex-none border-b border-rule bg-lit px-4 pt-head-room pb-1">
       <div className="flex min-h-head min-w-0 items-start gap-1">
+        <ViewerDesktopBack />
         <Title className="m-0 min-w-0 flex-1 pt-1 text-ink">{title}</Title>
         <ViewerDesktopClose />
       </div>
@@ -316,6 +317,7 @@ function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }
     </div>;
     return <div data-viewer-head="" className="sticky top-0 z-1 flex-none border-b border-rule bg-lit px-4 pt-head-room pb-1">
       <div className="flex min-h-head min-w-0 items-center gap-1 text-xs text-muted">
+        <ViewerDesktopBack />
         <div data-viewer-source="" className="flex min-w-0 flex-1 items-center gap-1">{below}</div>
         <ViewerDesktopClose />
       </div>
