@@ -62,23 +62,24 @@ function overBy(at: number, now: number, t: T): string {
 const countsEstimate = (position: HomeSection | null) => position === "doing" || position === "todo";
 
 /**
- * What is known about a task's end, from its state, position and records. A task whose end is its agents'
- * (countsEstimate) says its estimate, or that it has none (`working`: a Run of its own runs), or, not started, only that;
- * a Run that needs attention does not stop it. Any other unfinished task says only its review or a stop, else nothing
- * (null), and is a wait on the user.
+ * What is known about a task's end, from its state, position and records. A task that has reported says its review, or a
+ * stop, before its estimate: while the Run that reported still runs its position is still working, yet the report, not the
+ * estimate, is what its row says. A task whose end is its agents' (countsEstimate) says its estimate, or that it has none
+ * (`working`: a Run of its own runs), or, not started, only that; a Run that needs attention does not stop it. Any other
+ * unfinished task says only its review or a stop, else nothing (null), and is a wait on the user.
  */
 export function finishFacts({ state, position, interrupted, working, estimate, since, turn = false }: {
   state: TaskState; position: HomeSection | null; interrupted: boolean; working: boolean; estimate: TaskEstimate | null;
   since: number | null; turn?: boolean;
 }): OwnFinish | null {
   if (state === "done") return since === null ? null : { kind: "done", at: since };
+  if (state === "waiting") return interrupted ? { kind: "stopped" } : { kind: "reported", at: since, turn };
   if (countsEstimate(position)) {
     if (position === "todo") return { kind: "unstarted" };
     if (!estimate) return { kind: "unknown", working };
     return estimate.pending ? { kind: "pending" } : { kind: "estimate", estimate };
   }
   if (interrupted) return { kind: "stopped" };
-  if (state === "waiting") return { kind: "reported", at: since, turn };
   return null;
 }
 
