@@ -43,7 +43,7 @@ import { requestStop } from './runs/entry.js';
 import { readRunFiles } from './runs/view.js';
 import { readRunStepIndex } from './runs/run-steps.js';
 import { readConditionsView } from './runs/conditions.js';
-import { RUN_STEPS_PAGE_LIMIT } from '@alpacawork/contract/run';
+import { hasContinuableSession, RUN_STEPS_PAGE_LIMIT } from '@alpacawork/contract/run';
 import { emptyInput, configSetInput, chooseFolderInput, foldersInput, makeFolderInput } from '@alpacawork/contract/inputs';
 import { deleteField, listFields, readSchema, setField } from './control/field-commands.js';
 import { readValuesAt, readValuesChange } from './control/task-values-store.js';
@@ -321,9 +321,10 @@ const placementReceipt = async <Agent extends { placement: Pick<PlacementRecord,
     const store = change === 'handover' ? RunStore.openReadable(root, { busyTimeoutMs: 1000 }) : null;
     try {
       const head = store?.conversationHead(placement.id) ?? null, runs = store?.conversationRuns(placement.id) ?? [];
-      // A placement previews a new launch. A later request reports its admitted snapshot.
       const plan = requestAiPlan(db, settings.config, placement, {}, head, runs);
-      const snapshot = plan.snapshot('new', process.env.PATH ?? '',
+      // Preview ordinary continuation; request admission handles handoff rotation separately.
+      const mode = head && hasContinuableSession(head) ? 'continue' : 'new';
+      const snapshot = plan.snapshot(mode, process.env.PATH ?? '',
         () => initialPlacementValues(stored.meta.log, placement.id, runs));
       if (!snapshot.ok) throw new Error(`Could not resolve the launch for ${placement.id}: ${snapshot.code}`);
       return ruleHistoryLine(db, task, { rule, agent: plan.agent, ...launchModelAndEffort(snapshot.launch) }, placement.responsible);

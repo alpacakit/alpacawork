@@ -144,6 +144,43 @@ test('a named policy placement returns history and preserves a committed handove
   t.diagnostic(receipt.ruleHistory);
 });
 
+test('handover reports the launch choices of a continuing conversation', async t => {
+  const h = await setup(t, false), task = h.task.id, app = await h.start();
+  const work = new TaskRequestService(h.root), tasks = new ControlTaskStore(h.root);
+  const rule = 'Implementation';
+  const placed = await cliRun(app.url, ['agent', 'assign', '--task', task, '--role', 'member', '--profile', 'codex',
+    '--expected-task-hash', h.task.hash, '--expected-responsible-revision', String(h.owner.revision),
+    '--selected', '{"effort":"low"}', '--placed-as', 'policy', '--placed-rule', rule]);
+  assert.equal(placed.code, 0, placed.stderr);
+  const assigned = JSON.parse(placed.stdout), member = assigned.agent.placement;
+  // Seed the member's finished conversation without an outstanding return to its caller.
+  const first = await work.request({ task, agent: member.id, body: 'Start the member conversation', opId: randomUUID(),
+    expectedTaskHash: assigned.task.hash, expectedPlacementRevision: member.revision }, human, human);
+  assert.equal(first.outcome.kind, 'request_accepted');
+  const memberRun = first.outcome.request.runId;
+  keepRunning(t, h.root, memberRun);
+  const runs = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  try {
+    const run = runs.get(memberRun)!;
+    assert.equal(run.launch.values.effort, 'low');
+    runs.write(tx => tx.finish({ ...run, state: 'succeeded', ended_at: new Date().toISOString(),
+      session: { provider: 'codex', id: 'fixture-handover-session' } }, { state: 'present', text: 'Done' }));
+
+    const handed = await cliRun(app.url, ['agent', 'handover', '--task', task, '--agent', member.id,
+      '--expected-task-hash', (await tasks.get(task)).hash, '--expected-placement-revision', String(member.revision),
+      '--placed-as', 'policy', '--placed-rule', rule]);
+    assert.equal(handed.code, 0, handed.stderr);
+    const handover = JSON.parse(handed.stdout);
+    const continued = await work.request({ task, body: 'Continue the work', opId: randomUUID(),
+      expectedTaskHash: handover.task.hash, expectedPlacementRevision: handover.agent.placement.revision }, human, human);
+    assert.equal(continued.outcome.kind, 'request_accepted');
+    const launch = runs.get(continued.outcome.request.runId)!;
+    assert.equal(launch.resumes, memberRun);
+    assert.equal(launch.launch.values.effort, 'low');
+    assert.match(handover.ruleHistory, /^Implementation \/ codex gpt-6\.2-sol low: recent OK 0, NG 0/);
+  } finally { runs.close(); }
+});
+
 test('CLI task request reads a UTF-8 brief file and refuses a person\'s instruction to a member', async t => {
   const h = await setup(t, false), path = join(h.root, 'brief.txt');
   writeFileSync(path, 'First line\nSecond line\n');
