@@ -734,23 +734,34 @@ export function arise(element: HTMLElement | null, { step = "base", delay = 0 }:
   // Called back while it sinks, it rises from where it is drawn, not from nothing again.
   const moving = element.getAnimations?.() ?? [], drawn = getComputedStyle(element), going = moving.length > 0;
   // From a height something was drawing it at (a phone sheet settling), it comes back to its own as it rises.
-  const sized = going && far && sizing(moving);
+  const sized = going && far && moving.some(animatesHeight);
   const from: Keyframe = going ? { opacity: drawn.opacity, ...far && { translate: drawn.translate, scale: drawn.scale }, ...sized && { height: drawn.height } }
     : far ? { opacity: 0, translate: `0 ${far}px`, scale: "0.98" } : { opacity: 0 };
   moving.forEach(move => move.cancel());
   const to: Keyframe = far ? { opacity: 1, translate: "0 0", scale: "1", ...sized && { height: getComputedStyle(element).height } } : { opacity: 1 };
   element.animate([from, to], { duration: duration(step), delay, easing: easing("out"), fill: "backwards" });
 }
-/** Whether any of these moves draws a height: only then does what takes over from them hold one (a size is otherwise set
- * once, by layout, and what moves is what the compositor draws alone). */
-const sizing = (moves: Animation[]) => moves.some(move => move.effect instanceof KeyframeEffect && move.effect.getKeyframes().some(frame => "height" in frame));
+const heightEffects = new WeakMap<KeyframeEffect, boolean>();
+/** Only the property names are stable for an effect. Read drawn heights and transition endpoints when needed. */
+function animatesHeight(move: Animation) {
+  if ("transitionProperty" in move) return move.transitionProperty === "height";
+  const effect = move.effect;
+  if (!(effect instanceof KeyframeEffect)) return false;
+  let height = heightEffects.get(effect);
+  if (height === undefined) {
+    // The app replaces effects when their properties change. Avoid resolving the same keyframes on every layout read.
+    height = effect.getKeyframes().some(frame => "height" in frame);
+    heightEffects.set(effect, height);
+  }
+  return height;
+}
 export function sink(element: HTMLElement | null): Animation | null {
   if (!canAnimate(element)) return null;
   const far = distance("shift-far");
   const drawn = getComputedStyle(element), moving = element.getAnimations();
   // Taken from a height something else was drawing it at (a phone sheet settling), it keeps that height as it goes.
   // Otherwise it moves only what the compositor draws, so it goes smoothly whatever script runs meanwhile.
-  const held = sizing(moving) ? { height: drawn.height } : {};
+  const held = moving.some(animatesHeight) ? { height: drawn.height } : {};
   const from = { opacity: drawn.opacity, translate: drawn.translate, scale: drawn.scale, ...held };
   moving.forEach(move => move.cancel());
   return element.animate(far ? [from, { opacity: 0, translate: `0 ${far}px`, scale: "0.98", ...held }] : [{ opacity: from.opacity }, { opacity: 0 }],
@@ -910,14 +921,14 @@ const heightMoving = (at: Element) => new Set((at.getAnimations?.({ subtree: tru
   const box = (each.effect as KeyframeEffect | null)?.target;
   if (!box) return [];
   if (each.id === CONTENT_SIZE) return box.parentElement && at.contains(box.parentElement) ? [box.parentElement] : [];
-  return each.playState === "running" && ("transitionProperty" in each ? each.transitionProperty === "height" : sizing([each])) ? [box] : [];
+  return each.playState === "running" && animatesHeight(each) ? [box] : [];
 }));
 
 /** The height a box's move of its height started from, in px, if it is moving so. */
 const movedFrom = (box: Element) => {
   if (contentStarts.has(box)) return contentStarts.get(box);
   for (const move of box.getAnimations()) {
-    if (move.playState !== "running") continue;
+    if (move.playState !== "running" || !animatesHeight(move)) continue;
     const from = (move.effect as KeyframeEffect | null)?.getKeyframes?.()[0]?.height;
     if (typeof from === "string" && from.endsWith("px")) return Number.parseFloat(from);
   }
