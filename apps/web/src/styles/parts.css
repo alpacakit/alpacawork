@@ -134,12 +134,17 @@
 }
 
 /* A conversation's thread scrolls under a thin bar in the pane's greys, with no track, so it does not stand as a band
-   down the pane's side. Where a pointer can rest, the bar shows only while the pointer is over the thread. */
+   down the pane's side. Where a pointer can rest, the bar shows only while the pointer is over the thread or the
+   keyboard is in it, and fades in and out. It hides as the same grey made clear, so the fade never passes through
+   a colour darker than the ground. */
 @utility thread-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklab, var(--color-muted) 50%, transparent) transparent;
   @media (hover: hover) {
-    &:not(:hover) { scrollbar-color: transparent transparent; }
+    transition: scrollbar-color var(--motion-base) var(--ease-out);
+    &:not(:hover, :focus-visible, :has(:focus-visible)) {
+      scrollbar-color: color-mix(in oklab, var(--color-muted) 0%, transparent) transparent;
+    }
   }
 }
 
