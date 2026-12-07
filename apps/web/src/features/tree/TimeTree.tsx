@@ -834,11 +834,9 @@ function RowTitle({ title, className }: { title: string; className?: string }) {
   return <span data-row-title className={cn("min-w-0 cap-truncate", className)}>{title}</span>;
 }
 
-function openDetail(id: string, key?: string) {
+function openDetail(id: string, key?: string, returnTo?: HTMLElement) {
   useTimeView.getState().pick(id, key ?? null);
-  const view = useViewStore.getState();
-  if (key) view.openTask(id, { reader: true, event: key });
-  else view.openReader(id);
+  useViewStore.getState().openTask(id, { reader: true, event: key ?? null, returnTo });
 }
 
 /**

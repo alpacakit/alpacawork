@@ -91,8 +91,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   const open = reader.open && !!task;
   const coveredByCatalog = useCheckCatalog(state => !!task && state.place?.task === task.id);
   const openingInput = useDialogStore(state => state.dialog?.kind === "input" && state.dialog.taskId === selected ? state.dialog : null);
-  const narrow = useNarrow();
-  const headingFirst = useViewStore(state => readerStartsWithHeading(state, narrow)) && !openingInput;
+  const headingFirst = useViewStore(readerStartsWithHeading) && mode !== "sheet" && !openingInput;
   const { titleRef, formRef } = useFocusOnOpen(open, openingInput);
   const pane = reader.pane;
   useAnswerCueLifetime(open ? task!.id : null, pane);
@@ -147,6 +146,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   // The reader card comes in when opened; its header shares the list bar's reading direction.
   const box = useRef<HTMLElement>(null);
   const headerLayer = useRef<HTMLDivElement>(null);
+  const narrow = useNarrow();
   const placing = useRef<string | null>(null);
   const { reset: resetHeader, rebase: rebaseHeader } = useReaderHeaderAway(headerLayer, content, open && narrow,
     `${open}/${task?.id}/${pane}/${shownPath ?? ""}`, placing);
@@ -158,14 +158,15 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   // Closed, it goes back the way it came. A phone's sheet comes and goes by itself (TaskSheet).
   usePanelGoing(box, mode === "sheet" ? null : (now, before) => before.reader.open && !now.reader.open, mode === "overlay" ? "below" : "side", [mode]);
   const wasOpen = useRef(open);
+  const openedByPress = readerOpenedByPress({ reader });
   useLayoutEffect(() => {
     const surface = box.current;
-    if (open && !wasOpen.current && readerOpenedByPress() && mode !== "sheet") {
+    if (open && !wasOpen.current && openedByPress && mode !== "sheet") {
       // The page already says which edge the docked reader stands on.
       appear(surface, mode === "overlay" ? "below" : surface?.closest("[data-view-beside]") ? "left" : "right");
     }
     wasOpen.current = open;
-  }, [open]);
+  }, [open, mode, openedByPress]);
   // Another task shown in the open reader (a row pressed, a reference followed, Back), in a window or a phone's sheet: the
   // reader stays, what it showed dissolves into what it shows now, its reading column moving a little in the same turn
   // (crossfade). Another pane of the same task (a tab chosen) is the same turn under the head: the title and its tabs
@@ -386,7 +387,8 @@ function AwaitedSurface({ address, mode, canDock }: { address: string; mode: Rea
  */
 function ReaderFrame({ sheet, whole, children }: { sheet: boolean; whole: boolean; children: ReactNode }) {
   const setWhole = useViewStore((state) => state.setReaderWhole);
-  const control = useTaskSheet({ whole, onWhole: setWhole, onAway: closeReaderStep, rising: readerOpenedByPress(), on: sheet });
+  const rising = useViewStore(readerOpenedByPress);
+  const control = useTaskSheet({ whole, onWhole: setWhole, onAway: closeReaderStep, rising, on: sheet });
   useCloseOnPressBehind(sheet && !whole, control.frame, closeReaderStep);
   return <SheetControlContext value={sheet ? { ...control, whole } : null}>
     <BottomSheetFrame ref={control.frame} whole={whole} on={sheet} style={sheet ? { zIndex: 20 } : undefined}>{children}</BottomSheetFrame>
