@@ -14,6 +14,7 @@ import { Fragment, Slice } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { useTranslation } from 'react-i18next';
 import { userTurn } from '@alpacawork/contract';
+import { Button, HEAD_MARK } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Message } from '@/components/ui/message';
 import { TaskIcon } from '@/components/ui/state-label';
@@ -540,7 +541,9 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
     </div>
     {menu && createPortal(<div ref={list} role="listbox" aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className={cn('fixed z-(--layer-popover) rounded-md border border-lit-line bg-raised py-1 text-sm text-ink shadow-float', menu.kind === 'snippet' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}>
       <div className="flex flex-none items-center justify-between gap-3 px-3 py-1 text-xs text-muted">{menuName[menu.kind]}
-        {menu.kind === 'snippet' && <button type="button" data-manage-snippets onClick={() => manageSnippets(menu)} className="-my-1 flex-none cursor-pointer py-1 underline underline-offset-2 hover:text-ink pointer-coarse:-my-2.5 pointer-coarse:min-h-10">{t('input.snippetsManage')}</button>}</div>
+        {/* The gear that opens the snippets in Settings, as the gear in other heads opens theirs. */}
+        {menu.kind === 'snippet' && <Button variant="ghost" size="icon" data-manage-snippets aria-label={t('input.snippetsManage')} title={t('input.snippetsManage')}
+          onClick={() => manageSnippets(menu)} className={cn(HEAD_MARK, '-my-1.5 -mr-2 text-muted hover:text-ink')}><Icon name="settings" className="size-3.5" /></Button>}</div>
       {!menu.items.length && (menu.kind === 'skill' && catalog.status !== 'ready'
         ? <Message tone="caution" size="line" live className="px-3 py-2" title={skillsUnverified(t, catalog)} />
         : menu.kind === 'snippet' && !saved && !snippets.isError ? <Message tone="waiting" size="line" live className="px-3 py-2" title={t('loading')} />
