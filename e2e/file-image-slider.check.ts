@@ -14,8 +14,8 @@ test("a report text link opens a Task image on its folder sheet and Close return
   writeFileSync(join(folder, "linked.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9vRhcAAAAASUVORK5CYII=", "base64"));
   publishFixtureFiles(runtime.root);
   await expect.poll(async () => {
-    const view = await (await fetch(`${runtime.origin}/api/task/view?task=T112`)).json() as { task: { files: { name: string }[] } };
-    return view.task.files.some(file => file.name === "images/linked.png");
+    const view = await (await fetch(`${runtime.origin}/api/task/files?task=T112`)).json() as { files: { name: string }[] };
+    return view.files.some(file => file.name === "images/linked.png");
   }).toBe(true);
   seedReview(runtime.root, "T112", { title: "Image link", description: "[Image file](images/linked.png)" });
   await open(page, runtime, "?task=T112");

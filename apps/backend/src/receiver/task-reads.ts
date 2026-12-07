@@ -2,7 +2,7 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { questionApplicable, questionSnapshot } from '../control/question-rules.js';
 
 import { answerPicks, type FiguresVersions, type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
-import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTreeDTO, type HistoryCrewDTO, type LiveWorkingTurnDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
+import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedFilesDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTreeDTO, type HistoryCrewDTO, type LiveWorkingTurnDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
 import { carrierOf, isRunEnded, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
 import { runErrorCause } from '../runs/error-cause.js';
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
@@ -360,7 +360,7 @@ function questionNodes(records: RecordsReader, id: string) {
 export function projectedView(frame: PublishedFrame, id: string): TaskProjectedViewDTO {
   const records = frame.records, bundle = requireBundle(records, id), derived = frame.derived(id);
   if (!derived) throw new Error(`Published Task has no derived row: ${id}`);
-  const task = { ...controlTaskView(bundle.task), files: [...bundle.files ?? []] };
+  const task = controlTaskView(bundle.task);
   const questions = questionNodes(records, id);
   const ownQuestions = questionViews(task, questionsOf(task.log), questions);
   const decisionsAvailable = records.environment().errors.length === 0;
@@ -392,6 +392,11 @@ export function projectedView(frame: PublishedFrame, id: string): TaskProjectedV
       title: mark.title ?? task.title, summary: mark.description ?? null, submittedAt: mark.at }] : [] : null,
     requestedByUser: bundle.requestedByUser,
     conversations: conversationsOf(task.log, bundle.runs) };
+}
+
+/** An opened Task's folder's files, apart from its view: a working Task's folder changes far more often than its records. */
+export function projectedFiles(frame: PublishedFrame, id: string): TaskProjectedFilesDTO {
+  return { generation: frame.generation, sourcePv: frame.pv, files: [...requireBundle(frame.records, id).files ?? []] };
 }
 
 /**

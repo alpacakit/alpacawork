@@ -22,7 +22,7 @@ function historyChanged(pv: number) {
     tasks: { upsert: [], remove: [] }, placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
     workingTurns: keyed,
     counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
-    requiredPv: { view: keyed, history: { upsert: { T1: pv as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {} } satisfies IndexPatchDTO);
+    requiredPv: { view: keyed, files: keyed, history: { upsert: { T1: pv as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {} } satisfies IndexPatchDTO);
 }
 
 test("the real report consumer keeps its older row and renders updates from both sides of a pending read once", async () => {

@@ -98,8 +98,8 @@ test("a closed scope update removes old rows from current projection; the shown 
   const mapped = mapWorkspace(projected, baselines(value.tasks));
   const taskView = viewsOf(value)[0]!;
   const next = { ...first, ...mapped,
-    tasks: mapped.tasks.map(task => taskDetail(task, taskView)),
-    shelved: mapped.shelved.map(item => ({ ...item, task: taskDetail(item.task, taskView) })),
+    tasks: mapped.tasks.map(task => taskDetail(task, taskView, [])!),
+    shelved: mapped.shelved.map(item => ({ ...item, task: taskDetail(item.task, taskView, [])! })),
     people: indexPeople(projected), info: { ...first.info, rev: after.rev, counts: after.counts }, seed: () => {} };
   view.rerender(<TestWorkspace data={next}><TimeTree /><Reader mode="docked" /></TestWorkspace>);
   // Not a current fact any more; the open Done list draws it from its own Query, as of its time.

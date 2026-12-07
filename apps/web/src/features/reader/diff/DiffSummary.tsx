@@ -24,8 +24,8 @@ import { CommitCount, DiffTitle } from "./commits";
 /** A diff file a body embeds (`![diff](diffs/x.diff)`): the Task that holds it, and its metadata when the body's Task is that one. */
 export type DiffSource = { owner: string; path: string; file?: TaskDetail["files"][number]; known: boolean };
 
-const viewFiles = (results: { data?: { task: { files?: TaskDetail["files"] } }; isPending: boolean }[]) =>
-  results.map(result => ({ files: result.data?.task.files, pending: result.isPending }));
+const viewFiles = (results: { data?: { files: TaskDetail["files"] }; isPending: boolean }[]) =>
+  results.map(result => ({ files: result.data?.files, pending: result.isPending }));
 const headStates = (results: { data?: string; isError: boolean }[]) => results.map(result => ({ data: result.data, error: result.isError }));
 
 /** What a report diff's header says (diffNaming, and the command it was written with); a plain patch has none (`report: null`) until opened. */
@@ -47,7 +47,7 @@ export function DiffSummaryCard({ sources, commands, className }: { sources: Dif
   const narrow = useNarrow();
   const root = useWorkspaceInfo(info => info.root);
   const maxBytes = useAttachmentBytes();
-  const views = useQueries({ queries: sources.map(source => ({ ...resources.taskView(root, source.owner), enabled: !source.known })), combine: viewFiles });
+  const views = useQueries({ queries: sources.map(source => ({ ...resources.taskFiles(root, source.owner), enabled: !source.known })), combine: viewFiles });
   const files = sources.map((source, i) => source.known ? source.file : views[i]!.files?.find(file => file.name === source.path));
   const readable = files.map(file => !!file && file.readable !== false && showable(file, maxBytes));
   const heads = useQueries({ queries: sources.map((source, i) => ({

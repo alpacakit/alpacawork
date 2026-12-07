@@ -397,8 +397,8 @@ function TaskMarkdownMedia({ owner, path, knownFile, known, ...props }: {
   alt: string; inline?: boolean; variant?: "note"; space?: string; mediaId?: string; galleryReportKey?: string;
 }) {
   const root = useWorkspaceInfo(info => info.root);
-  const query = useQuery({ ...resources.taskView(root, owner), enabled: !known });
-  const file = known ? knownFile : query.data?.task.files?.find(file => file.name === path);
+  const query = useQuery({ ...resources.taskFiles(root, owner), enabled: !known });
+  const file = known ? knownFile : query.data?.files.find(file => file.name === path);
   const source = file ? taskMediaSource(owner, path, file) : { name: path, src: null };
   return <MarkdownMedia key={file?.revision ?? "unavailable"} {...props} file={{ ...source, path, href: taskFilesLink(owner, file ? path : "") }} />;
 }

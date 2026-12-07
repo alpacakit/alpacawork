@@ -8,7 +8,7 @@ import { bindIntentTransport, intentKey } from "./write-intent";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { attachmentBytes, DEFAULT_LIMITS, serverSettingsSchema, type ServerSettings } from "@alpacawork/contract";
-import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type ControlRunDTO } from "@alpacawork/contract/control";
+import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type ControlRunDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
 import { descendants, indexTasks, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
 import { api, indexKey, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
@@ -447,17 +447,19 @@ export function useTaskDetail(task: Task | undefined, reports = false) {
   const root = useWorkspaceInfo((info) => info.root);
   const client = useQueryClient();
   const query = useQuery({ ...resources.taskView(root, task?.id ?? ""), enabled: !!task });
+  const filesQuery = useQuery({ ...resources.taskFiles(root, task?.id ?? ""), enabled: !!task });
+  const files = useCacheSnapshot(() => task ? heldTaskFiles(client, root, task.id) : undefined, Object.is, [root, task?.id]);
   // The parent that qualifies this group also owns both acquisitions. If the History proof expires,
   // ReportFeed can unmount; its child observer must not be the only thing keeping recovery active.
   const history = useQuery({ ...resources.history(root, task?.id ?? ''), enabled: !!task && reports });
   // The existing group assessment owns display; raw Query data cannot bypass its identity/refusal gates.
   const { assessment, fetching, refreshing, viewSettled, view } = useTaskReadState(root, task?.id ?? '', reports);
-  const detail = useMemo(() => task && view && view.task.id === task.id ? taskDetail(task, view) : undefined, [task, view]);
+  const detail = useMemo(() => task && view && view.task.id === task.id ? taskDetail(task, view, files) : undefined, [task, view, files]);
   const presentation = readerPresentation(client, root, task?.id ?? '');
-  const retry = () => recoverReads(client, [resources.taskView(root, task?.id ?? '').queryKey,
+  const retry = () => recoverReads(client, [resources.taskView(root, task?.id ?? '').queryKey, resources.taskFiles(root, task?.id ?? '').queryKey,
     ...(reports ? [resources.history(root, task?.id ?? '').queryKey] : [])]);
   // Loadable consumes the qualified group, not the Task GET's unrelated success status.
-  const error = query.error ?? (reports ? history.error : null);
+  const error = query.error ?? filesQuery.error ?? (reports ? history.error : null);
   // Whether the view is held and shown (detail) and whether its last read failed (failure) are separate: a held view
   // stays on screen while a failed read of it is said and can be read again.
   const failure = query.isError ? query.error : null;
@@ -535,17 +537,21 @@ export function useReaderUserQuestion(root: string, id: string | undefined, ques
     return document?.questions.find(each => each.id === questionId && each.destination.kind === 'user');
   }, Object.is, [root, id, questionId]);
 }
-/** One empty list for every Task without files, so a reader of them sees the same list from read to read. */
-const NO_FILES: TaskDetail["files"] = [];
-/** A Task's files as a read holds them: a written document's own, else those of the view it was written over. */
-export const filesOfRead = (read: TaskRead) => read.task.files ?? (isWrittenRead(read) ? read.earlier : read)?.task.files;
-export function taskDetail(task: Task, read: TaskProjectedViewDTO): TaskDetail;
-export function taskDetail(task: Task, read: TaskRead): TaskDetail | undefined;
-export function taskDetail(task: Task, read: TaskRead): TaskDetail | undefined {
+/**
+ * A Task's folder's files as held and shown (read-model's assessment of `task-files`): held ones stay while they are
+ * read again; undefined until first read, which is not "no files".
+ */
+export function heldTaskFiles(client: QueryClient, root: string, id: string): TaskDetail["files"] | undefined {
+  const key = resources.taskFiles(root, id).queryKey;
+  const data = readQuery(client, key)?.state.data as TaskProjectedFilesDTO | undefined;
+  return data && readState(client, key).assessment.display ? data.files : undefined;
+}
+/** A Task's detail once both its view and its folder's files are held: a path or file named in it is judged on both. */
+export function taskDetail(task: Task, read: TaskRead, files: TaskDetail["files"] | undefined): TaskDetail | undefined {
   const view = isWrittenRead(read) ? read.earlier : read;
-  if (!view) return;
+  if (!view || !files) return;
   return { ...task, responsibleRevision: view.placements.find(placement => placement.active && placement.responsible)?.revision ?? null, title: read.task.title, hash: read.task.hash, version: read.task.version, values: view.values, settings: read.task.settings,
-    logs: view.task.log, files: filesOfRead(read) ?? NO_FILES, requestHeads: view.requestHeads, reply: view.reply ?? undefined,
+    logs: view.task.log, files, requestHeads: view.requestHeads, reply: view.reply ?? undefined,
     questions: view.questions, userQuestions: view.userQuestions, userReviews: view.userReviews, requestedByUser: view.requestedByUser,
     conversations: view.conversations };
 }

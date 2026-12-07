@@ -6,7 +6,7 @@ import { taskViewInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { requireRoot, SCREEN, withAct, type Context as TaskContext } from '../entries.js';
 import type { PublishedFrame } from './projection-contract.js';
-import { ProjectedHistory, projectedView } from './task-reads.js';
+import { ProjectedHistory, projectedFiles, projectedView } from './task-reads.js';
 import { historyRunStats } from './history-run-stats.js';
 import { RunTallyCache } from './history-turn-tallies.js';
 import { askText, requestText } from './history-request-words.js';
@@ -55,6 +55,16 @@ export const view = withAct(defineEntryEndpoint(viewEntry, {
     });
   },
   channels: [bindHttpEntry({ method: 'GET' })],
+}), SCREEN);
+
+const filesEntry = defineEntry({ name: 'files', parameters: [query('task', 'Task ID')], project: ({ values }) => values });
+export const files = withAct(defineEntryEndpoint(filesEntry, {
+  handler: async (input: ReturnType<typeof filesEntry.project>, context: Context) => {
+    const task = parseInput(z.object({ task: taskIdSchema }).strict(), input).task;
+    const frame = await requireReadFrame(context);
+    requireListedTask(frame, task);
+    return projectedFiles(frame, task);
+  }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
 
 const historyEntry = defineEntry({ name: 'history', parameters: [query('task', 'Task ID'), query('mode', 'History window: latest, since, protect or older'),

@@ -27,7 +27,7 @@ import { EventJournal, executionFolder, identityOf } from '@alpacawork/backend/t
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import { reserveAttempt, StopDeliveryOwner } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { PushStore } from '@alpacawork/backend/test-dist/receiver/push.js';
-import { projectedIndexSchema, taskWriteResultSchema, taskProjectedViewSchema } from '@alpacawork/contract/control';
+import { projectedIndexSchema, taskWriteResultSchema, taskProjectedFilesSchema, taskProjectedViewSchema } from '@alpacawork/contract/control';
 import { DEFAULT_LIMITS } from '@alpacawork/contract';
 import { assignResponsible, initializeControlFixture } from './helpers/control-fixture.ts';
 import { cliRun } from './helpers/http-cli.ts';
@@ -261,7 +261,7 @@ test('a formal file publication remains current after an older captured file rea
   const h = await fixture(t), entered = deferred(), gate = deferred();
   let pause = true;
   pauseCurrentReads(t, h.app, async () => { if (pause) { pause = false; entered.release(); await gate.promise; } });
-  const old = read(h.app.url, `task/view?task=${h.task.id}`);
+  const old = read(h.app.url, `task/files?task=${h.task.id}`);
   await entered.promise;
   try {
     const bytes = Buffer.from('new file after the old scan');
@@ -269,15 +269,15 @@ test('a formal file publication remains current after an older captured file rea
       method: 'PUT', headers: { 'X-Alpacawork-Op-Id': randomUUID(),
         'X-Alpacawork-Content-Digest': createHash('sha256').update(bytes).digest('hex') }, body: bytes });
     assert.equal(response.status, 200); await response.arrayBuffer();
-    const current = await read(h.app.url, `task/view?task=${h.task.id}`);
+    const current = await read(h.app.url, `task/files?task=${h.task.id}`);
     assert.equal(current.status, 200);
-    const answer = taskProjectedViewSchema.parse(current.body);
-    assert.ok(answer.task.files?.some(file => file.name === 'epoch.txt' && file.size === bytes.length));
+    const answer = taskProjectedFilesSchema.parse(current.body);
+    assert.ok(answer.files.some(file => file.name === 'epoch.txt' && file.size === bytes.length));
     gate.release();
-    const previous = taskProjectedViewSchema.parse((await old).body);
+    const previous = taskProjectedFilesSchema.parse((await old).body);
     assert.ok(answer.sourcePv > previous.sourcePv, 'the current response includes the later file publication');
-    const afterOld = taskProjectedViewSchema.parse((await read(h.app.url, `task/view?task=${h.task.id}`)).body);
-    assert.ok(afterOld.task.files?.some(file => file.name === 'epoch.txt' && file.size === bytes.length));
+    const afterOld = taskProjectedFilesSchema.parse((await read(h.app.url, `task/files?task=${h.task.id}`)).body);
+    assert.ok(afterOld.files.some(file => file.name === 'epoch.txt' && file.size === bytes.length));
     assert.ok(afterOld.sourcePv >= answer.sourcePv);
   } finally { gate.release(); }
 });

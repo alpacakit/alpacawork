@@ -865,8 +865,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
               return c.json(links(receipt.body), receipt.status as ContentfulStatusCode, jsonHeaders);
             } finally { control.close(); }
           }
-          if (!spec && route.path === '/task/view' && route.method === 'GET')
-            await openedTask(c.req.query('task') ?? c.req.query('address'));
+          if (!spec && route.path === '/task/files' && route.method === 'GET') await openedTask(c.req.query('task'));
           const result = await route.handler(values as never, requestContext as never);
           return result instanceof Response ? result : c.json(links(result), 200, jsonHeaders);
         } catch (error) {
@@ -1026,7 +1025,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         req.once('close', () => clearTimeout(deadline));
         res.once('close', () => clearTimeout(deadline));
       }
-      const reading = req.method === 'GET' && ['/api/task/view', '/api/task/history', '/api/task/turns', '/api/task/run-stats', '/api/task/checklist', '/api/task/checklist/timeline', '/api/commands/analysis/turns', '/api/task/search',
+      const reading = req.method === 'GET' && ['/api/task/view', '/api/task/files', '/api/task/history', '/api/task/turns', '/api/task/run-stats', '/api/task/checklist', '/api/task/checklist/timeline', '/api/commands/analysis/turns', '/api/task/search',
         '/api/task/finished', '/api/task/shelved', '/api/task/timeline', '/api/task/timeline-axis', '/api/workspace/live'].includes(url.pathname);
       if (reading) {
         queuedReads++;

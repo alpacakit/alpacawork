@@ -22,8 +22,8 @@ for (const [width, height] of [[1440, 900]] as const) {
     writeFileSync(join(taskFolder(runtime.root, 'T112'), 'input.png'), Buffer.from(picture, 'base64'));
     publishFixtureFiles(runtime.root);
     await expect.poll(async () => {
-      const view = await (await fetch(`${runtime.origin}/api/task/view?task=T112`)).json() as { task: { files: { name: string }[] } };
-      return view.task.files.some(file => file.name === 'input.png');
+      const view = await (await fetch(`${runtime.origin}/api/task/files?task=T112`)).json() as { files: { name: string }[] };
+      return view.files.some(file => file.name === 'input.png');
     }).toBe(true);
     seedReview(runtime.root, 'T112', { title: 'Shall we go on with the quieter input?', description: 'A picture of the input.\n\n![Input](input.png)\n\nThe last paragraph.' });
     await open(page, runtime, '?agent=1&task=T112');

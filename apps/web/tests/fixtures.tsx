@@ -16,7 +16,7 @@ import { adapterCatalog, joinBusy, runSpan, timeMarkAt, standingRecord, DEFAULT_
 import { projectedIndexSchema, controlRunSchema, controlTaskSchema, controlTreeSchema,
   timelineNoteOf, taskLogSchema, taskRowFields, taskRowSchema, taskProjectedSearchSchema, taskProjectedViewSchema, viewReportLog,
   type ProjectedIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTaskHeadDTO, type ControlTreeDTO, type TaskHistoryDTO, type TaskRowDTO,
-  type TaskProjectedViewDTO, type TaskTimelineLaneDTO, type RequiredPvDTO } from "@alpacawork/contract/control";
+  type TaskProjectedFilesDTO, type TaskProjectedViewDTO, type TaskTimelineLaneDTO, type RequiredPvDTO } from "@alpacawork/contract/control";
 import { byTaskNumber, movedAt } from "@alpacawork/contract/moved";
 import { taskDetail } from "../src/data/queries";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext } from "../src/data/workspace-store";
@@ -315,7 +315,7 @@ export const fieldList = () => ({ fields: DEFAULT_FIELDS.map(def => ({ ...def,
 /** An opened task's values as the server sends them: in the default schema, with the context they render as. */
 export const valuesView = (values: TaskValues) =>
   ({ values, fields: [...DEFAULT_SCHEMA], from: null, context: renderContext(DEFAULT_SCHEMA, values, fieldCatalog([])) });
-const viewOf = (task: ControlTaskDTO, value: Served) => ({ task: { ...task,
+const viewOf = ({ files: _files, ...task }: ControlTaskDTO, value: Served) => ({ task: { ...task,
   log: viewReportLog(task.log, new Set(value.placements.filter(item => item.taskId === task.id && item.responsible).map(item => item.id))) },
   // What activity files say reaches the screen through the list alone: a view carries none of it.
   placements: value.placements.filter(placement => placement.taskId === task.id)
@@ -357,7 +357,7 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
   const menu = (scope: string) => ({ turn: listing(scope, "review"),
     running: rows.filter(row => running.has(row.id) && within(scope, row.id)).length });
   return projectedIndexSchema.parse({ restoreId: "initial", generation: "a", rev, sourcePv: Math.max(0, ...Object.values(requiredPv).flatMap(Object.values)),
-    requiredPv: { view: {}, history: {}, page: {}, timeline: {}, search: {}, ...requiredPv }, root: value.root, tasks: rows,
+    requiredPv: { view: {}, files: {}, history: {}, page: {}, timeline: {}, search: {}, ...requiredPv }, root: value.root, tasks: rows,
     placements: value.placements, runs: value.runs, home: home.filter((row) => row.section !== "done"),
     workingTurns: value.workingTurns ?? {},
     projectShelfVersion: "a".repeat(64),
@@ -389,7 +389,13 @@ export function seedViews(value: Served) {
     const key = resources.taskView(value.root, view.task.id).queryKey;
     if (JSON.stringify(queryClient.getQueryData(key)) !== JSON.stringify(view)) queryClient.setQueryData(key, view);
   }
+  for (const task of value.tasks) {
+    const key = resources.taskFiles(value.root, task.id).queryKey, files = filesOf(task);
+    if (JSON.stringify(queryClient.getQueryData(key)) !== JSON.stringify(files)) queryClient.setQueryData(key, files);
+  }
 }
+/** A task's folder's files as `GET /api/task/files` answers them. */
+export const filesOf = (task: ControlTaskDTO, sourcePv = 0): TaskProjectedFilesDTO => ({ generation: "a", sourcePv: sourcePv as TaskProjectedFilesDTO["sourcePv"], files: task.files ?? [] });
 /** Each task's first History page as the test gave it, supplied through the same Query key the reader requests. */
 export function seedHistory(value: Served) {
   for (const task of value.tasks) {
@@ -445,6 +451,7 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
     // (personal state, conversation, searches) retain their own acquisition evidence.
     const supplied = new Set([['index'], finishedKey, shelvedKey,
       ...viewsOf(value).map(view => resources.taskView(value.root, view.task.id).queryKey),
+      ...value.tasks.map(task => resources.taskFiles(value.root, task.id).queryKey),
       ...value.tasks.map(task => resources.history(value.root, task.id).queryKey)].map(key => JSON.stringify(key)));
     for (const query of queryClient.getQueryCache().getAll())
       if (supplied.has(JSON.stringify(query.queryKey))) {
@@ -458,7 +465,7 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
   const mapped = mapWorkspace(index, baseline);
   // Each task with its opened view, so a test can hand one straight to a reader part.
   const views = new Map(viewsOf(value).map((view) => [view.task.id, view]));
-  const opened = (task: Task) => taskDetail(task, views.get(task.id)!);
+  const opened = (task: Task) => taskDetail(task, views.get(task.id)!, value.tasks.find(each => each.id === task.id)?.files ?? [])!;
   const people = indexPeople(index);
   fixtureHistory.set(people, Object.fromEntries(value.tasks.map(task => [task.id, value.history?.[task.id] ?? recordHistory(task.id, task.log)])));
   return { ...mapped, tasks: mapped.tasks.map(opened),

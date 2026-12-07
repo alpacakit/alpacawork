@@ -35,8 +35,8 @@ export interface ProjectionOptions {
   history?: ProjectedHistory;
   accepting?(): boolean;
 }
-const emptyRequired = (): RequiredPvDTO => ({ view: {}, history: {}, page: {}, timeline: {}, search: {} });
-const emptyPatch = (): IndexPatchDTO['requiredPv'] => ({ view: { upsert: {}, remove: [] }, history: { upsert: {}, remove: [] },
+const emptyRequired = (): RequiredPvDTO => ({ view: {}, files: {}, history: {}, page: {}, timeline: {}, search: {} });
+const emptyPatch = (): IndexPatchDTO['requiredPv'] => ({ view: { upsert: {}, remove: [] }, files: { upsert: {}, remove: [] }, history: { upsert: {}, remove: [] },
   page: { upsert: {}, remove: [] }, timeline: { upsert: {}, remove: [] }, search: { upsert: {}, remove: [] } });
 type HeldFrame = PublishedFrame & { readonly records: DatabaseWorkspaceRecords; readonly aggregate: AggregateSnapshot;
   readonly values: RecordsMap<TaskDerived>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<TaskBundle>; readonly meta: ProjectionMeta; readonly rev: number };

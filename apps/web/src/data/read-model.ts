@@ -6,7 +6,7 @@ import type { CoordinatorSnapshot } from './coordinator';
 import { z } from 'zod';
 import { startReadRetention } from './read-retention';
 import { hashKey, notifyManager, replaceEqualDeep, type Query as QueryRecord, type QueryClient, type QueryKey } from '@tanstack/react-query';
-import { projectShelfSchema, type ProjectShelfDTO, controlTaskHeadSchema, projectedIndexSchema, taskHistorySchema, taskProjectedPageSchema, taskProjectedViewSchema, taskTimelineLaneSchema, taskProjectedTimelineAxisSchema, taskProjectedSearchSchema, closedPageScope,
+import { projectShelfSchema, type ProjectShelfDTO, controlTaskHeadSchema, projectedIndexSchema, taskHistorySchema, taskProjectedPageSchema, taskProjectedFilesSchema, taskProjectedViewSchema, taskTimelineLaneSchema, taskProjectedTimelineAxisSchema, taskProjectedSearchSchema, closedPageScope,
   type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewPlacementDTO, type TaskViewRunDTO, type PlacementDTO, type ControlRunDTO } from '@alpacawork/contract/control';
 import { noticeStateResponseSchema, personalSettingsResponseSchema, taskChecklistViewSchema, taskRunStatsSchema, turnWorkSchema } from '@alpacawork/contract';
 import { analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema,
@@ -54,7 +54,7 @@ export const READ_TASK_AGE = 7 * READ_DAY;
 export const READ_BUNDLE_AGE = 14 * READ_DAY;
 export const READ_MAX_BYTES = 8 * 1024 * 1024;
 export const READ_MAX_TASKS = 100;
-const taskKinds = ['task', 'task-history', 'history-turn', 'history-run-stats', 'history-checklist'];
+const taskKinds = ['task', 'task-files', 'task-history', 'history-turn', 'history-run-stats', 'history-checklist'];
 const bundleKinds = ['coordinator', 'person-settings', 'person-notices', 'task-finished', 'task-shelved', 'task-search', 'task-timeline', 'project-shelf', 'analysis-view'];
 /** Each says what it was read for, and its reader alone reads it again when that is another (data/turns.ts useKeptUp). */
 export const readSelfVersioned = (key: QueryKey) => key[0] === 'history-turn' || key[0] === 'history-run-stats' || key[0] === 'history-checklist';
@@ -105,6 +105,13 @@ export const heldTurnSchema = z.object({ work: turnWorkSchema.nullable() }).stri
 export const heldRunStatsSchema = z.object({ of: z.string(), stats: taskRunStatsSchema }).strict();
 /** A Task's checklist with the version History said it had when it was read. */
 export const heldChecklistSchema = z.object({ of: z.string(), checklist: taskChecklistViewSchema }).strict();
+/** A codec that names its key's identity, made once per identity: checking whether a read has one is asked often. */
+const keyedCodecs = new Map<string, z.ZodType>();
+const keyedCodec = (name: string, make: () => z.ZodType) => {
+  let codec = keyedCodecs.get(name);
+  if (!codec) { codec = make(); keyedCodecs.set(name, codec); }
+  return codec;
+};
 export function readCodec(key: QueryKey): z.ZodType | undefined {
   const [kind, root, id, scope] = key;
   if (kind === 'index' && key.length === 1) return projectedIndexSchema;
@@ -114,8 +121,9 @@ export function readCodec(key: QueryKey): z.ZodType | undefined {
   if (kind === 'project-shelf' && key.length === 2) return projectShelfSchema;
   // The analysis as its face draws it: what its tasks and the AI's use count for one choice of days and steps.
   if (kind === 'analysis-view' && key.length === 4 && typeof id === 'string' && Object.hasOwn(analysisViews, id)) return analysisViews[id as keyof typeof analysisViews];
-  if (kind === 'coordinator' && key.length === 2) return coordinatorSnapshotSchema.refine(value => value.root === root);
-  if (kind === 'task' && key.length === 3 && typeof id === 'string') return taskReadSchema.refine(view => view.task.id === id);
+  if (kind === 'coordinator' && key.length === 2) return keyedCodec(`coordinator\0${root}`, () => coordinatorSnapshotSchema.refine(value => value.root === root));
+  if (kind === 'task' && key.length === 3 && typeof id === 'string') return keyedCodec(`task\0${id}`, () => taskReadSchema.refine(view => view.task.id === id));
+  if (kind === 'task-files' && key.length === 3 && typeof id === 'string') return taskProjectedFilesSchema;
   if (kind === 'task-history' && key.length === 3 && typeof id === 'string') return historyPages;
   if (kind === 'history-turn' && key.length === 4 && typeof id === 'string') return heldTurnSchema;
   if (kind === 'history-run-stats' && key.length === 4 && typeof id === 'string') return heldRunStatsSchema;
@@ -124,7 +132,7 @@ export function readCodec(key: QueryKey): z.ZodType | undefined {
   if (kind === 'task-search' && key.length === 4 && typeof id === 'string' && (scope === null || typeof scope === 'string')) return searchPages;
   if (kind === 'task-timeline' && key.length === 4 && id === 'axis' && typeof scope === 'string') return taskProjectedTimelineAxisSchema;
   if (kind === 'task-timeline' && key.length === 6 && id === 'lane' && key.slice(3).every(value => typeof value === 'string'))
-    return taskTimelineLaneSchema.refine(lane => lane.lane === scope);
+    return keyedCodec(`lane\0${scope}`, () => taskTimelineLaneSchema.refine(lane => lane.lane === scope));
   if (kind === 'task-shelved' && key.length === 3 && (id === null || typeof id === 'string')) return taskPages;
 }
 /** Data identity only. Current raw metadata, qualification and acquisition are always evaluated separately. */
@@ -219,7 +227,7 @@ export function recordIndexStructure(index: ProjectedIndexDTO) {
   });
 }
 /** The reads whose answer the transport checks with the very schema their codec holds (resources' requests). */
-const checkedKinds = new Set(['task', 'task-history', 'task-finished', 'task-shelved', 'task-search', 'task-timeline']);
+const checkedKinds = new Set(['task', 'task-files', 'task-history', 'task-finished', 'task-shelved', 'task-search', 'task-timeline']);
 /**
  * A read whose answer was already checked with its schema on arrival (resources.readResource): its structure is recorded
  * then, and it is frozen once, so neither drawing it nor a page made of it is checked again. A page of a paged read is
@@ -316,6 +324,7 @@ function indexTask(index: ProjectedIndexDTO, id: string | undefined) {
 export function projectionResource(key: QueryKey): { kind: ProjectionResourceKind; ids: string[] } | undefined {
   const [kind, , id, scope] = key;
   if (kind === 'task' && typeof id === 'string') return { kind: 'view', ids: [id] };
+  if (kind === 'task-files' && typeof id === 'string') return { kind: 'files', ids: [id] };
   if (kind === 'task-history' && typeof id === 'string') return { kind: 'history', ids: [id] };
   if (kind === 'task-finished') return { kind: 'page', ids: [closedPageScope('finished', id === 'root' ? null : String(id), scope as string | null)] };
   if (kind === 'task-shelved') return { kind: 'page', ids: [closedPageScope('shelved', null, id as string | null)] };

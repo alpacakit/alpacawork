@@ -24,7 +24,7 @@ import { issueRunCredential } from '@alpacawork/backend/test-dist/control/creden
 import { RunStore } from '@alpacawork/runs';
 import { DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
-import { projectedIndexSchema, taskProjectedViewSchema } from '@alpacawork/contract/control';
+import { projectedIndexSchema, taskProjectedFilesSchema, taskProjectedViewSchema } from '@alpacawork/contract/control';
 import { openIndexStream } from './index-stream.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
 
@@ -263,12 +263,12 @@ test('a file observation survives a failed records read before its publication',
   fs.writeFileSync(join(root, 'tasks', task.id, 'new.txt'), 'new file');
   const deadline = performance.now() + 5_000;
   while (!failed && performance.now() < deadline) {
-    await fetch(new URL(`/api/task/view?task=${task.id}`, server.url));
+    await fetch(new URL(`/api/task/files?task=${task.id}`, server.url));
     await delay(10);
   }
   assert.equal(failed, true, 'the actual file observation reaches records before the injected fault');
   hook.mock.restore();
-  const response = await fetch(new URL(`/api/task/view?task=${task.id}`, server.url));
+  const response = await fetch(new URL(`/api/task/files?task=${task.id}`, server.url));
   assert.equal(response.status, 200);
-  assert.ok(taskProjectedViewSchema.parse(await response.json()).task.files?.some(file => file.name === 'new.txt'));
+  assert.ok(taskProjectedFilesSchema.parse(await response.json()).files.some(file => file.name === 'new.txt'));
 });
