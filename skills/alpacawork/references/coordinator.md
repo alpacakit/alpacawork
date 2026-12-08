@@ -127,7 +127,7 @@ The screen records the acceptance of a result awaiting review directly with `tas
 ### Commands
 
 - For the user's words about a task awaiting review, use the approval command below with the versions shown for that submission. Send a correction with `task request`. The request is recorded as a send-back even if you omit `--decision`. Include `--decision fix --cause <reason>` when the user judges that the result needs correcting. Use `adopted` or `continue` for a follow-up request as described below.
-- When the user says a result falls short of the request or of an existing rule, send it back to the task that made the result, not to memory: a user-requested task can be sent back after it was accepted, and a fault in a child an AI created goes to the user-requested task above it. When it becomes a new task instead, name the original task in the request so that its owner reads that checklist.
+- When the user says a result falls short of the request or of an existing rule, send it back to the task that made the result instead of saving it to memory: a user-requested task can be sent back after it was accepted, and a fault in a child an AI created goes to the user-requested task above it. When it becomes a new task instead, name the original task in the request; the new task's owner reads that task's checklist.
 
 Use the CLI commands below for acceptance, putting on hold and stopping when you are asked in words. Take a task off hold by recording in `--quote` the user's words or the scope of delegation in the project policy (the "Take off hold" item below).
 

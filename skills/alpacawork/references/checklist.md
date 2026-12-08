@@ -18,12 +18,12 @@ Build it before the work it judges: at the start of the task, and, when a new re
 - Each item, and each check to reuse, covers one kind of fault. Split conditions that are checked in different ways or at different times, or that need different kinds of fix (how a screen looks, how its code is built); keep the rest in one pass condition and name the failed detail in the NG's note. No two checks cover the same fault: the analysis counts NGs per check, so a mixed check hides which kind failed and an overlap counts one fault twice.
 - Choose the way by who can tell a bad state: `test` when a command's exit code decides; `review` when a member placed on the task judges; `self` when the agent doing the work checks the real thing. A check you judge from other AIs' answers, such as audience stand-ins', is `self`, and the owner sends its result.
 - An item cannot be edited. To replace one, add the corrected item and exclude the old one with `task checklist exclude C3 --reason …`. Adding a check that is already on the checklist changes nothing (`alreadyAdded`).
-- Write a check by the kind of failure the user would meet, not by the screen or part where it happened, and its pass condition by what the user can tell or do at that moment, not by a property of the build. An AI that checks it gets the purpose in the user's own words, not in words taken from the result.
+- For a result people use or read, write the check by the kind of trouble the user would meet, not by the screen or part where it happened, and its pass condition by what the user can tell or do in that situation. Give an AI that checks it what the user wants to do, in the words of the request, not words taken from the result.
 - Exclude an item only when it no longer applies or the user has answered to finish without it, never to make the result pass. An item from the user's own words is excluded only after the user approves. When the user's answer is the reason, cite it with `--because`.
 
 ## Register a check to reuse
 
-Register a check when the same check was needed in two tasks or requests (seen in `similar` or in the other task's checklist), or when its absence let a fault through, which includes every fault the user found in a result ([After a send-back](#after-a-send-back)). A check needed once stays task-only, and items already added stay as they are. Which rules become checks and which go to the project policy is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
+Register a check when the same check was needed in two tasks or requests (seen in `similar` or in the other task's checklist), or when its absence let a fault through, including the first fault the user finds that no check covers ([After a send-back or a fault found](#after-a-send-back-or-a-fault-found)). A check needed once stays task-only, and items already added stay as they are. Which rules become checks and which go to the project policy is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
 
 - Search first, and reuse an existing ID with the same meaning.
 - `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> [--source instruction] --expected-revision <your project's revision>`. Your project's revision, and the global revision (`project: null`), are the `revision` values under `projects` in `checklist list`. Use the narrowest folder in `checklist list` whose "when" fits, and create one with `checklist folder set` only when none does. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks. Write `--when` so that a later owner can decide from it alone. Pass `--source instruction` only when the user asked you to register the check; one you register by the rule above goes without it, and the list marks it as registered on an AI's own judgment.
@@ -45,7 +45,7 @@ The global checks act as the topmost parent of every project: `checklist list` r
 Check an item when its result will still hold, not when it is first possible.
 
 - **While the direction is open.** Until the user has chosen among options or agreed to the plan, check only what the question needs. Details that a different direction would redo (how a screen looks, wording, tests of the built code) wait until the direction is settled.
-- **When the direction changes.** An answer or instruction that changes what was built voids the results on what it changes: the owner reopens those items (`task checklist reopen`) and excludes those that no longer apply. A send-back first ties its fault to an item ([After a send-back](#after-a-send-back)). The checklist then shows what this turn still has to check.
+- **When the direction changes.** An answer or instruction that changes what was built voids the results on what it changes: the owner reopens those items (`task checklist reopen`) and excludes those that no longer apply. A send-back first ties its fault to an item ([After a send-back or a fault found](#after-a-send-back-or-a-fault-found)). The checklist then shows what this turn still has to check.
 - **Before a question.** Read `task checklist get` and name in the question the items it bears on that are unchecked or NG, and why (for example, a check due after the merge).
 - **Before done.** A done report is refused while an item is unchecked or NG. When an NG cannot be fixed, or an item cannot be checked before done, ask the user how to proceed instead, and exclude the item if they answer to finish as it is ([Writing items](#writing-items)).
 
@@ -62,17 +62,18 @@ The CLI pins the item's version when the check starts (a review request pins it 
 - `task checklist ok` and `task checklist ng` need `--note`: one line that starts with what you found or what fails, then the evidence. The screen shows it with the result, sometimes only its start.
 - Any Run of the task may send `task checklist ng C3`. After an NG or a reopen, only a new check changes the item: run `test` or `ok` again, or send a new review request.
 
-## After a send-back
+## After a send-back or a fault found
 
-A send-back is a `fix` or `redo` decision on your result, or an instruction that arrives while your result awaits review or after it was accepted. When the user says the result falls short of the request or of an existing rule, here or in a new task about it, a check failed to stop the fault. Before fixing, look for that check in the task's checklist and again in `checklist list`, since checks registered after you built the checklist count:
+A send-back is a `fix` or `redo` decision on your result, or an instruction that arrives while your result awaits review or after it was accepted. Before fixing, tie the fault to an item: `task checklist ng C3` when it is known to fail, otherwise `task checklist reopen C3`; when no item covers it, add one, reusing a check if one fits.
+
+When the user says a result falls short of the request or of an existing rule, a check failed to stop the fault, whether the words come back to that task or start a new task about it. Before tying it to an item, look for that check in the checklist of the task that made the result (a new task's request names it) and again in `checklist list`, since checks registered after that checklist was built count:
 
 - **No check covers it**: register one even the first time, written by the kind of failure rather than this case. If a similar check exists, rewrite it to cover this kind instead of adding another.
-- **A check covered it**: read its OK note and evidence, choose why it let the fault through, and fix that:
+- **A check covered it**: choose why it let the fault through, and fix that:
   - it was not on the task: its "when"
-  - it was on the task but not really checked: its way to verify (`self` to `review` or `test`), or the instructions that let it be skipped
+  - it was on the task, but its OK note and evidence show it was not really checked: its way to verify (`self` to `review` or `test`), or the instructions that let it be skipped
   - it was checked, but the pass condition missed the fault: its pass condition
-- Change a check of your project with `checklist set --check`; History shows what it replaced, and a person can have it put back. Weakening a check that came from the user's words needs the user's approval. A changed check applies from the next task.
-- Then tie the fault to an item on this task: `task checklist ng C3` when it is known to fail, otherwise `task checklist reopen C3`, adding the check first when the task does not have it. Check the item again in the changed way and say so in the note.
-- A fault in how you worked rather than in the result, and a fix the skills or the policy need, go into your report as a proposal ([Where lasting rules go](../SKILL.md#where-lasting-rules-go)).
+- Change a check of your own project with `checklist set --check`. History shows what it replaced, and `checklist get` keeps the earlier wording, so a person can have it put back. A check without `auto` in `checklist get` came from the user's words, and weakening it needs the user's approval. A changed check applies from the next task: check this task's item again the changed way and say so in the note.
+- A change to a check of an ancestor project or a global check, a fault in how you worked rather than in the result, and a fix the skills or the policy need go into your report as a proposal ([Where lasting rules go](../SKILL.md#where-lasting-rules-go)).
 - When the Run took in more than one request, return or instruction, pass `--because <ID>` on the NG, reopen or add: the decision's `log` ID from `task get --task <task> --include reasons`, or the ID of the request or answer. Otherwise the server records the cause itself.
 - A child's items are reset by the child's own Run, not by the parent.

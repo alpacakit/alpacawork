@@ -96,9 +96,12 @@ export const checkListResultSchema = z.strictObject({
 export const catalogCheckSchema = catalogSummary.extend({ ...storedDefinition,
   sourceTasks: z.array(taskIdSchema), revision: version, catalogRevision: version });
 const confirmation = z.strictObject({ text: line, when: line, pass: text });
-const catalogHistory = z.strictObject({ kind: z.enum(['promoted', 'followed', 'overridden', 'unfollowed']),
+/** A link to a global check, or a change with the wording it replaced. */
+const catalogHistory = z.union([z.strictObject({ kind: z.enum(['promoted', 'followed', 'overridden', 'unfollowed']),
   revision: version, at: z.iso.datetime({ offset: true }), global: checkIdSchema,
-  original: confirmation.optional(), promoted: confirmation.optional() });
+  original: confirmation.optional(), promoted: confirmation.optional() }),
+z.strictObject({ kind: z.literal('changed'), revision: version, at: z.iso.datetime({ offset: true }),
+  previous: z.strictObject({ path: z.string(), ...confirmation.shape, ...storedDefinition }) })]);
 export const checkGetResultSchema = z.strictObject({ check: catalogCheckSchema, history: z.array(catalogHistory).optional() });
 const catalogSuggestion = catalogSummary.extend({ revision: version, pass: text, how });
 const promotionCandidate = z.strictObject({ id: checkIdSchema, project: taskIdSchema, projectName: z.string(),
