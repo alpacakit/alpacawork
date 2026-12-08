@@ -683,3 +683,89 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
     store.close();
   }
 });
+
+runningRunsTest('a done person opens on the disclosure step and lights the whole of its row', async ({ page, runtime, scene }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // A slow line: the whole report comes after the first line the card already knows has been drawn.
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const pending: Promise<void>[] = [];
+  const resultHandler = async (route: Parameters<Parameters<typeof page.route>[1]>[0]) => {
+    const done = held.then(() => route.continue().catch(() => {}));
+    pending.push(done);
+    await done;
+  };
+  await page.route('**/commands/run/get?*', resultHandler);
+  try {
+    await page.goto(`${runtime.origin}/?agent=1&task=${scene.busy}`);
+    const row = page.locator('li[data-working-row]');
+    await expect(row.locator('[data-turn-everyone]')).toBeVisible();
+    const memberRun = await scene.queueBusyMember();
+    await scene.start(memberRun);
+    const reply = 'Finished the checks for the row. ' + 'The report goes past its first line, so the row opens to all of it. '.repeat(3).trimEnd()
+      + '\n\nSecond paragraph of the done report.';
+    await scene.end(memberRun, reply);
+    const person = row.locator('[data-live-person]', { hasText: /Finished the checks for the row/ }).first();
+    const head = person.locator(':scope > button[data-turn-seat]');
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
+    await settleMotion(page, row, true);
+    // The body's height on every frame until it rests (`DisclosureBody` keeps its own height only while it moves).
+    const sample = () => person.evaluateHandle(element => {
+      const box = element.querySelector<HTMLElement>('[data-disclosure-body]')!;
+      const heights = [box.getBoundingClientRect().height];
+      let frame = requestAnimationFrame(function tick() { heights.push(box.getBoundingClientRect().height); frame = requestAnimationFrame(tick); });
+      return { stop: () => { cancelAnimationFrame(frame); return [...heights, box.getBoundingClientRect().height]; } };
+    });
+    const measure = () => person.evaluate(async element => {
+      const box = element.querySelector<HTMLElement>('[data-disclosure-body]')!;
+      const drawn = box.getBoundingClientRect().height;
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(null))));
+      return { height: drawn, still: box.style.height === '' && Math.abs(drawn - box.getBoundingClientRect().height) < 0.5 };
+    });
+    const between = (heights: number[]) => heights.filter(height => height > Math.min(...heights) + 1 && height < Math.max(...heights) - 1).length;
+    const steps = (heights: number[]) => Math.max(...heights.slice(1).map((height, at) => height - heights[at]!));
+    // What the frame is painted with, and the ink the press would lay itself.
+    const paint = () => person.evaluate(element => {
+      const press = element.querySelector<HTMLElement>(':scope > button[data-turn-seat]')!;
+      const probe = document.createElement('span');
+      probe.style.background = 'var(--card-hover)';
+      document.body.append(probe);
+      const expected = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return { expected, frame: getComputedStyle(element).backgroundColor, own: getComputedStyle(press).backgroundColor };
+    });
+    // Closed, the row lights as it did, the ink on its frame rather than under the press.
+    await head.hover();
+    await expect.poll(async () => (await paint()).frame).toBe((await paint()).expected);
+    expect((await paint()).own, 'the closed press lays no ink of its own').toBe('rgba(0, 0, 0, 0)');
+    // Opening, its body unfolds over the frames between, as every disclosure does.
+    const opening = await sample();
+    await head.click();
+    await expect.poll(async () => (await measure()).height).toBeGreaterThan(4);
+    await expect.poll(async () => (await measure()).still).toBe(true);
+    const unfold = await opening.evaluate(probe => probe.stop());
+    await opening.dispose();
+    expect(between(unfold), 'the opening moves over the frames between').toBeGreaterThan(2);
+    expect(steps(unfold), 'the opening takes no whole way at once').toBeLessThan(Math.max(...unfold) * 0.8);
+    // The whole report takes the place of the first line known: it moves there over the frames between, rather than at once.
+    const waiting = (await measure()).height;
+    const arrival = await sample();
+    await release();
+    await expect(person).toContainText('Second paragraph of the done report.');
+    await expect.poll(async () => (await measure()).still).toBe(true);
+    const grown = await arrival.evaluate(probe => probe.stop());
+    await arrival.dispose();
+    await expect(head).toHaveAttribute('aria-expanded', 'true');
+    expect((await measure()).height, 'the whole report takes the room').toBeGreaterThan(waiting + 20);
+    expect(between(grown), 'the whole report moves over the frames between').toBeGreaterThan(2);
+    expect(steps(grown), 'the whole report takes no whole way at once').toBeLessThan((Math.max(...grown) - Math.min(...grown)) * 0.6);
+    // Pointed at its head, the whole frame lights, the opened body with it, and the ink is laid once.
+    await head.hover();
+    await expect.poll(async () => (await paint()).frame).toBe((await paint()).expected);
+    expect((await paint()).own, 'the open press lays no ink under the head as well').toBe('rgba(0, 0, 0, 0)');
+  } finally {
+    release();
+    await Promise.allSettled(pending);
+    await page.unroute('**/commands/run/get?*', resultHandler);
+  }
+});

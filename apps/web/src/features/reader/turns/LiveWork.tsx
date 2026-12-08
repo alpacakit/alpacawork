@@ -145,8 +145,17 @@ const speaks = (outcome: SeatOutcome | null) => !!outcome && !!(outcome.back || 
 export const CARD_ROW = "flex w-full min-w-0 flex-col px-4 py-3 text-left narrow:px-3";
 /** A row that opens or leads somewhere lights whole as it is pointed at. */
 export const CARD_HOVER = "group/row cursor-pointer hover:bg-(--card-hover)";
+/** Where the keys reach a press: ringed inside its edges. */
+const CARD_RING = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink";
 /** A row that is itself the press: it lights whole, and is ringed inside its edges where the keys reach it. */
-export const CARD_PRESS = `${CARD_HOVER} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`;
+export const CARD_PRESS = `${CARD_HOVER} ${CARD_RING}`;
+/**
+ * A press in a row whose frame lights instead (`LiveRest`'s `li`): it lays no ink itself, so pointing at the head lights
+ * the body under it too, once, and the body's own ground stays as it is.
+ */
+const CARD_PRESS_FRAME = `group/row cursor-pointer ${CARD_RING}`;
+/** That frame: pointed at its head, the whole of it — the opened body included — takes the ink, and nowhere else. */
+const CARD_FRAME = "hover:has-[>button[data-turn-seat]:hover]:bg-(--card-hover)";
 /** The one-line press under a list of the card that shows the rest of it. */
 const CARD_MORE = `${CARD_PRESS} flex min-h-10 w-full items-center gap-2 px-4 text-left text-xs text-soft hover:text-ink narrow:min-h-11 narrow:px-3`;
 const WORDS = "text-row-words";
@@ -217,7 +226,7 @@ export function LiveRest({ live }: { live: LiveTurn }) {
   if (!turn || !reading) return null;
   if (read.isError && !work) return <div className="border-t border-rule px-4 py-3 text-xs narrow:px-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div>;
   return <WorkingSection>
-    <ul ref={list} className="m-0 list-none p-0 text-xs">{listed.map(each => <li key={each.key} data-moving-row={each.key} data-live-person className="border-t border-rule">
+    <ul ref={list} className="m-0 list-none p-0 text-xs">{listed.map(each => <li key={each.key} data-moving-row={each.key} data-live-person className={`border-t border-rule ${CARD_FRAME}`}>
       <DoneRow part={each} reading={reading} open={isDoneOpen(each)} toggle={toggleReport} onFollow={turn.onFollow} /></li>)}
       {folded.length < done.length && <li className="border-t border-rule"><MoreRow open={more} onToggle={toggleMore}>
         {more ? t("reportFeed.childWorking.fold") : t("turns.moreSeats", { count: done.length - folded.length })}</MoreRow></li>}</ul>
@@ -259,6 +268,9 @@ function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome }
       button.current.focus({ preventScroll: true });
     }
   }, [handleToggle]);
+  // What its opened body shows, as TurnJob's DetailRow is told it (wait, then the words): the body moves to it rather
+  // than taking its height at once, and it stays while it folds.
+  const [arrival, setArrival] = useState("wait");
   const head = <span className="flex min-w-0 items-baseline gap-2">
     <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span>
       <span className="flex min-w-0 max-w-full items-center gap-1.5">
@@ -272,19 +284,21 @@ function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome }
     {speaks(outcome) && <span className="mt-1"><OutcomeLines outcome={outcome!} seat={seat} /></span>}</>;
   const frame = `${CARD_ROW} text-xs`;
   if (task) return <button type="button" data-turn-seat={key} data-open-task={task} data-task-reference={task}
-    onClick={event => followReference(event.currentTarget, task, () => onFollow(task))} className={`${frame} ${CARD_PRESS}`}>{head}{foldedBody}</button>;
+    onClick={event => followReference(event.currentTarget, task, () => onFollow(task))} className={`${frame} ${CARD_PRESS_FRAME}`}>{head}{foldedBody}</button>;
   if (!opens) return <div data-turn-seat={key} className={frame}>{head}{foldedBody}</div>;
-  if (!open) return <button ref={button} type="button" data-turn-seat={key} aria-expanded={false}
-    onClick={event => handleToggle(event.currentTarget)} className={`${frame} ${CARD_PRESS}`}>{head}{foldedBody}</button>;
   const home = seat.task ?? reading.taskId;
+  // One press for both states, with its body in a disclosure that stays while it folds: opening and closing move its
+  // height, and so does the whole report taking the place of the first line that was known (TurnJob's DetailRow).
   return <>
-    <button ref={button} type="button" data-turn-seat={key} aria-expanded={true}
-      onClick={event => handleToggle(event.currentTarget)} className={`${CARD_ROW} pb-2 text-xs ${CARD_PRESS}`}>{head}</button>
-    <div className="px-4 pb-1 text-xs narrow:px-3">
-      <div data-working-said>
-        <TurnReportBody job={reportJob} text={words} home={home} reading={reading} readingAnchor={readingAnchor} close={close} />
+    <button ref={button} type="button" data-turn-seat={key} aria-expanded={open}
+      onClick={event => handleToggle(event.currentTarget)} className={`${frame} ${open ? "pb-2" : ""} ${CARD_PRESS_FRAME}`}>{head}{!open && foldedBody}</button>
+    <DisclosureBody release open={open} swap={arrival} className="mr-0 overflow-clip pr-0">
+      <div className="px-4 pb-1 text-xs narrow:px-3">
+        <div data-working-said>
+          <TurnReportBody job={reportJob} text={words} home={home} reading={reading} readingAnchor={readingAnchor} close={close} say={setArrival} />
+        </div>
+        {speaks(outcome) && <span className="mt-1 block pb-2"><OutcomeLines outcome={outcome!} seat={seat} /></span>}
       </div>
-      {speaks(outcome) && <span className="mt-1 block pb-2"><OutcomeLines outcome={outcome!} seat={seat} /></span>}
-    </div>
+    </DisclosureBody>
   </>;
 }

@@ -269,7 +269,10 @@ function Whole({ job, part, home, reading, readingAnchor, close, say }: {
   // instead of a skeleton so the text never disappears from the DOM or collapses the reading anchor.
   const previewFallback = waiting && part === null && home === reading.taskId && job.report?.words ? job.report.words : null;
   const shownText = text ?? previewFallback;
-  useLayoutEffect(() => { say(waiting && !previewFallback ? "wait" : "read"); }, [say, waiting, previewFallback]);
+  // What it shows, said for its height (DisclosureBody's swap): the wait, the failure, or the words — by their length, as
+  // the restore key tells them — so a whole result taking the place of the first line known moves the body to it.
+  const said = shownText === null ? waiting ? "wait" : "failed" : `read ${shownText.length}`;
+  useLayoutEffect(() => { say(said); }, [say, said]);
   return <DetailBody readingAnchor={readingAnchor} readingSurface={reading.surface} restoreKey={shownText?.length ?? 0}>
     {waiting && !previewFallback ? <RegionSkeleton shape="text" />
       : shownText === null ? <ReadFailure error={read.error} what={t("turns.unread")} retry={() => read.refetch()} />
