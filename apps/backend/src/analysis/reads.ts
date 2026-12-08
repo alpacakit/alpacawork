@@ -686,14 +686,11 @@ class ScopedAnalysis {
   private usageEntry(unit: Unit, items: readonly DatedLaunch[], input: AnalysisListInput): Entry {
     if (!input.value) return entry(unit, null);
     if (input.value === 'calls') return entry(unit, items.reduce((sum, { run }) => sum + this.calls(run, input.by, input.key), 0));
-    if (input.value === 'wasted' || input.value === 'wastedStopped' || input.value === 'wastedStalled') {
-      const { stopped, stalled } = wastedTokens(items);
-      return entry(unit, { wasted: stopped + stalled, wastedStopped: stopped, wastedStalled: stalled }[input.value]);
-    }
     const { runs, runMs, tokens } = sumRunUsage(items.map(item => item.run), this.now);
     const parts = analysisTokenParts(tokens);
+    const { stopped, stalled } = wastedTokens(items);
     const values: Record<string, number> = { launches: runs, runMs, newConversations: items.filter(item => this.facts.first.has(item.run.id)).length,
-      ...parts, tokens: analysisTokenTotal(parts) };
+      ...parts, tokens: analysisTokenTotal(parts), wasted: stopped + stalled, wastedStopped: stopped, wastedStalled: stalled };
     return entry(unit, values[input.value] ?? null);
   }
 

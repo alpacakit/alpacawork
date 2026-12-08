@@ -403,7 +403,9 @@
     "toolCalls": "Tool calls",
     "usedLaunches": "Launches using it",
     "wasted": "Wasted tokens",
-    "wastedStalled": "Awaiting review or on hold"
+    "wastedStalled": "Awaiting review or on hold",
+    "wastedStoppedWithin": "Of which stopped",
+    "wastedStalledWithin": "Of which awaiting review or on hold"
   },
   "waits": {
     "away": "Away",

@@ -383,7 +383,9 @@
     "toolCalls": "ツールの呼び出し",
     "usedLaunches": "使った起動",
     "wasted": "無駄になったトークン",
-    "wastedStalled": "確認待ち・保留"
+    "wastedStalled": "確認待ち・保留",
+    "wastedStoppedWithin": "うち中止",
+    "wastedStalledWithin": "うち確認待ち・保留"
   },
   "waits": {
     "away": "不在",

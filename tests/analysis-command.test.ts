@@ -574,6 +574,8 @@ test('analysis commands share selection, contribution and tally rules over a sma
           assert.deepEqual(await listed('wasted', day), [[rowId(2), 37]]);
           assert.deepEqual(await listed('wastedStopped', day), [[rowId(2), 18]]);
           assert.deepEqual(await listed('wastedStalled', prev), [[rowId(3), 17], [rowId(2), 16]]);
+          const task = await reader.task({ task: rowId(2), timeZone: 'UTC' }, actor);
+          assert.deepEqual(task.usage.wasted, { stopped: 18, stalled: 35 });
           setStates([[2, 'done', 0], [3, 'done', 0]]);
           const accepted = await usage();
           assert.deepEqual(accepted.counts.value.wasted, { stopped: 18, stalled: 0 });

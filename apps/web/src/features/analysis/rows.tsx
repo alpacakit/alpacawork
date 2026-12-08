@@ -783,8 +783,8 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
     // on a short bar, all of them a quarter of it at most, so its parts always keep their colours; they share the rest
     // in their amounts' shares.
     const shown = all.filter(([, value]) => value > 0), whole = `${Math.min(100, sum / scale.top * 100)}%`;
-    const paint = (color: string, value: number) => color ? `var(--${color.replace(/^bg-/, "")})`
-      : tone ? toneOf(tone, value / scale.top) : undefined;
+    const paint = (color: string) => color ? `var(--${color.replace(/^bg-/, "")})`
+      : tone ? toneOf(tone, sum / scale.top) : undefined;
     const gap = shown.length > 1 ? `min(2px, ${25 / (shown.length - 1)}%)` : "0px", gaps = `(${shown.length - 1} * ${gap})`;
     // Where a bin is only a few pixels wide (days over a long record), its parts are one element painted in their
     // colours with the same gaps, not one element each: the same picture at a fraction of the page to lay out.
@@ -793,7 +793,7 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
       let below = 0;
       const stops = shown.map(([color, value], part) => {
         const from = `calc((100% - ${gaps}) * ${below / sum} + ${part} * ${gap})`; below += value;
-        const to = `calc((100% - ${gaps}) * ${below / sum} + ${part} * ${gap})`, fill = paint(color, value) ?? "transparent";
+        const to = `calc((100% - ${gaps}) * ${below / sum} + ${part} * ${gap})`, fill = paint(color) ?? "transparent";
         return `${fill} ${from}, ${fill} ${to}${part < shown.length - 1 ? `, transparent ${to}, transparent calc(${to} + ${gap})` : ""}`;
       });
       return <i style={{ height: whole, background: `linear-gradient(to top, ${stops.join(", ")})` }}
@@ -804,7 +804,7 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
     const stacked = shown.length > 1;
     const parts = all.map(([color, value, of], part) => value > 0 &&
       <i key={part} data-part={of} style={{ ...stacked ? { flex: `${value} 1 0px` } : { height: whole },
-        background: paint(color, value) }}
+        background: paint(color) }}
         className={cn("relative block origin-bottom rounded-[1px]", !stacked && "flex-none", part === last && "rounded-t-[3px]", grow && !stacked && "animate-bar")}>
         {cut && part === last && <b data-cut="" className="absolute inset-x-0 top-1 block h-0.75 -skew-y-12 bg-bg" />}
       </i>);

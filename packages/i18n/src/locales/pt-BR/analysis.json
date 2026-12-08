@@ -422,7 +422,9 @@
     "toolCalls": "Chamadas de ferramentas",
     "usedLaunches": "Inícios que a usaram",
     "wasted": "Tokens desperdiçados",
-    "wastedStalled": "Aguardando revisão ou em espera"
+    "wastedStalled": "Aguardando revisão ou em espera",
+    "wastedStoppedWithin": "Desses, cancelados",
+    "wastedStalledWithin": "Desses, aguardando revisão ou em espera"
   },
   "waits": {
     "away": "Ausente",

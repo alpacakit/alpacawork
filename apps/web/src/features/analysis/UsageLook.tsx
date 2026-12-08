@@ -120,9 +120,10 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
     { color: "", name: t("usage.cache"), value: "cache", read: VALUES.cache.read },
   ] as const;
   const wasteParts = [
-    { color: "bg-stopped-part", name: t("outcome.stopped"), value: "wastedStopped", read: (c: UsageCounts) => c.wasted.stopped },
-    { color: "bg-turn", name: t("usage.wastedStalled"), value: "wastedStalled", read: (c: UsageCounts) => c.wasted.stalled },
+    { color: "bg-stopped-part", name: t("usage.wastedStoppedWithin"), value: "wastedStopped", read: (c: UsageCounts) => c.wasted.stopped },
+    { color: "bg-stalled-part", name: t("usage.wastedStalledWithin"), value: "wastedStalled", read: (c: UsageCounts) => c.wasted.stalled },
   ] as const;
+  const allTokenParts = [...tokenParts, ...wasteParts];
   const finishedParts = useFinishedParts();
   const onBin = (set: Parameters<Open>[0]["set"], value: Parameters<Open>[0]["value"]) => (bin: { from: string; to: string }) => ({ set, value, from: bin.from, to: bin.to });
   const finishedBase = (i: number) => t("window.finished", { count: finishedOn(i) });
@@ -134,8 +135,8 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
     ...taskPoints ? [{ name: t("tasks.finished"), total: (i: number) => format("tasks", finishedOn(i)), list: onBin("finished", null),
       parts: (i: number) => finishedParts(taskPoints[i]!.counts) }] : [],
     { name: t("usage.tokens"), total: i => format("tokens", amount.tokens(i)), list: onBin("used", "tokens"),
-      line: [...tokenPerLine ? [tokenPerLine] : [], { ...shareLine, value: i => share(shares[i]!) }],
-      parts: i => [...tokenParts, ...wasteParts].map(({ color, name, value, read }) => {
+      line: [{ ...shareLine, value: i => share(shares[i]!) }, ...tokenPerLine ? [tokenPerLine] : []],
+      parts: i => allTokenParts.map(({ color, name, value, read }) => {
         const amount = read(points[i]!.counts);
         return { color, name, value: format("tokens", amount), list: amount ? onBin("used", value) : undefined };
       }) },
@@ -158,9 +159,13 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
   };
   // A part of a row's whole on the left: its number, and (when there are any) its tasks, opened from anywhere on its line.
   const part = (kind: Kind, value: number, list: Parameters<Open>[0]) => ({ value: <Value small kind={kind} value={value} />, onOpen: value ? () => open(list) : undefined });
-  const spanTokenParts = (parts: readonly (typeof tokenParts[number] | typeof wasteParts[number])[]) =>
-    parts.map(({ color, name, value, read }) => ({ color, name, ...part("tokens", read(now), { set: "used", value }) }));
+  const spanTokenParts = allTokenParts.map(({ color, name, value, read }) => ({
+    color, name, ...part("tokens", read(now), { set: "used", value }),
+  }));
   const currentShare = wastedShare(now);
+  const spanPerTokens = perEntry("tokens");
+  const spanShare = { ...shareLine, value: lineValue(share(currentShare)),
+    gap: <span className="text-muted">{shareDelta(currentShare, before ? wastedShare(before) : null)}</span> };
   const openDay = (list: DayList) => open({ set: list.set, value: list.value, group: list.group ?? null, member: list.member ?? null, days: { from: list.from, to: list.to }, filter: list.filter ?? null });
   const rows = <ChartGroup bins={points} span={days} today={today} bucket={bucket} rows={say} open={openDay}>
     <div key={binsKey(points)}>
@@ -180,12 +185,10 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
       <Row row={first} className={first ? undefined : "border-t-0"} left={<>
         <Num className="" label={t("usage.tokens")} kind="tokens" value={tokens(now)} previous={null} length={length}
           onOpen={() => open({ set: "used", value: "tokens" })} />
-        <Parts items={spanTokenParts(tokenParts)} line={perEntry("tokens")} />
-        <div className="mt-2"><Parts items={spanTokenParts(wasteParts)} line={{ ...shareLine,
-          value: lineValue(share(currentShare)), gap: <span className="text-muted">{shareDelta(currentShare, before ? wastedShare(before) : null)}</span> }} /></div>
+        <Parts items={spanTokenParts} line={[spanShare, ...spanPerTokens ? [spanPerTokens] : []]} />
       </>}>
-        <BarChart row={first} height="h-56 narrow:h-28" scale={scales.tokens} tone="working" grow
-          overlay={[...overlays ? [overlays.tokens] : [], shareOverlay]} values={i => {
+        <BarChart row={first} height="h-56 narrow:h-22" scale={scales.tokens} tone="working" grow
+          overlay={[shareOverlay, ...overlays ? [overlays.tokens] : []]} values={i => {
             const counts = points[i]!.counts;
             return [...wasteParts.map(({ color, read }, at): [string, number, number] => [color, read(counts), tokenParts.length + at]),
               ["", tokens(counts) - wasted(counts)]];

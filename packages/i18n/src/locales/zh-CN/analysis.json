@@ -383,7 +383,9 @@
     "toolCalls": "工具调用",
     "usedLaunches": "使用的启动",
     "wasted": "浪费的令牌",
-    "wastedStalled": "待验收或搁置"
+    "wastedStalled": "待验收或搁置",
+    "wastedStoppedWithin": "其中已停止",
+    "wastedStalledWithin": "其中待验收或搁置"
   },
   "waits": {
     "away": "不在",
