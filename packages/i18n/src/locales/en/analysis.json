@@ -180,8 +180,8 @@
     "toolText": "Running commands, reading and writing files and the like. Calls inside subagents excluded",
     "two": "No send-back and no added instruction while in review",
     "usedTasksText": "Tasks the AI worked on. A task worked on by several models counts for each, so the total can exceed the finished tasks",
-    "wastedShareText": "The percentage of all tokens counted as wasted.",
-    "wastedTokensText": "Tokens used on stopped tasks, tasks awaiting review or on hold, and their subtasks. Counts reflect current task status, so accepting or stopping a task also changes past days.",
+    "wastedShareText": "The share of all tokens that were wasted",
+    "wastedTokensText": "Tokens used on stopped tasks and on tasks now awaiting review or on hold, subtasks included. Counted by current state, so accepting or stopping a task changes past days' numbers too",
     "youText": "Awaiting your review, and awaiting your answer to a question"
   },
   "face": {
@@ -405,7 +405,7 @@
     "wasted": "Wasted tokens",
     "wastedStalled": "Awaiting review or on hold",
     "wastedStoppedWithin": "Of which stopped",
-    "wastedStalledWithin": "Of which awaiting review or on hold"
+    "wastedStalledWithin": "Of which in review or on hold"
   },
   "waits": {
     "away": "Away",
