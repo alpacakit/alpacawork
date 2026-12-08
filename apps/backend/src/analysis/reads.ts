@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { sumRunUsage } from '@alpacawork/contract';
+import { runUsageTokens, sumRunUsage, totalTokenCounters } from '@alpacawork/contract';
 import type { ChangeLog } from '@alpacawork/db';
 import { addAnalysisDays as addDays, analysisTokenParts, analysisTokenTotal, analysisUserWaitMs,
   hasAnalysisUsageFilters, isAnalysisAxisBy, isAnalysisTallyBy, perAcceptedTask, type AnalysisAcceptedTotals, type AnalysisBucket, type AnalysisDays, type AnalysisHead,
@@ -12,7 +12,7 @@ import { authorize, type Caller } from '../control/authorize.js';
 import { ControlStore } from '@alpacawork/db';
 import { Kept, Slices } from './slices.js';
 import type { Tally } from '../agents/adapters/tally.js';
-import { FactsCache, finishedClock, roundsOf, unitWaits, type AnalysisFacts, type FactLaunch, type Unit } from './facts.js';
+import { FactsCache, finishedClock, roundsOf, unitWaits, type AnalysisFacts, type FactLaunch, type Unit, type Waste } from './facts.js';
 import { bucketStart, buckets, calendar, endOfDay, inDays, makeHead, monday, serverZone } from './calendar.js';
 import { clocks, emptyClock, iso, lastEndedAt, median, shareOf, unitMarks, type ModelRun } from './rules.js';
 import { waitAge, waitAt, waitingSnapshots } from './waiting.js';
@@ -39,7 +39,7 @@ function judgmentCounts(items: readonly DatedJudgment[]): AnalysisJudgmentCounts
  * A launch with its local day and its unit (`root`, and `slot`, the unit's own number for counting units once). Whether it
  * began its conversation is read from the facts it is counted with (`AnalysisFacts.first`): another unit's Run can change it.
  */
-type DatedLaunch = { day: string; root: string; slot: number; run: FactLaunch };
+type DatedLaunch = { day: string; root: string; slot: number; run: FactLaunch; waste: Waste | undefined };
 type TalliedLaunch = DatedLaunch & { tally: Tally };
 type GroupValue = { key: string; label: string };
 type DimensionValue = GroupValue & { model?: { name: string }; effort?: string | null };
@@ -132,12 +132,22 @@ function distinctSlots(items: readonly DatedLaunch[]) {
   return count;
 }
 
+function wastedTokens(items: readonly DatedLaunch[]): AnalysisUsageCounts['wasted'] {
+  const wasted = { stopped: 0, stalled: 0 };
+  for (const { run, waste } of items) {
+    if (!waste) continue;
+    const tokens = runUsageTokens(run);
+    if (tokens) wasted[waste] += totalTokenCounters(tokens);
+  }
+  return wasted;
+}
+
 function usageCounts(items: readonly DatedLaunch[], first: ReadonlySet<string>, now: number): AnalysisUsageCounts {
   let newConversations = 0;
   for (const item of items) if (first.has(item.run.id)) newConversations++;
   const { runs, runMs, tokens, tokensUnknown, live } = sumRunUsage(items.map(item => item.run), now);
   return { launches: runs, runMs, live, newConversations, tokensUnknown, tasks: distinctSlots(items),
-    tokens: analysisTokenParts(tokens) };
+    tokens: analysisTokenParts(tokens), wasted: wastedTokens(items) };
 }
 
 /**
@@ -149,7 +159,7 @@ function usageCounts(items: readonly DatedLaunch[], first: ReadonlySet<string>, 
 class DailyUsage {
   private readonly days: string[] = [];
   private readonly ended: { runs: number; runMs: number; tokensUnknown: number; newConversations: number;
-    output: number; input: number; cache: number }[] = [];
+    output: number; input: number; cache: number; wasted: AnalysisUsageCounts['wasted'] }[] = [];
   private readonly running: FactLaunch[][] = [];
   private readonly slots: Int32Array[] = [];
   static async of(launches: Iterable<DatedLaunch>, first: ReadonlySet<string>, slices: Slices) {
@@ -165,7 +175,7 @@ class DailyUsage {
       const { runs, runMs, tokens, tokensUnknown } = sumRunUsage(still.map(item => item.run), null);
       daily.days.push(day);
       daily.ended.push({ runs, runMs, tokensUnknown, newConversations: items.filter(item => first.has(item.run.id)).length,
-        ...analysisTokenParts(tokens) });
+        ...analysisTokenParts(tokens), wasted: wastedTokens(still) });
       daily.running.push(items.filter(({ run }) => run.live).map(item => item.run));
       daily.slots.push(Int32Array.from(new Set(items.map(item => item.slot))));
       if (slices.due) await slices.pause();
@@ -181,18 +191,20 @@ class DailyUsage {
 
   count(range: AnalysisDays | null, now: number): AnalysisUsageCounts {
     let launches = 0, runMs = 0, live = 0, newConversations = 0, tokensUnknown = 0, output = 0, input = 0, cache = 0, tasks = 0;
+    const wasted = { stopped: 0, stalled: 0 };
     newCount();
     for (let at = range ? this.index(range.from) : 0; range && at < this.days.length && this.days[at]! <= range.to; at++) {
       const day = this.ended[at]!;
       launches += day.runs; runMs += day.runMs; tokensUnknown += day.tokensUnknown; newConversations += day.newConversations;
       output += day.output; input += day.input; cache += day.cache;
+      wasted.stopped += day.wasted.stopped; wasted.stalled += day.wasted.stalled;
       if (this.running[at]!.length) {
         const running = sumRunUsage(this.running[at]!, now);
         launches += running.runs; runMs += running.runMs; live += running.live;
       }
       for (const slot of this.slots[at]!) if (firstSeen(slot)) tasks++;
     }
-    return { launches, runMs, live, newConversations, tokensUnknown, tasks, tokens: { output, input, cache } };
+    return { launches, runMs, live, newConversations, tokensUnknown, tasks, tokens: { output, input, cache }, wasted };
   }
 }
 
@@ -286,7 +298,7 @@ async function zoneDays(facts: AnalysisFacts, kept: WeakMap<Unit, UnitDays>, dat
       } else if (unit.outcome.doneAt) days.dated = { unit, day: date(Date.parse(unit.outcome.doneAt)) };
       for (const run of unit.launches) {
         days.first = Math.min(days.first, run.started);
-        days.launches.push({ root: unit.node.id, slot, run, day: date(run.started), project });
+        days.launches.push({ root: unit.node.id, slot, run, day: date(run.started), project, waste: unit.wasteByTask.get(run.task) });
       }
       for (const { kind, at } of unit.judgments) days.judgments.push({ unit, kind, day: date(at) });
       kept.set(unit, days);
@@ -710,8 +722,9 @@ class ScopedAnalysis {
     if (input.value === 'calls') return entry(unit, items.reduce((sum, { run }) => sum + this.calls(run, input.by, input.key), 0));
     const { runs, runMs, tokens } = sumRunUsage(items.map(item => item.run), this.now);
     const parts = analysisTokenParts(tokens);
+    const { stopped, stalled } = wastedTokens(items);
     const values: Record<string, number> = { launches: runs, runMs, newConversations: items.filter(item => this.facts.first.has(item.run.id)).length,
-      ...parts, tokens: analysisTokenTotal(parts) };
+      ...parts, tokens: analysisTokenTotal(parts), wasted: stopped + stalled, wastedStopped: stopped, wastedStalled: stalled };
     return entry(unit, values[input.value] ?? null);
   }
 
@@ -801,7 +814,7 @@ class ScopedAnalysis {
     const from = Date.parse(unit.outcome.requestedAt), to = ended ? Date.parse(ended) : this.now;
     const { time, band } = finishedClock(unit) ?? clocks(unit.log, unit.ownQuestions, unit.childQuestions, unit.launches, from, to, this.now);
     // Use the same Run attribution as the period view, over this Task's lifetime (its own launches; no day is read).
-    const slot = slotOf(unit.node.id), items = unit.launches.map(run => ({ root: unit.node.id, slot, run, day: '' }));
+    const slot = slotOf(unit.node.id), items = unit.launches.map(run => ({ root: unit.node.id, slot, run, day: '', waste: unit.wasteByTask.get(run.task) }));
     const collected = this.collectedLaunches(items);
     const models = [...group(items, ({ run }) => [this.modelKey(run)]).values()]
       .map(({ key, label, model, items }) => {

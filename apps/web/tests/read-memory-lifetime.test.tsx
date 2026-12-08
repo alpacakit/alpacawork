@@ -1,11 +1,14 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { applyConnection } from '../src/data/connection';
 import { observeReadProofs, READ_BUNDLE_AGE, READ_MAX_BYTES } from '../src/data/read-model';
 import { startReadRetention } from '../src/data/read-retention';
 import { restoreReadPersistence } from '../src/data/read-persistence';
 import { api, resources } from '../src/data/resources';
 import { searchAnswer } from './fixtures';
 
+// These reads stand for a page that already has its index, not one still opening.
+beforeEach(() => applyConnection({ state: 'live', fresh: true, writable: true }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 for (const kind of ['search', 'axis'] as const) for (const dbUnavailable of [false, true]) test(`${kind} has one finite memory timer after release, independent of disk (${dbUnavailable})`, async () => {
   vi.useFakeTimers();

@@ -7,8 +7,8 @@ import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
 import { problemSchema } from "@alpacawork/contract/problem";
-import { discardReadResources, indexKey, liveRead, onReadEvent, readScopeEpoch, readStreamCursor, recoverReads, receivePatch, receiveStreamIndex, resources } from "./resources";
-import { useConnection } from "./connection";
+import { discardReadResources, indexKey, liveRead, onReadEvent, readScopeEpoch, readStreamCursor, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
+import { applyConnection, onBackInReach, useConnection } from "./connection";
 import { receiveServerFacts } from "../state/read-store";
 import { later } from "@/lib/later";
 
@@ -48,14 +48,9 @@ export function useWorkspace() {
   const [serverBuild, setServerBuild] = useState<string | null>(null);
   const setConnection = (next: Omit<Connection, "failures">) => {
     if (next.state === "live" && !onlineManager.isOnline()) return;
-    const before = useConnection.getState().state;
-    useConnection.setState((was) => {
-      const patch = { ...next, offline: next.state !== "live", failures: next.state === "live" ? 0 : was.failures };
-      return (Object.keys(patch) as (keyof typeof patch)[]).every((key) => Object.is(was[key], patch[key])) ? was : patch;
-    });
-    if (before !== "live" && next.state === "live") void recoverReads(queryClient).catch(() => {});
+    applyConnection((was) => ({ ...next, failures: next.state === "live" ? 0 : was.failures }));
   };
-  const failed = () => useConnection.setState((was) => ({ failures: was.failures + 1 }));
+  const failed = () => applyConnection((was) => ({ failures: was.failures + 1 }));
   const query = useQuery({ ...resources.index(), enabled: false });
   // The next subscription asks for the whole index instead of the changes after the one held.
   const whole = useRef(false);
@@ -278,8 +273,12 @@ export function useWorkspace() {
       // An online event may already have scheduled the next subscription. Retiring that transport must not retire
       // this page's foreground observation too: its fresh failures/native sample are needed in either event order.
       reconnect();
-      useConnection.setState({ state: "connecting", message: () => i18n.t("workspace.connecting"), offline: true, failures: 0 });
+      // A return is a new visit: what was read before it, even while the feed stayed live, cannot stand as its latest.
+      applyConnection({ state: "connecting", message: () => i18n.t("workspace.connecting"), failures: 0, leftLiveAt: Date.now() });
       onlineManager.setOnline(navigator.onLine !== false);
+      // What is open on screen was read against the list this page kept; that list cannot be called the latest until
+      // the new subscription is live, so it is read again now instead of waiting for the next index.
+      recheckShownReads(queryClient);
     };
     const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) onVisible(); };
     document.addEventListener("visibilitychange", onVisible);
@@ -339,6 +338,10 @@ export function useWorkspace() {
       return Promise.all([index, shown]).then(([one, other]) => one && other);
     };
     useConnection.setState({ reconnect: () => setAttempt((value) => value + 1), refresh });
+  }, [queryClient]);
+  useEffect(() => {
+    // The feed is live again after a visit or an outage: what was held or read in vain meanwhile is read now.
+    return onBackInReach(() => { void recoverReads(queryClient).catch(() => {}); });
   }, [queryClient]);
   useEffect(() => {
     // A read scope cut while the feed stays live (a held read let go, a checkpoint handed over) is read again here:

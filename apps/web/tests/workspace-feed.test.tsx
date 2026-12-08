@@ -2,7 +2,7 @@ import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER } from "@alpacawork/contract/contr
 import { test, expect, vi, afterAll, afterEach, beforeAll, beforeEach } from "vitest";
 // The feed may already be cached by another file in a shared worker.
 vi.hoisted(() => vi.resetModules());
-import { onlineManager, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { CancelledError, onlineManager, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { renderHook, act, cleanup, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
@@ -11,9 +11,9 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { ApiError } from "../src/data/client";
 import { queryClient } from "../src/data/query-client";
 import { SILENT_STREAM_MS, UNANSWERED_TRY_MS, useWorkspace } from "../src/data/feed";
-import { readStreamCursor, receiveFullIndex, resources } from "../src/data/resources";
+import { readResource, readStreamCursor, receiveFullIndex, resources } from "../src/data/resources";
 import { useStreamedTurn } from "../src/data/turns";
-import { canSendWrites, onBackInReach, useConnection } from "../src/data/connection";
+import { applyConnection, canSendWrites, onBackInReach, useConnection } from "../src/data/connection";
 import { useWriteDisabled } from "../src/data/queries";
 import { ProgressLine } from "../src/features/chrome/ProgressLine";
 import { useToasts } from "../src/lib/notify";
@@ -46,6 +46,8 @@ beforeEach(() => {
   onlineManager.setOnline(true);
   queryClient.clear();
   fetchEventSource.mockReset();
+  // The connection store outlives a test: start each as a freshly opened page.
+  applyConnection({ state: "connecting", failures: 0, fresh: false, writable: false, lastReceivedAt: undefined });
 });
 afterEach(async () => {
   cleanup();
@@ -261,14 +263,87 @@ test.each(["visibilitychange", "pageshow", "resume"])("%s starts a new foregroun
   });
   expect(old.options.signal.aborted).toBe(true);
   expect(next).toBeDefined();
-  expect(useConnection.getState()).toMatchObject({ state: "connecting", failures: 0, offline: true });
+  // A subscription opening after a snapshot was received holds nothing back: reads continue while it opens.
+  expect(useConnection.getState()).toMatchObject({ state: "connecting", failures: 0, offline: false });
   // Even callbacks already queued by the old stream cannot certify or fail this foreground visit.
   await act(async () => { await old.options.onopen(eventStream()); old.send(snapshotData()); });
   expect(() => old.options.onerror(new Error("late failure"))).toThrow();
-  expect(useConnection.getState()).toMatchObject({ state: "connecting", failures: 0, offline: true });
+  expect(useConnection.getState()).toMatchObject({ state: "connecting", failures: 0, offline: false });
   await act(async () => { await next!.onopen(eventStream()); });
   expect(useConnection.getState()).toMatchObject({ state: "live", failures: 0, offline: false });
   visible.mockRestore();
+});
+
+test("a first open holds reads until its index, while a return reads on through the new subscription", async () => {
+  // No whole index in this session yet: the list the reads belong to is still on its way.
+  const early = vi.fn(async () => 1);
+  await expect(readResource(queryClient, ["page-open-probe"], early)).rejects.toBeInstanceOf(CancelledError);
+  expect(early).not.toHaveBeenCalled();
+
+  const { current } = mount();
+  await waitFor(() => expect(current()).toBeDefined());
+  act(() => current()!.send(snapshotData()));
+  expect(useConnection.getState().offline).toBe(false);
+
+  // Back on the page the feed subscribes again; the read does not wait for it to open.
+  fetchEventSource.mockImplementation(() => new Promise(() => {}));
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+  expect(useConnection.getState()).toMatchObject({ state: "connecting", offline: false });
+  const read = vi.fn(async () => ({ read: true }));
+  await act(async () => { await expect(readResource(queryClient, ["return-probe"], read)).resolves.toEqual({ read: true }); });
+  expect(read).toHaveBeenCalledOnce();
+});
+
+test("a read that failed is read again when the page returns and the new feed goes live", async () => {
+  const { current } = mount();
+  await waitFor(() => expect(current()).toBeDefined());
+  act(() => current()!.send(snapshotData()));
+  expect(useConnection.getState().state).toBe("live");
+  let reads = 0;
+  const read = vi.fn(async () => { reads++; if (reads === 1) throw new Error("busy"); return reads; });
+  renderHook(() => useQuery({ queryKey: ["returned-live-read"], queryFn: read, retry: false }), { wrapper });
+  await waitFor(() => expect(queryClient.getQueryState(["returned-live-read"])?.status).toBe("error"));
+  // Back on the page, the new subscription opens without a failure first; reaching live is the recovery.
+  let next: Options | undefined;
+  fetchEventSource.mockImplementation((_url: string, options: Options) => { next = options; return new Promise<void>(() => {}); });
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(useConnection.getState()).toMatchObject({ state: "connecting", offline: false });
+  expect(read).toHaveBeenCalledTimes(1);
+  await act(async () => { await next!.onopen(eventStream()); });
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(queryClient.getQueryState(["returned-live-read"])?.status).toBe("success"));
+});
+
+test("a failed feed back on the page recovers once, and a read that failed after the return is read at live", async () => {
+  const { current } = mount();
+  await waitFor(() => expect(current()).toBeDefined());
+  act(() => current()!.send(snapshotData()));
+  expect(useConnection.getState().state).toBe("live");
+  let recoveries = 0;
+  const stop = onBackInReach(() => recoveries++);
+  // The stream failed before the page came back.
+  act(() => current()!.options.onerror(new Error("suspended stream")));
+  expect(useConnection.getState()).toMatchObject({ state: "reconnecting", offline: true });
+  let next: Options | undefined;
+  fetchEventSource.mockImplementation((_url: string, options: Options) => { next = options; return new Promise<void>(() => {}); });
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+  expect(useConnection.getState()).toMatchObject({ state: "connecting", offline: false });
+  // Reads resume with the network, but the recovery waits for the live feed: it is called once, when that happens.
+  expect(recoveries).toBe(0);
+  // A read that failed after the return is read again when the feed goes live without failing first.
+  let reads = 0;
+  const read = vi.fn(async () => { reads++; if (reads === 1) throw new Error("busy"); return reads; });
+  renderHook(() => useQuery({ queryKey: ["returned-live-read"], queryFn: read, retry: false }), { wrapper });
+  await waitFor(() => expect(queryClient.getQueryState(["returned-live-read"])?.status).toBe("error"));
+  expect(read).toHaveBeenCalledTimes(1);
+  await act(async () => { await next!.onopen(eventStream()); });
+  expect(useConnection.getState().state).toBe("live");
+  expect(recoveries).toBe(1);
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  stop();
 });
 
 test("returning samples native offline again even if its event was missed while suspended", async () => {
@@ -307,12 +382,12 @@ test.each([
   expect(fetchEventSource.mock.calls).toHaveLength(2);
   expect(onlineManager.isOnline()).toBe(true);
   expect(next).toBeDefined();
-  expect(useConnection.getState()).toMatchObject({ state: "connecting", failures: 0, offline: true });
+  expect(useConnection.getState()).toMatchObject({ state: "connecting", failures: 0, offline: false });
   expect(canSendWrites()).toBe(false);
   await act(async () => { await old.options.onopen(eventStream()); old.send(snapshotData({ ...snapshot, root: "/stale", generation: "stale" })); });
   expect(() => old.options.onerror(new Error("late failure"))).toThrow();
   act(() => vi.advanceTimersByTime(OFFLINE_SHOWN_AFTER_MS + 1));
-  expect(useConnection.getState()).toMatchObject({ state: "connecting", failures: 0, offline: true });
+  expect(useConnection.getState()).toMatchObject({ state: "connecting", failures: 0, offline: false });
   expect(useToasts.getState().toasts.filter(toast => toast.id === "offline")).toHaveLength(0);
   expect(canSendWrites()).toBe(false);
   await act(async () => { await next!.onopen(eventStream()); });
@@ -652,10 +727,11 @@ test('native offline dominates old open/index/patch, online waits for actual str
   expect(queryClient.getQueryData(['index'])).toEqual(snapshot);
   expect(useConnection.getState().offline).toBe(true);
   expect(recoveries).toBe(0);
-  // A new socket may be open with no reply yet; native online is no receipt.
+  // A new socket may be open with no reply yet; native online is no receipt. Reads resume meanwhile, writes wait
+  // for the stream.
   fetchEventSource.mockImplementation(() => new Promise(() => {}));
   act(() => window.dispatchEvent(new Event('online')));
-  expect(useConnection.getState().offline).toBe(true);
+  expect(useConnection.getState().offline).toBe(false);
   expect(canSendWrites()).toBe(false);
   const options = fetchEventSource.mock.calls.at(-1)![1];
   await act(async () => options.onopen(eventStream()));
@@ -666,7 +742,8 @@ test('native offline dominates old open/index/patch, online waits for actual str
   act(() => options.onmessage({ event: 'index', data: snapshotData(), id: '' }));
   expect(recoveries).toBe(1);
   stop(); view.unmount();
-  expect(useConnection.getState().offline).toBe(true);
+  // Nothing is known to be unreachable; only the subscription that writes need is gone.
+  expect(useConnection.getState().offline).toBe(false);
   expect(canSendWrites()).toBe(false);
   const count = fetchEventSource.mock.calls.length;
   act(() => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')); });

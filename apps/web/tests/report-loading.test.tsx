@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { historyCursor } from "@alpacawork/contract";
 import { Reader } from "../src/features/reader/Reader";
@@ -97,6 +97,34 @@ test("a Task whose view cannot be read still shows its History", async () => {
   await act(async () => calls.find(c => c.url.includes("task/history?"))!.answer(page));
   await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer({ error: { code: "operation_failed", message: "Read failed" } }, 400));
   await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:known"]')).not.toBeNull());
+});
+
+test("Retry stays busy until the first Context read finishes", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    const { value, data, index } = prepare();
+    queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
+    const calls = transport();
+    const viewCalls = () => calls.filter(call => call.url.includes("task/view?"));
+    const flush = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "about" }));
+    const { getByRole, queryByRole } = within(render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>).container);
+    await flush(25);
+    expect(viewCalls()).toHaveLength(1);
+    await act(async () => viewCalls()[0]!.answer({ error: { code: "operation_failed", message: "Read failed" } }, 400));
+    await flush(25);
+    const retry = getByRole("button", { name: "Retry" });
+    fireEvent.click(retry);
+    await flush(1_200);
+    expect(viewCalls()).toHaveLength(2);
+    expect(getByRole("button", { name: "Retry" }).getAttribute("aria-disabled")).toBe("true");
+    expect(document.querySelector("[data-task-about]")).toBeNull();
+
+    await act(async () => viewCalls()[1]!.answer(viewsOf(value)[0]));
+    await flush(25);
+    expect(queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(document.querySelector("[data-task-about]")).not.toBeNull();
+  } finally { vi.useRealTimers(); }
 });
 
 test("Context does not load History or its checklist", async () => {

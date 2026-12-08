@@ -1,10 +1,12 @@
 {
   "answer": {
+    "chosen": "Escolhida",
     "other": "Outra",
     "question": "Pergunta {{n}}/{{total}}",
     "stop": "Parar",
     "stopMark": "Se for escolhida, a tarefa para",
-    "write": "Escrever uma resposta"
+    "write": "Escrever uma resposta",
+    "yourAnswer": "Sua resposta"
   },
   "brief": {
     "recommended": "Recomendada"

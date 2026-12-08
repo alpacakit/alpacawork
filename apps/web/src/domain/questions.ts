@@ -1,4 +1,5 @@
 import { OTHER_WORD, STOP_WORD, choiceWord } from "@alpacawork/contract";
+import { taskStatement } from "@alpacawork/contract/coordinator";
 /**
  * A question's `decide` items (what it asks, fixed when it was asked: the task view's `questions[].decide`) as the
  * screen draws them: each question with its number, its choices to press and its note. Pressing a choice answers
@@ -47,4 +48,69 @@ export function offeredChoices(question: Question, names: { stop: string; other:
   return [...question.choices,
     ...question.stop === null ? [] : [{ name: names.stop, answer: answerKey(question.n, STOP_WORD), text: question.stop, recommended: null }],
     { name: names.other, answer: answerKey(question.n, OTHER_WORD), text: "", recommended: null }];
+}
+
+/**
+ * What a closed question's answer says, as its row reads it: the choice picked for each question number it still
+ * offers, and the words written after the Task it was addressed to and its choices' labels. `quote` is the user's own
+ * words when the Coordinator relayed the answer; otherwise `answerText` is the answer's fixed text. `picks` are the
+ * choices the answer named when it came (HistoryEvent `picks`).
+ */
+export type ReadAnswerTo = {
+  /** The choice's name in the question, by the question's number, for each pick the question still offers. */
+  picks: ReadonlyMap<string, string>;
+  /** The words the answer wrote after its Task and labels; null when it wrote none (`1-B` alone says nothing more). */
+  words: string | null;
+};
+/**
+ * An answer's leading labels and the words after them, read as the server reads an answer (`readAnswerParts`) and as
+ * `answerLine` and the work's answer row draw it: a leading Task is taken off, then each `<n>-<word>` at the start is
+ * a label (the app's `other` and `stop` included). When `picks` names the choice, its own word cuts the label, so
+ * `1-B、ただし…` leaves the words after the punctuation; without a pick the label is cut at the first Japanese
+ * punctuation the server uses for a run-on word. `chosen` keeps the labels' words in order, `other` says one was Other,
+ * and `rest` is what the person wrote after them.
+ */
+export type AnswerLabels = { chosen: string[]; other: boolean; rest: string };
+const TASK_LABEL = /^\s*(?:T\d+(?:（[^\n]*?）)?\s+)?/;
+const ANSWER_LABEL = /^([1-9]\d{0,2})-(\S+)[ \t]*/;
+const PUNCTUATION = /^[。．.、,，!！?？)）]+/;
+const RUN_ON = /[。、，．]/;
+const indent = (text: string) => text.replace(/^[ \t]*/, "");
+export function readAnswerLabels(words: string, picks?: readonly { n: number; choice: string }[]): AnswerLabels {
+  const picked = new Map((picks ?? []).map(pick => [String(pick.n), choiceWord(pick.choice)]));
+  const chosen: string[] = [];
+  let rest = indent(words.replace(TASK_LABEL, "").trimStart()), other = false;
+  for (let found; (found = ANSWER_LABEL.exec(rest));) {
+    const label = found[1]!, token = found[2]!, prefix = label.length + 1, pickedWord = picked.get(label);
+    const tail = pickedWord !== undefined && token.startsWith(pickedWord) ? token.slice(pickedWord.length) : null;
+    if (pickedWord !== undefined && tail !== null && (tail === "" || PUNCTUATION.test(tail))) {
+      rest = indent(rest.slice(prefix + pickedWord.length).replace(PUNCTUATION, ""));
+      chosen.push(pickedWord);
+      continue;
+    }
+    const cut = token.search(RUN_ON), word = cut === -1 ? token : token.slice(0, cut);
+    rest = rest.slice(prefix + word.length);
+    if (cut !== -1) rest = rest.slice(1);
+    rest = indent(rest);
+    if (word === OTHER_WORD) other = true; else chosen.push(word);
+  }
+  return { chosen, other, rest };
+}
+/**
+ * The words an answer wrote after the Task it was addressed to and its choices' labels. The Task is taken off with
+ * `taskStatement`, so a message that opens with `T12（title） 1-B` leaves what stands after the label.
+ */
+export function answerWords(text: string, taskId: string, picks?: readonly { n: number; choice: string }[]): string | null {
+  return readAnswerLabels(taskStatement(text, taskId), picks).rest.trim() || null;
+}
+export function readAnswerTo(questions: readonly Question[], answer: { picks?: readonly { n: number; choice: string }[]; answerText?: string; quote?: string }, taskId: string): ReadAnswerTo {
+  const byNumber = new Map(questions.map(question => [question.n, question.choices]));
+  const picks = new Map<string, string>();
+  for (const pick of answer.picks ?? []) {
+    const n = String(pick.n), choice = byNumber.get(n)?.find(each => each.name.trim() === pick.choice);
+    if (choice) picks.set(n, choice.name);
+  }
+  // The Coordinator may carry the user's words with a supplement of its own; the quote is what the person said.
+  const text = (answer.quote?.trim() || answer.answerText?.trim()) ?? null;
+  return { picks, words: text ? answerWords(text, taskId, answer.picks) : null };
 }

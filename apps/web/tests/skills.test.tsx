@@ -47,7 +47,7 @@ for (const failure of ['unavailable', 'http', 'schema'] as const) test(`${failur
   await waitFor(() => expect(view.result.current.map(value => value.status)).toEqual(['unavailable', 'unavailable']));
   if (failure === 'unavailable') expect(view.result.current.map(value => value.reason)).toEqual(['launch', 'launch']);
   expect(get).toHaveBeenCalledTimes(1);
-  act(() => { useConnection.setState({ offline: true }); useConnection.setState({ offline: false }); });
+  act(() => { useConnection.setState({ state: 'reconnecting', offline: true }); useConnection.setState({ state: 'live', offline: false }); });
   await waitFor(() => expect(view.result.current.map(value => value.status)).toEqual(['ready', 'ready']));
   expect(get).toHaveBeenCalledTimes(2);
 });

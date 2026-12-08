@@ -306,9 +306,9 @@ test("a row keeps the room of one legend made of the widest words each of its li
   expect(room.day).toBe("12/25（金）");
   expect(room.say.total(0)).toBe("1,234万");
   expect(room.say.parts!(0)[0]).toMatchObject({ value: "300万", share: "12%" });
-  expect(room.say.line!.value(0)).toBe("1.5万");
+  expect(room.say.line[0]!.value(0)).toBe("1.5万");
   // A full-width letter stands as two: the longest words to the eye, not by their count of letters.
-  expect(room.say.line!.base(0)).toBe("受け入れたタスクが10件未満");
+  expect(room.say.line[0]!.base?.(0)).toBe("受け入れたタスクが10件未満");
 });
 
 test("a number written with its unit parts again into the number and the unit, so the unit is drawn at the body's step", () => {

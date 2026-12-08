@@ -39,7 +39,7 @@ import { isCurrentWait } from "@/domain/pending-report";
 import { FINISH_MARK, firstReportMedia, isInstruction, reportEvent, reportTone, turnRecord, type ReportEvent } from "@/domain/report-events";
 import { endAgents, type EndAgentName } from "@/domain/end-agent";
 import { firstReportLine, previewWords } from "@/domain/report-labels";
-import { answerLine, closedSaysAll, historyRows, namesRecipient, namesUnmetRecipient, rowTargets, sameRow, type HistoryRow, type NameEnd, type RowOutcome } from "@/domain/history-rows";
+import { answerLine, closedSaysAll, historyRows, namesRecipient, namesUnmetRecipient, rowGround, rowTargets, sameRow, type HistoryRow, type NameEnd, type RowOutcome, type RowGround } from "@/domain/history-rows";
 import { crewOf, type PeopleIndex } from "@/domain/people";
 import { childWork, working, type ChildWork } from "@/domain/working";
 import { isMedia } from "@/domain/task-files";
@@ -78,7 +78,7 @@ import { ChecklistOf, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
 import { useFeedWordSet } from "./turns/task-facts";
 import { HeldCheckCount, HeldCheckFold, TurnCheckCount, TurnCheckFold } from "./turns/TurnChecks";
-import { FeedTask, FeedWaitingActions } from './WaitingReportActions';
+import { ClosedQuestion, FeedTask, FeedWaitingActions } from './WaitingReportActions';
 import { questionReports } from '@/domain/question-reports';
 import { reviewReports } from '@/domain/review-reports';
 import { AttachmentCards } from "./Attachments";
@@ -1040,7 +1040,13 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   const checklist = useContext(ChecklistOf), checks = useTurnChecks(checklist, figures && { from: figures.from, to: report.at });
   // While History's checklist is read, a record that ended a request keeps the room its count will take.
   const checksHeld = !checks && checklist === null && !!figures;
-  const all = closedSaysAll(row, words, !!(received || elsewhere.length || checks || checksHeld));
+  // A question asked of you that closed keeps what it asked in its projection (the text and choices fixed when it was
+  // asked), so opening it can read the record even after the wait is gone. A question's body is more than its closed
+  // words show even where the record itself says nothing else, so such a row always opens.
+  const frozen = !report.note?.description && !report.question && report.kind === "question" && report.askedTo === "user"
+    ? task.questions.find(each => each.id === report.id && each.destination.kind === "user" && each.state !== "open")
+    : undefined;
+  const all = closedSaysAll(row, words, !!(received || elsewhere.length || checks || checksHeld), !!frozen);
   // A Run's end and a failure say their reason whole, on as many lines as it takes: never cut, never measured.
   const uncut = report.kind === "run_end" || report.kind === "error";
   const [fits, setFits] = useState<boolean | null>(null);
@@ -1116,7 +1122,7 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   </>;
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
-    <div data-record data-lit={lit || undefined} data-flash={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} onMouseEnter={() => onPoint(true)} onMouseLeave={() => onPoint(false)} className={mine ? YOUR_RECORD : RECORD}>
+    <div data-record data-lit={lit || undefined} data-flash={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} onMouseEnter={() => onPoint(true)} onMouseLeave={() => onPoint(false)} className={GROUND[rowGround(row, open)]}>
     <div className="flex items-baseline gap-2">
       {/* With nothing more to open it is no button: the same head in the same place, its room for the ⌄ kept (unseen),
           and its words can be selected, which is its copy. */}
@@ -1135,6 +1141,7 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
           <RowFold label={t("reportFeed.sentBody")}><RecordBody report={report} {...context} copy /></RowFold></>
         : <RecordBody report={report} {...context}>
           {asks && <>{checkFold}<FeedWaitingActions question={asks} onFollow={onFollow} /></>}
+          {frozen && open && <ClosedQuestion task={task} asked={frozen} answer={row.answer} onFollow={onFollow} />}
         </RecordBody>}
       {!asks && checkFold}
       {/* Where it leads (another Task it names) or that it was taken in: a line of its own under what it says. */}
@@ -1316,10 +1323,20 @@ const POINTED = "data-opens:hover:bg-row-pointed";
 const LIT = "data-flash:outline-2 data-flash:-outline-offset-2 data-flash:outline-muted";
 const RECORD = `${RECORD_BOX} ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointed ${LIT}`;
 /**
- * Your own rows stand on a ground of your colour, the one record in History that does, so going back through it finds
- * where you spoke at a glance; lit, the ground goes a step deeper and stays yours.
+ * Your own rows stand on a ground of your colour, so going back through it finds where you spoke at a glance; lit, the
+ * ground goes a step deeper and stays yours. A question put to you takes a warm ground beside these once it was
+ * answered (QUESTION_RECORD); while it still waits on your answer, a step deeper (QUESTION_WAITING_RECORD).
  */
 const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
+/**
+ * A question put to you that was answered stands on a warm ground of the turn's colour while closed; one that still
+ * waits on your answer stands a step deeper. Pointed at or lit from elsewhere, either goes a step deeper, as your own
+ * rows' ground does. Open, it takes no ground (RECORD): what it asks is read with its answer place.
+ */
+const QUESTION_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-question-ground data-opens:hover:bg-question-hover [&[data-lit]:not(:hover)]:bg-question-hover ${LIT}`;
+const QUESTION_WAITING_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-question-wait data-opens:hover:bg-question-wait-hover [&[data-lit]:not(:hover)]:bg-question-wait-hover ${LIT}`;
+/** The one place a row's ground is chosen, so each kind's ground is set once and no row builds one of its own. */
+const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, question: QUESTION_RECORD, "question-waiting": QUESTION_WAITING_RECORD };
 /** A row's head: time, who, the way down the side; on a phone what it says takes the width under the time as well. */
 /** A record's head. Its rows keep their own heights from the top (content-start): a phone's 44px floor, when an open row's
  * words have gone to its body, is room under the first line, not a taller first line its time would centre lower in. */

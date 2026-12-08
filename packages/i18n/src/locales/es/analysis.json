@@ -195,6 +195,8 @@
     "toolText": "Ejecutar comandos, leer y escribir archivos, etc. Sin las llamadas dentro de subagentes",
     "two": "Sin devoluciones ni instrucciones añadidas durante la revisión",
     "usedTasksText": "Tareas en las que trabajó la IA. Una tarea con varios modelos cuenta para cada uno, así que el total puede superar las tareas terminadas",
+    "wastedShareText": "Porcentaje de todos los tokens que se desperdiciaron",
+    "wastedTokensText": "Tokens usados en tareas detenidas y en tareas que ahora están por revisar o en pausa, incluidas sus subtareas. Se cuentan según el estado actual, así que aceptar o detener una tarea también cambia las cifras de días anteriores",
     "youText": "Esperando tu revisión y esperando tu respuesta a una pregunta"
   },
   "face": {
@@ -220,7 +222,8 @@
   "line": {
     "median": "Mediana por tarea",
     "perFinished": "Por tarea terminada",
-    "perTask": "Por tarea"
+    "perTask": "Por tarea",
+    "wastedShare": "Porcentaje desperdiciado"
   },
   "judgments": {
     "title": "Tus decisiones",
@@ -438,7 +441,11 @@
     "tasks": "Tareas implicadas",
     "tokens": "Tokens",
     "toolCalls": "Llamadas a herramientas",
-    "usedLaunches": "Arranques que la usaron"
+    "usedLaunches": "Arranques que la usaron",
+    "wasted": "Tokens desperdiciados",
+    "wastedStalled": "Por revisar o en pausa",
+    "wastedStoppedWithin": "Incl. detenidas",
+    "wastedStalledWithin": "Incl. por revisar o en pausa"
   },
   "waitingForUser": {
     "title": "Tareas que te esperan"

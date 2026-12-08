@@ -3,6 +3,7 @@ import { ControlStore, type ChangeKey, type ChangeLog } from '@alpacawork/db';
 import { speaksForUser, type TaskBaseState } from '@alpacawork/raw';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import type { RunRecord } from '@alpacawork/contract/run';
+import type { AnalysisUsageCounts } from '@alpacawork/contract/analysis';
 import { taskLogsOf } from '../control/task-history.js';
 import { Slices } from './slices.js';
 import { beganBefore, clocks, reviewRounds, type Round, laterInstructions, firstConversations, launchOf, modelRun, prLinks, taskOutcome, userJudgments, userQuestions,
@@ -12,7 +13,7 @@ import type { Activity } from './presence.js';
 
 export type TaskNode = {
   internal: string; id: string; title: string; parent: string | null; project: string | null;
-  kind: 'task' | 'project'; lifecycle: string; requested: boolean; state: TaskBaseState; created: string;
+  kind: 'task' | 'project'; lifecycle: string; requested: boolean; state: TaskBaseState; hold: boolean; created: string;
 };
 export type Unit = {
   node: TaskNode; outcome: Outcome; log: readonly TaskLog[]; ownQuestions: UserQuestion[];
@@ -20,7 +21,7 @@ export type Unit = {
   judgments: Judgment[];
   /** The user's questions of the subtree asked while the unit was open (`questions` counts them). */
   asked: UserQuestion[]; answers: number; workers: number; children: number; prs: Set<string>;
-  firstOwner: ModelRun | null; launches: readonly FactLaunch[];
+  firstOwner: ModelRun | null; launches: readonly FactLaunch[]; wasteByTask: ReadonlyMap<string, Waste>;
   /**
    * The user's instructions to the unit or any Task under it, after the request itself (answers and send-backs are not
    * instructions), and decisions recorded by the user or an agent.
@@ -28,6 +29,7 @@ export type Unit = {
   instructions: ReturnType<typeof laterInstructions>;
 };
 export type FactLaunch = Launch & { tallyEligible: boolean };
+export type Waste = keyof AnalysisUsageCounts['wasted'];
 export type AnalysisFacts = {
   nodes: ReadonlyMap<string, TaskNode>; units: ReadonlyMap<string, Unit>; rootOf: ReadonlyMap<string, string>;
   usageRootOf: ReadonlyMap<string, string>; first: ReadonlySet<string>;
@@ -36,7 +38,7 @@ export type AnalysisFacts = {
 };
 
 const nodeRows = `SELECT t.id AS internal,t.external_id AS id,t.title,
-    p.external_id AS parent,pr.external_id AS project,t.kind,t.lifecycle,t.user_requested AS requested,t.base_state AS state,t.created_at AS created
+    p.external_id AS parent,pr.external_id AS project,t.kind,t.lifecycle,t.user_requested AS requested,t.base_state AS state,t.hold,t.created_at AS created
   FROM tasks t LEFT JOIN tasks p ON p.id=t.parent_id LEFT JOIN tasks pr ON pr.id=t.project_task_id`;
 /**
  * Every Task row, or only those named (by ID): a Task's row names only itself, so a change reads only its own. Read row
@@ -46,10 +48,20 @@ async function readNodes(db: DatabaseSync, slices: Slices, ids?: ReadonlySet<str
   const nodes: TaskNode[] = [];
   for (const row of ids ? db.prepare(nodeRows + ' WHERE t.external_id IN (SELECT value FROM json_each(?))').iterate(JSON.stringify([...ids]))
     : db.prepare(nodeRows).iterate()) {
-    nodes.push({ ...row, requested: row.requested === 1 } as TaskNode);
+    nodes.push({ ...row, requested: row.requested === 1, hold: row.hold === 1 } as TaskNode);
     if (slices.due) await slices.pause();
   }
   return nodes;
+}
+
+/** Current state of the Run's task and its ancestors within the usage unit. A stop anywhere takes priority. */
+export function taskWaste(task: string, nodes: ReadonlyMap<string, Pick<TaskNode, 'kind' | 'state' | 'hold' | 'parent'>>): Waste | null {
+  let waste: Waste | null = null;
+  for (let node = nodes.get(task); node?.kind === 'task'; node = nodes.get(node.parent ?? '')) {
+    if (node.state === 'stopped') return 'stopped';
+    if (node.hold || node.state === 'waiting') waste = 'stalled';
+  }
+  return waste;
 }
 
 /** Keep the launch choices and counting facts without retaining the Run's command, environment, or other metadata. */
@@ -134,7 +146,7 @@ function* textLeaves(value: unknown): Generator<string> {
 
 function unitFacts(node: TaskNode, ids: readonly string[], logs: ReadonlyMap<string, TaskLog[]>,
   values: ReadonlyMap<string, ReadonlySet<string>>, firstOwner: RunEvidence | null, launches: readonly FactLaunch[],
-  memberIds: readonly string[]): Unit {
+  wasteByTask: ReadonlyMap<string, Waste>, memberIds: readonly string[]): Unit {
   const log = logs.get(node.id) ?? [];
   const ownQuestions = userQuestions(log), childQuestions: UserQuestion[] = [], judgments: Judgment[] = [], prs = new Set<string>();
   for (const id of ids) {
@@ -157,7 +169,7 @@ function unitFacts(node: TaskNode, ids: readonly string[], logs: ReadonlyMap<str
   for (const entry of log) if (entry.placementEffect === 'member' && entry.placementId) workers.add(entry.placementId);
   return { node, outcome, log, ownQuestions, childQuestions, judgments, questions: questions.length, asked: questions,
     answers: questions.filter(question => question.answered).length, workers: workers.size, children: ids.length - 1, prs,
-    firstOwner: firstOwner && modelRun(firstOwner), launches, instructions };
+    firstOwner: firstOwner && modelRun(firstOwner), launches, wasteByTask, instructions };
 }
 
 // Wait segments depend on history alone, so unchanged unit facts keep them across scopes, zones and reads.
@@ -450,11 +462,16 @@ export class FactsCache {
     for (const id of dirty) {
       const node = nodes.get(id), group = members.get(id);
       if (!node || !group) { units.delete(id); continue; }
-      const launches: FactLaunch[] = [];
-      for (const task of usageMembers.get(id) ?? [])
-        for (const launch of this.runsByTask.get(task)?.values() ?? []) launches.push(launch);
+      const launches: FactLaunch[] = [], wasteByTask = new Map<string, Waste>();
+      for (const task of usageMembers.get(id) ?? []) {
+        const runs = this.runsByTask.get(task);
+        if (!runs?.size) continue;
+        const waste = taskWaste(task, nodes);
+        if (waste) wasteByTask.set(task, waste);
+        for (const launch of runs.values()) launches.push(launch);
+      }
       units.set(id, unitFacts(node, group, this.logs, this.values, this.firstOwners.get(id) ?? null,
-        launches, workers.get(id) ?? []));
+        launches, wasteByTask, workers.get(id) ?? []));
       if (slices.due) await slices.pause();
     }
     return { nodes, units, rootOf, usageRootOf, first: this.first, activity: this.activity! };

@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
@@ -29,8 +29,11 @@ import { useViewStore } from "@/state/view-store";
 import { projectedIndexSchema, type ProjectionVersion } from "@alpacawork/contract/control";
 import { indexOf, tree } from "./fixtures";
 import { AgentNames, FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
+import { applyConnection } from "@/data/connection";
 
 vi.stubGlobal("IntersectionObserver", undefined);
+// A turn's work stands in a Task already open on a page that has its index, not one still opening.
+beforeEach(() => applyConnection({ state: "live", fresh: true, writable: true }));
 afterEach(() => { cleanup(); read.work.mockReset(); read.narrow = false; });
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
 const job = (id: string, minute: number): TurnJob => {

@@ -1,10 +1,12 @@
 {
   "answer": {
+    "chosen": "選択済み",
     "other": "それ以外",
     "question": "問 {{n}}/{{total}}",
     "stop": "中止",
     "stopMark": "選ぶと中止",
-    "write": "書いて答える"
+    "write": "書いて答える",
+    "yourAnswer": "あなたの回答"
   },
   "brief": {
     "recommended": "おすすめ"

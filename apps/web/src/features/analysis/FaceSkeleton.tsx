@@ -46,7 +46,7 @@ function standIn(span: Span, bucket: Bucket) {
     waits: { away: 0, otherTasks: 0, thisTask: 0 }, answerItems: { total: 0, choice: 0, recommended: 0, recommendable: 0, other: 0, stop: 0, unmatched: 0 }, decisions: { total: 0, unclassifiedInstructions: 0, taken: [], causes: [], aspects: [], by: { user: { taken: [], causes: [], aspects: [] }, ai: { taken: [], causes: [], aspects: [] } } }, questionsReplaced: 0, noQuestions: 0, passedNoQuestions: 0,
     rounds: { first: { ms: 0, tokens: 0 }, later: { ms: 0, tokens: 0 } } };
   const used: AnalysisUsageCounts = { launches: 120, runMs: 36_000_000, live: 0, newConversations: 12,
-    tokens: { output: 1_000_000, input: 2_000_000, cache: 40_000_000 }, tokensUnknown: 0, tasks: 11 };
+    tokens: { output: 1_000_000, input: 2_000_000, cache: 40_000_000 }, tokensUnknown: 0, tasks: 11, wasted: { stopped: 0, stalled: 0 } };
   const points: { from: string; to: string; complete: boolean }[] = [];
   for (let day = firstDay; day <= last; day = addDays(day, bucket === "day" ? 1 : bucket === "week" ? 7 : 30))
     points.push({ from: day, to: day, complete: true });
