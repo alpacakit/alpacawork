@@ -1,5 +1,7 @@
 # Trial a project policy rule
 
+Apply this procedure only to work that produces the result being reviewed and has no outside effects.
+
 ## Select a candidate
 
 Read the trial range from its own line in project policy. When the line is absent, use one step from the value the user wrote. A step lowers effort one level on the same model or switches to the next cheaper model in the same agent profile. Use the original value from [the rule's mark](#record-the-original-value) to check the range. Under the default range, an adopted one-step trial has reached the limit. When asking the user to widen the range, agree on how to carry the original value into later trial marks.
@@ -8,7 +10,7 @@ Run `node <skill directory>/scripts/models.ts claude:opus:medium` with the curre
 
 - Change one thing per trial. Lower effort for well-specified work with little dependent reasoning, such as reading and straightforward tool calls. Keep effort for work that needs sustained reasoning or long independent execution.
 - Change the model for routine work with clear instructions, such as bounded extraction or a small change that follows an existing pattern. Keep the model for broad knowledge, long context, ambiguous judgment or complex tool use. Take only the model from a model-change candidate and use the effort assigned to it in project policy or the policy's minimum if none is assigned, since the script reports the first compatible configured effort for reference.
-- Apply the project's other rules to the candidates, including effort floors, fast mode and restrictions on what each model may own. Exclude review and work with outside effects from trials.
+- Apply the project's other rules to the candidates, including effort floors, fast mode and restrictions on what each model may own.
 - Check estimated name matches before choosing. The base price ratio compares equal input and output token counts at the listed rates. Check `longContext` for higher tiers that the work may reach. An effort change has the same rates and its effect on actual token use is unknown.
 - Check [the ledger](#close-a-trial) for an earlier rollback of the candidate on this rule, then follow the retry conditions under **Roll back**.
 
@@ -30,7 +32,7 @@ Use `YYMMDD` for the date of each change. Put the mark at the end of the rule. M
 
 ## Place and request the work
 
-Use the trial value on matching work while the trial is open. For the three counted cases, keep the ordinary review and arrange an additional review in a separate conversation with the trial reviewer in policy. Have the reviewer give evidence for any major issue independent of the lighter setting. Place the owner of a task requested directly by the user at the `was:` setting because there is no AI requester to receive and count the result. Use the same previous setting when the reviewer is unavailable or for new requests after the trial deadline. Leave these cases out of the count. For `was:none`, use the configured default and fallbacks for that work.
+Use the trial value on matching work while the trial is open if an AI requester can receive the result and the trial reviewer can review it in a separate conversation in addition to the ordinary review. Otherwise, place at the `was:` value, or use the configured default and fallbacks for `was:none`, and leave the case out of the count. Have the reviewer give evidence for any major issue independent of the lighter setting.
 
 1. Set the trial value in `--ai-stack` on `agent assign` with `--placed-as policy`. Pass that same `--ai-stack` with `--placed-as lighter` on the first `task request` for the case. Pass the same name with `--placed-rule` on both commands. Arrange the trial reviewer before launch.
 2. Use the placement's stored settings for follow-ups in that conversation. Have the builder handle small fixes. If the trial setting caused major rework, redo the work at the previous setting in a fresh conversation.
@@ -43,11 +45,9 @@ Use the trial value on matching work while the trial is open. For the three coun
 
 Read `alpacawork analysis rules --help` for the counting rules. Run `alpacawork analysis rules --project <project> --rule <name>` to see the counts behind `ruleHistory` in a placement or request reply. Use the row for the same rule, model and effort. An unnamed row or an unknown model cannot identify a policy value. Direct owner rework shows the share of accepted tasks the user requested directly whose owner was sent back after submission. Use it for comparison.
 
-When a named value reaches the threshold, check the mark in project policy. Leave review and work with outside effects out of model changes.
+When a named value reaches the threshold, check its mark in project policy before the next placement. With `was:` or `from:` (`前:` or `元:`), use the marked previous value with `--placed-as exception`, the same `--placed-rule` and a `--placed-note` giving the recent NG count. If the marked value is `none`, use the configured default and fallbacks with `--placed-as default`. With no marked previous value, use another value already listed on that rule if it fits the work. Otherwise keep the current value.
 
-- With `was:` or `from:` (`前:` or `元:`), propose restoring the marked previous value. While waiting for the policy edit, use that value for the next placement with `--placed-as exception` and a `--placed-note` giving the rule's recent NG count. Pass the same name with `--placed-rule`. With a marked previous value of `none`, use the configured default and fallbacks with `--placed-as default`.
-- With no previous value, ask in one question whether to use a one-step stronger value or another value on the same rule. While waiting for the answer, use another value already listed on that rule if it fits the work. Otherwise keep the current value.
-- Give the requester one line with the rule, model and effort, the recent OK and NG counts, and what you placed or propose to change. The coordinator quotes the user's answer before editing policy and records the date of any rollback in [the ledger](#close-a-trial).
+The owner reports the rule, model and effort, the recent OK and NG counts, and the placement used or change proposed to the requester in one line. The coordinator asks the user once per value of the rule, proposing the marked previous value if present or a one-step stronger or other value on that rule. The coordinator quotes the user's answer before editing policy and records any rollback in [the ledger](#close-a-trial).
 
 For an open trial, apply **Roll back** under [Close a trial](#close-a-trial) before considering adoption. Rule history alone cannot start or adopt a lighter value.
 
@@ -56,8 +56,8 @@ For an open trial, apply **Roll back** under [Close a trial](#close-a-trial) bef
 The coordinator checks [rule history](#act-on-rule-history), then makes these checks to decide whether to close the trial.
 
 1. Run `alpacawork analysis turns --project <project> --from <mark date> --to <end date> --reason placed:lighter` with dates in `YYYY-MM-DD`. Follow the list cursor with the same filters. Open each candidate with `alpacawork analysis turns --turn <turn>`. Follow its detail cursor and use `--job <request>` for the full request when needed. If required records are missing, report what you could verify.
-2. Match the Run's `request` to a request with `placed.code: lighter`. Verify that the work fits the marked rule and that the Run used its agent, model and effort. Use requests started within 14 calendar days from the mark date and check that the trial review took place. Use the Run's task to identify distinct tasks. Leave out separate follow-up requests, handovers or cases whose settings changed. Use follow-up decisions and review notes as evidence for the original case.
-3. Count passes from three distinct tasks, at most one case per task. Use the latest verdict. For `fix`, `redo` or `dropped` due to `shortfall` or `misread`, read the notes and follow-up to establish whether it took a change of approach, rework of a large part or correction of a missed requirement. These are major rework. Small fixes can still pass. Leave cases without a settled verdict out. When the reviewer gives evidence that the cause was independent of the setting, leave that case out and consider the next task.
+2. A case is the first result of one task, made on a request placed as `lighter` (`placed.code: lighter`) under the marked rule at its agent, model and effort. The request must start within 14 calendar days of the mark date, and the trial reviewer must review the result. Use later work in the same task as evidence for that case.
+3. Count a case as a pass unless the lighter setting caused a change of approach, rework of a large part or correction of a missed requirement. Use the latest verdict and, for `fix`, `redo` or `dropped` due to `shortfall` or `misread`, read the notes and follow-up. Small fixes pass. When a case has no settled verdict or the reviewer shows the cause was independent of the setting, leave it out and take the next task. Three passing cases are needed.
 4. Compare the work, ordinary review and rework with comparable work at the previous setting. Exclude the additional review done for the trial. For token comparisons, use known totals from assigned Runs whose usage excludes earlier work. Report what cannot be compared.
 
 ## Close a trial

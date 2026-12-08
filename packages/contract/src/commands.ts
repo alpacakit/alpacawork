@@ -205,7 +205,7 @@ const decisionOptions = (choices: readonly string[] = TAKEN) => [
 const placementOptions = [
   text('placedAs', `Why this agent or launch selection: ${PLACED_AS.join(', ')}`),
   text('placedNote', 'One line for a placement exception'),
-  text('placedRule', `Name at the start of the project policy rule (one line, up to ${PLACEMENT_RULE_MAX} characters). Use user for a value named by the user when no rule applies. Required with --placed-as policy or lighter, optional with default or exception`),
+  text('placedRule', `Name of the project policy rule this choice follows. Copy the words before the rule's first colon character for character. If there is no colon, copy its opening words up to the first punctuation mark. History groups exact names, so keep the original wording and language. One line, up to ${PLACEMENT_RULE_MAX} characters. Use user for a value named by the user when no rule applies. Required with --placed-as policy or lighter, optional with default or exception`),
 ];
 const directionOptions = [
   text('trigger', `What prompted the rewrite of a direction field: ${TRIGGERS.join(', ')}`),
