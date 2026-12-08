@@ -1371,12 +1371,12 @@ const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-you-ground data-opens:hover
 const QUESTION_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-question-ground data-opens:hover:bg-question-hover [&[data-lit]:not(:hover)]:bg-question-hover ${QUESTION_PANEL} ${LIT}`;
 /**
  * One that still waits on your answer stands a step deeper while closed; pointed at or lit from elsewhere, a step deeper
- * still. Open, it takes the page's ground as any row does, with its answer place on the quiet well it keeps elsewhere,
- * and keeps only the room outside its ground, so opening moves nothing but the colour, which it turns over a colour's
- * own length (transition-colors).
+ * still. Open, it is any row (RECORD), lit from elsewhere as any row is, its answer place on the quiet well it keeps
+ * elsewhere; it keeps only the room outside its ground, so opening moves nothing but the colour, which it turns over a
+ * colour's own length (transition-colors).
  */
 const QUESTION_WAITING_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-question-wait transition-colors data-opens:hover:bg-question-wait-hover [&[data-lit]:not(:hover)]:bg-question-wait-hover ${LIT}`;
-const QUESTION_WAITING_OPEN_RECORD = `${RECORD_BOX} ${GROUND_ROOM} transition-colors ${LIT}`;
+const QUESTION_WAITING_OPEN_RECORD = `${RECORD} ${GROUND_ROOM} transition-colors`;
 /** The one place a row's ground is chosen, so each kind's ground is set once and no row builds one of its own. */
 const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, question: QUESTION_RECORD,
   "question-waiting": QUESTION_WAITING_RECORD, "question-waiting-open": QUESTION_WAITING_OPEN_RECORD };
