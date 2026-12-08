@@ -295,6 +295,27 @@ test("a first open holds reads until its index, while a return reads on through 
   expect(read).toHaveBeenCalledOnce();
 });
 
+test("a read that failed is read again when the page returns and the new feed goes live", async () => {
+  const { current } = mount();
+  await waitFor(() => expect(current()).toBeDefined());
+  act(() => current()!.send(snapshotData()));
+  expect(useConnection.getState().state).toBe("live");
+  let reads = 0;
+  const read = vi.fn(async () => { reads++; if (reads === 1) throw new Error("busy"); return reads; });
+  renderHook(() => useQuery({ queryKey: ["returned-live-read"], queryFn: read, retry: false }), { wrapper });
+  await waitFor(() => expect(queryClient.getQueryState(["returned-live-read"])?.status).toBe("error"));
+  // Back on the page, the new subscription opens without a failure first; reaching live is the recovery.
+  let next: Options | undefined;
+  fetchEventSource.mockImplementation((_url: string, options: Options) => { next = options; return new Promise<void>(() => {}); });
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(useConnection.getState()).toMatchObject({ state: "connecting", offline: false });
+  expect(read).toHaveBeenCalledTimes(1);
+  await act(async () => { await next!.onopen(eventStream()); });
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(queryClient.getQueryState(["returned-live-read"])?.status).toBe("success"));
+});
+
 test("returning samples native offline again even if its event was missed while suspended", async () => {
   const { current } = mount();
   await waitFor(() => expect(current()).toBeDefined());

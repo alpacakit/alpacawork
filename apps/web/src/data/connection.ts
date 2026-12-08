@@ -20,6 +20,10 @@ type ConnectionStore = Connection & {
   fresh: boolean;
   writable: boolean;
   lastReceivedAt?: number;
+  /** When the feed last stopped being live: a read received after it was answered under this visit, not a kept copy. */
+  leftLiveAt?: number;
+  /** When serve was last reachable again after a visit or an outage: the one recovery that reach asks for. */
+  reachedAt?: number;
   /** How many whole indexes have arrived (a first subscription's, or one `refresh` asked for). */
   wholes: number;
   reconnect: () => void;
@@ -52,12 +56,24 @@ export const applyConnection = (patch: Partial<ConnectionFacts> | ((was: Connect
   useConnection.setState((was) => {
     const next = typeof patch === "function" ? patch(was) : patch;
     const merged = { ...was, ...next };
+    // Leaving live starts what a later read must have arrived after to stand for this visit (see heldReadIsCurrent).
+    if (was.state === "live" && merged.state !== "live" && next.leftLiveAt === undefined) merged.leftLiveAt = Date.now();
     const offline = offlineOf(merged, merged.fresh, onlineManager.isOnline());
-    const changed = (Object.keys(next) as (keyof ConnectionFacts)[]).some((key) => !Object.is(was[key], merged[key]));
-    return !changed && Object.is(offline, was.offline) ? was : { ...next, offline };
+    if (was.offline && !offline) merged.reachedAt = Date.now();
+    const written = merged.leftLiveAt === was.leftLiveAt && merged.reachedAt === was.reachedAt ? next
+      : { ...next, leftLiveAt: merged.leftLiveAt, reachedAt: merged.reachedAt };
+    const changed = (Object.keys(written) as (keyof ConnectionFacts)[]).some((key) => !Object.is(was[key], merged[key]));
+    return !changed && Object.is(offline, was.offline) ? was : { ...written, offline };
   });
-/** Calls `then` each time serve is back in reach after it was out of it: what was read in vain meanwhile is read again. */
-export const onBackInReach = (then: () => void) => useConnection.subscribe((next, before) => { if (before.offline && !next.offline) then(); });
+/**
+ * Calls `then` once each time serve is back in reach: it was out of reach and is not now, or the feed is live again after
+ * a visit that never failed. A reach that turns reads on while connecting is not called again when the stream opens.
+ */
+export const onBackInReach = (then: () => void) => useConnection.subscribe((next, before) => {
+  if (before.offline && !next.offline) then();
+  else if (before.state !== "live" && next.state === "live"
+    && (next.reachedAt === undefined || next.reachedAt <= (next.leftLiveAt ?? 0))) then();
+});
 
 /** Sending needs a snapshot received in this session and a reachable feed. */
 let writeClient: WeakRef<QueryClient> | undefined;

@@ -8,7 +8,7 @@ import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
 import { problemSchema } from "@alpacawork/contract/problem";
 import { discardReadResources, indexKey, liveRead, onReadEvent, readScopeEpoch, readStreamCursor, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
-import { applyConnection, useConnection } from "./connection";
+import { applyConnection, onBackInReach, useConnection } from "./connection";
 import { receiveServerFacts } from "../state/read-store";
 import { later } from "@/lib/later";
 
@@ -273,7 +273,8 @@ export function useWorkspace() {
       // An online event may already have scheduled the next subscription. Retiring that transport must not retire
       // this page's foreground observation too: its fresh failures/native sample are needed in either event order.
       reconnect();
-      applyConnection({ state: "connecting", message: () => i18n.t("workspace.connecting"), failures: 0 });
+      // A return is a new visit: what was read before it, even while the feed stayed live, cannot stand as its latest.
+      applyConnection({ state: "connecting", message: () => i18n.t("workspace.connecting"), failures: 0, leftLiveAt: Date.now() });
       onlineManager.setOnline(navigator.onLine !== false);
       // What is open on screen was read against the list this page kept; that list cannot be called the latest until
       // the new subscription is live, so it is read again now instead of waiting for the next index.
@@ -339,11 +340,9 @@ export function useWorkspace() {
     useConnection.setState({ reconnect: () => setAttempt((value) => value + 1), refresh });
   }, [queryClient]);
   useEffect(() => {
-    // Serve is back in reach: what was held or read in vain while it was out of it is read now. `offline` is the one
-    // fact that says so (see `offlineOf`), whichever connection fact changed it.
-    return useConnection.subscribe((next, before) => {
-      if (before.offline && !next.offline) void recoverReads(queryClient).catch(() => {});
-    });
+    // Serve is back in reach (in reach again after an outage, or live again after a return): what was held or read in
+    // vain meanwhile is read now. `offline` and the feed's state are the two facts that say so (onBackInReach).
+    return onBackInReach(() => { void recoverReads(queryClient).catch(() => {}); });
   }, [queryClient]);
   useEffect(() => {
     // A read scope cut while the feed stays live (a held read let go, a checkpoint handed over) is read again here:

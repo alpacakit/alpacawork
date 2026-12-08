@@ -1,6 +1,6 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { admitsRead, captureReadBoundary, readIndex, readQuery, readRefused } from './read-model';
-import { assessRead, heldReadIsCurrent, onReadEvent, recheckHeldRead, resources } from './resources';
+import { assessRead, heldReadIsCurrent, onReadEvent, recheckHeldRead, resources, taskShownOptions } from './resources';
 import { useConnection } from './connection';
 
 /** Read ahead on pointer intent or for the next card, in that order. */
@@ -42,12 +42,10 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
   const opens = (id: string, history = true) => [viewKey(id), filesKey(id), ...(history ? [historyKey(id)] : [])];
   const read = (key: QueryKey) => {
     const held = readQuery(client, key);
-    // The feed cannot vouch for a held read while it is not live (a return to the page, a restored copy): read it now
-    // even where it matches the retained list. A live feed leaves a current read alone.
-    if (held && !heldReadIsCurrent(client, held)) return recheckHeldRead(client, key);
-    const [kind, at, id] = [key[0], String(key[1]), String(key[2])];
-    const options = kind === 'task' ? resources.taskView(at, id) : kind === 'task-files' ? resources.taskFiles(at, id) : resources.history(at, id);
-    return client.prefetchQuery({ ...options, retry: false } as Parameters<typeof client.prefetchQuery>[0]);
+    // A held read the feed cannot vouch for is checked again even where it matches the retained list. One with nothing
+    // held is read as before, so a prefetch that failed is asked again when it is wanted.
+    if (held && held.state.data !== undefined && !heldReadIsCurrent(client, held)) return recheckHeldRead(client, key);
+    return client.prefetchQuery({ ...taskShownOptions(key), retry: false } as Parameters<typeof client.prefetchQuery>[0]);
   };
   /** A queued read is only useful while its query still needs the resource. */
   const due = ({ key }: Wanted) => {

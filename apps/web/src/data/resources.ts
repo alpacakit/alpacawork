@@ -8,7 +8,7 @@ import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
 import { historyResource, missingHistoryRange, trimClosedHistory } from './history-resource';
 import { pendingReadPage, readDemandPending, readDemandReady, readExecution, readHasLaterDemand, readPageFailed, readRecoveryPending, requestRead, requestReadRecovery } from './read-demand';
-import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
+import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
 
 import { decodeText } from "@/domain/text-bytes";
 import { DIFF_LIMITS } from "@alpacawork/contract/report-diff";
@@ -564,6 +564,10 @@ export async function readResource<T>(client: QueryClient, key: QueryKey, fetch:
   }
   if (value && typeof value === 'object' && 'task' in value && key[0] === 'task' && (value.task as { id: string }).id !== key[2])
     throw new ApiError('Task read answered a different identity', 'invalid_response', 'later');
+  // A server that restarted or was replaced answers from another generation. That answer cannot be read against the list
+  // this read started under, so it is discarded and the held value stands until the new list arrives.
+  const source = index && value && typeof value === 'object' ? responseSource(key, value) : undefined;
+  if (source && source.generation !== index!.generation) return discardCapturedResourceRead(client, started);
   if (query) recordReadAcquired(query, Date.now());
   if (!admitResourceRead(client, started)) throw new CancelledError({ revert: true });
   if (query?.state.data && value && typeof value === 'object' && 'task' in value) {
@@ -588,13 +592,18 @@ export function cancelCapturedResourceRead(client: QueryClient, started: ReturnT
 }
 /**
  * Whether this device can take a held read as the latest. Only while the feed is live can the held list speak for the
- * server: a copy kept through a reconnect, or restored from disk, cannot vouch for the reads made against it. With a
- * live feed, the read's own evidence (`assessRead`) says whether it is current.
+ * server: a copy kept through a reconnect, or restored from disk, cannot vouch for the reads made against it. A read
+ * received after the feed stopped being live was answered under this visit (a return to the page, a recheck), so it
+ * stands until the next return. With either, the read's own evidence (`assessRead`) says whether it is current.
  */
 export function heldReadIsCurrent(client: QueryClient, query: Query): boolean {
-  return useConnection.getState().state === "live" && !assessRead(client, query).needsRead;
+  const { state, leftLiveAt } = useConnection.getState();
+  const assessment = assessRead(client, query);
+  const receivedSince = leftLiveAt !== undefined && assessment.acquiredAt !== null && assessment.acquiredAt > leftLiveAt;
+  return (state === "live" || receivedSince) && !assessment.needsRead;
 }
-const recheckedOptions = (key: QueryKey) => {
+/** The resource options of the reads a Task shows: its view, its folder's files, or its History. */
+export const taskShownOptions = (key: QueryKey) => {
   const [kind, root, id] = [String(key[0]), String(key[1]), String(key[2])];
   return kind === 'task' ? resources.taskView(root, id) : kind === 'task-files' ? resources.taskFiles(root, id) : resources.history(root, id);
 };
@@ -609,9 +618,10 @@ export function recheckHeldRead(client: QueryClient, key: QueryKey): Promise<unk
   if (!query || useConnection.getState().offline || query.state.data === undefined) return Promise.resolve();
   if (query.state.fetchStatus !== "idle") return query.promise ?? Promise.resolve();
   const held = query.state, quiet = useConnection.getState().state !== "live";
-  const options = { ...recheckedOptions(key), retry: false, staleTime: 0 } as import('@tanstack/react-query').FetchQueryOptions<unknown, Error, unknown, QueryKey>;
+  const options = { ...taskShownOptions(key), retry: false, staleTime: 0 } as import('@tanstack/react-query').FetchQueryOptions<unknown, Error, unknown, QueryKey>;
   return client.fetchQuery(options).then(() => undefined, (error: unknown) => {
-    if (quiet && !readRefused(query) && query.state.data === held.data && query.state.fetchStatus === "idle") query.setState(held);
+    if (quiet && !readRefused(query) && query.state.data === held.data && query.state.fetchStatus === "idle")
+      query.setState({ status: held.status, error: held.error, fetchFailureCount: held.fetchFailureCount, fetchFailureReason: held.fetchFailureReason });
     throw error;
   });
 }
