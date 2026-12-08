@@ -1,6 +1,6 @@
 import { i18n } from "@alpacawork/i18n";
 import { analysisUsageValues, analysisWaitKinds } from "@alpacawork/contract/analysis";
-import { duration, format, type Kind } from "./format";
+import { dayWithWeekday, duration, format, waitDuration, type Kind } from "./format";
 import type { ListValue } from "./contract";
 import type { ListPlace } from "./place";
 
@@ -10,19 +10,19 @@ import type { ListPlace } from "./place";
  */
 const word = (key: string, options?: Record<string, unknown>) => i18n.t(`analysis:${key}`, options);
 
-type Measure = { name: string; format: Kind | "duration" };
+type Measure = { name: string; format: Kind | ((amount: number) => string) };
 const judgmentMeasure = { name: "judgments.count", format: "times" } as const;
-const waitMeasure = { name: "waitAges.title", format: "duration" } as const;
+const waitMeasure = { name: "waitAges.title", format: waitDuration };
 const MEASURES: Record<ListValue, Measure> = {
-  lead: { name: "def.leadName", format: "duration" },
+  lead: { name: "def.leadName", format: duration },
   submits: { name: "until.submits", format: "times" },
   questions: { name: "until.questions", format: "questions" },
   prs: { name: "until.prs", format: "prs" },
-  you: { name: "time.you", format: "duration" },
-  ai: { name: "time.ai", format: "duration" },
-  other: { name: "time.other", format: "duration" },
+  you: { name: "time.you", format: duration },
+  ai: { name: "time.ai", format: duration },
+  other: { name: "time.other", format: duration },
   launches: { name: "usage.launches", format: "times" },
-  runMs: { name: "usage.runMs", format: "duration" },
+  runMs: { name: "usage.runMs", format: duration },
   newConversations: { name: "usage.newConversations", format: "times" },
   tokens: { name: "usage.tokens", format: "tokens" },
   output: { name: "usage.output", format: "tokens" },
@@ -59,19 +59,21 @@ export function listTitle(list: ListPlace): string {
  * bare number would read as the amount.
  */
 export const listHeading = (list: ListPlace, count: number) => `${listTitle(list)}${word("sep")}${word("list.count", { count, n: count.toLocaleString(i18n.resolvedLanguage ?? "en") })}`;
+export const waitingListTime = (day: string, today: string) =>
+  day === today ? word("list.asOfNow") : word("list.asOfDay", { day: dayWithWeekday(day) });
 export const usageValue = (value: ListValue | null) => value !== null && USAGE.has(value);
 
 export function listMeasure(list: ListPlace) {
   const measure = measureOf(list);
   if (!measure) return null;
   const kind = measure.format;
-  return { column: word(measure.name), write: kind === "duration" ? duration : (amount: number) => format(kind, amount) };
+  return { column: word(measure.name), write: typeof kind === "function" ? kind : (amount: number) => format(kind, amount) };
 }
 
 /**
  * Whether a list shows the column of the day each task finished, decided by what the list is, never by the rows read
- * so far: it is left out only from a list of the tasks that finished (or were accepted, or stopped) on one day, where
- * every row's day is that day. A list by usage, judgment or waiting always shows the finish date.
+ * so far. Lists of tasks waiting at a snapshot omit it. Lists of tasks ending on a single day already say that day
+ * in the heading. Usage and judgment lists can include tasks ending on any day, so they always show the column.
  */
 export const showsDays = (list: Pick<ListPlace, "set">, days: { from: string; to: string } | null) =>
-  list.set === "used" || list.set === "judged" || list.set === "waitingForUser" || !days || days.from !== days.to;
+  list.set !== "waitingForUser" && (list.set === "used" || list.set === "judged" || !days || days.from !== days.to);

@@ -9,7 +9,7 @@ import { isTokenUnit, tokenNumber, tokenParts, tokenStep, tokenText } from "@/do
 export type Parts = { value: string; unit: string; tight?: boolean };
 /**
  * What a number counts, and so its unit: things (tasks, PRs, conversations: 件), events (times, questions: 回), people,
- * hours, tokens, or a bare number. A language whose names already say what is counted (English) writes no count word.
+ * hours, percentages, tokens, or a bare number. A language whose names already say what is counted (English) writes no count word.
  */
 export type Kind = "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "plain" | "percent" | "hours" | "tokens";
 const COUNT_WORD = { tasks: "unit.tasks", times: "unit.times", prs: "unit.prs", conversations: "unit.conversations", people: "unit.people", questions: "unit.questions" } as const;
@@ -104,6 +104,14 @@ export function splitFigure(written: string): { value: string; unit: string } {
 export function duration(ms: number): string {
   const minutes = Math.round(ms / 60_000);
   return minutes < 60 ? word("unit.join", { value: whole(minutes), unit: word("unit.minutes") }) : format("hours", ms);
+}
+
+/** An elapsed wait is written in days, to a tenth, once it has lasted 24 hours. */
+export function waitDuration(ms: number): string {
+  const day = 24 * HOUR;
+  if (ms < day) return duration(ms);
+  const days = Math.round(ms / day * 10) / 10;
+  return inUnit(numberText(days), word("unit.days", { count: days }));
 }
 
 /**

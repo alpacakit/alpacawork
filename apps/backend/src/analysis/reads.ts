@@ -698,7 +698,8 @@ class ScopedAnalysis {
     }
     const entries: Entry[] = [];
     for (const [root, items] of byUnit) {
-      entries.push(this.usageEntry(this.facts.units.get(root)!, items, input));
+      const item = this.usageEntry(this.facts.units.get(root)!, items, input);
+      if (!input.value || item.value !== null && item.value > 0) entries.push(item);
       if (slices.due) await slices.pause();
     }
     return entries;
@@ -723,13 +724,15 @@ class ScopedAnalysis {
       && this.matchesTaskListGroup(unit, input));
     if (!input.value) return units.map(unit => entry(unit, null));
     const usesClock = input.value === 'you' || input.value === 'ai' || input.value === 'other';
+    const includesZero = input.value === 'lead' || input.value === 'submits';
     const rows = [];
     for (const unit of units) {
       const time = !usesClock ? undefined : input.set === 'unfinished' ? this.openClocks().get(unit)!.time : finishedClock(unit)?.time;
       const clock = time ?? emptyClock();
       const values: Record<string, number | null> = { lead: unit.outcome.leadMs, submits: unit.outcome.submits,
         questions: unit.questions, prs: prCounts?.get(unit) ?? 0, you: analysisUserWaitMs(clock), ai: clock.ai, other: clock.other };
-      rows.push(entry(unit, values[input.value] ?? null));
+      const value = values[input.value] ?? null;
+      if (value !== null && (value > 0 || includesZero)) rows.push(entry(unit, value));
       if (slices.due) await slices.pause();
     }
     return rows;
@@ -764,8 +767,7 @@ class ScopedAnalysis {
       : input.set === 'judged' ? this.judgmentEntries(input, head.period, slices)
       : input.set === 'waitingForUser' ? this.waitingEntries(input, head.period.to, slices)
       : this.taskEntries(input, head, slices);
-    const entries = (await read)
-      .filter(item => !input.value || item.value !== null && (item.value > 0 || input.value === 'lead' || input.value === 'submits' || input.set === 'waitingForUser'));
+    const entries = await read;
     if (slices.due) await slices.pause();
     entries.sort((a, b) => ((b.value ?? 0) - (a.value ?? 0)) ||
       (oldestFirst ? 1 : -1) * (a.finishedAt < b.finishedAt ? -1 : a.finishedAt > b.finishedAt ? 1 : 0) || a.number - b.number);
@@ -776,6 +778,7 @@ class ScopedAnalysis {
     const head = this.head(input);
     const oldestFirst = input.set === 'finished' && input.period === 'today' && !input.end && !input.by && !input.value;
     // Plain task counts depend only on the date selection and this scope's facts. Reuse the order across pages.
+    // Waiting lists depend on the current time, which can change a task's elapsed wait without any change to its facts.
     const lists = input.set !== 'used' && input.set !== 'waitingForUser' && !input.value && !input.by ? this.view?.taskLists : undefined;
     const key = JSON.stringify([head.period, input.set, oldestFirst]);
     let entries = lists?.get(key);

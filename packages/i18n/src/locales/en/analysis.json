@@ -223,6 +223,8 @@
     "count": "Count"
   },
   "list": {
+    "asOfDay": "As of the end of {{day}}",
+    "asOfNow": "As of now",
     "back": "Back to list",
     "close": "Close",
     "count_one": "{{n}} task",
@@ -347,6 +349,8 @@
     "conversations_one": "conversation",
     "conversations_other": "conversations",
     "countWords": "no",
+    "days_one": "day",
+    "days_other": "days",
     "hours": "h",
     "join": "{{value}} {{unit}}",
     "joinTight": "{{value}}{{unit}}",

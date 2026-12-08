@@ -231,6 +231,8 @@
     "count": "Cantidad"
   },
   "list": {
+    "asOfDay": "Al cierre del {{day}}",
+    "asOfNow": "En este momento",
     "back": "Volver a la lista",
     "close": "Cerrar",
     "count_one": "{{n}} tarea",
@@ -361,6 +363,9 @@
     "conversations_many": "conversaciones",
     "conversations_other": "conversaciones",
     "countWords": "no",
+    "days_one": "día",
+    "days_many": "días",
+    "days_other": "días",
     "hours": "h",
     "join": "{{value}} {{unit}}",
     "joinTight": "{{value}} {{unit}}",

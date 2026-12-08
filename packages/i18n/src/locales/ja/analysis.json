@@ -215,6 +215,8 @@
     "count": "回数"
   },
   "list": {
+    "asOfDay": "{{day}}の時点",
+    "asOfNow": "現在の時点",
     "back": "一覧",
     "close": "閉じる",
     "count_other": "{{n}}件",
@@ -333,6 +335,7 @@
   "unit": {
     "conversations_other": "件",
     "countWords": "yes",
+    "days_other": "日",
     "hours": "時間",
     "join": "{{value}}{{unit}}",
     "joinTight": "{{value}}{{unit}}",

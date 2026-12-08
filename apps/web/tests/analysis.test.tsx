@@ -3,7 +3,7 @@ import { TOKEN_STEPS, tokenText } from "../src/domain/tokens";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { comparison, delta, duration, format, parts, share, shareDelta, splitFigure, tokenColumn } from "../src/features/analysis/format";
 import { head, holdsAll } from "../src/features/analysis/BreakdownTable";
-import { listHeading, showsDays } from "../src/features/analysis/lists";
+import { listHeading, listMeasure, showsDays, waitingListTime } from "../src/features/analysis/lists";
 import { analysisMoved, analysisSurfaces, analysisValues, belowLayer, listOnAnswer, readAnalysis, settleSpan, spanQuery, stepChosen, type AnalysisPlace } from "../src/features/analysis/place";
 import { axisLabels } from "../src/features/analysis/charts";
 import { dayIntent, inSpanOf, legendRoom, lineDots, lineTop, spanMost } from "../src/features/analysis/rows";
@@ -57,7 +57,7 @@ test("a list's heading says what it lists and how many tasks apart, in English t
   } finally { await i18n.changeLanguage("ja"); }
 });
 
-test("a list leaves out the day each task finished only when it lists the tasks finished on one day", () => {
+test("waiting lists and lists of tasks finished on one day omit the finish date", () => {
   const day = { from: "2026-10-03", to: "2026-10-03" }, week = { from: "2026-10-01", to: "2026-10-07" };
   for (const set of ["finished", "passed", "reworked", "stopped", "accepted"] as const) {
     expect(showsDays({ set }, day)).toBe(false);
@@ -65,7 +65,22 @@ test("a list leaves out the day each task finished only when it lists the tasks 
   }
   // The AI's use of a day lists the tasks it worked on that day, which may finish on any day, or not yet.
   expect(showsDays({ set: "used" }, day)).toBe(true);
+  expect(showsDays({ set: "waitingForUser" }, day)).toBe(false);
+  expect(showsDays({ set: "waitingForUser" }, week)).toBe(false);
   expect(showsDays({ set: "finished" }, null)).toBe(true);
+});
+
+test("waiting lists show their snapshot day and localize elapsed waits in days from 24 hours", async () => {
+  const list = { set: "waitingForUser", value: null, group: null, member: null } as const;
+  const { write } = listMeasure(list)!;
+  expect([0.5, 23.99, 24, 227.7].map(hours => write(hours * HOUR))).toEqual(["30分", "24時間", "1日", "9.5日"]);
+  expect(waitingListTime("2026-12-06", "2026-12-08")).toBe("12/6（日）の時点");
+  expect(waitingListTime("2026-12-08", "2026-12-08")).toBe("現在の時点");
+  await i18n.changeLanguage("en");
+  try {
+    expect(write(24 * HOUR)).toBe("1 day");
+    expect(write(228 * HOUR)).toBe("9.5 days");
+  } finally { await i18n.changeLanguage("ja"); }
 });
 
 test("large token counts take the largest step they reach, and a gap is written in the larger value's step", () => {
