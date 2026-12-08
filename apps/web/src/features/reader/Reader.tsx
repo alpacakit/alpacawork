@@ -226,8 +226,8 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   const notes = turn && <p className="my-type-close text-sm text-turn"><TurnReason turn={turn} task={task} cause={failureCause(task, people)} /></p>;
   // What it shows being read again flows along the rule under the task's head (title and tabs), standing in for
   // that rule as the screen's line does for the feed. It goes with the rule when that is scrolled away; each task's
-  // reads are its own. Only over what the pane shows read: while its placeholder stands, that says the wait instead.
-  // Keep readable History at full opacity while the task detail loads.
+  // reads are its own. The line shows a refresh of readable content. Before content arrives, the placeholder or
+  // retry button shows the wait.
   const shownRead = !(presentation.kind === "written" && !detail) && (pane === "task" ? !!reports && history.assessment.display : !!detail);
   const reading = shownRead && <ReadingLine key={task.id} reading={refreshing} className="absolute inset-x-0 top-full z-1" />;
   const surface = <>
@@ -269,12 +269,12 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
           action={{ label: t("reportFeed.jumpToLatest"), run: () => moveHistoryToLatest(client, root, task.id) }} />}
         {presentation.kind === 'written' && !detail ? <>
           <WrittenContext fields={presentation.earlier?.values.fields ?? DEFAULT_SCHEMA} values={presentation.document.values as TaskValues} onFollow={follow} />
-          {offline ? <ReadNote kind="absent" /> : view.isError ? <ReadFailure error={view.error} retry={() => void retryRead()} /> : <RegionSkeleton shape="reports" />}
+          {offline ? <ReadNote kind="absent" /> : view.isError ? <ReadFailure error={view.error} retry={retryRead} /> : <RegionSkeleton shape="reports" />}
         </> : offline && !reports && !view.isFetching ? <ReadNote kind="absent" />
-        : <Loadable query={{ ...view, ...(pane === "task" && reports && { isPending: false, isError: false }), data: pane === "task" ? reports : detail, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} />} empty={null} unwrapped>{(ready) => <>
+        : <Loadable readKey={opening} query={{ ...view, ...(pane === "task" && reports && { isPending: false, isError: false }), data: pane === "task" ? reports : detail, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} />} empty={null} unwrapped>{(ready) => <>
         {/* One rule for every pane drawn: what is shown stays (a held view, or History before its view), and above it the
             view's state is said in one place: offline with no view held, or its last read failed, with a way to read it again. */}
-        {offline && !detail ? <ReadNote kind="absent" /> : failure ? <ReadFailure error={failure} retry={() => void retryRead()} /> : null}
+        {offline && !detail ? <ReadNote kind="absent" /> : failure ? <ReadFailure error={failure} retry={retryRead} /> : null}
         {pane === "files" ? <FilesTab task={ready}
           path={filePath?.taskId === task.id ? filePath.path : ""} />
           : pane === "about" ? <ContextPage task={ready} onFollow={follow} />
