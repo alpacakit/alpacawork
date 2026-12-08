@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, turnEnd, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, workingOver, workItems } from "../src/domain/history-turns";
+import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, workingOver, workItems } from "../src/domain/history-turns";
 import { namesRecipient, namesUnmetRecipient, type HistoryRow } from "../src/domain/history-rows";
 import type { FeedTurn } from "../src/domain/history-turns";
 
@@ -177,6 +177,41 @@ test("a turn's rail: the work is the owner's row under the report it produced, s
   expect(turnRail(going!, self, true).map(place => [place.row?.key ?? place.part, place.hands])).toEqual([["work", false], ["ask", true]]);
   // A turn that shows no work has no place for it.
   expect(turnRail(going!, self, false).map(place => place.row?.key)).toEqual(["ask"]);
+});
+
+test("a turn's rail: the work going on stands at the top, but below a question of its turn that waits on you, where it stays once it ends", () => {
+  const you = { party: "you" } as const, owner = { party: "self", taskId: "T1", role: "owner" } as const;
+  const said = (key: string, minute: number, kind: string, from: object, to: object | null, part: string, more: object = {}) =>
+    ({ ...row(key, minute, kind, { key: "t", part }, more), flow: { from, to } }) as unknown as HistoryRow;
+  const self = { from: owner, to: owner };
+  const ask = said("ask", 1, "request", you, owner, "ask"), note = said("note", 3, "report", owner, you, "notice");
+  const [going] = feedTurns([note, ask], new Map([["t", head("a")]]));
+  expect(turnRail(going!, self, true, true).map(place => place.row?.key ?? place.part)).toEqual(["work", "note", "ask"]);
+  const waiting = said("q", 5, "question", owner, you, "result", { currentWait: true });
+  const [asking] = feedTurns([waiting, ask], new Map([["t", head("b")]]));
+  expect(turnRail(asking!, self, true, true).map(place => place.row?.key ?? place.part)).toEqual(["q", "work", "ask"]);
+  // Under what it produced first, as once it ends.
+  const [after] = feedTurns([waiting, note, ask], new Map([["t", head("e")]]));
+  expect(turnRail(after!, self, true, true).map(place => place.row?.key ?? place.part)).toEqual(["q", "note", "work", "ask"]);
+  // This Task's own question to you says so on its record before the Task's turn does.
+  const open = said("q", 5, "question", owner, you, "result", { question: "q", userQuestion: true });
+  const [opened] = feedTurns([open, ask], new Map([["t", head("c")]]));
+  expect(turnRail(opened!, self, true, true).map(place => place.row?.key ?? place.part)).toEqual(["q", "work", "ask"]);
+  // A child's open question to this Task does not wait on you: the work stays at the top.
+  const child = said("cq", 5, "question", { party: "child", taskId: "T2", role: "owner" }, owner, "result", { question: "cq", sourceTaskId: "T2" });
+  const [childAsked] = feedTurns([child, ask], new Map([["t", head("g")]]));
+  expect(turnRail(childAsked!, self, true, true).map(place => place.row?.key ?? place.part)).toEqual(["work", "cq", "ask"]);
+  // Its turn is found by the question's key, though its rows were made again with the same words.
+  const fresh = { ...waiting };
+  const again = feedTurns([fresh, { ...ask }], new Map([["t", head("b")]]), [], [asking!]);
+  expect(again[0]!.above.includes(fresh)).toBe(false);
+  expect(turnHolding(again, fresh.key)?.key).toBe("t");
+  // Once the work ends, it stands under the question it produced: where it stood.
+  for (const rows of [[waiting, ask], [waiting, note, ask]]) {
+    const [ended] = feedTurns(rows, new Map([["t", head("d")]]));
+    const [live] = feedTurns(rows, new Map([["t", head("f")]]));
+    expect(turnRail(ended!, self, true).map(place => place.row?.key ?? place.part)).toEqual(turnRail(live!, self, true, true).map(place => place.row?.key ?? place.part));
+  }
 });
 
 test("a turn's rail: what was passed on of your words stands right above them, newest first, and the verdicts stand under what waits on you", () => {

@@ -66,7 +66,7 @@ import { feedNews } from "./feed-news";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
-import { carriesAnswer, dialogueRows, feedTurns, meetAbove, replyKey, sameRows, turnEnd, turnRail, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
+import { carriesAnswer, dialogueRows, feedTurns, meetAbove, replyKey, sameRows, turnEnd, turnHolding, turnRail, waitsOnYou, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, useTakenAsIs, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
@@ -343,6 +343,13 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const placed = useMemo(() => liveTurn && !liveTurn.above.length && !liveTurn.asks.length && (working(task.id, people).length > 0 || childWork(task.id, people).length > 0) ? null : liveTurn, [liveTurn, task.id, people]);
   const turns = useMemo(() => placed === liveTurn ? everyTurn : everyTurn.filter(turn => turn !== liveTurn), [everyTurn, placed, liveTurn]);
   const days = useMemo(() => feedDays(turns), [turns]);
+  // Until its turn is drawn the card stands at the top of History, but not over a question or review waiting on you that
+  // the work going on asked: it stands under that one's turn, as turnRail places it once its turn is drawn.
+  const askedNow = useMemo(() => {
+    const from = liveWorkingTurn?.head.from ?? liveTurn?.head?.from;
+    const asked = !placed && from ? rows.find(row => waitsOnYou(row) && Date.parse(row.report.at) >= Date.parse(from)) : undefined;
+    return asked ? turnHolding(turns, asked.key)?.key ?? null : null;
+  }, [placed, liveWorkingTurn, liveTurn, rows, turns]);
   const arriving = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (first) fadeIn(arriving.current); }, []);
   // Whether the column is too narrow for a row to say two ends' agents (PartyTag) is said once, on the feed
@@ -719,7 +726,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const selfFlow = useMemo((): Flow => { const owner = { party: "self", taskId: task.id, role: "owner" } as const; return { from: owner, to: owner }; }, [task.id]);
   /**
    * A turn's records, replies and work in their places on the rail (FeedDays' plan). While the card of the work going
-   * on holds a turn's work (`carded`), that card is its work: the owner's row at the top of the turn, going on now.
+   * on holds a turn's work (`carded`), that card is its work: the owner's row going on now, at the top of the turn or under
+   * a question or review of it waiting on you (turnRail).
    */
   const railOf = ({ turn, places, carded }: TurnPlan) => {
     const work = workOf(turn), endRow = turnEnd(turn), end = !!endRow;
@@ -740,7 +748,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     <DayHead at={day.at} motionKey={`day:${day.key}`} />
     <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.turns.map((plan, at) =>
       <li key={plan.turn.key} data-turn={plan.turn.key} className={`relative [&_article]:border-b-0 ${at < day.turns.length - 1 ? TURN_ROOM : ""}`}>
-        <ol className="m-0 flex list-none flex-col p-0">{railOf(plan)}</ol></li>)}</DayBase.Provider></ol></li>);
+        <ol className="m-0 flex list-none flex-col p-0">{railOf(plan)}{plan.turn.key === askedNow && workingRow}</ol></li>)}</DayBase.Provider></ol></li>);
   const workOf = (turn: FeedTurn): TurnWorkProps | null => {
     if (!turn.head) return null;
     const explicit = workOpen.get(turn.key);
@@ -761,6 +769,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       named: matched && address && (matched.told.includes(address) || matched.work.some(row => row.key === address)) ? address : null,
       setOpen: openWork, task: rowTask, onFollow };
   };
+  const workingRow = !placed && <WorkingRow task={task} turn={liveWorkOf(liveTurn)} liveWork={liveWorkingTurn?.work ?? null} disclosure={liveDisclosure} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} inTurn={!!askedNow} />;
   const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight="" data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
       <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} projectId={task.projectId} last={heldPages?.[0]?.checklist}>
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
@@ -768,8 +777,9 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       {activeGallery && <UrlImageSlider images={activeGallery} />}
       <FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}>
       <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]">
-      {/* The work going on stands in its turn once that turn is drawn (railOf); until then, at the top. */}
-      {!placed && <WorkingRow task={task} turn={liveWorkOf(liveTurn)} liveWork={liveWorkingTurn?.work ?? null} disclosure={liveDisclosure} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />}
+      {/* The work going on stands in its turn once that turn is drawn (railOf); until then, at the top, or under the
+          turn of a question or review waiting on you that it asked (askedNow). */}
+      {!placed && !askedNow && workingRow}
       <AssignedRow task={task} />
       {days.length > 0 && <FeedDays days={days} placed={placed?.key} self={selfFlow} firstScreen={partial}>{drawDays}</FeedDays>}
 </ol>
@@ -1500,7 +1510,8 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
 }
 /**
  * The card of the work going on, here or below, and the turn it is for: one place for the same work. It stands at the top
- * of the column until its turn is drawn, then at the top of that turn (WorkingCard's `place`). Every person in it is a row
+ * of the column until its turn is drawn, then at the top of that turn (WorkingCard's `place`); either way under a question
+ * or review waiting on you that the work asked (askedNow, turnRail). Every person in it is a row
  * of one shape (WorkingLead): state and time worked, who, model; what they were asked; their latest words; their latest
  * step (RunSteps). The responsible person (whom the input sends to; otherwise the first member) leads. A row is pressable
  * only where it has more to open (words cut short, steps); each Task below with someone at work in it is a line that
@@ -1509,13 +1520,13 @@ function FeedAgents({ taskId, historyNames, children }: { taskId: string; histor
  * It reads only each Run's latest activity, never the agent's output log, and
  * FeedAgents reads the subtree and shares exactly the rows drawn here with the name scope.
  */
-function WorkingRow({ task, turn, liveWork, disclosure, asks, onFollow }: { task: TaskDetail; turn: TurnWorkProps | null; liveWork: TurnWorkDTO | null; disclosure: LiveDisclosure; asks: readonly HistoryRow[]; onFollow: (id: string) => void }) {
-  return useContext(HasWorkingRows) ? <WorkingCard task={task} turn={turn} liveWork={liveWork} disclosure={disclosure} asks={asks} onFollow={onFollow} /> : null;
+function WorkingRow({ task, turn, liveWork, disclosure, asks, onFollow, inTurn }: { task: TaskDetail; turn: TurnWorkProps | null; liveWork: TurnWorkDTO | null; disclosure: LiveDisclosure; asks: readonly HistoryRow[]; onFollow: (id: string) => void; inTurn?: boolean }) {
+  return useContext(HasWorkingRows) ? <WorkingCard task={task} turn={turn} liveWork={liveWork} disclosure={disclosure} asks={asks} onFollow={onFollow} inTurn={inTurn} /> : null;
 }
 
 /**
  * In its turn (`place`), the card is the owner's row of the turn's work, going on now: on the owner's line, joined to what
- * handed it on, at the top of the turn; the way to the whole work is then its details.
+ * handed it on, at the top of the turn or under what waits on you in it; the way to the whole work is then its details.
  * At the top of History, before its turn is drawn, it says which words it is for.
  */
 function WorkingCard({ task, turn, liveWork, disclosure, asks, onFollow, inTurn = false }: { task: TaskDetail; turn: TurnWorkProps | null; liveWork: TurnWorkDTO | null; disclosure: LiveDisclosure; asks: readonly HistoryRow[]; onFollow: (id: string) => void;
@@ -1530,7 +1541,7 @@ function WorkingCard({ task, turn, liveWork, disclosure, asks, onFollow, inTurn 
   const ask = said ? { at: said.report.at, words: taskStatement((said.report.note?.title ?? said.report.text).replace(/\s+/g, " ").trim(), said.report.taskId) || said.report.text } : null;
   // The Tasks past the first unfold under it as every History disclosure does (DisclosureBody), not at once.
   // The card stands between the edges the boxes of work below do, with their room inside. First in the column, it hides the rail over its mark.
-  // In its turn it stands at the top and keeps a row's room after it. Its mark is
+  // In its turn it keeps a row's room after it. Its mark is
   // the dot every row has (LIVE_DOT), in the colour of work going on as its line is: it stands on the row itself, its
   // ground's room (GROUND_ROOM) and 23px down (the middle of the lead's head line, --dot), so nothing that opens
   // inside the card moves it off the rail's line.
