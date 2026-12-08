@@ -150,9 +150,9 @@ export function sized(hand: FrameHand, start: NonNullable<ReturnType<FrameHand["
   }
   // The far edge goes away from the input: up by the foot, down by the top.
   const asked = (opened ? placed.height : 0) + (placed.edge === "bottom" ? -dy : dy);
-  const height = far ? Math.max(LEAST_HEIGHT, Math.min(asked, tallest(placed, room))) : hand.frame().height;
-  // Sizing never moves it, up and down or across.
-  const sizedAt = keptAt({ ...placed, left, width, height }, room, hand.frame());
+  const height = far ? Math.max(LEAST_HEIGHT, Math.min(asked, tallest(placed, room))) : placed.height;
+  // Sizing never moves it, up and down or across. Sized only across, it keeps the height it had (its first, too).
+  const sizedAt = { ...keptAt({ ...placed, left, width, height }, room, hand.frame()), ...!far && { height: hand.frame().height } };
   const frame = sides ? sizedAt : keptAcross(sizedAt, hand.frame());
   const wanted = sides === "right" ? placed.width + dx : placed.width - dx;
   return { frame, asked, pull: sides ? { side: sides, wanted } : null };

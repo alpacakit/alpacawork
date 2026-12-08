@@ -278,7 +278,7 @@ export function useFramePlacement({ surfaces, frame, setHeld, open, expanded, ow
     // publishing their animated height to state would redraw the card without placing anything new.
     if (narrow) setFootSize(was => was.height === foot && was.room === room ? was : { height: foot, room });
     // The panel uses its own room above the input; placeFrame's upper bound also reserves the folded row.
-    const tall = placed ? Math.min(frameNow.current.height, room) : 0;
+    const tall = placed ? Math.min(frameNow.current.height ?? placed.height, room) : 0;
     if (placed && sheet) Object.assign(sheet.style, at, { top: byTop ? `${panelTop}px` : "", bottom: byTop ? "" : `${panelBottom}px`, height: `${tall}px` });
     // The conversation's layout edge, independent of the transform temporarily drawing its arrival or departure. It
     // counts while it is open, not while it leaves (sink only draws it going). On a computer it is where it was just

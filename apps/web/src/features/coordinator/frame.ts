@@ -26,9 +26,10 @@ import { deviceValue, jsonCodec } from "@/lib/device-storage";
 export type Edge = "top" | "bottom";
 /**
  * What is kept: `x` from the nearer side (none in the middle), `y` from the nearer end to the input's near edge, the
- * width, and the conversation's height.
+ * width, and the conversation's height: null for its first height, FIRST_SHARE of the tallest it can be where it
+ * stands (placeFrame), so it follows the room until the hand sizes it.
  */
-export type Frame = { side: "left" | "center" | "right"; x: number; edge: Edge; y: number; width: number; height: number };
+export type Frame = { side: "left" | "center" | "right"; x: number; edge: Edge; y: number; width: number; height: number | null };
 /**
  * The working room, in the window's coordinates: what the coordinator may cover (`top`, where the input may stand, under
  * the bar and the entrance; `reach`, the highest the conversation open over it goes); and `widest`, the most it is
@@ -71,8 +72,13 @@ export const LEAST_WIDTH = 340;
 export const LEAST_HEIGHT = 152;
 /** The most a side gives past the widest, however far it is pulled; and how far it is pulled for most of that. */
 const GIVE = 28, GIVE_PULL = 90;
-/** Where it first stands: in the middle across, at the foot, 600px wide (held within its widest and the room). */
-export const FIRST: Frame = { side: "center", x: 0, edge: "bottom", y: 12, width: 600, height: 400 };
+/** Of the tallest the conversation can be where it stands, how tall it first is: most of the room, short of all of it. */
+export const FIRST_SHARE = 3 / 4;
+/**
+ * Where it first stands: in the middle across, at the foot, 600px wide (held within its widest and the room), the
+ * conversation at its first height (FIRST_SHARE).
+ */
+export const FIRST: Frame = { side: "center", x: 0, edge: "bottom", y: 12, width: 600, height: null };
 /**
  * The frame drawn at `placed` maximized in `room`, the room the hand sizes it in: as large as the hand can size it
  * from there (`sized` in frame-hand.tsx meets the same limits): as wide as it goes (`widthWithin`) within what its sides
@@ -95,8 +101,11 @@ export function atLargest(placed: Placed, room: Room) {
   return Math.abs(most.width - placed.width) <= 1 && Math.abs(most.height - placed.height) <= 1;
 }
 
-/** At most this share of its largest, across or up and down, a frame reads at a glance as smaller than its largest. */
-const SMALLER = 3 / 4;
+/**
+ * At most this share of its largest, across or up and down, a frame is smaller than its largest by enough to see: one
+ * the hand left so is what ↙↗ puts back. Over FIRST_SHARE, so a frame sized a little taller than its first is kept too.
+ */
+const SMALLER = 9 / 10;
 /** Whether `placed` is clearly smaller than its largest in `room` (placeMaximized): what the head's ↙↗ may put back. */
 export function clearlySmaller(placed: Placed, room: Room) {
   const most = placeMaximized(placed, room);
@@ -105,20 +114,21 @@ export function clearlySmaller(placed: Placed, room: Room) {
 /**
  * What the head's ↙↗ puts back from `frame` in `room` (the input `input` tall): the last frame the hand left clearly
  * smaller (`smaller`; unset, where it first stands), where it is still so in this room. Otherwise (sized nearly as large
- * by the hand, or kept in a larger room) `frame` where it stands at the first size, held clearly smaller: so the press
- * always visibly makes it smaller.
+ * by the hand, or kept in a larger room) `frame` where it stands at the first size (FIRST_SHARE, under SMALLER): so the
+ * press always visibly makes it smaller.
  */
 export function restoredFrame(frame: Frame, smaller: Frame | null, room: Room, input: number): Frame {
   const back = smaller ?? FIRST;
   if (clearlySmaller(placeFrame(back, room, input, true), room)) return back;
-  const most = placeMaximized(placeFrame(frame, room, input, true), room);
-  return { ...frame, width: FIRST.width, height: Math.max(LEAST_HEIGHT, Math.min(FIRST.height, Math.floor(SMALLER * most.height))) };
+  return { ...frame, width: FIRST.width, height: FIRST.height };
 }
 
 const frameCodec = jsonCodec<Frame | null>((value) => {
   const frame = value as Frame | null;
   if (!frame || !["left", "center", "right"].includes(frame.side) || (frame.edge !== "top" && frame.edge !== "bottom")) return null;
-  if (![frame.x, frame.y, frame.width, frame.height].every(Number.isFinite) || frame.width <= 0 || frame.height <= 0) return null;
+  if (![frame.x, frame.y, frame.width].every(Number.isFinite) || frame.width <= 0) return null;
+  if (frame.height === null) return frame;
+  if (!Number.isFinite(frame.height) || frame.height <= 0) return null;
   // Kept lower than the least it can now be sized to, it is read as that least.
   return frame.height < LEAST_HEIGHT ? { ...frame, height: LEAST_HEIGHT } : frame;
 });
@@ -135,9 +145,14 @@ const across = (room: Room) => Math.min(room.widest, room.right - room.left - 2 
 /**
  * The frame drawn in `room`, with the input `input` tall and the conversation `open` or not. Too narrow a room narrows
  * it; too low a room for the conversation on the input's far side draws the whole further that way, to the room's
- * other end, and the conversation as tall as what is left.
+ * other end, and the conversation as tall as what is left. At its first height (null), the conversation is FIRST_SHARE
+ * of the tallest it can be where the input stands, and never lower than its least.
  */
 export function placeFrame(frame: Frame, room: Room, input: number, open: boolean): Placed {
+  if (frame.height === null) {
+    const bare = placeFrame({ ...frame, height: 0 }, room, input, open);
+    return placeFrame({ ...frame, height: Math.max(LEAST_HEIGHT, Math.round(FIRST_SHARE * tallest(bare, room))) }, room, input, open);
+  }
   const at = inner(room);
   // As wide as the hand made it, up to its widest and the room; the room's far side come in, it narrows where it stands
   // down to its least, as far from that side as it stands from a side put by one (SIDE, as the hand sizes it), and
@@ -252,13 +267,13 @@ export const nearerEdge = (top: number, foot: number, room: Room): Edge => top -
  * from the nearer side and from that end, so it stays by them as the room changes. Within SNAP of either it goes to
  * where it first stands from there.
  */
-export function frameAt(at: { left: number; width: number; top: number; foot: number }, room: Room, edge: Edge, height: number): Frame {
+export function frameAt(at: { left: number; width: number; top: number; foot: number }, room: Room, edge: Edge, height: number | null): Frame {
   const fromLeft = at.left - room.left, fromRight = room.right - at.left - at.width;
   const side = fromLeft < fromRight ? "left" : "right";
   const x = Math.round(side === "left" ? fromLeft : fromRight);
   const y = Math.round(edge === "bottom" ? room.bottom - at.foot : at.top - room.top);
   return { side, x: x < SNAP ? SIDE : x, edge, y: y < SNAP ? (edge === "bottom" ? FIRST.y : 0) : y,
-    width: Math.round(at.width), height: Math.round(height) };
+    width: Math.round(at.width), height: height === null ? null : Math.round(height) };
 }
 
 /**

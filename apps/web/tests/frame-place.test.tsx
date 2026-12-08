@@ -14,19 +14,30 @@ describe("where the coordinator first stands on a computer", () => {
     const narrow = placeFrame(FIRST, room(0, 500), 50, false);
     expect([narrow.left, narrow.width]).toEqual([SIDE, 500 - 2 * SIDE]);
     const placed = placeFrame(FIRST, room(0, 1440), 50, false);
-    expect(frameAt({ ...placed, left: placed.left + 200 }, room(0, 1440), "bottom", FIRST.height).side).toBe("right");
+    expect(frameAt({ ...placed, left: placed.left + 200 }, room(0, 1440), "bottom", placed.height).side).toBe("right");
   });
 });
 
 describe("the conversation made smaller from its largest", () => {
-  it("visibly shrinks after the hand sized it to the full height", () => {
-    const at = room(0, 760), input = 50;
-    // Dragged to the full height, then maximized (only its width was left to grow): the frame it had is nearly as large.
-    const dragged = { ...FIRST, height: placeMaximized(placeFrame(FIRST, at, input, true), at).height };
+  const at = room(0, 760), input = 50;
+  const tallest = placeMaximized(placeFrame(FIRST, at, input, true), at).height;
+  it("first stands three quarters as tall as it can be, in a tall room and a low one", () => {
+    expect(placeFrame(FIRST, at, input, true).height).toBe(Math.round(tallest * 3 / 4));
+    const low = { ...at, bottom: 400 }, lowest = placeMaximized(placeFrame(FIRST, low, input, true), low).height;
+    expect(placeFrame(FIRST, low, input, true).height).toBe(Math.round(lowest * 3 / 4));
+  });
+  it("goes back to a height the hand left a little under its largest", () => {
+    const sized = { ...FIRST, height: Math.round(tallest * 0.85) };
+    const back = placeFrame(restoredFrame({ ...sized, height: tallest }, sized, at, input), at, input, true);
+    expect(back.height).toBe(sized.height);
+  });
+  it("visibly shrinks to its first height after the hand sized it to the full height", () => {
+    // Dragged to the full height and nearly the full width, then maximized: the frame it had is nearly as large.
+    const dragged = { ...FIRST, width: placeMaximized(placeFrame(FIRST, at, input, true), at).width - 40, height: tallest };
     const most = placeMaximized(placeFrame(dragged, at, input, true), at);
     const back = placeFrame(restoredFrame({ ...dragged, width: most.width }, dragged, at, input), at, input, true);
     expect(clearlySmaller(back, at)).toBe(true);
-    expect(back.height).toBeLessThan(most.height * 0.8);
+    expect(back.height).toBe(placeFrame(FIRST, at, input, true).height);
   });
 });
 
