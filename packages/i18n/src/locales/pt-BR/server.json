@@ -5,13 +5,18 @@
     "changedField": "{{field}}: {{before}} → {{after}}",
     "fields": {
       "command": "Comando",
-      "how": "Como verificar",
-      "pass": "Condição de aprovação",
+      "how": "Método de verificação",
+      "pass": "Critério de aprovação",
       "path": "Pasta",
       "text": "Verificação",
-      "when": "Quando"
+      "when": "Quando se aplica"
     },
     "globalLinked": "Verificação global vinculada ({{entry}})",
+    "how": {
+      "review": "Outra IA revisa",
+      "self": "A própria IA que trabalha verifica",
+      "test": "Executa um teste"
+    },
     "itemExcluded": "Item excluído da lista de verificação ({{item}})"
   },
   "confirmation": {

@@ -5,13 +5,18 @@
     "changedField": "{{field}}：{{before}} → {{after}}",
     "fields": {
       "command": "命令",
-      "how": "确认方法",
+      "how": "检查方式",
       "pass": "通过条件",
       "path": "文件夹",
       "text": "检查",
       "when": "适用场景"
     },
     "globalLinked": "已关联全局检查项（{{entry}}）",
+    "how": {
+      "review": "由另一个 AI 审查",
+      "self": "由执行的 AI 自行确认",
+      "test": "运行测试"
+    },
     "itemExcluded": "已排除清单项（{{item}}）"
   },
   "confirmation": {

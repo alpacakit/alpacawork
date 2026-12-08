@@ -263,6 +263,10 @@ const fieldLabels = (t: ReturnType<typeof serverText>): Record<typeof shownField
   pass: t('server:checklistHistory.fields.pass'), how: t('server:checklistHistory.fields.how'),
   command: t('server:checklistHistory.fields.command'), path: t('server:checklistHistory.fields.path'),
 });
+const shownValue = (t: ReturnType<typeof serverText>, definition: Definition, field: typeof shownFields[number]) =>
+  field !== 'how' ? definition[field] ?? '' : {
+    review: t('server:checklistHistory.how.review'), self: t('server:checklistHistory.how.self'), test: t('server:checklistHistory.how.test'),
+  }[definition.how];
 
 export function writeCatalog(root: string, projectId: string, expectedRevision: number, input: CatalogWrite,
   actor: TaskActor, caller: Caller, opId: string) {
@@ -353,7 +357,7 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
           : t('server:checklistHistory.catalogAdded', { entry }),
         description: changed ? changedFields(changed.before, changed.after)
           .map(field => t('server:checklistHistory.changedField', { field: fieldLabels(t)[field],
-            before: changed.before[field] ?? '', after: changed.after[field] ?? '' })).join('\n')
+            before: shownValue(t, changed.before, field), after: shownValue(t, changed.after, field) })).join('\n')
           : input.kind === 'added' ? input.definition.text : input.kind === 'promoted' ? input.input.text ?? entry : entry,
         fromState: null, toState: null, runId: caller.runId });
     }
