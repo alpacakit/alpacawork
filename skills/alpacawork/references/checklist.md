@@ -64,7 +64,7 @@ The CLI pins the item's version when the check starts (a review request pins it 
 
 ## After a send-back or a fault the user found
 
-A send-back is a `fix` or `redo` decision on your result, or an instruction that arrives while your result awaits review or after it was accepted. The user may also say that a result falls short of the request or of an existing rule, whether to the task that made it or in a new task; that is a fault a check should have stopped (a change in what the user wants is a change of direction instead: [When to check](#when-to-check)). Before fixing, take steps 1 and 2 for a fault the user found, and step 3 for every send-back:
+A send-back is a `fix` or `redo` decision on your result, or an instruction that arrives while your result awaits review or after it was accepted. The user may also say that a result falls short of the request or of an existing rule, whether to the task that made it or in a new task; that is a fault a check should have stopped (a change in what the user wants is a change of direction instead: [When to check](#when-to-check)). Before fixing, take steps 1 and 2 for a fault the user found, and step 3 in either case:
 
 1. **Find the check.** Read the checklist of the task that made the result (a new task's request names it; otherwise find it with `task list --text`, and when a child made the result, read the child's too), and search `checklist list`.
 2. **Fix the check.**
