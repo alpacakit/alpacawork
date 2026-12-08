@@ -1,9 +1,9 @@
-import { OTHER_WORD } from '@alpacawork/contract';
 import { taskStatement } from '@alpacawork/contract/coordinator';
 import { recordedAgent, type EndAgent, type EndAgentName } from './end-agent';
 import { reportFlow, type Flow, type FlowEnd, type OpenTask, type Party, type TaskLookup } from './flow';
 import { displayKind, reportTone, type Released, type ReportEvent } from './report-events';
 import { firstReportLine } from './report-labels';
+import { readAnswerLabels } from './questions';
 
 /** Who a row names, in the words of the open Task: one of its six parties, or a member of the open Task by its agent. */
 export type NameEnd = { party: Party | 'member'; taskId?: string; title?: string; agent?: string; /** The configured agent that ran `agent`, whose mark it wears. */ by?: string };
@@ -288,10 +288,7 @@ export function closedSaysAll(row: HistoryRow, words: string, leadsOn: boolean, 
  * follows is their reason).
  */
 export function answerLine(words: string) {
-  const chosen: string[] = [];
-  let rest = words.trim(), other = false;
-  for (let token; (token = /^[1-9]\d*-(\S+)[ \t]*/.exec(rest)); rest = rest.slice(token[0].length))
-    if (token[1] === OTHER_WORD) other = true; else chosen.push(token[1]!);
+  const { chosen, other, rest } = readAnswerLabels(words);
   const said = firstReportLine(other || !chosen.length ? rest : rest.split('\n')[0]!);
   return [...chosen, said].filter(Boolean).join(' ');
 }

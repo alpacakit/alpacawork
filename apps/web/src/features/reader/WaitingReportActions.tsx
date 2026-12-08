@@ -96,7 +96,8 @@ function ChoiceItem({ task, onFollow, question, choice, selected, className, rec
 }) {
   const other = isOther(question, choice), recommended = choice.recommended !== null;
   const face = <>
-    {other && <Icon name="edit" className="size-3.5 flex-none text-muted" />}{choice.name}
+    {other && <Icon name="edit" className="size-3.5 flex-none text-muted" />}
+    <span className={!press && !selected ? "text-soft" : undefined}>{choice.name}</span>
     {recommended && <span data-recommended
       className="ml-1.5 flex-none rounded-full border border-turn bg-lit px-1.5 text-xs whitespace-nowrap text-turn">{recommendedWord}</span>}
     {isStop(question, choice) && <Icon name="close" aria-label={stopMarkWord} className="ml-1.5 size-3.5 flex-none text-muted" />}
@@ -106,8 +107,9 @@ function ChoiceItem({ task, onFollow, question, choice, selected, className, rec
     {press ? <Button variant="outline" aria-pressed={selected} className={cn("whitespace-normal text-left", className,
       other && !selected && "border-dashed bg-transparent text-muted hover:text-ink", selected && "border-turn bg-picked hover:bg-picked-hover")}
       disabled={press.disabled} onMouseDown={press.onMouseDown} onClick={press.onClick}>{face}</Button>
-      : <div data-answer-choice={selected ? "" : undefined} className={cn("inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid whitespace-normal text-left",
-        "h-auto min-h-control-sm px-2.5 py-1 text-sm narrow:min-h-11", selected ? "border-turn bg-picked" : "border-line bg-lit")}>{face}</div>}
+      : selected
+        ? <div data-answer-choice className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid border-turn bg-picked whitespace-normal text-left h-auto min-h-control-sm px-2.5 py-1 text-sm narrow:min-h-11">{face}</div>
+        : <div className="inline-flex items-center justify-center gap-1.5 whitespace-normal text-left text-sm">{face}</div>}
     {choice.text ? <div className="mt-type-close pl-2.5"><MarkdownBody text={choice.text} task={task} onFollow={onFollow} report /></div> : null}
     {choice.recommended ? <p data-recommended-why className="m-0 mt-type-close pl-2.5 text-sm text-turn">{choice.recommended}</p> : null}
   </div>;
@@ -184,8 +186,8 @@ export function ClosedQuestion({ task, asked, answer, onFollow }: {
 }) {
   const { t } = useTranslation("reader");
   const questions = useMemo(() => decideOf(asked.decide), [asked.decide]);
-  const said = useMemo(() => readAnswerTo(questions, answer ?? {}), [questions, answer]);
-  const written = said.words ?? said.raw;
+  const said = useMemo(() => readAnswerTo(questions, answer ?? {}, asked.taskId), [questions, answer, asked.taskId]);
+  const written = said.words;
   return <QuestionPanel mode="closed" questions={questions} task={task} onFollow={onFollow}
     choices={question => question.choices.map(choice => <ChoiceItem key={choice.answer} task={task} onFollow={onFollow}
       question={question} choice={choice} selected={said.picks.get(question.n) === choice.name}

@@ -1,4 +1,5 @@
 import { OTHER_WORD, STOP_WORD, choiceWord } from "@alpacawork/contract";
+import { taskStatement } from "@alpacawork/contract/coordinator";
 /**
  * A question's `decide` items (what it asks, fixed when it was asked: the task view's `questions[].decide`) as the
  * screen draws them: each question with its number, its choices to press and its note. Pressing a choice answers
@@ -51,20 +52,39 @@ export function offeredChoices(question: Question, names: { stop: string; other:
 
 /**
  * What a closed question's answer says, as its row reads it: the choice picked for each question number it still
- * offers, the words written beyond the answer's `<n>-<word>` labels, and the whole fixed answer text when it named no
- * choice the question offers (an older answer, whose choices cannot be marked). `answerText` is the answer's fixed text;
- * `picks` are the choices the answer named when it came (HistoryEvent `picks`).
+ * offers, and the words written after the Task it was addressed to and its choices' labels. `answerText` is the
+ * answer's fixed text; `picks` are the choices the answer named when it came (HistoryEvent `picks`).
  */
 export type ReadAnswerTo = {
   /** The choice's name in the question, by the question's number, for each pick the question still offers. */
   picks: ReadonlyMap<string, string>;
-  /** The words the answer wrote under its labels; null when it wrote none or its fixed text is shown whole (`raw`). */
+  /** The words the answer wrote after its Task and labels; null when it wrote none (`1-B` alone says nothing more). */
   words: string | null;
-  /** Its fixed text, shown as it is when no choice it names can be marked here. */
-  raw: string | null;
 };
+/**
+ * An answer's leading labels and the words after them, read as `answerLine` and the work's answer row read them: each
+ * `<n>-<word>` at the start is a label (the app's `other` and `stop` included); `chosen` keeps the labels' words in
+ * order, `other` says one of them was Other, and `rest` is what the person wrote after them.
+ */
+export type AnswerLabels = { chosen: string[]; other: boolean; rest: string };
 const ANSWER_LABEL = /^([1-9]\d*)-(\S+)[ \t]*/;
-export function readAnswerTo(questions: readonly Question[], answer: { picks?: readonly { n: number; choice: string }[]; answerText?: string }): ReadAnswerTo {
+export function readAnswerLabels(words: string): AnswerLabels {
+  const chosen: string[] = [];
+  let rest = words.trim(), other = false;
+  for (let found; (found = ANSWER_LABEL.exec(rest));) {
+    if (found[2] === OTHER_WORD) other = true; else chosen.push(found[2]!);
+    rest = rest.slice(found[0].length);
+  }
+  return { chosen, other, rest };
+}
+/**
+ * The words an answer wrote after the Task it was addressed to and its choices' labels. The Task is taken off with
+ * `taskStatement`, so a message that opens with `T12（title） 1-B` leaves what stands after the label.
+ */
+export function answerWords(text: string, taskId: string): string | null {
+  return readAnswerLabels(taskStatement(text, taskId)).rest.trim() || null;
+}
+export function readAnswerTo(questions: readonly Question[], answer: { picks?: readonly { n: number; choice: string }[]; answerText?: string }, taskId: string): ReadAnswerTo {
   const byNumber = new Map(questions.map(question => [question.n, question.choices]));
   const picks = new Map<string, string>();
   for (const pick of answer.picks ?? []) {
@@ -72,19 +92,5 @@ export function readAnswerTo(questions: readonly Question[], answer: { picks?: r
     if (choice) picks.set(n, choice.name);
   }
   const text = answer.answerText?.trim();
-  if (!text) return { picks, words: null, raw: null };
-  // A choice's name is marked above; `other` names none, so its words stand as the answer's own. A label is an item's
-  // `<n>-<word>` at the start of a line, the words after it the person's.
-  const words: string[] = [];
-  let other = false;
-  for (const line of text.split("\n")) {
-    let rest = line.trim();
-    for (let found; (found = ANSWER_LABEL.exec(rest));) {
-      if (found[2] === OTHER_WORD || found[2] === STOP_WORD) other = true;
-      rest = rest.slice(found[0].length);
-    }
-    if (rest) words.push(rest);
-  }
-  if (!picks.size && !other) return { picks, words: null, raw: text };
-  return { picks, words: words.join("\n").trim() || null, raw: null };
+  return { picks, words: text ? answerWords(text, taskId) : null };
 }

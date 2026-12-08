@@ -2,7 +2,6 @@ import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffec
 import { useQuery } from "@tanstack/react-query";
 import { taskStatement } from "@alpacawork/contract/coordinator";
 import type { TurnJob, TurnSeat, TurnVerdict } from "@alpacawork/contract";
-import { choiceWord } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -12,6 +11,7 @@ import { resources } from "@/data/resources";
 import { turnResources } from "@/data/turns";
 import type { HistoryRow, NameEnd } from "@/domain/history-rows";
 import { carriesAnswer } from "@/domain/history-turns";
+import { readAnswerLabels } from "@/domain/questions";
 import { tokenText } from "@/domain/tokens";
 import { agentLabel, agentModelName, modelLabel, type ModelLabel } from "@/domain/agent-label";
 import { AgentLabel } from "@/features/people/AgentLabel";
@@ -287,10 +287,7 @@ function Whole({ job, part, home, reading, readingAnchor, close, say }: {
 }
 
 /** An answer's words after the labels of the choices it was read as naming. */
-const withoutPicks = (words: string, picks: HistoryRow["report"]["picks"]) => (picks ?? []).reduce((left, pick) => {
-  const label = `${pick.n}-${choiceWord(pick.choice)}`;
-  return left.trimStart().startsWith(label) ? left.trimStart().slice(label.length).replace(/^[。、，．.,]?\s*/, "") : left;
-}, words);
+const withoutPicks = (words: string) => readAnswerLabels(words).rest;
 
 function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, readingAnchor, verdict, jump, lines, used, open, onOpenChange }: {
   row: HistoryRow; at: string; sender?: TurnSeat; receiver?: TurnSeat; named: boolean; namedSeats: boolean; reading: WorkReading; readingAnchor?: string;
@@ -309,7 +306,7 @@ function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, read
   const saidAs = carriesAnswer(row) ? "answer" : report.kind === "dialogue" ? "request" : report.kind === "report" && report.set === "done" ? "done" : report.kind;
   const original = report.note?.title ?? (answer ? report.answerText ?? report.quote ?? report.text : report.text);
   const picks = report.picks?.map(pick => pick.choice).join(" · ");
-  const text = compact(taskStatement([picks, withoutPicks(original, report.picks)].filter(Boolean).join(" · "), reading.taskId));
+  const text = compact(taskStatement([picks, withoutPicks(original)].filter(Boolean).join(" · "), reading.taskId));
   const body = report.note?.description ?? report.description;
   const more = !!body && body.trim() !== text;
   const detail = useVerdictDetails(verdict, jump);

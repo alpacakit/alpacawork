@@ -1,19 +1,23 @@
 import { expect, test } from 'vitest';
 import { decideOf, readAnswerTo } from '../src/domain/questions';
 
-test('a closed question marks the choices its answer named, reads the words it was written with, or its old text as it is', () => {
-  const questions = decideOf([
-    { decide_question: 'Where to save?', decide_choices: [{ decide_choice: 'Keep the original' }, { decide_choice: 'Change it' }] },
-    { decide_question: 'Which note?', decide_choices: [{ decide_choice: 'Short' }, { decide_choice: 'Long' }] },
-  ]);
-  // The choice the answer named is marked; the words after its label are the person's own.
-  const picked = readAnswerTo(questions, { picks: [{ n: 1, choice: 'Keep the original' }], answerText: '1-Keep\nKeep it as it is.' });
-  expect([...picked.picks]).toEqual([['1', 'Keep the original']]);
-  expect([picked.words, picked.raw]).toEqual(['Keep it as it is.', null]);
-  // An answer outside the choices marks none and keeps the words it was written with.
-  const other = readAnswerTo(questions, { answerText: '1-other Make a backup first.' });
-  expect([other.picks.size, other.words, other.raw]).toEqual([0, 'Make a backup first.', null]);
-  // An answer from before picks were read cannot mark a choice: its fixed text stands whole.
-  const old = readAnswerTo(questions, { answerText: '1-Keep' });
-  expect([old.picks.size, old.words, old.raw]).toEqual([0, null, '1-Keep']);
+test('an answer names its choices and leaves only the words written after its Task and labels', () => {
+  const questions = decideOf([{ decide_question: 'How should the checklist open?', decide_choices: [
+    { decide_choice: 'A 一覧に状態を出す' }, { decide_choice: 'B 状態を見せ、説明は押して開く' }] }]);
+  const destination = 'T1265（History でチェックリストをすぐ開けるようにする）';
+  // A choice alone says nothing more than the mark: the Task and the `1-B` label are not repeated as words.
+  const picked = readAnswerTo(questions, { picks: [{ n: 1, choice: 'B 状態を見せ、説明は押して開く' }],
+    answerText: `${destination} 1-B` }, 'T1265');
+  expect([...picked.picks]).toEqual([['1', 'B 状態を見せ、説明は押して開く']]);
+  expect(picked.words).toBeNull();
+  // Words after a chosen choice are the answer's own, without the Task or its label.
+  const added = readAnswerTo(questions, { picks: [{ n: 1, choice: 'A 一覧に状態を出す' }],
+    answerText: `${destination} 1-A まずはこれで` }, 'T1265');
+  expect(added.words).toBe('まずはこれで');
+  // Other marks no choice and keeps only the words written after it.
+  const other = readAnswerTo(questions, { answerText: `${destination} 1-other そもそも手順の記録が読めないや…UXの観点で考えて` }, 'T1265');
+  expect([other.picks.size, other.words]).toEqual([0, 'そもそも手順の記録が読めないや…UXの観点で考えて']);
+  // An older answer without picks cannot mark a choice, but its words still read without the Task and label.
+  const old = readAnswerTo(questions, { answerText: `${destination} 1-A 前の案のままで` }, 'T1265');
+  expect([old.picks.size, old.words]).toEqual([0, '前の案のままで']);
 });
