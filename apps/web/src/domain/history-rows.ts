@@ -28,8 +28,8 @@ export type RowOutcome =
  */
 export type HistoryRow = { key: string; report: ReportEvent; flow: Flow; name: RowName;
   older: readonly ReportEvent[]; sameTitle: boolean; outcome: RowOutcome | null; asks?: string; answer?: RowAnswer };
-/** The answer that closed a question, as its row draws it: the choices it named and the words it was written with. */
-export type RowAnswer = Pick<ReportEvent, 'picks' | 'answerText'>;
+/** The answer that closed a question, as its row draws it: the choices it named, the words it was written with, and the user's words when the Coordinator relayed them. */
+export type RowAnswer = Pick<ReportEvent, 'picks' | 'answerText' | 'quote'>;
 
 type Said = { report: ReportEvent; flow: Flow };
 
@@ -206,7 +206,9 @@ export function historyRows(reports: readonly ReportEvent[], open: OpenTask, tas
     const answer = row.report.kind === 'question' ? answers.get(`${row.report.taskId}:${row.report.id}`)?.report : undefined;
     return { key: row.report.key, report: row.report, flow: row.flow, name: rowName(row.flow, agentAt && ((end, side) => agentAt(end, row.report.at, side))), older: row.older, sameTitle: row.sameTitle,
       outcome: outcomeOf(row), ...(asks ? { asks } : {}),
-      ...(answer && (answer.picks || answer.answerText !== undefined) ? { answer: { ...(answer.picks ? { picks: answer.picks } : {}), ...(answer.answerText !== undefined ? { answerText: answer.answerText } : {}) } } : {}) };
+      ...(answer && (answer.picks || answer.answerText !== undefined || answer.quote !== undefined) ? { answer: {
+        ...(answer.picks ? { picks: answer.picks } : {}), ...(answer.answerText !== undefined ? { answerText: answer.answerText } : {}),
+        ...(answer.quote !== undefined ? { quote: answer.quote } : {}) } } : {}) };
   });
 }
 

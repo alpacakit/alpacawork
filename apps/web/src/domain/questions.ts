@@ -52,8 +52,9 @@ export function offeredChoices(question: Question, names: { stop: string; other:
 
 /**
  * What a closed question's answer says, as its row reads it: the choice picked for each question number it still
- * offers, and the words written after the Task it was addressed to and its choices' labels. `answerText` is the
- * answer's fixed text; `picks` are the choices the answer named when it came (HistoryEvent `picks`).
+ * offers, and the words written after the Task it was addressed to and its choices' labels. `quote` is the user's own
+ * words when the Coordinator relayed the answer; otherwise `answerText` is the answer's fixed text. `picks` are the
+ * choices the answer named when it came (HistoryEvent `picks`).
  */
 export type ReadAnswerTo = {
   /** The choice's name in the question, by the question's number, for each pick the question still offers. */
@@ -102,13 +103,14 @@ export function readAnswerLabels(words: string, picks?: readonly { n: number; ch
 export function answerWords(text: string, taskId: string, picks?: readonly { n: number; choice: string }[]): string | null {
   return readAnswerLabels(taskStatement(text, taskId), picks).rest.trim() || null;
 }
-export function readAnswerTo(questions: readonly Question[], answer: { picks?: readonly { n: number; choice: string }[]; answerText?: string }, taskId: string): ReadAnswerTo {
+export function readAnswerTo(questions: readonly Question[], answer: { picks?: readonly { n: number; choice: string }[]; answerText?: string; quote?: string }, taskId: string): ReadAnswerTo {
   const byNumber = new Map(questions.map(question => [question.n, question.choices]));
   const picks = new Map<string, string>();
   for (const pick of answer.picks ?? []) {
     const n = String(pick.n), choice = byNumber.get(n)?.find(each => each.name.trim() === pick.choice);
     if (choice) picks.set(n, choice.name);
   }
-  const text = answer.answerText?.trim();
+  // The Coordinator may carry the user's words with a supplement of its own; the quote is what the person said.
+  const text = (answer.quote?.trim() || answer.answerText?.trim()) ?? null;
   return { picks, words: text ? answerWords(text, taskId, answer.picks) : null };
 }

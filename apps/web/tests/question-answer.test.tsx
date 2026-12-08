@@ -15,6 +15,12 @@ test('an answer names its choices and leaves only the words written after its Ta
   const added = readAnswerTo(questions, { picks: [{ n: 1, choice: 'A 一覧に状態を出す' }],
     answerText: `${destination} 1-A まずはこれで` }, 'T1265');
   expect(added.words).toBe('まずはこれで');
+  // The Coordinator relays the user's words with a supplement of its own: the quote is what the person said.
+  const relayed = readAnswerTo(questions, { picks: pickB,
+    answerText: '> 1-B 読み込んだスキルはアイコンでいいと思うよ。\n\n（コーディネーターの補足）…を採用し、読み込んだスキルは文字では…という意味と読んでいます。',
+    quote: '1-B 読み込んだスキルはアイコンでいいと思うよ。' }, 'T1265');
+  expect([...relayed.picks]).toEqual([['1', 'B 状態を見せ、説明は押して開く']]);
+  expect(relayed.words).toBe('読み込んだスキルはアイコンでいいと思うよ。');
   // Japanese punctuation with no space after the label is not part of the label: the words after it remain.
   expect(readAnswerLabels(`${destination} 1-B、ただし色は青で`, pickB).rest).toBe('ただし色は青で');
   expect(readAnswerTo(questions, { picks: pickB, answerText: `${destination} 1-B。理由は後で書きます` }, 'T1265').words)

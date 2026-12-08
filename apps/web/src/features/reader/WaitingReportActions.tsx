@@ -193,7 +193,7 @@ export function ClosedQuestion({ task, asked, answer, onFollow }: {
     choices={question => question.choices.map(choice => <ChoiceItem key={choice.answer} task={task} onFollow={onFollow}
       question={question} choice={choice} selected={said.picks.get(question.n) === choice.name}
       recommendedWord={t("brief.recommended")} stopMarkWord={t("answer.stopMark")} chosenWord={t("answer.chosen")} />)}
-    after={written && <div data-question-answer className="mt-3 rounded-md border border-solid border-party-you/90 bg-you-ground px-4 py-2.5 narrow:px-3">
+    after={written && <div data-question-answer className="mt-3 rounded-md border border-solid border-party-you/30 bg-you-ground px-4 py-2.5 narrow:px-3">
       <p className="m-0 flex items-center gap-1.5 text-xs text-soft"><TextMark><Icon name="human" className="size-3.5 text-party-you" /></TextMark>{t("answer.yourAnswer")}</p>
       <p className="m-0 mt-1 whitespace-pre-wrap text-base" dir="auto">{written}</p></div>} />;
 }
