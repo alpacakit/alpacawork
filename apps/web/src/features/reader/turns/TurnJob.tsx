@@ -17,6 +17,7 @@ import { agentLabel, agentModelName, modelLabel, type ModelLabel } from "@/domai
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { reducedMotion } from "@/lib/motion";
 import { watchCut } from "@/lib/words-cut";
+import { useHandOver } from "../hand-over";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import { LaneTrack, LANE_TINT, sameLanes, type Flow, type LaneInk, type RowLanes } from "../lanes";
 import type { MarkdownTask } from "../MarkdownBody";
@@ -129,9 +130,16 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
   // Name the recipient where a line can't identify them, including a request connected to a later attempt.
   const toShown = !!recipient && (!receiver || receiver !== sender && (receiverVisible || !!original));
   const hasTail = !!outcome || toShown;
+  const previewLine = useRef<HTMLSpanElement>(null);
   const preview = useCallback((node: HTMLSpanElement | null) => {
+    previewLine.current = node;
     if (node && !more && !shown) return watchCut(node, setCut);
   }, [more, shown, text, hasTail]);
+  // Opened onto a body that says its first line, the line hands over as History's rows hand theirs over: it folds away
+  // over the body's own step rather than going in a frame, so the rows under it only move down as it opens and up as it
+  // closes. The body is taller than the line, so the two on one curve never turn the row back.
+  const handsOver = shown && !!replacesPreview;
+  const leaving = useHandOver(handsOver, previewLine);
   const openedNamed = useRef(false);
   useEffect(() => {
     if (!named) { openedNamed.current = false; return; }
@@ -169,7 +177,7 @@ function DetailRow({ at, kind, sender, senderName, from, receiver, receiverName,
       {tag && <span className="flex-none" style={{ color: SENT_BACK_INK }}>{tag}</span>}
       {canOpen && <span className="-mr-1.5 ml-auto flex flex-none items-center"><DisclosureChevron open={shown} /></span>}
     </span>
-    {text && !(shown && replacesPreview) && <span ref={preview} data-turn-preview className={`min-w-0 wrap-anywhere text-sm ${shown ? "text-ink" : "text-row-words"} ${hasTail ? "line-clamp-1" : "line-clamp-2"}`}>{text}</span>}
+    {text && (!handsOver || leaving) && <span ref={preview} data-turn-preview className={`min-w-0 wrap-anywhere text-sm ${shown ? "text-ink" : "text-row-words"} ${hasTail ? "line-clamp-1" : "line-clamp-2"}`}>{text}</span>}
   </>;
   const trigger = "flex w-full min-w-0 flex-col items-stretch text-left";
   // Only a closed row that a press opens is lit when pointed at; open, its words are being read and stay on their ground.
@@ -269,7 +277,10 @@ function Whole({ job, part, home, reading, readingAnchor, close, say }: {
   // instead of a skeleton so the text never disappears from the DOM or collapses the reading anchor.
   const previewFallback = waiting && part === null && home === reading.taskId && job.report?.words ? job.report.words : null;
   const shownText = text ?? previewFallback;
-  useLayoutEffect(() => { say(waiting && !previewFallback ? "wait" : "read"); }, [say, waiting, previewFallback]);
+  // What it shows, said for its height (DisclosureBody's swap): the wait, the failure, or the words — by their length, as
+  // the restore key tells them — so a whole result taking the place of the first line known moves the body to it.
+  const said = shownText === null ? waiting ? "wait" : "failed" : `read ${shownText.length}`;
+  useLayoutEffect(() => { say(said); }, [say, said]);
   return <DetailBody readingAnchor={readingAnchor} readingSurface={reading.surface} restoreKey={shownText?.length ?? 0}>
     {waiting && !previewFallback ? <RegionSkeleton shape="text" />
       : shownText === null ? <ReadFailure error={read.error} what={t("turns.unread")} retry={() => read.refetch()} />

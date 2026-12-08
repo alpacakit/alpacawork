@@ -273,6 +273,62 @@ checklistTest('the phone checklist unfolds inside the task sheet at its current 
   expect((await next.boundingBox())!.y).toBeCloseTo(before, 0);
 });
 
+const checklistArrivalTest = readOnlyTest(root => {
+  projectRows(root, ['T111']);
+  const control = new ControlStore(root);
+  try {
+    control.write(db => {
+      const { id } = db.prepare("SELECT id FROM tasks WHERE external_id='T111'").get()!;
+      for (let item = 1; item <= 20; item++)
+        appendChecklistEvent(db, String(id), { kind: 'added', item, at: '2026-10-01T12:00:00.000Z', run: null, because: null,
+          detail: { text: `Check the saved file ${item}`, pass: `File ${item} opens`, how: 'self', path: null, source: { kind: 'none' } } });
+    });
+  } finally { control.close(); }
+});
+
+checklistArrivalTest('the checklist drawer grows into what arrived rather than jumping to it', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // A slow line: the checklist is asked for with the opened Task, and comes only after the drawer is opened on the wait.
+  let arrive!: () => void;
+  const slow = new Promise<void>(resolve => { arrive = resolve; });
+  await page.route('**/api/task/checklist?*', async route => { await slow; await route.continue().catch(() => {}); });
+  await open(page, runtime, '?task=T111&agent=1');
+  const history = page.locator('[data-reader-content]');
+  const check = history.locator('[data-checklist-toggle]');
+  await check.click();
+  const drawer = history.locator('[data-checklist-drawer]');
+  await expect(drawer.locator('[data-skeleton=checklist]')).toBeVisible();
+  const body = history.locator('[data-disclosure-body]:has([data-checklist-drawer])');
+  const resting = () => body.evaluate(async element => {
+    const drawn = element.getBoundingClientRect().height;
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(null))));
+    return Math.abs(drawn - element.getBoundingClientRect().height) < 0.5;
+  });
+  // Open on the wait and at rest: what moves its height next is what arrived taking the place of the three waiting lines.
+  await expect.poll(resting).toBe(true);
+  const waiting = (await body.boundingBox())!.height;
+  const probe = await page.evaluateHandle<{ stop: () => number[] }>(() => {
+    const body = document.querySelector('[data-disclosure-body]:has([data-checklist-drawer])')!;
+    const heights = [body.getBoundingClientRect().height];
+    let frame = requestAnimationFrame(function sample() { heights.push(body.getBoundingClientRect().height); frame = requestAnimationFrame(sample); });
+    return { stop: () => { cancelAnimationFrame(frame); return [...heights, body.getBoundingClientRect().height]; } };
+  });
+  try {
+    arrive();
+    await expect(drawer.getByRole('button', { name: 'Check the saved file 20' })).toBeVisible();
+    await expect.poll(resting).toBe(true);
+    const heights = await probe.evaluate(probe => probe.stop());
+    const start = heights[0]!, end = heights.at(-1)!;
+    // The 20 checks take many times the room of the three waiting lines.
+    expect(end).toBeGreaterThan(waiting + 200);
+    expect(start).toBeLessThan(waiting + 1);
+    // It went there through the heights between: a jump is one frame of the whole way.
+    const between = heights.filter(height => height > start + 2 && height < end - 2);
+    expect(between.length).toBeGreaterThan(1);
+    expect(Math.max(...heights.slice(1).map((height, at) => height - heights[at]!))).toBeLessThan((end - start) * 0.8);
+  } finally { await probe.dispose(); }
+});
+
 const longRoute = `https://example.com/${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(5)}`;
 
 const checklistPlaceTest = readOnlyTest(root => {

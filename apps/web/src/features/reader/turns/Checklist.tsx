@@ -51,6 +51,10 @@ function useCatalogScope() {
   return useContext(CatalogScope) ?? (feed && { task: feed.id, project: feed.projectId });
 }
 
+/** What reading the checklist shows: its list, the failure that kept it (a list read before may stand behind it), or the wait. */
+export const checklistFace = (read: ReturnType<typeof useChecklistRead>) =>
+  read.data?.checklist ? "read" as const : read.errorUpdateCount ? "failed" as const : "wait" as const;
+
 /** The checklist at History's revision, also used by the reports that show checks as of their result. */
 export function TaskChecklist({ taskId, projectId, last, children }: {
   taskId: string; projectId: string; last: string | undefined; children?: ReactNode;
@@ -104,7 +108,7 @@ function ChecklistBar({ taskId, projectId, list, read, last }: {
       </span>
     </button>
     <div ref={contents} id={drawer}>
-      <DisclosureBody open={open} release>
+      <DisclosureBody open={open} swap={checklistFace(read)} release>
         <div data-checklist-drawer className="mt-1 rounded-md bg-well px-3 py-1">
           <ViewerEntryId key={shownEntry ?? address} value={shownEntry}>
             <ChecklistBody taskId={taskId} projectId={projectId} read={read} last={last} />
@@ -119,7 +123,7 @@ function ChecklistBody({ taskId, projectId, read, last }: {
   taskId: string; projectId: string; read: ReturnType<typeof useChecklistRead>; last: string;
 }) {
   const { t } = useTurnWords();
-  const list = read.data?.checklist;
+  const face = checklistFace(read), list = read.data?.checklist;
   const failure = <ReadFailure className="my-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
   const behind = read.isError && read.data?.of !== last;
   const catalog = <button type="button" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
@@ -129,10 +133,10 @@ function ChecklistBody({ taskId, projectId, read, last }: {
   </button>;
   const reading = useViewerReading();
   return <CatalogScope value={{ task: taskId, project: projectId }}>
-    {list ? <>{behind && failure}
-      <ul className="m-0 list-none p-0"><Folders list={list} inWell shown={item => ({ item, status: item.status })} counts={list.groups.length > 1} headingAction={catalog} reading={reading} /></ul></>
+    {face === "read" ? <>{behind && failure}
+      <ul className="m-0 list-none p-0"><Folders list={list!} inWell shown={item => ({ item, status: item.status })} counts={list!.groups.length > 1} headingAction={catalog} reading={reading} /></ul></>
       : <><div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
-        {read.errorUpdateCount ? failure : <RegionSkeleton shape="checklist" className="mt-2" />}</>}
+        {face === "failed" ? failure : <RegionSkeleton shape="checklist" className="mt-2" />}</>}
   </CatalogScope>;
 }
 
