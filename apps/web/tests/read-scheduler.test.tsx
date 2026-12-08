@@ -1,10 +1,10 @@
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import type { IndexPatchDTO, ProjectedIndexDTO } from '@alpacawork/contract/control';
 import { readScheduler, startReadScheduler } from '../src/data/read-scheduler';
 import { useConnection } from '../src/data/connection';
 import { observeReadProofs } from '../src/data/read-model';
-import { indexKey, receiveFullIndex, receivePatch, resources } from '../src/data/resources';
+import { indexKey, receiveFullIndex, receivePatch, recheckShownReads, resources } from '../src/data/resources';
 import { useViewStore } from '../src/state/view-store';
 import { dto, homeFixture, indexOf, tree, viewsOf } from './fixtures';
 
@@ -123,6 +123,42 @@ test('a held view catches up when opened after a live update', async () => {
 
   s.scheduler.opened('T1', true);
   await eventually(() => expect(s.asked).toEqual(['view T1']));
+});
+
+test('opening while the feed reconnects reads the held work again, and a failed check leaves it standing', async () => {
+  const s = screen();
+  s.scheduler.opened('T1', true);
+  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'history T1']));
+  // With the feed live, a held read that matches the list is current: opening it reads nothing.
+  s.scheduler.opened('T1', true);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(s.asked).toHaveLength(3);
+
+  // Back on the page the feed subscribes again. The held reads still match the retained list, but that list cannot be
+  // called the latest until the new subscription is live, so opening the work reads it now.
+  useConnection.setState({ state: 'connecting', fresh: true, offline: false, failures: 0 });
+  s.scheduler.opened('T1', true);
+  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'history T1',
+    'view T1', 'files T1', 'history T1']));
+
+  // What is already open on screen is read again on the same return, through the same recheck.
+  await new Promise(resolve => setTimeout(resolve, 10));
+  const view = resources.taskView('/fixture', 'T1');
+  const open = new QueryObserver(s.client, view);
+  const stopOpen = open.subscribe(() => {});
+  recheckShownReads(s.client);
+  await eventually(() => expect(s.asked.filter(ask => ask === 'view T1')).toHaveLength(3));
+  stopOpen();
+
+  // A check that fails meanwhile keeps what was held, and says nothing: the next live list reads it again.
+  await new Promise(resolve => setTimeout(resolve, 10));
+  s.failing.add('view T1');
+  s.scheduler.opened('T1', false);
+  await eventually(() => expect(s.asked.filter(ask => ask === 'view T1')).toHaveLength(4));
+  const key = resources.taskView('/fixture', 'T1').queryKey;
+  await eventually(() => expect(s.client.getQueryState(key)?.fetchStatus).toBe('idle'));
+  expect(s.client.getQueryState(key)).toMatchObject({ status: 'success', error: null });
+  expect(s.client.getQueryData(key)).toBeDefined();
 });
 
 test('a read already current is not read ahead', async () => {

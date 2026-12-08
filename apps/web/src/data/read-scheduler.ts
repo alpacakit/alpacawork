@@ -1,6 +1,6 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { admitsRead, captureReadBoundary, readIndex, readQuery, readRefused } from './read-model';
-import { assessRead, onReadEvent, resources } from './resources';
+import { assessRead, heldReadIsCurrent, onReadEvent, recheckHeldRead, resources } from './resources';
 import { useConnection } from './connection';
 
 /** Read ahead on pointer intent or for the next card, in that order. */
@@ -41,6 +41,10 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
   /** What opening a Task shows: its view and its folder's files, and its History where asked. */
   const opens = (id: string, history = true) => [viewKey(id), filesKey(id), ...(history ? [historyKey(id)] : [])];
   const read = (key: QueryKey) => {
+    const held = readQuery(client, key);
+    // The feed cannot vouch for a held read while it is not live (a return to the page, a restored copy): read it now
+    // even where it matches the retained list. A live feed leaves a current read alone.
+    if (held && !heldReadIsCurrent(client, held)) return recheckHeldRead(client, key);
     const [kind, at, id] = [key[0], String(key[1]), String(key[2])];
     const options = kind === 'task' ? resources.taskView(at, id) : kind === 'task-files' ? resources.taskFiles(at, id) : resources.history(at, id);
     return client.prefetchQuery({ ...options, retry: false } as Parameters<typeof client.prefetchQuery>[0]);

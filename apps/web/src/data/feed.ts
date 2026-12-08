@@ -7,7 +7,7 @@ import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
 import { problemSchema } from "@alpacawork/contract/problem";
-import { discardReadResources, indexKey, liveRead, onReadEvent, readScopeEpoch, readStreamCursor, recoverReads, receivePatch, receiveStreamIndex, resources } from "./resources";
+import { discardReadResources, indexKey, liveRead, onReadEvent, readScopeEpoch, readStreamCursor, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
 import { applyConnection, useConnection } from "./connection";
 import { receiveServerFacts } from "../state/read-store";
 import { later } from "@/lib/later";
@@ -275,6 +275,9 @@ export function useWorkspace() {
       reconnect();
       applyConnection({ state: "connecting", message: () => i18n.t("workspace.connecting"), failures: 0 });
       onlineManager.setOnline(navigator.onLine !== false);
+      // What is open on screen was read against the list this page kept; that list cannot be called the latest until
+      // the new subscription is live, so it is read again now instead of waiting for the next index.
+      recheckShownReads(queryClient);
     };
     const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) onVisible(); };
     document.addEventListener("visibilitychange", onVisible);

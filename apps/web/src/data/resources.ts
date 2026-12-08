@@ -586,6 +586,48 @@ export function cancelCapturedResourceRead(client: QueryClient, started: ReturnT
   const query = started.query;
   if (query && readQuery(client, started.key) === query && readStartedProof(query) === started.operation) cancelResourceRead(query);
 }
+/**
+ * Whether this device can take a held read as the latest. Only while the feed is live can the held list speak for the
+ * server: a copy kept through a reconnect, or restored from disk, cannot vouch for the reads made against it. With a
+ * live feed, the read's own evidence (`assessRead`) says whether it is current.
+ */
+export function heldReadIsCurrent(client: QueryClient, query: Query): boolean {
+  return useConnection.getState().state === "live" && !assessRead(client, query).needsRead;
+}
+const recheckedOptions = (key: QueryKey) => {
+  const [kind, root, id] = [String(key[0]), String(key[1]), String(key[2])];
+  return kind === 'task' ? resources.taskView(root, id) : kind === 'task-files' ? resources.taskFiles(root, id) : resources.history(root, id);
+};
+/**
+ * Reads a resource again although this device holds it, for a feed that cannot vouch for the held copy (a return to
+ * the page, a list restored from disk). A read already under way is joined. While the feed is not live, a failure
+ * leaves the held copy exactly as it was: this read only asks whether it is still the latest, and the next live list's
+ * marker decides whether to read again. A refusal still withdraws the read it covers.
+ */
+export function recheckHeldRead(client: QueryClient, key: QueryKey): Promise<unknown> {
+  const query = readQuery(client, key);
+  if (!query || useConnection.getState().offline || query.state.data === undefined) return Promise.resolve();
+  if (query.state.fetchStatus !== "idle") return query.promise ?? Promise.resolve();
+  const held = query.state, quiet = useConnection.getState().state !== "live";
+  const options = { ...recheckedOptions(key), retry: false, staleTime: 0 } as import('@tanstack/react-query').FetchQueryOptions<unknown, Error, unknown, QueryKey>;
+  return client.fetchQuery(options).then(() => undefined, (error: unknown) => {
+    if (quiet && !readRefused(query) && query.state.data === held.data && query.state.fetchStatus === "idle") query.setState(held);
+    throw error;
+  });
+}
+/** The reads the screen shows: an open Task's view and its folder's files, and its History where shown. */
+const shownReadKinds = new Set(["task", "task-files", "task-history"]);
+/**
+ * Reads what is on screen again for a feed that cannot vouch for the held copies: every return to the page subscribes
+ * again, and the retained list may already be old. `recheckHeldRead` joins reads already under way and keeps a held
+ * copy through a failure; while `offline` holds reads, they wait for the list that arrives.
+ */
+export function recheckShownReads(client: QueryClient) {
+  for (const query of client.getQueryCache().findAll({ type: "active" })) {
+    if (!shownReadKinds.has(String(query.queryKey[0])) || heldReadIsCurrent(client, query)) continue;
+    void recheckHeldRead(client, query.queryKey).catch(() => {});
+  }
+}
 /** A discarded page cancels the whole fetch. Only Query owns its aggregate and reversion snapshot;
  * returning Query.data from a page queryFn would insert InfiniteData as a single page. Manual writes update
  * Query's reversion snapshot too, so cancellation retains a receipt accepted during the flight. */

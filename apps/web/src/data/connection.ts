@@ -31,13 +31,20 @@ export const useConnection = create<ConnectionStore>(() => ({
   offline: offlineOf(initialConnection, initialConnection.fresh, typeof navigator !== "undefined" && navigator.onLine !== false),
 }));
 /**
+ * The feed is out of reach: the browser says it is offline, the feed stopped, or its last try failed. A subscription
+ * that is still opening is not out of reach.
+ */
+export function feedOutOfReach({ state, failures }: Pick<Connection, "state" | "failures">, online: boolean): boolean {
+  return state !== "live" && (!online || state === "stopped" || failures > 0);
+}
+/**
  * The one rule for `offline`: reads stop only where the feed is known out of reach. A browser that says it is
  * offline, a feed that stopped, or a try that failed holds them; so does a session that has not received its first
  * whole index yet (`fresh` is false), because the list the reads belong to is still on its way. After that, a
  * reconnect (a return to the page, a network coming back) sends reads until one of its tries fails.
  */
-export function offlineOf({ state, failures }: Pick<Connection, "state" | "failures">, fresh: boolean, online: boolean): boolean {
-  return state !== "live" && (!online || state === "stopped" || failures > 0 || !fresh);
+export function offlineOf(facts: Pick<Connection, "state" | "failures">, fresh: boolean, online: boolean): boolean {
+  return feedOutOfReach(facts, online) || facts.state !== "live" && !fresh;
 }
 type ConnectionFacts = Omit<ConnectionStore, "offline">;
 /** Publishes connection facts with `offline` derived by `offlineOf`, so no caller decides it on its own. */
