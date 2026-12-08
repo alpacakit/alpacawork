@@ -42,7 +42,9 @@ type Alignment = "start" | "center" | { revealFrom?: HTMLElement; revealThrough:
 /**
  * The scrollTop that brings `target` to `block` in `area` as the page lays out now, by the same CSS rules a native
  * jump follows (the target's scroll-margin, the area's scroll-padding), within the area's scroll range. A reveal
- * skips the move if the content already fits, and otherwise passes the target only as far as needed to show it.
+ * without `revealFrom` skips the move if the content already fits, and otherwise passes the target only as far as needed
+ * to show it. With `revealFrom`, the target always comes to the top, and the content then comes up as far as needed to
+ * show it, but never past `revealFrom`.
  */
 function landing(area: HTMLElement, target: HTMLElement, block: Alignment, first: boolean) {
   const port = area.getBoundingClientRect(), room = getComputedStyle(area);
@@ -57,12 +59,11 @@ function landing(area: HTMLElement, target: HTMLElement, block: Alignment, first
       const start = from - top;
       if (first && start >= 0 && through <= 0) return null;
       shift = start < 0 ? start : through > 0 ? Math.min(through, start) : 0;
-    } else if (first || through > shift) {
+    } else if (through > shift) {
+      // The target always comes to the top, even when the work is already in sight. Where that still leaves the work
+      // below the fold, the work comes up as far as needed, but never past its heading.
       const head = block.revealFrom;
-      const start = head.getBoundingClientRect().top - px(getComputedStyle(head).scrollMarginTop) - top;
-      if (first && start >= 0 && through <= 0) return null;
-      // Where even the work itself is too tall, start at its heading.
-      if (through > shift) shift = Math.min(through, start);
+      shift = Math.min(through, head.getBoundingClientRect().top - px(getComputedStyle(head).scrollMarginTop) - top);
     }
   }
   const max = Math.max(0, area.scrollHeight - area.clientHeight);
