@@ -594,15 +594,20 @@ export function getHistorySource(window: object): { generation: string; sourcePv
 type Source = { generation: string; sourcePv: number };
 const ownSource = (value: unknown): Source | undefined => object(value) && typeof (value as Source).generation === 'string'
   && typeof (value as Source).sourcePv === 'number' ? { generation: (value as Source).generation, sourcePv: (value as Source).sourcePv } : undefined;
-function projectionSource(query: Query, value: object): Source | undefined {
-  if (query.queryKey[0] === 'task-history') return sourceOfHistory.get(value);
-  if (!projectionResource(query.queryKey)) return;
+/**
+ * The projection a response says it was made from: a History window's recorded source, or the response's own generation
+ * and sourcePv (a page set's lowest). Undefined where the answer names no source.
+ */
+export function responseSource(key: QueryKey, value: object): Source | undefined {
+  if (key[0] === 'task-history') return sourceOfHistory.get(value);
+  if (!projectionResource(key)) return;
   const pages = (value as { pages?: unknown[] }).pages;
   if (!Array.isArray(pages)) return ownSource(value);
   const sources = pages.map(ownSource);
   if (!sources.length || sources.some(source => !source || source.generation !== sources[0]!.generation)) return;
   return { generation: sources[0]!.generation, sourcePv: Math.min(...sources.map(source => source!.sourcePv)) };
 }
+const projectionSource = (query: Query, value: object) => responseSource(query.queryKey, value);
 /** Closes one execution's reducer window, for the Query whose notification closed it. */
 function settleTicket(query: Query, ticket: GetTicket) {
   ticket.settled = true; ticket.cancelled = undefined;

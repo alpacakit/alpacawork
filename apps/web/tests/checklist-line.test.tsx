@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { TaskChecklistView } from "@alpacawork/contract";
@@ -14,7 +14,10 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
 import { TaskChecklist, shellCommand } from "@/features/reader/turns/Checklist";
 import { useViewStore } from "@/state/view-store";
 import { FeedWords, Today } from "@/features/reader/feed-context";
+import { applyConnection } from "@/data/connection";
 
+// A History list stands for a page that already has its index, not one still opening.
+beforeEach(() => applyConnection({ state: "live", fresh: true, writable: true }));
 afterEach(() => { cleanup(); read.checklist.mockReset(); useViewStore.setState({ view: null }); });
 const t = ((key: string) => key) as never;
 const list = (ok: number): TaskChecklistView => ({ summary: { unchecked: 0, ok, ng: 1 - ok, excluded: 0 }, senders: {},

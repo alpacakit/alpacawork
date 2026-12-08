@@ -126,8 +126,8 @@ test("an interrupted receipt read uses connection recovery without another uploa
   await waitFor(() => expect(log).toHaveBeenCalledWith("[attachment check]", expect.objectContaining({ code: "network_error", retry: "later" })));
   await waitFor(() => expect(document.querySelector("[data-toast]")).toBeNull());
   expect(useDraftStore.getState().entries[draft]!.values.uploadOps).toBeTruthy();
-  act(() => useConnection.setState({ offline: true }));
-  act(() => useConnection.setState({ offline: false }));
+  act(() => useConnection.setState({ state: 'reconnecting', offline: true }));
+  act(() => useConnection.setState({ state: 'live', offline: false }));
   await waitFor(() => expect(document.querySelector('[data-attachment-state="saved"]')).toBeTruthy());
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(fetcher.mock.calls.map(call => String(call[0]))).toEqual([`/api/commands/operation/get?opId=${opId}`, `/api/commands/operation/get?opId=${opId}`]);

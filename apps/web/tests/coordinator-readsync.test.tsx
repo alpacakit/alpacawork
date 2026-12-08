@@ -127,7 +127,7 @@ test.each(["network", "unreadable", "bad-ack", "save-failure"])("%s retains pend
   useConversation.getState().observeSeen(["a"]);
   await flush(); expect(fetcher).toHaveBeenCalledTimes(1); expect(pending()).toEqual(["a"]); expect(seen()).toEqual([]);
   recovered = true;
-  useConnection.setState({ offline: true }); useConnection.setState({ offline: false });
+  useConnection.setState({ state: 'reconnecting', offline: true }); useConnection.setState({ state: 'live', offline: false });
   await waitFor(() => expect(seen()).toEqual(["a"])); expect(fetcher).toHaveBeenCalledTimes(2);
 });
 

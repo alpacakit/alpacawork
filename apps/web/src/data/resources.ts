@@ -8,7 +8,7 @@ import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
 import { historyResource, missingHistoryRange, trimClosedHistory } from './history-resource';
 import { pendingReadPage, readDemandPending, readDemandReady, readExecution, readHasLaterDemand, readPageFailed, readRecoveryPending, requestRead, requestReadRecovery } from './read-demand';
-import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
+import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
 
 import { decodeText } from "@/domain/text-bytes";
 import { DIFF_LIMITS } from "@alpacawork/contract/report-diff";
@@ -18,7 +18,7 @@ import { LANE_READ_GAP, laneBatches } from "./lane-batch";
 
 const codeRootsSchema = z.object({ roots: z.array(z.string()) });
 
-import { useConnection } from './connection';
+import { applyConnection, useConnection } from './connection';
 import { clearStreamedTurns, recordStreamedTurns } from './streamed-turns';
 import { skillCatalogSchema } from './skill-catalog';
 
@@ -564,6 +564,10 @@ export async function readResource<T>(client: QueryClient, key: QueryKey, fetch:
   }
   if (value && typeof value === 'object' && 'task' in value && key[0] === 'task' && (value.task as { id: string }).id !== key[2])
     throw new ApiError('Task read answered a different identity', 'invalid_response', 'later');
+  // A server that restarted or was replaced answers from another generation. That answer cannot be read against the list
+  // this read started under, so it is discarded and the held value stands until the new list arrives.
+  const source = index && value && typeof value === 'object' ? responseSource(key, value) : undefined;
+  if (source && source.generation !== index!.generation) return discardCapturedResourceRead(client, started);
   if (query) recordReadAcquired(query, Date.now());
   if (!admitResourceRead(client, started)) throw new CancelledError({ revert: true });
   if (query?.state.data && value && typeof value === 'object' && 'task' in value) {
@@ -585,6 +589,54 @@ export async function readResource<T>(client: QueryClient, key: QueryKey, fetch:
 export function cancelCapturedResourceRead(client: QueryClient, started: ReturnType<typeof captureResourceRead>) {
   const query = started.query;
   if (query && readQuery(client, started.key) === query && readStartedProof(query) === started.operation) cancelResourceRead(query);
+}
+/**
+ * Whether this device can take a held read as the latest. Only while the feed is live can the held list speak for the
+ * server: a copy kept through a reconnect, or restored from disk, cannot vouch for the reads made against it. A read
+ * received after the feed stopped being live was answered under this visit (a return to the page, a recheck), so it
+ * stands until the next return. With either, the read's own evidence (`assessRead`) says whether it is current.
+ */
+export function heldReadIsCurrent(client: QueryClient, query: Query): boolean {
+  const { state, leftLiveAt } = useConnection.getState();
+  const assessment = assessRead(client, query);
+  const receivedSince = leftLiveAt !== undefined && assessment.acquiredAt !== null && assessment.acquiredAt > leftLiveAt;
+  return (state === "live" || receivedSince) && !assessment.needsRead;
+}
+/** The resource options of the reads a Task shows: its view, its folder's files, or its History. */
+export const taskShownOptions = (key: QueryKey) => {
+  const [kind, root, id] = [String(key[0]), String(key[1]), String(key[2])];
+  return kind === 'task' ? resources.taskView(root, id) : kind === 'task-files' ? resources.taskFiles(root, id) : resources.history(root, id);
+};
+/**
+ * Reads a resource again although this device holds it, for a feed that cannot vouch for the held copy (a return to
+ * the page, a list restored from disk). A read already under way is joined. While the feed is not live, a failure
+ * leaves the held copy exactly as it was: this read only asks whether it is still the latest, and the next live list's
+ * marker decides whether to read again. A refusal still withdraws the read it covers.
+ */
+export function recheckHeldRead(client: QueryClient, key: QueryKey): Promise<unknown> {
+  const query = readQuery(client, key);
+  if (!query || useConnection.getState().offline || query.state.data === undefined) return Promise.resolve();
+  if (query.state.fetchStatus !== "idle") return query.promise ?? Promise.resolve();
+  const held = query.state, quiet = useConnection.getState().state !== "live";
+  const options = { ...taskShownOptions(key), retry: false, staleTime: 0 } as import('@tanstack/react-query').FetchQueryOptions<unknown, Error, unknown, QueryKey>;
+  return client.fetchQuery(options).then(() => undefined, (error: unknown) => {
+    if (quiet && !readRefused(query) && query.state.data === held.data && query.state.fetchStatus === "idle")
+      query.setState({ status: held.status, error: held.error, fetchFailureCount: held.fetchFailureCount, fetchFailureReason: held.fetchFailureReason });
+    throw error;
+  });
+}
+/** The reads the screen shows: an open Task's view and its folder's files, and its History where shown. */
+const shownReadKinds = new Set(["task", "task-files", "task-history"]);
+/**
+ * Reads what is on screen again for a feed that cannot vouch for the held copies: every return to the page subscribes
+ * again, and the retained list may already be old. `recheckHeldRead` joins reads already under way and keeps a held
+ * copy through a failure; while `offline` holds reads, they wait for the list that arrives.
+ */
+export function recheckShownReads(client: QueryClient) {
+  for (const query of client.getQueryCache().findAll({ type: "active" })) {
+    if (!shownReadKinds.has(String(query.queryKey[0])) || heldReadIsCurrent(client, query)) continue;
+    void recheckHeldRead(client, query.queryKey).catch(() => {});
+  }
 }
 /** A discarded page cancels the whole fetch. Only Query owns its aggregate and reversion snapshot;
  * returning Query.data from a page queryFn would insert InfiniteData as a single page. Manual writes update
@@ -711,7 +763,7 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   liveIndexes.set(query, { root: index.root, generation: index.generation, rev: index.rev, receivedAt: proof.acquiredAt });
   if (fromStream) advanceStreamCursor(query, index.root, index.generation, index.rev);
   const connection = useConnection.getState();
-  if (!connection.fresh || connection.writable !== index.writable) useConnection.setState({ fresh: true, writable: index.writable });
+  if (!connection.fresh || connection.writable !== index.writable) applyConnection({ fresh: true, writable: index.writable });
   for (const read of client.getQueryCache().getAll()) {
     if (!readCodecManaged(read.queryKey)) continue;
     if (before && before.projectShelfVersion !== index.projectShelfVersion && readRefused(read)
@@ -740,7 +792,7 @@ export function discardReadResources(client: QueryClient) {
   const existing = readQuery(client, indexKey);
   if (existing) streamCursors.delete(existing);
   clearStreamedTurns(client);
-  useConnection.setState({ fresh: false, writable: false });
+  applyConnection({ fresh: false, writable: false });
   emitReadEvent(client, { kind: 'clear' });
   client.clear();
 }
