@@ -767,7 +767,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       {activeGallery && <UrlImageSlider images={activeGallery} />}
       <FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}>
-      <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]">
+      <ol ref={feedList} className="m-0 ml-2 mt-2 flex list-none flex-col border-l border-rule p-0 empty:mt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]">
       {/* The work going on stands in its turn once that turn is drawn (railOf); until then, at the top. */}
       {!placed && <WorkingRow task={task} turn={liveWorkOf(liveTurn)} liveWork={liveWorkingTurn?.work ?? null} disclosure={liveDisclosure} asks={liveTurn?.asks ?? NO_ROWS} onFollow={onFollow} />}
       <AssignedRow task={task} />
@@ -1517,7 +1517,7 @@ function WorkingCard({ task, turn, liveWork, disclosure, asks, onFollow, inTurn 
   // the dot every row has (LIVE_DOT), in the colour of work going on as its line is: it stands on the row itself, its
   // ground's room (GROUND_ROOM) and 23px down (the middle of the lead's head line, --dot), so nothing that opens
   // inside the card moves it off the rail's line.
-  return <li data-working-row data-motion-key={turn ? `working work:${turn.turnKey}` : "working"} className={`relative pl-(--gutter) [--dot:calc(var(--ground-room)+23px)] ${inTurn ? `${ROW_ROOM} ${TINT.live} ${RAIL_INK}` : "pb-1 first:before:absolute first:before:-top-4 first:before:-left-px first:before:h-[calc(var(--ground-room)+38px)] first:before:w-px first:before:bg-lit"}`}>
+  return <li data-working-row data-motion-key={turn ? `working work:${turn.turnKey}` : "working"} className={`relative pl-(--gutter) [--dot:calc(var(--ground-room)+23px)] ${inTurn ? `${ROW_ROOM} ${TINT.live} ${RAIL_INK}` : "pb-1 first:before:absolute first:before:top-0 first:before:-left-px first:before:h-(--dot) first:before:w-px first:before:bg-lit"}`}>
     {/* Clipped to its corners, so a row lit at its top or foot keeps them: its mark stands outside it, on the li. */}
     <div ref={live.box} data-turn-work={turn?.turnKey} data-motion-ground onClickCapture={held} className={`relative overflow-clip rounded-md bg-work-box ${GROUND_ROOM} ${GUTTER}`}>
     <WorkingSection>{runs.map((run, at) => <WorkingLead key={run.id} run={run} live={live} task={task} onFollow={onFollow} mark={at === 0} />)}</WorkingSection>

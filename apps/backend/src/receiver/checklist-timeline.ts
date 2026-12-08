@@ -279,12 +279,13 @@ export async function checklistTimeline(
           relation: 'run_request', run: run?.id ?? null, from: { role: 'user' }, to: { role: 'coordinator' },
           preview: words, more: words !== message.words, body: message.words, turnRef: null });
       }
+      const words = request.author.kind === 'main' ? message?.words ?? request.author.quote : undefined;
       entries.push({
         kind: 'instruction', id: `req:${request.id}`, sourceId: request.id, at: request.submittedAt,
         relation: question ? 'answer' : from.role === 'parent' ? 'parent_request'
           : from.role === 'owner' || from.role === 'member' ? 'member_request' : 'run_request',
         run: run?.id ?? null, from, to: run ? runActor(run) : null,
-        ...(!message && request.author.kind === 'main' && request.author.quote ? { userQuote: request.author.quote } : {}),
+        ...(words && words !== request.body ? { userQuote: words } : {}),
         preview, more, body: more && turn ? null : request.body,
         turnRef: turn ? { task: id, turn, job: request.id } : null,
       });

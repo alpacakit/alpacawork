@@ -223,13 +223,18 @@ checklistTest('the checklist entry scrolls with History and returns focus when c
   const checklist = history.locator('[data-checklist-drawer]');
   const next = history.locator('[data-report-feed] ol').first();
   const before = (await next.boundingBox())!.y;
+  const closed = (await check.boundingBox())!;
+  const gap = before - (closed.y + closed.height);
+  expect(gap, 'the timeline rail starts after the closed checklist').toBeGreaterThan(0);
   const reader = page.locator('[data-reader-mode]');
   const bounds = (await reader.boundingBox())!;
   await check.click();
   await expect(check).toHaveAttribute('aria-expanded', 'true');
   await expect(checklist.getByRole('button', { name: 'Check the saved file' })).toBeInViewport();
   await settleMotion(page, history);
-  expect((await next.boundingBox())!.y).toBeGreaterThan(before);
+  const opened = (await checklist.boundingBox())!;
+  expect(opened.y, 'the open checklist meets its heading').toBeCloseTo(closed.y + closed.height, 0);
+  expect((await next.boundingBox())!.y - (opened.y + opened.height), 'the rail keeps the same gap').toBeCloseTo(gap, 0);
   expect((await reader.boundingBox())!.x).toBe(bounds.x);
   expect((await reader.boundingBox())!.width).toBe(bounds.width);
   await expect(page.locator('[data-viewer-place]')).toHaveCount(0);
@@ -241,6 +246,33 @@ checklistTest('the checklist entry scrolls with History and returns focus when c
   await expect(check).toBeFocused();
   expect(await history.evaluate(element => element.scrollTop)).toBe(0);
 });
+
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+  checklistTest(`the History reading line clears the checklist entry at ${width}px`, async ({ page, runtime }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, runtime, '?task=T111&agent=1');
+    const history = page.locator('[data-reader-content]');
+    const check = history.getByRole('button', { name: /Checklist/ });
+    await expect(check).toBeVisible();
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/api/task/history?**', async route => {
+      if (new URL(route.request().url()).searchParams.get('task') === 'T111') await pending;
+      await route.continue();
+    });
+    try {
+      patchTask(runtime.root, 'T111', { logs: [{ id: `checklist-reread-${width}`, at: '2026-10-19T09:00:00.000Z',
+        kind: 'reported', actor: { kind: 'human' }, fromState: null, toState: null, title: 'A new report', description: 'After the first read.' }] });
+      const line = history.locator('[data-reading-line="loading"]');
+      await expect(line).toBeVisible();
+      const lineBox = (await line.boundingBox())!;
+      const checkBox = (await check.boundingBox())!;
+      expect(checkBox.y).toBeGreaterThanOrEqual(lineBox.y + lineBox.height);
+      await check.click();
+      await expect(page.locator('[data-checklist-drawer]').getByRole('button', { name: 'Check the saved file' })).toBeVisible();
+    } finally { release(); }
+  });
+}
 
 checklistTest('the phone checklist unfolds inside the task sheet at its current height', async ({ page, runtime }) => {
   const height = 844;
