@@ -108,8 +108,8 @@ function ChoiceItem({ task, onFollow, question, choice, selected, className, rec
       other && !selected && "border-dashed bg-transparent text-muted hover:text-ink", selected && "border-turn bg-picked hover:bg-picked-hover")}
       disabled={press.disabled} onMouseDown={press.onMouseDown} onClick={press.onClick}>{face}</Button>
       : selected
-        ? <div data-answer-choice className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid border-turn bg-picked whitespace-normal text-left h-auto min-h-control-sm px-2.5 py-1 text-sm narrow:min-h-11">{face}</div>
-        : <div className="inline-flex items-center justify-center gap-1.5 whitespace-normal text-left text-sm">{face}</div>}
+        ? <div data-answer-choice className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid border-turn bg-picked whitespace-normal text-left px-2.5 py-1 text-sm">{face}</div>
+        : <div className="inline-flex items-center justify-center gap-1.5 border border-solid border-transparent px-2.5 py-1 whitespace-normal text-left text-sm">{face}</div>}
     {choice.text ? <div className="mt-type-close pl-2.5"><MarkdownBody text={choice.text} task={task} onFollow={onFollow} report /></div> : null}
     {choice.recommended ? <p data-recommended-why className="m-0 mt-type-close pl-2.5 text-sm text-turn">{choice.recommended}</p> : null}
   </div>;
@@ -120,7 +120,7 @@ function ChoiceItem({ task, onFollow, question, choice, selected, className, rec
  * something under them, then its note. The waiting question and a closed one read the same surface; only what their
  * choices are (pressable, or a record with what was picked) and what stands under them differ.
  */
-export function QuestionPanel({ mode, questions, task, onFollow, choices, under, after }: {
+function QuestionPanel({ mode, questions, task, onFollow, choices, under, after }: {
   /** Waiting questions and closed ones share the surface; `closed` says its own place in the record. */
   mode: "waiting" | "closed";
   questions: readonly Question[]; task: MarkdownTask; onFollow: (id: string) => void;
@@ -194,5 +194,5 @@ export function ClosedQuestion({ task, asked, answer, onFollow }: {
       recommendedWord={t("brief.recommended")} stopMarkWord={t("answer.stopMark")} chosenWord={t("answer.chosen")} />)}
     after={written && <div data-question-answer className="mt-3 border-t border-rule pt-2">
       <p className="m-0 text-xs text-muted">{t("answer.yourAnswer")}</p>
-      <p className="m-0 mt-1 whitespace-pre-wrap text-sm" dir="auto">{written}</p></div>} />;
+      <p className="m-0 mt-1 whitespace-pre-wrap text-base" dir="auto">{written}</p></div>} />;
 }

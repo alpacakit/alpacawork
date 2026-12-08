@@ -62,18 +62,36 @@ export type ReadAnswerTo = {
   words: string | null;
 };
 /**
- * An answer's leading labels and the words after them, read as `answerLine` and the work's answer row read them: each
- * `<n>-<word>` at the start is a label (the app's `other` and `stop` included); `chosen` keeps the labels' words in
- * order, `other` says one of them was Other, and `rest` is what the person wrote after them.
+ * An answer's leading labels and the words after them, read as the server reads an answer (`readAnswerParts`) and as
+ * `answerLine` and the work's answer row draw it: a leading Task is taken off, then each `<n>-<word>` at the start is
+ * a label (the app's `other` and `stop` included). When `picks` names the choice, its own word cuts the label, so
+ * `1-B、ただし…` leaves the words after the punctuation; without a pick the label is cut at the first Japanese
+ * punctuation the server uses for a run-on word. `chosen` keeps the labels' words in order, `other` says one was Other,
+ * and `rest` is what the person wrote after them.
  */
 export type AnswerLabels = { chosen: string[]; other: boolean; rest: string };
-const ANSWER_LABEL = /^([1-9]\d*)-(\S+)[ \t]*/;
-export function readAnswerLabels(words: string): AnswerLabels {
+const TASK_LABEL = /^\s*(?:T\d+(?:（[^\n]*?）)?\s+)?/;
+const ANSWER_LABEL = /^([1-9]\d{0,2})-(\S+)[ \t]*/;
+const PUNCTUATION = /^[。．.、,，!！?？)）]+/;
+const RUN_ON = /[。、，．]/;
+const indent = (text: string) => text.replace(/^[ \t]*/, "");
+export function readAnswerLabels(words: string, picks?: readonly { n: number; choice: string }[]): AnswerLabels {
+  const picked = new Map((picks ?? []).map(pick => [String(pick.n), choiceWord(pick.choice)]));
   const chosen: string[] = [];
-  let rest = words.trim(), other = false;
+  let rest = indent(words.replace(TASK_LABEL, "").trimStart()), other = false;
   for (let found; (found = ANSWER_LABEL.exec(rest));) {
-    if (found[2] === OTHER_WORD) other = true; else chosen.push(found[2]!);
-    rest = rest.slice(found[0].length);
+    const label = found[1]!, token = found[2]!, prefix = label.length + 1, pickedWord = picked.get(label);
+    const tail = pickedWord !== undefined && token.startsWith(pickedWord) ? token.slice(pickedWord.length) : null;
+    if (pickedWord !== undefined && tail !== null && (tail === "" || PUNCTUATION.test(tail))) {
+      rest = indent(rest.slice(prefix + pickedWord.length).replace(PUNCTUATION, ""));
+      chosen.push(pickedWord);
+      continue;
+    }
+    const cut = token.search(RUN_ON), word = cut === -1 ? token : token.slice(0, cut);
+    rest = rest.slice(prefix + word.length);
+    if (cut !== -1) rest = rest.slice(1);
+    rest = indent(rest);
+    if (word === OTHER_WORD) other = true; else chosen.push(word);
   }
   return { chosen, other, rest };
 }
@@ -81,8 +99,8 @@ export function readAnswerLabels(words: string): AnswerLabels {
  * The words an answer wrote after the Task it was addressed to and its choices' labels. The Task is taken off with
  * `taskStatement`, so a message that opens with `T12（title） 1-B` leaves what stands after the label.
  */
-export function answerWords(text: string, taskId: string): string | null {
-  return readAnswerLabels(taskStatement(text, taskId)).rest.trim() || null;
+export function answerWords(text: string, taskId: string, picks?: readonly { n: number; choice: string }[]): string | null {
+  return readAnswerLabels(taskStatement(text, taskId), picks).rest.trim() || null;
 }
 export function readAnswerTo(questions: readonly Question[], answer: { picks?: readonly { n: number; choice: string }[]; answerText?: string }, taskId: string): ReadAnswerTo {
   const byNumber = new Map(questions.map(question => [question.n, question.choices]));
@@ -92,5 +110,5 @@ export function readAnswerTo(questions: readonly Question[], answer: { picks?: r
     if (choice) picks.set(n, choice.name);
   }
   const text = answer.answerText?.trim();
-  return { picks, words: text ? answerWords(text, taskId) : null };
+  return { picks, words: text ? answerWords(text, taskId, answer.picks) : null };
 }

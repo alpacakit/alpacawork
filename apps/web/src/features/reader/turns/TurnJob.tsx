@@ -287,7 +287,7 @@ function Whole({ job, part, home, reading, readingAnchor, close, say }: {
 }
 
 /** An answer's words after the labels of the choices it was read as naming. */
-const withoutPicks = (words: string) => readAnswerLabels(words).rest;
+const withoutPicks = (words: string, picks: HistoryRow["report"]["picks"]) => readAnswerLabels(words, picks).rest;
 
 function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, readingAnchor, verdict, jump, lines, used, open, onOpenChange }: {
   row: HistoryRow; at: string; sender?: TurnSeat; receiver?: TurnSeat; named: boolean; namedSeats: boolean; reading: WorkReading; readingAnchor?: string;
@@ -306,7 +306,7 @@ function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, read
   const saidAs = carriesAnswer(row) ? "answer" : report.kind === "dialogue" ? "request" : report.kind === "report" && report.set === "done" ? "done" : report.kind;
   const original = report.note?.title ?? (answer ? report.answerText ?? report.quote ?? report.text : report.text);
   const picks = report.picks?.map(pick => pick.choice).join(" · ");
-  const text = compact(taskStatement([picks, withoutPicks(original)].filter(Boolean).join(" · "), reading.taskId));
+  const text = compact(taskStatement([picks, answer ? withoutPicks(original, report.picks) : original].filter(Boolean).join(" · "), reading.taskId));
   const body = report.note?.description ?? report.description;
   const more = !!body && body.trim() !== text;
   const detail = useVerdictDetails(verdict, jump);
