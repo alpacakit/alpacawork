@@ -81,6 +81,18 @@ test('a double press on the far edge gives the conversation its first height bac
   await expect.poll(async () => Math.round((await panel(page).boundingBox())!.height)).toBe(Math.round(first));
 });
 
+// A press on the folded line that wavers less than a move is still a press on it: it opens the input.
+test('pressed with a little waver, the folded line still opens the input', async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  await open(page, runtime, '?agent=1');
+  const write = page.locator('[data-coordinator-write]');
+  await expect(write).toBeVisible();
+  const at = (await write.boundingBox())!, x = at.x + at.width / 2, y = at.y + at.height / 2;
+  await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x + 3, y); await page.mouse.up();
+  await expect(page.locator('[data-one-input]')).toBeVisible();
+});
+
 // Following the end of a conversation of short exchanges, a hand sizing it (its height, or its width, which wraps the
 // words anew) keeps the latest words where the pane draws them: each frame's new size is followed at once. A glide
 // started on every frame drew the words where they had been, and they shook under the edge.

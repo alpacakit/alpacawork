@@ -45,9 +45,10 @@ const DRAG = 3;
 function follow(view: Window, from: PointerEvent | ReactPointerEvent, move: (event: PointerEvent) => void, done: () => void, undo: () => void) {
   gesture?.cancel();
   const root = document.documentElement, id = from.pointerId;
-  // Gone this far from the press, the hand drags (data-coordinator-dragging): nothing under it is pointed at from then
-  // on (surfaces.css). Short of it, a press stays a press on what it took, as two of them are a double press.
-  let dragging = false;
+  // Held (it moves or sizes the frame) and gone this far from the press, the hand drags (data-coordinator-dragging):
+  // nothing under it is pointed at from then on (surfaces.css). Short of either, a press stays a press on what it took,
+  // as two of them are a double press.
+  let held = false, dragging = false;
   const finish = (keep: boolean) => {
     view.removeEventListener("pointermove", onMove); view.removeEventListener("pointerup", onUp); view.removeEventListener("pointercancel", onCancel);
     view.removeEventListener("keydown", onKey, { capture: true });
@@ -57,8 +58,8 @@ function follow(view: Window, from: PointerEvent | ReactPointerEvent, move: (eve
   };
   const onMove = (event: PointerEvent) => {
     if (event.pointerId !== id) return;
-    if (!dragging && Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) >= DRAG) { dragging = true; root.setAttribute("data-coordinator-dragging", ""); }
     move(event);
+    if (held && !dragging && Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) >= DRAG) { dragging = true; root.setAttribute("data-coordinator-dragging", ""); }
   };
   const onUp = (event: PointerEvent) => { if (event.pointerId === id) finish(true); };
   const onCancel = (event: PointerEvent) => { if (event.pointerId === id) finish(false); };
@@ -71,7 +72,7 @@ function follow(view: Window, from: PointerEvent | ReactPointerEvent, move: (eve
   // Held, the page says so: the grip or the edge's handle stays shown, its pointer stays wherever the hand goes, and
   // nothing is selected on the way.
   return { hold: (sizing?: Side, cursor?: string) => {
-    root.setAttribute("data-coordinator-held", ""); root.style.userSelect = "none";
+    held = true; root.setAttribute("data-coordinator-held", ""); root.style.userSelect = "none";
     if (sizing) root.setAttribute("data-coordinator-sizing", sizing);
     if (cursor) { root.style.cursor = cursor; root.setAttribute("data-coordinator-cursor", ""); }
   } };
@@ -99,10 +100,10 @@ export function moved(hand: FrameHand, start: NonNullable<ReturnType<FrameHand["
   const top = placed.top + by, foot = placed.foot + by;
   // Open, the conversation stays on the side it is on; folded, it will open away from the nearer end.
   const edge = hand.expanded() ? placed.edge : nearerEdge(top, foot, room);
-  // Moved up or down, it keeps the height it is drawn at: its first height is not taken anew from where it goes.
-  // Moved only across (from where the hand took it), the room up and down is the same, and its first height goes on
-  // following the window.
-  const frame = frameAt({ left, width: placed.width, top, foot }, room, edge, by === 0 ? was.height : was.height ?? placed.height);
+  // Moved up or down open, it keeps the height it is drawn at: its first height is not taken anew from where it goes.
+  // Moved only across (from where the hand took it), or folded (no conversation drawn to keep), its first height goes
+  // on following the window.
+  const frame = frameAt({ left, width: placed.width, top, foot }, room, edge, by === 0 || !hand.expanded() ? was.height : was.height ?? placed.height);
   // Moved across, it is kept as it is drawn (narrower beside the reader too), so it goes on from under the hand.
   return left === placed.left ? keptAcross(frame, was) : frame;
 }

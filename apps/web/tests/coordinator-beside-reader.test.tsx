@@ -55,6 +55,9 @@ test('at its first height and moved up, it stays as tall as it was drawn', () =>
   const { hand: wavered, start: from, keep } = holding({ ...byLeft, height: null }, 1000);
   keep(moved(wavered, from, 10, -2));
   expect(moved(wavered, from, 40, 0, { ...byLeft, height: null }).height).toBeNull();
+  // Folded, moved up: no conversation is drawn, so none of its height is kept.
+  const folded = holding({ ...byLeft, height: null }, 1000), shut = { ...folded.hand, expanded: () => false } as FrameHand;
+  expect(moved(shut, folded.start, 0, -23).height).toBeNull();
 });
 
 test('at its least beside the reader, a side pulled leaves the other side where it is', () => {
