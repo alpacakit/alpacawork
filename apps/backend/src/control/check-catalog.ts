@@ -282,14 +282,24 @@ function describeChange(t: ServerText, before: Definition, after: Definition): s
     field === 'how' ? methods[definition.how] : definition[field] ?? '';
   const fields = shownFields.filter(field => before[field] !== after[field]);
   if (!fields.length) return undefined;
-  const lines = (limit: number) => fields.map(field => t('server:checklistHistory.changedField',
-    { field: labels[field], before: cut(shown(before, field), limit), after: cut(shown(after, field), limit) })).join('\n');
+  const lines = (limit: number) => fields.map(field => {
+    const [old, next] = [shown(before, field), shown(after, field)];
+    return t('server:checklistHistory.changedField',
+      { field: labels[field], before: cut(old, next, limit), after: cut(next, old, limit) });
+  }).join('\n');
   const whole = lines(Infinity);
   if (whole.length <= MAX_DETAIL_LENGTH) return whole;
-  // Each value takes at most `limit` characters and its ellipsis, so the frame plus the values stays within the limit.
-  return lines(Math.max(1, Math.floor((MAX_DETAIL_LENGTH - lines(0).length) / (fields.length * 2)) - 1));
+  // Each value takes at most `limit` characters and two ellipses, so the frame plus the values stays within the limit.
+  return lines(Math.max(1, Math.floor((MAX_DETAIL_LENGTH - lines(0).length) / (fields.length * 2)) - 2));
 }
-const cut = (value: string, limit: number) => value.length <= limit ? value : value.slice(0, limit) + '…';
+/** `value` cut to `limit` characters from a little before where it starts to differ from `other`, so the change shows. */
+function cut(value: string, other: string, limit: number): string {
+  if (value.length <= limit) return value;
+  let same = 0;
+  while (same < value.length && value[same] === other[same]) same++;
+  const start = Math.max(0, Math.min(same - 20, value.length - limit));
+  return (start ? '…' : '') + value.slice(start, start + limit) + (start + limit < value.length ? '…' : '');
+}
 
 export function writeCatalog(root: string, projectId: string, expectedRevision: number, input: CatalogWrite,
   actor: TaskActor, caller: Caller, opId: string) {
@@ -359,8 +369,10 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
         saveFolders(change, scope, definition.path, owned, path => visible.folders.get(path)!.when);
         entry = change.append(scope, { kind: 'changed', detail: definition }, target.id);
         // It shows what it replaced, so that the person can have it put back.
-        const description = t && describeChange(t, target.definition!, definition);
-        if (description) record = { title: t!('server:checklistHistory.catalogChanged', { entry }), description };
+        if (t) {
+          const description = describeChange(t, target.definition!, definition);
+          if (description) record = { title: t('server:checklistHistory.catalogChanged', { entry }), description };
+        }
         break;
       }
       case 'added': {

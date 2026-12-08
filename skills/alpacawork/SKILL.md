@@ -132,10 +132,10 @@ Besides the file for your role, read the following according to the situation.
 
 ## Where lasting rules go
 
-A rule meant to outlast one task, including one that keeps a fault from happening again, goes where one question sends it: can you tell from the task's result (code, screen, text) whether the rule was kept?
+A rule meant to outlast one task, including one that keeps a fault from happening again, goes where one question sends it: can you tell from the finished result (code, screen, text), not from how or when the work was done, whether the rule was kept?
 
 - **Yes**: a check to reuse ([Register a check to reuse](references/checklist.md#register-a-check-to-reuse)). Example: every language has all of the screen's text.
-- **No** (what the work is for, how to proceed, what is left to agents, what needs approval, which skill or AI to use): the project policy. Example: a pull request that raises the version is merged only with the user's approval. Only the user's words change the policy, so propose a rule you found yourself in your report.
+- **No** (what the work is for, how to proceed, what is left to agents, what needs approval, which skill or AI to use): the project policy. Example: a pull request that raises the version is merged only with the user's approval. Only the user's words change the policy: the coordinator writes it quoting them, and an owner puts the user's rule, or one it found itself, into its report as a proposal.
 - **Both**: split it. "No backward compatibility until the user asks for it" becomes the check "no code exists only for backward compatibility" and the policy "keeping it starts with the user's instruction".
 - Do not keep such a rule in memory: memory is for facts about tools and the environment.
 

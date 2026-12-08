@@ -452,11 +452,11 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
   assert.match((await h.f.get(h.C.id)).meta.log.at(-1)!.description ?? '',
     /^[^\n]+: Holds → Holds everywhere\n[^\n]+: The working AI checks it itself → Another AI reviews it$/);
   // Long wording is cut to fit the record, and the check keeps the full wording it replaced.
-  const long = (mark: string) => mark.repeat(900);
+  const long = (mark: string) => 'x'.repeat(700) + mark.repeat(200);
   for (const pass of [long('a'), long('b')]) assert.equal((await h.call('C', post('/api/commands/checklist/set', { project, check: auto.entry,
     pass, expectedRevision: (await revisions(project)).at(-1).revision }))).status, 200);
   const cut = (await h.f.get(h.C.id)).meta.log.at(-1)!.description!;
-  assert.ok(cut.length <= 1000 && cut.includes('a…') && cut.includes('b…'), cut);
+  assert.ok(cut.length <= 1000 && cut.includes('xaaa') && cut.includes('xbbb'), cut);
   const { history } = JSON.parse((await h.call('human', get(`/api/commands/checklist/get?project=${project}&check=${auto.entry}`))).text);
   assert.equal(history.at(-1).previous.pass, long('a'));
 });
