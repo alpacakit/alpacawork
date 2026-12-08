@@ -6,6 +6,7 @@ import { decideOf, isOther, isStop, offeredChoices, readAnswerTo, type Choice, t
 import type { RowAnswer } from "@/domain/history-rows";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
+import { TextMark } from "@/components/ui/text-mark";
 import { useInputDraft, answerInDraft, focusCoordinator } from '@/features/coordinator/editor/draft';
 import { answersIn, toggleAnswer, choiceAnswer, sameAnswer, sameQuestion, type Answer } from '@/features/coordinator/editor/document';
 import { useWriteDisabled } from '@/data/queries';
@@ -101,14 +102,14 @@ function ChoiceItem({ task, onFollow, question, choice, selected, className, rec
     {recommended && <span data-recommended
       className="ml-1.5 flex-none rounded-full border border-turn bg-lit px-1.5 text-xs whitespace-nowrap text-turn">{recommendedWord}</span>}
     {isStop(question, choice) && <Icon name="close" aria-label={stopMarkWord} className="ml-1.5 size-3.5 flex-none text-muted" />}
-    {!press && selected && <><Icon name="check" className="ml-1.5 size-3.5 flex-none text-turn" /><span className="sr-only">{chosenWord}</span></>}
+    {!press && selected && <><Icon name="check" className="ml-1.5 size-3.5 flex-none text-party-you" /><span className="sr-only">{chosenWord}</span></>}
   </>;
   return <div className={cn("min-w-0", choice.text && "w-full")}>
     {press ? <Button variant="outline" aria-pressed={selected} className={cn("whitespace-normal text-left", className,
       other && !selected && "border-dashed bg-transparent text-muted hover:text-ink", selected && "border-turn bg-picked hover:bg-picked-hover")}
       disabled={press.disabled} onMouseDown={press.onMouseDown} onClick={press.onClick}>{face}</Button>
       : selected
-        ? <div data-answer-choice className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid border-turn bg-picked whitespace-normal text-left px-2.5 py-1 text-sm">{face}</div>
+        ? <div data-answer-choice className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid border-party-you bg-you-ground whitespace-normal text-left px-2.5 py-1 text-sm">{face}</div>
         : <div className="inline-flex items-center justify-center gap-1.5 border border-solid border-transparent px-2.5 py-1 whitespace-normal text-left text-sm">{face}</div>}
     {choice.text ? <div className="mt-type-close pl-2.5"><MarkdownBody text={choice.text} task={task} onFollow={onFollow} report /></div> : null}
     {choice.recommended ? <p data-recommended-why className="m-0 mt-type-close pl-2.5 text-sm text-turn">{choice.recommended}</p> : null}
@@ -192,7 +193,7 @@ export function ClosedQuestion({ task, asked, answer, onFollow }: {
     choices={question => question.choices.map(choice => <ChoiceItem key={choice.answer} task={task} onFollow={onFollow}
       question={question} choice={choice} selected={said.picks.get(question.n) === choice.name}
       recommendedWord={t("brief.recommended")} stopMarkWord={t("answer.stopMark")} chosenWord={t("answer.chosen")} />)}
-    after={written && <div data-question-answer className="mt-3 border-t border-rule pt-2">
-      <p className="m-0 text-xs text-muted">{t("answer.yourAnswer")}</p>
+    after={written && <div data-question-answer className="mt-3 rounded-md border border-solid border-party-you/90 bg-you-ground px-4 py-2.5 narrow:px-3">
+      <p className="m-0 flex items-center gap-1.5 text-xs text-soft"><TextMark><Icon name="human" className="size-3.5 text-party-you" /></TextMark>{t("answer.yourAnswer")}</p>
       <p className="m-0 mt-1 whitespace-pre-wrap text-base" dir="auto">{written}</p></div>} />;
 }

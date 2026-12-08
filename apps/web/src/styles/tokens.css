@@ -298,6 +298,7 @@
   --color-hover: var(--hover);
   --color-you-ground: var(--you-ground);
   --color-you-hover: var(--you-hover);
+  --color-party-you: var(--party-you);
   --color-question-ground: var(--question-ground);
   --color-question-hover: var(--question-hover);
   --color-question-wait: var(--question-wait);
