@@ -88,10 +88,10 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
 /**
  * One choice of a question as both its waiting and its closed form draw it: its name, the recommended mark, what
  * choosing it means and what the asker said about it. `press` makes it the waiting question's button; without it the
- * choice is a record of what was offered, and `selected` adds the check that says it was picked. Recommended takes the
- * orange of what waits on you only while the question waits, as a mark beside the name. On a record the mark leaves the
- * name (and so the picked box, whose colour stays the only one) and heads its reason's line as a quiet Tag: the line
- * says it is the recommendation, never the grey name of the next choice nor more of this choice's words.
+ * choice is a record of what was offered, and `selected` adds the check that says it was picked. Recommended stands beside
+ * the name either way, so which choice was recommended reads from the names alone. While the question waits it takes
+ * the orange of what waits on you; on a record it is a quiet Tag just outside the picked box, so the picked colour stays
+ * the only one and no outline sits inside another.
  */
 function ChoiceItem({ task, onFollow, question, choice, selected, className, recommendedWord, stopMarkWord, chosenWord, press }: {
   task: MarkdownTask; onFollow: (id: string) => void; question: Question; choice: Choice; selected: boolean;
@@ -112,14 +112,13 @@ function ChoiceItem({ task, onFollow, question, choice, selected, className, rec
     {press ? <Button variant="outline" aria-pressed={selected} className={cn("whitespace-normal text-left", className,
       other && !selected && "border-dashed bg-transparent text-muted hover:text-ink", selected && "border-turn bg-picked hover:bg-picked-hover")}
       disabled={press.disabled} onMouseDown={press.onMouseDown} onClick={press.onClick}>{face}</Button>
-      : selected
-        ? <div data-answer-choice className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid border-party-you bg-you-ground whitespace-normal text-left px-2.5 py-1 text-sm">{face}</div>
-        : <div className="inline-flex items-center justify-center gap-1.5 border border-solid border-transparent px-2.5 py-1 whitespace-normal text-left text-sm">{face}</div>}
+      : <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
+        {selected
+          ? <div data-answer-choice className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid border-party-you bg-you-ground whitespace-normal text-left px-2.5 py-1 text-sm">{face}</div>
+          : <div className="inline-flex items-center justify-center gap-1.5 border border-solid border-transparent px-2.5 py-1 whitespace-normal text-left text-sm">{face}</div>}
+        {recommended && <Tag data-recommended>{recommendedWord}</Tag>}</div>}
     {choice.text ? <div className="mt-type-close pl-2.5"><MarkdownBody text={choice.text} task={task} onFollow={onFollow} report /></div> : null}
-    {choice.recommended ? press
-      ? <p data-recommended-why className="m-0 mt-type-close pl-2.5 text-sm text-turn">{choice.recommended}</p>
-      : <p data-recommended-why className="m-0 mt-type-close flex items-baseline gap-2 pl-2.5 text-sm text-muted">
-        <Tag data-recommended>{recommendedWord}</Tag><span className="min-w-0">{choice.recommended}</span></p> : null}
+    {choice.recommended ? <p data-recommended-why className={cn("m-0 mt-type-close pl-2.5 text-sm", press ? "text-turn" : "text-muted")}>{choice.recommended}</p> : null}
   </div>;
 }
 
@@ -142,7 +141,7 @@ function QuestionPanel({ mode, questions, task, onFollow, choices, under, after 
       className={cn("scroll-my-20 py-2", at > 0 && "mt-1 border-t border-rule pt-3")}>
       <p data-question-number className="m-0 text-xs text-muted tabular-nums">{t("answer.question", { total: count, n: at + 1 })}</p>
       <h3 className="m-0 mt-type-close text-md font-semibold">{question.ask}</h3>
-      {(mode === "waiting" || question.choices.length > 0) && <div role="group" aria-label={question.ask} className="mt-type-block flex flex-wrap gap-1.5">{choices(question)}</div>}
+      {(mode === "waiting" || question.choices.length > 0) && <div role="group" aria-label={question.ask} className={cn("mt-type-block flex flex-wrap gap-1.5", mode === "closed" && "gap-y-type-block")}>{choices(question)}</div>}
       {under?.(question)}
       {question.note && <div className="mt-type-block"><MarkdownBody text={question.note} task={task} onFollow={onFollow} /></div>}
     </section>)}
