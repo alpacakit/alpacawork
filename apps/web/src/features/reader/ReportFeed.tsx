@@ -1111,6 +1111,13 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   const shownMedia = media && (home !== task.id || isMedia(media) && held(media)) ? media : null;
   // What its copy takes: a note's own words where it has one, else what the record says.
   const copy = report.note?.description ? () => reportCopy(report.note!.title, report.note!.description) : recordCopy(report);
+  // The head's words stay a grid item as they were, unless a row that can open keeps them in the head: that one is wrapped
+  // so its cut or full height moves with the row's open state rather than at once (DisclosureBody's swap).
+  const directHead = handsOver || !opens;
+  const saidWords = words === null ? null : (
+    <span ref={wordsLine} data-row-said-lines data-leaving={leaving || undefined} aria-hidden={leaving || undefined} className={`${directHead ? "col-span-2 col-start-1 " : ""}mt-0.5 block min-h-0 min-w-0 overflow-y-clip`}>
+      <span ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 ${dialogue || passed ? "text-sm" : "text-base"} ${heading || uncut ? "" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
+        heading ? LEADING_WORDS : faint ? FAINT_WORDS : mine || strong ? LEADING_WORDS : ROW_WORDS}`}>{words}</span></span>);
   const lines = <>
     <RailTime tinted mark={report.finish || taken ? FINISH_MARK : { kind: "said", tone: reportTone(report) }}><time dateTime={report.at}>{label(report.at)}</time></RailTime>
     <RowName row={row} kindWord={kindWord} unmet={unmet} taken={taken} />
@@ -1122,9 +1129,8 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
     {/* What the Coordinator passed on says first where it went, with the conversation's own slip, on a line of its
         own: the words under it keep their two lines, and it stands the same closed and open. */}
     {passed && <span data-row-slip className="col-span-2 col-start-1 mt-1 flex min-w-0"><TaskSlip task={home} answer={answers} own={home === task.id} bare /></span>}
-    {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-said-lines data-leaving={leaving || undefined} aria-hidden={leaving || undefined} className="col-span-2 col-start-1 mt-0.5 block min-h-0 min-w-0 overflow-y-clip">
-      <span ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 ${dialogue || passed ? "text-sm" : "text-base"} ${heading || uncut ? "" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
-        heading ? LEADING_WORDS : faint ? FAINT_WORDS : mine || strong ? LEADING_WORDS : ROW_WORDS}`}>{words}</span></span>}
+    {(!bodySaysIt || leaving) && saidWords !== null && (directHead ? saidWords
+      : <DisclosureBody open swap={open ? "open" : "closed"} className="col-span-2 col-start-1 mr-0 pr-0">{saidWords}</DisclosureBody>)}
     {!open && shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
     {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-3 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
@@ -1132,7 +1138,7 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
         it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own.
         Opening a waiting question folds this line with the record (footFolded); elsewhere the count stays on it unseen
         while open, so the head keeps its height and a narrow column does not jump as the body's own count takes over. */}
-    {(ended || figures) && <DisclosureBody open={!footFolded} className="col-span-2 col-start-1 mr-0 pr-0">
+    {(ended || figures) && <DisclosureBody open={!footFolded} swap={opens ? (open ? "open" : "closed") : undefined} className="col-span-2 col-start-1 mr-0 pr-0">
       <span data-row-foot className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-xs">
         {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}
         {(checks || checksHeld) && <span className={open && !report.question ? "invisible" : undefined}

@@ -974,7 +974,7 @@ test("an opened report aligns its description under its complete title and keeps
   expect(button.className).toContain("focus-visible:outline-2");
   expect(button.closest("article")?.contains(screen.getByText("The body starts under the headline."))).toBe(true);
   fireEvent.click(button);
-  expect(button.closest("article")?.querySelector("[data-disclosure-body]")?.getAttribute("inert")).toBe("");
+  expect(button.closest("article")?.querySelector("[data-disclosure-body][data-open='false']")?.getAttribute("inert")).toBe("");
   expect(button.querySelector("img")?.getAttribute("src")).toContain("my%20image.png");
 });
 
