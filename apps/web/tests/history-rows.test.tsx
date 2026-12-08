@@ -235,15 +235,24 @@ test('a question asked of the person is answered by them, though the coordinator
   expect(answerLine('1-A 2-other\n太くする')).toBe('A 太くする');
 });
 
-test('a question put to you takes its own ground while closed, deeper while it waits; open or asked of another, none', () => {
-  const asked = (fields: Partial<ReportEvent>) => rows(row({ kind: 'question', author: owner, ...fields }))[0]!;
+test('a question put to you takes its own ground only once answered or while it waits; closed otherwise or open, none', () => {
+  const questionRow = (fields: Partial<ReportEvent>) => row({ kind: 'question', author: owner, ...fields });
+  const asked = (fields: Partial<ReportEvent>) => rows(questionRow(fields))[0]!;
   const waiting = asked({ askedTo: 'user', pinned: true });
   expect(waiting.outcome).toMatchObject({ kind: 'waiting', on: 'you' });
   expect(rowGround(waiting, false)).toBe('question-waiting');
   // An open question reads as any open record; a question put to another AI keeps that row's look.
   expect(rowGround(waiting, true)).toBe('plain');
-  expect(rowGround(asked({ askedTo: 'user' }), false)).toBe('question');
   expect(rowGround(asked({ askedTo: 'T1', pinned: true }), false)).toBe('plain');
+  // An answered question keeps its warm ground; one closed without an answer (withdrawn here, and expired or replaced
+  // the same way) takes none, as does one that never had an answer.
+  const answerTo = (question: ReportEvent) => rows(row({ kind: 'answer', author: { kind: 'main' }, by: 'main',
+    answers: question.id, text: '', description: '1-Keep', answerText: '1-Keep', mark: null }), question)[1]!;
+  expect(rowGround(answerTo(questionRow({ askedTo: 'user' })), false)).toBe('question');
+  const withdrawn = asked({ askedTo: 'user', released: 'withdrawn' });
+  expect(withdrawn.outcome).toMatchObject({ kind: 'closed', why: 'withdrawn' });
+  expect(rowGround(withdrawn, false)).toBe('plain');
+  expect(rowGround(asked({ askedTo: 'user' }), false)).toBe('plain');
   // Your own rows keep your ground open and closed; anything else takes none.
   const yours = rows(row({ kind: 'request', author: { kind: 'human' }, by: 'human' }))[0]!;
   expect([rowGround(yours, false), rowGround(yours, true)]).toEqual(['yours', 'yours']);

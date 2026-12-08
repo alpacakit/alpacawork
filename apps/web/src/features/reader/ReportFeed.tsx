@@ -1324,13 +1324,14 @@ const LIT = "data-flash:outline-2 data-flash:-outline-offset-2 data-flash:outlin
 const RECORD = `${RECORD_BOX} ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointed ${LIT}`;
 /**
  * Your own rows stand on a ground of your colour, so going back through it finds where you spoke at a glance; lit, the
- * ground goes a step deeper and stays yours. A question put to you takes a warm ground beside these (QUESTION_RECORD).
+ * ground goes a step deeper and stays yours. A question put to you takes a warm ground beside these once it was
+ * answered (QUESTION_RECORD); while it still waits on your answer, a step deeper (QUESTION_WAITING_RECORD).
  */
 const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
 /**
- * A question put to you stands on a warm ground of the turn's colour while closed, a step deeper while it waits on your
- * answer: the one kind of record that asks for your words. Pointed at or lit from elsewhere, either goes a step deeper,
- * as your own rows' ground does. Open, it takes no ground (RECORD): what it asks is read with its answer place.
+ * A question put to you that was answered stands on a warm ground of the turn's colour while closed; one that still
+ * waits on your answer stands a step deeper. Pointed at or lit from elsewhere, either goes a step deeper, as your own
+ * rows' ground does. Open, it takes no ground (RECORD): what it asks is read with its answer place.
  */
 const QUESTION_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-question-ground data-opens:hover:bg-question-hover [&[data-lit]:not(:hover)]:bg-question-hover ${LIT}`;
 const QUESTION_WAITING_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-question-wait data-opens:hover:bg-question-wait-hover [&[data-lit]:not(:hover)]:bg-question-wait-hover ${LIT}`;
