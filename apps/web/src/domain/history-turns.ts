@@ -262,15 +262,18 @@ type Placed = { part: "record"; row: HistoryRow; passed: boolean; answers: boole
  * which holds what was passed on of them (`handed`; a row of its own only where there is no reply); and when the turn shows its work (`worked`), that work as
  * the owner's row right under the report or question it produced or, until one comes, right above the record it is of.
  * Work going on now (`now`) is the newest thing of its turn: it stands at the top, and how a result was taken waits for
- * it to end. `self` is the open Task's owner's flow, the one the work has. A reply that passed your words on hands up as
- * the request did, so following the rail up from your words goes through the reply on to the work. Your answer stands where you
+ * it to end, except while a question or review of the turn waits on you: that stands above it, and the work stands where
+ * it will stay once it ends, under the report or question it produced (`settled`). `self` is the open Task's owner's
+ * flow, the one the work has. A reply that passed your words on hands up as the request did, so following the rail up from your words goes through the reply on to the work. Your answer stands where you
  * gave it, in the turn it started; when that is right over its question, the question hands up to it (handedUp).
  */
 export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = false): RailPlace[] {
   const end = turn.head && !now ? turnEnd(turn) : null, lead = verdictsRow(turn), standing = worked && !end && !now;
   const work: Placed = { part: "work", row: null };
+  const waiting = now ? turn.above.find(row => row.report.currentWait || !!row.report.question) : undefined;
+  const settled = waiting && (turnEnd(turn) ?? waiting);
   const items: Placed[] = [];
-  if (worked && (now || !turn.above.length && standing)) items.push(work);
+  if (worked && (now && !waiting || !turn.above.length && standing)) items.push(work);
   for (const row of turnRows(turn)) {
     const passed = [...turn.passed.get(row.key) ?? []].sort((a, b) => b.report.at.localeCompare(a.report.at));
     const dialogue = dialogueRows(row);
@@ -283,7 +286,7 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
     const answering = [...new Set([...passed.flatMap(answerOf), ...answerOf(row)])];
     if (dialogue) items.push({ part: "reply", row: dialogue.reply, handed: passed });
     items.push({ part: "record", row: dialogue?.words ?? row, passed: false, answers: passed.some(carriesAnswer), answering });
-    if (worked && (row === end || row === lead && standing)) items.push(work);
+    if (worked && (row === end || row === lead && standing || row === settled)) items.push(work);
   }
   const flows = items.map(each => each.row?.flow ?? self);
   // A reply that tells what it passed on hands up as the request it passed to the row above did, whichever of its
