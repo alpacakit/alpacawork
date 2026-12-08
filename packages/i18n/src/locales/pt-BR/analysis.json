@@ -214,6 +214,20 @@
     "perFinished": "Por tarefa concluída",
     "perTask": "Por tarefa"
   },
+  "judgments": {
+    "title": "Suas decisões",
+    "answer": "Perguntas respondidas",
+    "accept": "Aceitas",
+    "sendBack": "Devolvidas",
+    "stop": "Interrompidas ou pausadas",
+    "count": "Quantidade",
+    "text": "Vezes que você respondeu a uma pergunta ou aceitou, devolveu, interrompeu ou pausou uma tarefa. Cada decisão é contada no dia em que você a tomou. Fazer isso duas vezes na mesma tarefa conta duas vezes",
+    "answerText": "Inclui as perguntas que você retirou ao enviar uma instrução em vez de uma resposta",
+    "acceptText": "Vezes que você marcou uma tarefa como concluída, mesmo quando ela não aguardava sua revisão",
+    "sendBackText": "Vezes que você devolveu um resultado que aguardava sua revisão para que fosse ajustado",
+    "stopText": "Vezes que você interrompeu ou pausou uma tarefa. Retomar uma tarefa pausada não conta",
+    "reviewText": "As decisões sobre resultados que aguardavam sua revisão entram em “Aceitas” ou “Devolvidas”"
+  },
   "list": {
     "back": "Voltar à lista",
     "close": "Fechar",

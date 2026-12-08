@@ -1,6 +1,6 @@
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { decisionEntries } from '../control/recorded-verdicts.js';
-import type { AnalysisUnitValues } from '@alpacawork/contract/analysis';
+import type { AnalysisJudgment, AnalysisUnitValues } from '@alpacawork/contract/analysis';
 import { isReviewMark, runUsage, runUsageMs, totalTokenCounters, type RunContribution } from '@alpacawork/contract';
 import type { RunRecord, RunUsage } from '@alpacawork/contract/run';
 import { isRequestLog, speaksForUser, type TaskState, type TaskBaseState } from '@alpacawork/raw';
@@ -100,6 +100,25 @@ export function userQuestions(log: readonly TaskLog[]): UserQuestion[] {
       !!choice && typeof choice === 'object' && !!String((choice as Record<string, unknown>).decide_choice_recommended ?? '').trim())),
   }];
   });
+}
+
+export type Judgment = { kind: AnalysisJudgment; at: number };
+
+/** The user's judgments on one task, dated by each action, including those taken after a task was reopened. */
+export function userJudgments(log: readonly TaskLog[], questions: readonly UserQuestion[]): Judgment[] {
+  const judgments: Judgment[] = [];
+  for (const question of questions) {
+    const at = question.answered ? question.to : question.replacedAt;
+    if (at !== null) judgments.push({ kind: 'answer', at });
+  }
+  for (const entry of log) {
+    if (accepts(entry)) judgments.push({ kind: 'accept', at: Date.parse(entry.at) });
+    else if (sendBack(entry)) judgments.push({ kind: 'sendBack', at: Date.parse(entry.at) });
+    else if (entry.kind === 'reported' && entry.stage?.action !== 'unhold' && speaksForUser(entry.actor) &&
+      (entry.toState === 'stopped' || entry.toState === 'held') && entry.fromState !== entry.toState)
+      judgments.push({ kind: 'stop', at: Date.parse(entry.at) });
+  }
+  return judgments;
 }
 
 /** The first acceptance or the most recent transition into the current terminal state. */

@@ -214,6 +214,20 @@
     "perFinished": "Por tarea terminada",
     "perTask": "Por tarea"
   },
+  "judgments": {
+    "title": "Tus decisiones",
+    "answer": "Preguntas respondidas",
+    "accept": "Aceptadas",
+    "sendBack": "Devueltas",
+    "stop": "Detenidas o en pausa",
+    "count": "Cantidad",
+    "text": "Veces que respondiste a una pregunta o aceptaste, devolviste, detuviste o pusiste en pausa una tarea. Cada decisión se cuenta el día en que la tomaste. Si lo hiciste dos veces en una tarea, cuenta dos veces",
+    "answerText": "Incluye las preguntas que retiraste al enviar una instrucción en lugar de una respuesta",
+    "acceptText": "Veces que diste una tarea por terminada, estuviera o no pendiente de revisión",
+    "sendBackText": "Veces que devolviste un resultado pendiente de revisión para que lo corrigieran",
+    "stopText": "Veces que detuviste o pusiste en pausa una tarea. Reanudarla no cuenta",
+    "reviewText": "Las decisiones sobre resultados pendientes de revisión se cuentan en «Aceptadas» o «Devueltas»"
+  },
   "list": {
     "back": "Volver a la lista",
     "close": "Cerrar",

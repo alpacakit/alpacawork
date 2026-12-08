@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parse, stringify } from 'yaml';
 import { readAnswerParts, type FieldItem } from '@alpacawork/contract';
+import { TASK_POLICY } from '@alpacawork/contract/task-policy';
 import { eventSchema, PROTOCOL } from '@alpacawork/contract/run-protocol';
 import {
   RUN_FILES, runConditionsSchema, runFolder, runRecordSchema, stepJournalEntrySchema, type RunRecord,
@@ -314,6 +315,19 @@ function seedRecords(db: ReturnType<typeof openControlDatabase>, root: string, s
     changeState(item, at + 1, 'todo', 'doing', work.runId, work.id);
     log(item, at + 55, 'reported', { title, actor: state === 'done' ? actor(item.owner) : human, fromState: 'doing', toState: state,
       runId: state === 'done' ? work.runId : undefined });
+  }
+
+  const setHold = db.prepare('UPDATE tasks SET hold=1 WHERE id=?');
+  for (const [title, at] of [
+    ['Pause the trial reminder until the copy review', -DAY + 85],
+    ['Hold the invoice export until the format is settled', -DAY + 125],
+  ] as const) {
+    const item = task(title, at, at + 45, 'doing');
+    const work = request(item, title + '.', at, at + 1, at + 30);
+    changeState(item, at + 1, 'todo', 'doing', work.runId, work.id);
+    log(item, at + 45, 'reported', { title, fromState: 'doing', toState: 'held',
+      stage: { version: 1, baseState: 'doing', hold: true, policyVersion: TASK_POLICY.version, ruleId: 'H02', action: 'hold' } });
+    setHold.run(item.key);
   }
 
   for (const [index, title] of ['Review the refund panel on mobile', 'Choose a default receipt format', 'Check the next-charge preview'].entries()) {

@@ -1,4 +1,5 @@
 import { i18n } from "@alpacawork/i18n";
+import { analysisUsageValues } from "@alpacawork/contract/analysis";
 import { duration, format } from "./format";
 import type { ListValue } from "./contract";
 import type { ListPlace } from "./place";
@@ -14,13 +15,15 @@ const COLUMN: Record<ListValue, string> = {
   you: "time.you", ai: "time.ai", other: "time.other",
   launches: "usage.launches", runMs: "usage.runMs", newConversations: "usage.newConversations",
   tokens: "usage.tokens", output: "usage.output", input: "usage.input", cache: "usage.cache", calls: "usage.calls",
+  answer: "judgments.count", accept: "judgments.count", sendBack: "judgments.count", stop: "judgments.count",
 };
 /** A value's name: a skill breakdown's calls are its uses (each launch once per skill), not a tool's calls. */
 const columnOf = (list: ListPlace, value: ListValue) => value === "calls" && list.group === "skill" ? "usage.skillUses" : COLUMN[value];
-const USAGE = new Set<ListValue>(["launches", "runMs", "newConversations", "tokens", "output", "input", "cache", "calls"]);
+const USAGE = new Set<ListValue>(analysisUsageValues);
 
 /** What a list lists (the number it was opened from): a count's own name, or, for an amount of the AI's use, the tasks it went to. */
 export function listTitle(list: ListPlace): string {
+  if (list.set === "judged") return word(`judgments.${list.value ?? "title"}`);
   if (list.value === "questions") return word("until.questionsList");
   if (list.value === "prs") return word("until.prsList");
   if (list.set === "used" && list.value) return word("list.usedTitle", { name: word(columnOf(list, list.value)) });
@@ -32,13 +35,15 @@ export function listTitle(list: ListPlace): string {
  * bare number would read as the amount.
  */
 export const listHeading = (list: ListPlace, count: number) => `${listTitle(list)}${word("sep")}${word("list.count", { count, n: count.toLocaleString(i18n.resolvedLanguage ?? "en") })}`;
-export const listColumn = (list: ListPlace) => list.value ? word(columnOf(list, list.value)) : word("list.outcome");
+export const hasListValue = (list: ListPlace) => list.value !== null || list.set === "judged";
+export const listColumn = (list: ListPlace) => word(list.value ? columnOf(list, list.value)
+  : list.set === "judged" ? "judgments.count" : "list.outcome");
 export const usageValue = (value: ListValue | null) => value !== null && USAGE.has(value);
 
-export function writeValue(value: ListValue, amount: number): string {
+export function writeValue(value: ListValue | null, amount: number): string {
   switch (value) {
     case "lead": case "you": case "ai": case "other": case "runMs": return duration(amount);
-    case "submits": case "launches": case "calls": return format("times", amount);
+    case "submits": case "launches": case "calls": case "answer": case "accept": case "sendBack": case "stop": case null: return format("times", amount);
     case "questions": return format("questions", amount);
     case "prs": return format("prs", amount);
     case "newConversations": return format("times", amount);
@@ -49,7 +54,7 @@ export function writeValue(value: ListValue, amount: number): string {
 /**
  * Whether a list shows the column of the day each task finished, decided by what the list is, never by the rows read
  * so far: it is left out only from a list of the tasks that finished (or were accepted, or stopped) on one day, where
- * every row's day is that day. A list of the AI's use (tasks it worked on in the days) always shows it.
+ * every row's day is that day. A list by usage or judgment day always shows the finish date.
  */
 export const showsDays = (list: Pick<ListPlace, "set">, days: { from: string; to: string } | null) =>
-  list.set === "used" || !days || days.from !== days.to;
+  list.set === "used" || list.set === "judged" || !days || days.from !== days.to;

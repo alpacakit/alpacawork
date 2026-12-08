@@ -35,10 +35,14 @@ export const isAnalysisTallyBy = (by: AnalysisUsageBy | undefined): by is Analys
   analysisTallyBySchema.options.some(option => option === by);
 export type AnalysisAxisBy = z.infer<typeof analysisAxisBySchema>;
 export const isAnalysisAxisBy = (by: AnalysisUsageBy): by is AnalysisAxisBy => analysisAxisBySchema.options.some(option => option === by);
-export const analysisSetSchema = z.enum(['passed', 'reworked', 'stopped', 'doneUnaccepted', 'accepted', 'finished', 'unfinished', 'used']);
+export const analysisSetSchema = z.enum(['passed', 'reworked', 'stopped', 'doneUnaccepted', 'accepted', 'finished', 'unfinished', 'judged', 'used']);
 export const analysisTaskValues = ['lead', 'submits', 'questions', 'prs', 'you', 'ai', 'other'] as const;
 export const analysisUsageValues = ['launches', 'runMs', 'newConversations', 'tokens', 'output', 'input', 'cache', 'calls'] as const;
-export const analysisValueSchema = z.enum([...analysisTaskValues, ...analysisUsageValues]);
+export const analysisJudgmentValues = ['answer', 'accept', 'sendBack', 'stop'] as const;
+export type AnalysisJudgment = typeof analysisJudgmentValues[number];
+export const analysisValueSchema = z.enum([...analysisTaskValues, ...analysisUsageValues, ...analysisJudgmentValues]);
+export const analysisValuesForSet = (set: z.infer<typeof analysisSetSchema>) =>
+  set === 'used' ? analysisUsageValues : set === 'judged' ? analysisJudgmentValues : analysisTaskValues;
 
 const scope = {
   project: projectIdSchema.optional(),
@@ -92,7 +96,7 @@ export const analysisListInput = z.strictObject({
   if (input.set !== 'used' && input.by && !analysisTaskBySchema.safeParse(input.by).success)
     issue('by', 'This breakdown applies to AI usage');
   if (input.set !== 'used' && hasAnalysisUsageFilters(input)) issue('model', 'Model and effort filters apply to AI usage');
-  if (input.value && !(input.set === 'used' ? analysisUsageValues : analysisTaskValues).some(value => value === input.value))
+  if (input.value && !analysisValuesForSet(input.set).some(value => value === input.value))
     issue('value', 'Choose a value for this set');
   if (input.value === 'calls' && !isAnalysisTallyBy(input.by)) issue('value', 'Calls require a skill, tool or MCP breakdown');
 });
@@ -282,7 +286,9 @@ export const analysisAcceptedTotalsSchema = z.strictObject({
    */
   rounds: z.strictObject({ first: roundSum, later: roundSum }),
 });
-const taskTotals = { counts: analysisTaskCountsSchema, accepted: analysisAcceptedTotalsSchema };
+export const analysisJudgmentCountsSchema = z.strictObject({ answer: count, accept: count, sendBack: count, stop: count });
+export type AnalysisJudgmentCounts = z.infer<typeof analysisJudgmentCountsSchema>;
+const taskTotals = { counts: analysisTaskCountsSchema, accepted: analysisAcceptedTotalsSchema, judgments: analysisJudgmentCountsSchema };
 const tasksBreakdown = z.strictObject({
   by: analysisTaskBySchema,
   rows: z.array(z.strictObject({ ...breakdownRow, noOwnerRun: z.literal(true).optional(), finished: count, accepted: count, passed: count, share,
@@ -296,6 +302,7 @@ export type AnalysisWork = z.infer<typeof analysisWorkSchema>;
 
 export const analysisTasksViewSchema = z.strictObject({
   head: analysisHeadSchema, counts: pair(analysisTaskCountsSchema), accepted: pair(analysisAcceptedTotalsSchema),
+  judgments: pair(analysisJudgmentCountsSchema),
   ever: z.strictObject(taskTotals).nullable(),
   series: series(point.extend(taskTotals)).optional(), grass: z.strictObject({ from: analysisDaySchema, finished: z.array(count) }).optional(),
   breakdown: tasksBreakdown.nullable(),

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { analysisChartStart, analysisListInput, analysisTasksInput, analysisUsageInput } from '@alpacawork/contract/analysis';
 import { buckets, calendar, makeHead } from '@alpacawork/backend/test-dist/analysis/calendar.js';
-import { clocks, firstConversations, laterInstructions, launchOf, prLinks, reviewRounds, shareOf, taskOutcome, userQuestions,
+import { clocks, firstConversations, laterInstructions, launchOf, prLinks, reviewRounds, shareOf, taskOutcome, userJudgments, userQuestions,
   type RunEvidence } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { runUsageMs } from '@alpacawork/contract';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
@@ -110,6 +110,38 @@ test('stop uses the last real transition and the recorded cause at the local day
   assert.equal(calendar('America/New_York')(Date.parse('2026-03-08T04:59:59.999Z')), '2026-03-07');
 });
 
+test('each user judgment is counted on its action date, independently of the task outcome', () => {
+  const placement = { kind: 'placement', placementId: 'synthetic' } as const;
+  const stage = { version: 1, policyVersion: 'fixture', ruleId: 'fixture', hold: false } as const;
+  const log = [
+    event('q1', 'asked', 1, { actor: placement, askedTo: null, decide: [{ title: 'Pick a color' }] }),
+    event('a1', 'answered', 2, { questionId: 'q1' }),
+    event('q2', 'asked', 3, { actor: placement, askedTo: null, decide: [{ title: 'Pick a shape' }] }),
+    event('instruction', 'request_accepted', 4),
+    event('withdrawn', 'question_withdrawn', 5, { actor: placement, questionId: 'q2', originCauseId: 'instruction' }),
+    event('q3', 'asked', 6, { actor: placement, askedTo: null, decide: [{ title: 'Pick a time' }] }),
+    event('a3', 'answered', 7, { actor: placement, questionId: 'q3' }),
+    event('back', 'review_sent_back', 8, { actor: { kind: 'main', provider: 'codex', conversationId: 'fixture' } }),
+    event('accept', 'review_approved', 9, { fromState: 'waiting', toState: 'done' }),
+    event('redo', 'linked', 10, { fromState: 'done', toState: 'doing' }),
+    event('ai-report', 'reported', 11, { actor: placement, fromState: 'doing', toState: 'done' }),
+    event('accept-again', 'reported', 12, { fromState: 'doing', toState: 'done',
+      stage: { ...stage, action: 'report_done', baseState: 'done' } }),
+    event('hold', 'reported', 13, { fromState: 'doing', toState: 'held',
+      stage: { ...stage, action: 'hold', baseState: 'doing', hold: true } }),
+    event('repeat-hold', 'reported', 14, { fromState: 'held', toState: 'held' }),
+    event('unhold', 'reported', 15, { fromState: 'held', toState: 'stopped',
+      stage: { ...stage, action: 'unhold', baseState: 'stopped' } }),
+    event('linked-stop', 'linked', 16, { fromState: 'doing', toState: 'stopped' }),
+    event('stop', 'reported', 17, { fromState: 'doing', toState: 'stopped' }),
+  ];
+  assert.deepEqual(userJudgments(log, userQuestions(log)).sort((a, b) => a.at - b.at), [
+    { kind: 'answer', at: epoch + 2 }, { kind: 'answer', at: epoch + 4 },
+    { kind: 'sendBack', at: epoch + 8 }, { kind: 'accept', at: epoch + 9 },
+    { kind: 'accept', at: epoch + 12 }, { kind: 'stop', at: epoch + 13 }, { kind: 'stop', at: epoch + 17 },
+  ]);
+});
+
 const run = (extra: Partial<RunEvidence> = {}): RunEvidence => ({
   id: 'R1', task: 'T1', role: 'owner', agent: 'codex', session: { provider: 'codex', id: 'session' },
   launch: { adapter: 'codex', values: { model: 'fictional' } },
@@ -195,6 +227,8 @@ test('periods use civil days, complete calendar buckets, and a minimum share den
   assert.equal(shareOf(9, 9), null);
   assert.equal(shareOf(9, 10), 0.9);
   assert.equal(analysisListInput.safeParse({ set: 'used', period: 'all', value: 'calls', by: 'model', key: 'some-model' }).success, false);
+  assert.equal(analysisListInput.safeParse({ set: 'used', period: 'all', value: 'answer' }).success, false);
+  assert.equal(analysisListInput.safeParse({ set: 'judged', period: 'all', value: 'questions' }).success, false);
 });
 
 test('PR links use a normalized full repository key', () => {
