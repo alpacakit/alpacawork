@@ -11,7 +11,7 @@ import type { ListPlace, Span } from "./place";
 import { useTasksBreakdown, useChanges, useNear } from "./data";
 import { Causes } from "./Causes";
 import { Waits } from "./Waits";
-import type { ChangeMark } from "./rows";
+import type { Changes } from "./rows";
 import type { ChangesView } from "./contract";
 import { useViewStore } from "@/state/view-store";
 
@@ -30,8 +30,9 @@ const sumJudgments = (counts: AnalysisJudgmentCounts) => analysisJudgmentValues.
  * same days: finished tasks (with the calendar), the share without fixes, and what it took until acceptance. Then the
  * same numbers broken down. Every number opens the tasks behind it.
  */
-export const TasksLook = memo(function TasksLook({ view, span, root, days, open, zone, live = true }: { view: TasksView; span: Span; root: HTMLElement | null;
-  days: Days; open: Open; zone: string;
+export const TasksLook = memo(function TasksLook({ view, current, span, root, days, open, zone, live = true }: { view: TasksView;
+  /** Whether `view` is the answer for what is chosen now (not the last choice's, standing in until it comes). */
+  current: boolean; span: Span; root: HTMLElement | null; days: Days; open: Open; zone: string;
   /** False for the face's stand-in (FaceSkeleton): it reads nothing of its own. */
   live?: boolean }) {
   const { t } = useTranslation("analysis");
@@ -48,9 +49,7 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
   const ever = whole ? null : view.ever;
   const time = accepted.time, you = analysisUserWaitMs(time), total = analysisTimeMs(time);
   const project = useViewStore(state => state.project);
-  const changeRead = useChanges(project, span, live);
-  // Another project's or span's changes are never drawn on these charts while this one's are read.
-  const changes = useChangeMarks(changeRead.isPlaceholderData ? undefined : changeRead.data, view.head.timeZone);
+  const changes = useChangeMarks(useChanges(project, span, live), view.head, current);
 
   const countGap = before ? delta("tasks", now.passed, before.passed) : null;
   const shareGap = before ? shareDelta(now.share, before.share) : null;
@@ -323,12 +322,25 @@ function TasksBreakdown({ span, root, open }: { span: Span; root: HTMLElement | 
   </BreakdownSection>;
 }
 
-/** The changes of what Runs ran under, by their local days and in words, as the charts' marks (`analysis changes`). */
-function useChangeMarks(view: ChangesView | undefined, zone: string): ChangeMark[] {
+/**
+ * The changes to draw on the charts (`analysis changes`): only an answer for the project and days the charts show
+ * (`head`), whichever of the two answers comes first after another span is chosen; until then "reading". The read is
+ * for what is chosen now, so it is said to have failed only on charts drawn for that too (`current`), not on the last
+ * choice's standing in until theirs comes.
+ */
+export function changesFor(read: { data?: ChangesView; isError: boolean }, head: TasksView["head"], current: boolean): ChangesView["changes"] | "reading" | "failed" {
+  const view = read.data;
+  if (view && view.head.project === head.project && view.head.period.from === head.period.from && view.head.period.to === head.period.to)
+    return view.changes;
+  return read.isError && current ? "failed" : "reading";
+}
+/** The changes, by their local days and in words, as the charts' marks. */
+function useChangeMarks(read: { data?: ChangesView; isError: boolean }, head: TasksView["head"], current: boolean): Changes {
   const { t } = useTranslation("analysis");
-  if (!view) return [];
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" });
-  return view.changes.map(change => ({ day: day.format(new Date(change.at)), words: change.changes.map(each => changeWords(each, t)) }));
+  const changes = changesFor(read, head, current);
+  if (!Array.isArray(changes)) return changes;
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: head.timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+  return changes.map(change => ({ day: day.format(new Date(change.at)), words: change.changes.map(each => changeWords(each, t)) }));
 }
 /**
  * One change in words: a skill or an instruction file by its name (its versions are digests, which say nothing), the

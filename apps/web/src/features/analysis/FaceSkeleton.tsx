@@ -22,7 +22,7 @@ export const FaceSkeleton = memo(function FaceSkeleton({ look, span, bucket }: {
   const { tasks, usage, days, series } = standIn(span, bucket);
   const none = () => {};
   return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton="analysis" data-face-skeleton>
-    <div inert>{look === "tasks" ? <TasksLook view={tasks} span={span} root={null} days={days} open={none} zone="" live={false} />
+    <div inert>{look === "tasks" ? <TasksLook view={tasks} current={false} span={span} root={null} days={days} open={none} zone="" live={false} />
       : <UsageLook view={usage} span={span} root={null} tasks={tasks} days={days} open={none} zone="" series={series} live={false} />}</div>
   </div>;
 }, (before, next) => before.look === next.look && before.bucket === next.bucket && sameSpan(before.span, next.span));

@@ -4,7 +4,8 @@ import { analysisHome, type AnalysisPlace } from "../src/features/analysis/place
 import { AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { useState } from "react";
 import { ChartHead, PointerTip, Rule, RuleCard, Rules } from "../src/features/analysis/parts";
-import { BarChart, ChartGroup, changesByBin, Parts, Row } from "../src/features/analysis/rows";
+import { BarChart, ChartGroup, changesByBin, Parts, Row, type Changes } from "../src/features/analysis/rows";
+import { changesFor } from "../src/features/analysis/TasksLook";
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TodayMarks } from "../src/features/analysis/FaceSwitch";
@@ -395,6 +396,37 @@ test("a bin says each change once, however many agents took it on its days", () 
     { day: "2026-11-30", words: ["スキル plan を追加"] },
   ]);
   expect([...marks]).toEqual([[1, ["alpacawork 0.1.6 → 0.1.7", "スキル review を更新"]]]);
+});
+
+test("the changes' line stands while the changes are read, so their arrival moves no chart", () => {
+  const bins = [{ from: "2026-11-24", to: "2026-11-24", complete: true }, { from: "2026-11-25", to: "2026-11-25", complete: true }];
+  const rows = [{ name: "終わったタスク", total: () => "1" }];
+  const group = (changes: Changes) => <ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}} changes={changes}>
+    <Row row={0} left={<span>期間の数</span>}><BarChart row={0} height="h-16" scale={{ top: 4, label: "4" }} values={() => [["", 1]]} /></Row>
+  </ChartGroup>;
+  const view = render(group("reading"));
+  const strip = () => view.container.querySelector("[data-change-strip]");
+  expect(strip()).not.toBeNull();
+  expect(strip()!.querySelectorAll("[data-bin]")).toHaveLength(0);
+  view.rerender(group([{ day: "2026-11-25", words: ["alpacawork 0.1.6 → 0.1.7"] }]));
+  expect(strip()!.querySelectorAll("[data-bin]")).toHaveLength(1);
+  view.rerender(group([]));
+  expect(strip()).not.toBeNull();
+  view.unmount();
+});
+
+test("only the changes of the project and days the charts show are drawn on them", () => {
+  const head = (from: string, to: string) => ({ timeZone: "UTC", today: to, firstDay: "2026-11-01", project: null as string | null, period: { from, to }, previous: null });
+  const week = head("2026-12-02", "2026-12-08"), month = head("2026-11-11", "2026-12-08");
+  const change = { id: "c1", at: "2026-11-19T03:00:00Z", run: "R1", task: "T1", agent: "claude", changes: [{ what: "version" as const, name: null, from: "0.1.6", to: "0.1.7" }] };
+  const answer = (of: typeof week) => ({ head: of, runs: { launched: 1, recorded: 1 }, changes: [change], total: 1, cursor: null });
+  // The next span's answer, or another project's, while the last span's charts still stand: theirs are on the way.
+  expect(changesFor({ data: answer(month), isError: false }, week, false)).toBe("reading");
+  expect(changesFor({ data: answer({ ...month, project: "P2" }), isError: false }, month, true)).toBe("reading");
+  // The next span's changes could not be read: said on its own charts, not on the last span's standing in until they come.
+  expect(changesFor({ data: undefined, isError: true }, week, false)).toBe("reading");
+  expect(changesFor({ data: undefined, isError: true }, month, true)).toBe("failed");
+  expect(changesFor({ data: answer(month), isError: false }, month, true)).toEqual([change]);
 });
 
 test("the face's stand-in asks the server for nothing, so the face's own answer is read first", async () => {
