@@ -28,21 +28,28 @@ describe("the conversation made smaller from its largest", () => {
   });
   it("goes back to a height the hand left a little under its largest", () => {
     const sized = { ...FIRST, height: Math.round(tallest * 0.85) };
-    const back = placeFrame(restoredFrame(sized, at, input), at, input, true);
+    const back = placeFrame(restoredFrame(sized, placeMaximized(placeFrame(sized, at, input, true), at), at, input), at, input, true);
     expect(back.height).toBe(sized.height);
   });
   it("visibly shrinks to its first height after the hand sized it to the full height", () => {
     // Dragged to the full height and nearly the full width, then maximized: the frame it had is nearly as large.
     const dragged = { ...FIRST, width: placeMaximized(placeFrame(FIRST, at, input, true), at).width - 40, height: tallest };
     const most = placeMaximized(placeFrame(dragged, at, input, true), at);
-    const back = placeFrame(restoredFrame(dragged, at, input), at, input, true);
+    const back = placeFrame(restoredFrame(dragged, most, at, input), at, input, true);
     expect(clearlySmaller(back, at)).toBe(true);
     expect(back.height).toBe(placeFrame(FIRST, at, input, true).height);
   });
   it("goes to its first height, as narrow as the hand left it, when only its width was made smaller", () => {
     const narrow = { ...FIRST, width: 500, height: tallest };
-    const back = placeFrame(restoredFrame(narrow, at, input), at, input, true);
+    const back = placeFrame(restoredFrame(narrow, placeMaximized(placeFrame(narrow, at, input, true), at), at, input), at, input, true);
     expect([back.width, back.height]).toEqual([500, placeFrame(FIRST, at, input, true).height]);
+  });
+  it("never goes taller than it is drawn, and in a room at its least height goes narrower", () => {
+    const kept = { ...FIRST, width: 770, height: 790 };
+    const low = placeMaximized(placeFrame(FIRST, at, input, true), at), lower = { ...low, height: 700 };
+    expect(placeFrame(restoredFrame(kept, lower, at, input), at, input, true).height).toBeLessThan(700);
+    const tiny = { ...at, bottom: 260 }, least = placeMaximized(placeFrame(kept, tiny, input, true), tiny);
+    expect(placeFrame(restoredFrame(kept, least, tiny, input), tiny, input, true).width).toBeLessThan(least.width);
   });
 });
 

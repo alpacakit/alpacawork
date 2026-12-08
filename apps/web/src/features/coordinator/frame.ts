@@ -113,14 +113,16 @@ export function clearlySmaller(placed: Placed, room: Room) {
   return placed.width <= SMALLER * most.width || placed.height <= SMALLER * most.height;
 }
 /**
- * What the head's ↙↗ puts back in `room` (the input `input` tall): the last frame the hand left clearly smaller
- * (`smaller`; unset, where it first stands). Where its height is not clearly lower than the tallest in this room (sized
- * nearly as tall by the hand, smaller only across, or kept in a larger room), at its first height (FIRST_SHARE, under
- * SMALLER): so the press always visibly makes the conversation lower.
+ * What the head's ↙↗ puts back from the frame drawn `now` in `room` (the input `input` tall): the last frame the hand
+ * left clearly smaller (`smaller`; unset, where it first stands), where it is drawn clearly lower than `now` (at most
+ * SMALLER of it). Otherwise (sized nearly as tall by the hand, smaller only across, or kept where the room is taller) at
+ * its first height (FIRST_SHARE), and where it is not clearly narrower than `now` either, at the first width: so the
+ * press always visibly makes it smaller, even where the room has it at its least height.
  */
-export function restoredFrame(smaller: Frame | null, room: Room, input: number): Frame {
+export function restoredFrame(smaller: Frame | null, now: Placed, room: Room, input: number): Frame {
   const back = smaller ?? FIRST, at = placeFrame(back, room, input, true);
-  return at.height <= SMALLER * placeMaximized(at, room).height ? back : { ...back, height: FIRST.height };
+  if (at.height <= SMALLER * now.height) return back;
+  return { ...back, width: at.width <= SMALLER * now.width ? back.width : FIRST.width, height: FIRST.height };
 }
 
 const frameCodec = jsonCodec<Frame | null>((value) => {

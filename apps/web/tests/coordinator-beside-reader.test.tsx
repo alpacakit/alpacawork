@@ -50,6 +50,7 @@ test('narrowed beside the reader, sized up and down or moved up and down, it is 
 test('at its first height and moved up, it stays as tall as it was drawn', () => {
   const { hand, start } = holding({ ...byLeft, height: null }, 1000);
   expect(moved(hand, start, 0, -200).height).toBe(start.placed.height);
+  expect(moved(hand, start, 16, 0).height).toBeNull();
 });
 
 test('at its least beside the reader, a side pulled leaves the other side where it is', () => {
