@@ -123,12 +123,9 @@
   --you-ground: oklch(95.5% 0.022 225);
   --you-hover: oklch(93% 0.03 225);
   /* The ground of a question put to you in History, in the turn's own hue, so it pairs with your rows' ground while
-     staying apart from it; a step deeper while it waits on your answer, and a step deeper again pointed at. Soft words
-     keep 4.5:1 on all four. */
+     staying apart from it; a step deeper pointed at. Soft words keep 4.5:1 on both. */
   --question-ground: oklch(97% 0.022 75);
   --question-hover: oklch(95.8% 0.03 74);
-  --question-wait: oklch(94.4% 0.05 68);
-  --question-wait-hover: oklch(93% 0.06 66);
   /* How much ink a History row's words at rest (row-words) and the words along the time line (trail) take. The light
      greys sit near the ink, so these sit nearer still: the words stay over the time and the party beside them. */
   --row-words-share: 85%;
@@ -249,8 +246,6 @@
   --you-hover: oklch(31% 0.03 202);
   --question-ground: oklch(28.3% 0.024 64);
   --question-hover: oklch(30% 0.03 64);
-  --question-wait: oklch(31.5% 0.046 66);
-  --question-wait-hover: oklch(33.3% 0.054 66);
   --row-words-share: 70%;
   --trail-share: 75%;
   --well: color-mix(in oklab, var(--hover) 70%, transparent);
@@ -292,9 +287,6 @@
    tone.ts gives its state the same grey. */
 [data-held] {
   --turn: var(--muted);
-  /* A held task's question waits in grey too: its waiting ground falls back to the ground a question already answered has. */
-  --question-wait: var(--question-ground);
-  --question-wait-hover: var(--question-hover);
 }
 
 @theme inline {
@@ -314,8 +306,6 @@
   --color-party-you: var(--party-you);
   --color-question-ground: var(--question-ground);
   --color-question-hover: var(--question-hover);
-  --color-question-wait: var(--question-wait);
-  --color-question-wait-hover: var(--question-wait-hover);
   --color-press: var(--press);
   --color-press-line: var(--press-line);
   --color-turn: var(--turn);

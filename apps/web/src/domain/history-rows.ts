@@ -213,19 +213,17 @@ export function historyRows(reports: readonly ReportEvent[], open: OpenTask, tas
 }
 
 /**
- * What ground a row stands on: yours (where you spoke), a question put to you that was answered or still waits on your
- * answer, or none. Your rows and an answered question's keep their ground open and closed, so opening one is no jump of
- * its ground or the room outside it. A waiting question keeps that room too, but open it takes the page's ground as any
- * row does: its warm ground marks that your answer is owed among the closed rows, and once open it is read and answered
- * rather than found. A question that closed without an answer (withdrawn, expired, replaced by the next request) takes
- * none: there is no answer to go back to.
+ * What ground a row stands on: yours (where you spoke), a question put to you that was answered, or none. Your rows and
+ * an answered question's keep their ground open and closed, so opening one is no jump of its ground or the room outside
+ * it. A question still waiting on your answer takes none: it reads as any row, and its own line says it waits on you. A
+ * question that closed without an answer (withdrawn, expired, replaced by the next request) takes none too: there is no
+ * answer to go back to.
  */
-export type RowGround = 'plain' | 'yours' | 'question' | 'question-waiting' | 'question-waiting-open';
-export function rowGround({ report, flow, outcome }: Pick<HistoryRow, 'report' | 'flow' | 'outcome'>, open: boolean): RowGround {
+export type RowGround = 'plain' | 'yours' | 'question';
+export function rowGround({ report, flow, outcome }: Pick<HistoryRow, 'report' | 'flow' | 'outcome'>): RowGround {
   if (flow.from.party === 'you') return 'yours';
   // Only a question put to you stands out; one put to another AI reads as any row.
   if (report.kind !== 'question' || report.askedTo !== 'user') return 'plain';
-  if (outcome?.kind === 'waiting' && outcome.on === 'you') return open ? 'question-waiting-open' : 'question-waiting';
   return outcome?.kind === 'answered' ? 'question' : 'plain';
 }
 
