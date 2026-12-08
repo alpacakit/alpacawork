@@ -6,6 +6,7 @@ import { decideOf, isOther, isStop, offeredChoices, readAnswerTo, type Choice, t
 import type { RowAnswer } from "@/domain/history-rows";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
+import { Tag } from "@/components/ui/tag";
 import { TextMark } from "@/components/ui/text-mark";
 import { useInputDraft, answerInDraft, focusCoordinator } from '@/features/coordinator/editor/draft';
 import { answersIn, toggleAnswer, choiceAnswer, sameAnswer, sameQuestion, type Answer } from '@/features/coordinator/editor/document';
@@ -84,10 +85,16 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
   return { asked, choices };
 }
 
+/** A choice's box, the same while it waits (a button) and once closed (a record of it). */
+const CHOICE_BOX = "min-h-control-sm px-2.5 py-1 text-left text-sm whitespace-normal";
+
 /**
  * One choice of a question as both its waiting and its closed form draw it: its name, the recommended mark, what
  * choosing it means and what the asker said about it. `press` makes it the waiting question's button; without it the
- * choice is a record of what was offered, and `selected` adds the check that says it was picked.
+ * choice is a record of what was offered, in a box of the same shape and place as that button, and `selected` adds the
+ * check that says it was picked. Recommended stands inside the box right after the name either way, so which choice was
+ * recommended reads from the names alone. While the question waits it takes the orange of what waits on you; on a record
+ * the boxes are grey outlines and the mark a quiet Tag, so the picked box's colour is the only one.
  */
 function ChoiceItem({ task, onFollow, question, choice, selected, className, recommendedWord, stopMarkWord, chosenWord, press }: {
   task: MarkdownTask; onFollow: (id: string) => void; question: Question; choice: Choice; selected: boolean;
@@ -99,20 +106,20 @@ function ChoiceItem({ task, onFollow, question, choice, selected, className, rec
   const face = <>
     {other && <Icon name="edit" className="size-3.5 flex-none text-muted" />}
     <span className={!press && !selected ? "text-soft" : undefined}>{choice.name}</span>
-    {recommended && <span data-recommended
-      className="ml-1.5 flex-none rounded-full border border-turn bg-lit px-1.5 text-xs whitespace-nowrap text-turn">{recommendedWord}</span>}
+    {recommended && (press
+      ? <span data-recommended className="ml-1.5 flex-none rounded-full border border-turn bg-lit px-1.5 text-xs whitespace-nowrap text-turn">{recommendedWord}</span>
+      : <Tag data-recommended className="ml-1.5">{recommendedWord}</Tag>)}
     {isStop(question, choice) && <Icon name="close" aria-label={stopMarkWord} className="ml-1.5 size-3.5 flex-none text-muted" />}
     {!press && selected && <><Icon name="check" className="ml-1.5 size-3.5 flex-none text-party-you" /><span className="sr-only">{chosenWord}</span></>}
   </>;
   return <div className={cn("min-w-0", choice.text && "w-full")}>
-    {press ? <Button variant="outline" aria-pressed={selected} className={cn("whitespace-normal text-left", className,
+    {press ? <Button variant="outline" aria-pressed={selected} className={cn(className,
       other && !selected && "border-dashed bg-transparent text-muted hover:text-ink", selected && "border-turn bg-picked hover:bg-picked-hover")}
       disabled={press.disabled} onMouseDown={press.onMouseDown} onClick={press.onClick}>{face}</Button>
-      : selected
-        ? <div data-answer-choice className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid border-party-you bg-you-ground whitespace-normal text-left px-2.5 py-1 text-sm">{face}</div>
-        : <div className="inline-flex items-center justify-center gap-1.5 border border-solid border-transparent px-2.5 py-1 whitespace-normal text-left text-sm">{face}</div>}
+      : <div data-answer-choice={selected || undefined} className={cn("inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid", CHOICE_BOX,
+        selected ? "border-party-you bg-you-ground" : "border-line")}>{face}</div>}
     {choice.text ? <div className="mt-type-close pl-2.5"><MarkdownBody text={choice.text} task={task} onFollow={onFollow} report /></div> : null}
-    {choice.recommended ? <p data-recommended-why className="m-0 mt-type-close pl-2.5 text-sm text-turn">{choice.recommended}</p> : null}
+    {choice.recommended ? <p data-recommended-why className={cn("m-0 mt-type-close pl-2.5 text-sm", press ? "text-turn" : "text-muted")}>{choice.recommended}</p> : null}
   </div>;
 }
 
@@ -164,7 +171,7 @@ export function WaitingReportActions({ task, question, onFollow }: { task: TaskD
   if (!asked) return null;
   const { questions } = asked;
   return <QuestionPanel mode="waiting" questions={questions} task={task} onFollow={onFollow}
-    choices={question => choices(question, "h-auto min-h-control-sm bg-lit px-2.5 py-1 text-sm narrow:min-h-11", onFollow)}
+    choices={question => choices(question, cn(CHOICE_BOX, "h-auto bg-lit narrow:min-h-11"), onFollow)}
     under={question => <p data-ask-hint role="status" className="m-0 text-sm text-turn not-empty:mt-1.5">
       {!!refused && sameAnswer(refused, { task: task.id, question: asked.id, n: question.n }) && (refused.words
         ? <Button variant="ref" className="text-turn decoration-turn pointer-coarse:min-h-11" onClick={() => focusCoordinator({ task: task.id, question: asked.id, n: question.n })}>{t(refused.said ? "swipe.writeAfterOther" : "swipe.otherWords")}</Button>
