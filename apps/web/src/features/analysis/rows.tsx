@@ -542,10 +542,13 @@ function DayWindow({ day, changes, changeRoom, say, room, at, box, onList, onPar
   return <div ref={self} role="presentation" data-day-window=""
     className="fixed z-(--layer-popover) w-max max-w-[calc(100vw-8px)] overflow-y-auto rounded-md border border-line bg-raised px-3 py-2.5 text-base shadow-float">
     <div className="-mx-1.5 flex items-center justify-between gap-2 text-soft">{step(-1, first)}<span>{day}</span>{step(1, last)}</div>
-    {/* Every day's list in one cell, each unseen but the day's, wrapping within the window's width (they never widen it). */}
-    {changeRoom.length > 0 && <div className="mt-1 mb-2 grid border-b border-rule pb-2 text-sm text-ink [contain:inline-size] *:col-start-1 *:row-start-1">
+    {/* Every day's list in one cell, each unseen but the day's, wrapping within the window's width (they never widen it);
+        a day without any says so. Some lines at most, the rest read by scrolling it, so one busy day does not make every
+        day's window tall. */}
+    {changeRoom.length > 0 && <div className="mt-1 mb-2 grid max-h-24 overflow-y-auto overscroll-contain border-b border-rule pb-2 text-sm text-ink [contain:inline-size] *:col-start-1 *:row-start-1">
       {changeRoom.map((words, index) => <WindowChanges key={index} words={words} className="invisible" />)}
-      {changes && <WindowChanges data-window-changes="" words={changes} />}
+      {changes ? <WindowChanges data-window-changes="" words={changes} />
+        : <p className="flex items-baseline text-soft"><TextMark className="me-2"><ChangeDiamond className="size-2" /></TextMark>{t("change.none")}</p>}
     </div>}
     <div className="mt-1 flex items-baseline justify-between gap-6"><span className="text-muted">{say.name}</span><Total className="text-ink" written={say.total(at)} /></div>
     {/* As wide, and its columns as wide, as the widest any of the row's days takes (legendRoom): stepping to another day
