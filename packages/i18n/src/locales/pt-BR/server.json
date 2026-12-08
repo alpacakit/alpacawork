@@ -4,12 +4,12 @@
     "catalogChanged": "Verificação alterada na lista de verificações ({{entry}})",
     "changedField": "{{field}}: {{before}} → {{after}}",
     "fields": {
-      "text": "Verificação",
-      "when": "Quando",
-      "pass": "Condição de aprovação",
-      "how": "Como verificar",
       "command": "Comando",
-      "path": "Pasta"
+      "how": "Como verificar",
+      "pass": "Condição de aprovação",
+      "path": "Pasta",
+      "text": "Verificação",
+      "when": "Quando"
     },
     "globalLinked": "Verificação global vinculada ({{entry}})",
     "itemExcluded": "Item excluído da lista de verificação ({{item}})"

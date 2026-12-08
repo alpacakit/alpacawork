@@ -258,6 +258,11 @@ function remove(db: DatabaseSync, change: CatalogChange, entry: Entry, kind: 'de
 /** The fields a change shows in History, in the order the check reads. */
 const shownFields = ['text', 'when', 'pass', 'how', 'command', 'path'] as const;
 const changedFields = (before: Definition, after: Definition) => shownFields.filter(field => before[field] !== after[field]);
+const fieldLabels = (t: ReturnType<typeof serverText>): Record<typeof shownFields[number], string> => ({
+  text: t('server:checklistHistory.fields.text'), when: t('server:checklistHistory.fields.when'),
+  pass: t('server:checklistHistory.fields.pass'), how: t('server:checklistHistory.fields.how'),
+  command: t('server:checklistHistory.fields.command'), path: t('server:checklistHistory.fields.path'),
+});
 
 export function writeCatalog(root: string, projectId: string, expectedRevision: number, input: CatalogWrite,
   actor: TaskActor, caller: Caller, opId: string) {
@@ -347,7 +352,7 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
           : changed ? t('server:checklistHistory.catalogChanged', { entry })
           : t('server:checklistHistory.catalogAdded', { entry }),
         description: changed ? changedFields(changed.before, changed.after)
-          .map(field => t('server:checklistHistory.changedField', { field: t(`server:checklistHistory.fields.${field}`),
+          .map(field => t('server:checklistHistory.changedField', { field: fieldLabels(t)[field],
             before: changed.before[field] ?? '', after: changed.after[field] ?? '' })).join('\n')
           : input.kind === 'added' ? input.definition.text : input.kind === 'promoted' ? input.input.text ?? entry : entry,
         fromState: null, toState: null, runId: caller.runId });

@@ -4,12 +4,12 @@
     "catalogChanged": "Comprobación cambiada en la lista de comprobaciones ({{entry}})",
     "changedField": "{{field}}: {{before}} → {{after}}",
     "fields": {
-      "text": "Comprobación",
-      "when": "Cuándo",
-      "pass": "Condición de aprobación",
-      "how": "Cómo verificar",
       "command": "Comando",
-      "path": "Carpeta"
+      "how": "Cómo verificar",
+      "pass": "Condición de aprobación",
+      "path": "Carpeta",
+      "text": "Comprobación",
+      "when": "Cuándo"
     },
     "globalLinked": "Comprobación global vinculada ({{entry}})",
     "itemExcluded": "Elemento de la lista excluido ({{item}})"

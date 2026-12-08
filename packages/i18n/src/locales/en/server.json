@@ -4,12 +4,12 @@
     "catalogChanged": "Check changed in the list of checks: {{entry}}",
     "changedField": "{{field}}: {{before}} → {{after}}",
     "fields": {
-      "text": "Check",
-      "when": "When",
-      "pass": "Pass condition",
-      "how": "How to verify",
       "command": "Command",
-      "path": "Folder"
+      "how": "How to verify",
+      "pass": "Pass condition",
+      "path": "Folder",
+      "text": "Check",
+      "when": "When"
     },
     "globalLinked": "Global check linked: {{entry}}",
     "itemExcluded": "Checklist item excluded: {{item}}"
