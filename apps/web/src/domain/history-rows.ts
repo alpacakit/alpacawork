@@ -24,9 +24,12 @@ export type RowOutcome =
 /**
  * One row. `older`: the records right below it with the same words and the same body, newest first, which it stands for.
  * `sameTitle`: the row above has the same words over a different body, so what this one says is that they differ.
+ * `answer`: the answer that closed its question, where it was answered.
  */
 export type HistoryRow = { key: string; report: ReportEvent; flow: Flow; name: RowName;
-  older: readonly ReportEvent[]; sameTitle: boolean; outcome: RowOutcome | null; asks?: string };
+  older: readonly ReportEvent[]; sameTitle: boolean; outcome: RowOutcome | null; asks?: string; answer?: RowAnswer };
+/** The answer that closed a question, as its row draws it: the choices it named and the words it was written with. */
+export type RowAnswer = Pick<ReportEvent, 'picks' | 'answerText'>;
 
 type Said = { report: ReportEvent; flow: Flow };
 
@@ -200,8 +203,10 @@ export function historyRows(reports: readonly ReportEvent[], open: OpenTask, tas
   };
   return foldRepeats(shown).map(row => {
     const asks = row.report.kind === 'answer' && row.report.answers ? questions.get(`${row.report.taskId}:${row.report.answers}`) : undefined;
+    const answer = row.report.kind === 'question' ? answers.get(`${row.report.taskId}:${row.report.id}`)?.report : undefined;
     return { key: row.report.key, report: row.report, flow: row.flow, name: rowName(row.flow, agentAt && ((end, side) => agentAt(end, row.report.at, side))), older: row.older, sameTitle: row.sameTitle,
-      outcome: outcomeOf(row), ...(asks ? { asks } : {}) };
+      outcome: outcomeOf(row), ...(asks ? { asks } : {}),
+      ...(answer && (answer.picks || answer.answerText !== undefined) ? { answer: { ...(answer.picks ? { picks: answer.picks } : {}), ...(answer.answerText !== undefined ? { answerText: answer.answerText } : {}) } } : {}) };
   });
 }
 
@@ -237,7 +242,7 @@ export function sameRow(a: HistoryRow, b: HistoryRow): boolean {
     const keys = Object.keys(left);
     return keys.length === Object.keys(right).length && keys.every(key => same(left[key], right[key]));
   };
-  return a === b || a.sameTitle === b.sameTitle && a.asks === b.asks && same(a.name, b.name) && same(a.outcome, b.outcome)
+  return a === b || a.sameTitle === b.sameTitle && a.asks === b.asks && same(a.answer, b.answer) && same(a.name, b.name) && same(a.outcome, b.outcome)
     && a.older.length === b.older.length && a.older.every((each, at) => fields(each, b.older[at]!)) && fields(a.report, b.report) && same(a.flow, b.flow);
 }
 
@@ -255,8 +260,8 @@ const plainLine = (text: string) => { const line = text.trim(); return !line.inc
  * as those words are not cut where they are drawn (measured there: RecordRow). By what an open row shows:
  * - anything that only stands open makes it more: the title a repeat stands for (sameTitle), the question an answer was
  *   to (asks) and what it quoted, a note's own words, the place to answer an open question, the causes of a failure, the
- *   earlier repeats folded under it, the files an answer came with, and where it leads (`leadsOn`: that it was taken in, another Task it
- *   names);
+ *   earlier repeats folded under it, the files an answer came with, where it leads (`leadsOn`: that it was taken in, another Task it
+ *   names), and the fixed text of a closed question asked of you (`more`), which its row draws from what it was asked;
  * - with no body (a report or question that is its title alone, a change of state, a Run's end or failure, a stop
  *   carried on), the open row is the same words under the same head: nothing more;
  * - with a body (a report's, an instruction's, an answer's, the Coordinator's reply, your words to it), only when the
@@ -264,9 +269,9 @@ const plainLine = (text: string) => { const line = text.trim(); return !line.inc
  *   a preview, words whose line breaks the closed row ran together, or anything drawn as more than text (a link, a
  *   picture, an attached file, a Task's number) are more.
  */
-export function closedSaysAll(row: HistoryRow, words: string, leadsOn: boolean): boolean {
+export function closedSaysAll(row: HistoryRow, words: string, leadsOn: boolean, more = false): boolean {
   const { report } = row;
-  if (leadsOn || row.sameTitle || row.asks || row.older.length || report.quote || report.note?.description || report.question || report.causes?.length || report.answerFiles?.files.length) return false;
+  if (more || leadsOn || row.sameTitle || row.asks || row.older.length || report.quote || report.note?.description || report.question || report.causes?.length || report.answerFiles?.files.length) return false;
   if (report.description) return words === report.description.trim() && plainLine(report.description);
   // Your words to the Coordinator are drawn whole under the head, as written. The address they open with when sent to
   // this Task (its number and title) is where they went, which the row's place already says, not more of what they say.

@@ -78,7 +78,7 @@ import { ChecklistOf, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
 import { useFeedWordSet } from "./turns/task-facts";
 import { HeldCheckCount, HeldCheckFold, TurnCheckCount, TurnCheckFold } from "./turns/TurnChecks";
-import { FeedTask, FeedWaitingActions } from './WaitingReportActions';
+import { ClosedQuestion, FeedTask, FeedWaitingActions } from './WaitingReportActions';
 import { questionReports } from '@/domain/question-reports';
 import { reviewReports } from '@/domain/review-reports';
 import { AttachmentCards } from "./Attachments";
@@ -1040,7 +1040,13 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   const checklist = useContext(ChecklistOf), checks = useTurnChecks(checklist, figures && { from: figures.from, to: report.at });
   // While History's checklist is read, a record that ended a request keeps the room its count will take.
   const checksHeld = !checks && checklist === null && !!figures;
-  const all = closedSaysAll(row, words, !!(received || elsewhere.length || checks || checksHeld));
+  // A question asked of you that closed keeps what it asked in its projection (the text and choices fixed when it was
+  // asked), so opening it can read the record even after the wait is gone. A question's body is more than its closed
+  // words show even where the record itself says nothing else, so such a row always opens.
+  const frozen = !report.note?.description && !report.question && report.kind === "question" && report.askedTo === "user"
+    ? task.questions.find(each => each.id === report.id && each.destination.kind === "user" && each.state !== "open")
+    : undefined;
+  const all = closedSaysAll(row, words, !!(received || elsewhere.length || checks || checksHeld), !!frozen);
   // A Run's end and a failure say their reason whole, on as many lines as it takes: never cut, never measured.
   const uncut = report.kind === "run_end" || report.kind === "error";
   const [fits, setFits] = useState<boolean | null>(null);
@@ -1135,6 +1141,7 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
           <RowFold label={t("reportFeed.sentBody")}><RecordBody report={report} {...context} copy /></RowFold></>
         : <RecordBody report={report} {...context}>
           {asks && <>{checkFold}<FeedWaitingActions question={asks} onFollow={onFollow} /></>}
+          {frozen && open && <ClosedQuestion task={task} asked={frozen} answer={row.answer} onFollow={onFollow} />}
         </RecordBody>}
       {!asks && checkFold}
       {/* Where it leads (another Task it names) or that it was taken in: a line of its own under what it says. */}

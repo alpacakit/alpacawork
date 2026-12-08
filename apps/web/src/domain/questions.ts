@@ -48,3 +48,43 @@ export function offeredChoices(question: Question, names: { stop: string; other:
     ...question.stop === null ? [] : [{ name: names.stop, answer: answerKey(question.n, STOP_WORD), text: question.stop, recommended: null }],
     { name: names.other, answer: answerKey(question.n, OTHER_WORD), text: "", recommended: null }];
 }
+
+/**
+ * What a closed question's answer says, as its row reads it: the choice picked for each question number it still
+ * offers, the words written beyond the answer's `<n>-<word>` labels, and the whole fixed answer text when it named no
+ * choice the question offers (an older answer, whose choices cannot be marked). `answerText` is the answer's fixed text;
+ * `picks` are the choices the answer named when it came (HistoryEvent `picks`).
+ */
+export type ReadAnswerTo = {
+  /** The choice's name in the question, by the question's number, for each pick the question still offers. */
+  picks: ReadonlyMap<string, string>;
+  /** The words the answer wrote under its labels; null when it wrote none or its fixed text is shown whole (`raw`). */
+  words: string | null;
+  /** Its fixed text, shown as it is when no choice it names can be marked here. */
+  raw: string | null;
+};
+const ANSWER_LABEL = /^([1-9]\d*)-(\S+)[ \t]*/;
+export function readAnswerTo(questions: readonly Question[], answer: { picks?: readonly { n: number; choice: string }[]; answerText?: string }): ReadAnswerTo {
+  const byNumber = new Map(questions.map(question => [question.n, question.choices]));
+  const picks = new Map<string, string>();
+  for (const pick of answer.picks ?? []) {
+    const n = String(pick.n), choice = byNumber.get(n)?.find(each => each.name.trim() === pick.choice);
+    if (choice) picks.set(n, choice.name);
+  }
+  const text = answer.answerText?.trim();
+  if (!text) return { picks, words: null, raw: null };
+  // A choice's name is marked above; `other` names none, so its words stand as the answer's own. A label is an item's
+  // `<n>-<word>` at the start of a line, the words after it the person's.
+  const words: string[] = [];
+  let other = false;
+  for (const line of text.split("\n")) {
+    let rest = line.trim();
+    for (let found; (found = ANSWER_LABEL.exec(rest));) {
+      if (found[2] === OTHER_WORD || found[2] === STOP_WORD) other = true;
+      rest = rest.slice(found[0].length);
+    }
+    if (rest) words.push(rest);
+  }
+  if (!picks.size && !other) return { picks, words: null, raw: text };
+  return { picks, words: words.join("\n").trim() || null, raw: null };
+}

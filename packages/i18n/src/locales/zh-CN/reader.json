@@ -1,10 +1,12 @@
 {
   "answer": {
+    "chosen": "已选择",
     "other": "其他",
     "question": "提问 {{n}}/{{total}}",
     "stop": "停止",
     "stopMark": "选择后将停止任务",
-    "write": "填写回答"
+    "write": "填写回答",
+    "yourAnswer": "你的回答"
   },
   "brief": {
     "recommended": "推荐"
