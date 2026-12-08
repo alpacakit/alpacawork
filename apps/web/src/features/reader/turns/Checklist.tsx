@@ -90,7 +90,7 @@ function ChecklistBar({ taskId, projectId, list, read, last }: {
   return <section>
     <button ref={toggle} type="button" data-checklist-toggle aria-expanded={open}
       aria-controls={drawer}
-      className={`${ROW} min-h-9 items-center justify-between gap-2 rounded-t-md border-b border-rule bg-lit px-2.5 py-1.5 text-sm hover:bg-hover narrow:min-h-11 narrow:py-2`}
+      className={`${ROW} min-h-9 items-center justify-between gap-2 rounded-md border-b border-transparent bg-lit px-2.5 py-1.5 text-sm hover:bg-hover aria-expanded:rounded-b-none aria-expanded:border-rule narrow:min-h-11 narrow:py-2`}
       onClick={event => {
         event.currentTarget.focus({ preventScroll: true });
         keepPressedRow(event.currentTarget);
@@ -105,7 +105,7 @@ function ChecklistBar({ taskId, projectId, list, read, last }: {
     </button>
     <div ref={contents} id={drawer}>
       <DisclosureBody open={open} release>
-        <div data-checklist-drawer className="mt-1 rounded-md bg-well px-3 py-1">
+        <div data-checklist-drawer className="rounded-b-md bg-well px-3 py-1">
           <ViewerEntryId key={shownEntry ?? address} value={shownEntry}>
             <ChecklistBody taskId={taskId} projectId={projectId} read={read} last={last} />
           </ViewerEntryId>
