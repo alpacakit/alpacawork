@@ -205,6 +205,20 @@ export function historyRows(reports: readonly ReportEvent[], open: OpenTask, tas
   });
 }
 
+/**
+ * What ground a row stands on while closed: yours (where you spoke), a question put to you, one step deeper while it
+ * still waits on your answer, or none. Your rows keep their ground open; a question's is there to find it among the
+ * closed rows, so open it reads as any open record.
+ */
+export type RowGround = 'plain' | 'yours' | 'question' | 'question-waiting';
+export function rowGround({ report, flow, outcome }: Pick<HistoryRow, 'report' | 'flow' | 'outcome'>, open: boolean): RowGround {
+  if (flow.from.party === 'you') return 'yours';
+  if (open) return 'plain';
+  // Only a question put to you stands out; one put to another AI reads as any row.
+  if (report.kind !== 'question' || report.askedTo !== 'user') return 'plain';
+  return outcome?.kind === 'waiting' && outcome.on === 'you' ? 'question-waiting' : 'question';
+}
+
 /** Which row opens for each address: its own row, and the row of the repeat a record is part of. */
 export const rowTargets = (rows: readonly HistoryRow[]) => {
   const targets = new Map<string, HistoryRow>();

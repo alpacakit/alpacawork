@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { i18n, startI18n } from '@alpacawork/i18n';
 beforeAll(async () => { startI18n(); await i18n.changeLanguage('en'); });
 import type { OpenTask } from '../src/domain/flow';
-import { answerLine, historyRows, rowTargets } from '../src/domain/history-rows';
+import { answerLine, historyRows, rowGround, rowTargets } from '../src/domain/history-rows';
 import type { ReportEvent } from '../src/domain/report-events';
 
 const tasks: Record<string, { parentId: string | null; title: string }> = {
@@ -233,4 +233,19 @@ test('a question asked of the person is answered by them, though the coordinator
   expect(answerLine('1-other\nB のままで')).toBe('B のままで');
   expect(answerLine('1-A 2-other 太くする')).toBe('A 太くする');
   expect(answerLine('1-A 2-other\n太くする')).toBe('A 太くする');
+});
+
+test('a question put to you takes its own ground while closed, deeper while it waits; open or asked of another, none', () => {
+  const asked = (fields: Partial<ReportEvent>) => rows(row({ kind: 'question', author: owner, ...fields }))[0]!;
+  const waiting = asked({ askedTo: 'user', pinned: true });
+  expect(waiting.outcome).toMatchObject({ kind: 'waiting', on: 'you' });
+  expect(rowGround(waiting, false)).toBe('question-waiting');
+  // An open question reads as any open record; a question put to another AI keeps that row's look.
+  expect(rowGround(waiting, true)).toBe('plain');
+  expect(rowGround(asked({ askedTo: 'user' }), false)).toBe('question');
+  expect(rowGround(asked({ askedTo: 'T1', pinned: true }), false)).toBe('plain');
+  // Your own rows keep your ground open and closed; anything else takes none.
+  const yours = rows(row({ kind: 'request', author: { kind: 'human' }, by: 'human' }))[0]!;
+  expect([rowGround(yours, false), rowGround(yours, true)]).toEqual(['yours', 'yours']);
+  expect(rowGround(rows(row({ kind: 'report', author: owner }))[0]!, false)).toBe('plain');
 });

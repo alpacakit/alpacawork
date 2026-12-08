@@ -122,6 +122,13 @@
      Soft words keep 4.5:1 on both. */
   --you-ground: oklch(95.5% 0.022 225);
   --you-hover: oklch(93% 0.03 225);
+  /* The ground of a question put to you in History, in the turn's own hue, so it pairs with your rows' ground while
+     staying apart from it; a step deeper while it waits on your answer, and a step deeper again pointed at. Soft words
+     keep 4.5:1 on all four. */
+  --question-ground: oklch(97% 0.022 75);
+  --question-hover: oklch(95.2% 0.034 72);
+  --question-wait: oklch(95.5% 0.04 70);
+  --question-wait-hover: oklch(93.8% 0.05 68);
   /* How much ink a History row's words at rest (row-words) and the words along the time line (trail) take. The light
      greys sit near the ink, so these sit nearer still: the words stay over the time and the party beside them. */
   --row-words-share: 85%;
@@ -231,6 +238,10 @@
   /* About as light as the work's box and told from it by its hue alone: a lighter ground outweighed every record. */
   --you-ground: oklch(28.5% 0.022 202);
   --you-hover: oklch(31% 0.03 202);
+  --question-ground: oklch(26.5% 0.016 75);
+  --question-hover: oklch(29% 0.022 75);
+  --question-wait: oklch(29% 0.03 72);
+  --question-wait-hover: oklch(31.5% 0.038 72);
   --row-words-share: 70%;
   --trail-share: 75%;
   --well: color-mix(in oklab, var(--hover) 70%, transparent);
@@ -284,6 +295,10 @@
   --color-hover: var(--hover);
   --color-you-ground: var(--you-ground);
   --color-you-hover: var(--you-hover);
+  --color-question-ground: var(--question-ground);
+  --color-question-hover: var(--question-hover);
+  --color-question-wait: var(--question-wait);
+  --color-question-wait-hover: var(--question-wait-hover);
   --color-press: var(--press);
   --color-press-line: var(--press-line);
   --color-turn: var(--turn);
