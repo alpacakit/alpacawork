@@ -540,10 +540,12 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
       <div ref={labelLayer} data-label-layer className="pointer-events-none col-start-1 row-start-1 grid min-h-0 min-w-0 [contain:size]" />
     </div>
     {menu && createPortal(<div ref={list} role="listbox" aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className={cn('fixed z-(--layer-popover) rounded-md border border-lit-line bg-raised py-1 text-sm text-ink shadow-float', menu.kind === 'snippet' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}>
-      <div className="flex flex-none items-center justify-between gap-3 px-3 py-1 text-xs text-muted">{menuName[menu.kind]}
+      {/* The snippets' head holds the gear's whole 32px circle: 4px clear of the list's edge above and right and of
+          the first row below, its name centred on it. */}
+      <div className={cn('flex flex-none items-center justify-between gap-3 px-3 text-xs text-muted', menu.kind === 'snippet' ? 'pb-1' : 'py-1')}>{menuName[menu.kind]}
         {/* The gear that opens the snippets in Settings, as the gear in other heads opens theirs. */}
         {menu.kind === 'snippet' && <Button variant="ghost" size="icon" data-manage-snippets aria-label={t('input.snippetsManage')} title={t('input.snippetsManage')}
-          onClick={() => manageSnippets(menu)} className={cn(HEAD_MARK, '-my-1.5 -mr-2 text-muted hover:text-ink')}><Icon name="settings" className="size-3.5" /></Button>}</div>
+          onClick={() => manageSnippets(menu)} className={cn(HEAD_MARK, '-mr-2 text-muted hover:text-ink')}><Icon name="settings" className="size-3.5" /></Button>}</div>
       {!menu.items.length && (menu.kind === 'skill' && catalog.status !== 'ready'
         ? <Message tone="caution" size="line" live className="px-3 py-2" title={skillsUnverified(t, catalog)} />
         : menu.kind === 'snippet' && !saved && !snippets.isError ? <Message tone="waiting" size="line" live className="px-3 py-2" title={t('loading')} />
