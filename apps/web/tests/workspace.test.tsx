@@ -776,7 +776,7 @@ for (const hidden of [false, true]) test(`an unsaved server failure ends with it
   act(() => useConversation.setState({ root: '/other' }));
   expect(useConversation.getState().error).toBeNull();
   expect(readFailures()).toHaveLength(0);
-  act(() => useConnection.setState({ offline: true })); act(() => useConnection.setState({ offline: false }));
+  act(() => useConnection.setState({ state: 'reconnecting', offline: true })); act(() => useConnection.setState({ state: 'live', offline: false }));
   expect(readFailures()).toHaveLength(0);
 });
 
@@ -815,9 +815,9 @@ test('unsaved server failures keep backoff, Retry pending, hiding and successful
   expect(readFailures()).toHaveLength(0);
   await rejectRead(first);
   await waitFor(() => expect(readFailures()).toHaveLength(1));
-  act(() => useConnection.setState({ offline: true }));
+  act(() => useConnection.setState({ state: 'reconnecting', offline: true }));
   expect(readFailures()).toHaveLength(0);
-  first = reads(); act(() => useConnection.setState({ offline: false }));
+  first = reads(); act(() => useConnection.setState({ state: 'live', offline: false }));
   await rejectRead(first);
   await waitFor(() => expect(readFailures()).toHaveLength(1));
   act(() => notify.hide('coordinator-read'));
@@ -858,8 +858,8 @@ test('a conversation transport failure stays with the offline surface and reread
   await settledConversationFailure(false);
   expect(readFailures()).toHaveLength(0);
   const first = reads();
-  act(() => useConnection.setState({ offline: true }));
-  act(() => useConnection.setState({ offline: false }));
+  act(() => useConnection.setState({ state: 'reconnecting', offline: true }));
+  act(() => useConnection.setState({ state: 'live', offline: false }));
   await waitFor(() => expect(reads()).toBeGreaterThan(first));
   await act(async () => { held[first]!.resolve(savedTurns); });
   await waitFor(() => expect(useConversation.getState().error).toBeNull());

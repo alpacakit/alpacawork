@@ -340,8 +340,7 @@ export function useWorkspace() {
     useConnection.setState({ reconnect: () => setAttempt((value) => value + 1), refresh });
   }, [queryClient]);
   useEffect(() => {
-    // Serve is back in reach (in reach again after an outage, or live again after a return): what was held or read in
-    // vain meanwhile is read now. `offline` and the feed's state are the two facts that say so (onBackInReach).
+    // The feed is live again after a visit or an outage: what was held or read in vain meanwhile is read now.
     return onBackInReach(() => { void recoverReads(queryClient).catch(() => {}); });
   }, [queryClient]);
   useEffect(() => {

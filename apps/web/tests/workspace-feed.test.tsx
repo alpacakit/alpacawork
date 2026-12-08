@@ -316,6 +316,36 @@ test("a read that failed is read again when the page returns and the new feed go
   await waitFor(() => expect(queryClient.getQueryState(["returned-live-read"])?.status).toBe("success"));
 });
 
+test("a failed feed back on the page recovers once, and a read that failed after the return is read at live", async () => {
+  const { current } = mount();
+  await waitFor(() => expect(current()).toBeDefined());
+  act(() => current()!.send(snapshotData()));
+  expect(useConnection.getState().state).toBe("live");
+  let recoveries = 0;
+  const stop = onBackInReach(() => recoveries++);
+  // The stream failed before the page came back.
+  act(() => current()!.options.onerror(new Error("suspended stream")));
+  expect(useConnection.getState()).toMatchObject({ state: "reconnecting", offline: true });
+  let next: Options | undefined;
+  fetchEventSource.mockImplementation((_url: string, options: Options) => { next = options; return new Promise<void>(() => {}); });
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+  expect(useConnection.getState()).toMatchObject({ state: "connecting", offline: false });
+  // Reads resume with the network, but the recovery waits for the live feed: it is called once, when that happens.
+  expect(recoveries).toBe(0);
+  // A read that failed after the return is read again when the feed goes live without failing first.
+  let reads = 0;
+  const read = vi.fn(async () => { reads++; if (reads === 1) throw new Error("busy"); return reads; });
+  renderHook(() => useQuery({ queryKey: ["returned-live-read"], queryFn: read, retry: false }), { wrapper });
+  await waitFor(() => expect(queryClient.getQueryState(["returned-live-read"])?.status).toBe("error"));
+  expect(read).toHaveBeenCalledTimes(1);
+  await act(async () => { await next!.onopen(eventStream()); });
+  expect(useConnection.getState().state).toBe("live");
+  expect(recoveries).toBe(1);
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  stop();
+});
+
 test("returning samples native offline again even if its event was missed while suspended", async () => {
   const { current } = mount();
   await waitFor(() => expect(current()).toBeDefined());
