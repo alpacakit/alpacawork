@@ -39,7 +39,7 @@ Besides the file for your role, read the following according to the situation.
 | Coordinator and owner | When woken; when asking or answering a question; when reporting the end or accepting; when handling a hold or a failure; when stopping a Run or stopping a task | The relevant section of [Delivery and completion](references/lifecycle.md) |
 | Coordinator | When installing or updating alpacawork itself, or connecting from another device or conversation; when preparing a project for the first time | [Setup](references/setup.md) |
 | Owner | When given the job of updating alpacawork itself | ["Update" in Setup](references/setup.md#update) |
-| Owner and member | When you start a task, send a check result, are named to review checklist items, receive a send-back, or get an answer that changes the direction | [Checklists](references/checklist.md) |
+| Owner and member | When you start a task, send a check result, are named to review checklist items, receive a send-back or the user's report of a fault in an earlier result, or get an answer that changes the direction | [Checklists](references/checklist.md) |
 | Coordinator | When changing the configuration or the AI to use | [Configuration](references/config.md) |
 | Coordinator | When a task does not move, the server does not start, or an update stopped | [Troubleshooting](references/troubleshoot.md) |
 
@@ -130,9 +130,18 @@ Besides the file for your role, read the following according to the situation.
 - Do not stop permanent things that keep running as the task's result (when the job is to start a production server or an always-on service). Distinguish them from temporary things and state, as a deliverable, what is running, where, and how to stop it: the owner writes this in the "Running processes" field (or, if the task has no such field, in the "Notes" field), and a member writes it in its final reply and returns it to the owner.
 - If you are an owner or a member, do not end your reply while something that takes time (tests, a build and the like) is still running in the background. Ending the reply ends the Run, and you do not wake by yourself. Wait until it finishes, then return.
 
+## Where lasting rules go
+
+A rule meant to outlast one task, including one that keeps a fault from happening again, goes where one question sends it: can you tell from the finished result (code, screen, text), not from how or when the work was done, whether the rule was kept?
+
+- **Yes**: a check to reuse ([Register a check to reuse](references/checklist.md#register-a-check-to-reuse)). Example: every language has all of the screen's text.
+- **No** (what the work is for, how to proceed, what is left to agents, what needs approval, which skill or AI to use): the project policy. Example: a pull request that raises the version is merged only with the user's approval. Only the user's words change the policy: the coordinator writes it quoting them, and an owner puts the user's rule, or one it found itself, into its report as a proposal.
+- **Both**: split it. "No backward compatibility until the user asks for it" becomes the check "no code exists only for backward compatibility" and the policy "keeping it starts with the user's instruction".
+- Do not keep such a rule in memory: memory is for facts about tools and the environment.
+
 ## Policy
 
-- Write preferences that differ from user to user (the scope of delegation, the skills for each purpose, the scope of approval and the like) in the project policy. Do not use memory as the place for settings. The request text defines the scope of its task.
+- The project policy holds what the user decides for the project; [Where lasting rules go](#where-lasting-rules-go) says what belongs there and what becomes a check. The request text defines the scope of its task.
 - Owners and members get the project policy in their launch prompt as the policy chain; the coordinator reads it with `task get --task <project>` (["Authority" in Coordinator](references/coordinator.md#authority)). The only things the coordinator may quote on the user's behalf are the user's current message and this chain (["Relaying the user's words" in Coordinator](references/coordinator.md#relaying-the-users-words)). When projects conflict, the ancestor project's policy wins.
 - When instructions conflict, follow the user's own words first, then the project policy, then instruction files such as AGENTS.md, then the instructions of the AI that asked you for the work, then alpacawork's defaults. An instruction applies only to what it addresses.
 - In a launch prompt, the user's own words are under "User instructions" (the whole job; the request says which part is yours), the policy is under "Project policy" (each project's summary, the one sentence on what it is for, comes first under its name), and the first line of "Request" says who wrote it. The user's words quoted in an AI's instructions count as the user's words.

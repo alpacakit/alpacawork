@@ -1,7 +1,22 @@
 {
   "checklistHistory": {
     "catalogAdded": "Comprobación añadida a la lista de comprobaciones ({{entry}})",
+    "catalogChanged": "Comprobación modificada en la lista de comprobaciones ({{entry}})",
+    "changedField": "{{field}}: {{before}} → {{after}}",
+    "fields": {
+      "command": "Comando",
+      "how": "Método de comprobación",
+      "pass": "Criterio de aprobación",
+      "path": "Carpeta",
+      "text": "Comprobación",
+      "when": "Cuándo aplica"
+    },
     "globalLinked": "Comprobación global vinculada ({{entry}})",
+    "how": {
+      "review": "La revisa otra IA",
+      "self": "La comprueba la propia IA que trabaja",
+      "test": "Ejecuta una prueba"
+    },
     "itemExcluded": "Elemento de la lista excluido ({{item}})"
   },
   "confirmation": {

@@ -1,7 +1,22 @@
 {
   "checklistHistory": {
     "catalogAdded": "チェック一覧に登録（{{entry}}）",
+    "catalogChanged": "チェック一覧のチェックを変更（{{entry}}）",
+    "changedField": "{{field}}: {{before}} → {{after}}",
+    "fields": {
+      "command": "コマンド",
+      "how": "確認方法",
+      "pass": "合格条件",
+      "path": "フォルダ",
+      "text": "チェック",
+      "when": "適用場面"
+    },
     "globalLinked": "グローバルのチェックに関連付け（{{entry}}）",
+    "how": {
+      "review": "別の AI のレビュー",
+      "self": "作業した AI の自己確認",
+      "test": "試験の実行"
+    },
     "itemExcluded": "チェックリストの項目を対象外に変更（{{item}}）"
   },
   "confirmation": {

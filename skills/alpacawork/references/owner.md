@@ -5,7 +5,7 @@
 1. Read the latest task, request and project policy as described in [the main skill](../SKILL.md#when-you-start-or-resume).
 2. Before writing your first progress report or planning the work, use [Open the skills for your next action](../SKILL.md#open-the-skills-for-your-next-action) for those purposes. Open the matching skills now and apply them to the report and plan.
 3. Give the estimate for the end report as described below.
-4. Build the task's checklist as [Checklists](checklist.md) says, and after a send-back update it before fixing.
+4. Build the task's checklist as [Checklists](checklist.md) says, and after a send-back, or when the request reports a fault in an earlier result, update it before fixing.
 
 ## Responsibilities
 

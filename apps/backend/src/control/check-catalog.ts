@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { foldSnippet, matchSnippet, type CatalogCheck, type checkPromoteInput } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { serverText } from '@alpacawork/i18n/server';
-import { now, type TaskActor } from '@alpacawork/raw';
+import { MAX_DETAIL_LENGTH, now, type TaskActor } from '@alpacawork/raw';
 import type { z } from 'zod';
 import { savedHistoryLocale } from '../receiver/person-state.js';
 import { addedByAi } from './added-by-ai.js';
@@ -58,11 +58,20 @@ export function findChecks(db: DatabaseSync, project: string, ids: readonly stri
 
 export function getCheck(db: DatabaseSync, project: string, id: string) {
   const [check] = findChecks(db, project, [id]);
+  // A change lists the wording it replaced, so that a person can have it put back.
+  let previous: Definition | undefined;
   const history = db.prepare(`SELECT seq,kind,at,definition FROM check_catalog_events WHERE entry=?
-      AND kind IN ('promoted','followed','overridden','unfollowed') ORDER BY seq`).all(check!.id).map(row => {
-    const detail = JSON.parse(String(row.definition));
-    return { kind: row.kind, revision: Number(row.seq), at: String(row.at), global: detail.global ?? check!.id,
-      ...(detail.original && { original: detail.original }), ...(detail.promoted && { promoted: detail.promoted }) };
+      AND kind IN ('added','changed','promoted','followed','overridden','unfollowed') ORDER BY seq`).all(check!.id).flatMap(row => {
+    const detail = JSON.parse(String(row.definition)), revision = Number(row.seq), at = String(row.at);
+    if (row.kind === 'added' || row.kind === 'changed') {
+      const replaced = previous;
+      previous = detail;
+      return row.kind === 'changed' && replaced ? [{ kind: 'changed' as const, revision, at, previous: {
+        path: replaced.path, text: replaced.text, when: replaced.when, pass: replaced.pass, how: replaced.how,
+        ...(replaced.command !== undefined && { command: replaced.command }) } }] : [];
+    }
+    return [{ kind: row.kind, revision, at, global: detail.global ?? check!.id,
+      ...(detail.original && { original: detail.original }), ...(detail.promoted && { promoted: detail.promoted }) }];
   });
   return { check, ...(history.length && { history }) };
 }
@@ -255,6 +264,43 @@ function remove(db: DatabaseSync, change: CatalogChange, entry: Entry, kind: 'de
   return entry.id;
 }
 
+type ServerText = ReturnType<typeof serverText>;
+/** The fields a change shows in History, in the order the check reads. */
+const shownFields = ['text', 'when', 'pass', 'how', 'command', 'path'] as const;
+
+/**
+ * One line per field the change touched, each value cut so that the lines fit a History record. The full earlier wording
+ * stays in the catalog's own events, which `checklist get` lists.
+ */
+function describeChange(t: ServerText, before: Definition, after: Definition): string | undefined {
+  const labels = { text: t('server:checklistHistory.fields.text'), when: t('server:checklistHistory.fields.when'),
+    pass: t('server:checklistHistory.fields.pass'), how: t('server:checklistHistory.fields.how'),
+    command: t('server:checklistHistory.fields.command'), path: t('server:checklistHistory.fields.path') };
+  const methods = { review: t('server:checklistHistory.how.review'), self: t('server:checklistHistory.how.self'),
+    test: t('server:checklistHistory.how.test') };
+  const shown = (definition: Definition, field: typeof shownFields[number]) =>
+    field === 'how' ? methods[definition.how] : definition[field] ?? '';
+  const fields = shownFields.filter(field => before[field] !== after[field]);
+  if (!fields.length) return undefined;
+  const lines = (limit: number) => fields.map(field => {
+    const [old, next] = [shown(before, field), shown(after, field)];
+    return t('server:checklistHistory.changedField',
+      { field: labels[field], before: cut(old, next, limit), after: cut(next, old, limit) });
+  }).join('\n');
+  const whole = lines(Infinity);
+  if (whole.length <= MAX_DETAIL_LENGTH) return whole;
+  // Each value takes at most `limit` characters and two ellipses, so the frame plus the values stays within the limit.
+  return lines(Math.max(1, Math.floor((MAX_DETAIL_LENGTH - lines(0).length) / (fields.length * 2)) - 2));
+}
+/** `value` cut to `limit` characters from a little before where it starts to differ from `other`, so the change shows. */
+function cut(value: string, other: string, limit: number): string {
+  if (value.length <= limit) return value;
+  let same = 0;
+  while (same < value.length && value[same] === other[same]) same++;
+  const start = Math.max(0, Math.min(same - 20, value.length - limit));
+  return (start ? '…' : '') + value.slice(start, start + limit) + (start + limit < value.length ? '…' : '');
+}
+
 export function writeCatalog(root: string, projectId: string, expectedRevision: number, input: CatalogWrite,
   actor: TaskActor, caller: Caller, opId: string) {
   return withControlWrite(root, (tx, db) => {
@@ -263,14 +309,22 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
     const target = 'check' in input && input.check !== undefined ? entries.get(input.check) : undefined;
     const scope = input.kind === 'promoted' || (input.kind === 'changed' || input.kind === 'deleted') && target?.scope.id === null
       ? globalScope : project;
+    if (input.kind === 'changed' && scope.id === null && caller.kind === 'run')
+      throw new Problem(PROBLEM_CODE.forbidden, 'A person or the coordinator changes global checks', { check: input.check });
     const owned = folders.get(scope.uuid) ?? new Map<string, Folder>();
     const change = catalogChange(db, actor, caller);
+    const t = caller.kind === 'run' ? serverText(savedHistoryLocale(root)) : undefined;
+    /** What a Run's change records in its Task's History. */
+    let record: { title: string; description: string } | undefined;
     checkRevision(db, scope, expectedRevision);
     let entry: string;
     let suggestions: { checks?: ReturnType<typeof listChecks>['checks']; similar?: ReturnType<typeof similarCatalogChecks>;
       promotionCandidates?: ReturnType<typeof promotionCandidates> } = {};
     switch (input.kind) {
-      case 'promoted': entry = promote(db, change, project, input.input, caller); break;
+      case 'promoted':
+        entry = promote(db, change, project, input.input, caller);
+        if (t) record = { title: t('server:checklistHistory.globalLinked', { entry }), description: input.input.text ?? entry };
+        break;
       case 'followed': {
         // A project check of its own comes to follow the global check, keeping its wording as how it verifies it.
         if (input.check !== undefined && input.to !== undefined) {
@@ -278,6 +332,7 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
           if (source?.scope.id !== project.id) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected project', { check: input.check });
           entry = promote(db, change, project, { checks: [input.check], to: input.to,
             fit: [`${input.check}@${source.revision}=${input.method.howText!}`] }, caller);
+          if (t) record = { title: t('server:checklistHistory.globalLinked', { entry }), description: entry };
         } else entry = override(db, change, scopes, (input.to ?? input.check)!, input.method, caller);
         break;
       }
@@ -313,6 +368,11 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
         checkDuplicate(definition, visible.checks, target.id);
         saveFolders(change, scope, definition.path, owned, path => visible.folders.get(path)!.when);
         entry = change.append(scope, { kind: 'changed', detail: definition }, target.id);
+        // It shows what it replaced, so that the person can have it put back.
+        if (t) {
+          const description = describeChange(t, target.definition!, definition);
+          if (description) record = { title: t('server:checklistHistory.catalogChanged', { entry }), description };
+        }
         break;
       }
       case 'added': {
@@ -325,20 +385,15 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
         const candidates = promotionCandidates(db, scopes, definition);
         saveFolders(change, scope, definition.path, owned, path => visible.folders.get(path)!.when);
         entry = change.append(scope, { kind: 'added', detail: { ...definition, ...addedByAi(caller, input.source) && { auto: true as const } } });
+        if (t) record = { title: t('server:checklistHistory.catalogAdded', { entry }), description: definition.text };
         suggestions = { checks: listChecks(db, projectId, { under: definition.path }).checks.slice(0, 15),
           similar, promotionCandidates: candidates };
         break;
       }
     }
-    const linked = input.kind === 'promoted' || input.kind === 'followed' && input.check !== undefined && input.to !== undefined;
-    if ((input.kind === 'added' || linked) && caller.kind === 'run') {
-      const t = serverText(savedHistoryLocale(root));
-      new TaskTransition().appendRecord(tx, caller.taskId, { id: opId, at: change.at, kind: 'reported', actor,
-        title: linked ? t('server:checklistHistory.globalLinked', { entry })
-          : t('server:checklistHistory.catalogAdded', { entry }),
-        description: input.kind === 'added' ? input.definition.text : input.kind === 'promoted' ? input.input.text ?? entry : entry,
+    if (record && caller.kind === 'run')
+      new TaskTransition().appendRecord(tx, caller.taskId, { id: opId, at: change.at, kind: 'reported', actor, ...record,
         fromState: null, toState: null, runId: caller.runId });
-    }
     return { project: scope.id, revision: catalogRevision(db, scope), entry, ...suggestions };
   });
 }

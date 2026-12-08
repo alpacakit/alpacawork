@@ -1,7 +1,22 @@
 {
   "checklistHistory": {
     "catalogAdded": "Check added to the list of checks: {{entry}}",
+    "catalogChanged": "Check edited in the list of checks: {{entry}}",
+    "changedField": "{{field}}: {{before}} → {{after}}",
+    "fields": {
+      "command": "Command",
+      "how": "Check method",
+      "pass": "Pass criteria",
+      "path": "Folder",
+      "text": "Check",
+      "when": "Applies when"
+    },
     "globalLinked": "Global check linked: {{entry}}",
+    "how": {
+      "review": "Another AI reviews it",
+      "self": "The working AI checks it itself",
+      "test": "Runs a test"
+    },
     "itemExcluded": "Checklist item excluded: {{item}}"
   },
   "confirmation": {
