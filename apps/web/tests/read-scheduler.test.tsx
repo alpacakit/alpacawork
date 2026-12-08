@@ -28,13 +28,14 @@ function clock() {
   return { window, run: () => { for (const [id, run] of [...timers]) { timers.delete(id); run(); } } };
 }
 
-function screen(value = plain, navigationReady = true, host?: Window) {
+function screen(value = plain, navigationReady = true) {
   useViewStore.setState({ navigationReady, project: null, query: '', analysis: null });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  const reader = clock();
   clients.push(client); observeReadProofs(client);
   receiveFullIndex(client, indexOf(value));
   useConnection.setState({ state: 'live', offline: false, fresh: true });
-  onTestFinished(startReadScheduler(client, host));
+  onTestFinished(startReadScheduler(client, reader.window));
   const asked: string[] = [], pending: (() => void)[] = [];
   let hold = false;
   const failing = new Set<string>();
@@ -53,7 +54,9 @@ function screen(value = plain, navigationReady = true, host?: Window) {
     if (hold) pending.push(answer); else answer();
   }));
   return { client, scheduler: readScheduler(client)!, asked, pending, failing, hold: (value: boolean) => { hold = value; },
-    answerAll: () => { while (pending.length) pending.shift()!(); } };
+    answerAll: () => { while (pending.length) pending.shift()!(); },
+    /** The screen has read nothing for the pause: what is read ahead goes now (the test runs the pause itself). */
+    rest: () => reader.run() };
 }
 const emptyKeyed = { upsert: {}, remove: [] };
 function raise(client: QueryClient, view: Record<string, number>) {
@@ -74,7 +77,8 @@ test('what is opened is read first; what is ahead waits for it, then goes one at
   s.scheduler.pointed('T3');
   await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'history T1']));
   s.answerAll();
-  await eventually(() => expect(s.asked).toHaveLength(4));
+  // Nothing ahead goes before the screen has read nothing for the pause.
+  await eventually(() => { s.rest(); expect(s.asked).toHaveLength(4); });
   // One at a time: nothing else is asked while that one is out.
   expect(s.asked[3]).toBe('view T3');
   await new Promise(resolve => setTimeout(resolve, 10));
@@ -85,22 +89,29 @@ test('what is opened is read first; what is ahead waits for it, then goes one at
   expect(s.asked.slice(4)).toEqual(['files T3', 'history T3', 'view T2', 'files T2', 'history T2']);
 });
 
-test('what is read ahead waits until the screen has finished reading the opened task', async () => {
-  const reader = clock();
-  const s = screen(plain, true, reader.window);
+test('what is read ahead waits for the read the opened task starts after its History is drawn', async () => {
+  const s = screen();
   s.hold(true);
   s.scheduler.opened('T1', true);
-  // The screen goes on to what History says the Task holds: its checklist, read beside the opening.
-  void s.client.prefetchQuery(turnResources.checklist('/fixture', 'T1', '1:0'));
   s.scheduler.next(['T2']);
-  reader.run();
-  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'history T1', 'checklist T1']));
-  // The opening is in; the checklist is still out, and it keeps the line.
+  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'history T1']));
+  // The last card's pause is spent long before the opening is in: it is counted from where the screen last read.
+  s.rest();
+  // Its view, files and History come in; the screen is quiet for a moment, and no read of what is ahead takes it.
   for (let at = 0; at < 3; at++) s.pending.shift()!();
   await new Promise(resolve => setTimeout(resolve, 20));
+  expect(s.asked).toEqual(['view T1', 'files T1', 'history T1']);
+  // Then it reads what History says the Task holds, and that read starts the pause over.
+  void s.client.prefetchQuery(turnResources.checklist('/fixture', 'T1', '1:0'));
+  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'history T1', 'checklist T1']));
+  s.rest();
+  await new Promise(resolve => setTimeout(resolve, 20));
   expect(s.asked).toEqual(['view T1', 'files T1', 'history T1', 'checklist T1']);
+  // In, the checklist leaves the line and the pause starts over from there: the next card waits it out, then goes.
   s.answerAll();
-  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'history T1', 'checklist T1', 'view T2']));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(s.asked).toEqual(['view T1', 'files T1', 'history T1', 'checklist T1']);
+  await eventually(() => { s.rest(); expect(s.asked).toEqual(['view T1', 'files T1', 'history T1', 'checklist T1', 'view T2']); });
 });
 
 test('a read that comes again by itself does not hold what is ahead', async () => {
@@ -113,7 +124,7 @@ test('a read that comes again by itself does not hold what is ahead', async () =
   onTestFinished(stop);
   await eventually(() => expect(typeof answered).toBe('function'));
   s.scheduler.pointed('T2');
-  await eventually(() => expect(s.asked).toEqual(['view T2', 'files T2', 'history T2']));
+  await eventually(() => { s.rest(); expect(s.asked).toEqual(['view T2', 'files T2', 'history T2']); });
   answered();
 });
 
@@ -127,7 +138,7 @@ test('the next card waits for the opening to settle, and a now irrelevant card i
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(s.asked).toEqual(['view T1', 'files T1', 'history T1']);
   s.scheduler.next(['T3']);
-  await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1', 'history T1', 'view T3', 'files T3', 'history T3']));
+  await eventually(() => { s.rest(); expect(s.asked).toEqual(['view T1', 'files T1', 'history T1', 'view T3', 'files T3', 'history T3']); });
 });
 
 test('a pointer moving on leaves what it rested on before unread, and reads what it rests on now', async () => {
@@ -137,7 +148,7 @@ test('a pointer moving on leaves what it rested on before unread, and reads what
   s.scheduler.pointed('T2');
   s.scheduler.pointed('T3');
   await eventually(() => expect(s.asked).toEqual(['view T1', 'files T1']));
-  for (let at = 3; at <= 5; at++) { s.answerAll(); await eventually(() => expect(s.asked).toHaveLength(at)); }
+  for (let at = 3; at <= 5; at++) { s.answerAll(); await eventually(() => { s.rest(); expect(s.asked).toHaveLength(at); }); }
   s.answerAll();
   await new Promise(resolve => setTimeout(resolve, 10));
   expect(s.asked).toEqual(['view T1', 'files T1', 'view T3', 'files T3', 'history T3']);
@@ -150,7 +161,7 @@ test('in a background tab nothing is read ahead until the tab is shown again', a
   await new Promise(resolve => setTimeout(resolve, 10));
   expect(s.asked).toEqual([]);
   setVisible(true);
-  await eventually(() => expect(s.asked).toEqual(['view T2', 'files T2', 'history T2']));
+  await eventually(() => { s.rest(); expect(s.asked).toEqual(['view T2', 'files T2', 'history T2']); });
 });
 
 test('a held view catches up when opened after a live update', async () => {
