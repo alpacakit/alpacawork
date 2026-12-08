@@ -232,6 +232,8 @@ export type Changes = ChangeMark[] | "reading" | "failed";
  * `pointedNow`: the day pointed at as of now, for what a key or a press does.
  */
 type GroupState = { bins: Bin[]; span: Days; bucket: Bucket; rows: RowSay[]; narrow: boolean; changes: Changes | undefined;
+  /** Each bin's changes in words (changesByBin), none until they are read. */
+  marks: Map<number, string[]>;
   pointedNow: () => Pointed | null; dayName: (at: number) => string; names: string[]; openDay: (list: (bin: Bin) => DayList) => void;
   /** Shows a day (null: none) at once, dropping a day waiting to be shown. */
   point: (at: number | null, row?: number, box?: Box) => void;
@@ -399,10 +401,11 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, changes, chi
   // latest of the group through `acts`, so the one value stays the same while a day is pointed at.
   const acts = useRef({ point, pointSoon, press, openDay });
   acts.current = { point, pointSoon, press, openDay };
-  const group = useMemo<GroupState>(() => ({ bins, span, bucket, rows, changes, narrow, names, dayName: (at: number) => names[at]!,
+  const marks = useMemo(() => changesByBin(bins, Array.isArray(changes) ? changes : []), [bins, changes]);
+  const group = useMemo<GroupState>(() => ({ bins, span, bucket, rows, changes, marks, narrow, names, dayName: (at: number) => names[at]!,
     pointedNow: () => now.current, cancel, chartOf: (row: number) => self.current?.querySelector<HTMLElement>(`[data-row="${row}"] [data-chart-row]`) ?? null,
     point: (...args) => acts.current.point(...args), pointSoon: (...args) => acts.current.pointSoon(...args),
-    press: (...args) => acts.current.press(...args), openDay: list => acts.current.openDay(list) }), [bins, span, bucket, rows, changes, narrow, names, cancel]);
+    press: (...args) => acts.current.press(...args), openDay: list => acts.current.openDay(list) }), [bins, span, bucket, rows, changes, marks, narrow, names, cancel]);
   const hover = useMemo<PointedState>(() => ({ hovered: passing ?? shown?.at ?? null, chosen: chosen < 0 ? null : chosen, pointed: shown }), [passing, shown, chosen]);
   // The day pointed at and the day whose list is open light their bins (`data-bin`) in every chart, the band behind them
   // and their change mark: only those elements are marked (`data-lit`, `data-chosen`), so following the pointer draws
@@ -424,7 +427,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, changes, chi
       <div className="relative">{children}</div>
       {!narrow && <Columns layer="front" />}
     </div>
-    {narrow && shown?.box && <DayWindow day={dayName(shown.at)} say={rows[shown.row]!} room={roomOf(rows[shown.row]!)} at={shown.at} box={shown.box}
+    {narrow && shown?.box && <DayWindow day={dayName(shown.at)} changes={marks.get(shown.at)} say={rows[shown.row]!} room={roomOf(rows[shown.row]!)} at={shown.at} box={shown.box}
       onList={listOf(shown.at, shown.row) ? () => press(shown.at, shown.row) : null}
       onPart={openDay}
       // The window steps to the day before or after, as if that day were pressed.
@@ -514,7 +517,9 @@ function useBinName() {
  * base, and the way to its tasks. It stands over or under the bin, where there is room, so the bins beside it stay in
  * sight; only where neither has room, beside it. Kept on the screen.
  */
-function DayWindow({ day, say, room, at, box, onList, onPart, onStep, first, last }: { day: string; say: RowSay; room: { day: string; say: RowSay }; at: number; box: Box;
+function DayWindow({ day, changes, say, room, at, box, onList, onPart, onStep, first, last }: { day: string;
+  /** What changed on the day, said here under a finger (on a computer the changes' line over the charts says it). */
+  changes: string[] | undefined; say: RowSay; room: { day: string; say: RowSay }; at: number; box: Box;
   onList: (() => void) | null; onPart: (list: (bin: Bin) => DayList) => void; onStep: (step: -1 | 1) => void; first: boolean; last: boolean }) {
   const { t } = useTranslation("analysis");
   const self = useRef<HTMLDivElement>(null);
@@ -534,6 +539,10 @@ function DayWindow({ day, say, room, at, box, onList, onPart, onStep, first, las
   return <div ref={self} role="presentation" data-day-window=""
     className="fixed z-(--layer-popover) w-max max-w-[calc(100vw-8px)] overflow-y-auto rounded-md border border-line bg-raised px-3 py-2.5 text-base shadow-float">
     <div className="-mx-1.5 flex items-center justify-between gap-2 text-soft">{step(-1, first)}<span>{day}</span>{step(1, last)}</div>
+    {changes && <ul data-window-changes="" className="mt-1 mb-2 border-b border-rule pb-2 text-sm text-ink">
+      {changes.map(each => <li key={each} className="flex items-baseline"><TextMark className="me-2"><ChangeDiamond className="size-2" /></TextMark>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{each}</span></li>)}
+    </ul>}
     <div className="mt-1 flex items-baseline justify-between gap-6"><span className="text-muted">{say.name}</span><Total className="text-ink" written={say.total(at)} /></div>
     {/* As wide, and its columns as wide, as the widest any of the row's days takes (legendRoom): stepping to another day
         moves nothing. The room is laid out unseen and of no height. */}
@@ -691,17 +700,18 @@ const ChangeDiamond = ({ className, ...props }: ComponentProps<"i">) => <i aria-
  * on their days: a mark over each bin that has one, and one line of words, named by the mark, saying what changed on the
  * day pointed at (else on how many days), so the numbers before and after a change are read down the charts below it.
  * The line stands from the first, while the changes are read too, and is always one line tall, so neither their
- * arrival nor pointing at a day moves the charts; where a day's changes do not fit it, they are also listed whole above
- * it (over the room above the charts, never over the day's bars) while the day is pointed at.
+ * arrival nor pointing at a day moves the charts; where a day's changes do not fit it, the line keeps only the day and
+ * they are listed whole above it (over the room above the charts, never over the day's bars) while the day is pointed
+ * at. Under a finger the line keeps saying on how many days, and the pressed day's window says its changes.
  */
 function ChangeStrip() {
   const { t } = useTranslation("analysis");
   const group = useGroup(), { hovered } = usePointed();
-  const changes = Array.isArray(group.changes) ? group.changes : null;
-  const marks = useMemo(() => changesByBin(group.bins, changes ?? []), [group.bins, changes]);
+  const changes = Array.isArray(group.changes) ? group.changes : null, marks = group.marks;
   const line = useRef<HTMLParagraphElement>(null);
   const [cut, setCut] = useState(false);
-  const at = hovered, words = at === null ? undefined : marks.get(at);
+  // Under a finger the day's window says its changes.
+  const at = hovered, words = at === null || group.narrow ? undefined : marks.get(at);
   useLayoutEffect(() => { setCut(!!words && !!line.current && line.current.scrollWidth > line.current.clientWidth); }, [words]);
   if (group.changes === undefined) return null;
   const days = changes && changeDays(group.bins, changes);
@@ -709,9 +719,10 @@ function ChangeStrip() {
     <p ref={line} className="h-5 truncate text-sm">
       <TextMark className="me-2"><ChangeDiamond className="size-2" /></TextMark><span className="me-3 text-muted">{t("change.legend")}</span>
       {at !== null && words ? <><b className="me-3 font-semibold text-ink">{group.dayName(at)}</b>
-        {words.map((each, index) => <span key={each} className="text-ink">{index > 0 && <span aria-hidden className="mx-2 text-soft">/</span>}{each}</span>)}</>
-        : group.changes === "failed" ? <span className="text-soft">{t("change.failed")}</span>
-        : days !== null && <span className="text-soft">{days ? t("change.days", { count: days }) : t("change.none")}</span>}
+        {/* Where they do not fit, the list above says them, and they keep only their room here (it is what tells they do not fit). */}
+        <span className={cn(cut && "invisible")}>{words.map((each, index) => <span key={each} className="text-ink">{index > 0 && <span aria-hidden className="mx-2 text-soft">/</span>}{each}</span>)}</span></>
+        : group.changes === "failed" ? <span className="text-ink">{t("change.failed")}</span>
+        : days !== null && <span className="text-ink">{days ? t("change.days", { count: days }) : t("change.none")}</span>}
     </p>
     {cut && words && <ul data-change-list="" className="pointer-events-none absolute start-0 bottom-full z-2 mb-1 max-w-full rounded-md border-hairline border-lit-line bg-lit px-2.5 py-1.5 text-sm text-ink shadow-float">
       {words.map(each => <li key={each} className="[overflow-wrap:anywhere]">{each}</li>)}

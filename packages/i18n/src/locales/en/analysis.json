@@ -113,7 +113,7 @@
     "failed": "Couldn't load",
     "fromTo": "{{what}} {{from}} → {{to}}",
     "instruction-file": "Instruction file",
-    "legend": "Days the AI setup changed",
+    "legend": "Days the AI environment changed",
     "none": "None",
     "removed": "{{what}} {{name}} removed",
     "skill": "Skill",
