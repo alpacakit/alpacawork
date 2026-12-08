@@ -289,7 +289,7 @@ function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome }
     {speaks(outcome) && <span className="mt-1"><OutcomeLines outcome={outcome!} seat={seat} /></span>}</>;
   // The same line, kept whole while it folds: its own room (the line's foot under the press's) goes with it, so the
   // press is the same height closed and open.
-  const handOverBody = <span ref={preview} className="block overflow-clip"><span className="block pb-1">{foldedBody}</span></span>;
+  const handOverBody = <span ref={preview} className="block overflow-clip"><span className="flex flex-col pb-1">{foldedBody}</span></span>;
   const frame = `${CARD_ROW} text-xs`;
   if (task) return <button type="button" data-turn-seat={key} data-open-task={task} data-task-reference={task}
     onClick={event => followReference(event.currentTarget, task, () => onFollow(task))} className={`${frame} ${CARD_PRESS_FRAME}`}>{head}{foldedBody}</button>;

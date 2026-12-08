@@ -140,8 +140,10 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
       hold();
       const keys = opens(id, history);
       for (const key of keys) wanted.delete(hash(key));
-      // The screen's own opening goes now; what is ahead waits in `pump` for it to settle.
+      // The screen's own opening goes now; what is ahead waits in `pump` for it to settle. All of it held already, the
+      // pause starts here rather than at the next notification.
       for (const key of keys) void read(key).catch(() => {});
+      screenReads();
       void pump();
     },
     next(ids) {

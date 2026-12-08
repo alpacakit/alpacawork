@@ -72,14 +72,20 @@ function CheckFolder({ project, path, text, focus, when, top }: { project: strin
   return <FolderContents read={useCheckFolder(project, path, text)} {...{ project, path, text, focus, when, top }} />;
 }
 
+/** What reading a folder's contents shows: its rows, the failure that kept them, or the wait. */
+const folderFace = (read: ReturnType<typeof useCheckFolder>) => read.data ? "read" as const : read.isError ? "failed" as const : "wait" as const;
+/** What reading one check shows: the failure, its words, or the wait (a read that fails over held words shows the failure). */
+const checkFace = (read: ReturnType<typeof useCatalogCheck>) => read.isError ? "failed" as const : read.data?.check ? "read" as const : "wait" as const;
+
 /** A folder's contents, read by whoever holds its height: it moves to them rather than taking their height at once. */
 function FolderContents({ read, project, path, text = "", focus, when, top = false }: {
   read: ReturnType<typeof useCheckFolder>; project: string; path: string; text?: string; focus?: Focus; when?: string; top?: boolean;
 }) {
   const { t } = useTranslation("reader");
-  if (read.isError && !read.data) return <ReadFailure what={t("checkCatalog.unread")} error={read.error} retry={() => void read.refetch()} />;
-  if (!read.data) return <RegionSkeleton shape="text" />;
-  const { folders, checks } = read.data;
+  const face = folderFace(read);
+  if (face === "failed") return <ReadFailure what={t("checkCatalog.unread")} error={read.error} retry={() => void read.refetch()} />;
+  if (face === "wait") return <RegionSkeleton shape="text" />;
+  const { folders, checks } = read.data!;
   if (top && !folders.length && !checks.length) return <p className="m-0 text-sm text-soft">{t(text ? "checkCatalog.noMatch" : "checkCatalog.empty")}</p>;
   // A match is found wherever it stands, so it is drawn at the top's depth with its folder said under it.
   const flat = !!text;
@@ -102,7 +108,7 @@ function FolderRow({ project, folder, focus, flat, top }: { project: string; fol
           <span className="flex-none text-xs tabular-nums">{t("checkCatalog.count", { count: folder.count })}</span></span>
         <span className="text-xs break-words">{folder.when}</span></span>
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
-    <DisclosureBody open={open} swap={read.data ? "read" : read.isError ? "failed" : "wait"}>
+    <DisclosureBody open={open} swap={folderFace(read)}>
       <FolderContents read={read} project={project} path={folder.path} focus={focus} when={folder.when} /></DisclosureBody>
   </li>;
 }
@@ -129,7 +135,7 @@ function CheckRow({ project, check, focus, flat, when }: { project: string; chec
         {flat && check.path && <span className="truncate text-xs">{check.path}</span>}</span>
       <span className="flex h-lh flex-none items-center"><span className="text-xs tabular-nums">{check.id}</span></span>
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
-    <DisclosureBody open={open} swap={read.isError ? "failed" : read.data?.check ? "read" : "wait"}>
+    <DisclosureBody open={open} swap={checkFace(read)}>
       <CheckDetail read={read} project={project} check={check} when={flat ? undefined : when} /></DisclosureBody>
   </li>;
 }
@@ -143,9 +149,10 @@ function CheckRow({ project, check, focus, flat, when }: { project: string; chec
 function CheckDetail({ read, project, check, when }: { read: ReturnType<typeof useCatalogCheck>; project: string; check: Summary; when?: string }) {
   const { t } = useTranslation("reader");
   const owner = useProjects().find(({ id }) => id === check.project);
-  if (read.isError) return <ReadFailure what={t("checkCatalog.unread")} error={read.error} retry={() => void read.refetch()} />;
-  const full = read.data?.check;
-  if (!full) return <RegionSkeleton shape="text" />;
+  const face = checkFace(read);
+  if (face === "failed") return <ReadFailure what={t("checkCatalog.unread")} error={read.error} retry={() => void read.refetch()} />;
+  if (face === "wait") return <RegionSkeleton shape="text" />;
+  const full = read.data!.check;
   // A check this project takes from above says where from; its own say nothing.
   const from = check.project === project ? null : check.project === null ? t("checkCatalog.global") : owner?.title ?? check.project;
   // A task it came from is read in the reader's place, the list closing for it.
