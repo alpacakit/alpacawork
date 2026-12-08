@@ -132,8 +132,8 @@
   "colon": ": ",
   "day": "{{weekday}} {{day}}",
   "def": {
-    "waitingForUserText": "Tasks waiting for your review or answer at the end of each day (now, for today). Held tasks are not included",
-    "waitAgesText": "How long the tasks waiting at that point had been waiting, as shares. A wait that moved from review to answer, or back, counts from its start",
+    "waitingForUserText": "Tasks waiting for your review or answer at the end of each interval and of the period (now, for today). Tasks on hold are not included",
+    "waitAgesText": "Shares of the tasks waiting at that point, by days since the wait began. A wait that moves straight from review to answer, or back, counts from when it first began",
     "acceptedText": "Tasks you accepted. The no-fix rate, time taken, reviews, questions to you and related PRs count accepted tasks only",
     "acceptsText": "Times you marked a task done, whether or not it was awaiting your review",
     "after": "Instructions added while it worked do not count. The rate is shown from 10 accepted tasks.",

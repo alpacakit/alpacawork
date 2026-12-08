@@ -138,8 +138,8 @@
   "colon": ": ",
   "day": "{{weekday}} {{day}}",
   "def": {
-    "waitingForUserText": "Tarefas que aguardavam sua revisão ou resposta ao fim de cada dia (até agora, no caso de hoje). Tarefas em pausa ficam de fora",
-    "waitAgesText": "Proporção das tarefas por tempo de espera naquele momento. Se a espera passa de revisão para resposta ou vice-versa, ela é contada desde o início",
+    "waitingForUserText": "Tarefas que aguardavam sua revisão ou resposta ao fim de cada intervalo e do período (neste momento, no caso de hoje). Tarefas adiadas ficam de fora",
+    "waitAgesText": "Proporção das tarefas que aguardavam naquele momento, pelos dias desde o início da espera. Se a espera passa direto de revisão para resposta, ou vice-versa, ela é contada desde o início",
     "acceptedText": "Tarefas que você aceitou. A taxa sem correções, o tempo, as revisões, as perguntas para você e os PRs relacionados contam só tarefas aceitas",
     "acceptsText": "Vezes que você marcou uma tarefa como concluída, mesmo quando ela não aguardava sua revisão",
     "after": "Instruções adicionadas durante o trabalho não contam. A taxa aparece a partir de 10 tarefas aceitas.",
