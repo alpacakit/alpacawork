@@ -1,10 +1,12 @@
 {
   "answer": {
+    "chosen": "Chosen",
     "other": "Other",
     "question": "Question {{n}}/{{total}}",
     "stop": "Stop",
     "stopMark": "Stops the task if chosen",
-    "write": "Write an answer"
+    "write": "Write an answer",
+    "yourAnswer": "Your answer"
   },
   "brief": {
     "recommended": "Recommended"

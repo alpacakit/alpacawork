@@ -1,9 +1,9 @@
-import { OTHER_WORD } from '@alpacawork/contract';
 import { taskStatement } from '@alpacawork/contract/coordinator';
 import { recordedAgent, type EndAgent, type EndAgentName } from './end-agent';
 import { reportFlow, type Flow, type FlowEnd, type OpenTask, type Party, type TaskLookup } from './flow';
 import { displayKind, reportTone, type Released, type ReportEvent } from './report-events';
 import { firstReportLine } from './report-labels';
+import { readAnswerLabels } from './questions';
 
 /** Who a row names, in the words of the open Task: one of its six parties, or a member of the open Task by its agent. */
 export type NameEnd = { party: Party | 'member'; taskId?: string; title?: string; agent?: string; /** The configured agent that ran `agent`, whose mark it wears. */ by?: string };
@@ -24,9 +24,12 @@ export type RowOutcome =
 /**
  * One row. `older`: the records right below it with the same words and the same body, newest first, which it stands for.
  * `sameTitle`: the row above has the same words over a different body, so what this one says is that they differ.
+ * `answer`: the answer that closed its question, where it was answered.
  */
 export type HistoryRow = { key: string; report: ReportEvent; flow: Flow; name: RowName;
-  older: readonly ReportEvent[]; sameTitle: boolean; outcome: RowOutcome | null; asks?: string };
+  older: readonly ReportEvent[]; sameTitle: boolean; outcome: RowOutcome | null; asks?: string; answer?: RowAnswer };
+/** The answer that closed a question, as its row draws it: the choices it named, the words it was written with, and the user's words when the Coordinator relayed them. */
+export type RowAnswer = Pick<ReportEvent, 'picks' | 'answerText' | 'quote'>;
 
 type Said = { report: ReportEvent; flow: Flow };
 
@@ -200,9 +203,29 @@ export function historyRows(reports: readonly ReportEvent[], open: OpenTask, tas
   };
   return foldRepeats(shown).map(row => {
     const asks = row.report.kind === 'answer' && row.report.answers ? questions.get(`${row.report.taskId}:${row.report.answers}`) : undefined;
+    const answer = row.report.kind === 'question' ? answers.get(`${row.report.taskId}:${row.report.id}`)?.report : undefined;
     return { key: row.report.key, report: row.report, flow: row.flow, name: rowName(row.flow, agentAt && ((end, side) => agentAt(end, row.report.at, side))), older: row.older, sameTitle: row.sameTitle,
-      outcome: outcomeOf(row), ...(asks ? { asks } : {}) };
+      outcome: outcomeOf(row), ...(asks ? { asks } : {}),
+      ...(answer && (answer.picks || answer.answerText !== undefined || answer.quote !== undefined) ? { answer: {
+        ...(answer.picks ? { picks: answer.picks } : {}), ...(answer.answerText !== undefined ? { answerText: answer.answerText } : {}),
+        ...(answer.quote !== undefined ? { quote: answer.quote } : {}) } } : {}) };
   });
+}
+
+/**
+ * What ground a row stands on while closed: yours (where you spoke), a question put to you that was answered or still
+ * waits on your answer, or none. Your rows keep their ground open; a question's is there to find it among the closed
+ * rows, so open it reads as any open record. A question that closed without an answer (withdrawn, expired, replaced by
+ * the next request) takes none: there is no answer to go back to.
+ */
+export type RowGround = 'plain' | 'yours' | 'question' | 'question-waiting';
+export function rowGround({ report, flow, outcome }: Pick<HistoryRow, 'report' | 'flow' | 'outcome'>, open: boolean): RowGround {
+  if (flow.from.party === 'you') return 'yours';
+  if (open) return 'plain';
+  // Only a question put to you stands out; one put to another AI reads as any row.
+  if (report.kind !== 'question' || report.askedTo !== 'user') return 'plain';
+  if (outcome?.kind === 'waiting' && outcome.on === 'you') return 'question-waiting';
+  return outcome?.kind === 'answered' ? 'question' : 'plain';
 }
 
 /** Which row opens for each address: its own row, and the row of the repeat a record is part of. */
@@ -223,7 +246,7 @@ export function sameRow(a: HistoryRow, b: HistoryRow): boolean {
     const keys = Object.keys(left);
     return keys.length === Object.keys(right).length && keys.every(key => same(left[key], right[key]));
   };
-  return a === b || a.sameTitle === b.sameTitle && a.asks === b.asks && same(a.name, b.name) && same(a.outcome, b.outcome)
+  return a === b || a.sameTitle === b.sameTitle && a.asks === b.asks && same(a.answer, b.answer) && same(a.name, b.name) && same(a.outcome, b.outcome)
     && a.older.length === b.older.length && a.older.every((each, at) => fields(each, b.older[at]!)) && fields(a.report, b.report) && same(a.flow, b.flow);
 }
 
@@ -241,8 +264,8 @@ const plainLine = (text: string) => { const line = text.trim(); return !line.inc
  * as those words are not cut where they are drawn (measured there: RecordRow). By what an open row shows:
  * - anything that only stands open makes it more: the title a repeat stands for (sameTitle), the question an answer was
  *   to (asks) and what it quoted, a note's own words, the place to answer an open question, the causes of a failure, the
- *   earlier repeats folded under it, the files an answer came with, and where it leads (`leadsOn`: that it was taken in, another Task it
- *   names);
+ *   earlier repeats folded under it, the files an answer came with, where it leads (`leadsOn`: that it was taken in, another Task it
+ *   names), and the fixed text of a closed question asked of you (`more`), which its row draws from what it was asked;
  * - with no body (a report or question that is its title alone, a change of state, a Run's end or failure, a stop
  *   carried on), the open row is the same words under the same head: nothing more;
  * - with a body (a report's, an instruction's, an answer's, the Coordinator's reply, your words to it), only when the
@@ -250,9 +273,9 @@ const plainLine = (text: string) => { const line = text.trim(); return !line.inc
  *   a preview, words whose line breaks the closed row ran together, or anything drawn as more than text (a link, a
  *   picture, an attached file, a Task's number) are more.
  */
-export function closedSaysAll(row: HistoryRow, words: string, leadsOn: boolean): boolean {
+export function closedSaysAll(row: HistoryRow, words: string, leadsOn: boolean, more = false): boolean {
   const { report } = row;
-  if (leadsOn || row.sameTitle || row.asks || row.older.length || report.quote || report.note?.description || report.question || report.causes?.length || report.answerFiles?.files.length) return false;
+  if (more || leadsOn || row.sameTitle || row.asks || row.older.length || report.quote || report.note?.description || report.question || report.causes?.length || report.answerFiles?.files.length) return false;
   if (report.description) return words === report.description.trim() && plainLine(report.description);
   // Your words to the Coordinator are drawn whole under the head, as written. The address they open with when sent to
   // this Task (its number and title) is where they went, which the row's place already says, not more of what they say.
@@ -267,10 +290,7 @@ export function closedSaysAll(row: HistoryRow, words: string, leadsOn: boolean):
  * follows is their reason).
  */
 export function answerLine(words: string) {
-  const chosen: string[] = [];
-  let rest = words.trim(), other = false;
-  for (let token; (token = /^[1-9]\d*-(\S+)[ \t]*/.exec(rest)); rest = rest.slice(token[0].length))
-    if (token[1] === OTHER_WORD) other = true; else chosen.push(token[1]!);
+  const { chosen, other, rest } = readAnswerLabels(words);
   const said = firstReportLine(other || !chosen.length ? rest : rest.split('\n')[0]!);
   return [...chosen, said].filter(Boolean).join(' ');
 }

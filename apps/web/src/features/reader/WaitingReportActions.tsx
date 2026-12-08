@@ -1,14 +1,16 @@
-import { createContext, useContext, useMemo, type MouseEvent } from "react";
+import { createContext, useContext, useMemo, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import type { TaskDetail } from "@/data/types";
-import { decideOf, isOther, isStop, offeredChoices, type Choice, type Question } from "@/domain/questions";
+import { decideOf, isOther, isStop, offeredChoices, readAnswerTo, type Choice, type Question } from "@/domain/questions";
+import type { RowAnswer } from "@/domain/history-rows";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
+import { TextMark } from "@/components/ui/text-mark";
 import { useInputDraft, answerInDraft, focusCoordinator } from '@/features/coordinator/editor/draft';
 import { answersIn, toggleAnswer, choiceAnswer, sameAnswer, sameQuestion, type Answer } from '@/features/coordinator/editor/document';
 import { useWriteDisabled } from '@/data/queries';
-import { MarkdownBody } from "./MarkdownBody";
+import { MarkdownBody, type MarkdownTask } from "./MarkdownBody";
 import { useCueAnswer } from "./answer-cue";
 import { useAskedChoice } from "./swipe-refusal";
 import { useReaderTurnUnadmitted } from './next-question';
@@ -74,24 +76,71 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
     const offeredChoices = offered(question);
     // Share the collection for display; event handlers still read through on() when pressed.
     const answers = asked && offeredChoices.length ? answersIn(draft.doc, task.id) : undefined;
-    return offeredChoices.map(choice => {
-      const selected = on(question, choice, answers), recommended = choice.recommended !== null, other = isOther(question, choice);
-      return <div key={choice.answer}
-        className={cn("min-w-0", choice.text && "w-full")}><Button variant="outline"
-        aria-pressed={selected} className={cn("whitespace-normal text-left", className,
-          other && !selected && "border-dashed bg-transparent text-muted hover:text-ink", selected && "border-turn bg-picked hover:bg-picked-hover")}
-        disabled={disabled} onMouseDown={keepFocus} onClick={answer(question, choice)}>
-        {other && <Icon name="edit" className="size-3.5 flex-none text-muted" />}{choice.name}
-        {recommended && <span data-recommended
-          className="ml-1.5 flex-none rounded-full border border-turn bg-lit px-1.5 text-xs whitespace-nowrap text-turn">{t("brief.recommended")}</span>}
-        {isStop(question, choice) && <Icon name="close" aria-label={t("answer.stopMark")} className="ml-1.5 size-3.5 flex-none text-muted" />}
-      </Button>
-        {choice.text ? <div className="mt-type-close pl-2.5"><MarkdownBody text={choice.text} task={task} onFollow={onFollow} report /></div> : null}
-        {choice.recommended ? <p data-recommended-why className="m-0 mt-type-close pl-2.5 text-sm text-turn">{choice.recommended}</p> : null}
-      </div>;
-    });
+    return offeredChoices.map(choice => <ChoiceItem key={choice.answer} task={task} onFollow={onFollow}
+      question={question} choice={choice} selected={on(question, choice, answers)} className={className}
+      recommendedWord={t("brief.recommended")} stopMarkWord={t("answer.stopMark")}
+      press={{ disabled, onMouseDown: keepFocus, onClick: answer(question, choice) }} />);
   };
   return { asked, choices };
+}
+
+/**
+ * One choice of a question as both its waiting and its closed form draw it: its name, the recommended mark, what
+ * choosing it means and what the asker said about it. `press` makes it the waiting question's button; without it the
+ * choice is a record of what was offered, and `selected` adds the check that says it was picked.
+ */
+function ChoiceItem({ task, onFollow, question, choice, selected, className, recommendedWord, stopMarkWord, chosenWord, press }: {
+  task: MarkdownTask; onFollow: (id: string) => void; question: Question; choice: Choice; selected: boolean;
+  /** The waiting question's choice classes; a closed choice keeps its own quiet face. */ className?: string;
+  recommendedWord: string; stopMarkWord: string; chosenWord?: string;
+  press?: { disabled: boolean; onMouseDown: (event: MouseEvent<HTMLElement>) => void; onClick: (event: MouseEvent<HTMLElement>) => void };
+}) {
+  const other = isOther(question, choice), recommended = choice.recommended !== null;
+  const face = <>
+    {other && <Icon name="edit" className="size-3.5 flex-none text-muted" />}
+    <span className={!press && !selected ? "text-soft" : undefined}>{choice.name}</span>
+    {recommended && <span data-recommended
+      className="ml-1.5 flex-none rounded-full border border-turn bg-lit px-1.5 text-xs whitespace-nowrap text-turn">{recommendedWord}</span>}
+    {isStop(question, choice) && <Icon name="close" aria-label={stopMarkWord} className="ml-1.5 size-3.5 flex-none text-muted" />}
+    {!press && selected && <><Icon name="check" className="ml-1.5 size-3.5 flex-none text-party-you" /><span className="sr-only">{chosenWord}</span></>}
+  </>;
+  return <div className={cn("min-w-0", choice.text && "w-full")}>
+    {press ? <Button variant="outline" aria-pressed={selected} className={cn("whitespace-normal text-left", className,
+      other && !selected && "border-dashed bg-transparent text-muted hover:text-ink", selected && "border-turn bg-picked hover:bg-picked-hover")}
+      disabled={press.disabled} onMouseDown={press.onMouseDown} onClick={press.onClick}>{face}</Button>
+      : selected
+        ? <div data-answer-choice className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid border-party-you bg-you-ground whitespace-normal text-left px-2.5 py-1 text-sm">{face}</div>
+        : <div className="inline-flex items-center justify-center gap-1.5 border border-solid border-transparent px-2.5 py-1 whitespace-normal text-left text-sm">{face}</div>}
+    {choice.text ? <div className="mt-type-close pl-2.5"><MarkdownBody text={choice.text} task={task} onFollow={onFollow} report /></div> : null}
+    {choice.recommended ? <p data-recommended-why className="m-0 mt-type-close pl-2.5 text-sm text-turn">{choice.recommended}</p> : null}
+  </div>;
+}
+
+/**
+ * The quiet panel a question takes in History: each question with its number among them, what it says, its choices,
+ * something under them, then its note. The waiting question and a closed one read the same surface; only what their
+ * choices are (pressable, or a record with what was picked) and what stands under them differ.
+ */
+function QuestionPanel({ mode, questions, task, onFollow, choices, under, after }: {
+  /** Waiting questions and closed ones share the surface; `closed` says its own place in the record. */
+  mode: "waiting" | "closed";
+  questions: readonly Question[]; task: MarkdownTask; onFollow: (id: string) => void;
+  choices: (question: Question) => ReactNode; under?: (question: Question) => ReactNode; after?: ReactNode;
+}) {
+  const { t } = useTranslation("reader");
+  const count = questions.length;
+  return <div data-waiting-report-actions={mode === "waiting" || undefined} data-closed-question={mode === "closed" || undefined}
+    className="mt-4 scroll-my-20 rounded-lg bg-well px-4 py-3 narrow:px-3">
+    {questions.map((question, at) => <section key={question.n} data-question={question.n} data-written={question.choices.length ? undefined : ""}
+      className={cn("scroll-my-20 py-2", at > 0 && "mt-1 border-t border-rule pt-3")}>
+      <p data-question-number className="m-0 text-xs text-muted tabular-nums">{t("answer.question", { total: count, n: at + 1 })}</p>
+      <h3 className="m-0 mt-type-close text-md font-semibold">{question.ask}</h3>
+      {(mode === "waiting" || question.choices.length > 0) && <div role="group" aria-label={question.ask} className="mt-type-block flex flex-wrap gap-1.5">{choices(question)}</div>}
+      {under?.(question)}
+      {question.note && <div className="mt-type-block"><MarkdownBody text={question.note} task={task} onFollow={onFollow} /></div>}
+    </section>)}
+    {after}
+  </div>;
 }
 
 /** The open Task as the feed holds it now, whole: its rows hold only what they draw of it (ReportFeed), and answering
@@ -113,20 +162,38 @@ export function WaitingReportActions({ task, question, onFollow }: { task: TaskD
   const { asked, choices } = useWaitingAnswer(task, question);
   const refused = useAskedChoice(state => state.asked);
   if (!asked) return null;
-  const { questions } = asked, count = questions.length;
-  return <div data-waiting-report-actions className="mt-4 scroll-my-20 rounded-lg bg-well px-4 py-3 narrow:px-3">
-    {questions.map((question, at) => <section key={question.n} data-question={question.n} data-written={question.choices.length ? undefined : ""}
-      className={cn("scroll-my-20 py-2", at > 0 && "mt-1 border-t border-rule pt-3")}>
-      <p data-question-number className="m-0 text-xs text-muted tabular-nums">{t("answer.question", { total: count, n: at + 1 })}</p>
-      <h3 className="m-0 mt-type-close text-md font-semibold">{question.ask}</h3>
-      <div role="group" aria-label={question.ask} className="mt-type-block flex flex-wrap gap-1.5">
-        {choices(question, "h-auto min-h-control-sm bg-lit px-2.5 py-1 text-sm narrow:min-h-11", onFollow)}</div>
-      {/* Why a right swipe did not send: said here, under what is left to choose (askChoice). */}
-      <p data-ask-hint role="status" className="m-0 text-sm text-turn not-empty:mt-1.5">
-        {!!refused && sameAnswer(refused, { task: task.id, question: asked.id, n: question.n }) && (refused.words
-          ? <Button variant="ref" className="text-turn decoration-turn pointer-coarse:min-h-11" onClick={() => focusCoordinator({ task: task.id, question: asked.id, n: question.n })}>{t(refused.said ? "swipe.writeAfterOther" : "swipe.otherWords")}</Button>
-          : !refused.said && t(question.choices.length ? "swipe.choose" : "swipe.write"))}</p>
-      {question.note && <div className="mt-type-block"><MarkdownBody text={question.note} task={task} onFollow={onFollow} /></div>}
-    </section>)}
-  </div>;
+  const { questions } = asked;
+  return <QuestionPanel mode="waiting" questions={questions} task={task} onFollow={onFollow}
+    choices={question => choices(question, "h-auto min-h-control-sm bg-lit px-2.5 py-1 text-sm narrow:min-h-11", onFollow)}
+    under={question => <p data-ask-hint role="status" className="m-0 text-sm text-turn not-empty:mt-1.5">
+      {!!refused && sameAnswer(refused, { task: task.id, question: asked.id, n: question.n }) && (refused.words
+        ? <Button variant="ref" className="text-turn decoration-turn pointer-coarse:min-h-11" onClick={() => focusCoordinator({ task: task.id, question: asked.id, n: question.n })}>{t(refused.said ? "swipe.writeAfterOther" : "swipe.otherWords")}</Button>
+        : !refused.said && t(question.choices.length ? "swipe.choose" : "swipe.write"))}</p>} />;
+}
+
+/**
+ * A closed question asked of the user, as its row reads when opened: the question as it was asked (what it says, its
+ * choices and note) on the same quiet panel as one still waiting, with the choice it was answered with marked and the
+ * words written with it said under them. The choices are a record, never buttons; a question put to another AI never
+ * comes here (ReportFeed asks for the user's own).
+ */
+export function ClosedQuestion({ task, asked, answer, onFollow }: {
+  task: MarkdownTask;
+  /** The question as the Task's projection fixed it when it was asked. */
+  asked: TaskDetail["questions"][number];
+  /** The answer that closed it, when it was answered: the choices it named and the words it was written with. */
+  answer?: RowAnswer;
+  onFollow: (id: string) => void;
+}) {
+  const { t } = useTranslation("reader");
+  const questions = useMemo(() => decideOf(asked.decide), [asked.decide]);
+  const said = useMemo(() => readAnswerTo(questions, answer ?? {}, asked.taskId), [questions, answer, asked.taskId]);
+  const written = said.words;
+  return <QuestionPanel mode="closed" questions={questions} task={task} onFollow={onFollow}
+    choices={question => question.choices.map(choice => <ChoiceItem key={choice.answer} task={task} onFollow={onFollow}
+      question={question} choice={choice} selected={said.picks.get(question.n) === choice.name}
+      recommendedWord={t("brief.recommended")} stopMarkWord={t("answer.stopMark")} chosenWord={t("answer.chosen")} />)}
+    after={written && <div data-question-answer className="mt-3 rounded-md border border-solid border-party-you/30 bg-you-ground px-4 py-2.5 narrow:px-3">
+      <p className="m-0 flex items-center gap-1.5 text-xs text-soft"><TextMark><Icon name="human" className="size-3.5 text-party-you" /></TextMark>{t("answer.yourAnswer")}</p>
+      <p className="m-0 mt-1 whitespace-pre-wrap text-base" dir="auto">{written}</p></div>} />;
 }
