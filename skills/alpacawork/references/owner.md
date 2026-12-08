@@ -32,7 +32,7 @@
 
 Keep the making and the judgment about the next step with the same agent. Whoever makes a result is the one who can settle what to do when it goes wrong, so make that agent the result's owner. Separate the two only when the judgment does not stay inside the result. Size alone does not decide it.
 
-- First settle who makes each result: the agent the project policy names for that work; where it names none, you. A separate result that can proceed in parallel with your own making, sharing no decisions with it, goes to another agent.
+- First settle [who makes each result](checklist.md#build-the-checklist-owner): the agent the project policy names for that work; where it names none, you. A separate result that can proceed in parallel with your own making, sharing no decisions with it, goes to another agent.
 - Do it yourself: the judgments about your task as a whole (what the request asks for, how to split the work, which option to take, whether the result is good enough to report), and the results that you make. The judgments of the whole stay with you whatever you hand over.
 - Ask a member: help with your own judging and making. You read the reply and settle what comes next ("Asking a member" below).
 - Make a child: a result that another agent makes, when the judgments about its next steps stay inside it. Assign that agent as the child's owner, even when this result is all that remains of your task. The child's owner settles what to fix, how to check, what to ask and whom, and when it is done. You check its result against the done conditions, as "Receiving a child's result" below says.

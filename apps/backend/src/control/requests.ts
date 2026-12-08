@@ -108,7 +108,7 @@ function replayedRun(saved: StoredRequest, input: RequestInput, context: Request
   const differentTaken = taken ? taken.code !== options?.decision || (taken.cause ?? undefined) !== options?.cause ||
     !isDeepStrictEqual(taken.aspects, options?.aspects ?? []) || taken.note !== options?.note
     : answer && options?.decision !== undefined && options.decision !== 'later';
-  if (differentTaken || placed?.code !== asked?.placedAs || placed?.note !== asked?.placedNote)
+  if (differentTaken || placed?.code !== asked?.placedAs || placed?.note !== asked?.placedNote || placed?.rule !== asked?.placedRule?.trim())
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID already has different reasons', undefined,
       { reason: { kind: 'request_reasons_differ' } });
   const first = db.prepare('SELECT r.id,q.ai_prefix FROM requests q JOIN runs r ON r.request_id=q.id AND r.attempt=0 WHERE q.id=?').get(saved.id);

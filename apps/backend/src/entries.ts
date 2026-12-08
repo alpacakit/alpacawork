@@ -1,3 +1,9 @@
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
+import { ruleHistoryLine } from './analysis/rule-history.js';
+import { givesLaunchValues } from './control/action-reasons.js';
+import { initialPlacementValues } from './control/placement-launch-values.js';
+import { requestAiPlan } from './control/request-ai.js';
+import { readAgentsSettings } from './agents-settings.js';
 import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
 import { readChecklist, writeChecklist } from './control/checklist-commands.js';
 import { readRunSummary } from './analysis/run-summary-read.js';
@@ -37,7 +43,7 @@ import { requestStop } from './runs/entry.js';
 import { readRunFiles } from './runs/view.js';
 import { readRunStepIndex } from './runs/run-steps.js';
 import { readConditionsView } from './runs/conditions.js';
-import { RUN_STEPS_PAGE_LIMIT } from '@alpacawork/contract/run';
+import { hasContinuableSession, RUN_STEPS_PAGE_LIMIT } from '@alpacawork/contract/run';
 import { emptyInput, configSetInput, chooseFolderInput, foldersInput, makeFolderInput } from '@alpacawork/contract/inputs';
 import { deleteField, listFields, readSchema, setField } from './control/field-commands.js';
 import { readValuesAt, readValuesChange } from './control/task-values-store.js';
@@ -57,6 +63,7 @@ import { readRunList } from './control/run-list.js';
 import { chooseFolder, listFolders, makeFolder } from './control/folders.js';
 import { resolveCaller, type CallerClaim } from './control/credentials.js';
 import { authorize, commandAction, decide, runMayDo, type AccessCommand, type Action, type Caller, type CommandFacts, type Decision } from './control/authorize.js';
+import type { PlacementRecord } from './control/placements.js';
 import { PlacementCommands } from './control/placement-commands.js';
 import { selectWorkspace } from './workspace.js';
 
@@ -185,7 +192,7 @@ function requireActor(context: Context): TaskActor {
 }
 
 /** One read of the control database; inside a write, on the write's own connection, which ControlStore borrows. */
-function readControl<T>(root: string, read: (db: DatabaseSync) => T): T {
+export function readControl<T>(root: string, read: (db: DatabaseSync) => T): T {
   const store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
   try { return store.read(read); } finally { store.close(); }
 }
@@ -286,9 +293,44 @@ function schemaTask(root: string, task: string | undefined, context: Context): s
   return named;
 }
 
+/** History is supplementary after a committed write. Preserve that result if the history cannot be read. */
+function withRuleHistory<T extends object>(receipt: T, task: string, read: () => string | undefined) {
+  try {
+    const ruleHistory = read();
+    return ruleHistory === undefined ? receipt : { ...receipt, ruleHistory };
+  } catch (error) {
+    console.warn(`Could not read rule history for ${task}`, error);
+    return { ...receipt, ruleHistory: 'Rule history unavailable.' };
+  }
+}
+
 /** A placement write answers with the placement and its Task as they now are. */
-const placementReceipt = async <Agent>(root: string, agent: Agent, task: string) =>
-  ({ agent, task: controlTaskHead(await new ControlTaskStore(root).get(task)) });
+const placementReceipt = async <Agent extends { placement: Pick<PlacementRecord, 'id' | 'profileKey' | 'responsible' | 'revision'> }>(
+  root: string, agent: Agent, task: string, change?: 'assign' | 'handover') => {
+  const stored = await new ControlTaskStore(root).get(task);
+  const receipt = { agent, task: controlTaskHead(stored) };
+  if (change === undefined) return receipt;
+  const placement = agent.placement;
+  const event = stored.meta.log.find(entry => entry.placementId === placement.id && entry.placementRevision === placement.revision);
+  const placed = event?.reason?.placed;
+  if (!placed?.rule || placed.code === 'default') return receipt;
+  const rule = placed.rule;
+  return withRuleHistory(receipt, task, () => readControl(root, db => {
+    const settings = readAgentsSettings(root);
+    if (!settings.ok) throw settings.error;
+    const store = change === 'handover' ? RunStore.openReadable(root, { busyTimeoutMs: 1000 }) : null;
+    try {
+      const head = store?.conversationHead(placement.id) ?? null, runs = store?.conversationRuns(placement.id) ?? [];
+      const plan = requestAiPlan(db, settings.config, placement, {}, head, runs);
+      // Preview ordinary continuation; request admission handles handoff rotation separately.
+      const mode = head && hasContinuableSession(head) ? 'continue' : 'new';
+      const snapshot = plan.snapshot(mode, process.env.PATH ?? '',
+        () => initialPlacementValues(stored.meta.log, placement.id, runs));
+      if (!snapshot.ok) throw new Error(`Could not resolve the launch for ${placement.id}: ${snapshot.code}`);
+      return ruleHistoryLine(db, task, { rule, agent: plan.agent, ...launchModelAndEffort(snapshot.launch) }, placement.responsible);
+    } finally { store?.close(); }
+  }));
+};
 
 /** The Runs a stop reached by their Task, for its audit; the stop stands whether this reads or not. */
 function stoppedByTask(root: string, ids: readonly string[]): Map<string, string[]> {
@@ -514,9 +556,24 @@ export const taskCommands = {
   'task/request': {
     act: (input, { root, db }) => taskAct('task.request', input, {
       worker: input.agent !== undefined && isWorker(root, db, input.task, input.agent) }),
-    run: async (root, { instruction, ...input }, context) =>
-      new TaskRequestService(root).request({ ...input, body: instruction, opId: operationId(context) },
-        requireActor(context), requireCaller(context)),
+    run: async (root, { instruction, ...input }, context) => {
+      const result = await new TaskRequestService(root).request({ ...input, body: instruction, opId: operationId(context) },
+        requireActor(context), requireCaller(context));
+      if (!givesLaunchValues(input) || !input.placedRule || input.placedAs === 'default' ||
+        result.outcome.kind !== 'request_accepted') return result;
+      const runId = result.outcome.request.runId;
+      return withRuleHistory(result, input.task, () => {
+        const store = RunStore.openReadable(root, { busyTimeoutMs: 1000 });
+        try {
+          const run = store?.get(runId);
+          if (!run) throw new Error(`An admitted request has no Run ${runId} for its rule history`);
+          const request = store?.getRequest(run.requestId);
+          if (!request) throw new Error(`An admitted request ${run.requestId} has no rule history source`);
+          return readControl(root, db => ruleHistoryLine(db, input.task,
+            { rule: request.reason?.placed.rule ?? null, agent: run.agent, ...launchModelAndEffort(run.launch) }, run.role === 'owner'));
+        } finally { store?.close(); }
+      });
+    },
     limit: LARGE_REQUEST_LIMIT,
   },
   'task/answer': {
@@ -567,7 +624,7 @@ export const taskCommands = {
     act: input => taskAct('agent.assign', input),
     run: async (root, input, context) => {
       const commands = new PlacementCommands(root), actor = requireActor(context);
-      const launch = { selected: input.selected, aiStack: input.aiStack, placedAs: input.placedAs, placedNote: input.placedNote };
+      const launch = { selected: input.selected, aiStack: input.aiStack, placedAs: input.placedAs, placedNote: input.placedNote, placedRule: input.placedRule };
       const agent = input.role === 'responsible'
         ? await commands.placeNewResponsible({ taskId: input.task, profileKey: input.profile,
           ...launch,
@@ -577,7 +634,7 @@ export const taskCommands = {
           ...launch,
           expectedTaskHash: input.expectedTaskHash,
           expectedResponsibleRevision: responsibleRevision(input.expectedResponsibleRevision) }, actor);
-      return placementReceipt(root, agent, input.task);
+      return placementReceipt(root, agent, input.task, 'assign');
     },
   },
   'agent/handover': {
@@ -585,8 +642,8 @@ export const taskCommands = {
     run: async (root, input, context) => {
       const agent = await new PlacementCommands(root).setResponsible({ taskId: input.task, placementId: input.agent,
         expectedTaskHash: input.expectedTaskHash, expectedPlacementRevision: input.expectedPlacementRevision,
-        placedAs: input.placedAs, placedNote: input.placedNote }, requireActor(context));
-      return placementReceipt(root, agent, input.task);
+        placedAs: input.placedAs, placedNote: input.placedNote, placedRule: input.placedRule }, requireActor(context));
+      return placementReceipt(root, agent, input.task, 'handover');
     },
   },
   'agent/release': {

@@ -8,11 +8,19 @@ import { launchSnapshot, type AgentsSettings } from '../agents-settings.js';
 import { aiRows, standingAiRows } from '../ai-stack.js';
 import { appliedConversationValues } from '../runs/session-continuation.js';
 
+function prefixOf(db: DatabaseSync, placementId: string) {
+  const stored = db.prepare('SELECT ai_prefix FROM placements WHERE id=?').get(placementId)?.ai_prefix;
+  return typeof stored === 'string' ? aiStackPrefixSchema.parse(JSON.parse(stored)) : undefined;
+}
+
+function standingChoice(config: AgentsSettings, agent: string, placedRow?: AiRow) {
+  return (placedRow?.agent === agent ? placedRow.values : undefined) ?? config.aiStack?.find(row => row.agent === agent)?.values;
+}
+
 /** The starting AI, its values and the remaining fallback order are resolved together for each Task Request. */
-export function requestAiPlan(db: DatabaseSync, config: AgentsSettings, placement: StoredPlacement,
+export function requestAiPlan(db: DatabaseSync, config: AgentsSettings, placement: Pick<StoredPlacement, 'id' | 'profileKey'>,
   input: Pick<RequestInput, 'aiStack' | 'mode' | 'selected'>, head: RunRecord | null, runs: readonly RunRecord[]) {
-  const storedPrefix = db.prepare('SELECT ai_prefix FROM placements WHERE id=?').get(placement.id)?.ai_prefix;
-  const placementPrefix = typeof storedPrefix === 'string' ? aiStackPrefixSchema.parse(JSON.parse(storedPrefix)) : undefined;
+  const placementPrefix = prefixOf(db, placement.id);
   const rows = aiRows(config, input.aiStack, placementPrefix);
   const requestedRow = input.aiStack?.[0] && input.aiStack[0] !== 'stop' ? rows[0] : undefined;
   // A request's stop cuts off the fallback order. The standing rows still govern which launch values carry forward.
@@ -31,8 +39,7 @@ export function requestAiPlan(db: DatabaseSync, config: AgentsSettings, placemen
   // Compare against the AI a continuation would use, even when the sender explicitly asks to start fresh.
   const continuationAgent = requestedRow?.agent ?? (requestScopedHead ? standingAgent : head?.agent ?? standingAgent);
   const agent = input.mode === 'new' && !carriesFallback ? requestedRow?.agent ?? standingAgent : continuationAgent;
-  const standingValues = (placedRow?.agent === agent ? placedRow.values : undefined) ??
-    config.aiStack?.find(row => row.agent === agent)?.values;
+  const standingValues = standingChoice(config, agent, placedRow);
 
   return {
     agent, continuationAgent,

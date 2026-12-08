@@ -12,6 +12,8 @@ Build it before the work it judges: at the start of the task, and, when a new re
 2. **Checks to reuse.** `checklist list` shows the top folders, each with when it is needed. Open only the fitting ones with `checklist list --under <folder>`, read a candidate with `checklist get K12` when its "when" is not enough, or search with `checklist list --text <part of the wording>`. Add every check whose "when" fits this task: `task checklist add K12 K31`.
 3. **No check to reuse.** Add a task-only item: `task checklist add --new --text "<state to reach>" --pass "<pass condition>" --how test|review|self [--command …] [--path <folder>] [--source …]`. Give `--path` the `checklist list` folder whose "when" fits it, so the user sees it under that folder with related checks; without one it is listed among the task-only checks. If the reply's `similarChecks` has the same check, add that ID and exclude the new item; if `similar` has the same item in another task, register the check (below).
 
+Use the checklist folders to spot distinct deliverables covered by rules other than your own, and give each to the agent the project policy names for that work, keeping checks of the same deliverable together.
+
 ## Writing items
 
 - An item is a state of the finished result, the condition under which it passes, and one way to verify it. Work steps ("build X", "investigate Y") belong to your plan; a person's judgment (acceptance, a choice) stays a question.

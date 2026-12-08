@@ -1,3 +1,4 @@
+import { readRuleHistory } from '../analysis/rule-history.js';
 import { isBreakdownView } from '@alpacawork/contract/analysis';
 import { mcpCommandHelp, mcpSkill } from './mcp-help.js';
 import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, defineParameter, optional, required, } from '@alpacakit/channels';
@@ -12,7 +13,7 @@ import { z } from 'zod';
 import { noticeReadSchema, snippetMarkInput } from '@alpacawork/contract';
 import { readProjectShelf } from '../control/project-shelf.js';
 import { addedByAi } from '../control/added-by-ai.js';
-import { SCREEN, authorizeRead, foldersNode, initNode, requireAdmin, requireCaller, requireRoot, taskCommands, checklistCommands, withAct, withRequestLimit,
+import { SCREEN, authorizeRead, readControl, foldersNode, initNode, requireAdmin, requireCaller, requireRoot, taskCommands, checklistCommands, withAct, withRequestLimit,
   type JsonCommandName, type ServerCommand, type Context as TaskContext } from '../entries.js';
 import { type HostMonitor } from '../host/monitor.js';
 import type { AgentLimitsMonitor } from '../agents/limits.js';
@@ -398,6 +399,12 @@ const implementations = {
   'guide': { run: (_root, input) => mcpSkill(input.name) },
   ...taskCommands,
   ...checklistCommands,
+  'analysis/rules': {
+    run: (root, input, context) => {
+      const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
+      return readControl(root, db => readRuleHistory(db, input, readScope));
+    },
+  },
   'analysis/tasks': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.tasksBreakdown(input, requireCaller(context))
     : context.analysis!.tasks(input, requireCaller(context), async (allows, slices) => activeAnalysisWork(await requireReadFrame(context), allows, slices)) },
   'analysis/usage': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.usageBreakdown(input, requireCaller(context))

@@ -9,7 +9,7 @@ import { folderNameProblem } from './workspace-contract.js';
 import { parseDocument } from 'yaml';
 import { MAX_DOCUMENT } from '@alpacawork/raw/values';
 import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
-import { ANSWER_DECISIONS, ASPECTS, CAUSES, PLACED_AS, REQUEST_DECISIONS, TAKEN, TRIGGERS, aspectsSchema, causeNoteProblem, needsCause, reasonNoteSchema } from '@alpacawork/raw/reasons';
+import { ANSWER_DECISIONS, ASPECTS, CAUSES, PLACED_AS, REQUEST_DECISIONS, TAKEN, TRIGGERS, aspectsSchema, causeNoteProblem, needsCause, placementRuleProblem, placementRuleSchema, reasonNoteSchema } from '@alpacawork/raw/reasons';
 import { descriptionSchema, reportTitleSchema, digestSchema, estimateMinutesSchema, instructionSchema,
   logIdSchema, quoteTextSchema, reportStateSchema, runIdSchema, taskIdSchema, projectIdSchema, taskKindSchema, taskStateSchema,
   titleSchema, urgentReasonSchema } from './fields.js';
@@ -124,9 +124,9 @@ const causeFields = { cause: z.enum(CAUSES).optional(), aspects: aspectsSchema.o
   note: reasonNoteSchema.optional() };
 const decisionFields = { decision: z.enum(TAKEN).optional(), result: logIdSchema.optional(), ...causeFields };
 const directionFields = { trigger: z.enum(TRIGGERS).optional(), triggerNote: reasonNoteSchema.optional() };
-const placementFields = { placedAs: z.enum(PLACED_AS).optional(), placedNote: reasonNoteSchema.optional() };
+const placementFields = { placedAs: z.enum(PLACED_AS).optional(), placedNote: reasonNoteSchema.optional(), placedRule: placementRuleSchema.optional() };
 type ReasonOptions = { decision?: string; result?: string; cause?: typeof CAUSES[number]; aspects?: Array<typeof ASPECTS[number]>;
-  note?: string; placedAs?: typeof PLACED_AS[number]; placedNote?: string; trigger?: typeof TRIGGERS[number]; triggerNote?: string };
+  note?: string; placedAs?: typeof PLACED_AS[number]; placedNote?: string; placedRule?: string; trigger?: typeof TRIGGERS[number]; triggerNote?: string };
 function checkReasonOptions(value: ReasonOptions, context: z.RefinementCtx): void {
   if (value.result !== undefined && value.decision === undefined)
     issue(context, 'result', 'invalid_combination', '--result needs --decision');
@@ -137,6 +137,8 @@ function checkReasonOptions(value: ReasonOptions, context: z.RefinementCtx): voi
     issue(context, 'aspects', 'invalid_combination', '--aspects needs --decision fix, redo or dropped');
   const noteProblem = causeNoteProblem(value.cause, value.note);
   if (noteProblem) issue(context, 'note', 'invalid_combination', noteProblem);
+  const ruleProblem = placementRuleProblem(value.placedAs, value.placedRule);
+  if (ruleProblem) issue(context, 'placedRule', 'invalid_combination', ruleProblem);
   if ((value.placedAs === 'exception') !== (value.placedNote !== undefined))
     issue(context, 'placedNote', 'invalid_combination', '--placed-note is required with --placed-as exception and allowed only there');
   if (value.triggerNote !== undefined && value.trigger === undefined)

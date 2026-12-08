@@ -266,7 +266,7 @@ test('a request moved off a held AI before it starts carries the conversation it
   };
   const ask = async ({ task, placement }: Awaited<ReturnType<typeof child>>, plan: object, aiStack?: AiStackPrefix) => {
     const admitted = await new TaskRequestService(h.root).request({ task: task.id, opId: randomUUID(), body: JSON.stringify(plan),
-      aiStack, ...(aiStack && { placedAs: 'policy' as const }), expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision },
+      aiStack, ...(aiStack && { placedAs: 'policy' as const, rule: 'Implementation' }), expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision },
     { kind: 'placement', placementId: h.ownerPlacementId },
     { kind: 'run', runId: parent.id, placementId: h.ownerPlacementId, taskId: h.taskId, role: 'owner', responsible: true });
     if (admitted.outcome.kind !== 'request_accepted') throw new Error('Child request must be accepted');
@@ -360,7 +360,7 @@ test('a worker uses a named model just for its request and retains the prior con
   const service = new TaskRequestService(h.root);
   const ask = async (body: string, aiStack?: AiStackPrefix, newConversation?: boolean) => {
     const request = await service.request({ task: h.taskId, agent: placement.id, opId: randomUUID(), body, aiStack, newConversation, decision: 'adopted',
-      ...(aiStack && { placedAs: 'policy' as const }),
+      ...(aiStack && { placedAs: 'policy' as const, rule: 'Implementation' }),
       expectedTaskHash: currentTaskHash(h.root, h.taskId), expectedPlacementRevision: placement.revision },
     { kind: 'placement', placementId: h.ownerPlacementId },
     { kind: 'run', runId: owner.id, placementId: h.ownerPlacementId, taskId: h.taskId, role: 'owner', responsible: true });
@@ -433,7 +433,7 @@ test('a waiting worker request keeps its own stack when the preceding request na
   const service = new TaskRequestService(h.root);
   const ask = async (plan: object, aiStack?: AiStackPrefix) => {
     const request = await service.request({ task: h.taskId, agent: placement.id, opId: randomUUID(), body: JSON.stringify(plan), aiStack,
-      ...(aiStack && { placedAs: 'policy' as const }), expectedTaskHash: currentTaskHash(h.root, h.taskId), expectedPlacementRevision: placement.revision },
+      ...(aiStack && { placedAs: 'policy' as const, rule: 'Implementation' }), expectedTaskHash: currentTaskHash(h.root, h.taskId), expectedPlacementRevision: placement.revision },
     { kind: 'placement', placementId: h.ownerPlacementId },
     { kind: 'run', runId: owner.id, placementId: h.ownerPlacementId, taskId: h.taskId, role: 'owner', responsible: true });
     if (request.outcome.kind !== 'request_accepted') throw new Error('Worker request must be accepted');
