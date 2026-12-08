@@ -108,9 +108,12 @@
   },
   "change": {
     "added": "{{what}} {{name}} added",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "failed": "Couldn't load",
     "fromTo": "{{what}} {{from}} → {{to}}",
     "instruction-file": "Instruction file",
-    "legend": "Days with changes",
+    "legend": "Days the AI setup changed",
     "none": "None",
     "removed": "{{what}} {{name}} removed",
     "skill": "Skill",

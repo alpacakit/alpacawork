@@ -223,10 +223,10 @@ type Pointed = { at: number; row: number; box: Box | null };
 /** A change of what Runs ran under (`analysis changes`), on its local day, with each thing that changed in words. */
 export type ChangeMark = { day: string; words: string[] };
 /**
- * A group's changes: their marks, or "reading" until they are read (the changes' line already stands, so nothing moves
- * when they arrive). A group without changes leaves them out and draws no line for them.
+ * A group's changes: their marks, "reading" until they are read, or "failed" when they could not be (the changes' line
+ * stands in each, so nothing moves when they arrive). A group without changes leaves them out and draws no line for them.
  */
-export type Changes = ChangeMark[] | "reading";
+export type Changes = ChangeMark[] | "reading" | "failed";
 /**
  * What the group's charts are drawn from, the same while a day is pointed at, so pointing redraws none of their bars.
  * `pointedNow`: the day pointed at as of now, for what a key or a press does.
@@ -685,7 +685,7 @@ export function changesByBin(bins: readonly Bin[], changes: readonly ChangeMark[
 const changeDays = (bins: readonly Bin[], changes: readonly ChangeMark[]) =>
   new Set(changes.filter(change => bins[0]!.from <= change.day && change.day <= bins.at(-1)!.to).map(change => change.day)).size;
 /** The mark of a change: over its bin, and before the changes' name as their legend. */
-const ChangeDiamond = ({ className, ...props }: ComponentProps<"i">) => <i aria-hidden {...props} className={cn("block size-2 rotate-45 bg-muted", className)} />;
+const ChangeDiamond = ({ className, ...props }: ComponentProps<"i">) => <i aria-hidden {...props} className={cn("block aspect-square rotate-45 bg-muted", className)} />;
 /**
  * The changes of what Runs ran under (alpacawork's version, a skill, an instruction file) over the group's first chart,
  * on their days: a mark over each bin that has one, and one line of words, named by the mark, saying what changed on the
@@ -697,7 +697,7 @@ const ChangeDiamond = ({ className, ...props }: ComponentProps<"i">) => <i aria-
 function ChangeStrip() {
   const { t } = useTranslation("analysis");
   const group = useGroup(), { hovered } = usePointed();
-  const changes = group.changes === "reading" ? null : group.changes;
+  const changes = Array.isArray(group.changes) ? group.changes : null;
   const marks = useMemo(() => changesByBin(group.bins, changes ?? []), [group.bins, changes]);
   const line = useRef<HTMLParagraphElement>(null);
   const [cut, setCut] = useState(false);
@@ -707,17 +707,19 @@ function ChangeStrip() {
   const days = changes && changeDays(group.bins, changes);
   return <div data-change-strip="" className="relative mb-2">
     <p ref={line} className="h-5 truncate text-sm">
-      <TextMark className="me-2"><ChangeDiamond /></TextMark><span className="me-3 text-muted">{t("change.legend")}</span>
+      <TextMark className="me-2"><ChangeDiamond className="size-2" /></TextMark><span className="me-3 text-muted">{t("change.legend")}</span>
       {at !== null && words ? <><b className="me-3 font-semibold text-ink">{group.dayName(at)}</b>
         {words.map((each, index) => <span key={each} className="text-ink">{index > 0 && <span aria-hidden className="mx-2 text-soft">/</span>}{each}</span>)}</>
-        : days !== null && <span className="text-soft">{days ? t("period.days", { count: days }) : t("change.none")}</span>}
+        : group.changes === "failed" ? <span className="text-soft">{t("change.failed")}</span>
+        : days !== null && <span className="text-soft">{days ? t("change.days", { count: days }) : t("change.none")}</span>}
     </p>
     {cut && words && <ul data-change-list="" className="pointer-events-none absolute start-0 bottom-full z-2 mb-1 max-w-full rounded-md border-hairline border-lit-line bg-lit px-2.5 py-1.5 text-sm text-ink shadow-float">
       {words.map(each => <li key={each} className="[overflow-wrap:anywhere]">{each}</li>)}
     </ul>}
     <div aria-hidden className="mt-1.5 grid h-2.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
       {group.bins.map((bin, each) => <span key={bin.from} className="flex items-center justify-center">
-        {marks.has(each) && <ChangeDiamond data-bin={each} className="transition-transform duration-(--motion-base) data-lit:scale-150 data-lit:bg-ink" />}
+        {/* Within its bin however narrow: a side of 45% of it, turned and grown half again when lit, spans 95% of it. */}
+        {marks.has(each) && <ChangeDiamond data-bin={each} className="w-[min(--spacing(2),45%)] transition-transform duration-(--motion-base) data-lit:scale-150 data-lit:bg-ink" />}
       </span>)}
     </div>
   </div>;

@@ -102,9 +102,11 @@
   },
   "change": {
     "added": "{{what}} {{name}} を追加",
+    "days_other": "計{{count}}日",
+    "failed": "読めませんでした",
     "fromTo": "{{what}} {{from}} → {{to}}",
     "instruction-file": "指示ファイル",
-    "legend": "変更のあった日",
+    "legend": "AI 環境の変更日",
     "none": "なし",
     "removed": "{{what}} {{name}} を削除",
     "skill": "スキル",
