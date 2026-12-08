@@ -37,7 +37,7 @@ export type AnalysisAxisBy = z.infer<typeof analysisAxisBySchema>;
 export const isAnalysisAxisBy = (by: AnalysisUsageBy): by is AnalysisAxisBy => analysisAxisBySchema.options.some(option => option === by);
 export const analysisSetSchema = z.enum(['passed', 'reworked', 'stopped', 'doneUnaccepted', 'accepted', 'finished', 'unfinished', 'used']);
 export const analysisTaskValues = ['lead', 'submits', 'questions', 'prs', 'you', 'ai', 'other'] as const;
-export const analysisUsageValues = ['launches', 'runMs', 'newConversations', 'tokens', 'output', 'input', 'cache', 'calls'] as const;
+export const analysisUsageValues = ['launches', 'runMs', 'newConversations', 'tokens', 'output', 'input', 'cache', 'wasted', 'wastedStopped', 'wastedStalled', 'calls'] as const;
 export const analysisValueSchema = z.enum([...analysisTaskValues, ...analysisUsageValues]);
 
 const scope = {
@@ -311,6 +311,7 @@ export const analysisTasksViewSchema = z.strictObject({
 export const analysisUsageCountsSchema = z.strictObject({
   launches: count, runMs: count, live: count, newConversations: count,
   tokens: z.strictObject({ output: count, input: count, cache: count }), tokensUnknown: count, tasks: count,
+  wasted: z.strictObject({ stopped: count, stalled: count }),
 });
 /** Present Run counters in the analysis categories, which combine cache reads and writes. */
 export function analysisTokenParts(counters: TokenCounters | null): AnalysisUsageCounts['tokens'] {

@@ -2,7 +2,7 @@ import { memo } from "react";
 import { tokenStep } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
-import { dayLabel, daysBetween, delta, format, shareOf, tokenColumn, unitOf as unitWord, type Kind } from "./format";
+import { dayLabel, daysBetween, delta, format, numberText, share, shareDelta, shareOf, tokenColumn, unitOf as unitWord, type Kind } from "./format";
 import { BreakdownSection, BreakdownTable, cell, head, headWithUnit } from "./BreakdownTable";
 import { useFinishedParts, type Open } from "./TasksLook";
 import { BarChart, binsKey, ChartGroup, DayAxis, inSpanOf, Lead, Leads, lineTop, Parts, Row, RowName, spanMost, useLineLabel, useScale, type DayList, type RowSay } from "./rows";
@@ -19,6 +19,9 @@ type Days = { from: string; to: string };
 const HOUR = 3_600_000;
 
 const tokens = (counts: UsageCounts) => analysisTokenTotal(counts.tokens);
+const wasted = ({ wasted: { stopped, stalled } }: UsageCounts) => stopped + stalled;
+const wastedShare = (counts: UsageCounts) => tokens(counts) ? wasted(counts) / tokens(counts) : null;
+const WASTED_TREND = "var(--wasted-trend)";
 /** Each value of the AI's use: how it is read from the counts, how it is written, and its list. */
 const VALUES = {
   output: { read: (c: UsageCounts) => c.tokens.output, kind: "tokens" },
@@ -106,20 +109,36 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
     return { values, top, label: lineLabel(kinds[key] as "tokens" | "hours" | "times", top), faint: (i: number) => !steady(i) }; };
   // Launches filtered to a model or an effort are not the launches of the tasks finished: no line over them.
   const overlays = taskPoints ? { tokens: overlay("tokens"), runMs: overlay("runMs"), launches: launches.shownFiltered ? undefined : overlay("launches") } : null;
+  const shares = points.map(point => wastedShare(point.counts));
+  const percentages = shares.map(value => value === null ? null : value * 100);
+  const shareTop = Math.max(1, Math.min(100, lineTop(percentages, () => true, inSpan)));
+  const shareLine = { name: t("line.wastedShare"), color: WASTED_TREND };
+  const shareOverlay = { values: percentages, top: shareTop, label: `${numberText(shareTop)}%`, color: shareLine.color };
+  const tokenParts = [
+    { color: "", name: t("usage.output"), value: "output", read: VALUES.output.read },
+    { color: "", name: t("usage.input"), value: "input", read: VALUES.input.read },
+    { color: "", name: t("usage.cache"), value: "cache", read: VALUES.cache.read },
+  ] as const;
+  const wasteParts = [
+    { color: "bg-stopped-part", name: t("outcome.stopped"), value: "wastedStopped", read: (c: UsageCounts) => c.wasted.stopped },
+    { color: "bg-turn", name: t("usage.wastedStalled"), value: "wastedStalled", read: (c: UsageCounts) => c.wasted.stalled },
+  ] as const;
   const finishedParts = useFinishedParts();
   const onBin = (set: Parameters<Open>[0]["set"], value: Parameters<Open>[0]["value"]) => (bin: { from: string; to: string }) => ({ set, value, from: bin.from, to: bin.to });
   const finishedBase = (i: number) => t("window.finished", { count: finishedOn(i) });
   const perLine = (key: Amount) => overlays ? { name: t("line.perFinished"), base: finishedBase,
     value: (i: number) => { const v = perFinished(key)[i]; return v === null || v === undefined ? "—" : format(kinds[key], v); } } : undefined;
+  const tokenPerLine = perLine("tokens");
   const first = taskPoints ? 1 : 0;
   const say: RowSay[] = [
     ...taskPoints ? [{ name: t("tasks.finished"), total: (i: number) => format("tasks", finishedOn(i)), list: onBin("finished", null),
       parts: (i: number) => finishedParts(taskPoints[i]!.counts) }] : [],
-    { name: t("usage.tokens"), total: i => format("tokens", amount.tokens(i)), list: onBin("used", "tokens"), line: perLine("tokens"),
-      parts: i => { const c = points[i]!.counts.tokens;
-        return [{ color: "", name: t("usage.output"), value: format("tokens", c.output), list: c.output ? onBin("used", "output") : undefined },
-          { color: "", name: t("usage.input"), value: format("tokens", c.input), list: c.input ? onBin("used", "input") : undefined },
-          { color: "", name: t("usage.cache"), value: format("tokens", c.cache), list: c.cache ? onBin("used", "cache") : undefined }]; } },
+    { name: t("usage.tokens"), total: i => format("tokens", amount.tokens(i)), list: onBin("used", "tokens"),
+      line: [...tokenPerLine ? [tokenPerLine] : [], { ...shareLine, value: i => share(shares[i]!) }],
+      parts: i => [...tokenParts, ...wasteParts].map(({ color, name, value, read }) => {
+        const amount = read(points[i]!.counts);
+        return { color, name, value: format("tokens", amount), list: amount ? onBin("used", value) : undefined };
+      }) },
     { name: t("usage.runMs"), total: i => format("hours", amount.runMs(i)), list: onBin("used", "runMs"), line: perLine("runMs") },
     launchesSay(launches, t("usage.launches"), launches.shownFiltered ? undefined : perLine("launches"), launches.shownFiltered ? undefined
       : i => [{ color: "", name: t("usage.newConversations"), value: format("times", points[i]!.counts.newConversations),
@@ -131,13 +150,17 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
   const spanPer = (value: number, base: number | undefined) => base ? value / base : null;
   const perNow = (key: "tokens" | "runMs" | "launches") => spanPer(key === "tokens" ? tokens(now) : now[key], finished?.finished);
   const perBefore = (key: "tokens" | "runMs" | "launches") => before ? spanPer(key === "tokens" ? tokens(before) : before[key], tasks?.counts.previous?.finished) : null;
+  const lineValue = (written: string) => <><b className="font-semibold tabular-nums">{written}</b><i aria-hidden className="inline-block size-3 flex-none" /></>;
   const perEntry = (key: "tokens" | "runMs" | "launches") => {
     const value = perNow(key), previous = perBefore(key);
-    return taskPoints ? { name: t("line.perFinished"), value: <><b className="font-semibold tabular-nums">{value === null ? "—" : format(kinds[key], value)}</b><i aria-hidden className="inline-block size-3 flex-none" /></>,
+    return taskPoints ? { name: t("line.perFinished"), value: lineValue(value === null ? "—" : format(kinds[key], value)),
       gap: value !== null && previous !== null ? <span className="text-muted">{delta(kinds[key], value, previous)}</span> : null } : undefined;
   };
   // A part of a row's whole on the left: its number, and (when there are any) its tasks, opened from anywhere on its line.
   const part = (kind: Kind, value: number, list: Parameters<Open>[0]) => ({ value: <Value small kind={kind} value={value} />, onOpen: value ? () => open(list) : undefined });
+  const spanTokenParts = (parts: readonly (typeof tokenParts[number] | typeof wasteParts[number])[]) =>
+    parts.map(({ color, name, value, read }) => ({ color, name, ...part("tokens", read(now), { set: "used", value }) }));
+  const currentShare = wastedShare(now);
   const openDay = (list: DayList) => open({ set: list.set, value: list.value, group: list.group ?? null, member: list.member ?? null, days: { from: list.from, to: list.to }, filter: list.filter ?? null });
   const rows = <ChartGroup bins={points} span={days} today={today} bucket={bucket} rows={say} open={openDay}>
     <div key={binsKey(points)}>
@@ -157,12 +180,16 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
       <Row row={first} className={first ? undefined : "border-t-0"} left={<>
         <Num className="" label={t("usage.tokens")} kind="tokens" value={tokens(now)} previous={null} length={length}
           onOpen={() => open({ set: "used", value: "tokens" })} />
-        <Parts items={[
-          { color: "", name: t("usage.output"), ...part("tokens", now.tokens.output, { set: "used", value: "output" }) },
-          { color: "", name: t("usage.input"), ...part("tokens", now.tokens.input, { set: "used", value: "input" }) },
-          { color: "", name: t("usage.cache"), ...part("tokens", now.tokens.cache, { set: "used", value: "cache" }) }]} line={perEntry("tokens")} />
+        <Parts items={spanTokenParts(tokenParts)} line={perEntry("tokens")} />
+        <div className="mt-2"><Parts items={spanTokenParts(wasteParts)} line={{ ...shareLine,
+          value: lineValue(share(currentShare)), gap: <span className="text-muted">{shareDelta(currentShare, before ? wastedShare(before) : null)}</span> }} /></div>
       </>}>
-        <BarChart row={first} height="h-30 narrow:h-22" scale={scales.tokens} tone="working" grow overlay={overlays?.tokens} values={i => [["", amount.tokens(i)]]} />
+        <BarChart row={first} height="h-56 narrow:h-28" scale={scales.tokens} tone="working" grow
+          overlay={[...overlays ? [overlays.tokens] : [], shareOverlay]} values={i => {
+            const counts = points[i]!.counts;
+            return [...wasteParts.map(({ color, read }, at): [string, number, number] => [color, read(counts), tokenParts.length + at]),
+              ["", tokens(counts) - wasted(counts)]];
+          }} />
       </Row>
       <Row row={first + 1} left={<>
         <Num className="" label={t("usage.runMs")} kind="hours" value={now.runMs} previous={null} length={length}
@@ -222,7 +249,9 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
       <RuleCard><Rule name={t("def.tokensName")}>{t("def.tokensText")}{now.tokensUnknown > 0 && <p>{t("def.tokensUnknown", { count: now.tokensUnknown })}</p>}</Rule>
         <Rule name={t("usage.output")}>{t("def.outputText")}</Rule>
         <Rule name={t("def.inputName")}>{t("def.inputText")}</Rule>
-        <Rule name={t("usage.cache")}>{t("def.cacheText")}</Rule></RuleCard>
+        <Rule name={t("usage.cache")}>{t("def.cacheText")}</Rule>
+        <Rule name={t("usage.wasted")}>{t("def.wastedTokensText")}</Rule>
+        <Rule name={t("line.wastedShare")}>{t("def.wastedShareText")}</Rule></RuleCard>
       <RuleCard><Rule name={t("def.runName")}>{t("def.runText")}</Rule>
         <Rule name={t("def.launchName")}>{t("def.launchText")}</Rule>
         <Rule name={t("def.conversationName")}>{t("def.conversationText")}</Rule></RuleCard>

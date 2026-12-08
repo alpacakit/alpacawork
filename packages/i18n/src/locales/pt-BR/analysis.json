@@ -187,6 +187,8 @@
     "toolText": "Executar comandos, ler e gravar arquivos etc. Sem as chamadas dentro de subagentes",
     "two": "Sem devolução nem instrução adicionada durante a revisão",
     "usedTasksText": "Tarefas em que a IA trabalhou. Uma tarefa com vários modelos conta para cada um, então o total pode passar das tarefas concluídas",
+    "wastedShareText": "Percentual do total de tokens contado como desperdício.",
+    "wastedTokensText": "Tokens usados em tarefas interrompidas, aguardando revisão ou em espera, e em suas subtarefas. A contagem usa o estado atual, então aceitar ou interromper uma tarefa também muda os números de dias anteriores.",
     "youText": "Aguardando sua revisão e aguardando sua resposta a uma pergunta"
   },
   "face": {
@@ -212,7 +214,8 @@
   "line": {
     "median": "Mediana por tarefa",
     "perFinished": "Por tarefa concluída",
-    "perTask": "Por tarefa"
+    "perTask": "Por tarefa",
+    "wastedShare": "Percentual desperdiçado"
   },
   "list": {
     "back": "Voltar à lista",
@@ -417,7 +420,9 @@
     "tasks": "Tarefas envolvidas",
     "tokens": "Tokens",
     "toolCalls": "Chamadas de ferramentas",
-    "usedLaunches": "Inícios que a usaram"
+    "usedLaunches": "Inícios que a usaram",
+    "wasted": "Tokens desperdiçados",
+    "wastedStalled": "Aguardando revisão ou em espera"
   },
   "waits": {
     "away": "Ausente",

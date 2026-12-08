@@ -12,9 +12,34 @@ import { warmAnalysisWhenIdle } from '@alpacawork/backend/test-dist/analysis/rea
 import { splitWaits } from '@alpacawork/backend/test-dist/analysis/presence.js';
 import { CluesSum } from '@alpacawork/backend/test-dist/analysis/clues.js';
 import { recordedVerdicts } from '@alpacawork/backend/test-dist/control/recorded-verdicts.js';
+import { taskWaste, type TaskNode } from '@alpacawork/backend/test-dist/analysis/facts.js';
 
 const epoch = Date.parse('2026-03-08T05:00:00Z');
 const stamp = (offset: number) => new Date(epoch + offset).toISOString();
+
+test('wasted usage follows current task states up to the project and a stop takes priority', () => {
+  const nodes = new Map<string, Pick<TaskNode, 'kind' | 'state' | 'hold' | 'parent'>>([
+    ['P1', { kind: 'project', state: 'todo', hold: true, parent: null }],
+    ['T2', { kind: 'task', state: 'done', hold: false, parent: 'P1' }],
+    ['T3', { kind: 'task', state: 'doing', hold: false, parent: 'T2' }],
+    ['T4', { kind: 'task', state: 'done', hold: false, parent: 'T3' }],
+  ]);
+  const state = (id: string, stage: TaskNode['state'], hold = false) =>
+    nodes.set(id, { ...nodes.get(id)!, state: stage, hold });
+  assert.equal(taskWaste('T4', nodes), null);
+  state('T3', 'waiting');
+  assert.equal(taskWaste('T4', nodes), 'stalled');
+  state('T2', 'stopped', true);
+  assert.equal(taskWaste('T4', nodes), 'stopped');
+  state('T2', 'done');
+  state('T3', 'doing', true);
+  assert.equal(taskWaste('T4', nodes), 'stalled');
+  state('T3', 'doing');
+  state('T4', 'stopped');
+  assert.equal(taskWaste('T4', nodes), 'stopped');
+  assert.equal(taskWaste('T3', nodes), null);
+});
+
 function event(id: string, kind: TaskLog['kind'], offset: number, fields: Partial<TaskLog> = {}): TaskLog {
   return { id, kind, at: stamp(offset), actor: { kind: 'human' }, fromState: null, toState: null,
     title: null, description: null, ...fields };

@@ -42,6 +42,9 @@ export function runUsageMs(run: RunContribution, now: number | null): number {
   return Math.max(0, (run.ended ?? (run.live ? now : null) ?? run.started) - run.started);
 }
 
+/** Token totals count recorded usage once a launch has ended. */
+export const runUsageTokens = (run: RunContribution): TokenCounters | null => run.live ? null : run.tokens;
+
 /** Add observed counters into an accumulator, allocating one when the first counts are known. */
 export function addTokenCounters(total: TokenCounters | null, counts: TokenCounters): TokenCounters {
   const sum = total ?? { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
@@ -72,9 +75,10 @@ export function sumRunUsage(runs: Iterable<RunContribution | null>, now: number 
     if (!usage) continue;
     count++;
     runMs += runUsageMs(usage, now);
-    if (usage.live) { live++; continue; }
-    if (!usage.tokens) { tokensUnknown++; continue; }
-    tokens = addTokenCounters(tokens, usage.tokens);
+    const recorded = runUsageTokens(usage);
+    if (recorded) tokens = addTokenCounters(tokens, recorded);
+    else if (usage.live) live++;
+    else tokensUnknown++;
   }
   return { runs: count, runMs, tokens, tokensUnknown, live };
 }

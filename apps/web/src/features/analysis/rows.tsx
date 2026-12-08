@@ -1,6 +1,6 @@
 import type { LaunchFilter } from "./series";
 import { isTokenUnit } from "@/domain/tokens";
-import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { useNarrow, useViewStore } from "@/state/view-store";
@@ -59,6 +59,10 @@ export function Lead({ name, value, beside, note, compare, ever }: { name: React
  * a press on it opens (`onOpen`; the whole line is the way in, its name as much as its number).
  */
 export type PartItem = { color: string; name: string; value: ReactNode; share?: ReactNode; onOpen?: () => void; index?: number };
+type LineName = { name: string; color?: string };
+type LegendLine = LineName & { value: ReactNode; gap?: ReactNode; base?: ReactNode };
+type Lines<T> = T | T[];
+const linesOf = <T,>(lines: Lines<T> | undefined): T[] => Array.isArray(lines) ? lines : lines ? [lines] : [];
 /**
  * The parts of a row's whole, then the row's per-task line (─●), its value and its gap to the span before (or, for a
  * day, its base under it). One grid for the span's numbers and a day's alike: the name, then the number at the end of a
@@ -66,7 +70,7 @@ export type PartItem = { color: string; name: string; value: ReactNode; share?: 
  * group says on any day (`--part-value`, `--part-share`, measured by ChartGroup from the span's numbers and each row's
  * room), so the numbers stand in one column down the rows and do not move when a day is pointed at.
  */
-export function Parts({ items = [], line }: { items?: PartItem[]; line?: { name: string; value: ReactNode; gap?: ReactNode; base?: ReactNode } }) {
+export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<LegendLine> }) {
   const row = "col-span-3 grid grid-cols-subgrid items-baseline";
   // Where the column is too narrow for a name beside its numbers (under 13rem: a window under about 900px), each name
   // takes a line of its own and its numbers stand under it, in the same two columns.
@@ -86,12 +90,14 @@ export function Parts({ items = [], line }: { items?: PartItem[]; line?: { name:
           className={cn(row, "group/open -mx-1.5 rounded-sm px-1.5 text-start hover:bg-hover focus-visible:bg-hover active:translate-y-px")}>{cells}</button>
           : <div key={item.name} className={row}>{cells}</div>;
       })}
-      {line && <div className={cn(row, items.length > 0 && "mt-1.5")}>
-        <span className={name}><LineMark />{line.name}</span>
-        <span data-part-col="value" className={value}>{line.value}</span>
-        <span data-part-col="share" className={share}>{line.gap}</span>
-      </div>}
-      {line?.base && <span className="col-span-3 ps-6 text-xs text-soft">{line.base}</span>}
+      {linesOf(line).map((item, index) => <Fragment key={item.name}>
+        <div className={cn(row, index === 0 && items.length > 0 && "mt-1.5")}>
+          <span className={name}><LineMark color={item.color} />{item.name}</span>
+          <span data-part-col="value" className={value}>{item.value}</span>
+          <span data-part-col="share" className={share}>{item.gap}</span>
+        </div>
+        {item.base && <span className="col-span-3 ps-6 text-xs text-soft">{item.base}</span>}
+      </Fragment>)}
     </div>
   </div>;
 }
@@ -174,7 +180,7 @@ const widest = (all: string[]) => {
   return most;
 };
 /** A row's legend made of the widest words each of its lines takes over its days (`names`): its room. */
-export function legendRoom(say: RowSay, names: string[]): { day: string; say: RowSay } {
+export function legendRoom(say: RowSay, names: string[]): { day: string; say: Omit<RowSay, "line"> & { line: RowLine[] } } {
   const days = names.map((_, at) => at);
   const parts = days.map(at => say.parts?.(at) ?? []);
   const count = Math.max(0, ...parts.map(each => each.length));
@@ -184,10 +190,12 @@ export function legendRoom(say: RowSay, names: string[]): { day: string; say: Ro
       share: of.some(part => part.share) ? widest(of.map(part => part.share ?? "")) : undefined,
       list: of.find(part => part.list)?.list };
   });
-  const line = say.line, values = line ? widest(days.map(at => line.value(at))) : "", bases = line ? widest(days.map(at => line.base(at))) : "";
+  const line = linesOf(say.line).map(({ value, base, ...item }) => {
+    const width = widest(days.map(value)), baseWidth = base && widest(days.map(base));
+    return { ...item, value: () => width, base: baseWidth === undefined ? undefined : () => baseWidth };
+  });
   const total = widest(days.map(at => say.total(at)));
-  return { day: widest(names), say: { name: say.name, total: () => total, parts: () => room,
-    line: line && { name: line.name, value: () => values, base: () => bases } } };
+  return { day: widest(names), say: { name: say.name, total: () => total, parts: () => room, line } };
 }
 
 /** A row's name, in the small grey type of every name. */
@@ -199,11 +207,12 @@ export const RowName = ({ children }: { children: ReactNode }) => <div className
  * draws them in (with their share where it means something), its per-task line and that line's base, and the tasks a
  * press opens (`list`, for the bin's days).
  */
+type RowLine = LineName & { value: (at: number) => string; base?: (at: number) => string };
 export type RowSay = {
   name: string; total: (at: number) => string;
   /** Its parts, each with the tasks of that part a press opens (`list`, for the bin's days). */
   parts?: (at: number) => { color: string; name: string; value: string; share?: string; list?: (bin: Bin) => DayList }[];
-  line?: { name: string; value: (at: number) => string; base: (at: number) => string };
+  line?: Lines<RowLine>;
   list?: (bin: Bin, at: number) => DayList | null;
 };
 /** The tasks behind a row on one bin: its list, for the bin's days (`from`–`to`). */
@@ -382,7 +391,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, changes = NO
   // What the day chosen says, read out as it changes (the keys move it a day at a time).
   const said = shown ? [dayName(shown.at), rows[shown.row]!.name, rows[shown.row]!.total(shown.at),
     ...(rows[shown.row]!.parts?.(shown.at) ?? []).map(part => `${part.name} ${part.value}`),
-    ...rows[shown.row]!.line ? [`${rows[shown.row]!.line!.name} ${rows[shown.row]!.line!.value(shown.at)}`] : []].join(", ") : "";
+    ...linesOf(rows[shown.row]!.line).map(line => `${line.name} ${line.value(shown.at)}`)].join(", ") : "";
   // What the charts are drawn from changes with their days and rows, not with the day pointed at; what acts reads the
   // latest of the group through `acts`, so the one value stays the same while a day is pointed at.
   const acts = useRef({ point, pointSoon, press, openDay });
@@ -515,6 +524,7 @@ function DayWindow({ day, say, room, at, box, onList, onPart, onStep, first, las
     if (place.maxHeight !== null) window.style.maxHeight = `${place.maxHeight}px`;
   }, [day, say, at, box]);
   const parts = say.parts?.(at) ?? [];
+  const lines = linesOf(say.line);
   const step = (to: -1 | 1, off: boolean) => <button type="button" disabled={off} onClick={() => onStep(to)} aria-label={t(to < 0 ? "window.before" : "window.after")}
     className="-my-1 flex size-7 items-center justify-center rounded-sm text-muted hover:bg-hover disabled:opacity-30">
     <Icon name={to < 0 ? "left" : "right"} className="size-3.5" /></button>;
@@ -527,8 +537,10 @@ function DayWindow({ day, say, room, at, box, onList, onPart, onStep, first, las
     <div aria-hidden className="invisible h-0 overflow-hidden whitespace-nowrap">
       <div className="flex gap-2"><span className="size-7" />{room.day}<span className="size-7" /></div>
       <div className="flex gap-6"><span>{room.say.name}</span><Total written={room.say.total(0)} /></div>
-      {room.say.line && <div className="flex gap-6 ps-6"><span>{room.say.line.name}</span><b className="font-semibold">{room.say.line.value(0)}</b></div>}
-      {room.say.line && <div className="ps-5">{room.say.line.base(0)}</div>}
+      {linesOf(room.say.line).map(line => <Fragment key={line.name}>
+        <div className="flex gap-6 ps-6"><span>{line.name}</span><b className="font-semibold">{line.value(0)}</b></div>
+        {line.base && <div className="ps-5">{line.base(0)}</div>}
+      </Fragment>)}
     </div>
     {parts.length > 0 && <div className="mt-1.5 -mx-1.5 grid grid-cols-[auto_auto_auto] gap-x-4">
       {(room.say.parts?.(0) ?? []).map((part, index) => <div key={`room-${index}`} aria-hidden className="invisible col-span-3 grid h-0 grid-cols-subgrid overflow-hidden px-1.5">
@@ -547,10 +559,12 @@ function DayWindow({ day, say, room, at, box, onList, onPart, onStep, first, las
           : <div key={part.name} className={row}>{cells}</div>;
       })}
     </div>}
-    {say.line && <div className="mt-2 border-t border-rule pt-2">
-      <div className="flex items-baseline justify-between gap-6"><span className="flex items-baseline text-muted"><LineMark />{say.line.name}</span>
-        <b className="font-semibold text-ink tabular-nums">{say.line.value(at)}</b></div>
-      <div className="ps-5 text-soft">{say.line.base(at)}</div>
+    {lines.length > 0 && <div className="mt-2 border-t border-rule pt-2">
+      {lines.map(line => <Fragment key={line.name}>
+        <div className="flex items-baseline justify-between gap-6"><span className="flex items-baseline text-muted"><LineMark color={line.color} />{line.name}</span>
+          <b className="font-semibold text-ink tabular-nums">{line.value(at)}</b></div>
+        {line.base && <div className="ps-5 text-soft">{line.base(at)}</div>}
+      </Fragment>)}
     </div>}
     {onList && <button type="button" data-window-list="" onClick={onList} className="group/open mt-2 flex w-full items-baseline gap-1 border-t border-rule pt-2 text-muted hover:text-ink">{t("window.list")}<OpenMark /></button>}
   </div>;
@@ -573,7 +587,8 @@ function DayLegend({ say, at, day, onList, still }: { say: RowSay; at: number; d
     <div><Total written={say.total(at)} /></div>
     <Parts items={(say.parts?.(at) ?? []).map((part, index) => ({ color: part.color, name: part.name, share: part.share, index,
       value: figure(part.value), onOpen: part.list ? () => onList(part.list!) : undefined }))}
-      line={say.line && { name: say.line.name, value: <>{figure(say.line.value(at))}<i aria-hidden className="inline-block size-3 flex-none" /></>, base: say.line.base(at) }} />
+      line={linesOf(say.line).map(line => ({ ...line,
+        value: <>{figure(line.value(at))}<i aria-hidden className="inline-block size-3 flex-none" /></>, base: line.base?.(at) }))} />
   </div>;
 }
 
@@ -584,9 +599,10 @@ function Total({ written, className }: { written: string; className?: string }) 
     <b className="text-heading font-semibold tabular-nums">{value}</b>{unit && <span className="text-base text-muted">{unit}</span>}</span>;
 }
 
-/** The mark of a per-task line (─●), as its name is drawn wherever the line is named, centred on the name's capitals. */
-export const LineMark = () => <TextMark className="me-2"><svg viewBox="0 0 16 8" className="h-2 w-4 flex-none overflow-visible">
-  <line x1="0" y1="4" x2="16" y2="4" className="stroke-trend [stroke-width:1.5]" /><circle cx="8" cy="4" r="2.5" className="fill-trend stroke-bg [stroke-width:1]" />
+const TREND_COLOR = "var(--trend)";
+/** The mark of a chart line (─●), centred on the name's capitals. */
+export const LineMark = ({ color = TREND_COLOR }: { color?: string }) => <TextMark className="me-2"><svg viewBox="0 0 16 8" style={{ color }} className="h-2 w-4 flex-none overflow-visible">
+  <line x1="0" y1="4" x2="16" y2="4" className="stroke-current [stroke-width:1.5]" /><circle cx="8" cy="4" r="2.5" className="fill-current stroke-bg [stroke-width:1]" />
 </svg></TextMark>;
 
 /* ── a chart: the scale's one mark over its top line, a line across its middle, bins over the group's days ── */
@@ -621,7 +637,7 @@ export const binsKey = (bins: Bin[]) => `${bins.length}:${bins[0]?.from ?? ""}:$
 export const inSpanOf = (bins: Bin[], span: Days) => (at: number) => !!bins[at] && lit(bins[at]!, span);
 
 /** The frame every chart is drawn in: its height, the bars' mark over its top left, the line's over its top right. */
-function Frame({ row, scale, lineScale, height, children }: { row: number; scale: Scale; lineScale?: string; height: string; children: ReactNode }) {
+function Frame({ row, scale, lines, height, children }: { row: number; scale: Scale; lines: Overlay[]; height: string; children: ReactNode }) {
   const group = useGroup();
   const { t } = useTranslation("analysis");
   // On a computer a chart takes the focus once: the arrows (Home, End) choose its day, starting from the span's last,
@@ -639,8 +655,9 @@ function Frame({ row, scale, lineScale, height, children }: { row: number; scale
   return <>{row === 0 && <ChangeStrip />}<div data-chart-row={row} {...keys} className="rounded-xs pt-4 outline-offset-2 focus-visible:outline-2 focus-visible:outline-ink narrow:pt-4.5">
     <div className={cn("relative", height)}>
       <span aria-hidden className="absolute bottom-full start-0 text-xs whitespace-nowrap text-soft">{scale.label}</span>
-      {/* The line's scale: only the value its top stands for, as quiet as the bars' (the line is named on the left). */}
-      {lineScale && <span aria-hidden className="absolute end-0 bottom-full flex items-baseline text-xs whitespace-nowrap text-soft"><LineMark />{lineScale}</span>}
+      {lines.length > 0 && <span aria-hidden className="absolute end-0 bottom-full flex items-baseline gap-3 text-xs whitespace-nowrap text-soft">
+        {lines.map(({ label, color }, index) => <span key={index} className="flex items-baseline"><LineMark color={color} />{label}</span>)}
+      </span>}
       <i aria-hidden className="pointer-events-none absolute inset-x-0 top-0 border-t border-rule" />
       <i aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-rule" />
       <div className="absolute inset-0 border-b border-lit-line">{children}</div>
@@ -729,8 +746,8 @@ function Bins({ row, uncounted, partial, drawn }: { row: number; uncounted?: (at
   </div>;
 }
 
-/** The per-task line over a chart's bars: its value a bin (null: none), its top (and how it is written), and which bins rest on fewer than ten. */
-export type Overlay = { values: (number | null)[]; top: number; label: string; faint: (at: number) => boolean };
+/** A line over the bars: its values (null bins break the line), scale, colour and optional faint points. */
+export type Overlay = { values: (number | null)[]; top: number; label: string; color?: string; faint?: (at: number) => boolean };
 
 /** A bar's colour for a one-colour row: its tone, deeper the taller it stands (45% at the foot to the full colour at the top). */
 const toneOf = (tone: Tone, share: number) => `color-mix(in oklab, var(--${tone}) ${Math.round(45 + 55 * Math.max(0, Math.min(1, share)))}%, var(--bg))`;
@@ -745,14 +762,14 @@ export type Tone = "turn" | "working" | "muted";
 export function BarChart({ row, height, scale, values, tone, overlay, uncounted, partial, grow }: {
   row: number; height: string; scale: Scale;
   /** A bin's bar: its parts, each its colour, amount and (stacked) the number of the row's part it draws, which a press on it opens. */
-  values: (at: number) => [string, number, number?][]; tone?: Tone; overlay?: Overlay;
+  values: (at: number) => [string, number, number?][]; tone?: Tone; overlay?: Lines<Overlay>;
   uncounted?: (at: number) => boolean;
   /** Bins only part of which is counted (counting began inside them): boxed as a bin not whole is. */
   partial?: (at: number) => boolean; grow?: boolean;
 }) {
   const group = useGroup();
   const [box, width] = useClientWidth();
-  const line = overlay ? lineDots(overlay.values, overlay.top, overlay.faint) : null;
+  const overlays = linesOf(overlay);
   const inSpan = (at: number) => lit(group.bins[at]!, group.span);
   const points = width / Math.max(1, group.bins.length) >= 12;
   const thin = width > 0 && width / Math.max(1, group.bins.length) < 4;
@@ -766,16 +783,18 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
     // on a short bar, all of them a quarter of it at most, so its parts always keep their colours; they share the rest
     // in their amounts' shares.
     const shown = all.filter(([, value]) => value > 0), whole = `${Math.min(100, sum / scale.top * 100)}%`;
+    const paint = (color: string, value: number) => color ? `var(--${color.replace(/^bg-/, "")})`
+      : tone ? toneOf(tone, value / scale.top) : undefined;
     const gap = shown.length > 1 ? `min(2px, ${25 / (shown.length - 1)}%)` : "0px", gaps = `(${shown.length - 1} * ${gap})`;
     // Where a bin is only a few pixels wide (days over a long record), its parts are one element painted in their
     // colours with the same gaps, not one element each: the same picture at a fraction of the page to lay out.
     // Too narrow to press a part, the bin opens the row's tasks.
-    if (thin && !tone && !cut && shown.length > 1) {
+    if (thin && !cut && shown.length > 1) {
       let below = 0;
       const stops = shown.map(([color, value], part) => {
         const from = `calc((100% - ${gaps}) * ${below / sum} + ${part} * ${gap})`; below += value;
-        const to = `calc((100% - ${gaps}) * ${below / sum} + ${part} * ${gap})`, paint = `var(--${color.replace(/^bg-/, "")})`;
-        return `${paint} ${from}, ${paint} ${to}${part < shown.length - 1 ? `, transparent ${to}, transparent calc(${to} + ${gap})` : ""}`;
+        const to = `calc((100% - ${gaps}) * ${below / sum} + ${part} * ${gap})`, fill = paint(color, value) ?? "transparent";
+        return `${fill} ${from}, ${fill} ${to}${part < shown.length - 1 ? `, transparent ${to}, transparent calc(${to} + ${gap})` : ""}`;
       });
       return <i style={{ height: whole, background: `linear-gradient(to top, ${stops.join(", ")})` }}
         className={cn("relative block min-w-px flex-none origin-bottom rounded-t-[3px] rounded-b-[1px]", grow && "animate-bar")} />;
@@ -785,21 +804,26 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
     const stacked = shown.length > 1;
     const parts = all.map(([color, value, of], part) => value > 0 &&
       <i key={part} data-part={of} style={{ ...stacked ? { flex: `${value} 1 0px` } : { height: whole },
-        ...tone ? { background: toneOf(tone, Math.min(1, value / scale.top)) } : {} }}
-        className={cn("relative block origin-bottom rounded-[1px]", !stacked && "flex-none", !tone && color, part === last && "rounded-t-[3px]", grow && !stacked && "animate-bar")}>
+        background: paint(color, value) }}
+        className={cn("relative block origin-bottom rounded-[1px]", !stacked && "flex-none", part === last && "rounded-t-[3px]", grow && !stacked && "animate-bar")}>
         {cut && part === last && <b data-cut="" className="absolute inset-x-0 top-1 block h-0.75 -skew-y-12 bg-bg" />}
       </i>);
     return stacked ? <span style={{ height: whole, gap }}
       className={cn("flex flex-none origin-bottom flex-col-reverse overflow-hidden", grow && "animate-bar")}>{parts}</span> : parts;
   };
-  return <div ref={box}><Frame row={row} scale={scale} lineScale={overlay?.label} height={height}>
+  return <div ref={box}><Frame row={row} scale={scale} lines={overlays} height={height}>
     <Bins row={row} uncounted={uncounted} partial={partial} drawn={group.bins.map((_, at) => bars(at))} />
-    {line && <svg aria-hidden className="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
-      {line.lines.map(({ from, to, at }) => { const within = inSpan(at) && inSpan(at - 1);
-        return <line key={`${from.x}-${to.x}`} x1={`${from.x}%`} y1={`${from.y}%`} x2={`${to.x}%`} y2={`${to.y}%`}
-          className={cn("stroke-trend [stroke-linecap:round]", within ? "[stroke-width:2]" : "[stroke-width:1] [stroke-opacity:.68] dark:[stroke-opacity:.45]")} />; })}
-    </svg>}
-    {line && <Dots dots={line.dots} points={points} inSpan={inSpan} />}
+    {overlays.map(({ values, top, faint, color = TREND_COLOR }, index) => {
+      const { dots, lines } = lineDots(values, top, faint);
+      return <div key={index} aria-hidden style={{ color }} className="pointer-events-none absolute inset-0">
+        <svg className="absolute inset-0 h-full w-full overflow-visible">
+          {lines.map(({ from, to, at }) => { const within = inSpan(at) && inSpan(at - 1);
+            return <line key={at} x1={`${from.x}%`} y1={`${from.y}%`} x2={`${to.x}%`} y2={`${to.y}%`}
+              className={cn("stroke-current [stroke-linecap:round]", within ? "[stroke-width:2]" : "[stroke-width:1] [stroke-opacity:.68] dark:[stroke-opacity:.45]")} />; })}
+        </svg>
+        <Dots dots={dots} points={points} inSpan={inSpan} />
+      </div>;
+    })}
   </Frame></div>;
 }
 
@@ -816,10 +840,10 @@ function Dots({ dots, points, inSpan }: { dots: ReturnType<typeof lineDots>["dot
       if (!dot || !points) return null;
       if (dot.over) return !group.narrow && <svg key={at} data-cut="" viewBox="0 0 8 5" style={{ left: `${dot.x}%`, top: 0 }}
         className={cn("absolute h-1.25 w-2 -translate-x-1/2 -translate-y-full overflow-visible", !inSpan(at) && hovered !== at && "opacity-45")}>
-        <path d="M0.5 4.5 L4 1 L7.5 4.5" className="fill-none stroke-trend [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.5]" /></svg>;
+        <path d="M0.5 4.5 L4 1 L7.5 4.5" className="fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.5]" /></svg>;
       return (inSpan(at) || hovered === at) && <em key={at} style={{ left: `${dot.x}%`, top: `${dot.y}%` }}
         className={cn("absolute -translate-1/2 rounded-full ring-2 ring-bg", hovered === at ? "size-2.25" : "size-1.75",
-          dot.faint ? "border-[1.5px] border-trend bg-bg" : "bg-trend")} />;
+          dot.faint ? "border-[1.5px] border-current bg-bg" : "bg-current")} />;
     })}
   </div>;
 }

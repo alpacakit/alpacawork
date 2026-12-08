@@ -1,6 +1,6 @@
 import { i18n } from "@alpacawork/i18n";
 import { duration, format } from "./format";
-import type { ListValue } from "./contract";
+import { USAGE_VALUES, type ListValue } from "./contract";
 import type { ListPlace } from "./place";
 
 /**
@@ -14,10 +14,11 @@ const COLUMN: Record<ListValue, string> = {
   you: "time.you", ai: "time.ai", other: "time.other",
   launches: "usage.launches", runMs: "usage.runMs", newConversations: "usage.newConversations",
   tokens: "usage.tokens", output: "usage.output", input: "usage.input", cache: "usage.cache", calls: "usage.calls",
+  wasted: "usage.wasted", wastedStopped: "outcome.stopped", wastedStalled: "usage.wastedStalled",
 };
 /** A value's name: a skill breakdown's calls are its uses (each launch once per skill), not a tool's calls. */
 const columnOf = (list: ListPlace, value: ListValue) => value === "calls" && list.group === "skill" ? "usage.skillUses" : COLUMN[value];
-const USAGE = new Set<ListValue>(["launches", "runMs", "newConversations", "tokens", "output", "input", "cache", "calls"]);
+const USAGE = new Set<ListValue>(USAGE_VALUES);
 
 /** What a list lists (the number it was opened from): a count's own name, or, for an amount of the AI's use, the tasks it went to. */
 export function listTitle(list: ListPlace): string {
@@ -42,7 +43,8 @@ export function writeValue(value: ListValue, amount: number): string {
     case "questions": return format("questions", amount);
     case "prs": return format("prs", amount);
     case "newConversations": return format("times", amount);
-    case "tokens": case "output": case "input": case "cache": return format("tokens", amount);
+    case "tokens": case "output": case "input": case "cache":
+    case "wasted": case "wastedStopped": case "wastedStalled": return format("tokens", amount);
   }
 }
 

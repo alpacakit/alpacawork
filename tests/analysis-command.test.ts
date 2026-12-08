@@ -549,6 +549,41 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 2);
       assert.deepEqual((await reader.usage({ ...params, by: 'tool' }, actor)).breakdown,
         { by: 'tool', since: null, filters: { model: null, effort: null, effortMissing: false }, counted: null, groups: null, series: null, rows: [] });
+      await t.test('daily waste and its task lists share Run attribution and refresh on task changes', async () => {
+        const day = '2026-09-25', prev = '2026-09-24';
+        const range = { from: day, to: day, bucket: 'day', timeZone: 'UTC', view: 'history' } as const;
+        const setStates = (changed: Array<[number, string, number]>) => store.write(() => {
+          for (const [number, state, hold] of changed) {
+            const id = rowId(number);
+            store.connection.prepare('UPDATE tasks SET base_state=?,hold=? WHERE external_id=?').run(state, hold, id);
+            touch(store.connection, { kind: 'task', id });
+          }
+        });
+        const usage = () => reader.usage(range, actor);
+        await usage(); // Prime both facts and daily totals before changing the tasks.
+        try {
+          setStates([[2, 'done', 1], [3, 'waiting', 0], [4, 'stopped', 0]]);
+          const { counts, ever, series } = await usage();
+          assert.deepEqual(counts.value.wasted, { stopped: 18, stalled: 19 });
+          assert.deepEqual(counts.previous?.wasted, { stopped: 0, stalled: 33 });
+          assert.deepEqual(ever?.wasted, { stopped: 18, stalled: 52 });
+          assert.deepEqual(series?.points.find(point => point.from === day)?.counts.wasted, counts.value.wasted);
+          assert.deepEqual(series?.points.find(point => point.from === prev)?.counts.wasted, counts.previous?.wasted);
+          const listed = async (value: 'wasted' | 'wastedStopped' | 'wastedStalled', date: string) =>
+            (await reader.list({ set: 'used', value, from: date, to: date, timeZone: 'UTC' }, actor)).rows.map(row => [row.id, row.value]);
+          assert.deepEqual(await listed('wasted', day), [[rowId(2), 37]]);
+          assert.deepEqual(await listed('wastedStopped', day), [[rowId(2), 18]]);
+          assert.deepEqual(await listed('wastedStalled', prev), [[rowId(3), 17], [rowId(2), 16]]);
+          setStates([[2, 'done', 0], [3, 'done', 0]]);
+          const accepted = await usage();
+          assert.deepEqual(accepted.counts.value.wasted, { stopped: 18, stalled: 0 });
+          assert.deepEqual(accepted.counts.previous?.wasted, { stopped: 0, stalled: 0 });
+          assert.deepEqual(await listed('wastedStalled', prev), []);
+          assert.deepEqual(accepted.counts.value.tokens, counts.value.tokens);
+        } finally {
+          setStates([[2, 'done', 0], [3, 'done', 0], [4, 'waiting', 0]]);
+        }
+      });
       await t.test('a late tally updates the first owner model without a change to cached Run facts', async t => {
         store.write(() => {
           store.connection.prepare("UPDATE runs SET record=json_set(record,'$.started_at',?) WHERE id=2").run(tallySince);
