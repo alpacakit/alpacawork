@@ -1073,6 +1073,9 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   // Whether this record's body draws a waiting question: the one fact that places its checks before the question, and
   // keeps them closed for an NG.
   const asks = report.note?.description ? undefined : report.question;
+  // Opening a waiting question folds its foot away with the body, rather than dropping it at once: the answer place
+  // stays first on a phone, and the head moves by the same motion as the body. Every other row keeps the foot open.
+  const footFolded = open && !!report.question;
   const checkFold = <>{checks && <TurnCheckFold checks={checks} ngFirst={!heldOpen && !asks} />}{checksHeld && <HeldCheckFold />}</>;
   // Watched from the words' own ref: the head is a button or not by this answer, so the words are drawn anew when it
   // changes, and the watch moves to them with it. A row that fits is measured on, and opens again once it is cut (a
@@ -1108,32 +1111,44 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   const shownMedia = media && (home !== task.id || isMedia(media) && held(media)) ? media : null;
   // What its copy takes: a note's own words where it has one, else what the record says.
   const copy = report.note?.description ? () => reportCopy(report.note!.title, report.note!.description) : recordCopy(report);
+  // The head's words stay a grid item as they were, unless a row that can open keeps them in the head: that one is wrapped
+  // so its cut or full height moves with the row's open state rather than at once (DisclosureBody's swap).
+  const directHead = handsOver || !opens;
+  const saidWords = words === null ? null : (
+    <span ref={wordsLine} data-row-said-lines data-leaving={leaving || undefined} aria-hidden={leaving || undefined} className={`${directHead ? "col-span-2 col-start-1 " : ""}mt-0.5 block min-h-0 min-w-0 overflow-y-clip`}>
+      <span ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 ${dialogue || passed ? "text-sm" : "text-base"} ${heading || uncut ? "" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
+        heading ? LEADING_WORDS : faint ? FAINT_WORDS : mine || strong ? LEADING_WORDS : ROW_WORDS}`}>{words}</span></span>);
   const lines = <>
     <RailTime tinted mark={report.finish || taken ? FINISH_MARK : { kind: "said", tone: reportTone(report) }}><time dateTime={report.at}>{label(report.at)}</time></RailTime>
-    <RowName row={row} kindWord={kindWord} unmet={unmet} taken={taken} />
+    <RowName row={row} kindWord={kindWord} unmet={unmet} taken={taken} copyRoom={open && !!copy} />
     {/* Open, its copy stands just left of its ⌃ (HeadCopy): the head keeps that room free, so who said it and on which
-        model end before the copy's mark at any width (on a phone the mark is 16px in a 44px place to press). */}
-    <span data-row-chevron className={`col-start-3 row-start-1 flex items-center justify-self-end ${open && copy ? "pl-7 narrow:pl-6" : ""} ${opens ? "" : "invisible"}`}><DisclosureChevron open={open} /></span>
+        model end before the copy's mark at any width (on a phone the mark is 16px in a 44px place to press). The room is
+        taken inside the name's own column, so the third column never widens and the words under it keep their width. */}
+    <span data-row-chevron className={`col-start-3 row-start-1 flex items-center justify-self-end ${opens ? "" : "invisible"}`}><DisclosureChevron open={open} /></span>
     {/* What the row says, closed: up to two lines, whatever it is, so a row never keeps a line's room it does not use.
         Handed over to the body, the words leave as one, so the row never stands taller on the way than at either end. */}
     {/* What the Coordinator passed on says first where it went, with the conversation's own slip, on a line of its
         own: the words under it keep their two lines, and it stands the same closed and open. */}
     {passed && <span data-row-slip className="col-span-2 col-start-1 mt-1 flex min-w-0"><TaskSlip task={home} answer={answers} own={home === task.id} bare /></span>}
-    {(!bodySaysIt || leaving) && words !== null && <span ref={wordsLine} data-row-said-lines data-leaving={leaving || undefined} aria-hidden={leaving || undefined} className="col-span-2 col-start-1 mt-0.5 block min-h-0 min-w-0 overflow-y-clip">
-      <span ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 ${dialogue || passed ? "text-sm" : "text-base"} ${heading || uncut ? "" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
-        heading ? LEADING_WORDS : faint ? FAINT_WORDS : mine || strong ? LEADING_WORDS : ROW_WORDS}`}>{words}</span></span>}
+    {(!bodySaysIt || leaving) && saidWords !== null && (directHead ? saidWords
+      : <DisclosureBody open swap={open ? "open" : "closed"} className="col-span-2 col-start-1 mr-0 pr-0">{saidWords}</DisclosureBody>)}
     {!open && shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
     {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-3 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
     {/* The place to answer, open below, says it waits: the words would push the first choice off a phone's screen. How
-        it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own. */}
-    {!(open && report.question) && (ended || figures) && <span data-row-foot className="col-span-2 col-start-1 mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-xs">
-      {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}
-      {!open && (checks ? <TurnCheckCount checks={checks} /> : checksHeld && <HeldCheckCount />)}</span>}
+        it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own.
+        Opening a waiting question folds this line with the record (footFolded); elsewhere the count stays on it unseen
+        while open, so the head keeps its height and a narrow column does not jump as the body's own count takes over. */}
+    {(ended || figures) && <DisclosureBody open={!footFolded} swap={opens ? (open ? "open" : "closed") : undefined} className="col-span-2 col-start-1 mr-0 pr-0">
+      <span data-row-foot className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-xs">
+        {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}
+        {(checks || checksHeld) && <span className={open && !report.question ? "invisible" : undefined}
+          aria-hidden={open && !report.question || undefined} inert={open && !report.question}>
+          {checks ? <TurnCheckCount checks={checks} /> : <HeldCheckCount />}</span>}</span></DisclosureBody>}
   </>;
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
-    <div data-record data-lit={lit || undefined} data-flash={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} onMouseEnter={() => onPoint(true)} onMouseLeave={() => onPoint(false)} className={GROUND[rowGround(row, open)]}>
+    <div data-record data-lit={lit || undefined} data-flash={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} onMouseEnter={() => onPoint(true)} onMouseLeave={() => onPoint(false)} className={GROUND[rowGround(row)]}>
     <div className="flex items-baseline gap-2">
       {/* With nothing more to open it is no button: the same head in the same place, its room for the ⌄ kept (unseen),
           and its words can be selected, which is its copy. */}
@@ -1142,7 +1157,8 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
       {report.runId && <CloseRun runId={report.runId} taskId={task.id} />}
       {open && copy && <HeadCopy text={copy} />}
     </div>
-    {/* The count returns to the head as the body starts folding. Keep its space but hide the copy that folds away. */}
+    {/* The head's count stands unseen while open, and the body's keeps its room unseen while folded: the count a row
+        reads never changes how tall the row is. */}
     <DisclosureBody key={waits ? "waits" : "measured"} open={open} className="data-[open=false]:[&_[data-turn-checks]]:invisible"><div className={`min-w-0 pb-2.5 font-normal ${LEADING_WORDS}`}>
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
@@ -1312,8 +1328,9 @@ const GUTTER = "[--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]";
  * A record's box, and its ground. Its words keep their ink whatever points at it or lights it: only its ground and its
  * ⌄ answer the pointer, so passing the pointer down History never flashes the rows it crosses. Closed with more to open
  * (data-opens), a press opens it, so pointed at it takes the ground a press opens on (POINTED), from one edge of the
- * column to the other, where the work's box, the working card end too; open, or with nothing to open, it keeps its
- * ground, so what it says and the cards in it read as they are. Jumped to, or its mark pointed at on the list's line,
+ * column to the other, where the work's box, the working card end too; open or closed, its ground is the one rowGround
+ * gives it, so opening never changes it or the room outside it, and a row with nothing to open keeps that ground too,
+ * so what it says and the cards in it read as they are. Jumped to, or its mark pointed at on the list's line,
  * it takes that ground whatever it is, jumped to a ring as well (LIT). Its words stand in from that edge as the work's box's do (INSET), so a ground
  * never sits tight on them; its mark still stands on the rail (--gutter, RailTime).
  */
@@ -1334,18 +1351,25 @@ const POINTED = "data-opens:hover:bg-row-pointed";
 const LIT = "data-flash:outline-2 data-flash:-outline-offset-2 data-flash:outline-muted";
 const RECORD = `${RECORD_BOX} ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointed ${LIT}`;
 /**
+ * The place a question's answer is read or written inside History's question ground (its closed panel, or the one
+ * still waiting) stands on the page's own ground (bg-lit): `QuestionPanel` keeps its quiet well elsewhere, where the
+ * well's grey-blue reads, but over the warm ground the page's own ground keeps the answer clear.
+ */
+const QUESTION_PANEL = "[&_[data-closed-question]]:bg-lit [&_[data-waiting-report-actions]]:bg-lit";
+/**
  * Your own rows stand on a ground of your colour, so going back through it finds where you spoke at a glance; lit, the
  * ground goes a step deeper and stays yours. A question put to you takes a warm ground beside these once it was
  * answered (QUESTION_RECORD); while it still waits on your answer, a step deeper (QUESTION_WAITING_RECORD).
  */
 const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
 /**
- * A question put to you that was answered stands on a warm ground of the turn's colour while closed; one that still
- * waits on your answer stands a step deeper. Pointed at or lit from elsewhere, either goes a step deeper, as your own
- * rows' ground does. Open, it takes no ground (RECORD): what it asks is read with its answer place.
+ * A question put to you that was answered stands on a warm ground of the turn's colour, while closed and open alike;
+ * one that still waits on your answer stands a step deeper. Pointed at or lit from elsewhere, either goes a step
+ * deeper, as your own rows' ground does. Its answer place reads on the page's own ground inside it (QUESTION_PANEL):
+ * the quiet well it stands on elsewhere turns muddy over the warm ground.
  */
-const QUESTION_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-question-ground data-opens:hover:bg-question-hover [&[data-lit]:not(:hover)]:bg-question-hover ${LIT}`;
-const QUESTION_WAITING_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-question-wait data-opens:hover:bg-question-wait-hover [&[data-lit]:not(:hover)]:bg-question-wait-hover ${LIT}`;
+const QUESTION_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-question-ground data-opens:hover:bg-question-hover [&[data-lit]:not(:hover)]:bg-question-hover ${QUESTION_PANEL} ${LIT}`;
+const QUESTION_WAITING_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-question-wait data-opens:hover:bg-question-wait-hover [&[data-lit]:not(:hover)]:bg-question-wait-hover ${QUESTION_PANEL} ${LIT}`;
 /** The one place a row's ground is chosen, so each kind's ground is set once and no row builds one of its own. */
 const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, question: QUESTION_RECORD, "question-waiting": QUESTION_WAITING_RECORD };
 /** A row's head: time, who, the way down the side; on a phone what it says takes the width under the time as well. */
@@ -1363,7 +1387,8 @@ const RECORD_HEAD = "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] con
  * (`unmet`: nobody's row took it up, so its line ends at its own mark), who a report went to
  * (namesUnmetRecipient) stands after who said it, quietly: its mark, and its word where the feed has the room.
  */
-function RowName({ row, kindWord, unmet, taken }: { row: HistoryRow; kindWord: string; unmet: boolean; /** Its result was taken as it is (useTakenAsIs). */ taken: boolean }) {
+function RowName({ row, kindWord, unmet, taken, copyRoom }: { row: HistoryRow; kindWord: string; unmet: boolean; /** Its result was taken as it is (useTakenAsIs). */ taken: boolean;
+  /** An open row's copy stands at its right, on the first line: keep its room in this column, never in the third. */ copyRoom?: boolean }) {
   const { reader: t } = useFeedWords();
   const urgent = row.report.kind === "urgent";
   const name = rowEnds(row), pair = "ends" in name && namesRecipient(row);
@@ -1373,7 +1398,7 @@ function RowName({ row, kindWord, unmet, taken }: { row: HistoryRow; kindWord: s
     : t("reportFeed.row.between", { from: words(name.ends[0]), to: words(name.ends[1]) });
   // The line itself keeps the 1px its tags stand out above and below its words (their py-px). A phone's tags
   // stand on the line with none.
-  return <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft">
+  return <span data-row-name className={`col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft ${copyRoom ? "pr-7 narrow:pr-6" : ""}`}>
     <span data-row-said className="sr-only">{said}</span>
     <span data-row-kind className={`flex-none ${urgent ? "font-semibold text-turn" : ""}`}>{kindWord}</span>
     {row.older.length > 0 && <span data-row-times className="flex-none tabular-nums">{t("reportFeed.row.times", { n: row.older.length + 1 })}</span>}

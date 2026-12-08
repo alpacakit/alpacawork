@@ -93,11 +93,15 @@ test("a record that ended a request keeps the room of its check count and tokens
   const open = row("E1"), closed = row("E0");
   expect(open.querySelector("[data-report-card-open]")).not.toBeNull();
   // Opened, the count's line stands under the title as a placeholder, where the count will; the tokens keep their room
-  // beside the time. Closed, the count keeps its room beside the figures.
-  const heldFold = open.querySelector<HTMLElement>("[data-disclosure-body] [data-turn-check-held]");
+  // beside the time. Closed, the count keeps its room beside the figures. The head keeps a held count unseen open too,
+  // so its height is the same either way.
+  const heldFold = open.querySelector<HTMLElement>("[data-disclosure-body] div[data-turn-check-held]");
   expect(heldFold).not.toBeNull();
   expect(open.querySelector("[data-turn-check-fold]")).toBeNull();
-  expect(open.querySelector("[data-row-foot] [data-turn-check-held]")).toBeNull();
+  const heldHead = open.querySelector<HTMLElement>("[data-row-foot] [data-turn-check-held]");
+  expect(heldHead).not.toBeNull();
+  expect(heldHead!.parentElement?.className).toContain("invisible");
+  expect(heldHead!.parentElement?.getAttribute("aria-hidden")).toBe("true");
   const heldTokens = open.querySelector<HTMLElement>("[data-row-foot] [data-turn-figures] [data-held-words]");
   expect(heldTokens?.textContent).toMatch(/tokens$/);
   expect(open.querySelector("[data-turn-tokens]")).toBeNull();
@@ -121,8 +125,16 @@ test("a record that ended a request keeps the room of its check count and tokens
   await waitFor(() => expect(open.querySelector("[data-row-foot] [data-turn-tokens]")?.textContent).toMatch(/1\.2M tokens$/));
   expect(document.querySelector("[data-turn-check-held], [data-held-words]")).toBeNull();
   expect(closed.querySelector("[data-row-foot] [data-turn-checks]")).not.toBeNull();
-  expect(open.querySelectorAll("[data-turn-checks]")).toHaveLength(1);
+  // Open, the head keeps its count too, unseen and out of the reading, so its height is the same either way; the body's
+  // count is the one read.
+  const head = open.querySelector<HTMLElement>("[data-row-foot] [data-turn-checks]");
+  expect(head).not.toBeNull();
+  const headBox = head!.parentElement!;
+  expect(headBox.className).toContain("invisible");
+  expect(headBox.getAttribute("aria-hidden")).toBe("true");
+  expect(headBox.hasAttribute("inert")).toBe(true);
   expect(fold.querySelector("[data-turn-checks]")).not.toBeNull();
+  expect(open.querySelectorAll("[data-turn-checks]")).toHaveLength(2);
 });
 
 test("a record whose question waits shows its checks before the question, closed for an NG; without one they close the record, open", async () => {
@@ -154,6 +166,20 @@ test("a record whose question waits shows its checks before the question, closed
   expect(before.nextElementSibling).toBe(card);
   expect(expanded(before)).toBe("false");
   expect(before.querySelector(":scope > button")?.textContent).toBe("Checks for this request Failed 1");
+  // Opening folds the foot under the head rather than dropping it: closed, the foot stands; open, it stays in the DOM
+  // and out of the reading while the head moves with the body instead of jumping.
+  const press = question.querySelector<HTMLElement>("button[aria-expanded]")!;
+  fireEvent.click(press);
+  await waitFor(() => expect(press.getAttribute("aria-expanded")).toBe("false"));
+  const foot = await waitFor(() => { const found = question.querySelector<HTMLElement>("[data-row-foot]"); expect(found).not.toBeNull(); return found!; });
+  const footBody = foot.closest<HTMLElement>("[data-disclosure-body]")!;
+  expect(footBody.dataset.open).toBe("true");
+  fireEvent.click(press);
+  await waitFor(() => expect(press.getAttribute("aria-expanded")).toBe("true"));
+  expect(question.querySelector("[data-row-foot]")).toBe(foot);
+  expect(footBody.dataset.open).toBe("false");
+  expect(footBody.getAttribute("aria-hidden")).toBe("true");
+  expect(footBody.hasAttribute("inert")).toBe(true);
 });
 
 test("while a turn is still at work, the record it ended with says no time or tokens yet, and its work row says it is at work", async () => {

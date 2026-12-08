@@ -515,8 +515,13 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   expect(container.querySelector("[data-turn-seats] button, [data-turn-seats] [aria-expanded], [data-turn-more], [data-turn-everyone]")).toBeNull();
   expect(seats.find(each => each.dataset.turnSeat === "m2")!.textContent).toContain("1k");
   // Open, each seat says its own in words beside its name, and the head no longer sums them or says the time again: under
-  // its result, that record says it.
-  expect(container.querySelector("[data-turn-tally]")).toBeNull();
+  // its result, that record says it. The tally stays in the head folded, so its lines stay where they were.
+  const tally = container.querySelector<HTMLElement>("[data-turn-tally]")!;
+  expect(tally).not.toBeNull();
+  const tallyBody = tally.closest<HTMLElement>("[data-disclosure-body]")!;
+  expect(tallyBody.getAttribute("data-open")).toBe("false");
+  expect(tallyBody.getAttribute("aria-hidden")).toBe("true");
+  expect(tallyBody.hasAttribute("inert")).toBe(true);
   expect(seats.find(each => each.dataset.turnSeat === "m1")!.querySelector("[data-turn-seat-tally]")?.textContent).toBe("turns.tally.backturns.tally.adopted");
   expect(container.querySelector("[data-turn-work-head]")?.textContent).not.toMatch(/turns\.(untilResult|untilLast|total)/);
   // Its seats' tokens together end the list: the head no longer says them.
