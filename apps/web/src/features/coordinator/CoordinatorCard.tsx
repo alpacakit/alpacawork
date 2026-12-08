@@ -50,7 +50,7 @@ import { CoordinatorCapsule } from "./CoordinatorCapsule";
 import { ShownConversationProvider, useShownConversation } from "./shown";
 import { useFoldOnPressAway } from "./fold-on-press-away";
 import { COLUMN } from "@/features/reader/reading-column";
-import { BETWEEN, ceilingOf, FIRST, keptFrame, type Edge, type Frame } from "./frame";
+import { BETWEEN, ceilingOf, FIRST, FIRST_SHARE, keptFrame, type Edge, type Frame } from "./frame";
 import { FrameEdge, FrameGrip, FrameHandContext } from "./frame-hand";
 import { useFramePlacement } from "./use-frame-placement";
 import { goesDownByItself } from "./foot";
@@ -423,7 +423,7 @@ function Card() {
     opening.current = true;
     const box = (panel.current ?? card.current)?.getBoundingClientRect();
     try {
-      const next = await openPipWindow({ width: Math.round(box?.width ?? FIRST.width), height: Math.round(box?.height ?? FIRST.height) },
+      const next = await openPipWindow({ width: Math.round(box?.width ?? FIRST.width), height: Math.round(box?.height ?? FIRST_SHARE * innerHeight) },
         t("coordinatorCard.window"));
       // Taken out of the window before its document goes: what is still in it then is cut off from React's listeners
       // (on these elements), and back on the screen its presses would reach nothing.

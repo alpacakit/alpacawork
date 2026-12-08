@@ -40,17 +40,27 @@ const PULL = 24;
 let gesture: { cancel: () => void } | null = null;
 export const cancelFrameGesture = () => gesture?.cancel();
 
-function follow(view: Window, id: number, move: (event: PointerEvent) => void, done: () => void, undo: () => void) {
+/** How far from the press the pointer goes before the hand drags (follow). */
+const DRAG = 3;
+function follow(view: Window, from: PointerEvent | ReactPointerEvent, move: (event: PointerEvent) => void, done: () => void, undo: () => void) {
   gesture?.cancel();
-  const root = document.documentElement;
+  const root = document.documentElement, id = from.pointerId;
+  // Held (it moves or sizes the frame) and gone this far from the press, the hand drags (data-coordinator-dragging):
+  // nothing under it is pointed at from then on (surfaces.css). Short of either, a press stays a press on what it took,
+  // as two of them are a double press.
+  let held = false, dragging = false;
   const finish = (keep: boolean) => {
     view.removeEventListener("pointermove", onMove); view.removeEventListener("pointerup", onUp); view.removeEventListener("pointercancel", onCancel);
     view.removeEventListener("keydown", onKey, { capture: true });
-    root.removeAttribute("data-coordinator-held"); root.removeAttribute("data-coordinator-sizing"); root.removeAttribute("data-coordinator-cursor"); root.style.userSelect = ""; root.style.cursor = "";
+    root.removeAttribute("data-coordinator-held"); root.removeAttribute("data-coordinator-dragging"); root.removeAttribute("data-coordinator-sizing"); root.removeAttribute("data-coordinator-cursor"); root.style.userSelect = ""; root.style.cursor = "";
     if (gesture === session) gesture = null;
     if (keep) done(); else undo();
   };
-  const onMove = (event: PointerEvent) => { if (event.pointerId === id) move(event); };
+  const onMove = (event: PointerEvent) => {
+    if (event.pointerId !== id) return;
+    move(event);
+    if (held && !dragging && Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) >= DRAG) { dragging = true; root.setAttribute("data-coordinator-dragging", ""); }
+  };
   const onUp = (event: PointerEvent) => { if (event.pointerId === id) finish(true); };
   const onCancel = (event: PointerEvent) => { if (event.pointerId === id) finish(false); };
   // Esc while it is held gives up what it held, and is that alone (nothing under it takes the key).
@@ -62,7 +72,7 @@ function follow(view: Window, id: number, move: (event: PointerEvent) => void, d
   // Held, the page says so: the grip or the edge's handle stays shown, its pointer stays wherever the hand goes, and
   // nothing is selected on the way.
   return { hold: (sizing?: Side, cursor?: string) => {
-    root.setAttribute("data-coordinator-held", ""); root.style.userSelect = "none";
+    held = true; root.setAttribute("data-coordinator-held", ""); root.style.userSelect = "none";
     if (sizing) root.setAttribute("data-coordinator-sizing", sizing);
     if (cursor) { root.style.cursor = cursor; root.setAttribute("data-coordinator-cursor", ""); }
   } };
@@ -90,7 +100,10 @@ export function moved(hand: FrameHand, start: NonNullable<ReturnType<FrameHand["
   const top = placed.top + by, foot = placed.foot + by;
   // Open, the conversation stays on the side it is on; folded, it will open away from the nearer end.
   const edge = hand.expanded() ? placed.edge : nearerEdge(top, foot, room);
-  const frame = frameAt({ left, width: placed.width, top, foot }, room, edge, hand.frame().height);
+  // Moved up or down open, it keeps the height it is drawn at: its first height is not taken anew from where it goes.
+  // Moved only across (from where the hand took it), or folded (no conversation drawn to keep), its first height goes
+  // on following the window.
+  const frame = frameAt({ left, width: placed.width, top, foot }, room, edge, by === 0 || !hand.expanded() ? was.height : was.height ?? placed.height);
   // Moved across, it is kept as it is drawn (narrower beside the reader too), so it goes on from under the hand.
   return left === placed.left ? keptAcross(frame, was) : frame;
 }
@@ -105,7 +118,7 @@ export function moveFrame(hand: FrameHand, event: PointerEvent | ReactPointerEve
   const view = target.ownerDocument.defaultView ?? window;
   const x = event.clientX, y = event.clientY;
   let moving = false;
-  const session = follow(view, event.pointerId, (next) => {
+  const session = follow(view, event, (next) => {
     const dx = next.clientX - x, dy = next.clientY - y;
     if (!moving) {
       if (Math.hypot(dx, dy) < press) return;
@@ -150,9 +163,9 @@ export function sized(hand: FrameHand, start: NonNullable<ReturnType<FrameHand["
   }
   // The far edge goes away from the input: up by the foot, down by the top.
   const asked = (opened ? placed.height : 0) + (placed.edge === "bottom" ? -dy : dy);
-  const height = far ? Math.max(LEAST_HEIGHT, Math.min(asked, tallest(placed, room))) : hand.frame().height;
-  // Sizing never moves it, up and down or across.
-  const sizedAt = keptAt({ ...placed, left, width, height }, room, hand.frame());
+  const height = far ? Math.max(LEAST_HEIGHT, Math.min(asked, tallest(placed, room))) : placed.height;
+  // Sizing never moves it, up and down or across. Sized only across, it keeps the height it had (its first, too).
+  const sizedAt = { ...keptAt({ ...placed, left, width, height }, room, hand.frame()), ...!far && { height: hand.frame().height } };
   const frame = sides ? sizedAt : keptAcross(sizedAt, hand.frame());
   const wanted = sides === "right" ? placed.width + dx : placed.width - dx;
   return { frame, asked, pull: sides ? { side: sides, wanted } : null };
@@ -275,7 +288,7 @@ export function FrameEdge({ side, edge }: { side: Side; edge: Edge }) {
     const wasOpen = hand.expanded(), kept = hand.frame();
     const panel = () => document.querySelector<HTMLElement>("[data-coordinator-panel]");
     let letGo = false;
-    const session = follow(view, event.pointerId, (next) => {
+    const session = follow(view, event, (next) => {
       const now = sized(hand, start, sides, far, wasOpen, next.clientX - x, next.clientY - y);
       if (far && !wasOpen && !hand.expanded() && now.asked >= PULL) hand.setExpanded(true);
       letGo = far && wasOpen && now.asked < LEAST_HEIGHT / 2;

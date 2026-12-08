@@ -47,6 +47,19 @@ test('narrowed beside the reader, sized up and down or moved up and down, it is 
   }
 });
 
+test('at its first height and moved up, it stays as tall as it was drawn', () => {
+  const { hand, start } = holding({ ...byLeft, height: null }, 1000);
+  expect(moved(hand, start, 0, -200).height).toBe(start.placed.height);
+  expect(moved(hand, start, 16, 0).height).toBeNull();
+  // Across after a little up and down on the way, it still follows the window: what it was when taken decides.
+  const { hand: wavered, start: from, keep } = holding({ ...byLeft, height: null }, 1000);
+  keep(moved(wavered, from, 10, -2));
+  expect(moved(wavered, from, 40, 0, { ...byLeft, height: null }).height).toBeNull();
+  // Folded, moved up: no conversation is drawn, so none of its height is kept.
+  const folded = holding({ ...byLeft, height: null }, 1000), shut = { ...folded.hand, expanded: () => false } as FrameHand;
+  expect(moved(shut, folded.start, 0, -23).height).toBeNull();
+});
+
 test('at its least beside the reader, a side pulled leaves the other side where it is', () => {
   const at = { ...byLeft, x: 300 }, { hand, start, keep } = holding(at, 400);
   const before = drawn(at, 400);

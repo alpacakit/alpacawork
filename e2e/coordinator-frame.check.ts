@@ -67,6 +67,32 @@ test('by the keys alone: the grip moves it, Alt sizes it and opens the conversat
   expect(await kept(page)).toBeNull();
 });
 
+// A double press on an edge gives its first size back: pressed without dragging, the edge is still what is pressed.
+test('a double press on the far edge gives the conversation its first height back', async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  await open(page, runtime, '?agent=1');
+  await openCoordinator(page); await settleMotion(page);
+  const first = (await panel(page).boundingBox())!.height;
+  await page.locator('[data-coordinator-panel] [data-frame-grip]').focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(async () => Math.round((await panel(page).boundingBox())!.height)).toBe(Math.round(first + 24));
+  await page.locator('[data-frame-edge="far"]').dblclick();
+  await expect.poll(async () => (await kept(page))?.height).toBeNull();
+  await expect.poll(async () => Math.round((await panel(page).boundingBox())!.height)).toBe(Math.round(first));
+});
+
+// A press on the folded line that wavers less than a move is still a press on it: it opens the input.
+test('pressed with a little waver, the folded line still opens the input', async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  await open(page, runtime, '?agent=1');
+  const write = page.locator('[data-coordinator-write]');
+  await expect(write).toBeVisible();
+  const at = (await write.boundingBox())!, x = at.x + at.width / 2, y = at.y + at.height / 2;
+  await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x + 3, y); await page.mouse.up();
+  await expect(page.locator('[data-one-input]')).toBeVisible();
+});
+
 // Following the end of a conversation of short exchanges, a hand sizing it (its height, or its width, which wraps the
 // words anew) keeps the latest words where the pane draws them: each frame's new size is followed at once. A glide
 // started on every frame drew the words where they had been, and they shook under the edge.
@@ -138,6 +164,8 @@ for (const phone of [false, true]) test.describe(phone ? 'a phone sheet' : 'a co
     // Held: it is drawn shorter, and the room behind it is still the one it rested at.
     await expect.poll(async () => Math.round(tall - (await panel(page).boundingBox())!.height)).toBe(100);
     expect(await dock(page)).toBe(rested);
+    // Held, nothing under the pointer is pointed at, so its moves across the frame's edges restyle nothing.
+    if (!phone) expect(await page.evaluate(() => document.querySelectorAll('body :hover').length)).toBe(0);
     // Let go where it is held (still, so no flick): it rests at that height, and the room follows it once.
     await page.waitForTimeout(200);
     await press('touchEnd', y + 100);
