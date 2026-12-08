@@ -103,7 +103,7 @@ function Period({ chosen, previewScale, fullScale, onScale, onShowAll }: {
     <Icon name="down" aria-hidden="true" className="pointer-events-none absolute end-1 size-3 text-muted" />
   </span>;
 }
-/** In progress, Needs attention, Awaiting review, Waiting, Not started, On hold and Done: the home list's sections, in the order they are drawn. */
+/** The home list's sections, drawn in HOME_SECTIONS' order. */
 type HomeSection = (typeof HOME_SECTIONS)[number];
 type HomeRow = WorkspaceInfo["home"][number];
 /**
