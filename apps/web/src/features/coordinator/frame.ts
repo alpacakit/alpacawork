@@ -103,7 +103,8 @@ export function atLargest(placed: Placed, room: Room) {
 
 /**
  * At most this share of its largest, across or up and down, a frame is smaller than its largest by enough to see: one
- * the hand left so is what ↙↗ puts back. Over FIRST_SHARE, so a frame sized a little taller than its first is kept too.
+ * the hand left so is what ↙↗ puts back, at its own height where that is at most this share of the tallest. Over
+ * FIRST_SHARE, so a frame sized a little taller than its first is kept too.
  */
 const SMALLER = 9 / 10;
 /** Whether `placed` is clearly smaller than its largest in `room` (placeMaximized): what the head's ↙↗ may put back. */
@@ -112,15 +113,14 @@ export function clearlySmaller(placed: Placed, room: Room) {
   return placed.width <= SMALLER * most.width || placed.height <= SMALLER * most.height;
 }
 /**
- * What the head's ↙↗ puts back from `frame` in `room` (the input `input` tall): the last frame the hand left clearly
- * smaller (`smaller`; unset, where it first stands), where it is still so in this room. Otherwise (sized nearly as large
- * by the hand, or kept in a larger room) `frame` where it stands at the first size (FIRST_SHARE, under SMALLER): so the
- * press always visibly makes it smaller.
+ * What the head's ↙↗ puts back in `room` (the input `input` tall): the last frame the hand left clearly smaller
+ * (`smaller`; unset, where it first stands). Where its height is not clearly lower than the tallest in this room (sized
+ * nearly as tall by the hand, smaller only across, or kept in a larger room), at its first height (FIRST_SHARE, under
+ * SMALLER): so the press always visibly makes the conversation lower.
  */
-export function restoredFrame(frame: Frame, smaller: Frame | null, room: Room, input: number): Frame {
-  const back = smaller ?? FIRST;
-  if (clearlySmaller(placeFrame(back, room, input, true), room)) return back;
-  return { ...frame, width: FIRST.width, height: FIRST.height };
+export function restoredFrame(smaller: Frame | null, room: Room, input: number): Frame {
+  const back = smaller ?? FIRST, at = placeFrame(back, room, input, true);
+  return at.height <= SMALLER * placeMaximized(at, room).height ? back : { ...back, height: FIRST.height };
 }
 
 const frameCodec = jsonCodec<Frame | null>((value) => {

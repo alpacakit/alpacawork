@@ -90,7 +90,8 @@ export function moved(hand: FrameHand, start: NonNullable<ReturnType<FrameHand["
   const top = placed.top + by, foot = placed.foot + by;
   // Open, the conversation stays on the side it is on; folded, it will open away from the nearer end.
   const edge = hand.expanded() ? placed.edge : nearerEdge(top, foot, room);
-  const frame = frameAt({ left, width: placed.width, top, foot }, room, edge, hand.frame().height);
+  // Moved, it keeps the height it is drawn at: its first height is not taken anew from where it goes.
+  const frame = frameAt({ left, width: placed.width, top, foot }, room, edge, hand.frame().height ?? placed.height);
   // Moved across, it is kept as it is drawn (narrower beside the reader too), so it goes on from under the hand.
   return left === placed.left ? keptAcross(frame, was) : frame;
 }
