@@ -93,11 +93,15 @@ test("a record that ended a request keeps the room of its check count and tokens
   const open = row("E1"), closed = row("E0");
   expect(open.querySelector("[data-report-card-open]")).not.toBeNull();
   // Opened, the count's line stands under the title as a placeholder, where the count will; the tokens keep their room
-  // beside the time. Closed, the count keeps its room beside the figures.
+  // beside the time. Closed, the count keeps its room beside the figures. The head keeps a held count unseen open too,
+  // so its height is the same either way.
   const heldFold = open.querySelector<HTMLElement>("[data-disclosure-body] [data-turn-check-held]");
   expect(heldFold).not.toBeNull();
   expect(open.querySelector("[data-turn-check-fold]")).toBeNull();
-  expect(open.querySelector("[data-row-foot] [data-turn-check-held]")).toBeNull();
+  const heldHead = open.querySelector<HTMLElement>("[data-row-foot] [data-turn-check-held]");
+  expect(heldHead).not.toBeNull();
+  expect(heldHead!.parentElement?.className).toContain("invisible");
+  expect(heldHead!.parentElement?.getAttribute("aria-hidden")).toBe("true");
   const heldTokens = open.querySelector<HTMLElement>("[data-row-foot] [data-turn-figures] [data-held-words]");
   expect(heldTokens?.textContent).toMatch(/tokens$/);
   expect(open.querySelector("[data-turn-tokens]")).toBeNull();
@@ -121,8 +125,16 @@ test("a record that ended a request keeps the room of its check count and tokens
   await waitFor(() => expect(open.querySelector("[data-row-foot] [data-turn-tokens]")?.textContent).toMatch(/1\.2M tokens$/));
   expect(document.querySelector("[data-turn-check-held], [data-held-words]")).toBeNull();
   expect(closed.querySelector("[data-row-foot] [data-turn-checks]")).not.toBeNull();
-  expect(open.querySelectorAll("[data-turn-checks]")).toHaveLength(1);
+  // Open, the head keeps its count too, unseen and out of the reading, so its height is the same either way; the body's
+  // count is the one read.
+  const head = open.querySelector<HTMLElement>("[data-row-foot] [data-turn-checks]");
+  expect(head).not.toBeNull();
+  const headBox = head!.parentElement!;
+  expect(headBox.className).toContain("invisible");
+  expect(headBox.getAttribute("aria-hidden")).toBe("true");
+  expect(headBox.hasAttribute("inert")).toBe(true);
   expect(fold.querySelector("[data-turn-checks]")).not.toBeNull();
+  expect(open.querySelectorAll("[data-turn-checks]")).toHaveLength(2);
 });
 
 test("a record whose question waits shows its checks before the question, closed for an NG; without one they close the record, open", async () => {

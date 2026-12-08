@@ -1126,10 +1126,13 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
     {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-3 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
     {/* The place to answer, open below, says it waits: the words would push the first choice off a phone's screen. How
-        it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own. */}
+        it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own.
+        The count stays on this line open too, unseen: the head keeps its height, so a narrow column does not jump as the
+        body's own count takes over. */}
     {!(open && report.question) && (ended || figures) && <span data-row-foot className="col-span-2 col-start-1 mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-xs">
       {ended && <RowEnd outcome={ended} />}{figures && <TurnFigures taskId={task.id} span={figures} end={report} />}
-      {!open && (checks ? <TurnCheckCount checks={checks} /> : checksHeld && <HeldCheckCount />)}</span>}
+      {(checks || checksHeld) && <span className={open ? "invisible" : undefined} aria-hidden={open || undefined} inert={open}>
+        {checks ? <TurnCheckCount checks={checks} /> : <HeldCheckCount />}</span>}</span>}
   </>;
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
@@ -1142,7 +1145,8 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
       {report.runId && <CloseRun runId={report.runId} taskId={task.id} />}
       {open && copy && <HeadCopy text={copy} />}
     </div>
-    {/* The count returns to the head as the body starts folding. Keep its space but hide the copy that folds away. */}
+    {/* The head's count stands unseen while open, and the body's keeps its room unseen while folded: the count a row
+        reads never changes how tall the row is. */}
     <DisclosureBody key={waits ? "waits" : "measured"} open={open} className="data-[open=false]:[&_[data-turn-checks]]:invisible"><div className={`min-w-0 pb-2.5 font-normal ${LEADING_WORDS}`}>
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
