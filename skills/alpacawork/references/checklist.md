@@ -26,7 +26,7 @@ Build it before the work it judges: at the start of the task, and, when a new re
 Register a check when the user states a lasting rule that a result can be checked against, when the same check was needed in two tasks or requests (seen in `similar` or in the other task's checklist), or when its absence let a fault through, including the first fault the user finds that no check covers ([After a send-back or a fault the user found](#after-a-send-back-or-a-fault-the-user-found)). A check needed once stays task-only, and items already added stay as they are. Which rules become checks and which go to the project policy is in [Where lasting rules go](../SKILL.md#where-lasting-rules-go).
 
 - Search first, and reuse an existing ID with the same meaning.
-- `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> [--source instruction] --expected-revision <your project's revision>`. Your project's revision, and the global revision (`project: null`), are the `revision` values under `projects` in `checklist list`. Use the narrowest folder in `checklist list` whose "when" fits, and create one with `checklist folder set` only when none does. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks. Write `--when` so that a later owner can decide from it alone. Pass `--source instruction` only when the user asked you to register the check or stated the rule it holds; one you register by the rule above goes without it, and the list marks it as registered on an AI's own judgment.
+- `checklist set --path <folder> --text … --when … --pass … --how … [--command …] --source-tasks <task IDs> [--source instruction] --expected-revision <your project's revision>`. Your project's revision, and the global revision (`project: null`), are the `revision` values under `projects` in `checklist list`. Use the narrowest folder in `checklist list` whose "when" fits, and create one with `checklist folder set` only when none does. The check is stored in your project, also when the folder exists only in an ancestor or among the global checks. Write `--when` so that a later owner can decide from it alone. Pass `--source instruction` only when the user asked you to register the check or stated the rule it holds; one you register on your own judgment goes without it, and the list marks it as registered on an AI's own judgment.
 
 ### Global checks
 
@@ -64,12 +64,7 @@ The CLI pins the item's version when the check starts (a review request pins it 
 
 ## After a send-back or a fault the user found
 
-A send-back is a `fix` or `redo` decision on your result, or an instruction that arrives while your result awaits review or after it was accepted. Before fixing, tie its fault to an item of your task: `task checklist ng C3` when it is known to fail, otherwise `task checklist reopen C3`; when no item covers it, add one, reusing a check if one fits, and send its NG.
-
-- When the Run took in more than one request, return or instruction, pass `--because <ID>` on the NG, reopen or add: the decision's `log` ID from `task get --task <task> --include reasons`, or the ID of the request or answer. Otherwise the server records the cause itself.
-- A child's items are reset by the child's own Run, not by the parent.
-
-When the user says a result falls short of the request or of an existing rule, whether to the task that made it or in a new task, treat it as a fault a check should have stopped (a change in what the user wants is a change of direction instead: [When to check](#when-to-check)). Before fixing:
+A send-back is a `fix` or `redo` decision on your result, or an instruction that arrives while your result awaits review or after it was accepted. The user may also say that a result falls short of the request or of an existing rule, whether to the task that made it or in a new task; that is a fault a check should have stopped (a change in what the user wants is a change of direction instead: [When to check](#when-to-check)). Before fixing, take steps 1 and 2 for a fault the user found, and step 3 for every send-back:
 
 1. **Find the check.** Read the checklist of the task that made the result (a new task's request names it; otherwise find it with `task list --text`, and when a child made the result, read the child's too), and search `checklist list`.
 2. **Fix the check.**
@@ -79,5 +74,8 @@ When the user says a result falls short of the request or of an existing rule, w
    - The check was checked, but the pass condition missed the fault: fix its pass condition.
 
    Change a check of your own project with `checklist set --check`. History shows what it replaced, and `checklist get` keeps the earlier wording, so a person can have it put back. A check without `auto` in `checklist get` came from the user's words, and weakening it needs the user's approval. Put into your report as a proposal a change to an ancestor project's or a global check, to a skill or request text that let a check be skipped, or to the project policy ([Where lasting rules go](../SKILL.md#where-lasting-rules-go)).
-3. **Record the fault on your task**, also in a new task: add the check (`task checklist add K12`) and send its NG. An item keeps the way to verify it was added with; when you changed it, also check the changed way and say so in the note.
+3. **Tie the fault to an item of your task**, also in a new task: `task checklist ng C3` when it is known to fail, otherwise `task checklist reopen C3`. When no item covers it, add the check (`task checklist add K12`), or a task-only item when no check fits, and send its NG. An item keeps the way to verify it was added with; when you changed the check's way to verify, also check the changed way and say so in the note.
 4. **Fix the result**, then check the item again.
+
+- When the Run took in more than one request, return or instruction, pass `--because <ID>` on the NG, reopen or add: the decision's `log` ID from `task get --task <task> --include reasons`, or the ID of the request or answer. Otherwise the server records the cause itself.
+- A child's items are reset by the child's own Run, not by the parent.
