@@ -75,6 +75,27 @@ function setup(root: string) {
         actor, fromState: 'waiting', toState: 'done' }), row.id);
       db.prepare("UPDATE task_values SET value=? WHERE task_id=? AND field_id='notes'").run(JSON.stringify(link), row.id);
     }
+    // The first unit waits continuously from review into a child's question; the other starts its own review later.
+    const transition = (id: string, at: string, fromState: string, toState: string) =>
+      ({ id, at, kind: 'linked', actor, fromState, toState });
+    const waitLogs = [
+      ['T2', transition('wait-review', '2026-09-27T18:00:00Z', 'done', 'waiting')],
+      ['T2', transition('wait-resume', '2026-09-28T15:00:00Z', 'waiting', 'doing')],
+      ['T2', transition('wait-end', '2026-09-29T12:00:00Z', 'doing', 'done')],
+      ['T3', transition('wait-other-review', '2026-09-28T21:00:00Z', 'done', 'waiting')],
+      ['T3', transition('wait-other-end', '2026-09-29T12:00:00Z', 'waiting', 'done')],
+      ['T4', { id: 'wait-question', at: '2026-09-28T15:00:00Z', kind: 'asked', title: 'Synthetic follow-up',
+        description: 'Choose the default format.', actor: { kind: 'placement', placementId: 'fixture-placement-4' },
+        fromState: null, toState: null, askedTo: null,
+        decide: [{ decide_question: 'Which receipt format should we use?', decide_kind: 'choose' }] }],
+      ['T4', { id: 'wait-withdraw', at: '2026-09-29T12:00:00Z', kind: 'question_withdrawn',
+        actor, fromState: null, toState: null, questionId: 'wait-question' }],
+    ] as const;
+    for (const [task, event] of waitLogs) {
+      const row = db.prepare('SELECT id FROM tasks WHERE external_id=?').get(task)!;
+      insert.run(event.id, row.id, JSON.stringify({ title: null, description: null, ...event }), row.id);
+    }
+    db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES(?,?)').run('wait-withdraw', 'wait-question');
     const deletedChild = db.prepare("UPDATE tasks SET lifecycle='deleted' WHERE external_id=? RETURNING id").get(rowId(5))!;
     const deletedQuestion = { id: 'deleted-question', kind: 'asked', at: instant(24), askedTo: null,
       decide: [{ title: 'Choose a synthetic option' }], actor: { kind: 'placement', placementId: 'fixture-placement-5' },
@@ -334,7 +355,8 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(withoutBucket.breakdown?.series, null);
         assert.equal(withoutBucket.series, undefined);
       });
-      assert.deepEqual(customTasks.ever, { counts: tasks.counts.value, accepted: tasks.accepted.value, judgments: tasks.judgments.value });
+      assert.deepEqual(customTasks.ever, { counts: tasks.counts.value, accepted: tasks.accepted.value, judgments: tasks.judgments.value,
+        waitingForUser: tasks.waitingForUser.value, waitAges: tasks.waitAges.value });
       assert.deepEqual(customUsage.ever, counts);
       assert.deepEqual(usage.breakdown && { since: usage.breakdown.since, counted: usage.breakdown.counted }, { since: null, counted: null });
       assert.equal((await read<AnalysisUnitList>('list', { ...base, set: 'used' })).total, counts.tasks);
@@ -542,6 +564,28 @@ test('analysis commands share selection, contribution and tally rules over a sma
         ['apps/cli/dist/cli.js', 'analysis', 'tasks', '--period', 'all', '--bucket', 'week', '--by', 'project', '--time-zone', 'UTC'],
         { env: { ...env, ALPACAWORK_SERVER: app.url } });
       assert.deepEqual(JSON.parse(stdout), tasks);
+      await t.test('waiting counts, ages and drill-down use the same local period and bucket ends', async () => {
+        const to = '2026-09-28', previousEnd = '2026-09-27', timeZone = 'America/New_York';
+        const range = { from: to, to, timeZone };
+        const result = await read<AnalysisTasksView>('tasks', { ...range, bucket: 'day' });
+        const current = { review: 1, answer: 1 }, previous = { review: 1, answer: 0 };
+        const age = (under1Day: number, from1To3Days = 0) => ({ under1Day, from1To3Days, from3To7Days: 0, atLeast7Days: 0 });
+        assert.deepEqual(result.waitingForUser, { value: current, previous });
+        assert.deepEqual(result.waitAges, { value: age(1, 1), previous: age(1) });
+        assert.deepEqual(result.ever?.waitingForUser, { review: 0, answer: 0 });
+        const byEnd = new Map(result.series!.points.map(point => [point.to, [point.waitingForUser, point.waitAges]]));
+        assert.deepEqual(byEnd.get(previousEnd), [previous, age(1)]);
+        assert.deepEqual(byEnd.get(to), [current, age(1, 1)]);
+        assert.deepEqual(byEnd.get('2026-09-29'), [{ review: 0, answer: 0 }, age(0)]);
+        const hour = 3_600_000;
+        const list = async (from: string, to: string, value?: string) => (await read<AnalysisUnitList>('list', {
+          from, to, timeZone, set: 'waitingForUser', ...(value && { value }),
+        })).rows.map(({ id, value }) => [id, value]);
+        assert.deepEqual(await list(previousEnd, to), [['T2', 34 * hour - 1], ['T3', 7 * hour - 1]]);
+        assert.deepEqual(await list(to, to, 'answer'), [['T2', 34 * hour - 1]]);
+        assert.deepEqual(await list(to, to, 'from1To3Days'), [['T2', 34 * hour - 1]]);
+        assert.deepEqual(await list(previousEnd, previousEnd, 'review'), [['T2', 10 * hour - 1]]);
+      });
     } finally { await app.close(); }
 
     const { tasks: [task] } = await new ControlTaskCommands(root, actor).create({

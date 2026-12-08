@@ -11,7 +11,7 @@ export type Parts = { value: string; unit: string; tight?: boolean };
  * What a number counts, and so its unit: things (tasks, PRs, conversations: 件), events (times, questions: 回), people,
  * hours, tokens, or a bare number. A language whose names already say what is counted (English) writes no count word.
  */
-export type Kind = "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "plain" | "hours" | "tokens";
+export type Kind = "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "plain" | "percent" | "hours" | "tokens";
 const COUNT_WORD = { tasks: "unit.tasks", times: "unit.times", prs: "unit.prs", conversations: "unit.conversations", people: "unit.people", questions: "unit.questions" } as const;
 
 const locale = () => i18n.resolvedLanguage ?? i18n.language ?? "en";
@@ -67,6 +67,7 @@ export function parts(kind: Kind, value: number): Parts {
   switch (kind) {
     case "tasks": case "times": case "prs": case "conversations": case "people": case "questions":
       return { value: whole(value), unit: countWord(kind, value) };
+    case "percent": return shareParts(value);
     case "plain": return { value: whole(value), unit: "" };
     case "hours": return { value: hourValue(value / HOUR), unit: word("unit.hours") };
     case "tokens": {
@@ -133,6 +134,7 @@ function gapValue(kind: Kind, gap: number, larger: number): string {
 }
 /** The gap from the span before: a sign and its size, or "same" when it is zero as written. */
 export function delta(kind: Kind, current: number, previous: number): string {
+  if (kind === "percent") return shareDelta(current, previous)!;
   const gap = current - previous, written = gapValue(kind, Math.abs(gap), Math.max(current, previous));
   if (!/[1-9]/.test(written)) return word("same");
   return `${gap > 0 ? "+" : "−"}${written}`;

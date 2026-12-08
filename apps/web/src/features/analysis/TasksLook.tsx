@@ -5,7 +5,7 @@ import { Grass } from "./charts";
 import { BreakdownSection, BreakdownTable, cell, head } from "./BreakdownTable";
 import { BarChart, binsKey, ChartGroup, DayAxis, inSpanOf, Lead, Leads, lineTop, Parts, Row, spanMost, useLineLabel, useScale, type DayList, type RowSay } from "./rows";
 import { ChartHead, Compare, gapTone, Num, OPEN, OpenMark, Rule, RuleCard, Rules, rowName, Value, tip, useChoices } from "./parts";
-import { analysisJudgmentValues, analysisRecordStart, analysisTimeMs, analysisUserWaitMs, perAcceptedTask, type AnalysisJudgmentCounts } from "@alpacawork/contract/analysis";
+import { analysisJudgmentValues, analysisWaitKinds, analysisWaitAges, analysisRecordStart, analysisTimeMs, analysisUserWaitMs, perAcceptedTask, type AnalysisJudgmentCounts, type AnalysisWaitingCounts } from "@alpacawork/contract/analysis";
 import type { ListSet, ListValue, TasksView } from "./contract";
 import type { ListPlace, Span } from "./place";
 import { useTasksBreakdown, useChanges, useNear } from "./data";
@@ -19,6 +19,9 @@ type Days = { from: string; to: string };
 export type Open = (list: Omit<ListPlace, "group" | "member"> & Partial<Pick<ListPlace, "group" | "member">>) => void;
 const HOUR = 3_600_000;
 const judgmentColors = { answers: "bg-answered", accepts: "bg-done", sendBacks: "bg-reworked", stops: "bg-stopped-part" } as const;
+const waitColors = { review: "bg-turn", answer: "bg-answered" } as const;
+const ageColors = { under1Day: "bg-wait-age-1", from1To3Days: "bg-wait-age-2", from3To7Days: "bg-wait-age-3", atLeast7Days: "bg-wait-age-4" } as const;
+const sumWaiting = ({ review, answer }: AnalysisWaitingCounts) => review + answer;
 const sumJudgments = (counts: AnalysisJudgmentCounts) => analysisJudgmentValues.reduce((sum, kind) => sum + counts[kind], 0);
 
 /**
@@ -37,6 +40,10 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
   const now = view.counts.value, before = view.counts.previous;
   const accepted = view.accepted.value, acceptedBefore = view.accepted.previous;
   const judgments = view.judgments.value, judgmentTotal = sumJudgments(judgments);
+  const waiting = view.waitingForUser.value, ages = view.waitAges.value, waitingTotal = sumWaiting(waiting);
+  const waitingBefore = view.waitingForUser.previous === null ? null : sumWaiting(view.waitingForUser.previous);
+  const longWaitShare = waitingTotal ? ages.atLeast7Days / waitingTotal : null;
+  const longWaitBefore = waitingBefore ? view.waitAges.previous!.atLeast7Days / waitingBefore : null;
   const whole = analysisRecordStart(view.head) === days.from && view.head.today === days.to;
   const ever = whole ? null : view.ever;
   const time = accepted.time, you = analysisUserWaitMs(time), total = analysisTimeMs(time);
@@ -94,6 +101,7 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
   const scales = {
     finished: useScale(most(i => at(i).counts.finished), 1, unitOf("tasks"), true),
     judgments: useScale(most(i => sumJudgments(at(i).judgments)), 1, unitOf("times"), true),
+    waiting: useScale(most(i => sumWaiting(at(i).waitingForUser)), 1, unitOf("tasks"), true),
     total: useScale(most(total_), HOUR, t("unit.hours"), false),
     submits: useScale(most(i => at(i).accepted.submits), 1, unitOf("times"), true),
     questions: useScale(most(i => at(i).accepted.questions), 1, unitOf("questions"), true),
@@ -124,6 +132,20 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
         const value = at(i).judgments[kind];
         return { color: judgmentColors[kind], name: t(`judgments.${kind}`), value: format("times", value),
           list: value ? onBin("judged", kind) : undefined };
+      }) },
+    { name: t("waitingForUser.title"), total: i => format("tasks", sumWaiting(at(i).waitingForUser)),
+      list: (bin, i) => sumWaiting(at(i).waitingForUser) ? onBin("waitingForUser", null)(bin) : null,
+      parts: i => analysisWaitKinds.map(kind => {
+        const count = at(i).waitingForUser[kind];
+        return { color: waitColors[kind], name: t(`time.${kind}`), value: format("tasks", count),
+          list: count ? onBin("waitingForUser", kind) : undefined };
+      }) },
+    { name: t("waitAges.title"), total: i => format("tasks", sumWaiting(at(i).waitingForUser)),
+      list: (bin, i) => sumWaiting(at(i).waitingForUser) ? onBin("waitingForUser", null)(bin) : null,
+      parts: i => analysisWaitAges.map(age => {
+        const count = at(i).waitAges[age];
+        return { color: ageColors[age], name: t(`waitAges.${age}`), value: format("tasks", count),
+          share: shareOf(count, sumWaiting(at(i).waitingForUser)), list: count ? onBin("waitingForUser", age) : undefined };
       }) },
     { name: t("time.total"), total: i => format("hours", total_(i)), list: onBin("accepted", "lead"),
       parts: i => { const [y, a, o] = spent(i), all = total_(i);
@@ -180,6 +202,25 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
           values={i => analysisJudgmentValues.map((kind, index) => [judgmentColors[kind], at(i).judgments[kind], index])} />
       </Row>
       <Row row={2} left={<>
+        <Num className="" label={t("waitingForUser.title")} kind="tasks" value={waitingTotal}
+          previous={waitingBefore} length={length} onOpen={() => open({ set: "waitingForUser", value: null })} />
+        <Parts items={analysisWaitKinds.map(kind => ({ color: waitColors[kind], name: t(`time.${kind}`),
+          ...part("tasks", waiting[kind], { set: "waitingForUser", value: kind }) }))} />
+      </>}>
+        <BarChart row={2} height="h-30 narrow:h-22" scale={scales.waiting}
+          values={i => analysisWaitKinds.map((kind, index) => [waitColors[kind], at(i).waitingForUser[kind], index])} />
+      </Row>
+      <Row row={3} left={<>
+        <Num className="" label={t("waitAges.title")} kind="percent" value={longWaitShare}
+          previous={longWaitBefore} length={length} onOpen={() => open({ set: "waitingForUser", value: "atLeast7Days" })}
+          beside={<span className="ms-2 text-xs text-muted">{t("waitAges.atLeast7Days")}</span>} />
+        <Parts items={analysisWaitAges.map(age => ({ color: ageColors[age], name: t(`waitAges.${age}`),
+          ...part("tasks", ages[age], { set: "waitingForUser", value: age }), share: shareOf(ages[age], waitingTotal) }))} />
+      </>}>
+        <BarChart row={3} height="h-30 narrow:h-22" scale={{ top: 1, label: "100%" }} proportional
+          values={i => analysisWaitAges.map((age, index) => [ageColors[age], at(i).waitAges[age], index])} />
+      </Row>
+      <Row row={4} left={<>
         <Num className="" label={t("time.total")} kind="hours" value={total} previous={acceptedBefore ? analysisTimeMs(acceptedBefore.time) : null}
           length={length} onOpen={() => open({ set: "accepted", value: "lead" })} />
         <Parts items={[
@@ -191,28 +232,28 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
         {/* Your turn, by where you were while it waited. */}
         {you > 0 && <><p className="mt-3 text-xs text-soft">{t("waits.title")}</p><Waits waits={accepted.waits} total={you} className="mt-1" /></>}
       </>}>
-        <BarChart row={2} height="h-30 narrow:h-22" scale={scales.total} overlay={overlays.median}
+        <BarChart row={4} height="h-30 narrow:h-22" scale={scales.total} overlay={overlays.median}
           values={i => { const [y, a, o] = spent(i); return [["bg-turn", y, 0], ["bg-working", a, 1], ["bg-rest", o, 2]]; }} />
       </Row>
-      <Row row={3} left={<>
+      <Row row={5} left={<>
         <Num className="" label={t("until.submits")} kind="times" value={accepted.submits} previous={acceptedBefore?.submits ?? null} length={length}
           onOpen={() => open({ set: "accepted", value: "submits" })} />
         <Parts line={{ name: t("line.perTask"), value: <PerValue value={submitsPer} unit={unitOf("times")} onOpen={() => open({ set: "accepted", value: "submits" })} />,
           gap: gap(submitsPer, submitsPerBefore, "per", "down") }} />
       </>}>
-        <BarChart row={3} height="h-16 narrow:h-13" scale={scales.submits} tone="turn" overlay={overlays.submits} values={i => [["", at(i).accepted.submits]]} />
+        <BarChart row={5} height="h-16 narrow:h-13" scale={scales.submits} tone="turn" overlay={overlays.submits} values={i => [["", at(i).accepted.submits]]} />
       </Row>
-      <Row row={4} left={<>
+      <Row row={6} left={<>
         <Num className="" label={t("until.questions")} kind="questions" value={accepted.questions} previous={acceptedBefore?.questions ?? null} length={length}
           onOpen={() => open({ set: "accepted", value: "questions" })} />
         <Parts line={{ name: t("line.perTask"), value: <PerValue value={questionsPer} unit={unitOf("questions")} onOpen={() => open({ set: "accepted", value: "questions" })} />,
           gap: gap(questionsPer, questionsPerBefore, "per") }} />
       </>}>
-        <BarChart row={4} height="h-16 narrow:h-13" scale={scales.questions} tone="turn" overlay={overlays.questions} values={i => [["", at(i).accepted.questions]]} />
+        <BarChart row={6} height="h-16 narrow:h-13" scale={scales.questions} tone="turn" overlay={overlays.questions} values={i => [["", at(i).accepted.questions]]} />
       </Row>
-      <Row row={5} left={<Num className="" label={t("until.prs")} kind="prs" value={accepted.prs} previous={null} length={length}
+      <Row row={7} left={<Num className="" label={t("until.prs")} kind="prs" value={accepted.prs} previous={null} length={length}
         onOpen={() => open({ set: "accepted", value: "prs" })} />}>
-        <BarChart row={5} height="h-16 narrow:h-13" scale={scales.prs} tone="muted" values={i => [["", at(i).accepted.prs]]} />
+        <BarChart row={7} height="h-16 narrow:h-13" scale={scales.prs} tone="muted" values={i => [["", at(i).accepted.prs]]} />
         <DayAxis />
       </Row>
     </div>
@@ -232,6 +273,8 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
         <Rule name={t("tasks.accepted")}>{t("def.acceptedText")}</Rule></RuleCard>
       <RuleCard><Rule name={t("judgments.title")}>{t("def.judgmentsText")}<p>{t("def.judgmentReviewText")}</p></Rule>
         {analysisJudgmentValues.map(kind => <Rule key={kind} name={t(`judgments.${kind}`)}>{t(`def.${kind}Text`)}</Rule>)}</RuleCard>
+      <RuleCard><Rule name={t("waitingForUser.title")}>{t("def.waitingForUserText")}</Rule>
+        <Rule name={t("waitAges.title")}>{t("def.waitAgesText")}</Rule></RuleCard>
       <RuleCard><Rule name={t("def.leadName")}>{t("def.leadText")}</Rule>
         <Rule name={t("time.you")}>{t("def.youText")}</Rule>
         <Rule name={t("time.ai")}>{t("def.aiText")}</Rule>

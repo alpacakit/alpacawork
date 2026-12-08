@@ -12,9 +12,10 @@ import { authorize, type Caller } from '../control/authorize.js';
 import { ControlStore } from '@alpacawork/db';
 import { Kept, Slices } from './slices.js';
 import type { Tally } from '../agents/adapters/tally.js';
-import { FactsCache, finishedClock, roundsOf, type AnalysisFacts, type FactLaunch, type Unit } from './facts.js';
-import { bucketStart, buckets, calendar, inDays, makeHead, monday, serverZone } from './calendar.js';
+import { FactsCache, finishedClock, roundsOf, unitWaits, type AnalysisFacts, type FactLaunch, type Unit } from './facts.js';
+import { bucketStart, buckets, calendar, endOfDay, inDays, makeHead, monday, serverZone } from './calendar.js';
 import { clocks, emptyClock, iso, lastEndedAt, median, shareOf, unitMarks, type ModelRun } from './rules.js';
+import { waitAge, waitAt, waitingSnapshots } from './waiting.js';
 import { CluesSum, waitsOf } from './clues.js';
 import { addSplit, emptySplit, splitWaits, type WaitSplit } from './presence.js';
 import { readChanges } from './timeline-reads.js';
@@ -239,7 +240,7 @@ function row(unit: Unit, value: number | null): AnalysisListRow {
  */
 const ZONES_KEPT = 3, SCOPES_KEPT = 4, LISTS_KEPT = 6;
 /** One unit's part of a zone's days: kept with the unit, so facts that change only other units date only theirs again. */
-type UnitDays = { project: string; dated: DatedUnit | null; first: number; launches: ZoneLaunch[]; judgments: DatedJudgment[];
+type UnitDays = { unit: Unit; project: string; dated: DatedUnit | null; first: number; launches: ZoneLaunch[]; judgments: DatedJudgment[];
   /** A requested unit open now: not yet ended (accepted, stopped or done), or reopened after it ended. */
   open: Unit | null };
 type ZoneDays = { units: UnitDays[]; launches: ZoneLaunch[] };
@@ -249,7 +250,7 @@ type AxisCount = UsageIdentity & { count: number };
 type UsageCountBy = Exclude<AnalysisUsageBy, AnalysisTallyBy>;
 type DimensionDays = DimensionValue & { daily: DailyUsage };
 /** A scope's units and launches indexed by day. Usage sums and axis counts are built only when read. */
-type ScopeView = { units: DatedUnit[]; launches: DatedLaunch[]; judgments: DatedJudgment[]; first: number; open: Unit[]; daily?: Promise<DailyUsage>;
+type ScopeView = { allUnits: Unit[]; units: DatedUnit[]; launches: DatedLaunch[]; judgments: DatedJudgment[]; first: number; open: Unit[]; daily?: Promise<DailyUsage>;
   taskLists: Kept<string, Entry[]>; byDay: Map<string, DatedLaunch[]>; axes: WeakMap<ReadonlyMap<string, string>, Map<string, Promise<AxisCount[]>>>;
   dimensions: Map<UsageCountBy, { models: ReadonlyMap<string, string> | null; days: Promise<DimensionDays[]> }> };
 /**
@@ -275,7 +276,7 @@ async function zoneDays(facts: AnalysisFacts, kept: WeakMap<Unit, UnitDays>, dat
     let days = kept.get(unit);
     if (!days) {
       const project = unit.node.project!, slot = slotOf(unit.node.id);
-      days = { project, dated: null, first: Infinity, launches: [], judgments: [], open: null };
+      days = { unit, project, dated: null, first: Infinity, launches: [], judgments: [], open: null };
       if (unit.node.requested) {
         days.first = Date.parse(unit.outcome.requestedAt);
         const ended = unit.outcome.finishedAt ?? unit.outcome.doneAt;
@@ -303,10 +304,11 @@ async function scopeView(zone: ZoneDays, allows: (project: string) => boolean, s
     if (found === undefined) allowed.set(project, found = allows(project));
     return found;
   };
-  const view: ScopeView = { units: [], launches: [], judgments: [], byDay: new Map(), axes: new WeakMap(), dimensions: new Map(), taskLists: new Kept(LISTS_KEPT), first: Infinity, open: [] };
+  const view: ScopeView = { allUnits: [], units: [], launches: [], judgments: [], byDay: new Map(), axes: new WeakMap(), dimensions: new Map(), taskLists: new Kept(LISTS_KEPT), first: Infinity, open: [] };
   for (const unit of zone.units) {
     if (!inScope(unit.project)) continue;
     view.first = Math.min(view.first, unit.first);
+    view.allUnits.push(unit.unit);
     if (unit.dated) view.units.push(unit.dated);
     if (unit.open) view.open.push(unit.open);
     for (const judgment of unit.judgments) view.judgments.push(judgment);
@@ -544,37 +546,45 @@ class ScopedAnalysis {
     return this.openClocksMade = made;
   }
 
+  private snapshotTime(day: string) {
+    return day === this.today ? this.now : endOfDay(day, this.date);
+  }
+
   async tasks(input: AnalysisTasksInput, slices: Slices): Promise<Omit<AnalysisTasksView, 'activeWork'>> {
     // The record's days, none while nothing is recorded (`ever` is null then, as for any span without a record).
     const head = this.head(input), lifetime = head.firstDay === null ? null : this.head({}).period;
-    const judgments = this.datedJudgments;
-    const taskTotals = (units: readonly CountedUnit[], events: readonly DatedJudgment[]) =>
-      ({ ...this.taskTotals(units), judgments: judgmentCounts(events) });
+    const judgments = this.datedJudgments, bucket = input.bucket;
+    const bins = bucket ? buckets(analysisChartStart(head), head.today, bucket) : [];
+    const endDays = new Set([head.period.to, head.previous?.to ?? head.today, head.today, ...bins.map(bin => bin.to)]);
+    const times = new Map([...endDays].map(day => [day, this.snapshotTime(day)]));
+    const snapshots = await waitingSnapshots(this.view!.allUnits, [...times.values()], slices);
+    const taskTotals = (units: readonly CountedUnit[], events: readonly DatedJudgment[], end: string) =>
+      ({ ...this.taskTotals(units), judgments: judgmentCounts(events), ...snapshots.get(times.get(end)!)! });
     const prCounts = creditAcceptedPrs(this.datedUnits);
     const units = this.datedUnits.map(item => ({ ...item, prCount: prCounts.get(item.unit) ?? 0 }));
     const current = within(units, head.period);
-    const previous = head.previous && within(units, head.previous);
     for (const { unit, day } of units) {
       if (unit.outcome.acceptedAt && (inDays(day, lifetime) || inDays(day, head.period))) finishedClock(unit);
       if (slices.due) await slices.pause();
     }
-    const value = taskTotals(current, within(judgments, head.period));
-    const before = previous && taskTotals(previous, within(judgments, head.previous));
-    const ever = lifetime && (input.period === 'all' ? value : taskTotals(within(units, lifetime), within(judgments, lifetime)));
-    const bucket = input.bucket;
+    const value = taskTotals(current, within(judgments, head.period), head.period.to);
+    const before = head.previous && taskTotals(within(units, head.previous), within(judgments, head.previous), head.previous.to);
+    const ever = lifetime && (input.period === 'all' ? value : taskTotals(within(units, lifetime), within(judgments, lifetime), lifetime.to));
     let series: AnalysisTasksView['series'];
     if (bucket) {
       const finishedBins = byBucket(units, bucket), judgmentBins = byBucket(judgments, bucket);
-      const points = buckets(analysisChartStart(head), head.today, bucket).map(point => {
+      const points = bins.map(point => {
         const start = bucketStart(point.from, bucket);
         return { ...point, ...taskTotals(within(finishedBins.get(start)?.items ?? [], point),
-          within(judgmentBins.get(start)?.items ?? [], point)) };
+          within(judgmentBins.get(start)?.items ?? [], point), point.to) };
       });
       series = { bucket, points };
     }
     return { head, counts: { value: value.counts, previous: before?.counts ?? null },
       accepted: { value: value.accepted, previous: before?.accepted ?? null },
-      judgments: { value: value.judgments, previous: before?.judgments ?? null }, ever,
+      judgments: { value: value.judgments, previous: before?.judgments ?? null },
+      waitingForUser: { value: value.waitingForUser, previous: before?.waitingForUser ?? null },
+      waitAges: { value: value.waitAges, previous: before?.waitAges ?? null }, ever,
       ...(series && { series, grass: this.finishedDays(head) }),
       unfinished: this.unfinished(),
       breakdown: input.by ? this.taskBreakdown(input.by, current.filter(item => isFinished(item.unit))) : null };
@@ -736,11 +746,26 @@ class ScopedAnalysis {
       .map(([unit, count]) => entry(unit, count));
   }
 
+  private async waitingEntries(input: AnalysisListInput, end: string, slices: Slices): Promise<Entry[]> {
+    const at = this.snapshotTime(end), rows: Entry[] = [];
+    for (const unit of this.view!.allUnits) {
+      const wait = waitAt(unitWaits(unit), at);
+      if (wait && this.matchesTaskListGroup(unit, input)) {
+        const age = at - wait.since;
+        if (!input.value || input.value === wait.kind || input.value === waitAge(age)) rows.push(entry(unit, age));
+      }
+      if (slices.due) await slices.pause();
+    }
+    return rows;
+  }
+
   private async orderedEntries(input: AnalysisListInput, head: AnalysisHead, oldestFirst: boolean, slices: Slices): Promise<Entry[]> {
     const read = input.set === 'used' ? this.usageEntries(input, head, slices)
-      : input.set === 'judged' ? this.judgmentEntries(input, head.period, slices) : this.taskEntries(input, head, slices);
+      : input.set === 'judged' ? this.judgmentEntries(input, head.period, slices)
+      : input.set === 'waitingForUser' ? this.waitingEntries(input, head.period.to, slices)
+      : this.taskEntries(input, head, slices);
     const entries = (await read)
-      .filter(item => !input.value || item.value !== null && (item.value > 0 || input.value === 'lead' || input.value === 'submits'));
+      .filter(item => !input.value || item.value !== null && (item.value > 0 || input.value === 'lead' || input.value === 'submits' || input.set === 'waitingForUser'));
     if (slices.due) await slices.pause();
     entries.sort((a, b) => ((b.value ?? 0) - (a.value ?? 0)) ||
       (oldestFirst ? 1 : -1) * (a.finishedAt < b.finishedAt ? -1 : a.finishedAt > b.finishedAt ? 1 : 0) || a.number - b.number);
@@ -751,7 +776,7 @@ class ScopedAnalysis {
     const head = this.head(input);
     const oldestFirst = input.set === 'finished' && input.period === 'today' && !input.end && !input.by && !input.value;
     // Plain task counts depend only on the date selection and this scope's facts. Reuse the order across pages.
-    const lists = input.set !== 'used' && !input.value && !input.by ? this.view?.taskLists : undefined;
+    const lists = input.set !== 'used' && input.set !== 'waitingForUser' && !input.value && !input.by ? this.view?.taskLists : undefined;
     const key = JSON.stringify([head.period, input.set, oldestFirst]);
     let entries = lists?.get(key);
     if (!entries) {

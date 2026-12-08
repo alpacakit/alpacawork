@@ -18,7 +18,9 @@ const usageCounts = { launches: 3, runMs: 147.4 * 3_600_000, live: 0, newConvers
   tokens: { output: 24_000_000, input: 100_000_000, cache: 1_116_000_000 }, tokensUnknown: 0, tasks: 3 };
 // What the analysis answers besides numbers (a project's ID and title) must never reach the card.
 const tasks: TasksView = { head: { ...head, project: "P9" }, counts: { value: taskCounts, previous: null }, accepted: { value: accepted, previous: null },
-  judgments: { value: { answers: 15, accepts: 1200, sendBacks: 350, stops: 128 }, previous: null }, ever: null,
+  judgments: { value: { answers: 15, accepts: 1200, sendBacks: 350, stops: 128 }, previous: null },
+  waitingForUser: { value: { review: 0, answer: 0 }, previous: null },
+  waitAges: { value: { under1Day: 0, from1To3Days: 0, from3To7Days: 0, atLeast7Days: 0 }, previous: null }, ever: null,
   series: { bucket: "day", points: [] }, grass: { from: "2026-09-28", finished: Array.from({ length: 63 }, (_, at) => at % 5) },
   breakdown: { by: "project", rows: [{ key: "P9", label: "Secret project", finished: 3, accepted: 3, passed: 3, share: null, leadMedianMs: null, submitsPerAccepted: null }] },
   activeWork: [], unfinished: { tasks: 0, time: { review: 0, answer: 0 }, waits: { away: 0, otherTasks: 0, thisTask: 0 } } };

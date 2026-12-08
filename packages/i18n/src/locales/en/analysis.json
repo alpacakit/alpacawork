@@ -132,6 +132,8 @@
   "colon": ": ",
   "day": "{{weekday}} {{day}}",
   "def": {
+    "waitingForUserText": "Tasks waiting for your review or answer at the end of each day (now, for today). Held tasks are not included",
+    "waitAgesText": "How long the tasks waiting at that point had been waiting, as shares. A wait that moved from review to answer, or back, counts from its start",
     "acceptedText": "Tasks you accepted. The no-fix rate, time taken, reviews, questions to you and related PRs count accepted tasks only",
     "acceptsText": "Times you marked a task done, whether or not it was awaiting your review",
     "after": "Instructions added while it worked do not count. The rate is shown from 10 accepted tasks.",
@@ -413,6 +415,16 @@
     "tokens": "Tokens",
     "toolCalls": "Tool calls",
     "usedLaunches": "Launches using it"
+  },
+  "waitingForUser": {
+    "title": "Tasks waiting for you"
+  },
+  "waitAges": {
+    "title": "Days waiting",
+    "under1Day": "Under 1 day",
+    "from1To3Days": "1–3 days",
+    "from3To7Days": "3–7 days",
+    "atLeast7Days": "7+ days"
   },
   "waits": {
     "away": "Away",

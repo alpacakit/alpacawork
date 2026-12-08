@@ -6,7 +6,7 @@ import type { RunRecord } from '@alpacawork/contract/run';
 import { taskLogsOf } from '../control/task-history.js';
 import { Slices } from './slices.js';
 import { beganBefore, clocks, reviewRounds, type Round, laterInstructions, firstConversations, launchOf, modelRun, prLinks, taskOutcome, userJudgments, userQuestions,
-  type Judgment, type Launch, type ModelRun, type Outcome, type RunEvidence, type UserQuestion } from './rules.js';
+  userWaits, type UserWait, type Judgment, type Launch, type ModelRun, type Outcome, type RunEvidence, type UserQuestion } from './rules.js';
 import { tallyEligible } from './tally-scope.js';
 import type { Activity } from './presence.js';
 
@@ -158,6 +158,17 @@ function unitFacts(node: TaskNode, ids: readonly string[], logs: ReadonlyMap<str
   return { node, outcome, log, ownQuestions, childQuestions, judgments, questions: questions.length, asked: questions,
     answers: questions.filter(question => question.answered).length, workers: workers.size, children: ids.length - 1, prs,
     firstOwner: firstOwner && modelRun(firstOwner), launches, instructions };
+}
+
+// Wait segments depend on history alone, so unchanged unit facts keep them across scopes, zones and reads.
+const waitSegments = new WeakMap<Unit, readonly UserWait[]>();
+export function unitWaits(unit: Unit) {
+  let waits = waitSegments.get(unit);
+  if (!waits) {
+    waits = userWaits(unit.log, unit.ownQuestions, unit.childQuestions, Date.parse(unit.outcome.requestedAt));
+    waitSegments.set(unit, waits);
+  }
+  return waits;
 }
 
 /**

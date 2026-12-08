@@ -35,6 +35,6 @@ export type Period = AnalysisPeriod;
 export const TASK_GROUPS = ["model", "agent", "project"] as const;
 export const USAGE_GROUPS = ["model", "agent", "skill", "tool", "mcp", "effort"] as const;
 export type Group = typeof TASK_GROUPS[number] | typeof USAGE_GROUPS[number];
-export const LIST_SETS = ["passed", "reworked", "stopped", "accepted", "finished", "judged", "used"] as const;
+export const LIST_SETS = ["passed", "reworked", "stopped", "accepted", "finished", "judged", "waitingForUser", "used"] as const;
 export type ListSet = typeof LIST_SETS[number];
 export type ListValue = NonNullable<AnalysisListInput["value"]>;

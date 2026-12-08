@@ -138,6 +138,8 @@
   "colon": ": ",
   "day": "{{weekday}} {{day}}",
   "def": {
+    "waitingForUserText": "Tareas que esperaban tu revisión o respuesta al final de cada día (hasta ahora, si es hoy). Las tareas en pausa quedan fuera",
+    "waitAgesText": "Proporción de las tareas que llevaban esperando cada intervalo de tiempo. Si la espera pasa de revisión a respuesta, o al revés, se cuenta desde su inicio",
     "acceptedText": "Tareas que aceptaste. La tasa sin correcciones, el tiempo, las revisiones, las preguntas para ti y los PR relacionados solo cuentan tareas aceptadas",
     "acceptsText": "Veces que diste una tarea por terminada, estuviera o no pendiente de revisión",
     "after": "Las instrucciones añadidas durante el trabajo no cuentan. La tasa se muestra a partir de 10 tareas aceptadas.",
@@ -432,6 +434,16 @@
     "tokens": "Tokens",
     "toolCalls": "Llamadas a herramientas",
     "usedLaunches": "Arranques que la usaron"
+  },
+  "waitingForUser": {
+    "title": "Tareas que te esperan"
+  },
+  "waitAges": {
+    "title": "Días de espera",
+    "under1Day": "Menos de 1 día",
+    "from1To3Days": "De 1 a 3 días",
+    "from3To7Days": "De 3 a 7 días",
+    "atLeast7Days": "7 días o más"
   },
   "waits": {
     "away": "Ausente",

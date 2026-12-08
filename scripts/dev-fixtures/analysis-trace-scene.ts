@@ -340,14 +340,31 @@ function seedRecords(db: ReturnType<typeof openControlDatabase>, root: string, s
     setHold.run(item.key);
   }
 
-  for (const [index, title] of ['Review the refund panel on mobile', 'Choose a default receipt format', 'Check the next-charge preview'].entries()) {
-    const at = currentMinute - (index + 1) * 47, state = index === 1 ? 'doing' : 'waiting';
-    const item = task(title, at, at + 12, state);
+  const receiptFormat = [choiceQuestion('Which receipt format should be the default?', 'choose', 'PDF receipt', 'Plain text')];
+  for (const [title, minutesAgo, state, held] of [
+    ['Review the refund panel on mobile', 47, 'waiting', false],
+    ['Choose a default receipt format', 94, 'doing', false],
+    ['Check the next-charge preview', 141, 'waiting', false],
+    ['Review the annual plan summary', 1.5 * DAY, 'waiting', false],
+    ['Choose a label for paid invoices', 2.5 * DAY, 'doing', false],
+    ['Review the trial-expiry notice', 3.5 * DAY, 'waiting', false],
+    ['Review the transfer confirmation', 4.5 * DAY, 'waiting', false],
+    ['Choose when to send reminders', 5.5 * DAY, 'doing', false],
+    ['Review the invoice PDF layout', 6.5 * DAY, 'waiting', false],
+    ['Choose a default billing country', 9.5 * DAY, 'doing', false],
+    ['Set aside the account-summary review', 8.5 * DAY, 'waiting', true],
+  ] as const) {
+    const at = currentMinute - minutesAgo;
+    const item = task(title, at, at + (held ? DAY : 12), state);
     const work = request(item, title + '.', at, at + 1, at + 15);
     changeState(item, at + 1, 'todo', 'doing', work.runId, work.id);
-    if (state === 'doing') ask(item, at + 12, 'Default receipt format',
-      [choiceQuestion('Which receipt format should be the default?', 'choose', 'PDF receipt', 'Plain text')], work.runId);
+    if (state === 'doing') ask(item, at + 12, title, receiptFormat, work.runId);
     else submit(item, at + 12, work.runId);
+    if (held) {
+      log(item, at + DAY, 'reported', { title, fromState: 'waiting', toState: 'held',
+        stage: { version: 1, baseState: 'waiting', hold: true, policyVersion: TASK_POLICY.version, ruleId: 'H02', action: 'hold' } });
+      setHold.run(item.key);
+    }
   }
 
   db.prepare('UPDATE task_sequence SET next_number=?').run(taskNumber);
@@ -367,7 +384,7 @@ export function createAnalysisTraceScene(dest: string, cache?: string) {
     writeFileSync(configPath, stringify(config));
 
     const now = Date.now();
-    // The showcase finishes at about 16:00. Leave room after it for the three unfinished tasks.
+    // The showcase finishes at about 16:00. Leave room after it for the latest unfinished tasks.
     const midnight = new Date(now);
     if (midnight.getHours() < 19) midnight.setDate(midnight.getDate() - 1);
     midnight.setHours(0, 0, 0, 0);

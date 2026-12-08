@@ -1,6 +1,6 @@
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { decisionEntries } from '../control/recorded-verdicts.js';
-import type { AnalysisJudgment, AnalysisUnitValues } from '@alpacawork/contract/analysis';
+import type { AnalysisJudgment, AnalysisUnitValues, AnalysisWaitKind } from '@alpacawork/contract/analysis';
 import { isReviewMark, runUsage, runUsageMs, totalTokenCounters, type RunContribution } from '@alpacawork/contract';
 import type { RunRecord, RunUsage } from '@alpacawork/contract/run';
 import { isRequestLog, speaksForUser, type TaskState, type TaskBaseState } from '@alpacawork/raw';
@@ -234,10 +234,11 @@ export function unitMarks(log: readonly TaskLog[], from: number, to: number): An
 }
 
 type Boundary = { state?: TaskState; questions: number; own: number; accepting: number; runs: number };
-export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], descendants: readonly UserQuestion[],
-  runs: readonly Launch[], from: number, to: number, now: number) {
-  const time = emptyClock(), band: AnalysisUnitValues['band'] = [];
-  if (to <= from) return { time, band, waits: [] as Interval[] };
+type ClockPart = Interval & { part: keyof Clock; state: TaskState; askingOwn: number; since: number | null };
+
+function* clockParts(log: readonly TaskLog[], own: readonly UserQuestion[], descendants: readonly UserQuestion[],
+  runs: readonly Launch[], from: number, to: number, now: number): Generator<ClockPart> {
+  if (to <= from) return;
   const cuts = new Map<number, Boundary>();
   const at = (t: number) => {
     const previous = cuts.get(t);
@@ -265,7 +266,7 @@ export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], de
   for (const run of runs) add({ from: run.started, to: run.started + runUsageMs(run, now) }, 'runs');
   const ordered = [...cuts].sort(([a], [b]) => a - b);
   let state: TaskState = 'todo', asking = 0, askingOwn = 0, accepting = 0, active = 0;
-  const waits: Interval[] = [];
+  let since: number | null = null;
   for (let i = 0; i + 1 < ordered.length; i++) {
     const [start, point] = ordered[i]!, end = ordered[i + 1]![0];
     state = point.state ?? state;
@@ -273,11 +274,20 @@ export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], de
     // A question asking to take a result as it is is a review, as a submit for review is.
     const part = state === 'waiting' ? 'review' : state !== 'doing' ? 'other'
       : accepting > 0 ? 'review' : asking + askingOwn > 0 ? 'answer' : active > 0 ? 'ai' : 'other';
+    since = part === 'review' || part === 'answer' ? since ?? start : null;
+    yield { from: start, to: end, part, state, askingOwn, since };
+  }
+}
+
+export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], descendants: readonly UserQuestion[],
+  runs: readonly Launch[], from: number, to: number, now: number) {
+  const time = emptyClock(), band: AnalysisUnitValues['band'] = [], waits: Interval[] = [];
+  for (const { from: start, to: end, part, state, askingOwn, since } of clockParts(log, own, descendants, runs, from, to, now)) {
     time[part] += end - start;
-    if (part === 'review' || part === 'answer') {
+    if (since !== null) {
       const last = waits.at(-1);
-      if (last?.to === start) last.to = end;
-      else waits.push({ from: start, to: end });
+      if (last?.from === since) last.to = end;
+      else waits.push({ from: since, to: end });
     }
     const kind = state === 'waiting' || state === 'doing' && askingOwn > 0 ? 'yours' : state === 'doing' ? 'doing' : 'paused';
     const previous = band.at(-1);
@@ -285,6 +295,21 @@ export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], de
     else band.push({ from: iso(start), to: iso(end), kind });
   }
   return { time, band, waits };
+}
+
+/** Half-open wait segments. A change of wait kind keeps the start of the uninterrupted wait. */
+export type UserWait = Interval & { kind: AnalysisWaitKind; since: number };
+
+export function userWaits(log: readonly TaskLog[], own: readonly UserQuestion[], descendants: readonly UserQuestion[],
+  from: number): UserWait[] {
+  const waits: UserWait[] = [];
+  for (const { from: start, to, part, since } of clockParts(log, own, descendants, [], from, Infinity, Infinity)) {
+    if (since === null || part !== 'review' && part !== 'answer') continue;
+    const last = waits.at(-1);
+    if (last?.to === start && last.kind === part) last.to = to;
+    else waits.push({ from: start, to, kind: part, since });
+  }
+  return waits;
 }
 
 /**

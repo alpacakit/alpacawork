@@ -182,6 +182,11 @@
   --raised: var(--lit);
   /* The analysis's bar colours that are mixed, as variables of their own: a chart paints a narrow bin's parts in one
      element from them (features/analysis/rows.tsx), as every bar colour is a variable named as its class. */
+  /* Waiting age stacks, from the lightest (under one day) to the strongest (seven days or more). */
+  --wait-age-1: color-mix(in oklab, var(--turn) 30%, var(--bg));
+  --wait-age-2: color-mix(in oklab, var(--turn) 53%, var(--bg));
+  --wait-age-3: color-mix(in oklab, var(--turn) 77%, var(--bg));
+  --wait-age-4: var(--turn);
   --reworked: color-mix(in oklab, var(--turn) 74%, var(--bg));
   --stopped-part: color-mix(in oklab, var(--stopped) 62%, var(--bg));
   --rest: var(--rest-time);
@@ -358,6 +363,8 @@
   --color-day-band: var(--day-band);
   --color-series-1: var(--series-1); --color-series-2: var(--series-2); --color-series-3: var(--series-3);
   --color-series-4: var(--series-4); --color-series-5: var(--series-5); --color-series-other: var(--series-other);
+  --color-wait-age-1: var(--wait-age-1); --color-wait-age-2: var(--wait-age-2);
+  --color-wait-age-3: var(--wait-age-3); --color-wait-age-4: var(--wait-age-4);
   --color-effort-1: var(--effort-1); --color-effort-2: var(--effort-2); --color-effort-3: var(--effort-3);
   --color-effort-4: var(--effort-4); --color-effort-5: var(--effort-5); --color-effort-6: var(--effort-6);
   --color-effort-none: var(--effort-none);

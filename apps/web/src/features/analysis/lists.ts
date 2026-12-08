@@ -1,5 +1,5 @@
 import { i18n } from "@alpacawork/i18n";
-import { analysisUsageValues } from "@alpacawork/contract/analysis";
+import { analysisUsageValues, analysisWaitKinds } from "@alpacawork/contract/analysis";
 import { duration, format, type Kind } from "./format";
 import type { ListValue } from "./contract";
 import type { ListPlace } from "./place";
@@ -12,6 +12,7 @@ const word = (key: string, options?: Record<string, unknown>) => i18n.t(`analysi
 
 type Measure = { name: string; format: Kind | "duration" };
 const judgmentMeasure = { name: "judgments.count", format: "times" } as const;
+const waitMeasure = { name: "waitAges.title", format: "duration" } as const;
 const MEASURES: Record<ListValue, Measure> = {
   lead: { name: "def.leadName", format: "duration" },
   submits: { name: "until.submits", format: "times" },
@@ -29,17 +30,23 @@ const MEASURES: Record<ListValue, Measure> = {
   cache: { name: "usage.cache", format: "tokens" },
   calls: { name: "usage.calls", format: "times" },
   answers: judgmentMeasure, accepts: judgmentMeasure, sendBacks: judgmentMeasure, stops: judgmentMeasure,
+  review: waitMeasure, answer: waitMeasure,
+  under1Day: waitMeasure, from1To3Days: waitMeasure, from3To7Days: waitMeasure, atLeast7Days: waitMeasure,
 };
 function measureOf({ set, value, group }: ListPlace): Measure | null {
   // A skill counts once in each launch that used it.
   if (value === "calls" && group === "skill") return { ...MEASURES.calls, name: "usage.skillUses" };
-  return value ? MEASURES[value] : set === "judged" ? judgmentMeasure : null;
+  return value ? MEASURES[value] : set === "judged" ? judgmentMeasure : set === "waitingForUser" ? waitMeasure : null;
 }
 const USAGE = new Set<ListValue>(analysisUsageValues);
 
 /** What a list lists (the number it was opened from): a count's own name, or, for an amount of the AI's use, the tasks it went to. */
 export function listTitle(list: ListPlace): string {
   if (list.set === "judged") return word(`judgments.${list.value ?? "title"}`);
+  if (list.set === "waitingForUser") {
+    if (!list.value) return word("waitingForUser.title");
+    return word(analysisWaitKinds.some(kind => kind === list.value) ? `time.${list.value}` : `waitAges.${list.value}`);
+  }
   if (list.value === "questions") return word("until.questionsList");
   if (list.value === "prs") return word("until.prsList");
   const measure = list.set === "used" && measureOf(list);
@@ -64,7 +71,7 @@ export function listMeasure(list: ListPlace) {
 /**
  * Whether a list shows the column of the day each task finished, decided by what the list is, never by the rows read
  * so far: it is left out only from a list of the tasks that finished (or were accepted, or stopped) on one day, where
- * every row's day is that day. A list by usage or judgment day always shows the finish date.
+ * every row's day is that day. A list by usage, judgment or waiting always shows the finish date.
  */
 export const showsDays = (list: Pick<ListPlace, "set">, days: { from: string; to: string } | null) =>
-  list.set === "used" || list.set === "judged" || !days || days.from !== days.to;
+  list.set === "used" || list.set === "judged" || list.set === "waitingForUser" || !days || days.from !== days.to;

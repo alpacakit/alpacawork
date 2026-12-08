@@ -742,13 +742,13 @@ export type Tone = "turn" | "working" | "muted";
  * outside it, it is thin and pale with none; where bins are narrower than 12px it has no points. A point resting on
  * fewer than ten tasks is hollow. Both scales are the chosen span's: a bar or point over the top is cut and marked.
  */
-export function BarChart({ row, height, scale, values, tone, overlay, uncounted, partial, grow }: {
+export function BarChart({ row, height, scale, values, tone, overlay, uncounted, partial, grow, proportional }: {
   row: number; height: string; scale: Scale;
   /** A bin's bar: its parts, each its colour, amount and (stacked) the number of the row's part it draws, which a press on it opens. */
   values: (at: number) => [string, number, number?][]; tone?: Tone; overlay?: Overlay;
   uncounted?: (at: number) => boolean;
   /** Bins only part of which is counted (counting began inside them): boxed as a bin not whole is. */
-  partial?: (at: number) => boolean; grow?: boolean;
+  partial?: (at: number) => boolean; grow?: boolean; proportional?: boolean;
 }) {
   const group = useGroup();
   const [box, width] = useClientWidth();
@@ -760,12 +760,12 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
   // their shares of it, and is cut there with a small break across it.
   const bars = (at: number) => {
     const all = values(at), sum = all.reduce((total, [, value]) => total + Math.max(0, value), 0);
-    const cut = sum > scale.top, last = all.reduce((found, [, value], part) => value > 0 ? part : found, -1);
+    const cut = !proportional && sum > scale.top, last = all.reduce((found, [, value], part) => value > 0 ? part : found, -1);
     // A bar stands as high as its amount on the scale (to the top where it is cut), its gaps between parts taken from
     // its parts, not added to it: a bar of more parts is never taller than one of a larger amount. A gap is 2px, or less
     // on a short bar, all of them a quarter of it at most, so its parts always keep their colours; they share the rest
     // in their amounts' shares.
-    const shown = all.filter(([, value]) => value > 0), whole = `${Math.min(100, sum / scale.top * 100)}%`;
+    const shown = all.filter(([, value]) => value > 0), whole = `${proportional && sum ? 100 : Math.min(100, sum / scale.top * 100)}%`;
     const gap = shown.length > 1 ? `min(2px, ${25 / (shown.length - 1)}%)` : "0px", gaps = `(${shown.length - 1} * ${gap})`;
     // Where a bin is only a few pixels wide (days over a long record), its parts are one element painted in their
     // colours with the same gaps, not one element each: the same picture at a fraction of the page to lay out.

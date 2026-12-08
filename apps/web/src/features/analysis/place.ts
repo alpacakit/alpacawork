@@ -55,6 +55,7 @@ export function readAnalysis(url: Values): AnalysisPlace | null {
   if (url.get("face") !== "analysis") return null;
   const look: Look = url.get("look") === "usage" ? "usage" : "tasks";
   const set = oneOf(LIST_SETS, url.get("list"));
+  // Every bin supplies its days; snapshot lists use the end of those days.
   const list: ListPlace | null = set ? {
     set, value: oneOf<ListValue>(analysisValuesForSet(set), url.get("measure")),
     group: oneOf<Group>([...TASK_GROUPS, ...USAGE_GROUPS], url.get("group")), member: url.get("member"),

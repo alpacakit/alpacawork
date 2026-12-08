@@ -4,11 +4,12 @@ import { test } from 'node:test';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { analysisChartStart, analysisListInput, analysisTasksInput, analysisUsageInput } from '@alpacawork/contract/analysis';
 import { buckets, calendar, makeHead } from '@alpacawork/backend/test-dist/analysis/calendar.js';
-import { clocks, firstConversations, laterInstructions, launchOf, prLinks, reviewRounds, shareOf, taskOutcome, userJudgments, userQuestions,
+import { clocks, firstConversations, laterInstructions, launchOf, prLinks, reviewRounds, shareOf, taskOutcome, userJudgments, userQuestions, userWaits,
   type RunEvidence } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { runUsageMs } from '@alpacawork/contract';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { warmAnalysisWhenIdle } from '@alpacawork/backend/test-dist/analysis/reads.js';
+import { waitAge, waitAt } from '@alpacawork/backend/test-dist/analysis/waiting.js';
 import { splitWaits } from '@alpacawork/backend/test-dist/analysis/presence.js';
 import { CluesSum } from '@alpacawork/backend/test-dist/analysis/clues.js';
 import { recordedVerdicts } from '@alpacawork/backend/test-dist/control/recorded-verdicts.js';
@@ -230,6 +231,33 @@ test('periods use civil days, complete calendar buckets, and a minimum share den
   assert.equal(analysisListInput.safeParse({ set: 'used', period: 'all', value: 'answers' }).success, false);
   assert.equal(analysisListInput.safeParse({ set: 'judged', period: 'all', value: 'questions' }).success, false);
   assert.equal(analysisListInput.safeParse({ set: 'judged', period: 'all', value: 'answer' }).success, false);
+});
+
+test('waiting snapshots share the clocks, keep a continuous wait across kinds and split elapsed days at 1, 3 and 7', () => {
+  const day = 86_400_000, at = (offset: number) => epoch + offset;
+  const log = [
+    event('start', 'linked', 0, { toState: 'doing' }),
+    event('submit', 'reported', day, { toState: 'waiting' }),
+    event('resume', 'linked', 2 * day, { toState: 'doing' }),
+    event('hold', 'reported', 9 * day, { toState: 'held' }),
+    event('unhold', 'reported', 10 * day, { toState: 'doing' }),
+    event('stop', 'reported', 11 * day, { toState: 'stopped' }),
+  ];
+  const ask = (id: string, from: number, accept: boolean, to: number | null = null) =>
+    ({ id, from: at(from), to, accept, answered: false, replacedBy: null, replacedAt: null, parts: null, recommends: [] });
+  const own = [ask('accept', 0, true, at(day))], children = [ask('question', day / 2, false)];
+  const waits = userWaits(log, own, children, epoch);
+  assert.equal(waitAt(waits, at(0))?.kind, 'review');
+  assert.equal(waitAt(waits, at(day))?.kind, 'review');
+  assert.deepEqual(waitAt(waits, at(2 * day)), { kind: 'answer', from: at(2 * day), to: at(9 * day), since: epoch });
+  assert.equal(waitAt(waits, at(9 * day)), undefined);
+  assert.equal(waitAt(waits, at(10 * day))?.since, at(10 * day));
+  assert.equal(waitAt(waits, at(11 * day)), undefined);
+  assert.deepEqual([day - 1, day, 3 * day - 1, 3 * day, 7 * day - 1, 7 * day].map(waitAge),
+    ['under1Day', 'from1To3Days', 'from1To3Days', 'from3To7Days', 'from3To7Days', 'atLeast7Days']);
+  const clock = clocks(log, own, children, [], epoch, at(12 * day), at(12 * day));
+  assert.deepEqual(clock.time, { review: 2 * day, answer: 8 * day, ai: 0, other: 2 * day });
+  assert.deepEqual(clock.waits, [{ from: epoch, to: at(9 * day) }, { from: at(10 * day), to: at(11 * day) }]);
 });
 
 test('PR links use a normalized full repository key', () => {

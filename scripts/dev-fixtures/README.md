@@ -69,7 +69,7 @@ node apps/backend/dist/backend.js --workspace /tmp/my-analysis-trace-scene works
 ```
 
 Open Analysis and choose 28 days or 7 days. The scene includes 30 accepted tasks over 28 days, change marks,
-labelled fixes, and three tasks waiting for the user. Daily counts of answers, acceptances, send-backs, stops and holds vary.
+labelled fixes, and review and answer waits of different ages, including a held review. Daily counts of answers, acceptances, send-backs, stops and holds vary.
 The generator prints `showcaseTask` for the task to open
 in the timeline, and `overnightAt` and `runAt` for inspecting a 9-hour review wait and concurrent Runs.
 All saved Runs have ended and use inert launches. Stop the server before running
