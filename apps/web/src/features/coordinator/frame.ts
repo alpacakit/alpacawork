@@ -117,7 +117,7 @@ export function clearlySmaller(placed: Placed, room: Room) {
  * width: what is written in it wraps anew): the last frame the hand left clearly smaller (`smaller`; unset, where it
  * first stands), where it is drawn clearly lower than `now` (at most SMALLER of it). Otherwise (sized nearly as tall by
  * the hand, smaller only across, or kept where the room is taller) `frame` where it stands at its first height
- * (FIRST_SHARE of `now`), as narrow as `smaller` where that is clearly narrower, otherwise at its first width held
+ * (FIRST_SHARE of `now`), as narrow as `smaller` where that is clearly narrower there, otherwise at its first width held
  * clearly narrower than `now`: so the press always visibly makes it smaller, never taller, even where the room has it
  * at its least height.
  */
@@ -125,8 +125,10 @@ export function restoredFrame(frame: Frame, smaller: Frame | null, now: Placed, 
   const back = smaller ?? FIRST, wide = placeFrame(back, room, now.foot - now.top, true).width;
   const at = placeFrame(back, room, inputAt(wide), true);
   if (at.height <= SMALLER * now.height) return back;
-  const width = at.width <= SMALLER * now.width ? back.width : Math.min(FIRST.width, Math.floor(SMALLER * now.width));
-  return { ...frame, width, height: FIRST.height };
+  // Where it stands, not where `back` stood: beside the reader the room there narrows it otherwise.
+  const here = (width: number): Frame => ({ ...frame, width, height: FIRST.height });
+  const narrower = placeFrame(here(back.width), room, now.foot - now.top, true).width <= SMALLER * now.width;
+  return here(narrower ? back.width : Math.min(FIRST.width, Math.floor(SMALLER * now.width)));
 }
 
 const frameCodec = jsonCodec<Frame | null>((value) => {

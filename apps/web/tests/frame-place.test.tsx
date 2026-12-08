@@ -58,6 +58,13 @@ describe("the conversation made smaller from its largest", () => {
     const tiny = { ...at, right: 470, bottom: 260 }, { now, back } = restore({ ...FIRST, width: 440, height: 400 }, tiny);
     expect(back.width).toBeLessThan(now.width);
   });
+  it("beside the reader, judges how narrow it goes where it stands, not where it was kept", () => {
+    // Kept further from the side, the reader narrowed it to its least there; maximized from the side, it is wider.
+    const low = besidePanel({ left: 0, right: 1100, top: 12, reach: 12, bottom: 260, widest: 770 }, { left: 480 });
+    const here = { ...FIRST, side: "left" as const, x: SIDE, width: 770 }, now = placeMaximized(placeFrame(here, low, input, true), low);
+    const back = restoredFrame({ ...here, width: now.width, height: now.height }, { ...here, x: 300, height: 400 }, now, low, () => input);
+    expect(placeFrame(back, low, input, true).width).toBeLessThanOrEqual(now.width * 0.9);
+  });
   it("judges the height it goes back to with what is written wrapped at that width", () => {
     // Narrower, the input wraps to three lines and the conversation is drawn lower than it was kept.
     const tall = (width: number) => width < 500 ? 150 : 50, kept = { ...FIRST, width: 400, height: Math.round(tallest * 0.95) };
