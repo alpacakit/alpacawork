@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from 'react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '../src/data/query-client';
 import { api, resources } from '../src/data/resources';
@@ -8,9 +8,11 @@ import { useTimelineAxis } from '../src/data/timeline-axis';
 import type { TaskProjectedTimelineAxisDTO as TaskTimelineAxisDTO } from '@alpacawork/contract/control';
 import { dto, indexOf, served0, tree } from './fixtures';
 import { fixtureReceipt } from './read-fixtures';
-import { useConnection } from '../src/data/connection';
+import { applyConnection, useConnection } from '../src/data/connection';
 
 const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: queryClient }, children);
+// The lane reads stand for a page that already has its index, not one still opening.
+beforeEach(() => applyConnection({ state: 'live', fresh: true, writable: true }));
 afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); });
 
 test('201 lanes wait for every chunk; a failed chunk stays unknown, retry completes it, and workspace changes discard snapshots', async () => {

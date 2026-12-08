@@ -16,7 +16,7 @@ import { notifyManager, QueryClientProvider } from "@tanstack/react-query";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { Workspace } from "../src/data/Workspace";
 import { queryClient } from "../src/data/query-client";
-import { useConnection } from "../src/data/connection";
+import { applyConnection, useConnection } from "../src/data/connection";
 import { useReadStore } from "../src/state/read-store";
 import { useViewStore } from "../src/state/view-store";
 import { useDialogStore } from "../src/state/dialog-store";
@@ -54,7 +54,7 @@ beforeEach(() => {
   useReadStore.setState(useReadStore.getInitialState(), true);
   usePersonalSettings.setState(usePersonalSettings.getInitialState(), true);
   useWriteIntentStore.setState({ entries: {}, unavailable: false });
-  useConnection.setState({ offline: false, lastReceivedAt: undefined });
+  applyConnection({ state: "connecting", fresh: false, writable: false, failures: 0, lastReceivedAt: undefined });
   useViewStore.setState(useViewStore.getInitialState());
   useDialogStore.setState({ dialog: null });
   history.replaceState(null, "", "/");
@@ -940,7 +940,8 @@ test('one actual native recovery joins required settings/notices reads and conve
   const before = Object.fromEntries(paths.map(path => [path, fetcher.mock.calls.filter(([url]) => String(url) === path).length]));
   act(() => window.dispatchEvent(new Event('online')));
   await waitFor(() => expect(stream).not.toBe(old));
-  expect(useConnection.getState().offline).toBe(true);
+  // Reads resume with the network, before the new stream opens; writes wait for it.
+  expect(useConnection.getState().offline).toBe(false);
   await act(async () => stream.onopen(new Response('', { headers: { 'content-type': 'text/event-stream' } })));
   await waitFor(() => expect(useConnection.getState().offline).toBe(false));
   await waitFor(() => expect(useConversation.getState().error).toBeNull());

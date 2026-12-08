@@ -18,7 +18,7 @@ import { LANE_READ_GAP, laneBatches } from "./lane-batch";
 
 const codeRootsSchema = z.object({ roots: z.array(z.string()) });
 
-import { useConnection } from './connection';
+import { applyConnection, useConnection } from './connection';
 import { clearStreamedTurns, recordStreamedTurns } from './streamed-turns';
 import { skillCatalogSchema } from './skill-catalog';
 
@@ -711,7 +711,7 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   liveIndexes.set(query, { root: index.root, generation: index.generation, rev: index.rev, receivedAt: proof.acquiredAt });
   if (fromStream) advanceStreamCursor(query, index.root, index.generation, index.rev);
   const connection = useConnection.getState();
-  if (!connection.fresh || connection.writable !== index.writable) useConnection.setState({ fresh: true, writable: index.writable });
+  if (!connection.fresh || connection.writable !== index.writable) applyConnection({ fresh: true, writable: index.writable });
   for (const read of client.getQueryCache().getAll()) {
     if (!readCodecManaged(read.queryKey)) continue;
     if (before && before.projectShelfVersion !== index.projectShelfVersion && readRefused(read)
@@ -740,7 +740,7 @@ export function discardReadResources(client: QueryClient) {
   const existing = readQuery(client, indexKey);
   if (existing) streamCursors.delete(existing);
   clearStreamedTurns(client);
-  useConnection.setState({ fresh: false, writable: false });
+  applyConnection({ fresh: false, writable: false });
   emitReadEvent(client, { kind: 'clear' });
   client.clear();
 }
