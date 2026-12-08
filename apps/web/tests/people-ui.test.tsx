@@ -51,7 +51,7 @@ function serve(onRequest: () => Response | Promise<Response>) {
 }
 function openReader(taskId: string, pane: ReaderPane | undefined = undefined, tree?: Given) {
   const selectedPane = pane ?? "task";
-  useViewStore.setState({ selected: taskId, reader: { open: true, pane: selectedPane, returnTo: null } });
+  useViewStore.setState({ selected: taskId, reader: { ...useViewStore.getInitialState().reader, open: true, pane: selectedPane } });
   const data = fixtureScreen(tree);
   return render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
 }
@@ -398,7 +398,7 @@ test("a parent change made elsewhere is shown, a move against it is refused, the
   const conflict = { error: { code: "conflict", message: "Task changed; reload before retrying", retry: "reread", detail: { currentTaskHash: "c".repeat(64), currentPlacementRevision: null, currentHeadRunId: null, preserveDraft: true } } };
   let answer = () => json(conflict, 409);
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => String(url) === "/api/commands/task/move" ? answer() : json({ run: "R2", files: [] }));
-  useViewStore.setState({ selected: "T12", reader: { open: true, pane: "task", returnTo: null } });
+  useViewStore.setState({ selected: "T12", reader: { ...useViewStore.getInitialState().reader, open: true } });
   const opened = fixtureScreen();
   const view = render(<TestWorkspace data={opened}><Reader mode="docked" /></TestWorkspace>);
   act(() => openInput({ form: "move", taskId: "T12" }));

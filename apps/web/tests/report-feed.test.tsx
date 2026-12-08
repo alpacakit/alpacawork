@@ -754,6 +754,7 @@ test("the working row heads the report column with the responsible person's time
   useViewStore.getState().openTask("T1", { reader: true });
   useDialogStore.setState({ dialog: null });
   render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  await waitFor(() => expect(document.querySelector("[data-working-row]")).not.toBeNull());
   const row = document.querySelector<HTMLElement>("[data-working-row]")!;
   // The top of the column, above every report; the input's line no longer repeats it.
   expect(row.parentElement!.firstElementChild).toBe(row);
@@ -1220,6 +1221,7 @@ test("the reading column owns the title; the working row shows progress without 
   expect(within(content).getByText(task.title)).toBeTruthy();
   expect(header.textContent).not.toContain(task.title);
   expect(within(header).queryByRole("button", { name: "Context" })).toBeNull();
+  await waitFor(() => expect(content.querySelector("[data-working-row]")).not.toBeNull());
   const row = content.querySelector<HTMLElement>("[data-working-row]")!;
   expect(within(row).queryByRole("button", { name: "Stop…" })).toBeNull();
   // Nor anywhere else on the reader (its corner of moves shows only while a review is awaited).

@@ -27,10 +27,10 @@ const open = (profiles = tree().profiles) => {
   return render(<TestWorkspace data={data}><TaskActionSlot /><Reader mode="docked" /></TestWorkspace>);
 };
 
-test("History keeps its reading surface on an unplaced task; person and placement tabs are absent", () => {
+test("History keeps its reading surface on an unplaced task; person and placement tabs are absent", async () => {
   open();
   expect(screen.getByRole("heading", { name: "Title" })).toBeTruthy();
-  expect(document.querySelector("[data-report-feed]")).toBeTruthy();
+  await waitFor(() => expect(document.querySelector("[data-report-feed]")).toBeTruthy());
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("tablist")).toBeNull();
   expect(screen.queryByRole("button", { name: "Assign agents" })).toBeNull();
@@ -48,7 +48,7 @@ test("History and Context with shipped fields open without fetching definitions 
     act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
     render(<TestWorkspace data={{ ...data, seed: () => {} }}><Reader mode="docked" /></TestWorkspace>);
 
-    expect(document.querySelector("[data-report-feed]")).toBeTruthy();
+    await waitFor(() => expect(document.querySelector("[data-report-feed]")).toBeTruthy());
     expect(readFields).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "コンテキスト" }));
     expect(screen.getByRole("heading", { name: "本文" })).toBeTruthy();
