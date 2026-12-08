@@ -8,8 +8,11 @@ import { userTurn, type Ball } from './ball.js';
 import { isFinished } from './finished-branch.js';
 import type { TaskBaseState } from '@alpacawork/raw';
 
-/** Working, Error, Awaiting review, Idle, Not started, Held, Done. */
-export const HOME_SECTIONS = ['doing', 'error', 'review', 'awaited', 'todo', 'held', 'done'] as const;
+/**
+ * Awaiting review (questions and reviews), Working, Error, Idle, Not started, Held, Done. What waits on the user's
+ * answer comes first, above the work under way.
+ */
+export const HOME_SECTIONS = ['review', 'doing', 'error', 'awaited', 'todo', 'held', 'done'] as const;
 export const taskActionSchema = z.enum(['report_doing', 'report_done', 'submit_review', 'confirm', 'stop', 'resume', 'hold', 'unhold']);
 const countSchema = z.number().int().nonnegative();
 export const homeRowSchema = z.object({

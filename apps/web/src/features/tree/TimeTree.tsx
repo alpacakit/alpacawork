@@ -103,7 +103,7 @@ function Period({ chosen, previewScale, fullScale, onScale, onShowAll }: {
     <Icon name="down" aria-hidden="true" className="pointer-events-none absolute end-1 size-3 text-muted" />
   </span>;
 }
-/** In progress, Needs attention, Awaiting review, Waiting, Not started, On hold and Done: the home list's sections, in the order they are drawn. */
+/** The home list's sections, drawn in HOME_SECTIONS' order. */
 type HomeSection = (typeof HOME_SECTIONS)[number];
 type HomeRow = WorkspaceInfo["home"][number];
 /**
@@ -655,8 +655,8 @@ function DayHead(props: { section: HomeSection; shared: Shared } &
     : { day: props.day, key: `${section}/${props.day.key}`, count: props.day.rows.length };
   // The first stands right under the section's heading, which has the room above it.
   const first = day?.age === 0;
-  // A line holding rows is as tall as a press on a narrow screen.
-  const line = cn(DAY_LINE, first && "pt-2", count > 0 && "narrow:min-h-11");
+  // A later line holding rows is as tall as a press on a narrow screen; the first keeps close under the heading there too.
+  const line = cn(DAY_LINE, first && "pt-2", count > 0 && !first && "narrow:min-h-11");
   const words = <span className={DAY_WORDS}>
     <span className={cn(DAY_WORD, "font-medium text-ink")}>{day ? dayAge(day.age, t) : t("day.earlier")}</span>
     {day?.at != null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, now, t, i18n.language).date}</span>}
