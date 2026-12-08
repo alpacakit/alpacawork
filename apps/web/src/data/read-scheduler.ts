@@ -1,5 +1,5 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
-import { admitsRead, captureReadBoundary, readIndex, readQuery, readRefused } from './read-model';
+import { admitsRead, captureReadBoundary, readIndex, readQuery, readRefused, subscribeReads } from './read-model';
 import { assessRead, heldReadIsCurrent, onReadEvent, recheckHeldRead, resources, taskShownOptions } from './resources';
 import { useConnection } from './connection';
 
@@ -25,13 +25,16 @@ const schedulers = new WeakMap<QueryClient, ReadScheduler>();
 export const readScheduler = (client: QueryClient): ReadScheduler | undefined => schedulers.get(client);
 
 /**
- * The one owner of reading ahead. Opened tasks are read first. Pointer intent and the reader's next cards can ask
- * for reads one at a time, while the feed is live and the tab is visible. A closed reader keeps its acquired data
- * and catches up when opened. A History is read ahead as its newest events alone.
+ * The one owner of reading ahead. Opened tasks are read first. Pointer intent and the reader's next cards can ask for
+ * reads one at a time, while the feed is live and the tab is visible, and only while the screen reads nothing else: what
+ * the opened Task goes on to read (its checklist, a turn's work, its pictures) keeps the whole line, so reading ahead
+ * never makes what is in view wait. A read that repeats by itself (a host's status, the agents' limits) is not waited
+ * for: it comes again, and holding what is read ahead for it would stall it whenever one is out. A closed reader keeps
+ * its acquired data and catches up when opened. A History is read ahead as its newest events alone.
  */
 export function startReadScheduler(client: QueryClient, host: Window = window): () => void {
   const wanted = new Map<string, Wanted>();
-  let opening: Promise<unknown> | undefined, running = false, stopped = false;
+  let running = false, stopped = false;
   let nextTimer: number | undefined;
   const hash = (key: QueryKey) => JSON.stringify(key);
   const root = () => readIndex(client)?.root;
@@ -55,6 +58,12 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
   };
   const allowed = () => !stopped && host.document.visibilityState !== 'hidden' && !useConnection.getState().offline
     && useConnection.getState().state === 'live';
+  /** The screen's pictures still coming: they take the same line as a read, and nothing here started them. */
+  const pictures = () => Array.from(host.document.images).filter(image => image.currentSrc !== '' && !image.complete);
+  /** Whether what is in view is still being read: its reads, or its pictures. A read the screen asks for again and again
+   * (a host's status, the agents' limits) comes back on its own, and nothing waits for it. */
+  const reading = () => client.isFetching({ predicate: query => !query.observers.some(observer => observer.options.refetchInterval) }) > 0
+    || pictures().length > 0;
   const want = (key: QueryKey, intent: Intent) => {
     if (!root() || key[1] !== root()) return;
     const at = hash(key), held = wanted.get(at);
@@ -66,7 +75,8 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
     running = true;
     try {
       while (allowed() && wanted.size) {
-        if (opening) { await opening; continue; }
+        // What is in view reads first, the next card only once it is all in.
+        if (reading()) { expectPictures(); return; }
         const [at, next] = [...wanted].sort(([, a], [, b]) => RANK[a.intent] - RANK[b.intent])[0]!;
         wanted.delete(at);
         if (!due(next)) continue;
@@ -75,14 +85,26 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
       }
     } finally { running = false; }
   }
+  /** Woken when a read or a picture the screen is waiting on is in, `pump` asks again whether the line is free. */
+  const woken = () => { if (!stopped) void pump(); };
+  const watched = new WeakSet<HTMLImageElement>();
+  const expectPictures = () => {
+    for (const picture of pictures()) {
+      if (watched.has(picture)) continue;
+      watched.add(picture);
+      picture.addEventListener('load', woken, { once: true });
+      picture.addEventListener('error', woken, { once: true });
+    }
+  };
   const scheduler: ReadScheduler = {
     opened(id, history) {
       const index = readIndex(client);
       if (stopped || !index) return;
       const keys = opens(id, history);
       for (const key of keys) wanted.delete(hash(key));
-      const reads = Promise.allSettled(keys.map(key => read(key)));
-      const mine = opening = reads.finally(() => { if (opening === mine) opening = undefined; void pump(); });
+      // The screen's own opening goes now; what is ahead waits in `pump` for it to settle.
+      for (const key of keys) void read(key).catch(() => {});
+      void pump();
     },
     next(ids) {
       host.clearTimeout(nextTimer);
@@ -101,6 +123,7 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
     },
     stop() { stopped = true; host.clearTimeout(nextTimer); wanted.clear(); },
   };
+  const stopQuiet = subscribeReads(client, woken);
   const stopLive = onReadEvent(client, event => {
     if (event.kind === 'clear') { host.clearTimeout(nextTimer); wanted.clear(); }
     if (event.kind === 'live') void pump();
@@ -110,7 +133,7 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
   const stopConnection = useConnection.subscribe(resume);
   schedulers.set(client, scheduler);
   return () => {
-    scheduler.stop(); stopLive(); stopConnection(); host.document.removeEventListener('visibilitychange', resume);
+    scheduler.stop(); stopQuiet(); stopLive(); stopConnection(); host.document.removeEventListener('visibilitychange', resume);
     if (schedulers.get(client) === scheduler) schedulers.delete(client);
   };
 }

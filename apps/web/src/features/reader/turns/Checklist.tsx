@@ -104,7 +104,7 @@ function ChecklistBar({ taskId, projectId, list, read, last }: {
       </span>
     </button>
     <div ref={contents} id={drawer}>
-      <DisclosureBody open={open} release>
+      <DisclosureBody open={open} swap={list ? "read" : read.errorUpdateCount ? "failed" : "wait"} release>
         <div data-checklist-drawer className="mt-1 rounded-md bg-well px-3 py-1">
           <ViewerEntryId key={shownEntry ?? address} value={shownEntry}>
             <ChecklistBody taskId={taskId} projectId={projectId} read={read} last={last} />
