@@ -1316,8 +1316,8 @@ const POINTED = "data-opens:hover:bg-row-pointed";
 const LIT = "data-flash:outline-2 data-flash:-outline-offset-2 data-flash:outline-muted";
 const RECORD = `${RECORD_BOX} ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointed ${LIT}`;
 /**
- * Your own rows stand on a ground of your colour, the one record in History that does, so going back through it finds
- * where you spoke at a glance; lit, the ground goes a step deeper and stays yours.
+ * Your own rows stand on a ground of your colour, so going back through it finds where you spoke at a glance; lit, the
+ * ground goes a step deeper and stays yours. A question put to you takes a warm ground beside these (QUESTION_RECORD).
  */
 const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
 /**
