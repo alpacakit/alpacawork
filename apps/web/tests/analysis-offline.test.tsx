@@ -28,7 +28,8 @@ const client = () => {
   const made = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   cleanup.push(() => made.clear()); return made;
 };
-const head = view.head, counts = { launches: 1, runMs: 60_000, live: 0, newConversations: 1, tokens: { output: 1, input: 2, cache: 3 }, tokensUnknown: 0, tasks: 1 };
+const head = view.head, counts = { launches: 1, runMs: 60_000, live: 0, newConversations: 1, tokens: { output: 1, input: 2, cache: 3 },
+  tokensUnknown: 0, tasks: 1, wasted: { stopped: 0, stalled: 0 } };
 const row = { id: 'T2', title: 'Fictional task', project: 'P1', outcome: 'passed' as const, finishedAt: '2026-11-25T01:00:00.000Z', value: null };
 const listed_ = { head, total: 1, rows: [row], cursor: null };
 const unit = { head, unit: { ...row, requestedAt: '2026-11-25T00:00:00.000Z', asked: 'T2' }, band: [], marks: [], time: accepted.time,

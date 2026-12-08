@@ -173,6 +173,8 @@
     "toolText": "执行命令、读写文件等。不含子智能体内的调用",
     "two": "确认中没有退回也没有追加指示",
     "usedTasksText": "该 AI 运行过的任务。一个任务由多个模型运行时各计一次，所以合计可能多于已结束的任务",
+    "wastedShareText": "全部令牌中浪费部分所占的百分比",
+    "wastedTokensText": "已中止的任务，以及当前待验收或搁置的任务（含子任务）所用的令牌。按当前状态统计，因此验收或中止任务后，过去各天的数字也会变化",
     "youText": "等待确认（等你确认的时间）和等待回答（等你回答问题的时间）"
   },
   "face": {
@@ -196,7 +198,8 @@
   "line": {
     "median": "每个的中位数",
     "perFinished": "每个结束的任务",
-    "perTask": "每个"
+    "perTask": "每个",
+    "wastedShare": "浪费比例"
   },
   "list": {
     "back": "列表",
@@ -378,7 +381,11 @@
     "tasks": "涉及的任务",
     "tokens": "令牌",
     "toolCalls": "工具调用",
-    "usedLaunches": "使用的启动"
+    "usedLaunches": "使用的启动",
+    "wasted": "浪费的令牌",
+    "wastedStalled": "待验收或搁置",
+    "wastedStoppedWithin": "其中已中止",
+    "wastedStalledWithin": "其中待验收或搁置"
   },
   "waits": {
     "away": "不在",

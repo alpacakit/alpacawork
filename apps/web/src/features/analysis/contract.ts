@@ -1,4 +1,4 @@
-import { analysisPeriodSchema, type AnalysisPeriod, analysisChangesViewSchema, analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema, analysisUsageViewSchema,
+import { analysisPeriodSchema, type AnalysisPeriod, analysisChangesViewSchema, analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema, analysisUsageValues, analysisUsageViewSchema,
   type AnalysisBucket, type AnalysisHead, type AnalysisListRow, type AnalysisTaskCounts, type AnalysisTasksView,
   type AnalysisUnitList, type AnalysisChangesView, type AnalysisLane, type AnalysisUsageCounts, type AnalysisUsageView } from "@alpacawork/contract/analysis";
 import type { AnalysisUsageBreakdownView } from "@alpacawork/contract/analysis";
@@ -38,5 +38,5 @@ export type Group = typeof TASK_GROUPS[number] | typeof USAGE_GROUPS[number];
 export const LIST_SETS = ["passed", "reworked", "stopped", "accepted", "finished", "used"] as const;
 export type ListSet = typeof LIST_SETS[number];
 export const TASK_VALUES = ["lead", "submits", "questions", "prs", "you", "ai", "other"] as const;
-export const USAGE_VALUES = ["launches", "runMs", "newConversations", "tokens", "output", "input", "cache", "calls"] as const;
+export const USAGE_VALUES = analysisUsageValues;
 export type ListValue = typeof TASK_VALUES[number] | typeof USAGE_VALUES[number];
