@@ -1,24 +1,40 @@
 import { i18n } from "@alpacawork/i18n";
 import { analysisUsageValues } from "@alpacawork/contract/analysis";
-import { duration, format } from "./format";
+import { duration, format, type Kind } from "./format";
 import type { ListValue } from "./contract";
 import type { ListPlace } from "./place";
 
 /**
  * What a list says of itself: its title (the number it was opened from), the name of its column (what each task's
- * value is) and how a value is written. Without a value the column says how each task went.
+ * value is) and how a value is written. Lists without a measurement show each task's outcome.
  */
 const word = (key: string, options?: Record<string, unknown>) => i18n.t(`analysis:${key}`, options);
 
-const COLUMN: Record<ListValue, string> = {
-  lead: "def.leadName", submits: "until.submits", questions: "until.questions", prs: "until.prs",
-  you: "time.you", ai: "time.ai", other: "time.other",
-  launches: "usage.launches", runMs: "usage.runMs", newConversations: "usage.newConversations",
-  tokens: "usage.tokens", output: "usage.output", input: "usage.input", cache: "usage.cache", calls: "usage.calls",
-  answer: "judgments.count", accept: "judgments.count", sendBack: "judgments.count", stop: "judgments.count",
+type Measure = { name: string; format: Kind | "duration" };
+const judgmentMeasure = { name: "judgments.count", format: "times" } as const;
+const MEASURES: Record<ListValue, Measure> = {
+  lead: { name: "def.leadName", format: "duration" },
+  submits: { name: "until.submits", format: "times" },
+  questions: { name: "until.questions", format: "questions" },
+  prs: { name: "until.prs", format: "prs" },
+  you: { name: "time.you", format: "duration" },
+  ai: { name: "time.ai", format: "duration" },
+  other: { name: "time.other", format: "duration" },
+  launches: { name: "usage.launches", format: "times" },
+  runMs: { name: "usage.runMs", format: "duration" },
+  newConversations: { name: "usage.newConversations", format: "times" },
+  tokens: { name: "usage.tokens", format: "tokens" },
+  output: { name: "usage.output", format: "tokens" },
+  input: { name: "usage.input", format: "tokens" },
+  cache: { name: "usage.cache", format: "tokens" },
+  calls: { name: "usage.calls", format: "times" },
+  answers: judgmentMeasure, accepts: judgmentMeasure, sendBacks: judgmentMeasure, stops: judgmentMeasure,
 };
-/** A value's name: a skill breakdown's calls are its uses (each launch once per skill), not a tool's calls. */
-const columnOf = (list: ListPlace, value: ListValue) => value === "calls" && list.group === "skill" ? "usage.skillUses" : COLUMN[value];
+function measureOf({ set, value, group }: ListPlace): Measure | null {
+  // A skill counts once in each launch that used it.
+  if (value === "calls" && group === "skill") return { ...MEASURES.calls, name: "usage.skillUses" };
+  return value ? MEASURES[value] : set === "judged" ? judgmentMeasure : null;
+}
 const USAGE = new Set<ListValue>(analysisUsageValues);
 
 /** What a list lists (the number it was opened from): a count's own name, or, for an amount of the AI's use, the tasks it went to. */
@@ -26,7 +42,8 @@ export function listTitle(list: ListPlace): string {
   if (list.set === "judged") return word(`judgments.${list.value ?? "title"}`);
   if (list.value === "questions") return word("until.questionsList");
   if (list.value === "prs") return word("until.prsList");
-  if (list.set === "used" && list.value) return word("list.usedTitle", { name: word(columnOf(list, list.value)) });
+  const measure = list.set === "used" && measureOf(list);
+  if (measure) return word("list.usedTitle", { name: word(measure.name) });
   return word({ passed: "tasks.passed", reworked: "tasks.reworked", stopped: "tasks.stopped", accepted: "tasks.accepted", finished: "tasks.finished", used: "usage.tasks" }[list.set]);
 }
 /**
@@ -35,20 +52,13 @@ export function listTitle(list: ListPlace): string {
  * bare number would read as the amount.
  */
 export const listHeading = (list: ListPlace, count: number) => `${listTitle(list)}${word("sep")}${word("list.count", { count, n: count.toLocaleString(i18n.resolvedLanguage ?? "en") })}`;
-export const hasListValue = (list: ListPlace) => list.value !== null || list.set === "judged";
-export const listColumn = (list: ListPlace) => word(list.value ? columnOf(list, list.value)
-  : list.set === "judged" ? "judgments.count" : "list.outcome");
 export const usageValue = (value: ListValue | null) => value !== null && USAGE.has(value);
 
-export function writeValue(value: ListValue | null, amount: number): string {
-  switch (value) {
-    case "lead": case "you": case "ai": case "other": case "runMs": return duration(amount);
-    case "submits": case "launches": case "calls": case "answer": case "accept": case "sendBack": case "stop": case null: return format("times", amount);
-    case "questions": return format("questions", amount);
-    case "prs": return format("prs", amount);
-    case "newConversations": return format("times", amount);
-    case "tokens": case "output": case "input": case "cache": return format("tokens", amount);
-  }
+export function listMeasure(list: ListPlace) {
+  const measure = measureOf(list);
+  if (!measure) return null;
+  const kind = measure.format;
+  return { column: word(measure.name), write: kind === "duration" ? duration : (amount: number) => format(kind, amount) };
 }
 
 /**

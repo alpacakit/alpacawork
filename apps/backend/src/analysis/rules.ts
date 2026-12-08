@@ -109,14 +109,14 @@ export function userJudgments(log: readonly TaskLog[], questions: readonly UserQ
   const judgments: Judgment[] = [];
   for (const question of questions) {
     const at = question.answered ? question.to : question.replacedAt;
-    if (at !== null) judgments.push({ kind: 'answer', at });
+    if (at !== null) judgments.push({ kind: 'answers', at });
   }
   for (const entry of log) {
-    if (accepts(entry)) judgments.push({ kind: 'accept', at: Date.parse(entry.at) });
-    else if (sendBack(entry)) judgments.push({ kind: 'sendBack', at: Date.parse(entry.at) });
+    if (accepts(entry)) judgments.push({ kind: 'accepts', at: Date.parse(entry.at) });
+    else if (sendBack(entry)) judgments.push({ kind: 'sendBacks', at: Date.parse(entry.at) });
     else if (entry.kind === 'reported' && entry.stage?.action !== 'unhold' && speaksForUser(entry.actor) &&
       (entry.toState === 'stopped' || entry.toState === 'held') && entry.fromState !== entry.toState)
-      judgments.push({ kind: 'stop', at: Date.parse(entry.at) });
+      judgments.push({ kind: 'stops', at: Date.parse(entry.at) });
   }
   return judgments;
 }

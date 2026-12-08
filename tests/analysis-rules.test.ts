@@ -136,9 +136,9 @@ test('each user judgment is counted on its action date, independently of the tas
     event('stop', 'reported', 17, { fromState: 'doing', toState: 'stopped' }),
   ];
   assert.deepEqual(userJudgments(log, userQuestions(log)).sort((a, b) => a.at - b.at), [
-    { kind: 'answer', at: epoch + 2 }, { kind: 'answer', at: epoch + 4 },
-    { kind: 'sendBack', at: epoch + 8 }, { kind: 'accept', at: epoch + 9 },
-    { kind: 'accept', at: epoch + 12 }, { kind: 'stop', at: epoch + 13 }, { kind: 'stop', at: epoch + 17 },
+    { kind: 'answers', at: epoch + 2 }, { kind: 'answers', at: epoch + 4 },
+    { kind: 'sendBacks', at: epoch + 8 }, { kind: 'accepts', at: epoch + 9 },
+    { kind: 'accepts', at: epoch + 12 }, { kind: 'stops', at: epoch + 13 }, { kind: 'stops', at: epoch + 17 },
   ]);
 });
 
@@ -227,8 +227,9 @@ test('periods use civil days, complete calendar buckets, and a minimum share den
   assert.equal(shareOf(9, 9), null);
   assert.equal(shareOf(9, 10), 0.9);
   assert.equal(analysisListInput.safeParse({ set: 'used', period: 'all', value: 'calls', by: 'model', key: 'some-model' }).success, false);
-  assert.equal(analysisListInput.safeParse({ set: 'used', period: 'all', value: 'answer' }).success, false);
+  assert.equal(analysisListInput.safeParse({ set: 'used', period: 'all', value: 'answers' }).success, false);
   assert.equal(analysisListInput.safeParse({ set: 'judged', period: 'all', value: 'questions' }).success, false);
+  assert.equal(analysisListInput.safeParse({ set: 'judged', period: 'all', value: 'answer' }).success, false);
 });
 
 test('PR links use a normalized full repository key', () => {

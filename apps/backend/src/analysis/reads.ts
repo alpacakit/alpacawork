@@ -30,7 +30,7 @@ type CountedUnit = DatedUnit & { prCount: number };
 type DatedJudgment = DatedUnit & { kind: AnalysisJudgment };
 
 function judgmentCounts(items: readonly DatedJudgment[]): AnalysisJudgmentCounts {
-  const counts = { answer: 0, accept: 0, sendBack: 0, stop: 0 };
+  const counts = { answers: 0, accepts: 0, sendBacks: 0, stops: 0 };
   for (const { kind } of items) counts[kind]++;
   return counts;
 }
@@ -207,14 +207,6 @@ function countedTotals(items: readonly TalliedLaunch[], by: AnalysisTallyBy) {
 const byBucket = <T extends { day: string }>(records: readonly T[], bucket: AnalysisBucket) =>
   group(records, record => single(bucketStart(record.day, bucket)));
 
-function makeSeries<T extends { day: string }, C extends object>(bucket: AnalysisBucket, head: AnalysisHead,
-  records: readonly T[], values: (items: T[], point: AnalysisDays) => C) {
-  const indexed = byBucket(records, bucket);
-  const points = buckets(analysisChartStart(head), head.today, bucket).map(point => ({ ...point,
-    ...values(within(indexed.get(bucketStart(point.from, bucket))?.items ?? [], point), point),
-  }));
-  return { bucket, points };
-}
 const within = <T extends { day: string }>(items: readonly T[], range: AnalysisDays | null) =>
   items.filter(({ day }) => inDays(day, range));
 
@@ -365,6 +357,10 @@ class ScopedAnalysis {
     // The colon keeps this key distinct from agent names and hashed model keys.
     if (!run) return [{ key: 'owner:none', label: 'No owner Run', noOwnerRun: true }];
     return by === 'agent' ? single(run.agent) : [this.modelKey(run)];
+  }
+
+  private matchesTaskListGroup(unit: Unit, { by, key }: AnalysisListInput) {
+    return !by || this.taskKeys(unit, by as AnalysisTaskBy).some(group => group.key === key);
   }
 
   private projectKey(unit: Unit) {
@@ -566,11 +562,16 @@ class ScopedAnalysis {
     const before = previous && taskTotals(previous, within(judgments, head.previous));
     const ever = lifetime && (input.period === 'all' ? value : taskTotals(within(units, lifetime), within(judgments, lifetime)));
     const bucket = input.bucket;
-    const series = bucket && (() => {
-      const byDay = byBucket(judgments, bucket);
-      return makeSeries(bucket, head, units, (items, point) =>
-        taskTotals(items, within(byDay.get(bucketStart(point.from, bucket))?.items ?? [], point)));
-    })();
+    let series: AnalysisTasksView['series'];
+    if (bucket) {
+      const finishedBins = byBucket(units, bucket), judgmentBins = byBucket(judgments, bucket);
+      const points = buckets(analysisChartStart(head), head.today, bucket).map(point => {
+        const start = bucketStart(point.from, bucket);
+        return { ...point, ...taskTotals(within(finishedBins.get(start)?.items ?? [], point),
+          within(judgmentBins.get(start)?.items ?? [], point)) };
+      });
+      series = { bucket, points };
+    }
     return { head, counts: { value: value.counts, previous: before?.counts ?? null },
       accepted: { value: value.accepted, previous: before?.accepted ?? null },
       judgments: { value: value.judgments, previous: before?.judgments ?? null }, ever,
@@ -709,7 +710,7 @@ class ScopedAnalysis {
     const candidates = input.set === 'unfinished' ? this.openUnits : within(this.datedUnits, head.period).map(item => item.unit);
     const units = candidates.filter(unit => (input.set === 'unfinished' || input.set === 'finished' && isFinished(unit) ||
       input.set === 'accepted' && unit.outcome.acceptedAt || unit.outcome.outcome === input.set)
-      && (!input.by || this.taskKeys(unit, input.by as AnalysisTaskBy).some(group => group.key === input.key)));
+      && this.matchesTaskListGroup(unit, input));
     if (!input.value) return units.map(unit => entry(unit, null));
     const usesClock = input.value === 'you' || input.value === 'ai' || input.value === 'other';
     const rows = [];
@@ -731,7 +732,7 @@ class ScopedAnalysis {
       if (inDays(day, range) && (!input.value || kind === input.value))
         counts.set(unit, (counts.get(unit) ?? 0) + 1);
     }
-    return [...counts].filter(([unit]) => !input.by || this.taskKeys(unit, input.by as AnalysisTaskBy).some(group => group.key === input.key))
+    return [...counts].filter(([unit]) => this.matchesTaskListGroup(unit, input))
       .map(([unit, count]) => entry(unit, count));
   }
 

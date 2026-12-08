@@ -15,7 +15,7 @@ const cleanup: (() => void)[] = [];
 afterEach(() => { cleanup.splice(0).reverse().forEach(stop => stop()); vi.unstubAllGlobals(); vi.restoreAllMocks(); useConnection.setState({ offline: false }); });
 const listed = indexOf(tree()), index = { ...listed, person: { ...listed.person, settings: 'stored-settings', notices: 'stored-notices' } };
 const finished = { passed: 3, reworked: 1, stopped: 0, doneUnaccepted: 0, accepted: 4, finished: 4, share: null };
-const judgments = { answer: 1, accept: 4, sendBack: 2, stop: 0 };
+const judgments = { answers: 1, accepts: 4, sendBacks: 2, stops: 0 };
 const accepted = { leadMedianMs: 60_000, submits: 5, questions: 1, prs: 2, time: { review: 1, answer: 2, ai: 3, other: 4 },
   waits: { away: 0, otherTasks: 0, thisTask: 0 }, answerItems: { total: 0, choice: 0, recommended: 0, recommendable: 0, other: 0, stop: 0, unmatched: 0 }, decisions: { total: 0, unclassifiedInstructions: 0, taken: [], causes: [], aspects: [], by: { user: { taken: [], causes: [], aspects: [] }, ai: { taken: [], causes: [], aspects: [] } } }, questionsReplaced: 0, noQuestions: 0, passedNoQuestions: 0,
   rounds: { first: { ms: 0, tokens: 0 }, later: { ms: 0, tokens: 0 } } };

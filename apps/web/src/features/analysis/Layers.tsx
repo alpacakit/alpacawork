@@ -6,7 +6,7 @@ import { useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
 import { useTasksBreakdown, useUnitList, useUsageBreakdown } from "./data";
 import { instant, spanLabel } from "./format";
-import { hasListValue, listColumn, listHeading, showsDays, writeValue } from "./lists";
+import { listHeading, listMeasure, showsDays } from "./lists";
 import { ReadPart, rowName, Square, useChoices } from "./parts";
 import type { ListRow } from "./contract";
 import type { AnalysisPlace, ListPlace, Span } from "./place";
@@ -43,7 +43,7 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
   const title = listHeading(list, first.total);
   const dayOf = (row: ListRow) => row.finishedAt ? instant(row.finishedAt, zone).split(" ")[0]! : null;
   const noDays = !showsDays(list, list.days ?? span);
-  const measured = hasListValue(list);
+  const measure = listMeasure(list);
   const columns = noDays ? "grid-cols-[44px_minmax(0,1fr)_minmax(64px,auto)]" : "grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)]";
   return <div className="animate-rise">
     <h3 className="text-heading font-semibold">{list.days ? `${spanLabel(list.days.from, list.days.to)}${t("sep")}${title}` : title}</h3>
@@ -51,8 +51,8 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
     {rows.length ? <>
       {/* A heading that wraps (a narrow window, a long language) makes the line taller, never runs into the first row. */}
       <div className={cn("mt-4 grid min-h-7 items-end gap-x-3 border-b border-rule pb-1.5 text-xs text-soft", columns)}>
-        <span>{t("list.task")}</span><span />{!noDays && <span className="text-end [word-break:auto-phrase]">{t("list.day")}{!measured && " ▼"}</span>}
-        <span className="text-end whitespace-nowrap">{listColumn(list)}{measured && " ▼"}</span>
+        <span>{t("list.task")}</span><span />{!noDays && <span className="text-end [word-break:auto-phrase]">{t("list.day")}{!measure && " ▼"}</span>}
+        <span className="text-end whitespace-nowrap">{measure?.column ?? t("list.outcome")}{measure && " ▼"}</span>
       </div>
       <ul>{rows.map(row => <li key={row.id} className="border-b border-rule">
         <button type="button" data-unit-row={row.id}
@@ -62,7 +62,7 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
           <span dir="auto" className="truncate">{row.title}</span>
           {!noDays && <span className="text-end text-soft">{dayOf(row) ?? ""}</span>}
           <span className="text-end font-semibold whitespace-nowrap">
-            {measured && row.value !== null ? writeValue(list.value, row.value)
+            {measure && row.value !== null ? measure.write(row.value)
               : <span className="inline-flex items-center font-normal text-muted">{row.outcome && <Square className={OUTCOME[row.outcome]} />}{outcomeWord(row, t)}</span>}
           </span>
         </button>

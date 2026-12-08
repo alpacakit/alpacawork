@@ -169,14 +169,14 @@ test('analysis commands share selection, contribution and tally rules over a sma
       const daily = await read<AnalysisTasksView>('tasks', acceptanceRange);
       const points = daily.series!.points.filter(point => point.from >= acceptanceRange.from && point.to <= acceptanceRange.to);
       assert.deepEqual(points.map(point => point.counts.accepted), [1, 1]);
-      assert.deepEqual(daily.judgments.value, { answer: 1, accept: 2, sendBack: 0, stop: 0 });
+      assert.deepEqual(daily.judgments.value, { answers: 1, accepts: 2, sendBacks: 0, stops: 0 });
       assert.deepEqual(points.map(point => point.judgments), [
-        { answer: 1, accept: 1, sendBack: 0, stop: 0 }, { answer: 0, accept: 1, sendBack: 0, stop: 0 },
+        { answers: 1, accepts: 1, sendBacks: 0, stops: 0 }, { answers: 0, accepts: 1, sendBacks: 0, stops: 0 },
       ]);
       const judgments = await read<AnalysisUnitList>('list', { ...base, set: 'judged' });
       assert.deepEqual(judgments.rows.map(({ id, value }) => [id, value]), [['T2', 2], ['T3', 1]]);
       const localDay = { from: '2026-09-24', to: '2026-09-24', timeZone: 'America/New_York' };
-      const answers = await read<AnalysisUnitList>('list', { ...localDay, set: 'judged', value: 'answer' });
+      const answers = await read<AnalysisUnitList>('list', { ...localDay, set: 'judged', value: 'answers' });
       assert.deepEqual(answers.rows.map(({ id, value }) => [id, value]), [['T2', 1]]);
       const accepted = points.map(point => point.accepted);
       for (const key of ['submits', 'questions'] as const)

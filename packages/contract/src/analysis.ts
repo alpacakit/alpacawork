@@ -38,7 +38,8 @@ export const isAnalysisAxisBy = (by: AnalysisUsageBy): by is AnalysisAxisBy => a
 export const analysisSetSchema = z.enum(['passed', 'reworked', 'stopped', 'doneUnaccepted', 'accepted', 'finished', 'unfinished', 'judged', 'used']);
 export const analysisTaskValues = ['lead', 'submits', 'questions', 'prs', 'you', 'ai', 'other'] as const;
 export const analysisUsageValues = ['launches', 'runMs', 'newConversations', 'tokens', 'output', 'input', 'cache', 'calls'] as const;
-export const analysisJudgmentValues = ['answer', 'accept', 'sendBack', 'stop'] as const;
+/** Values for the judged set. Stops include holds. */
+export const analysisJudgmentValues = ['answers', 'accepts', 'sendBacks', 'stops'] as const;
 export type AnalysisJudgment = typeof analysisJudgmentValues[number];
 export const analysisValueSchema = z.enum([...analysisTaskValues, ...analysisUsageValues, ...analysisJudgmentValues]);
 export const analysisValuesForSet = (set: z.infer<typeof analysisSetSchema>) =>
@@ -286,7 +287,7 @@ export const analysisAcceptedTotalsSchema = z.strictObject({
    */
   rounds: z.strictObject({ first: roundSum, later: roundSum }),
 });
-export const analysisJudgmentCountsSchema = z.strictObject({ answer: count, accept: count, sendBack: count, stop: count });
+export const analysisJudgmentCountsSchema = z.strictObject({ answers: count, accepts: count, sendBacks: count, stops: count });
 export type AnalysisJudgmentCounts = z.infer<typeof analysisJudgmentCountsSchema>;
 const taskTotals = { counts: analysisTaskCountsSchema, accepted: analysisAcceptedTotalsSchema, judgments: analysisJudgmentCountsSchema };
 const tasksBreakdown = z.strictObject({

@@ -18,7 +18,7 @@ import { useViewStore } from "@/state/view-store";
 type Days = { from: string; to: string };
 export type Open = (list: Omit<ListPlace, "group" | "member"> & Partial<Pick<ListPlace, "group" | "member">>) => void;
 const HOUR = 3_600_000;
-const judgmentColors = { answer: "bg-turn", accept: "bg-done", sendBack: "bg-reworked", stop: "bg-stopped-part" } as const;
+const judgmentColors = { answers: "bg-answered", accepts: "bg-done", sendBacks: "bg-reworked", stops: "bg-stopped-part" } as const;
 const sumJudgments = (counts: AnalysisJudgmentCounts) => analysisJudgmentValues.reduce((sum, kind) => sum + counts[kind], 0);
 
 /**
@@ -230,8 +230,8 @@ export const TasksLook = memo(function TasksLook({ view, span, root, days, open,
         <p>{t("def.after")}</p></Rule></RuleCard>
       <RuleCard><Rule name={t("tasks.finished")}>{t("def.finishedTasksText")}</Rule>
         <Rule name={t("tasks.accepted")}>{t("def.acceptedText")}</Rule></RuleCard>
-      <RuleCard><Rule name={t("judgments.title")}>{t("judgments.text")}<p>{t("judgments.reviewText")}</p></Rule>
-        {analysisJudgmentValues.map(kind => <Rule key={kind} name={t(`judgments.${kind}`)}>{t(`judgments.${kind}Text`)}</Rule>)}</RuleCard>
+      <RuleCard><Rule name={t("judgments.title")}>{t("def.judgmentsText")}<p>{t("def.judgmentReviewText")}</p></Rule>
+        {analysisJudgmentValues.map(kind => <Rule key={kind} name={t(`judgments.${kind}`)}>{t(`def.${kind}Text`)}</Rule>)}</RuleCard>
       <RuleCard><Rule name={t("def.leadName")}>{t("def.leadText")}</Rule>
         <Rule name={t("time.you")}>{t("def.youText")}</Rule>
         <Rule name={t("time.ai")}>{t("def.aiText")}</Rule>
