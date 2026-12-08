@@ -85,6 +85,9 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
   return { asked, choices };
 }
 
+/** A choice's box, the same while it waits (a button) and once closed (a record of it). */
+const CHOICE_BOX = "min-h-control-sm px-2.5 py-1 text-left text-sm whitespace-normal";
+
 /**
  * One choice of a question as both its waiting and its closed form draw it: its name, the recommended mark, what
  * choosing it means and what the asker said about it. `press` makes it the waiting question's button; without it the
@@ -110,10 +113,10 @@ function ChoiceItem({ task, onFollow, question, choice, selected, className, rec
     {!press && selected && <><Icon name="check" className="ml-1.5 size-3.5 flex-none text-party-you" /><span className="sr-only">{chosenWord}</span></>}
   </>;
   return <div className={cn("min-w-0", choice.text && "w-full")}>
-    {press ? <Button variant="outline" aria-pressed={selected} className={cn("whitespace-normal text-left", className,
+    {press ? <Button variant="outline" aria-pressed={selected} className={cn(className,
       other && !selected && "border-dashed bg-transparent text-muted hover:text-ink", selected && "border-turn bg-picked hover:bg-picked-hover")}
       disabled={press.disabled} onMouseDown={press.onMouseDown} onClick={press.onClick}>{face}</Button>
-      : <div data-answer-choice={selected || undefined} className={cn("inline-flex min-h-control-sm items-center justify-center gap-1.5 rounded-sm border border-solid px-2.5 py-1 text-left text-sm whitespace-normal",
+      : <div data-answer-choice={selected || undefined} className={cn("inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid", CHOICE_BOX,
         selected ? "border-party-you bg-you-ground" : "border-line")}>{face}</div>}
     {choice.text ? <div className="mt-type-close pl-2.5"><MarkdownBody text={choice.text} task={task} onFollow={onFollow} report /></div> : null}
     {choice.recommended ? <p data-recommended-why className={cn("m-0 mt-type-close pl-2.5 text-sm", press ? "text-turn" : "text-muted")}>{choice.recommended}</p> : null}
@@ -168,7 +171,7 @@ export function WaitingReportActions({ task, question, onFollow }: { task: TaskD
   if (!asked) return null;
   const { questions } = asked;
   return <QuestionPanel mode="waiting" questions={questions} task={task} onFollow={onFollow}
-    choices={question => choices(question, "h-auto min-h-control-sm bg-lit px-2.5 py-1 text-sm narrow:min-h-11", onFollow)}
+    choices={question => choices(question, cn(CHOICE_BOX, "h-auto bg-lit narrow:min-h-11"), onFollow)}
     under={question => <p data-ask-hint role="status" className="m-0 text-sm text-turn not-empty:mt-1.5">
       {!!refused && sameAnswer(refused, { task: task.id, question: asked.id, n: question.n }) && (refused.words
         ? <Button variant="ref" className="text-turn decoration-turn pointer-coarse:min-h-11" onClick={() => focusCoordinator({ task: task.id, question: asked.id, n: question.n })}>{t(refused.said ? "swipe.writeAfterOther" : "swipe.otherWords")}</Button>
