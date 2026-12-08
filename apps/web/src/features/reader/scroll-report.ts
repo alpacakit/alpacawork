@@ -42,8 +42,9 @@ type Alignment = "start" | "center" | { revealFrom?: HTMLElement; revealThrough:
 /**
  * The scrollTop that brings `target` to `block` in `area` as the page lays out now, by the same CSS rules a native
  * jump follows (the target's scroll-margin, the area's scroll-padding), within the area's scroll range. A reveal
- * without `revealFrom` skips the move if the content already fits; with it, the target is brought to the top regardless.
- * Either passes the target only as far as needed to show the content.
+ * without `revealFrom` skips the move if the content already fits, and otherwise passes the target only as far as needed
+ * to show it. With `revealFrom`, the target always comes to the top, and the content then comes up as far as needed to
+ * show it, but never past `revealFrom`.
  */
 function landing(area: HTMLElement, target: HTMLElement, block: Alignment, first: boolean) {
   const port = area.getBoundingClientRect(), room = getComputedStyle(area);
