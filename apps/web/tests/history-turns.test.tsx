@@ -184,7 +184,7 @@ test("a turn's rail: the work going on stands at the top, but below a question o
   const said = (key: string, minute: number, kind: string, from: object, to: object | null, part: string, more: object = {}) =>
     ({ ...row(key, minute, kind, { key: "t", part }, more), flow: { from, to } }) as unknown as HistoryRow;
   const self = { from: owner, to: owner };
-  const ask = said("ask", 1, "request", you, owner, "ask"), note = said("note", 3, "report", owner, you, "result");
+  const ask = said("ask", 1, "request", you, owner, "ask"), note = said("note", 3, "report", owner, you, "notice");
   const [going] = feedTurns([note, ask], new Map([["t", head("a")]]));
   expect(turnRail(going!, self, true, true).map(place => place.row?.key ?? place.part)).toEqual(["work", "note", "ask"]);
   const waiting = said("q", 5, "question", owner, you, "result", { currentWait: true });
@@ -193,10 +193,14 @@ test("a turn's rail: the work going on stands at the top, but below a question o
   // Under what it produced first, as once it ends.
   const [after] = feedTurns([waiting, note, ask], new Map([["t", head("e")]]));
   expect(turnRail(after!, self, true, true).map(place => place.row?.key ?? place.part)).toEqual(["q", "note", "work", "ask"]);
-  // An open question says so on its record (its choices answer it) before the Task's own turn does.
-  const open = said("q", 5, "question", owner, you, "result", { question: "q" });
+  // This Task's own question to you says so on its record before the Task's turn does.
+  const open = said("q", 5, "question", owner, you, "result", { question: "q", userQuestion: true });
   const [opened] = feedTurns([open, ask], new Map([["t", head("c")]]));
   expect(turnRail(opened!, self, true, true).map(place => place.row?.key ?? place.part)).toEqual(["q", "work", "ask"]);
+  // A child's open question to this Task does not wait on you: the work stays at the top.
+  const child = said("cq", 5, "question", { party: "child", taskId: "T2", role: "owner" }, owner, "result", { question: "cq", sourceTaskId: "T2" });
+  const [childAsked] = feedTurns([child, ask], new Map([["t", head("g")]]));
+  expect(turnRail(childAsked!, self, true, true).map(place => place.row?.key ?? place.part)).toEqual(["work", "cq", "ask"]);
   // Once the work ends, it stands under the question it produced: where it stood.
   for (const rows of [[waiting, ask], [waiting, note, ask]]) {
     const [ended] = feedTurns(rows, new Map([["t", head("d")]]));

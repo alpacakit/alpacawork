@@ -246,6 +246,9 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
 export type RailPlace = { hands: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: readonly string[]; endAbove: boolean; verdicts: boolean }
   | { part: "reply"; row: HistoryRow; handed: readonly HistoryRow[] } | { part: "work"; row: null; at: string });
 
+/** A record this Task's turn waits on you for: its own question to you, or the question or review its ball waits on. */
+export const waitsOnYou = (row: HistoryRow) => !!row.report.currentWait || !!row.report.userQuestion;
+
 /** A question by its Task and its ID: what an answer names (its `answers`). */
 export const questionKey = (taskId: string, id: string) => `${taskId}:${id}`;
 /** The question a record answers, when it is an answer or the request that carries one. */
@@ -262,15 +265,15 @@ type Placed = { part: "record"; row: HistoryRow; passed: boolean; answers: boole
  * which holds what was passed on of them (`handed`; a row of its own only where there is no reply); and when the turn shows its work (`worked`), that work as
  * the owner's row right under the report or question it produced or, until one comes, right above the record it is of.
  * Work going on now (`now`) is the newest thing of its turn: it stands at the top, and how a result was taken waits for
- * it to end, except while a question or review of the turn waits on you: that stands above it, and the work stands where
- * it will stay once it ends, under the report or question it produced (`settled`). `self` is the open Task's owner's
- * flow, the one the work has. A reply that passed your words on hands up as the request did, so following the rail up from your words goes through the reply on to the work. Your answer stands where you
+ * it to end, except while a question or review of the turn waits on you (waitsOnYou): that stands above it, and the
+ * work stands where it will stay once it ends, under the report or question it produced (`settled`). `self` is the open
+ * Task's owner's flow, the one the work has. A reply that passed your words on hands up as the request did, so following the rail up from your words goes through the reply on to the work. Your answer stands where you
  * gave it, in the turn it started; when that is right over its question, the question hands up to it (handedUp).
  */
 export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = false): RailPlace[] {
   const end = turn.head && !now ? turnEnd(turn) : null, lead = verdictsRow(turn), standing = worked && !end && !now;
   const work: Placed = { part: "work", row: null };
-  const waiting = now ? turn.above.find(row => row.report.currentWait || !!row.report.question) : undefined;
+  const waiting = now ? turn.above.find(waitsOnYou) : undefined;
   const settled = waiting && (turnEnd(turn) ?? waiting);
   const items: Placed[] = [];
   if (worked && (now && !waiting || !turn.above.length && standing)) items.push(work);

@@ -77,6 +77,7 @@ export const e2eAreas = {
   "history": [
     "working-markdown",
     "working-row-toggle",
+    "waiting-above-work",
     "history",
     "history-party-link",
     "history-position",
