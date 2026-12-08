@@ -334,15 +334,15 @@ test("home headings follow the requested order and words in both languages; a se
     group: head.dataset.section, text: head.textContent?.trim(),
   }));
   expect(headings()).toEqual([
-    { group: "doing", text: "In progress1" },
     { group: "review", text: "Awaiting review1" },
+    { group: "doing", text: "In progress1" },
     { group: "todo", text: "Not started1" },
     { group: "held", text: "On hold1" },
   ]);
   await act(async () => { await i18n.changeLanguage("ja"); });
   expect(headings()).toEqual([
-    { group: "doing", text: "作業中1" },
     { group: "review", text: "確認待ち1" },
+    { group: "doing", text: "作業中1" },
     { group: "todo", text: "未着手1" },
     { group: "held", text: "保留1" },
   ]);
