@@ -4,7 +4,7 @@ import { analysisHome, type AnalysisPlace } from "../src/features/analysis/place
 import { AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { useState } from "react";
 import { ChartHead, PointerTip, Rule, RuleCard, Rules } from "../src/features/analysis/parts";
-import { BarChart, ChartGroup, changesByBin, Parts, Row } from "../src/features/analysis/rows";
+import { BarChart, ChartGroup, changesByBin, Parts, Row, type Changes } from "../src/features/analysis/rows";
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TodayMarks } from "../src/features/analysis/FaceSwitch";
@@ -395,6 +395,23 @@ test("a bin says each change once, however many agents took it on its days", () 
     { day: "2026-11-30", words: ["スキル plan を追加"] },
   ]);
   expect([...marks]).toEqual([[1, ["alpacawork 0.1.6 → 0.1.7", "スキル review を更新"]]]);
+});
+
+test("the changes' line stands while the changes are read, so their arrival moves no chart", () => {
+  const bins = [{ from: "2026-11-24", to: "2026-11-24", complete: true }, { from: "2026-11-25", to: "2026-11-25", complete: true }];
+  const rows = [{ name: "終わったタスク", total: () => "1" }];
+  const group = (changes: Changes) => <ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}} changes={changes}>
+    <Row row={0} left={<span>期間の数</span>}><BarChart row={0} height="h-16" scale={{ top: 4, label: "4" }} values={() => [["", 1]]} /></Row>
+  </ChartGroup>;
+  const view = render(group("reading"));
+  const strip = () => view.container.querySelector("[data-change-strip]");
+  expect(strip()).not.toBeNull();
+  expect(strip()!.querySelectorAll("[data-bin]")).toHaveLength(0);
+  view.rerender(group([{ day: "2026-11-25", words: ["alpacawork 0.1.6 → 0.1.7"] }]));
+  expect(strip()!.querySelectorAll("[data-bin]")).toHaveLength(1);
+  view.rerender(group([]));
+  expect(strip()).not.toBeNull();
+  view.unmount();
 });
 
 test("the face's stand-in asks the server for nothing, so the face's own answer is read first", async () => {

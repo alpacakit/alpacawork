@@ -11,7 +11,7 @@ import type { ListPlace, Span } from "./place";
 import { useTasksBreakdown, useChanges, useNear } from "./data";
 import { Causes } from "./Causes";
 import { Waits } from "./Waits";
-import type { ChangeMark } from "./rows";
+import type { Changes } from "./rows";
 import type { ChangesView } from "./contract";
 import { useViewStore } from "@/state/view-store";
 
@@ -323,10 +323,13 @@ function TasksBreakdown({ span, root, open }: { span: Span; root: HTMLElement | 
   </BreakdownSection>;
 }
 
-/** The changes of what Runs ran under, by their local days and in words, as the charts' marks (`analysis changes`). */
-function useChangeMarks(view: ChangesView | undefined, zone: string): ChangeMark[] {
+/**
+ * The changes of what Runs ran under, by their local days and in words, as the charts' marks (`analysis changes`);
+ * "reading" until this project's and span's are read.
+ */
+function useChangeMarks(view: ChangesView | undefined, zone: string): Changes {
   const { t } = useTranslation("analysis");
-  if (!view) return [];
+  if (!view) return "reading";
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" });
   return view.changes.map(change => ({ day: day.format(new Date(change.at)), words: change.changes.map(each => changeWords(each, t)) }));
 }
