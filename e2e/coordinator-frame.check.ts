@@ -138,6 +138,8 @@ for (const phone of [false, true]) test.describe(phone ? 'a phone sheet' : 'a co
     // Held: it is drawn shorter, and the room behind it is still the one it rested at.
     await expect.poll(async () => Math.round(tall - (await panel(page).boundingBox())!.height)).toBe(100);
     expect(await dock(page)).toBe(rested);
+    // Held, nothing under the pointer is pointed at, so its moves across the frame's edges restyle nothing.
+    if (!phone) expect(await page.evaluate(() => document.querySelectorAll('body :hover').length)).toBe(0);
     // Let go where it is held (still, so no flick): it rests at that height, and the room follows it once.
     await page.waitForTimeout(200);
     await press('touchEnd', y + 100);
