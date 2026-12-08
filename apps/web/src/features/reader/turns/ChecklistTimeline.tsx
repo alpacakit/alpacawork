@@ -5,10 +5,11 @@ import type {
   ChecklistTimelineActor,
   TaskChecklistView,
 } from "@alpacawork/contract";
-import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { Tip } from "@/components/ui/tip";
 import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import { agentModelName, modelLabel } from "@/domain/agent-label";
@@ -188,10 +189,13 @@ export function ChecklistTimeline({
             {around?.continuation !== undefined && <span className="text-xs text-soft">
               {t("turns.checklist.timeline.sameRun", { n: around.continuation })}
             </span>}
-            {around && <RunFacts context={around} tally={run?.tally} />}
-            {(event.run || fullModel) && <span className="wrap-anywhere text-xs text-soft" title={run?.startedAt ?? undefined}>
-              {[fullModel, event.run].filter(Boolean).join(" · ")}
-            </span>}
+            {around && <RunFacts context={around} />}
+            {(event.run || fullModel) && <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-soft">
+              <span className="min-w-0 wrap-anywhere" title={run?.startedAt ?? undefined}>
+                {[fullModel, event.run].filter(Boolean).join(" · ")}
+              </span>
+              {around && <SkillTip entries={around.skills} tally={around.continuation === undefined ? run?.tally : undefined} />}
+            </div>}
           </div>}
         </div>
       </RailRow>;
@@ -262,15 +266,11 @@ function TimeCell({ at, compactOnNarrow }: { at: string; compactOnNarrow?: boole
   </time>;
 }
 
-function RunFacts({ context, tally }: {
-  context: ResultContext;
-  tally: ChecklistRunTally | undefined;
-}) {
+function RunFacts({ context }: { context: ResultContext }) {
   const { t } = useTurnWords();
   const compactions = context.conversation.filter(entry => entry.change === "compacted");
   const starts = context.conversation.filter(entry => entry.change === "new");
   return <>
-    <SkillRecord entries={context.skills} tally={context.continuation === undefined ? tally : undefined} />
     {starts.map(entry => <span key={entry.id} className="flex gap-1.5 text-xs text-conversation">
       <TimeCell at={entry.at} />{t("turns.anew")}{entry.because ? t(`turns.because.${entry.because}`, { defaultValue: "" }) : null}
     </span>)}
@@ -285,50 +285,24 @@ function RunFacts({ context, tally }: {
   </>;
 }
 
-function SkillRecord({ entries, tally }: { entries: ResultContext["skills"]; tally: ChecklistRunTally | undefined }) {
+function SkillTip({ entries, tally }: { entries: ResultContext["skills"]; tally: ChecklistRunTally | undefined }) {
   const { t } = useTurnWords();
-  const [open, setOpen] = useState(false);
-  const skills = (state: "done" | "failed" | "unknown") => [...new Set(entries
-    .filter(entry => state === "unknown" ? entry.state === "running" || entry.state === "unknown" : entry.state === state)
-    .flatMap(entry => entry.skills))];
-  const done = skills("done"), failed = skills("failed"), uncertain = skills("unknown");
-  const untimed = tally?.skills.filter(skill => !done.includes(skill) && !failed.includes(skill) && !uncertain.includes(skill)) ?? [];
-  const hasSteps = done.length || failed.length || uncertain.length || tally?.stepSkillsUntimed.length;
-  if (!tally && !hasSteps) return null;
+  const observed = new Set(entries.flatMap(entry => entry.skills));
+  const names = new Set(entries.filter(entry => entry.state === "done").flatMap(entry => entry.skills));
+  // A timed record supplies a more specific outcome than the names in the run tally.
+  for (const name of tally?.skills ?? []) {
+    if (!observed.has(name)) names.add(name);
+  }
+  if (names.size === 0) return null;
 
-  // Step records can contain evidence missing from the run-wide tally.
-  const status = !tally || (tally.status === "empty" && hasSteps) ? "individual" : tally.status;
-  const facts = [
-    ["skillsRead", done],
-    ["skillsFailed", failed],
-    ["skillsUnconfirmed", uncertain],
-    ["tallyRecorded", untimed],
-    ["tallyUntimedSteps", tally?.stepSkillsUntimed],
-    ["tallyPrior", tally?.priorSkills],
-  ] as const;
-  return <div data-check-tally={tally?.status} className="min-w-0 rounded-md border border-rule text-xs">
-    <button type="button" aria-expanded={open}
-      className={`flex min-h-9 w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md px-2 py-1.5 text-left ${PRESS}`}
-      onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }}>
+  const label = t("turns.skills");
+  return <Tip heading={label} aria-label={label}
+    body={<ul className="m-0 list-none p-0 wrap-anywhere">{[...names].map(name => <li key={name}>{name}</li>)}</ul>}>
+    <button type="button" aria-label={label}
+      className={`relative flex size-8 flex-none items-center justify-center rounded-md before:absolute before:-inset-1.5 before:content-[''] ${PRESS}`}>
       <UseMark kind="skill" />
-      <span className="min-w-0 flex-1 basis-auto font-medium text-row-words">{t("turns.checklist.timeline.skillRecord.heading")}</span>
-      <span className="flex min-w-0 items-center gap-1.5 text-muted">
-        {t(`turns.checklist.timeline.skillRecord.${status}.label`)}
-        <DisclosureChevron open={open} />
-      </span>
     </button>
-    <DisclosureBody open={open}>
-      <div className="flex min-w-0 flex-col gap-1.5 px-2 pb-2 text-row-words">
-        <p className="m-0 wrap-anywhere">{t(`turns.checklist.timeline.skillRecord.${status}.detail`)}</p>
-        {facts.some(([, list]) => list?.length) && <dl className="m-0 space-y-1">
-          {facts.map(([label, list]) => list?.length ? <div key={label} className="flex flex-wrap gap-x-1.5">
-            <dt className="text-muted">{t(`turns.checklist.timeline.${label}`)}</dt>
-            <dd className="m-0 min-w-0 wrap-anywhere">{list.join(t("turns.and"))}</dd>
-          </div> : null)}
-        </dl>}
-      </div>
-    </DisclosureBody>
-  </div>;
+  </Tip>;
 }
 
 /** The recorded instruction behind a result or the creation of the check itself. */

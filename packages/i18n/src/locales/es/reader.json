@@ -832,49 +832,12 @@
         "reportAt": "Hora del informe",
         "nearbyRequest": "Última solicitud recibida",
         "sameRun": "Continuación del resultado {{n}}",
-        "skillsRead": "Confirmado en esta comprobación",
-        "skillsFailed": "Error de lectura",
-        "skillsUnconfirmed": "Lectura sin confirmar",
-        "tallyRecorded": "Confirmado en esta ejecución (hora desconocida)",
-        "tallyUntimedSteps": "Registros de pasos de esta ejecución (hora desconocida)",
-        "tallyPrior": "Confirmado en ejecuciones anteriores",
         "recipient": "Destinatario",
         "newestFirst": "Más reciente primero",
         "oldestFirst": "Más antiguo primero",
         "nthResult": "#{{n}} {{what}}",
         "sourceUnknown": "Fuente no disponible",
         "bodyUnknown": "Texto sin registrar",
-        "skillRecord": {
-          "heading": "Registro de instrucciones de trabajo",
-          "pending": {
-            "label": "Recuento no disponible",
-            "detail": "No está disponible el recuento de la ejecución de esta comprobación. Se desconoce cuántas instrucciones de trabajo leyó la IA en total."
-          },
-          "empty": {
-            "label": "0 lecturas",
-            "detail": "El recuento de la ejecución de esta comprobación indica que la IA no leyó ninguna instrucción de trabajo."
-          },
-          "partial": {
-            "label": "Registro parcial",
-            "detail": "El registro de esta ejecución está incompleto, por lo que se desconoce cuántas instrucciones de trabajo leyó la IA en total."
-          },
-          "recorded": {
-            "label": "Registrado",
-            "detail": "El registro muestra las instrucciones de trabajo que leyó la IA durante esta ejecución."
-          },
-          "individual": {
-            "label": "Registros por paso",
-            "detail": "Estos son los registros de pasos relacionados con esta comprobación."
-          },
-          "unsupported": {
-            "label": "Recuento no compatible",
-            "detail": "La IA de esta ejecución no permite contar las lecturas de instrucciones de trabajo."
-          },
-          "out_of_scope": {
-            "label": "Fuera del recuento",
-            "detail": "El recuento de esta ejecución no incluye las lecturas de instrucciones de trabajo."
-          }
-        },
         "relation": {
           "run_request": "Instrucción",
           "member_request": "Solicitud",

@@ -747,49 +747,12 @@
         "reportAt": "この報告の時点",
         "nearbyRequest": "直前に受けた依頼",
         "sameRun": "{{n}}回目と同じ実行の続き",
-        "skillsRead": "この点検で確認",
-        "skillsFailed": "読み込み失敗",
-        "skillsUnconfirmed": "読み込み未確認",
-        "tallyRecorded": "この実行で確認（時刻不明）",
-        "tallyUntimedSteps": "この実行の個別記録（時刻不明）",
-        "tallyPrior": "前の実行で確認",
         "recipient": "宛先",
         "newestFirst": "新しい順",
         "oldestFirst": "古い順",
         "nthResult": "{{n}}回目 {{what}}",
         "sourceUnknown": "参照元を確認できません",
         "bodyUnknown": "本文の記録なし",
-        "skillRecord": {
-          "heading": "作業手順の記録",
-          "pending": {
-            "label": "集計未取得",
-            "detail": "この点検を行った実行の集計がありません。AIが参照した作業手順の総数は分かりません。"
-          },
-          "empty": {
-            "label": "0件",
-            "detail": "この点検を行った実行の集計では、AIが参照した作業手順は0件です。"
-          },
-          "partial": {
-            "label": "一部のみ",
-            "detail": "この実行の記録が一部しかないため、AIが参照した作業手順の総数は分かりません。"
-          },
-          "recorded": {
-            "label": "記録あり",
-            "detail": "この実行でAIが参照した作業手順の記録です。"
-          },
-          "individual": {
-            "label": "個別記録",
-            "detail": "この点検に関連する個別の記録です。"
-          },
-          "unsupported": {
-            "label": "集計非対応",
-            "detail": "この実行のAIでは、作業手順の読み込みを集計できません。"
-          },
-          "out_of_scope": {
-            "label": "集計対象外",
-            "detail": "この実行の集計には、作業手順の読み込みは含まれません。"
-          }
-        },
         "relation": {
           "run_request": "指示",
           "member_request": "依頼",
