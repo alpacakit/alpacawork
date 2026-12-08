@@ -9,9 +9,9 @@ These rules add to the [alpacawork request procedure](../alpacawork/references/r
 
 ## 1. Assign work
 
-Set the model and effort once per assignee and conversation. Give work its own assignee when it forms a distinct piece covered by another policy rule, such as building and reviewing. Use a child task for a substantial part whose result can be accepted separately. Keep checks the owner can answer from material already read with the owner. Assign new research to the applicable research rule, even when the question is small. Keep the same assignee across stages when the work still fits the same policy rule.
+Set the model and effort once per assignee and conversation. Give work that needs new reading or making under another policy rule its own assignee, and settle what you can from material you have already read. Keep the same assignee while the same rule covers the work. See [Choosing who does the work](../alpacawork/references/owner.md#choosing-who-does-the-work).
 
-Give the rule name with `--placed-rule` when placing or requesting with a policy value. Use `user` for a setting the user named when no policy rule applies. Read the placement or request reply. If its rule reaches the threshold, [handle the recorded result](references/marked-rule.md#act-on-rule-history) before the next placement.
+Give the rule's name with `--placed-rule`, as that option's help defines it, when placing or requesting with a policy value. Read the placement or request reply. If its rule reaches the threshold, [handle the recorded result](references/marked-rule.md#act-on-rule-history) before the next placement.
 
 ## 2. Review a rule trial
 
