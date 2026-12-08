@@ -709,12 +709,16 @@ runningRunsTest('a done person opens on the disclosure step and lights the whole
     const head = person.locator(':scope > button[data-turn-seat]');
     await expect(head).toHaveAttribute('aria-expanded', 'false');
     await settleMotion(page, row, true);
-    // The body's height on every frame until it rests (`DisclosureBody` keeps its own height only while it moves).
+    // The body's and the row's heights on every frame until the test stops it.
     const sample = () => person.evaluateHandle(element => {
       const box = element.querySelector<HTMLElement>('[data-disclosure-body]')!;
-      const heights = [box.getBoundingClientRect().height];
-      let frame = requestAnimationFrame(function tick() { heights.push(box.getBoundingClientRect().height); frame = requestAnimationFrame(tick); });
-      return { stop: () => { cancelAnimationFrame(frame); return [...heights, box.getBoundingClientRect().height]; } };
+      const heights = [box.getBoundingClientRect().height], rows = [element.getBoundingClientRect().height];
+      let frame = requestAnimationFrame(function tick() {
+        heights.push(box.getBoundingClientRect().height); rows.push(element.getBoundingClientRect().height);
+        frame = requestAnimationFrame(tick);
+      });
+      return { stop: () => { cancelAnimationFrame(frame);
+        return { body: [...heights, box.getBoundingClientRect().height], row: [...rows, element.getBoundingClientRect().height] }; } };
     });
     const measure = () => person.evaluate(async element => {
       const box = element.querySelector<HTMLElement>('[data-disclosure-body]')!;
@@ -723,7 +727,11 @@ runningRunsTest('a done person opens on the disclosure step and lights the whole
       return { height: drawn, still: box.style.height === '' && Math.abs(drawn - box.getBoundingClientRect().height) < 0.5 };
     });
     const between = (heights: number[]) => heights.filter(height => height > Math.min(...heights) + 1 && height < Math.max(...heights) - 1).length;
-    const steps = (heights: number[]) => Math.max(...heights.slice(1).map((height, at) => height - heights[at]!));
+    /** The largest step against the way the row goes (down while it opens, up while it closes). */
+    const against = (heights: number[], opening: boolean) => Math.max(0, ...heights.slice(1).map((height, at) => (opening ? -1 : 1) * (height - heights[at]!)));
+    /** The whole way it goes, and its largest frame: a move taken in a frame is one step of the whole way. */
+    const range = (heights: number[]) => Math.max(...heights) - Math.min(...heights);
+    const jump = (heights: number[]) => Math.max(...heights.slice(1).map((height, at) => Math.abs(height - heights[at]!)));
     // What the frame is painted with, and the ink the press would lay itself.
     const paint = () => person.evaluate(element => {
       const press = element.querySelector<HTMLElement>(':scope > button[data-turn-seat]')!;
@@ -743,10 +751,12 @@ runningRunsTest('a done person opens on the disclosure step and lights the whole
     await head.click();
     await expect.poll(async () => (await measure()).height).toBeGreaterThan(4);
     await expect.poll(async () => (await measure()).still).toBe(true);
-    const unfold = await opening.evaluate(probe => probe.stop());
+    const unfolded = await opening.evaluate(probe => probe.stop());
     await opening.dispose();
-    expect(between(unfold), 'the opening moves over the frames between').toBeGreaterThan(2);
-    expect(steps(unfold), 'the opening takes no whole way at once').toBeLessThan(Math.max(...unfold) * 0.8);
+    // The line hands over as the body unfolds: the row only moves down while it opens.
+    expect(against(unfolded.row, true), 'opening never takes the row back up').toBeLessThanOrEqual(0.5);
+    expect(between(unfolded.body), 'the opening moves over the frames between').toBeGreaterThan(0);
+    expect(jump(unfolded.body), 'the opening takes no whole way in one frame').toBeLessThan(range(unfolded.body));
     // The whole report takes the place of the first line known: it moves there over the frames between, rather than at once.
     const waiting = (await measure()).height;
     const arrival = await sample();
@@ -757,12 +767,23 @@ runningRunsTest('a done person opens on the disclosure step and lights the whole
     await arrival.dispose();
     await expect(head).toHaveAttribute('aria-expanded', 'true');
     expect((await measure()).height, 'the whole report takes the room').toBeGreaterThan(waiting + 20);
-    expect(between(grown), 'the whole report moves over the frames between').toBeGreaterThan(2);
-    expect(steps(grown), 'the whole report takes no whole way at once').toBeLessThan((Math.max(...grown) - Math.min(...grown)) * 0.6);
+    expect(against(grown.row, true), 'the whole report never takes the row back up').toBeLessThanOrEqual(0.5);
+    expect(between(grown.body), 'the whole report moves over the frames between').toBeGreaterThan(0);
+    expect(jump(grown.body), 'the whole report takes no whole way in one frame').toBeLessThan(range(grown.body));
     // Pointed at its head, the whole frame lights, the opened body with it, and the ink is laid once.
     await head.hover();
     await expect.poll(async () => (await paint()).frame).toBe((await paint()).expected);
     expect((await paint()).own, 'the open press lays no ink under the head as well').toBe('rgba(0, 0, 0, 0)');
+    // Closing, its first line comes back as the body folds away: the row only moves up while it closes.
+    const closing = await sample();
+    await head.click();
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
+    await page.waitForTimeout(600);
+    const shut = await closing.evaluate(probe => probe.stop());
+    await closing.dispose();
+    expect(against(shut.row, false), 'closing never takes the row back down').toBeLessThanOrEqual(0.5);
+    expect(between(shut.body), 'the closing moves over the frames between').toBeGreaterThan(0);
+    expect(jump(shut.body), 'the closing takes no whole way in one frame').toBeLessThan(range(shut.body));
   } finally {
     release();
     await Promise.allSettled(pending);

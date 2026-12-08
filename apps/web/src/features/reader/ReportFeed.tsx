@@ -11,8 +11,9 @@ import { markdownMedia, markdownMediumId } from "@/domain/markdown";
 import { errorText } from "@/data/client";
 /* Hallmark · component: report feed · genre: modern-minimal · theme: existing app tokens
  */
-import { memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, useDeferredValue } from "react";
+import { memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, useDeferredValue } from "react";
 import { followAway, followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
+import { useHandOver } from "./hand-over";
 import { usePeopleFor, usePeopleStatusFor, useTaskHistory } from "@/data/queries";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -1748,48 +1749,6 @@ function ChildWorkLine({ item, onFollow }: { item: ChildWork; onFollow: (id: str
 export function ContextPage({ task, onFollow }: { task: TaskDetail; onFollow: (id: string) => void }) {
   return <div className="text-ink"><TaskAbout task={task} onFollow={onFollow} />
     <BodyCopy text={() => reportCopy(taskCopy(task), task.values.context)} /></div>;
-}
-
-/**
- * A row whose body says its first line (an instruction, an answer, a dialogue) hands that line over as it
- * opens and takes it back as it closes, one move either way: the head's words fold to nothing as the body unfolds, and
- * come back from nothing as it folds, on DisclosureBody's own curve. The words stay drawn while they fold, so
- * the line is never gone from the row: the body's own copy stands under who it was between, and its unfolding reaches
- * it only after them. Taken away at once, the line left an empty band for that time and then came back lower, which
- * read as the words blinking. The row only grows as it opens and only shrinks as it closes: the line and the
- * body move on the same curve, and the body is taller than the line. The fold moves the words' height and margin, which
- * lays the row out on every frame, as the body's own height does (DisclosureBody): measured opening and closing an
- * instruction at 4× CPU (e2e/perf/history-flow.ts), each lays out about 15 times in 6–11ms and misses at most 1 frame,
- * as it did before the rows around it moved this way.
- * `still`: the change is no move of the row (its first measure came, RecordRow), and is taken at once.
- * Returns `leaving`: the words are still drawn, folding, though the body already says them.
- */
-function useHandOver(handed: boolean, words: RefObject<HTMLElement | null>, still = false) {
-  const [was, setWas] = useState(handed), [leaving, setLeaving] = useState(false);
-  // Known before committing, so the words are never unmounted for the commit that opens the body.
-  if (was !== handed) { setWas(handed); setLeaving(handed && !still && !reducedMotion()); }
-  const moving = useRef<Animation | null>(null), shown = useRef(handed);
-  useLayoutEffect(() => {
-    const line = words.current;
-    if (shown.current === handed) return;
-    shown.current = handed;
-    if (still) return;
-    // Turned back on the way, the line goes on from where it is drawn; else from all of it (folding) or nothing.
-    const from = moving.current && line ? { height: `${line.offsetHeight}px`, marginTop: getComputedStyle(line).marginTop } : null;
-    moving.current = null;
-    if (!line) return;
-    // Every move the line still holds goes, a fold that finished but kept its end too: it is measured as it stands.
-    for (const each of line.getAnimations()) each.cancel();
-    if (reducedMotion()) return;
-    const full = line.offsetHeight, drawn = { height: `${full}px`, marginTop: getComputedStyle(line).marginTop }, gone = { height: "0px", marginTop: "0px" };
-    // Turned back, the line takes only the share of its step it has to go.
-    const at = from ? Number.parseFloat(from.height) : 0, share = from && full > 0 ? Math.min(1, (handed ? at : full - at) / full) : 1;
-    const move = line.animate(handed ? [from ?? drawn, gone] : [from ?? gone, drawn],
-      { duration: duration("base") * share, easing: easing("unfold"), fill: handed ? "forwards" : "none" });
-    move.onfinish = () => { moving.current = null; if (handed) setLeaving(false); };
-    moving.current = move;
-  }, [handed, words]);
-  return leaving;
 }
 
 /**

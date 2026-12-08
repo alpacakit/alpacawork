@@ -227,7 +227,7 @@ test('a prefetch that failed is asked again when the pointer comes back to it', 
   const s = screen();
   s.failing.add('view T1');
   s.scheduler.pointed('T1');
-  await eventually(() => expect(s.asked.filter(ask => ask === 'view T1')).toHaveLength(1));
+  await eventually(() => { s.rest(); expect(s.asked.filter(ask => ask === 'view T1')).toHaveLength(1); });
   await eventually(() => expect(s.client.getQueryState(resources.taskView('/fixture', 'T1').queryKey)?.status).toBe('error'));
   s.scheduler.pointed('T2');
   await eventually(() => expect(s.asked).toContain('view T2'));
@@ -261,6 +261,13 @@ test('a read already current is not read ahead', async () => {
   s.scheduler.pointed('T1');
   await new Promise(resolve => setTimeout(resolve, 10));
   expect(s.asked).toEqual(['view T1', 'files T1', 'history T1']);
+  // Opened from what is held already it asks for nothing, and what is ahead waits the pause after it all the same.
+  s.rest();
+  s.scheduler.opened('T1', true);
+  s.scheduler.next(['T2']);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(s.asked).toEqual(['view T1', 'files T1', 'history T1']);
+  await eventually(() => { s.rest(); expect(s.asked).toEqual(['view T1', 'files T1', 'history T1', 'view T2']); });
 });
 
 test('an unread review list issues no detail reads until a task is opened', async () => {

@@ -10,6 +10,7 @@ import { AgentLabel } from "@/features/people/AgentLabel";
 import { seatOutcome, workItems, type SeatOutcome } from "@/domain/history-turns";
 import type { ChildWork } from "@/domain/working";
 import { useFadeIn, useRowsMove } from "@/lib/motion";
+import { useHandOver } from "../hand-over";
 import { watchCut } from "@/lib/words-cut";
 import { forgetInnerScroll, keepPressedRow } from "../reading-position";
 import { followReference } from "@/state/reader-position";
@@ -271,6 +272,10 @@ function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome }
   // What its opened body shows, as TurnJob's DetailRow is told it (wait, then the words): the body moves to it rather
   // than taking its height at once, and it stays while it folds.
   const [arrival, setArrival] = useState("wait");
+  // Its first line hands over to the body as it opens, as History's rows hand theirs over: folded away over the body's
+  // own step, never taken away in a frame, so the rows under it only move down as it opens and up as it closes.
+  const preview = useRef<HTMLSpanElement>(null);
+  const leaving = useHandOver(!task && open, preview);
   const head = <span className="flex min-w-0 items-baseline gap-2">
     <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-soft"><span className="whitespace-nowrap tabular-nums">{t("turns.live.reported", { at: clock(at) })}</span>
       <span className="flex min-w-0 max-w-full items-center gap-1.5">
@@ -282,6 +287,9 @@ function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome }
   const foldedBody = <>
     <span ref={said} data-working-said dir="auto" className={`mt-1 min-w-0 text-sm ${WORDS} [overflow-wrap:anywhere] group-hover/row:text-ink narrow:mt-1.5 line-clamp-1`}>{words}</span>
     {speaks(outcome) && <span className="mt-1"><OutcomeLines outcome={outcome!} seat={seat} /></span>}</>;
+  // The same line, kept whole while it folds: its own room (the line's foot under the press's) goes with it, so the
+  // press is the same height closed and open.
+  const handOverBody = <span ref={preview} className="block overflow-clip"><span className="block pb-1">{foldedBody}</span></span>;
   const frame = `${CARD_ROW} text-xs`;
   if (task) return <button type="button" data-turn-seat={key} data-open-task={task} data-task-reference={task}
     onClick={event => followReference(event.currentTarget, task, () => onFollow(task))} className={`${frame} ${CARD_PRESS_FRAME}`}>{head}{foldedBody}</button>;
@@ -291,7 +299,7 @@ function DoneRow({ part: { key, reportKey, reportJob, seat, at, words, outcome }
   // height, and so does the whole report taking the place of the first line that was known (TurnJob's DetailRow).
   return <>
     <button ref={button} type="button" data-turn-seat={key} aria-expanded={open}
-      onClick={event => handleToggle(event.currentTarget)} className={`${frame} ${open ? "pb-2" : ""} ${CARD_PRESS_FRAME}`}>{head}{!open && foldedBody}</button>
+      onClick={event => handleToggle(event.currentTarget)} className={`${frame} pb-2 ${CARD_PRESS_FRAME}`}>{head}{(!open || leaving) && handOverBody}</button>
     <DisclosureBody release open={open} swap={arrival} className="mr-0 overflow-clip pr-0">
       <div className="px-4 pb-1 text-xs narrow:px-3">
         <div data-working-said>

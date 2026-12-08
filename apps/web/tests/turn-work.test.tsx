@@ -622,9 +622,9 @@ test("in the card, a person done opens to their whole report only when it is cut
     const row = said().closest<HTMLElement>("[data-turn-seat]")!;
     expect(row.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(row);
-    // Its report's first sentence stays where it was, whole now; nothing repeats it below.
-    expect(said().className).not.toContain("line-clamp-1");
-    expect(container.textContent!.split("done 3")).toHaveLength(2);
+    // Its report's first sentence hands over to the body: drawn whole where it was while it folds away, then said once.
+    await waitFor(() => expect(said().className).not.toContain("line-clamp-1"));
+    await waitFor(() => expect(container.textContent!.split("done 3")).toHaveLength(2));
     // The Task's row has nothing to open: it is the way to the Task.
     const way = container.querySelector<HTMLElement>('[data-open-task="T2"]')!;
     expect(way.hasAttribute("aria-expanded")).toBe(false);

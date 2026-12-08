@@ -9,7 +9,7 @@ const RANK: Record<Intent, number> = { pointed: 0, next: 1 };
 type Wanted = { key: QueryKey; intent: Intent };
 // What is in view reads next as it draws (its checklist, a turn's work), from where the screen last read: reading ahead
 // goes only once the screen has read nothing for this long, and waits again from any read that starts first.
-const NEXT_CARD_PAUSE_MS = 650;
+const READ_AHEAD_PAUSE_MS = 650;
 
 export type ReadScheduler = {
   /** A Task was opened in the reader: its view and files, and its History on the reports pane, are read now, before anything ahead. */
@@ -61,8 +61,10 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
   };
   const allowed = () => !stopped && host.document.visibilityState !== 'hidden' && !useConnection.getState().offline
     && useConnection.getState().state === 'live';
-  /** The screen's pictures still coming: they take the same line as a read, and nothing here started them. */
-  const pictures = () => Array.from(host.document.images).filter(image => image.currentSrc !== '' && !image.complete);
+  /** The screen's pictures still coming: they take the same line as a read, and nothing here started them. A picture
+   * counts once its first data is in: one out of sight that has not been asked for yet (a lazy one, in some browsers)
+   * would otherwise hold the line for ever. */
+  const pictures = () => Array.from(host.document.images).filter(image => image.naturalWidth > 0 && !image.complete);
   /** Whether the screen is still reading what is in view: its reads, or its pictures. The read this scheduler has out is
    * not one of them (waiting for it would hold a card's own reads behind itself, one pause apart), and a read the screen
    * asks for again and again (a host's status, the agents' limits) comes back on its own: nothing waits for it. */
@@ -80,7 +82,7 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
   /** It reads nothing now: what is ahead may go once it has read nothing for the pause. */
   const rest = () => {
     if (free || pauseTimer !== undefined) return;
-    pauseTimer = host.setTimeout(() => { pauseTimer = undefined; free = true; void pump(); }, NEXT_CARD_PAUSE_MS);
+    pauseTimer = host.setTimeout(() => { pauseTimer = undefined; free = true; void pump(); }, READ_AHEAD_PAUSE_MS);
   };
   const want = (key: QueryKey, intent: Intent) => {
     if (!root() || key[1] !== root()) return;
@@ -95,8 +97,7 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
       while (allowed() && wanted.size) {
         // What is in view reads first, and what is ahead waits for the pause: the screen is quiet as it draws, and what
         // it reads next takes that quiet back.
-        if (reading()) { hold(); expectPictures(); return; }
-        if (!free) { rest(); return; }
+        if (screenReads() || !free) return;
         const [at, next] = [...wanted].sort(([, a], [, b]) => RANK[a.intent] - RANK[b.intent])[0]!;
         wanted.delete(at);
         if (!due(next)) continue;
@@ -112,22 +113,31 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
    * starts the pause over. */
   const woken = () => {
     if (stopped) return;
-    if (reading()) hold(); else rest();
+    screenReads();
     void pump();
   };
-  const watched = new WeakSet<HTMLImageElement>();
+  /** The pictures still coming are watched for their end (`once`: the same watch on the same picture is added once, and
+   * a picture asked for again is watched again). */
   const expectPictures = () => {
     for (const picture of pictures()) {
-      if (watched.has(picture)) continue;
-      watched.add(picture);
       picture.addEventListener('load', woken, { once: true });
       picture.addEventListener('error', woken, { once: true });
     }
+  };
+  /** What the screen is reading, as the pause counts it: with a read or a picture out, the pause starts over; with none it
+   * runs. True while one is out. */
+  const screenReads = () => {
+    if (reading()) { hold(); expectPictures(); return true; }
+    rest();
+    return false;
   };
   const scheduler: ReadScheduler = {
     opened(id, history) {
       const index = readIndex(client);
       if (stopped || !index) return;
+      // Opening is the screen reading what it opens, even where that is all held already and asks for nothing: what is
+      // ahead waits for the pause after it.
+      hold();
       const keys = opens(id, history);
       for (const key of keys) wanted.delete(hash(key));
       // The screen's own opening goes now; what is ahead waits in `pump` for it to settle.
