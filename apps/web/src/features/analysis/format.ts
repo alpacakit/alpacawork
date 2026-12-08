@@ -9,9 +9,9 @@ import { isTokenUnit, tokenNumber, tokenParts, tokenStep, tokenText } from "@/do
 export type Parts = { value: string; unit: string; tight?: boolean };
 /**
  * What a number counts, and so its unit: things (tasks, PRs, conversations: 件), events (times, questions: 回), people,
- * hours, tokens, or a bare number. A language whose names already say what is counted (English) writes no count word.
+ * hours, percentages, tokens, or a bare number. A language whose names already say what is counted (English) writes no count word.
  */
-export type Kind = "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "plain" | "hours" | "tokens";
+export type Kind = "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "plain" | "percent" | "hours" | "tokens";
 const COUNT_WORD = { tasks: "unit.tasks", times: "unit.times", prs: "unit.prs", conversations: "unit.conversations", people: "unit.people", questions: "unit.questions" } as const;
 
 const locale = () => i18n.resolvedLanguage ?? i18n.language ?? "en";
@@ -67,6 +67,7 @@ export function parts(kind: Kind, value: number): Parts {
   switch (kind) {
     case "tasks": case "times": case "prs": case "conversations": case "people": case "questions":
       return { value: whole(value), unit: countWord(kind, value) };
+    case "percent": return shareParts(value);
     case "plain": return { value: whole(value), unit: "" };
     case "hours": return { value: hourValue(value / HOUR), unit: word("unit.hours") };
     case "tokens": {
@@ -105,6 +106,14 @@ export function duration(ms: number): string {
   return minutes < 60 ? word("unit.join", { value: whole(minutes), unit: word("unit.minutes") }) : format("hours", ms);
 }
 
+/** An elapsed wait is written in days, to a tenth, once it has lasted 24 hours. */
+export function waitDuration(ms: number): string {
+  const day = 24 * HOUR;
+  if (ms < day) return duration(ms);
+  const days = Math.round(ms / day * 10) / 10;
+  return inUnit(numberText(days), word("unit.days", { count: days }));
+}
+
 /**
  * How a column of token counts is written: every value in the step of the column's largest (k・M・B), said
  * once in the column's heading (`unit`), so the values of one column read alike. A value too small to show in that
@@ -133,6 +142,7 @@ function gapValue(kind: Kind, gap: number, larger: number): string {
 }
 /** The gap from the span before: a sign and its size, or "same" when it is zero as written. */
 export function delta(kind: Kind, current: number, previous: number): string {
+  if (kind === "percent") return shareDelta(current, previous)!;
   const gap = current - previous, written = gapValue(kind, Math.abs(gap), Math.max(current, previous));
   if (!/[1-9]/.test(written)) return word("same");
   return `${gap > 0 ? "+" : "−"}${written}`;

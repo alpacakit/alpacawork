@@ -1,7 +1,7 @@
-import { analysisPeriodDays, analysisRecordStart } from "@alpacawork/contract/analysis";
+import { analysisPeriodDays, analysisRecordStart, analysisValuesForSet } from "@alpacawork/contract/analysis";
 import { addDays, daysBetween } from "./format";
 import type { LaunchFilter } from "./series";
-import { LIST_SETS, PERIODS, TASK_GROUPS, TASK_VALUES, USAGE_GROUPS, USAGE_VALUES, type Group, type ListSet, type ListValue, type Period } from "./contract";
+import { LIST_SETS, PERIODS, TASK_GROUPS, USAGE_GROUPS, type Group, type ListSet, type ListValue, type Period } from "./contract";
 
 /**
  * Where the analysis stands, as the URL says it (`face=analysis`): which look (tasks, or the AI's use), which span of
@@ -55,8 +55,9 @@ export function readAnalysis(url: Values): AnalysisPlace | null {
   if (url.get("face") !== "analysis") return null;
   const look: Look = url.get("look") === "usage" ? "usage" : "tasks";
   const set = oneOf(LIST_SETS, url.get("list"));
+  // Every bin supplies its days; snapshot lists use the end of those days.
   const list: ListPlace | null = set ? {
-    set, value: oneOf<ListValue>([...TASK_VALUES, ...USAGE_VALUES], url.get("measure")),
+    set, value: oneOf<ListValue>(analysisValuesForSet(set), url.get("measure")),
     group: oneOf<Group>([...TASK_GROUPS, ...USAGE_GROUPS], url.get("group")), member: url.get("member"),
     days: readDays(url.get("bin")),
     ...url.get("model") !== null || url.get("effort") !== null ? { filter: { model: url.get("model"), effort: url.get("effort") } } : {},

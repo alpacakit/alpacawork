@@ -126,9 +126,13 @@
   "colon": "：",
   "day": "{{day}}（{{weekday}}）",
   "def": {
+    "waitingForUserText": "各区切りと期間の終わり（今日は今）の時点で、あなたの確認か答えを待っていたタスクの数。保留中は含まない",
+    "waitAgesText": "その時点で待っていたタスクを、待ち始めてからの日数で分けた割合。確認待ちから答え待ちへ（または逆へ）途切れずに移ったときは最初から数える",
     "acceptedText": "あなたが受け入れたタスク。手直しなしの割合・かかった時間・確認に出した回数・あなたへの問い・関連 PR は、受け入れたタスクだけで数える",
+    "acceptsText": "完了にした回数。確認待ちでないタスクを完了にしたのも含む",
     "after": "作業中の指示の追加は数えない。割合は10件以上のときだけ出す。",
     "aiText": "作業中で、AI が動いていた時間",
+    "answersText": "答えずに指示で取り下げた問いも含む",
     "cacheText": "キャッシュから読んだ分と書いた分。会話が続くと、前の文脈を読み直す分がここに入る",
     "callsText": "ツール・MCP は呼び出すたびに1回と数える。スキルは1回の起動で何度使っても1回",
     "conversationName": "うち新しい会話",
@@ -140,6 +144,8 @@
     "finishedTasksText": "受け入れたタスクと中止したタスク。受け入れたタスクは最初に受け入れた日に数える",
     "inputName": "入力",
     "inputText": "AI が読んだ分。キャッシュの読み書きの分は除く（キャッシュに入る）",
+    "judgmentReviewText": "確認待ちへの回答は「受け入れた」か「差し戻した」に数える",
+    "judgmentsText": "あなたが問いに答えた・受け入れた・差し戻した・中止か保留にした回数。判断した日に数え、同じタスクでも1回ごとに数える",
     "launchName": "起動",
     "launchText": "AI を起動した回数。動いている AI へ渡した追加の指示は数えない",
     "lead": "受け入れたタスクのうち、次の3つを満たすもの",
@@ -160,10 +166,12 @@
     "questionsText": "頼んでから終わるまでに AI があなたに聞いた問いの数。取り下げた問いも含む",
     "runName": "実行時間",
     "runText": "AI が動いた時間の合計。同時に動いた分はそれぞれ足す",
+    "sendBacksText": "確認待ちの結果を手直しのために戻した回数",
     "sinceName": "数え始め",
     "sinceText": "スキル・ツール・MCP は {{date}} 以降に始まった起動だけを数える",
     "skillName": "スキル",
     "skillText": "呼び出したか、スキルの文書を読んだ起動。1回の起動で同じスキルは1回と数える",
+    "stopsText": "中止と保留の回数。保留を外したのは数えない",
     "submitsText": "受け入れるまでに確認に出した回数",
     "three": "受け入れた後に指示が来ていない（来たら外れる）",
     "tokensName": "トークン",
@@ -201,7 +209,17 @@
     "perTask": "1件あたり",
     "wastedShare": "無駄の割合"
   },
+  "judgments": {
+    "title": "あなたの判断",
+    "answers": "問いに答えた",
+    "accepts": "受け入れた",
+    "sendBacks": "差し戻した",
+    "stops": "中止・保留にした",
+    "count": "回数"
+  },
   "list": {
+    "asOfDay": "{{day}}の時点",
+    "asOfNow": "現在の時点",
     "back": "一覧",
     "close": "閉じる",
     "count_other": "{{n}}件",
@@ -320,6 +338,7 @@
   "unit": {
     "conversations_other": "件",
     "countWords": "yes",
+    "days_other": "日",
     "hours": "時間",
     "join": "{{value}}{{unit}}",
     "joinTight": "{{value}}{{unit}}",
@@ -386,6 +405,16 @@
     "wastedStalled": "確認待ち・保留",
     "wastedStoppedWithin": "うち中止",
     "wastedStalledWithin": "うち確認待ち・保留"
+  },
+  "waitingForUser": {
+    "title": "あなたを待っているタスク"
+  },
+  "waitAges": {
+    "title": "待っている日数",
+    "under1Day": "1日未満",
+    "from1To3Days": "1〜3日",
+    "from3To7Days": "3〜7日",
+    "atLeast7Days": "7日以上"
   },
   "waits": {
     "away": "不在",

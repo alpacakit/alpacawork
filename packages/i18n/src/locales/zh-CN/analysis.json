@@ -126,9 +126,13 @@
   "colon": "：",
   "day": "{{day}}（{{weekday}}）",
   "def": {
+    "waitingForUserText": "各区间及整个期间结束时（今天为当前）等待你确认或回答的任务数。不包括搁置中的任务",
+    "waitAgesText": "当时正在等待的任务按已等待天数所占的比例。从等待确认直接转为等待回答（或反过来）时，从最初开始等待时算起",
     "acceptedText": "你验收的任务。无需返工的比例、耗时、提交确认次数、向你提出的问题和相关 PR 只统计已验收的任务",
+    "acceptsText": "你将任务设为完成的次数，也包括不在待验收状态的任务",
     "after": "工作中追加的指示不计入。比例在验收 10 个以上时才显示。",
     "aiText": "工作中且 AI 在运行的时间",
+    "answersText": "也包括未回答而以指示撤回的问题",
     "cacheText": "从缓存读取和写入的部分。对话继续时，重新读取之前上下文的部分计入这里",
     "callsText": "工具和 MCP 每调用一次计 1 次。技能在一次启动中无论使用几次都计 1 次",
     "conversationName": "其中新会话",
@@ -140,6 +144,8 @@
     "finishedTasksText": "已验收和已中止的任务。已验收的任务计入首次验收的那一天",
     "inputName": "输入",
     "inputText": "AI 读取的部分。不含缓存读写的部分（计入缓存）",
+    "judgmentReviewText": "对待验收结果的处理计入“验收”或“退回”",
+    "judgmentsText": "你回答问题、验收、退回、中止或搁置任务的次数，按操作当天统计。同一任务每操作一次计一次",
     "launchName": "启动",
     "launchText": "启动 AI 的次数。不含传给运行中 AI 的追加指示",
     "lead": "验收的任务中，满足以下三项的任务",
@@ -160,10 +166,12 @@
     "questionsText": "从委托到结束 AI 向你提出的问题数，包括撤回的问题",
     "runName": "运行时间",
     "runText": "AI 运行时长的合计。同时运行的部分各自相加",
+    "sendBacksText": "你将待验收的结果退回返工的次数",
     "sinceName": "开始统计",
     "sinceText": "技能、工具和 MCP 只统计 {{date}} 之后开始的启动",
     "skillName": "技能",
     "skillText": "调用了技能或读取了技能文档的启动。一次启动中同一技能计为 1 次",
+    "stopsText": "中止或搁置任务的次数。取消搁置不计入",
     "submitsText": "验收之前提交给你确认的次数",
     "three": "验收后没有收到指示（收到则不计入）",
     "tokensName": "令牌",
@@ -201,7 +209,17 @@
     "perTask": "每个",
     "wastedShare": "浪费比例"
   },
+  "judgments": {
+    "title": "你的判断",
+    "answers": "回答问题",
+    "accepts": "验收",
+    "sendBacks": "退回",
+    "stops": "中止或搁置",
+    "count": "次数"
+  },
   "list": {
+    "asOfDay": "截至 {{day}} 结束时",
+    "asOfNow": "截至当前",
     "back": "列表",
     "close": "关闭",
     "count_other": "{{n}} 个",
@@ -320,6 +338,7 @@
   "unit": {
     "conversations_other": "个",
     "countWords": "yes",
+    "days_other": "天",
     "hours": "小时",
     "join": "{{value}} {{unit}}",
     "joinTight": "{{value}}{{unit}}",
@@ -386,6 +405,16 @@
     "wastedStalled": "待验收或搁置",
     "wastedStoppedWithin": "其中已中止",
     "wastedStalledWithin": "其中待验收或搁置"
+  },
+  "waitingForUser": {
+    "title": "等待你处理的任务"
+  },
+  "waitAges": {
+    "title": "等待天数",
+    "under1Day": "不到 1 天",
+    "from1To3Days": "1–3 天",
+    "from3To7Days": "3–7 天",
+    "atLeast7Days": "7 天及以上"
   },
   "waits": {
     "away": "不在",

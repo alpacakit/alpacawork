@@ -6,8 +6,8 @@ import type { RunRecord } from '@alpacawork/contract/run';
 import type { AnalysisUsageCounts } from '@alpacawork/contract/analysis';
 import { taskLogsOf } from '../control/task-history.js';
 import { Slices } from './slices.js';
-import { beganBefore, clocks, reviewRounds, type Round, laterInstructions, firstConversations, launchOf, modelRun, prLinks, taskOutcome, userQuestions,
-  type Launch, type ModelRun, type Outcome, type RunEvidence, type UserQuestion } from './rules.js';
+import { beganBefore, clocks, reviewRounds, type Round, laterInstructions, firstConversations, launchOf, modelRun, prLinks, taskOutcome, userJudgments, userQuestions,
+  userWaits, type UserWait, type Judgment, type Launch, type ModelRun, type Outcome, type RunEvidence, type UserQuestion } from './rules.js';
 import { tallyEligible } from './tally-scope.js';
 import type { Activity } from './presence.js';
 
@@ -18,6 +18,7 @@ export type TaskNode = {
 export type Unit = {
   node: TaskNode; outcome: Outcome; log: readonly TaskLog[]; ownQuestions: UserQuestion[];
   childQuestions: UserQuestion[]; questions: number;
+  judgments: Judgment[];
   /** The user's questions of the subtree asked while the unit was open (`questions` counts them). */
   asked: UserQuestion[]; answers: number; workers: number; children: number; prs: Set<string>;
   firstOwner: ModelRun | null; launches: readonly FactLaunch[]; wasteByTask: ReadonlyMap<string, Waste>;
@@ -147,10 +148,12 @@ function unitFacts(node: TaskNode, ids: readonly string[], logs: ReadonlyMap<str
   values: ReadonlyMap<string, ReadonlySet<string>>, firstOwner: RunEvidence | null, launches: readonly FactLaunch[],
   wasteByTask: ReadonlyMap<string, Waste>, memberIds: readonly string[]): Unit {
   const log = logs.get(node.id) ?? [];
-  const ownQuestions = userQuestions(log), childQuestions: UserQuestion[] = [], prs = new Set<string>();
+  const ownQuestions = userQuestions(log), childQuestions: UserQuestion[] = [], judgments: Judgment[] = [], prs = new Set<string>();
   for (const id of ids) {
     const history = logs.get(id) ?? [];
-    if (id !== node.id) childQuestions.push(...userQuestions(history));
+    const questions = id === node.id ? ownQuestions : userQuestions(history);
+    if (id !== node.id) childQuestions.push(...questions);
+    for (const judgment of userJudgments(history, questions)) judgments.push(judgment);
     for (const link of values.get(id) ?? []) prs.add(link);
     const reports = history.filter(entry => entry.kind === 'reported').flatMap(entry => [entry.title ?? '', entry.description ?? '']);
     for (const link of prLinks(reports)) prs.add(link);
@@ -164,9 +167,20 @@ function unitFacts(node: TaskNode, ids: readonly string[], logs: ReadonlyMap<str
   const workers = new Set(memberIds);
   // The placement row remembers its final role. Its history retains member assignments before a promotion.
   for (const entry of log) if (entry.placementEffect === 'member' && entry.placementId) workers.add(entry.placementId);
-  return { node, outcome, log, ownQuestions, childQuestions, questions: questions.length, asked: questions,
+  return { node, outcome, log, ownQuestions, childQuestions, judgments, questions: questions.length, asked: questions,
     answers: questions.filter(question => question.answered).length, workers: workers.size, children: ids.length - 1, prs,
     firstOwner: firstOwner && modelRun(firstOwner), launches, wasteByTask, instructions };
+}
+
+// Wait segments depend on history alone, so unchanged unit facts keep them across scopes, zones and reads.
+const waitSegments = new WeakMap<Unit, readonly UserWait[]>();
+export function unitWaits(unit: Unit) {
+  let waits = waitSegments.get(unit);
+  if (!waits) {
+    waits = userWaits(unit.log, unit.ownQuestions, unit.childQuestions, Date.parse(unit.outcome.requestedAt));
+    waitSegments.set(unit, waits);
+  }
+  return waits;
 }
 
 /**

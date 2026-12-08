@@ -139,12 +139,12 @@ export const gapTone = (value: number, previous: number, better?: "up" | "down")
   !better || value === previous ? "text-muted" : (value > previous) === (better === "up") ? "text-done" : "text-turn";
 
 /** A number: its name, the value, and the span before on one line. */
-export function Num({ label, square, kind, value, previous, length, onOpen, after, className = "w-43 narrow:w-auto" }: {
-  label: string; square?: string; kind: Kind; value: number | null; previous: number | null; length: number; onOpen?: () => void; after?: ReactNode; className?: string;
+export function Num({ label, square, kind, value, previous, length, onOpen, beside, after, className = "w-43 narrow:w-auto" }: {
+  label: string; square?: string; kind: Kind; value: number | null; previous: number | null; length: number; onOpen?: () => void; beside?: ReactNode; after?: ReactNode; className?: string;
 }) {
   return <div className={cn("min-w-0", className)}>
     <div className="mb-1 flex items-baseline text-base whitespace-nowrap text-muted">{square && <TextMark><Square className={square} /></TextMark>}{label}</div>
-    <Value kind={kind} value={value} onOpen={value ? onOpen : undefined} />
+    <Value kind={kind} value={value} onOpen={value ? onOpen : undefined} />{beside}
     {value !== null && <Compare kind={kind} value={value} previous={previous} length={length} />}
     {after}
   </div>;

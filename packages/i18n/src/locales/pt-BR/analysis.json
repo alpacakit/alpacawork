@@ -138,9 +138,13 @@
   "colon": ": ",
   "day": "{{weekday}} {{day}}",
   "def": {
+    "waitingForUserText": "Tarefas que aguardavam sua revisão ou resposta ao fim de cada intervalo e do período (neste momento, no caso de hoje). Tarefas adiadas ficam de fora",
+    "waitAgesText": "Proporção das tarefas que aguardavam naquele momento, pelos dias desde o início da espera. Se a espera passa direto de revisão para resposta, ou vice-versa, ela é contada desde o início",
     "acceptedText": "Tarefas que você aceitou. A taxa sem correções, o tempo, as revisões, as perguntas para você e os PRs relacionados contam só tarefas aceitas",
+    "acceptsText": "Vezes que você marcou uma tarefa como concluída, mesmo quando ela não aguardava sua revisão",
     "after": "Instruções adicionadas durante o trabalho não contam. A taxa aparece a partir de 10 tarefas aceitas.",
     "aiText": "Tempo em andamento com uma IA trabalhando",
+    "answersText": "Inclui as perguntas que você retirou com uma instrução em vez de uma resposta",
     "cacheText": "Leituras e gravações do cache. Ao continuar uma conversa, reler o contexto anterior conta aqui",
     "callsText": "Uma ferramenta ou MCP conta cada vez que é chamada. Uma skill conta uma vez por início, por mais que seja usada",
     "conversationName": "Em uma conversa nova",
@@ -152,6 +156,8 @@
     "finishedTasksText": "Tarefas aceitas e tarefas paradas. Uma tarefa aceita conta no dia em que foi aceita pela primeira vez",
     "inputName": "Entrada",
     "inputText": "O que a IA leu, sem leituras e gravações de cache (contam como cache)",
+    "judgmentReviewText": "As decisões sobre resultados que aguardavam sua revisão entram em “Aceitas” ou “Devolvidas”",
+    "judgmentsText": "Vezes que você respondeu a uma pergunta ou aceitou, devolveu, parou ou adiou uma tarefa, contadas no dia em que você fez isso. Cada vez conta, mesmo na mesma tarefa",
     "launchName": "Inícios",
     "launchText": "Vezes que uma IA foi iniciada. Não conta instruções adicionadas a uma já em execução",
     "lead": "Tarefas aceitas que atendem às três condições",
@@ -172,16 +178,18 @@
     "questionsText": "Perguntas que a IA fez a você entre o pedido e o fim, incluindo as retiradas",
     "runName": "Tempo de execução",
     "runText": "Tempo total em execução da IA, somando cada execução simultânea",
+    "sendBacksText": "Vezes que você devolveu um resultado que aguardava sua revisão para correções",
     "sinceName": "Contado desde",
     "sinceText": "Skills, ferramentas e MCP contam só os inícios a partir de {{date}}",
     "skillName": "Skills",
     "skillText": "Inícios que chamaram a skill ou leram seus documentos; cada início conta uma vez por skill",
+    "stopsText": "Vezes que você parou ou adiou uma tarefa. Retomar uma tarefa adiada não conta",
     "submitsText": "Vezes que a tarefa foi enviada para sua revisão antes do aceite",
     "three": "Nenhuma instrução depois de aceita (se chegar, deixa de contar)",
     "tokensName": "Tokens",
     "tokensText": "Saída + entrada + leituras e gravações de cache, incluindo tarefas em andamento",
-    "tokensUnknown_one": "Os totais de tokens excluem {{count}} início sem dados de tokens",
     "tokensUnknown_many": "Os totais de tokens excluem {{count}} inícios sem dados de tokens",
+    "tokensUnknown_one": "Os totais de tokens excluem {{count}} início sem dados de tokens",
     "tokensUnknown_other": "Os totais de tokens excluem {{count}} inícios sem dados de tokens",
     "toolName": "Ferramentas",
     "toolText": "Executar comandos, ler e gravar arquivos etc. Sem as chamadas dentro de subagentes",
@@ -217,7 +225,17 @@
     "perTask": "Por tarefa",
     "wastedShare": "Percentual desperdiçado"
   },
+  "judgments": {
+    "title": "Suas decisões",
+    "answers": "Perguntas respondidas",
+    "accepts": "Aceitas",
+    "sendBacks": "Devolvidas",
+    "stops": "Paradas ou adiadas",
+    "count": "Quantidade"
+  },
   "list": {
+    "asOfDay": "Ao fim de {{day}}",
+    "asOfNow": "Neste momento",
     "back": "Voltar à lista",
     "close": "Fechar",
     "count_one": "{{n}} tarefa",
@@ -348,6 +366,9 @@
     "conversations_many": "conversas",
     "conversations_other": "conversas",
     "countWords": "no",
+    "days_one": "dia",
+    "days_many": "dias",
+    "days_other": "dias",
     "hours": "h",
     "join": "{{value}} {{unit}}",
     "joinTight": "{{value}} {{unit}}",
@@ -425,6 +446,16 @@
     "wastedStalled": "Aguardando revisão ou adiadas",
     "wastedStoppedWithin": "Incl. paradas",
     "wastedStalledWithin": "Incl. em revisão ou adiadas"
+  },
+  "waitingForUser": {
+    "title": "Tarefas que aguardam você"
+  },
+  "waitAges": {
+    "title": "Dias de espera",
+    "under1Day": "Menos de 1 dia",
+    "from1To3Days": "De 1 a 3 dias",
+    "from3To7Days": "De 3 a 7 dias",
+    "atLeast7Days": "7 dias ou mais"
   },
   "waits": {
     "away": "Ausente",

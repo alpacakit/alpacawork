@@ -32,6 +32,22 @@ export function calendar(timeZone: string) {
   };
 }
 
+/** Last millisecond of a closed civil day in the same zone used to date the record. */
+export function endOfDay(day: string, date: ReturnType<typeof calendar>) {
+  const midnight = Date.parse(day);
+  // Start after every possible local end of this day. Search back by quarter hours so even a
+  // day that repeats around midnight uses its final end; the last quarter gives the exact boundary.
+  let after = midnight + 2 * 86_400_000;
+  while (date(after - QUARTER) > day) after -= QUARTER;
+  let before = after - QUARTER;
+  while (after - before > 1) {
+    const at = Math.floor((after + before) / 2);
+    if (date(at) > day) after = at;
+    else before = at;
+  }
+  return before;
+}
+
 export function makeHead(project: string | null, timeZone: string, today: string, firstDay: string | null,
   input: { period?: AnalysisPeriod; end?: string; from?: string; to?: string }): AnalysisHead {
   const end = input.to ?? input.end ?? today;

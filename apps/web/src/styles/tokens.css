@@ -175,6 +175,8 @@
   --trend: oklch(52% 0.14 295);
   --wasted-trend: oklch(50% 0.13 25);
   --stalled-part: oklch(70% 0.14 85);
+  /* Answers in the judgment bars: turquoise, lighter than the neighbouring accepted green in the light theme. */
+  --answered: oklch(69% 0.105 195);
   --diff-add: oklch(97% 0.035 150);
   --diff-del: oklch(97% 0.025 20);
   --diff-add-word: oklch(91% 0.075 150);
@@ -189,6 +191,11 @@
   --raised: var(--lit);
   /* The analysis's bar colours that are mixed, as variables of their own: a chart paints a narrow bin's parts in one
      element from them (features/analysis/rows.tsx), as every bar colour is a variable named as its class. */
+  /* Waiting age stacks, from the lightest (under one day) to the strongest (seven days or more). */
+  --wait-age-1: color-mix(in oklab, var(--turn) 30%, var(--bg));
+  --wait-age-2: color-mix(in oklab, var(--turn) 53%, var(--bg));
+  --wait-age-3: color-mix(in oklab, var(--turn) 77%, var(--bg));
+  --wait-age-4: var(--turn);
   --reworked: color-mix(in oklab, var(--turn) 74%, var(--bg));
   --stopped-part: color-mix(in oklab, var(--stopped) 62%, var(--bg));
   --rest: var(--rest-time);
@@ -272,6 +279,8 @@
   --trend: oklch(76% 0.11 295);
   --wasted-trend: oklch(74% 0.11 25);
   --stalled-part: oklch(82% 0.13 95);
+  /* On dark ground the answers are deeper than the neighbouring accepted green. */
+  --answered: oklch(58% 0.09 195);
   --diff-add: oklch(25% 0.045 150);
   --diff-del: oklch(25% 0.05 20);
   --diff-add-word: oklch(34% 0.08 150);
@@ -371,12 +380,15 @@
   --color-reworked: var(--reworked);
   --color-stopped-part: var(--stopped-part);
   --color-stalled-part: var(--stalled-part);
+  --color-answered: var(--answered);
   --color-rest: var(--rest);
   /* The chosen span on the analysis's charts: a band through every row, fainter than the day pointed at (rule). */
   --color-span-band: color-mix(in oklab, var(--ink) 4%, transparent);
   --color-day-band: var(--day-band);
   --color-series-1: var(--series-1); --color-series-2: var(--series-2); --color-series-3: var(--series-3);
   --color-series-4: var(--series-4); --color-series-5: var(--series-5); --color-series-other: var(--series-other);
+  --color-wait-age-1: var(--wait-age-1); --color-wait-age-2: var(--wait-age-2);
+  --color-wait-age-3: var(--wait-age-3); --color-wait-age-4: var(--wait-age-4);
   --color-effort-1: var(--effort-1); --color-effort-2: var(--effort-2); --color-effort-3: var(--effort-3);
   --color-effort-4: var(--effort-4); --color-effort-5: var(--effort-5); --color-effort-6: var(--effort-6);
   --color-effort-none: var(--effort-none);
