@@ -1,4 +1,4 @@
-import { OTHER_WORD, STOP_WORD, choiceWord } from "@alpacawork/contract";
+import { OTHER_WORD, STOP_WORD, choiceWord, readAnswerParts } from "@alpacawork/contract";
 import { taskStatement } from "@alpacawork/contract/coordinator";
 /**
  * A question's `decide` items (what it asks, fixed when it was asked: the task view's `questions[].decide`) as the
@@ -68,7 +68,8 @@ export type ReadAnswerTo = {
  * a label (the app's `other` and `stop` included). When `picks` names the choice, its own word cuts the label, so
  * `1-B、ただし…` leaves the words after the punctuation; without a pick the label is cut at the first Japanese
  * punctuation the server uses for a run-on word. `chosen` keeps the labels' words in order, `other` says one was Other,
- * and `rest` is what the person wrote after them.
+ * and `rest` is what the person wrote after them. With `keepUnbacked`, a label `picks` does not back (and that is not
+ * Other or Stop) stays in `rest` with the words after it, because an unrecognised label is the person's own text.
  */
 export type AnswerLabels = { chosen: string[]; other: boolean; rest: string };
 const TASK_LABEL = /^\s*(?:T\d+(?:（[^\n]*?）)?\s+)?/;
@@ -76,7 +77,7 @@ const ANSWER_LABEL = /^([1-9]\d{0,2})-(\S+)[ \t]*/;
 const PUNCTUATION = /^[。．.、,，!！?？)）]+/;
 const RUN_ON = /[。、，．]/;
 const indent = (text: string) => text.replace(/^[ \t]*/, "");
-export function readAnswerLabels(words: string, picks?: readonly { n: number; choice: string }[]): AnswerLabels {
+export function readAnswerLabels(words: string, picks?: readonly { n: number; choice: string }[], keepUnbacked = false): AnswerLabels {
   const picked = new Map((picks ?? []).map(pick => [String(pick.n), choiceWord(pick.choice)]));
   const chosen: string[] = [];
   let rest = indent(words.replace(TASK_LABEL, "").trimStart()), other = false;
@@ -89,6 +90,7 @@ export function readAnswerLabels(words: string, picks?: readonly { n: number; ch
       continue;
     }
     const cut = token.search(RUN_ON), word = cut === -1 ? token : token.slice(0, cut);
+    if (keepUnbacked && word !== OTHER_WORD && word !== STOP_WORD) break;
     rest = rest.slice(prefix + word.length);
     if (cut !== -1) rest = rest.slice(1);
     rest = indent(rest);
@@ -98,11 +100,16 @@ export function readAnswerLabels(words: string, picks?: readonly { n: number; ch
 }
 /**
  * The words an answer wrote after the Task it was addressed to and its choices' labels. The Task is taken off with
- * `taskStatement`, so a message that opens with `T12（title） 1-B` leaves what stands after the label.
+ * `taskStatement`, so a message that opens with `T12（title） 1-B` leaves what stands after the label. With
+ * `keepUnbacked`, a label no pick backs stays with the words (see `readAnswerLabels`).
  */
-export function answerWords(text: string, taskId: string, picks?: readonly { n: number; choice: string }[]): string | null {
-  return readAnswerLabels(taskStatement(text, taskId), picks).rest.trim() || null;
+export function answerWords(text: string, taskId: string, picks?: readonly { n: number; choice: string }[], keepUnbacked = false): string | null {
+  return readAnswerLabels(taskStatement(text, taskId), picks, keepUnbacked).rest.trim() || null;
 }
+/** The choices a question offers as `readAnswerParts` reads them: the server's own reading of an answer's labels. */
+const askedChoices = (questions: readonly Question[]) => questions.map(question => ({
+  decide_choices: question.choices.map(choice => ({ decide_choice: choice.name, decide_choice_recommended: choice.recommended ?? "" })),
+}));
 export function readAnswerTo(questions: readonly Question[], answer: { picks?: readonly { n: number; choice: string }[]; answerText?: string; quote?: string }, taskId: string): ReadAnswerTo {
   const byNumber = new Map(questions.map(question => [question.n, question.choices]));
   const picks = new Map<string, string>();
@@ -112,5 +119,20 @@ export function readAnswerTo(questions: readonly Question[], answer: { picks?: r
   }
   // The Coordinator may carry the user's words with a supplement of its own; the quote is what the person said.
   const text = (answer.quote?.trim() || answer.answerText?.trim()) ?? null;
-  return { picks, words: text ? answerWords(text, taskId, answer.picks) : null };
+  // Old answers (and relayed ones) carry no picks. Their words name the choices the same way the server reads them, so
+  // read that same text once and let it back both the marks and the words after them. An empty answer read is no
+  // answer: every label then stays as the person wrote it.
+  const labels = text && picks.size === 0 ? readAnswerParts(askedChoices(questions), text) : null;
+  const resolved: { n: number; choice: string }[] = [...picks].map(([n, choice]) => ({ n: Number(n), choice }));
+  for (const item of labels?.items ?? []) {
+    const choice = item.kind === "choice" ? byNumber.get(String(item.n))?.[item.choice - 1] : undefined;
+    if (!choice) continue;
+    picks.set(String(item.n), choice.name);
+    resolved.push({ n: item.n, choice: choice.name });
+  }
+  return { picks, words: text ? answerWords(text, taskId, resolved, true) : null };
+}
+/** An answer's words after the labels of the choices its picks name; without picks it is the answer whole. */
+export function answerWithoutPicks(words: string, picks?: readonly { n: number; choice: string }[]): string {
+  return picks?.length ? readAnswerLabels(words, picks, true).rest : words;
 }

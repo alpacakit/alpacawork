@@ -11,7 +11,7 @@ import { resources } from "@/data/resources";
 import { turnResources } from "@/data/turns";
 import type { HistoryRow, NameEnd } from "@/domain/history-rows";
 import { carriesAnswer } from "@/domain/history-turns";
-import { readAnswerLabels } from "@/domain/questions";
+import { answerWithoutPicks } from "@/domain/questions";
 import { tokenText } from "@/domain/tokens";
 import { agentLabel, agentModelName, modelLabel, type ModelLabel } from "@/domain/agent-label";
 import { AgentLabel } from "@/features/people/AgentLabel";
@@ -297,9 +297,6 @@ function Whole({ job, part, home, reading, readingAnchor, close, say }: {
   </DetailBody>;
 }
 
-/** An answer's words after the labels of the choices it was read as naming. */
-const withoutPicks = (words: string, picks: HistoryRow["report"]["picks"]) => readAnswerLabels(words, picks).rest;
-
 function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, readingAnchor, verdict, jump, lines, used, open, onOpenChange }: {
   row: HistoryRow; at: string; sender?: TurnSeat; receiver?: TurnSeat; named: boolean; namedSeats: boolean; reading: WorkReading; readingAnchor?: string;
   verdict: TurnVerdict | null; jump?: (id: string) => void; lines: ReactNode; used: TurnJob | null; open?: boolean; onOpenChange?: (open: boolean) => void;
@@ -317,7 +314,7 @@ function RecordRow({ row, at, sender, receiver, named, namedSeats, reading, read
   const saidAs = carriesAnswer(row) ? "answer" : report.kind === "dialogue" ? "request" : report.kind === "report" && report.set === "done" ? "done" : report.kind;
   const original = report.note?.title ?? (answer ? report.answerText ?? report.quote ?? report.text : report.text);
   const picks = report.picks?.map(pick => pick.choice).join(" · ");
-  const text = compact(taskStatement([picks, answer ? withoutPicks(original, report.picks) : original].filter(Boolean).join(" · "), reading.taskId));
+  const text = compact(taskStatement([picks, answer ? answerWithoutPicks(original, report.picks) : original].filter(Boolean).join(" · "), reading.taskId));
   const body = report.note?.description ?? report.description;
   const more = !!body && body.trim() !== text;
   const detail = useVerdictDetails(verdict, jump);
