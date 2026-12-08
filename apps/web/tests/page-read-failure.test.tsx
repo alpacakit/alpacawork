@@ -1,10 +1,13 @@
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { ApiError } from "../src/data/client";
+import { applyConnection } from "../src/data/connection";
 import { PageReadFailure, type PageRead, type ReadView } from "../src/features/tree/PageReadFailure";
 
 beforeAll(() => startI18n());
+// These page lists stand for a page that already has its index, not one still opening.
+beforeEach(() => applyConnection({ state: "live", fresh: true, writable: true }));
 afterEach(cleanup);
 
 const failedNextPage = (error: Error): PageRead => ({ data: { pages: [] }, hasNextPage: true, isFetchingNextPage: false, isPending: false, isFetching: false,

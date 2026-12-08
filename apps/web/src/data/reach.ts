@@ -1,6 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
 import { create } from "zustand";
-import { useConnection } from "./connection";
+import { feedOutOfReach, useConnection } from "./connection";
 import type { Connection } from "./feed";
 
 /**
@@ -14,11 +14,11 @@ export const browserOnline = () => onlineManager.isOnline();
  * Out of reach is a try that failed (or the feed that stopped, or a browser that says it is offline), not a
  * subscription still opening. A new subscription is `connecting` with no failure while its whole index is on its way
  * (1 to 7 seconds measured), whatever opened it: the page opening, a pull to refresh, a return to the page. That is the
- * progress line's loading, never offline. `useConnection.offline` (no proven reachability) still holds back reads and
- * writes meanwhile; this is only what the screen says.
+ * progress line's loading, never offline. `useConnection.offline` (connection.ts's `offlineOf`) is this same rule plus
+ * a session that has not received its first whole index yet; this is only what the screen says.
  */
 export const outOfReach = ({ state, failures }: Pick<Connection, "state" | "failures">, online: boolean) =>
-  state !== "live" && (!online || state === "stopped" || failures > 0);
+  feedOutOfReach({ state, failures }, online);
 
 /**
  * Whether the screen says it is out of reach: out of reach for longer than `OFFLINE_SHOWN_AFTER_MS`. One fact with one

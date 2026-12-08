@@ -26,6 +26,49 @@ GitHub Release text, and folds the full list of pull requests below it by itself
 - Do not edit a section after its version is released.
 -->
 
+## 0.1.14
+
+The task checklist now opens at the top of History, on the same screen as the work it checks. The browser receives less data while agents work.
+
+**Update:** Settings → Update, or `alpacawork deploy npm:alpacawork@0.1.14`. From 0.1.13, the update can run while agents are working. From 0.1.0-beta.9 or earlier, follow the [older-beta update instructions](https://github.com/alpacakit/alpacawork/blob/v0.1.1/CHANGELOG.md#011), using `alpacawork@0.1.14` in step 4.
+
+### Before going offline
+
+After updating, use the same browser and device you'll use offline. While you're still connected:
+
+1. From Awaiting review, open each task you want to read offline.
+2. Wait for each task's report to appear in History.
+
+When you're offline:
+
+1. Open the same alpacawork address in that browser.
+2. Open the task from the home list and read the saved report text in History.
+
+The browser keeps saved reports for up to seven days. Reconnect to load files, images or videos that are unavailable offline. ([#452](https://github.com/alpacakit/alpacawork/pull/452))
+
+### Highlights
+- **Checklist in History.** The checklist moves from the Context tab to the top of History. Select the Checklist row to see the checks directly below it on desktop or mobile. A check with more than one result shows its earlier verdicts and its latest result under its title. ([#431](https://github.com/alpacakit/alpacawork/pull/431), [#455](https://github.com/alpacakit/alpacawork/pull/455), [#456](https://github.com/alpacakit/alpacawork/pull/456), [#461](https://github.com/alpacakit/alpacawork/pull/461))
+- **Guidance for writing questions.** Task agents are instructed to put each fact where you first need it when reading a question and its choices. ([#447](https://github.com/alpacakit/alpacawork/pull/447), [#450](https://github.com/alpacakit/alpacawork/pull/450), [#457](https://github.com/alpacakit/alpacawork/pull/457))
+
+### Screens
+- Each request's result shows its check counts once: beside the time and tokens when collapsed, and below the text when expanded. ([#461](https://github.com/alpacakit/alpacawork/pull/461))
+- After an agent reports a task done, the task stays under In progress in the home list until the agent finishes. It then moves to Awaiting review and the review notification appears. ([#459](https://github.com/alpacakit/alpacawork/pull/459))
+- With a task open beside the home list, the day lines (Today, Yesterday and their dates) stay on one line. ([#462](https://github.com/alpacakit/alpacawork/pull/462))
+- With the task details pane widened, a list row's time note at the left edge ("From 22:38") keeps its time when it fits, instead of shrinking to an icon. ([#460](https://github.com/alpacakit/alpacawork/pull/460))
+- The coordinator conversation has a thin scrollbar. With a mouse, it shows only while the pointer is over the conversation. ([#443](https://github.com/alpacakit/alpacawork/pull/443))
+- The snippet picker opens Settings → Snippets from a gear button, like the other menus. ([#466](https://github.com/alpacakit/alpacawork/pull/466))
+
+### Fixes
+- Closing an image or video viewer opened from a Markdown file returns you to the same place in the file. A viewer opened from History shows the report's images and videos in the report's order. ([#445](https://github.com/alpacakit/alpacawork/pull/445))
+- A choice you pick no longer changes height as it lands in the coordinator input, and stays visible above the input's controls. ([#453](https://github.com/alpacakit/alpacawork/pull/453))
+
+### Faster
+- On desktop, when you open a task's History with no task already open, its title and tabs appear first. The browser does less work when you open tasks, expand days in the home list or expand History records. ([#454](https://github.com/alpacakit/alpacawork/pull/454), [#463](https://github.com/alpacakit/alpacawork/pull/463), [#465](https://github.com/alpacakit/alpacawork/pull/465))
+- When an agent writes files, the open task refreshes just its Files list. Live agent activity arrives in smaller updates. ([#444](https://github.com/alpacakit/alpacawork/pull/444), [#449](https://github.com/alpacakit/alpacawork/pull/449))
+- Video thumbnail downloads stop once the first frame is available. The Analysis screen reuses work when you page through its task list. ([#451](https://github.com/alpacakit/alpacawork/pull/451), [#452](https://github.com/alpacakit/alpacawork/pull/452))
+
+If alpacawork helps you, a ⭐ on GitHub is welcome.
+
 ## 0.1.13
 
 Open a checklist item to see how its result came about. The AI plan limits menu and the AI settings are easier to read, on a phone too.

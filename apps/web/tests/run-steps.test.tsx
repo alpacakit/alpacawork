@@ -10,6 +10,7 @@ import { StepList, WorkLine, WorkMark, takeIn, useRunSteps } from '../src/featur
 import { stylesheet } from './stylesheet';
 import { ApiError } from '../src/data/client';
 import { TurnWork } from '../src/features/coordinator/parts';
+import { applyConnection } from '../src/data/connection';
 /** An answered turn whose Run took steps: its work opens from the line above its answer. */
 const AnswerSteps = ({ run }: { run: string }) => <TurnWork turn={{ id: 'turn', at: '2026-11-01T00:00:00.000Z', status: 'succeeded', workedBy: run }} />;
 
@@ -38,7 +39,9 @@ vi.mock('../src/data/run-steps', () => ({
 }));
 
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
-beforeEach(() => { server.steps = []; server.version = 0; server.generation = 1; server.details = new Map(); server.refuse = false; server.asked = []; server.missing = 0; });
+beforeEach(() => { server.steps = []; server.version = 0; server.generation = 1; server.details = new Map(); server.refuse = false; server.asked = []; server.missing = 0;
+  // A turn's steps stand on a page that already has its index, not one still opening.
+  applyConnection({ state: 'live', fresh: true, writable: true }); });
 afterEach(cleanup);
 
 const entry = (n: number, text: string, rest: Partial<RunStepEntry> = {}): Omit<RunStepEntry, 'changed'> => ({ n, id: `s${n}`, tool: 'Bash',

@@ -20,7 +20,7 @@ import { AwaitedLookup } from "./AwaitedLookup";
 import { failureCause, titleTurn } from "@/domain/lead";
 import { OpeningForm, focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { useDialogStore, type OpenInput } from "@/state/dialog-store";
-import { fileViewerOpen, readerOpenedByPress, readerShows, useNarrow, useViewStore } from "@/state/view-store";
+import { fileViewerOpen, readerOpenedByPress, readerShows, readerStartsWithHeading, useNarrow, useViewStore } from "@/state/view-store";
 import { readerWidthBeside, windowMargin } from "@/state/screen-settings";
 import { VIEW_BESIDE_WIDTH } from "./viewer/viewer-layout";
 import { ResponsibleSection } from "@/features/forms/ResponsibleInputs";
@@ -42,6 +42,7 @@ import { useConnection } from "@/data/connection";
 import { cn } from "@/lib/utils";
 import { hidesHeldContent } from "./ReaderReadState";
 import { appear, crossfade, moveAcross, useFadeIn } from "@/lib/motion";
+import { later } from "@/lib/later";
 import { usePanelGoing } from "./panel-going";
 import { cardFlying } from "./departure";
 import { unnameReader } from "./reader-copy";
@@ -90,6 +91,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   const open = reader.open && !!task;
   const coveredByCatalog = useCheckCatalog(state => !!task && state.place?.task === task.id);
   const openingInput = useDialogStore(state => state.dialog?.kind === "input" && state.dialog.taskId === selected ? state.dialog : null);
+  const headingFirst = useViewStore(readerStartsWithHeading) && mode !== "sheet" && !openingInput;
   const { titleRef, formRef } = useFocusOnOpen(open, openingInput);
   const pane = reader.pane;
   useAnswerCueLifetime(open ? task!.id : null, pane);
@@ -128,8 +130,6 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   const hidden = hidesHeldContent(assessment, fetching, !!detail) && !(pane === "task" && reports);
   const readReady = useReadReady();
   // Navigation may precede the personal checkpoint. A currently visible, qualified reader owns that later observation.
-  // A task opened from the screen takes its time until its content shows.
-  useEffect(() => { if (open && !hidden && detail && detail.id === task!.id) endTime('task', task!.id); }, [open, hidden, detail?.id, task?.id]);
   useEffect(() => {
     if (open && readReady && !hidden && assessment.project && detail) void markRead(task!.id);
   }, [open, readReady, hidden, assessment.project, detail?.id, task?.id]);
@@ -158,14 +158,15 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   // Closed, it goes back the way it came. A phone's sheet comes and goes by itself (TaskSheet).
   usePanelGoing(box, mode === "sheet" ? null : (now, before) => before.reader.open && !now.reader.open, mode === "overlay" ? "below" : "side", [mode]);
   const wasOpen = useRef(open);
+  const openedByPress = readerOpenedByPress({ reader });
   useLayoutEffect(() => {
     const surface = box.current;
-    if (open && !wasOpen.current && readerOpenedByPress() && mode !== "sheet") {
+    if (open && !wasOpen.current && openedByPress && mode !== "sheet") {
       // The page already says which edge the docked reader stands on.
       appear(surface, mode === "overlay" ? "below" : surface?.closest("[data-view-beside]") ? "left" : "right");
     }
     wasOpen.current = open;
-  }, [open]);
+  }, [open, mode, openedByPress]);
   // Another task shown in the open reader (a row pressed, a reference followed, Back), in a window or a phone's sheet: the
   // reader stays, what it showed dissolves into what it shows now, its reading column moving a little in the same turn
   // (crossfade). Another pane of the same task (a tab chosen) is the same turn under the head: the title and its tabs
@@ -262,6 +263,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
           <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{reading}</div>
         <div ref={column} data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
           className={cn(!wide && COLUMN.body, hidden && "invisible", dim && "opacity-50")}>
+        <ReaderBody headingFirst={headingFirst} measuredTask={!hidden && detail?.id === task.id ? task.id : null}>
         {/* A History read back too far to read again whole keeps what it showed, and offers its newest events instead. */}
         {pane === "task" && historyWindowRefused(history.error) && <Message data-read-failure tone="error" size="line" title={problemText(history.error)}
           action={{ label: t("reportFeed.jumpToLatest"), run: () => moveHistoryToLatest(client, root, task.id) }} />}
@@ -279,6 +281,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
           : pane === "stats" ? <TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope>
             : <LiveReaderPeople id={task.id}><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} /></LiveReaderPeople>}
         </>}</Loadable>}
+        </ReaderBody>
         </div>
         <SheetScrollRoom />
       </div>
@@ -306,6 +309,23 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
     {family}
     {sitting}
   </>;
+}
+
+function ReaderBody({ headingFirst, measuredTask, children }: { headingFirst: boolean; measuredTask: string | null; children: ReactNode }) {
+  const [shown, setShown] = useState(!headingFirst);
+  // A switch or a restored entry can take over while the initial heading is up.
+  if (!headingFirst && !shown) setShown(true);
+  useLayoutEffect(() => {
+    if (shown) return;
+    let active = true;
+    // On a throttled desktop, painting the heading first cut click response from 164 ms to 88 ms.
+    // Queue normal-priority rendering after this frame's paint, leaving input free to go first.
+    const frame = requestAnimationFrame(() => later(() => { if (active) setShown(true); }));
+    return () => { active = false; cancelAnimationFrame(frame); };
+  }, [shown]);
+  // Measure a task opening through its visible content commit, including a staged mount.
+  useEffect(() => { if (shown && measuredTask) endTime('task', measuredTask); }, [shown, measuredTask]);
+  return shown ? children : null;
 }
 
 /**
@@ -367,7 +387,8 @@ function AwaitedSurface({ address, mode, canDock }: { address: string; mode: Rea
  */
 function ReaderFrame({ sheet, whole, children }: { sheet: boolean; whole: boolean; children: ReactNode }) {
   const setWhole = useViewStore((state) => state.setReaderWhole);
-  const control = useTaskSheet({ whole, onWhole: setWhole, onAway: closeReaderStep, rising: readerOpenedByPress(), on: sheet });
+  const rising = useViewStore(readerOpenedByPress);
+  const control = useTaskSheet({ whole, onWhole: setWhole, onAway: closeReaderStep, rising, on: sheet });
   useCloseOnPressBehind(sheet && !whole, control.frame, closeReaderStep);
   return <SheetControlContext value={sheet ? { ...control, whole } : null}>
     <BottomSheetFrame ref={control.frame} whole={whole} on={sheet} style={sheet ? { zIndex: 20 } : undefined}>{children}</BottomSheetFrame>

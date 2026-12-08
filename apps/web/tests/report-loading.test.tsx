@@ -53,7 +53,7 @@ test("the real Reader starts history while view is outstanding, reuses it and re
 });
 
 test("a History still on its way shows only its placeholder, however long the view's read again takes", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
   try {
     const { value, data, index } = prepare();
     queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
@@ -61,6 +61,7 @@ test("a History still on its way shows only its placeholder, however long the vi
     const flush = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
     act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
     render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+    act(() => { vi.advanceTimersToNextFrame(); });
     await flush(0);
     await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer(viewsOf(value)[0]));
     // The view is read again while History has not come: the placeholder says the wait, not the line over it.
@@ -79,10 +80,9 @@ test("a Task opened with nothing held is drawn once, when its view and its Histo
   render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
   await waitFor(() => expect(calls.filter(c => /task\/(view|history)\?/.test(c.url))).toHaveLength(2));
   await act(async () => calls.find(c => c.url.includes("task/history?"))!.answer(page));
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
   // History came first: drawn now, what the view adds would move it.
+  await waitFor(() => expect(document.querySelectorAll("[data-reading-column] [data-skeleton]")).toHaveLength(1));
   expect(document.querySelector("[data-report-key]")).toBeNull();
-  expect(document.querySelectorAll("[data-reading-column] [data-skeleton]")).toHaveLength(1);
   await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer(viewsOf(value)[0]));
   await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:known"]')).not.toBeNull());
 });

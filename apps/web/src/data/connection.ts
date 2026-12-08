@@ -1,6 +1,6 @@
 import { readQuery, readIndex, evaluateRead, getReadProof, taskReadState, serverReadFacts, readEntry, readRefused } from './read-model';
 import { liveRead } from './resources';
-import { type QueryClient, type QueryKey } from '@tanstack/react-query';
+import { onlineManager, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
 
 import { validIntentConfirmation, type IntentConfirmation } from './write-intent';
@@ -8,25 +8,65 @@ import { create } from "zustand";
 import { i18n } from "@alpacawork/i18n";
 import type { Connection } from "./feed";
 
+const initialConnection = {
+  state: "connecting" as Connection["state"], message: () => i18n.t("workspace.connecting"), failures: 0,
+  fresh: false, writable: false, wholes: 0, reconnect: () => {}, refresh: async () => false,
+};
 /** The feed publishes native/stream reachability together; write access also needs the snapshot. */
-export const useConnection = create<Connection & {
-  /** No proven stream reachability, with or without a retained index. Native offline revokes it immediately. */
+type ConnectionStore = Connection & {
+  /** Reads stop only where the feed is known out of reach: not merely while a subscription is opening. */
   offline: boolean;
   /** Only resources may publish a live snapshot's write permission. Never restored from disk. */
   fresh: boolean;
   writable: boolean;
   lastReceivedAt?: number;
+  /** When the feed last stopped being live: a read received after it was answered under this visit, not a kept copy. */
+  leftLiveAt?: number;
   /** How many whole indexes have arrived (a first subscription's, or one `refresh` asked for). */
   wholes: number;
   reconnect: () => void;
   /** Subscribes again for the whole index and reads again what is shown; true once both are in. */
   refresh: () => Promise<boolean>;
-}>(() => ({
-  state: "connecting", message: () => i18n.t("workspace.connecting"), failures: 0,
-  offline: typeof navigator !== "undefined" && navigator.onLine === false, fresh: false, writable: false, wholes: 0, reconnect: () => {}, refresh: async () => false,
+};
+export const useConnection = create<ConnectionStore>(() => ({
+  ...initialConnection,
+  offline: offlineOf(initialConnection, initialConnection.fresh, typeof navigator !== "undefined" && navigator.onLine !== false),
 }));
-/** Calls `then` each time serve is back in reach after it was out of it: what was read in vain meanwhile is read again. */
-export const onBackInReach = (then: () => void) => useConnection.subscribe((next, before) => { if (before.offline && !next.offline) then(); });
+/**
+ * The feed is out of reach: the browser says it is offline, the feed stopped, or its last try failed. A subscription
+ * that is still opening is not out of reach.
+ */
+export function feedOutOfReach({ state, failures }: Pick<Connection, "state" | "failures">, online: boolean): boolean {
+  return state !== "live" && (!online || state === "stopped" || failures > 0);
+}
+/**
+ * The one rule for `offline`: reads stop only where the feed is known out of reach. A browser that says it is
+ * offline, a feed that stopped, or a try that failed holds them; so does a session that has not received its first
+ * whole index yet (`fresh` is false), because the list the reads belong to is still on its way. After that, a
+ * reconnect (a return to the page, a network coming back) sends reads until one of its tries fails.
+ */
+export function offlineOf(facts: Pick<Connection, "state" | "failures">, fresh: boolean, online: boolean): boolean {
+  return feedOutOfReach(facts, online) || facts.state !== "live" && !fresh;
+}
+type ConnectionFacts = Omit<ConnectionStore, "offline">;
+/** Publishes connection facts with `offline` derived by `offlineOf`, so no caller decides it on its own. */
+export const applyConnection = (patch: Partial<ConnectionFacts> | ((was: ConnectionFacts) => Partial<ConnectionFacts>)) =>
+  useConnection.setState((was) => {
+    const next = typeof patch === "function" ? patch(was) : patch;
+    const merged = { ...was, ...next };
+    // Leaving live starts what a later read must have arrived after to stand for this visit (see heldReadIsCurrent).
+    if (was.state === "live" && merged.state !== "live" && next.leftLiveAt === undefined) merged.leftLiveAt = Date.now();
+    const offline = offlineOf(merged, merged.fresh, onlineManager.isOnline());
+    // Reads that resume without a live feed start anew as well: what was read before the outage is checked again.
+    if (was.offline && !offline && merged.state !== "live") merged.leftLiveAt = Date.now();
+    const written = merged.leftLiveAt === was.leftLiveAt ? next : { ...next, leftLiveAt: merged.leftLiveAt };
+    const changed = (Object.keys(written) as (keyof ConnectionFacts)[]).some((key) => !Object.is(was[key], merged[key]));
+    return !changed && Object.is(offline, was.offline) ? was : { ...written, offline };
+  });
+/** Calls `then` each time the feed is live again: serve is proven in reach, and what was read in vain meanwhile is read again. */
+export const onBackInReach = (then: () => void) => useConnection.subscribe((next, before) => {
+  if (before.state !== "live" && next.state === "live") then();
+});
 
 /** Sending needs a snapshot received in this session and a reachable feed. */
 let writeClient: WeakRef<QueryClient> | undefined;

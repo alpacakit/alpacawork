@@ -425,7 +425,9 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
   // Reads the server would answer, put in the cache now and again by TestWorkspace (a test may clear it in between).
   const seed = () => {
     const connection = useConnection.getState();
-    const openingLive = connection.state === 'connecting' && !connection.fresh && !connection.offline;
+    // A page the fixture serves before anything arrived is the one its feed would make live with this index. A test
+    // that marks the connection out of reach itself does so after a receipt, so `fresh` tells the two apart.
+    const openingLive = connection.state === 'connecting' && !connection.fresh && navigator.onLine !== false;
     const heldIndex = queryClient.getQueryData<ProjectedIndexDTO>(['index']);
     const nextIndex = { ...(heldIndex?.root === index.root ? heldIndex : index), tasks: index.tasks, placements: index.placements, runs: index.runs, workingTurns: index.workingTurns, projects: index.projects, projectShelfVersion: index.projectShelfVersion, writable: index.writable };
     if (JSON.stringify(heldIndex) !== JSON.stringify(nextIndex)) queryClient.setQueryData(['index'], nextIndex);
