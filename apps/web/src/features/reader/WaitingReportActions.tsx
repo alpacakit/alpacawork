@@ -89,9 +89,9 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
  * One choice of a question as both its waiting and its closed form draw it: its name, the recommended mark, what
  * choosing it means and what the asker said about it. `press` makes it the waiting question's button; without it the
  * choice is a record of what was offered, and `selected` adds the check that says it was picked. Recommended takes the
- * orange of what waits on you only while the question waits. On a record its mark is a quiet Tag and its reason reads in
- * the ink of the choice's own words, so the one colour left is what you picked and the reason never reads as the grey
- * name of the next choice.
+ * orange of what waits on you only while the question waits, as a mark beside the name. On a record the mark leaves the
+ * name (and so the picked box, whose colour stays the only one) and heads its reason's line as a quiet Tag: the line
+ * says it is the recommendation, never the grey name of the next choice nor more of this choice's words.
  */
 function ChoiceItem({ task, onFollow, question, choice, selected, className, recommendedWord, stopMarkWord, chosenWord, press }: {
   task: MarkdownTask; onFollow: (id: string) => void; question: Question; choice: Choice; selected: boolean;
@@ -103,9 +103,8 @@ function ChoiceItem({ task, onFollow, question, choice, selected, className, rec
   const face = <>
     {other && <Icon name="edit" className="size-3.5 flex-none text-muted" />}
     <span className={!press && !selected ? "text-soft" : undefined}>{choice.name}</span>
-    {recommended && (press
-      ? <span data-recommended className="ml-1.5 flex-none rounded-full border border-turn bg-lit px-1.5 text-xs whitespace-nowrap text-turn">{recommendedWord}</span>
-      : <Tag data-recommended className="ml-1.5">{recommendedWord}</Tag>)}
+    {recommended && press && <span data-recommended
+      className="ml-1.5 flex-none rounded-full border border-turn bg-lit px-1.5 text-xs whitespace-nowrap text-turn">{recommendedWord}</span>}
     {isStop(question, choice) && <Icon name="close" aria-label={stopMarkWord} className="ml-1.5 size-3.5 flex-none text-muted" />}
     {!press && selected && <><Icon name="check" className="ml-1.5 size-3.5 flex-none text-party-you" /><span className="sr-only">{chosenWord}</span></>}
   </>;
@@ -117,7 +116,10 @@ function ChoiceItem({ task, onFollow, question, choice, selected, className, rec
         ? <div data-answer-choice className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid border-party-you bg-you-ground whitespace-normal text-left px-2.5 py-1 text-sm">{face}</div>
         : <div className="inline-flex items-center justify-center gap-1.5 border border-solid border-transparent px-2.5 py-1 whitespace-normal text-left text-sm">{face}</div>}
     {choice.text ? <div className="mt-type-close pl-2.5"><MarkdownBody text={choice.text} task={task} onFollow={onFollow} report /></div> : null}
-    {choice.recommended ? <p data-recommended-why className={cn("m-0 mt-type-close pl-2.5 text-sm", press && "text-turn")}>{choice.recommended}</p> : null}
+    {choice.recommended ? press
+      ? <p data-recommended-why className="m-0 mt-type-close pl-2.5 text-sm text-turn">{choice.recommended}</p>
+      : <p data-recommended-why className="m-0 mt-type-close flex items-baseline gap-2 pl-2.5 text-sm text-muted">
+        <Tag data-recommended>{recommendedWord}</Tag><span className="min-w-0">{choice.recommended}</span></p> : null}
   </div>;
 }
 
