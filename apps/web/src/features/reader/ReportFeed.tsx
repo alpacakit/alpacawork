@@ -1120,10 +1120,11 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
         heading ? LEADING_WORDS : faint ? FAINT_WORDS : mine || strong ? LEADING_WORDS : ROW_WORDS}`}>{words}</span></span>);
   const lines = <>
     <RailTime tinted mark={report.finish || taken ? FINISH_MARK : { kind: "said", tone: reportTone(report) }}><time dateTime={report.at}>{label(report.at)}</time></RailTime>
-    <RowName row={row} kindWord={kindWord} unmet={unmet} taken={taken} />
+    <RowName row={row} kindWord={kindWord} unmet={unmet} taken={taken} copyRoom={open && !!copy} />
     {/* Open, its copy stands just left of its ⌃ (HeadCopy): the head keeps that room free, so who said it and on which
-        model end before the copy's mark at any width (on a phone the mark is 16px in a 44px place to press). */}
-    <span data-row-chevron className={`col-start-3 row-start-1 flex items-center justify-self-end ${open && copy ? "pl-7 narrow:pl-6" : ""} ${opens ? "" : "invisible"}`}><DisclosureChevron open={open} /></span>
+        model end before the copy's mark at any width (on a phone the mark is 16px in a 44px place to press). The room is
+        taken inside the name's own column, so the third column never widens and the words under it keep their width. */}
+    <span data-row-chevron className={`col-start-3 row-start-1 flex items-center justify-self-end ${opens ? "" : "invisible"}`}><DisclosureChevron open={open} /></span>
     {/* What the row says, closed: up to two lines, whatever it is, so a row never keeps a line's room it does not use.
         Handed over to the body, the words leave as one, so the row never stands taller on the way than at either end. */}
     {/* What the Coordinator passed on says first where it went, with the conversation's own slip, on a line of its
@@ -1386,7 +1387,8 @@ const RECORD_HEAD = "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] con
  * (`unmet`: nobody's row took it up, so its line ends at its own mark), who a report went to
  * (namesUnmetRecipient) stands after who said it, quietly: its mark, and its word where the feed has the room.
  */
-function RowName({ row, kindWord, unmet, taken }: { row: HistoryRow; kindWord: string; unmet: boolean; /** Its result was taken as it is (useTakenAsIs). */ taken: boolean }) {
+function RowName({ row, kindWord, unmet, taken, copyRoom }: { row: HistoryRow; kindWord: string; unmet: boolean; /** Its result was taken as it is (useTakenAsIs). */ taken: boolean;
+  /** An open row's copy stands at its right, on the first line: keep its room in this column, never in the third. */ copyRoom?: boolean }) {
   const { reader: t } = useFeedWords();
   const urgent = row.report.kind === "urgent";
   const name = rowEnds(row), pair = "ends" in name && namesRecipient(row);
@@ -1396,7 +1398,7 @@ function RowName({ row, kindWord, unmet, taken }: { row: HistoryRow; kindWord: s
     : t("reportFeed.row.between", { from: words(name.ends[0]), to: words(name.ends[1]) });
   // The line itself keeps the 1px its tags stand out above and below its words (their py-px). A phone's tags
   // stand on the line with none.
-  return <span data-row-name className="col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft">
+  return <span data-row-name className={`col-start-2 row-start-1 flex min-w-0 items-baseline gap-x-1 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0 text-xs text-soft ${copyRoom ? "pr-7 narrow:pr-6" : ""}`}>
     <span data-row-said className="sr-only">{said}</span>
     <span data-row-kind className={`flex-none ${urgent ? "font-semibold text-turn" : ""}`}>{kindWord}</span>
     {row.older.length > 0 && <span data-row-times className="flex-none tabular-nums">{t("reportFeed.row.times", { n: row.older.length + 1 })}</span>}

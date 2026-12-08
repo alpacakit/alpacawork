@@ -1569,11 +1569,15 @@ test("a row's head says who sent it and on which model, in the same place closed
   expect(report.querySelector("[data-record] [data-rail-time] svg")?.getAttribute("class")).toContain("z-1");
   // The head is one size of text at every width: who said it is never set smaller than its time and kind.
   for (const part of report.querySelectorAll("[data-row-name], [data-row-ends], [data-row-end]")) expect(part.className).not.toMatch(/text-micro/);
-  // Open, its copy stands left of its chevron, and the head keeps that room free of its words.
+  // Open, its copy stands left of its chevron, and the head keeps that room free of its words: the room is taken in the
+  // name's own column, so the third column's width never changes with the open state.
   const room = () => head(report).querySelector(":scope > .col-start-3")!.className;
+  const named = () => head(report).querySelector<HTMLElement>(":scope > [data-row-name]")!.className;
   expect(room()).not.toContain("pl-7");
+  expect(named()).not.toContain("pr-7");
   fireEvent.click(head(report));
-  await waitFor(() => expect(room()).toContain("pl-7 narrow:pl-6"));
+  await waitFor(() => expect(named()).toContain("pr-7 narrow:pr-6"));
+  expect(room()).not.toContain("pl-7");
   // An agent's name is never cut to less than its first letters; one end alone keeps its agent at any width.
   const agent = tag(report).querySelector<HTMLElement>("[data-row-agent]")!;
   expect(agent.className).toContain("minmax(3ch,1fr)");
