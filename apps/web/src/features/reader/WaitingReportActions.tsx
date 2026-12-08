@@ -88,10 +88,11 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
 /**
  * One choice of a question as both its waiting and its closed form draw it: its name, the recommended mark, what
  * choosing it means and what the asker said about it. `press` makes it the waiting question's button; without it the
- * choice is a record of what was offered, and `selected` adds the check that says it was picked. Recommended stands beside
- * the name either way, so which choice was recommended reads from the names alone. While the question waits it takes
- * the orange of what waits on you; on a record it is a quiet Tag just outside the picked box, so the picked colour stays
- * the only one and no outline sits inside another.
+ * choice is a record of what was offered, and `selected` adds the check that says it was picked. Recommended stands right
+ * after the name either way, so which choice was recommended reads from the names alone. While the question waits it
+ * takes the orange of what waits on you; on a record it is a quiet Tag, after the name of a choice not picked and just
+ * outside the picked box, so the picked colour stays the only one and no outline sits inside another. It never wraps
+ * away from its name: a long name wraps inside its own box instead.
  */
 function ChoiceItem({ task, onFollow, question, choice, selected, className, recommendedWord, stopMarkWord, chosenWord, press }: {
   task: MarkdownTask; onFollow: (id: string) => void; question: Question; choice: Choice; selected: boolean;
@@ -103,8 +104,9 @@ function ChoiceItem({ task, onFollow, question, choice, selected, className, rec
   const face = <>
     {other && <Icon name="edit" className="size-3.5 flex-none text-muted" />}
     <span className={!press && !selected ? "text-soft" : undefined}>{choice.name}</span>
-    {recommended && press && <span data-recommended
-      className="ml-1.5 flex-none rounded-full border border-turn bg-lit px-1.5 text-xs whitespace-nowrap text-turn">{recommendedWord}</span>}
+    {recommended && (press
+      ? <span data-recommended className="ml-1.5 flex-none rounded-full border border-turn bg-lit px-1.5 text-xs whitespace-nowrap text-turn">{recommendedWord}</span>
+      : !selected && <Tag data-recommended className="ml-1.5">{recommendedWord}</Tag>)}
     {isStop(question, choice) && <Icon name="close" aria-label={stopMarkWord} className="ml-1.5 size-3.5 flex-none text-muted" />}
     {!press && selected && <><Icon name="check" className="ml-1.5 size-3.5 flex-none text-party-you" /><span className="sr-only">{chosenWord}</span></>}
   </>;
@@ -112,11 +114,11 @@ function ChoiceItem({ task, onFollow, question, choice, selected, className, rec
     {press ? <Button variant="outline" aria-pressed={selected} className={cn("whitespace-normal text-left", className,
       other && !selected && "border-dashed bg-transparent text-muted hover:text-ink", selected && "border-turn bg-picked hover:bg-picked-hover")}
       disabled={press.disabled} onMouseDown={press.onMouseDown} onClick={press.onClick}>{face}</Button>
-      : <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
-        {selected
-          ? <div data-answer-choice className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-solid border-party-you bg-you-ground whitespace-normal text-left px-2.5 py-1 text-sm">{face}</div>
-          : <div className="inline-flex items-center justify-center gap-1.5 border border-solid border-transparent px-2.5 py-1 whitespace-normal text-left text-sm">{face}</div>}
-        {recommended && <Tag data-recommended>{recommendedWord}</Tag>}</div>}
+      : selected
+        ? <div className="flex items-center gap-1.5">
+          <div data-answer-choice className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-sm border border-solid border-party-you bg-you-ground whitespace-normal text-left px-2.5 py-1 text-sm">{face}</div>
+          {recommended && <Tag data-recommended>{recommendedWord}</Tag>}</div>
+        : <div className="inline-flex items-center justify-center gap-1.5 border border-solid border-transparent px-2.5 py-1 whitespace-normal text-left text-sm">{face}</div>}
     {choice.text ? <div className="mt-type-close pl-2.5"><MarkdownBody text={choice.text} task={task} onFollow={onFollow} report /></div> : null}
     {choice.recommended ? <p data-recommended-why className={cn("m-0 mt-type-close pl-2.5 text-sm", press ? "text-turn" : "text-muted")}>{choice.recommended}</p> : null}
   </div>;
