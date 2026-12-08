@@ -221,11 +221,11 @@
     "sendBack": "Devueltas",
     "stop": "Detenidas o en pausa",
     "count": "Cantidad",
-    "text": "Veces que respondiste a una pregunta o aceptaste, devolviste, detuviste o pusiste en pausa una tarea. Cada decisión se cuenta el día en que la tomaste. Si lo hiciste dos veces en una tarea, cuenta dos veces",
-    "answerText": "Incluye las preguntas que retiraste al enviar una instrucción en lugar de una respuesta",
+    "text": "Veces que respondiste a una pregunta o aceptaste, devolviste, detuviste o pusiste en pausa una tarea, contadas el día en que lo hiciste. Cada vez cuenta, aunque sea en la misma tarea",
+    "answerText": "Incluye las preguntas que retiraste con una instrucción en vez de una respuesta",
     "acceptText": "Veces que diste una tarea por terminada, estuviera o no pendiente de revisión",
     "sendBackText": "Veces que devolviste un resultado pendiente de revisión para que lo corrigieran",
-    "stopText": "Veces que detuviste o pusiste en pausa una tarea. Reanudarla no cuenta",
+    "stopText": "Veces que detuviste o pusiste en pausa una tarea. Quitar la pausa no cuenta",
     "reviewText": "Las decisiones sobre resultados pendientes de revisión se cuentan en «Aceptadas» o «Devueltas»"
   },
   "list": {

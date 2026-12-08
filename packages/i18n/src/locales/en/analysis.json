@@ -213,11 +213,11 @@
     "sendBack": "Sent back",
     "stop": "Stopped or held",
     "count": "Count",
-    "text": "Times you answered a question, accepted, sent back, or stopped or held a task, counted on the day you did it. Doing it twice on one task counts twice",
-    "answerText": "Includes questions you withdrew by sending an instruction instead of an answer",
+    "text": "Times you answered a question, or accepted, sent back, stopped or held a task, counted on the day you did it. Each time counts, even on the same task",
+    "answerText": "Includes questions you withdrew with an instruction instead of an answer",
     "acceptText": "Times you marked a task done, whether or not it was awaiting your review",
-    "sendBackText": "Times you sent a result awaiting your review back for changes",
-    "stopText": "Stops and holds. Taking a task off hold is not counted",
+    "sendBackText": "Times you sent a result awaiting your review back for fixes",
+    "stopText": "Times you stopped a task or put it on hold. Taking a task off hold is not counted",
     "reviewText": "Responses to results awaiting your review count under Accepted or Sent back"
   },
   "list": {
