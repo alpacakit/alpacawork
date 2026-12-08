@@ -1,6 +1,16 @@
 {
   "checklistHistory": {
     "catalogAdded": "Check added to the list of checks: {{entry}}",
+    "catalogChanged": "Check changed in the list of checks: {{entry}}",
+    "changedField": "{{field}}: {{before}} → {{after}}",
+    "fields": {
+      "text": "Check",
+      "when": "When",
+      "pass": "Pass condition",
+      "how": "How to verify",
+      "command": "Command",
+      "path": "Folder"
+    },
     "globalLinked": "Global check linked: {{entry}}",
     "itemExcluded": "Checklist item excluded: {{item}}"
   },

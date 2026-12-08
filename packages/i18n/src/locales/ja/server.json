@@ -1,6 +1,16 @@
 {
   "checklistHistory": {
     "catalogAdded": "チェック一覧に登録（{{entry}}）",
+    "catalogChanged": "チェック一覧のチェックを変更（{{entry}}）",
+    "changedField": "{{field}}: {{before}} → {{after}}",
+    "fields": {
+      "text": "チェック",
+      "when": "適用場面",
+      "pass": "合格条件",
+      "how": "確認方法",
+      "command": "コマンド",
+      "path": "フォルダ"
+    },
     "globalLinked": "グローバルのチェックに関連付け（{{entry}}）",
     "itemExcluded": "チェックリストの項目を対象外に変更（{{item}}）"
   },

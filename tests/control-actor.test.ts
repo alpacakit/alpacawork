@@ -441,6 +441,15 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
     const { checks } = JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${scope}&under=Code`))).text);
     assert.equal(checks.find((each: { global?: { check: string } }) => each.global?.check === global.entry)?.auto, true, scope);
   }
+
+  // The owner's Run fixes a check of its own project, and History shows what it replaced so that a person can put it back.
+  // A member's Run, and a global check, stay out of its reach.
+  const fix = async (who: Who, check: string, scope: number) => h.call(who, post('/api/commands/checklist/set',
+    { project, check, pass: 'Holds everywhere', expectedRevision: (await revisions(project)).at(scope).revision }));
+  assert.equal((await fix('W', auto.entry, -1)).status, 403);
+  assert.equal((await fix('C', global.entry, 0)).status, 403);
+  assert.equal((await fix('C', auto.entry, -1)).status, 200);
+  assert.match((await h.f.get(h.C.id)).meta.log.at(-1)!.description ?? '', /: Holds → Holds everywhere$/);
 });
 
 test('the services write as the actor authorize decided: who may act is decided there alone', async t => {

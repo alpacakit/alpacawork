@@ -1,6 +1,16 @@
 {
   "checklistHistory": {
     "catalogAdded": "已登记到检查列表（{{entry}}）",
+    "catalogChanged": "已修改检查列表中的检查（{{entry}}）",
+    "changedField": "{{field}}：{{before}} → {{after}}",
+    "fields": {
+      "text": "检查",
+      "when": "适用场景",
+      "pass": "通过条件",
+      "how": "确认方法",
+      "command": "命令",
+      "path": "文件夹"
+    },
     "globalLinked": "已关联全局检查项（{{entry}}）",
     "itemExcluded": "已排除清单项（{{item}}）"
   },

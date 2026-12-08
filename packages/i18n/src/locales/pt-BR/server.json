@@ -1,6 +1,16 @@
 {
   "checklistHistory": {
     "catalogAdded": "Verificação adicionada à lista de verificações ({{entry}})",
+    "catalogChanged": "Verificação alterada na lista de verificações ({{entry}})",
+    "changedField": "{{field}}: {{before}} → {{after}}",
+    "fields": {
+      "text": "Verificação",
+      "when": "Quando",
+      "pass": "Condição de aprovação",
+      "how": "Como verificar",
+      "command": "Comando",
+      "path": "Pasta"
+    },
     "globalLinked": "Verificação global vinculada ({{entry}})",
     "itemExcluded": "Item excluído da lista de verificação ({{item}})"
   },

@@ -1,6 +1,16 @@
 {
   "checklistHistory": {
     "catalogAdded": "Comprobación añadida a la lista de comprobaciones ({{entry}})",
+    "catalogChanged": "Comprobación cambiada en la lista de comprobaciones ({{entry}})",
+    "changedField": "{{field}}: {{before}} → {{after}}",
+    "fields": {
+      "text": "Comprobación",
+      "when": "Cuándo",
+      "pass": "Condición de aprobación",
+      "how": "Cómo verificar",
+      "command": "Comando",
+      "path": "Carpeta"
+    },
     "globalLinked": "Comprobación global vinculada ({{entry}})",
     "itemExcluded": "Elemento de la lista excluido ({{item}})"
   },
