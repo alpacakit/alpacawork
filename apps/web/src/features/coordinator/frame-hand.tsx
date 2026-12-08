@@ -40,17 +40,26 @@ const PULL = 24;
 let gesture: { cancel: () => void } | null = null;
 export const cancelFrameGesture = () => gesture?.cancel();
 
-function follow(view: Window, id: number, move: (event: PointerEvent) => void, done: () => void, undo: () => void) {
+/** How far from the press the pointer goes before the hand drags (follow). */
+const DRAG = 3;
+function follow(view: Window, from: PointerEvent | ReactPointerEvent, move: (event: PointerEvent) => void, done: () => void, undo: () => void) {
   gesture?.cancel();
-  const root = document.documentElement;
+  const root = document.documentElement, id = from.pointerId;
+  // Gone this far from the press, the hand drags (data-coordinator-dragging): nothing under it is pointed at from then
+  // on (surfaces.css). Short of it, a press stays a press on what it took, as two of them are a double press.
+  let dragging = false;
   const finish = (keep: boolean) => {
     view.removeEventListener("pointermove", onMove); view.removeEventListener("pointerup", onUp); view.removeEventListener("pointercancel", onCancel);
     view.removeEventListener("keydown", onKey, { capture: true });
-    root.removeAttribute("data-coordinator-held"); root.removeAttribute("data-coordinator-sizing"); root.removeAttribute("data-coordinator-cursor"); root.style.userSelect = ""; root.style.cursor = "";
+    root.removeAttribute("data-coordinator-held"); root.removeAttribute("data-coordinator-dragging"); root.removeAttribute("data-coordinator-sizing"); root.removeAttribute("data-coordinator-cursor"); root.style.userSelect = ""; root.style.cursor = "";
     if (gesture === session) gesture = null;
     if (keep) done(); else undo();
   };
-  const onMove = (event: PointerEvent) => { if (event.pointerId === id) move(event); };
+  const onMove = (event: PointerEvent) => {
+    if (event.pointerId !== id) return;
+    if (!dragging && Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) >= DRAG) { dragging = true; root.setAttribute("data-coordinator-dragging", ""); }
+    move(event);
+  };
   const onUp = (event: PointerEvent) => { if (event.pointerId === id) finish(true); };
   const onCancel = (event: PointerEvent) => { if (event.pointerId === id) finish(false); };
   // Esc while it is held gives up what it held, and is that alone (nothing under it takes the key).
@@ -91,8 +100,9 @@ export function moved(hand: FrameHand, start: NonNullable<ReturnType<FrameHand["
   // Open, the conversation stays on the side it is on; folded, it will open away from the nearer end.
   const edge = hand.expanded() ? placed.edge : nearerEdge(top, foot, room);
   // Moved up or down, it keeps the height it is drawn at: its first height is not taken anew from where it goes.
-  // Moved only across, the room up and down is the same, and its first height goes on following the window.
-  const frame = frameAt({ left, width: placed.width, top, foot }, room, edge, by === 0 ? hand.frame().height : hand.frame().height ?? placed.height);
+  // Moved only across (from where the hand took it), the room up and down is the same, and its first height goes on
+  // following the window.
+  const frame = frameAt({ left, width: placed.width, top, foot }, room, edge, by === 0 ? was.height : was.height ?? placed.height);
   // Moved across, it is kept as it is drawn (narrower beside the reader too), so it goes on from under the hand.
   return left === placed.left ? keptAcross(frame, was) : frame;
 }
@@ -107,7 +117,7 @@ export function moveFrame(hand: FrameHand, event: PointerEvent | ReactPointerEve
   const view = target.ownerDocument.defaultView ?? window;
   const x = event.clientX, y = event.clientY;
   let moving = false;
-  const session = follow(view, event.pointerId, (next) => {
+  const session = follow(view, event, (next) => {
     const dx = next.clientX - x, dy = next.clientY - y;
     if (!moving) {
       if (Math.hypot(dx, dy) < press) return;
@@ -277,7 +287,7 @@ export function FrameEdge({ side, edge }: { side: Side; edge: Edge }) {
     const wasOpen = hand.expanded(), kept = hand.frame();
     const panel = () => document.querySelector<HTMLElement>("[data-coordinator-panel]");
     let letGo = false;
-    const session = follow(view, event.pointerId, (next) => {
+    const session = follow(view, event, (next) => {
       const now = sized(hand, start, sides, far, wasOpen, next.clientX - x, next.clientY - y);
       if (far && !wasOpen && !hand.expanded() && now.asked >= PULL) hand.setExpanded(true);
       letGo = far && wasOpen && now.asked < LEAST_HEIGHT / 2;

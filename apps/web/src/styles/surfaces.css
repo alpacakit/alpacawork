@@ -43,11 +43,11 @@
  * task's Done is in the input's button row. */
 html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main { padding-bottom: 0; }
 /* While the hand moves or sizes the coordinator (frame-hand.tsx), its pointer is the page's whatever it passes over,
- * and nothing under it is pointed at: the frame drawn a frame behind the pointer, each move would otherwise cross its
- * edge, turn hover on and off under it, and restyle the page (the :hover and :has(:hover) rules) on every move. The
- * hand's moves are followed on the window, which still gets them. */
+ * and once it drags, nothing under it is pointed at: the frame drawn a frame behind the pointer, each move would
+ * otherwise cross its edge, turn hover on and off under it, and restyle the page (the :hover and :has(:hover) rules)
+ * on every move. The hand's moves are followed on the window, which still gets them. */
 :root[data-coordinator-cursor] * { cursor: inherit !important; }
-:root[data-coordinator-held] * { pointer-events: none !important; }
+:root[data-coordinator-dragging] * { pointer-events: none !important; }
 /* On a screen lower than the list's least height it stays within the screen, so its end can still come clear of the input. */
 html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main .min-h-75 { min-height: 0; }
 /* What scrolls behind what stands over the screen's foot ends clear of it by one gap (--foot-gap): a list (the

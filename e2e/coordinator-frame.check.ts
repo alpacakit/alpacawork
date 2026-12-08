@@ -67,6 +67,20 @@ test('by the keys alone: the grip moves it, Alt sizes it and opens the conversat
   expect(await kept(page)).toBeNull();
 });
 
+// A double press on an edge gives its first size back: pressed without dragging, the edge is still what is pressed.
+test('a double press on the far edge gives the conversation its first height back', async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  await open(page, runtime, '?agent=1');
+  await openCoordinator(page); await settleMotion(page);
+  const first = (await panel(page).boundingBox())!.height;
+  await page.locator('[data-coordinator-panel] [data-frame-grip]').focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(async () => Math.round((await panel(page).boundingBox())!.height)).toBe(Math.round(first + 24));
+  await page.locator('[data-frame-edge="far"]').dblclick();
+  await expect.poll(async () => (await kept(page))?.height).toBeNull();
+  await expect.poll(async () => Math.round((await panel(page).boundingBox())!.height)).toBe(Math.round(first));
+});
+
 // Following the end of a conversation of short exchanges, a hand sizing it (its height, or its width, which wraps the
 // words anew) keeps the latest words where the pane draws them: each frame's new size is followed at once. A glide
 // started on every frame drew the words where they had been, and they shook under the edge.

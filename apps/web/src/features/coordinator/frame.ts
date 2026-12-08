@@ -113,16 +113,20 @@ export function clearlySmaller(placed: Placed, room: Room) {
   return placed.width <= SMALLER * most.width || placed.height <= SMALLER * most.height;
 }
 /**
- * What the head's ↙↗ puts back from the frame drawn `now` in `room` (the input `input` tall): the last frame the hand
- * left clearly smaller (`smaller`; unset, where it first stands), where it is drawn clearly lower than `now` (at most
- * SMALLER of it). Otherwise (sized nearly as tall by the hand, smaller only across, or kept where the room is taller) at
- * its first height (FIRST_SHARE), and where it is not clearly narrower than `now` either, at the first width: so the
- * press always visibly makes it smaller, even where the room has it at its least height.
+ * What the head's ↙↗ puts back from `frame`, drawn `now` at its largest in `room` (the input `inputAt` tall at a
+ * width: what is written in it wraps anew): the last frame the hand left clearly smaller (`smaller`; unset, where it
+ * first stands), where it is drawn clearly lower than `now` (at most SMALLER of it). Otherwise (sized nearly as tall by
+ * the hand, smaller only across, or kept where the room is taller) `frame` where it stands at its first height
+ * (FIRST_SHARE of `now`), as narrow as `smaller` where that is clearly narrower, otherwise at its first width held
+ * clearly narrower than `now`: so the press always visibly makes it smaller, never taller, even where the room has it
+ * at its least height.
  */
-export function restoredFrame(smaller: Frame | null, now: Placed, room: Room, input: number): Frame {
-  const back = smaller ?? FIRST, at = placeFrame(back, room, input, true);
+export function restoredFrame(frame: Frame, smaller: Frame | null, now: Placed, room: Room, inputAt: (width: number) => number): Frame {
+  const back = smaller ?? FIRST, wide = placeFrame(back, room, now.foot - now.top, true).width;
+  const at = placeFrame(back, room, inputAt(wide), true);
   if (at.height <= SMALLER * now.height) return back;
-  return { ...back, width: at.width <= SMALLER * now.width ? back.width : FIRST.width, height: FIRST.height };
+  const width = at.width <= SMALLER * now.width ? back.width : Math.min(FIRST.width, Math.floor(SMALLER * now.width));
+  return { ...frame, width, height: FIRST.height };
 }
 
 const frameCodec = jsonCodec<Frame | null>((value) => {

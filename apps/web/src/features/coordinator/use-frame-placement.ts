@@ -449,7 +449,7 @@ export function useFramePlacement({ surfaces, frame, setHeld, open, expanded, ow
     const at = drawnAt.current, element = card.current;
     if (!at || !element) return;
     glide.current = true;
-    hand.keep(maximized ? restoredFrame(smallerFrame.get(), at.placed, at.room, at.input) : keptAt(placeMaximized(at.placed, at.room, inputAt(element)), at.room, frameNow.current));
+    hand.keep(maximized ? restoredFrame(frameNow.current, smallerFrame.get(), at.placed, at.room, inputAt(element)) : keptAt(placeMaximized(at.placed, at.room, inputAt(element)), at.room, frameNow.current));
   };
   // A press on the ground of either surface (frame-hand.tsx's groundPress) moves it; on a phone it stays at the foot.
   useEffect(() => {
