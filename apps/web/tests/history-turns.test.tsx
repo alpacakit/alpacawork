@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, turnEnd, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, workingOver, workItems } from "../src/domain/history-turns";
+import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, workingOver, workItems } from "../src/domain/history-turns";
 import { namesRecipient, namesUnmetRecipient, type HistoryRow } from "../src/domain/history-rows";
 import type { FeedTurn } from "../src/domain/history-turns";
 
@@ -201,6 +201,11 @@ test("a turn's rail: the work going on stands at the top, but below a question o
   const child = said("cq", 5, "question", { party: "child", taskId: "T2", role: "owner" }, owner, "result", { question: "cq", sourceTaskId: "T2" });
   const [childAsked] = feedTurns([child, ask], new Map([["t", head("g")]]));
   expect(turnRail(childAsked!, self, true, true).map(place => place.row?.key ?? place.part)).toEqual(["work", "cq", "ask"]);
+  // Its turn is found by the question's key, though its rows were made again with the same words.
+  const fresh = { ...waiting };
+  const again = feedTurns([fresh, { ...ask }], new Map([["t", head("b")]]), [], [asking!]);
+  expect(again[0]!.above.includes(fresh)).toBe(false);
+  expect(turnHolding(again, fresh.key)?.key).toBe("t");
   // Once the work ends, it stands under the question it produced: where it stood.
   for (const rows of [[waiting, ask], [waiting, note, ask]]) {
     const [ended] = feedTurns(rows, new Map([["t", head("d")]]));

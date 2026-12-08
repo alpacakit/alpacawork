@@ -66,7 +66,7 @@ import { feedNews } from "./feed-news";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
-import { carriesAnswer, dialogueRows, feedTurns, meetAbove, replyKey, sameRows, turnEnd, turnRail, waitsOnYou, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
+import { carriesAnswer, dialogueRows, feedTurns, meetAbove, replyKey, sameRows, turnEnd, turnHolding, turnRail, waitsOnYou, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, TurnWork, useHeldTurnWork, useTakenAsIs, type TurnWorkProps, type WorkOpen } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
@@ -348,7 +348,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const askedNow = useMemo(() => {
     const from = liveWorkingTurn?.head.from ?? liveTurn?.head?.from;
     const asked = !placed && from ? rows.find(row => waitsOnYou(row) && Date.parse(row.report.at) >= Date.parse(from)) : undefined;
-    return asked ? turns.find(turn => turn.above.includes(asked))?.key ?? null : null;
+    return asked ? turnHolding(turns, asked.key)?.key ?? null : null;
   }, [placed, liveWorkingTurn, liveTurn, rows, turns]);
   const arriving = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (first) fadeIn(arriving.current); }, []);
@@ -777,7 +777,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
       {activeGallery && <UrlImageSlider images={activeGallery} />}
       <FeedAgents taskId={task.id} historyNames={agentNames}><FeedTask.Provider value={task}>
       <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]">
-      {/* The work going on stands in its turn once that turn is drawn (railOf); until then, at the top (askedNow). */}
+      {/* The work going on stands in its turn once that turn is drawn (railOf); until then, at the top, or under the
+          turn of a question or review waiting on you that it asked (askedNow). */}
       {!placed && !askedNow && workingRow}
       <AssignedRow task={task} />
       {days.length > 0 && <FeedDays days={days} placed={placed?.key} self={selfFlow} firstScreen={partial}>{drawDays}</FeedDays>}

@@ -249,6 +249,12 @@ export type RailPlace = { hands: boolean } & ({ part: "record"; row: HistoryRow;
 /** A record this Task's turn waits on you for: its own question to you, or the question or review its ball waits on. */
 export const waitsOnYou = (row: HistoryRow) => !!row.report.currentWait || !!row.report.userQuestion;
 
+/**
+ * The turn that holds a record, by its key: rows are made again whenever what names them changes, while a turn whose
+ * rows read the same keeps the ones it was drawn with (feedTurns).
+ */
+export const turnHolding = (turns: readonly FeedTurn[], key: string) => turns.find(turn => turn.above.some(row => row.key === key)) ?? null;
+
 /** A question by its Task and its ID: what an answer names (its `answers`). */
 export const questionKey = (taskId: string, id: string) => `${taskId}:${id}`;
 /** The question a record answers, when it is an answer or the request that carries one. */
@@ -267,8 +273,9 @@ type Placed = { part: "record"; row: HistoryRow; passed: boolean; answers: boole
  * Work going on now (`now`) is the newest thing of its turn: it stands at the top, and how a result was taken waits for
  * it to end, except while a question or review of the turn waits on you (waitsOnYou): that stands above it, and the
  * work stands where it will stay once it ends, under the report or question it produced (`settled`). `self` is the open
- * Task's owner's flow, the one the work has. A reply that passed your words on hands up as the request did, so following the rail up from your words goes through the reply on to the work. Your answer stands where you
- * gave it, in the turn it started; when that is right over its question, the question hands up to it (handedUp).
+ * Task's owner's flow, the one the work has. A reply that passed your words on hands up as the request did, so
+ * following the rail up from your words goes through the reply on to the work. Your answer stands where you gave it, in
+ * the turn it started; when that is right over its question, the question hands up to it (handedUp).
  */
 export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = false): RailPlace[] {
   const end = turn.head && !now ? turnEnd(turn) : null, lead = verdictsRow(turn), standing = worked && !end && !now;
