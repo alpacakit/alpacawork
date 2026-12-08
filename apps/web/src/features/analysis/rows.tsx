@@ -402,6 +402,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, changes, chi
   const acts = useRef({ point, pointSoon, press, openDay });
   acts.current = { point, pointSoon, press, openDay };
   const marks = useMemo(() => changesByBin(bins, Array.isArray(changes) ? changes : []), [bins, changes]);
+  const changeRoom = useMemo(() => [...marks.values()], [marks]);
   const group = useMemo<GroupState>(() => ({ bins, span, bucket, rows, changes, marks, narrow, names, dayName: (at: number) => names[at]!,
     pointedNow: () => now.current, cancel, chartOf: (row: number) => self.current?.querySelector<HTMLElement>(`[data-row="${row}"] [data-chart-row]`) ?? null,
     point: (...args) => acts.current.point(...args), pointSoon: (...args) => acts.current.pointSoon(...args),
@@ -427,7 +428,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, changes, chi
       <div className="relative">{children}</div>
       {!narrow && <Columns layer="front" />}
     </div>
-    {narrow && shown?.box && <DayWindow day={dayName(shown.at)} changes={marks.get(shown.at)} say={rows[shown.row]!} room={roomOf(rows[shown.row]!)} at={shown.at} box={shown.box}
+    {narrow && shown?.box && <DayWindow day={dayName(shown.at)} changes={marks.get(shown.at)} changeRoom={changeRoom} say={rows[shown.row]!} room={roomOf(rows[shown.row]!)} at={shown.at} box={shown.box}
       onList={listOf(shown.at, shown.row) ? () => press(shown.at, shown.row) : null}
       onPart={openDay}
       // The window steps to the day before or after, as if that day were pressed.
@@ -517,9 +518,11 @@ function useBinName() {
  * base, and the way to its tasks. It stands over or under the bin, where there is room, so the bins beside it stay in
  * sight; only where neither has room, beside it. Kept on the screen.
  */
-function DayWindow({ day, changes, say, room, at, box, onList, onPart, onStep, first, last }: { day: string;
+function DayWindow({ day, changes, changeRoom, say, room, at, box, onList, onPart, onStep, first, last }: { day: string;
   /** What changed on the day, said here under a finger (on a computer the changes' line over the charts says it). */
-  changes: string[] | undefined; say: RowSay; room: { day: string; say: RowSay }; at: number; box: Box;
+  changes: string[] | undefined;
+  /** Every day's changes in the span: their place is as tall as the tallest, so stepping to another day moves nothing. */
+  changeRoom: string[][]; say: RowSay; room: { day: string; say: RowSay }; at: number; box: Box;
   onList: (() => void) | null; onPart: (list: (bin: Bin) => DayList) => void; onStep: (step: -1 | 1) => void; first: boolean; last: boolean }) {
   const { t } = useTranslation("analysis");
   const self = useRef<HTMLDivElement>(null);
@@ -539,10 +542,11 @@ function DayWindow({ day, changes, say, room, at, box, onList, onPart, onStep, f
   return <div ref={self} role="presentation" data-day-window=""
     className="fixed z-(--layer-popover) w-max max-w-[calc(100vw-8px)] overflow-y-auto rounded-md border border-line bg-raised px-3 py-2.5 text-base shadow-float">
     <div className="-mx-1.5 flex items-center justify-between gap-2 text-soft">{step(-1, first)}<span>{day}</span>{step(1, last)}</div>
-    {changes && <ul data-window-changes="" className="mt-1 mb-2 border-b border-rule pb-2 text-sm text-ink">
-      {changes.map(each => <li key={each} className="flex items-baseline"><TextMark className="me-2"><ChangeDiamond className="size-2" /></TextMark>
-        <span className="min-w-0 [overflow-wrap:anywhere]">{each}</span></li>)}
-    </ul>}
+    {/* Every day's list in one cell, each unseen but the day's, wrapping within the window's width (they never widen it). */}
+    {changeRoom.length > 0 && <div className="mt-1 mb-2 grid border-b border-rule pb-2 text-sm text-ink [contain:inline-size] *:col-start-1 *:row-start-1">
+      {changeRoom.map((words, index) => <WindowChanges key={index} words={words} className="invisible" />)}
+      {changes && <WindowChanges data-window-changes="" words={changes} />}
+    </div>}
     <div className="mt-1 flex items-baseline justify-between gap-6"><span className="text-muted">{say.name}</span><Total className="text-ink" written={say.total(at)} /></div>
     {/* As wide, and its columns as wide, as the widest any of the row's days takes (legendRoom): stepping to another day
         moves nothing. The room is laid out unseen and of no height. */}
@@ -581,6 +585,12 @@ function DayWindow({ day, changes, say, room, at, box, onList, onPart, onStep, f
     {onList && <button type="button" data-window-list="" onClick={onList} className="group/open mt-2 flex w-full items-baseline gap-1 border-t border-rule pt-2 text-muted hover:text-ink">{t("window.list")}<OpenMark /></button>}
   </div>;
 }
+
+/** A day's changes in its window, one to a line, each after the changes' mark. */
+const WindowChanges = ({ words, ...props }: { words: string[] } & ComponentProps<"ul">) => <ul {...props}>
+  {words.map(each => <li key={each} className="flex items-baseline"><TextMark className="me-2"><ChangeDiamond className="size-2" /></TextMark>
+    <span className="min-w-0 [overflow-wrap:anywhere]">{each}</span></li>)}
+</ul>;
 
 /**
  * The left of a row while one of its days is pointed at or chosen (a computer's): the day and the row's name, its total
@@ -712,11 +722,21 @@ function ChangeStrip() {
   const [cut, setCut] = useState(false);
   // Under a finger the day's window says its changes.
   const at = hovered, words = at === null || group.narrow ? undefined : marks.get(at);
-  useLayoutEffect(() => { setCut(!!words && !!line.current && line.current.scrollWidth > line.current.clientWidth); }, [words]);
+  // Measured again as the line's width changes too (the page narrowed with a day pointed at).
+  useLayoutEffect(() => {
+    const element = line.current;
+    if (!words || !element) { setCut(false); return; }
+    const measure = () => setCut(element.scrollWidth > element.clientWidth);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(element);
+    return () => watch.disconnect();
+  }, [words]);
   if (group.changes === undefined) return null;
   const days = changes && changeDays(group.bins, changes);
   return <div data-change-strip="" className="relative mb-2">
-    <p ref={line} className="h-5 truncate text-sm">
+    {/* No ellipsis while the list says the changes: it would stand alone where they are unseen. */}
+    <p ref={line} className={cn("h-5 overflow-hidden text-sm whitespace-nowrap", cut ? "text-clip" : "text-ellipsis")}>
       <TextMark className="me-2"><ChangeDiamond className="size-2" /></TextMark><span className="me-3 text-muted">{t("change.legend")}</span>
       {at !== null && words ? <><b className="me-3 font-semibold text-ink">{group.dayName(at)}</b>
         {/* Where they do not fit, the list above says them, and they keep only their room here (it is what tells they do not fit). */}

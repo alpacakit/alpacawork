@@ -416,13 +416,17 @@ test("the changes' line stands while the changes are read, so their arrival move
 });
 
 test("only the changes of the project and days the charts show are drawn on them", () => {
-  const head = (from: string, to: string) => ({ timeZone: "UTC", today: to, firstDay: "2026-11-01", project: null, period: { from, to }, previous: null });
+  const head = (from: string, to: string) => ({ timeZone: "UTC", today: to, firstDay: "2026-11-01", project: null as string | null, period: { from, to }, previous: null });
   const week = head("2026-12-02", "2026-12-08"), month = head("2026-11-11", "2026-12-08");
   const change = { id: "c1", at: "2026-11-19T03:00:00Z", run: "R1", task: "T1", agent: "claude", changes: [{ what: "version" as const, name: null, from: "0.1.6", to: "0.1.7" }] };
   const answer = (of: typeof week) => ({ head: of, runs: { launched: 1, recorded: 1 }, changes: [change], total: 1, cursor: null });
-  expect(changesFor({ data: answer(month), isError: false }, week)).toBe("reading");
-  expect(changesFor({ data: undefined, isError: true }, week)).toBe("failed");
-  expect(changesFor({ data: answer(month), isError: false }, month)).toEqual([change]);
+  // The next span's answer, or another project's, while the last span's charts still stand: theirs are on the way.
+  expect(changesFor({ data: answer(month), isError: false }, week, false)).toBe("reading");
+  expect(changesFor({ data: answer({ ...month, project: "P2" }), isError: false }, month, true)).toBe("reading");
+  // The next span's changes could not be read: said on its own charts, not on the last span's standing in until they come.
+  expect(changesFor({ data: undefined, isError: true }, week, false)).toBe("reading");
+  expect(changesFor({ data: undefined, isError: true }, month, true)).toBe("failed");
+  expect(changesFor({ data: answer(month), isError: false }, month, true)).toEqual([change]);
 });
 
 test("the face's stand-in asks the server for nothing, so the face's own answer is read first", async () => {

@@ -100,7 +100,7 @@ export function AnalysisView({ place, mode, canDock }: { place: AnalysisPlace; m
       {([first, finished]) => !days || !head ? null : <>
         {/* Nothing recorded yet: the look keeps its shape at zero, and says what fills it. */}
         {head.firstDay === null && <p className="mb-8 text-soft narrow:mb-6">{t("face.empty")}</p>}
-        {place.look === "tasks" ? <><WorkBand work={(first as TasksView).activeWork} /><TasksLook view={first as TasksView} span={place.span} root={root} days={days} open={open} zone={zoneName(head.timeZone)} /></>
+        {place.look === "tasks" ? <><WorkBand work={(first as TasksView).activeWork} /><TasksLook view={first as TasksView} current={set.current} span={place.span} root={root} days={days} open={open} zone={zoneName(head.timeZone)} /></>
           : <UsageLook view={first as UsageView} span={place.span} root={root} tasks={finished as TasksView} days={days} open={open} zone={zoneName(head.timeZone)}
             series={series} />}</>}
     </ReadPart>
