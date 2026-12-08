@@ -1,7 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type {
-  ChecklistRunTally,
   ChecklistTimelineActor,
   TaskChecklistView,
 } from "@alpacawork/contract";
@@ -194,7 +193,7 @@ export function ChecklistTimeline({
               <span className="min-w-0 wrap-anywhere" title={run?.startedAt ?? undefined}>
                 {[fullModel, event.run].filter(Boolean).join(" · ")}
               </span>
-              {around && <SkillTip entries={around.skills} tally={around.continuation === undefined ? run?.tally : undefined} />}
+              {around && <SkillTip names={around.skillNames} />}
             </div>}
           </div>}
         </div>
@@ -285,19 +284,13 @@ function RunFacts({ context }: { context: ResultContext }) {
   </>;
 }
 
-function SkillTip({ entries, tally }: { entries: ResultContext["skills"]; tally: ChecklistRunTally | undefined }) {
+function SkillTip({ names }: { names: string[] }) {
   const { t } = useTurnWords();
-  const observed = new Set(entries.flatMap(entry => entry.skills));
-  const names = new Set(entries.filter(entry => entry.state === "done").flatMap(entry => entry.skills));
-  // A timed record supplies a more specific outcome than the names in the run tally.
-  for (const name of tally?.skills ?? []) {
-    if (!observed.has(name)) names.add(name);
-  }
-  if (names.size === 0) return null;
+  if (names.length === 0) return null;
 
   const label = t("turns.skills");
   return <Tip heading={label} aria-label={label}
-    body={<ul className="m-0 list-none p-0 wrap-anywhere">{[...names].map(name => <li key={name}>{name}</li>)}</ul>}>
+    body={<ul className="m-0 list-none p-0 wrap-anywhere">{names.map(name => <li key={name}>{name}</li>)}</ul>}>
     <button type="button" aria-label={label}
       className={`relative flex size-8 flex-none items-center justify-center rounded-md before:absolute before:-inset-1.5 before:content-[''] ${PRESS}`}>
       <UseMark kind="skill" />

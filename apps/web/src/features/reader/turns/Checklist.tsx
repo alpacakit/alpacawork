@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
-import { HEAD_MARK } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { rememberOpener } from "@/lib/focus-return";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -122,11 +122,12 @@ function ChecklistBody({ taskId, projectId, read, last }: {
   const list = read.data?.checklist;
   const failure = <ReadFailure className="my-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
   const behind = read.isError && read.data?.of !== last;
-  const catalog = <button type="button" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
+  const catalog = <Button type="button" variant="quiet" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
     onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
-    className={`${HEAD_MARK} ms-auto inline-flex items-center justify-center text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
-    <Icon name="book" className="size-4" />
-  </button>;
+    className="ms-auto max-w-1/2 gap-0.5 px-1.5 text-xs font-medium text-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11">
+    <span className="truncate">{t("checkCatalog.title")}</span>
+    <Icon name="right" className="size-3 flex-none" />
+  </Button>;
   const reading = useViewerReading();
   return <CatalogScope value={{ task: taskId, project: projectId }}>
     {list ? <>{behind && failure}

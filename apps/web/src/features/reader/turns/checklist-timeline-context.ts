@@ -12,7 +12,7 @@ export type ResultContext = {
   nearby: boolean;
   continuation?: number;
   conversation: Conversation[];
-  skills: SkillRead[];
+  skillNames: string[];
 };
 
 /** The display joins recorded facts to each result. Only a recorded cause can establish attribution. */
@@ -45,7 +45,8 @@ export function checklistContext(item: Item, results: readonly Try[], data: Task
     }
     const run = event.run;
     if ((event.kind === "ok" || event.kind === "ng") && run) {
-      const own = (byRun.get(run) ?? []).filter(entry => Date.parse(entry.at) > since && Date.parse(entry.at) <= until);
+      const runEntries = byRun.get(run) ?? [];
+      const own = runEntries.filter(entry => Date.parse(entry.at) > since && Date.parse(entry.at) <= until);
       const linked = event.because ? sources.get(event.because) : undefined;
       let request = linked;
       if (!event.because) {
@@ -68,13 +69,26 @@ export function checklistContext(item: Item, results: readonly Try[], data: Task
       const n = resultNumbers.get(event.seq);
       if (n !== undefined) lastInRun.set(run, n);
 
+      const reads = (previous === undefined ? runEntries : own)
+        .filter((entry): entry is SkillRead => entry.kind === "skill_read");
+      const skillNames = new Set(reads
+        .filter(entry => entry.state === "done" && Date.parse(entry.at) <= until)
+        .flatMap(entry => entry.skills));
+      const runContext = data.runs[run];
+      // An untimed run total can establish which skills had been read only after the run ended.
+      if (previous === undefined && runContext?.endedAt && Date.parse(runContext.endedAt) <= until) {
+        const observed = new Set([...reads.flatMap(entry => entry.skills), ...runContext.tally.stepSkillsUntimed]);
+        for (const name of runContext.tally.skills) {
+          if (!observed.has(name)) skillNames.add(name);
+        }
+      }
+
       context.set(event.seq, {
         request: alreadyShown ? undefined : request,
         nearby: !!request && !linked,
         continuation: previous,
         conversation: own.filter((entry): entry is Conversation => entry.kind === "conversation"),
-        skills: (previous === undefined ? byRun.get(run) ?? [] : own)
-          .filter((entry): entry is SkillRead => entry.kind === "skill_read" && Date.parse(entry.at) <= until),
+        skillNames: [...skillNames],
       });
     }
     since = until;

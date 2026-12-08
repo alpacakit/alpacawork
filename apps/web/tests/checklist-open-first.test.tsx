@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { TaskChecklistTimeline, TaskChecklistView } from "@alpacawork/contract";
 
@@ -498,10 +498,12 @@ test("a result uses a linked request first, or the nearest recorded request in i
     tally: { status: "empty" as const, resumedFrom: predecessor, skills: [], priorSkills: [], stepSkillsUntimed: [] },
   });
   read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: {}, groups: [group("Screen", [check])] });
+  const completedRun = { ...run("R1"), endedAt: at("04") };
   const currentRun = run("R3", "R2");
   read.timeline.mockResolvedValueOnce({
-    runs: { R1: run("R1"), R2: run("R2", "R1"), R3: { ...currentRun,
-      tally: { ...currentRun.tally, status: "partial", skills: ["timed-skill", "recorded-skill", "failed-skill"],
+    runs: { R1: { ...completedRun, tally: { ...completedRun.tally, status: "recorded", skills: ["completed-run-skill"] } },
+      R2: run("R2", "R1"), R3: { ...currentRun,
+      tally: { ...currentRun.tally, status: "partial", skills: ["timed-skill", "recorded-skill", "failed-skill", "later-skill"],
         priorSkills: ["previous-skill"], stepSkillsUntimed: ["untimed-step"] } },
       R4: run("R4", "R3"), Other: run("Other") },
     entries: [
@@ -515,6 +517,8 @@ test("a result uses a linked request first, or the nearest recorded request in i
         skills: ["timed-skill"], timeSource: "reported", state: "done" },
       { kind: "skill_read", id: "failed-skill", at: at("14"), run: "R3", actor: { role: "owner" },
         skills: ["failed-skill"], timeSource: "reported", state: "failed" },
+      { kind: "skill_read", id: "later-skill", at: at("16"), run: "R3", actor: { role: "owner" },
+        skills: ["later-skill"], timeSource: "reported", state: "done" },
     ],
   });
   const { container } = renderChecklist();
@@ -532,6 +536,11 @@ test("a result uses a linked request first, or the nearest recorded request in i
   expect(shown(row)).toContain("turns.compacted");
   expect(shown(row)).not.toContain("timed-skill");
   expect(shown(row)).not.toContain("timeline.nearbyRequest");
+  within(tryMarks(row)[1]!.closest("li")!).getByRole("button", { name: "turns.skills" }).click();
+  const laterSkills = await within(document.body).findByRole("dialog", { name: "turns.skills" });
+  expect(within(laterSkills).getAllByRole("listitem").map(item => item.textContent)).toEqual(["later-skill"]);
+  fireEvent.keyDown(laterSkills, { key: "Escape" });
+  await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "turns.skills" })).toBeNull());
   tryMarks(row)[2]!.click();
   await waitFor(() => expect(shown(row)).toContain("previous run request"));
   expect(shown(row)).toContain("timeline.nearbyRequest");
@@ -550,7 +559,15 @@ test("a result uses a linked request first, or the nearest recorded request in i
   expect(skillToggle.textContent).toBe("");
   skillToggle.click();
   const skills = await within(document.body).findByRole("dialog", { name: "turns.skills" });
-  expect(within(skills).getAllByRole("listitem").map(item => item.textContent)).toEqual(["timed-skill", "recorded-skill"]);
+  expect(within(skills).getAllByRole("listitem").map(item => item.textContent)).toEqual(["timed-skill"]);
+  fireEvent.keyDown(skills, { key: "Escape" });
+  await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "turns.skills" })).toBeNull());
+  tryMarks(row)[3]!.click();
+  await waitFor(() => expect(shown(row)).toContain("linked"));
+  const completedResult = row.parentElement!.querySelector<HTMLElement>("[data-check-selected]")!;
+  within(completedResult).getByRole("button", { name: "turns.skills" }).click();
+  const completedSkills = await within(document.body).findByRole("dialog", { name: "turns.skills" });
+  expect(within(completedSkills).getAllByRole("listitem").map(item => item.textContent)).toEqual(["completed-run-skill"]);
 });
 
 test("a long history initially shows only checks since the last reopening and can disclose every prior counted result", async () => {
