@@ -7,7 +7,7 @@
  * run also records the drawn height and the page's foot room (--coordinator-dock) before and after, so a run whose hand
  * did nothing is seen. Every serve and browser is closed here, with an expiry.
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, type CDPSession, type Page, type Route } from '@playwright/test';
@@ -132,6 +132,8 @@ try {
         const after = await state(page, of);
         Object.assign(result, { before, after });
         if (Math.abs(after.height - before.height) < 4 && Math.abs(after.width - before.width) < 4) console.error(`${name}: the size did not change (${before.width}x${before.height})`);
+        // The probe saved the run before these were added to it: saved again with them, in the probe's own shape.
+        writeFileSync(output, JSON.stringify({ ...JSON.parse(readFileSync(output, 'utf8')), results }, null, 2));
         console.log(`   ${name}: width ${before.width}→${after.width} height ${before.height}→${after.height} dock ${before.dock}→${after.dock} cover ${before.cover}→${after.cover}`);
       };
       const openConversation = async () => {

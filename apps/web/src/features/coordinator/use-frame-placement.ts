@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
 import { arise, drawnShape, duration, easing, reducedMotion, reshape, rise, surfaceShape, sink, type Shape } from "@/lib/motion";
 import { useDeviceValue } from "@/lib/device-storage";
 import { readerEdgeHeld, screenEdge } from "@/state/screen-settings";
@@ -6,7 +6,7 @@ import { shownInReader, useViewStore } from "@/state/view-store";
 import { analysisSurfaces } from "@/features/analysis/place";
 import { useConversation } from "./coordinator";
 import { leastHeight } from "./foot";
-import { againstPanel, atLargest, atRight, besidePanel, BETWEEN, clearlySmaller, followingPanel, pushedAcross, pushingPanel, ceilingOf, EDGE, FIRST, keptAt, keptFrame, keptWithin, placeFrame, placeMaximized, pulledOut, restoredFrame, smallerFrame, stayingWhereDrawn, type Edge, type Following, type Frame, type Pull, type Room } from "./frame";
+import { againstPanel, atLargest, atRight, besidePanel, BETWEEN, clearlySmaller, followingPanel, pushedAcross, pushingPanel, ceilingOf, EDGE, FIRST, keptAt, keptFrame, keptWithin, placeFrame, placeMaximized, pulledOut, restoredFrame, smallerFrame, stayingWhereDrawn, type Following, type Frame, type Pull, type Room } from "./frame";
 import { cancelFrameGesture, groundPress, moveFrame, type FrameHand } from "./frame-hand";
 import { conversationExtent } from "./PhoneSheet";
 
@@ -104,15 +104,19 @@ export function useFramePlacement({ surfaces, kept: keptNow, open, expanded, own
   // reader taken to the whole window or back.
   const docking = useViewStore((state) => `${state.view !== null}|${state.readerFull}|${analysisSurfaces(state.analysis).length > 0}`);
   const cappedEditor = useRef<HTMLElement | null>(null);
-  // The frame the hand holds (null: none), and the frame drawn: the held one, else the one kept.
+  // The frame held while a hand is on it (null: none), and the frame drawn: the held one, else the one kept. Held by
+  // the hand on the frame, or sized with the panel's edge the person holds (followingPanel): kept when let go.
   const held = useRef<Frame | null>(null);
   const frame = keptNow ?? FIRST;
   const frameNow = useRef(frame);
   frameNow.current = held.current ?? frame;
-  // The end it stands by as the card draws it (its grip, edges and head line): a hand moving it folded can take it to
-  // the other end, the one change of the held frame the card renders (null: the kept frame's end).
-  const [heldEdge, setHeldEdge] = useState<Edge | null>(null);
-  const edge = heldEdge ?? frame.edge;
+  // The end it stands by as the card draws it (its grip, edges and head line), the drawn frame's: a hand moving it folded
+  // can take it to the other end, the one change of the held frame the card is rendered for (redrawEdge).
+  const edge = frameNow.current.edge;
+  const drawnEdge = useRef(edge);
+  drawnEdge.current = edge;
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  const redrawEdge = () => { if (frameNow.current.edge !== drawnEdge.current) redraw(); };
   // The side the hand holds and the width it asks, while it holds it (placeFoot draws how it gives, in the room as it is
   // now); where it was last drawn given way, to go back from when let go; and that going back, while it is under way.
   const holding = useRef(false);
@@ -225,9 +229,10 @@ export function useFramePlacement({ surfaces, kept: keptNow, open, expanded, own
       holding.current || readerEdgeHeld.get());
     windowWas.current = innerWidth;
     if (stay) { keptFrame.set(stay); frameNow.current = stay; }
-    // Against the panel whose edge the person holds, it is sized with that edge (the hand on the frame aside).
+    // Against the panel whose edge the person holds, it is sized with that edge (the hand on the frame aside): held so
+    // until the edge is let go, when it is kept (the card renders the frame kept, not each step of the edge).
     const follow = roomNow && followFrom.current && !holding.current && readerEdgeHeld.get() ? followingPanel(followFrom.current, roomNow) : null;
-    if (follow && (Object.keys(follow) as (keyof Frame)[]).some((key) => follow[key] !== frameNow.current[key])) { keptFrame.set(follow); frameNow.current = follow; }
+    if (follow && (Object.keys(follow) as (keyof Frame)[]).some((key) => follow[key] !== frameNow.current[key])) held.current = frameNow.current = follow;
     // Placed as open while the conversation is drawn, its sinking away too: what leaves stays where it stood.
     const kept = roomNow && placeFrame(frameNow.current, roomNow, element.getBoundingClientRect().height, shown);
     // Pushed by the panel to the room's left (not by the hand), it is kept by the left from now on.
@@ -427,7 +432,8 @@ export function useFramePlacement({ surfaces, kept: keptNow, open, expanded, own
   }, [own, shown, expanded, narrow, selectedTask, bar]);
   // The panel's edge taken: against the panel as last drawn, it is sized with that edge until it is let go.
   useEffect(() => readerEdgeHeld.subscribe(() => {
-    const at = drawnAt.current;
+    const at = drawnAt.current, following = held.current;
+    if (!readerEdgeHeld.get() && following && !holding.current) { held.current = null; keptFrame.set(following); }
     followFrom.current = readerEdgeHeld.get() && at && document.querySelector(DOCKED) && againstPanel(at.placed, at.room)
       ? { left: at.placed.left, width: at.placed.width, frame: frameNow.current } : null;
   }), []);
@@ -439,7 +445,7 @@ export function useFramePlacement({ surfaces, kept: keptNow, open, expanded, own
     // a frame late or two moves in one frame, and the frame would step unevenly under the hand.
     hold: (next, pull = null) => {
       endLanding(); holding.current = true; held.current = frameNow.current = next; pullNow.current = pull;
-      setHeldEdge(next.edge === (keptFrame.get() ?? FIRST).edge ? null : next.edge);
+      redrawEdge();
       cancelPlacement(); placeFoot();
     },
     // Kept never past its widest as the room has it now (what it was asked for may be from before: a frame kept wider, a
@@ -451,13 +457,13 @@ export function useFramePlacement({ surfaces, kept: keptNow, open, expanded, own
       if (!was) smallerFrame.remove();
       else if (!at || clearlySmaller(placeFrame(was, at.room, at.input, true), at.room)) smallerFrame.set(was);
       if (kept) keptFrame.set(kept); else keptFrame.remove();
-      held.current = null; frameNow.current = kept ?? FIRST; pullNow.current = null; setHeldEdge(null);
+      held.current = null; frameNow.current = kept ?? FIRST; pullNow.current = null; redrawEdge();
       cancelPlacement(); placeFoot();
     },
     // Given up (Esc, a cancelled press), it is at once where it was: nothing lands from the way it gave.
     drop: () => {
       endLanding(); holding.current = false; held.current = null; frameNow.current = keptFrame.get() ?? FIRST; pullNow.current = null; gave.current = null;
-      setHeldEdge(null); cancelPlacement(); placeFoot();
+      redrawEdge(); cancelPlacement(); placeFoot();
     },
     expanded: () => useConversation.getState().expanded, setExpanded: next => useConversation.getState().setExpanded(next),
   }), []);
