@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import type {
   ChecklistRunTally,
@@ -13,11 +14,13 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import { agentModelName, modelLabel } from "@/domain/agent-label";
+import { formatClock, sameCalendarDay } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { scrollReport } from "../scroll-report";
 import { LANE_TINT } from "../lanes";
 import { keepPressedRow } from "../reading-position";
+import { timelineSegments, type Anchor, type Gap, type GapLine, type Work } from "./checklist-timeline-rows";
 import type { Try } from "./turn-checks";
 import { SeatMark, UseMark, useTurnWords } from "./turn-words";
 
@@ -53,6 +56,8 @@ const MARK_TOP = "top-[19px]";
  */
 const LINE_END = "ml-auto flex h-lh flex-none items-center self-start text-xs";
 const compact = (text: string) => text.replace(/\s+/g, " ").trim();
+/** Words longer than this may run past a closed line's two lines, so the line opens to them. */
+const LONG_WORDS = 60;
 
 export function senderActor(run: string | null, senders: Senders): ChecklistTimelineActor | null {
   if (!run) return null;
@@ -92,26 +97,6 @@ export function ChecklistActor({ actor, quiet = false }: { actor: ChecklistTimel
       <AgentLabel label={model.label} agent={model.agent} />
     </span>}
   </span>;
-}
-
-type TimelineRow =
-  | { kind: "result"; id: string; at: string; rank: number; item: Try; after: boolean }
-  | { kind: "check_event"; id: string; at: string; rank: number; event: Exclude<Event, { kind: "ok" | "ng" }> }
-  | { kind: "entry"; id: string; at: string; rank: number; entry: ChecklistTimelineEntry };
-
-const ENTRY_RANK: Record<ChecklistTimelineEntry["kind"], number> = {
-  instruction: 10,
-  run_start: 20,
-  conversation: 30,
-  skill_read: 40,
-};
-
-function compareRows(a: TimelineRow, b: TimelineRow, order: "desc" | "asc") {
-  const time = Date.parse(a.at) - Date.parse(b.at);
-  if (time !== 0) return order === "desc" ? -time : time;
-  const rank = a.rank - b.rank;
-  if (rank !== 0) return order === "desc" ? -rank : rank;
-  return order === "desc" ? b.id.localeCompare(a.id) : a.id.localeCompare(b.id);
 }
 
 /** On-demand read of recorded context (run starts, skill reads, compactions, instructions) for an opened check item. */
@@ -182,6 +167,8 @@ export function ChecklistTimeline({
 }) {
   const { t } = useTurnWords();
   const [order, setOrder] = useState<"desc" | "asc">("desc");
+  // The folds turned from how they first stand: closed, but open where nothing stands between them (only one fold).
+  const [turned, setTurned] = useState<ReadonlySet<string>>(() => new Set());
 
   const data = timelineRead.data;
   const timelineId = useId();
@@ -194,53 +181,44 @@ export function ChecklistTimeline({
     [all, leadPlacement, shown],
   );
 
-  const rows = useMemo(() => {
-    const list: TimelineRow[] = [];
-    for (const each of drawn) {
-      list.push({
-        kind: "result",
-        id: `res:${each.event.seq}`,
-        at: each.event.at,
-        rank: 60 + each.event.seq / 1_000_000,
-        item: each,
-        after: Date.parse(each.event.at) > until,
-      });
-    }
+  const anchors = useMemo(() => {
+    const list: Anchor[] = drawn.map(each => ({
+      kind: "result", id: `res:${each.event.seq}`, at: each.event.at, item: each, after: Date.parse(each.event.at) > until,
+    }));
     for (const event of item.events) {
-      if (event.kind === "reopened" || event.kind === "excluded") {
-        list.push({
-          kind: "check_event",
-          id: `evt:${event.seq}`,
-          at: event.at,
-          rank: 50 + event.seq / 1_000_000,
-          event,
-        });
-      }
+      if (event.kind === "reopened" || event.kind === "excluded") list.push({ kind: "check_event", id: `evt:${event.seq}`, at: event.at, event });
     }
-    if (data) {
-      for (const entry of data.entries) {
-        list.push({
-          kind: "entry",
-          id: entry.id,
-          at: entry.at,
-          rank: ENTRY_RANK[entry.kind],
-          entry,
-        });
-      }
-    }
-    return list.sort((a, b) => compareRows(a, b, order));
-  }, [drawn, item.events, data, until, order]);
+    return list;
+  }, [drawn, item.events, until]);
+  const segments = useMemo(() => timelineSegments(anchors, data?.entries ?? [], order), [anchors, data, order]);
+  // Where each instruction is drawn: the fold it is in, and the line (a relay is drawn on the line of the words it passed on).
+  const places = useMemo(() => new Map(segments.flatMap(segment => segment.kind !== "gap" ? [] : segment.lines.flatMap(line =>
+    line.kind !== "said" ? [] : [line.entry, line.relayed].flatMap(entry => entry ? [[entry.id, { gap: segment.id, line: line.id }] as const] : [])))), [segments]);
 
   const resultCount = drawn.length;
-  const extraCount = rows.length - resultCount;
-  const shows = leadPlacement === "timeline" || resultCount >= 2 || extraCount > 0 || timelineRead.isError;
+  const gaps = segments.filter((segment): segment is Gap => segment.kind === "gap");
+  const shows = leadPlacement === "timeline" || resultCount >= 2 || gaps.length > 0 || timelineRead.isError;
   if (!shows) return null;
 
-  const countText = resultCount === 0
-    ? extraCount > 0 ? t("turns.checklist.timeline.eventsOnly", { ns: "reader", n: extraCount }) : null
-    : extraCount > 0
-      ? t("turns.checklist.timeline.counts", { results: resultCount, events: extraCount })
-      : t("turns.checklist.timeline.resultsOnly", { results: resultCount });
+  const folds = (gap: Gap) => turned.has(gap.id) === (gaps.length === 1 && anchors.length === 0);
+  const turn = (id: string) => setTurned(prev => {
+    const next = new Set(prev);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+  // A reopening's source is in a fold: it is opened first, so the line is there to go to.
+  const reveal = (entryId: string) => {
+    const place = places.get(entryId);
+    if (!place) return;
+    const gap = gaps.find(each => each.id === place.gap);
+    if (gap && folds(gap)) flushSync(() => turn(gap.id));
+    jumpTo(document.getElementById(`${timelineId}-${place.line}`));
+  };
+
+  const countText = [
+    resultCount > 0 ? t("turns.checklist.timeline.countResults", { count: resultCount }) : null,
+    ...tallyWords(t, gaps.reduce((sum, gap) => sum + gap.said, 0), new Set(gaps.flatMap(gapRuns)).size),
+  ].filter(Boolean).join(" · ");
   const railGround = inWell ? "bg-raised" : "bg-well";
   // The disc's ring and the glyph cut out of it take the same ground, so the rail stops at the disc.
   const discGround = inWell ? "ring-raised text-raised" : "ring-well text-well";
@@ -259,11 +237,16 @@ export function ChecklistTimeline({
     {timelineRead.isError && <ReadFailure error={timelineRead.error} what={t("turns.checklist.timeline.unread")} retry={() => timelineRead.refetch()} />}
 
     <ol data-check-tries aria-label={t("turns.checklist.tries")} className="m-0 flex min-w-0 list-none flex-col p-0">
-      {rows.map((row, index) => {
-        const place: RailPlace = rows.length === 1 ? "single" : index === 0 ? "first" : index === rows.length - 1 ? "last" : "middle";
+      {segments.map((segment, index) => {
+        const place: RailPlace = segments.length === 1 ? "single" : index === 0 ? "first" : index === segments.length - 1 ? "last" : "middle";
 
-        if (row.kind === "result") {
-          const { event, n } = row.item;
+        if (segment.kind === "gap") {
+          return <GapRow key={segment.id} gap={segment} place={place} open={!folds(segment)} turn={() => turn(segment.id)}
+            hasAnchors={anchors.length > 0} taskId={taskId} lineId={id => `${timelineId}-${id}`} />;
+        }
+
+        if (segment.kind === "result") {
+          const { event, n } = segment.item;
           const chosen = event === shown;
           const what = t(`turns.checklist.status.${event.kind}`);
           const actor = senderActor(event.run, senders) ?? (event.run && data?.runs[event.run]
@@ -276,9 +259,9 @@ export function ChecklistTimeline({
             : null);
           const runContext = event.run ? data?.runs[event.run] : undefined;
           const notePreview = event.detail.note ? compact(event.detail.note) : null;
-          // Where the lead is drawn here, the chosen result says all of it once: the rest keep a preview to pick from.
+          // Where the lead is drawn here, the chosen result says all of it once: the rest keep a line to pick from.
           const full = chosen ? detailBody : undefined;
-          return <RailRow key={row.id} place={place} data-check-row="result" data-check-selected={chosen ? "true" : undefined}
+          return <RailRow key={segment.id} place={place} data-check-row="result" data-check-selected={chosen ? "true" : undefined}
             mark={<VerdictDisc kind={event.kind} ground={discGround} />}>
               {/* The words of the result stand beside the button, not inside it: they are read in place and can be
                   selected and copied, while the button alone picks the round. */}
@@ -289,8 +272,8 @@ export function ChecklistTimeline({
                   type="button"
                   data-check-result-head
                   aria-pressed={chosen}
-                  aria-label={`${t("turns.checklist.nth", { n, what })}${row.after ? ` (${t("turns.checklist.afterThis")})` : ""}`}
-                  title={row.after ? t("turns.checklist.afterThis") : undefined}
+                  aria-label={`${t("turns.checklist.nth", { n, what })}${segment.after ? ` (${t("turns.checklist.afterThis")})` : ""}`}
+                  title={segment.after ? t("turns.checklist.afterThis") : undefined}
                   onClick={press => {
                     if (chosen) {
                       jumpTo(saidRef.current ?? press.currentTarget);
@@ -299,11 +282,11 @@ export function ChecklistTimeline({
                     keepPressedRow(press.currentTarget);
                     pick(event.seq);
                   }}
-                  className="flex w-full min-w-0 flex-col gap-1 rounded-md px-2.5 py-[9px] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
+                  className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2.5 py-[9px] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
                 >
                   <span className="flex w-full min-w-0 items-center gap-2">
                     <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-                      <ResultMeta at={event.at} n={n} kind={event.kind} what={what} actor={actor} run={event.run} after={row.after} />
+                      <ResultMeta at={event.at} n={n} kind={event.kind} what={what} actor={actor} run={event.run} after={segment.after} />
                     </span>
                     <span className={LINE_END}><span className="grid items-center justify-items-end">
                       <span data-check-showing={chosen || undefined} aria-hidden={!chosen}
@@ -315,8 +298,9 @@ export function ChecklistTimeline({
                       </span>
                     </span></span>
                   </span>
-                  {!full && notePreview && <span className="min-w-0 line-clamp-2 wrap-anywhere text-sm text-row-words">{notePreview}</span>}
-                  {!full && runContext && <RunTallyNote tally={runContext.tally} />}
+                  {/* The one shown keeps its two lines and its Run's skills; the rest a line to pick from. */}
+                  {!full && notePreview && <span className={`min-w-0 text-sm text-row-words ${chosen ? "line-clamp-2 wrap-anywhere" : "truncate"}`}>{notePreview}</span>}
+                  {!full && chosen && runContext && <RunTallyNote tally={runContext.tally} />}
                 </button>
                 {full && <div data-check-result-body className="flex flex-col gap-1 px-2.5 pb-2">
                   {full(event)}
@@ -326,34 +310,36 @@ export function ChecklistTimeline({
           </RailRow>;
         }
 
-        if (row.kind === "check_event") {
-          const event = row.event;
-          const actor = senderActor(event.run, senders);
-          const source = event.because && sources.get(event.because);
-          return <RailRow key={row.id} place={place} data-check-row="event" mark={<FactMark />}>
-            <div className={`flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-transparent text-xs text-soft ${ROW_BOX}`}>
-              <TimeCell at={event.at} />
-              <span className="text-row-words">{t(`turns.checklist.event.${event.kind}`)}</span>
-              {actor && <ChecklistActor actor={actor} quiet />}
-              {source && <button type="button" onClick={() => jumpTo(document.getElementById(`${timelineId}-${source.id}`))}
-                className="-mx-1 inline-flex max-w-full flex-wrap items-center gap-1 rounded-sm px-1 underline underline-offset-2 hover:bg-row-pointed focus-visible:outline-2">
-                <span>{t("turns.checklist.timeline.source")} · {t(`turns.checklist.timeline.relation.${source.relation}`)}</span>
-                <TimeCell at={source.at} /><ChecklistActor actor={source.from} quiet />
-              </button>}
-              {event.because && data && !source && <span>{t("turns.checklist.timeline.sourceUnknown")}</span>}
-            </div>
-          </RailRow>;
-        }
-
-        const entry = row.entry;
-        if (entry.kind === "instruction") {
-          return <InstructionRow id={`${timelineId}-${entry.id}`} key={row.id} taskId={taskId} entry={entry} place={place} />;
-        }
-
-        return <FactRow key={row.id} entry={entry} place={place} />;
+        const event = segment.event;
+        const actor = senderActor(event.run, senders);
+        const source = event.because && sources.get(event.because);
+        return <RailRow key={segment.id} place={place} data-check-row="event" mark={<FactMark />}>
+          <div className={`flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-transparent text-xs text-soft ${ROW_BOX}`}>
+            <TimeCell at={event.at} />
+            <span className="text-row-words">{t(`turns.checklist.event.${event.kind}`)}</span>
+            {actor && <ChecklistActor actor={actor} quiet />}
+            {source && <button type="button" onClick={() => reveal(source.id)}
+              className="-mx-1 inline-flex max-w-full flex-wrap items-center gap-1 rounded-sm px-1 underline underline-offset-2 hover:bg-row-pointed focus-visible:outline-2">
+              <span>{t("turns.checklist.timeline.source")} · {t(`turns.checklist.timeline.relation.${source.relation}`)}</span>
+              <TimeCell at={source.at} /><ChecklistActor actor={source.from} quiet />
+            </button>}
+            {event.because && data && !source && <span>{t("turns.checklist.timeline.sourceUnknown")}</span>}
+          </div>
+        </RailRow>;
       })}
     </ol>
   </div>;
+}
+
+/** The Runs a fold tells of, each once. */
+const gapRuns = (gap: Gap) => gap.lines.flatMap(line => line.kind === "work" ? [line.work.run] : line.work.map(work => work.run));
+
+/** "3 messages · 2 runs": what a fold (or the whole timeline) holds, leaving out what it has none of. */
+function tallyWords(t: ReturnType<typeof useTurnWords>["t"], said: number, runs: number) {
+  return [
+    said > 0 ? t("turns.checklist.timeline.countSaid", { count: said }) : null,
+    runs > 0 ? t("turns.checklist.timeline.countRuns", { count: runs }) : null,
+  ];
 }
 
 type RailPlace = "single" | "first" | "middle" | "last";
@@ -413,7 +399,8 @@ function ResultMeta({ at, n, kind, what, actor, run, after }: {
     <TimeCell at={at} />
     <span className={`flex-none font-semibold whitespace-nowrap ${TONE[kind]}`}>{t("turns.checklist.timeline.nthResult", { n, what })}</span>
     {actor ? <ChecklistActor actor={actor} /> : run && <span className="text-soft">{run}</span>}
-    {run && actor && <span className="text-soft tabular-nums">{run}</span>}
+    {/* A phone keeps the line to when, which and who; the Run ID is for a wider look. */}
+    {run && actor && <span className="text-soft tabular-nums narrow:hidden">{run}</span>}
     {after && <span className="rounded-sm border border-dashed border-line px-1 text-soft whitespace-nowrap">{t("turns.checklist.afterThis")}</span>}
   </>;
 }
@@ -462,22 +449,60 @@ function RunTallyNote({ tally }: { tally: ChecklistRunTally }) {
   </span>;
 }
 
-function InstructionRow({
-  id,
-  taskId,
-  entry,
-  place,
-}: {
-  taskId: string | null;
-  id: string;
-  entry: Extract<ChecklistTimelineEntry, { kind: "instruction" }>;
-  place: RailPlace;
+/**
+ * What happened between two anchors, folded into one row: when, before which result, and how much was said and run.
+ * Opened, it lists it in the timeline's order, one line for each thing said (with the work it set off) and for each
+ * Run's work nothing said there set off.
+ */
+function GapRow({ gap, place, open, turn, hasAnchors, taskId, lineId }: {
+  gap: Gap; place: RailPlace; open: boolean; turn: () => void; hasAnchors: boolean; taskId: string | null; lineId: (id: string) => string;
 }) {
+  const { t, clock } = useTurnWords();
+  const next = gap.next;
+  const label = next === null ? t(hasAnchors ? "turns.checklist.timeline.gapAfter" : "turns.checklist.timeline.gapAll")
+    : next.kind === "result" ? t("turns.checklist.timeline.gapBefore", { n: next.item.n })
+    : t("turns.checklist.timeline.gapBeforeEvent", { what: t(`turns.checklist.event.${next.event.kind}`) });
+  const times = gap.lines.map(line => Date.parse(line.at)).sort((a, b) => a - b);
+  const first = times[0]!, last = times.at(-1)!;
+  // Within one day the end is the clock alone: "Yesterday 16:36–22:36".
+  const from = clock(new Date(first).toISOString());
+  const end = sameCalendarDay(first, last) ? formatClock(new Date(last).toISOString()) : clock(new Date(last).toISOString());
+  const to = end === from || end === formatClock(new Date(first).toISOString()) ? null : end;
+  const tally = tallyWords(t, gap.said, new Set(gapRuns(gap)).size).filter(Boolean).join(" · ");
+  return <RailRow place={place} data-check-row="gap" data-open={open} mark={<FactMark />}>
+    <div className="min-w-0">
+      <button type="button" aria-expanded={open} onClick={press => { keepPressedRow(press.currentTarget); turn(); }}
+        className="group/gap flex w-full min-w-0 items-center gap-2 rounded-md border border-transparent px-2.5 py-[9px] text-left text-xs text-soft hover:bg-row-pointed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <span className="tabular-nums">{to ? `${from}–${to}` : from}</span>
+          <span className="font-medium text-row-words group-hover/gap:text-ink">{label}</span>
+          {tally && <span className="tabular-nums">{tally}</span>}
+        </span>
+        <span className={LINE_END}><DisclosureChevron open={open} /></span>
+      </button>
+      <DisclosureBody open={open} className="mr-0 pr-0">
+        <ul data-check-gap-lines className="m-0 flex min-w-0 list-none flex-col gap-0.5 p-0 pb-1">
+          {gap.lines.map(line => line.kind === "said"
+            ? <SaidLine key={line.id} id={lineId(line.id)} taskId={taskId} line={line} />
+            : <li key={line.id} data-check-row="work" className="px-2.5 py-1 text-xs"><WorkLine work={line.work} at={line.at} /></li>)}
+        </ul>
+      </DisclosureBody>
+    </div>
+  </RailRow>;
+}
+
+/**
+ * Something said, on one line with what it was (an instruction, a request, an answer), who said it to whom and its
+ * first words; a person's words the coordinator passed on name both hops. The work it set off follows, a line a Run.
+ */
+function SaidLine({ id, taskId, line }: { id: string; taskId: string | null; line: Extract<GapLine, { kind: "said" }> }) {
   const { t } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
   const [open, setOpen] = useState(false);
+  const { entry, relayed } = line;
   const isUser = entry.from.role === "user";
-  const expandable = entry.more || (entry.body !== null && entry.body.length > entry.preview.length);
+  // Closed, its words keep to a line or two: a longer one opens to all of it.
+  const expandable = entry.more || (entry.body !== null && entry.body.length > entry.preview.length) || entry.preview.length > LONG_WORDS;
   const needsRemote = open && entry.body === null && entry.turnRef !== null && !!taskId;
 
   const remoteBody = useQuery({
@@ -486,107 +511,86 @@ function InstructionRow({
   });
 
   const fullText = entry.body ?? remoteBody.data?.text ?? null;
-  const kindLabel = t(`turns.checklist.timeline.relation.${entry.relation}`);
+  // Passed on, it is told as said to whom it reached: the coordinator's hop is how every person's words go.
+  const to = relayed?.to ?? entry.to;
 
   const meta = <span className="flex w-full min-w-0 items-center gap-2">
     <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
       <TimeCell at={entry.at} />
-      <span className="flex-none text-soft">{kindLabel}</span>
+      <span className="flex-none text-soft">{t(`turns.checklist.timeline.relation.${entry.relation}`)}</span>
       <ChecklistActor actor={entry.from} />
-      {entry.to && <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1 text-soft">
+      {to && <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1 text-soft">
         <Icon name="arrowRight" aria-hidden className="size-3 flex-none text-muted" />
         <span className="sr-only">→ </span>
-        <ChecklistActor actor={entry.to} quiet />
+        <ChecklistActor actor={to} quiet />
       </span>}
-      {entry.run && <span className="text-soft tabular-nums">{entry.run}</span>}
     </span>
     {expandable && <span className={LINE_END}><DisclosureChevron open={open} /></span>}
   </span>;
 
+  const words = isUser ? "font-medium text-ink" : "text-row-words";
   const previewNode = !open && entry.preview
-    ? <span className={`min-w-0 line-clamp-2 wrap-anywhere text-sm ${isUser ? "font-medium text-ink" : "text-row-words"}`}>{entry.preview}</span>
+    ? <span className={`min-w-0 wrap-anywhere text-sm ${isUser ? "line-clamp-2" : "truncate"} ${words}`}>{entry.preview}</span>
     : null;
 
-  // As in History, only a closed row a press opens answers the pointer; open, it keeps its ground.
+  // As in History, only a closed line a press opens answers the pointer; open, it keeps its ground.
   const opens = expandable && !open;
   const boxTone = isUser
     ? opens ? "bg-you-ground hover:bg-you-hover" : "bg-you-ground"
     : opens ? "bg-transparent hover:bg-row-pointed" : "bg-transparent";
 
-  return <RailRow id={id} tabIndex={-1} place={place} data-check-row={isUser ? "user" : "instruction"} data-yours={isUser ? "true" : undefined} className="checklist-destination"
-    mark={isUser ? <span className="size-2 rounded-full" style={{ background: LANE_TINT.you }} /> : <FactMark />}>
-      <div className={`min-w-0 rounded-md border border-transparent ${boxTone}`}>
-        {expandable
-          ? <button type="button" aria-expanded={open} onClick={press => { keepPressedRow(press.currentTarget); setOpen(prev => !prev); }}
-              className="flex w-full min-w-0 flex-col gap-1 rounded-md px-2.5 py-[9px] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
-              {meta}
-              {previewNode}
-            </button>
-          : <div className="flex w-full min-w-0 flex-col gap-1 px-2.5 py-[9px]">
-              {meta}
-              {!entry.preview && entry.body === null && <span className="text-xs text-soft">{t("turns.checklist.timeline.bodyUnknown")}</span>}
-              {entry.preview && <span className={`min-w-0 wrap-anywhere text-sm ${isUser ? "font-medium text-ink" : "text-row-words"}`}>{entry.preview}</span>}
-            </div>}
-        {entry.userQuote && <blockquote className="mx-2.5 mb-2 border-l-2 border-rule pl-2 text-sm whitespace-pre-wrap wrap-anywhere">
-          <span className="mr-1 text-xs text-soft">{t("reportFeed.row.party.you")}</span>{entry.userQuote}
-        </blockquote>}
-        {expandable && <DisclosureBody open={open} swap={needsRemote && remoteBody.isPending ? "loading" : remoteBody.isError ? "error" : "ready"} className="mr-0 pr-0">
-          <div className="px-2.5 pb-2">
-            <div data-check-instruction-body className="max-h-72 overflow-y-auto rounded-md bg-lit px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere text-ink">
-              {needsRemote && remoteBody.isPending ? <RegionSkeleton shape="text" />
-                : remoteBody.isError ? <ReadFailure error={remoteBody.error} what={t("turns.checklist.timeline.unreadBody")} retry={() => remoteBody.refetch()} />
-                : fullText ?? entry.preview}
-            </div>
+  return <li id={id} tabIndex={-1} data-check-row={isUser ? "user" : "instruction"} data-yours={isUser ? "true" : undefined}
+    className={`checklist-destination min-w-0 rounded-md ${boxTone}`}>
+      {expandable
+        ? <button type="button" aria-expanded={open} onClick={press => { keepPressedRow(press.currentTarget); setOpen(prev => !prev); }}
+            className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2.5 py-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
+            {meta}
+            {previewNode}
+          </button>
+        : <div className="flex w-full min-w-0 flex-col gap-0.5 px-2.5 py-1.5">
+            {meta}
+            {!entry.preview && entry.body === null && <span className="text-xs text-soft">{t("turns.checklist.timeline.bodyUnknown")}</span>}
+            {entry.preview && <span className={`min-w-0 wrap-anywhere text-sm ${words}`}>{entry.preview}</span>}
+          </div>}
+      {expandable && <DisclosureBody open={open} swap={needsRemote && remoteBody.isPending ? "loading" : remoteBody.isError ? "error" : "ready"} className="mr-0 pr-0">
+        <div className="px-2.5 pb-2">
+          <div data-check-instruction-body className="max-h-72 overflow-y-auto rounded-md bg-lit px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere text-ink">
+            {needsRemote && remoteBody.isPending ? <RegionSkeleton shape="text" />
+              : remoteBody.isError ? <ReadFailure error={remoteBody.error} what={t("turns.checklist.timeline.unreadBody")} retry={() => remoteBody.refetch()} />
+              : fullText ?? entry.preview}
           </div>
-        </DisclosureBody>}
-      </div>
-  </RailRow>;
+        </div>
+      </DisclosureBody>}
+      {entry.userQuote && (open || !expandable) && <blockquote className="mx-2.5 mb-2 border-l-2 border-rule pl-2 text-sm whitespace-pre-wrap wrap-anywhere">
+        <span className="mr-1 text-xs text-soft">{t("reportFeed.row.party.you")}</span>{entry.userQuote}
+      </blockquote>}
+      {line.work.length > 0 && <div className="mx-2.5 mb-1.5 flex min-w-0 flex-col gap-0.5 border-l border-rule pl-2 text-xs">
+        {line.work.map(work => <WorkLine key={work.run} work={work} said />)}
+      </div>}
+  </li>;
 }
 
-function FactRow({
-  entry,
-  place,
-}: {
-  entry: Exclude<ChecklistTimelineEntry, { kind: "instruction" }>;
-  place: RailPlace;
-}) {
+/**
+ * One Run's work on one line: who ran it, whether it started here, the skills it read and its conversations' turns. Under
+ * the line of what set it off (`said`), that line already names who it was said to.
+ */
+function WorkLine({ work, at, said = false }: { work: Work; at?: string; said?: boolean }) {
   const { t } = useTurnWords();
-  let content: React.ReactNode;
-  if (entry.kind === "run_start") {
-    content = <>
-      <span className="flex-none">{t("turns.checklist.timeline.runStart")}</span>
-      <ChecklistActor actor={entry.actor} quiet />
-    </>;
-  } else if (entry.kind === "skill_read") {
-    const names = entry.skills.join(t("turns.and"));
-    content = <>
-      <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
-        <UseMark kind="skill" />
-        <span className="flex-none">{t("turns.checklist.timeline.skillRead")}</span>
-        <span className="text-row-words">{names}</span>
-        <span className="text-soft">({t("turns.checklist.timeline.stepTime")})</span>
-      </span>
-      <ChecklistActor actor={entry.actor} quiet />
-    </>;
-  } else {
-    const fill = [entry.beforeTokens, entry.afterTokens]
-      .filter((n): n is number => typeof n === "number")
-      .map(n => tokenText(n))
-      .join(" → ");
-    const label = entry.change === "new"
-      ? <><span className="text-conversation">{t("turns.anew")}</span>{entry.because ? t(`turns.because.${entry.because}`, { defaultValue: "" }) : null}</>
-      : <><span className="text-conversation">{t("turns.compacted")}</span>{entry.because ? t(`turns.compactedBy.${entry.because}`, { defaultValue: "" }) : null}{fill ? <> {t("turns.fill", { fill })}</> : null}</>;
-    content = <>
-      <span>{label}</span>
-      <ChecklistActor actor={entry.actor} quiet />
-    </>;
-  }
-
-  return <RailRow place={place} data-check-row={entry.kind} mark={<FactMark />}>
-    <div className={`flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-transparent text-xs text-soft ${ROW_BOX}`}>
-      <TimeCell at={entry.at} />
-      {content}
-      <span className="tabular-nums">{entry.run}</span>
-    </div>
-  </RailRow>;
+  const compacted = work.conversations.filter(each => each.change === "compacted");
+  const anew = work.conversations.filter(each => each.change === "new");
+  const once = compacted.length === 1 ? compacted[0]! : null;
+  const fill = once ? [once.beforeTokens, once.afterTokens].filter((n): n is number => typeof n === "number").map(n => tokenText(n)).join(" → ") : "";
+  const parts: React.ReactNode[] = [];
+  if (work.started) parts.push(t("turns.checklist.timeline.runStart"));
+  if (work.skills.length > 0) parts.push(<><UseMark kind="skill" /> <span className="text-row-words">{work.skills.join(t("turns.and"))}</span></>);
+  if (compacted.length > 0) parts.push(<><span className="text-conversation">{t("turns.compacted")}</span>
+    {once ? <>{once.because ? t(`turns.compactedBy.${once.because}`, { defaultValue: "" }) : null}{fill ? <> {t("turns.fill", { fill })}</> : null}</> : ` ×${compacted.length}`}</>);
+  if (anew.length > 0) parts.push(<><span className="text-conversation">{t("turns.anew")}</span>{anew.length > 1 ? ` ×${anew.length}` : null}</>);
+  // Words in a line of text, not boxes: wrapped, a part goes on where the last left off.
+  return <span data-check-work className="min-w-0 wrap-anywhere text-soft">
+    {at && <><TimeCell at={at} /> </>}
+    {!said && <><ChecklistActor actor={work.actor} quiet /> </>}
+    <span className="tabular-nums">{work.run}</span>
+    {parts.map((part, index) => <span key={index}> · {part}</span>)}
+  </span>;
 }
