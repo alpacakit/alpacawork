@@ -55,12 +55,15 @@
   },
   "cancel": "やめる",
   "code": {
+    "compareLive": "稼働中の版と比較",
     "entry": "メイン",
     "failed": "ファイルを読み込めませんでした",
     "noDiff": "コードに違いはありません",
-    "showLive": "今の版",
+    "running": "稼働中",
     "timeLimit": "時間の上限 {{duration}}",
-    "versions": "版の切り替え"
+    "versionNumber": "第{{number}}版",
+    "versions": "版の切り替え",
+    "versionsFailed": "版の一覧を読み込めませんでした"
   },
   "colon": "：",
   "delete": "削除",

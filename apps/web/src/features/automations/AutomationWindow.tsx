@@ -7,20 +7,21 @@ import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
+import { NativeSelect } from "@/components/ui/native-select";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { TaskId } from "@/components/ui/task-id";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
+import { TAB, TAB_ROW, TabMarker } from "@/components/ui/tabs";
 import { notify } from "@/lib/notify";
 import { appear } from "@/lib/motion";
 import { inlineNodes, nodeWords } from "@/domain/markdown";
 import { groupOf } from "@/domain/automations";
 import { cn } from "@/lib/utils";
 import { useWriteDisabled } from "@/data/queries";
-import { formatLogTime } from "@/domain/time";
+import { formatCalendarDate, formatClock, formatLogTime } from "@/domain/time";
 import { closeReaderStep } from "@/state/history-step";
 import { readerOpenedByPress, useViewStore } from "@/state/view-store";
 import { openSettings } from "@/state/dialog-store";
@@ -32,7 +33,7 @@ import { automationAttention, failureRecovery } from "./attention";
 import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reader/TaskSheet";
 import { COLUMN } from "@/features/reader/reading-column";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
-import { useAutomationAct, useAutomationRuns, useRunDetail, useShownAutomation, useVersionFiles } from "./data";
+import { useAutomationAct, useAutomationRuns, useAutomationVersions, useRunDetail, useShownAutomation, useVersionFiles } from "./data";
 import { DestinationRows } from "./Destinations";
 import { ReviewSummary } from "./ReviewSummary";
 import { pointInputAt } from "./input-badge";
@@ -112,7 +113,7 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
     </div>
     <AutomationActions automation={automation} phone={phone} beforeOn={beforeOn} onRead={read} onTry={() => setTrying(true)} />
     <div className={COLUMN.body}>
-      {pane === "log" ? <LogPane automation={automation} /> : pane === "code" ? <CodePane automation={automation} /> : <>
+      {pane === "log" ? <LogPane automation={automation} /> : pane === "code" ? <CodePane key={automation.id} automation={automation} /> : <>
         {attention?.band && <FailedBand automation={automation} attention={attention} />}
         {beforeOn ? <BeforeOnBand automation={automation} onBack={reading ? () => setReading(null) : undefined} />
           : automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />}
@@ -412,22 +413,40 @@ function LogPane({ automation }: { automation: Automation }) {
 function CodePane({ automation }: { automation: Automation }) {
   const { t, i18n } = useTranslation("automations");
   const { latest, live } = automation;
-  const [version, setVersion] = useState<"latest" | "live">("latest");
+  const [version, setVersion] = useState<string | null>(null);
   const [file, setFile] = useState("main.ts");
-  const comparing = automation.awaitingEnable && !!live;
-  const shown = comparing && version === "live" ? live : latest;
-  const files = useVersionFiles(automation.id, shown.digest, true);
-  const path = shown.files.some(each => each.path === file) ? file : shown.files[0]?.path;
+  const [compare, setCompare] = useState(false);
+  const versions = useAutomationVersions(automation);
+  const shown = versions.data?.find(each => each.digest === version)
+    ?? versions.data?.find(each => each.digest === latest.digest);
+  const digest = shown?.digest ?? version ?? latest.digest;
+  const baseline = live?.digest !== digest ? live?.digest : undefined;
+  const files = useVersionFiles(automation.id, digest, true);
+  const path = files.data?.some(each => each.path === file) ? file : files.data?.[0]?.path;
   const text = files.data?.find(each => each.path === path)?.text;
+  const now = Date.now();
   return <div data-automation-code>
-    {comparing && <div role="group" aria-label={t("code.versions")} className={cn(TAB_ROW, ENTRY_ROW)}>
-      <TabMarker current='[aria-current="page"]' />
-      {(["latest", "live"] as const).map(each => <button key={each} type="button" className={TAB}
-        aria-current={version === each ? "page" : undefined} onClick={() => setVersion(each)}>
-        <TabLabel>{t(each === "latest" ? "mark.awaiting" : "code.showLive")}</TabLabel></button>)}
-    </div>}
-    <p className="m-0 mb-2 text-xs text-muted">{formatLogTime(shown.savedAt, i18n.language)}{t("join")}{t("code.timeLimit", { duration: t("duration.minutes", { count: shown.facts.limits.timeoutMinutes }) })}</p>
-    <ul className="m-0 list-none p-0">{shown.files.map(each => <li key={each.path} className="border-b border-rule">
+    {versions.error ? <ReadFailure what={t("code.versionsFailed")} error={versions.error} retry={() => versions.refetch()} />
+      : !versions.data ? <PendingRegion pending shape="rows" />
+      : <div className="mb-2 flex flex-wrap items-center gap-2">
+        <NativeSelect data-automation-versions aria-label={t("code.versions")} value={digest} className="min-w-0"
+          onChange={event => { setVersion(event.currentTarget.value); setCompare(false); }}>
+          {versions.data.map(each => {
+            const status = each.digest === live?.digest ? "live" : automation.awaitingEnable && each.digest === latest.digest ? "pending" : undefined;
+            const at = `${formatCalendarDate(Date.parse(each.savedAt), now, i18n.language)} ${formatClock(each.savedAt)}`;
+            const label = [t("code.versionNumber", { number: each.number }), at];
+            if (status) label.push(status === "live" ? t("code.running") : t("mark.awaiting"));
+            return <option key={each.digest} value={each.digest} data-version-status={status}>{label.join(t("join"))}</option>;
+          })}
+        </NativeSelect>
+        {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare}
+          className={BAND_BUTTON} onClick={() => setCompare(!compare)}>{t("code.compareLive")}</Button>}
+      </div>}
+    {baseline && <DisclosureBody open={compare} release>
+      <VersionDiff id={automation.id} before={baseline} after={digest} />
+    </DisclosureBody>}
+    {shown && <p className="m-0 mb-2 text-xs text-muted">{t("code.timeLimit", { duration: t("duration.minutes", { count: shown.timeoutMinutes }) })}</p>}
+    <ul className="m-0 list-none p-0">{files.data?.map(each => <li key={each.path} className="border-b border-rule">
       <button type="button" data-automation-file={each.path} aria-pressed={each.path === path} onClick={() => setFile(each.path)}
         className="flex w-full items-baseline gap-2 py-2 text-start font-mono text-xs hover:bg-row-hover aria-pressed:font-semibold narrow:min-h-11">
         {each.path}{each.path === "main.ts" && <span className="font-sans text-muted">{t("code.entry")}</span>}</button></li>)}</ul>

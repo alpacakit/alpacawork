@@ -39,7 +39,7 @@ import {
 import {
   automationBundleSchema, automationDeclarationsSchema, automationDestinationListSchema, automationJson, automationProgramInputs, automationProgramListResultSchema,
   automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
-  automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationReviewResultSchema, automationVersionSchema,
+  automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationReviewResultSchema, automationVersionsResultSchema,
   AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema,
 } from './automation-program.js';
 import { z } from 'zod';
@@ -481,7 +481,7 @@ const definitions = {
   'automation/list': command('read', 'List automations, optionally in one project', automationListInput, [automationUnder],
     { output: automationProgramListResultSchema }),
   'automation/versions': command('read', 'Read the saved versions', automationTargetInput, [automationId],
-    { output: z.strictObject({ versions: z.array(automationVersionSchema) }) }),
+    { output: automationVersionsResultSchema }),
   'automation/runs': command('read', 'Read runs newest first, optionally in one automation', automationProgramInputs.runs,
     [automationId, number('limit', 'Maximum runs (default 50, maximum 200)'), number('before', 'Run numbers below this number in one automation'),
       text('cursor', 'Cursor from the previous page')],

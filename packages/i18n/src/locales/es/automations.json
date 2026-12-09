@@ -59,12 +59,15 @@
   },
   "cancel": "Cancelar",
   "code": {
+    "compareLive": "Comparar con la versión en uso",
     "entry": "principal",
     "failed": "No se pudieron cargar los archivos",
     "noDiff": "No hay cambios en el código.",
-    "showLive": "Versión actual",
+    "running": "En uso",
     "timeLimit": "Límite de tiempo: {{duration}}",
-    "versions": "Cambiar versión"
+    "versionNumber": "Versión {{number}}",
+    "versions": "Cambiar versión",
+    "versionsFailed": "No se pudieron cargar las versiones"
   },
   "colon": ": ",
   "delete": "Eliminar",

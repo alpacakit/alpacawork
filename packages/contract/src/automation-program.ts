@@ -317,6 +317,7 @@ export const automationVersionSchema = z.strictObject({
   sourceRequest: z.strictObject({ id: z.string(), text: z.string() }).nullable(),
   missingDestinations: z.array(name), review: automationReviewResultSchema, preview: automationProgramPreviewSchema.nullable(),
 });
+export const automationVersionsResultSchema = z.strictObject({ versions: z.array(automationVersionSchema) });
 export type AutomationVersion = z.infer<typeof automationVersionSchema>;
 export type AutomationProgramFacts = z.infer<typeof automationProgramFactsSchema>;
 

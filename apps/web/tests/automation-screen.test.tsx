@@ -105,6 +105,34 @@ test("a new version waits beside the one running, what differs marked; dropping 
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/restore"))?.body).toEqual({ automation: "A3", expectedHash: waiting.hash, version: live.digest }));
 });
 
+test("the code tab can show a saved version and compare it with the running version", async () => {
+  const saved = (digit: string) => version({ digest: digit.repeat(64), savedAt: `2026-11-2${digit}T05:00:00.000Z` });
+  const old = saved("1"), live = saved("2"), latest = saved("3");
+  const waiting = automation({ id: "A3", latest, live, awaitingEnable: true });
+  const data = screenData();
+  seedAutomations(data, listOf([waiting]));
+  const sources = new Map([[old.digest, "first()\n"], [live.digest, "running()\n"], [latest.digest, "latest()\n"]]);
+  vi.spyOn(api, "request").mockImplementation(async (path: string) => {
+    const route = new URL(path, "http://localhost");
+    if (route.pathname.endsWith("automation/versions")) return { versions: [latest, live, old] };
+    if (route.pathname.endsWith("automation/pull")) return { files: [{ path: "main.ts", source: sources.get(route.searchParams.get("version")!) }] };
+    return new Promise(() => {});
+  });
+  opened(waiting.id);
+  windowOn(data, waiting.id);
+  fireEvent.click(document.querySelector('[data-automation-pane="code"]')!);
+  await waitFor(() => expect(text("[data-automation-source]")).toContain("latest()"));
+  const select = document.querySelector<HTMLSelectElement>("[data-automation-versions]")!;
+  expect([...select.options].map(option => [option.value, option.dataset.versionStatus]))
+    .toEqual([[latest.digest, "pending"], [live.digest, "live"], [old.digest, undefined]]);
+  expect(select.value).toBe(latest.digest);
+  fireEvent.change(select, { target: { value: old.digest } });
+  await waitFor(() => expect(text("[data-automation-source]")).toContain("first()"));
+  fireEvent.click(document.querySelector("[data-automation-compare]")!);
+  await waitFor(() => expect(text('[data-automation-source-diff] [data-diff-line="del"]')).toContain("running()"));
+  expect(text('[data-automation-source-diff] [data-diff-line="add"]')).toContain("first()");
+});
+
 test("trying runs trigger first, shows what run would do only when asked, and does it for real with what was shown", async () => {
   const data = screenData(tree());
   seedAutomations(data, listOf([fine]), { A2: [] });

@@ -55,12 +55,15 @@
   },
   "cancel": "取消",
   "code": {
+    "compareLive": "与运行中的版本比较",
     "entry": "主文件",
     "failed": "无法加载文件",
     "noDiff": "代码没有差异",
-    "showLive": "当前版本",
+    "running": "运行中",
     "timeLimit": "时间上限 {{duration}}",
-    "versions": "切换版本"
+    "versionNumber": "第 {{number}} 版",
+    "versions": "切换版本",
+    "versionsFailed": "无法加载版本列表"
   },
   "colon": "：",
   "delete": "删除",

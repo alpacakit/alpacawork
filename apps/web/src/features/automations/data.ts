@@ -1,7 +1,7 @@
 import { automationAttention } from "./attention";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema, automationInputResultSchema } from "@alpacawork/contract/automation";
-import { automationEventKindSchema, automationEvents, automationWrittenEvent, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
+import { automationEventKindSchema, automationEvents, automationVersionsResultSchema, automationWrittenEvent, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
 import { z } from "zod";
 import { useEffect } from "react";
@@ -136,6 +136,17 @@ export function useRunDetail(automation: string, run: (Pick<Run, "number"> & Par
 }
 
 const pulledSchema = z.object({ files: z.array(z.object({ path: z.string(), source: z.string() })) });
+
+/** The saved versions in the server's newest-first order, read on the code tab. */
+export function useAutomationVersions({ id, hash }: Automation) {
+  const root = useWorkspaceInfo(info => info.root);
+  return useQuery({ queryKey: ["automation-versions", root, id, hash], enabled: !!root, staleTime: Infinity,
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/versions")}?automation=${encodeURIComponent(id)}`, automationVersionsResultSchema, signal)
+      .then(({ versions }) => versions.map(({ digest, savedAt, facts }, index) => ({
+        digest, savedAt, number: versions.length - index, timeoutMinutes: facts.limits.timeoutMinutes,
+      }))) });
+}
+
 /** A version's files with their text, read when a person opens the files. */
 export function useVersionFiles(automation: string, digest: string, open: boolean) {
   const root = useWorkspaceInfo(info => info.root);
