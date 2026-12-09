@@ -1,14 +1,15 @@
 import { useLayoutEffect, type RefObject } from "react";
 
-/** The row reader.css skips off the screen and draws near it. */
-const ROW = "li.history-row";
+/** The rows reader.css skips off the screen and draws near it: a History record and a turn's own work row inside one. */
+const ROW = "li.history-row, .turn-row";
 /** How far above and below the reading column a row counts as near: a screen each way. */
 const NEAR = "100% 0px";
 
 /**
- * Marks the History rows standing in the reading column or within a screen of it (`data-near`), which reader.css draws:
- * a row the browser skips off the screen takes no pointer, so a link or button in it could not be pressed, and one it has
- * not drawn yet stands at a stand-in height until seen. Rows further off keep the browser's own skip.
+ * Marks the History rows, and the work rows inside them, standing in the reading column or within a screen of it
+ * (`data-near`), which reader.css draws: a row the browser skips off the screen takes no pointer, so a link or button in
+ * it could not be pressed, and one it has not drawn yet stands at a stand-in height until seen. Rows further off keep
+ * the browser's own skip.
  *
  * `list` is the list that holds the rows (ReportFeed's feed). Rows drawn later are watched as they arrive, and a row taken
  * off the page is let go; moving a row within the list keeps it watched, and the observer says where it now stands.

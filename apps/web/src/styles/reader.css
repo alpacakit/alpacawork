@@ -148,13 +148,16 @@
   --turn-track: calc(var(--lane-pitch) * max(0, var(--lane-count)));
   --turn-words: calc(var(--turn-track) + 4px);
 }
+/* A turn's work row out of sight is not drawn either, as a History record is not (see the record's rule above); the
+ * rows in sight and a screen of it are marked near and drawn, nested in a record that carries the mark or not. */
 .turn-row {
   contain-intrinsic-size: auto 3.75rem;
   content-visibility: auto;
 }
 .turn-row[data-turn-note] { contain-intrinsic-size: auto 1.5rem; }
 .turn-row:not([data-turn-note]) { min-height: 40px; }
-[data-placing] .turn-row, [data-placing-row] .turn-row, .turn-row[data-row-open] { content-visibility: visible; }
+[data-placing] .turn-row, [data-placing-row] .turn-row, .turn-row[data-row-open],
+.turn-row[data-near] { content-visibility: visible; }
 
 /* A right swipe that waits on a question (askChoice): its choices are ringed in the turn's ink for a moment, fading
  * out; under reduced motion the ring stands still until it goes. */

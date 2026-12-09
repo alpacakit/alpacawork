@@ -20,7 +20,10 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); watching = []; options = [];
 function Feed({ rows }: { rows: string[] }) {
   const list = useRef<HTMLOListElement>(null);
   useNearRows(list);
-  return <div data-reader-content><ol ref={list}>{rows.map(row => <li key={row} data-row={row} className="history-row" />)}</ol></div>;
+  return <div data-reader-content><ol ref={list}>{rows.map(row =>
+    <li key={row} data-row={row} className="history-row">
+      {row === "b" && <li data-row="b-work" className="turn-row" />}
+    </li>)}</ol></div>;
 }
 
 const row = (name: string) => document.querySelector(`[data-row="${name}"]`)!;
@@ -32,16 +35,24 @@ const see = (names: string[], isIntersecting: boolean) => {
   });
 };
 
-test("History rows in the column or a screen of it are marked near, also after they are drawn", async () => {
+test("History rows and the work rows inside them are marked near in the column or a screen of it, also after they are drawn", async () => {
   vi.stubGlobal("IntersectionObserver", Sight);
   const view = render(<Feed rows={["a", "b", "c"]} />);
   expect(options[0]?.root).toBe(document.querySelector("[data-reader-content]"));
   expect(options[0]?.rootMargin).toBe("100% 0px");
-  expect(watching.map(watch => watch.target)).toEqual(["a", "b", "c"].map(row));
+  expect(watching.map(watch => watch.target)).toEqual(["a", "b", "b-work", "c"].map(row));
 
   see(["a", "b"], true);
   expect(row("a").hasAttribute("data-near")).toBe(true);
   expect(row("c").hasAttribute("data-near")).toBe(false);
+
+  // The outer record being drawn says nothing about the work row inside it: each carries its own mark.
+  expect(row("b-work").hasAttribute("data-near")).toBe(false);
+  see(["b-work"], true);
+  expect(row("b-work").hasAttribute("data-near")).toBe(true);
+  see(["b-work"], false);
+  expect(row("b-work").hasAttribute("data-near")).toBe(false);
+  expect(row("b").hasAttribute("data-near")).toBe(true);
 
   see(["a"], false);
   expect(row("a").hasAttribute("data-near")).toBe(false);
