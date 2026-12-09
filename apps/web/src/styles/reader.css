@@ -46,14 +46,21 @@
 [data-day]:first-child { --day-gap: 0px; }
 /* A History record out of sight is not drawn: a disclosure moving above it moves it, and drawing every record of a long
  * History again on each frame of that move held the frame up. Seen, a record is drawn as ever; its rail mark stands
- * over its left edge, so what it draws may reach a little past it. Never drawn yet, it holds a two-line record's room,
- * so while a read position is put back by its pixel (data-placing, reading-restoration) every record is drawn: once
- * drawn, each keeps its own height out of sight. Where the clip margin is not supported (Safari), skipping would cut off
- * the rail mark standing just outside a row, so rows are drawn whole there. */
+ * over its left edge, so what it draws may reach a little past it. One in the column or within a screen of it is marked
+ * near (near-rows.ts) and drawn: skipped, its words take no pointer, so a link or button in it could not be pressed, and
+ * its first layout would come a frame late. Drawn, it keeps the containment an in-sight auto record has: without it,
+ * every record crossing the near edge changes the paint structure and is painted again with what stands around it. The
+ * clip margin above keeps the rail mark under that paint containment too. Never drawn yet, it holds a two-line record's
+ * room, so while a read position is put back by its pixel (data-placing, reading-restoration) every record is drawn:
+ * once drawn, each keeps its own height out of sight. Where the clip margin is not supported (Safari), skipping would
+ * cut off the rail mark standing just outside a row, so rows are drawn whole there, without containment. */
 @supports (overflow-clip-margin: 1rem) {
   [data-report-feed] li.history-row { content-visibility: auto; contain-intrinsic-size: auto 4rem; overflow-clip-margin: 1rem; }
+  [data-report-feed] li.history-row[data-near] { content-visibility: visible; contain: layout style paint; }
 }
-[data-placing] [data-report-feed] li.history-row, [data-report-feed] li.history-row[data-open-work] { content-visibility: visible; }
+/* A record drawn for another reason (a read position being put back, an open work row) is drawn as it was before the
+ * near mark, with no containment: the near rule has the same specificity and stands above, so contain: none wins. */
+[data-placing] [data-report-feed] li.history-row, [data-report-feed] li.history-row[data-open-work] { content-visibility: visible; contain: none; }
 /* Every timeline destination clears only the bands actually shown over its scrollport: the reader header,
  * its own day's divider (if any), and the fade under it (--day-clear). */
 .reader-reading:has([data-reader-header="shown"]) [data-reader-content] {
@@ -68,13 +75,20 @@
 [data-report-feed] li.turn-row { scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-over) + 4.5rem); }
 [data-reader-content] { isolation: isolate; }
 /* The reader holds the pressed row in script. Keep the browser's anchoring out of that decision and leave
- * enough scroll range for the script to position the row even when the content shrinks. */
+ * enough scroll range for the script to position the row even when the content shrinks. The scroller writes the floor
+ * on every step of a wheel scroll; inherited, each write restyled the whole column (near two thousand elements a step),
+ * so it is registered as not inherited and the ::after below takes the scroller's value. */
+@property --reader-scroll-floor {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 [data-reader-content] {
-  --reader-scroll-floor: 0px;
   position: relative;
   overflow-anchor: none;
 }
 [data-reader-content]::after {
+  --reader-scroll-floor: inherit;
   content: "";
   position: absolute;
   inset-inline-start: 0;
@@ -145,13 +159,20 @@
   --turn-track: calc(var(--lane-pitch) * max(0, var(--lane-count)));
   --turn-words: calc(var(--turn-track) + 4px);
 }
+/* A turn's work row out of sight is not drawn either, as a History record is not (see the record's rule above); the
+ * rows in sight and a screen of it are marked near and drawn, nested in a record that carries the mark or not. Drawn,
+ * it keeps the containment an in-sight auto row has: without it, every row crossing the near edge changes the paint
+ * structure and is painted again with what stands around it. */
 .turn-row {
   contain-intrinsic-size: auto 3.75rem;
   content-visibility: auto;
 }
 .turn-row[data-turn-note] { contain-intrinsic-size: auto 1.5rem; }
 .turn-row:not([data-turn-note]) { min-height: 40px; }
-[data-placing] .turn-row, [data-placing-row] .turn-row, .turn-row[data-row-open] { content-visibility: visible; }
+.turn-row[data-near] { content-visibility: visible; contain: layout style paint; }
+/* Open or being placed, it is drawn as it was before the near mark, with no containment: the near rule has the same
+ * specificity and stands above, so contain: none wins. */
+[data-placing] .turn-row, [data-placing-row] .turn-row, .turn-row[data-row-open] { content-visibility: visible; contain: none; }
 
 /* A right swipe that waits on a question (askChoice): its choices are ringed in the turn's ink for a moment, fading
  * out; under reduced motion the ring stands still until it goes. */
