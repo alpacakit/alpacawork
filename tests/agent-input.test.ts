@@ -206,9 +206,11 @@ test('an instruction chosen to start with other launch values waits for the work
   const own = await h.until(() => { const run = h.store.get(second.id); return run && run.state !== 'queued' && run; }, 'second starts its own Run');
   assert.notEqual(own.state, 'joined');
   assert.equal(own.launch.values.effort, 'max');
+  // Unchanged instructions are not given again.
+  assert.doesNotMatch(h.store.getText(second.id)!.prompt!, /Your system instructions changed/);
 });
 
-test('an instruction admitted after the project policy changed waits for the working Run, then launches with the new policy', async t => {
+test('an instruction admitted after the project policy changed waits for the working Run, then launches with the new policy given again', async t => {
   const h = await setup(t);
   const first = h.send({ gate: 'first' });
   await h.tick();
@@ -222,7 +224,9 @@ test('an instruction admitted after the project policy changed waits for the wor
   await h.state(first, 'succeeded');
   await h.tick();
   await h.until(() => { const run = h.store.get(second.id); return run && run.state !== 'queued' && run; }, 'second starts its own Run');
+  // The resumed conversation may keep the instructions it started with, so its prompt carries the changed ones.
   assert.match(attemptOf(h.store, second.id)!.instructions!, /Ship a larger increment/);
+  assert.match(h.store.getText(second.id)!.prompt!, /^\[alpacawork\] Your system instructions changed[^]*Ship a larger increment/);
 });
 
 test('an instruction sent while the agent works joins its Run, and the Run ends with one reply', async t => {

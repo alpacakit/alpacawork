@@ -140,22 +140,6 @@ test('a new request asks its owner to open the skills for the work before starti
   assert.doesNotMatch(await launch(w, work, { responsible: false }), guide);
 });
 
-test('a continuation says the project policy may have changed only after the chain changed', async t => {
-  const w = await workspace(t);
-  const work = await w.create('Work', w.project);
-  await w.write(w.project, { project_policy: 'Ship a small increment' });
-  await delay(5);
-  const since = new Date().toISOString();
-  await delay(5);
-  const notice = /policy may have changed.*task get --task/;
-  for (const responsible of [true, false]) assert.doesNotMatch(await launch(w, work, { responsible, mode: 'continue', since }), notice);
-  await w.write(w.project, { project_policy: 'Ship a larger increment' });
-  for (const responsible of [true, false]) {
-    assert.match(await launch(w, work, { responsible, mode: 'continue', since }), notice);
-    assert.doesNotMatch(await launch(w, work, { responsible }), notice);
-  }
-});
-
 test('the system instructions name the role and the user\'s saved language, and say to open skills again after a compaction', async t => {
   const w = await workspace(t);
   const work = await w.create('Work', w.project), line = languageLine('fr-CA');

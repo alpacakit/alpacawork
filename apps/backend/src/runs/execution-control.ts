@@ -50,10 +50,21 @@ function taskRunInstructions(store: RunStore, run: RuntimeRunRecord, limit?: num
   const tree = new TaskTree(tasks.getMany(tasks.ancestry(task).map(each => each.id)));
   return launchInstructions({ tree, contexts: readTaskContexts(db, tree) }, task, run.role === 'owner', savedReplyLanguage(store.root), limit);
 }
-/** The launch with its instructions; when the whole launch would pass its limit, their policy is the command that reads it. */
+/**
+ * The launch with its system instructions. An agent may keep the instructions its conversation started with (Codex does
+ * on resume), so a resumed conversation whose instructions changed since its previous launch gets them again at the
+ * head of its prompt. The first form that fits the launch's limits wins: with the full policy, then with the command that
+ * reads it. Records unchanged, the same launch fields give the same instructions (planInputs compares them).
+ */
 function withInstructions(store: RunStore, run: RuntimeRunRecord, launch: Omit<LaunchSnapshot, 'instructions'>): LaunchSnapshot {
-  const full = { ...launch, instructions: taskRunInstructions(store, run) };
-  return Buffer.byteLength(JSON.stringify(full)) <= PROTOCOL_LIMITS.launch ? full : { ...launch, instructions: taskRunInstructions(store, run, 0) };
+  const previous = launch.invocation.mode === 'resume' && run.resumes ? attemptOf(store, run.resumes)?.instructions : null;
+  const forms = [undefined, 0].map(limit => {
+    const instructions = taskRunInstructions(store, run, limit);
+    const prompt = previous === null || previous === instructions ? launch.prompt
+      : `[alpacawork] Your system instructions changed after your previous request. If yours are older, follow these:\n\n${instructions}\n${launch.prompt}`;
+    return { ...launch, prompt, instructions };
+  });
+  return forms.find(form => launchSchema.safeParse(form).success && Buffer.byteLength(JSON.stringify(form)) <= PROTOCOL_LIMITS.launch) ?? forms.at(-1)!;
 }
 /**
  * Fixes what one attempt launches. A Task's Run calls alpacawork with its own credential, below its callers, in its
@@ -92,6 +103,8 @@ export function reserveAttempt(store: RunStore, tx: RunTransaction, run: Runtime
     initialInputId: randomUUID(), format: protocolFingerprint(), runMinutes, commandSeconds: coordinator ? limits.coordinator_command_seconds : null,
     credential: coordinator ? null : issueRunCredential(store.root, run.id), entry, version: packageVersionForEntry(entry), server, ancestors, release: releaseForEntry(entry) };
   const launch = launchSchema.parse(coordinator ? bare : withInstructions(store, run, bare));
+  // The prompt is what the agent receives, including instructions given again.
+  if (launch.prompt !== bare.prompt) db.prepare('UPDATE runs SET prompt=? WHERE id=?').run(launch.prompt, runNumber(run.id));
   const { prompt: _prompt, ...storedLaunch } = launch;
   db.prepare('INSERT INTO run_attempts(run_no,attempt_id,launch_json) VALUES (?,?,?)')
     .run(runNumber(run.id), launch.attemptId, JSON.stringify(storedLaunch));
@@ -250,7 +263,7 @@ export function planInputs(store: RunStore): void {
         } else session = taskInputSession(runs, next, run);
         // The working invocation keeps the system instructions it launched with; changed ones wait for a launch.
         if (next.stop_requested || !session || !compatibleFallbacks(store.connection, run, next) ||
-          next.role !== 'coordinator' && taskRunInstructions(store, next) !== launch.instructions ||
+          next.role !== 'coordinator' && withInstructions(store, next, launch).instructions !== launch.instructions ||
           heldForJoin(store.connection, holds ??= aiHolds(store.connection, Date.now()), run, next, config)) { if (next.role === 'coordinator') continue; break; }
         const promptRow = store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(next.id));
         const prompt = promptRow ? String(promptRow.prompt) : null;

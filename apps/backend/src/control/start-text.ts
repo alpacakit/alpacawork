@@ -15,7 +15,6 @@ import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import type { ControlSource } from './task-views.js';
 import type { ControlSnapshot, TaskTree } from './task-store.js';
 import { estimateExamples, type EstimateCondition } from './estimate-examples.js';
-import { policyChain } from './project-settings.js';
 import type { TaskContexts } from './task-context.js';
 import { returnLines, openWorkLines, type ReturnLine } from './return-lines.js';
 import type { Obligations } from './return-lifecycle.js';
@@ -86,16 +85,6 @@ const chainChanged = (tree: LaunchSource['tree'], task: LaunchTask, since: numbe
  * The top Task under this project owns the user's instructions (its user_instructions value); descendants never
  * substitute their own. The top Task's own launch carries them in its context (`ownCarried`) and not again here.
  */
-/**
- * A continuation's line on a policy chain that may have changed since `since`. The system instructions of the launch
- * carry the chain, but an agent may keep those its conversation started with (Codex does on resume).
- */
-function policyNotice(source: LaunchSource, task: LaunchTask, since: number | null): string {
-  if (since === null || !chainChanged(source.tree, task, since)) return '';
-  const projects = policyChain(source.tree, source.contexts, task.id).map(link => link.project);
-  return projects.length ? `The project policy may have changed since your previous request. Read the current policy of ` +
-    `${projects.join(', ')} with alpacawork task get --task <project ID>.\n` : '';
-}
 function userInstructionsPart(source: LaunchSource, task: LaunchTask, since: number | null, ownCarried: boolean): Part | null {
   const { tree } = source;
   const ancestry = [task, ...tree.ancestors(task.id)].filter(each => each.meta.kind === 'task');
@@ -302,7 +291,7 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
   const message = section('Request', author ? [AUTHOR_LINE[author], body] : [body]);
   const checks = checklistPart(checklist, review);
   if (!responsible) {
-    const head = `[alpacawork] Request for task ${taskId}.\n` + (continued ? policyNotice(source, task, sinceAt) : '') +
+    const head = `[alpacawork] Request for task ${taskId}.\n` +
       `Below are the records as of ${at}, when the request was accepted. When you need the task's values, read them with alpacawork task get --task ${taskId}.\n\n`;
     const parent = continued ? null : parentOf(tree, task);
     const guide = continued ? '' : READ_GUIDE;
@@ -312,7 +301,7 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
     return head + original + own + above + checklistText + message + guide;
   }
   const head = continued
-    ? `[alpacawork] Request for task ${taskId} (continuing the same conversation).\n` + policyNotice(source, task, sinceAt) +
+    ? `[alpacawork] Request for task ${taskId} (continuing the same conversation).\n` +
       (voidsEstimate ? OWNER_SKILL_GUIDE : '') +
       `Below are the records as of ${at}, when the request was accepted.\n\n`
     : `[alpacawork] Request for task ${taskId}.\n` + OWNER_SKILL_GUIDE +

@@ -161,9 +161,9 @@ export class CodexRuntime implements Runtime {
     this.io.emit({ type: 'thread.started', thread_id: this.threadId });
   }
 
-  /** The thread's developer instructions replace the configured ones, so alpacawork's follow those the user configured. */
+  /** The thread's developer instructions replace the configured ones (the project's included), so alpacawork's follow them. */
   private async developerInstructions(file: string): Promise<string> {
-    const { config } = await this.request('config/read', { includeLayers: false });
+    const { config } = await this.request('config/read', { includeLayers: false, cwd: process.cwd() });
     const own: unknown = config?.developer_instructions;
     return [typeof own === 'string' ? own : '', readFileSync(file, 'utf8')].filter(Boolean).join('\n\n');
   }
