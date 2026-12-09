@@ -4,7 +4,7 @@ import { TaskStats } from "./turns/TaskStats";
 import { TurnWordsScope } from "./turns/task-facts";
 import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
 import { endTime } from '@/features/telemetry/count';
-import { markRead, useReadReady } from "@/state/read-store";
+import { useObserveRead } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
 import { ReaderSwipe } from './swipe-answer';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -128,11 +128,8 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   // What was read is shown as its group's assessment allows; the held DOM stays mounted either way.
   const offline = useConnection((state) => state.offline);
   const hidden = hidesHeldContent(assessment, fetching, !!detail) && !(pane === "task" && reports);
-  const readReady = useReadReady();
   // Navigation may precede the personal checkpoint. A currently visible, qualified reader owns that later observation.
-  useEffect(() => {
-    if (open && readReady && !hidden && assessment.project && detail) void markRead(task!.id);
-  }, [open, readReady, hidden, assessment.project, detail?.id, task?.id]);
+  useObserveRead(task?.id, !!(open && !hidden && assessment.project && detail && detail.id === task?.id));
   // Another pane's first read fades in where it lands, as History's does (ReportFeed).
   const column = useRef<HTMLDivElement>(null);
   useFadeIn(column, open && pane !== "task" && !detail);
