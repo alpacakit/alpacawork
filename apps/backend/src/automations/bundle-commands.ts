@@ -14,6 +14,7 @@ import { readTask } from '../control/task-store.js';
 import { sourceMessage } from '../coordinator/messages.js';
 import type { Context, ServerCommand } from '../entries.js';
 import { restoreId } from '../release/journal.js';
+import { bundleCalendar } from './bundle-calendar.js';
 import { bundleEventCandidates, bundleEventChoice } from './bundle-events.js';
 import {
   bundleAutomationView, bundleLimit, bundleRunRow, enqueueBundleRun, bundleRunsPage, readBundleEvent, readBundleRun,
@@ -201,6 +202,12 @@ export const bundleCommands = {
       })), counts: { enabled: views.filter(v => v.enabled).length,
         draft: views.filter(v => !v.everEnabled).length, stopped: views.filter(v => !v.enabled && v.everEnabled).length },
       today: { aiCalls: Number(today?.ai ?? 0), outside: Number(today?.outside ?? 0) } };
+    }),
+  },
+  'automation/calendar': {
+    run: (root, input, context) => bundleNowRead(root, db => {
+      const { readScope } = authorize(db, caller(context), { name: 'automation.calendar' }, { task: null, quote: null });
+      return bundleCalendar(db, input, readScope, new Date());
     }),
   },
   'automation/review': {

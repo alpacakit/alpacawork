@@ -5,7 +5,7 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
 import {
-  automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunsViewSchema,
+  automationCalendarSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunsViewSchema,
   automationProgramViewSchema, type AutomationBundle, type AutomationConfig, type AutomationProgramView,
 } from '@alpacawork/contract/automation-program';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
@@ -131,6 +131,31 @@ async function fixture(t: TestContext, ai = false, destination?: Pick<ServerOpti
   }
   return { ...flow, request, create, enable, edit, save, runs, runNow, complete, waitForEvents, restart, prompts };
 }
+
+test('the calendar shows the active schedule and past runs, then hides them when disabled', async t => {
+  const f = await fixture(t);
+  const hourInTokyo = (new Date().getUTCHours() + 6 + 9) % 24;
+  const daily: AutomationConfig = { ...schedule, on: { event: 'schedule', where: { cron: `0 ${hourInTokyo} * * *` } }, timezone: 'Asia/Tokyo' };
+  const clock = await f.enable(await f.create('Daily check', summaryBundle(daily, 'Checked')));
+  await f.save(clock, summaryBundle(schedule, 'New draft'));
+  await f.enable(await f.create('On completion', summaryBundle(completed, 'Checked')));
+  await f.create('Draft schedule', summaryBundle(daily, 'Checked'));
+  await f.runNow(clock.id);
+  const runs = await eventually(() => f.runs(clock.id), rows => rows[0]?.state === 'done');
+
+  const next = new Date(clock.nextAt!);
+  const calendar = async () => automationCalendarSchema.parse(await f.request('calendar', undefined, {
+    under: f.project, start: runs[0]!.at, end: new Date(next.getTime() + 86_400_000).toISOString(),
+  }));
+  const entry = { automationId: clock.id, name: clock.name };
+  assert.deepEqual(await calendar(), { entries: [
+    { ...entry, at: runs[0]!.at, state: 'done' },
+    { ...entry, at: next.toISOString(), state: 'scheduled' },
+  ], truncated: false });
+
+  await f.edit('disable', { automation: clock.id });
+  assert.deepEqual(await calendar(), { entries: [], truncated: false });
+});
 
 test('saving and listing a destination reveal its host without its credentials', async t => {
   const url = 'https://hooks.example.test:8443/private/token?key=sample';

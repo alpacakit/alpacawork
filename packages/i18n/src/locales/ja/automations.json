@@ -53,6 +53,22 @@
     "updateProgram": "コーディネーターに更新を頼み、新しい版をオンにしてください。"
   },
   "cancel": "やめる",
+  "calendar": {
+    "day": "日",
+    "empty": "この期間に予定・実績はありません",
+    "failed": "カレンダーを読み込めませんでした",
+    "loading": "カレンダーを読み込み中…",
+    "month": "月",
+    "more_other": "ほか {{count}} 件",
+    "next": "次の期間",
+    "period": "表示期間",
+    "previous": "前の期間",
+    "scheduled": "予定",
+    "title": "カレンダー",
+    "today": "今日",
+    "truncated": "一部の実行を省略しています。表示期間を短くしてください。",
+    "week": "週"
+  },
   "code": {
     "compareLive": "稼働中の版と比較",
     "entry": "メイン",

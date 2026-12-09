@@ -1,11 +1,10 @@
 import { automationIdSchema } from "@alpacawork/contract/automation";
 
 /**
- * Where the automations face stands, as the URL says it (`face=automations`): the table of every automation, or the
- * runs of all of them (`automations=runs`). One automation is not a place of the face: it opens in the reader's window
+ * Where the automations face stands, as the URL says it (`face=automations`): the table, calendar, or run history. One automation is not a place of the face: it opens in the reader's window
  * over whatever face is shown (`OpenAutomation`), as a task does.
  */
-export type AutomationsPane = "list" | "runs";
+export type AutomationsPane = "list" | "calendar" | "runs";
 export type AutomationsPlace = { tab: AutomationsPane };
 
 export const automationsHome: AutomationsPlace = { tab: "list" };
@@ -14,17 +13,18 @@ type Values = { get: (key: string) => string | null };
 /** The automations face the URL names, or null on another face. */
 export function readAutomations(url: Values): AutomationsPlace | null {
   if (url.get("face") !== "automations") return null;
-  return { tab: url.get("automations") === "runs" ? "runs" : "list" };
+  const tab = url.get("automations");
+  return { tab: tab === "calendar" || tab === "runs" ? tab : "list" };
 }
 
 export const AUTOMATIONS_KEYS = ["face", "automations"] as const;
 /** The URL's values for a place, in one order. */
 export function automationsValues(place: AutomationsPlace | null): [typeof AUTOMATIONS_KEYS[number], string][] {
   if (!place) return [];
-  return place.tab === "runs" ? [["face", "automations"], ["automations", "runs"]] : [["face", "automations"]];
+  return place.tab === "list" ? [["face", "automations"]] : [["face", "automations"], ["automations", place.tab]];
 }
 
-/** Going from the table to the runs (or back) is a step of its own, as coming to the face or leaving it is. */
+/** Switching tabs is a step of its own, as coming to the face or leaving it is. */
 export function automationsMoved(before: AutomationsPlace | null, after: AutomationsPlace | null): boolean {
   if (!before || !after) return before !== after;
   return before.tab !== after.tab;

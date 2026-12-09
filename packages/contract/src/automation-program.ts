@@ -402,7 +402,18 @@ const eventChoice = <T extends z.ZodRawShape>(shape: T) => z.strictObject({ ...o
     'Select an event or supply an event file');
 const runCursor = z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/);
 export const automationProgramRunCursorSchema = z.tuple([date, positive.max(Number.MAX_SAFE_INTEGER), positive.max(Number.MAX_SAFE_INTEGER)]);
+export const automationCalendarSchema = z.strictObject({
+  entries: z.array(z.strictObject({
+    automationId: automationIdSchema, name, at: date, state: z.enum(['scheduled', 'done', 'failed']),
+  })),
+  truncated: z.boolean(),
+});
 export const automationProgramInputs = {
+  calendar: z.strictObject({ under: project.optional(), start: date, end: date }).refine(({ start, end }) => {
+    const duration = Date.parse(end) - Date.parse(start);
+    // The month grid spans up to six weeks, including a possible daylight-saving transition.
+    return duration > 0 && duration <= 43 * 86_400_000;
+  }, 'Choose a calendar range of up to 43 days'),
   runs: z.strictObject({ automation: automationIdSchema.optional(), limit: z.coerce.number().int().min(1).max(200).optional(),
     before: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(), cursor: runCursor.optional() })
     .refine(input => input.before === undefined || input.automation !== undefined && input.cursor === undefined,

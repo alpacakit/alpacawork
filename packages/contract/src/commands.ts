@@ -37,7 +37,7 @@ import {
   automationSignalResultSchema, automationRunInput, automationTargetInput,
 } from './automation.js';
 import {
-  automationBundleSchema, automationDeclarationsSchema, automationDestinationListSchema, automationJson, automationProgramInputs, automationProgramListResultSchema,
+  automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationJson, automationProgramInputs, automationProgramListResultSchema,
   automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationReviewResultSchema, automationVersionsResultSchema,
   AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema,
@@ -480,6 +480,8 @@ const definitions = {
     { output: automationProgramViewResultSchema }),
   'automation/list': command('read', 'List automations, optionally in one project', automationListInput, [automationUnder],
     { output: automationProgramListResultSchema }),
+  'automation/calendar': command('read', 'Read scheduled times and completed runs in a calendar range', automationProgramInputs.calendar,
+    [automationUnder, text('start', 'Inclusive UTC timestamp'), text('end', 'Exclusive UTC timestamp')], { output: automationCalendarSchema }),
   'automation/versions': command('read', 'Read the saved versions', automationTargetInput, [automationId],
     { output: automationVersionsResultSchema }),
   'automation/runs': command('read', 'Read runs newest first, optionally in one automation', automationProgramInputs.runs,

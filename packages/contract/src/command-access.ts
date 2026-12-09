@@ -63,7 +63,7 @@ export type Facts = {
 type UpdateField = 'title' | 'values' | 'cwd' | 'color' | 'userRequested' | 'analysisSubject';
 /** What the caller asks to do, with what decides who may do it. */
 export type Action =
-  | { name: 'automation.types' | 'automation.get' | 'automation.list' | 'automation.runs' | 'automation.run' |
+  | { name: 'automation.types' | 'automation.get' | 'automation.list' | 'automation.calendar' | 'automation.runs' | 'automation.run' |
       'automation.save' | 'automation.pull' | 'automation.versions' | 'automation.review' | 'automation.rename' | 'automation.destination-list' |
       'automation.preview' | 'automation.try' |
       'automation.new' | 'automation.enable' |
@@ -146,6 +146,7 @@ export const ACTIONS = {
   'automation.rename': { grants: [['user']] },
   'automation.get': { grants: [['run'], ['user']], whileHeld: true },
   'automation.list': { grants: [['run'], ['user']], whileHeld: true },
+  'automation.calendar': { grants: [['run'], ['user']], whileHeld: true },
   'automation.runs': { grants: [['run'], ['user']], whileHeld: true },
   'automation.run': { grants: [['run'], ['user']], whileHeld: true },
   'automation.preview': { grants: [['run'], ['user']], whileHeld: true },

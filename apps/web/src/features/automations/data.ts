@@ -1,7 +1,7 @@
 import { automationAttention } from "./attention";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema, automationInputResultSchema } from "@alpacawork/contract/automation";
-import { automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type ProgramAutomationEvent, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
+import { automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type ProgramAutomationEvent, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
 import { z } from "zod";
 import { useEffect } from "react";
@@ -91,6 +91,21 @@ export function useAutomation(id: string | null) {
 export function useShownAutomation(id: string | null) {
   const read = useAutomation(id);
   return { automation: read.data, read };
+}
+
+export function useAutomationCalendar(start: string | undefined, end: string | undefined) {
+  const root = useWorkspaceInfo(info => info.root);
+  const version = useWorkspaceInfo(info => info.automationsVersion);
+  const project = useViewStore(state => state.project);
+  return useQuery({
+    queryKey: ["automation-calendar", root, project, version, start, end],
+    enabled: !!root && !!start && !!end,
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({ start: start!, end: end! });
+      if (project) params.set("under", project);
+      return api.request(`${commandRoute("automation/calendar")}?${params}`, automationCalendarSchema, signal);
+    },
+  });
 }
 
 /** The latest runs of one automation, newest first. */

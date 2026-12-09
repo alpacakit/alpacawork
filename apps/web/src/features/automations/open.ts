@@ -8,7 +8,7 @@ useViewStore.subscribe(state => { if (state.automations) left = state.automation
 /** Opens the automations face where it was last left. */
 export const openAutomations = () => useViewStore.getState().showAutomations(left);
 
-/** Shows the automations face's table or its runs. */
+/** Switches tabs on the automations face. */
 export const showAutomationsTab = (tab: AutomationsPane) => useViewStore.getState().showAutomations({ tab });
 
 /**

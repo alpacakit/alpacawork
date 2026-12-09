@@ -55,6 +55,23 @@
     "updateProgram": "Ask the coordinator to update it, then turn on the new version."
   },
   "cancel": "Cancel",
+  "calendar": {
+    "day": "Day",
+    "empty": "No scheduled or completed runs in this period",
+    "failed": "Couldn’t load the calendar",
+    "loading": "Loading calendar…",
+    "month": "Month",
+    "more_one": "+{{count}} more",
+    "more_other": "+{{count}} more",
+    "next": "Next period",
+    "period": "Calendar period",
+    "previous": "Previous period",
+    "scheduled": "Scheduled",
+    "title": "Calendar",
+    "today": "Today",
+    "truncated": "Some runs are hidden. Choose a shorter period.",
+    "week": "Week"
+  },
   "code": {
     "compareLive": "Compare with running version",
     "entry": "main",

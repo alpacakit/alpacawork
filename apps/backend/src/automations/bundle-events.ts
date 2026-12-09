@@ -70,10 +70,10 @@ export function bundleEventChoice(db: DatabaseSync, root: string, config: Automa
   throw new Problem(PROBLEM_CODE.notFound, 'Choose a recent matching event');
 }
 
-export function bundleScheduleTimes(config: AutomationConfig, now: Date) {
+export function bundleScheduleTimes(config: AutomationConfig, after: Date, count = 1, before?: Date) {
   const { where } = config.on;
   if (!where || !('cron' in where)) throw new Error('A schedule reader requires a cron expression');
-  return nextAutomationTimes(where.cron, config.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, now);
+  return nextAutomationTimes(where.cron, config.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, after, count, before);
 }
 
 function* candidateEvents(db: DatabaseSync, root: string, config: AutomationConfig, project: string,

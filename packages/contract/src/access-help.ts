@@ -44,6 +44,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'automation.rename': [{ label: 'Rename', action: { name: 'automation.rename' } }],
   'automation.get': [{ label: 'Read automation', action: { name: 'automation.get' } }],
   'automation.list': [{ label: 'List automations', action: { name: 'automation.list' } }],
+  'automation.calendar': [{ label: 'Read calendar', action: { name: 'automation.calendar' } }],
   'automation.runs': [{ label: 'Read runs', action: { name: 'automation.runs' } }],
   'automation.run': [{ label: 'Read one run', action: { name: 'automation.run' } }],
   'automation.preview': [{ label: 'Preview a trial', action: { name: 'automation.preview' } }],
@@ -238,7 +239,7 @@ export function accessHelp(command: string): string {
     if (index >= 0) lines[index] += ' ' + urgentRecipient.help.replace('--urgent: ', '');
   }
   if (command === 'task.update') lines.push('  Every changed field must be allowed.');
-  if (['automation.get', 'automation.list', 'automation.runs', 'automation.run', 'automation.preview'].includes(command))
+  if (['automation.get', 'automation.list', 'automation.calendar', 'automation.runs', 'automation.run', 'automation.preview'].includes(command))
     lines.push('  A Run reads automations and runs only in its own project.');
   if (command.startsWith('analysis.')) lines.push("  A Run's analysis is restricted to its own project.");
   if (command === 'task.list') lines.push('  A Run\'s tree is restricted to its own project.');

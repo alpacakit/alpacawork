@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Message } from "@/components/ui/message";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
@@ -22,6 +22,8 @@ import type { Automation, Run } from "./shape";
 import { nextText, outcomeWord, runLine, whenText } from "./words";
 import { RunTasks } from "./RunParts";
 
+const AutomationCalendar = lazy(() => import("./AutomationCalendar"));
+
 const AUTOMATION_GROUP_MARK = { attention: SECTION_MARK.error, on: SECTION_MARK.working, rest: SECTION_MARK.muted };
 
 export function AutomationsFace({ place }: { place: AutomationsPlace }) {
@@ -33,10 +35,13 @@ export function AutomationsFace({ place }: { place: AutomationsPlace }) {
         <TabMarker current='[aria-current="page"]' />
         <button type="button" data-automations-tab="list" aria-current={place.tab === "list" ? "page" : undefined}
           onClick={() => showAutomationsTab("list")} className={TAB}><TabLabel>{t("list.tabList")}</TabLabel></button>
+        <button type="button" data-automations-tab="calendar" aria-current={place.tab === "calendar" ? "page" : undefined}
+          onClick={() => showAutomationsTab("calendar")} className={TAB}><TabLabel>{t("calendar.title")}</TabLabel></button>
         <button type="button" data-automations-tab="runs" aria-current={place.tab === "runs" ? "page" : undefined}
           onClick={() => showAutomationsTab("runs")} className={TAB}><TabLabel>{t("reader:entries.history")}</TabLabel></button>
       </div>
-      {place.tab === "runs" ? <AllRuns /> : <AutomationTable />}
+      {place.tab === "calendar" ? <Suspense fallback={<PendingRegion pending shape="time" />}><AutomationCalendar /></Suspense>
+        : place.tab === "runs" ? <AllRuns /> : <AutomationTable />}
     </div>
   </section>;
 }

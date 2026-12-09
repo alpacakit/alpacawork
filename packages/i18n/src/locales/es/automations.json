@@ -57,6 +57,24 @@
     "updateProgram": "Pide al coordinador que la actualice y luego activa la versión nueva."
   },
   "cancel": "Cancelar",
+  "calendar": {
+    "day": "Día",
+    "empty": "No hay ejecuciones previstas ni terminadas en este período",
+    "failed": "No se pudo cargar el calendario",
+    "loading": "Cargando el calendario…",
+    "month": "Mes",
+    "more_many": "+{{count}} más",
+    "more_one": "+{{count}} más",
+    "more_other": "+{{count}} más",
+    "next": "Período siguiente",
+    "period": "Período del calendario",
+    "previous": "Período anterior",
+    "scheduled": "Programadas",
+    "title": "Calendario",
+    "today": "Hoy",
+    "truncated": "Hay ejecuciones ocultas. Elige un período más corto.",
+    "week": "Semana"
+  },
   "code": {
     "compareLive": "Comparar con la versión en uso",
     "entry": "principal",
