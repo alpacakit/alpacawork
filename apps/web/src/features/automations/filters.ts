@@ -1,7 +1,6 @@
 import type { TFunction } from "i18next";
-import { createsTasks } from "@/domain/automations";
 import { automationPlace, type AutomationsPlace } from "./place";
-import type { Automation, Run } from "./shape";
+import type { ListedAutomation, Run } from "./shape";
 import { taskStateText, whenNotes, whenText } from "./words";
 
 const eventTriggers = {
@@ -15,9 +14,9 @@ const eventTriggers = {
 export const valuesOf = (value: unknown): string[] =>
   (Array.isArray(value) ? value : [value]).filter((part): part is string => typeof part === "string");
 
-export function describeAutomation(t: TFunction<"automations">, automation: Automation) {
+export function describeAutomation(t: TFunction<"automations">, automation: ListedAutomation) {
   const version = automation.live ?? automation.latest;
-  const { when, limits, ai, outside } = version.facts;
+  const { when, timezone } = version;
   const trigger = eventTriggers[when.event as keyof typeof eventTriggers];
   const hook = automation.hook.exists ? "http" : "cli";
   const skills = valuesOf(when.where.skills);
@@ -27,14 +26,14 @@ export function describeAutomation(t: TFunction<"automations">, automation: Auto
       : t("trigger.usedAny", { skills: skills.join(t("trigger.or")) })] : []),
     when.filter,
   ].filter((line): line is string => !!line);
-  const withCondition = !!version.docs.trigger || !!when.where.userRequestedOnly || !!when.where.contains || skills.length > 0;
+  const withCondition = version.hasCondition || !!when.where.userRequestedOnly || !!when.where.contains || skills.length > 0;
   const action: NonNullable<AutomationsPlace["action"]>[] = [];
-  if (createsTasks(automation)) action.push("tasks");
-  if (ai.length) action.push("ai");
-  if (outside.length) action.push("send");
+  if (version.hasTasks) action.push("tasks");
+  if (version.hasAi) action.push("ai");
+  if (version.hasDestinations) action.push("send");
   if (automation.week?.operations.length) action.push("report");
   if (!action.length) action.push("local");
-  const label = trigger === "signal" ? t(hook === "http" ? "trigger.signalHttp" : "trigger.signalCli") : whenText(t, when, limits.timezone);
+  const label = trigger === "signal" ? t(hook === "http" ? "trigger.signalHttp" : "trigger.signalCli") : whenText(t, when, timezone);
   return { automation, trigger, hook, action, withCondition, notes, label, where: when.where };
 }
 

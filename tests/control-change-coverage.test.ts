@@ -1,8 +1,8 @@
-import { bundleHookChange, bundleLifecycle, bundleVersion, prepareAutomationVersion, readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { bundleHookChange, bundleLifecycle, bundleVersion, prepareAutomationVersion, readBundleAutomation, saveBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
 import { BundleEngine } from '@alpacawork/backend/test-dist/automations/bundle-engine.js';
 import { BundleReviews } from '@alpacawork/backend/test-dist/automations/bundle-review.js';
-import { bundleRunsPage, enqueueBundleRun, pruneBundleHistory, settleBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
+import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { BundleRuntime, stopBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import { receiveSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -118,7 +118,7 @@ export async function run({ event, sdk, signal }) {
   const awaitRun = async (id: string, settled: boolean) => {
     for (let attempt = 0; attempt < 200; attempt++) {
       runtime.kick();
-      const run = control.read(db => bundleRunsPage(db, { automation: id, limit: 1 }).runs[0]);
+      const run = control.read(db => bundleRunsPage(db, { automation: readBundleAutomation(db, id), scope: null, limit: 1 }).runs[0]);
       if (run && (settled ? run.finishedAt !== null : run.phase === 'run')) return run;
       await pause(25);
     }
@@ -166,7 +166,7 @@ export async function run({ event, sdk, signal }) {
     await step('stop the running automation', async () => {
       write(db => {
         const automation = readBundleAutomation(db, id);
-        const active = bundleRunsPage(db, { automation: automation.id, limit: 1 }).runs[0]!;
+        const active = bundleRunsPage(db, { automation, scope: null, limit: 1 }).runs[0]!;
         stopBundleRun(db, automation, active.number, active.version, date());
       });
       const result = await awaitRun(id, true);
@@ -191,6 +191,18 @@ export async function run({ event, sdk, signal }) {
       expectedHash: control.read(db => readBundleAutomation(db, id)).hash,
       files: files.map(file => ({ ...file, source: file.source.replace('Synthetic evidence', 'Updated synthetic evidence') })),
     }, context()));
+    await step('save a new name with an automation version', () => write(db => {
+      const automation = readBundleAutomation(db, id);
+      saveBundleAutomation(db, automation, prepared, human, date().toISOString(), undefined, 'Renamed audit automation');
+    }));
+    await step('close a running automation in the rehearsal snapshot', () => write(db => {
+      const automation = readBundleAutomation(db, id);
+      const queued = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date());
+      closeRehearsalBundleRuns(db, date());
+      const run = bundleRunsPage(db, { automation, scope: null, limit: 1 }).runs[0];
+      assert.equal(run?.state, 'skipped');
+      assert.equal(run?.version, queued.version + 1);
+    }));
     await step('prune expired reference data while preserving recent run metadata', () =>
       write(db => pruneBundleHistory(db, new Date(Date.now() + 32 * 86_400_000))));
     await step('prune expired automation runs', () =>

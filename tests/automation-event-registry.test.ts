@@ -27,7 +27,7 @@ test('one event row supplies the task reader, validation, preview candidates and
   const { bundleEventCandidates, bundleEventChoice } = await import('@alpacawork/backend/test-dist/automations/bundle-events.js');
   const { bundleLifecycle, createBundleAutomation, prepareAutomationVersion, updateBundleReview } =
     await import('@alpacawork/backend/test-dist/automations/bundle-store.js');
-  const { listBundleRuns } = await import('@alpacawork/backend/test-dist/automations/bundle-runs.js');
+  const { bundleRunsPage } = await import('@alpacawork/backend/test-dist/automations/bundle-runs.js');
   const { bundleNowWrite, bundleNowRead } = await import('@alpacawork/backend/test-dist/automations/bundle-runtime.js');
   const { taskFlow } = await import('./task-flow.fixture.ts');
   const flow = await taskFlow(t);
@@ -53,7 +53,7 @@ test('one event row supplies the task reader, validation, preview candidates and
   t.after(() => engine.close());
   await engine.scan();
   bundleNowRead(flow.root, db => {
-    const [run] = listBundleRuns(db, active, 5);
+    const [run] = bundleRunsPage(db, { automation: active, task: seat.id, scope: null, limit: 5 }).runs;
     assert.equal(run?.event.kind, 'fixture.completion');
     const candidates = bundleEventCandidates(db, flow.root, version.config, flow.project, active, new Date());
     assert.equal(candidates.length, 1);

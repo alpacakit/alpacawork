@@ -239,7 +239,7 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_ref,manual,state,phase,at,last_at) VALUES (?,?,?,?,?,?,?,?,?,'running','trigger',?,?)",
+    "sql": "INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_ref,task_id,manual,state,phase,at,last_at) VALUES (?,?,?,?,?,?,?,?,?,?,'running','trigger',?,?)",
     "table": "automation_runs",
     "line": 93,
     "status": "touch"
@@ -309,16 +309,30 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "UPDATE automation_operations SET outcome='failed', code=CASE WHEN name='send' THEN 'unknown_result' ELSE 'temporary' END WHERE automation_id=? AND run_number=? AND outcome='running'",
+    "sql": "UPDATE automation_signal_receipts SET settled_at=?,run_number=? WHERE automation_id=? AND run_number=? AND settled_at IS NULL",
+    "table": "automation_signal_receipts",
+    "line": 189,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/automations/bundle-runs.ts",
+    "sql": "UPDATE automation_operations SET outcome='failed', code=CASE WHEN name='send' THEN 'unknown_result' ELSE 'temporary' END WHERE outcome='running'{{}}",
     "table": "automation_operations",
-    "line": 186,
+    "line": 203,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "UPDATE automation_signal_receipts SET settled_at=?,run_number=? WHERE automation_id=? AND run_number=? AND settled_at IS NULL",
-    "table": "automation_signal_receipts",
-    "line": 189,
+    "sql": "UPDATE automation_runs SET state=CASE WHEN run_started_at IS NULL THEN 'skipped' ELSE 'stopped' END, phase=NULL,attempt=NULL,finished_at=?,version=version+1,reason_kind='off',reason='Preserved from the stopped workspace' WHERE state='running' RETURNING automation_id,number",
+    "table": "automation_runs",
+    "line": 209,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/automations/bundle-runs.ts",
+    "sql": "UPDATE automation_previews SET attempt=NULL WHERE attempt IS NOT NULL",
+    "table": "automation_previews",
+    "line": 220,
     "status": "unobserved"
   },
   {
@@ -449,13 +463,6 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runtime.ts",
-    "sql": "UPDATE automation_operations SET outcome='failed',code=CASE WHEN name='send' THEN 'unknown_result' ELSE 'temporary' END WHERE preview_id=? AND outcome='running'",
-    "table": "automation_operations",
-    "line": 193,
-    "status": "unobserved"
-  },
-  {
-    "file": "apps/backend/src/automations/bundle-runtime.ts",
     "sql": "UPDATE automation_runs SET attempt=?,started_at=?,phase_started_at=?,version=version+1 WHERE automation_id=? AND number=?",
     "table": "automation_runs",
     "line": 270,
@@ -512,9 +519,9 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
-    "sql": "INSERT INTO automations(id,number,project_task_id,name,latest_digest,revision) VALUES (?, (SELECT coalesce(max(number),0)+1 FROM automations),?,?,?,1) RETURNING external_id",
+    "sql": "INSERT INTO automations(id,number,project_task_id,name,latest_digest,builtin,revision) VALUES (?, (SELECT coalesce(max(number),0)+1 FROM automations),?,?,?,?,1) RETURNING external_id",
     "table": "automations",
-    "line": 171,
+    "line": 204,
     "status": "touch"
   },
   {
@@ -522,6 +529,13 @@
     "sql": "UPDATE automation_previews SET automation_id=? WHERE project_task_id=? AND automation_id IS NULL AND digest=?",
     "table": "automation_previews",
     "line": 176,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/automations/bundle-store.ts",
+    "sql": "UPDATE automations SET name=?,latest_digest=?,revision=revision+1 WHERE id=?",
+    "table": "automations",
+    "line": 220,
     "status": "touch"
   },
   {

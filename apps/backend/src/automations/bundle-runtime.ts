@@ -16,6 +16,7 @@ import {
 import {
   bundleLimit, bundleRunRow, operationViews, readBundleEvent, requestBundleStop, safeBundleSettlement, settleBundleRun, touchBundleRun,
   type BundleSettlement, type RunKey,
+  failRunningOperations,
 } from './bundle-runs.js';
 import { recoverAutomationBundle, runAutomationBundle, type BundleCallbacks, type BundleCompletion, type BundleIdentity, type BundlePhase, type ObservedBundleResult } from './bundle-process.js';
 import { bundleError, type BundleError } from './bundle-ipc.js';
@@ -189,9 +190,8 @@ export class BundleRuntime {
       const attempt = parseAttempt(row.attempt);
       if (attempt?.identity && !await recoverAutomationBundle(attempt.identity)) { unknownStops++; continue; }
       await this.write(db => {
-        db.prepare('UPDATE automation_previews SET attempt=NULL WHERE id=? AND attempt=?').run(row.id!, row.attempt!);
-        db.prepare(`UPDATE automation_operations SET outcome='failed',code=CASE WHEN name='send' THEN 'unknown_result' ELSE 'temporary' END
-          WHERE preview_id=? AND outcome='running'`).run(row.id!);
+        const updated = db.prepare('UPDATE automation_previews SET attempt=NULL WHERE id=? AND attempt=?').run(row.id!, row.attempt!);
+        if (updated.changes) failRunningOperations(db, { previewId: String(row.id) });
       });
     }
     const stale = bundleNowRead(this.root, db => db.prepare(`SELECT a.external_id,r.automation_id,r.number,r.attempt

@@ -180,6 +180,7 @@ CREATE TABLE automation_runs (
   mode TEXT NOT NULL CHECK(mode IN ('live','trial')),
   trigger_kind TEXT NOT NULL,
   trigger_ref TEXT NOT NULL,
+  task_id TEXT,
   manual INTEGER NOT NULL DEFAULT 0 CHECK(manual IN (0,1)),
   state TEXT NOT NULL CHECK(state IN ('waiting','running','skipped','done','failed','stopped')),
   phase TEXT CHECK(phase IN ('trigger','run','stopping')),
@@ -210,7 +211,26 @@ CREATE TABLE automation_runs (
 --> statement-breakpoint
 CREATE INDEX automation_run_timeline ON automation_runs(at DESC,automation_id,number DESC);
 --> statement-breakpoint
+CREATE INDEX automation_live_timeline ON automation_runs(automation_id,at DESC,number DESC) WHERE mode='live';
+--> statement-breakpoint
 CREATE INDEX automation_run_owner_timeline ON automation_runs(automation_id,at DESC,number DESC);
+--> statement-breakpoint
+CREATE INDEX automation_running ON automation_runs(at) WHERE state='running';
+--> statement-breakpoint
+CREATE INDEX automation_running_owner ON automation_runs(automation_id) WHERE state='running';
+--> statement-breakpoint
+CREATE INDEX automation_stopping ON automation_runs(automation_id,at) WHERE state='running' AND phase='stopping';
+--> statement-breakpoint
+CREATE INDEX automation_event_task ON automation_runs(task_id,at DESC,automation_id,number DESC)
+  WHERE task_id IS NOT NULL AND mode='live';
+--> statement-breakpoint
+CREATE INDEX automation_live_finish ON automation_runs(automation_id,finished_at DESC,number DESC)
+  WHERE mode='live' AND finished_at IS NOT NULL;
+--> statement-breakpoint
+CREATE INDEX automation_live_notification ON automation_runs(automation_id,finished_at DESC) WHERE mode='live' AND notify=1;
+--> statement-breakpoint
+CREATE INDEX automation_unresolved_failure ON automation_runs(automation_id,finished_at DESC,number DESC)
+  WHERE mode='live' AND state='failed' AND resolved_at IS NULL;
 --> statement-breakpoint
 CREATE INDEX automation_run_recent ON automation_runs(automation_id,last_at) WHERE mode='live';
 --> statement-breakpoint
@@ -253,6 +273,8 @@ CREATE TABLE automation_signal_receipts (
   PRIMARY KEY(automation_id,key)
 ) STRICT;
 --> statement-breakpoint
+CREATE INDEX automation_receipt_time ON automation_signal_receipts(automation_id,at);
+--> statement-breakpoint
 CREATE TABLE automation_previews (
   id TEXT PRIMARY KEY,
   project_task_id TEXT NOT NULL REFERENCES tasks(id),
@@ -265,6 +287,8 @@ CREATE TABLE automation_previews (
 ) STRICT;
 --> statement-breakpoint
 CREATE INDEX automation_recent_preview ON automation_previews(automation_id,digest,at DESC);
+--> statement-breakpoint
+CREATE INDEX automation_active_preview ON automation_previews(automation_id) WHERE result IS NULL AND attempt IS NOT NULL;
 --> statement-breakpoint
 CREATE TABLE automation_operations (
   id TEXT PRIMARY KEY,
@@ -302,6 +326,15 @@ CREATE INDEX automation_operations_run ON automation_operations(automation_id,ru
 CREATE INDEX automation_operations_preview ON automation_operations(preview_id,ordinal);
 --> statement-breakpoint
 CREATE INDEX automation_ai_day ON automation_operations(workspace_day,project_task_id) WHERE name='ai.ask';
+--> statement-breakpoint
+CREATE INDEX automation_ai_cost ON automation_operations(project_task_id,at) WHERE name='ai.ask' AND cost_usd IS NOT NULL;
+--> statement-breakpoint
+CREATE INDEX automation_operations_day ON automation_operations(workspace_day,name);
+--> statement-breakpoint
+CREATE INDEX automation_operations_time ON automation_operations(at);
+--> statement-breakpoint
+CREATE INDEX automation_live_operation_time ON automation_operations(automation_id,name,at)
+  WHERE preview_id IS NULL AND trial=0 AND outcome='done';
 --> statement-breakpoint
 CREATE INDEX automation_urgent_requests ON automation_operations(request_id) WHERE urgent=1;
 --> statement-breakpoint

@@ -23,7 +23,7 @@ import { clearAutomationFilters, openAutomation } from "./open";
 import type { AutomationsPlace } from "./place";
 import { RunDays } from "./RunDays";
 import { RunTasks } from "./RunParts";
-import type { Automation, Run } from "./shape";
+import type { ListedAutomation, Run } from "./shape";
 import { nextText, outcomeWord, runLine, runWeight } from "./words";
 
 const AutomationCalendar = lazy(() => import("./AutomationCalendar"));
@@ -171,7 +171,7 @@ function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; t
   </li>;
 }
 
-function RecentRuns({ automation, signal }: { automation: Automation; signal: boolean }) {
+function RecentRuns({ automation, signal }: { automation: ListedAutomation; signal: boolean }) {
   const { t } = useTranslation("automations");
   const attention = automationAttention(automation);
   const day = automation.day;
@@ -197,7 +197,7 @@ function AllRuns({ place, layout }: { place: AutomationsPlace; layout: Layout })
   const named = useMemo(() => new Map(shown.map(item => [item.automation.id, item.automation])), [shown]);
   const ids = useMemo(() => automations && project === null && shown.length === automations.length ? null
     : [...named.keys()], [automations, named, project, shown.length]);
-  const runs = useAllRuns(ids);
+  const runs = useAllRuns(project, ids, !!automations);
   const all = runs.data?.filter(run => named.has(run.automationId));
   const filtered = all?.filter(run => matchesResult(run, place.result));
   const empty = automations && !automations.length;
@@ -220,7 +220,7 @@ function AllRuns({ place, layout }: { place: AutomationsPlace; layout: Layout })
   </div>;
 }
 
-function AllRunsLine({ run, automation }: { run: Run; automation: Automation }) {
+function AllRunsLine({ run, automation }: { run: Run; automation: ListedAutomation }) {
   const { t } = useTranslation("automations");
   const body = runLine(t, run);
   const folded = run.folded && run.state !== "skipped" ? t("runs.folded", { count: run.folded + 1 }) : "";

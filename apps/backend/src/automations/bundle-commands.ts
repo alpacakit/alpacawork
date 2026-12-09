@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { validateHeaderName, validateHeaderValue } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
@@ -7,7 +7,7 @@ import type { Caller } from '@alpacawork/contract/command-access';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
 import { automationEvents, automationProgramPreviewSchema, type AutomationProgramView } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { ControlStore, touch } from '@alpacawork/db';
+import { ControlStore, controlChanges, touch, type ChangeLog } from '@alpacawork/db';
 import { taskOrigin } from '@alpacawork/raw/task-log-schema';
 import { authorize } from '../control/authorize.js';
 import { readTask } from '../control/task-store.js';
@@ -17,11 +17,11 @@ import { restoreId } from '../release/journal.js';
 import { bundleCalendar } from './bundle-calendar.js';
 import { bundleEventCandidates, bundleEventChoice } from './bundle-events.js';
 import {
-  bundleAutomationView, bundleLimit, bundleRunRow, enqueueBundleRun, bundleRunsPage, readBundleEvent, readBundleRun,
+  bundleAutomationView, bundleListEntries, bundleLimit, bundleRunRow, enqueueBundleRun, bundleRunsPage, readBundleEvent, readBundleRun,
 } from './bundle-runs.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
 import {
-  bundleDestinationReadiness, bundleHookChange, bundleLifecycle, bundleOutsideEffects, bundleProject, bundleVersion, bundleVersionView, createBundleAutomation,
+  bundleDestinationReadiness, bundleHookChange, bundleLifecycle, bundleOutsideEffects, bundleProject, bundleVersion, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
   editableBundleAutomation, listBundleAutomations, prepareAutomationVersion, readBundleAutomation, saveBundleAutomation,
   type BundleAutomation,
 } from './bundle-store.js';
@@ -149,6 +149,26 @@ function automationRead(root: string, context: Context, act: 'automation.get' | 
   });
 }
 
+// Cursors cannot cross a journal restart. Refresh time-based counters at least once a minute on an active list.
+const listGenerations = new WeakMap<ChangeLog, string>();
+const LIST_SNAPSHOT_MS = 60_000;
+
+function listCheckpoint(log: ChangeLog, cursor: string | undefined, now: Date) {
+  let generation = listGenerations.get(log);
+  if (!generation) {
+    generation = randomUUID();
+    listGenerations.set(log, generation);
+  }
+  const [previous, sequence, full] = cursor?.split(':') ?? [];
+  const timestamp = Number(full), at = now.getTime();
+  const range = previous === generation && timestamp <= at && at - timestamp < LIST_SNAPSHOT_MS
+    ? log.readSince(Number(sequence)) : null;
+  const ids = range?.kind === 'changes'
+    ? [...new Set(range.batches.flatMap(batch => batch.keys.filter(key => key.kind === 'automation').map(key => key.id)))]
+    : undefined;
+  return { ids, cursor: `${generation}:${log.latest}:${ids === undefined ? at : timestamp}` };
+}
+
 export const bundleCommands = {
   'automation/operate': {
     act: () => ({ action: { name: 'automation.operate' }, task: null }), journaled: true,
@@ -177,33 +197,40 @@ export const bundleCommands = {
     }),
   },
   'automation/versions': {
-    run: (root, input, context) => automationRead(root, context, 'automation.versions', input.automation, (db, a) => ({
-      versions: db.prepare('SELECT digest FROM automation_versions WHERE automation_id=? ORDER BY saved_at DESC,digest').all(a.uuid)
-        .map(row => bundleVersionView(db, root, a, String(row.digest), new Date(), includeSource(context))),
-    })),
+    run: (root, input, context) => automationRead(root, context, 'automation.versions', input.automation,
+      (db, a) => ({ versions: bundleVersionSummaries(db, a.uuid) })),
   },
   'automation/list': {
     run: (root, input, context) => bundleNowRead(root, db => {
       const { readScope } = authorize(db, caller(context), { name: 'automation.list' }, { task: null, quote: null });
       const project = readScope ?? input.under ?? null;
       const fits = !readScope || !input.under || readScope === input.under;
-      const automations = fits ? listBundleAutomations(db, project) : [];
       const now = new Date();
-      const views = automations.map(a => bundleAutomationView(db, root, a, now));
+      const log = project === null ? controlChanges(root) : undefined;
+      const checkpoint = log && listCheckpoint(log, input.cursor, now);
+      const ids = checkpoint?.ids;
+      const automations = fits && ids?.length !== 0 ? listBundleAutomations(db, project, ids) : [];
+      const entries = bundleListEntries(db, automations, now);
       const day = new Intl.DateTimeFormat('en-CA').format(now);
       const today = fits ? db.prepare(`SELECT count(*) FILTER(WHERE o.name='ai.ask' AND o.call_id IS NOT NULL AND o.trial=0) AS ai,
         count(*) FILTER(WHERE o.name IN ('fetch','send') AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done') AS outside
-        FROM automation_operations o JOIN tasks p ON p.id=o.project_task_id
-        WHERE o.workspace_day=? AND (? IS NULL OR p.external_id=?)`).get(day, project, project) : undefined;
-      const listVersion = ({ facts, docs, review, missingDestinations }: AutomationProgramView['latest']) =>
-        ({ facts, docs, review, missingDestinations });
-      return { automations: views.map(v => ({
-        id: v.id, project: v.project, name: v.name, builtin: v.builtin, hash: v.hash, enabled: v.enabled, disabledReason: v.disabledReason, awaitingEnable: v.awaitingEnable,
-        latest: listVersion(v.latest), live: v.live && listVersion(v.live), lastRun: v.lastRun, attention: v.attention,
-        day: v.day, week: v.week, hook: v.hook, pendingSignal: v.pendingSignal, nextAt: v.nextAt, everEnabled: v.everEnabled,
-      })), counts: { enabled: views.filter(v => v.enabled).length,
-        draft: views.filter(v => !v.everEnabled && !v.disabledReason).length, stopped: views.filter(v => !v.enabled && (v.everEnabled || v.disabledReason)).length },
-      today: { aiCalls: Number(today?.ai ?? 0), outside: Number(today?.outside ?? 0) } };
+        FROM automation_operations o
+        WHERE o.workspace_day=? AND o.name IN ('ai.ask','fetch','send')
+        ${project === null ? '' : 'AND o.project_task_id=(SELECT id FROM tasks WHERE external_id=?)'}`)
+        .get(day, ...(project === null ? [] : [project])) : undefined;
+      const counts = ids === undefined ? {
+        enabled: entries.filter(v => v.enabled).length,
+        draft: entries.filter(v => !v.everEnabled && !v.disabledReason).length,
+        stopped: entries.filter(v => !v.enabled && (v.everEnabled || v.disabledReason)).length,
+      } : db.prepare(`SELECT count(*) FILTER (WHERE a.enabled) AS enabled,
+        count(*) FILTER (WHERE NOT a.ever_enabled AND a.disabled_reason IS NULL) AS draft,
+        count(*) FILTER (WHERE NOT a.enabled AND (a.ever_enabled OR a.disabled_reason IS NOT NULL)) AS stopped
+        FROM (SELECT a.enabled,a.disabled_reason,
+          EXISTS(SELECT 1 FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled') AS ever_enabled
+          FROM automations a WHERE a.deleted=0) a`).get() as { enabled: number; draft: number; stopped: number };
+      const found = new Set(entries.map(entry => entry.id));
+      return { automations: entries, counts, today: { aiCalls: Number(today?.ai ?? 0), outside: Number(today?.outside ?? 0) },
+        ...(checkpoint && { cursor: checkpoint.cursor }), ...(ids && { removed: ids.filter(id => !found.has(id)) }) };
     }),
   },
   'automation/calendar': {
@@ -224,7 +251,8 @@ export const bundleCommands = {
     run: (root, input, context) => bundleNowRead(root, db => {
       const { readScope } = authorize(db, caller(context), { name: 'automation.run.list' }, { task: null, quote: null });
       const automation = input.automation === undefined ? undefined : readBundleAutomation(db, input.automation, readScope);
-      return bundleRunsPage(db, { automation, task: input.task, scope: readScope, limit: input.limit ?? 50, before: input.before, cursor: input.cursor });
+      return bundleRunsPage(db, { automation, task: input.task, scope: readScope, limit: input.limit ?? 50, before: input.before, cursor: input.cursor,
+        under: input.under, ids: input.ids?.split(',') });
     }),
   },
   'automation/run/get': {

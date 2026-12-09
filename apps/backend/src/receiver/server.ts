@@ -288,6 +288,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
   if(thisRelease())await awaitRecoveryCommit(root,thisRelease()!,port);
   const releaseWriter = holdControlWriter(root);
   const changes = keepControlChanges(root);
+  // Keep the journal's bounded history available for automation list cursors.
+  const releaseAutomationListReplay = changes.log.register('automation-list-replay');
   const releaseRecords = keepControlTables(root);
   const startupCleanup: (() => void | Promise<void>)[] = [];
   try {
@@ -1220,7 +1222,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (rejected?.status === 'rejected') throw rejected.reason;
       } finally {
         releaseRecords();
-        changes.close();
+        releaseAutomationListReplay(); changes.close();
         releaseWriter();
       }
       if (drainFault) throw drainFault;
@@ -1364,6 +1366,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
   }
   } catch (error) {
     await Promise.allSettled(startupCleanup.reverse().map(async release => { await release(); }));
-    releaseRecords(); changes.close(); releaseWriter(); throw error;
+    releaseRecords(); releaseAutomationListReplay(); changes.close(); releaseWriter(); throw error;
   }
 }

@@ -10,7 +10,7 @@ import type { Automation } from "./shape";
 /** Stretched row button overlay with inset focus ring, shared across automation list and home attention rows. */
 export const ROW_COVER = "after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring";
 
-export function AutomationMark({ automation, showingAttention }: { automation: Automation; showingAttention?: boolean }) {
+export function AutomationMark({ automation, showingAttention }: { automation: Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable" | "disabledReason">; showingAttention?: boolean }) {
   const { t } = useTranslation("automations");
   const mark = nameMark(automation);
   return mark && !(mark === "off" && showingAttention) ? <Tag data-automation-mark={mark}>{t(`mark.${mark}`)}</Tag> : null;

@@ -5,6 +5,7 @@ import {
   automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramViewResultSchema, type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 import { errorBody } from '@alpacawork/core';
+import { keepControlChanges, touch } from '@alpacawork/db';
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
 import {
   appendBundleSignal, bundleAutomationView, enqueueBundleRun, settleBundleRun,
@@ -32,7 +33,7 @@ async function fixture(t: TestContext, options: { destinations?: string[] } = {}
   const write = <T>(work: (db: DatabaseSync) => T) => bundleNowWrite(root, work);
   const create = (db: DatabaseSync, name: string) =>
     createBundleAutomation(db, project, name, prepared, human, '2025-12-31T00:00:00Z').automation;
-  return { root, write, create };
+  return { root, project, write, create };
 }
 
 function admit(db: DatabaseSync, automation: BundleAutomation, ref: string, date: string, mode: 'live' | 'trial' = 'live') {
@@ -50,7 +51,7 @@ test('enabling names the same missing destinations shown before enabling', async
     bundleCommands['automation/get'].run(root, { automation: draft.id }, context));
   assert.deepEqual(automation.latest.missingDestinations, expected);
   const { automations } = automationProgramListResultSchema.parse(bundleCommands['automation/list'].run(root, {}, context));
-  assert.deepEqual(automations.find(row => row.id === draft.id)?.latest.missingDestinations, expected);
+  assert.equal(automations.find(row => row.id === draft.id)?.latest.hasDestinations, true);
   await assert.rejects(
     async () => bundleCommands['automation/enable'].run(root, {
       automation: draft.id, expectedHash: draft.hash, acknowledgeReview: true,
@@ -113,7 +114,7 @@ test('weekly counts use local days and count runs independently of trials and fo
 });
 
 test('the all-automation runs command pages by time with stable ties', async t => {
-  const { root, write, create } = await fixture(t);
+  const { root, project, write, create } = await fixture(t);
   const [first, second] = await write(db => {
     const first = create(db, 'First automation'), second = create(db, 'Second automation');
     admit(db, second, 'earliest', '2026-01-08T01:00:00Z');
@@ -123,8 +124,8 @@ test('the all-automation runs command pages by time with stable ties', async t =
     admit(db, first, 'newest', '2026-01-08T03:00:00Z');
     return [first, second];
   });
-  const page = (cursor?: string, automation?: string) => automationProgramRunsViewSchema.parse(
-    bundleCommands['automation/run/list'].run(root, { limit: 2, cursor, automation }, { actor: human, caller: () => human }));
+  const page = (cursor?: string, filters: { automation?: string; ids?: string; under?: string } = {}) => automationProgramRunsViewSchema.parse(
+    bundleCommands['automation/run/list'].run(root, { limit: 2, cursor, ...filters }, { actor: human, caller: () => human }));
   const firstPage = page();
   assert.ok(firstPage.nextCursor);
   await write(db => admit(db, first, 'new arrival', '2026-01-08T04:00:00Z'));
@@ -134,8 +135,38 @@ test('the all-automation runs command pages by time with stable ties', async t =
   assert.equal(thirdPage.nextCursor, null);
   assert.deepEqual([...firstPage.runs, ...secondPage.runs, ...thirdPage.runs].map(run => [run.automationId, run.number]),
     [[first.id, 2], [second.id, 3], [second.id, 2], [first.id, 1], [second.id, 1]]);
-  const ownPage = page(undefined, first.id);
+  const ownPage = page(undefined, { automation: first.id });
   assert.deepEqual(ownPage.runs.map(run => [run.automationId, run.number]), [[first.id, 3], [first.id, 2]]);
   assert.ok(ownPage.nextCursor);
-  assert.deepEqual(page(ownPage.nextCursor, first.id).runs.map(run => run.number), [1]);
+  assert.deepEqual(page(ownPage.nextCursor, { automation: first.id }).runs.map(run => run.number), [1]);
+  const filtered = page(undefined, { under: project, ids: second.id });
+  assert.deepEqual(filtered.runs.map(run => [run.automationId, run.number]), [[second.id, 3], [second.id, 2]]);
+  assert.ok(filtered.nextCursor);
+  assert.deepEqual(page(filtered.nextCursor, { under: project, ids: second.id }).runs.map(run => run.number), [1]);
+});
+
+test('the directory checkpoint returns changed rows and deletions, with a full read after an unknown write', async t => {
+  const { root, write, create } = await fixture(t);
+  const journal = keepControlChanges(root);
+  t.after(journal.close);
+  const [first, second] = await write(db => [create(db, 'First automation'), create(db, 'Second automation')]);
+  const read = (cursor?: string) => automationProgramListResultSchema.parse(
+    bundleCommands['automation/list'].run(root, { cursor }, { actor: human, caller: () => human }));
+  const original = read();
+  assert.ok(original.cursor);
+  assert.deepEqual(original.automations.map(automation => automation.id), [first.id, second.id]);
+
+  await write(db => {
+    admit(db, first, 'recorded', '2026-01-08T03:00:00Z');
+    touch(db, { kind: 'task', id: 'T1' });
+    bundleLifecycle(db, root, second, { kind: 'deleted' }, human, now);
+  });
+  const changed = read(original.cursor);
+  assert.deepEqual(changed.automations.map(automation => [automation.id, automation.lastRun?.number]), [[first.id, 1]]);
+  assert.deepEqual(changed.removed, [second.id]);
+  assert.equal(changed.counts.draft, 1);
+  journal.log.appendUnknown();
+  const full = read(changed.cursor);
+  assert.equal(full.removed, undefined);
+  assert.deepEqual(full.automations.map(automation => automation.id), [first.id]);
 });

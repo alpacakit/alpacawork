@@ -344,7 +344,9 @@ export const automationVersionSchema = z.strictObject({
   sourceRequest: z.strictObject({ id: z.string(), text: z.string() }).nullable(),
   missingDestinations: z.array(name), review: automationReviewResultSchema, preview: automationProgramPreviewSchema.nullable(),
 });
-export const automationVersionsResultSchema = z.strictObject({ versions: z.array(automationVersionSchema) });
+export const automationVersionsResultSchema = z.strictObject({ versions: z.array(
+  automationVersionSchema.pick({ digest: true, savedAt: true, savedBy: true }).extend({ timeoutMinutes: positive }),
+) });
 export type AutomationVersion = z.infer<typeof automationVersionSchema>;
 export type AutomationProgramFacts = z.infer<typeof automationProgramFactsSchema>;
 
@@ -390,6 +392,11 @@ export const automationProgramRunSchema = z.strictObject({
   output: z.array(z.strictObject({ stream: z.enum(['stdout','stderr']), text: z.string() })),
 });
 export type AutomationProgramRun = z.infer<typeof automationProgramRunSchema>;
+const automationRunTaskSchema = z.strictObject({ id: taskIdSchema, title: z.string(), state: taskStateSchema.nullable() });
+const runListExtras = { tasks: z.array(automationRunTaskSchema), httpStatus: z.number().nullable() };
+export const automationRunSummarySchema = automationProgramRunSchema.omit({ report: true, output: true, operations: true })
+  .extend(runListExtras);
+export type AutomationRunSummary = z.infer<typeof automationRunSummarySchema>;
 export const automationAttentionSchema = z.array(z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('failed'), at: date, run: positive, reason: z.string().nullable(), reasonKind: z.string().nullable() }),
   z.strictObject({ kind: z.enum(['disabled','awaiting_enable','stopping']), at: date }),
@@ -413,11 +420,24 @@ export const automationProgramViewSchema = z.strictObject({
 export type AutomationProgramView = z.infer<typeof automationProgramViewSchema>;
 export const automationProgramViewResultSchema = z.strictObject({ automation: automationProgramViewSchema });
 export const automationProgramSaveResultSchema = automationProgramViewResultSchema.extend({ saved: automationVersionSchema });
-const listedVersion = automationVersionSchema.pick({ facts: true, docs: true, review: true, missingDestinations: true });
+const listedVersion = z.strictObject({
+  when: automationProgramFactsSchema.shape.when, timezone: z.string(),
+  hasTasks: z.boolean(), hasAi: z.boolean(), hasDestinations: z.boolean(), hasCondition: z.boolean(),
+});
+export const automationListEntrySchema = automationProgramViewSchema.pick({
+  builtin: true, id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
+  awaitingEnable: true, everEnabled: true, nextAt: true, day: true, hook: true, pendingSignal: true, attention: true,
+}).extend({
+  latest: listedVersion, live: listedVersion.nullable(),
+  lastRun: automationProgramRunSchema.pick({ number: true, state: true, at: true, lastAt: true }).extend({
+    tasks: z.array(automationRunTaskSchema.omit({ state: true })), httpStatus: z.number().nullable(),
+  }).nullable(),
+  week: automationWeekSchema.pick({ operations: true }),
+});
+export type AutomationListEntry = z.infer<typeof automationListEntrySchema>;
 export const automationProgramListResultSchema = z.strictObject({
-  automations: z.array(automationProgramViewSchema.pick({ builtin: true, id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
-    awaitingEnable: true, everEnabled: true, nextAt: true, day: true, week: true, hook: true, pendingSignal: true, lastRun: true, attention: true })
-    .extend({ latest: listedVersion, live: listedVersion.nullable() })),
+  automations: z.array(automationListEntrySchema),
+  removed: z.array(automationIdSchema).optional(), cursor: z.string().optional(),
   counts: z.strictObject({ enabled: count, draft: count, stopped: count }),
   today: z.strictObject({ aiCalls: count, outside: count }),
 });
@@ -447,7 +467,9 @@ export const automationProgramInputs = {
     // The month grid spans up to six weeks, including a possible daylight-saving transition.
     return duration > 0 && duration <= 43 * 86_400_000;
   }, 'Choose a calendar range of up to 43 days'),
-  runs: z.strictObject({ automation: automationIdSchema.optional(), task: taskIdSchema.optional(), limit: z.coerce.number().int().min(1).max(200).optional(),
+  runs: z.strictObject({ automation: automationIdSchema.optional(), task: taskIdSchema.optional(), under: project.optional(),
+    ids: z.string().max(16_384).regex(/^A[1-9]\d{0,8}(,A[1-9]\d{0,8})*$/).optional(),
+    limit: z.coerce.number().int().min(1).max(200).optional(),
     before: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(), cursor: runCursor.optional() })
     .refine(input => input.before === undefined || input.automation !== undefined && input.cursor === undefined,
       'Use before only with one automation and without a cursor'),
@@ -473,7 +495,7 @@ export const automationProgramInputs = {
 };
 export const automationProgramRunViewSchema = z.strictObject({ run: automationProgramRunSchema, event: automationEventSchema.nullable() });
 export const automationProgramRunsViewSchema = z.strictObject({
-  runs: z.array(automationProgramRunSchema.extend({ automationId: automationIdSchema })),
+  runs: z.array(automationRunSummarySchema.extend({ automationId: automationIdSchema })),
   nextCursor: runCursor.nullable(),
 });
 export const automationProgramRunReceiptSchema = z.strictObject({ automation: z.strictObject({ id: automationIdSchema, project }),
