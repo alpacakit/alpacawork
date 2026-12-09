@@ -53,8 +53,8 @@ type HookAdmission = {
 export async function handleHook(req: IncomingMessage, res: ServerResponse, pathname: string, admission: HookAdmission) {
   try {
     if (req.method !== 'POST') missingHook();
-    const address = hookAddress(pathname);
-    const automation = admission.read(db => readHookTarget(db, address, admission.generation()));
+    const token = hookAddress(pathname);
+    const automation = admission.read(db => readHookTarget(db, token, admission.generation()));
     if (!automation.enabled) {
       res.writeHead(204, hookHeaders).end();
       return;
@@ -78,7 +78,7 @@ export async function handleHook(req: IncomingMessage, res: ServerResponse, path
 
     const receipt = await admission.write(db => {
       admission.admit();
-      return receiveHook(db, address, delivery, admission.generation(), new Date());
+      return receiveHook(db, token, delivery, admission.generation(), new Date());
     });
     if (!receipt) res.writeHead(204, hookHeaders).end();
     else {

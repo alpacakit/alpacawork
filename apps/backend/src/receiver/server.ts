@@ -5,7 +5,7 @@ import { BundleReviews } from '../automations/bundle-review.js';
 import type { AutomationJudgeTransport } from '../agents/adapters/judge-claude.js';
 import type { PrepareHttp, VerifyHttpDestination } from '../automations/http-transport.js';
 import { AutomationIngress, assertRawSignalDataSize, assertSignalDepth, canonicalTriggerJson } from '../automations/signals.js';
-import { readHookUrl } from '../automations/hooks.js';
+import { isHookIngressPath, readHookUrl } from '../automations/hooks.js';
 import { handleHook, hookHeaders } from './automation-hook.js';
 import type { AutomationSignalData } from '@alpacawork/contract/automation';
 import { automationNotices } from '../automations/push.js';
@@ -1068,7 +1068,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       }
       if (req.headers.origin !== undefined && req.headers.origin !== origin)
         throw new Problem(PROBLEM_CODE.forbidden, 'Cross-origin request rejected', undefined, { reason: { kind: 'cross_origin_request_rejected' } });
-      if (url.pathname === '/hooks' || url.pathname.startsWith('/hooks/')) {
+      if (isHookIngressPath(url.pathname)) {
         await handleHook(req, res, url.pathname, {
           read: readControl, ingress: automationIngress, generation: () => restoreId(root),
           admit: () => {

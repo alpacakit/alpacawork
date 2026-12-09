@@ -49,9 +49,9 @@ test('HTTP hooks authenticate one automation, share retry keys with CLI, and res
       assert.equal(response.status, 200, text);
       return { text, automation: automationProgramViewResultSchema.parse(JSON.parse(text)).automation };
     };
-    const show = () => get(`/api/automations/${draft.id}/hook`);
-    const reveal = async () => {
-      const res = await show();
+    const show = (id = draft.id) => get(`/api/automations/${id}/hook`);
+    const reveal = async (id = draft.id) => {
+      const res = await show(id);
       assert.equal(res.status, 200);
       assert.equal(res.headers.get('cache-control'), 'no-store');
       return new URL(automationHookResultSchema.parse(await res.json()).url);
@@ -63,7 +63,7 @@ test('HTTP hooks authenticate one automation, share retry keys with CLI, and res
       assert.equal(response.status, status);
       return automationSignalResultSchema.parse(await response.json());
     };
-    const off = await send(new URL(`/hooks/${draft.id}/${randomBytes(32).toString('base64url')}`, server.url), '{}');
+    const off = await send(new URL(`/hooks/${randomBytes(32).toString('base64url')}`, server.url), '{}');
     assert.equal(off.status, 404);
     const missingBody = await off.text();
     assert.equal((await show()).status, 404);
@@ -72,6 +72,7 @@ test('HTTP hooks authenticate one automation, share retry keys with CLI, and res
     const created = automationProgramViewResultSchema.parse(JSON.parse(create.stdout)).automation;
     assert.equal(created.hook.exists, true);
     const url = await reveal(), token = url.pathname.split('/').at(-1)!;
+    assert.match(url.pathname, /^\/hooks\/[A-Za-z0-9_-]{43}$/);
     const read = await cliRun(server.url, ['automation', 'hook-read', '--automation', draft.id]);
     assert.equal(read.code, 0, read.stderr);
     assert.equal(automationHookResultSchema.parse(JSON.parse(read.stdout)).url, url.href);
@@ -84,17 +85,21 @@ test('HTTP hooks authenticate one automation, share retry keys with CLI, and res
       'x-alpacawork-provider': 'codex', 'x-alpacawork-conversation': 'synthetic-coordinator',
     })).status, 403);
     assert.equal((await send(url, '{}')).status, 204);
-    const otherAttempt = await send(new URL(`/hooks/${other.id}/${token}`, server.url), '{}');
-    assert.equal(otherAttempt.status, 404);
-    assert.equal(await otherAttempt.text(), missingBody);
+    const legacy = await send(new URL(`/hooks/${draft.id}/${token}`, server.url), '{}');
+    assert.equal(legacy.status, 404);
+    assert.equal(await legacy.text(), missingBody);
     const enabled = (await edit('enable', { ...version(created), acknowledgeReview: true })).automation;
-    const wrongKey = await send(new URL(`/hooks/${draft.id}/${randomBytes(32).toString('base64url')}`, server.url), '{}');
+    const otherHook = (await edit('hook-create', version(other))).automation;
+    await edit('enable', { ...version(otherHook), acknowledgeReview: true });
+    const otherUrl = await reveal(other.id);
+    assert.notEqual(otherUrl.href, url.href);
+    const wrongKey = await send(new URL(`/hooks/${randomBytes(32).toString('base64url')}`, server.url), '{}');
     assert.equal(wrongKey.status, 404);
     assert.equal(await wrongKey.text(), missingBody);
     assert.equal((await send(url, '{"s":"' + 'a'.repeat(64 * 1024) + '"}')).status, 413);
 
-
     const first = await sendReceipt(await send(url, '{"a":1,"b":2}', { 'idempotency-key': 'delivery-1', 'webhook-id': 'fallback' }), 202);
+    assert.equal(first.automation.id, draft.id);
     const replay = await sendReceipt(await send(url, '{"b":2,"a":1}', { 'webhook-id': 'delivery-1' }), 200);
     assert.deepEqual(replay, { ...first, duplicate: true });
     assert.equal((await send(url, '{"a":2}', { 'idempotency-key': 'delivery-1' })).status, 409);
@@ -107,6 +112,8 @@ test('HTTP hooks authenticate one automation, share retry keys with CLI, and res
         (SELECT count(*) FROM automation_runs) AS runs`).get());
       assert.deepEqual({ ...counts }, { receipts: 1, runs: 1 });
     } finally { store.close(); }
+    const otherDelivery = await sendReceipt(await send(otherUrl, '{}', { 'idempotency-key': 'delivery-1' }), 202);
+    assert.equal(otherDelivery.automation.id, other.id);
 
     const rotated = await edit('hook-rotate', version(enabled));
     assert.equal(rotated.automation.enabled, true);
