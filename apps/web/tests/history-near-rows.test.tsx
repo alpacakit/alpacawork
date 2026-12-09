@@ -88,3 +88,29 @@ test("History rows and the work rows inside them are marked near in the column o
   expect(watching.map(watch => watch.target)).not.toContain(gone);
   expect(gone.hasAttribute("data-near")).toBe(false);
 });
+
+test("a row being placed is near at once, and the observer still clears it when far", async () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  const view = render(<Feed rows={["a"]} />);
+  view.rerender(<Feed rows={["a", "b"]} />);
+  await act(async () => {});
+  // A row that merely arrives waits for the observer, as do the work rows inside it.
+  expect(row("b").hasAttribute("data-near")).toBe(false);
+  expect(row("b-work").hasAttribute("data-near")).toBe(false);
+
+  // The list motion draws the record anew in sight: it is near at once, and the work row inside it says so too.
+  act(() => row("b").setAttribute("data-placing-row", ""));
+  await act(async () => {});
+  expect(row("b").hasAttribute("data-near")).toBe(true);
+  expect(row("b-work").hasAttribute("data-near")).toBe(true);
+
+  // Releasing it hands the mark back to the observer.
+  act(() => row("b").removeAttribute("data-placing-row"));
+  await act(async () => {});
+  expect(row("b").hasAttribute("data-near")).toBe(true);
+  expect(row("b-work").hasAttribute("data-near")).toBe(true);
+
+  see(["b", "b-work"], false);
+  expect(row("b").hasAttribute("data-near")).toBe(false);
+  expect(row("b-work").hasAttribute("data-near")).toBe(false);
+});
