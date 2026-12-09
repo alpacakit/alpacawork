@@ -22,7 +22,7 @@ function Feed({ rows }: { rows: string[] }) {
   useNearRows(list);
   return <div data-reader-content><ol ref={list}>{rows.map(row =>
     <li key={row} data-row={row} className="history-row">
-      {row === "b" && <li data-row="b-work" className="turn-row" />}
+      {row === "b" && <ol><li data-row="b-work" className="turn-row" /></ol>}
     </li>)}</ol></div>;
 }
 
@@ -34,6 +34,25 @@ const see = (names: string[], isIntersecting: boolean) => {
       watch.tell([{ target: watch.target, isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
   });
 };
+
+test("a History row drawn or removed with the work rows inside it takes them with it", async () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  const view = render(<Feed rows={["a"]} />);
+  view.rerender(<Feed rows={["a", "b"]} />);
+  await act(async () => {});
+  expect(watching.map(watch => watch.target)).toEqual(["a", "b", "b-work"].map(row));
+
+  see(["b", "b-work"], true);
+  expect(row("b").hasAttribute("data-near")).toBe(true);
+  expect(row("b-work").hasAttribute("data-near")).toBe(true);
+
+  const record = row("b"), work = row("b-work");
+  view.rerender(<Feed rows={["a"]} />);
+  await act(async () => {});
+  expect(watching.map(watch => watch.target)).toEqual([row("a")]);
+  expect(record.hasAttribute("data-near")).toBe(false);
+  expect(work.hasAttribute("data-near")).toBe(false);
+});
 
 test("History rows and the work rows inside them are marked near in the column or a screen of it, also after they are drawn", async () => {
   vi.stubGlobal("IntersectionObserver", Sight);

@@ -23,7 +23,10 @@ export function useNearRows(list: RefObject<HTMLElement | null>) {
       for (const { target, isIntersecting } of entries)
         if (target instanceof HTMLElement) target.toggleAttribute("data-near", isIntersecting);
     }, { root: feed.closest("[data-reader-content]"), rootMargin: NEAR });
-    const rowsOf = (node: Element) => node.matches(ROW) ? [node as HTMLElement] : [...node.querySelectorAll<HTMLElement>(ROW)];
+    const rowsOf = (node: Element) => [
+      ...(node.matches(ROW) ? [node as HTMLElement] : []),
+      ...node.querySelectorAll<HTMLElement>(ROW),
+    ];
     const watch = (node: Element) => {
       for (const row of rowsOf(node)) if (!watched.has(row)) { watched.add(row); sight.observe(row); }
     };
