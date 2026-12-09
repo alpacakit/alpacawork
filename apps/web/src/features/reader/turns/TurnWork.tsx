@@ -11,7 +11,7 @@ import { assessStreamedTurn, pinHandoffTurn, reconcileStreamedTurn, resolveTurnW
 import { tokenText } from "@/domain/tokens";
 import { adopted, listedSeats, notUsed, workItems } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
-import { reducedMotion, useFadeIn } from "@/lib/motion";
+import { reducedMotion } from "@/lib/motion";
 import { Rising } from "@/components/ui/rising";
 import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow, noteExplicitScroll } from "../reading-position";
@@ -177,7 +177,6 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // Wherever it stands, it stays folded until opened explicitly or carried open by an expanded detail row in this turn.
   const shown = open !== null || (!explicitClosed && hasOpenDetail);
   const head = effectiveHead ?? props.head;
-  useFadeIn(box, worked && !work);
   const rows = useMemo(() => work ? rowsOf(work) : [], [work]);
   if (!worked) return null;
   // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say. Folded,

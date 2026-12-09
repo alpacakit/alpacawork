@@ -57,7 +57,7 @@ import { sameForFeed } from "@/domain/people";
 import { reportCopy, taskCopy, textClip } from "@/lib/clipboard";
 import { finishedBy } from "@/domain/tasks";
 import { eventKey, logKey, type HistoryEvent } from "@/domain/history";
-import { duration, fadeIn, reducedMotion, useFadeIn, useListMotion } from "@/lib/motion";
+import { duration, reducedMotion, useFadeIn, useListMotion } from "@/lib/motion";
 import { useTimeView } from "@/state/time-view";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
@@ -353,7 +353,6 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
     return asked ? turnHolding(turns, asked.key)?.key ?? null : null;
   }, [placed, liveWorkingTurn, liveTurn, rows, turns]);
   const arriving = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { if (first) fadeIn(arriving.current); }, []);
   // Whether the column is too narrow for a row to say two ends' agents (PartyTag) is said once, on the feed
   // (data-feed-tight), from its one width: a query of the column's width by each row made every scroll's style slower.
   useLayoutEffect(() => {

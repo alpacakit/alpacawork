@@ -109,8 +109,7 @@ function besidePlace(): Beside | null {
   const width = Math.min(BESIDE_WIDTH, right - from - BESIDE_GAP);
   if (width < BESIDE_LEAST) return null;
   const bar = useBar.getState(), under = bar.hidden ? 0 : bar.height;
-  // The slot's place with what scrolls it at rest and at its top: scrolled, the slot moves up and the panel stays; turned
-  // to another task, what scrolls it moves a moment (motion.ts crossfade) and the panel does not.
+  // The slot's place with what scrolls it at rest and at its top: scrolled, the slot moves up and the panel stays.
   const slot = useReaderPanel.getState().slot;
   const line = !content ? box.top
     : restingTop(content) + (slot ? slot.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop : 0);

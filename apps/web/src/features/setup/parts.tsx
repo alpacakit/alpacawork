@@ -34,10 +34,10 @@ export function FailureLine({ text, detail }: { text: string; detail: string }) 
 export function Loading({ children, className }: { children?: ReactNode; className?: string }) {
   const { t } = useTranslation("ui");
   return <div data-setup-loading role="status" aria-label={t("loading")} aria-busy="true" className={className}>
-    <div aria-hidden="true">
+    <div aria-hidden="true" className={children ? undefined : "animate-placeholder"}>
       {children ?? [0, 1].map(row => <div key={row} className="flex h-20 items-center gap-3 border-b border-line">
-        <span className="size-10 rounded-md bg-placeholder animate-placeholder" />
-        <span className="flex-1 space-y-2"><span className="block h-4 w-28 rounded-sm bg-placeholder animate-placeholder" /><span className="block h-3 w-40 rounded-sm bg-placeholder animate-placeholder" /></span>
+        <span className="size-10 rounded-md bg-placeholder" />
+        <span className="flex-1 space-y-2"><span className="block h-4 w-28 rounded-sm bg-placeholder" /><span className="block h-3 w-40 rounded-sm bg-placeholder" /></span>
       </div>)}
     </div>
   </div>;

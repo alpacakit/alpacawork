@@ -3,13 +3,13 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
 export function Bar({ className }: { className?: string }) {
-  // Splitting the fade and pulse across boxes increased Chromium's style work during the history wait.
-  return <span className={cn("block animate-placeholder rounded-sm bg-placeholder", className)} />;
+  // Placeholder containers own the single fade-in animation; individual bars stay static to avoid per-bar animation work.
+  return <span className={cn("block rounded-sm bg-placeholder", className)} />;
 }
 
 /** A placeholder that fits the text's own width and follows its line breaks. */
 export function PlaceholderText({ children, className }: { children: ReactNode; className?: string }) {
-  return <span aria-hidden className={cn("animate-placeholder rounded-sm bg-placeholder text-transparent select-none box-decoration-clone", className)}>{children}</span>;
+  return <span aria-hidden className={cn("rounded-sm bg-placeholder text-transparent select-none box-decoration-clone", className)}>{children}</span>;
 }
 
 /**
@@ -21,7 +21,7 @@ export function HeldWords({ words, shown = false }: { words: string; shown?: boo
   const inside = useWaitFrom();
   const [at] = useState(() => shown && inside !== undefined
     ? { "--placeholder-at": `${Math.round(inside + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties : undefined);
-  return <span aria-hidden data-held-words data-placeholder-at={at ? "" : undefined} style={at} className="select-none whitespace-nowrap text-transparent">
+  return <span aria-hidden data-held-words data-placeholder-at={at ? "" : undefined} style={at} className={cn("select-none whitespace-nowrap text-transparent", shown && "animate-placeholder")}>
     {shown ? <PlaceholderText>{words}</PlaceholderText> : <span>{words}</span>}</span>;
 }
 
@@ -279,7 +279,7 @@ export function RegionSkeleton({ shape, rows, className, waitFrom }: { shape: Sk
   // Taken once, as the blocks are put on the page: their animations start then, so a later redraw must not move it.
   const [at] = useState(() => began === undefined ? undefined
     : { "--placeholder-at": `${Math.round(began + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);
-  return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={className}>
+  return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={cn("animate-placeholder", className)}>
     {(SHAPES[shape] as (rows?: number) => ReactNode)(rows)}
   </div>;
 }
