@@ -33,8 +33,8 @@ const PRESS = 4;
 const PULL = 24;
 
 /**
- * The one gesture on the frame at a time: let go (`pointerup`) it is kept; cancelled (`pointercancel`, or the frame
- * going away under it: a phone's width, its own window, the card taken away) what it held is given up, and a
+ * The one gesture on the frame at a time: let go (`pointerup`) it is kept; cancelled (`pointercancel`, the window
+ * left, or the frame going away under it: a phone's width, its own window, the card taken away) what it held is given up, and a
  * conversation it opened is folded again.
  */
 let gesture: { cancel: () => void } | null = null;
@@ -45,36 +45,49 @@ const DRAG = 3;
 function follow(view: Window, from: PointerEvent | ReactPointerEvent, move: (event: PointerEvent) => void, done: () => void, undo: () => void) {
   gesture?.cancel();
   const root = document.documentElement, id = from.pointerId;
-  // Held (it moves or sizes the frame) and gone this far from the press, the hand drags (data-coordinator-dragging):
-  // nothing under it is pointed at from then on (surfaces.css). Short of either, a press stays a press on what it took,
-  // as two of them are a double press.
-  let held = false, dragging = false;
+  // Held (it moves or sizes the frame) and gone this far from the press, the hand drags: one cover over the whole page
+  // (data-hand-cover, surfaces.css) takes the pointer from then on, with the hand's cursor, so nothing under it is
+  // pointed at. Short of either, a press stays a press on what it took, as two of them are a double press.
+  let held = false, cursor = "";
+  let cover: HTMLElement | null = null;
+  // Nothing is selected on the way. Not by a style on the page's root: what it inherits would restyle every element of
+  // the page as the hand takes hold and again as it lets go.
+  const noSelect = (event: Event) => event.preventDefault();
   const finish = (keep: boolean) => {
     view.removeEventListener("pointermove", onMove); view.removeEventListener("pointerup", onUp); view.removeEventListener("pointercancel", onCancel);
-    view.removeEventListener("keydown", onKey, { capture: true });
-    root.removeAttribute("data-coordinator-held"); root.removeAttribute("data-coordinator-dragging"); root.removeAttribute("data-coordinator-sizing"); root.removeAttribute("data-coordinator-cursor"); root.style.userSelect = ""; root.style.cursor = "";
+    view.removeEventListener("keydown", onKey, { capture: true }); view.removeEventListener("selectstart", noSelect, { capture: true });
+    view.removeEventListener("blur", onBlur);
+    root.removeAttribute("data-coordinator-held"); root.removeAttribute("data-coordinator-sizing"); cover?.remove();
     if (gesture === session) gesture = null;
     if (keep) done(); else undo();
   };
   const onMove = (event: PointerEvent) => {
     if (event.pointerId !== id) return;
     move(event);
-    if (held && !dragging && Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) >= DRAG) { dragging = true; root.setAttribute("data-coordinator-dragging", ""); }
+    if (held && !cover && Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) >= DRAG) {
+      cover = view.document.createElement("div");
+      cover.setAttribute("data-hand-cover", "");
+      cover.style.cursor = cursor;
+      view.document.body.append(cover);
+    }
   };
   const onUp = (event: PointerEvent) => { if (event.pointerId === id) finish(true); };
   const onCancel = (event: PointerEvent) => { if (event.pointerId === id) finish(false); };
   // Esc while it is held gives up what it held, and is that alone (nothing under it takes the key).
   const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); finish(false); } };
+  // The window left while it is held (another window taken, the tab switched): its let go may never come here, so what
+  // it held is given up, as a cancelled press is, and nothing is left holding the page.
+  const onBlur = () => finish(false);
   const session = { cancel: () => finish(false) };
   gesture = session;
   view.addEventListener("pointermove", onMove, { passive: false }); view.addEventListener("pointerup", onUp); view.addEventListener("pointercancel", onCancel);
-  view.addEventListener("keydown", onKey, { capture: true });
-  // Held, the page says so: the grip or the edge's handle stays shown, its pointer stays wherever the hand goes, and
-  // nothing is selected on the way.
-  return { hold: (sizing?: Side, cursor?: string) => {
-    held = true; root.setAttribute("data-coordinator-held", ""); root.style.userSelect = "none";
+  view.addEventListener("keydown", onKey, { capture: true }); view.addEventListener("selectstart", noSelect, { capture: true });
+  view.addEventListener("blur", onBlur);
+  // Held, the page says so: the grip or the edge's handle stays shown, and its pointer stays wherever the hand drags it.
+  return { hold: (sizing?: Side, pointer?: string) => {
+    held = true; root.setAttribute("data-coordinator-held", "");
     if (sizing) root.setAttribute("data-coordinator-sizing", sizing);
-    if (cursor) { root.style.cursor = cursor; root.setAttribute("data-coordinator-cursor", ""); }
+    if (pointer) cursor = pointer;
   } };
 }
 

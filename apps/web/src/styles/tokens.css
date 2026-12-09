@@ -85,6 +85,8 @@
   /* Over everything opened for a moment, the image viewer too, in one place (the top: components/ui/toaster.tsx): a
      failure that comes while it is open is read, not timed out under it. What stays waits for it to close. */
   --layer-toast: 85;
+  /* While a hand drags the coordinator, one cover over the whole page (surfaces.css): nothing under it is pointed at. */
+  --layer-hand-cover: 90;
   /* A cool slate ground under white surfaces, so a panel, a card and a field stand off the page. The ink and its greys
      lean the same blue, and the greys stay near the ink: an id, a time or a note is read as easily as a title. */
   --bg: #ebeff7;

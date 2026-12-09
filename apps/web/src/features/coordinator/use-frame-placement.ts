@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
 import { arise, drawnShape, duration, easing, reducedMotion, reshape, rise, surfaceShape, sink, type Shape } from "@/lib/motion";
 import { useDeviceValue } from "@/lib/device-storage";
 import { readerEdgeHeld, screenEdge } from "@/state/screen-settings";
@@ -90,12 +90,13 @@ const inputAt = (element: HTMLElement) => (width: number) => {
 
 /**
  * Where the coordinator's surfaces stand: the one owner of what is measured and written for them (placeFoot), of the
- * hand on the frame, and of the conversation coming and going. The frame the hand holds comes from the card, which
- * consumes the draft's focus before anything is measured here.
+ * hand on the frame, and of the conversation coming and going. The frame kept (`kept`) comes from the card, which
+ * consumes the draft's focus before anything is measured here; the frame the hand holds is this hook's alone, drawn
+ * by placeFoot in the move that asks for it, with no render: the card draws only the end it stands by (`edge`).
  */
-export function useFramePlacement({ surfaces, frame, setHeld, open, expanded, own, narrow, bar }: {
+export function useFramePlacement({ surfaces, kept: keptNow, open, expanded, own, narrow, bar }: {
   surfaces: { card: RefObject<HTMLDivElement | null>; panel: RefObject<HTMLDivElement | null>; outline: RefObject<HTMLDivElement | null>; entrance: RefObject<HTMLDivElement | null> };
-  frame: Frame; setHeld: (next: Frame | null) => void; open: boolean; expanded: boolean; own: Window | null; narrow: boolean; bar: number;
+  kept: Frame | null; open: boolean; expanded: boolean; own: Window | null; narrow: boolean; bar: number;
 }) {
   const { card, panel, outline, entrance } = surfaces;
   const selectedTask = useViewStore(shownInReader);
@@ -103,8 +104,19 @@ export function useFramePlacement({ surfaces, frame, setHeld, open, expanded, ow
   // reader taken to the whole window or back.
   const docking = useViewStore((state) => `${state.view !== null}|${state.readerFull}|${analysisSurfaces(state.analysis).length > 0}`);
   const cappedEditor = useRef<HTMLElement | null>(null);
+  // The frame held while a hand is on it (null: none), and the frame drawn: the held one, else the one kept. Held by
+  // the hand on the frame, or sized with the panel's edge the person holds (followingPanel): kept when let go.
+  const held = useRef<Frame | null>(null);
+  const frame = keptNow ?? FIRST;
   const frameNow = useRef(frame);
-  frameNow.current = frame;
+  frameNow.current = held.current ?? frame;
+  // The end it stands by as the card draws it (its grip, edges and head line), the drawn frame's: a hand moving it folded
+  // can take it to the other end, the one change of the held frame the card is rendered for (redrawEdge).
+  const edge = frameNow.current.edge;
+  const drawnEdge = useRef(edge);
+  drawnEdge.current = edge;
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  const redrawEdge = () => { if (frameNow.current.edge !== drawnEdge.current) redraw(); };
   // The side the hand holds and the width it asks, while it holds it (placeFoot draws how it gives, in the room as it is
   // now); where it was last drawn given way, to go back from when let go; and that going back, while it is under way.
   const holding = useRef(false);
@@ -217,9 +229,10 @@ export function useFramePlacement({ surfaces, frame, setHeld, open, expanded, ow
       holding.current || readerEdgeHeld.get());
     windowWas.current = innerWidth;
     if (stay) { keptFrame.set(stay); frameNow.current = stay; }
-    // Against the panel whose edge the person holds, it is sized with that edge (the hand on the frame aside).
+    // Against the panel whose edge the person holds, it is sized with that edge (the hand on the frame aside): held so
+    // until the edge is let go, when it is kept (the card renders the frame kept, not each step of the edge).
     const follow = roomNow && followFrom.current && !holding.current && readerEdgeHeld.get() ? followingPanel(followFrom.current, roomNow) : null;
-    if (follow && (Object.keys(follow) as (keyof Frame)[]).some((key) => follow[key] !== frameNow.current[key])) { keptFrame.set(follow); frameNow.current = follow; }
+    if (follow && (Object.keys(follow) as (keyof Frame)[]).some((key) => follow[key] !== frameNow.current[key])) held.current = frameNow.current = follow;
     // Placed as open while the conversation is drawn, its sinking away too: what leaves stays where it stood.
     const kept = roomNow && placeFrame(frameNow.current, roomNow, element.getBoundingClientRect().height, shown);
     // Pushed by the panel to the room's left (not by the hand), it is kept by the left from now on.
@@ -419,15 +432,22 @@ export function useFramePlacement({ surfaces, frame, setHeld, open, expanded, ow
   }, [own, shown, expanded, narrow, selectedTask, bar]);
   // The panel's edge taken: against the panel as last drawn, it is sized with that edge until it is let go.
   useEffect(() => readerEdgeHeld.subscribe(() => {
-    const at = drawnAt.current;
+    const at = drawnAt.current, following = held.current;
+    if (!readerEdgeHeld.get() && following && !holding.current) { held.current = null; keptFrame.set(following); }
     followFrom.current = readerEdgeHeld.get() && at && document.querySelector(DOCKED) && againstPanel(at.placed, at.room)
       ? { left: at.placed.left, width: at.placed.width, frame: frameNow.current } : null;
   }), []);
   // The hand on the frame (frame-hand.tsx): it asks, and the frame drawn follows (placeFoot).
   const hand = useMemo<FrameHand>(() => ({
     at: () => drawnAt.current, frame: () => frameNow.current,
-    // Whatever the hand does next ends a landing under way: it holds, keeps or gives up the frame as it is.
-    hold: (next, pull = null) => { endLanding(); holding.current = true; frameNow.current = next; pullNow.current = pull; setHeld(next); },
+    // Whatever the hand does next ends a landing under way: it holds, keeps or gives up the frame as it is. Held, it is
+    // drawn at once, in the move that asked for it: a render of the card for each move would come at React's own time,
+    // a frame late or two moves in one frame, and the frame would step unevenly under the hand.
+    hold: (next, pull = null) => {
+      endLanding(); holding.current = true; held.current = frameNow.current = next; pullNow.current = pull;
+      redrawEdge();
+      cancelPlacement(); placeFoot();
+    },
     // Kept never past its widest as the room has it now (what it was asked for may be from before: a frame kept wider, a
     // type size changed while it was held). The frame it had, if clearly smaller than its largest (drawn open), is what
     // ↙↗ puts back (restoredFrame).
@@ -437,10 +457,14 @@ export function useFramePlacement({ surfaces, frame, setHeld, open, expanded, ow
       if (!was) smallerFrame.remove();
       else if (!at || clearlySmaller(placeFrame(was, at.room, at.input, true), at.room)) smallerFrame.set(was);
       if (kept) keptFrame.set(kept); else keptFrame.remove();
-      frameNow.current = kept ?? FIRST; pullNow.current = null; setHeld(null);
+      held.current = null; frameNow.current = kept ?? FIRST; pullNow.current = null; redrawEdge();
+      cancelPlacement(); placeFoot();
     },
     // Given up (Esc, a cancelled press), it is at once where it was: nothing lands from the way it gave.
-    drop: () => { endLanding(); holding.current = false; frameNow.current = keptFrame.get() ?? FIRST; pullNow.current = null; gave.current = null; setHeld(null); },
+    drop: () => {
+      endLanding(); holding.current = false; held.current = null; frameNow.current = keptFrame.get() ?? FIRST; pullNow.current = null; gave.current = null;
+      redrawEdge(); cancelPlacement(); placeFoot();
+    },
     expanded: () => useConversation.getState().expanded, setExpanded: next => useConversation.getState().setExpanded(next),
   }), []);
   // The head's ↗↙: kept as large as the hand could size it from where it is drawn, as if the hand had pulled it so;
@@ -475,5 +499,5 @@ export function useFramePlacement({ surfaces, frame, setHeld, open, expanded, ow
     document.documentElement.style.removeProperty("--coordinator-dock");
     clearOf(docked(), null);
   }, []);
-  return { shown, footSize, maximized, toggleMaximized, hand };
+  return { shown, footSize, maximized, toggleMaximized, hand, edge };
 }
