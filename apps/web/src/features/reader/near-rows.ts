@@ -18,19 +18,23 @@ const PLACING = "data-placing-row";
  *
  * A row the list motion draws anew in sight (it holds `data-placing-row` for two frames, see motion.ts) is marked near at
  * once, with the work rows inside it: the motion shows the row by taking the browser's skip off it, and a row it skips
- * again before the observer has marked it near can stay blank and take no clicks. The observer still clears the mark when
- * the row is far off. Rows already on the page, and rows that arrive without being placed, wait for the observer, so a
- * long History opens as light as before.
+ * again before the observer has marked it near can stay blank and take no clicks. Any entries the observer has queued are
+ * applied before the mark is set, so a stale one cannot undo it, and later entries see the placed row. A row added under a
+ * row being placed is marked the same way, an entry for a row no longer watched is ignored, and the observer still clears
+ * the mark when the row is far off. Rows already on the page, and rows that arrive without being placed, wait for the
+ * observer, so a long History opens as light as before.
  */
 export function useNearRows(list: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const feed = list.current;
     if (!feed || typeof IntersectionObserver === "undefined") return;
     const watched = new Set<HTMLElement>();
-    const sight = new IntersectionObserver(entries => {
+    const apply = (entries: IntersectionObserverEntry[]) => {
       for (const { target, isIntersecting } of entries)
-        if (target instanceof HTMLElement) target.toggleAttribute("data-near", isIntersecting);
-    }, { root: feed.closest("[data-reader-content]"), rootMargin: NEAR });
+        if (target instanceof HTMLElement && watched.has(target))
+          target.toggleAttribute("data-near", isIntersecting);
+    };
+    const sight = new IntersectionObserver(apply, { root: feed.closest("[data-reader-content]"), rootMargin: NEAR });
     const rowsOf = (node: Element) => [
       ...(node.matches(ROW) ? [node as HTMLElement] : []),
       ...node.querySelectorAll<HTMLElement>(ROW),
@@ -38,18 +42,27 @@ export function useNearRows(list: RefObject<HTMLElement | null>) {
     const watch = (node: Element) => {
       for (const row of rowsOf(node)) if (!watched.has(row)) { watched.add(row); sight.observe(row); }
     };
+    // A row drawn now in sight: apply what the observer already queued, watch it, then mark it and the rows inside it.
+    const drawnNow = (node: Element) => {
+      apply(sight.takeRecords());
+      watch(node);
+      for (const row of rowsOf(node)) row.setAttribute("data-near", "");
+    };
     for (const row of feed.querySelectorAll<HTMLElement>(ROW)) watch(row);
     const arrivals = new MutationObserver(records => {
       for (const record of records) {
         // A row being placed is drawn now; if the browser skips it again before the observer sees it, it can stay blank.
         if (record.type === "attributes") {
           const node = record.target;
-          if (!(node instanceof Element) || !node.hasAttribute(PLACING)) continue;
-          watch(node);
-          for (const row of rowsOf(node)) row.setAttribute("data-near", "");
+          if (node instanceof Element && node.hasAttribute(PLACING)) drawnNow(node);
           continue;
         }
-        for (const node of record.addedNodes) if (node instanceof Element) watch(node);
+        for (const node of record.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          // A row added under one being placed is drawn by that row's motion until the placement ends.
+          if (node.closest(`[${PLACING}]`)) drawnNow(node);
+          else watch(node);
+        }
         for (const node of record.removedNodes) {
           // A row moved within the list is taken out and put back: it is still ours to watch.
           if (!(node instanceof Element) || node.isConnected) continue;
