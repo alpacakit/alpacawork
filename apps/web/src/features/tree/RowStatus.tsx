@@ -350,13 +350,15 @@ function KindWord({ task }: { task: Task }) {
 /** A stopped run's recognized cause (a usage limit, a busy model) by its name; hover says it in full, with when a limit lifts. */
 function CauseWord({ cause }: { cause: ErrorCause }) {
   const { t, i18n } = useTranslation("ui");
-  const now = useNow();
+  const title = useClockValue(now => causeSentence(cause, t, now, i18n.language));
   const name = t(`tree:status.cause.${runCauseKey[cause.cause]}`);
   // A limit still in force says when it lifts, shortly ("11/29 10:00"), so the list alone tells whether to wait. The
   // name gives way with "…" on a narrow row; the time does not, as it is what the row is read for.
-  const at = resetDisplayMinute(cause.resetsAt ?? null, now);
-  const until = at === null ? null : formatNoticeTime(new Date(at).toISOString(), i18n.language, new Date(now));
-  return <span data-row-kind="stopped" data-row-cause={cause.cause} title={causeSentence(cause, t, now, i18n.language)}
+  const until = useClockValue(now => {
+    const at = resetDisplayMinute(cause.resetsAt ?? null, now);
+    return at === null ? null : formatNoticeTime(new Date(at).toISOString(), i18n.language, new Date(now));
+  });
+  return <span data-row-kind="stopped" data-row-cause={cause.cause} title={title}
     className="flex min-w-0 shrink-[0.0001] items-baseline gap-x-1">
     <span className="min-w-0 truncate">{name}</span>
     {until && <span data-row-until className="flex-none whitespace-nowrap">{t("tree:status.causeUntil", { when: until })}</span>}

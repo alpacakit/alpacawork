@@ -19,8 +19,8 @@ function subscribe(listener: () => void) {
     if (!listeners.size) { clearInterval(timer); timer = undefined; }
   };
 }
-/** Read the value a view shows from the shared clock, returning the same snapshot while that value is unchanged. */
-export function useClockValue<T>(read: (now: number) => T): T {
+/** React compares snapshots with Object.is. Return the displayed value itself, such as a string or number. */
+export function useClockValue<T extends string | number | boolean | null | undefined>(read: (now: number) => T): T {
   return useSyncExternalStore(subscribe, () => read(now));
 }
 export const useNow = () => useClockValue(now => now);
