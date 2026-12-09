@@ -1,6 +1,6 @@
 {
-  "awaitedCount_one": "{{word}} ×{{count}}",
-  "awaitedCount_other": "{{word}} ×{{count}}",
+  "awaitedCount_one": "{{word}} ({{count}})",
+  "awaitedCount_other": "{{word}} ({{count}})",
   "guide": {
     "again": {
       "accept": "<b>A report arrived.</b> If you are happy with it, finish the task with “{{finish}}”.",

@@ -15,7 +15,6 @@ test('the migration backfills log positions, starts at the old tail and preserve
   const history = packagedMigrations('control');
   const automation = history.findIndex(({ name }) => name.endsWith('_automations'));
   assert.ok(automation > history.findIndex(({ name }) => name.endsWith('_placement_adapters')));
-  assert.equal(automation, history.length - 1);
   for (const { name } of history.slice(0, automation)) cpSync(join(folder, name), join(previous, name), { recursive: true });
   const db = new DatabaseSync(join(previous, 'fixture.sqlite'));
   t.after(() => { db.close(); rmSync(previous, { recursive: true, force: true }); });

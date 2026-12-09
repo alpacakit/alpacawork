@@ -1,5 +1,5 @@
 {
-  "awaitedCount_other": "{{word}} ×{{count}}",
+  "awaitedCount_other": "{{word}} {{count}} 个",
   "guide": {
     "again": {
       "accept": "<b>报告到了。</b>如果可以，用“{{finish}}”结束任务。",
