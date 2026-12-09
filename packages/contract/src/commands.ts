@@ -479,7 +479,7 @@ const definitions = {
   'automation/types': command('read', 'Write SDK types and complete examples to a directory', emptyInput,
     [text('dir', 'Local destination directory', { local: true })], { output: z.strictObject({ declarations: automationDeclarationsSchema,
       examples: z.array(z.strictObject({ name: z.string(), files: automationBundleSchema })) }) }),
-  'automation/get': command('read', 'Read an automation and its saved versions', automationTargetInput, [automationId],
+  'automation/get': command('read', 'Read an automation with its latest and running versions', automationTargetInput, [automationId],
     { output: automationProgramViewResultSchema }),
   'automation/list': command('read', 'List automations, optionally in one project', automationListInput, [automationUnder],
     { output: automationProgramListResultSchema }),

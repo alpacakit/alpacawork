@@ -179,27 +179,28 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'automation.signal', call: post('/api/commands/automation/signal', { automation }), allow: ['A', 'C', 'W', 'S', 'R', ...proxies] },
     { act: 'automation.input', call: { ...get(`/api/commands/automation/input?task=${C.id}`), allowed: [404] },
       allow: everyone.filter(who => who !== 'F') },
-    { act: 'automation.destination-set', call: { ...post('/api/commands/automation/destination/set', {
+    { act: 'automation.destination.set', call: { ...post('/api/commands/automation/destination/set', {
       under: f.project, name: 'Synthetic', url: 'https://example.invalid/fixture',
     }), allowed: [200] }, allow: ['human'] },
-    { act: 'automation.destination-set.from_request', call: post('/api/commands/automation/destination/set', {
+    { act: 'automation.destination.set.from_request', call: post('/api/commands/automation/destination/set', {
       under: f.project, name: 'Synthetic', sourceRequest: randomUUID(),
     }), allow: [], note: 'only the running screen coordinator, requires a delivered message' },
-    { act: 'automation.hook-create', call: post('/api/commands/automation/hook/new', automationVersion), allow: proxies },
-    { act: 'automation.hook-rotate', call: post('/api/commands/automation/hook/rotate', automationVersion), allow: ['human'] },
-    { act: 'automation.hook-delete', call: post('/api/commands/automation/hook/delete', automationVersion), allow: ['human'] },
-    { act: 'automation.hook-read', call: { ...get(`/api/automations/${automation}/hook`), allowed: [404] }, allow: ['human'] },
+    { act: 'automation.hook.new', call: post('/api/commands/automation/hook/new', automationVersion), allow: proxies },
+    { act: 'automation.hook.rotate', call: post('/api/commands/automation/hook/rotate', automationVersion), allow: ['human'] },
+    { act: 'automation.hook.delete', call: post('/api/commands/automation/hook/delete', automationVersion), allow: ['human'] },
+    { act: 'automation.hook.get', call: { ...get(`/api/automations/${automation}/hook`), allowed: [404] }, allow: ['human'] },
     { act: 'automation.operate', call: post('/api/commands/automation/operate', { operation: 'disable', input: {} }), allow: [] },
-    { act: 'automation.run-stop', call: { ...post('/api/commands/automation/run/stop', {
+    { act: 'automation.run.stop', call: { ...post('/api/commands/automation/run/stop', {
       automation, number: 1, expectedRunVersion: 1,
     }), allowed: [404] }, allow: proxies },
-    { act: 'automation.run-now', call: post('/api/commands/automation/run/now', { automation }), allow: ['human'] },
+    { act: 'automation.run.now', call: post('/api/commands/automation/run/now', { automation }), allow: ['human'] },
     { act: 'automation.types', call: get('/api/commands/automation/types'), allow: everyone },
     { act: 'automation.get', call: getAutomation, allow: everyone, notFound: 'F' },
     { act: 'automation.list', call: automationList, allow: everyone },
-    { act: 'automation.runs', call: automationRuns, allow: everyone, notFound: 'F' },
+    { act: 'automation.calendar', call: get('/api/commands/automation/calendar?start=2026-12-01T00:00:00Z&end=2026-12-08T00:00:00Z'), allow: everyone },
+    { act: 'automation.run.list', call: automationRuns, allow: everyone, notFound: 'F' },
     { act: 'automation.preview', call: { ...post('/api/commands/automation/preview', { automation }), allowed: [200] }, allow: everyone, notFound: 'F' },
-    { act: 'automation.run', call: { ...get(`/api/commands/automation/run/get?automation=${automation}&number=1`), allowed: [404] }, allow: everyone, notFound: 'F' },
+    { act: 'automation.run.get', call: { ...get(`/api/commands/automation/run/get?automation=${automation}&number=1`), allowed: [404] }, allow: everyone, notFound: 'F' },
     { act: 'automation.try', call: post('/api/commands/automation/try', { automation, previewHash: STALE }), allow: ['human'] },
     { act: 'automation.new', call: { ...post('/api/commands/automation/new', draft), allowed: [200] }, allow: proxies },
     { act: 'automation.save', call: post('/api/commands/automation/save', { ...automationVersion, files }), allow: proxies },
@@ -207,7 +208,7 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'automation.versions', call: get(`/api/commands/automation/versions?automation=${automation}`), allow: everyone, notFound: 'F' },
     { act: 'automation.pull', call: get(`/api/commands/automation/pull?automation=${automation}`), allow: everyone, notFound: 'F' },
     { act: 'automation.review', call: { ...post('/api/commands/automation/review', { automation, version: latest.digest }), allowed: [200] }, allow: proxies },
-    { act: 'automation.destination-list', call: get(`/api/commands/automation/destination/list?under=${f.project}`), allow: everyone.filter(who => who !== 'F') },
+    { act: 'automation.destination.list', call: get(`/api/commands/automation/destination/list?under=${f.project}`), allow: everyone.filter(who => who !== 'F') },
     { act: 'automation.enable', call: post('/api/commands/automation/enable', automationVersion), allow: ['human'] },
     { act: 'automation.disable', call: { ...post('/api/commands/automation/disable', { automation }), allowed: [200] }, allow: proxies },
     { act: 'automation.restore', call: post('/api/commands/automation/restore', { ...automationVersion, version: latest.digest }), allow: proxies },
@@ -224,6 +225,14 @@ export function run() { return { summary: 'Reviewed' }; }
       allow: ['A', 'C', 'S', 'R', ...proxies], note: 'its own project\'s, by a responsible Run not held' },
     { act: 'field.use', call: post('/api/commands/field/use', { task: h.other, inherit: true, expectedTaskHash: STALE }, true),
       allow: ['F', ...proxies], note: 'another project\'s' },
+    { act: 'check.register', call: post('/api/commands/checklist/folder/set', { project: f.project, path: 'ui', when: 'UI changes', expectedRevision: 999 }),
+      allow: ['A', 'C', 'S', 'R', ...proxies] },
+    { act: 'check.manage', call: post('/api/commands/checklist/delete', { project: f.project, check: 'K1', expectedRevision: 999 }),
+      allow: proxies },
+    { act: 'checklist.manage', call: { ...post('/api/commands/task/checklist/add', { task: C.id, checks: ['K1'] }), allowed: [404] },
+      allow: ['C'] },
+    { act: 'checklist.result', call: { ...post('/api/commands/task/checklist/ok', { task: C.id, item: 'C1', version: 1, generation: 0, note: 'Checked' }), allowed: [404] },
+      allow: ['C', 'W'] },
     { act: 'task.new.child', call: post('/api/commands/task/new', { title: 'New', parent: C.id, fromUser: false,
       expectedParentHash: STALE }, true), allow: ['C'], note: 'below the Run\'s own Task, internal' },
     { act: 'task.new.child', call: post('/api/commands/task/new', { title: 'New', parent: H.id, fromUser: false,
@@ -360,9 +369,12 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'settings.read', call: get('/api/commands/settings/get'), allow: proxies, note: 'the person\'s own settings' },
     { act: 'settings.set', call: post('/api/commands/settings/set', { key: 'theme', value: 'dark', expectedRevision: STALE }),
       allow: proxies },
-    { act: 'snippet.read', call: get('/api/commands/snippet/list'), allow: proxies, note: 'the person\'s own snippets' },
+    { act: 'snippet.list', call: get('/api/commands/snippet/list'), allow: everyone.filter(who => who !== 'H'), note: 'the person\'s own snippets' },
     { act: 'snippet.read', call: get('/api/commands/snippet/get'), allow: proxies, note: 'full snippet text' },
-    { act: 'snippet.set', call: post('/api/commands/snippet/set', { key: 'k', text: 'x', expectedRevision: STALE }), allow: proxies },
+    { act: 'snippet.add', call: post('/api/commands/snippet/set', { key: 'k', text: 'x', expectedRevision: STALE }),
+      allow: everyone.filter(who => who !== 'H') },
+    { act: 'snippet.set', call: post('/api/commands/snippet/set', { snippet: 's1', key: 'k', text: 'x', expectedRevision: STALE }),
+      allow: proxies },
     { act: 'snippet.set', call: post('/api/commands/snippet/delete', { snippet: 's1', expectedRevision: STALE }), allow: proxies },
     { act: 'screen', call: { ...post('/api/person/snippets/mark', { seen: [] }), allowed: [200] }, allow: ['human'],
       note: 'what the screen\'s lists counted and showed' },
@@ -382,10 +394,13 @@ export function run() { return { summary: 'Reviewed' }; }
       const result = await h.call(who, call);
       if (who === notFound) assert.equal(result.status, 404, `${label}: ${result.text}`);
       else if (allow.includes(who)) assert.ok((call.allowed ?? [409]).includes(result.status), `${label}: ${result.status} ${result.text}`);
-      else assert.deepEqual([result.status, result.refused?.code, result.refused?.detail], [403, 'forbidden',
-        { action: RUNS.includes(who as typeof RUNS[number]) ? runAct ?? act : proxyAct ?? act,
-          ...(who === 'H' && act === 'automation.signal' ? { task: H.id } : {}) }],
-        `${label}: ${result.text}`);
+      else {
+        const expectedAct = (RUNS.includes(who as typeof RUNS[number]) ? runAct ?? act : proxyAct ?? act) as keyof typeof ACTIONS;
+        const heldRefusal = who === 'H' && expectedAct !== 'automation.operate' && !('whileHeld' in ACTIONS[expectedAct]);
+        assert.deepEqual([result.status, result.refused?.code, result.refused?.detail], [403, 'forbidden',
+          { action: expectedAct, ...(heldRefusal ? { task: H.id } : {}) }],
+          `${label}: ${result.text}`);
+      }
     }
   }
   // Every HTTP act was tried. `release` is a local-backend-only entry and its grants are exercised through

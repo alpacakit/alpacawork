@@ -90,6 +90,11 @@ function schemaTypes(name, contract, io = 'output', exported = true) {
 
 const typeName = name => name.split(/[._-]/).map(word => word[0].toUpperCase() + word.slice(1)).join('');
 
+function hasNoInput(contract) {
+  const schema = z.toJSONSchema(contract, { io: 'input', unrepresentable: 'any' });
+  return schema.type === 'object' && schema.additionalProperties === false && Object.keys(schema.properties ?? {}).length === 0;
+}
+
 function methods(phase) {
   const members = new Map([['z', '/** Build a Zod schema for a structured AI answer. */\nreadonly z: typeof z;']]);
   const groups = new Map();
@@ -106,7 +111,7 @@ function methods(phase) {
       signature =
         method + '(input: ' + base + ' & { schema?: undefined }): Promise<string>;\n' +
         doc + method + '<S extends z.ZodType>(input: ' + base + ' & { schema: S }): Promise<z.output<S>>;';
-    } else if (name === 'disable') {
+    } else if (hasNoInput(operation.input)) {
       signature = method + '(): Promise<' + output + '>;';
     } else {
       const optional = name === 'tasks.list';
@@ -140,7 +145,7 @@ function sdkDeclaration() {
     schemaTypes('TriggerResult', automationTriggerResultSchema, 'input'),
     schemaTypes('RunResult', automationRunResultSchema, 'input'),
     ...operations.flatMap(([name, operation]) => [
-      ...(name === 'disable' ? [] : [schemaTypes(typeName(name) + 'Input', operation.input, 'input')]),
+      ...(hasNoInput(operation.input) ? [] : [schemaTypes(typeName(name) + 'Input', operation.input, 'input')]),
       schemaTypes(typeName(name) + 'Output', operation.output),
     ]),
     'export type AutomationOperation = ' + operations.map(([name]) => JSON.stringify(name)).join(' | ') + ';',

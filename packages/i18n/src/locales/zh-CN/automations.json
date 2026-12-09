@@ -126,7 +126,8 @@
       "schedule": "每周一早上 9 点，汇总进行中的任务并报告",
       "state": "任务完成后，将结果通知到 Slack",
       "signal": "收到 CI 失败通知时，创建排查原因的任务"
-    }
+    },
+    "customTitle": "暂无自定义自动化"
   },
   "field": {
     "by": "来自",
@@ -348,7 +349,7 @@
     "daySkipped_other": "跳过 {{count}}",
     "dayDone_other": "完成 {{count}}",
     "dayRunning_other": "运行中 {{count}}",
-    "dayStopped_other": "已中止 {{count}}",
+    "dayStopped_other": "已停止 {{count}}",
     "col": {
       "time": "时间",
       "body": "详情"

@@ -406,7 +406,7 @@ test("empty or builtin-only automation list offers direct create and example pro
   useViewStore.getState().showAutomations({ tab: "list" });
   const { unmount } = render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
   expect(document.querySelector("[data-automation-filters]")).toBeNull();
-  expect(document.querySelector("[data-automation-empty]")).not.toBeNull();
+  expect(text("[data-automation-empty]")).toContain("No automations yet");
   expect(document.querySelector("[data-automation-empty-create]")).not.toBeNull();
   expect(document.querySelectorAll("[data-warm-example]")).toHaveLength(3);
   unmount();
@@ -415,7 +415,8 @@ test("empty or builtin-only automation list offers direct create and example pro
   seedAutomations(builtinData, listOf([automation({ id: "A1", builtin: "instruction-lessons" })]));
   render(<TestWorkspace data={builtinData}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
   expect(document.querySelector("[data-automation-row='A1']")).not.toBeNull();
-  expect(document.querySelector("[data-automation-empty]")).not.toBeNull();
+  expect(text("[data-automation-empty]")).toContain("No custom automations yet");
+  expect(text("[data-automation-empty]")).not.toContain("No automations yet");
   expect(document.querySelector("[data-automation-empty-create]")).not.toBeNull();
   expect(document.querySelectorAll("[data-warm-example]")).toHaveLength(3);
 });

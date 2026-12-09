@@ -686,7 +686,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   installTelemetryRoutes(api, telemetry, request => { authorizeRead(callerOf(request), SCREEN); });
   installVoiceRoutes(api, root, request => { authorizeRead(callerOf(request), SCREEN); });
   api.get('/api/automations/:id/hook', c => {
-    authorizeRead(callerOf(c.req.raw), { name: 'automation.hook-read' });
+    authorizeRead(callerOf(c.req.raw), { name: 'automation.hook.get' });
     const origin = publicHost === undefined ? commandOrigin(c.req.raw) : `https://${publicHost}`;
     const url = readControl(db => readHookUrl(db, c.req.param('id'), origin, restoreId(root)));
     return c.json({ url }, 200, { ...jsonHeaders, ...hookHeaders });

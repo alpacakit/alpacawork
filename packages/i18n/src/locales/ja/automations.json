@@ -123,10 +123,11 @@
     "create": "言葉で自動化を作成",
     "examplesTitle": "たとえば、こんな依頼ができます",
     "examples": {
-      "schedule": "毎週月曜9時に、進行中のタスクをまとめて報告して",
+      "schedule": "毎週月曜9時に、作業中のタスクをまとめて報告して",
       "state": "タスクが完了したら、結果を Slack に通知して",
       "signal": "CI が失敗した通知を受け取ったら、原因を調査するタスクを作って"
-    }
+    },
+    "customTitle": "自分で作った自動化はまだありません"
   },
   "field": {
     "by": "送信元",
@@ -348,7 +349,7 @@
     "daySkipped_other": "スキップ {{count}}",
     "dayDone_other": "完了 {{count}}",
     "dayRunning_other": "実行中 {{count}}",
-    "dayStopped_other": "中止 {{count}}",
+    "dayStopped_other": "停止 {{count}}",
     "col": {
       "time": "時刻",
       "body": "内容"

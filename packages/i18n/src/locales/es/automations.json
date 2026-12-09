@@ -138,7 +138,8 @@
       "schedule": "Cada lunes a las 9:00, resume las tareas en curso",
       "state": "Cuando una tarea se complete, envía el resultado a Slack",
       "signal": "Cuando llegue un fallo de CI, crea una tarea para investigar la causa"
-    }
+    },
+    "customTitle": "Aún no has creado automatizaciones"
   },
   "field": {
     "by": "De",

@@ -28,9 +28,9 @@
 | --- | --- |
 | Automation | 自動化 |
 | Enabled / Disabled / Draft | 有効 / 無効 / 下書き |
-| Trigger / Limits / Action | トリガー / 上限 / 実行 |
-| Schedule | スケジュール |
-| Signal / Test run / Urgent | 外部呼び出し / テスト実行 / 急ぐ |
+| Trigger / Condition / Action / Limits | トリガー / 条件 / 実行 / 制限 |
+| Schedule | 定期実行 / スケジュール |
+| Signal / Test run | 外部呼び出し / テスト実行 |
 
 Avoid オートメーション, `cron`, and raw field names or values such as `awaitReview: false`.
 

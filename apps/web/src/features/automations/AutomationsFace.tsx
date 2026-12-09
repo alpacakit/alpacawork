@@ -98,9 +98,9 @@ function AutomationsEmpty({ compact = false }: { compact?: boolean }) {
     const words = t(`empty.examples.${kind}`);
     return { name: kind, label: words, shows: t(`filter.trigger.${kind}`), words };
   });
-  return <div data-automation-empty className={cn("mx-auto flex w-full max-w-lg flex-col items-center", compact ? "mt-6 border-t border-rule pt-2" : "py-4")}>
+  return <div data-automation-empty className={cn("mx-auto flex w-full max-w-lg flex-col items-center", compact ? "mt-6 pt-2" : "py-4")}>
     <Message tone="empty" size="region" icon="activity"
-      title={t("empty.title")} description={t("empty.lead")}
+      title={t(compact ? "empty.customTitle" : "empty.title")} description={t("empty.lead")}
       action={{ label: t("empty.create"), disabled: writeDisabled, data: { "data-automation-empty-create": "" },
         run: () => { automationInDraft("new", { pressed: true }); } }} />
     {!writeDisabled && <div className="mt-2 w-full text-start">

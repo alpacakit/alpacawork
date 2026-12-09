@@ -141,7 +141,7 @@ function destinationHeader(input: string | undefined) {
   return { name, value };
 }
 
-function automationRead(root: string, context: Context, act: 'automation.get' | 'automation.run' | 'automation.pull' | 'automation.versions',
+function automationRead(root: string, context: Context, act: 'automation.get' | 'automation.run.get' | 'automation.pull' | 'automation.versions',
   id: string, work: (db: DatabaseSync, a: BundleAutomation) => unknown) {
   return bundleNowRead(root, db => {
     const { readScope } = authorize(db, caller(context), { name: act }, { task: null, quote: null });
@@ -222,13 +222,13 @@ export const bundleCommands = {
   },
   'automation/run/list': {
     run: (root, input, context) => bundleNowRead(root, db => {
-      const { readScope } = authorize(db, caller(context), { name: 'automation.runs' }, { task: null, quote: null });
+      const { readScope } = authorize(db, caller(context), { name: 'automation.run.list' }, { task: null, quote: null });
       const automation = input.automation === undefined ? undefined : readBundleAutomation(db, input.automation, readScope);
       return bundleRunsPage(db, { automation, task: input.task, scope: readScope, limit: input.limit ?? 50, before: input.before, cursor: input.cursor });
     }),
   },
   'automation/run/get': {
-    run: (root, input, context) => automationRead(root, context, 'automation.run', input.automation, (db, a) =>
+    run: (root, input, context) => automationRead(root, context, 'automation.run.get', input.automation, (db, a) =>
       ({ run: readBundleRun(db, a, input.number), event: readBundleEvent(db, { uuid: a.uuid, number: input.number }) })),
   },
   'automation/preview': {
@@ -284,7 +284,7 @@ export const bundleCommands = {
     }),
   },
   'automation/run/now': {
-    act: () => ({ action: { name: 'automation.run-now' }, task: null }), limit: bodyLimit,
+    act: () => ({ action: { name: 'automation.run.now' }, task: null }), limit: bodyLimit,
     run: (root, input) => bundleNowWrite(root, db => {
       const automation = readBundleAutomation(db, input.automation), now = new Date();
       if (!automation.live || automation.deleted) throw new Problem(PROBLEM_CODE.conflict, 'Enable the automation before running it');
@@ -296,7 +296,7 @@ export const bundleCommands = {
     }),
   },
   'automation/run/stop': {
-    act: () => ({ action: { name: 'automation.run-stop' }, task: null }),
+    act: () => ({ action: { name: 'automation.run.stop' }, task: null }),
     run: (root, input) => bundleNowWrite(root, db => {
       const automation = readBundleAutomation(db, input.automation);
       const run = stopBundleRun(db, automation, input.number, input.expectedRunVersion, new Date())
@@ -331,7 +331,7 @@ export const bundleCommands = {
   },
   'automation/hook/get': {
     run: (root, input, context) => bundleNowRead(root, db => {
-      authorize(db, caller(context), { name: 'automation.hook-read' }, { task: null, quote: null });
+      authorize(db, caller(context), { name: 'automation.hook.get' }, { task: null, quote: null });
       if (!context.hookOrigin) throw new Error('HTTP hook requires an origin');
       return { url: readHookUrl(db, input.automation, context.hookOrigin, restoreId(root)) };
     }),
@@ -340,7 +340,7 @@ export const bundleCommands = {
   'automation/hook/rotate': hook('rotate'),
   'automation/hook/delete': hook('delete'),
   'automation/destination/set': {
-    act: input => ({ action: { name: input.sourceRequest !== undefined ? 'automation.destination-set.from_request' : 'automation.destination-set' }, task: null }),
+    act: input => ({ action: { name: input.sourceRequest !== undefined ? 'automation.destination.set.from_request' : 'automation.destination.set' }, task: null }),
     prepareWrite: async (root, input, context) => {
       const url = bundleNowRead(root, db => destinationUrl(db, input, context));
       const header = destinationHeader(input.header);
@@ -366,7 +366,7 @@ export const bundleCommands = {
   },
   'automation/destination/list': {
     run: (root, input, context) => bundleNowRead(root, db => {
-      const { readScope } = authorize(db, caller(context), { name: 'automation.destination-list' }, { task: input.under, quote: null });
+      const { readScope } = authorize(db, caller(context), { name: 'automation.destination.list' }, { task: input.under, quote: null });
       if (readScope && readScope !== input.under) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
       return destinationList(db, root, input.under);
     }),
@@ -389,9 +389,15 @@ export const bundleCommands = {
   },
 } satisfies { [N in AutomationCommands]: ServerCommand<CommandInput<N>> };
 
+const HOOK_ACTION = {
+  create: 'automation.hook.new',
+  rotate: 'automation.hook.rotate',
+  delete: 'automation.hook.delete',
+} as const;
+
 function hook(operation: 'create' | 'rotate' | 'delete'): ServerCommand<CommandInput<'automation/hook/new'>> {
   return {
-    act: () => ({ action: { name: `automation.hook-${operation}` }, task: null }),
+    act: () => ({ action: { name: HOOK_ACTION[operation] }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleHookChange(db,
       editableBundleAutomation(db, input.automation, input.expectedHash), operation, randomBytes(32).toString('base64url'),
       actor(context), new Date().toISOString()), context)),

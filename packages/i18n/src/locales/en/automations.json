@@ -129,10 +129,11 @@
     "create": "Create an automation",
     "examplesTitle": "Examples you can try",
     "examples": {
-      "schedule": "Every Monday at 9:00, summarize active tasks",
+      "schedule": "Every Monday at 9:00, summarize tasks in progress",
       "state": "When a task is done, post the result to Slack",
       "signal": "When a CI failure arrives, create a task to investigate the cause"
-    }
+    },
+    "customTitle": "No custom automations yet"
   },
   "field": {
     "by": "From",

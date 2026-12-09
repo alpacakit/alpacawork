@@ -138,7 +138,8 @@
       "schedule": "Toda segunda às 9h, resuma as tarefas em andamento",
       "state": "Quando uma tarefa for concluída, envie o resultado para o Slack",
       "signal": "Quando chegar uma falha de CI, crie uma tarefa para investigar a causa"
-    }
+    },
+    "customTitle": "Você ainda não criou automações"
   },
   "field": {
     "by": "De",

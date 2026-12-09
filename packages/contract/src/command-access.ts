@@ -63,12 +63,12 @@ export type Facts = {
 type UpdateField = 'title' | 'values' | 'cwd' | 'color' | 'userRequested' | 'analysisSubject';
 /** What the caller asks to do, with what decides who may do it. */
 export type Action =
-  | { name: 'automation.types' | 'automation.get' | 'automation.list' | 'automation.calendar' | 'automation.runs' | 'automation.run' |
-      'automation.save' | 'automation.pull' | 'automation.versions' | 'automation.review' | 'automation.rename' | 'automation.destination-list' |
+  | { name: 'automation.types' | 'automation.get' | 'automation.list' | 'automation.calendar' | 'automation.run.list' | 'automation.run.get' |
+      'automation.save' | 'automation.pull' | 'automation.versions' | 'automation.review' | 'automation.rename' | 'automation.destination.list' |
       'automation.preview' | 'automation.try' |
       'automation.new' | 'automation.enable' |
-      'automation.restore' | 'automation.delete' | 'automation.signal' | 'automation.input' | 'automation.run-now' | 'automation.run-stop' |
-      'automation.destination-set' | 'automation.destination-set.from_request' | 'automation.hook-create' | 'automation.hook-rotate' | 'automation.hook-delete' | 'automation.hook-read' }
+      'automation.restore' | 'automation.delete' | 'automation.signal' | 'automation.input' | 'automation.run.now' | 'automation.run.stop' |
+      'automation.destination.set' | 'automation.destination.set.from_request' | 'automation.hook.new' | 'automation.hook.rotate' | 'automation.hook.delete' | 'automation.hook.get' }
   | { name: 'automation.operate' }
   | { name: 'automation.disable'; automation?: string }
   /** One Task: task get, task returns, a question's text, a file read; run get reads its Run's Task. */
@@ -140,15 +140,15 @@ export const ACTIONS = {
   'automation.types': { grants: [['run'], ['user']], whileHeld: true },
   'automation.pull': { grants: [['run'], ['user']], whileHeld: true },
   'automation.versions': { grants: [['run'], ['user']], whileHeld: true },
-  'automation.destination-list': { grants: [['run','same_project'], ['user']], whileHeld: true },
+  'automation.destination.list': { grants: [['run','same_project'], ['user']], whileHeld: true },
   'automation.save': { grants: [['user']] },
   'automation.review': { grants: [['user']] },
   'automation.rename': { grants: [['user']] },
   'automation.get': { grants: [['run'], ['user']], whileHeld: true },
   'automation.list': { grants: [['run'], ['user']], whileHeld: true },
   'automation.calendar': { grants: [['run'], ['user']], whileHeld: true },
-  'automation.runs': { grants: [['run'], ['user']], whileHeld: true },
-  'automation.run': { grants: [['run'], ['user']], whileHeld: true },
+  'automation.run.list': { grants: [['run'], ['user']], whileHeld: true },
+  'automation.run.get': { grants: [['run'], ['user']], whileHeld: true },
   'automation.preview': { grants: [['run'], ['user']], whileHeld: true },
   'automation.try': { grants: [['human']] },
   'automation.new': { grants: [['user']] },
@@ -156,16 +156,16 @@ export const ACTIONS = {
   'automation.disable': { grants: [['user']] },
   'automation.restore': { grants: [['user']] },
   'automation.delete': { grants: [['user']] },
-  'automation.destination-set': { grants: [['human']] },
-  'automation.destination-set.from_request': { grants: [['screen_coordinator']] },
-  'automation.hook-create': { grants: [['user']] },
-  'automation.hook-rotate': { grants: [['human']] },
-  'automation.hook-delete': { grants: [['human']] },
-  'automation.hook-read': { grants: [['human']] },
+  'automation.destination.set': { grants: [['human']] },
+  'automation.destination.set.from_request': { grants: [['screen_coordinator']] },
+  'automation.hook.new': { grants: [['user']] },
+  'automation.hook.rotate': { grants: [['human']] },
+  'automation.hook.delete': { grants: [['human']] },
+  'automation.hook.get': { grants: [['human']] },
   'automation.signal': { grants: [['run', 'same_project'], ['user']] },
   'automation.input': { grants: [['run', 'same_project'], ['user']], whileHeld: true },
-  'automation.run-stop': { grants: [['user']] },
-  'automation.run-now': { grants: [['human']] },
+  'automation.run.stop': { grants: [['user']] },
+  'automation.run.now': { grants: [['human']] },
   /** A Run reads its own project, and the projects above it whose policies its launches carry. */
   'task.read': { grants: [['run', 'same_project'], ['run', 'project_above'], ['user']], whileHeld: true },
   'task.list': { grants: [['run'], ['user']], whileHeld: true },
