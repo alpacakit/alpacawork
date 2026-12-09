@@ -343,6 +343,10 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const placed = useMemo(() => liveTurn && !liveTurn.above.length && !liveTurn.asks.length && (working(task.id, people).length > 0 || childWork(task.id, people).length > 0) ? null : liveTurn, [liveTurn, task.id, people]);
   const turns = useMemo(() => placed === liveTurn ? everyTurn : everyTurn.filter(turn => turn !== liveTurn), [everyTurn, placed, liveTurn]);
   const days = useMemo(() => feedDays(turns), [turns]);
+  const selfFlow = useMemo((): Flow => { const owner = { party: "self", taskId: task.id, role: "owner" } as const; return { from: owner, to: owner }; }, [task.id]);
+  const activePlaced = useContext(HasWorkingRows) ? placed?.key : undefined;
+  const layout = useMemo(() => buildFeedLayout(days, activePlaced, selfFlow), [days, activePlaced, selfFlow]);
+  const totalPlaces = useMemo(() => countLayoutPlaces(layout), [layout]);
   // Until its turn is drawn the card stands at the top of History, but not over a question or review waiting on you that
   // the work going on asked: it stands under that one's turn, as turnRail places it once its turn is drawn.
   const askedNow = useMemo(() => {
@@ -365,21 +369,20 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   useEffect(() => { opening.current = false; }, []);
   // Short feeds and older pages already fit without staging; longer first screens advance one chunk per committed frame.
   // Toggling an already-drawn row writes `event` too; only an unmounted target (or jump/image) flushes the rest at once.
-  const needsAll = !!(picked ?? imageId) || (!!event && !eventWithinPlaces(turns, placed?.key, event, shownPlaces));
+  const needsAll = !!(picked ?? imageId) || (!!event && !layoutHasEvent(sliceLayout(layout, shownPlaces), event));
   if (needsAll && shownPlaces !== Infinity) setShownPlaces(Infinity);
   const placeLimit = needsAll || (pages?.length ?? 0) > 1 ? Infinity : shownPlaces;
-  const totalPlaceBound = useMemo(() => countFeedPlaces(turns, placed?.key), [turns, placed?.key]);
-  const partial = held && placeLimit < totalPlaceBound;
+  const partial = held && placeLimit < totalPlaces;
   useEffect(() => {
     if (!partial) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const frame = requestAnimationFrame(() => {
       timer = setTimeout(() => {
-        startTransition(() => setShownPlaces(now => now + CHUNK_PLACES >= totalPlaceBound ? Infinity : now + CHUNK_PLACES));
+        startTransition(() => setShownPlaces(now => now + CHUNK_PLACES >= totalPlaces ? Infinity : now + CHUNK_PLACES));
       }, 0);
     });
     return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
-  }, [partial, shownPlaces, totalPlaceBound]);
+  }, [partial, shownPlaces, totalPlaces]);
   const catchingUp = pages !== heldPages || partial;
   const today = useToday();
   const shown = useMemo(() => rows.map(row => row.report), [rows]);
@@ -735,7 +738,6 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   }, [task.id, newest, ownRuns, rowsDrawn]);
   // Read whole and holding no row; a refresh of it in flight does not take that back (the note would blink with each one).
   const historyEmpty = !!pages && !catchingUp && history.isSuccess && !history.hasNextPage && !everyTurn.length;
-  const selfFlow = useMemo((): Flow => { const owner = { party: "self", taskId: task.id, role: "owner" } as const; return { from: owner, to: owner }; }, [task.id]);
   const liveCard = useMemo((): FeedLiveCard | null => placed ? { task, liveWorkingTurn, liveDisclosure } : null,
     [placed, task, liveWorkingTurn, liveDisclosure]);
   const workingRow = !placed && <WorkingRow task={task}
@@ -753,7 +755,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
           turn of a question or review waiting on you that it asked (askedNow). */}
       {!placed && !askedNow && workingRow}
       <AssignedRow task={task} />
-      {days.length > 0 && <FeedDays days={days} placed={placed?.key} self={selfFlow} limit={placeLimit}
+      {layout.length > 0 && <FeedDays plan={layout} self={selfFlow} limit={placeLimit}
         rowTask={rowTask} historyPv={historyPv} historyHeads={historyHeads} agentAt={agentAt} chosen={chosen}
         flashKey={flash?.key ?? null} firstReportKey={firstReport?.key ?? null} standing={standing}
         workOpen={workOpen} workRowStates={workRowStates} openLivePeople={openLivePeople}
@@ -843,35 +845,39 @@ type FeedLayout = { key: string; at: number; turns: TurnPlan[] }[];
 type LiveWorkingTurn = ProjectedIndexDTO["workingTurns"][string];
 type FeedLiveCard = { task: TaskDetail; liveWorkingTurn: LiveWorkingTurn | null; liveDisclosure: LiveDisclosure };
 
-/** Upper bound on rail places across `turns`, matching `turnRail` so staging skips feeds that already fit. */
-function countFeedPlaces(turns: readonly FeedTurn[], placedKey?: string): number {
+/**
+ * Single owner of the rendered feed layout: build every day's and turn's rail places once (turnRail + meetAbove)
+ * so staging limits, rendered-event checks, and DOM rendering always agree on exact place order.
+ */
+function buildFeedLayout(days: readonly FeedDay[], active: string | undefined, self: Flow): FeedLayout {
+  return days.map(({ key, at, rows }) => {
+    const rails = rows.map(turn => { const carded = turn.key === active; return { turn, carded, places: turnRail(turn, self, carded || !!turn.head?.seats, carded) }; });
+    return { key, at, turns: rails.map(({ turn, carded, places }, turnAt): TurnPlan => ({ turn, carded, places: meetAbove(places, rails[turnAt - 1]?.places.at(-1)) })) };
+  });
+}
+
+function countLayoutPlaces(plan: FeedLayout): number {
   let total = 0;
-  for (const turn of turns) {
-    if (turn.head?.seats || turn.key === placedKey) total += 1;
-    for (const row of turn.above) total += dialogueRows(row) ? 2 : 1 + (turn.passed.get(row.key)?.length ?? 0);
-    for (const row of turn.asks) total += dialogueRows(row) ? 2 : 1 + (turn.passed.get(row.key)?.length ?? 0);
-  }
+  for (const day of plan) for (const turn of day.turns) total += turn.places.length;
   return total;
 }
 
-/** Whether `target` (an event key) is already covered by the first `limit` rail places. */
-function eventWithinPlaces(turns: readonly FeedTurn[], placedKey: string | undefined, target: string, limit: number): boolean {
-  if (!Number.isFinite(limit)) return true;
-  let seen = 0;
-  const matchesRow = (turn: FeedTurn, row: HistoryRow) =>
-    row.key === target || row.report.key === target || row.older.some(each => each.key === target)
-    || (turn.passed.get(row.key)?.some(each => each.key === target || each.report.key === target || each.older.some(old => old.key === target)) ?? false);
-  for (const turn of turns) {
-    for (const row of turn.above) {
-      if (seen >= limit) return false;
-      if (matchesRow(turn, row)) return true;
-      seen += dialogueRows(row) ? 2 : 1 + (turn.passed.get(row.key)?.length ?? 0);
-    }
-    if (turn.head?.seats || turn.key === placedKey) seen += 1;
-    for (const row of turn.asks) {
-      if (seen >= limit) return false;
-      if (matchesRow(turn, row)) return true;
-      seen += dialogueRows(row) ? 2 : 1 + (turn.passed.get(row.key)?.length ?? 0);
+const matchesHistoryRow = (row: HistoryRow, target: string) =>
+  row.key === target || row.report.key === target || row.older.some(each => each.key === target);
+
+/** Whether `target` (an event key) is already covered by the sliced `plan`. */
+function layoutHasEvent(plan: FeedLayout, target: string): boolean {
+  for (const day of plan) {
+    for (const { turn, places } of day.turns) {
+      for (const place of places) {
+        if (place.part === "work") {
+          if (turn.told.includes(target) || turn.work.some(each => matchesHistoryRow(each, target))) return true;
+        } else if (place.part === "reply") {
+          if (matchesHistoryRow(place.row, target) || place.handed.some(each => matchesHistoryRow(each, target))) return true;
+        } else if (matchesHistoryRow(place.row, target)) {
+          return true;
+        }
+      }
     }
   }
   return false;
@@ -935,8 +941,7 @@ function buildLiveWork({ turn, liveWorkingTurn, workOpen, historyHeads, historyP
 }
 
 type FeedDaysProps = {
-  days: readonly FeedDay[];
-  placed?: string;
+  plan: FeedLayout;
   self: Flow;
   limit: number;
   rowTask: RowTask;
@@ -965,21 +970,15 @@ type FeedDaysProps = {
 };
 
 /**
- * Lay out every turn's places once and memoize by day and turn. Opening a row or advancing staged chunks reuses
- * untouched day and turn references so already-mounted rows do not re-render. A question at the top of a turn whose
- * answer is the foot of the turn above is taken as handed up to it (meetAbove).
+ * Slice the memoized feed layout to `limit` places. Opening a row or advancing staged chunks reuses
+ * untouched day and turn references so already-mounted rows do not re-render.
  */
-const FeedDays = memo(function FeedDays({ days, placed, self, limit, ...shared }: FeedDaysProps) {
-  const active = useContext(HasWorkingRows) ? placed : undefined;
-  const plan = useMemo((): FeedLayout => days.map(({ key, at, rows }) => {
-    const rails = rows.map(turn => { const carded = turn.key === active; return { turn, carded, places: turnRail(turn, self, carded || !!turn.head?.seats, carded) }; });
-    return { key, at, turns: rails.map(({ turn, carded, places }, turnAt): TurnPlan => ({ turn, carded, places: meetAbove(places, rails[turnAt - 1]?.places.at(-1)) })) };
-  }), [days, active, self]);
+const FeedDays = memo(function FeedDays({ plan, self, limit, ...shared }: FeedDaysProps) {
   const shown = useMemo(() => sliceLayout(plan, limit), [plan, limit]);
   return <>{shown.map(day => <FeedDaySection key={day.key} day={day} self={self} {...shared} />)}</>;
 });
 
-type FeedDaySectionProps = Omit<FeedDaysProps, "days" | "placed" | "limit"> & { day: FeedLayout[number] };
+type FeedDaySectionProps = Omit<FeedDaysProps, "plan" | "limit"> & { day: FeedLayout[number] };
 
 /**
  * A day's turns. Every row keeps the same room after it (ROW_ROOM) and its own line runs the whole of it, so the rail

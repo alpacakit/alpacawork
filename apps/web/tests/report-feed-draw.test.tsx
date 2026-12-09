@@ -5,6 +5,7 @@ import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { queryClient } from "../src/data/query-client";
 import { indexKey, resources } from "../src/data/resources";
 import * as historyRows from "../src/domain/history-rows";
+import { eventKey } from "../src/domain/history";
 import { useViewStore } from "../src/state/view-store";
 import { dto, historyFixture, indexOf, screenData, TestWorkspace, tree } from "./fixtures";
 
@@ -148,31 +149,45 @@ test("opening a long History with a target event mounts all rows immediately wit
   expect(document.querySelectorAll("li[data-report-key]").length).toBe(60);
 });
 
-test("opening an already-mounted row during staged mounting does not flush all remaining rows at once", async () => {
+test("opening an already-mounted row (including a question interleaved with notices in the same turn) during staged mounting does not flush all remaining rows", async () => {
   vi.useFakeTimers();
   const value = tree({ tasks: [dto()] });
   const data = screenData(value);
-  const events = historyFixture(Array.from({ length: 60 }, (_, index) => ({
-    id: `L${index}`,
-    kind: "comment",
-    at: new Date(Date.UTC(2026, 8, 24, 10, 0, 60 - index)).toISOString(),
-    title: `Record ${index}`,
-    summary: `Detailed body for record ${index}`,
-    turn: { key: `turn-${Math.floor(index / 10)}`, part: "notice" },
-  })));
+  // Mix a visible question (Q1, newest) with 59 notices in the same turn so `turnRail` interleaves asks and above by time.
+  const events = historyFixture([
+    {
+      id: "Q1",
+      kind: "question",
+      at: new Date(Date.UTC(2026, 8, 24, 10, 1, 5)).toISOString(),
+      title: "Proceed with staging?",
+      summary: "Extra question details",
+      askedTo: "user",
+      turn: { key: "mixed-turn", part: "ask" },
+    },
+    ...Array.from({ length: 59 }, (_, index) => ({
+      id: `L${index}`,
+      kind: "comment" as const,
+      at: new Date(Date.UTC(2026, 8, 24, 10, 0, 59 - index)).toISOString(),
+      title: `Record ${index}`,
+      summary: `Detailed body for record ${index}`,
+      turn: { key: "mixed-turn", part: "notice" as const },
+    })),
+  ]);
   queryClient.setQueryData(indexKey, indexOf(value));
   queryClient.setQueryData(resources.history(value.root, "T1").queryKey, { pages: [{ events, nextBefore: null }], pageParams: [null] });
   vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
 
+  const qKey = eventKey(events[0]!);
   render(<TestWorkspace data={{ ...data, seed: () => {} }}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  for (let elapsed = 0; !document.querySelector('[data-report-key="log:T1:L0"]') && elapsed < 1000; elapsed += 5) {
+  for (let elapsed = 0; !document.querySelector(`[data-report-key="${qKey}"]`) && elapsed < 1000; elapsed += 5) {
     await act(() => vi.advanceTimersByTimeAsync(5));
   }
   expect(document.querySelectorAll("li[data-report-key]").length).toBe(18);
 
-  // Clicking a visible row writes `event` in view-store, but must keep staged mounting intact.
-  const button = document.querySelector<HTMLButtonElement>('[data-report-key="log:T1:L1"] button[aria-expanded]')!;
+  // Toggling the already-mounted question writes `event` in view-store when reopened, and must keep staged mounting intact.
+  const button = document.querySelector<HTMLButtonElement>(`[data-report-key="${qKey}"] button[aria-expanded]`)!;
+  if (button.getAttribute("aria-expanded") === "true") fireEvent.click(button);
   fireEvent.click(button);
-  expect(useViewStore.getState().event).toBe("log:T1:L1");
+  expect(useViewStore.getState().event).toBe(qKey);
   expect(document.querySelectorAll("li[data-report-key]").length).toBe(18);
 });

@@ -300,7 +300,7 @@ test('opening a task on History prefetches newest worked turns in one batch with
     'turn-empty': headAt(50, 0),
     ...Object.fromEntries(Array.from({ length: 9 }, (_, idx) => [`turn-${idx + 1}`, headAt(idx + 1, 2)])),
   };
-  const s = screen(plain, true, { T1: t1Turns, T2: { 'turn-t2': headAt(10, 2) }, T4: { 'turn-t4': headAt(10, 2) } });
+  const s = screen(plain, true, { T1: t1Turns, T2: { 'turn-t2': headAt(10, 2) }, T3: { 'turn-t3': headAt(10, 2) }, T4: { 'turn-t4': headAt(10, 2) } });
 
   // Pointer and next read-ahead fetch History without fetching turns.
   s.scheduler.pointed('T2');
@@ -327,12 +327,12 @@ test('opening a task on History prefetches newest worked turns in one batch with
   await new Promise(resolve => setTimeout(resolve, 20));
   expect(s.asked.some(entry => entry.startsWith('turns T4'))).toBe(false);
 
-  // Closing the reader while T2's History is still in flight also cancels its opening turn prefetch.
+  // Closing the reader while an uncached task's History is still in flight also cancels its opening turn prefetch.
   s.hold(true);
-  s.scheduler.opened('T2', true);
-  await eventually(() => expect(s.asked).toContain('history T2'));
+  s.scheduler.opened('T3', true);
+  await eventually(() => expect(s.asked).toContain('history T3'));
   s.scheduler.closed();
   s.answerAll();
   await new Promise(resolve => setTimeout(resolve, 20));
-  expect(s.asked.some(entry => entry.startsWith('turns T2'))).toBe(false);
+  expect(s.asked.some(entry => entry.startsWith('turns T3'))).toBe(false);
 });
