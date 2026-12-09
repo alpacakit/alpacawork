@@ -140,6 +140,26 @@ test('a new request asks its owner to open the skills for the work before starti
   assert.doesNotMatch(await launch(w, work, { responsible: false }), guide);
 });
 
+test('a continuation repeats the project policy only when a project of the chain changed after the previous request', async t => {
+  const w = await workspace(t);
+  const work = await w.create('Work', w.project);
+  await w.write(w.project, { project_policy: 'Ship a small increment' });
+  await delay(5);
+  const since = new Date().toISOString();
+  await delay(5);
+  for (const responsible of [true, false]) {
+    const continued = await launch(w, work, { responsible, mode: 'continue', since });
+    assert.equal(headings(continued).includes(POLICY.slice(3)), false);
+  }
+  await w.commands.update({ id: w.project, values: { project_summary: 'Accounting releases' },
+    expectedTaskHash: (await w.tasks.get(w.project)).hash });
+  for (const responsible of [true, false]) {
+    const changed = await launch(w, work, { responsible, mode: 'continue', since });
+    assert.equal(headings(changed)[0], POLICY.slice(3));
+    assert.ok(changed.includes('Summary: Accounting releases\n\nShip a small increment'));
+  }
+});
+
 test('the system instructions name the role and the user\'s saved language, and say to open skills again after a compaction', async t => {
   const w = await workspace(t);
   const work = await w.create('Work', w.project), line = languageLine('fr-CA');

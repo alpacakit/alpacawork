@@ -2,7 +2,7 @@ import type { taskChecklistPreview } from './checklist-events.js';
 import { questionSnapshot } from './question-rules.js';
 import { questionView, incomingQuestions, relevantAnswers } from './question-views.js';
 /**
- * The admission-time records delivered with a Request. Its message goes whole; the other parts fit in priority order or become their read commands, within PROTOCOL_LIMITS.prompt. Display order is independent of fit
+ * The admission-time records delivered with a Request. Its message goes whole; a changed policy chain first, then the other parts, fit in priority order or become their read commands, within PROTOCOL_LIMITS.prompt. Display order is independent of fit
  * priority. A continuation carries current questions and the owner's explanation as well as new events. These
  * records precede the agent's interpretation of the new instruction; agents fetch current authoritative records.
  */
@@ -16,6 +16,7 @@ import type { ControlSource } from './task-views.js';
 import type { ControlSnapshot, TaskTree } from './task-store.js';
 import { estimateExamples, type EstimateCondition } from './estimate-examples.js';
 import type { TaskContexts } from './task-context.js';
+import { policySections } from './launch-instructions.js';
 import { returnLines, openWorkLines, type ReturnLine } from './return-lines.js';
 import type { Obligations } from './return-lifecycle.js';
 
@@ -288,6 +289,10 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
   author, checklist, review }: StartTextInput): string {
   const { tree } = source, task = taskOf(tree, taskId), continued = mode === 'continue';
   const sinceAt = since === null ? null : Date.parse(since);
+  // A new conversation's system instructions carry the policy chain; a continuation repeats it when it changed.
+  const changedPolicy = continued && (sinceAt === null || chainChanged(tree, task, sinceAt)) ? policySections(source, taskId,
+    'Changed since your previous request; this replaces the policy in your system instructions. Listed from the root project down.') : null;
+  const policy: Part | null = changedPolicy && { full: () => changedPolicy.full, short: changedPolicy.short };
   const message = section('Request', author ? [AUTHOR_LINE[author], body] : [body]);
   const checks = checklistPart(checklist, review);
   if (!responsible) {
@@ -296,9 +301,9 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
     const parent = continued ? null : parentOf(tree, task);
     const guide = continued ? '' : READ_GUIDE;
     const instructions = userInstructionsPart(source, task, continued ? sinceAt : null, !continued);
-    const [original, checklistText, own, above] = fit(head + message + guide,
-      [instructions, checks, continued ? null : taskPart(source, task, 'Task'), parent && taskPart(source, parent, 'Parent task')]);
-    return head + original + own + above + checklistText + message + guide;
+    const [projects, original, checklistText, own, above] = fit(head + message + guide,
+      [policy, instructions, checks, continued ? null : taskPart(source, task, 'Task'), parent && taskPart(source, parent, 'Parent task')]);
+    return head + projects + original + own + above + checklistText + message + guide;
   }
   const head = continued
     ? `[alpacawork] Request for task ${taskId} (continuing the same conversation).\n` +
@@ -310,14 +315,14 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
   const parent = continued ? null : parentOf(tree, task);
   const openWork = questionPart(source, taskId, sinceAt, carried);
   const instructions = userInstructionsPart(source, task, continued ? sinceAt : null, true);
-  const [kept, questions, obligations, original, checklistText, own, changes, above, examples] = fit(head + message + guide, [
-    carriedPart(taskId, carried), openWork, openObligations ? obligationsPart(taskId, openObligations) : null, instructions, checks,
+  const [projects, kept, questions, obligations, original, checklistText, own, changes, above, examples] = fit(head + message + guide, [
+    policy, carriedPart(taskId, carried), openWork, openObligations ? obligationsPart(taskId, openObligations) : null, instructions, checks,
     ownPart(source, task, continued && !source.errors.length ? heldSnapshot : undefined,
       !source.errors.length ? onSnapshotSupplied : undefined),
     childrenPart(source, taskId, sinceAt, childVersions, observedChildren, previousChildren),
     parent && taskPart(source, parent, 'Parent task'),
     condition && (!continued || voidsEstimate) ? examplesPart(source, taskId, condition, voidsEstimate) : null]);
-  return head + original + own + above + changes + kept + questions + obligations + examples + checklistText + message + guide;
+  return head + projects + original + own + above + changes + kept + questions + obligations + examples + checklistText + message + guide;
 }
 
 /** Open questions are supplied from their logs even after their notification was consumed, including handover. */

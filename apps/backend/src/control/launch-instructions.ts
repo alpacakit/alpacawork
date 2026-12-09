@@ -1,7 +1,9 @@
 /**
  * The system instructions of an owner's or a member's agent: its role, the reply language, the project policy chain,
  * and what a compaction takes from it. Each launch gives them anew from the records as they are then (launch-agent),
- * so a compaction, which summarizes the requests (start-text), keeps them. A request carries none of them.
+ * so a compaction, which summarizes the requests (start-text), keeps them. A continued request carries the policy chain
+ * again only when it changed, for an agent that keeps the instructions its conversation started with (Codex on resume)
+ * or a request taken in by a working agent.
  */
 import type { TaskContexts } from './task-context.js';
 import { policyChain } from './project-settings.js';
@@ -12,21 +14,27 @@ type InstructionSource = { tree: Parameters<typeof policyChain>[0]; contexts: Ta
 const section = (heading: string, lines: readonly string[]) => `## ${heading}\n${lines.join('\n')}\n\n`;
 
 /**
- * Each project's summary and full policy under its name, from the root to the Task's own project; none without one.
- * When the chain does not fit in `room` bytes, the command that reads its projects.
+ * Each project's summary and full policy under its name, from the root to the Task's own project, and the command that
+ * reads them instead; null without a policy. `lead` opens the section.
  */
-function policySection(source: InstructionSource, taskId: string, room: number): string {
+export function policySections(source: InstructionSource, taskId: string, lead = 'Listed from the root project down.'):
+  { full: string; short: string } | null {
   const chain = policyChain(source.tree, source.contexts, taskId);
-  if (!chain.length) return '';
-  const full = section('Project policy', ['Listed from the root project down.',
-    ...chain.map(link => {
+  if (!chain.length) return null;
+  return {
+    full: section('Project policy', [lead, ...chain.map(link => {
       const summary = link.summary && `Summary: ${link.summary}`;
       const body = [summary, link.policy].filter(Boolean).join('\n\n');
       return `\n### ${link.title} (${link.project})\n${body}`;
-    })]);
-  return Buffer.byteLength(full) <= room ? full : section('Project policy', [`Too large to include. Read the policies of ` +
-    `${chain.map(link => link.project).join(', ')} with alpacawork task get --task <project ID>.`]);
+    })]),
+    short: section('Project policy', [`Too large to include. Read the policies of ` +
+      `${chain.map(link => link.project).join(', ')} with alpacawork task get --task <project ID>.`]),
+  };
 }
+const policySection = (source: InstructionSource, taskId: string, room: number): string => {
+  const policy = policySections(source, taskId);
+  return !policy ? '' : Buffer.byteLength(policy.full) <= room ? policy.full : policy.short;
+};
 /** Within `limit` bytes; a policy chain that does not fit becomes the command that reads it. */
 export function launchInstructions(source: InstructionSource, taskId: string, responsible: boolean,
   replyLanguage: string | null, limit: number = PROTOCOL_LIMITS.instructions): string {
