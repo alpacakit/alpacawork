@@ -445,11 +445,6 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
     [start, to, now, busy, viewMs, futureWidth, screen, layout, all]);
   const length = axisPieces.at(-1)?.x1 ?? screen;
   const width = Math.min(length, STRIP_MAX);
-  const [origin, setOrigin] = useState(0);
-  const pieces = useMemo(() => drawnStrip(axisPieces, origin, width), [axisPieces, origin, width]);
-  const clampLeft = (left: number) => Math.max(0, Math.min(length - screen, left));
-  const latest = useRef({ axisPieces, origin, width, length });
-  latest.current = { axisPieces, origin, width, length };
   const hold = useRef<Hold | null>(null);
   /** The list's widths the strip last moved for once the reader's edge was let go: it moves once for each. */
   const settledFor = useRef<ListWidth | null>(null);
@@ -459,6 +454,24 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
   const laidOut = useRef<{
     axis: Piece[]; drawing: Piece[]; origin: number; left: number;
   } | null>(null);
+  const [origin, setOrigin] = useState(0);
+  const clampLeft = (left: number) => Math.max(0, Math.min(length - screen, left));
+  const before = laidOut.current;
+  const previousLeft = before ? before.origin + before.left : origin;
+  let anchor = hold.current;
+  if (!anchor && !atEnd.current && before && before.axis !== axisPieces) {
+    const offset = xOf(before.axis, now) - previousLeft;
+    anchor = offset >= 0 && offset <= screen ? { at: now, offset }
+      : { at: atOf(before.axis, previousLeft), offset: 0 };
+  }
+  const logicalLeft = clampLeft(settleScroll(axisPieces, anchor, atEnd.current, length, previousLeft));
+  // Choose the drawing window before rendering its contents. The layout effect
+  // then puts the browser's scroll position in the same window before paint.
+  const nextOrigin = shown ? stripOrigin(length, screen, logicalLeft, origin) : origin;
+  if (nextOrigin !== origin) setOrigin(nextOrigin);
+  const pieces = useMemo(() => drawnStrip(axisPieces, origin, width), [axisPieces, origin, width]);
+  const latest = useRef({ axisPieces, origin, width, length });
+  latest.current = { axisPieces, origin, width, length };
   const zoomedAt = useRef(Number.NEGATIVE_INFINITY);
   const [seen, setSeen] = useState<{ from: number; to: number } | null>(null);
   const look = () => {
@@ -475,20 +488,6 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
     if (!shown) {
       atEnd.current = true; seeking.current = false; hold.current = null; laidOut.current = null;
       setSeen(null);
-      return;
-    }
-    const before = laidOut.current;
-    const previousLeft = before ? before.origin + before.left : origin + element.scrollLeft;
-    let anchor = hold.current;
-    if (!anchor && !atEnd.current && before && before.axis !== axisPieces) {
-      const offset = xOf(before.axis, now) - previousLeft;
-      anchor = offset >= 0 && offset <= screen ? { at: now, offset }
-        : { at: atOf(before.axis, previousLeft), offset: 0 };
-    }
-    const logicalLeft = clampLeft(settleScroll(axisPieces, anchor, atEnd.current, length, previousLeft));
-    const nextOrigin = stripOrigin(length, screen, logicalLeft, origin);
-    if (nextOrigin !== origin) {
-      setOrigin(nextOrigin);
       return;
     }
     if (list.letGo && settledFor.current !== list && before && before.axis !== axisPieces)
