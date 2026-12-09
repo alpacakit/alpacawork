@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationEvents,
+  AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationEvents, automationJudgeAiSchema,
   automationProgramDocsSchema, automationProgramPreviewSchema, automationReviewResultSchema,
   type AutomationAi, type AutomationBundle, type AutomationConfig, type AutomationVersion,
 } from '@alpacawork/contract/automation-program';
@@ -58,7 +58,7 @@ export function frozenBundleAi(root: string, selection: AutomationAi) {
   return snap.launch;
 }
 
-function checkBuiltinAi(root: string, config: AutomationConfig): void {
+export function checkBuiltinAi(root: string, config: AutomationConfig): void {
   const choices = config.uses?.ai;
   try {
     if (choices?.worker && choices.judge && judgeClaudeExecutable() &&
@@ -74,7 +74,7 @@ function checkBuiltinAi(root: string, config: AutomationConfig): void {
 export function prepareAutomationVersion(root: string, input: AutomationBundle, now = new Date(), checkAvailability = true) {
   const files = [...input].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   let checked: (AutomationConfig & { timezone: string }) | undefined;
-  const { docs, parts, aiUses, directFetch } = analyzeAutomationBundle(files, (config, configPath, configLine) => {
+  const { docs, parts, aiUses, directFetch } = analyzeAutomationBundle(files, (config, configPath, configLine, declaredUses) => {
     const decoded = automationConfigSchema.safeParse(config);
     const issues: Issue[] = [];
     const issue = (keys: readonly PropertyKey[], message: string) => issues.push({
@@ -95,9 +95,14 @@ export function prepareAutomationVersion(root: string, input: AutomationBundle, 
           throw new Error('The schedule has no upcoming occurrence');
       } catch (error) { issue(['on', 'where', 'cron'], (error as Error).message); }
     }
-    if (checkAvailability) for (const [name, selection] of Object.entries(value.uses?.ai ?? {})) {
-      try { frozenBundleAi(root, selection); }
-      catch (error) { issue(['uses', 'ai', name], (error as Error).message); }
+    for (const [name, selection] of Object.entries(value.uses?.ai ?? {})) {
+      const uses = declaredUses.get(name);
+      if ((!uses?.has('tasks.create') || uses.has('ai.ask')) && !automationJudgeAiSchema.safeParse(selection).success) {
+        issue(['uses', 'ai', name], 'Specify the model and effort for an AI unless it is used only to request a task');
+      } else if (checkAvailability) {
+        try { frozenBundleAi(root, selection); }
+        catch (error) { issue(['uses', 'ai', name], (error as Error).message); }
+      }
     }
     if (!issues.length) checked = { ...value, timezone };
     return issues;
@@ -132,6 +137,11 @@ export function readBundleAutomation(db: DatabaseSync, id: string, scope: string
 export function listBundleAutomations(db: DatabaseSync, project: string | null): BundleAutomation[] {
   return db.prepare(automationRows + ' WHERE a.deleted=0 AND (? IS NULL OR p.external_id=?) ORDER BY a.number')
     .all(project, project).map(decodeAutomation);
+}
+
+export function readBuiltinAutomation(db: DatabaseSync, project: string, builtin: string): BundleAutomation | null {
+  const row = db.prepare(automationRows + ' WHERE p.external_id=? AND a.builtin=? AND a.deleted=0').get(project, builtin);
+  return row ? decodeAutomation(row) : null;
 }
 
 export function bundleProject(db: DatabaseSync, project: string): string {
@@ -245,6 +255,7 @@ function versionSourceRequest(db: DatabaseSync, automation: string, digest: stri
 }
 
 export function bundleDestinationReadiness(db: DatabaseSync, root: string, project: string, names: readonly string[]) {
+  if (!names.length) return { outside: [], missingDestinations: [] };
   const destination = db.prepare(`SELECT d.host,s.restore_id,s.version AS secret_version,d.version FROM automation_destinations d
     LEFT JOIN automation_destination_secrets s USING(project_task_id,name) WHERE d.project_task_id=? AND d.name=?`);
   const generation = restoreId(root);
@@ -293,7 +304,7 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
 }
 
 export function bundleLifecycle(db: DatabaseSync, root: string, automation: BundleAutomation, command:
-  { kind: 'enabled'; acknowledge: boolean } | { kind: 'disabled'; reason?: string } | { kind: 'deleted' }
+  { kind: 'enabled'; acknowledge: boolean; checkedBuiltinDigest?: string } | { kind: 'disabled'; reason?: string } | { kind: 'deleted' }
   | { kind: 'restored'; digest: string } | { kind: 'renamed'; name: string }, actor: BundleReviewer, now: Date): BundleAutomation {
   const at = now.toISOString(), values = { latest: automation.latest, live: automation.live, activation: automation.activationRevision, epoch: automation.activationEpoch,
     name: automation.name, deleted: automation.deleted, disabled: automation.disabledReason, next: automation.nextAt,
@@ -306,8 +317,12 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       if (version.contractVersion !== AUTOMATION_SDK_CONTRACT_VERSION) throw new Problem(PROBLEM_CODE.conflict, 'Save with the current SDK');
       if (version.config.limits.until && automationLocalDay(version.config.timezone, now) > version.config.limits.until)
         throw new Problem(PROBLEM_CODE.conflict, 'The automation has expired');
-      if (automation.builtin && version.savedBy.kind === 'system') checkBuiltinAi(root, version.config);
-      for (const selection of Object.values(version.config.uses?.ai ?? {})) frozenBundleAi(root, selection);
+      if (automation.builtin && version.savedBy.kind === 'system') {
+        // The installer can verify readiness before opening its project write.
+        if (actor.kind !== 'system' || command.checkedBuiltinDigest !== version.digest) checkBuiltinAi(root, version.config);
+      } else {
+        for (const selection of Object.values(version.config.uses?.ai ?? {})) frozenBundleAi(root, selection);
+      }
       const { missingDestinations } = bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.send ?? []);
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, `Enter the missing destinations before enabling: ${missingDestinations.join(', ')}`,

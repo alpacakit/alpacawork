@@ -3,8 +3,9 @@ import { createHmac, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
+import { addAnalysisDays } from '@alpacawork/contract/analysis';
 import {
-  automationOperations, type AutomationConfig, type AutomationOperation, type AutomationOperationInput,
+  automationJudgeAiSchema, automationOperations, type AutomationConfig, type AutomationOperation, type AutomationOperationInput,
   type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
@@ -15,6 +16,7 @@ import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
 import { TALLY_VERSION } from '../agents/adapters/tally.js';
 import { judgeClaudeExecutable, runClaudeJudge, type AutomationJudgeTransport, type JudgeUsage } from '../agents/adapters/judge-claude.js';
+import { calendar, endOfDay } from '../analysis/calendar.js';
 import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/task-history.js';
 import { ControlTaskCommands } from '../control/task-commands.js';
 import { comment } from '../control/task-questions.js';
@@ -205,15 +207,24 @@ function findTask(db: DatabaseSync, ctx: BundleOperationContext, { task }: Input
     records: taskRecords(db, String(row.id)), skills: taskSkills(db, task) };
 }
 
-function findTasks(db: DatabaseSync, ctx: BundleOperationContext, input: Input<'tasks.list'>) {
+function findTasks(db: DatabaseSync, ctx: BundleOperationContext, input: Input<'tasks.list'>, at: Date) {
   const states = input.state === undefined ? null : JSON.stringify(Array.isArray(input.state) ? input.state : [input.state]);
   const self = input.createdByThis ? ctx.automation?.id ?? '' : null;
+  let since = input.since ?? null;
+  let until = null;
+  if (input.createdToday) {
+    const today = automationLocalDay(ctx.config.timezone, at);
+    const dayInZone = calendar(ctx.config.timezone);
+    const cutoff = new Date(endOfDay(addAnalysisDays(today, -1), dayInZone)).toISOString();
+    if (since === null || since < cutoff) since = cutoff;
+    until = new Date(endOfDay(today, dayInZone)).toISOString();
+  }
   return { tasks: db.prepare(`SELECT ${taskHeadColumns} FROM tasks t ${taskJoin} WHERE t.project_task_id=?
     AND t.kind='task' AND t.lifecycle='active' AND (? IS NULL OR json_extract(l.entry,'$.origin.automationId')=?)
     AND (? IS NULL OR t.title=?) AND (? IS NULL OR t.base_state IN (SELECT value FROM json_each(?)))
-    AND (? IS NULL OR t.created_at>?) ORDER BY t.created_at DESC,t.number DESC LIMIT ?`)
+    AND (? IS NULL OR t.created_at>?) AND (? IS NULL OR t.created_at<=?) ORDER BY t.created_at DESC,t.number DESC LIMIT ?`)
     .all(ctx.project.uuid, self, self, input.title ?? null, input.title ?? null, states, states,
-      input.since ?? null, input.since ?? null, input.limit ?? 20)
+      since, since, until, until, input.limit ?? 20)
     .map(row => ({ id: String(row.external_id), title: String(row.title), state: String(row.base_state), origin: publicOrigin(row.origin) })) };
 }
 
@@ -284,7 +295,7 @@ function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: Bund
       return { value, evidence: { id: value.id, title: value.title, state: value.state } };
     }
     case 'tasks.list':
-      return { value: findTasks(db, ctx, values as Input<'tasks.list'>) };
+      return { value: findTasks(db, ctx, values as Input<'tasks.list'>, record.at) };
     case 'tasks.create':
       return createTask(root, tx, db, ctx, values as Input<'tasks.create'>, record.at);
     case 'tasks.comment': {
@@ -395,7 +406,9 @@ function schemaAnswer(answer: string, schema: z.ZodType): { valid: true; value: 
 
 async function askAi(root: string, ctx: BundleOperationContext, phase: BundlePhase, input: Input<'ai.ask'>, evidence: Evidence,
   dependencies: OperatorDependencies, signal: AbortSignal, failedBeforeReserve: { value: boolean }): Promise<unknown> {
-  const name = 'ai.ask', settings = registeredAi(ctx, name, input.ai);
+  const name = 'ai.ask', judge = automationJudgeAiSchema.safeParse(registeredAi(ctx, name, input.ai));
+  if (!judge.success) throw new AlpacaworkError('invalid', name, 'Specify a model and effort for the judging AI');
+  const settings = judge.data;
   const answerSchema = decodeQuestion(name, input.schema);
   const material = { prompt: input.prompt, ...(input.data === undefined ? {} : { data: input.data }) };
   if (Buffer.byteLength(JSON.stringify(material)) > 16_384)
@@ -431,7 +444,7 @@ async function askAi(root: string, ctx: BundleOperationContext, phase: BundlePha
       try {
         const reply = await transport(executable, JSON.stringify({ ...material, ...(input.schema === undefined ? {} : { schema: input.schema }),
           ...(validationIssues ? { validationIssues } : {}) }), deadline, expectedModel, undefined,
-        { model: settings.model ?? 'haiku', effort: settings.effort ?? 'low', systemPrompt });
+        { model: settings.model, effort: settings.effort, systemPrompt });
         usage = reply.usage;
         if (deadline.aborted || reply.kind !== 'answer') {
           refusal = new AlpacaworkError('temporary', name, 'The AI did not return a tool-free answer');

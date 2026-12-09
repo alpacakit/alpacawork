@@ -24,8 +24,7 @@
   },
   "attention": {
     "failedOff": "因失败关闭",
-    "stopping": "正在停止",
-    "builtinAiUnavailable": "AI 不可用"
+    "stopping": "正在停止"
   },
   "band": {
     "acknowledgeOn": "确认意见后开启",
@@ -454,9 +453,10 @@
   "builtin": {
     "savedBy": "由 alpacawork 保存",
     "badge": "内置",
-    "about": "此自动化由 alpacawork 提供，可以关闭。",
-    "notice": "alpacawork 新增了一项自动化，用来识别指示中可复用的检查项和片段。你可以关闭它。",
+    "about": "此自动化由 alpacawork 提供。",
+    "notice": "alpacawork 新增了一项自动化，用来识别指示中可复用的检查项和片段。",
     "dismiss": "知道了",
-    "changed": "更新会保留你的修改。如需还原，请选择由 alpacawork 保存的版本。"
+    "changed": "更新会保留你的修改。如需还原，请选择由 alpacawork 保存的版本并还原。",
+    "installClaude": "安装 Claude 后，再开启此自动化。"
   }
 }

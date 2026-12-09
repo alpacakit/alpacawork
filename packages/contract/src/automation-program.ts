@@ -183,6 +183,7 @@ export function automationWrittenEvent(kind: AutomationEventKind, at: string, va
 }
 
 const ai = z.strictObject({ agent: name, model: name.nullable(), effort: name.nullable() });
+export const automationJudgeAiSchema = ai.extend({ model: name, effort: name });
 export type AutomationAi = z.infer<typeof ai>;
 export const automationConfigSchema = z.strictObject({
   on: automationOnSchema,
@@ -230,10 +231,11 @@ export const automationOperations = {
   },
   'tasks.list': {
     input: z.strictObject({ createdByThis: z.boolean().optional(), title: taskTitle.optional(),
-      state: z.union([state, z.array(state).min(1)]).optional(), since: date.optional(), limit: positive.max(100).optional() }),
+      state: z.union([state, z.array(state).min(1)]).optional(), since: date.optional(), createdToday: z.boolean().optional(),
+      limit: positive.max(100).optional() }),
     output: z.strictObject({ tasks: z.array(taskHead) }), phase: 'both', write: false, grant: 'project',
     record: recordInput,
-    description: 'Read recent tasks in this project, newest first. The default limit is 20.',
+    description: 'Read recent tasks in this project, newest first. Today uses the automation’s timezone. The default limit is 20.',
   },
   'ai.ask': {
     input: z.strictObject({ ai: name, prompt: bytes(4096), data: jsonBytes(16_384).optional(), schema: automationJson.optional() }),

@@ -52,7 +52,7 @@ import { CodeBlock } from "@/features/reader/CodeBlock";
 import { SheetClose } from "@/features/reader/TaskActions";
 import { wordChanges } from "@/features/reader/diff/word-changes";
 import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/task-action-slot";
-import { AutomationMark } from "./AutomationMark";
+import { AutomationMark, BuiltinMark } from "./AutomationMark";
 import { RunDays } from "./RunDays";
 
 export function AutomationWindow({ id, mode, canDock }: { id: string; mode: ReaderMode; canDock: boolean }) {
@@ -78,7 +78,7 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
     <header {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader border-transparent`}>
       <div className={`-mr-3 flex min-w-0 items-center overflow-x-clip pr-3 text-xs text-muted ${HEAD_MARK_GAP}`}>
         <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-2 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
-          <TaskId id={id} />{automation && !automation.enabled && <AutomationMark automation={automation} />}
+          <TaskId id={id} />{automation?.builtin && <BuiltinMark />}{automation && !automation.enabled && <AutomationMark automation={automation} />}
         </span>
         {navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
           <ListPager id={id} navigation={navigation} labels={{ previous: t("window.previous"), next: t("window.next") }} />
@@ -141,6 +141,9 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
     <div ref={body} className={COLUMN.body}>
       {pane === "log" ? <LogPane automation={automation} /> : pane === "code" ? <CodePane key={automation.id} automation={automation} /> : <>
         {attention?.band && <FailedBand automation={automation} attention={attention} />}
+        {automation.disabledReason === "ai_unavailable" && <Message data-automation-builtin-off tone="info" size="band"
+          className="mb-4 rounded-md" title={t("reason.builtinAiUnavailable")} description={t("builtin.installClaude")}
+          action={{ label: t("ui:coordinatorCard.ai.settings"), run: () => openSettings("ai") }} />}
         {beforeOn ? <BeforeOnBand automation={automation} onBack={reading ? () => setReading(null) : undefined} />
           : automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />}
         <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)} />

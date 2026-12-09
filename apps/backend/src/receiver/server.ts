@@ -401,7 +401,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   let pushNoticesError = false, automationPushDirty = true;
   let publishedPresence: PresenceStatus = { state: 'away', until: null };
   context.presenceSettings = () => latestSettings;
-  if (options.installBuiltinAutomations) context.installBuiltins = db => installBuiltins(db, root);
+  if (options.installBuiltinAutomations) context.installBuiltins = projects => installBuiltins(root, projects);
   context.automationLanguage = () => uiLocaleOrDefault(latestSettings.language);
   let pushSettingsError = false;
   const personRevisions: import('@alpacawork/contract/control').ControlIndexDTO['person'] = { settings: personSettings.revision(), notices: noticeState.revision(), snippets: snippets.revision(), coordinator: null };
@@ -961,19 +961,22 @@ export async function startServer(root: string, port: number, options: ServerOpt
               const receiptId = caller.kind === 'program'
                 ? createHash('sha256').update(JSON.stringify([caller.attemptId, opId])).digest('hex') : opId;
               let authorized: ReturnType<typeof authorizeWrite> | undefined;
+              const afterCommit: (() => void)[] = [];
               // Signal authority follows the current caller and task even when a request replays a saved receipt.
               const receipt = await control.writeOperationAsync({ opId: receiptId, operation, fingerprint }, async () => {
                 const { current, actor } = authorized ?? authorizeWrite();
                 // An in-flight retry must still replay a receipt committed while its preparation was running.
                 if (preparationFault) throw preparationFault.error;
                 const body = await route.handler(values as never,
-                  { ...requestContext, caller: () => current, actor, opId: receiptId, changed: undefined } as never);
+                  { ...requestContext, caller: () => current, actor, opId: receiptId, changed: undefined,
+                    afterCommit: (effect: () => void) => afterCommit.push(effect) } as never);
                 return { status: 200, body };
               }, implementation?.automationIngress || caller.kind === 'program' ? () => {
                 authorized = authorizeWrite();
               } : undefined);
               // The Owner applies the same success contract to fresh and immutable replayed receipts.
               stopDelivery.completeOperation(opId);
+              for (const effect of afterCommit) effect();
               return c.json(links(receipt.body), receipt.status as ContentfulStatusCode, jsonHeaders);
             } finally { control.close(); }
           }
@@ -1231,10 +1234,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     }
     // The first index includes registration's repair demand. A failed attempt proceeds with the existing poll path.
     await watcher.initialized;
-    if (context.installBuiltins) {
-      const control = new ControlStore(root);
-      try { control.write(context.installBuiltins); } finally { control.close(); }
-    }
+    context.installBuiltins?.();
     await projection.start();
     await new Promise<void>((done, reject) => {
       server.once('error', reject);

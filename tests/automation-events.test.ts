@@ -140,12 +140,13 @@ test('Run lifecycle and instructions enter the same ordered stream and can be tr
     const events = Array.from({ length: taskEventTail(db) }, (_, index) => readTaskEvents(db, index + 1)).flat();
     const changes = events.filter(event => event.event === 'run_state_changed');
     assert.deepEqual(changes.map(event => event.key), [
-      first.runId + '.running', replacement.runId + '.succeeded', parent.runId + '.running',
+      first.runId + '.running', first.runId + '.succeeded', parent.runId + '.running',
       failed.runId + '.running', failed.runId + '.failed', parent.runId + '.stopped',
     ]);
     assert.equal(changes[0]!.description, 'Do the work');
     assert.equal(changes[0]!.run.endedAt, null);
     assert.equal(changes[1]!.description, 'done');
+    assert.equal(changes[1]!.run.id, first.runId);
     assert.equal(changes[4]!.run.reason, 'exit');
     assert.equal(changes[4]!.description, '');
     const instructions = events.filter(event => event.event === 'message_received' && event.type === 'instruction');

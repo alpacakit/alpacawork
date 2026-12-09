@@ -6,6 +6,8 @@ import { stringify } from 'yaml';
 import { installBuiltins } from '@alpacawork/backend/test-dist/automations/builtin/install.js';
 import { bundleLifecycle, bundleVersion, listBundleAutomations, prepareAutomationVersion,
   saveBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { bundleAutomationView } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
+import { automationDisableNotices } from '@alpacawork/backend/test-dist/automations/push.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
@@ -42,7 +44,7 @@ test('bundled definitions follow the default AI, keep off and edited copies, and
   const off = await project('Off'), edited = await project('Edited'), unavailable = await project('Unavailable');
   const list = () => flow.store(store => listBundleAutomations(store.connection, null));
   const find = (id: string) => list().find(automation => automation.project === id)!;
-  const install = () => flow.store(store => store.write(() => installBuiltins(store.connection, flow.root)));
+  const install = () => installBuiltins(flow.root);
   const version = (id: string) => {
     const automation = find(id);
     return flow.store(store => bundleVersion(store.connection, automation.uuid, automation.latest));
@@ -87,13 +89,33 @@ test('bundled definitions follow the default AI, keep off and edited copies, and
   install();
   assert.equal(find(unavailable).disabledReason, 'ai_unavailable', 'Claude readiness is checked on replacement');
   assert.equal(find(unavailable).enabled, false);
+  flow.store(({ connection: db }) => {
+    assert.deepEqual(bundleAutomationView(db, flow.root, find(unavailable), new Date()).attention, []);
+    assert.deepEqual(automationDisableNotices(db, 'en'), []);
+  });
+  const broken = await project('Broken installation');
+  const afterBroken = await project('Healthy installation');
+  flow.store(store => store.write(() => store.connection.exec(`CREATE TRIGGER fail_builtin BEFORE INSERT ON automations
+    WHEN (SELECT title FROM tasks WHERE id=NEW.project_task_id)='Broken installation'
+    BEGIN SELECT RAISE(ABORT,'Test install failure'); END;`)));
+  const errors = t.mock.method(console, 'error', (..._args: unknown[]) => {});
   const server = await startServer(flow.root, 0, { installBuiltinAutomations: true });
   try {
+    assert.ok(!find(broken));
+    assert.equal(find(afterBroken).builtin, 'instruction-lessons');
     const existing = list().map(item => item.project);
-    const response = await commandFetch(new URL('/api/commands/task/new', server.url), {
+    const create = (title: string) => commandFetch(new URL('/api/commands/task/new', server.url), {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ kind: 'project', parent: flow.project, title: 'New project' }),
+      body: JSON.stringify({ kind: 'project', parent: flow.project, title }),
     });
+    const failure = await create('Broken installation');
+    assert.equal(failure.status, 200, await failure.clone().text());
+    const { task: brokenTask } = await failure.json();
+    assert.ok(!find(brokenTask.id));
+    const failedProjects = errors.mock.calls.flatMap(({ arguments: [message, id] }) =>
+      message === 'Could not install the built-in automation in project' ? [id] : []);
+    assert.deepEqual(failedProjects, [broken, brokenTask.id]);
+    const response = await create('New project');
     assert.equal(response.status, 200, await response.clone().text());
     const { task } = await response.json();
     assert.equal(find(task.id).disabledReason, 'ai_unavailable');

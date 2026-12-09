@@ -24,8 +24,7 @@
   },
   "attention": {
     "failedOff": "失敗でオフ",
-    "stopping": "停止中",
-    "builtinAiUnavailable": "使える AI がありません"
+    "stopping": "停止中"
   },
   "band": {
     "acknowledgeOn": "指摘を確かめてオンにする",
@@ -454,9 +453,10 @@
   "builtin": {
     "savedBy": "alpacawork が保存",
     "badge": "標準",
-    "about": "alpacawork が最初から入れている自動実行です。要らなければオフにできます。",
-    "notice": "指示からチェックやスニペットの候補を拾う自動実行が入りました。要らなければオフにできます。",
+    "about": "alpacawork が最初から入れている自動実行です。",
+    "notice": "指示からチェックやスニペットの候補を拾う自動実行が入りました。",
     "dismiss": "分かった",
-    "changed": "中身を変更したので、alpacawork を更新してもこの自動実行は変わりません。最初の中身に戻すには、版の一覧で alpacawork が保存した版を選んでください。"
+    "changed": "中身を変更したので、alpacawork を更新してもこの自動実行は変わりません。最初の中身に戻すには、版の一覧で alpacawork が保存した版を選んで戻してください。",
+    "installClaude": "Claude を入れてから、オンにしてください。"
   }
 }

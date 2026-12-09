@@ -21,7 +21,7 @@ export function automationDisableNotices(db: DatabaseSync, language: ServerLocal
     FROM automations a JOIN automation_changes c ON c.automation_id=a.id AND c.revision=(
       SELECT max(disabled.revision) FROM automation_changes disabled
       WHERE disabled.automation_id=a.id AND disabled.kind='disabled'
-    ) WHERE a.deleted=0 AND a.disabled_reason IS NOT NULL`).all();
+    ) WHERE a.deleted=0 AND a.disabled_reason IN ('consecutive_failures','program_contract_changed')`).all();
   const t = serverText(language);
   return rows.map(row => {
     const id = String(row.external_id);

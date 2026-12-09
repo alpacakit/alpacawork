@@ -66,7 +66,8 @@ import { selectWorkspace } from './workspace.js';
 export interface Context {
   agentInspection?: import('./agents/availability.js').InspectionEnvironment;
   automationLanguage?: () => UiLocale;
-  installBuiltins?: (db: DatabaseSync) => void;
+  installBuiltins?: (projects?: readonly string[]) => void;
+  afterCommit?: (effect: () => void) => void;
   bundleRuntime?: import('./automations/bundle-runtime.js').BundleRuntime;
   hookOrigin?: string;
   bundleReviews?: import('./automations/bundle-review.js').BundleReviews;
@@ -498,7 +499,11 @@ export const taskCommands = {
       for (const draft of drafts) authorizeAnalysisSubject(root, context, draft.analysisSubject);
       const { tasks } = await new ControlTaskCommands(root, requireActor(context)).create({ kind: input.kind, color: input.color, parentId,
         userRequested: input.fromUser ?? null, tasks: drafts,
-        expectedParentHash: input.expectedParentHash }, context.installBuiltins);
+        expectedParentHash: input.expectedParentHash });
+      if (input.kind === 'project' && context.installBuiltins) {
+        const projects = tasks.map(task => task.id);
+        context.afterCommit?.(() => context.installBuiltins?.(projects));
+      }
       if (input.plan !== undefined) return { tasks };
       const task = tasks[0]!;
       if (input.cwd !== undefined) await writeProjectLocation(root, task.id, input.cwd, locationOperation(context));

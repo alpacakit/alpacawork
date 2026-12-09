@@ -15,7 +15,7 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
 import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
 import { useAllRuns, useAutomationsInView, useUpcoming } from "./data";
-import { AttentionLabel, AutomationMark } from "./AutomationMark";
+import { AttentionLabel, AutomationMark, BuiltinMark } from "./AutomationMark";
 import { RunDays } from "./RunDays";
 import { openAutomation, showAutomationsTab } from "./open";
 import type { AutomationsPlace } from "./place";
@@ -95,13 +95,17 @@ function AutomationRow({ automation, open }: { automation: Automation; open: boo
   </button>;
   const id = <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />;
   const mark = <AutomationMark automation={automation} showingAttention={!!status} />;
+  const builtin = automation.builtin && <BuiltinMark />;
   const last = <LastRun automation={automation} status={status} going={going} />;
   return <li ref={row} data-automation-row={automation.id} aria-current={open ? "true" : undefined}
     className="relative border-b border-rule hover:bg-row-hover aria-[current=true]:bg-row-picked">
     {narrow ? <RowLines title={press} name={<RowLineTitle>{automation.name}</RowLineTitle>}>
-      {id}{mark}<span aria-hidden className="ms-auto w-0 text-sm">{"\u200b"}</span>{last}
+      {id}{builtin}{mark}<span aria-hidden className="ms-auto w-0 text-sm">{"\u200b"}</span>{last}
     </RowLines> : <div className="grid h-8 grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)] items-center gap-x-4 pr-2 pl-list-text">
-      {press(<>{id}<span dir="auto" className="min-w-0 truncate">{automation.name}</span>{mark}</>, "flex min-w-0 items-baseline gap-1.5 text-start text-base")}
+      <div className="flex min-w-0 items-baseline gap-1.5">
+        {press(<>{id}<span dir="auto" className="min-w-0 truncate">{automation.name}</span></>, "flex min-w-0 items-baseline gap-1.5 text-start text-base")}
+        {builtin}{mark}
+      </div>
       <span className="truncate text-sm text-muted">{whenText(t, when, limits.timezone, true)}</span>
       {last}
     </div>}
@@ -114,7 +118,8 @@ function LastRun({ automation, status, going }: { automation: Automation; status
   const last = automation.lastRun;
   const upcoming = useUpcoming(automation, automation.enabled);
   return <span data-automation-last className="min-w-0 truncate text-sm text-muted tabular-nums narrow:text-xs">
-    {status ? <AttentionLabel attention={status} />
+    {automation.disabledReason === "ai_unavailable" ? <span data-automation-builtin-off>{t("reason.builtinAiUnavailable")}</span>
+      : status ? <AttentionLabel attention={status} />
       : automation.enabled && upcoming && !going ? nextText(t, upcoming, now, i18n.language)
       : last ? <>{outcomeWord(t, last)} {formatLogTime(last.at, i18n.language)}</> : "—"}
   </span>;

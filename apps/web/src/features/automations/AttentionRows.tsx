@@ -3,7 +3,7 @@ import { TaskId } from "@/components/ui/task-id";
 import { cn } from "@/lib/utils";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
-import { AttentionLabel, AutomationMark } from "./AutomationMark";
+import { AttentionLabel, AutomationMark, BuiltinMark } from "./AutomationMark";
 import { useAutomationsAttention } from "./data";
 import { openAutomation } from "./open";
 
@@ -25,14 +25,16 @@ export function AutomationAttentionRows({ width, edge }: { width: CSSProperties;
     const showingAttention = attention.display.label !== "mark.awaiting";
     const id = <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />;
     const mark = <AutomationMark automation={automation} showingAttention={showingAttention} />;
+    const builtin = automation.builtin && <BuiltinMark />;
     const status = showingAttention && <AttentionLabel attention={attention} />;
     return <li key={automation.id} data-home-automation={automation.id} className="border-b border-rule">
       <div style={width} className={cn("sticky left-0 flex", current ? "bg-row-picked" : "bg-bg hover:bg-row-hover", edge)}>
         {narrow ? <RowLines title={press} name={<RowLineTitle>{automation.name}</RowLineTitle>}>
-          {id}{mark}<span aria-hidden className="ms-auto w-0 text-sm">{"\u200b"}</span>{status}
-        </RowLines> : press(<>{id}<span dir="auto" className="min-w-0 truncate text-base">{automation.name}</span>{mark}
-          {status && <span className="ms-auto min-w-0 text-sm text-muted">{status}</span>}</>,
-        "flex h-8 w-full min-w-0 items-center gap-1.5 pr-2 pl-list-text text-start")}
+          {id}{builtin}{mark}<span aria-hidden className="ms-auto w-0 text-sm">{"\u200b"}</span>{status}
+        </RowLines> : <div className="flex h-8 w-full min-w-0 items-center gap-1.5 pr-2 pl-list-text">
+          {press(<>{id}<span dir="auto" className="min-w-0 truncate text-base">{automation.name}</span></>, "flex min-w-0 items-center gap-1.5 text-start")}
+          {builtin}{mark}{status && <span className="ms-auto min-w-0 text-sm text-muted">{status}</span>}
+        </div>}
       </div>
     </li>;
   })}</ul>;

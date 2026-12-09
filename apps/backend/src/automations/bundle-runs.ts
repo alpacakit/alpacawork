@@ -331,7 +331,8 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   const attention: AutomationProgramView['attention'] = [];
   if (failures) attention.push({ kind: 'failed', at: String(failures.finished_at), run: Number(failures.number),
     reason: text(failures.reason), reasonKind: text(failures.reason_kind) });
-  if (a.disabledReason && changed) attention.push({ kind: 'disabled', at: String(changed.at) });
+  if ((a.disabledReason === 'consecutive_failures' || a.disabledReason === 'program_contract_changed') && changed)
+    attention.push({ kind: 'disabled', at: String(changed.at) });
   if (a.enabled && a.latest !== a.live) attention.push({ kind: 'awaiting_enable', at: latest.savedAt });
   if (stopped) attention.push({ kind: 'stopping', at: String(stopped.at) });
   return {

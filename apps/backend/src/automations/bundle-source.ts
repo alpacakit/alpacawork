@@ -15,7 +15,7 @@ export type BundleDoc = {
 type ConfigPath = readonly PropertyKey[];
 type Report = (field: string, line: number, message: string) => void;
 type ConfigLine = (path: ConfigPath) => number;
-type ValidateConfig = (value: unknown, file: string, line: ConfigLine) => readonly Issue[];
+type ValidateConfig = (value: unknown, file: string, line: ConfigLine, aiUses: ReadonlyMap<string, ReadonlySet<AiUse>>) => readonly Issue[];
 type Script = ReturnType<typeof parse>;
 type Statement = Script['program']['body'][number];
 type Expression = Extract<Statement, { type: 'ExpressionStatement' }>['expression'];
@@ -533,7 +533,7 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
     }
     return configStart;
   };
-  if (configRead && validateConfig) issues.push(...validateConfig(config, configPath, configLine));
+  if (configRead && validateConfig) issues.push(...validateConfig(config, configPath, configLine, aiUses));
   if (issues.length || !run)
     throw new Problem(PROBLEM_CODE.invalidInput, 'Fix the issues in the automation bundle', undefined,
       { reason: { kind: 'validation_error' }, issues });

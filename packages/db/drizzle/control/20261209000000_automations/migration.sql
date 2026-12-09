@@ -47,7 +47,7 @@ WHEN NEW.task_id IS NOT NULL AND OLD.state<>NEW.state AND (
 )
 BEGIN
   INSERT INTO run_events(id,event_sequence,run_id,"to",at)
-  SELECT 'R'||NEW.id||'.'||state."to", sequence+1, NEW.id, state."to",
+  SELECT coalesce(json_extract(NEW.record,'$.firstRunId'),'R'||NEW.id)||'.'||state."to", sequence+1, NEW.id, state."to",
     json_extract(NEW.record,CASE WHEN NEW.state='running' THEN '$.started_at' ELSE '$.ended_at' END)
   FROM automation_event_tail CROSS JOIN (
     SELECT CASE NEW.state WHEN 'cancelled' THEN 'stopped' ELSE NEW.state END AS "to"

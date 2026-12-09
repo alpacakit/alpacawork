@@ -108,39 +108,41 @@ function decodeEvent(db: DatabaseSync, source: Record<string, unknown>): TaskEve
 
 const runRows = `FROM run_events e JOIN runs r ON r.id=e.run_id JOIN tasks t ON t.external_id=r.task_id
   JOIN tasks p ON p.id=t.project_task_id`;
-const runColumns = `e.id,e.event_sequence,e."to" AS state,e.at,t.id AS task_id,t.external_id,t.title AS task_title,
-  t.base_state,p.external_id AS project,r.record,
+const runFacts = `r.record AS run_record,
   CASE WHEN e."to"='running' THEN (SELECT body FROM requests WHERE id=r.request_id)
-       WHEN r.result_state='present' THEN r.result END AS words,
+       WHEN r.result_state='present' THEN r.result END AS run_words,
   (SELECT note_title FROM task_log WHERE request_id=r.request_id) AS instruction_title,
-  (SELECT json_type(entry,'$.origin') FROM task_log WHERE task_id=t.id AND ordinal=0) AS origin`;
+  (SELECT json_type(entry,'$.origin') FROM task_log WHERE task_id=t.id AND ordinal=0) AS run_origin,
+  (SELECT json_extract(entry,'$.userRequested') FROM task_log WHERE task_id=t.id AND event_sequence<e.event_sequence
+    AND kind IN ('created','user_request_changed') ORDER BY ordinal DESC LIMIT 1) AS run_requested,
+  coalesce((SELECT ${baseState} FROM task_log l WHERE l.task_id=t.id AND l.event_sequence<e.event_sequence
+    AND ${baseState} IS NOT NULL ORDER BY l.ordinal DESC LIMIT 1),t.base_state) AS run_task_state`;
+// The nullable columns from task history keep both kinds in the same ordered result set.
+const runColumns = `e.id,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
+  t.id,NULL,e.event_sequence,t.external_id,t.title,p.external_id,e."to",NULL,NULL,${runFacts}`;
 const isoOrNull = (value: string | null) => value === null ? null : new Date(value).toISOString();
 
-function decodeRunEvent(db: DatabaseSync, row: Record<string, unknown>): TaskEvent {
-  const record = JSON.parse(String(row.record)) as RunRecord;
+function decodeRunEvent(row: Record<string, unknown>): TaskEvent {
+  const record = JSON.parse(String(row.run_record)) as RunRecord;
   const to = row.state as RunEvent['to'], started = to === 'running';
-  const task = String(row.task_id), sequence = Number(row.event_sequence);
-  const mark = db.prepare(`SELECT json_extract(entry,'$.userRequested') AS requested FROM task_log
-    WHERE task_id=? AND event_sequence<? AND kind IN ('created','user_request_changed') ORDER BY ordinal DESC LIMIT 1`).get(task, sequence);
-  const state = db.prepare(`SELECT ${baseState} AS state FROM task_log l
-    WHERE l.task_id=? AND l.event_sequence<? AND ${baseState} IS NOT NULL ORDER BY l.ordinal DESC LIMIT 1`).get(task, sequence);
-  const description = typeof row.words === 'string' ? row.words : '';
+  const description = typeof row.run_words === 'string' ? row.run_words : '';
   const title = started && typeof row.instruction_title === 'string' ? row.instruction_title
     : (description.trim().split(/\r?\n/, 1)[0] ?? '').slice(0, 120);
-  const run = { id: record.id, role: record.role === 'owner' ? 'owner' : 'member', agent: record.agent,
+  const run = { id: record.firstRunId ?? record.id, role: record.role === 'owner' ? 'owner' : 'member', agent: record.agent,
     model: record.launch.values.model ?? null, effort: record.launch.values.effort ?? null,
     reason: to === 'failed' ? record.reason as RunEvent['run']['reason'] : null,
     startedAt: isoOrNull(record.started_at), endedAt: started ? null : isoOrNull(record.ended_at) } as const;
-  return { kind: 'task_event', event: 'run_state_changed', to, run, key: String(row.id), sequence,
-    project: String(row.project), at: new Date(String(row.at)).toISOString(), title, description,
-    userRequested: mark?.requested === 1, automated: row.origin != null,
-    fields: { 'task.id': String(row.external_id), 'task.title': String(row.task_title), 'task.state': String(state?.state ?? row.base_state),
+  return { kind: 'task_event', event: 'run_state_changed', to, run, key: String(row.id), sequence: Number(row.event_sequence),
+    project: String(row.project), at: new Date(String(row.run_at)).toISOString(), title, description,
+    userRequested: row.run_requested === 1, automated: row.run_origin != null,
+    fields: { 'task.id': String(row.external_id), 'task.title': String(row.task_title), 'task.state': String(row.run_task_state),
       'event.title': title, 'event.description': description } };
 }
 
 function readRunEvent(db: DatabaseSync, where: string, ...values: (number | string)[]): TaskEvent[] {
-  const row = db.prepare(`SELECT ${runColumns} ${runRows} WHERE ${where}`).get(...values);
-  return row ? [decodeRunEvent(db, row)] : [];
+  const row = db.prepare(`SELECT e.id,e.event_sequence,e."to" AS state,e.at AS run_at,
+    t.external_id,t.title AS task_title,p.external_id AS project,${runFacts} ${runRows} WHERE ${where}`).get(...values);
+  return row ? [decodeRunEvent(row)] : [];
 }
 
 /** A report can both change state and deliver words, with one position in the immutable history. */
@@ -156,10 +158,11 @@ export function readTaskEventReference(db: DatabaseSync, project: string, ref: s
 }
 
 export function* recentTaskEvents(db: DatabaseSync, project: string, since: string, until: string): Iterable<TaskEvent> {
-  const rows = db.prepare(`SELECT l.id,l.event_sequence AS sequence,${recordedAt} AS time ${eventRows}
+  const rows = db.prepare(`SELECT ${eventColumns},NULL AS run_record,NULL AS run_words,NULL AS instruction_title,
+    NULL AS run_origin,NULL AS run_requested,NULL AS run_task_state,NULL AS run_at,${recordedAt} AS sort_time ${eventRows}
     WHERE p.external_id=? AND ${recordedAt} BETWEEN julianday(?) AND julianday(?) AND ${relevantRecords}
-    UNION ALL SELECT e.id,e.event_sequence,julianday(e.at) ${runRows}
+    UNION ALL SELECT ${runColumns},e.at,julianday(e.at) ${runRows}
     WHERE p.external_id=? AND julianday(e.at) BETWEEN julianday(?) AND julianday(?)
-    ORDER BY time DESC,sequence DESC`).iterate(project, since, until, project, since, until);
-  for (const row of rows) yield* readTaskEventReference(db, project, String(row.id));
+    ORDER BY sort_time DESC,event_sequence DESC`).iterate(project, since, until, project, since, until);
+  for (const row of rows) yield* row.run_record === null ? decodeEvent(db, row) : [decodeRunEvent(row)];
 }

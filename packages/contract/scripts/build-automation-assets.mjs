@@ -168,7 +168,9 @@ const declarations = [
 ];
 writeFileSync(new URL('../dist/automation-program-assets.js', import.meta.url),
   'export const automationDeclarations = ' + JSON.stringify(declarations) + ';\n' +
-  'export const automationExamples = ' + JSON.stringify(examples) + ';\n');
+  'export const automationExamples = ' + JSON.stringify(examples) + ';\n' +
+  'export const instructionLessonsProgram = ' + JSON.stringify(readFileSync(new URL('../automation-builtins/instruction-lessons/main.ts', import.meta.url), 'utf8')) + ';\n');
 writeFileSync(new URL('../dist/automation-program-assets.d.ts', import.meta.url),
   'export declare const automationDeclarations: import("./automation-program.js").AutomationDeclarations;\n' +
-  'export declare const automationExamples: readonly {name: string; files: readonly {path: string; source: string}[]}[];\n');
+  'export declare const automationExamples: readonly {name: string; files: readonly {path: string; source: string}[]}[];\n' +
+  'export declare const instructionLessonsProgram: string;\n');

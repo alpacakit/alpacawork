@@ -28,8 +28,7 @@
   },
   "attention": {
     "failedOff": "Desligada por falhas",
-    "stopping": "Parando",
-    "builtinAiUnavailable": "IA indisponível"
+    "stopping": "Parando"
   },
   "band": {
     "acknowledgeOn": "Revisar apontamentos e ligar",
@@ -476,9 +475,10 @@
   "builtin": {
     "savedBy": "Salva pelo alpacawork",
     "badge": "Inclusa",
-    "about": "Esta automação vem com o alpacawork. Você pode desativá-la.",
-    "notice": "O alpacawork adicionou uma automação que identifica verificações e trechos reutilizáveis em instruções. Você pode desativá-la.",
+    "about": "Esta automação vem com o alpacawork.",
+    "notice": "O alpacawork adicionou uma automação que identifica verificações e trechos reutilizáveis em instruções.",
     "dismiss": "Entendi",
-    "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork."
+    "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork.",
+    "installClaude": "Instale o Claude e depois ative esta automação."
   }
 }
