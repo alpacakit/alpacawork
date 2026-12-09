@@ -298,8 +298,9 @@ export function ChecklistTimeline({
                       </span>
                     </span></span>
                   </span>
-                  {/* The one shown keeps its two lines and its Run's skills; the rest a line to pick from. */}
-                  {!full && notePreview && <span className={`min-w-0 text-sm text-row-words ${chosen ? "line-clamp-2 wrap-anywhere" : "truncate"}`}>{notePreview}</span>}
+                  {/* The one shown keeps two lines and its Run's skills, the rest a line to pick from. In a record its
+                      words are said whole just above, so it does not say them again. */}
+                  {!full && notePreview && !(chosen && leadPlacement === "record") && <span className={`min-w-0 text-sm text-row-words ${chosen ? "line-clamp-2 wrap-anywhere" : "truncate"}`}>{notePreview}</span>}
                   {!full && chosen && runContext && <RunTallyNote tally={runContext.tally} />}
                 </button>
                 {full && <div data-check-result-body className="flex flex-col gap-1 px-2.5 pb-2">

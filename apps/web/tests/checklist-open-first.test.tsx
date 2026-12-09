@@ -151,6 +151,8 @@ test("a check in a record opens to the result that set its mark then, and every 
   await waitFor(() => expect(said(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
   expect(said(row)).toContain("turns.checklist.nth 1");
   expect(said(row)).not.toContain("turns.checklist.afterThis");
+  // Said whole above it, the result is not said again on its row in the timeline.
+  expect(shown(row)).not.toContain("ng said at 2026-12-04T10:10:00Z");
   const marks = tryMarks(row);
   expect(marks.map(mark => mark.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
   // The result that came after the request is there, told apart as after it.
