@@ -53,7 +53,7 @@ test("a long single turn shows its newest records before drawing the rest", asyn
   }
   expect(row("L0")).not.toBeNull();
   expect(row("L49")).toBeNull();
-  await act(() => vi.advanceTimersByTimeAsync(100));
+  for (let step = 0; step < 4; step++) await act(() => vi.advanceTimersByTimeAsync(25));
   expect(row("L49")).not.toBeNull();
 });
 
@@ -101,8 +101,8 @@ test("a long History mounts remaining rows in chunks without re-rendering mounte
   expect(row(34)).toBeNull();
   expect(row(59)).toBeNull();
 
-  // Remaining chunks finish mounting all 60 rows.
-  await act(() => vi.advanceTimersByTimeAsync(100));
+  // Remaining chunks finish mounting all 60 rows across subsequent frames.
+  for (let step = 0; step < 4; step++) await act(() => vi.advanceTimersByTimeAsync(25));
   expect(mountedCount()).toBe(60);
   expect(row(59)).not.toBeNull();
 
@@ -146,4 +146,33 @@ test("opening a long History with a target event mounts all rows immediately wit
   render(<TestWorkspace data={{ ...data, seed: () => {} }}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   expect(document.querySelector('[data-report-key="log:T1:L59"]')).not.toBeNull();
   expect(document.querySelectorAll("li[data-report-key]").length).toBe(60);
+});
+
+test("opening an already-mounted row during staged mounting does not flush all remaining rows at once", async () => {
+  vi.useFakeTimers();
+  const value = tree({ tasks: [dto()] });
+  const data = screenData(value);
+  const events = historyFixture(Array.from({ length: 60 }, (_, index) => ({
+    id: `L${index}`,
+    kind: "comment",
+    at: new Date(Date.UTC(2026, 8, 24, 10, 0, 60 - index)).toISOString(),
+    title: `Record ${index}`,
+    summary: `Detailed body for record ${index}`,
+    turn: { key: `turn-${Math.floor(index / 10)}`, part: "notice" },
+  })));
+  queryClient.setQueryData(indexKey, indexOf(value));
+  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, { pages: [{ events, nextBefore: null }], pageParams: [null] });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+
+  render(<TestWorkspace data={{ ...data, seed: () => {} }}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  for (let elapsed = 0; !document.querySelector('[data-report-key="log:T1:L0"]') && elapsed < 1000; elapsed += 5) {
+    await act(() => vi.advanceTimersByTimeAsync(5));
+  }
+  expect(document.querySelectorAll("li[data-report-key]").length).toBe(18);
+
+  // Clicking a visible row writes `event` in view-store, but must keep staged mounting intact.
+  const button = document.querySelector<HTMLButtonElement>('[data-report-key="log:T1:L1"] button[aria-expanded]')!;
+  fireEvent.click(button);
+  expect(useViewStore.getState().event).toBe("log:T1:L1");
+  expect(document.querySelectorAll("li[data-report-key]").length).toBe(18);
 });

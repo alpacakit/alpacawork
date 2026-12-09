@@ -219,9 +219,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // the rest are below the screen, and drawing every remaining row in one commit stalled the frame. One opened at a row
   // (a link, a time mark, a picture) draws them all at once, as it goes to that row, and so does one coming back to
   // where it was read below its top. Until the rest are down, History is still being read.
-  const needsAll = !!(picked ?? event ?? imageId);
-  const [shownPlaces, setShownPlaces] = useState(() => needsAll || (readerHistoryPosition(task.id)?.scroll ?? 0) > 0 ? Infinity : FIRST_SCREEN_PLACES), held = !!pages;
-  if (needsAll && shownPlaces !== Infinity) setShownPlaces(Infinity);
+  const [shownPlaces, setShownPlaces] = useState(() => !!(picked ?? event ?? imageId) || (readerHistoryPosition(task.id)?.scroll ?? 0) > 0 ? Infinity : FIRST_SCREEN_PLACES), held = !!pages;
   // A failed page's row leaves with the rows that replace it, or a reader at the end is moved up as the column shrinks between them.
   const failure = useDeferredValue(history.isError ? history.error : null);
   // So does the shape of an older page: it stands until the rows read take its place.
@@ -365,31 +363,23 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   // What its first screen still waits for (a turn's work, the figures) is the rest of the same wait; what a scroll brings later is its own.
   const opening = useRef(first), waitOf = useCallback(() => opening.current ? waitFrom : undefined, [waitFrom]);
   useEffect(() => { opening.current = false; }, []);
-  // Short feeds and older pages already fit without staging; longer first screens advance one chunk per frame.
+  // Short feeds and older pages already fit without staging; longer first screens advance one chunk per committed frame.
+  // Toggling an already-drawn row writes `event` too; only an unmounted target (or jump/image) flushes the rest at once.
+  const needsAll = !!(picked ?? imageId) || (!!event && !eventWithinPlaces(turns, placed?.key, event, shownPlaces));
+  if (needsAll && shownPlaces !== Infinity) setShownPlaces(Infinity);
   const placeLimit = needsAll || (pages?.length ?? 0) > 1 ? Infinity : shownPlaces;
   const totalPlaceBound = useMemo(() => countFeedPlaces(turns, placed?.key), [turns, placed?.key]);
   const partial = held && placeLimit < totalPlaceBound;
-  const shownPlacesRef = useRef(shownPlaces);
-  shownPlacesRef.current = shownPlaces;
   useEffect(() => {
     if (!partial) return;
-    let frame = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let cancelled = false;
-    let current = shownPlacesRef.current;
-    const step = () => {
-      frame = requestAnimationFrame(() => {
-        timer = setTimeout(() => {
-          if (cancelled) return;
-          current = current + CHUNK_PLACES >= totalPlaceBound ? Infinity : current + CHUNK_PLACES;
-          startTransition(() => setShownPlaces(current));
-          if (current < totalPlaceBound) step();
-        }, 0);
-      });
-    };
-    step();
-    return () => { cancelled = true; cancelAnimationFrame(frame); clearTimeout(timer); };
-  }, [partial, totalPlaceBound]);
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        startTransition(() => setShownPlaces(now => now + CHUNK_PLACES >= totalPlaceBound ? Infinity : now + CHUNK_PLACES));
+      }, 0);
+    });
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
+  }, [partial, shownPlaces, totalPlaceBound]);
   const catchingUp = pages !== heldPages || partial;
   const today = useToday();
   const shown = useMemo(() => rows.map(row => row.report), [rows]);
@@ -862,6 +852,29 @@ function countFeedPlaces(turns: readonly FeedTurn[], placedKey?: string): number
     for (const row of turn.asks) total += dialogueRows(row) ? 2 : 1 + (turn.passed.get(row.key)?.length ?? 0);
   }
   return total;
+}
+
+/** Whether `target` (an event key) is already covered by the first `limit` rail places. */
+function eventWithinPlaces(turns: readonly FeedTurn[], placedKey: string | undefined, target: string, limit: number): boolean {
+  if (!Number.isFinite(limit)) return true;
+  let seen = 0;
+  const matchesRow = (turn: FeedTurn, row: HistoryRow) =>
+    row.key === target || row.report.key === target || row.older.some(each => each.key === target)
+    || (turn.passed.get(row.key)?.some(each => each.key === target || each.report.key === target || each.older.some(old => old.key === target)) ?? false);
+  for (const turn of turns) {
+    for (const row of turn.above) {
+      if (seen >= limit) return false;
+      if (matchesRow(turn, row)) return true;
+      seen += dialogueRows(row) ? 2 : 1 + (turn.passed.get(row.key)?.length ?? 0);
+    }
+    if (turn.head?.seats || turn.key === placedKey) seen += 1;
+    for (const row of turn.asks) {
+      if (seen >= limit) return false;
+      if (matchesRow(turn, row)) return true;
+      seen += dialogueRows(row) ? 2 : 1 + (turn.passed.get(row.key)?.length ?? 0);
+    }
+  }
+  return false;
 }
 
 /** Trim `plan` to the first `limit` places while keeping untouched days and turns as the exact same references. */

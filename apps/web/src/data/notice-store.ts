@@ -98,17 +98,16 @@ export function createNoticeStore() {
       const started = captureResourceRead(queryClient, key);
       const basis = readWriteBasis(key, expectedRevision);
       const finishWrite = beginPersonalWrite(queryClient, key);
-      let adopted = false;
       try {
         const saved = read
           ? { state: target, ...await api.request('person/notices/save', noticeReadAckSchema, undefined, { state: read, expectedRevision }, undefined, basis) }
           : await api.request('person/notices/save', noticeStateResponseSchema, undefined, { state: target, expectedRevision }, undefined, basis) as { state: NoticeSaved; revision: string };
         // The server compares the exact base revision before applying a read. Its ack certifies the locally derived target.
-        adopted = !!root && get().root === root && [expectedRevision, saved.revision].includes(get().revision)
+        const adopted = !!root && get().root === root && [expectedRevision, saved.revision].includes(get().revision)
           && acceptPersonalRead(queryClient, key, saved, started);
         return { saved, adopted };
       } finally {
-        finishWrite(adopted);
+        finishWrite();
       }
     };
     const refreshDirect = async (force: boolean) => {

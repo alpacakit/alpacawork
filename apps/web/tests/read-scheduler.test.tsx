@@ -326,4 +326,13 @@ test('opening a task on History prefetches newest worked turns in one batch with
   s.answerAll();
   await new Promise(resolve => setTimeout(resolve, 20));
   expect(s.asked.some(entry => entry.startsWith('turns T4'))).toBe(false);
+
+  // Closing the reader while T2's History is still in flight also cancels its opening turn prefetch.
+  s.hold(true);
+  s.scheduler.opened('T2', true);
+  await eventually(() => expect(s.asked).toContain('history T2'));
+  s.scheduler.closed();
+  s.answerAll();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(s.asked.some(entry => entry.startsWith('turns T2'))).toBe(false);
 });

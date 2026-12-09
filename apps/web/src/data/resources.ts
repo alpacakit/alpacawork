@@ -684,18 +684,18 @@ export function acceptCoordinatorSnapshot(client: QueryClient, value: Coordinato
 }
 // Active local personal writes per Query: live feed patches wait for the write's own receipt before requesting a GET.
 const personalWrites = new WeakMap<Query, number>();
-export function beginPersonalWrite(client: QueryClient, key: QueryKey): (reconcile: boolean) => void {
+export function beginPersonalWrite(client: QueryClient, key: QueryKey): () => void {
   const query = readQuery(client, key);
   if (!query) return () => {};
   personalWrites.set(query, (personalWrites.get(query) ?? 0) + 1);
   let finished = false;
-  return (reconcile: boolean) => {
+  return () => {
     if (finished) return;
     finished = true;
     const remaining = (personalWrites.get(query) ?? 1) - 1;
     if (remaining > 0) { personalWrites.set(query, remaining); return; }
     personalWrites.delete(query);
-    if (!reconcile || readQuery(client, key) !== query || !query.isActive() || !admitsReadDemand(client, key, query)) return;
+    if (readQuery(client, key) !== query || !query.isActive() || !admitsReadDemand(client, key, query)) return;
     if (!assessRead(client, query).needsRead) return;
     const index = readIndex(client);
     if (!index) return;

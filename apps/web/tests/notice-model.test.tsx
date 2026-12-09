@@ -623,3 +623,41 @@ test("concurrent reads save once without self-echo GETs, keep reads identity sta
   await vi.waitFor(() => expect(gets).toHaveLength(1));
   await vi.waitFor(() => expect(useReadStore.getState().revision).toBe("r3"));
 });
+
+test("a lost notices/save response still resumes a deferred notices GET from SSE", async () => {
+  const unreadDoc = { ...doc, log: reports };
+  const snapshot = indexOf(tree({ root: "/one", tasks: [unreadDoc] }));
+  const checkpoint = { at: "2026-10-02T00:00:00.000Z", tasks: { T5: taskBaseline(task) } };
+  const savedR2: NoticeSaved = { version: NOTICE_VERSION, checkpoint, reads: { T5: taskBaseline(rowOf(unreadDoc)) } };
+
+  seedNotices(useReadStore, { root: "/one", status: "ready", revision: "r1", checkpoint, reads: {}, tasks: snapshot.tasks });
+  receiveFullIndex(queryClient, { ...snapshot, person: { ...snapshot.person, notices: "r1" } });
+  observeRequired();
+
+  let rejectPost!: (err: Error) => void;
+  const gets: string[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
+    const path = String(url);
+    if (path.endsWith("/notices/save")) {
+      return new Promise<Response>((_, reject) => { rejectPost = reject; });
+    }
+    if (path.endsWith("/notices")) {
+      gets.push(path);
+      return Promise.resolve(new Response(JSON.stringify({ state: savedR2, revision: "r2" })));
+    }
+    return Promise.resolve(new Response(JSON.stringify({ values: {}, revision: null })));
+  });
+
+  const pending = markRead("T5");
+  await vi.waitFor(() => expect(rejectPost).toBeDefined());
+  // SSE announces r2 while the POST is in-flight; the GET is deferred until the POST settles.
+  receiveFullIndex(queryClient, { ...snapshot, rev: snapshot.rev + 1, person: { ...snapshot.person, notices: "r2" } });
+  await Promise.resolve();
+  expect(gets).toEqual([]);
+
+  // Even when the POST response itself is lost, the deferred GET must resume and reconcile to r2.
+  rejectPost(new TypeError("network lost"));
+  await pending;
+  await vi.waitFor(() => expect(gets).toHaveLength(1));
+  await vi.waitFor(() => expect(useReadStore.getState().revision).toBe("r2"));
+});

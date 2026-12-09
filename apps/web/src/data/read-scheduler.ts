@@ -18,6 +18,8 @@ const OPENING_TURNS_PREFETCH_MAX = 8;
 export type ReadScheduler = {
   /** A Task was opened in the reader: its view and files, and its History on the reports pane, are read now, before anything ahead. */
   opened(id: string, history: boolean): void;
+  /** The reader closed (or left its task): late History responses no longer prefetch turn work for it. */
+  closed(): void;
   /** The cards that come next (the list's next row, the next questions): read ahead, after what is open. */
   next(ids: readonly string[]): void;
   /** A pointer rests on (or a key or finger chose) a Task's link: what opening it shows, its view, files and History, is read ahead first. */
@@ -184,6 +186,9 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
       }
       screenReads();
       void pump();
+    },
+    closed() {
+      openedHistory = null;
     },
     next(ids) {
       for (const [key, queued] of wanted) if (queued.intent === 'next') wanted.delete(key);
