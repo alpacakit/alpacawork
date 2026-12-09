@@ -122,9 +122,9 @@ type ListColumns = {
   /** The strips are always beside the rows on a wide sheet; on a narrow one only when asked for (Time). */
   strips: boolean;
 };
-/** A day as drawn, its rows' nodes. */
 type Shared = ListColumns & { drawing: DrawingSource; index: TaskIndex };
 
+/** A day as drawn, its rows' nodes. */
 type Part = { day: Day<Listed>; nodes: Node[] };
 /** A section's fold of the days before as drawn: closed, it has no parts. */
 type Earlier = NonNullable<SectionDays<Listed>["earlier"]> & { open: boolean; parts: Part[] };
@@ -675,7 +675,7 @@ function DayHead(props: { section: HomeSection; shared: Shared } &
   const { section, shared, fold, onToggle } = props;
   const { t, i18n } = useTranslation("people");
   const { t: tt } = useTranslation("tree");
-  const now = useToday();
+  const today = useToday();
   const { day, key, count } = props.fold ? { day: null, key: props.fold.fold.key, count: props.fold.count }
     : { day: props.day, key: `${section}/${props.day.key}`, count: props.day.rows.length };
   // The first stands right under the section's heading, which has the room above it.
@@ -684,7 +684,7 @@ function DayHead(props: { section: HomeSection; shared: Shared } &
   const line = cn(DAY_LINE, first && "pt-2", count > 0 && "narrow:min-h-11");
   const words = <span className={DAY_WORDS}>
     <span className={cn(DAY_WORD, "font-medium text-ink")}>{day ? dayAge(day.age, t) : t("day.earlier")}</span>
-    {day?.at != null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, now, t, i18n.language).date}</span>}
+    {day?.at != null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, today, t, i18n.language).date}</span>}
     {count > 0 ? <span className={cn(DAY_WORD, "tabular-nums")}>{count}</span> : <span className={NONE_WORDS}>{tt("home.turnNone")}</span>}
     {fold && <TextMark><span className={cn("block size-3 transition-transform motion-reduce:transition-none", fold.open && "rotate-90")}><Icon name="right" className="block size-full" /></span></TextMark>}
   </span>;
@@ -697,12 +697,12 @@ function DayHead(props: { section: HomeSection; shared: Shared } &
 /** A day's name over its rows in the open fold of the days before, closer and quieter than the fold's line. */
 function DayLine({ section, day, shared }: { section: HomeSection; day: Day<Listed>; shared: Shared }) {
   const { t, i18n } = useTranslation("people");
-  const now = useToday();
+  const today = useToday();
   return <SectionLine shared={shared} data={{ "data-day-line": section, "data-motion-key": `day:${section}/${day.key}` }}>
     <h3 className={cn(DAY_LINE, "m-0 pt-3 font-normal")}>
       <span className={DAY_WORDS}>
         <span className={cn(DAY_WORD, "font-medium")}>{day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t)}</span>
-        {day.at !== null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, now, t, i18n.language).date}</span>}
+        {day.at !== null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, today, t, i18n.language).date}</span>}
       </span>
     </h3>
   </SectionLine>;

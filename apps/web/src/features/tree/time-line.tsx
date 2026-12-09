@@ -456,6 +456,7 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
   } | null>(null);
   const [origin, setOrigin] = useState(0);
   const clampLeft = (left: number) => Math.max(0, Math.min(length - screen, left));
+  // Without a previous layout, the end or hold sets the position without reading the scroller.
   const before = laidOut.current;
   const previousLeft = before ? before.origin + before.left : origin;
   let anchor = hold.current;
