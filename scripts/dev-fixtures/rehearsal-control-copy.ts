@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { assertControlWriterAvailable, automationSecretsTables, controlDatabasePath, ControlStore, holdControlWriter, openControlMaintenanceDatabase } from '@alpacawork/db';
 import { bundleLifecycle, listBundleAutomations } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { closeRehearsalBundleRuns } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 
 const sqlName = (value: string) => '"' + value.replaceAll('"', '""') + '"';
 
@@ -72,11 +73,7 @@ export function copyRehearsalControl(source: string, destination: string): void 
             if (automation.enabled || db.prepare("SELECT 1 FROM automation_runs WHERE automation_id=? AND state IN ('waiting','running')").get(automation.uuid))
               bundleLifecycle(db, staging!, automation, { kind: 'disabled' }, { kind: 'system' }, at);
           }
-          db.prepare(`UPDATE automation_runs SET state=CASE WHEN run_started_at IS NULL THEN 'skipped' ELSE 'stopped' END,
-            phase=NULL,attempt=NULL,finished_at=?,reason_kind='off',reason='Preserved from the stopped workspace'
-            WHERE state='running'`).run(at.toISOString());
-          db.prepare('UPDATE automation_previews SET attempt=NULL WHERE attempt IS NOT NULL').run();
-          db.prepare("UPDATE automation_operations SET outcome='failed',code=CASE WHEN name='send' THEN 'unknown_result' ELSE 'temporary' END WHERE outcome='running'").run();
+          closeRehearsalBundleRuns(db, at);
           db.prepare('UPDATE workspace_identity SET id=?').run(randomUUID());
         });
         control.connection.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE');

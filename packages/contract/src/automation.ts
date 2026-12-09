@@ -46,7 +46,7 @@ export const automationInputResultSchema = z.strictObject({
   data: z.json(),
 });
 export type AutomationSignalResult = z.infer<typeof automationSignalResultSchema>;
-export const automationListInput = z.strictObject({ under: automationProjectSchema.optional() });
+export const automationListInput = z.strictObject({ under: automationProjectSchema.optional(), cursor: z.string().max(256).optional() });
 /**
  * Where an automation's task reads the reference data handed over by its trigger. The screen recognizes the same line
  * and shows it in the person's words.

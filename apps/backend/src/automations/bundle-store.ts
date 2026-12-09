@@ -1,3 +1,4 @@
+import type { AutomationListEntry } from '@alpacawork/contract/automation-program';
 import type { AutomationMessageChange } from '@alpacawork/contract/automation';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -135,9 +136,12 @@ export function readBundleAutomation(db: DatabaseSync, id: string, scope: string
   return decodeAutomation(row);
 }
 
-export function listBundleAutomations(db: DatabaseSync, project: string | null): BundleAutomation[] {
-  return db.prepare(automationRows + ' WHERE a.deleted=0 AND (? IS NULL OR p.external_id=?) ORDER BY a.number')
-    .all(project, project).map(decodeAutomation);
+export function listBundleAutomations(db: DatabaseSync, project: string | null, ids?: readonly string[]): BundleAutomation[] {
+  return db.prepare(automationRows + ' WHERE a.deleted=0'
+    + (project === null ? '' : ' AND p.external_id=?')
+    + (ids === undefined ? '' : ' AND a.external_id IN (SELECT value FROM json_each(?))')
+    + ' ORDER BY a.number').all(...(project === null ? [] : [project]),
+      ...(ids === undefined ? [] : [JSON.stringify(ids)])).map(decodeAutomation);
 }
 
 export function readBuiltinAutomation(db: DatabaseSync, project: string, builtin: string) {
@@ -272,6 +276,40 @@ export function bundleDestinationReadiness(db: DatabaseSync, root: string, proje
   return { outside, missingDestinations: outside.filter(row => !row.ready).map(row => row.name) };
 }
 
+function bundleWhen(config: AutomationConfig, filter: string | null) {
+  return { event: config.on.event, where: config.on.where ?? null, textKey: automationEvents[config.on.event].textKey, filter };
+}
+
+const DEFAULT_TIMEOUT_MINUTES = 10;
+
+export function bundleVersionSummaries(db: DatabaseSync, uuid: string) {
+  return db.prepare(`SELECT digest,saved_at,saved_by,json_extract(config,'$.limits.timeoutMinutes') AS timeout_minutes
+    FROM automation_versions WHERE automation_id=? ORDER BY saved_at DESC,digest`).all(uuid).map(row => ({
+    digest: String(row.digest), savedAt: String(row.saved_at), savedBy: JSON.parse(String(row.saved_by)),
+    timeoutMinutes: Number(row.timeout_minutes ?? DEFAULT_TIMEOUT_MINUTES),
+  }));
+}
+
+export function listedBundleVersions(db: DatabaseSync, uuids: string) {
+  const versions = new Map<string, Map<string, { savedAt: string; view: AutomationListEntry['latest'] }>>();
+  const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,json_extract(v.docs,'$.trigger.summary') AS trigger_summary,
+    json_type(v.docs,'$.trigger')='object' AS has_condition
+    FROM json_each(?) i JOIN automations a ON a.id=i.value JOIN automation_versions v
+      ON v.automation_id=a.id AND v.digest IN (a.latest_digest,a.live_digest)`).all(uuids);
+  for (const row of rows) {
+    const uuid = String(row.id);
+    const config = JSON.parse(String(row.config)) as AutomationConfig & { timezone: string };
+    const byDigest = versions.get(uuid) ?? new Map();
+    byDigest.set(String(row.digest), { savedAt: String(row.saved_at), view: {
+      when: bundleWhen(config, row.trigger_summary as string | null), timezone: config.timezone,
+      hasCondition: Boolean(row.has_condition), hasTasks: (config.limits.tasksPerRun ?? 0) > 0,
+      hasAi: Object.keys(config.uses?.ai ?? {}).length > 0, hasDestinations: (config.uses?.send?.length ?? 0) > 0,
+    } });
+    versions.set(uuid, byDigest);
+  }
+  return versions;
+}
+
 export function bundleVersionView(db: DatabaseSync, root: string, automation: BundleAutomation, digest: string, now: Date, includeSource = false): AutomationVersion {
   const saved = bundleVersion(db, automation.uuid, digest), { config } = saved;
   const project = automation.projectUuid;
@@ -292,10 +330,9 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
     outsideEffects: effects,
     sourceRequest: includeSource ? versionSourceRequest(db, automation.uuid, digest) : null,
     facts: {
-      when: { event: config.on.event, where: config.on.where ?? null, textKey: automationEvents[config.on.event].textKey,
-        filter: saved.docs.trigger?.summary ?? null },
+      when: bundleWhen(config, saved.docs.trigger?.summary ?? null),
       limits: { perDay: config.limits.perDay, cooldownMinutes: config.limits.cooldownMinutes ?? 0, waitForPrevious: config.limits.waitForPrevious ?? true,
-        until: config.limits.until ?? null, timeoutMinutes: config.limits.timeoutMinutes ?? 10,
+        until: config.limits.until ?? null, timeoutMinutes: config.limits.timeoutMinutes ?? DEFAULT_TIMEOUT_MINUTES,
         aiCallsPerDay: config.limits.aiCallsPerDay ?? 20, tasksPerRun: config.limits.tasksPerRun ?? 0, timezone: config.timezone },
       ai: Object.entries(config.uses?.ai ?? {}).map(([name, row]) => {
         const { mean } = cost.get(recent, project, name, row.agent, row.model ?? '', row.effort ?? '')!;

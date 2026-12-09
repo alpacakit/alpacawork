@@ -1,8 +1,8 @@
 import type { z } from "zod";
 import { automationEventDisplay } from "@alpacawork/contract/automation-program";
-import type { automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunSchema, AutomationProgramView,
+import type { automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunSchema, AutomationProgramView, AutomationRunSummary,
   AutomationVersion, ProgramAutomationEvent } from "@alpacawork/contract/automation-program";
-import type { Automation, AutomationList, Operation, Preview, PreviewResult, Run, RunDetail, RunEvent, Version } from "./shape";
+import type { Automation, AutomationList, ListedAutomation, ListedVersion, Operation, Preview, PreviewResult, Run, RunDetail, RunEvent, Version } from "./shape";
 
 /**
  * The server's automations, as the screen reads them: the one place that turns what the server hands over into what
@@ -87,9 +87,13 @@ export function toRun(automationId: string, run: ServerRun): Run {
     return operation.name === "tasks.create" && !operation.replaced && typeof result.id === "string"
       ? [{ id: result.id, title: typeof input.title === "string" ? input.title : "", state: operation.taskState }] : [];
   });
+  return toRunSummary(automationId, { ...run, tasks, httpStatus: answeredStatus(run.operations) });
+}
+
+export function toRunSummary(automationId: string, run: AutomationRunSummary): Run {
   return { automationId, number: run.number, version: run.version, at: run.at, lastAt: run.lastAt, kind: run.mode === "live" ? "real" : "trial", state: run.state, phase: run.phase,
     event: run.event, digest: run.digest, trigger: run.trigger, summary: run.summary, notify: run.notify,
-    reasonKind: run.reasonKind, reasonText: run.reason, error: run.error, startedAt: run.startedAt, endedAt: run.finishedAt, tasks, httpStatus: answeredStatus(run.operations),
+    reasonKind: run.reasonKind, reasonText: run.reason, error: run.error, startedAt: run.startedAt, endedAt: run.finishedAt, tasks: run.tasks, httpStatus: run.httpStatus,
     ...run.count > 1 ? { folded: run.count - 1 } : {} };
 }
 
@@ -108,10 +112,10 @@ export function toRunDetail(automationId: string, run: ServerRun, event: Program
 }
 
 /** What asks for a look, with the run that failed and why when it is a failure (the server names it). */
-function attentionOf(attention: AutomationProgramView["attention"], lastRun: ServerRun | null = null): Automation["attention"] {
+function attentionOf(attention: AutomationProgramView["attention"], lastRun: { number: number; httpStatus: number | null } | null = null): Automation["attention"] {
   // What a destination answered is read from the run that failed, when it is the last one.
   return attention.map(item => item.kind === "failed" ? { kind: item.kind, at: item.at, run: item.run, reasonKind: item.reasonKind, reasonText: item.reason,
-    httpStatus: lastRun?.number === item.run ? answeredStatus(lastRun.operations) : null }
+    httpStatus: lastRun?.number === item.run ? lastRun.httpStatus : null }
     : { kind: item.kind, at: item.at, run: null, reasonKind: null, reasonText: null });
 }
 
@@ -120,30 +124,45 @@ const toWeek = (week: AutomationProgramView["week"]): NonNullable<Automation["we
 
 /** One automation in full (`automation get`). */
 export function toAutomation(view: AutomationProgramView): Automation {
+  const lastRun = view.lastRun ? toRun(view.id, view.lastRun) : null;
   return { id: view.id, project: view.project, name: view.name, builtin: view.builtin, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
     latest: toVersion(view.latest), live: view.live ? toVersion(view.live) : null, awaitingEnable: view.awaitingEnable,
     everEnabled: view.everEnabled, hook: view.hook, pendingSignal: view.pendingSignal,
-    lastRun: view.lastRun ? toRun(view.id, view.lastRun) : null, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, view.lastRun), day: view.day, week: toWeek(view.week) };
+    lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun && { number: lastRun.number, httpStatus: lastRun.httpStatus ?? null }), day: view.day, week: toWeek(view.week) };
 }
 
-/**
- * One automation as the list has it: what the table draws. What only its window reads (its versions in full, its
- * receiving point) is read with `automation get` when it opens.
- */
-function listedVersion(version: ListItem["latest"]): Version {
-  return { digest: "", contractVersion: 0, savedAt: "", savedBy: { kind: "person", name: null, request: null }, files: [],
-    facts: toFacts(version.facts), docs: version.docs, parts: [], missingDestinations: version.missingDestinations, direct: null,
-    review: version.review as Version["review"], preview: null };
+/** A directory row holds its own small set of facts, independent of the version shown in its window. */
+function listedVersion(version: ListItem["latest"]): ListedVersion {
+  return { ...version, when: { ...version.when, where: record(version.when.where) } };
 }
 
-function fromListItem(item: ListItem): Automation {
-  return { id: item.id, project: item.project, name: item.name, builtin: item.builtin, enabled: item.enabled, disabledReason: item.disabledReason, hash: item.hash, latest: listedVersion(item.latest), live: item.live && listedVersion(item.live),
-    awaitingEnable: item.awaitingEnable, everEnabled: item.everEnabled, hook: item.hook, pendingSignal: item.pendingSignal,
-    lastRun: item.lastRun ? toRun(item.id, item.lastRun) : null, next: item.nextAt ? [item.nextAt] : [], attention: attentionOf(item.attention, item.lastRun), day: item.day, week: toWeek(item.week), listed: true };
+function fromListItem({ latest, live, nextAt, attention, ...item }: ListItem): ListedAutomation {
+  return { ...item, latest: listedVersion(latest), live: live && listedVersion(live),
+    next: nextAt ? [nextAt] : [], attention: attentionOf(attention, item.lastRun) };
 }
 
-export function toList(list: z.infer<typeof automationProgramListResultSchema>): AutomationList {
-  return { automations: list.automations.map(fromListItem), today: { ai: list.today.aiCalls, outside: list.today.outside } };
+/** Use the returned detail immediately when a person changes the automation in its window. */
+export function listRowFromAutomation(automation: Automation): ListedAutomation {
+  const { latest, live, lastRun, week, day, ...item } = automation;
+  const version = (saved: Version): ListedVersion => ({
+    when: saved.facts.when, timezone: saved.facts.limits.timezone,
+    hasTasks: saved.facts.limits.tasksPerRun > 0, hasAi: saved.facts.ai.length > 0,
+    hasDestinations: saved.facts.outside.length > 0, hasCondition: !!saved.docs.trigger,
+  });
+  return { ...item, latest: version(latest), live: live && version(live), lastRun: lastRun ? {
+    number: lastRun.number, state: lastRun.state, at: lastRun.at, lastAt: lastRun.lastAt ?? lastRun.at,
+    tasks: lastRun.tasks.map(({ id, title }) => ({ id, title })), httpStatus: lastRun.httpStatus ?? null,
+  } : null, week: { operations: week?.operations ?? [] }, day: day ?? { arrivals: 0, done: 0, failed: 0, skipped: 0, tasks: 0 } };
+}
+
+export function toList(list: z.infer<typeof automationProgramListResultSchema>, previous?: AutomationList): AutomationList {
+  const changed = list.automations.map(fromListItem);
+  const rows = list.removed && previous
+    ? new Map([...previous.automations.map(row => [row.id, row] as const), ...changed.map(row => [row.id, row] as const)])
+    : null;
+  for (const id of list.removed ?? []) rows?.delete(id);
+  const automations = rows ? [...rows.values()].sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1))) : changed;
+  return { automations, cursor: list.cursor, today: { ai: list.today.aiCalls, outside: list.today.outside } };
 }
 
 export function toPreviewResult(result: ServerPreviewResult): PreviewResult {

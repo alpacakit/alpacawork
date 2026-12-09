@@ -103,10 +103,6 @@ export function triggerCategory(event: string): TriggerCategory {
   return "task";
 }
 
-/** Whether the automation's current config permits creating tasks. */
-export const createsTasks = (automation: Pick<Automation, "latest" | "live">): boolean =>
-  (automation.live ?? automation.latest).facts.limits.tasksPerRun > 0;
-
 /**
  * The mark beside an automation's name, when it is not simply on: never turned on (a draft), off, or on with a new
  * version waiting to be turned on.

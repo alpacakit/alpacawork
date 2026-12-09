@@ -57,8 +57,11 @@ export class ChangeLog {
     return () => { this.readers.delete(name); this.prune(); };
   }
   read(name: string): ChangeRead {
-    const position = this.position(name);
-    if (position < this.discarded || position < this.unknown) return { kind: 'overflow', through: this.latest };
+    return this.readSince(this.position(name));
+  }
+  /** Replay a cursor while its range is retained by the journal. */
+  readSince(position: number): ChangeRead {
+    if (!Number.isSafeInteger(position) || position > this.latest || position < this.discarded || position < this.unknown) return { kind: 'overflow', through: this.latest };
     let low = 0, high = this.batches.length;
     while (low < high) {
       const middle = (low + high) >>> 1;

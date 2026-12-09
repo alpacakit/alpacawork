@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { automationEventReferenceSchema, automationProgramErrorSchema } from "@alpacawork/contract/automation-program";
+import { automationEventReferenceSchema, automationProgramErrorSchema, type AutomationListEntry } from "@alpacawork/contract/automation-program";
 
 /**
  * What the server hands the screen about automations, as the screen reads it. An automation is a program an AI wrote:
@@ -154,17 +154,18 @@ export const automationSchema = z.object({
   attention: z.array(attentionSchema),
   day: daySchema.nullable().optional(),
   week: weekSchema.nullable(),
-  /** Read from the list, which holds only what the table draws: its window reads it whole. */
-  listed: z.boolean().optional(),
 });
 export type Automation = z.infer<typeof automationSchema>;
 
-export const automationListSchema = z.object({
-  automations: z.array(automationSchema),
-  /** Today's calls to an AI and operations sent out of this PC, across every automation. */
-  today: z.object({ ai: z.number(), outside: z.number() }),
-});
-export type AutomationList = z.infer<typeof automationListSchema>;
+export type ListedVersion = Omit<AutomationListEntry["latest"], "when"> & { when: Facts["when"] };
+export type ListedAutomation = Omit<AutomationListEntry, "latest" | "live" | "attention" | "nextAt"> & {
+  latest: ListedVersion; live: ListedVersion | null; attention: Attention[]; next: string[];
+};
+export type AutomationList = {
+  automations: ListedAutomation[];
+  today: { ai: number; outside: number };
+  cursor?: string;
+};
 
 export const automationGetSchema = z.object({ automation: automationSchema });
 export const runsSchema = z.object({ runs: z.array(runSchema) });

@@ -1,6 +1,7 @@
 import { queryClient } from "../src/data/query-client";
+import { listRowFromAutomation } from "../src/features/automations/adapt";
 import { madeTasksKey } from "../src/features/automations/data";
-import type { Automation, AutomationList, Doc, Run, Version } from "../src/features/automations/shape";
+import type { Automation, Doc, Run, Version } from "../src/features/automations/shape";
 import type { screenData } from "./fixtures";
 
 const doc = (summary: string): Doc => ({ summary, body: "", params: [], returns: null, throws: [] });
@@ -36,11 +37,13 @@ export const run = (number: number, extra: Partial<Run> = {}): Run => ({
   reasonKind: null, reasonText: null, error: null, startedAt: null, endedAt: null, tasks: [], ...extra,
 });
 
-export const listOf = (automations: Automation[], extra: Partial<AutomationList> = {}): AutomationList => ({ automations, today: { ai: 0, outside: 0 }, ...extra });
+export const listOf = (automations: Automation[]) => ({ automations, today: { ai: 0, outside: 0 } });
 
-/** Puts the list (and each automation's runs) where the screen reads them, as read already. */
-export function seedAutomations(data: ReturnType<typeof screenData>, list: AutomationList, runs: Record<string, Run[]> = {}) {
-  queryClient.setQueryData(["automations", data.info.root, data.info.automationsVersion, madeTasksKey(data.tasks, null)], list);
+/** Puts the directory and each automation window's separate reads in the cache. */
+export function seedAutomations(data: ReturnType<typeof screenData>, list: ReturnType<typeof listOf>, runs: Record<string, Run[]> = {}) {
+  queryClient.setQueryData(["automations", data.info.root, data.info.automationsVersion],
+    { ...list, automations: list.automations.map(listRowFromAutomation) });
+  for (const one of list.automations) seedOne(data, one);
   for (const [id, each] of Object.entries(runs)) queryClient.setQueryData(["automation-runs", data.info.root, id, data.info.automationsVersion, madeTasksKey(data.tasks, id)], each);
 }
 

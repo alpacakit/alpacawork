@@ -5,7 +5,7 @@ import { automationCalendarSchema, automationEventKindSchema, automationEvents, 
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
 import { z } from "zod";
 import { useEffect, useMemo } from "react";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNow } from "@/state/clock";
 import { api } from "@/data/resources";
 import { ApiError } from "@/data/client";
@@ -15,16 +15,9 @@ import { useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task, TaskState } from "@/data/types";
 import { useViewStore } from "@/state/view-store";
 import { inProject, triggerCategory } from "@/domain/automations";
-import { toAutomation, toList, toPreviewResult, toRun, toRunDetail } from "./adapt";
-import type { Automation, AutomationList, Preview, PreviewResult, Run } from "./shape";
+import { listRowFromAutomation, toAutomation, toList, toPreviewResult, toRun, toRunDetail, toRunSummary } from "./adapt";
+import type { Automation, AutomationList, ListedAutomation, Preview, PreviewResult, Run } from "./shape";
 
-/**
- * The automations as the server keeps them. Every read is keyed by the index's automations version, which moves with
- * any write of an automation or a run (whoever made it: this screen, the coordinator, the server running one), so a
- * moved version is a new read and the screen shows the latest without asking for it; the last answer stays on screen
- * while the next is read. A run names its tasks' states too, which move with the tasks, not the run: the reads that hold
- * runs are keyed by the made tasks' states as well (`useMadeTasks`).
- */
 const RUNS_SHOWN = 50;
 
 /**
@@ -53,12 +46,11 @@ export function useMadeTasksByAutomation(automationId: string): Task[] {
 /** Subscribes to the already-loaded automation list without triggering a fetch from isolated components like Reader. */
 export function useCachedAutomationList() {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
-  const made = useMadeTasks(null);
   return useQuery<AutomationList>({
-    queryKey: ["automations", root, version, made],
+    queryKey: ["automations", root, version],
     enabled: false,
     staleTime: Infinity,
-    queryFn: ({ signal }) => api.request(commandRoute("automation/list"), automationProgramListResultSchema, signal).then(toList),
+    queryFn: ({ signal }) => api.request(commandRoute("automation/list"), automationProgramListResultSchema, signal).then(answer => toList(answer)),
   });
 }
 
@@ -66,14 +58,14 @@ export function useCachedAutomationList() {
 export function useTaskAutomationRuns(taskId: string | null) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
   const automations = useCachedAutomationList().data?.automations;
-  const hasTaskAutomations = !!automations?.some(item => triggerCategory((item.live ?? item.latest).facts.when.event) === "task");
+  const hasTaskAutomations = !!automations?.some(item => triggerCategory((item.live ?? item.latest).when.event) === "task");
   return useQuery<Run[]>({
     queryKey: ["automation-task-runs", root, taskId, version],
     enabled: !!root && !!taskId && hasTaskAutomations,
     staleTime: Infinity,
     placeholderData: (previous, query) => query?.queryKey[2] === taskId ? previous : undefined,
     queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/list")}?task=${encodeURIComponent(taskId!)}&limit=10`,
-      automationProgramRunsViewSchema, signal).then(answer => answer.runs.map(run => toRun(run.automationId, run))),
+      automationProgramRunsViewSchema, signal).then(answer => answer.runs.map(run => toRunSummary(run.automationId, run))),
   });
 }
 
@@ -83,14 +75,23 @@ export function useTaskAutomationRuns(taskId: string | null) {
  */
 export function useAutomationList() {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
-  // Each one's last run names its tasks' states.
-  const made = useMadeTasks(null);
-  return useQuery<AutomationList>({ queryKey: ["automations", root, version, made], enabled: !!root, staleTime: Infinity, placeholderData: previous => previous,
-    queryFn: ({ signal }) => api.request(commandRoute("automation/list"), automationProgramListResultSchema, signal).then(toList) });
+  const client = useQueryClient();
+  return useQuery<AutomationList>({ queryKey: ["automations", root, version], enabled: !!root, staleTime: Infinity,
+    placeholderData: (previous, query) => query?.queryKey[1] === root ? previous : undefined,
+    queryFn: async ({ signal }) => {
+      const snapshotKey = ["automations-snapshot", root];
+      const snapshot = client.getQueryData<{ version: string; list: AutomationList }>(snapshotKey);
+      const cursor = snapshot?.version !== version ? snapshot?.list.cursor : undefined;
+      const params = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+      const answer = await api.request(commandRoute("automation/list") + params, automationProgramListResultSchema, signal);
+      const list = toList(answer, cursor ? snapshot?.list : undefined);
+      if (!signal.aborted) client.setQueryData(snapshotKey, { version, list });
+      return list;
+    } });
 }
 
 /** The automations of the project in view (every project's when none is chosen). */
-export function useAutomationsInView(): { automations: Automation[] | undefined; list: AutomationList | undefined; failed: unknown; retry: () => unknown } {
+export function useAutomationsInView(): { automations: ListedAutomation[] | undefined; list: AutomationList | undefined; failed: unknown; retry: () => unknown } {
   const list = useAutomationList();
   const project = useViewStore(state => state.project);
   const projects = useWorkspaceInfo(info => info.projects);
@@ -152,27 +153,27 @@ export function useAutomationRuns(id: string) {
 }
 const readRuns = (id: string, limit: number, signal: AbortSignal) =>
   api.request(`${commandRoute("automation/run/list")}?automation=${encodeURIComponent(id)}&limit=${limit}`, automationProgramRunsViewSchema, signal)
-    .then(answer => answer.runs.map(run => toRun(id, run)));
+    .then(answer => answer.runs.map(run => toRunSummary(id, run)));
 
-/**
- * The latest runs of the automations in view, newest first. Across every project it is one read; with a project
- * chosen (the server reads no project apart), each automation's own latest runs are read and put together, so another
- * project's runs never crowd them out.
- */
-export function useAllRuns(ids: readonly string[] | null) {
+/** The server merges the matching automations into one ordered page. */
+export function useAllRuns(project: string | null, ids: readonly string[] | null, ready: boolean) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
   const made = useMadeTasks(null);
-  const all = useQuery<Run[]>({ queryKey: ["automation-runs", root, "all", version, made], enabled: !!root && ids === null, staleTime: Infinity, placeholderData: previous => previous,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/list")}?limit=${RUNS_SHOWN}`, automationProgramRunsViewSchema, signal)
-      .then(answer => answer.runs.map(run => toRun(run.automationId, run))) });
-  const each = useQueries({ queries: (ids ?? []).map(id => ({ queryKey: ["automation-runs", root, id, "recent", version, made], enabled: !!root, staleTime: Infinity,
-    queryFn: ({ signal }: { signal: AbortSignal }) => api.request(`${commandRoute("automation/run/list")}?automation=${encodeURIComponent(id)}&limit=${RECENT_EACH}`,
-      automationProgramRunsViewSchema, signal).then(answer => answer.runs.map(run => toRun(id, run))) })),
-    combine: results => ({ error: results.find(result => result.error)?.error ?? null, refetch: () => results.forEach(result => void result.refetch()),
-      data: results.every(result => result.data) ? results.flatMap(result => result.data!).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, RUNS_SHOWN) : undefined }) });
-  return ids === null ? { data: all.data, error: all.error, refetch: all.refetch } : each;
+  const selection = ids?.join(",") ?? null;
+  const query = useQuery<Run[]>({
+    queryKey: ["automation-runs", root, "all", project, selection, version, made],
+    enabled: !!root && ready && selection !== "", staleTime: Infinity,
+    placeholderData: (previous, query) => query?.queryKey[3] === project && query.queryKey[4] === selection ? previous : undefined,
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({ limit: String(RUNS_SHOWN) });
+      if (project) params.set("under", project);
+      if (selection) params.set("ids", selection);
+      const answer = await api.request(`${commandRoute("automation/run/list")}?${params}`, automationProgramRunsViewSchema, signal);
+      return answer.runs.map(run => toRunSummary(run.automationId, run));
+    },
+  });
+  return { data: selection === "" ? [] : query.data, error: query.error, refetch: query.refetch };
 }
-const RECENT_EACH = RUNS_SHOWN;
 
 /** One run in full (what arrived, its operations, its report, the end of its output), read when a person opens it. */
 export function useRunDetail(automation: string, run: (Pick<Run, "number"> & Partial<Pick<Run, "version">>) | null, open: boolean) {
@@ -191,8 +192,8 @@ export function useAutomationVersions({ id, hash }: Automation) {
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ queryKey: ["automation-versions", root, id, hash], enabled: !!root, staleTime: Infinity,
     queryFn: ({ signal }) => api.request(`${commandRoute("automation/versions")}?automation=${encodeURIComponent(id)}`, automationVersionsResultSchema, signal)
-      .then(({ versions }) => versions.map(({ digest, savedAt, savedBy, facts }, index) => ({
-        digest, savedAt, builtin: (savedBy as { kind?: unknown } | null)?.kind === "system", number: versions.length - index, timeoutMinutes: facts.limits.timeoutMinutes,
+      .then(({ versions }) => versions.map(({ digest, savedAt, savedBy, timeoutMinutes }, index) => ({
+        digest, savedAt, builtin: (savedBy as { kind?: unknown } | null)?.kind === "system", number: versions.length - index, timeoutMinutes,
       }))) });
 }
 
@@ -238,7 +239,7 @@ export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
     }
     const saved = toAutomation(answer.automation);
     client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list,
-      automations: list.automations.map(item => item.id === saved.id ? { ...saved, listed: true } : item) });
+      automations: list.automations.map(item => item.id === saved.id ? listRowFromAutomation(saved) : item) });
     client.setQueriesData<Automation>({ queryKey: ["automation", root, saved.id] }, () => saved);
     return saved;
   } });

@@ -54,11 +54,8 @@ test("one pressed on the home opens in the reader's window over the home, never 
 const unread = { state: "fix" as const, findings: [{ level: "must" as const, file: "main.ts", line: 9, text: "Counts done tasks too" }], summary: "", model: "sonnet", at: "2026-11-27T05:01:00.000Z", acknowledged: null };
 
 const opened = (id: string) => { useViewStore.setState({ automation: { id, pane: "about" } }); };
-const windowOn = (data: ReturnType<typeof screenData>, id: string) => {
-  const one = (queryClient.getQueriesData<{ automations: ReturnType<typeof automation>[] }>({ queryKey: ["automations"] })[0]?.[1]?.automations ?? []).find(each => each.id === id);
-  if (one) seedOne(data, one);
-  return render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="docked" canDock={false} /></TestWorkspace>);
-};
+const windowOn = (data: ReturnType<typeof screenData>, id: string) =>
+  render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="docked" canDock={false} /></TestWorkspace>);
 
 test("the description orders the relevant stages and opens input and output details on request", () => {
   const data = screenData();
@@ -133,7 +130,8 @@ test("the code tab can show a saved version and compare it with the running vers
   const sources = new Map([[old.digest, "first()\n"], [live.digest, "running()\n"], [latest.digest, "latest()\n"]]);
   vi.spyOn(api, "request").mockImplementation(async (path: string) => {
     const route = new URL(path, "http://localhost");
-    if (route.pathname.endsWith("automation/versions")) return { versions: [latest, live, old] };
+    if (route.pathname.endsWith("automation/versions")) return { versions: [latest, live, old].map(({ digest, savedAt, savedBy, facts }) =>
+      ({ digest, savedAt, savedBy, timeoutMinutes: facts.limits.timeoutMinutes })) };
     if (route.pathname.endsWith("automation/pull")) return { files: [{ path: "main.ts", source: sources.get(route.searchParams.get("version")!) }] };
     return new Promise(() => {});
   });

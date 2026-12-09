@@ -5,7 +5,7 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
 import {
-  automationCalendarSchema, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunsViewSchema,
+  automationCalendarSchema, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema, automationProgramRunsViewSchema,
   automationProgramViewSchema, type AutomationBundle, type AutomationConfig, type AutomationProgramView,
 } from '@alpacawork/contract/automation-program';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
@@ -149,8 +149,8 @@ test('the calendar shows the active schedule and past runs, then hides them when
   }));
   const directory = automationProgramListResultSchema.parse(await f.request('list'));
   const listed = directory.automations.find(item => item.id === clock.id)!;
-  assert.deepEqual(listed.live?.facts.when, clock.live?.facts.when);
-  assert.deepEqual(listed.latest.facts.when, draft.latest.facts.when);
+  assert.deepEqual(listed.live?.when, clock.live?.facts.when);
+  assert.deepEqual(listed.latest.when, draft.latest.facts.when);
   assert.equal(listed.day.done, 1);
 
   const entry = { automationId: clock.id, name: clock.name };
@@ -223,9 +223,14 @@ test('static misses and daily-limit skips start neither the program nor AI', { t
 test('a state-change event is dispatched once across save, off and on, and restart', { timeout: 25_000 }, async t => {
   const f = await fixture(t);
   const initial = await f.enable(await f.create('Follow up completion', summaryBundle(completed, 'First version')));
-  await f.complete('Completed during first activation');
+  const completedTask = await f.complete('Completed during first activation');
   const beforeSave = await eventually(() => f.runs(initial.id), entries => entries[0]?.state === 'done');
   assert.equal(beforeSave.length, 1);
+  const scoped = automationProgramRunsViewSchema.parse(await f.request('run/list', undefined, { task: completedTask }));
+  assert.deepEqual(scoped.runs, beforeSave);
+  const byProject = automationProgramRunsViewSchema.parse(await f.request('run/list', undefined,
+    { under: f.project, ids: initial.id }));
+  assert.deepEqual(byProject.runs, beforeSave);
 
   const draft = await f.save(initial, summaryBundle(completed, 'Second version'));
   await f.complete('Completed immediately after saving');
@@ -352,7 +357,9 @@ test('run history separates a program message from an unavailable AI and its fai
   assert.equal(withCode?.reason, null);
   assert.equal(withCode?.error?.code, 'ai_unavailable');
   assert.equal(withCode?.error?.message, null);
-  assert.deepEqual(withCode?.operations.map(({ name, code, outcome, result }) => ({ name, code, outcome, result })),
+  const detail = automationProgramRunViewSchema.parse(await f.request('run/get', undefined,
+    { automation: unavailable.id, number: String(withCode!.number) }));
+  assert.deepEqual(detail.run.operations.map(({ name, code, outcome, result }) => ({ name, code, outcome, result })),
     [{ name: 'tasks.create', code: 'ai_unavailable', outcome: 'failed', result: null }]);
 });
 
