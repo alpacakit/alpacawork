@@ -17,8 +17,8 @@
   },
   "face": {
     "analysis": "分析",
-    "automations": "自動実行",
-    "automationsAttention_other": "対応待ちの自動実行 {{count}}件",
+    "automations": "自動化",
+    "automationsAttention_other": "対応待ちの自動化 {{count}}件",
     "label": "画面",
     "use": "使う"
   },

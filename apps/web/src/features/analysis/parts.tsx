@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { InlineAgentMark } from "@/components/ui/agent-mark";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
-import { TAB, TabLabel, TabMarker } from "@/components/ui/tabs";
+import { Seg } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useOfflineShown } from "@/data/reach";
@@ -50,27 +50,7 @@ export const useChoices = create<Choices & { choose: (next: Partial<Choices>) =>
   choose: (next) => set(next),
 }));
 
-/**
- * One shape for every switch here, the app's own tab row: 28px high, 6px corners, the chosen one bold on the grey
- * ground that slides to it.
- */
-export function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled }: {
-  label: string; items: readonly (readonly [K, string])[]; value: K; onChange: (next: K) => void;
-  /** What pressing the chosen one does, when it does something. */
-  onAgain?: () => void; className?: string;
-  /** Those that cannot be chosen now (a number with no value): drawn faint, out of reach. */
-  disabled?: readonly K[];
-}) {
-  // It stays within the width it has: where its choices do not fit on one line (a narrow phone, a longer language) they
-  // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
-  return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center gap-x-0.5 gap-y-1", className)}>
-    <TabMarker current='[aria-current="true"]' />
-    {items.map(([key, name]) => <button key={key} type="button" aria-current={key === value ? "true" : undefined}
-      disabled={disabled?.includes(key)}
-      onClick={() => key !== value ? onChange(key) : onAgain?.()}
-      className={cn(TAB, "text-base aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}><TabLabel>{name}</TabLabel></button>)}
-  </div>;
-}
+export { Seg };
 
 /**
  * A model as the analysis names it: its name as it is, then the effort it ran at, small and faint as a unit is, with

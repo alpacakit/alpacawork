@@ -1,18 +1,23 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { usePersonalSettings } from "@/data/personal-settings";
+import { useWriteDisabled } from "@/data/queries";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
+import { Tag } from "@/components/ui/tag";
 import { TaskId } from "@/components/ui/task-id";
 import { cn } from "@/lib/utils";
 import { formatClock, formatLogTime } from "@/domain/time";
 import { useNow } from "@/state/clock";
 import { useNarrow, useViewStore } from "@/state/view-store";
+import { automationInDraft, exampleInDraft } from "@/features/coordinator/editor/draft";
 import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
 import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
-import { AttentionLabel, AutomationMark, BuiltinMark } from "./AutomationMark";
+import { AttentionLabel, AutomationMark, BuiltinMark, ROW_COVER } from "./AutomationMark";
 import { useAllRuns, useUpcoming } from "./data";
 import { matchesResult, stateChangeText, type AutomationFacts } from "./filters";
 import { toggleAutomationGroup, useAutomationListLayout } from "./list";
@@ -59,12 +64,14 @@ function AutomationDirectory({ place, layout }: { place: AutomationsPlace; layou
     : section === "signal" ? [t("list.col.hook"), t("list.col.lastArrived")]
     : section === "message" || section === "run" ? [t("list.col.trigger"), t("list.col.condition")]
     : [t("list.col.trigger"), t("list.col.action")];
+  const empty = automations && !automations.length;
   return <div data-automation-table>
     {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
-    <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} />
+    {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
       : !automations ? <PendingRegion pending shape="time" />
-      : !shown.length ? <Message tone="empty" size="region" title={t(automations.length ? "list.noMatches" : "list.empty")}
+      : empty ? <AutomationsEmpty />
+      : !shown.length ? <Message tone="empty" size="region" title={t("list.noMatches")}
         secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
       : place.tab === "calendar" ? <Suspense fallback={<PendingRegion pending shape="time" />}>
         <AutomationCalendar scheduled={shown} />
@@ -79,6 +86,42 @@ function AutomationDirectory({ place, layout }: { place: AutomationsPlace; layou
             </ul>}
           </section>)}
       </>}
+  </div>;
+}
+
+const EMPTY_EXAMPLES = ["schedule", "state", "signal"] as const;
+
+function AutomationsEmpty() {
+  const { t } = useTranslation("automations");
+  const writeDisabled = useWriteDisabled();
+  return <div data-automation-empty className="mx-auto flex w-full max-w-lg flex-col items-center py-10 text-center narrow:py-6">
+    <span className="grid size-10 place-items-center rounded-full bg-lit">
+      <Icon name="activity" aria-hidden="true" className="size-5 text-muted" />
+    </span>
+    <h2 className="m-0 mt-4 text-md font-semibold text-ink [word-break:auto-phrase]">{t("empty.title")}</h2>
+    <p className="m-0 mt-1.5 max-w-md text-sm text-muted [word-break:auto-phrase]">{t("empty.lead")}</p>
+    <Button type="button" data-automation-empty-create disabled={writeDisabled}
+      className="mt-5 min-h-10 px-4 text-base narrow:min-h-11"
+      onClick={() => { automationInDraft("new", { pressed: true }); }}>
+      {t("empty.create")}
+    </Button>
+    <div className="mt-8 w-full text-start">
+      <p className="m-0 mb-2 text-xs font-medium text-muted">{t("empty.examplesTitle")}</p>
+      <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+        {EMPTY_EXAMPLES.map(kind => {
+          const prompt = t(`empty.examples.${kind}`);
+          return <li key={kind}>
+            <button type="button" data-automation-empty-example={kind} disabled={writeDisabled}
+              onClick={() => { automationInDraft("new", { pressed: true }); exampleInDraft(prompt); }}
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-md border border-rule px-3 py-2.5 text-start transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50 narrow:min-h-11">
+              <Tag className="flex-none">{t(`filter.trigger.${kind}`)}</Tag>
+              <span className="min-w-0 flex-1 text-sm text-ink [word-break:auto-phrase]">{prompt}</span>
+              <Icon name="right" aria-hidden="true" className="size-3.5 flex-none text-muted" />
+            </button>
+          </li>;
+        })}
+      </ul>
+    </div>
   </div>;
 }
 
@@ -118,7 +161,7 @@ function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; t
   const smallFacts = [first, smallSecond].filter(Boolean).join(t("join"));
   const press = (content: ReactNode, layout: string, describedBy?: string) => <button type="button"
     data-automation-open={automation.id} aria-describedby={describedBy} onClick={() => openAutomation(automation.id)}
-    className={cn(layout, "after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring")}>
+    className={cn(layout, ROW_COVER)}>
     {content}
   </button>;
   const id = <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />;
@@ -172,10 +215,12 @@ function AllRuns({ place, layout }: { place: AutomationsPlace; layout: Layout })
   const runs = useAllRuns(ids);
   const all = runs.data?.filter(run => named.has(run.automationId));
   const filtered = all?.filter(run => matchesResult(run, place.result));
+  const empty = automations && !automations.length;
   return <div data-automation-runs-all>
-    <AutomationFilters place={place} facts={facts} query={query} runs={all}
-      count={filtered?.reduce((sum, run) => sum + runWeight(run), 0)} />
+    {!empty && <AutomationFilters place={place} facts={facts} query={query} runs={all}
+      count={filtered?.reduce((sum, run) => sum + runWeight(run), 0)} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
+      : empty ? <AutomationsEmpty />
       : runs.error && !runs.data ? <ReadFailure what={t("runs.failed")} error={runs.error} retry={() => runs.refetch()} />
       : !filtered || !automations ? <PendingRegion pending shape="reports" />
       : !filtered.length ? <Message tone="empty" size="region" title={t(all?.length || isFiltering(place, query) ? "runs.emptyFiltered" : "runs.empty")}
@@ -201,7 +246,7 @@ function AllRunsLine({ run, automation }: { run: Run; automation: Automation }) 
       RUN_COLUMNS, "narrow:h-auto narrow:min-h-11 narrow:grid-cols-[auto_minmax(0,1fr)_auto] narrow:content-center narrow:gap-x-1.5 narrow:py-1")}>
     <span className="tabular-nums text-muted">{formatClock(run.at)}</span>
     <button type="button" onClick={() => openAutomation(run.automationId, "log", run.number)}
-      className="flex min-w-0 items-baseline gap-1.5 text-start text-base after:absolute after:inset-0 after:content-[''] narrow:text-sm">
+      className={cn("flex min-w-0 items-baseline gap-1.5 text-start text-base narrow:text-sm", ROW_COVER)}>
       <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />
       <span className="truncate" dir="auto">{automation.name}</span></button>
     <span className={cn("truncate narrow:text-xs", run.state === "failed" ? "font-semibold text-error" : run.state === "skipped" ? "text-soft" : "text-muted")}>{outcome}</span>

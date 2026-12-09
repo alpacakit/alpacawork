@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useWaited } from "@/components/ui/loadable";
-import { TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
+import { Seg } from "@/components/ui/tabs";
 import { useNarrow } from "@/state/view-store";
 import { useAutomationCalendar } from "./data";
 import { openAutomation } from "./open";
@@ -106,15 +106,9 @@ export default function AutomationCalendar({ scheduled }: { scheduled: Automatio
         </Button>
       </div>
       <h2 aria-live="polite" className="calendar-period m-0 text-base font-semibold tabular-nums">{period}</h2>
-      <div role="group" aria-label={t("calendar.period")} className={TAB_ROW}>
-        <TabMarker current='[aria-current="page"]' />
-        <button type="button" className={TAB} aria-current={!month ? "page" : undefined} onClick={() => setMonth(false)}>
-          <TabLabel>{narrow ? t("calendar.day") : t("calendar.week")}</TabLabel>
-        </button>
-        <button type="button" className={TAB} aria-current={month ? "page" : undefined} onClick={() => setMonth(true)}>
-          <TabLabel>{t("calendar.month")}</TabLabel>
-        </button>
-      </div>
+      <Seg label={t("calendar.period")} value={month ? "month" : "range"}
+        items={[["range", narrow ? t("calendar.day") : t("calendar.week")], ["month", t("calendar.month")]]}
+        onChange={next => setMonth(next === "month")} />
     </div>
     <div ref={host} />
     {read.error && <ReadFailure what={t("calendar.failed")} error={read.error} retry={() => read.refetch()} />}

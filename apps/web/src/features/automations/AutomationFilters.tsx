@@ -1,10 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Seg } from "@/features/analysis/parts";
 import { Icon } from "@/components/ui/icon";
 import { MENU_GROUP, MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { TAB, TAB_ROW } from "@/components/ui/tabs";
+import { Seg, TAB, TAB_ROW } from "@/components/ui/tabs";
 import { moveMenuFocus } from "@/features/chrome/menu-move";
 import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";

@@ -7,6 +7,9 @@ import { formatLogTime } from "@/domain/time";
 import type { automationAttention } from "./attention";
 import type { Automation } from "./shape";
 
+/** Stretched row button overlay with inset focus ring, shared across automation list and home attention rows. */
+export const ROW_COVER = "after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring";
+
 export function AutomationMark({ automation, showingAttention }: { automation: Automation; showingAttention?: boolean }) {
   const { t } = useTranslation("automations");
   const mark = nameMark(automation);

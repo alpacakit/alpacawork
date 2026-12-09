@@ -5,7 +5,7 @@ import { TaskId } from "@/components/ui/task-id";
 import { cn } from "@/lib/utils";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
-import { AttentionLabel, AutomationMark, BuiltinMark } from "./AutomationMark";
+import { AttentionLabel, AutomationMark, BuiltinMark, ROW_COVER } from "./AutomationMark";
 import { useAutomationsAttention } from "./data";
 import { openAutomation, openAutomationsList } from "./open";
 
@@ -28,7 +28,7 @@ export function AutomationAttentionRows({ width, edge }: { width: CSSProperties;
     const current = open === automation.id;
     const press = (content: ReactNode, layout: string, describedBy?: string) => <button type="button"
       aria-current={current ? "true" : undefined} aria-describedby={describedBy} onClick={() => openAutomation(automation.id)}
-      className={cn(layout, "after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring")}>
+      className={cn(layout, ROW_COVER)}>
       {content}
     </button>;
     const showingAttention = attention.display.label !== "mark.awaiting";

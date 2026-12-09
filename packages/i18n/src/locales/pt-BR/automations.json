@@ -9,8 +9,8 @@
     "run": "Execução",
     "takes": "Recebe",
     "throws": "Falha quando",
-    "trigger": "Regra",
-    "when": "Início",
+    "trigger": "Condição",
+    "when": "Gatilho",
     "specs": "Entradas e saídas",
     "cliDetails": "Instruções para a CLI",
     "hookDetails": "URL de recebimento e instruções",
@@ -129,6 +129,17 @@
     "other": "Outros",
     "process": "Outros programas"
   },
+  "empty": {
+    "title": "Ainda não há automações",
+    "lead": "Descreva no campo abaixo o que deseja automatizar: por agenda, eventos de tarefas ou chamadas externas.",
+    "create": "Criar automação",
+    "examplesTitle": "Exemplos para testar",
+    "examples": {
+      "schedule": "Todo dia às 9:00, resuma as tarefas aguardando revisão",
+      "state": "Quando uma tarefa for concluída, envie o resultado para o Slack",
+      "signal": "Quando chegar uma falha de CI, crie uma tarefa para investigar a causa"
+    }
+  },
   "field": {
     "by": "De",
     "by_ai": "IA",
@@ -180,7 +191,6 @@
     "waitsForPrevious": "aguarda a execução anterior terminar"
   },
   "list": {
-    "empty": "Peça no campo de entrada para criar uma automação.",
     "failed": "Não foi possível carregar as automações",
     "tabList": "Lista",
     "title": "Automações",
@@ -262,7 +272,7 @@
     "tasks_other": "Criar até {{count}} tarefas por execução"
   },
   "pane": {
-    "about": "Sobre",
+    "about": "Resumo",
     "code": "Código"
   },
   "reason": {

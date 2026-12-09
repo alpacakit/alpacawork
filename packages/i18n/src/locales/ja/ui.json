@@ -24,8 +24,8 @@
     "automationResult": {
       "created": "<open>{{id}}</open> を作成しました",
       "edited": "<open>{{id}}</open> を更新しました",
-      "notBadge": "（選択中の {{id}} とは別の自動実行です）",
-      "notNew": "（「新しい自動実行」ではなく既存の自動実行です）"
+      "notBadge": "（選択中の {{id}} とは別の自動化です）",
+      "notNew": "（「新しい自動化」ではなく既存の自動化です）"
     },
     "clear": "会話を消す",
     "clearAbout": "表示もメモも消えます。元に戻せません",
@@ -316,13 +316,13 @@
     "copyProject": "{{id}} をコピー",
     "enterHint": "Enterで送信 · Shift+Enterで改行（⌘/Ctrl+Enterでも送信）",
     "expand": "欄を高くする",
-    "newAutomation": "新しい自動実行",
+    "newAutomation": "新しい自動化",
     "noMatches": "一致する候補がありません",
     "openProject": "一覧で見る",
     "openTask": "開く",
     "placeholder": "タスクの管理も作業の依頼も、すべてここで",
     "placeholderAutomation": "{{id}} 関連の指示・質問（例：8時半に変えて）",
-    "placeholderAutomations": "自動実行を言葉で作る・変える（例：毎朝9時に、確認待ちのタスクをまとめて報告して）",
+    "placeholderAutomations": "自動化を言葉で作成・変更（例：毎朝9時に、確認待ちのタスクをまとめて報告して）",
     "placeholderContinue": "指示で続きから進みます",
     "placeholderFolded": "依頼はすべてここから",
     "placeholderNewAutomation": "いつ何をするかを入力（例：毎朝9時に、確認待ちのタスクをまとめて報告して）",

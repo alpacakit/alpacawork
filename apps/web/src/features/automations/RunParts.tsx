@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
+import { SummaryGrid } from "@/components/ui/summary-grid";
 import { cn } from "@/lib/utils";
 import { formatClock } from "@/domain/time";
 import { usePrefetch } from "@/data/prefetch";
@@ -106,7 +107,7 @@ function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
   const [output, setOutput] = useState(false);
   const asks = run.operations.filter(operation => operation.name === "ai.ask");
   const done = run.operations.filter(operation => operation.name !== "ai.ask" && !operation.name.startsWith("tasks.list") && !operation.name.endsWith(".read"));
-  return <dl className="m-0 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 narrow:grid-cols-1 narrow:gap-y-0.5">
+  return <SummaryGrid className="my-0 grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 narrow:grid-cols-1 narrow:gap-y-0.5">
     {!!run.event.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={run.event.fields} kind={run.event.kind} /></Fact>}
     {run.trigger && <Fact name={t("try.passes")}>{t(run.trigger.run ? "try.pass" : "runs.rejected", { reason: run.trigger.reason })}</Fact>}
     {asks.map((operation, at) => <Fact key={at} name={t("runs.judged")}>{askText(t, operation)}</Fact>)}
@@ -120,7 +121,7 @@ function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
       {output && <pre className="m-0 mt-1 max-h-72 overflow-auto rounded-md bg-hover p-2 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
         {run.output.stdout}{run.output.stderr && <span className="text-error">{run.output.stderr}</span>}</pre>}
     </Fact>}
-  </dl>;
+  </SummaryGrid>;
 }
 
 /**

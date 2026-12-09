@@ -8,8 +8,8 @@
     "run": "Run",
     "takes": "Takes",
     "throws": "Fails when",
-    "trigger": "Rule",
-    "when": "Start",
+    "trigger": "Condition",
+    "when": "Trigger",
     "specs": "Inputs and outputs",
     "cliDetails": "CLI instructions",
     "hookDetails": "Receiving URL and instructions",
@@ -123,6 +123,17 @@
     "other": "Other",
     "process": "Other programs"
   },
+  "empty": {
+    "title": "No automations yet",
+    "lead": "Describe what you want to automate in the input below—by schedule, task events, or external calls.",
+    "create": "Create an automation",
+    "examplesTitle": "Examples you can try",
+    "examples": {
+      "schedule": "Every morning at 9:00, summarize tasks awaiting review",
+      "state": "When a task is done, post the result to Slack",
+      "signal": "When a CI failure arrives, create a task to investigate the cause"
+    }
+  },
   "field": {
     "by": "From",
     "by_ai": "AI",
@@ -173,7 +184,6 @@
     "waitsForPrevious": "waits for previous run"
   },
   "list": {
-    "empty": "Ask in the input to create an automation.",
     "failed": "Couldn’t load automations",
     "tabList": "List",
     "title": "Automations",
@@ -196,7 +206,7 @@
       "action": "Action",
       "condition": "Condition",
       "recent": "Last 24 hours",
-      "when": "When",
+      "when": "Schedule",
       "next": "Next run",
       "change": "Change",
       "hook": "Source",
@@ -250,7 +260,7 @@
     "tasks_other": "Create up to {{count}} tasks per run"
   },
   "pane": {
-    "about": "About",
+    "about": "Overview",
     "code": "Code"
   },
   "reason": {
@@ -540,7 +550,7 @@
       "schedule": "Schedule",
       "state": "State change",
       "message": "Instructions and questions",
-      "run": "AI activity",
+      "run": "AI runs",
       "signal": "External call"
     },
     "triggerHint": {
@@ -575,7 +585,7 @@
     "action": {
       "tasks": "Create tasks",
       "ai": "Run AI",
-      "send": "Call a URL",
+      "send": "HTTP request",
       "local": "Local only",
       "report": "Report or comment"
     },

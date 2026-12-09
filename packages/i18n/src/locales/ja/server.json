@@ -45,11 +45,11 @@
     "title": "PC の負荷が高い"
   },
   "push": {
-    "automationConsecutiveFailures": "続けて3回失敗したためオフにしました。",
-    "automationDefinitionChanged": "alpacawork の更新で動かなくなったためオフにしました。",
+    "automationConsecutiveFailures": "続けて3回失敗したため無効にしました。",
+    "automationDefinitionChanged": "alpacawork の更新で実行できなくなったため無効にしました。",
     "automationFailed": "{{automation}} が失敗しました",
-    "automationFailureAction": "自動実行を開いて理由を確認してください。",
-    "automationOff": "{{automation}} がオフになりました",
+    "automationFailureAction": "自動化を開いて理由を確認してください。",
+    "automationOff": "{{automation}} が無効になりました",
     "groupTitle": "{{updateCount}}件の知らせ",
     "reason": {
       "blocked": {

@@ -557,7 +557,7 @@
       "workspace_root_moved_during_initialization": "初期化したworkspaceのディレクトリが移動しました。設置記録は作っていません",
       "workspace_selection_changed": "初期化前に、選んだworkspaceの実体が変わりました",
       "write_requires_operation_id": "この書き込みには操作IDが必要です",
-      "automation_builtin_delete": "最初から入っている自動実行は消せません。オフにしてください。",
+      "automation_builtin_delete": "標準の自動化は削除できません。無効にしてください。",
       "automation_builtin_ai_unavailable": "指示の判定には Claude と、タスクを担当する AI の設定が必要です。"
     },
     "retry": {

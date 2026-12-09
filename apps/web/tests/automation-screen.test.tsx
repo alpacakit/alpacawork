@@ -399,3 +399,14 @@ test("dayCounts separates outcomes into mutually exclusive buckets including fol
   ]);
   expect(counts).toEqual({ done: 1, failed: 1, running: 0, waiting: 1, stopped: 0, trial: 1, skipped: 4 });
 });
+
+test("empty automation list hides stage filters and offers direct create and example prompts", () => {
+  const data = screenData();
+  seedAutomations(data, listOf([]));
+  useViewStore.getState().showAutomations({ tab: "list" });
+  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+  expect(document.querySelector("[data-automation-filters]")).toBeNull();
+  expect(document.querySelector("[data-automation-empty]")).not.toBeNull();
+  expect(document.querySelector("[data-automation-empty-create]")).not.toBeNull();
+  expect(document.querySelectorAll("[data-automation-empty-example]")).toHaveLength(3);
+});
