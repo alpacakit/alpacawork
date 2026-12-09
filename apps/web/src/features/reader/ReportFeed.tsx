@@ -64,6 +64,7 @@ import { useViewStore } from "@/state/view-store";
 import { MarkdownBody, type GalleryImage, type ReadGallery, type MarkdownTask } from "./MarkdownBody";
 import { fenceLabel } from "./embeds";
 import { feedNews } from "./feed-news";
+import { useNearRows } from "./near-rows";
 import { UrlImageSlider } from "./ImageSlider";
 import { ReportBody } from "./ReportBody";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
@@ -689,6 +690,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
         if (area) restoreClampedScroll(area, restored);
       },
     });
+  // The rows in sight or a screen of it are drawn (reader.css), so what shows in them can be pressed and laid out at once.
+  useNearRows(feedList);
   // One spacing rule with MarkdownBody's FLOW steps (4 attach · 8 block · 16 section): the rail owns a 16px gutter and
   // time, child link, body and nested groups all start at the time's left edge. A row's head keeps 10px above its
   // words; an open body starts 12px under them and ends with its last block 8px further down; its copy takes no line of
