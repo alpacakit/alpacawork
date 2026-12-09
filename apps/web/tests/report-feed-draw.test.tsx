@@ -191,3 +191,48 @@ test("opening an already-mounted row (including a question interleaved with noti
   expect(useViewStore.getState().event).toBe(qKey);
   expect(document.querySelectorAll("li[data-report-key]").length).toBe(18);
 });
+
+test("opening the 18th visible row in an idle live turn (no working runs) does not flush all remaining staged rows", async () => {
+  vi.useFakeTimers();
+  const value = tree({ tasks: [dto()] });
+  const data = screenData(value);
+  const events = historyFixture(Array.from({ length: 60 }, (_, index) => ({
+    id: `L${index}`,
+    kind: "comment" as const,
+    at: new Date(Date.UTC(2026, 8, 24, 10, 0, 60 - index)).toISOString(),
+    title: `Record ${index}`,
+    summary: `Detailed body for record ${index}`,
+    turn: { key: "idle-live-turn", part: "notice" as const },
+  })));
+  queryClient.setQueryData(indexKey, indexOf(value));
+  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, {
+    pages: [{
+      events,
+      nextBefore: null,
+      turns: {
+        "idle-live-turn": {
+          from: new Date(Date.UTC(2026, 8, 24, 9, 59, 0)).toISOString(),
+          to: null,
+          seats: 0,
+          version: "v1",
+          live: true,
+          reasons: [],
+        },
+      },
+    }],
+    pageParams: [null],
+  });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+
+  render(<TestWorkspace data={{ ...data, seed: () => {} }}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  for (let elapsed = 0; !document.querySelector('[data-report-key="log:T1:L17"]') && elapsed < 1000; elapsed += 5) {
+    await act(() => vi.advanceTimersByTimeAsync(5));
+  }
+  expect(document.querySelectorAll("li[data-report-key]").length).toBe(18);
+
+  // Opening the 18th (last visible) row in the first staged slice must not flush the remaining 42 rows.
+  const button = document.querySelector<HTMLButtonElement>('[data-report-key="log:T1:L17"] button[aria-expanded]')!;
+  fireEvent.click(button);
+  expect(useViewStore.getState().event).toBe("log:T1:L17");
+  expect(document.querySelectorAll("li[data-report-key]").length).toBe(18);
+});

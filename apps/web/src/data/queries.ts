@@ -322,6 +322,16 @@ export function usePeopleStatusFor(id: string) {
   return useScopedPeople(id, true, readerPeople, sameCrewApartFromWork, sameRunsApartFromWork);
 }
 
+/** Narrow boolean subscription on live reader people so Feed only re-renders when working-row presence flips. */
+export function useHasWorkingRows(id: string, check: (taskId: string, people: PeopleIndex) => boolean): boolean {
+  const readerPeople = useContext(LiveReaderPeopleContext);
+  const select = useMemo(
+    () => (data: { tasks: Task[]; people: PeopleIndex }) => check(id, readerPeople ?? data.people),
+    [id, readerPeople, check],
+  );
+  return useWorkspaceSelector(select);
+}
+
 function useScopedPeople(id: string, includeDescendants: boolean,
   readerPeople: PeopleIndex | null,
   sameCrew: typeof sameCrewApartFromWork, sameRuns: typeof sameRunsApartFromWork) {
