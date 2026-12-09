@@ -7,7 +7,7 @@ It comes in two builds from the same source:
 - **Connect-only** (`tauri dev --no-dev-server` / `tauri build`): connects to a server installed separately with `npm install -g alpacawork` and `alpacawork setup`.
 - **Preview with a bundled server** (`build:preview`): also offers **Prepare a server on this computer**, which sets up the local server from files inside the app. See [Preview build](#preview-build).
 
-Both builds have run on Linux x64; the bundled setup was exercised with a test user service manager. No installers are published. The macOS build and its service integration remain unverified. Windows, signing, distribution and automatic updates are out of scope.
+Both builds have run on Linux x64; the bundled setup was exercised with a test user service manager. The Windows app and its NSIS installer are built on CI; running them on Windows is not checked yet. No installers are published. The macOS build and its service integration remain unverified. Signing, distribution and automatic updates are out of scope.
 
 ## Prerequisites
 
@@ -19,7 +19,7 @@ Both builds have run on Linux x64; the bundled setup was exercised with a test u
   sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
   ```
 
-  On macOS, the Xcode Command Line Tools (`xcode-select --install`).
+  On macOS, the Xcode Command Line Tools (`xcode-select --install`). On Windows, the Microsoft C++ build tools with the "Desktop development with C++" workload; Windows 11 includes WebView2, which draws the window.
 
 The rest of the repository builds and tests without any of these; only this app needs them.
 
@@ -38,9 +38,13 @@ pnpm --filter @alpacawork/desktop tauri dev --no-dev-server -- -- http://127.0.0
 
 Without a saved address, the app finds the running server recorded by the local installation. The server's address and identity are verified over loopback. If there is no recorded installation, the app can also ask the installed CLI on its `PATH` via `alpacawork backend workspace url`. If the server is unavailable, the app keeps looking for it on the waiting screen. On a fresh macOS or Linux setup with no local installation, Connection settings opens automatically. Select **Try again now** to check immediately or **Connection settings** to switch servers. `alpacawork workspace url` prints the address to enter manually.
 
+On Windows the app cannot search for the local server, because it runs in WSL2. Connection settings therefore opens on a fresh install and offers only **Use a server URL**, and the form starts there; the saved URL is used on later launches.
+
 Open connection settings to choose a connection method. **Connect to this computer automatically** uses the running local server and finds the same workspace again if its port changes. When the move could discard unsaved input, the app asks first. **Use a server URL** connects to the exact address and saves it for later launches. The URL must use HTTP or HTTPS and contain no username or password. Click **Save and connect** to apply either choice. You can also open this form from **alpacawork → Connection Settings…** when the current server is unreachable. A server running published 0.1.11 or earlier shows no such item in its settings; use the menu.
 
-**alpacawork → Reload** (⌘R on macOS, Ctrl+R on Linux) reloads the main window. If reloading could discard unsaved edits, the app asks first. On the waiting screen this action tries the connection again.
+**alpacawork → Reload** (⌘R on macOS, Ctrl+R on Windows and Linux) reloads the main window. If reloading could discard unsaved edits, the app asks first. On the waiting screen this action tries the connection again.
+
+On Windows and macOS the window takes file drops from Explorer or Finder itself, so they reach the web composer; the bundled page also stops a dropped file or link from replacing the current screen. Links open in the default browser.
 
 On Linux, a release build (`target/release/alpacawork-desktop`) also accepts an optional per-launch address:
 
@@ -49,7 +53,7 @@ pnpm --filter @alpacawork/desktop tauri build --no-bundle
 ./target/release/alpacawork-desktop https://work.example.com/
 ```
 
-Drop `--no-bundle` to also make installers under `target/release/bundle/`.
+Drop `--no-bundle` to also make installers under `target/release/bundle/`. On Windows, `tauri build --bundles nsis` makes the installer at `target\release\bundle\nsis\`; the workflow [Windows desktop build](../../.github/workflows/windows-desktop-build.yml) builds it on every push to the desktop branch.
 
 ### Preview build
 

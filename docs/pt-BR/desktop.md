@@ -12,21 +12,24 @@ Esta página é para quem compila e usa o app para desktop. Como o app é feito 
 |---|---|---|
 | O que faz | Conecta-se a um servidor do alpacawork em execução | O mesmo e, além disso, prepara um servidor neste PC com “Preparar um servidor neste computador” |
 | O que o PC onde você o usa precisa ter | Um servidor configurado com `alpacawork setup` (ou a URL de um servidor em outro PC) | Nada (nem Node.js nem npm) |
-| Onde dá para compilar | Linux (x64), macOS | Linux (x64, glibc), macOS (Apple silicon) |
-| O que a compilação gera | Um executável ou um .app do macOS | Um pacote Debian (.deb) no Linux e um .app no macOS |
+| Onde dá para compilar | Linux (x64), macOS, Windows (x64) | Linux (x64, glibc), macOS (Apple silicon) |
+| O que a compilação gera | Um executável, um .app do macOS ou um instalador .exe do Windows | Um pacote Debian (.deb) no Linux e um .app no macOS |
 
 ## Situação atual
 
 - Ainda não há instaladores. Você mesmo compila o app a partir do código-fonte do repositório.
-- A inicialização e a conexão do app só de conexão só foram verificadas no Linux (x64). O uso no macOS e no Windows e a conexão a um servidor em outro PC não foram verificados.
+- A inicialização e a conexão do app só de conexão só foram verificadas no Linux (x64). O uso no macOS e a conexão a um servidor em outro PC não foram verificados.
+- A versão para Windows e o instalador NSIS são compilados pela CI a partir do mesmo código. A inicialização e a conexão no Windows ainda não foram verificadas.
 - O pacote Debian para Linux x64 foi compilado e o app foi testado com um gerenciador de serviços de teste. A compilação e a execução do .app no macOS ainda precisam ser verificadas.
-- Nenhum dos dois protótipos inclui Windows, downloads assinados ou atualização automática do app.
+- Nenhum dos dois protótipos inclui downloads assinados ou atualização automática do app.
 
 ## Preparar
 
 Instale o seguinte no PC onde você compila. Mesmo para usar o app com servidor incluído em outro PC, a compilação é feita neste.
 
 1. Instale as ferramentas de compilação: Node.js 24.16 ou posterior, pnpm, [rustup](https://rustup.rs/) e as bibliotecas do sistema que o Tauri usa. Os pacotes a instalar no Ubuntu ou no Debian estão no [README para desenvolvedores do app para desktop](../../apps/desktop/README.md#prerequisites) (em inglês).
+
+   No Windows, instale as [ferramentas de compilação do Microsoft C++](https://visualstudio.microsoft.com/visual-cpp-build-tools/) com a carga de trabalho “Desenvolvimento para desktop com C++”. O Windows 11 já inclui o WebView2, que desenha a janela do app.
 2. Obtenha o repositório e instale as dependências na raiz.
 
    ```sh
@@ -49,6 +52,14 @@ pnpm --filter @alpacawork/desktop tauri build --no-bundle
 Depois disso, basta `./target/release/alpacawork-desktop` para iniciá-lo.
 
 No macOS, siga as [instruções do pacote do app](../../apps/desktop/README.md#macos-app-bundle) (em inglês).
+
+No Windows, compile o app e o instalador num Developer PowerShell na raiz do repositório. A primeira compilação leva alguns minutos e usa as ferramentas de compilação de C++ e o WebView2 que o Windows 11 já tem.
+
+```powershell
+pnpm --filter @alpacawork/desktop tauri build --bundles nsis
+```
+
+O instalador é criado em `target\release\bundle\nsis\`. Execute-o, instale o app e abra-o pelo menu Iniciar. Para testar sem instalador, `pnpm --filter @alpacawork/desktop tauri build --no-bundle` cria `target\release\alpacawork-desktop.exe`, que você pode abrir diretamente.
 
 Depois que ele iniciar, siga para “Conectar” abaixo.
 
@@ -92,6 +103,8 @@ Para instalar o servidor em outro PC, os passos com npm de [Instalar](../../READ
 
 Quando não há uma URL salva, o app procura o servidor em execução neste computador. Se não conseguir se conectar ao iniciar, continua tentando. Selecione “Tentar agora” para verificar de imediato ou “Configurações de conexão” para alterar o endereço.
 
+No Windows, o servidor roda no Ubuntu no WSL2 e o app não consegue procurá-lo sozinho. A primeira inicialização abre “Configurações de conexão” com “Usar uma URL de servidor”, e a URL salva é usada nas próximas inicializações.
+
 1. Descubra a URL do servidor ao qual se conectar. Para o servidor deste PC, execute isto num terminal e use a URL em `localUrl`.
 
    ```sh
@@ -99,6 +112,8 @@ Quando não há uma URL salva, o app procura o servidor em execução neste comp
    ```
 
    Para se conectar a um servidor em outro PC, configure-o antes como em [Usar pelo celular](remote.md#usar-pelo-celular); depois execute o mesmo comando nesse PC e use a URL em `publicUrl` (fica vazia até essa configuração).
+
+   No Windows, execute o mesmo comando no terminal do Ubuntu. O endereço, como `http://127.0.0.1:5499/`, abre a partir do Windows enquanto o Ubuntu estiver em execução ([No Windows](manage.md#no-windows)).
 2. Em “Configurações de conexão”, selecione “Usar uma URL de servidor”, digite o endereço e clique em “Salvar e conectar”. A URL deve começar com `http://` ou `https://` e não conter nome de usuário nem senha. A janela de configurações aparece no idioma do sistema operacional (em inglês, “Use a server URL” e “Save and connect”).
 3. O app usa a URL salva também nas próximas inicializações.
 
@@ -111,12 +126,14 @@ A tela é usada como no navegador. As diferenças são estas:
 - Notificações: notificações push não chegam. Enquanto o app está aberto, as tarefas que esperam por você aparecem em “Aguardando revisão” na tela. Para saber delas quando estiver longe, configure [Receber notificações](remote.md#receber-notificações) no navegador ou no celular.
 - Configurar o celular: abra “Configurações (engrenagem) → App e celular” na tela do navegador.
 - Atualizações: atualize o alpacawork instalado com npm como em [Atualizar](manage.md#atualizar). Isso não atualiza o app em si; para atualizá-lo, atualize o repositório e compile de novo. Como atualizar um servidor instalado pelo app com servidor incluído não foi verificado.
-- Para recarregar, escolha “alpacawork → Reload” ou pressione ⌘R no macOS ou Ctrl+R no Linux. Se houver risco de perder alterações não salvas, o app pede confirmação.
+- Para recarregar, escolha “alpacawork → Reload” ou pressione ⌘R no macOS ou Ctrl+R no Windows e no Linux. Se houver risco de perder alterações não salvas, o app pede confirmação.
+- Links e arquivos: comandos e links de uma tarefa abrem no seu navegador padrão. No macOS e no Windows, arraste arquivos do Finder ou do Explorador de Arquivos para a janela e eles serão anexados à entrada; um arquivo solto nunca substitui a tela.
 
 ## Se não conectar
 
 - Você pode abrir “Configurações de conexão” a qualquer momento pelo menu do app, “alpacawork → Connection Settings…” (`Ctrl+,`).
 - Se aparecer “Nenhum servidor local do alpacawork está ativo”, inicie o servidor com `alpacawork start` e selecione “Conectar automaticamente a este computador” ou insira a URL.
+- No Windows, se o app continuar esperando, abra o Ubuntu e execute `alpacawork start`; depois confira se a URL salva é a que `alpacawork workspace url` mostra. As configurações de conexão do Windows não oferecem “Conectar automaticamente a este computador”.
 - Se “Aguardando o servidor” continuar na tela, verifique se o servidor está em execução. Para corrigir uma URL salva, abra “Configurações de conexão”. Para voltar ao servidor deste computador, selecione “Conectar automaticamente a este computador” e clique em “Salvar e conectar”.
 - Se o Node.js incluído não puder ser preparado, recompile o app ou insira a URL de um servidor.
 - Se a preparação falhar, consulte o erro mais recente em `~/.local/share/alpacawork/desktop-setup/last-error.log`. Se já existir uma skill do alpacawork, revise a configuração no terminal ou insira a URL de um servidor.

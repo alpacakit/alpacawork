@@ -12,21 +12,24 @@
 |---|---|---|
 | 能做什么 | 连接正在运行的 alpacawork 服务器 | 除此之外，还能用“在这台电脑上准备服务器”在这台电脑上准备服务器 |
 | 使用它的电脑需要什么 | 已完成 `alpacawork setup` 的服务器（或其他电脑上服务器的 URL） | 不需要（不需要 Node.js 和 npm） |
-| 可以在哪里构建 | Linux（x64）、macOS | Linux（x64、glibc）、macOS（Apple 芯片） |
-| 构建产物 | 可执行文件，或 macOS 的 .app | Linux 上是 Debian 软件包（.deb），macOS 上是 .app |
+| 可以在哪里构建 | Linux（x64）、macOS、Windows（x64） | Linux（x64、glibc）、macOS（Apple 芯片） |
+| 构建产物 | 可执行文件、macOS 的 .app，或 Windows 的 .exe 安装程序 | Linux 上是 Debian 软件包（.deb），macOS 上是 .app |
 
 ## 目前的状态
 
 - 还没有提供安装程序。需要从仓库的源代码自行构建。
-- 仅连接版只在 Linux（x64）上确认过启动和连接。在 macOS、Windows 上使用，以及连接其他电脑上的服务器，都尚未确认。
+- 仅连接版只在 Linux（x64）上确认过启动和连接。在 macOS 上使用，以及连接其他电脑上的服务器，都尚未确认。
+- Windows 版和 NSIS 安装程序由 CI 从同一份源代码构建。在 Windows 上的启动和连接尚未确认。
 - 已构建 Linux x64 的 Debian 软件包，并用测试服务管理器验证了应用。macOS 的 .app 构建和运行尚未验证。
-- 两种原型都不包括 Windows、签名的发布包和应用的自动更新。
+- 两种原型都不包括签名的发布包和应用的自动更新。
 
 ## 准备
 
 在用来构建的电脑上安装以下内容。即使要在其他电脑上使用内置服务器版，也在这台电脑上构建。
 
 1. 安装构建工具：Node.js 24.16 或更高版本、pnpm、[rustup](https://rustup.rs/)，以及 Tauri 使用的系统库。在 Ubuntu、Debian 上要安装的软件包见 [桌面版的开发者 README](../../apps/desktop/README.md#prerequisites)（英文）。
+
+   在 Windows 上，请安装 [Microsoft C++ 生成工具](https://visualstudio.microsoft.com/visual-cpp-build-tools/)，并选择“使用 C++ 的桌面开发”工作负载。绘制窗口所用的 WebView2 已包含在 Windows 11 中。
 2. 获取仓库，并在根目录安装依赖。
 
    ```sh
@@ -49,6 +52,14 @@ pnpm --filter @alpacawork/desktop tauri build --no-bundle
 之后只需运行 `./target/release/alpacawork-desktop` 即可启动。
 
 在 macOS 上，请按[应用包的构建说明](../../apps/desktop/README.md#macos-app-bundle)（英文）操作。
+
+在 Windows 上，请在仓库根目录用 Developer PowerShell 构建应用和安装程序。首次构建需要几分钟，会使用 Windows 11 自带的 C++ 生成工具和 WebView2。
+
+```powershell
+pnpm --filter @alpacawork/desktop tauri build --bundles nsis
+```
+
+安装程序生成在 `target\release\bundle\nsis\`。运行安装程序安装后，从开始菜单启动 alpacawork。不制作安装程序时，可用 `pnpm --filter @alpacawork/desktop tauri build --no-bundle` 生成 `target\release\alpacawork-desktop.exe` 并直接启动。
 
 启动后，请继续看下面的“连接”。
 
@@ -92,6 +103,8 @@ pnpm --filter @alpacawork/desktop build:preview
 
 如果没有保存 URL，应用会查找这台电脑上正在运行的服务器。启动时连不上，应用会继续尝试。选择“立即重试”可以马上检查，选择“连接设置”可以更换地址。
 
+在 Windows 上，服务器运行在 WSL2 的 Ubuntu 中，应用无法自行查找。首次启动会打开“连接设置”，只提供“使用服务器 URL”；保存的 URL 在下次启动时继续使用。
+
 1. 查出要连接的服务器的 URL。如果是这台电脑上的服务器，在终端运行下面的命令，使用 `localUrl` 中的 URL。
 
    ```sh
@@ -99,6 +112,8 @@ pnpm --filter @alpacawork/desktop build:preview
    ```
 
    要连接其他电脑上的服务器，请先在那台电脑上完成[在手机上使用](remote.md#在手机上使用)的设置，然后在那台电脑上运行同样的命令，使用 `publicUrl` 中的 URL（完成设置前为空）。
+
+   在 Windows 上，请在 Ubuntu 终端中运行同样的命令。显示的 `http://127.0.0.1:5499/` 这样的 URL，在 Ubuntu 运行期间可以从 Windows 打开（[在 Windows 上使用](manage.md#在-windows-上使用)）。
 2. 在“连接设置”中选择“使用服务器 URL”，输入地址后点击“保存并连接”。URL 须以 `http://` 或 `https://` 开头，且不含用户名或密码。设置窗口以操作系统的语言显示（英文时为 "Use a server URL"、"Save and connect"）。
 3. 保存的 URL 在下次启动时也会使用。
 
@@ -111,12 +126,14 @@ pnpm --filter @alpacawork/desktop build:preview
 - 通知：收不到推送通知。应用打开期间，轮到你处理的任务会显示在界面的“待验收”中。要在离开时收到通知，请在浏览器或手机上进行[接收通知](remote.md#接收通知)的设置。
 - 手机的设置：请在浏览器的界面中打开“设置（齿轮）→ 应用和手机”。
 - 更新：用 npm 安装的 alpacawork 请按照[更新](manage.md#更新)更新。这样不会更新应用本身。要更新应用时，请更新仓库并重新构建。由内置服务器版安装的服务器如何更新，尚未确认。
-- 要重新加载，请选择“alpacawork → Reload”，或在 macOS 上按 ⌘R，在 Linux 上按 Ctrl+R。如果重新加载可能丢失未保存的更改，应用会先请你确认。
+- 要重新加载，请选择“alpacawork → Reload”，或在 macOS 上按 ⌘R，在 Windows 和 Linux 上按 Ctrl+R。如果重新加载可能丢失未保存的更改，应用会先请你确认。
+- 链接和文件：任务中的命令和链接会在默认浏览器中打开。在 macOS 和 Windows 上，从访达或资源管理器把文件拖到窗口中即可添加到输入框；放下的文件不会替换当前界面。
 
 ## 无法连接时
 
 - 随时都可以从应用的菜单“alpacawork → Connection Settings…”（`Ctrl+,`）打开“连接设置”。
 - 如果显示“未找到正在运行的本地 alpacawork 服务器”，请用 `alpacawork start` 启动服务器，然后选择“自动连接这台电脑”，或输入服务器的 URL。
+- 在 Windows 上，如果应用一直等待，请打开 Ubuntu 并运行 `alpacawork start`，再确认保存的 URL 与 `alpacawork workspace url` 显示的地址一致。Windows 的连接设置中没有“自动连接这台电脑”。
 - 如果一直显示“正在等待服务器”，请检查服务器是否在运行。要更正已保存的 URL，请打开“连接设置”。要切回这台电脑上的服务器，请选择“自动连接这台电脑”，然后点击“保存并连接”。
 - 如果无法准备随应用提供的 Node.js，请重新构建应用或输入服务器 URL。
 - 如果设置失败，请在 `~/.local/share/alpacawork/desktop-setup/last-error.log` 中查看本次错误。如果已有 alpacawork 技能，请在终端中检查安装内容，或输入服务器的 URL。

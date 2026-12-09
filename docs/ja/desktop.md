@@ -12,21 +12,24 @@
 |---|---|---|
 | できること | 動いている alpacawork のサーバーにつなぐ | 上に加えて、「この PC にサーバーを用意」でこの PC にサーバーを用意する |
 | 使う PC に要るもの | `alpacawork setup` まで済ませたサーバー（または別の PC のサーバーの URL） | なし（Node.js も npm も要りません） |
-| 作れる PC | Linux（x64）、macOS | Linux（x64、glibc）、macOS（Apple シリコン） |
-| できあがるもの | 実行ファイル、または macOS の .app | Linux は Debian パッケージ（.deb）、macOS は .app |
+| 作れる PC | Linux（x64）、macOS、Windows（x64） | Linux（x64、glibc）、macOS（Apple シリコン） |
+| できあがるもの | 実行ファイル、macOS の .app、Windows の .exe インストーラー | Linux は Debian パッケージ（.deb）、macOS は .app |
 
 ## 今の状態
 
 - インストーラーは配っていません。リポジトリのソースから自分でビルドします。
-- 接続専用版の起動と接続を確かめたのは Linux（x64）だけです。macOS と Windows、ほかの PC のサーバーへの接続は確かめていません。
+- 接続専用版の起動と接続を確かめたのは Linux（x64）だけです。macOS の動作と、ほかの PC のサーバーへの接続は確かめていません。
+- Windows 版と NSIS のインストーラーは、CI が同じソースからビルドします。Windows での起動と接続はまだ確かめていません。
 - Linux（x64）で Debian パッケージを作り、試験用のサービス管理で導入を確認しました。macOS の .app のビルドと動作は未確認です。
-- Windows、署名した配布物、アプリの自動更新は、どちらの試作にもありません。
+- 署名した配布物とアプリの自動更新は、どちらの試作にもありません。
 
 ## 準備する
 
 ビルドする PC に次を入れます。サーバー同梱版をほかの PC で使うときも、ビルドはこの PC で行います。
 
 1. ビルドの道具を入れます。Node.js 24.16 以降と pnpm、[rustup](https://rustup.rs/)、Tauri が使うシステムのライブラリが要ります。Ubuntu・Debian で入れるパッケージは [デスクトップ版の開発者向け README](../../apps/desktop/README.md#prerequisites)（英語）にあります。
+
+   Windows では、[Microsoft C++ ビルドツール](https://visualstudio.microsoft.com/visual-cpp-build-tools/) の「C++ によるデスクトップ開発」を入れます。ウィンドウの描画に使う WebView2 は Windows 11 に含まれています。
 2. リポジトリを取得し、ルートで依存物を入れます。
 
    ```sh
@@ -49,6 +52,14 @@ pnpm --filter @alpacawork/desktop tauri build --no-bundle
 2回目からは、`./target/release/alpacawork-desktop` だけで起動します。
 
 macOS では [アプリをビルドして開く手順](../../apps/desktop/README.md#macos-app-bundle)（英語）に従います。
+
+Windows では、リポジトリのルートで Developer PowerShell からアプリとインストーラーをビルドします。初回は数分かかり、Windows 11 にある C++ ビルドツールと WebView2 を使います。
+
+```powershell
+pnpm --filter @alpacawork/desktop tauri build --bundles nsis
+```
+
+インストーラーは `target\release\bundle\nsis\` にできます。実行して入れ、スタートメニューから alpacawork を起動します。インストーラーを作らずに試すときは `pnpm --filter @alpacawork/desktop tauri build --no-bundle` で `target\release\alpacawork-desktop.exe` を作り、直接起動します。
 
 起動したら、下の「つなぐ」に進みます。
 
@@ -92,6 +103,8 @@ pnpm --filter @alpacawork/desktop build:preview
 
 保存した URL が無いとき、アプリはこの PC で動いているサーバーを探します。起動時に接続できなくても、自動で接続を試し続けます。「今すぐ再試行」で次の確認を早めたり、「接続先の設定」で URL を変えたりできます。
 
+Windows では、サーバーは WSL2 の Ubuntu で動くため、アプリからは探せません。初回起動では「接続先の設定」が開き、「サーバー URL を指定」だけを選べます。保存した URL は次の起動でも使われます。
+
 1. つなぐサーバーの URL を調べます。この PC のサーバーなら、ターミナルで次を実行し、`localUrl` の URL を使います。
 
    ```sh
@@ -99,6 +112,8 @@ pnpm --filter @alpacawork/desktop build:preview
    ```
 
    ほかの PC のサーバーにつなぐときは、先にその PC で [スマートフォンで使う](remote.md#スマートフォンで使う) の設定を済ませ、その PC で同じコマンドを実行して `publicUrl` の URL を使います（設定するまでは空です）。
+
+   Windows では、同じコマンドを Ubuntu のターミナルで実行します。表示される `http://127.0.0.1:5499/` のような URL は、Ubuntu が動いている間は Windows からも開けます（[Windows で使うとき](manage.md#windows-で使うとき)）。
 2. 「接続先の設定」で「サーバー URL を指定」を選び、URL を入力して「保存して接続」を押します。URL は `http://` か `https://` で始まり、ユーザー名やパスワードを含まないものにします。設定ウィンドウは OS の言語で表示されます（英語なら "Use a server URL"、"Save and connect"）。
 3. 保存した URL は、次に起動したときも使われます。
 
@@ -111,12 +126,14 @@ pnpm --filter @alpacawork/desktop build:preview
 - 通知: プッシュ通知は届きません。アプリを開いている間は、あなたの番のタスクが画面の「確認待ち」に並びます。離れている間に知らせを受けるには、ブラウザかスマートフォンで [通知を受け取る](remote.md#通知を受け取る) 設定をします。
 - スマートフォンの設定: 「設定（歯車）→ アプリ・スマホ」は、ブラウザの画面で開きます。
 - 更新: npm で入れた alpacawork は [更新する](manage.md#更新する) のとおりに更新します。アプリ自体はそれでは新しくなりません。アプリを新しくするときは、リポジトリを更新してビルドからやり直します。サーバー同梱版で入れたサーバーの更新手順は未確認です。
-- 再読み込みは「alpacawork → Reload」から行います。macOS では ⌘R、Linux では Ctrl+R でも操作できます。保存していない入力が消えるおそれがあれば、確認が出ます。
+- 再読み込みは「alpacawork → Reload」から行います。macOS では ⌘R、Windows と Linux では Ctrl+R でも操作できます。保存していない入力が消えるおそれがあれば、確認が出ます。
+- リンクとファイル: タスク内のコマンドやリンクは、既定のブラウザーで開きます。macOS と Windows では、Finder やエクスプローラーからファイルをウィンドウへドラッグすると入力欄に添付できます。落としたファイルで画面が置き換わることはありません。
 
 ## つながらないとき
 
 - 「接続先の設定」は、アプリのメニュー「alpacawork → Connection Settings…」（`Ctrl+,`）でいつでも開けます。
 - 「起動中のローカルサーバーが見つかりませんでした」と出たら、`alpacawork start` でサーバーを起動して「この PC に自動接続」を選ぶか、URL を入力します。
+- Windows で接続待ちが続くときは、Ubuntu を開いて `alpacawork start` を実行し、保存した URL が `alpacawork workspace url` の表示と合っているか確かめます。Windows の接続先の設定には「この PC に自動接続」はありません。
 - 「サーバーの応答を待っています」が続くときは、サーバーが動いているか確認してください。保存した URL を直すには「接続先の設定」を開きます。この PC のサーバーに切り替えるには「この PC に自動接続」を選び、「保存して接続」を押します。
 - 同梱の Node.js を準備できないときは、試作を作り直すか、サーバー URL を入力します。
 - 導入に失敗したときは `~/.local/share/alpacawork/desktop-setup/last-error.log` に今回の原因が残ります。既存の alpacawork スキルがあるときは、ターミナルでセットアップ内容を確認するか、サーバー URL を入力します。
