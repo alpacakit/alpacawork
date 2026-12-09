@@ -34,8 +34,15 @@
    ```sh
    git clone --branch desktop-tauri-window-and-connection https://github.com/alpacakit/alpacawork.git alpacawork-source
    cd alpacawork-source
-   pnpm install
    ```
+
+   Windows では、PowerShell で次のコマンドを実行してデスクトップ版のビルドに必要な依存物を入れます。
+
+   ```powershell
+   pnpm --filter @alpacawork/desktop install --frozen-lockfile --os=win32 --cpu=x64
+   ```
+
+   Linux と macOS では、リポジトリのルートで `pnpm install` を実行します。
 
 3. 接続専用版を使うときは、使う PC にサーバーを用意します。別の PC のサーバーをすでに利用できる場合は、この手順は不要です。サーバー同梱版では要りません（Linux と macOS のみ対象）。
    - Linux・macOS では、[インストール](../../README.ja.md#インストール) の手順で alpacawork を入れ、`alpacawork setup` まで済ませます。

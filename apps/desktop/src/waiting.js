@@ -55,22 +55,29 @@ async function attempt() {
   clearTimeout(timer);
   trying = true;
   show('trying');
-  try {
-    // On true the desktop side has already sent the window to the server.
-    connected = await invoke('try_server_connection') === true;
-  } catch {
-    connected = false;
-  }
+  // When connected, the desktop side has already sent the window to the server.
+  const result = await invoke('try_server_connection').catch(() => 'waiting');
   trying = false;
+  const needsAddress = result === 'needsAddress';
+  if (needsAddress !== status.hidden) {
+    document.getElementById('waitingTitle').textContent = text[needsAddress ? 'title' : 'waitingTitle'];
+    document.getElementById('waitingHint').textContent = text[needsAddress ? 'required' : 'waitingHint'];
+    document.getElementById('waitingSwitch').hidden = needsAddress;
+    status.hidden = needsAddress;
+    retry.hidden = needsAddress;
+    settings.classList.toggle('primary', needsAddress);
+    if (needsAddress) settings.focus();
+  }
+  connected = result === 'connected';
   if (connected) {
     show('connected');
     return;
   }
-  show('waiting');
+  if (!needsAddress) show('waiting');
   if (retryRequested) {
     retryRequested = false;
     void attempt();
-  } else {
+  } else if (!needsAddress) {
     scheduleNext();
   }
 }

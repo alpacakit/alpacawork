@@ -11,7 +11,7 @@ Both builds have run on Linux x64; the bundled setup was exercised with a test u
 
 ## Prerequisites
 
-- Git, Node.js and pnpm, as for the rest of this repository (`pnpm install` at the root installs the Tauri CLI).
+- Git, Node.js and pnpm, as for the rest of this repository (see the [Windows install command](#windows-nsis-installer) for the Windows Tauri CLI).
 - Rust through [rustup](https://rustup.rs/). The version is pinned in `rust-toolchain.toml` at the repository root; rustup installs it on the first `cargo` or `tauri` command.
 - The system libraries Tauri needs ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)). On Ubuntu or Debian:
 
@@ -92,6 +92,7 @@ The macOS `icon.icns` uses the PWA mark on a black, continuous-corner square, in
 On Windows 11 x64 with Microsoft Edge WebView2, build the connect-only NSIS installer in PowerShell from the repository root (`build:preview` and bundled servers are out of scope on Windows, and no installers are distributed yet):
 
 ```powershell
+pnpm --filter @alpacawork/desktop install --frozen-lockfile --os=win32 --cpu=x64
 pnpm --filter @alpacawork/desktop tauri build --bundles nsis
 ```
 

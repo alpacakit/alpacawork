@@ -34,8 +34,15 @@
    ```sh
    git clone --branch desktop-tauri-window-and-connection https://github.com/alpacakit/alpacawork.git alpacawork-source
    cd alpacawork-source
-   pnpm install
    ```
+
+   在 Windows 上，请在 PowerShell 中运行以下命令，安装构建桌面应用所需的依赖。
+
+   ```powershell
+   pnpm --filter @alpacawork/desktop install --frozen-lockfile --os=win32 --cpu=x64
+   ```
+
+   在 Linux 和 macOS 上，请在仓库根目录运行 `pnpm install`。
 
 3. 使用仅连接版时，在使用它的电脑上准备服务器。如果已经可以使用另一台电脑上的服务器，可以跳过这一步。内置服务器版不需要这一步（仅支持 Linux 和 macOS）。
    - 在 Linux 或 macOS 上，按照 [安装](../../README.zh-CN.md#安装) 的步骤安装 alpacawork，并完成 `alpacawork setup`。

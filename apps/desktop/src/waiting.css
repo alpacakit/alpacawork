@@ -71,6 +71,10 @@
   display: block;
 }
 
+.connection-waiting [hidden] {
+  display: none;
+}
+
 /* What the app is doing now, under a small ring that turns while it keeps trying. */
 .status {
   display: inline-flex;

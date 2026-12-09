@@ -49,6 +49,56 @@ test('a computer the app cannot search for a server starts on the URL it is give
   assert.equal(firstRunNotice({ localSetup: false, localDiscovery: false }), 'firstRunWsl');
 });
 
+test('a desktop that needs an address can connect after the person reopens Settings', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const html = readFileSync(new URL('../apps/desktop/src/waiting.html', import.meta.url), 'utf8');
+  const { window } = new JSDOM(html, { url: 'http://tauri.localhost/waiting.html?lang=ja' });
+  const { document } = window;
+  const globals = { window, document, location: window.location, matchMedia: () => ({ matches: false }) };
+  const original = Object.getOwnPropertyDescriptors(globalThis);
+  const commands: string[] = [];
+  let response = 'needsAddress';
+  window.__TAURI__ = {
+    core: {
+      async invoke(command: string) {
+        commands.push(command);
+        if (command === 'try_server_connection') return response;
+      },
+    },
+  };
+
+  try {
+    for (const [key, value] of Object.entries(globals)) {
+      Object.defineProperty(globalThis, key, { configurable: true, value });
+    }
+    await import('../apps/desktop/src/waiting.js');
+    await setImmediate();
+    const settings = document.querySelector<HTMLButtonElement>('#settings')!;
+    const status = document.getElementById('status')!;
+    assert.equal(status.hidden, true);
+    assert.equal(document.getElementById('retry')!.hidden, true);
+
+    settings.click();
+    assert.equal(commands.at(-1), 'open_waiting_connection_settings');
+    response = 'waiting';
+    window.dispatchEvent(new window.Event('alpacawork:retry-connection'));
+    await setImmediate();
+    assert.equal(status.hidden, false);
+    assert.equal(status.dataset.state, 'waiting');
+
+    response = 'connected';
+    window.dispatchEvent(new window.Event('alpacawork:retry-connection'));
+    await setImmediate();
+    assert.equal(status.dataset.state, 'connected');
+  } finally {
+    for (const key of Object.keys(globals)) {
+      if (original[key]) Object.defineProperty(globalThis, key, original[key]);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+    window.close();
+  }
+});
+
 test('a dropped file or link cannot replace the desktop page', () => {
   const script = readFileSync(new URL('../apps/desktop/src-tauri/src/file-drop.js', import.meta.url), 'utf8');
   const { window } = new JSDOM('', { url: 'https://workspace.example.test/', runScripts: 'outside-only' });

@@ -221,42 +221,53 @@ fn reload_main(app: &AppHandle) -> tauri::Result<()> {
     })
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+enum ConnectionAttempt {
+    Waiting,
+    Connected,
+    NeedsAddress,
+}
+
 #[tauri::command]
-async fn try_server_connection(window: WebviewWindow) -> Result<bool, &'static str> {
+async fn try_server_connection(window: WebviewWindow) -> Result<ConnectionAttempt, &'static str> {
     if !is_waiting(&window) {
         return Err("open");
     }
     let connection = window.state::<ServerConnection>();
     let change = window.state::<ConnectionChange>();
     let Phase::Waiting(target) = connection.phase() else {
-        return Ok(true);
+        return Ok(ConnectionAttempt::Connected);
     };
     if change.0.load(Ordering::Acquire) {
-        return Ok(false);
+        return Ok(ConnectionAttempt::Waiting);
     }
     let (url, phase) = match &target {
+        Target::Local if !LOCAL_DISCOVERY_SUPPORTED => {
+            return Ok(ConnectionAttempt::NeedsAddress);
+        }
         Target::Local => {
             let Some(url) = find_local(window.app_handle()).await else {
-                return Ok(false);
+                return Ok(ConnectionAttempt::Waiting);
             };
             let Some(server) = connection.identify_local(url.clone()).await else {
-                return Ok(false);
+                return Ok(ConnectionAttempt::Waiting);
             };
             (url, server.phase())
         }
         Target::Address(url) if connection.responds(url).await => (url.clone(), Phase::Manual),
-        Target::Address(_) => return Ok(false),
+        Target::Address(_) => return Ok(ConnectionAttempt::Waiting),
     };
     // Give an explicit connection change priority over a background check.
     let Ok(_guard) = change.begin() else {
-        return Ok(false);
+        return Ok(ConnectionAttempt::Waiting);
     };
     if connection.phase() != Phase::Waiting(target) || !is_waiting(&window) {
-        return Ok(false);
+        return Ok(ConnectionAttempt::Waiting);
     }
     navigate_server(&window, url)?;
     connection.set_phase(phase);
-    Ok(true)
+    Ok(ConnectionAttempt::Connected)
 }
 
 async fn find_local(app: &AppHandle) -> Option<Url> {

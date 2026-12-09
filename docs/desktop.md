@@ -34,8 +34,15 @@ Install these on the PC you build on. To use the app with a bundled server on an
    ```sh
    git clone --branch desktop-tauri-window-and-connection https://github.com/alpacakit/alpacawork.git alpacawork-source
    cd alpacawork-source
-   pnpm install
    ```
+
+   On Windows, install the desktop build dependencies in PowerShell with the following command.
+
+   ```powershell
+   pnpm --filter @alpacawork/desktop install --frozen-lockfile --os=win32 --cpu=x64
+   ```
+
+   On Linux and macOS, run `pnpm install` from the repository root.
 
 3. For the connect-only app, prepare the server on the PC you use it on. If you can already connect to a server on another PC, skip this step. The app with a bundled server doesn't need this (Linux and macOS only).
    - On Linux or macOS, install alpacawork as in [Install](../README.md#install), up to `alpacawork setup`.

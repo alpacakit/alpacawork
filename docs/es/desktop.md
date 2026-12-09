@@ -34,8 +34,15 @@ Instala lo siguiente en el PC donde compilas. Aunque vayas a usar la app con ser
    ```sh
    git clone --branch desktop-tauri-window-and-connection https://github.com/alpacakit/alpacawork.git alpacawork-source
    cd alpacawork-source
-   pnpm install
    ```
+
+   En Windows, instala las dependencias de compilación de la aplicación desde PowerShell con este comando.
+
+   ```powershell
+   pnpm --filter @alpacawork/desktop install --frozen-lockfile --os=win32 --cpu=x64
+   ```
+
+   En Linux y macOS, ejecuta `pnpm install` desde la raíz del repositorio.
 
 3. Para la app solo de conexión, prepara el servidor en el PC donde la usas. Si ya puedes conectarte a un servidor en otro PC, omite este paso. La app con servidor incluido no lo necesita (solo Linux y macOS).
    - En Linux o macOS, instala alpacawork como en [Instalar](../../README.es.md#instalar), hasta `alpacawork setup`.

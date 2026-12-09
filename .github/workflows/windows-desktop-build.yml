@@ -36,7 +36,7 @@ jobs:
         run: corepack enable
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm --filter @alpacawork/desktop install --frozen-lockfile --os=win32 --cpu=x64
 
       # rust-toolchain.toml names the version and components for every machine.
       - name: Install the pinned Rust toolchain
