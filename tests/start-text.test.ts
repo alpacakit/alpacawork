@@ -158,6 +158,11 @@ test('a continuation repeats the project policy only when a project of the chain
     assert.equal(headings(changed)[0], POLICY.slice(3));
     assert.ok(changed.includes('Summary: Accounting releases\n\nShip a small increment'));
   }
+  // A removed policy is said to be gone, since the system instructions may still carry it.
+  await w.commands.update({ id: w.project, values: { project_summary: null, project_policy: null },
+    expectedTaskHash: (await w.tasks.get(w.project)).hash });
+  for (const responsible of [true, false])
+    assert.ok((await launch(w, work, { responsible, mode: 'continue', since })).includes(`${POLICY}\nNone since your previous request.`));
 });
 
 test('the system instructions name the role and the user\'s saved language, and say to open skills again after a compaction', async t => {

@@ -290,8 +290,11 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
   const { tree } = source, task = taskOf(tree, taskId), continued = mode === 'continue';
   const sinceAt = since === null ? null : Date.parse(since);
   // A new conversation's system instructions carry the policy chain; a continuation repeats it when it changed.
-  const changedPolicy = continued && (sinceAt === null || chainChanged(tree, task, sinceAt)) ? policySections(source, taskId,
-    'Changed since your previous request; this replaces the policy in your system instructions. Listed from the root project down.') : null;
+  const changed = continued && (sinceAt === null || chainChanged(tree, task, sinceAt));
+  const lead = 'Changed since your previous request. Where it differs from the policy in your system instructions, the ' +
+    `latest is in alpacawork task get --task <project ID>.`;
+  const changedPolicy = changed ? policySections(source, taskId, `${lead} Listed from the root project down.`) ?? {
+    full: section('Project policy', ['None since your previous request.']), short: section('Project policy', ['None since your previous request.']) } : null;
   const policy: Part | null = changedPolicy && { full: () => changedPolicy.full, short: changedPolicy.short };
   const message = section('Request', author ? [AUTHOR_LINE[author], body] : [body]);
   const checks = checklistPart(checklist, review);
