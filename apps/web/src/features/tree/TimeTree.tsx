@@ -25,7 +25,6 @@ import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { Task, WorkspaceInfo } from "@/data/types";
 import type { BelowRun, TaskHistory } from "@/domain/time-history";
-import type { TimePeopleIndex } from "@/domain/people";
 import { belowOf, chronologyKey, newTimeProjectionHeld, projectTimePeople, timeHistories, timeHistoryBases, type HeldBase, type HeldHistory } from "./time-people";
 import { pageRow } from "@/data/read-model";
 import { childProgress, childrenOf, descendants, pathTo, type TaskIndex } from "@/domain/tasks";
@@ -37,7 +36,7 @@ import { RowEnd, RowTime, RowTimeRoom } from "./RowStatus";
 import { capitalized, dayAge, dayClock, dayHeading } from "@/domain/day-clock";
 import type { FinishWords } from "@/domain/finish-words";
 import { saysRuns } from "@/domain/row-status";
-import { advanceNow, useNow } from "@/state/clock";
+import { advanceNow, useNow, useToday } from "@/state/clock";
 import { useTimeView } from "@/state/time-view";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { ListScroll } from "@/features/shell/ListScroll";
@@ -115,15 +114,16 @@ type Node = { task: Task; path: string[]; lifted: boolean; row: HomeRow | null;
   day: number | null;
   /** A row as its page holds it (a list kept as of an earlier time, or a row the index does not hold yet): drawn, but no fact of the workspace's and never read. */
   dated?: boolean };
-type Shared = {
-  drawing: DrawingSource;
-  index: TaskIndex; timePeople: TimePeopleIndex | null; narrow: boolean; screen: number; lead: number;
+type ListColumns = {
+  narrow: boolean; labelWidth: number;
   /** The speed column's width at the title column's end, within `lead`; 0 when there is none. Only In progress rows
    *  and their heading draw it: every other row's title runs on over its width. */
   lane: number;
   /** The strips are always beside the rows on a wide sheet; on a narrow one only when asked for (Time). */
   strips: boolean;
 };
+type Shared = ListColumns & { drawing: DrawingSource; index: TaskIndex };
+
 /** A day as drawn, its rows' nodes. */
 type Part = { day: Day<Listed>; nodes: Node[] };
 /** A section's fold of the days before as drawn: closed, it has no parts. */
@@ -155,16 +155,13 @@ export function timelineWindow(old: { from: number; to: number } | null, seen: {
     to: Math.ceil(seen.to / step) * step + step };
   return old?.from === next.from && old.to === next.to ? old : next;
 }
-type RowTime = {
-  histories: ReadonlyMap<string, TaskHistory | null> | null; scale: Scale; pieces: Piece[]; now: number;
-  seen: { from: number; to: number } | null; show: (from: number, to: number) => void;
-};
+type RowTime = { scale: Scale; pieces: Piece[]; now: number };
+type Seen = { from: number; to: number };
+const ColumnsContext = createContext<ListColumns | null>(null);
 const RowTimeContext = createContext<RowTime | null>(null);
-const useRowTime = () => {
-  const value = useContext(RowTimeContext);
-  if (!value) throw new Error("Time row needs its clock and scale");
-  return value;
-};
+const RowHistoriesContext = createContext<ReadonlyMap<string, TaskHistory | null> | null>(null);
+const StripWidthContext = createContext(0);
+const StripEdgesContext = createContext<{ seen: Seen | null; show: (from: number, to: number) => void } | null>(null);
 
 /** The list with its time strips. */
 /** `entering`: drawn in place of the analysis just now, so its lines come in (useListEntrance). */
@@ -176,21 +173,10 @@ export const TimeTree = memo(function TimeTree({ entering = false }: { entering?
 });
 
 function TimeTreeList({ entering, project }: { entering: boolean; project: string | null }) {
-  const { t, i18n } = useTranslation("tree");
-  const { t: pt } = useTranslation("people");
   const index = useTaskIndex();
   const drawing = useWorkspaceSelector(data => data.drawing);
-  const people = usePeople();
   const root = useWorkspaceInfo(info => info.root);
-  const now = useNow();
-  const narrow = useNarrow();
-  const preferred = useTimeView((state) => state.viewMs);
-  const [preview, setPreview] = useState<{ preferred: typeof preferred; viewMs: number } | null>(null);
-  // A jump to earlier activity holds its own zoom only while reading the same list at the same preference.
-  const inPreview = preview !== null && preview.preferred === preferred;
-  if (preview && !inPreview) setPreview(null);
-  const chosen = inPreview ? preview.viewMs : preferred;
-  const stripsAsked = useTimeView((state) => state.strips);
+  const today = new Date(useToday()).setHours(23, 59, 59, 999);
   // The home list as the server projects it for the project in view: its rows by section and each section's count.
   const home = useHomeList();
   // The page's opening time ends where its list first shows rows.
@@ -217,18 +203,12 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
     return ids;
   }, [finished.data]);
   const finishedSentinel = useRef<HTMLDivElement>(null);
-  const toggle = (fold: Fold, open: boolean) => {
-    foldsOpen.set(storedWith(foldsOpen.get(), fold, !open));
-    if (open) setOpened((was) => without(was, fold.key));
-  };
   const box = useRef<HTMLDivElement>(null);
-  const sheetRef = useRef<HTMLDivElement>(null), markRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   usePageSentinel(finishedSentinel, finished, box);
   // Rows outside the vertical viewport keep their space, but have no time drawing to recompute
   // for each zoom. Keep one small screen margin so ordinary scrolling reveals a finished strip.
   const [visibleRows, setVisibleRows] = useState<ReadonlySet<string> | null>(() => typeof IntersectionObserver === "undefined" ? null : new Set());
-  // The days turn at the reader's midnight, not with every tick.
-  const today = new Date(now).setHours(23, 59, 59, 999);
   const { tree, sections, listed, daysBySection, lanes } = useMemo(() => {
     // Each Task the home list lists has its own row, in its section, in the order the server lists them.
     const listed: Record<HomeSection, Listed[]> = { doing: [], error: [], review: [], awaited: [], held: [], todo: [], done: [] };
@@ -310,8 +290,6 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // A task added, moving to another section or leaving one: the rows glide to their new places.
   // Measure row rearrangements within their sheet: pulling moves that whole sheet, not its rows.
   useListMotion(sheetRef, [rowLayout], undefined, undefined, { within: box });
-  const strips = !narrow || stripsAsked;
-
   const rowNodes = tree.nodes;
   const visibleIds = useMemo(() => {
     const ids = new Set<string>();
@@ -320,6 +298,75 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
     }
     return [...ids];
   }, [rowNodes, visibleRows]);
+  return <ListTimeline root={root} box={box} sheetRef={sheetRef} drawing={drawing} index={index}
+    rowNodes={rowNodes} visibleIds={visibleIds} lanes={lanes} empty={sections.length === 0} entering={entering} welcome={welcome}>
+    <RevealReaderRow index={index} listed={listed} daysBySection={daysBySection} opened={opened} setOpened={setOpened} setMore={setMore} />
+    <ListSections sections={sections} visibleRows={visibleRows} drawing={drawing} index={index}
+      finished={finished} finishedRead={finishedRead} finishedSentinel={finishedSentinel} setOpened={setOpened} setMore={setMore} />
+  </ListTimeline>;
+}
+
+/** Sections and labels need column widths, while their time strips also need the moving axis. */
+function ListSections({ sections, visibleRows, drawing, index, finished, finishedRead, finishedSentinel, setOpened, setMore }: {
+  sections: Section[]; visibleRows: ReadonlySet<string> | null; drawing: DrawingSource; index: TaskIndex;
+  finished: PageRead; finishedRead: ReadView; finishedSentinel: RefObject<HTMLDivElement | null>;
+  setOpened: Dispatch<SetStateAction<ReadonlySet<string>>>; setMore: Dispatch<SetStateAction<ReadonlySet<HomeSection>>>;
+}) {
+  const { t } = useTranslation("tree");
+  const columns = useContext(ColumnsContext);
+  if (!columns) throw new Error("List sections need their column widths");
+  const shared = useMemo<Shared>(() => ({ ...columns, index, drawing }), [columns, index, drawing]);
+  const toggle = (fold: Fold, open: boolean) => {
+    foldsOpen.set(storedWith(foldsOpen.get(), fold, !open));
+    if (open) setOpened((was) => without(was, fold.key));
+  };
+  return <>
+    {sections.map((section, at) => <Fragment key={section.section}>
+      <SectionHead section={section} first={at === 0} shared={shared} onToggle={() => toggle(foldOf(section.section), section.open)} />
+      <Rows nodes={section.nodes} shared={shared} visibleRows={visibleRows} />
+      {section.open && section.count === 0 && !section.days.length && SECTION_START[section.section].days && <NoneLine section={section.section} shared={shared} />}
+      {section.days.map(({ day, nodes }) => <Fragment key={day.key}>
+        <DayHead section={section.section} day={day} shared={shared} />
+        <Rows nodes={nodes} shared={shared} visibleRows={visibleRows} />
+      </Fragment>)}
+      {section.earlier && <>
+        <DayHead section={section.section} shared={shared} fold={section.earlier}
+          onToggle={() => section.earlier && toggle(section.earlier.fold, section.earlier.open)} />
+        {section.earlier.parts.map(({ day, nodes }) => <Fragment key={day.key}>
+          <DayLine section={section.section} day={day} shared={shared} />
+          <Rows nodes={nodes} shared={shared} visibleRows={visibleRows} />
+        </Fragment>)}
+      </>}
+      {section.section === "done" && section.open && <div className="bg-bg"><PageTail page={finished} read={finishedRead} sentinel={finishedSentinel} shared={shared} /></div>}
+      {section.hidden !== null && <SectionLine shared={shared} data={{ "data-group-more": section.section, "data-motion-key": `more:${section.section}` }}>
+        <button type="button" aria-expanded={section.hidden === 0} onClick={() => setMore((was) => was.has(section.section) ? without(was, section.section) : new Set(was).add(section.section))}
+          className={LINE_PRESS}>{section.hidden > 0 ? t("home.more", { count: section.hidden }) : t("home.less")}</button>
+      </SectionLine>}
+      {section.section === "done" && section.open && <div className="bg-bg"><div data-time-shelved style={frozen(shared)} className="sticky left-0 py-1">
+        <ul className="m-0 list-none p-0"><ShelvedRow /></ul></div></div>}
+    </Fragment>)}
+  </>;
+}
+
+/** The axis and its window belong to the sheet that draws and scrolls them. */
+function ListTimeline({ root, box, sheetRef, drawing, index, rowNodes, visibleIds, lanes, empty, entering, welcome, children }: {
+  root: string; box: RefObject<HTMLDivElement | null>; sheetRef: RefObject<HTMLDivElement | null>; drawing: DrawingSource; index: TaskIndex;
+  rowNodes: Node[]; visibleIds: string[]; lanes: string; empty: boolean; entering: boolean; welcome: boolean; children: ReactNode;
+}) {
+  const { t } = useTranslation("tree");
+  const { t: pt, i18n } = useTranslation("people");
+  const now = useNow();
+  const narrow = useNarrow();
+  const people = usePeople();
+  const markRef = useRef<HTMLDivElement>(null);
+  const preferred = useTimeView((state) => state.viewMs);
+  const [preview, setPreview] = useState<{ preferred: typeof preferred; viewMs: number } | null>(null);
+  // A jump to earlier activity holds its own zoom only while reading the same list at the same preference.
+  const inPreview = preview !== null && preview.preferred === preferred;
+  if (preview && !inPreview) setPreview(null);
+  const chosen = inPreview ? preview.viewMs : preferred;
+  const stripsAsked = useTimeView((state) => state.strips);
+  const strips = !narrow || stripsAsked;
   // The chronology is read for the strips; a phone's list without them (Time not asked for) reads none.
   const needsTimeline = strips && visibleIds.length > 0;
   const [windowRange, setWindowRange] = useState<{ from: number; to: number } | null>(null);
@@ -338,7 +385,6 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // Only strips consume the acquired chronology. Keep held identities while Time is hidden;
   // reopening projects the latest people and pages, including before the axis is ready.
   const projected = useMemo(() => strips ? projectTimePeople(people, timelineLanes, projection.current) : null, [chronology, timelineLanes, strips]);
-  const timePeople = projected?.timePeople ?? null;
   // The Runs under each row come from the window the list reads now.
   const heldBelow = useRef({ lanes: [] as readonly TaskTimelineLaneDTO[], below: new Map<string, BelowRun[]>() });
   const below = useMemo(() => belowOf(timeline.shown, heldBelow.current), [timeline.shown]);
@@ -414,22 +460,21 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   useListEntrance(box, entering, rowNodes.length > 0 && (!strips || axisReady && visibleIds.length > 0), lead);
   const keys = (event: KeyboardEvent<HTMLDivElement>) => stripKeys(event, strip, showAll,
     (box.current?.getBoundingClientRect().left ?? 0) + lead + strip.screen / 2);
-  const shared = useMemo<Shared>(() => ({ drawing, index, timePeople, narrow,
-    screen: strip.screen, lead, lane, strips: strips && axisReady }),
-    [drawing, index, timePeople, narrow, strip.screen, lead, lane, strips, axisReady]);
+  const labelWidth = narrow ? strip.screen : lead;
+  const columnsShown = useMemo<ListColumns>(() => ({ narrow, labelWidth, lane, strips: strips && axisReady }),
+    [narrow, labelWidth, lane, strips, axisReady]);
   const stripRef = useRef(strip);
   stripRef.current = strip;
   const showTime = useMemo(() => (start: number, end: number) => stripRef.current.show(start, end,
     (viewMs) => setPreview({ preferred, viewMs })), [preferred]);
-  const rowTime = useMemo<RowTime>(() => ({ histories, scale, pieces, now, seen, show: showTime }),
-    [histories, scale, pieces, now, seen, showTime]);
+  const rowTime = useMemo<RowTime>(() => ({ scale, pieces, now }), [scale, pieces, now]);
+  const edges = useMemo(() => ({ seen, show: showTime }), [seen, showTime]);
   // A pull briefly opens a new stream itself. As with the progress line, only the shown offline state
   // disables it: a blip is treated as the progress line treats it, and the hook owns ending any pull when it is disabled.
   usePullToRefresh(box, sheetRef, markRef, narrow && !offlineShown, () => useConnection.getState().refresh());
   // A phone has one 44px clock row (h-11, which grows with the reader's text size as the clock does); only an actual
   // clock row reserves its own height.
   // A list with no section drawn has no time to read: no clock row and no ground either.
-  const empty = sections.length === 0;
   const k = textScale(), row = 44 * k;
   const head = empty ? 0 : !narrow ? clockHeight(k) + 1 : strips ? row + 1 : 0;
 
@@ -437,11 +482,10 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   return (
     <ListScroll ref={box} data-time-tree style={{ scrollPaddingTop: `calc(var(--bar-in) + ${head}px)`, ...narrow && { overscrollBehaviorY: "none" } }} tabIndex={0} onKeyDown={strips ? keys : undefined} aria-description={strips ? t("timeView.help") : undefined}
       className="isolate outline-none focus-visible:ring-1 focus-visible:ring-line">
-      <RevealReaderRow index={index} listed={listed} daysBySection={daysBySection} opened={opened} setOpened={setOpened} setMore={setMore} />
       <div className="sticky left-0 w-0"><BarRoom /></div>
       <div ref={sheetRef} style={{ width: lead + strip.width, "--head": `${head}px` } as CSSProperties} className="relative min-w-full">
         {strips && axisReady && !narrow && !empty && <Ground pieces={pieces} width={strip.width} now={now} lead={lead} seen={seen} />}
-        {narrow && <div style={frozen(shared)} className="sticky left-0 h-0"><PullMark mark={markRef} /></div>}
+        {narrow && <div style={frozen(columnsShown)} className="sticky left-0 h-0"><PullMark mark={markRef} /></div>}
         {/* The frozen top: the title column and the clock over the strip, kept under what is left
             of the bar over the list. */}
         {head > 0 && <div className={cn("sticky top-(--bar-h) translate-y-[calc(var(--bar-in)-var(--bar-h))] z-20 flex border-b border-rule bg-bg transition-transform duration-(--motion-base) ease-(--bar-ease) motion-reduce:transition-none", narrow && "flex-col")}>
@@ -456,42 +500,23 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
         </div>}
         {/* Only when no axis is drawn. Out of reach with none read here it says the axis is not on this device, not the
             failure again; an axis drawn in its stead (one read earlier, out of reach only) needs no note. */}
-        {axis.error && !axisReady && <div style={frozen(shared)}>{offline ? <ReadNote kind="absent" className="px-1 py-1.5">{t("timeView.axisAbsent")}</ReadNote>
+        {axis.error && !axisReady && <div style={frozen(columnsShown)}>{offline ? <ReadNote kind="absent" className="px-1 py-1.5">{t("timeView.axisAbsent")}</ReadNote>
           : <ReadFailure error={axis.error} retry={axis.retry} />}</div>}
         {/* A failed strip read must not move its rows and thereby change which rows are read. */}
         {needsTimeline && windowRange !== null && <div data-timeline-read
-          style={{ ...frozen(shared), top: `calc(var(--bar-in) + ${head}px)` }} className="sticky left-0 z-30 h-0">
+          style={{ ...frozen(columnsShown), top: `calc(var(--bar-in) + ${head}px)` }} className="sticky left-0 z-30 h-0">
           <div className="bg-bg">{timeline.absent ? <ReadNote kind="absent" className="py-1.5 pr-2 pl-4" />
             : timeline.error && !offline && <ReadFailure error={timeline.error} retry={timeline.retry} />}</div>
         </div>}
-        <RowTimeContext.Provider value={rowTime}>
-          {<>
-            {sections.map((section, at) => <Fragment key={section.section}>
-              <SectionHead section={section} first={at === 0} shared={shared} onToggle={() => toggle(foldOf(section.section), section.open)} />
-              <Rows nodes={section.nodes} shared={shared} visibleRows={visibleRows} />
-              {section.open && section.count === 0 && !section.days.length && SECTION_START[section.section].days && <NoneLine section={section.section} shared={shared} />}
-              {section.days.map(({ day, nodes }) => <Fragment key={day.key}>
-                <DayHead section={section.section} day={day} shared={shared} />
-                <Rows nodes={nodes} shared={shared} visibleRows={visibleRows} />
-              </Fragment>)}
-              {section.earlier && <>
-                <DayHead section={section.section} shared={shared} fold={section.earlier}
-                  onToggle={() => section.earlier && toggle(section.earlier.fold, section.earlier.open)} />
-                {section.earlier.parts.map(({ day, nodes }) => <Fragment key={day.key}>
-                  <DayLine section={section.section} day={day} shared={shared} />
-                  <Rows nodes={nodes} shared={shared} visibleRows={visibleRows} />
-                </Fragment>)}
-              </>}
-              {section.section === "done" && section.open && <div className="bg-bg"><PageTail page={finished} read={finishedRead} sentinel={finishedSentinel} shared={shared} /></div>}
-              {section.hidden !== null && <SectionLine shared={shared} data={{ "data-group-more": section.section, "data-motion-key": `more:${section.section}` }}>
-                <button type="button" aria-expanded={section.hidden === 0} onClick={() => setMore((was) => was.has(section.section) ? without(was, section.section) : new Set(was).add(section.section))}
-                  className={LINE_PRESS}>{section.hidden > 0 ? t("home.more", { count: section.hidden }) : t("home.less")}</button>
-              </SectionLine>}
-              {section.section === "done" && section.open && <div className="bg-bg"><div data-time-shelved style={frozen(shared)} className="sticky left-0 py-1">
-                <ul className="m-0 list-none p-0"><ShelvedRow /></ul></div></div>}
-            </Fragment>)}
-          </>}
-        </RowTimeContext.Provider>
+        <ColumnsContext.Provider value={columnsShown}>
+          <StripWidthContext.Provider value={strip.width}>
+            <RowTimeContext.Provider value={rowTime}>
+              <RowHistoriesContext.Provider value={histories}>
+                <StripEdgesContext.Provider value={edges}>{children}</StripEdgesContext.Provider>
+              </RowHistoriesContext.Provider>
+            </RowTimeContext.Provider>
+          </StripWidthContext.Provider>
+        </ColumnsContext.Provider>
         {/* The rule down the sheet at the pointed time; on a narrow screen the titles lie across the strips, so the clock alone says it. */}
         {!narrow && <ProbeRule place="list" pieces={pieces} lead={lead} scroller={box} />}
         {/* In the sheet a pull moves; as wide as the list's box, whatever the strip's width. */}
@@ -650,7 +675,7 @@ function DayHead(props: { section: HomeSection; shared: Shared } &
   const { section, shared, fold, onToggle } = props;
   const { t, i18n } = useTranslation("people");
   const { t: tt } = useTranslation("tree");
-  const now = useNow();
+  const today = useToday();
   const { day, key, count } = props.fold ? { day: null, key: props.fold.fold.key, count: props.fold.count }
     : { day: props.day, key: `${section}/${props.day.key}`, count: props.day.rows.length };
   // The first stands right under the section's heading, which has the room above it.
@@ -659,7 +684,7 @@ function DayHead(props: { section: HomeSection; shared: Shared } &
   const line = cn(DAY_LINE, first && "pt-2", count > 0 && "narrow:min-h-11");
   const words = <span className={DAY_WORDS}>
     <span className={cn(DAY_WORD, "font-medium text-ink")}>{day ? dayAge(day.age, t) : t("day.earlier")}</span>
-    {day?.at != null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, now, t, i18n.language).date}</span>}
+    {day?.at != null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, today, t, i18n.language).date}</span>}
     {count > 0 ? <span className={cn(DAY_WORD, "tabular-nums")}>{count}</span> : <span className={NONE_WORDS}>{tt("home.turnNone")}</span>}
     {fold && <TextMark><span className={cn("block size-3 transition-transform motion-reduce:transition-none", fold.open && "rotate-90")}><Icon name="right" className="block size-full" /></span></TextMark>}
   </span>;
@@ -672,12 +697,12 @@ function DayHead(props: { section: HomeSection; shared: Shared } &
 /** A day's name over its rows in the open fold of the days before, closer and quieter than the fold's line. */
 function DayLine({ section, day, shared }: { section: HomeSection; day: Day<Listed>; shared: Shared }) {
   const { t, i18n } = useTranslation("people");
-  const now = useNow();
+  const today = useToday();
   return <SectionLine shared={shared} data={{ "data-day-line": section, "data-motion-key": `day:${section}/${day.key}` }}>
     <h3 className={cn(DAY_LINE, "m-0 pt-3 font-normal")}>
       <span className={DAY_WORDS}>
         <span className={cn(DAY_WORD, "font-medium")}>{day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t)}</span>
-        {day.at !== null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, now, t, i18n.language).date}</span>}
+        {day.at !== null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, today, t, i18n.language).date}</span>}
       </span>
     </h3>
   </SectionLine>;
@@ -695,7 +720,7 @@ function sectionTops(rows: readonly Listed[], index: TaskIndex) {
  */
 const columnEdge = (shared: Shared) => !shared.narrow && "border-r border-rule";
 /** What stays at the left while the strip scrolls: as wide as the title column, or the screen on a narrow one. */
-const frozen = (shared: Shared) => ({ width: shared.narrow ? shared.screen : shared.lead });
+const frozen = (columns: ListColumns) => ({ width: columns.labelWidth });
 
 type TaskRowProps = { node: Node; shared: Shared; visible: boolean };
 const sameRowItems = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((item, at) => item === b[at]);
@@ -704,12 +729,11 @@ const sameRowScope = (a: TaskRowProps, b: TaskRowProps) => {
   if (id !== b.node.task.id || a.node.task !== b.node.task ||
     a.node.lifted !== b.node.lifted || a.node.day !== b.node.day || a.node.row !== b.node.row || a.node.dated !== b.node.dated || !sameRowItems(a.node.path, b.node.path)) return false;
   const x = a.shared, y = b.shared;
-  if (!sameDrawingSource(x.drawing, y.drawing) || x.narrow !== y.narrow || x.screen !== y.screen || x.lead !== y.lead || x.lane !== y.lane || x.strips !== y.strips ||
+  if (!sameDrawingSource(x.drawing, y.drawing) || x.narrow !== y.narrow || x.labelWidth !== y.labelWidth || x.lane !== y.lane || x.strips !== y.strips ||
     a.visible !== b.visible) return false;
   // Node props and viewport membership live outside Shared and must be checked first.
-  if (x.index === y.index && x.timePeople === y.timePeople) return true;
-  // A home row's own subtree supplies its progress and rolled-up marks. A change
-  // elsewhere in the index does not change its label or its strip.
+  if (x.index === y.index) return true;
+  // A home row's own subtree supplies its progress. A change elsewhere in the index does not change its label.
   const before = [a.node.task, ...descendants(id, x.index)];
   const after = [b.node.task, ...descendants(id, y.index)];
   if (!sameRowItems(before, after)) return false;
@@ -717,12 +741,6 @@ const sameRowScope = (a: TaskRowProps, b: TaskRowProps) => {
     const taskId = task.id;
     const left = x.index.childCounts?.[taskId], right = y.index.childCounts?.[taskId];
     if (left?.live !== right?.live || left?.finished !== right?.finished) return false;
-    if (x.timePeople !== y.timePeople) {
-      const beforeRuns = x.timePeople?.runsByTask.get(taskId), afterRuns = y.timePeople?.runsByTask.get(taskId);
-      if (x.timePeople?.tasks.get(taskId) !== y.timePeople?.tasks.get(taskId) ||
-        (beforeRuns?.length ?? 0) !== (afterRuns?.length ?? 0) ||
-        beforeRuns?.some((run, at) => run !== afterRuns?.[at])) return false;
-    }
   }
   for (const ancestor of a.node.path) if (x.index.byId.get(ancestor) !== y.index.byId.get(ancestor)) return false;
   return true;
@@ -813,7 +831,7 @@ const TaskRow = memo(function TaskRow({ node, shared, visible }: TaskRowProps) {
           </>}
         </div>
         {shared.strips && (visible
-          ? <RowStrip node={node} narrow={narrow} level={level} title={title} enter={enter} />
+          ? <RowHistory node={node} narrow={narrow} level={level} title={title} enter={enter} />
           : <EmptyStrip height={level.height} />)}
       </div>
     </li>
@@ -821,8 +839,8 @@ const TaskRow = memo(function TaskRow({ node, shared, visible }: TaskRowProps) {
 }, sameRowScope);
 
 function EmptyStrip({ height }: { height: number }) {
-  const { scale } = useRowTime();
-  return <svg data-time-strip width={scale.width} height={height} className="block flex-none" aria-hidden="true" />;
+  const width = useContext(StripWidthContext);
+  return <svg data-time-strip width={width} height={height} className="block flex-none" aria-hidden="true" />;
 }
 
 /**
@@ -856,12 +874,13 @@ const listedTask = ({ task, row }: Listed): Task => row ? { ...task, homeRow: ro
 /** A row's end words on its strip: none on an Awaiting review row (saysRuns), whose icon says the review. */
 const stripFinish = (node: Node, finish: FinishWords | null) => saysRuns(listedTask(node)) ? finish : null;
 
-/** The clock and moving scale reach only the strip; the row's controls keep their identity. */
-function RowStrip({ node, narrow, level, title, enter }: { node: Node; narrow: boolean; level: Level;
-  title: RefObject<HTMLButtonElement | null>; enter: RefObject<(() => void) | null> }) {
-  const { histories, scale, pieces, now, seen, show } = useRowTime();
-  return <Strip node={node} narrow={narrow} level={level} title={title} enter={enter} history={histories?.get(node.task.id) ?? null}
-    scale={scale} pieces={pieces} now={now} seen={seen} show={show} />;
+type RowStripProps = { node: Node; narrow: boolean; level: Level;
+  title: RefObject<HTMLButtonElement | null>; enter: RefObject<(() => void) | null> };
+
+/** Pass the held history of this row through to its strip. */
+function RowHistory(props: RowStripProps) {
+  const histories = useContext(RowHistoriesContext);
+  return <RowStrip {...props} history={histories?.get(props.node.task.id) ?? null} />;
 }
 
 // One at work is a band about the row's middle, standing where the title's letters stand; more at once rise over it
@@ -871,10 +890,10 @@ const WIDE_STRIP_LEVEL: Readonly<Level> = { height: WIDE_ROW, base: 21, unit: 10
 export const STRIP_LEVELS = { narrow: NARROW_STRIP_LEVEL, wide: WIDE_STRIP_LEVEL };
 
 /** One row's line, drawn again only when its own history or the shared clock and scale change. */
-const Strip = memo(function Strip({ node, narrow, level, title, enter, history, scale, pieces, now, seen, show }: { node: Node; narrow: boolean; level: Level;
-  title: RefObject<HTMLButtonElement | null>; enter: RefObject<(() => void) | null>; history: TaskHistory | null } & Omit<RowTime, "histories">) {
-  const { t } = useTranslation("tree");
-  const { t: pt, i18n } = useTranslation("people");
+const RowStrip = memo(function RowStrip({ node, narrow, level, title, enter, history }: RowStripProps & { history: TaskHistory | null }) {
+  const rowTime = useContext(RowTimeContext);
+  if (!rowTime) throw new Error("Time row needs its clock and scale");
+  const { scale, pieces, now } = rowTime;
   const { task } = node;
   const finish = stripFinish(node, useFinishWords(task.id));
   const strip = useRef<SVGSVGElement>(null);
@@ -889,15 +908,7 @@ const Strip = memo(function Strip({ node, narrow, level, title, enter, history, 
     return () => { enter.current = null; };
   }, [enter, history, probe.enter]);
   const { height } = level;
-  // Under its day's heading the row says the clock alone.
-  const clock = (at: number) => dayClock(at, now, pt, i18n.language, node.day ?? now);
   const turn = useMemo(() => rowTurn(task), [task]);
-  const edge = history && seen ? edgeOf(task, history, line, marks, seen, now, scale, turn) : null;
-  // The room is judged by the time the row itself writes, so a short clock ("22:38") keeps its "From" where a date would not fit.
-  const written = edge?.side === "left" && seen ? edgeForm(scale.x(Math.min(now, seen.to)) - scale.x(seen.from),
-    clock(edge.kind === "turn" ? edge.turn.at : edge.at), (time) => t("timeView.edge.since", { time }), textScale()) : "since";
-  const turnNote = (at: number) =>
-    written === "since" ? t("timeView.edge.since", { time: clock(at) }) : written === "time" ? capitalized(clock(at)) : "";
   return <svg ref={strip} data-time-strip width={scale.width} height={height} tabIndex={-1} className="flex-none cursor-pointer outline-none"
     onClick={(event) => { const hit = reportAt(atOf(pieces, event.clientX - event.currentTarget.getBoundingClientRect().left));
       open(hit?.key); }} {...probe.strip}
@@ -906,14 +917,35 @@ const Strip = memo(function Strip({ node, narrow, level, title, enter, history, 
     {narrow && <StripGround pieces={pieces} width={scale.width} height={height} now={now} />}
     {history && <Lane line={line} marks={marks} scale={scale} level={level} now={now} turnFrom={turn?.at ?? null}
       finish={finish} onPick={(key) => { probe.mark.hide(); open(key); }} probe={probe.mark} />}
-    {edge && seen && written !== "none" && (edge.kind === "turn" ? <TurnEdge turn={edge.turn} x={scale.x(seen.from) + TURN_EDGE_X} y={height / 2}
-      onPick={() => { probe.mark.hide(); open(edge.turn.key); }} probe={probe.mark} words={turnNote(edge.turn.at)}
+    {history && <RowStripEdges node={node} height={height} history={history} line={line}
+      marks={marks} turn={turn} now={now} scale={scale} probe={probe.mark} />}
+  </svg>;
+});
+
+function RowStripEdges({ node, height, history, line, marks, turn, now, scale, probe }: {
+  node: Node; height: number; history: TaskHistory; line: ReturnType<typeof lineOf>; marks: MarkAt[];
+  turn: RowTurn | null; now: number; scale: Scale; probe: ReturnType<typeof useStripProbe>["mark"];
+}) {
+  const edges = useContext(StripEdgesContext);
+  const { t } = useTranslation("tree");
+  const { t: pt, i18n } = useTranslation("people");
+  const seen = edges?.seen;
+  if (!seen) return null;
+  // Under its day's heading the row says the clock alone.
+  const clock = (at: number) => dayClock(at, now, pt, i18n.language, node.day ?? now);
+  const edge = edgeOf(node.task, history, line, marks, seen, now, scale, turn);
+  // The room is judged by the time the row itself writes, so a short clock ("22:38") keeps its "From" where a date would not fit.
+  const written = edge?.side === "left" ? edgeForm(scale.x(Math.min(now, seen.to)) - scale.x(seen.from),
+    clock(edge.kind === "turn" ? edge.turn.at : edge.at), (time) => t("timeView.edge.since", { time }), textScale()) : "since";
+  const turnNote = (at: number) =>
+    written === "since" ? t("timeView.edge.since", { time: clock(at) }) : written === "time" ? capitalized(clock(at)) : "";
+  return edge && written !== "none" ? (edge.kind === "turn" ? <TurnEdge turn={edge.turn} x={scale.x(seen.from) + TURN_EDGE_X} y={height / 2}
+      onPick={() => { probe.hide(); openDetail(node.task.id, edge.turn.key); }} probe={probe} words={turnNote(edge.turn.at)}
       heard={t("timeView.edge.turn", { kind: edge.turn.why === "question" ? t("ui:turn.question") : t("ui:state.waitingReview"), time: clock(edge.turn.at) })} />
       : <EdgeNote edge={edge} x={edge.side === "left" ? scale.x(seen.from) + 6 : scale.x(seen.to) - 6} y={height / 2} clock={clock}
         form={written}
-        onGo={() => show(edge.go[0], edge.go[1])} />)}
-  </svg>;
-});
+        onGo={() => edges.show(edge.go[0], edge.go[1])} />) : null;
+}
 
 /** How much a left edge's note writes: "From …", the time alone, only its icon, or nothing where now's rule is at the edge. */
 export type EdgeForm = "since" | "time" | "icon" | "none";

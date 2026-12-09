@@ -22,7 +22,11 @@ import { TestWorkspace, dto, logEntry, run, screenData, serveTimeline, tree, hom
  */
 // Keep both the six-hour overrun and the 150-minute estimate on the same day in UTC and Japan.
 const now = Date.parse("2026-10-01T12:00:00Z");
-vi.mock("../src/state/clock", () => ({ useNow: () => Date.parse("2026-10-01T12:00:00Z"), advanceNow: () => {} }));
+vi.mock("../src/state/clock", () => ({
+  useNow: () => now,
+  useToday: () => new Date(now).setHours(0, 0, 0, 0),
+  advanceNow: () => {},
+}));
 const minute = 60_000;
 const iso = (at: number) => new Date(at).toISOString();
 const clock = (minutes: number) => formatClock(iso(now + minutes * minute));
