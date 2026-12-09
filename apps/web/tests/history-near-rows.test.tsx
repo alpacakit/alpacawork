@@ -197,3 +197,20 @@ test("a row being placed is watched afresh, so a work row far down it is let go 
   expect(row("b").hasAttribute("data-near")).toBe(true);
   expect(row("b-work").hasAttribute("data-near")).toBe(false);
 });
+
+test("a History row added and placed in one batch is watched afresh once", async () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  render(<Feed rows={["a"]} />);
+  await act(async () => {});
+  observed = [];
+  const list = row("a").parentElement!;
+  const record = document.createElement("li");
+  record.className = "history-row";
+  record.dataset.row = "c";
+  record.innerHTML = `<ol><li class="turn-row" data-row="c-work"></li></ol>`;
+  act(() => { list.append(record); record.setAttribute("data-placing-row", ""); });
+  await act(async () => {});
+  expect(observed).toEqual([row("c"), row("c-work")]);
+  expect(row("c").hasAttribute("data-near")).toBe(true);
+  expect(row("c-work").hasAttribute("data-near")).toBe(true);
+});

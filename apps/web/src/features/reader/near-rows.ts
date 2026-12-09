@@ -42,11 +42,12 @@ export function useNearRows(list: RefObject<HTMLElement | null>) {
     const watch = (node: Element) => {
       for (const row of rowsOf(node)) if (!watched.has(row)) { watched.add(row); sight.observe(row); }
     };
-    // A row drawn now in sight: apply what the observer already queued, then mark it and the rows inside it, and watch
-    // them afresh so the observer's next word says where each now stands (a work row far down a tall row is let go).
-    const drawnNow = (node: Element) => {
+    // Rows drawn now in sight: apply what the observer already queued, then mark them and watch them afresh, so the
+    // observer's next word says where each now stands (a work row far down a tall row is let go).
+    const drawnNow = (rows: Set<HTMLElement>) => {
       apply(sight.takeRecords());
-      for (const row of rowsOf(node)) {
+      for (const row of rows) {
+        if (!row.isConnected) continue;
         watched.add(row);
         sight.unobserve(row);
         sight.observe(row);
@@ -55,17 +56,19 @@ export function useNearRows(list: RefObject<HTMLElement | null>) {
     };
     for (const row of feed.querySelectorAll<HTMLElement>(ROW)) watch(row);
     const arrivals = new MutationObserver(records => {
+      // A row both added and placed in one batch is drawn once.
+      const placed = new Set<HTMLElement>();
       for (const record of records) {
         // A row being placed is drawn now; if the browser skips it again before the observer sees it, it can stay blank.
         if (record.type === "attributes") {
           const node = record.target;
-          if (node instanceof Element && node.hasAttribute(PLACING)) drawnNow(node);
+          if (node instanceof Element && node.hasAttribute(PLACING)) for (const row of rowsOf(node)) placed.add(row);
           continue;
         }
         for (const node of record.addedNodes) {
           if (!(node instanceof Element)) continue;
           // A row added under one being placed is drawn by that row's motion until the placement ends.
-          if (node.closest(`[${PLACING}]`)) drawnNow(node);
+          if (node.closest(`[${PLACING}]`)) for (const row of rowsOf(node)) placed.add(row);
           else watch(node);
         }
         for (const node of record.removedNodes) {
@@ -78,6 +81,7 @@ export function useNearRows(list: RefObject<HTMLElement | null>) {
           }
         }
       }
+      if (placed.size) drawnNow(placed);
     });
     arrivals.observe(feed, { childList: true, subtree: true, attributes: true, attributeFilter: [PLACING] });
     return () => {
