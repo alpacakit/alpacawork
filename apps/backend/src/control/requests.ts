@@ -2,7 +2,6 @@ import { recordChecklistReview, requestReviewItems } from './checklist-commands.
 import { taskChecklistPreview } from './checklist-events.js';
 import { taskOutcome, userQuestions } from '../analysis/rules.js';
 import { assertRunReservation } from '../release/journal.js';
-import { savedReplyLanguage } from '../receiver/person-state.js';
 /**
  * A Request to a Task's placement (W0): its admission selects the placement, carries the returns waiting for a
  * responsible, and commits one Run.
@@ -365,7 +364,7 @@ export class RequestService {
             review: input.review, source: { tasks: controlSnapshotView({ ...snapshot, tasks: admittedTasks }).tasks,
             tree: admittedTree, contexts: readTaskContexts(db, admittedTree), runRecords: allRuns, errors: [],
             estimates: () => estimateExamples }, taskId: task.id,
-          responsible: placement.responsible, mode, replyLanguage: savedReplyLanguage(this.root),
+          responsible: placement.responsible, mode,
           author: requestAuthor(context.purpose, author.kind, placement.responsible), at: request.submittedAt.replace(/\.\d{3}Z$/, 'Z'), body,
           condition: { agent: profile, values: launch.launch.values },
           voidsEstimate: startsEstimateRound(request, { role: placement.responsible ? 'owner' : 'worker' }), since,

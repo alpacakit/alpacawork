@@ -7,6 +7,10 @@ import { taskInputSession } from './session-continuation.js';
 import { existsSync } from 'node:fs';
 import { controlSchemaState, inspectDatabaseHistory, inTransaction, touch } from '@alpacawork/db';
 import { startDecision } from '../control/task-start-facts.js';
+import { TaskRepository, TaskTree } from '../control/task-store.js';
+import { readTaskContexts } from '../control/task-context.js';
+import { launchInstructions } from '../control/launch-instructions.js';
+import { savedReplyLanguage } from '../receiver/person-state.js';
 /** Serve owns invocation reservations and command delivery. The DB outbox is authoritative until published. */
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -38,6 +42,13 @@ export const coordinatorCwd = (root: string): string => join(root, '.alpacawork'
 export function attemptOf(store: Pick<RunStore, 'connection'>, id: string): LaunchSnapshot | null {
   const row = store.connection.prepare('SELECT a.launch_json,r.prompt FROM run_attempts a JOIN runs r ON r.id=a.run_no WHERE a.run_no=?').get(runNumber(id));
   return row ? launchSchema.parse({ ...JSON.parse(String(row.launch_json)), prompt: String(row.prompt) }) : null;
+}
+/** A Task's Run is told its role, the reply language and the project policy as they stand when its attempt is reserved. */
+function taskRunInstructions(store: RunStore, run: RuntimeRunRecord): string {
+  const db = store.connection, task = run.task!;
+  const tasks = new TaskRepository(store.root, db);
+  const tree = new TaskTree(tasks.getMany(tasks.ancestry(task).map(each => each.id)));
+  return launchInstructions({ tree, contexts: readTaskContexts(db, tree) }, task, run.role === 'owner', savedReplyLanguage(store.root));
 }
 /**
  * Fixes what one attempt launches. A Task's Run calls alpacawork with its own credential, below its callers, in its
@@ -71,7 +82,8 @@ export function reserveAttempt(store: RunStore, tx: RunTransaction, run: Runtime
     if (boundary) autoCompaction = { tokens: boundary.tokens, windowTokens };
   }
   const launch = launchSchema.parse({ protocol: 1, workspaceId, runId: run.id,
-    attemptId, compaction, ...(autoCompaction && { autoCompaction }), cwd: coordinator ? coordinatorCwd(store.root) : run.cwd, invocation, prompt: String(row.prompt),
+    attemptId, compaction, ...(autoCompaction && { autoCompaction }),
+    ...(coordinator ? {} : { instructions: taskRunInstructions(store, run) }), cwd: coordinator ? coordinatorCwd(store.root) : run.cwd, invocation, prompt: String(row.prompt),
     initialInputId: randomUUID(), format: protocolFingerprint(), runMinutes, commandSeconds: coordinator ? limits.coordinator_command_seconds : null,
     credential: coordinator ? null : issueRunCredential(store.root, run.id), entry, version: packageVersionForEntry(entry), server, ancestors, release: releaseForEntry(entry) });
   const { prompt: _prompt, ...storedLaunch } = launch;

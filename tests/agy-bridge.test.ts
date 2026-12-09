@@ -25,9 +25,10 @@ function provider(t: TestContext) {
   return { area, binary };
 }
 
-function setup(t: TestContext, session?: string) {
+function setup(t: TestContext, session?: string, instructions?: (area: string) => string) {
   const { area, binary } = provider(t);
-  const h = spawnBridge(t, [entry, 'agy', '--command', binary, '-o', join(area, RUN_FILES.resultTemp),
+  const h = spawnBridge(t, [entry, 'agy', '--command', binary, ...instructions ? ['--instructions', instructions(area)] : [],
+    '-o', join(area, RUN_FILES.resultTemp),
     '--model', 'gemini-4-hydrogen', '--effort', 'low', ...session ? ['--conversation', session] : []], { cwd: area });
   const log = join(area, 'agy-calls.jsonl');
   return { ...h, area, calls: () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line)) : [] };
@@ -40,6 +41,22 @@ function diagnose(h: ReturnType<typeof setup>, id: string, session: { provider: 
   writeFileSync(join(folder, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
   return readRunFailure(h.area, { id, state: 'failed', reason: 'exit', resumes: null, session, launch: { adapter: 'agy' } });
 }
+
+test('Antigravity is given the folder of alpacawork\'s system instructions on every turn', async t => {
+  let folder = '';
+  const h = setup(t, undefined, area => {
+    folder = join(area, 'instructions');
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'AGENTS.md'), 'Synthetic system instructions.\n');
+    return join(folder, 'AGENTS.md');
+  });
+  h.send('one', 'first');
+  h.send('two', 'second');
+  writeFileSync(join(h.area, 'release-turn'), '');
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  assert.deepEqual(h.calls().map(call => call.addDir), [folder, folder]);
+});
 
 test('Antigravity finishes a turn before taking the next instruction in the same conversation', async t => {
   const h = setup(t);

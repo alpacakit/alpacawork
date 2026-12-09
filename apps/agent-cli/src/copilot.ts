@@ -1,6 +1,6 @@
 import { partialTokenCounters, usageTimestamp } from '@alpacawork/contract/usage-observations';
 /** GitHub Copilot SDK protocol and options. Admission is distinct from user.message delivery. */
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { CopilotClient, RuntimeConnection, approveAll, type CopilotSession, type SessionEvent } from '@github/copilot-sdk';
@@ -13,17 +13,19 @@ import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-conte
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
 import { usageLimitAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
 
-type Options = { model: string | null; output: string | null; resume: string | null; serverUrl: string | null; autoCompactRatio: number | null };
-const USAGE = 'Usage: alpacawork-agent copilot [-m MODEL] [-o FILE] [--server-url URL] [--auto-compact-ratio NUMBER] [resume SESSION]';
+type Options = { model: string | null; output: string | null; resume: string | null; serverUrl: string | null; autoCompactRatio: number | null;
+  instructions: string | null };
+const USAGE = 'Usage: alpacawork-agent copilot [-m MODEL] [-o FILE] [--server-url URL] [--auto-compact-ratio NUMBER] [--instructions FILE] [resume SESSION]';
 
 function parseOptions(args: string[]): Options {
-  const options: Options = { model: null, output: null, resume: null, serverUrl: null, autoCompactRatio: null };
+  const options: Options = { model: null, output: null, resume: null, serverUrl: null, autoCompactRatio: null, instructions: null };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     const value = () => requiredValue(args, ++i, arg);
     if (arg === '-m' || arg === '--model') options.model = value();
     else if (arg === '-o' || arg === '--output-last-message') options.output = value();
     else if (arg === '--server-url') options.serverUrl = value();
+    else if (arg === '--instructions') options.instructions = value();
     else if (arg === '--auto-compact-ratio') {
       const ratio = Number(value());
       if (!(ratio > 0 && ratio <= 1)) throw new Error('--auto-compact-ratio must be greater than 0 and at most 1');
@@ -87,6 +89,8 @@ export class CopilotRuntime implements Runtime {
     // reads it (and nothing else of the person's configuration). Without it a coordinator told to load its skill searches the disk for it.
     const config = { ...(this.options.model ? { model: this.options.model } : {}), onPermissionRequest: approveAll,
       skillDirectories: [managedSkillsRoot(homedir())],
+      ...(this.options.instructions
+        ? { systemMessage: { mode: 'append' as const, content: readFileSync(this.options.instructions, 'utf8') } } : {}),
       ...(this.options.autoCompactRatio === null ? {} : {
         infiniteSessions: { backgroundCompactionThreshold: this.options.autoCompactRatio },
       }) };

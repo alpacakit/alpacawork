@@ -79,6 +79,19 @@ test('exec options, JSONL, result file and exit; an instruction during a turn is
     clientUserMessageId: 'in-2', input: 'also this' });
 });
 
+for (const resume of [false, true]) test(`Codex ${resume ? 'resumes' : 'starts'} its thread with alpacawork's system instructions`, async t => {
+  const h = setup(t);
+  const file = join(h.area, 'AGENTS.md');
+  writeFileSync(file, 'Synthetic system instructions.\n');
+  const b = h.start(['--instructions', file, ...resume ? ['resume', 'thread-old'] : []]);
+  b.send('in-1', 'work');
+  await b.until(events => events.some(event => event.type === 'turn.completed'), 'turn completed');
+  b.child.stdin.end();
+  assert.equal(await b.exited, 0, b.stderr());
+  const opened = h.server().find(item => item.method === (resume ? 'thread/resume' : 'thread/start'));
+  assert.equal(opened.params.developerInstructions, 'Synthetic system instructions.\n');
+});
+
 test('Codex live output counts new tokens across resumed and reset conversation totals', async t => {
   const h = setup(t);
   for (const [restored, totals, added] of [

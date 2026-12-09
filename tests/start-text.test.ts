@@ -2,7 +2,7 @@ import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { stringify } from 'yaml';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 /**
- * The start text a Run is delivered: the message whole, then the project policy and the other parts that fit the prompt
+ * The start text a Run is delivered: the message whole, then the other parts that fit the prompt
  * limit (the Task's and its parent's context, child changes, carried returns, open work and estimate examples), each
  * else as the command that reads it; a continuation keeps the current context and questions as well as new events.
  * Every value comes from the Tasks' values as task-context renders them, the text the context tab shows.
@@ -15,6 +15,8 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { RunStore } from '@alpacawork/runs';
+import { reserveAttempt } from '@alpacawork/backend/test-dist/runs/execution-control.js';
+import { managerScript } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import { MAX_INSTRUCTION_BYTES } from '@alpacawork/raw';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
@@ -23,13 +25,14 @@ import { ControlTaskStore, TaskTree, controlSnapshotView, readControl } from '@a
 import { readContextFacts, taskContexts } from '@alpacawork/backend/test-dist/control/task-context.js';
 import { writeTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
 import { ControlStore } from '@alpacawork/db';
-import { DEFAULT_SCHEMA, fieldCatalog, renderContext, type TaskValues } from '@alpacawork/contract';
+import { DEFAULT_LIMITS, DEFAULT_SCHEMA, fieldCatalog, renderContext, type TaskValues } from '@alpacawork/contract';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { requestAuthor, startText, type LaunchSource, type StartTextInput } from '@alpacawork/backend/test-dist/control/start-text.js';
 import type { ReturnLine } from '@alpacawork/backend/test-dist/control/return-lines.js';
 import { languageLine } from '@alpacawork/backend/test-dist/receiver/person-state.js';
+import { launchInstructions } from '@alpacawork/backend/test-dist/control/launch-instructions.js';
 
 /** A launch profile that resumes its conversations and never runs: no server starts here, so no Run is launched. */
 const AGENTS = stringify({ agents: { codex: fixtureAgentSetting('codex') } });
@@ -92,12 +95,18 @@ const contextOf = (values: TaskValues) => renderContext(DEFAULT_SCHEMA, values, 
 /** `section`'s heading and lines, then a blank line, as the start text writes a section. */
 const section = (heading: string, lines: readonly string[]) => `${heading}\n${lines.join('\n')}\n\n`;
 
-test('the project policy section gives each project\'s summary and full policy, from the root down', async t => {
+/** An owner's system instructions for `taskId`, as of `source`. */
+const instructionsOf = async (w: Workspace, taskId: string, responsible = true, language: string | null = null) => {
+  const { tree, contexts } = await w.source();
+  return launchInstructions({ tree, contexts }, taskId, responsible, language);
+};
+
+test('the system instructions give each project\'s summary and full policy from the root down, and a request does not', async t => {
   const w = await workspace(t);
   const mobile = await w.create('Mobile', w.project, 'project');
   const quiet = await w.create('Quiet', mobile, 'project');
   const work = await w.create('Work', quiet);
-  assert.equal(headings(await launch(w, work)).includes(POLICY.slice(3)), false);
+  assert.equal((await instructionsOf(w, work)).includes(POLICY), false);
   const root = 'Goal: ship the product.\n- Delegated scope: research and implementation are delegated\n- Do not touch production';
   await w.write('P1', { project_policy: root });
   await w.write(w.project, { project_policy: 'Ship a small increment', project_summary: 'Accounting and monthly close' });
@@ -106,39 +115,35 @@ test('the project policy section gives each project\'s summary and full policy, 
     `\n### alpacawork (P1)\n${root}`,
     `\n### Test project (${w.project})\nSummary: Accounting and monthly close\n\nShip a small increment`,
     `\n### Mobile (${mobile})\nSummary: Mobile releases and maintenance`]);
-  const prompt = await launch(w, work);
-  assert.ok(prompt.includes(chain), prompt);
-  assert.equal(prompt.includes(`(${quiet})`), false);
-  // A worker works under the same policy.
-  assert.ok((await launch(w, work, { responsible: false })).includes(chain));
+  const instructions = await instructionsOf(w, work);
+  assert.ok(instructions.includes(chain), instructions);
+  assert.equal(instructions.includes(`(${quiet})`), false);
+  // A member works under the same policy.
+  assert.ok((await instructionsOf(w, work, false)).includes(chain));
+  for (const responsible of [true, false]) assert.equal((await launch(w, work, { responsible })).includes('Ship a small increment'), false);
 });
 
-test('a project policy too long for the prompt becomes the command that reads it, and the prompt stays within its limit', async t => {
+test('a project policy too long for the system instructions becomes the command that reads it', async t => {
   const w = await workspace(t);
   const work = await w.create('Work', w.project);
-  await w.write(w.project, { project_policy: 'p'.repeat(PROTOCOL_LIMITS.prompt) });
-  for (const responsible of [true, false]) {
-    const prompt = await launch(w, work, { responsible });
-    assert.ok(Buffer.byteLength(prompt) <= PROTOCOL_LIMITS.prompt);
-    assert.ok(prompt.includes(`${POLICY}\nToo large to include. Read the policies of ${w.project} with alpacawork task get --task`), prompt.slice(0, 600));
+  await w.write(w.project, { project_policy: 'p'.repeat(PROTOCOL_LIMITS.instructions) });
+  const instructions = await instructionsOf(w, work);
+  assert.ok(Buffer.byteLength(instructions) <= PROTOCOL_LIMITS.instructions);
+  assert.ok(instructions.includes(`${POLICY}\nToo large to include. Read the policies of ${w.project} with alpacawork task get --task`), instructions);
+});
+
+test('the system instructions name the role and the user\'s saved language, and say that compaction removes opened skills', async t => {
+  const w = await workspace(t);
+  const work = await w.create('Work', w.project), line = languageLine('fr-CA');
+  assert.match(line, /^Language: fr-CA \(French\)\./);
+  const owner = await instructionsOf(w, work, true, 'fr-CA'), member = await instructionsOf(w, work, false, 'fr-CA');
+  assert.match(owner, new RegExp(`^You are the owner of task ${work} `));
+  assert.match(member, new RegExp(`^You are a member of task ${work} .*Do not change the task's values`));
+  for (const text of [owner, member]) {
+    assert.ok(text.includes(line));
+    assert.ok(text.includes('When this conversation is compacted, the text of every skill you opened before is gone from it.'));
   }
-});
-
-test('a continuation repeats the project policy only when a project of the chain changed after the previous request', async t => {
-  const w = await workspace(t);
-  const work = await w.create('Work', w.project);
-  await w.write(w.project, { project_policy: 'Ship a small increment' });
-  await delay(5);
-  const since = new Date().toISOString();
-  await delay(5);
-  const continued = await launch(w, work, { mode: 'continue', since });
-  assert.deepEqual(headings(continued), ['Request']);
-  assert.match(continued.split('\n')[0]!, /continuing the same conversation/);
-  await w.commands.update({ id: w.project, values: { project_summary: 'Accounting releases' },
-    expectedTaskHash: (await w.tasks.get(w.project)).hash });
-  const changed = await launch(w, work, { mode: 'continue', since });
-  assert.deepEqual(headings(changed), [POLICY.slice(3), 'Request']);
-  assert.ok(changed.includes('Summary: Accounting releases\n\nShip a small increment'));
+  assert.equal((await instructionsOf(w, work)).includes('Language:'), false);
 });
 
 test('what changed below since the previous request is one line per child with a record its parent sees', async t => {
@@ -196,15 +201,13 @@ test('returns carried to the request come in their own part; a handover is one o
   assert.equal(headings(await launch(w, work, { carried, responsible: false })).includes(CARRIED.slice(3)), false);
 });
 
-test('a worker is told its Task boundaries and gets its Task\'s and its parent\'s context and reading commands', async t => {
+test('a worker gets its Task\'s and its parent\'s context and reading commands', async t => {
   const w = await workspace(t);
   const parent = await w.create('Parent', w.project), work = await w.create('Work', parent);
   await w.write(parent, { policy: ['Try it first'] });
   await w.write(work, { goal: 'Working preview', notes: 'line of text\nand more' });
   const prompt = await launch(w, work, { responsible: false, body: 'Member work',
     condition: { agent: 'codex', values: {} }, voidsEstimate: true, carried: [] });
-  assert.match(prompt.split('\n')[0]!,
-    /You are a member of this task\. Do not change the task's values, state, questions or placements\. Put anything you need decided in your final reply, with your result and what you verified/);
   assert.deepEqual(headings(prompt), ['Task', 'Parent task', 'Request', 'Reading records']);
   assert.ok(prompt.includes(JSON.stringify({ id: work, title: 'Work', state: 'todo',
     context: '## Goal\nWorking preview\n\n## Notes\nline of text\nand more' })), prompt);
@@ -214,18 +217,6 @@ test('a worker is told its Task boundaries and gets its Task\'s and its parent\'
   const continued = await launch(w, work, { responsible: false, mode: 'continue', since: new Date().toISOString(),
     body: 'Fix the result' });
   assert.deepEqual(headings(continued), ['Request']);
-});
-
-test('every launch, an owner\'s or a member\'s, new or continued, is told the user\'s saved language', async t => {
-  const w = await workspace(t);
-  const work = await w.create('Work', w.project), line = languageLine('fr-CA');
-  assert.match(line, /^Language: fr-CA \(French\)\./);
-  const continued = { mode: 'continue' as const, since: new Date().toISOString() };
-  for (const responsible of [true, false]) {
-    assert.ok((await launch(w, work, { replyLanguage: 'fr-CA', responsible })).includes(line));
-    assert.ok((await launch(w, work, { replyLanguage: 'fr-CA', responsible, ...continued })).includes(line));
-    assert.equal((await launch(w, work, { replyLanguage: null, responsible })).includes('Language:'), false);
-  }
 });
 
 test('a request says who wrote it, so that the user\'s own words are told from an AI\'s', async t => {
@@ -316,6 +307,21 @@ const prompt = (root: string, runId: string) => {
 };
 const human = { purpose: 'instruction', actor: { kind: 'human' } } as const;
 
+test('the attempt reserved for an admitted request carries the system instructions made from the records then', async t => {
+  const w = await workspace(t);
+  const work = await w.create('Work', w.project);
+  await w.write(w.project, { project_policy: 'Ship a small increment' });
+  const placement = place(w.root, [work]).get(work)!;
+  const { runId } = await new RequestService(w.root).request({ taskId: work, mode: 'new', body: 'Do the work', requestId: randomUUID(),
+    expectedTaskHash: (await w.tasks.get(work)).hash, expectedPlacementRevision: placement.revision }, human);
+  const runs = new RunStore(w.root, { busyTimeoutMs: 0 });
+  try {
+    const attempt = runs.write(tx => reserveAttempt(runs, tx, tx.get(runId)!, managerScript, DEFAULT_LIMITS));
+    assert.equal(attempt.instructions, await instructionsOf(w, work));
+    assert.ok(attempt.instructions!.includes('Ship a small increment'));
+  } finally { runs.close(); }
+});
+
 test('an admitted request\'s start text names the Task and its parent\'s context; its continuation says only what is new', async t => {
   const w = await workspace(t);
   const top = await w.create('Top', w.project), child = await w.create('Child', top);
@@ -334,14 +340,13 @@ test('an admitted request\'s start text names the Task and its parent\'s context
   assert.ok(!first.includes('child added'), first);
   const opened = await request(child, 'Child work');
   const text = prompt(w.root, opened.runId);
-  assert.match(text.split('\n')[0]!, /You are the owner of this task\. Read the alpacawork skill before/);
   assert.deepEqual(headings(text), ['Task', 'Parent task', 'Open work', 'Estimate examples (read before you estimate)', 'Request', 'Reading records', 'Writing records']);
   assert.ok(text.includes(JSON.stringify({ id: child, title: 'Child', context: '## Goal\nShip it.' })), text);
   assert.ok(text.includes(JSON.stringify({ id: top, title: 'Top', state: 'todo', context: '## Policy\n- Try it first' })));
   assert.ok(text.includes('\n## Request\nWritten by the user.\nChild work\n'));
   const next = await request(child, 'More child work', { mode: 'continue', expectedHeadRunId: opened.runId });
   const continued = prompt(w.root, next.runId);
-  assert.match(continued.split('\n')[0]!, /continuing the same conversation.*You are the owner of this task/);
+  assert.match(continued.split('\n')[0]!, /continuing the same conversation/);
   // The first Run is still queued, so no receipt of its Task part is proved: that part comes again.
   assert.deepEqual(headings(continued), ['Task', 'Estimate examples (read before you estimate)', 'Request']);
 });

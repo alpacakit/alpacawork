@@ -2,8 +2,7 @@ import type { taskChecklistPreview } from './checklist-events.js';
 import { questionSnapshot } from './question-rules.js';
 import { questionView, incomingQuestions, relevantAnswers } from './question-views.js';
 /**
- * The admission-time records delivered with a Request. Its message goes whole; the project policy first, then the other
- * parts, fit in priority order or become their read commands, within PROTOCOL_LIMITS.prompt. Display order is independent of fit
+ * The admission-time records delivered with a Request. Its message goes whole; the other parts fit in priority order or become their read commands, within PROTOCOL_LIMITS.prompt. Display order is independent of fit
  * priority. A continuation carries current questions and the owner's explanation as well as new events. These
  * records precede the agent's interpretation of the new instruction; agents fetch current authoritative records.
  */
@@ -16,11 +15,9 @@ import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import type { ControlSource } from './task-views.js';
 import type { ControlSnapshot, TaskTree } from './task-store.js';
 import { estimateExamples, type EstimateCondition } from './estimate-examples.js';
-import { policyChain } from './project-settings.js';
 import type { TaskContexts } from './task-context.js';
 import { returnLines, openWorkLines, type ReturnLine } from './return-lines.js';
 import type { Obligations } from './return-lifecycle.js';
-import { languageLine } from '../receiver/person-state.js';
 
 type LaunchTask = ControlSnapshot['tasks'][number];
 /**
@@ -77,23 +74,6 @@ function parentOf(tree: LaunchSource['tree'], task: LaunchTask): LaunchTask | nu
 }
 
 /**
- * Each project's summary and full policy under its name, from the root to the Task's own project.
- * If the chain does not fit, include the command that reads its projects.
- */
-function policyPart(source: LaunchSource, taskId: string): Part | null {
-  const chain = policyChain(source.tree, source.contexts, taskId);
-  if (!chain.length) return null;
-  const heading = 'Project policy';
-  return { full: () => section(heading, ['Listed from the root project down.',
-    ...chain.map(link => {
-      const summary = link.summary && `Summary: ${link.summary}`;
-      const body = [summary, link.policy].filter(Boolean).join('\n\n');
-      return `\n### ${link.title} (${link.project})\n${body}`;
-    })]),
-  short: section(heading, [`Too large to include. Read the policies of ${chain.map(link => link.project).join(', ')} with ` +
-    'alpacawork task get --task <project ID>.']) };
-}
-/**
  * Whether a project of the chain saved its values or schema or changed its title (the chain names each project), or
  * the Task or one above it moved, after `since`.
  */
@@ -110,7 +90,7 @@ function userInstructionsPart(source: LaunchSource, task: LaunchTask, since: num
   const ancestry = [task, ...tree.ancestors(task.id)].filter(each => each.meta.kind === 'task');
   const top = ancestry.at(-1);
   if (!top || top.id === task.id && ownCarried) return null;
-  // As with the policy chain, value/schema updates and moves invalidate the admission-time context.
+  // Value or schema updates in the chain and moves invalidate the admission-time context.
   if (since !== null && !chainChanged(tree, task, since) && !top.meta.log.some(entry =>
     (entry.kind === 'body_updated' || entry.checkpoint !== undefined) && Date.parse(entry.at) > since)) return null;
   const value = source.contexts.value(top.id, 'user_instructions');
@@ -225,10 +205,6 @@ const READ_GUIDE = section('Reading records', [
   '- A Run\'s result: alpacawork run get --run <ID> (the launch prompt it received: --kind prompt)',
   '- Usage: alpacawork -h, alpacawork <group> <verb> -h',
 ]);
-// Prompt the owner to act on the installed-skills procedure before entering the reporting workflow.
-const OWNER_SKILL_GUIDE = 'Use the alpacawork procedure "Open the skills for your next action" now. ' +
-  'Use your skill tool to open the applicable installed skills before preparing an estimate or starting work. ' +
-  'Return to that procedure before a consequential choice, question, or result report.\n';
 
 /** What a responsible writes with; a worker changes no Task and asks nothing, so it is not told. */
 const WRITE_GUIDE = section('Writing records', [
@@ -265,8 +241,6 @@ export type StartTextInput = {
   heldSnapshot?: string;
   /** Called only when fit includes the whole own Task part, never for a shortened one or one read with errors. */
   onSnapshotSupplied?: (version: string) => void;
-  /** The user's saved language (`ai.language`); every launch, an owner's or a member's, is told it. None: not told. */
-  replyLanguage?: string | null;
   /**
    * Who wrote the Request's text, told as its first line so that the agent can tell the user's own words from text an
    * agent wrote (the skill's "Policy" ranks them). RequestService sets it from the recorded author; none: not told.
@@ -306,44 +280,38 @@ function checklistPart(checklist: StartTextInput['checklist'], review: StartText
 
 export function startText({ source, taskId, responsible, mode, at, body, condition, voidsEstimate = false, since,
   carried, openObligations, observedChildren, childVersions, previousChildren, heldSnapshot, onSnapshotSupplied,
-  replyLanguage, author, checklist, review }: StartTextInput): string {
+  author, checklist, review }: StartTextInput): string {
   const { tree } = source, task = taskOf(tree, taskId), continued = mode === 'continue';
   const sinceAt = since === null ? null : Date.parse(since);
-  // A continuation repeats the policy chain only when it changed.
-  const policyChanged = !continued || sinceAt === null || chainChanged(tree, task, sinceAt);
-  const policy = policyChanged ? policyPart(source, taskId) : null;
   const message = section('Request', author ? [AUTHOR_LINE[author], body] : [body]);
   const checks = checklistPart(checklist, review);
-  const language = replyLanguage ? languageLine(replyLanguage) : '';
   if (!responsible) {
-    const head = `[alpacawork] Request for task ${taskId}. You are a member of this task. Do not change the task's values, state, questions or placements. Put anything you need decided in your final reply, with your result and what you verified. If you have not read the alpacawork skill (including after the conversation was compacted), read it before you go on.\n` + language +
+    const head = `[alpacawork] Request for task ${taskId}.\n` +
       `Below are the records as of ${at}, when the request was accepted. When you need the task's values, read them with alpacawork task get --task ${taskId}.\n\n`;
     const parent = continued ? null : parentOf(tree, task);
     const guide = continued ? '' : READ_GUIDE;
     const instructions = userInstructionsPart(source, task, continued ? sinceAt : null, !continued);
-    const [projects, original, checklistText, own, above] = fit(head + message + guide,
-      [policy, instructions, checks, continued ? null : taskPart(source, task, 'Task'), parent && taskPart(source, parent, 'Parent task')]);
-    return head + projects + original + own + above + checklistText + message + guide;
+    const [original, checklistText, own, above] = fit(head + message + guide,
+      [instructions, checks, continued ? null : taskPart(source, task, 'Task'), parent && taskPart(source, parent, 'Parent task')]);
+    return head + original + own + above + checklistText + message + guide;
   }
   const head = continued
-    ? `[alpacawork] Request for task ${taskId} (continuing the same conversation). You are the owner of this task. If you have not read the alpacawork skill (including after the conversation was compacted), read it before you go on.\n` +
-      (voidsEstimate ? OWNER_SKILL_GUIDE : '') + language +
+    ? `[alpacawork] Request for task ${taskId} (continuing the same conversation).\n` +
       `Below are the records as of ${at}, when the request was accepted.\n\n`
-    : `[alpacawork] Request for task ${taskId}. You are the owner of this task. Read the alpacawork skill before you go on.\n` +
-      OWNER_SKILL_GUIDE + language +
+    : `[alpacawork] Request for task ${taskId}.\n` +
       `Below are the records as of ${at}, when the request was accepted. For the current questions, placements and other records, read alpacawork task get --task ${taskId}.\n\n`;
   const guide = continued ? '' : READ_GUIDE + WRITE_GUIDE;
   const parent = continued ? null : parentOf(tree, task);
   const openWork = questionPart(source, taskId, sinceAt, carried);
   const instructions = userInstructionsPart(source, task, continued ? sinceAt : null, true);
-  const [projects, kept, questions, obligations, original, checklistText, own, changes, above, examples] = fit(head + message + guide, [
-    policy, carriedPart(taskId, carried), openWork, openObligations ? obligationsPart(taskId, openObligations) : null, instructions, checks,
+  const [kept, questions, obligations, original, checklistText, own, changes, above, examples] = fit(head + message + guide, [
+    carriedPart(taskId, carried), openWork, openObligations ? obligationsPart(taskId, openObligations) : null, instructions, checks,
     ownPart(source, task, continued && !source.errors.length ? heldSnapshot : undefined,
       !source.errors.length ? onSnapshotSupplied : undefined),
     childrenPart(source, taskId, sinceAt, childVersions, observedChildren, previousChildren),
     parent && taskPart(source, parent, 'Parent task'),
     condition && (!continued || voidsEstimate) ? examplesPart(source, taskId, condition, voidsEstimate) : null]);
-  return head + projects + original + own + above + changes + kept + questions + obligations + examples + checklistText + message + guide;
+  return head + original + own + above + changes + kept + questions + obligations + examples + checklistText + message + guide;
 }
 
 /** Open questions are supplied from their logs even after their notification was consumed, including handover. */

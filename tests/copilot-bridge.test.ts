@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Socket } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
@@ -18,7 +18,7 @@ import { RUN_FILES, runOutputSpeed } from '@alpacawork/contract/run';
 
 const bridge = join(import.meta.dirname, '../apps/agent-cli/dist/cli.js');
 
-async function setup(t: TestContext, resume = false, badOutput = false, compaction: 'ok' | 'fail' = 'ok') {
+async function setup(t: TestContext, resume = false, badOutput = false, compaction: 'ok' | 'fail' = 'ok', options: string[] = []) {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-copilot-')));
   t.after(() => rmSync(area, { recursive: true, force: true }));
   const requests: any[] = [];
@@ -81,7 +81,7 @@ async function setup(t: TestContext, resume = false, badOutput = false, compacti
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => { socket?.destroy(); server.close(); });
   const port = (server.address() as { port: number }).port;
-  const args = [bridge, 'copilot', '--server-url', `127.0.0.1:${port}`, '-o', badOutput ? area : join(area, 'result')];
+  const args = [bridge, 'copilot', ...options, '--server-url', `127.0.0.1:${port}`, '-o', badOutput ? area : join(area, 'result')];
   if (resume) args.push('resume', 'session-1');
   const { child, exited, events, until, stderr, send } = spawnBridge(t, args, { cwd: area });
 
@@ -240,6 +240,22 @@ test('Copilot leaves parallel calls whose duration is zero out of the speed', as
   writeFileSync(join(h.area, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
   new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.copilot).poll(h.area);
   assert.equal(runOutputSpeed([readRunActivity(h.area)?.output], Math.floor(Date.now() / 1000) + 1), null);
+});
+
+for (const resume of [false, true]) test(`Copilot ${resume ? 'resumes' : 'opens'} its session with alpacawork's system instructions appended`, async t => {
+  const file = join(realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-copilot-instructions-'))), 'AGENTS.md');
+  t.after(() => rmSync(dirname(file), { recursive: true, force: true }));
+  writeFileSync(file, 'Synthetic system instructions.\n');
+  const h = await setup(t, resume, false, 'ok', ['--instructions', file]);
+  h.send('one', 'start');
+  await h.until(() => h.events().some(event => event.type === 'input.taken' && event.id === 'one'));
+  const opened = h.requests.find(request => request.method === (resume ? 'session.resume' : 'session.create'));
+  assert.deepEqual(opened?.params.systemMessage, { mode: 'append', content: 'Synthetic system instructions.\n' });
+  h.answer('start', 'answer');
+  h.idle();
+  await h.until(() => h.events().some(event => event.type === 'turn.completed'));
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
 });
 
 for (const resume of [false, true]) test(`Copilot ${resume ? 'resumes' : 'opens'} its session with the folder of the person's skills`, async t => {
