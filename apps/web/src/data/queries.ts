@@ -45,6 +45,8 @@ export function useWorkspaceInfo<T>(selector: (info: WorkspaceInfo) => T): T {
 export const useReadIds = () => useWorkspaceSelector((data) => data.readIds);
 export const LiveReaderPeopleContext = createContext<PeopleIndex | null>(null);
 export const ReaderStatusPeopleContext = createContext<PeopleIndex | null>(null);
+/** Static boolean marking that descendants are inside Reader's people projection (never changes value, so reading it never causes re-renders). */
+export const ReaderPeopleScopeContext = createContext(false);
 /** Every Task's people, held while only their agents' work moves (samePeopleApartFromWork; useReaderPeople says why). */
 export function usePeople(): PeopleIndex {
   const select = useMemo(() => {
@@ -327,26 +329,29 @@ export function usePeopleStatusFor(id: string) {
  * Feed re-renders only when working-row presence actually flips, ignoring work-note and unrelated-task updates.
  */
 export function useHasWorkingRows(id: string, check: (taskId: string, people: PeopleIndex) => boolean): boolean {
+  const inReader = useContext(ReaderPeopleScopeContext);
   const client = useQueryClient(), root = useWorkspaceInfo(info => info.root), store = useWorkspaceStore();
   const held = useRef<{
-    id: string; check: (taskId: string, people: PeopleIndex) => boolean;
-    server: ProjectedIndexDTO | undefined; view: TaskProjectedViewDTO | undefined; workspace: PeopleIndex;
+    inReader: boolean; id: string; check: (taskId: string, people: PeopleIndex) => boolean;
+    server: ProjectedIndexDTO | undefined; view: TaskProjectedViewDTO | undefined; workspace: PeopleIndex | undefined;
     has: boolean;
   } | null>(null);
   const snapshot = () => {
-    const server = serverReadFacts(client), view = readerPeopleView(client, root, id), workspace = store.getState().people;
+    const server = inReader ? serverReadFacts(client) : undefined;
+    const view = inReader ? readerPeopleView(client, root, id) : undefined;
+    const workspace = inReader ? undefined : store.getState().people;
     const prev = held.current;
-    if (prev && prev.id === id && prev.check === check && prev.server === server && prev.view === view && prev.workspace === workspace) return prev.has;
-    const people = view ? projectReaderPeople(server, view) : workspace;
+    if (prev && prev.inReader === inReader && prev.id === id && prev.check === check
+      && prev.server === server && prev.view === view && prev.workspace === workspace) return prev.has;
+    const people = inReader ? projectReaderPeople(server, view) : workspace!;
     const has = check(id, people);
-    held.current = { id, check, server, view, workspace, has };
+    held.current = { inReader, id, check, server, view, workspace, has };
     return has;
   };
-  const subscribe = useCallback((changed: () => void) => {
-    const offReads = subscribeReads(client, changed);
-    const offStore = store.subscribe(changed);
-    return () => { offReads(); offStore(); };
-  }, [client, store]);
+  const subscribe = useCallback(
+    (changed: () => void) => inReader ? subscribeReads(client, changed) : store.subscribe(changed),
+    [inReader, client, store],
+  );
   return useSyncExternalStore(subscribe, snapshot);
 }
 
