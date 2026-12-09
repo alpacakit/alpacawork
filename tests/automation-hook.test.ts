@@ -1,16 +1,21 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { drizzle } from 'drizzle-orm/node-sqlite';
+import { migrate } from 'drizzle-orm/node-sqlite/migrator';
 import { bundleLifecycle, bundleHookChange, createBundleAutomation, prepareAutomationVersion, updateBundleReview } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { receiveSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { publishRestoreIdentity } from '@alpacawork/backend/test-dist/release/journal.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { automationHookResultSchema, automationSignalResultSchema } from '@alpacawork/contract/automation';
 import { automationProgramListResultSchema, automationProgramViewResultSchema } from '@alpacawork/contract/automation-program';
-import { ControlStore, controlDatabasePath } from '@alpacawork/db';
+import { ControlStore, controlDatabasePath, openControlMaintenanceDatabase, packagedMigrations } from '@alpacawork/db';
 import { copyRehearsalControl } from '../scripts/dev-fixtures/rehearsal-control-copy.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 import { cliRun } from './helpers/http-cli.ts';
@@ -203,4 +208,65 @@ test('a rehearsal copy starts off, settles a pending signal, and contains no liv
       assert.equal(db.prepare("SELECT count(*) AS count FROM automation_runs WHERE state='waiting'").get()?.count, 1);
     });
   } finally { unchanged.close(); }
+});
+
+test('a rehearsal copy accepts a pre-automation control database for migration and refuses unknown migrations', async t => {
+  const sandbox = mkdtempSync(join(tmpdir(), 'automation-rehearsal-older-'));
+  t.after(() => rmSync(sandbox, { force: true, recursive: true }));
+  const source = join(sandbox, 'source'), rehearsal = join(sandbox, 'rehearsal'), migrationsDir = join(sandbox, 'migrations');
+  mkdirSync(join(source, '.alpacawork'), { recursive: true, mode: 0o700 });
+  mkdirSync(rehearsal, { mode: 0o700 });
+  mkdirSync(migrationsDir, { mode: 0o700 });
+
+  const folder = fileURLToPath(new URL('../packages/db/drizzle/control/', import.meta.url));
+  const history = packagedMigrations('control');
+  const automation = history.findIndex(({ name }) => name.endsWith('_automations'));
+  assert.ok(automation > 0);
+  for (const { name } of history.slice(0, automation)) cpSync(join(folder, name), join(migrationsDir, name), { recursive: true });
+
+  const sourceDbPath = controlDatabasePath(source);
+  const older = new DatabaseSync(sourceDbPath);
+  const originalIdentity = (() => {
+    try {
+      older.function('alpacawork_data_migration', (_name) => 0);
+      migrate(drizzle({ client: older }), { migrationsFolder: migrationsDir });
+      const at = '2026-10-14T00:01:00.000Z';
+      older.prepare(`INSERT INTO tasks(id,kind,number,title,lifecycle,base_state,hold,revision,settings,created_at,updated_at)
+        VALUES ('project','project',1,'Project','active','todo',0,1,'{"color":"#39659b"}',?,?)`).run(at, at);
+      older.prepare("INSERT INTO task_log(id,task_id,ordinal,entry) VALUES ('L1','project',0,?)")
+        .run(JSON.stringify({ id: 'L1', kind: 'comment', at }));
+      return String(older.prepare('SELECT id FROM workspace_identity WHERE singleton=1').get()!.id);
+    } finally { older.close(); }
+  })();
+  const sourceBefore = readFileSync(sourceDbPath);
+
+  copyRehearsalControl(source, rehearsal);
+  assert.deepEqual(readFileSync(sourceDbPath), sourceBefore);
+
+  const copied = openControlMaintenanceDatabase(rehearsal, { busyTimeoutMs: 1000 }, true);
+  try {
+    assert.notEqual(String(copied.prepare('SELECT id FROM workspace_identity WHERE singleton=1').get()!.id), originalIdentity);
+    assert.equal(copied.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='automations'").get(), undefined);
+  } finally { copied.close(); }
+
+  writeFileSync(join(rehearsal, 'config.yaml'), 'limits:\n  automatic_per_placement: 0\nagents: {}\n');
+  const migrated = await maintenance(rehearsal, 'migrate');
+  assert.deepEqual(migrated.unfinishedRuns, []);
+  const current = new ControlStore(rehearsal, { busyTimeoutMs: 1000 }, true);
+  try {
+    assert.ok(current.connection.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='automations'").get());
+    assert.equal(current.connection.prepare('SELECT event_sequence FROM task_log WHERE id=?').get('L1')?.event_sequence, 1);
+  } finally { current.close(); }
+
+  // A database with a migration unknown to this checkout must still be refused.
+  const newer = join(sandbox, 'newer'), newerRehearsal = join(sandbox, 'newer-rehearsal');
+  mkdirSync(join(newer, '.alpacawork'), { recursive: true, mode: 0o700 });
+  mkdirSync(newerRehearsal, { mode: 0o700 });
+  cpSync(controlDatabasePath(rehearsal), controlDatabasePath(newer));
+  const future = new DatabaseSync(controlDatabasePath(newer));
+  try {
+    future.prepare('INSERT INTO __drizzle_migrations(hash,created_at,name) VALUES (?,?,?)')
+      .run('f'.repeat(64), Date.now(), '20990101000000_future_schema');
+  } finally { future.close(); }
+  assert.throws(() => copyRehearsalControl(newer, newerRehearsal), /Unknown or modified migration history/);
 });

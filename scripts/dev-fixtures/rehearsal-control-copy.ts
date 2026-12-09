@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { assertControlWriterAvailable, automationSecretsTables, controlDatabasePath, ControlStore, holdControlWriter, openControlDatabase } from '@alpacawork/db';
+import { assertControlWriterAvailable, automationSecretsTables, controlDatabasePath, ControlStore, holdControlWriter, openControlMaintenanceDatabase } from '@alpacawork/db';
 import { bundleLifecycle, listBundleAutomations } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 
 const sqlName = (value: string) => '"' + value.replaceAll('"', '""') + '"';
@@ -46,7 +46,11 @@ export function copyRehearsalControl(source: string, destination: string): void 
   if (realpathSync(targetFolder) !== targetFolder) throw new Error('The rehearsal database folder must not be a symlink');
 
   assertControlWriterAvailable(source);
-  openControlDatabase(source, { busyTimeoutMs: 1000 }, true).close();
+  const sourceDb = openControlMaintenanceDatabase(source, { busyTimeoutMs: 1000 }, true);
+  const hasAutomations = (() => {
+    try { return Boolean(sourceDb.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='automations'").get()); }
+    finally { sourceDb.close(); }
+  })();
   const release = holdControlWriter(destination);
   let staging: string | undefined;
   try {
@@ -59,23 +63,36 @@ export function copyRehearsalControl(source: string, destination: string): void 
     mkdirSync(dirname(staged), { mode: 0o700 });
     copyControlWithoutSecrets(original, staged);
 
-    const control = new ControlStore(staging);
-    try {
-      control.write(db => {
-        const at = new Date();
-        for (const automation of listBundleAutomations(db, null)) {
-          if (automation.enabled || db.prepare("SELECT 1 FROM automation_runs WHERE automation_id=? AND state IN ('waiting','running')").get(automation.uuid))
-            bundleLifecycle(db, staging!, automation, { kind: 'disabled' }, { kind: 'system' }, at);
-        }
-        db.prepare(`UPDATE automation_runs SET state=CASE WHEN run_started_at IS NULL THEN 'skipped' ELSE 'stopped' END,
-          phase=NULL,attempt=NULL,finished_at=?,reason_kind='off',reason='Preserved from the stopped workspace'
-          WHERE state='running'`).run(at.toISOString());
-        db.prepare('UPDATE automation_previews SET attempt=NULL WHERE attempt IS NOT NULL').run();
-        db.prepare("UPDATE automation_operations SET outcome='failed',code=CASE WHEN name='send' THEN 'unknown_result' ELSE 'temporary' END WHERE outcome='running'").run();
+    if (hasAutomations) {
+      const control = new ControlStore(staging);
+      try {
+        control.write(db => {
+          const at = new Date();
+          for (const automation of listBundleAutomations(db, null)) {
+            if (automation.enabled || db.prepare("SELECT 1 FROM automation_runs WHERE automation_id=? AND state IN ('waiting','running')").get(automation.uuid))
+              bundleLifecycle(db, staging!, automation, { kind: 'disabled' }, { kind: 'system' }, at);
+          }
+          db.prepare(`UPDATE automation_runs SET state=CASE WHEN run_started_at IS NULL THEN 'skipped' ELSE 'stopped' END,
+            phase=NULL,attempt=NULL,finished_at=?,reason_kind='off',reason='Preserved from the stopped workspace'
+            WHERE state='running'`).run(at.toISOString());
+          db.prepare('UPDATE automation_previews SET attempt=NULL WHERE attempt IS NOT NULL').run();
+          db.prepare("UPDATE automation_operations SET outcome='failed',code=CASE WHEN name='send' THEN 'unknown_result' ELSE 'temporary' END WHERE outcome='running'").run();
+          db.prepare('UPDATE workspace_identity SET id=?').run(randomUUID());
+        });
+        control.connection.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE');
+      } finally { control.close(); }
+    } else {
+      const db = openControlMaintenanceDatabase(staging, { busyTimeoutMs: 1000 }, false);
+      try {
+        db.exec('BEGIN IMMEDIATE');
         db.prepare('UPDATE workspace_identity SET id=?').run(randomUUID());
-      });
-      control.connection.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE');
-    } finally { control.close(); }
+        db.exec('COMMIT');
+        db.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE');
+      } catch (error) {
+        if (db.isTransaction) db.exec('ROLLBACK');
+        throw error;
+      } finally { db.close(); }
+    }
     chmodSync(staged, 0o600);
     copyFileSync(staged, target, constants.COPYFILE_EXCL);
   } finally {
@@ -88,7 +105,7 @@ const usage = [
   'Usage: node scripts/dev-fixtures/rehearsal-control-copy.ts <stopped-source> <rehearsal-directory>',
   '',
   'Export a stopped control database to a separate rehearsal directory without modifying the source.',
-  'The copy gets a new workspace identity, all automations disabled, pending signals cleared, and empty secrets tables.',
+  'The copy gets a new workspace identity; when automation tables exist, automations are disabled, pending signals are cleared, and secrets tables are emptied.',
 ].join('\n');
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

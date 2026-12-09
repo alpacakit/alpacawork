@@ -92,18 +92,20 @@ The seed affects IDs. Identical source, counts, and seed produce identical logic
 
 Use this procedure only with approved production data to rehearse a migration in an isolated copy without modifying production or letting rehearsal automations, notifications, or agents reach outside systems.
 
-1. **Match the checkout to production and build it.**
-   Check the commit and schema that production currently runs with `alpacawork version` (prints JSON including `version`, `source` as the 40-character Git commit SHA, `format`, and `schema`) or by reading `current/SOURCE` inside the `releases` directory recorded in `${XDG_CONFIG_HOME:-~/.config}/alpacawork/installation.json`. Check out a revision whose control database schema matches production (`rehearsal-control-copy.ts` validates control migrations with `openControlDatabase` and refuses a schema mismatch) and build the packages and backend from the repository root with `pnpm build` (which builds `dist` and `apps/backend/test-dist`).
+1. **Check out the target version to rehearse and build it.**
+   Check out the new revision you want to rehearse (the one containing `scripts/dev-fixtures/rehearsal-control-copy.ts`) and build the packages and backend from the repository root with `pnpm build` (which builds `dist` and `apps/backend/test-dist`).
+   To check what production currently runs, run `alpacawork version` (not listed in `alpacawork -h`; unlike `alpacawork --version`, which prints only the version number, `alpacawork version` prints JSON with `version`, `source` as the 40-character Git commit SHA, `format`, and `schema`) or read `current/SOURCE` inside the `releases` directory recorded in `${XDG_CONFIG_HOME:-~/.config}/alpacawork/installation.json`.
+   `rehearsal-control-copy.ts` accepts a production database at the same schema or an earlier migration prefix of this checkout, and refuses a database containing migrations unknown to this checkout (for example, when production is newer).
 
 2. **Stop production.**
    Run `alpacawork stop` and confirm it is stopped with `alpacawork status`.
    `rehearsal-control-copy.ts` only reads the source control database (`mode=ro`) and never modifies production files.
 
 3. **Create a private rehearsal directory and copy only needed non-database files.**
-   Create a separate directory outside the production data directory (`mkdir -m 0700 /absolute/private-rehearsal`). Copy only the non-database files your rehearsal needs:
+   Find the production data directory (`/absolute/stopped-source` below) from `workspace` in `${XDG_CONFIG_HOME:-~/.config}/alpacawork/installation.json` (the default installation path is `~/alpacawork`). Create a separate directory outside it (`mkdir -m 0700 /absolute/private-rehearsal`) and copy only the non-database files your rehearsal needs:
    - Copy as needed: `tasks/` (task files and attachments), `.alpacawork/runs/` (past Run outputs), `.alpacawork/coordinator/` (coordinator attachments), and optionally `.alpacawork/personal-settings.json`, `.alpacawork/snippets.json`, `.alpacawork/notice-state.json`, and `.alpacawork/coordinator-read.json`.
    - Do **not** copy:
-     - `config.yaml` (create a separate rehearsal config in step 6)
+     - `config.yaml` (write a separate rehearsal config in step 6)
      - `.alpacawork/alpacawork.sqlite`, `.alpacawork/alpacawork.sqlite-wal`, `.alpacawork/alpacawork.sqlite-shm`, `.alpacawork/alpacawork.sqlite-journal` (step 4 refuses if any exist)
      - `.alpacawork/host.sqlite` and its `-wal`, `-shm`, `-journal` sidecars
      - Lock files: `.alpacawork/writer.lock`, `.alpacawork/lock`, `.alpacawork/alpacawork.sqlite.lock`
@@ -111,27 +113,36 @@ Use this procedure only with approved production data to rehearse a migration in
      - Release/recovery backups under the installation's `releases` directory (`backups/`, `recovery-evidence/`)
 
 4. **Export a sanitized control database.**
-   From the schema-matched checkout built in step 1, run:
+   From the target checkout built in step 1, run:
 
    ```sh
    node scripts/dev-fixtures/rehearsal-control-copy.ts /absolute/stopped-source /absolute/private-rehearsal
    ```
 
-   This reads `/absolute/stopped-source/.alpacawork/alpacawork.sqlite` read-only and writes an independent `/absolute/private-rehearsal/.alpacawork/alpacawork.sqlite` (`0600`) with a new workspace identity, all automations disabled, running automation runs settled (`skipped` or `stopped`), pending signals cleared, running automation operations marked failed, and `automation_secrets` and `automation_destination_secrets` emptied. It refuses if the destination already contains a control database or its sidecars.
+   This reads `/absolute/stopped-source/.alpacawork/alpacawork.sqlite` read-only and writes an independent `/absolute/private-rehearsal/.alpacawork/alpacawork.sqlite` (`0600`) with a new workspace identity. When the source already has automation tables, it also disables all automations, settles running automation runs (`skipped` or `stopped`), clears pending signals, marks running automation operations failed, and empties `automation_secrets` and `automation_destination_secrets`. When migrating from an older release that does not have automation tables yet, it copies the database as-is with only a new workspace identity. It refuses if the destination already contains a control database or its sidecars.
 
 5. **Restart production.**
    Once steps 3 and 4 succeed, production is no longer needed for the rehearsal. Restart it right away with `alpacawork start` and confirm with `alpacawork status`.
 
-6. **Configure and run the rehearsal off the production VPN address.**
-   - Write a separate `/absolute/private-rehearsal/config.yaml` with `enabled: false` on every configured agent profile (as the synthetic fixtures do) so the rehearsal server cannot launch real AI agents.
-   - In the target checkout you want to rehearse (after `pnpm build`), run the migration and inspect/serve against the rehearsal directory only:
+6. **Configure, migrate, and serve the rehearsal off the production VPN address.**
+   - Create `/absolute/private-rehearsal/config.yaml` with no enabled agents and automatic wakes turned off:
+
+   ```yaml
+   limits:
+     automatic_per_placement: 0
+   agents: {}
+   ```
+
+   Only profiles explicitly listed under `agents:` exist (omitted built-in profiles are not enabled by default), so `agents: {}` disables every agent profile.
+   - From the target checkout built in step 1, run the migration and start the server against the rehearsal directory only:
 
    ```sh
    node apps/backend/dist/backend.js --workspace /absolute/private-rehearsal workspace maintenance --mode migrate
    node apps/backend/dist/backend.js --workspace /absolute/private-rehearsal workspace serve --port 0
    ```
 
-   Passing `--port 0` and omitting `--public-host` (without registering it in `tailscale serve`) binds only to a free loopback port on `127.0.0.1` and keeps the rehearsal off the production VPN address. Because `workspace serve` loads `${XDG_CONFIG_HOME:-~/.config}/alpacawork/env` on startup, set `XDG_CONFIG_HOME` to an empty temporary directory when starting `serve` if you also want to keep API keys in that file out of the rehearsal process.
+   Check that `unfinishedRuns` in the JSON output of `workspace maintenance --mode migrate` (or `--mode inspect`) is `[]` before serving: migration itself refuses if any unfinished or queued Runs remain, tasks awaiting review do not wake agents on their own, and `agents: {}` with `automatic_per_placement: 0` prevents any new or automatic AI launch once served.
+   Passing `--port 0` and omitting `--public-host` (without registering it in `tailscale serve`) binds only to a free loopback port on `127.0.0.1` and keeps the rehearsal off the production VPN address; `workspace serve` prints the chosen URL (`{"url":"http://127.0.0.1:<port>",...}`) to stdout in that terminal. Because `workspace serve` loads `${XDG_CONFIG_HOME:-~/.config}/alpacawork/env` on startup, set `XDG_CONFIG_HOME` to an empty temporary directory when starting `serve` if you also want to keep API keys in that file out of the rehearsal process.
 
 7. **Clean up after the rehearsal.**
    Stop the rehearsal server with Ctrl-C, then remove the rehearsal directory with `rm -rf /absolute/private-rehearsal` (and any temporary `XDG_CONFIG_HOME` directory you created). Do not use `fixture.ts remove`, which only accepts synthetic fixtures marked with `.dev-fixture.json`.
