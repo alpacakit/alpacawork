@@ -248,7 +248,7 @@ test("a draft that sends to a destination not entered yet says so and is turned 
   const sent: { path: string; body?: unknown }[] = [];
   vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
     sent.push({ path, body });
-    if (path.includes("automation/destination-list")) return { destinations: [] };
+    if (path.includes("automation/destination/list")) return { destinations: [] };
     return new Promise(() => {});
   });
   opened("A8");
@@ -265,7 +265,7 @@ test("a draft that sends to a destination not entered yet says so and is turned 
   fireEvent.click(document.querySelector(`${band} [data-automation-destination-edit]`)!);
   fireEvent.change(document.querySelector(`${band} [data-automation-destination-url]`)!, { target: { value: "https://hooks.example.com/x" } });
   fireEvent.click(document.querySelector(`${band} [data-automation-destination-save]`)!);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/destination-set"))?.body).toEqual({ under: "P1", name: "chat", url: "https://hooks.example.com/x" }));
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/destination/set"))?.body).toEqual({ under: "P1", name: "chat", url: "https://hooks.example.com/x" }));
 });
 
 test("a review shows the full required finding before enabling and discloses notes on request", () => {
@@ -400,13 +400,22 @@ test("dayCounts separates outcomes into mutually exclusive buckets including fol
   expect(counts).toEqual({ done: 1, failed: 1, running: 0, waiting: 1, stopped: 0, trial: 1, skipped: 4 });
 });
 
-test("empty automation list hides stage filters and offers direct create and example prompts", () => {
+test("empty or builtin-only automation list offers direct create and example prompts", () => {
   const data = screenData();
   seedAutomations(data, listOf([]));
   useViewStore.getState().showAutomations({ tab: "list" });
-  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+  const { unmount } = render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
   expect(document.querySelector("[data-automation-filters]")).toBeNull();
   expect(document.querySelector("[data-automation-empty]")).not.toBeNull();
   expect(document.querySelector("[data-automation-empty-create]")).not.toBeNull();
-  expect(document.querySelectorAll("[data-automation-empty-example]")).toHaveLength(3);
+  expect(document.querySelectorAll("[data-warm-example]")).toHaveLength(3);
+  unmount();
+
+  const builtinData = screenData();
+  seedAutomations(builtinData, listOf([automation({ id: "A1", builtin: "instruction-lessons" })]));
+  render(<TestWorkspace data={builtinData}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+  expect(document.querySelector("[data-automation-row='A1']")).not.toBeNull();
+  expect(document.querySelector("[data-automation-empty]")).not.toBeNull();
+  expect(document.querySelector("[data-automation-empty-create]")).not.toBeNull();
+  expect(document.querySelectorAll("[data-warm-example]")).toHaveLength(3);
 });

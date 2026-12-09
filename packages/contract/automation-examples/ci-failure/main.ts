@@ -29,11 +29,11 @@ export function trigger({ event }: TriggerInput<typeof config>): TriggerResult {
  *
  * @returns The investigation task identifier.
  */
-export async function run({ event, alp }: RunInput<typeof config>): Promise<RunResult> {
+export async function run({ event, sdk }: RunInput<typeof config>): Promise<RunResult> {
   const item = event.items.find(({ data }) => failure(data));
   if (!item || !failure(item.data)) return { summary: 'No CI failure to investigate.' };
   const workflow = typeof item.data.workflow === 'string' ? item.data.workflow.slice(0, 200) : null;
-  const task = await alp.tasks.create({
+  const task = await sdk.tasks.create({
     ai: 'investigator',
     title: 'Investigate a CI failure',
     instruction: 'Check the CI job at its source and report the failure cause and a suggested fix.',

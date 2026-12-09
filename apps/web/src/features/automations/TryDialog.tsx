@@ -92,7 +92,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
         {checked?.value === null && <p data-automation-try-input-error role="status" className="m-0 mt-1 text-sm text-error">{t("try.badData")}</p>}
         {read.error && <p role="status" className="m-0 mt-1 text-sm text-error">{t(written !== null ? "try.badEvent" : "try.previewFailed")}</p>}
         {waiting && <PendingRegion pending shape="rows" />}
-        {shown && <SummaryGrid data-automation-try-result className="my-0 mt-3 grid-cols-[6rem_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-rule pt-3 text-sm narrow:grid-cols-1 narrow:gap-y-0.5">
+        {shown && <SummaryGrid data-automation-try-result className="my-0 mt-3 border-t border-rule pt-3 text-sm narrow:grid-cols-1 narrow:gap-y-0.5">
           {!!input?.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={input.fields} kind={input.kind} /></Fact>}
           <Fact name={t("try.passes")}>{shown.trigger
             ? t(declined ? "runs.rejected" : "try.pass", { reason: shown.trigger.reason })

@@ -408,7 +408,7 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
   };
   mark(db.prepare('DELETE FROM automation_previews WHERE at<? AND attempt IS NULL RETURNING automation_id').all(week), 'preview');
   db.prepare('DELETE FROM automation_signal_receipts WHERE settled_at<?').run(week);
-  db.prepare("DELETE FROM cli_operations WHERE operation IN ('automation/signal','automation/run-now','automation/try') AND committed_at<?").run(week);
+  db.prepare("DELETE FROM cli_operations WHERE operation IN ('automation/signal','automation/run/now','automation/try') AND committed_at<?").run(week);
   mark(db.prepare(`DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL)
     AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT EXISTS(
       SELECT 1 FROM automation_operations o JOIN tasks t ON t.external_id=o.requested_task_id

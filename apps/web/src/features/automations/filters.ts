@@ -53,7 +53,7 @@ export function matchesAutomation(facts: AutomationFacts, place: AutomationsPlac
 }
 
 export function stateChangeText(t: TFunction<"automations">, facts: AutomationFacts) {
-  const label = (key: "from" | "to") => valuesOf(facts.where[key]).map(value => taskStateText(t, value)).join(t("trigger.or")) || t("filter.anyState");
+  const label = (key: "from" | "to") => valuesOf(facts.where[key]).map(value => taskStateText(t, value)).join(t("trigger.or")) || t("trigger.anyState");
   return `${label("from")} → ${label("to")}`;
 }
 

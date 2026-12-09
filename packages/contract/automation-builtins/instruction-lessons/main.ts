@@ -16,23 +16,23 @@ function instructionPrefix(value: string) {
   return { text: new TextDecoder().decode(bytes.subarray(0, end)), truncated: true };
 }
 
-async function atLimit(alp: TriggerInput['alp']) {
-  const { tasks } = await alp.tasks.list({ createdByThis: true, createdToday: true, limit: 3 });
+async function atLimit(sdk: TriggerInput['sdk']) {
+  const { tasks } = await sdk.tasks.list({ createdByThis: true, createdToday: true, limit: 3 });
   return tasks.length === 3;
 }
 
 /** @triggerDescription */
-export async function trigger({ event, alp }: TriggerInput): Promise<TriggerResult> {
+export async function trigger({ event, sdk }: TriggerInput): Promise<TriggerResult> {
   const instruction = event.kind === 'task.message' ? event.description.trim() : '';
   if ([...instruction].length < 30 || /^\d+\s*[-：:.、)\s]+[^\n。.!?！？]{1,25}$/.test(instruction))
     return { run: false, reason: words.short };
-  if (await atLimit(alp)) return { run: false, reason: words.limit };
+  if (await atLimit(sdk)) return { run: false, reason: words.limit };
   const sample = instructionPrefix(instruction);
   // Bound serialized data too, even when escaping the text would otherwise exceed the request budget.
   const data = new TextEncoder().encode(JSON.stringify(sample)).length <= 14000
     ? sample : instructionPrefix([...instruction].slice(0, 2000).join(''));
-  const { z } = alp;
-  const result = await alp.ai.ask({ ai: 'judge', prompt: words.prompt, data: {
+  const { z } = sdk;
+  const result = await sdk.ai.ask({ ai: 'judge', prompt: words.prompt, data: {
     text: data.text, ...(data.truncated || data.text !== instruction ? { truncated: true } : {}),
   }, schema: z.object({ found: z.enum(['none', 'check', 'snippet', 'both']), lasting: z.boolean(),
     quote: z.string().max(600), why: z.string().max(300) }) });
@@ -40,10 +40,10 @@ export async function trigger({ event, alp }: TriggerInput): Promise<TriggerResu
 }
 
 /** @runDescription */
-export async function run({ event, context, alp }: RunInput): Promise<RunResult> {
-  if (await atLimit(alp)) return { summary: words.limit };
+export async function run({ event, context, sdk }: RunInput): Promise<RunResult> {
+  if (await atLimit(sdk)) return { summary: words.limit };
   if (event.kind !== 'task.message') return { summary: words.none };
-  const task = await alp.tasks.create({
+  const task = await sdk.tasks.create({
     ai: 'worker', awaitReview: false, title: words.title + ' (' + event.task.id + ')',
     instruction: words.request + '\n\n' + event.task.id,
     data: { task: event.task.id, instruction: instructionPrefix(event.description).text, candidate: context },

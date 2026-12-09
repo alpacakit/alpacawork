@@ -337,7 +337,7 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "DELETE FROM cli_operations WHERE operation IN ('automation/signal','automation/run-now','automation/try') AND committed_at<?",
+    "sql": "DELETE FROM cli_operations WHERE operation IN ('automation/signal','automation/run/now','automation/try') AND committed_at<?",
     "table": "cli_operations",
     "line": 365,
     "status": "unobserved"

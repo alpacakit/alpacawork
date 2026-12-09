@@ -107,7 +107,7 @@ function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
   const [output, setOutput] = useState(false);
   const asks = run.operations.filter(operation => operation.name === "ai.ask");
   const done = run.operations.filter(operation => operation.name !== "ai.ask" && !operation.name.startsWith("tasks.list") && !operation.name.endsWith(".read"));
-  return <SummaryGrid className="my-0 grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 narrow:grid-cols-1 narrow:gap-y-0.5">
+  return <SummaryGrid className="my-0 text-sm narrow:grid-cols-1 narrow:gap-y-0.5">
     {!!run.event.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={run.event.fields} kind={run.event.kind} /></Fact>}
     {run.trigger && <Fact name={t("try.passes")}>{t(run.trigger.run ? "try.pass" : "runs.rejected", { reason: run.trigger.reason })}</Fact>}
     {asks.map((operation, at) => <Fact key={at} name={t("runs.judged")}>{askText(t, operation)}</Fact>)}

@@ -31,7 +31,7 @@ function bundledZod() {
 
 // The contract uses the structural JSON Schema vocabulary below. Constraints such as byte sizes
 // and cross-field refinements are preserved by runtime Zod validation rather than exported as types.
-function schemaTypes(name, contract, io = 'output') {
+function schemaTypes(name, contract, io = 'output', exported = true) {
   const schema = z.toJSONSchema(contract, {
     io,
     unrepresentable: 'any',
@@ -83,7 +83,7 @@ function schemaTypes(name, contract, io = 'output') {
     }
   }
   return [
-    'export type ' + name + ' = ' + type(schema) + ';',
+    (exported ? 'export ' : '') + 'type ' + name + ' = ' + type(schema) + ';',
     ...definitions.map(([key, value]) => 'type ' + aliases.get('#/$defs/' + key) + ' = ' + type(value) + ';'),
   ].join('\n');
 }
@@ -106,8 +106,10 @@ function methods(phase) {
       signature =
         method + '(input: ' + base + ' & { schema?: undefined }): Promise<string>;\n' +
         doc + method + '<S extends z.ZodType>(input: ' + base + ' & { schema: S }): Promise<z.output<S>>;';
+    } else if (name === 'disable') {
+      signature = method + '(): Promise<' + output + '>;';
     } else {
-      const optional = name === 'disable' || name === 'tasks.list';
+      const optional = name === 'tasks.list';
       signature = method + '(input' + (optional ? '?' : '') + ': Named<' + input + ', C>): Promise<' + output + '>;';
     }
     if (split.length === 1) members.set(name, doc + signature);
@@ -128,7 +130,7 @@ function sdkDeclaration() {
     'declare module "alpacawork" {',
     'import { z } from "alpacawork-zod/classic/index";',
     schemaTypes('Json', automationJson),
-    schemaTypes('ConfigShape', automationConfigSchema, 'input'),
+    schemaTypes('ConfigShape', automationConfigSchema, 'input', false),
     // Give satisfies a literal-preserving string context without changing what strings are valid.
     'type DeclaredName = "" | (string & Record<never, never>);',
     'type ConfigUses = NonNullable<ConfigShape["uses"]>;',
@@ -138,7 +140,7 @@ function sdkDeclaration() {
     schemaTypes('TriggerResult', automationTriggerResultSchema, 'input'),
     schemaTypes('RunResult', automationRunResultSchema, 'input'),
     ...operations.flatMap(([name, operation]) => [
-      schemaTypes(typeName(name) + 'Input', operation.input, 'input'),
+      ...(name === 'disable' ? [] : [schemaTypes(typeName(name) + 'Input', operation.input, 'input')]),
       schemaTypes(typeName(name) + 'Output', operation.output),
     ]),
     'export type AutomationOperation = ' + operations.map(([name]) => JSON.stringify(name)).join(' | ') + ';',
@@ -152,8 +154,8 @@ function sdkDeclaration() {
     methods('trigger'), '}',
     'export interface RunSdk<C extends Config = Config> {',
     methods('run'), '}',
-    'export interface TriggerInput<C extends Config = Config> { event: EventFor<C>; alp: TriggerSdk<C>; signal: AbortSignal; preview: boolean; }',
-    'export interface RunInput<C extends Config = Config> { event: EventFor<C>; context: Json; alp: RunSdk<C>; signal: AbortSignal; preview: boolean; }',
+    'export interface TriggerInput<C extends Config = Config> { event: EventFor<C>; sdk: TriggerSdk<C>; signal: AbortSignal; preview: boolean; }',
+    'export interface RunInput<C extends Config = Config> { event: EventFor<C>; context: Json; sdk: RunSdk<C>; signal: AbortSignal; preview: boolean; }',
     '}',
   ].join('\n\n') + '\n';
 }

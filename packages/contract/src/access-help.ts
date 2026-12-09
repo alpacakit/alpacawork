@@ -34,19 +34,18 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'field.use': [{ label: 'Project fields (Task here means the project)', action: { name: 'field.use' },
     task: { kind: 'project', id: 'T1', parentId: null, project: 'T1' } }],
   'task.file-get': readUp,
-  'automation.operate': [{ label: 'Use the current automation run credential', action: { name: 'automation.operate' } }],
   'automation.types': [{ label: 'Read SDK types and examples', action: { name: 'automation.types' } }],
   'automation.pull': [{ label: 'Read source files', action: { name: 'automation.pull' } }],
   'automation.versions': [{ label: 'Read saved versions', action: { name: 'automation.versions' } }],
-  'automation.destination-list': [{ label: 'Read named destinations', action: { name: 'automation.destination-list' } }],
+  'automation destination.list': [{ label: 'Read named destinations', action: { name: 'automation.destination-list' } }],
   'automation.save': [{ label: 'Save version', action: { name: 'automation.save' } }],
   'automation.review': [{ label: 'Review version', action: { name: 'automation.review' } }],
   'automation.rename': [{ label: 'Rename', action: { name: 'automation.rename' } }],
   'automation.get': [{ label: 'Read automation', action: { name: 'automation.get' } }],
   'automation.list': [{ label: 'List automations', action: { name: 'automation.list' } }],
   'automation.calendar': [{ label: 'Read calendar', action: { name: 'automation.calendar' } }],
-  'automation.runs': [{ label: 'Read runs', action: { name: 'automation.runs' } }],
-  'automation.run': [{ label: 'Read one run', action: { name: 'automation.run' } }],
+  'automation run.list': [{ label: 'Read runs', action: { name: 'automation.runs' } }],
+  'automation run.get': [{ label: 'Read one run', action: { name: 'automation.run' } }],
   'automation.preview': [{ label: 'Preview a trial', action: { name: 'automation.preview' } }],
   'automation.try': [{ label: 'Try an automation', action: { name: 'automation.try' } }],
   'automation.new': [{ label: 'Create draft', action: { name: 'automation.new' } }],
@@ -55,16 +54,16 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'automation.restore': [{ label: 'Restore a saved version as the draft', action: { name: 'automation.restore' } }],
   'automation.signal': [{ label: 'Send signal', action: { name: 'automation.signal' } }],
   'automation.input': [{ label: 'Read run input', action: { name: 'automation.input' } }],
-  'automation.destination-set': [
+  'automation destination.set': [
     { label: 'Enter the private HTTPS destination directly', action: { name: 'automation.destination-set' } },
     { label: 'Set the destination from a delivered screen message', action: { name: 'automation.destination-set.from_request' } },
   ],
-  'automation.hook-read': [{ label: 'Read the private HTTP hook URL', action: { name: 'automation.hook-read' } }],
-  'automation.hook-create': [{ label: 'Create HTTP hook', action: { name: 'automation.hook-create' } }],
-  'automation.hook-rotate': [{ label: 'Replace HTTP hook key', action: { name: 'automation.hook-rotate' } }],
-  'automation.hook-delete': [{ label: 'Remove HTTP hook', action: { name: 'automation.hook-delete' } }],
-  'automation.run-stop': [{ label: 'Stop a run', action: { name: 'automation.run-stop' } }],
-  'automation.run-now': [{ label: 'Run once now', action: { name: 'automation.run-now' } }],
+  'automation hook.get': [{ label: 'Read the private HTTP hook URL', action: { name: 'automation.hook-read' } }],
+  'automation hook.new': [{ label: 'Create HTTP hook', action: { name: 'automation.hook-create' } }],
+  'automation hook.rotate': [{ label: 'Replace HTTP hook key', action: { name: 'automation.hook-rotate' } }],
+  'automation hook.delete': [{ label: 'Remove HTTP hook', action: { name: 'automation.hook-delete' } }],
+  'automation run.stop': [{ label: 'Stop a run', action: { name: 'automation.run-stop' } }],
+  'automation run.now': [{ label: 'Run once now', action: { name: 'automation.run-now' } }],
   'automation.delete': [{ label: 'Delete', action: { name: 'automation.delete' } }],
   'analysis.tasks': readTree, 'analysis.usage': readTree,
   'analysis.list': readTree, 'analysis.task': readTree, 'analysis.turns': readTree,
@@ -240,7 +239,7 @@ export function accessHelp(command: string): string {
     if (index >= 0) lines[index] += ' ' + urgentRecipient.help.replace('--urgent: ', '');
   }
   if (command === 'task.update') lines.push('  Every changed field must be allowed.');
-  if (['automation.get', 'automation.list', 'automation.calendar', 'automation.runs', 'automation.run', 'automation.preview'].includes(command))
+  if (['automation.get', 'automation.list', 'automation.calendar', 'automation run.list', 'automation run.get', 'automation.preview'].includes(command))
     lines.push('  A Run reads automations and runs only in its own project.');
   if (command.startsWith('analysis.')) lines.push("  A Run's analysis is restricted to its own project.");
   if (command === 'task.list') lines.push('  A Run\'s tree is restricted to its own project.');
@@ -252,7 +251,7 @@ export function accessHelp(command: string): string {
 }
 
 /** Exhaustiveness evidence: every real act is explained by a CLI example, or explicitly has no CLI. */
-const nonCliActs: readonly Act[] = ['screen', 'coordinator.screen', 'coordinator.memo', 'runtime', 'update.review', 'update.confirm', 'update.cancel'];
+const nonCliActs: readonly Act[] = ['automation.operate', 'screen', 'coordinator.screen', 'coordinator.memo', 'runtime', 'update.review', 'update.confirm', 'update.cancel'];
 export function describedActs(): Act[] {
   const result = new Set<Act>(nonCliActs);
   for (const examples of Object.values(accessExamples)) for (const item of examples)

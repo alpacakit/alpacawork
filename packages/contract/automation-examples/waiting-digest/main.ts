@@ -12,8 +12,8 @@ export const config = {
  *
  * @returns A report with task titles and identifiers.
  */
-export async function run({ alp }: RunInput<typeof config>): Promise<RunResult> {
-  const { tasks } = await alp.tasks.list({ state: 'waiting', limit: 20 });
+export async function run({ sdk }: RunInput<typeof config>): Promise<RunResult> {
+  const { tasks } = await sdk.tasks.list({ state: 'waiting', limit: 20 });
   if (!tasks.length) return { summary: 'No tasks are waiting for review.' };
   const report = tasks.map(task => `- ${task.id} ${task.title}`).join('\n');
   return { summary: `Found ${tasks.length} recent tasks waiting for review.`, report, notify: true };

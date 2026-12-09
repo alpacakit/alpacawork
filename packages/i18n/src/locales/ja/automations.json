@@ -119,11 +119,11 @@
   },
   "empty": {
     "title": "まだ自動化がありません",
-    "lead": "下の入力欄から言葉で依頼するだけで、定期実行やイベント連動の自動化を作成できます。",
+    "lead": "入力欄に、作りたい自動化を言葉で書いて送ってください。",
     "create": "言葉で自動化を作成",
     "examplesTitle": "たとえば、こんな依頼ができます",
     "examples": {
-      "schedule": "毎朝9時に、確認待ちのタスクをまとめて報告して",
+      "schedule": "毎週月曜9時に、進行中のタスクをまとめて報告して",
       "state": "タスクが完了したら、結果を Slack に通知して",
       "signal": "CI が失敗した通知を受け取ったら、原因を調査するタスクを作って"
     }
@@ -235,7 +235,7 @@
     "wouldSend": "{{host}} へ送信する"
   },
   "origin": {
-    "chip": "自動",
+    "chip": "自動化",
     "deleted": "削除済みの自動化",
     "line": "{{name}} が作成",
     "open": "自動化 {{id}} を開く",
@@ -352,7 +352,8 @@
     "col": {
       "time": "時刻",
       "body": "内容"
-    }
+    },
+    "filterCount_other": "{{label}} {{count}}"
   },
   "schedule": {
     "custom": "決まった時刻（{{cron}}）",
@@ -438,7 +439,8 @@
       "member": "メンバー"
     },
     "signalHttp": "外部呼び出し（HTTP）",
-    "signalCli": "外部呼び出し（CLI）"
+    "signalCli": "外部呼び出し（CLI）",
+    "anyState": "任意の状態"
   },
   "try": {
     "badData": "JSON の形式と入力した項目を確認してください。",

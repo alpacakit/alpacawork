@@ -205,10 +205,10 @@ export function run() { return { summary: 'Reviewed fixture data' }; }
   const activate = { automation: draft.id, expectedHash: draft.hash };
   assert.equal(text(await call(write('automation enable', identity, activate, randomUUID()))).error.code, PROBLEM_CODE.forbidden);
   assert.equal(text(await call(read('automation get', { automation: draft.id }), runHeaders)).automation.id, draft.id);
-  assert.deepEqual(text(await call(read('automation runs', { automation: draft.id }), runHeaders)).runs, []);
+  assert.deepEqual(text(await call(read('automation run list', { automation: draft.id }), runHeaders)).runs, []);
   assert.deepEqual(text(await call(read('automation list'), runHeaders)).automations.map((item: { id: string }) => item.id), [draft.id]);
   assert.deepEqual(text(await call(read('automation list', { under: 'P1' }), runHeaders)).automations, []);
-  for (const command of ['automation get', 'automation runs'])
+  for (const command of ['automation get', 'automation run list'])
     assert.equal(text(await call(read(command, { automation: outsideAutomation.id }), runHeaders)).error.code, PROBLEM_CODE.notFound);
 
   const destination = { task: task!.id, path: 'notes.txt' };

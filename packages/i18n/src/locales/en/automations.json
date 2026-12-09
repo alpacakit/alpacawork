@@ -125,11 +125,11 @@
   },
   "empty": {
     "title": "No automations yet",
-    "lead": "Describe what you want to automate in the input below—by schedule, task events, or external calls.",
+    "lead": "Write what you want to automate in the input and send it. You can trigger on schedules, task events, or external calls.",
     "create": "Create an automation",
     "examplesTitle": "Examples you can try",
     "examples": {
-      "schedule": "Every morning at 9:00, summarize tasks awaiting review",
+      "schedule": "Every Monday at 9:00, summarize active tasks",
       "state": "When a task is done, post the result to Slack",
       "signal": "When a CI failure arrives, create a task to investigate the cause"
     }
@@ -170,7 +170,7 @@
     "remakeCaller": "“{{name}}” won’t run via HTTP until the caller updates to the new URL.",
     "remakeCallerAt": "Last called via HTTP at {{time}}. “{{name}}” won’t run via HTTP until the caller updates to the new URL.",
     "remakeTitle": "Regenerate receiving URL",
-    "secret": "Anyone with this URL can trigger it—don’t paste it in conversations or repositories. Reachable only within the VPN (external services like GitHub can’t reach it).",
+    "secret": "Anyone with this URL can trigger it. Do not paste it in conversations or repositories. Reachable only within the VPN (external services like GitHub cannot reach it).",
     "show": "Show",
     "url": "Receiving URL",
     "urlFailed": "Couldn’t load the receiving URL"
@@ -373,7 +373,9 @@
     "col": {
       "time": "Time",
       "body": "Details"
-    }
+    },
+    "filterCount_one": "{{label}} {{count}}",
+    "filterCount_other": "{{label}} {{count}}"
   },
   "schedule": {
     "custom": "At set times ({{cron}})",
@@ -461,7 +463,8 @@
       "member": "Member AI"
     },
     "signalHttp": "External (HTTP)",
-    "signalCli": "External (CLI)"
+    "signalCli": "External (CLI)",
+    "anyState": "Any state"
   },
   "try": {
     "badData": "Check the JSON format and the fields you entered.",

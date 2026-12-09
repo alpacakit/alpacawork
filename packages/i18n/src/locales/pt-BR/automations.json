@@ -131,11 +131,11 @@
   },
   "empty": {
     "title": "Ainda não há automações",
-    "lead": "Descreva no campo abaixo o que deseja automatizar: por agenda, eventos de tarefas ou chamadas externas.",
+    "lead": "Escreva no campo de entrada o que você quer automatizar e envie. Você pode acionar por agenda, eventos de tarefas ou chamadas externas.",
     "create": "Criar automação",
     "examplesTitle": "Exemplos para testar",
     "examples": {
-      "schedule": "Todo dia às 9:00, resuma as tarefas aguardando revisão",
+      "schedule": "Toda segunda às 9h, resuma as tarefas em andamento",
       "state": "Quando uma tarefa for concluída, envie o resultado para o Slack",
       "signal": "Quando chegar uma falha de CI, crie uma tarefa para investigar a causa"
     }
@@ -394,7 +394,10 @@
     "col": {
       "time": "Hora",
       "body": "Detalhes"
-    }
+    },
+    "filterCount_many": "{{label}} {{count}}",
+    "filterCount_one": "{{label}} {{count}}",
+    "filterCount_other": "{{label}} {{count}}"
   },
   "schedule": {
     "custom": "Em horários definidos ({{cron}})",
@@ -484,7 +487,8 @@
       "member": "IA da equipe"
     },
     "signalHttp": "Externa (HTTP)",
-    "signalCli": "Externa (CLI)"
+    "signalCli": "Externa (CLI)",
+    "anyState": "Qualquer estado"
   },
   "try": {
     "badData": "Confira o formato JSON e os campos preenchidos.",

@@ -74,8 +74,8 @@ async function operationFixture(t: TestContext) {
     return JSON.parse(body);
   };
   const getAutomation = (automation: string) => json(fetch(url('get', { automation }))).then(automationProgramViewResultSchema.parse);
-  const recentRuns = (automation: string) => json(fetch(url('runs', { automation }))).then(automationProgramRunsViewSchema.parse);
-  const readRun = (automation: string, number: number) => json(fetch(url('run', { automation, number: String(number) })))
+  const recentRuns = (automation: string) => json(fetch(url('run/list', { automation }))).then(automationProgramRunsViewSchema.parse);
+  const readRun = (automation: string, number: number) => json(fetch(url('run/get', { automation, number: String(number) })))
     .then(automationProgramRunViewSchema.parse);
   const enable = async (name: string, configuration: AutomationConfig, functions: string) => {
     const result = automationProgramSaveResultSchema.parse(await json(post('new', { under: fixture.project, name, files: [{ path: 'main.ts',
@@ -88,7 +88,7 @@ async function operationFixture(t: TestContext) {
   };
   const runNow = async (automation: string, ref: string) => {
     const at = new Date().toISOString();
-    const receipt = await json(post('run-now', { automation, syntheticEvent: { kind: 'schedule', ref, at, manual: true, scheduledAt: at } }));
+    const receipt = await json(post('run/now', { automation, syntheticEvent: { kind: 'schedule', ref, at, manual: true, scheduledAt: at } }));
     return automationProgramRunReceiptSchema.parse(receipt).run.number;
   };
   const finished = (automation: string, number: number) => waitFor(async () => {
@@ -115,9 +115,9 @@ test('uncaught SDK limits skip the trigger or stop the run without making the au
   try {
     const triggerLimited = await f.enable('Limit before action', { on: scheduled, limits: { perDay: 10, aiCallsPerDay: 1 }, uses: { ai: { reader } } }, `
 /** Read two answers before starting. */
-export async function trigger({ alp }) {
-  await alp.ai.ask({ ai: 'reader', prompt: 'First answer' });
-  await alp.ai.ask({ ai: 'reader', prompt: 'Second answer' });
+export async function trigger({ sdk }) {
+  await sdk.ai.ask({ ai: 'reader', prompt: 'First answer' });
+  await sdk.ai.ask({ ai: 'reader', prompt: 'Second answer' });
   return { run: true, reason: 'Ready' };
 }
 /** Record the result. */
@@ -131,8 +131,8 @@ export function run() { return { summary: 'Ran' }; }
 
     const runLimited = await f.enable('Limit during action', { on: scheduled, limits: { perDay: 10, tasksPerRun: 0 } }, `
 /** Try to make a task beyond the allowance. */
-export async function run({ alp }) {
-  await alp.tasks.create({ title: 'Beyond the allowance', request: false });
+export async function run({ sdk }) {
+  await sdk.tasks.create({ title: 'Beyond the allowance', request: false });
   return { summary: 'Ran' };
 }
 `);
@@ -157,11 +157,11 @@ test('the SDK confines names and writes to the current grant and revokes it when
     const automation = await f.enable('Check operation grants', { on: scheduled, limits: { perDay: 10, tasksPerRun: 1 } }, `
 import { writeFile } from 'node:fs/promises';
 /** Try an undeclared AI and a write before the action. */
-export async function trigger({ alp }) {
+export async function trigger({ sdk }) {
   const refusals = [];
-  try { await alp.ai.ask({ ai: 'undeclared', prompt: 'Unused' }); }
+  try { await sdk.ai.ask({ ai: 'undeclared', prompt: 'Unused' }); }
   catch (error) { refusals.push(error.code); }
-  try { await alp.tasks.create({ title: 'Blocked during trigger', request: false }); }
+  try { await sdk.tasks.create({ title: 'Blocked during trigger', request: false }); }
   catch (error) { refusals.push(error.code); }
   return { run: true, reason: refusals.join(',') };
 }
@@ -237,14 +237,14 @@ test('waiting for the previous run leaves unrequested rolling tasks usable and w
       on: scheduled, limits: { perDay: 10, waitForPrevious: true, tasksPerRun: 1 }, uses: { ai: { reader } },
     }, `
 /** Add findings to a rolling task or request a review. */
-export async function run({ event, alp }) {
+export async function run({ event, sdk }) {
   if (event.ref === 'request') {
-    const task = await alp.tasks.create({ title: 'Review findings', ai: 'reader', instruction: 'Review the findings.' });
+    const task = await sdk.tasks.create({ title: 'Review findings', ai: 'reader', instruction: 'Review the findings.' });
     return { summary: task.id };
   }
-  const { tasks } = await alp.tasks.list({ createdByThis: true, title: 'Findings' });
-  const task = tasks[0] ?? await alp.tasks.create({ title: 'Findings', request: false });
-  await alp.tasks.comment({ task: task.id, title: 'Finding', description: event.ref });
+  const { tasks } = await sdk.tasks.list({ createdByThis: true, title: 'Findings' });
+  const task = tasks[0] ?? await sdk.tasks.create({ title: 'Findings', request: false });
+  await sdk.tasks.comment({ task: task.id, title: 'Finding', description: event.ref });
   return { summary: task.id };
 }
 `);

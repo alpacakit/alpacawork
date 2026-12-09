@@ -85,8 +85,8 @@
   "colon": "：",
   "delete": "删除",
   "deleteDialog": {
-    "final": "删除的自动执行无法恢复。",
-    "keeps": "该自动执行创建的任务会保留。",
+    "final": "删除的自动化无法恢复。",
+    "keeps": "该自动化创建的任务会保留。",
     "section": "删除此自动化",
     "title": "要删除 {{id}}“{{name}}”吗？"
   },
@@ -99,7 +99,7 @@
     "reenter": "更改",
     "save": "保存",
     "url": "目标 URL",
-    "usedBy": "其他使用的自动执行：{{list}}"
+    "usedBy": "其他使用的自动化：{{list}}"
   },
   "discard": {
     "body": "将丢弃新版本，当前版本会继续运行。",
@@ -119,11 +119,11 @@
   },
   "empty": {
     "title": "暂无自动化",
-    "lead": "在下方输入框中用自然语言说明需求，即可创建定时执行或事件触发的自动化。",
+    "lead": "在输入框中用文字说明要创建的自动化并发送。支持按定时、任务事件或外部调用触发。",
     "create": "用自然语言创建自动化",
     "examplesTitle": "可以试试这样说",
     "examples": {
-      "schedule": "每天早上9点，汇总待确认的任务并报告",
+      "schedule": "每周一早上 9 点，汇总进行中的任务并报告",
       "state": "任务完成后，将结果通知到 Slack",
       "signal": "收到 CI 失败通知时，创建排查原因的任务"
     }
@@ -182,9 +182,9 @@
     "title": "自动化",
     "views": "切换视图",
     "viewList": "列表",
-    "noMatches": "没有符合条件的自动执行",
+    "noMatches": "没有符合条件的自动化",
     "clearFilters": "清除筛选",
-    "colName": "自动执行",
+    "colName": "自动化",
     "dayTasks_other": "{{count}} 个任务",
     "dayDone_other": "{{count}} 次完成",
     "daySkipped_other": "{{count}} 次跳过",
@@ -222,7 +222,7 @@
     "create": "创建了任务 {{task}}",
     "createAsk": "创建了任务 {{task}} 并委托给 {{ai}}",
     "createFailed": "未能创建任务“{{title}}”",
-    "disable": "已关闭此自动执行",
+    "disable": "已关闭此自动化",
     "other": "{{name}}",
     "otherFailed": "{{name}} 失败",
     "read": "读取了 {{host}}",
@@ -235,14 +235,14 @@
     "wouldSend": "发送到 {{host}}"
   },
   "origin": {
-    "chip": "自动",
-    "deleted": "已删除的自动执行",
+    "chip": "自动化",
+    "deleted": "已删除的自动化",
     "line": "由 {{name}} 创建",
-    "open": "打开自动执行 {{id}}",
+    "open": "打开自动化 {{id}}",
     "run": "第 {{number}} 次",
-    "tip": "由自动执行 {{id}}“{{name}}”创建",
+    "tip": "由自动化 {{id}}“{{name}}”创建",
     "trial": "试运行",
-    "trialTip": "试运行自动执行 {{id}}“{{name}}”时创建"
+    "trialTip": "试运行自动化 {{id}}“{{name}}”时创建"
   },
   "outside": {
     "tasks_other": "每次最多创建 {{count}} 个任务"
@@ -296,7 +296,7 @@
       "cancelled": "手动停止",
       "cooldown": "距上一次间隔不足",
       "daily_limit": "已达每日次数上限",
-      "definition_changed": "自动执行内容已修改",
+      "definition_changed": "自动化内容已修改",
       "destination_missing": "尚未设置发送目标。",
       "error": "程序因错误停止",
       "forbidden": "该操作未被允许",
@@ -352,7 +352,8 @@
     "col": {
       "time": "时间",
       "body": "详情"
-    }
+    },
+    "filterCount_other": "{{label}} {{count}}"
   },
   "schedule": {
     "custom": "按设定时间（{{cron}}）",
@@ -374,7 +375,7 @@
   },
   "trigger": {
     "contains": "包含“{{text}}”",
-    "includeAutomated": "包含自动执行创建的任务",
+    "includeAutomated": "包含自动化创建的任务",
     "kind": {
       "accept": "验收",
       "answer": "回答",
@@ -438,7 +439,8 @@
       "member": "成员"
     },
     "signalHttp": "外部调用（HTTP）",
-    "signalCli": "外部调用（CLI）"
+    "signalCli": "外部调用（CLI）",
+    "anyState": "任意状态"
   },
   "try": {
     "badData": "请检查 JSON 格式和填写的字段。",
@@ -487,9 +489,9 @@
   },
   "window": {
     "failed": "无法加载 {{id}}",
-    "label": "自动执行 {{id}}",
-    "next": "下一个自动执行",
-    "previous": "上一个自动执行"
+    "label": "自动化 {{id}}",
+    "next": "下一个自动化",
+    "previous": "上一个自动化"
   },
   "sentenceEnd": "。",
   "builtin": {
@@ -508,8 +510,8 @@
     "openList": "打开列表"
   },
   "taskRuns": {
-    "label": "此任务触发的自动执行",
-    "more_other": "显示其余 {{count}} 条自动执行记录"
+    "label": "此任务触发的自动化",
+    "more_other": "显示其余 {{count}} 条自动化记录"
   },
   "filter": {
     "all": "全部",

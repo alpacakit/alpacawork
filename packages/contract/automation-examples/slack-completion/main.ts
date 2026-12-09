@@ -16,8 +16,8 @@ const escapeSlack = (text: string) =>
  *
  * @returns A summary of the delivery.
  */
-export async function run({ event, alp }: RunInput<typeof config>): Promise<RunResult> {
-  const response = await alp.send({
+export async function run({ event, sdk }: RunInput<typeof config>): Promise<RunResult> {
+  const response = await sdk.send({
     to: 'slack',
     body: { text: `Completed ${event.task.id}: ${escapeSlack(event.task.title)}` },
   });

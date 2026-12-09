@@ -111,8 +111,8 @@ async function fixture(t: TestContext, ai = false, destination?: Pick<ServerOpti
     edit('enable', { automation: draft.id, expectedHash: draft.hash, acknowledgeReview: true });
   const save = (draft: AutomationProgramView, files: AutomationBundle) =>
     edit('save', { automation: draft.id, expectedHash: draft.hash, files });
-  const runs = async (automation: string) => automationProgramRunsViewSchema.parse(await request('runs', undefined, { automation })).runs;
-  const runNow = async (automation: string) => automationProgramRunReceiptSchema.parse(await request('run-now', { automation })).run;
+  const runs = async (automation: string) => automationProgramRunsViewSchema.parse(await request('run/list', undefined, { automation })).runs;
+  const runNow = async (automation: string) => automationProgramRunReceiptSchema.parse(await request('run/now', { automation })).run;
   async function complete(title: string) {
     const seat = await flow.work(await flow.task(title));
     await flow.report(seat, 'done');
@@ -168,8 +168,8 @@ test('saving and listing a destination reveal its host without its credentials',
   const f = await fixture(t, false, { verifyAutomationHttp: async destination => destination.href === url ? null : 'http_destination_unreachable' });
   const input = { under: f.project, name: 'chat', url, header: 'X-API-Key: sample' };
   const visible = { destinations: [{ name: 'chat', host: 'hooks.example.test', ready: true, usedBy: [] }] };
-  assert.deepEqual(await f.request('destination-set', input), visible);
-  assert.deepEqual(await f.request('destination-list', undefined, { under: f.project }), visible);
+  assert.deepEqual(await f.request('destination/set', input), visible);
+  assert.deepEqual(await f.request('destination/list', undefined, { under: f.project }), visible);
 });
 
 test('static misses and daily-limit skips start neither the program nor AI', { timeout: 20_000 }, async t => {
@@ -185,12 +185,12 @@ test('static misses and daily-limit skips start neither the program nor AI', { t
     import { setTimeout as delay } from 'node:timers/promises';
     appendFileSync(${JSON.stringify(marker)}, 'loaded\\n');
     /** Ask about the task. */
-    export async function trigger({ alp }) {
+    export async function trigger({ sdk }) {
       for (let attempt = 0; attempt < 400; attempt++) {
         if (await access(${JSON.stringify(release)}).then(() => true, () => false)) break;
         await delay(25);
       }
-      const reply = await alp.ai.ask({ ai: 'checker', prompt: 'Did the fixture finish?' });
+      const reply = await sdk.ai.ask({ ai: 'checker', prompt: 'Did the fixture finish?' });
       return { run: reply === 'Yes', reason: 'Checked the task' };
     }
     /** Report the selected task. */
@@ -332,8 +332,8 @@ test('run history separates a program message from an unavailable AI and its fai
     uses: { ai: { reviewer: { agent: 'review', model: 'sonnet', effort: 'high' } } },
   }, `
     /** Ask an AI to review the backup. */
-    export async function run({ alp }) {
-      await alp.tasks.create({ title: 'Review the backup', ai: 'reviewer', instruction: 'Check the backup size.' });
+    export async function run({ sdk }) {
+      await sdk.tasks.create({ title: 'Review the backup', ai: 'reviewer', instruction: 'Check the backup size.' });
       return { summary: 'The review was requested' };
     }
   `)));
@@ -381,8 +381,8 @@ test('two-stage previews substitute task creation and follow the exact inspected
       /** Select one example. */
       export async function trigger() { return { run: true, reason: 'Selected the example' }; }
       /** Create a follow-up task. */
-      export async function run({ alp }) {
-        const task = await alp.tasks.create({ title: 'Preview-only task', request: false });
+      export async function run({ sdk }) {
+        const task = await sdk.tasks.create({ title: 'Preview-only task', request: false });
         return { summary: task.preview ? 'A task would be created' : 'Created a task' };
       }
     `);

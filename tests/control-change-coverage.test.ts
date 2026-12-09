@@ -2,7 +2,7 @@ import { bundleHookChange, bundleLifecycle, bundleVersion, prepareAutomationVers
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
 import { BundleEngine } from '@alpacawork/backend/test-dist/automations/bundle-engine.js';
 import { BundleReviews } from '@alpacawork/backend/test-dist/automations/bundle-review.js';
-import { enqueueBundleRun, listBundleRuns, pruneBundleHistory, settleBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
+import { bundleRunsPage, enqueueBundleRun, pruneBundleHistory, settleBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { BundleRuntime, stopBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import { receiveSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -94,12 +94,12 @@ export const config = { on: { event: 'signal' }, limits: { perDay: 10, tasksPerR
 /** Proceed with a synthetic delivery. */
 export function trigger() { return { run: true, reason: 'Accepted' }; }
 /** Record a synthetic delivery. */
-export async function run({ event, alp, signal }) {
+export async function run({ event, sdk, signal }) {
   if (event.items.some(item => item.data?.hold)) {
     if (!signal.aborted) await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
     return { summary: 'Released' };
   }
-  await alp.tasks.create({ title: 'Delivery task', request: false, data: { example: true } });
+  await sdk.tasks.create({ title: 'Delivery task', request: false, data: { example: true } });
   return { summary: 'Delivery recorded', report: 'Synthetic evidence' };
 }
 ` }];
@@ -118,7 +118,7 @@ export async function run({ event, alp, signal }) {
   const awaitRun = async (id: string, settled: boolean) => {
     for (let attempt = 0; attempt < 200; attempt++) {
       runtime.kick();
-      const run = control.read(db => listBundleRuns(db, readBundleAutomation(db, id), 1)[0]);
+      const run = control.read(db => bundleRunsPage(db, { automation: id, limit: 1 }).runs[0]);
       if (run && (settled ? run.finishedAt !== null : run.phase === 'run')) return run;
       await pause(25);
     }
@@ -136,8 +136,8 @@ export async function run({ event, alp, signal }) {
     const to = { under: 'P1', name: 'synthetic', url: 'https://example.invalid/' };
     await step('save a synthetic destination', async () => {
       const registration = { ...context(), verifyAutomationHttp: async () => null };
-      const verified = await bundleCommands['automation/destination-set'].prepareWrite(root, to, registration);
-      return bundleCommands['automation/destination-set'].run(root, to, { ...registration, ...verified });
+      const verified = await bundleCommands['automation/destination/set'].prepareWrite(root, to, registration);
+      return bundleCommands['automation/destination/set'].run(root, to, { ...registration, ...verified });
     });
     await step('enable the automation bundle', () => lifecycleAt(id, { kind: 'enabled', acknowledge: true }));
     await step('preview a saved automation', () => {
@@ -166,7 +166,7 @@ export async function run({ event, alp, signal }) {
     await step('stop the running automation', async () => {
       write(db => {
         const automation = readBundleAutomation(db, id);
-        const active = listBundleRuns(db, automation, 1)[0]!;
+        const active = bundleRunsPage(db, { automation: automation.id, limit: 1 }).runs[0]!;
         stopBundleRun(db, automation, active.number, active.version, date());
       });
       const result = await awaitRun(id, true);

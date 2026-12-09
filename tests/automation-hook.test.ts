@@ -67,13 +67,13 @@ test('HTTP hooks authenticate one automation, share retry keys with CLI, and res
     assert.equal(off.status, 404);
     const missingBody = await off.text();
     assert.equal((await show()).status, 404);
-    const create = await cliRun(server.url, ['automation', 'hook-create', '--automation', draft.id, '--expected-hash', draft.hash]);
+    const create = await cliRun(server.url, ['automation', 'hook', 'new', '--automation', draft.id, '--expected-hash', draft.hash]);
     assert.equal(create.code, 0, create.stderr);
     const created = automationProgramViewResultSchema.parse(JSON.parse(create.stdout)).automation;
     assert.equal(created.hook.exists, true);
     const url = await reveal(), token = url.pathname.split('/').at(-1)!;
     assert.match(url.pathname, /^\/hooks\/[A-Za-z0-9_-]{43}$/);
-    const read = await cliRun(server.url, ['automation', 'hook-read', '--automation', draft.id]);
+    const read = await cliRun(server.url, ['automation', 'hook', 'get', '--automation', draft.id]);
     assert.equal(read.code, 0, read.stderr);
     assert.equal(automationHookResultSchema.parse(JSON.parse(read.stdout)).url, url.href);
     const readSeed = new ControlStore(f.root, { busyTimeoutMs: 1000 }, true);
@@ -89,7 +89,7 @@ test('HTTP hooks authenticate one automation, share retry keys with CLI, and res
     assert.equal(legacy.status, 404);
     assert.equal(await legacy.text(), missingBody);
     const enabled = (await edit('enable', { ...version(created), acknowledgeReview: true })).automation;
-    const otherHook = (await edit('hook-create', version(other))).automation;
+    const otherHook = (await edit('hook/new', version(other))).automation;
     await edit('enable', { ...version(otherHook), acknowledgeReview: true });
     const otherUrl = await reveal(other.id);
     assert.notEqual(otherUrl.href, url.href);
@@ -118,7 +118,7 @@ test('HTTP hooks authenticate one automation, share retry keys with CLI, and res
     const otherDelivery = await sendReceipt(await send(otherUrl, '{}', { 'idempotency-key': 'delivery-1' }), 202);
     assert.equal(otherDelivery.automation.id, other.id);
 
-    const rotated = await edit('hook-rotate', version(enabled));
+    const rotated = await edit('hook/rotate', version(enabled));
     assert.equal(rotated.automation.enabled, true);
     const replacement = await reveal();
     assert.notEqual(replacement.href, url.href);
@@ -129,7 +129,7 @@ test('HTTP hooks authenticate one automation, share retry keys with CLI, and res
     assert.deepEqual(forReplacement, replay);
 
     const ordinaryRoutes = [`/api/commands/automation/get?automation=${draft.id}`, '/api/commands/automation/list',
-      `/api/commands/automation/runs?automation=${draft.id}`, '/api/runtime/diagnostics'];
+      `/api/commands/automation/run/list?automation=${draft.id}`, '/api/runtime/diagnostics'];
     const ordinary = await Promise.all(ordinaryRoutes.map(async path => {
       const response = await get(path);
       assert.equal(response.status, 200);
@@ -142,7 +142,7 @@ test('HTTP hooks authenticate one automation, share retry keys with CLI, and res
       assert.ok(!output.includes(token));
       assert.ok(!output.includes(replacementToken));
     }
-    const removed = await edit('hook-delete', version(rotated.automation));
+    const removed = await edit('hook/delete', version(rotated.automation));
     assert.equal(removed.automation.hook.exists, false);
     assert.equal((await show()).status, 404);
     assert.equal((await send(replacement, '{}')).status, 404);

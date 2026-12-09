@@ -20,7 +20,7 @@ import type { Automation } from "./shape";
 export function useDestinations(project: string) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
   return useQuery({ queryKey: ["automation-destinations", root, project, version], enabled: !!root, staleTime: Infinity,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/destination-list")}?under=${encodeURIComponent(project)}`, automationDestinationListSchema, signal)
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/destination/list")}?under=${encodeURIComponent(project)}`, automationDestinationListSchema, signal)
       .then(answer => answer.destinations) });
 }
 
@@ -28,7 +28,7 @@ function useSetDestination(project: string) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
   return useMutation({ meta: { errorToast: false }, mutationFn: ({ name, url, header }: { name: string; url: string; header: string }) =>
-    api.request(commandRoute("automation/destination-set"), automationDestinationListSchema, undefined,
+    api.request(commandRoute("automation/destination/set"), automationDestinationListSchema, undefined,
       { under: project, name, url, ...header ? { header } : {} }, crypto.randomUUID(), workspaceWriteBasis()),
     onSuccess: () => { for (const key of ["automation-destinations", "automations", "automation"]) void client.invalidateQueries({ queryKey: [key, root] }); } });
 }

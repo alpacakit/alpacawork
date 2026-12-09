@@ -45,9 +45,9 @@ export class AutomationIngress {
 
 export function assertTriggerReceiptCapacity(db: DatabaseSync, automation: BundleAutomation): void {
   const operationCount = db.prepare(`SELECT count(*) AS total FROM cli_operations
-    WHERE operation IN ('automation/signal','automation/run-now','automation/try')`).get()!;
+    WHERE operation IN ('automation/signal','automation/run/now','automation/try')`).get()!;
   const automationCount = db.prepare(`SELECT count(*) AS total FROM cli_operations
-    WHERE operation IN ('automation/signal','automation/run-now','automation/try') AND json_extract(response_json,'$.automation.id')=?`).get(automation.id)!;
+    WHERE operation IN ('automation/signal','automation/run/now','automation/try') AND json_extract(response_json,'$.automation.id')=?`).get(automation.id)!;
   if (Number(operationCount.total) >= MAX_TRIGGER_RECEIPTS.workspace ||
       Number(automationCount.total) >= MAX_TRIGGER_RECEIPTS.automation)
     busy('Automation trigger operation receipts are full');

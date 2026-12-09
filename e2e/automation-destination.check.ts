@@ -15,8 +15,8 @@ test("a draft's destination can be saved or cancelled above the phone's composer
         uses: { send: ['sheet'] },
       } satisfies Config;
       /** Send the weekly count. */
-      export async function run({ alp }: RunInput<typeof config>): Promise<RunResult> {
-        await alp.send({ to: 'sheet', body: { count: 3 } });
+      export async function run({ sdk }: RunInput<typeof config>): Promise<RunResult> {
+        await sdk.send({ to: 'sheet', body: { count: 3 } });
         return { summary: 'Sent the count' };
       }
     ` }] },

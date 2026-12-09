@@ -2,11 +2,9 @@ import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } 
 import { useTranslation } from "react-i18next";
 import { usePersonalSettings } from "@/data/personal-settings";
 import { useWriteDisabled } from "@/data/queries";
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
+import { ExampleList } from "@/components/ui/example-list";
 import { Message } from "@/components/ui/message";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
-import { Tag } from "@/components/ui/tag";
 import { TaskId } from "@/components/ui/task-id";
 import { cn } from "@/lib/utils";
 import { formatClock, formatLogTime } from "@/domain/time";
@@ -65,6 +63,7 @@ function AutomationDirectory({ place, layout }: { place: AutomationsPlace; layou
     : section === "message" || section === "run" ? [t("list.col.trigger"), t("list.col.condition")]
     : [t("list.col.trigger"), t("list.col.action")];
   const empty = automations && !automations.length;
+  const noCustom = !!automations && !empty && !automations.some(automation => !automation.builtin);
   return <div data-automation-table>
     {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} />}
@@ -85,43 +84,29 @@ function AutomationDirectory({ place, layout }: { place: AutomationsPlace; layou
               {rows.map(item => <AutomationRow key={item.automation.id} item={item} trigger={section} grid={grid} open={item.automation.id === selected} />)}
             </ul>}
           </section>)}
+        {noCustom && !isFiltering(place, query) && <AutomationsEmpty compact />}
       </>}
   </div>;
 }
 
 const EMPTY_EXAMPLES = ["schedule", "state", "signal"] as const;
 
-function AutomationsEmpty() {
+function AutomationsEmpty({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation("automations");
   const writeDisabled = useWriteDisabled();
-  return <div data-automation-empty className="mx-auto flex w-full max-w-lg flex-col items-center py-10 text-center narrow:py-6">
-    <span className="grid size-10 place-items-center rounded-full bg-lit">
-      <Icon name="activity" aria-hidden="true" className="size-5 text-muted" />
-    </span>
-    <h2 className="m-0 mt-4 text-md font-semibold text-ink [word-break:auto-phrase]">{t("empty.title")}</h2>
-    <p className="m-0 mt-1.5 max-w-md text-sm text-muted [word-break:auto-phrase]">{t("empty.lead")}</p>
-    <Button type="button" data-automation-empty-create disabled={writeDisabled}
-      className="mt-5 min-h-10 px-4 text-base narrow:min-h-11"
-      onClick={() => { automationInDraft("new", { pressed: true }); }}>
-      {t("empty.create")}
-    </Button>
-    <div className="mt-8 w-full text-start">
+  const examples = EMPTY_EXAMPLES.map(kind => {
+    const words = t(`empty.examples.${kind}`);
+    return { name: kind, label: words, shows: t(`filter.trigger.${kind}`), words };
+  });
+  return <div data-automation-empty className={cn("mx-auto flex w-full max-w-lg flex-col items-center", compact ? "mt-6 border-t border-rule pt-2" : "py-4")}>
+    <Message tone="empty" size="region" icon="activity"
+      title={t("empty.title")} description={t("empty.lead")}
+      action={{ label: t("empty.create"), disabled: writeDisabled, data: { "data-automation-empty-create": "" },
+        run: () => { automationInDraft("new", { pressed: true }); } }} />
+    {!writeDisabled && <div className="mt-2 w-full text-start">
       <p className="m-0 mb-2 text-xs font-medium text-muted">{t("empty.examplesTitle")}</p>
-      <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-        {EMPTY_EXAMPLES.map(kind => {
-          const prompt = t(`empty.examples.${kind}`);
-          return <li key={kind}>
-            <button type="button" data-automation-empty-example={kind} disabled={writeDisabled}
-              onClick={() => { automationInDraft("new", { pressed: true }); exampleInDraft(prompt); }}
-              className="flex w-full cursor-pointer items-center gap-2.5 rounded-md border border-rule px-3 py-2.5 text-start transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50 narrow:min-h-11">
-              <Tag className="flex-none">{t(`filter.trigger.${kind}`)}</Tag>
-              <span className="min-w-0 flex-1 text-sm text-ink [word-break:auto-phrase]">{prompt}</span>
-              <Icon name="right" aria-hidden="true" className="size-3.5 flex-none text-muted" />
-            </button>
-          </li>;
-        })}
-      </ul>
-    </div>
+      <ExampleList examples={examples} onPick={words => { automationInDraft("new", { pressed: true }); exampleInDraft(words); }} />
+    </div>}
   </div>;
 }
 

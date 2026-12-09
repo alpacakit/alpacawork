@@ -405,7 +405,7 @@ function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, Ai
   const input = fn.params[0];
   if (input?.type !== 'ObjectPattern') return [];
   const property = input.properties.find(item => item.type === 'ObjectProperty' && !item.computed &&
-    item.key.type === 'Identifier' && item.key.name === 'alp');
+    item.key.type === 'Identifier' && item.key.name === 'sdk');
   if (property?.type !== 'ObjectProperty' || property.value.type !== 'Identifier') return [];
   const sdk = property.value.name, uses: [string, AiUse][] = [];
   let ambiguous = fn.params.slice(1).some(param => bindsName(param as SourceNode, sdk));

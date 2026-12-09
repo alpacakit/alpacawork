@@ -14,12 +14,12 @@ const notebook = 'Skill review notes';
  *
  * @returns The notebook task identifier.
  */
-export async function run({ event, alp }: RunInput<typeof config>): Promise<RunResult> {
-  const source = await alp.tasks.get({ task: event.task.id });
-  const found = await alp.tasks.list({ createdByThis: true, title: notebook });
-  const target = found.tasks[0] ?? await alp.tasks.create({ title: notebook, request: false });
+export async function run({ event, sdk }: RunInput<typeof config>): Promise<RunResult> {
+  const source = await sdk.tasks.get({ task: event.task.id });
+  const found = await sdk.tasks.list({ createdByThis: true, title: notebook });
+  const target = found.tasks[0] ?? await sdk.tasks.create({ title: notebook, request: false });
   const skills = source.skills?.names.join(', ').slice(0, 400) || 'Unavailable';
-  await alp.tasks.comment({
+  await sdk.tasks.comment({
     task: target.id,
     title: `Review note for ${source.id}`,
     description: [event.description.slice(0, 3000), `Skills: ${skills}`].join('\n\n'),

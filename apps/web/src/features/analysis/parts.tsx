@@ -50,7 +50,6 @@ export const useChoices = create<Choices & { choose: (next: Partial<Choices>) =>
   choose: (next) => set(next),
 }));
 
-export { Seg };
 
 /**
  * A model as the analysis names it: its name as it is, then the effort it ran at, small and faint as a unit is, with

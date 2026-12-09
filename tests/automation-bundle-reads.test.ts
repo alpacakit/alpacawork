@@ -109,7 +109,7 @@ test('weekly counts use local days and count runs independently of trials and fo
     return bundleAutomationView(db, root, a, now).week;
   });
   assert.deepEqual(week, { matched: 5, started: 3, done: 1, skipped: 2, failed: 1, stopped: 1, busiestDay: 2,
-    skippedBy: [{ reason: 'daily_limit', count: 2 }] });
+    skippedBy: [{ reason: 'daily_limit', count: 2 }], operations: [] });
 });
 
 test('the all-automation runs command pages by time with stable ties', async t => {
@@ -124,7 +124,7 @@ test('the all-automation runs command pages by time with stable ties', async t =
     return [first, second];
   });
   const page = (cursor?: string, automation?: string) => automationProgramRunsViewSchema.parse(
-    bundleCommands['automation/runs'].run(root, { limit: 2, cursor, automation }, { actor: human, caller: () => human }));
+    bundleCommands['automation/run/list'].run(root, { limit: 2, cursor, automation }, { actor: human, caller: () => human }));
   const firstPage = page();
   assert.ok(firstPage.nextCursor);
   await write(db => admit(db, first, 'new arrival', '2026-01-08T04:00:00Z'));

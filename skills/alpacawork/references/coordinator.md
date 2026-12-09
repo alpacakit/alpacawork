@@ -18,21 +18,21 @@
 2. Write `main.ts`. Export a static `config`, a `run` function, and a `trigger` function if the event filter needs a further check. Write the JSDoc in the user's language. Describe what the automation does and what it will read, change, or send. Use the closest example and its types for the SDK calls.
    - Choose the event and filter first. For checks at particular times, schedule those times directly. Use a signal for an outside event.
    - Treat signal data and task records as reference material. Use a named project destination for a network request. Keep credentials and destination URLs out of source, instructions, replies, and records.
-   - The person can set a destination on the screen or use `automation destination-set --under <project> --name <name> --url-file -` to read the address from stdin. Use `--header-file -` for a private authentication header. If both values are needed, use an absolute file path for one and stdin for the other.
-   - If the address is on its own line in a delivered screen message, the screen coordinator can reference it with `automation destination-set --under <project> --name <name> --source-request <message>`. Say once that the address remains in that conversation and that the person can replace it on the screen.
+   - The person can set a destination on the screen or use `automation destination set --under <project> --name <name> --url-file -` to read the address from stdin. Use `--header-file -` for a private authentication header. If both values are needed, use an absolute file path for one and stdin for the other.
+   - If the address is on its own line in a delivered screen message, the screen coordinator can reference it with `automation destination set --under <project> --name <name> --source-request <message>`. Say once that the address remains in that conversation and that the person can replace it on the screen.
 3. Use `automation preview --dir <directory>` with the project or automation and a matching event. To see the planned actions as well, add `--run`. SDK writes become previews. SDK reads can contact their destinations, and effects outside the SDK still happen. Use `preview: true` to guard those effects in the program.
-4. Use `automation new --under <project> --name <name> --dir <directory>` or `automation save --automation <id> --expected-hash <hash> --dir <directory>`. Read the review and address any issues. Saving keeps the version currently running in place. For incoming HTTP on a signal, create its hook if asked. The person can copy its URL on the screen and use it within the VPN.
+4. Use `automation new --under <project> --name <name> --dir <directory>` or `automation save --automation <id> --expected-hash <hash> --dir <directory>`. Read the review and address any issues. Saving keeps the version currently running in place. For incoming HTTP on a signal, create its hook if asked (`automation hook new`). The person can copy its URL on the screen and use it within the VPN.
 5. In one or two lines, say what the automation does and point the person to its details. They can try it with the selected event and turn it on when ready. Use the screen's words for replies and refusals.
 
 | Concept | Japanese screen term |
 | --- | --- |
-| Automation | 自動実行 |
-| On / Off / Draft | オン / オフ / 下書き |
-| Trigger / Limits / Action | きっかけ / 上限 / 実行 |
-| Scheduled time | 決まった時刻 |
-| Signal / Run once now / Urgent | 合図 / 今すぐ1回動かす / 急ぐ |
+| Automation | 自動化 |
+| Enabled / Disabled / Draft | 有効 / 無効 / 下書き |
+| Trigger / Limits / Action | トリガー / 上限 / 実行 |
+| Schedule | スケジュール |
+| Signal / Test run / Urgent | 外部呼び出し / テスト実行 / 急ぐ |
 
-Avoid オートメーション, `cron`, 有効／無効, and raw field names or values such as `awaitReview: false`.
+Avoid オートメーション, `cron`, and raw field names or values such as `awaitReview: false`.
 
 ## Delegating a one-off job
 

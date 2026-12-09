@@ -6,8 +6,8 @@ export const config = {
 } satisfies Config;
 
 /** Add a note to a task when its responsible AI run fails. */
-export async function run({ event, alp }: RunInput<typeof config>): Promise<RunResult> {
-  await alp.tasks.comment({ task: event.task.id, title: 'AI run failed',
+export async function run({ event, sdk }: RunInput<typeof config>): Promise<RunResult> {
+  await sdk.tasks.comment({ task: event.task.id, title: 'AI run failed',
     description: 'Run ' + event.run.id + ' failed. Read its history to see what happened.' });
   return { summary: 'Recorded the failed run.' };
 }

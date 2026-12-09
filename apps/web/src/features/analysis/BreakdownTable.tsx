@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { OPEN, OpenMark, ReadPart, Section, Seg, tip, useChoices, useClientWidth, useReadSet, type PartRead } from "./parts";
+import { Seg } from "@/components/ui/tabs";
+import { OPEN, OpenMark, ReadPart, Section, tip, useChoices, useClientWidth, useReadSet, type PartRead } from "./parts";
 import { parts, unitOf, type Kind } from "./format";
 
 /** A cell: its number (its unit is the column's), its small window, its list; `split`: a share drawn as a small strip of its two parts. */

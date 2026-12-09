@@ -46,7 +46,7 @@ function sdk(phase: BundlePhase, operate: (phase: BundlePhase, name: AutomationO
     const call = async (input: unknown = {}) => {
       if (operation === 'ai.ask' && input && typeof input === 'object' && 'schema' in input && input.schema !== undefined) {
         const { schema, ...rest } = input;
-        if (!(schema instanceof z.ZodType)) throw new AlpacaworkError('invalid', operation, 'Use a schema created with alp.z');
+        if (!(schema instanceof z.ZodType)) throw new AlpacaworkError('invalid', operation, 'Use a schema created with sdk.z');
         let encoded;
         try { encoded = z.toJSONSchema(schema); }
         catch { throw new AlpacaworkError('invalid', operation, 'Use a schema that can be represented as JSON'); }
@@ -109,7 +109,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
     const entry = await import(/* @vite-ignore */ pathToFileURL(launch.entry).href);
     controller.signal.throwIfAborted();
     if (typeof entry.trigger === 'function') {
-      const output: unknown = await entry.trigger({ ...base, alp: sdk('trigger', operate) });
+      const output: unknown = await entry.trigger({ ...base, sdk: sdk('trigger', operate) });
       trigger = programResult('trigger', automationTriggerResultSchema, output);
     }
     if (trigger?.run === false) outcome = { state: 'skipped', trigger, reason: trigger.reason, result: null, error: null };
@@ -122,7 +122,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
         phase = 'run';
         controller.signal.throwIfAborted();
         if (typeof entry.run !== 'function') throw new AlpacaworkError('invalid', 'run', 'Export run as a function');
-        const output: unknown = await entry.run({ ...base, context: trigger?.context ?? null, alp: sdk('run', operate) });
+        const output: unknown = await entry.run({ ...base, context: trigger?.context ?? null, sdk: sdk('run', operate) });
         const result = programResult('run', automationRunResultSchema, output);
         outcome = { state: 'done', trigger, result, error: null };
       }

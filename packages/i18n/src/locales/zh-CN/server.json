@@ -45,10 +45,10 @@
     "title": "主机负载过高"
   },
   "push": {
-    "automationConsecutiveFailures": "因连续失败 3 次，已关闭此自动执行。",
-    "automationDefinitionChanged": "因 alpacawork 更新导致无法运行，已关闭此自动执行。",
+    "automationConsecutiveFailures": "因连续失败 3 次，已关闭此自动化。",
+    "automationDefinitionChanged": "因 alpacawork 更新导致无法运行，已关闭此自动化。",
     "automationFailed": "{{automation}} 运行失败",
-    "automationFailureAction": "请打开自动执行查看原因。",
+    "automationFailureAction": "请打开自动化查看原因。",
     "automationOff": "{{automation}} 已关闭",
     "groupTitle": "{{updateCount}} 条更新",
     "reason": {

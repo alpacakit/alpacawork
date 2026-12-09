@@ -72,7 +72,7 @@ export function useTaskAutomationRuns(taskId: string | null) {
     enabled: !!root && !!taskId && hasTaskAutomations,
     staleTime: Infinity,
     placeholderData: (previous, query) => query?.queryKey[2] === taskId ? previous : undefined,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/runs")}?task=${encodeURIComponent(taskId!)}&limit=10`,
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/list")}?task=${encodeURIComponent(taskId!)}&limit=10`,
       automationProgramRunsViewSchema, signal).then(answer => answer.runs.map(run => toRun(run.automationId, run))),
   });
 }
@@ -151,7 +151,7 @@ export function useAutomationRuns(id: string) {
     queryFn: ({ signal }) => readRuns(id, RUNS_SHOWN, signal) });
 }
 const readRuns = (id: string, limit: number, signal: AbortSignal) =>
-  api.request(`${commandRoute("automation/runs")}?automation=${encodeURIComponent(id)}&limit=${limit}`, automationProgramRunsViewSchema, signal)
+  api.request(`${commandRoute("automation/run/list")}?automation=${encodeURIComponent(id)}&limit=${limit}`, automationProgramRunsViewSchema, signal)
     .then(answer => answer.runs.map(run => toRun(id, run)));
 
 /**
@@ -163,10 +163,10 @@ export function useAllRuns(ids: readonly string[] | null) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
   const made = useMadeTasks(null);
   const all = useQuery<Run[]>({ queryKey: ["automation-runs", root, "all", version, made], enabled: !!root && ids === null, staleTime: Infinity, placeholderData: previous => previous,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/runs")}?limit=${RUNS_SHOWN}`, automationProgramRunsViewSchema, signal)
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/list")}?limit=${RUNS_SHOWN}`, automationProgramRunsViewSchema, signal)
       .then(answer => answer.runs.map(run => toRun(run.automationId, run))) });
   const each = useQueries({ queries: (ids ?? []).map(id => ({ queryKey: ["automation-runs", root, id, "recent", version, made], enabled: !!root, staleTime: Infinity,
-    queryFn: ({ signal }: { signal: AbortSignal }) => api.request(`${commandRoute("automation/runs")}?automation=${encodeURIComponent(id)}&limit=${RECENT_EACH}`,
+    queryFn: ({ signal }: { signal: AbortSignal }) => api.request(`${commandRoute("automation/run/list")}?automation=${encodeURIComponent(id)}&limit=${RECENT_EACH}`,
       automationProgramRunsViewSchema, signal).then(answer => answer.runs.map(run => toRun(id, run))) })),
     combine: results => ({ error: results.find(result => result.error)?.error ?? null, refetch: () => results.forEach(result => void result.refetch()),
       data: results.every(result => result.data) ? results.flatMap(result => result.data!).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, RUNS_SHOWN) : undefined }) });
@@ -180,7 +180,7 @@ export function useRunDetail(automation: string, run: (Pick<Run, "number"> & Par
   const version = useWorkspaceInfo(info => info.automationsVersion);
   // Keyed by the run's version, which moves with every write to it.
   return useQuery({ queryKey: ["automation-run", root, automation, run?.number, run?.version ?? version], enabled: !!root && !!run && open, staleTime: Infinity,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run")}?automation=${encodeURIComponent(automation)}&number=${run!.number}`,
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/get")}?automation=${encodeURIComponent(automation)}&number=${run!.number}`,
       automationProgramRunViewSchema, signal).then(answer => toRunDetail(automation, answer.run, answer.event)) });
 }
 
@@ -215,7 +215,7 @@ function rereadAutomations(client: ReturnType<typeof useQueryClient>, root: stri
  * Making its receiving URL and making it anew answer the automation, never the URL.
  */
 export type AutomationAct = "enable" | "disable" | "delete" | "discard" | "hook-create" | "hook-rotate";
-const ACT_COMMAND: Record<AutomationAct, string> = { enable: "enable", disable: "disable", delete: "delete", discard: "restore", "hook-create": "hook-create", "hook-rotate": "hook-rotate" };
+const ACT_COMMAND: Record<AutomationAct, string> = { enable: "enable", disable: "disable", delete: "delete", discard: "restore", "hook-create": "hook/new", "hook-rotate": "hook/rotate" };
 
 /**
  * Sends one act. The answer is shown at once (the list and the one open take it), and the version's move reads
@@ -313,7 +313,7 @@ export function useRunStop() {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
   return useMutation({ onSettled: () => rereadAutomations(client, root), mutationFn: async ({ automation, run }: { automation: string; run: Pick<Run, "number" | "version"> }) =>
-    (await api.request(commandRoute("automation/run-stop"), z.unknown(), undefined,
+    (await api.request(commandRoute("automation/run/stop"), z.unknown(), undefined,
       { automation, number: run.number, expectedRunVersion: run.version }, crypto.randomUUID(), workspaceWriteBasis())) });
 }
 
@@ -325,7 +325,7 @@ export function useHookUrl(automation: Pick<Automation, "id" | "hash" | "hook">)
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ queryKey: ["automation-hook", root, automation.id, automation.hash], enabled: !!root && automation.hook.exists,
     staleTime: 0, gcTime: 0, retry: false, meta: { errorToast: false },
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/hook-read")}?automation=${encodeURIComponent(automation.id)}`, automationHookResultSchema, signal).then(answer => answer.url) });
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/hook/get")}?automation=${encodeURIComponent(automation.id)}`, automationHookResultSchema, signal).then(answer => answer.url) });
 }
 
 /**

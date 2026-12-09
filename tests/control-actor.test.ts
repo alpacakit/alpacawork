@@ -170,7 +170,7 @@ export function run() { return { summary: 'Reviewed' }; }
   const { id: foreignAutomation } = await create(h.other);
   const automationVersion = { automation, expectedHash: STALE };
   const getAutomation = get(`/api/commands/automation/get?automation=${automation}`);
-  const automationRuns = get(`/api/commands/automation/runs?automation=${automation}`);
+  const automationRuns = get(`/api/commands/automation/run/list?automation=${automation}`);
   const automationList = get('/api/commands/automation/list');
   const scoped = await h.call('F', automationList);
   assert.equal(scoped.status, 200, scoped.text);
@@ -179,27 +179,27 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'automation.signal', call: post('/api/commands/automation/signal', { automation }), allow: ['A', 'C', 'W', 'S', 'R', ...proxies] },
     { act: 'automation.input', call: { ...get(`/api/commands/automation/input?task=${C.id}`), allowed: [404] },
       allow: everyone.filter(who => who !== 'F') },
-    { act: 'automation.destination-set', call: { ...post('/api/commands/automation/destination-set', {
+    { act: 'automation.destination-set', call: { ...post('/api/commands/automation/destination/set', {
       under: f.project, name: 'Synthetic', url: 'https://example.invalid/fixture',
     }), allowed: [200] }, allow: ['human'] },
-    { act: 'automation.destination-set.from_request', call: post('/api/commands/automation/destination-set', {
+    { act: 'automation.destination-set.from_request', call: post('/api/commands/automation/destination/set', {
       under: f.project, name: 'Synthetic', sourceRequest: randomUUID(),
     }), allow: [], note: 'only the running screen coordinator, requires a delivered message' },
-    { act: 'automation.hook-create', call: post('/api/commands/automation/hook-create', automationVersion), allow: proxies },
-    { act: 'automation.hook-rotate', call: post('/api/commands/automation/hook-rotate', automationVersion), allow: ['human'] },
-    { act: 'automation.hook-delete', call: post('/api/commands/automation/hook-delete', automationVersion), allow: ['human'] },
+    { act: 'automation.hook-create', call: post('/api/commands/automation/hook/new', automationVersion), allow: proxies },
+    { act: 'automation.hook-rotate', call: post('/api/commands/automation/hook/rotate', automationVersion), allow: ['human'] },
+    { act: 'automation.hook-delete', call: post('/api/commands/automation/hook/delete', automationVersion), allow: ['human'] },
     { act: 'automation.hook-read', call: { ...get(`/api/automations/${automation}/hook`), allowed: [404] }, allow: ['human'] },
     { act: 'automation.operate', call: post('/api/commands/automation/operate', { operation: 'disable', input: {} }), allow: [] },
-    { act: 'automation.run-stop', call: { ...post('/api/commands/automation/run-stop', {
+    { act: 'automation.run-stop', call: { ...post('/api/commands/automation/run/stop', {
       automation, number: 1, expectedRunVersion: 1,
     }), allowed: [404] }, allow: proxies },
-    { act: 'automation.run-now', call: post('/api/commands/automation/run-now', { automation }), allow: ['human'] },
+    { act: 'automation.run-now', call: post('/api/commands/automation/run/now', { automation }), allow: ['human'] },
     { act: 'automation.types', call: get('/api/commands/automation/types'), allow: everyone },
     { act: 'automation.get', call: getAutomation, allow: everyone, notFound: 'F' },
     { act: 'automation.list', call: automationList, allow: everyone },
     { act: 'automation.runs', call: automationRuns, allow: everyone, notFound: 'F' },
     { act: 'automation.preview', call: { ...post('/api/commands/automation/preview', { automation }), allowed: [200] }, allow: everyone, notFound: 'F' },
-    { act: 'automation.run', call: { ...get(`/api/commands/automation/run?automation=${automation}&number=1`), allowed: [404] }, allow: everyone, notFound: 'F' },
+    { act: 'automation.run', call: { ...get(`/api/commands/automation/run/get?automation=${automation}&number=1`), allowed: [404] }, allow: everyone, notFound: 'F' },
     { act: 'automation.try', call: post('/api/commands/automation/try', { automation, previewHash: STALE }), allow: ['human'] },
     { act: 'automation.new', call: { ...post('/api/commands/automation/new', draft), allowed: [200] }, allow: proxies },
     { act: 'automation.save', call: post('/api/commands/automation/save', { ...automationVersion, files }), allow: proxies },
@@ -207,7 +207,7 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'automation.versions', call: get(`/api/commands/automation/versions?automation=${automation}`), allow: everyone, notFound: 'F' },
     { act: 'automation.pull', call: get(`/api/commands/automation/pull?automation=${automation}`), allow: everyone, notFound: 'F' },
     { act: 'automation.review', call: { ...post('/api/commands/automation/review', { automation, version: latest.digest }), allowed: [200] }, allow: proxies },
-    { act: 'automation.destination-list', call: get(`/api/commands/automation/destination-list?under=${f.project}`), allow: everyone.filter(who => who !== 'F') },
+    { act: 'automation.destination-list', call: get(`/api/commands/automation/destination/list?under=${f.project}`), allow: everyone.filter(who => who !== 'F') },
     { act: 'automation.enable', call: post('/api/commands/automation/enable', automationVersion), allow: ['human'] },
     { act: 'automation.disable', call: { ...post('/api/commands/automation/disable', { automation }), allowed: [200] }, allow: proxies },
     { act: 'automation.restore', call: post('/api/commands/automation/restore', { ...automationVersion, version: latest.digest }), allow: proxies },
@@ -383,7 +383,8 @@ export function run() { return { summary: 'Reviewed' }; }
       if (who === notFound) assert.equal(result.status, 404, `${label}: ${result.text}`);
       else if (allow.includes(who)) assert.ok((call.allowed ?? [409]).includes(result.status), `${label}: ${result.status} ${result.text}`);
       else assert.deepEqual([result.status, result.refused?.code, result.refused?.detail], [403, 'forbidden',
-        { action: RUNS.includes(who as typeof RUNS[number]) ? runAct ?? act : proxyAct ?? act }],
+        { action: RUNS.includes(who as typeof RUNS[number]) ? runAct ?? act : proxyAct ?? act,
+          ...(who === 'H' && act === 'automation.signal' ? { task: H.id } : {}) }],
         `${label}: ${result.text}`);
     }
   }
