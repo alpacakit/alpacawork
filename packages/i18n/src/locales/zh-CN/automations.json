@@ -258,7 +258,7 @@
   "runs": {
     "arrived": "接收数据",
     "detailFailed": "无法加载此次运行的详情",
-    "didFor": "alpacawork 执行的操作",
+    "didFor": "执行内容",
     "didNothing": "无",
     "empty": "尚未运行",
     "error": "错误",
@@ -337,11 +337,13 @@
       "tasks": "创建任务",
       "all": "全部"
     },
-    "dayRan_other": "运行 {{count}}",
     "dayFailed_other": "失败 {{count}}",
     "dayWaiting_other": "等待 {{count}}",
     "dayTrial_other": "试运行 {{count}}",
-    "daySkipped_other": "跳过 {{count}}"
+    "daySkipped_other": "跳过 {{count}}",
+    "dayDone_other": "完成 {{count}}",
+    "dayRunning_other": "运行中 {{count}}",
+    "dayStopped_other": "已中止 {{count}}"
   },
   "schedule": {
     "custom": "按设定时间（{{cron}}）",

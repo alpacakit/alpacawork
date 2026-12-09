@@ -195,17 +195,21 @@ export function knownWords(t: T, key: string): string | null {
 /** Number of occurrences represented by a run row (folded skipped runs count all occurrences). */
 export const runWeight = (run: Pick<Run, "folded">) => 1 + (run.folded ?? 0);
 
-/** One day's runs counted: real runs that executed, failed, waiting, trials, and skipped. */
-export function dayCounts(runs: readonly Pick<Run, "state" | "kind" | "folded">[]): { ran: number; skipped: number; failed: number; waiting: number; trial: number } {
+/** One day's runs counted by mutually exclusive outcome buckets so the parts add up to the filter total. */
+export function dayCounts(runs: readonly Pick<Run, "state" | "kind" | "folded">[]): {
+  done: number; failed: number; running: number; waiting: number; stopped: number; trial: number; skipped: number;
+} {
   const real = runs.filter(run => run.kind === "real");
-  const count = (items: readonly Pick<Run, "state" | "folded">[], states?: readonly Run["state"][]) =>
-    items.filter(run => !states || states.includes(run.state)).reduce((sum, run) => sum + runWeight(run), 0);
+  const count = (items: readonly Pick<Run, "state" | "folded">[], state?: Run["state"]) =>
+    items.filter(run => !state || run.state === state).reduce((sum, run) => sum + runWeight(run), 0);
   return {
-    ran: count(real, ["done", "failed", "running", "stopped"]),
-    failed: count(real, ["failed"]),
-    waiting: count(real, ["waiting"]),
+    done: count(real, "done"),
+    failed: count(real, "failed"),
+    running: count(real, "running"),
+    waiting: count(real, "waiting"),
+    stopped: count(real, "stopped"),
     trial: count(runs.filter(run => run.kind === "trial")),
-    skipped: count(real, ["skipped"]),
+    skipped: count(real, "skipped"),
   };
 }
 

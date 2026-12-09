@@ -258,7 +258,7 @@
   "runs": {
     "arrived": "受信内容",
     "detailFailed": "この回の詳細を読み込めませんでした",
-    "didFor": "alpacawork がしたこと",
+    "didFor": "実行内容",
     "didNothing": "なし",
     "empty": "まだ動いていません",
     "error": "エラー",
@@ -337,11 +337,13 @@
       "tasks": "タスク作成",
       "all": "すべて"
     },
-    "dayRan_other": "動いた {{count}}",
     "dayFailed_other": "失敗 {{count}}",
     "dayWaiting_other": "待ち {{count}}",
     "dayTrial_other": "試し {{count}}",
-    "daySkipped_other": "見送り {{count}}"
+    "daySkipped_other": "見送り {{count}}",
+    "dayDone_other": "完了 {{count}}",
+    "dayRunning_other": "実行中 {{count}}",
+    "dayStopped_other": "中止 {{count}}"
   },
   "schedule": {
     "custom": "決まった時刻（{{cron}}）",

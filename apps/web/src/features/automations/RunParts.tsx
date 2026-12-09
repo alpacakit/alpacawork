@@ -29,7 +29,10 @@ function RunTask({ task }: { task: Run["tasks"][number] }) {
   return <span className="mt-0.5 flex min-w-0 items-baseline gap-x-1.5 text-xs text-muted">
     <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 flex-none text-xs tabular-nums" {...prefetch} {...trigger}>{task.id}</Button>
     {task.title && <span dir="auto" className="min-w-0 truncate text-ink">{task.title}</span>}
-    {state && <span data-automation-task-state className="flex-none whitespace-nowrap text-muted">{t("join")}{taskStateText(t, state)}</span>}
+    {state && <>
+      <span aria-hidden="true" className="flex-none text-muted">{t("join").trim()}</span>
+      <span data-automation-task-state className="flex-none whitespace-nowrap text-muted">{taskStateText(t, state)}</span>
+    </>}
     {card}
   </span>;
 }
@@ -41,16 +44,24 @@ function RunTask({ task }: { task: Run["tasks"][number] }) {
 export function RunRow({ automation, run, facts, autoOpen = false }: { automation: string; run: Run; facts: Facts; autoOpen?: boolean }) {
   const { t } = useTranslation("automations");
   const [open, setOpen] = useState(autoOpen);
-  const rowRef = useRef<HTMLLIElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!autoOpen) return;
     setOpen(true);
-    rowRef.current?.scrollIntoView({ block: "nearest" });
+    const head = headRef.current;
+    if (!head) return;
+    const scroller = head.closest<HTMLElement>("[data-sheet-scroll]");
+    if (scroller) {
+      const s = scroller.getBoundingClientRect();
+      const h = head.getBoundingClientRect();
+      if (h.top >= s.top && h.bottom <= s.bottom) return;
+    }
+    head.scrollIntoView?.({ block: "nearest" });
   }, [autoOpen]);
   const line = runLine(t, run);
   const failed = run.state === "failed";
-  return <li ref={rowRef} data-automation-run={run.number} data-run-state={run.state} className={cn("border-b border-rule", autoOpen && "bg-row-picked/40")}>
-    <div className="relative grid grid-cols-[3.25rem_auto_minmax(0,1fr)] items-baseline gap-x-3 py-2.5 text-sm narrow:grid-cols-[2.75rem_auto_minmax(0,1fr)] narrow:py-3">
+  return <li data-automation-run={run.number} data-run-state={run.state} className={cn("border-b border-rule", autoOpen && "bg-row-picked/40")}>
+    <div ref={headRef} className="relative grid grid-cols-[3.25rem_auto_minmax(0,1fr)] items-baseline gap-x-3 py-2.5 text-sm narrow:grid-cols-[2.75rem_auto_minmax(0,1fr)] narrow:py-3">
       <span className="tabular-nums">{formatClock(run.at)}</span>
       <span className={cn("text-xs whitespace-nowrap", failed ? "font-semibold text-error" : "text-muted")}>{outcomeWord(t, run)}
         {run.kind === "trial" && <span data-automation-trial className="ms-1 text-muted">{t("origin.trial")}</span>}</span>

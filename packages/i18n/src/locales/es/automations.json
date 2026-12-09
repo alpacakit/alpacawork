@@ -280,7 +280,7 @@
   "runs": {
     "arrived": "Datos",
     "detailFailed": "No se pudieron cargar los detalles de esta ejecución",
-    "didFor": "Lo que hizo alpacawork",
+    "didFor": "Acciones",
     "didNothing": "Ninguna",
     "empty": "Aún no se ha ejecutado",
     "error": "Error",
@@ -363,9 +363,6 @@
       "tasks": "Tareas creadas",
       "all": "Todas"
     },
-    "dayRan_many": "Ejecutadas {{count}}",
-    "dayRan_one": "Ejecutada {{count}}",
-    "dayRan_other": "Ejecutadas {{count}}",
     "dayFailed_many": "{{count}} fallos",
     "dayFailed_one": "{{count}} fallo",
     "dayFailed_other": "{{count}} fallos",
@@ -377,7 +374,16 @@
     "dayTrial_other": "{{count}} pruebas",
     "daySkipped_many": "{{count}} omitidas",
     "daySkipped_one": "{{count}} omitida",
-    "daySkipped_other": "{{count}} omitidas"
+    "daySkipped_other": "{{count}} omitidas",
+    "dayDone_many": "{{count}} hechas",
+    "dayDone_one": "{{count}} hecha",
+    "dayDone_other": "{{count}} hechas",
+    "dayRunning_many": "{{count}} en curso",
+    "dayRunning_one": "{{count}} en curso",
+    "dayRunning_other": "{{count}} en curso",
+    "dayStopped_many": "{{count}} detenidas",
+    "dayStopped_one": "{{count}} detenida",
+    "dayStopped_other": "{{count}} detenidas"
   },
   "schedule": {
     "custom": "En horarios fijos ({{cron}})",

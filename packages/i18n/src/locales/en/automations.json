@@ -269,7 +269,7 @@
   "runs": {
     "arrived": "Data",
     "detailFailed": "Couldn’t load details for this run",
-    "didFor": "What alpacawork did",
+    "didFor": "Actions",
     "didNothing": "None",
     "empty": "Hasn’t run yet",
     "error": "Error",
@@ -350,8 +350,6 @@
       "tasks": "Created tasks",
       "all": "All"
     },
-    "dayRan_one": "Ran {{count}}",
-    "dayRan_other": "Ran {{count}}",
     "dayFailed_one": "{{count}} failed",
     "dayFailed_other": "{{count}} failed",
     "dayWaiting_one": "{{count}} waiting",
@@ -359,7 +357,13 @@
     "dayTrial_one": "{{count}} trial",
     "dayTrial_other": "{{count}} trials",
     "daySkipped_one": "{{count}} skipped",
-    "daySkipped_other": "{{count}} skipped"
+    "daySkipped_other": "{{count}} skipped",
+    "dayDone_one": "{{count}} done",
+    "dayDone_other": "{{count}} done",
+    "dayRunning_one": "{{count}} running",
+    "dayRunning_other": "{{count}} running",
+    "dayStopped_one": "{{count}} stopped",
+    "dayStopped_other": "{{count}} stopped"
   },
   "schedule": {
     "custom": "At set times ({{cron}})",

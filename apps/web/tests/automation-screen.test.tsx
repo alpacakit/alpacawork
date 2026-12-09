@@ -9,6 +9,7 @@ import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { AutomationsFace } from "../src/features/automations/AutomationsFace";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
+import { dayCounts } from "../src/features/automations/words";
 import { automation, listOf, run, seedAutomations, seedOne, serverPreview, serverRun, serverSignal, version } from "./automation-fixture";
 import { screenData, TestWorkspace, tree } from "./fixtures";
 
@@ -315,4 +316,51 @@ test("an outside effect the review also names is said once, with its finding, ne
   expect(band).toContain("node:fs/promises");
   expect(band).toContain("Deletes files it does not describe");
   expect(band).not.toContain("None found");
+});
+
+test("list filters narrow by trigger category, task creation, and search text", () => {
+  const scheduled = automation({ id: "A2", name: "Morning digest", latest: version({ facts: { ...version().facts,
+    when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null },
+    limits: { ...version().facts.limits, tasksPerRun: 0 } } }) });
+  const onTask = automation({ id: "A4", name: "Watch send-back", latest: version({ facts: { ...version().facts,
+    when: { event: "task.state.changed", where: { to: "doing" }, textKey: "trigger.state", filter: null },
+    limits: { ...version().facts.limits, tasksPerRun: 1 } } }) });
+  const signal = automation({ id: "A8", name: "CI check", latest: version({ facts: { ...version().facts,
+    when: { event: "signal", where: {}, textKey: "trigger.signal", filter: null },
+    limits: { ...version().facts.limits, tasksPerRun: 1 } } }) });
+  const data = screenData();
+  seedAutomations(data, listOf([scheduled, onTask, signal]));
+  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+  expect(rows("on")).toEqual(["A2", "A4", "A8"]);
+  fireEvent.click(document.querySelector('[data-automation-category="schedule"]')!);
+  expect(rows("on")).toEqual(["A2"]);
+  fireEvent.click(document.querySelector('[data-automation-category="all"]')!);
+  fireEvent.click(document.querySelector("[data-automation-filter-tasks]")!);
+  expect(rows("on")).toEqual(["A4", "A8"]);
+  fireEvent.change(document.querySelector("[data-automation-search]")!, { target: { value: "CI" } });
+  expect(rows("on")).toEqual(["A8"]);
+});
+
+test("two or more automations needing attention collapse into one summary row on the home screen", () => {
+  const awaiting = automation({ id: "A2", name: "Morning", awaitingEnable: true,
+    attention: [{ kind: "awaiting_enable", at: "2026-11-27T01:00:00.000Z", run: null, reasonKind: null, reasonText: null }] });
+  const data = screenData();
+  seedAutomations(data, listOf([failing, awaiting]));
+  render(<TestWorkspace data={data}><AutomationAttentionRows width={{}} edge={false} /></TestWorkspace>);
+  expect(document.querySelectorAll("[data-home-automation]")).toHaveLength(0);
+  const summary = document.querySelector("[data-home-automation-summary] button")!;
+  expect(summary).not.toBeNull();
+  act(() => fireEvent.click(summary));
+  expect(useViewStore.getState().automations).toEqual({ tab: "list" });
+});
+
+test("dayCounts separates outcomes into mutually exclusive buckets including folded runs", () => {
+  const counts = dayCounts([
+    run(1, { state: "done" }),
+    run(2, { state: "failed" }),
+    run(3, { state: "waiting" }),
+    run(4, { kind: "trial", state: "done" }),
+    run(5, { state: "skipped", folded: 3 }),
+  ]);
+  expect(counts).toEqual({ done: 1, failed: 1, running: 0, waiting: 1, stopped: 0, trial: 1, skipped: 4 });
 });
