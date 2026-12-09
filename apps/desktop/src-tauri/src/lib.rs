@@ -28,6 +28,9 @@ const CONNECTION_WINDOW: &str = "connection";
 const CONNECTION_MENU: &str = "connection-settings";
 const RELOAD_MENU: &str = "reload";
 const WAITING_PAGE: &str = "waiting.html";
+// The native app can discover a local server only on the platforms where the
+// backend runs natively. On Windows it runs inside WSL2.
+const LOCAL_DISCOVERY_SUPPORTED: bool = cfg!(any(target_os = "linux", target_os = "macos"));
 // Keep the webview's fallback error text readable before any server theme is known.
 const INITIAL_BACKGROUND: Color = Color(118, 118, 118, 255);
 
@@ -257,6 +260,9 @@ async fn try_server_connection(window: WebviewWindow) -> Result<bool, &'static s
 }
 
 async fn find_local(app: &AppHandle) -> Option<Url> {
+    if !LOCAL_DISCOVERY_SUPPORTED {
+        return None;
+    }
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || discover_local(&app))
         .await
@@ -599,8 +605,7 @@ fn read_server_url(app: AppHandle, connection: State<'_, Connection>) -> ServerU
         read_failed: current.is_err(),
         current: current.ok().flatten().map(String::from),
         local_setup_supported,
-        // Where the app cannot ask a local server, the form offers a URL instead.
-        local_discovery_supported: cfg!(any(target_os = "linux", target_os = "macos")),
+        local_discovery_supported: LOCAL_DISCOVERY_SUPPORTED,
     }
 }
 
