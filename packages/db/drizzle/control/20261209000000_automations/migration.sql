@@ -230,6 +230,11 @@ CREATE INDEX automation_live_notification ON automation_runs(automation_id,finis
 CREATE INDEX automation_unresolved_failure ON automation_runs(automation_id,finished_at DESC,number DESC)
   WHERE mode='live' AND state='failed' AND resolved_at IS NULL;
 --> statement-breakpoint
+CREATE INDEX automation_first_unresolved_failure ON automation_runs(automation_id,number)
+  WHERE mode='live' AND state='failed' AND resolved_at IS NULL;
+--> statement-breakpoint
+CREATE INDEX automation_done_notification ON automation_runs(finished_at DESC) WHERE mode='live' AND notify=1 AND state='done';
+--> statement-breakpoint
 CREATE INDEX automation_run_recent ON automation_runs(automation_id,last_at) WHERE mode='live';
 --> statement-breakpoint
 CREATE UNIQUE INDEX automation_waiting_signal ON automation_runs(automation_id) WHERE state='waiting';
