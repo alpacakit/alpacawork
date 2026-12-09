@@ -1,3 +1,4 @@
+import { DayHead } from "./DayHead";
 import { wholeLinesHeight } from "@/lib/use-line-clip";
 import { useQueryClient } from '@tanstack/react-query';
 import { orderRecordWords } from './StartOrder';
@@ -45,7 +46,7 @@ import { crewOf, type PeopleIndex } from "@/domain/people";
 import { childWork, working, type ChildWork } from "@/domain/working";
 import { isMedia } from "@/domain/task-files";
 import { calendarDays, sameCalendarDay } from "@/domain/time";
-import { dayClock, dayClockLabel, dayHeading } from "@/domain/day-clock";
+import { dayClock, dayClockLabel } from "@/domain/day-clock";
 import { useToday } from "@/state/clock";
 import { agentModelName, modelLabel, peopleAgentNames, placementAgentLabel, runAgentLabel, samePeopleAgentNames, visibleAgentNames, type ModelName } from "@/domain/agent-label";
 import { useActivityText, useDuration } from "@/features/people/labels";
@@ -748,7 +749,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
    * begins shows at the older turn's foot, what asked for it (TURN_ROOM).
    */
   const drawDays = (layout: FeedLayout) => layout.map(day => <li key={day.key} data-day={day.key} className="relative">
-    <DayHead at={day.at} motionKey={`day:${day.key}`} />
+    <HistoryDayHead at={day.at} motionKey={`day:${day.key}`} />
     <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.turns.map((plan, at) =>
       <li key={plan.turn.key} data-turn={plan.turn.key} className={`relative [&_article]:border-b-0 ${at < day.turns.length - 1 ? TURN_ROOM : ""}`}>
         <ol className="m-0 flex list-none flex-col p-0">{railOf(plan)}{plan.turn.key === askedNow && workingRow}</ol></li>)}</DayBase.Provider></ol></li>);
@@ -1882,16 +1883,10 @@ const feedDays = (turns: FeedTurn[]) => calendarDays(turns, turn => turn.at);
  * scrolling moves no layout and runs no script. The list's motion places it by its day (`data-motion-sticky`).
  * Today's rows open the timeline with no divider: one is drawn only where a day has turned, over yesterday's and older.
  */
-const DayHead = memo(function DayHead({ at, motionKey }: { at: number; motionKey: string }) {
-  const { t, i18n } = useTranslation("people");
+const HistoryDayHead = memo(function HistoryDayHead({ at, motionKey }: { at: number; motionKey: string }) {
   const today = useContext(Today);
   if (sameCalendarDay(at, today)) return null;
-  const { name, date } = dayHeading(at, today, t, i18n.language);
-  return <h3 data-day-head data-motion-key={motionKey} data-motion-sticky className="day-head m-0">
-    <span data-day-words className="day-words flex items-center gap-1.5 text-xs tabular-nums">{name && <><span className="font-semibold text-ink">{name}</span>{" "}</>}
-      <span className={name ? "text-muted" : "font-semibold text-ink"}>{date}</span></span>
-    <span aria-hidden className={`${RAIL_STROKE} day-rail`} />
-  </h3>;
+  return <DayHead at={at} today={today} motionKey={motionKey} rail={<span aria-hidden className={`${RAIL_STROKE} day-rail`} />} />;
 });
 
 /**

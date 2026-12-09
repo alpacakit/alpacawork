@@ -6,8 +6,7 @@ import type { Review } from "./shape";
 
 /**
  * What an AI's look at a version found, in one line ("2 findings: the instruction takes all of the send-back's
- * words"), and opened, each finding with where it is. The same line wherever a version is shown: before turning it on,
- * and with its files after.
+ * words"), and opened, each finding with where it is.
  */
 export function ReviewSummary({ review }: { review: Review }) {
   const { t, i18n } = useTranslation("automations");
@@ -21,7 +20,7 @@ export function ReviewSummary({ review }: { review: Review }) {
   const first = must[0] ?? review.findings[0]!;
   return <span data-automation-review className="block">
     <span className="flex min-w-0 items-baseline gap-1">
-      <span className="min-w-0 truncate">{t("review.head", { count: review.findings.length })}{must.length > 0 && t("review.mustPart", { count: must.length })}
+      <span className="min-w-0 truncate">{t("review.found", { count: review.findings.length })}{must.length > 0 && t("review.mustPart", { count: must.length })}
         {t("colon")}{first.title ?? first.text}</span>
       <Button variant="ref" data-automation-review-open aria-expanded={open} className="flex-none narrow:min-h-11" onClick={() => setOpen(!open)}>{t(open ? "review.close" : "review.open")}</Button></span>
     {open && <span className="mt-1 block">

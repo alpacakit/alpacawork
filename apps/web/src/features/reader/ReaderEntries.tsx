@@ -1,8 +1,9 @@
+import { ENTRY_ROW, EntryFace } from "./EntryFace";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { type IconName } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { TAB, TAB_COUNT, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
+import { TAB, TAB_ROW, TabMarker } from "@/components/ui/tabs";
 import type { Task, TaskDetail } from "@/data/types";
 import { relatedListsOf } from "./related-lists";
 import { panelEntry, toggleReaderPanel, useReaderPanel, type ReaderPanelKind } from "./reader-panel";
@@ -80,7 +81,7 @@ export function ReaderEntries({ task, detail, pane }: { task: Task; detail: Task
     measure(box);
   }, [pane, task.id]);
   const fade = `linear-gradient(to right, ${beyond.start ? `transparent, #000 ${FADE}px` : "#000"}, ${beyond.end ? `#000 calc(100% - ${FADE}px), transparent` : "#000"})`;
-  return <div ref={row} data-reader-entries onScroll={event => measure(event.currentTarget)} style={beyond.start || beyond.end ? { maskImage: fade } : undefined} className={cn(TAB_ROW, "-mx-1 py-1.5 narrow:py-2")}>
+  return <div ref={row} data-reader-entries onScroll={event => measure(event.currentTarget)} style={beyond.start || beyond.end ? { maskImage: fade } : undefined} className={cn(TAB_ROW, ENTRY_ROW)}>
     <TabMarker current="[aria-current=page]" />
     <PaneEntry pane="task" shown={pane} icon="history" label={t("entries.history")} />
     {/* The page the task's premises are written on. Upright, it stands narrower in its grid than the other marks,
@@ -128,13 +129,4 @@ function PaneEntry({ pane, shown, icon, iconClassName, label, count }: { pane: R
     className={cn(TAB, "group")}>
     <EntryFace icon={icon} iconClassName={iconClassName} label={label} count={count} />
   </button>;
-}
-
-/** A count is a number on a chip; the tab's name read out says it in words (its aria-label). */
-function EntryFace({ icon, iconClassName, label, count }: { icon: IconName; iconClassName?: string; label: string; count?: string }) {
-  return <>
-    <Icon name={icon} className={cn("size-3.5 flex-none", iconClassName)} />
-    <TabLabel>{label}</TabLabel>
-    {count && <span className={TAB_COUNT}>{count}</span>}
-  </>;
 }

@@ -1,5 +1,5 @@
 import { countUse } from '@/features/telemetry/count';
-import { useLayoutEffect, useRef, type ReactNode, type Ref, type RefObject } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -219,17 +219,6 @@ export function FrameButton({ icon, label, title = label, pressed, disabled, onP
 }
 
 /**
- * The title scrolls with the reading and takes the column's whole width; its heading is also a sheet grip. It is read,
- * not edited, on the screen (the agents retitle a task). Opened from a control, the reader puts the focus here.
- */
-export function ReaderTitle({ task, titleRef }: { task: Task; titleRef?: Ref<HTMLHeadingElement> }) {
-  const sheet = useSheetControl();
-  return <div {...sheet?.grip} className="min-w-0">
-    <h2 ref={titleRef} tabIndex={-1} data-reader-title={task.id} dir="auto" className="mb-1 text-xl text-ink outline-none narrow:text-lg [overflow-wrap:anywhere]">{task.title}</h2>
-  </div>;
-}
-
-/**
  * An ancestor is its id (no title, at any width), and a reader hears its title. Resting a pointer on it shows the
  * shared task card (useTaskCardOn), but a press on any screen follows it at once: the path is for going there, so
  * a finger is not stopped at the card the way a task's ID in a text is. Its box hugs that id, with the current ID's padding, so the › after it stands as far from it as from
@@ -243,15 +232,15 @@ function PathStep({ task, onFollow }: { task: Pick<Task, "id" | "title">; onFoll
 }
 
 /** The current list's ordinary row-opening action, in its displayed order. */
-export function ListPager({ id }: { id: string }) {
+export function ListPager({ id, labels }: { id: string; labels?: { previous: string; next: string } }) {
   const { t } = useTranslation("reader");
   const list = useListNavigation();
   const { at, previous, next } = listNeighbours(list.ids, id);
   return <span data-list-pager data-gathered-pager={list.total !== undefined && at >= 0 ? "" : undefined} className={`flex flex-none items-center text-xs tabular-nums text-muted ${HEAD_MARK_GAP}`}>
     {list.total !== undefined && at >= 0 && <span data-list-position className="px-1 @max-[600px]/reader:hidden">{t("gathered.position", { current: at + 1, total: list.total })}</span>}
-    <FrameButton data-list-previous icon="left" label={t("readerHeader.previous")} disabled={!previous}
+    <FrameButton data-list-previous icon="left" label={labels?.previous ?? t("readerHeader.previous")} disabled={!previous}
       onPress={() => { if (previous) list.open(previous); }} />
-    <FrameButton data-list-next icon="right" label={t("readerHeader.next")} disabled={at < 0 || !next && !list.loadNext}
+    <FrameButton data-list-next icon="right" label={labels?.next ?? t("readerHeader.next")} disabled={at < 0 || !next && !list.loadNext}
       onPress={() => {
         if (next) list.open(next);
         else if (at >= 0 && list.loadNext) {

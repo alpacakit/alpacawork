@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { DisclosureBody } from "@/components/ui/disclosure";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { cn } from "@/lib/utils";
 import { formatClock } from "@/domain/time";
@@ -9,7 +10,7 @@ import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { followTask } from "@/features/coordinator/follow-task";
 import { useMadeTaskState, useRunDetail, useRunStop } from "./data";
 import type { Automation, Facts, Operation, Run, RunDetail } from "./shape";
-import { operationText, outcomeWord, runLine, usd } from "./words";
+import { operationText, outcomeWord, runLine, taskStateText, usd } from "./words";
 
 /**
  * The tasks a run made, right after its line: each by its ID (pointed at, its card; pressed, opened over the screen)
@@ -25,9 +26,9 @@ function RunTask({ task }: { task: Run["tasks"][number] }) {
   const prefetch = usePrefetch(task.id);
   const state = useMadeTaskState(task);
   const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(task.id, () => followTask(task.id), { opens: true });
-  return <span className="ms-2 inline-flex items-baseline gap-1 whitespace-nowrap">
-    <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 text-xs" {...prefetch} {...trigger}>{task.id}</Button>{card}
-    {state && <span data-automation-task-state className="text-xs text-muted">{t(`event.${state}` as never)}</span>}
+  return <span className="block">
+    <Trans t={t} i18nKey="runs.requested" values={{ title: task.title }} components={{ task: <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 text-xs" {...prefetch} {...trigger}>{task.id}</Button> }} />{card}
+    {state && <span data-automation-task-state className="ms-1 text-xs text-muted">{taskStateText(t, state)}</span>}
   </span>;
 }
 
@@ -44,7 +45,7 @@ export function RunRow({ automation, run, facts }: { automation: string; run: Ru
     <div className="relative grid grid-cols-[3.25rem_auto_minmax(0,1fr)] items-baseline gap-x-3 py-2.5 text-sm narrow:grid-cols-[2.75rem_auto_minmax(0,1fr)] narrow:py-3">
       <span className="tabular-nums">{formatClock(run.at)}</span>
       <span className={cn("text-xs whitespace-nowrap", failed ? "font-semibold text-error" : "text-muted")}>{outcomeWord(t, run)}
-        {run.kind === "trial" && <span data-automation-trial className="ms-1 text-muted">{t("runs.trial")}</span>}</span>
+        {run.kind === "trial" && <span data-automation-trial className="ms-1 text-muted">{t("origin.trial")}</span>}</span>
       <span className={cn("min-w-0 [overflow-wrap:anywhere]", run.state === "skipped" && "text-muted")}>
         <button type="button" data-automation-run-open aria-expanded={open} onClick={() => setOpen(!open)}
           className="text-start after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">
@@ -53,7 +54,7 @@ export function RunRow({ automation, run, facts }: { automation: string; run: Ru
         {run.phase && run.phase !== "stopping" && <StopRun automation={automation} run={run} />}
       </span>
     </div>
-    {open && <RunOpened automation={automation} run={run} facts={facts} />}
+    <DisclosureBody open={open} release><RunOpened automation={automation} run={run} facts={facts} /></DisclosureBody>
   </li>;
 }
 
@@ -88,7 +89,7 @@ function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
   const done = run.operations.filter(operation => operation.name !== "ai.ask" && !operation.name.startsWith("tasks.list") && !operation.name.endsWith(".read"));
   return <dl className="m-0 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 narrow:grid-cols-1 narrow:gap-y-0.5">
     {!!run.event.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={run.event.fields} kind={run.event.kind} /></Fact>}
-    {run.trigger && <Fact name={t("runs.passes")}>{t(run.trigger.run ? "runs.passed" : "runs.notPassed", { reason: run.trigger.reason })}</Fact>}
+    {run.trigger && <Fact name={t("try.passes")}>{t(run.trigger.run ? "try.pass" : "runs.rejected", { reason: run.trigger.reason })}</Fact>}
     {asks.map((operation, at) => <Fact key={at} name={t("runs.judged")}>{askText(t, operation)}</Fact>)}
     {(done.length > 0 || run.state === "done") && <Fact name={t("runs.didFor")}>
       {done.length ? done.map((operation, at) => <p key={at} className="m-0">{operationText(t, operation, facts)}</p>) : t("runs.didNothing")}</Fact>}
@@ -130,7 +131,7 @@ export function fieldWords(t: ReturnType<typeof useTranslation<"automations">>["
   if (kind === "signal") return [name, value];
   const say = (key: string) => (t as unknown as (key: string, options?: object) => string)(key, { defaultValue: "" });
   const label = say(`field.${name}`) || name;
-  const words = name === "from" || name === "to" ? say(`event.${value}`) : name === "by" ? say(`field.by_${value}`) : name === "type" ? say(`trigger.kind.${value}`)
+  const words = name === "from" || name === "to" ? taskStateText(t, value) : name === "by" ? say(`field.by_${value}`) : name === "type" ? say(`trigger.kind.${value}`)
     : name === "scheduledAt" ? formatClock(value) : "";
   return [label, words || value];
 }

@@ -97,8 +97,8 @@ function RemakeDialog({ automation, onClose, onRemade }: { automation: Automatio
           : t("hook.remakeCaller", { name: automation.name })}</p>
         {act.error && <Message tone="caution" size="line" className="mt-3" title={errorText(act.error)} />}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>{t("hook.remakeCancel")}</Button>
-          <Button data-automation-hook-rotate-do disabled={act.isPending} onClick={() => act.mutate({ act: "hook-rotate", automation }, { onSuccess: onRemade })}>{t("hook.remakeDo")}</Button>
+          <Button variant="outline" onClick={onClose}>{t("cancel")}</Button>
+          <Button data-automation-hook-rotate-do disabled={act.isPending} onClick={() => act.mutate({ act: "hook-rotate", automation }, { onSuccess: onRemade })}>{t("hook.remake")}</Button>
         </DialogFooter>
       </DialogBody>
     </DialogContent>

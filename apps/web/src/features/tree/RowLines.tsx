@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
  * which takes the whole lower line; a screen reader hears the state's word, the title, then that line. The group's
  * heading says the state, so no row repeats it, and no row says the work's words: they are read in the task.
  */
-export function RowLines({ task, look, lifted, counts, title, unread }: {
+export function TaskRowLines({ task, look, lifted, counts, title, unread }: {
   task: Task;
   look: ReturnType<typeof useTaskLook>;
   /** The id of the parent of a row lifted away from it, said before its own id (quiet: only its own id takes its colour). */
@@ -34,26 +34,15 @@ export function RowLines({ task, look, lifted, counts, title, unread }: {
   // The meta line stands beside the press, not in it, so its times can be presses of their own (TimeTip); the press's cover
   // (after:, from the caller) lies over the rest of the line, so a press there still opens the task, and the press is
   // described by the line, so a reader hears the state's word and the title, then the line.
-  const meta = useId();
-  return <div data-row-lines className="relative grid min-w-0 flex-1 grid-cols-[var(--spacing-list-lead)_auto_minmax(0,1fr)] items-baseline py-0.5 pr-3">
-    {title(<>
-      <span className="sr-only">{look.word}</span>
-      <SentWord task={task} />
-      <span data-row-marks aria-hidden="true" className="col-span-2 row-start-1 grid grid-cols-subgrid items-center text-xs">
-        {/* A strut as high as the id's capitals, from its baseline, first in the grid's order so it gives the marks their baseline: they
-            centre on it. A browser without text-box keeps the strut a whole line high, and the marks sit 1-2px low there. */}
-        <CapStrut className="col-start-1 row-start-1" />
-        <span className="col-start-1 row-start-1 flex pl-list-mark">{unread}</span>
-        {/* The icon says the state where no heading does (a lifted row, a parent's band); its word is in the press for a reader. */}
-        <span className="col-start-2 row-start-1 flex pr-2">
-          <span className="relative flex"><Icon name={look.icon} className={cn("size-list-icon", TONE[look.tone])} /><SentArc task={task} say={false} /></span>
-        </span>
+  return <RowLines title={title}
+    label={<><span className="sr-only">{look.word}</span><SentWord task={task} /></>}
+    marks={<>
+      <span className="col-start-1 row-start-1 flex pl-list-mark">{unread}</span>
+      <span className="col-start-2 row-start-1 flex pr-2">
+        <span className="relative flex"><Icon name={look.icon} className={cn("size-list-icon", TONE[look.tone])} /><SentArc task={task} say={false} /></span>
       </span>
-      {/* Read title first; drawn under the line above it. */}
-      <span data-row-title-line className="col-start-3 row-start-2 mt-px flex min-w-0">{titleText(task)}</span>
-    </>, "col-span-3 col-start-1 row-span-2 row-start-2 grid min-w-0 grid-cols-subgrid grid-rows-subgrid items-baseline text-left", meta)}
-    {/* The press's two rows are the row's (subgrid): the marks share this line's baseline, the title takes the next. */}
-    <span id={meta} data-row-meta className={cn("col-start-3 row-start-2 flex min-w-0 items-baseline gap-2 text-xs tabular-nums", TONE.aside)}>
+    </>}
+    name={<RowLineTitle muted={isFinished(task.state)}>{task.title}</RowLineTitle>}>
       <RowProjectTile project={task.projectId} />
       <MadeByMark task={task} />
       <span data-row-id className="flex-none">
@@ -78,11 +67,33 @@ export function RowLines({ task, look, lifted, counts, title, unread }: {
       <ReportTime task={task} />
       <RunningRuns task={task} />
       <TimeSlot task={task}><StatusTime task={task} /></TimeSlot>
+  </RowLines>;
+}
+
+/** A phone row's press and a quiet line above its one-line title, on one grid. */
+export function RowLines({ title, name, label, marks, children }: {
+  title: (content: ReactNode, layout: string, describedBy: string) => ReactNode;
+  name: ReactNode;
+  label?: ReactNode;
+  marks?: ReactNode;
+  children: ReactNode;
+}) {
+  const meta = useId();
+  return <div data-row-lines className="relative grid min-w-0 flex-1 grid-cols-[var(--spacing-list-lead)_auto_minmax(0,1fr)] items-baseline py-0.5 pr-3">
+    {title(<>
+      {label}
+      {marks && <span data-row-marks aria-hidden="true" className="col-span-2 row-start-1 grid grid-cols-subgrid items-center text-xs">
+        <CapStrut className="col-start-1 row-start-1" />
+        {marks}
+      </span>}
+      <span data-row-title-line className="col-start-3 row-start-2 mt-px flex min-w-0">{name}</span>
+    </>, "col-span-3 col-start-1 row-span-2 row-start-2 grid min-w-0 grid-cols-subgrid grid-rows-subgrid items-baseline text-left", meta)}
+    <span id={meta} data-row-meta className={cn("col-start-3 row-start-2 flex min-w-0 items-baseline gap-2 text-xs tabular-nums", TONE.aside)}>
+      {children}
     </span>
   </div>;
 }
 
-function titleText(task: Task) {
-  return <span data-row-title dir="auto" className={cn("min-w-0 flex-1 truncate text-base",
-    isFinished(task.state) ? "text-muted" : "text-ink")}>{task.title}</span>;
+export function RowLineTitle({ muted, children }: { muted?: boolean; children: ReactNode }) {
+  return <span data-row-title dir="auto" className={cn("min-w-0 flex-1 truncate text-base", muted ? "text-muted" : "text-ink")}>{children}</span>;
 }

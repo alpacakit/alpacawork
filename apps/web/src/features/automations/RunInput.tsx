@@ -28,7 +28,7 @@ export function HandedInput({ task }: { task: string }) {
   const [reading, setReading] = useState(false);
   return <div data-handed-input className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm text-muted">
     <span>{t("runs.input.handed")}</span>
-    <Button variant="ref" aria-expanded={reading} onClick={() => setReading(!reading)}>{t(reading ? "runs.input.hide" : "runs.input.show")}</Button>
+    <Button variant="ref" aria-expanded={reading} onClick={() => setReading(!reading)}>{t(reading ? "runs.input.hide" : "runs.arrived")}</Button>
     {reading && <RunInput task={task} />}
   </div>;
 }

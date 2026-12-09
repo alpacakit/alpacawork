@@ -1,4 +1,6 @@
 import { automationEventKindSchema, automationEventSource, automationEvents } from "@alpacawork/contract/automation-program";
+import { stateWord } from "@/components/ui/tone";
+import { taskStateSchema } from "@alpacawork/contract/fields";
 import type { TFunction } from "i18next";
 import { clockText, dayFrom, scheduleShape } from "@/domain/automations";
 import { launchName } from "@/domain/agent-label";
@@ -13,6 +15,11 @@ import type { Facts, Operation, Run } from "./shape";
 type T = TFunction<"automations">;
 /** The same words by a key made at run time (i18next.config.ts keeps these keys). */
 const say = (t: T, key: string, options?: Record<string, unknown>): string => (t as unknown as (key: string, options?: Record<string, unknown>) => string)(key, options);
+
+export function taskStateText(t: T, value: string): string {
+  const state = taskStateSchema.safeParse(value);
+  return state.success ? stateWord(state.data, t as unknown as TFunction<"ui">) : value;
+}
 
 /** The screen's own time zone: a schedule kept in another one says which. */
 const screenZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -37,18 +44,19 @@ const listOf = (value: unknown): string[] => typeof value === "string" ? [value]
  * When it runs, as one sentence, from the kind of event and how `config` narrows it (`hook`: it has a receiving point):
  * its schedule, a task's state changing, words arriving on a task, or a signal.
  */
-export function whenText(t: T, when: Facts["when"], timezone: string): string {
+export function whenText(t: T, when: Facts["when"], timezone: string, compact = false): string {
   const { where, textKey } = when;
   const kind = automationEventKindSchema.safeParse(when.event);
   if (!kind.success) return t("trigger.other", { event: when.event });
   const format = automationEvents[kind.data].textFormat;
+  if (compact && automationEventSource(when.event) === "signal") return t("trigger.signalShort");
   const join = t("trigger.or");
   switch (format) {
     case "schedule":
       return say(t, textKey, { text: scheduleText(t, typeof where.cron === "string" ? where.cron : "", timezone) });
     case "state": {
-      const to = listOf(where.to).map(state => say(t, `event.${state}`)).join(join);
-      const from = listOf(where.from).map(state => say(t, `event.${state}`)).join(join);
+      const to = listOf(where.to).map(state => taskStateText(t, state)).join(join);
+      const from = listOf(where.from).map(state => taskStateText(t, state)).join(join);
       const text = from ? say(t, `${textKey}FromTo`, { from, to }) : say(t, textKey, { to });
       const skills = listOf(where.skills);
       return skills.length ? t("trigger.withSkills", { text, skills: skills.length === 1
@@ -93,11 +101,10 @@ function minutesText(t: T, minutes: number): string {
  * The limits as one line: "Up to 10 a day · waits for the previous run". A signal waits for the previous run (signals
  * that come meanwhile run once together); anything else is skipped while the previous run's task goes on.
  */
-export function limitsText(t: T, limits: Facts["limits"], event: string): string {
-  const kind = automationEventKindSchema.safeParse(event);
+export function limitsText(t: T, limits: Facts["limits"]): string {
   return [t("limits.perDay", { count: limits.perDay }),
     limits.cooldownMinutes ? t("limits.cooldown", { span: minutesText(t, limits.cooldownMinutes) }) : null,
-    !limits.waitForPrevious ? null : kind.success && automationEvents[kind.data].coalesce ? t("limits.waitsForPrevious") : t("limits.waitForPrevious"),
+    limits.waitForPrevious ? t("limits.waitsForPrevious") : null,
     limits.until ? t("limits.until", { date: limits.until }) : null]
     .filter(Boolean).join(t("join"));
 }
@@ -110,50 +117,21 @@ const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, valu
  * task to ("asks gpt-6.2-sol(medium)"). Nothing when it uses none.
  */
 export function aiText(t: T, facts: Facts): string {
-  if (!facts.ai.length) return t("ai.none");
   // Which is asked in short and which is given a task, where the server says it; else each by its name in the program.
   return facts.ai.map(row => row.use === "ask" ? t("ai.ask", { ai: aiName(row), count: facts.limits.aiCallsPerDay })
     : row.use === "task" ? t("ai.task", { ai: aiName(row) }) : t("ai.named", { name: row.name, ai: aiName(row) })).join(t("join"));
 }
 
-/** What a run of it costs, as far as the last 7 days say: per short question, and that a task's cost is its own. */
-export function aiCostText(t: T, facts: Facts): string | null {
-  if (!facts.ai.length) return null;
-  const asks = facts.ai.filter(row => row.use !== "task"), tasks = facts.ai.some(row => row.use !== "ask");
-  if (!asks.length) return t("ai.costTask");
-  const cost = asks.map(row => row.costHint?.perCallUsd).find(value => value !== undefined);
-  // No estimate: said only where the AI rows' use is known (else it is unknown whether any is asked in short).
-  if (cost === undefined) return asks.every(row => row.use === "ask") ? t("ai.costNone") : null;
-  return [t("ai.costAsk", { usd: usd(cost) }), tasks ? t("ai.costTaskApart") : null].filter(Boolean).join(t("sentence"));
-}
-
 /** A sum in US dollars, as short as it reads: $0.0002, $0.12, $3. */
 export const usd = (value: number) => value >= 1 ? value.toFixed(2).replace(/\.00$/, "") : value >= 0.01 ? value.toFixed(2) : value.toPrecision(1);
 
-/** Where it may reach out of this PC, and how many tasks one run may make: "Sends to hooks.slack.com · up to 1 task a run". */
-export function outsideText(t: T, facts: Facts, direct: readonly { kind: string }[] | null = null, withHosts = true): string {
-  const hosts = withHosts ? facts.outside.map(destination => destination.host ?? t("outside.notEntered", { name: destination.name })) : [];
-  const files = !!direct?.some(effect => effect.kind === "file"), processes = !!direct?.some(effect => effect.kind === "process");
-  // A program that reaches the network itself does so whatever it names to send to: said beside it.
-  const reaches = !!facts.directNetwork;
-  // Its destinations listed apart (with their hosts), the line says only what else it does.
-  const listedApart = !withHosts && facts.outside.length > 0;
-  return [hosts.length ? t("outside.sends", { hosts: hosts.join(t("trigger.or")) }) : reaches || files || processes || listedApart ? null : t("outside.none"),
-    reaches ? hosts.length ? t("outside.direct") : t("outside.directFirst") : null,
-    files ? t("outside.directFiles") : null, processes ? t("outside.directProcesses") : null,
-    facts.limits.tasksPerRun ? t("outside.tasks", { count: facts.limits.tasksPerRun }) : t("outside.noTasks")].filter(Boolean).join(t("join"));
-}
-
-/** A run's outcome in a word: asked (made a task for an AI), done, failed, skipped, running (where), stopped. */
-export function outcomeWord(t: T, run: Pick<Run, "state" | "phase" | "tasks">): string {
-  if (run.state === "done") return run.tasks.length ? t("runs.state.asked") : t("runs.state.done");
-  if (run.state === "running" && run.phase) return say(t, `phase.${run.phase}`);
+export function outcomeWord(t: T, run: Pick<Run, "state">): string {
   return say(t, `runs.state.${run.state}`);
 }
 
 /**
  * A run's line, after its outcome word: what `run` reported it did, why it was skipped (what `trigger` said, or the
- * limit it met), or why it failed. Null when there is nothing more to say (waiting, running).
+ * limit it met), what it is waiting for, or why it failed. Null when there is nothing more to say.
  */
 export function runLine(t: T, run: Pick<Run, "state" | "summary" | "trigger" | "reasonKind" | "reasonText" | "error" | "folded">): string | null {
   const folded = run.folded ? t("runs.folded", { count: run.folded + 1 }) : "";
@@ -162,6 +140,8 @@ export function runLine(t: T, run: Pick<Run, "state" | "summary" | "trigger" | "
     const why = run.trigger && !run.trigger.run ? t("runs.rejected", { reason: run.trigger.reason }) : reasonText(t, run);
     return why && `${why}${folded}`;
   }
+  if (run.state === "waiting") return !run.reasonKind || run.reasonKind === "previous_run_active"
+    ? t("runs.waitingForPrevious") : reasonText(t, run);
   if (run.state === "failed" || run.state === "stopped") return reasonText(t, run);
   return null;
 }
@@ -183,7 +163,15 @@ export function reasonWords(t: T, kind: string): string | null {
   if (kind === "limit:ai.ask") return t("runs.reason.limitAsk");
   if (kind === "limit:tasks.create") return t("runs.reason.limitTasks");
   if (kind.startsWith("limit:")) return t("runs.reason.limit", { name: kind.slice("limit:".length) });
-  return knownWords(t, `runs.reason.${kind}`);
+  switch (kind) {
+    case "timeout": return t("runs.reason.program_timeout");
+    case "program_error": return t("runs.reason.error");
+    case "unavailable": return t("runs.reason.ai_unavailable");
+    case "signal_cancelled": return t("runs.reason.off");
+    case "start_refused": return t("runs.reason.program_start_failed");
+    case "skipped": return t("runs.state.skipped");
+    default: return knownWords(t, `runs.reason.${kind}`);
+  }
 }
 
 /** The screen's words for a key made from a server's kind, or null when it has none (a kind newer than the screen). */
@@ -192,12 +180,12 @@ export function knownWords(t: T, key: string): string | null {
   return words && words !== key && !words.endsWith(key) ? words : null;
 }
 
-/** One day's runs counted: how many its event matched, how many went on to `run`, how many were skipped. */
-export function dayCounts(runs: readonly Pick<Run, "state" | "kind" | "folded">[]): { matched: number; ran: number; skipped: number; failed: number } {
+/** One day's runs counted: how many ran, failed, or were skipped. */
+export function dayCounts(runs: readonly Pick<Run, "state" | "kind" | "folded">[]): { ran: number; skipped: number; failed: number } {
   const real = runs.filter(run => run.kind === "real");
   const weight = (run: Pick<Run, "folded">) => 1 + (run.folded ?? 0);
   const count = (states: readonly Run["state"][]) => real.filter(run => states.includes(run.state)).reduce((sum, run) => sum + weight(run), 0);
-  return { matched: count(["done", "failed", "running", "stopped", "skipped", "waiting"]), ran: count(["done", "failed", "running", "stopped"]),
+  return { ran: count(["done", "failed", "running", "stopped"]),
     skipped: count(["skipped"]), failed: count(["failed"]) };
 }
 

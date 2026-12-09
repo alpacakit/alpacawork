@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationDestinationListSchema } from "@alpacawork/contract/automation-program";
 import { Button } from "@/components/ui/button";
+import { Field, FieldError } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { errorText } from "@/data/client";
 import { api } from "@/data/resources";
 import { workspaceWriteBasis } from "@/data/connection";
@@ -42,8 +45,6 @@ export function DestinationRows({ automation, names }: { automation: Pick<Automa
       return <Destination key={each.name} project={automation.project} name={each.name} host={kept?.host ?? each.host} ready={kept?.ready ?? each.ready}
         others={others.map(user => `${user.id} ${user.name}`)} />;
     })}
-    {!names.length && <p className="m-0 text-muted">{t("outside.none")}</p>}
-    <p className="m-0 text-xs text-muted">{t("destination.viaCoordinator")}</p>
   </div>;
 }
 
@@ -53,30 +54,42 @@ function Destination({ project, name, host, ready, others }: { project: string; 
   const [url, setUrl] = useState(""), [header, setHeader] = useState("");
   const save = useSetDestination(project);
   const writeDisabled = useWriteDisabled();
+  const fieldId = useId();
+  const editButton = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setEditing(false);
+    setUrl("");
+    setHeader("");
+    save.reset();
+    requestAnimationFrame(() => editButton.current?.focus({ preventScroll: true }));
+  };
+  useEscapeLayer(editing, ESCAPE_LAYER.input, close);
   return <div data-automation-destination={name} className="text-sm">
     <p className="m-0 flex flex-wrap items-baseline gap-x-2">
       <span className="font-mono text-xs">{name}</span>
       {ready && host ? <span>{t("destination.hidden", { host })}</span> : <span className="text-error">{t("destination.missing")}</span>}
-      {!editing && <Button variant="ref" data-automation-destination-edit disabled={writeDisabled} className="narrow:min-h-11" onClick={() => setEditing(true)}>
+      {!editing && <Button ref={editButton} variant="ref" data-automation-destination-edit disabled={writeDisabled} className="narrow:min-h-11" onClick={() => setEditing(true)}>
         {t(ready ? "destination.reenter" : "destination.enter")}</Button>}
     </p>
     {others.length > 0 && <p className="m-0 text-xs text-muted">{t("destination.usedBy", { list: others.join(t("listJoin")) })}</p>}
     {editing && <form className="mt-1.5 flex flex-col gap-1.5" onSubmit={event => {
       event.preventDefault();
-      save.mutate({ name, url, header }, { onSuccess: () => { setEditing(false); setUrl(""); setHeader(""); } });
+      if (!writeDisabled && !save.isPending) save.mutate({ name, url, header }, { onSuccess: close });
     }}>
-      {/* Pasted, the address is not shown again: it holds a secret more often than not. */}
-      <input type="password" data-automation-destination-url autoComplete="off" required value={url} onChange={change => setUrl(change.target.value)}
-        aria-label={t("destination.url", { name })} placeholder={t("destination.urlPlaceholder")}
-        className="min-h-9 w-full rounded-md border border-line bg-bg px-2 font-mono text-xs narrow:min-h-11" />
-      <input type="password" data-automation-destination-header autoComplete="off" value={header} onChange={change => setHeader(change.target.value)}
-        aria-label={t("destination.header")} placeholder={t("destination.headerPlaceholder")}
-        className="min-h-9 w-full rounded-md border border-line bg-bg px-2 font-mono text-xs narrow:min-h-11" />
-      <p className="m-0 text-xs text-muted">{t("destination.note")}</p>
-      {save.error && <p className="m-0 text-xs text-error">{errorText(save.error)}</p>}
+      <Field label={t("destination.url")} htmlFor={fieldId} className="my-0">
+        <Input id={fieldId} type="password" data-automation-destination-url autoFocus required value={url}
+          aria-describedby={`${fieldId}-note`} onChange={change => setUrl(change.target.value)}
+          className="font-mono narrow:min-h-11" />
+      </Field>
+      <Field label={t("destination.header")} htmlFor={`${fieldId}-header`} optional className="my-0">
+        <Input id={`${fieldId}-header`} type="password" data-automation-destination-header value={header}
+          aria-describedby={`${fieldId}-note`} onChange={change => setHeader(change.target.value)} className="font-mono narrow:min-h-11" />
+      </Field>
+      <p id={`${fieldId}-note`} className="m-0 text-xs text-muted">{t("destination.note")}</p>
+      {save.error && <FieldError>{errorText(save.error)}</FieldError>}
       <span className="flex gap-2">
-        <Button type="submit" data-automation-destination-save disabled={!url || save.isPending} className="narrow:min-h-11">{t("destination.save")}</Button>
-        <Button type="button" variant="outline" className="narrow:min-h-11" onClick={() => { setEditing(false); setUrl(""); setHeader(""); save.reset(); }}>{t("destination.cancel")}</Button>
+        <Button type="submit" data-automation-destination-save disabled={!url || writeDisabled || save.isPending} className="narrow:min-h-11">{t("destination.save")}</Button>
+        <Button type="button" variant="outline" className="narrow:min-h-11" onClick={close}>{t("cancel")}</Button>
       </span>
     </form>}
   </div>;

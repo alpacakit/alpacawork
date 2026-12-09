@@ -3,7 +3,9 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { api } from "../src/data/resources";
 import { queryClient } from "../src/data/query-client";
+import { formatLogTime } from "../src/domain/time";
 import { useViewStore } from "../src/state/view-store";
+import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { AutomationsFace } from "../src/features/automations/AutomationsFace";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
@@ -23,15 +25,18 @@ const fine = automation({ id: "A2", name: "Morning" });
 const draft = automation({ id: "A9", name: "Findings", enabled: false, everEnabled: false, live: null,
   latest: version({ review: { state: "fix", findings: [{ level: "note", file: "main.ts", line: 4, text: "Cut long text" }], summary: "", model: "sonnet", at: "2026-11-27T05:01:00.000Z", acknowledged: null } }) });
 
-test("the table puts those asking for a look first, says a failure in red with why, and marks a draft by its name", () => {
+test("the table puts those asking for a look first, shows the run that failed, and marks a draft by its name", () => {
   const data = screenData();
-  seedAutomations(data, listOf([fine, failing, draft], { today: { ai: 16, outside: 2 } }));
+  seedAutomations(data, listOf([fine, failing, draft]));
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
   expect([rows("attention"), rows("on"), rows("rest")]).toEqual([["A7"], ["A2"], ["A9"]]);
-  expect(text('[data-automation-row="A7"] [data-automation-last]')).toMatch(/Failed · The AI to run it/);
-  expect(document.querySelector('[data-automation-row="A7"] [data-automation-dot="failed"]')).not.toBeNull();
+  expect(text('[data-automation-row="A7"] [data-automation-last]')).toBe(`Failed ${formatLogTime("2026-11-27T00:33:00.000Z", "en")}`);
   expect(text('[data-automation-row="A9"] [data-automation-mark]')).toBe("Draft");
-  expect(text("[data-automations-today]")).toBe("Today: AI 16 · out 2");
+  const attention = document.querySelector('[data-automation-group="attention"] button[aria-expanded]')!;
+  fireEvent.click(attention);
+  expect(rows("attention")).toEqual([]);
+  fireEvent.click(attention);
+  expect(rows("attention")).toEqual(["A7"]);
 });
 
 test("one pressed on the home opens in the reader's window over the home, never moving to the automations face", () => {
@@ -49,7 +54,7 @@ const opened = (id: string) => { useViewStore.setState({ automation: { id, pane:
 const windowOn = (data: ReturnType<typeof screenData>, id: string) => {
   const one = (queryClient.getQueriesData<{ automations: ReturnType<typeof automation>[] }>({ queryKey: ["automations"] })[0]?.[1]?.automations ?? []).find(each => each.id === id);
   if (one) seedOne(data, one);
-  return render(<TestWorkspace data={data}><AutomationWindow id={id} mode="docked" canDock={false} /></TestWorkspace>);
+  return render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="docked" canDock={false} /></TestWorkspace>);
 };
 
 test("a draft whose AI review found something is turned on from its band, saying the person read it", async () => {
@@ -63,13 +68,11 @@ test("a draft whose AI review found something is turned on from its band, saying
   });
   opened("A9");
   windowOn(data, "A9");
-  expect(text("[data-automation-summary]")).toBe("Counts the waiting tasks and asks for one summary task");
   // The review in one line; opened, each finding.
   expect(text('[data-automation-band="before-on"] [data-automation-review]')).toMatch(/^1 finding/);
   fireEvent.click(document.querySelector("[data-automation-review-open]")!);
   expect(text('[data-automation-band="before-on"]')).toContain("Note: Cut long text");
-  // No switch on a draft: it is turned on from the band.
-  expect(document.querySelector("[data-automation-switch]")).toBeNull();
+  expect(document.querySelector("[data-automation-toggle]")).toBeNull();
   fireEvent.click(document.querySelector("[data-automation-band-act]")!);
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A9", expectedHash: draft.hash, acknowledgeReview: true }));
 });
@@ -84,19 +87,17 @@ test("a new version waits beside the one running, what differs marked; dropping 
   vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
     sent.push({ path, body });
 
+    if (path.includes("automation/pull")) return { files: [{ path: "main.ts", source: path.includes(encodeURIComponent(live.digest)) ? "old()\n" : "new()\n" }] };
     return new Promise(() => {});
   });
   opened("A3");
   windowOn(data, "A3");
   expect([...document.querySelectorAll("[data-automation-differs]")].map(mark => mark.textContent)).toEqual(["1", "3"]);
-  expect(text('[data-automation-band="awaiting"]')).toContain("you asked the coordinator “only from 3 on”");
-  expect(text('[data-automation-band="awaiting"]')).toContain("Until you turn it on, the current version keeps running");
-  // Saved by the coordinator with no words kept, it is said so, never as a sentence missing its maker.
-  cleanup();
-  const unworded = { ...waiting, latest: { ...latest, savedBy: { kind: "coordinator" as const, name: null, request: null } } };
-  seedAutomations(data, listOf([unworded]));
-  windowOn(data, "A3");
-  expect(text('[data-automation-band="awaiting"]')).toMatch(/Made by the coordinator at \S/);
+  fireEvent.click(document.querySelector("[data-automation-diff]")!);
+  await waitFor(() => expect(text("[data-automation-source-diff]")).toContain("-old()"));
+  expect(text("[data-automation-source-diff]")).toContain("+new()");
+  expect(useViewStore.getState().automation?.pane).toBe("about");
+  expect(document.querySelector<HTMLButtonElement>("[data-automation-band-act]")?.disabled).toBe(false);
   // Asked once before it goes: nothing is sent until the dialog says so.
   fireEvent.click(document.querySelector("[data-automation-discard]")!);
   expect(sent.some(call => call.path.includes("automation/restore"))).toBe(false);
@@ -119,7 +120,7 @@ test("trying runs trigger first, shows what run would do only when asked, and do
   opened("A2");
   windowOn(data, "A2");
   fireEvent.click(document.querySelector("[data-automation-try]")!);
-  await waitFor(() => expect(text("[data-automation-try-result]")).toContain("Let through: service is api"));
+  await waitFor(() => expect(text("[data-automation-try-result]")).toContain("Condition met (service is api)"));
   // Only trigger was run: run was not asked for.
   expect(sent.filter(call => call.path.includes("automation/preview")).every(call => !(call.body as { run?: boolean }).run)).toBe(true);
   fireEvent.click(document.querySelector("[data-automation-try-run]")!);
@@ -199,6 +200,10 @@ test("a draft that sends to a destination not entered yet says so and is turned 
   const band = '[data-automation-band="before-on"]';
   expect(text(`${band} [data-automation-destination="chat"]`)).toContain("Not entered yet");
   expect(document.querySelector<HTMLButtonElement>(`${band} [data-automation-band-act]`)!.disabled).toBe(true);
+  fireEvent.click(document.querySelector(`${band} [data-automation-destination-edit]`)!);
+  fireEvent.keyDown(document.querySelector(`${band} [data-automation-destination-url]`)!, { key: "Escape" });
+  expect(document.querySelector(`${band} [data-automation-destination-url]`)).toBeNull();
+  expect(document.querySelector(band)).not.toBeNull();
   fireEvent.click(document.querySelector(`${band} [data-automation-destination-edit]`)!);
   fireEvent.change(document.querySelector(`${band} [data-automation-destination-url]`)!, { target: { value: "https://hooks.example.com/x" } });
   fireEvent.click(document.querySelector(`${band} [data-automation-destination-save]`)!);

@@ -25,7 +25,7 @@ export function DeleteAutomationDialog({ automation, onOpenChange, onDelete, pen
         </ul>
         {failure !== undefined && failure !== null && <FieldError className="mt-type-block">{problemText(failure)}</FieldError>}
         <DialogFooter>
-          <DialogClose asChild><Button variant="outline" disabled={pending}>{t("deleteCancel")}</Button></DialogClose>
+          <DialogClose asChild><Button variant="outline" disabled={pending}>{t("cancel")}</Button></DialogClose>
           <Button data-automation-delete-yes disabled={pending} onClick={onDelete}>{t("delete")}</Button>
         </DialogFooter>
       </DialogBody>

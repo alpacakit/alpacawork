@@ -28,7 +28,7 @@ export function AutomationAttentionRows({ width, edge }: { width: CSSProperties;
         <span className="flex-none text-sm text-muted tabular-nums">{automation.id}</span>
         {/* On a phone the name keeps the row's width and what asks goes below it, rather than cutting the name short. */}
         <span dir="auto" className="min-w-0 flex-1 truncate text-sm narrow:basis-[calc(100%-5rem)]">{automation.name}</span>
-        <span className={cn("flex-none text-sm narrow:basis-full narrow:ps-7", kind === "awaiting_enable" ? "text-muted" : "text-error")}>{t(`attention.${kind}`)}
+        <span className={cn("flex-none text-sm narrow:basis-full narrow:ps-7", kind === "awaiting_enable" ? "text-muted" : "text-error")}>{kind === "failed" ? t("runs.state.failed") : kind === "awaiting_enable" ? t("mark.awaiting") : t(`attention.${kind}`)}
           {kind !== "awaiting_enable" && <>{" "}<span className="tabular-nums">{formatLogTime(at, i18n.language)}</span></>}</span>
       </button>
     </li>)}</ul>;

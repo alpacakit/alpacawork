@@ -57,10 +57,10 @@ export default defineConfig({
       "reader:reportFeed.row.*", // A History row says its party, kind and ending by the record's own values.
       "translation:problem.*", "translation:validation.*",
       // An automation said in words, by its fields' values and the server's codes (features/automations/words.ts).
-      "automations:schedule.*", "automations:weekday.*", "automations:event.*", "automations:next.*",
+      "automations:schedule.*", "automations:weekday.*", "automations:next.*",
       "automations:reason.*", "automations:runs.reason.*", "automations:duration.*",
       "automations:trigger.*", "automations:runs.state.*",
-      "automations:attention.*", "automations:phase.*", "automations:group.*", "automations:mark.*", "automations:dot.*", "automations:pane.*", "automations:effect.*", "automations:field.*",
+      "automations:attention.*", "automations:group.*", "automations:mark.*", "automations:pane.*", "automations:effect.*", "automations:field.*",
       "panels:update.card.failedBody.*", // A failed update said by its category (features/update/UpdateView.tsx).
       "panels:telemetry.outcome.*", // What became of a request sent, by its outcome (features/telemetry/Telemetry.tsx).
       "panels:telemetry.fields.*", // A kind of information sent, by its field's name (features/telemetry/field-text.ts).

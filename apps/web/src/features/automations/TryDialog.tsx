@@ -99,9 +99,8 @@ export function TryDialog({ automation, onClose }: { automation: Automation; onC
         {preview.isPlaceholderData && <PendingRegion pending shape="rows" />}
         {shown && <dl data-automation-try-result className="m-0 mt-3 grid grid-cols-[6rem_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-rule pt-3 text-sm narrow:grid-cols-1 narrow:gap-y-0.5">
           {!!shown.event.fields?.length && writing && <Fact name={t("runs.arrived")}><Fields fields={shown.event.fields} kind={shown.event.kind} /></Fact>}
-          <Fact name={t("try.passes")}>{failedTrigger ? <span className="text-error">{t("try.triggerFailed", { message: shown.outcome?.error?.message ?? "" })}</span> : shown.trigger ? <>{t(shown.trigger.run ? "try.pass" : "try.reject", { reason: shown.trigger.reason })}
-            {shown.durationMs != null && <span className="text-muted">{t("join")}{t("runs.seconds", { seconds: (shown.durationMs / 1000).toFixed(1) })}</span>}</>
-            : automation.latest.docs.trigger ? null : t("try.noTrigger")}</Fact>
+          {(failedTrigger || shown.trigger) && <Fact name={t("try.passes")}>{failedTrigger ? <span className="text-error">{t("try.triggerFailed", { message: shown.outcome?.error?.message ?? "" })}</span> : shown.trigger && <>{t(shown.trigger.run ? "try.pass" : "runs.rejected", { reason: shown.trigger.reason })}
+            {shown.durationMs != null && <span className="text-muted">{t("join")}{t("runs.seconds", { seconds: (shown.durationMs / 1000).toFixed(1) })}</span>}</>}</Fact>}
           {shown.ran && shown.operations.filter(operation => operation.name === "ai.ask").map((operation, at) =>
             <Fact key={at} name={t("runs.judged")}>{askText(t, operation)}</Fact>)}
           {!failedTrigger && (!shown.trigger || shown.trigger.run) && <Fact name={t("try.intent")}>
@@ -114,10 +113,11 @@ export function TryDialog({ automation, onClose }: { automation: Automation; onC
               </div>}
           </Fact>}
         </dl>}
-        <p className="m-0 mt-3 border-t border-rule pt-3 text-xs text-muted">{t("try.note")}</p>
+        {(facts.directNetwork || automation.latest.direct?.length || automation.latest.review.findings.some(finding => finding.outsideEffect)) &&
+          <p className="m-0 mt-3 text-xs text-muted">{t("band.directNote")}</p>}
         {go.error && <Message tone="caution" size="line" className="mt-2" title={errorText(go.error)} />}
         <DialogFooter>
-          <Button variant="outline" className="narrow:min-h-11" onClick={onClose}>{t("try.cancel")}</Button>
+          <Button variant="outline" className="narrow:min-h-11" onClick={onClose}>{t("cancel")}</Button>
           <Button data-automation-try-do className="narrow:min-h-11" disabled={writeDisabled || go.isPending || !shown || failedTrigger || shown.trigger?.run === false || shown.ran && shown.outcome?.state === "failed"} onClick={doIt}>{t("try.do")}</Button>
         </DialogFooter>
       </DialogBody>
@@ -130,7 +130,7 @@ function IntentResult({ preview, automation }: { preview: Preview; automation: A
   const { t } = useTranslation("automations");
   const intents = preview.operations.filter(operation => operation.replaced);
   const outcome = preview.outcome;
-  if (outcome?.state === "failed") return <span className="text-error">{outcome.error?.message ?? outcome.summary ?? t("try.failed")}</span>;
+  if (outcome?.state === "failed") return <span className="text-error">{outcome.error?.message ?? outcome.summary ?? t("runs.state.failed")}</span>;
   return <>
     {intents.length ? intents.map((operation, at) => <IntentLine key={at} operation={operation} automation={automation} />) : <p className="m-0">{t("band.intentNothing")}</p>}
     {outcome?.summary && <p className="m-0 text-xs text-muted">{t("try.summary", { text: outcome.summary })}</p>}

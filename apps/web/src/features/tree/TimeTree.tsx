@@ -32,7 +32,8 @@ import { pageRow } from "@/data/read-model";
 import { childProgress, childrenOf, descendants, pathTo, type TaskIndex } from "@/domain/tasks";
 import { useTitleKeys } from "@/features/forms/title-keys";
 import { finishWordsFor, useFinishWords } from "@/features/people/labels";
-import { RowLines } from "./RowLines";
+import { TaskRowLines } from "./RowLines";
+import { HEAD_PRESS, SectionHead } from "./SectionHead";
 import { RowProjectTile } from "./RowProjectTile";
 import { RowEnd, RowTime, RowTimeRoom } from "./RowStatus";
 import { MadeByMark } from "./MadeByMark";
@@ -471,7 +472,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
         <RowTimeContext.Provider value={rowTime}>
           {<>
             {sections.map((section, at) => <Fragment key={section.section}>
-              <SectionHead section={section} first={at === 0} shared={shared} onToggle={() => toggle(foldOf(section.section), section.open)} />
+              <TaskSectionHead section={section} first={at === 0} shared={shared} onToggle={() => toggle(foldOf(section.section), section.open)} />
               {section.section === "error" && section.open && <AutomationAttentionRows width={frozen(shared)} edge={columnEdge(shared)} />}
               <Rows nodes={section.nodes} shared={shared} visibleRows={visibleRows} />
               {section.open && section.count === 0 && !section.days.length && SECTION_START[section.section].days && <NoneLine section={section.section} shared={shared} />}
@@ -574,50 +575,26 @@ function usePageTasks(data: InfiniteData<TaskProjectedPageDTO> | undefined, asse
   }, [data, display]);
 }
 
-/**
- * A heading's line: its square, name, count and way in on one baseline, the marks centred on the words' capitals. On a phone it is a finger's 44px, and its words sit
- * low in it, 6px over the rule as on a computer (h-8 pb-1.5), so a heading stands with the rows under it, not halfway
- * between the groups. The 44px and the rule are the heading's height either way.
- */
-const HEAD_LINE = "flex items-center gap-1.5 narrow:min-h-11 narrow:pt-3 narrow:pb-0.5";
-const HEAD_PRESS = "rounded-sm hover:underline hover:underline-offset-3 active:text-muted";
 /** A section's colour, on the small square before its name (system.md: the name itself is in ink), so every name starts on one line. */
 const SECTION_MARK: Record<HomeSection, string> = { error: "bg-error", review: "bg-turn", awaited: "bg-muted", held: "bg-muted", doing: "bg-working", todo: "bg-todo", done: "bg-done" };
 
 /**
  * A section's heading: its name and how many. Pressing the heading opens or closes the section, every section alike.
  */
-function SectionHead({ section, first, shared, onToggle }: { section: Section; first: boolean; shared: Shared; onToggle: () => void }) {
+function TaskSectionHead({ section, first, shared, onToggle }: { section: Section; first: boolean; shared: Shared; onToggle: () => void }) {
   const { t } = useTranslation("tree");
   const name = { doing: t("home.running"), error: t("home.error"), review: t("home.turn"), awaited: t("home.awaited"), held: t("home.held"), todo: t("home.todo"), done: t("home.finished") }[section.section];
   const tops = section.workingTops;
   const compact = shared.lane < SPEED_LANE;
-  return <div data-section={section.section} data-motion-key={`section:${section.section}`} className="flex border-b border-rule">
-    <div style={frozen(shared)} className={cn("sticky left-0 flex h-8 bg-bg pl-list-text items-baseline-last pb-1.5 text-base font-semibold text-ink narrow:h-11 narrow:items-center narrow:pb-0",
-      !first && "h-12 pt-4 narrow:h-13 narrow:pt-2", columnEdge(shared))}>
-      {/* Its words, the name's and the agents' and speed's after it, stand on one baseline (the line's last, so the
-          heading still ends 6px over the rule); its marks centre on the capitals of the words beside them (CapCentred). */}
-      <h2 className="m-0 flex min-w-0 flex-1 items-baseline pr-2 text-base font-semibold">
-        <button type="button" aria-expanded={section.open} onClick={onToggle} className={cn(HEAD_LINE, HEAD_PRESS, "flex-none")}>
-          <span className="flex items-baseline gap-1.5">
-            {/* The square stands on the list's mark line, where a row's unread dot does; the name starts on the rows' icons. */}
-            <TextMark className="-mr-1.5 w-0">
-              <i className={cn("relative left-[calc(var(--spacing-list-mark)-var(--spacing-list-text))] size-2 flex-none -translate-x-1/2 rounded-xs", SECTION_MARK[section.section])} />
-            </TextMark>
-            <span>{name}</span>
-            <span className="font-normal tabular-nums text-muted">{section.count}</span>
-            <TextMark><span className={cn("block size-3 text-muted transition-transform motion-reduce:transition-none", section.open && "rotate-90")}><Icon name="right" className="block size-full" /></span></TextMark>
-          </span>
-        </button>
-        {section.section === "done" && <TodayMarks />}
-        {tops && <span className="ml-auto flex min-w-0 shrink items-baseline narrow:pr-1.5"><HeadingAgents tops={tops} narrow={shared.narrow} timeApart={shared.lane > 0} /></span>}
-      </h2>
-      {tops && shared.lane > 0 && <>
-        <SpeedLane width={shared.lane} className={cn(compact && "pr-3")}><HeadingTokenSpeed tops={tops} compact={compact} /></SpeedLane>
-        <RowTimeRoom>{compact && <HeadingSpeedUnit tops={tops} />}</RowTimeRoom>
-      </>}
-    </div>
-  </div>;
+  return <SectionHead id={section.section} first={first} name={name} count={section.count}
+    mark={SECTION_MARK[section.section]} open={section.open} onToggle={onToggle} style={frozen(shared)} className={columnEdge(shared)}
+    aside={tops && shared.lane > 0 && <>
+      <SpeedLane width={shared.lane} className={cn(compact && "pr-3")}><HeadingTokenSpeed tops={tops} compact={compact} /></SpeedLane>
+      <RowTimeRoom>{compact && <HeadingSpeedUnit tops={tops} />}</RowTimeRoom>
+    </>}>
+    {section.section === "done" && <TodayMarks />}
+    {tops && <span className="ml-auto flex min-w-0 shrink items-baseline narrow:pr-1.5"><HeadingAgents tops={tops} narrow={shared.narrow} timeApart={shared.lane > 0} /></span>}
+  </SectionHead>;
 }
 
 /** A line of a section that is not a row: "N more", a day's line, that of the days before. */
@@ -790,7 +767,7 @@ const TaskRow = memo(function TaskRow({ node, shared, visible }: TaskRowProps) {
           className={cn("sticky left-0 z-2 flex flex-none cursor-pointer items-stretch overflow-hidden", ground,
           columnEdge(shared), narrow && selected && "ring-1 ring-muted ring-inset")}>
           {/* A row lifted away from its parent says that parent once, before its id. */}
-          {narrow ? <RowLines task={task} look={look} unread={unread}
+          {narrow ? <TaskRowLines task={task} look={look} unread={unread}
             lifted={node.lifted && path.length ? path.at(-1)! : null}
             counts={progress && <span data-row-progress className="flex-none">{pt("line.children", { done: progress.done, total: progress.total })}</span>}
             // On a phone the whole row is the title's press (44px and more), under the fold box.
