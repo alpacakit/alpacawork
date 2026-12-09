@@ -339,12 +339,12 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const liveTurn = liveWorkingTurn
     ? everyTurn.find(turn => turn.key === liveWorkingTurn.key) ?? null
     : everyTurn.find(turn => turn.head?.live && (turn.work.length > 0 || turn.told.length > 0 || turn.passed.size > 0 || turn.asks.some(row => row.report.kind !== "dialogue"))) ?? null;
+  const hasWorkingRows = useHasWorkingRows(task.id, hasWorkingRowsFor);
   // Its work is in the card: with nothing else of it read yet, it has no place among the turns.
-  const placed = useMemo(() => liveTurn && !liveTurn.above.length && !liveTurn.asks.length && (working(task.id, people).length > 0 || childWork(task.id, people).length > 0) ? null : liveTurn, [liveTurn, task.id, people]);
+  const placed = useMemo(() => liveTurn && !liveTurn.above.length && !liveTurn.asks.length && hasWorkingRows ? null : liveTurn, [liveTurn, hasWorkingRows]);
   const turns = useMemo(() => placed === liveTurn ? everyTurn : everyTurn.filter(turn => turn !== liveTurn), [everyTurn, placed, liveTurn]);
   const days = useMemo(() => feedDays(turns), [turns]);
   const selfFlow = useMemo((): Flow => { const owner = { party: "self", taskId: task.id, role: "owner" } as const; return { from: owner, to: owner }; }, [task.id]);
-  const hasWorkingRows = useHasWorkingRows(task.id, hasWorkingRowsFor);
   const activePlaced = hasWorkingRows ? placed?.key : undefined;
   const layout = useMemo(() => buildFeedLayout(days, activePlaced, selfFlow), [days, activePlaced, selfFlow]);
   const totalPlaces = useMemo(() => countLayoutPlaces(layout), [layout]);

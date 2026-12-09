@@ -196,14 +196,26 @@ test("opening the 18th visible row in an idle live turn (no working runs) does n
   vi.useFakeTimers();
   const value = tree({ tasks: [dto()] });
   const data = screenData(value);
-  const events = historyFixture(Array.from({ length: 60 }, (_, index) => ({
-    id: `L${index}`,
-    kind: "comment" as const,
-    at: new Date(Date.UTC(2026, 8, 24, 10, 0, 60 - index)).toISOString(),
-    title: `Record ${index}`,
-    summary: `Detailed body for record ${index}`,
-    turn: { key: "idle-live-turn", part: "notice" as const },
-  })));
+  // Include a question so the idle live turn is selected as `liveTurn` (and therefore `placed`) even with no working runs.
+  const events = historyFixture([
+    {
+      id: "Q0",
+      kind: "question" as const,
+      at: new Date(Date.UTC(2026, 8, 24, 10, 1, 5)).toISOString(),
+      title: "Idle live turn question?",
+      summary: "Question body",
+      askedTo: "user",
+      turn: { key: "idle-live-turn", part: "ask" as const },
+    },
+    ...Array.from({ length: 59 }, (_, index) => ({
+      id: `L${index}`,
+      kind: "comment" as const,
+      at: new Date(Date.UTC(2026, 8, 24, 10, 0, 59 - index)).toISOString(),
+      title: `Record ${index}`,
+      summary: `Detailed body for record ${index}`,
+      turn: { key: "idle-live-turn", part: "notice" as const },
+    })),
+  ]);
   queryClient.setQueryData(indexKey, indexOf(value));
   queryClient.setQueryData(resources.history(value.root, "T1").queryKey, {
     pages: [{
@@ -225,14 +237,14 @@ test("opening the 18th visible row in an idle live turn (no working runs) does n
   vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
 
   render(<TestWorkspace data={{ ...data, seed: () => {} }}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  for (let elapsed = 0; !document.querySelector('[data-report-key="log:T1:L17"]') && elapsed < 1000; elapsed += 5) {
+  for (let elapsed = 0; !document.querySelector('[data-report-key="log:T1:L16"]') && elapsed < 1000; elapsed += 5) {
     await act(() => vi.advanceTimersByTimeAsync(5));
   }
   expect(document.querySelectorAll("li[data-report-key]").length).toBe(18);
 
   // Opening the 18th (last visible) row in the first staged slice must not flush the remaining 42 rows.
-  const button = document.querySelector<HTMLButtonElement>('[data-report-key="log:T1:L17"] button[aria-expanded]')!;
+  const button = document.querySelector<HTMLButtonElement>('[data-report-key="log:T1:L16"] button[aria-expanded]')!;
   fireEvent.click(button);
-  expect(useViewStore.getState().event).toBe("log:T1:L17");
+  expect(useViewStore.getState().event).toBe("log:T1:L16");
   expect(document.querySelectorAll("li[data-report-key]").length).toBe(18);
 });
