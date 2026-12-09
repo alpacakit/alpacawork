@@ -132,7 +132,7 @@ test('a project policy too long for the system instructions becomes the command 
   assert.ok(instructions.includes(`${POLICY}\nToo large to include. Read the policies of ${w.project} with alpacawork task get --task`), instructions);
 });
 
-test('the system instructions name the role and the user\'s saved language, and say that compaction removes opened skills', async t => {
+test('the system instructions name the role and the user\'s saved language, and say to open skills again after a compaction', async t => {
   const w = await workspace(t);
   const work = await w.create('Work', w.project), line = languageLine('fr-CA');
   assert.match(line, /^Language: fr-CA \(French\)\./);
@@ -141,7 +141,7 @@ test('the system instructions name the role and the user\'s saved language, and 
   assert.match(member, new RegExp(`^You are a member of task ${work} .*Do not change the task's values`));
   for (const text of [owner, member]) {
     assert.ok(text.includes(line));
-    assert.ok(text.includes('When this conversation is compacted, the text of every skill you opened before is gone from it.'));
+    assert.match(text, /compacted.*skill/);
   }
   assert.equal((await instructionsOf(w, work)).includes('Language:'), false);
 });

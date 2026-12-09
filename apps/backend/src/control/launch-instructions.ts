@@ -33,6 +33,7 @@ export function launchInstructions(source: InstructionSource, taskId: string, re
     : `You are a member of task ${taskId} in alpacawork. Do not change the task's values, state, questions or placements. ` +
       'Put anything you need decided in your final reply, with your result and what you verified.\n';
   const head = role + (replyLanguage ? languageLine(replyLanguage) : '') +
-    'When this conversation is compacted, the text of every skill you opened before is gone from it.\n\n';
+    'When this conversation is compacted, the text of every skill you opened before is gone from it. ' +
+    'Open a skill again before you use it after a compaction.\n\n';
   return head + policySection(source, taskId, PROTOCOL_LIMITS.instructions - Buffer.byteLength(head));
 }
