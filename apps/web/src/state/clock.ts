@@ -19,7 +19,11 @@ function subscribe(listener: () => void) {
     if (!listeners.size) { clearInterval(timer); timer = undefined; }
   };
 }
-export const useNow = () => useSyncExternalStore(subscribe, () => now);
+/** Read the value a view shows from the shared clock, returning the same snapshot while that value is unchanged. */
+export function useClockValue<T>(read: (now: number) => T): T {
+  return useSyncExternalStore(subscribe, () => read(now));
+}
+export const useNow = () => useClockValue(now => now);
 /** What just happened happened now: without this, the tip of a time line stays up to one tick behind the count beside it. */
 export function advanceNow() {
   const at = Date.now();
@@ -28,4 +32,4 @@ export function advanceNow() {
   listeners.forEach((each) => each());
 }
 /** Today's start: what reads only the day (a timeline's day dividers) is drawn again when the day turns, not at each tick. */
-export const useToday = () => useSyncExternalStore(subscribe, () => new Date(now).setHours(0, 0, 0, 0));
+export const useToday = () => useClockValue(now => new Date(now).setHours(0, 0, 0, 0));

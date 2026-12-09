@@ -25,6 +25,7 @@ const now = Date.parse("2026-10-01T12:00:00Z");
 vi.mock("../src/state/clock", () => ({
   useNow: () => now,
   useToday: () => new Date(now).setHours(0, 0, 0, 0),
+  useClockValue: (read: (now: number) => unknown) => read(now),
   advanceNow: () => {},
 }));
 const minute = 60_000;
