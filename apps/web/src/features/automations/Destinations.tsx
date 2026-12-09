@@ -66,7 +66,7 @@ function Destination({ project, name, host, ready, others }: { project: string; 
   };
   useEscapeLayer(editing, ESCAPE_LAYER.input, close);
   return <div data-automation-destination={name} className="text-sm">
-    <p className="m-0 flex flex-wrap items-baseline gap-x-2 narrow:pe-(--sheet-close-room)">
+    <p className="m-0 grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2 narrow:pe-(--sheet-close-room)">
       <span className="font-mono text-xs">{name}</span>
       {ready && host ? <span data-automation-destination-address className="min-w-0 [overflow-wrap:anywhere]">{host}</span>
         : <span data-automation-destination-missing className="text-error">{t("destination.missing")}</span>}

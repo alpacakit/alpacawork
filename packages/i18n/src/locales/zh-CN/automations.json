@@ -1,17 +1,18 @@
 {
   "about": {
-    "ai": "AI",
     "destinations": "发送目标",
-    "facts": "运行方式",
-    "limits": "上限",
+    "limits": "限制",
     "nearLimit_other": "接近每日上限（过去 7 天最多 {{count}} 次）",
     "returns": "返回",
-    "run": "执行内容",
+    "run": "执行",
     "takes": "接收",
-    "tasks": "任务",
+    "tasks": "创建任务",
     "throws": "失败时",
     "trigger": "条件",
-    "when": "何时"
+    "when": "启动",
+    "specs": "输入和输出",
+    "cliDetails": "CLI 调用方法",
+    "hookDetails": "接收网址和调用方法"
   },
   "actions": {
     "disable": "关闭"
@@ -31,7 +32,7 @@
     "awaitingTitle": "有新版本（{{time}}）",
     "beforeNewTitle": "开启新版本之前",
     "beforeTitle": "开启之前",
-    "checkAi": "请在 AI 设置中启用，或让协调员改用其他 AI。",
+    "checkAi": "请检查 AI 设置，或改用其他 AI。",
     "checkDelivery": "再次尝试前，请先确认发送目标是否已收到。",
     "checkDestination": "请先确认发送目标的设置及对方状态，再试一次。",
     "checkProgram": "请在历史中查看失败经过，必要时让协调员修正。",
@@ -41,11 +42,9 @@
     "direct": "直接操作",
     "directNote": "程序直接执行的操作无法阻止。",
     "discard": "丢弃新版本",
-    "failedTitle": "于 {{time}} 失败",
     "instruction": "委托内容：{{text}}",
     "intentNothing": "没有创建任务或对外发送等操作",
     "madeByAsk": "你的委托：“{{words}}”",
-    "offTitle": "于 {{time}} 关闭",
     "readRuns": "查看历史",
     "review": "复查",
     "switchVersion": "切换到新版本",
@@ -70,7 +69,7 @@
   "deleteDialog": {
     "final": "删除的自动执行无法恢复。",
     "keeps": "该自动执行创建的任务会保留。",
-    "section": "删除自动执行",
+    "section": "删除此自动化",
     "title": "要删除 {{id}}“{{name}}”吗？"
   },
   "deleted": "已删除 {{id}}",
@@ -80,7 +79,7 @@
     "headerExample": "X-API-Key: abc123",
     "missing": "未设置",
     "note": "保存后不会显示 URL 和认证请求头。",
-    "reenter": "修改",
+    "reenter": "更改",
     "save": "保存",
     "url": "目标 URL",
     "usedBy": "其他使用的自动执行：{{list}}"
@@ -349,8 +348,6 @@
     "stateFromTo": "任务从{{from}}变为{{to}}时",
     "usedAny": "使用了 {{skills}} 中任一技能的任务",
     "usedOne": "使用了 {{skill}} 的任务",
-    "viaCli": "可通过 CLI 调用",
-    "viaHook": "有 HTTP 接收 URL · 支持 CLI 调用",
     "who": {
       "ai": "AI",
       "human": "你"

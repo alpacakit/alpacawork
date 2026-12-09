@@ -5,13 +5,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
-import { Icon } from "@/components/ui/icon";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { NativeSelect } from "@/components/ui/native-select";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { SummaryGrid } from "@/components/ui/summary-grid";
-import { SettingSection } from "@/components/settings/SettingSection";
 import { TaskId } from "@/components/ui/task-id";
+import { Tag } from "@/components/ui/tag";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TAB, TAB_ROW, TabMarker } from "@/components/ui/tabs";
@@ -43,7 +43,7 @@ import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
 import type { Automation, Doc, Run, Version } from "./shape";
-import { aiName, aiText, limitsText, reasonText, whenNotes, whenText } from "./words";
+import { aiName, aiWords, limitsText, reasonText, whenNotes, whenText } from "./words";
 import { ENTRY_ROW, EntryFace } from "@/features/reader/EntryFace";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
@@ -215,9 +215,9 @@ function DeleteSection({ automation }: { automation: Automation }) {
     notify.success(t("deleted", { id: automation.id }));
     closeReaderStep();
   } });
-  return <section data-automation-delete-section className="mt-6 border-t border-rule pt-3">
-    <h3 className="m-0 text-base font-medium">{t("deleteDialog.section")}</h3>
-    <Button type="button" variant="outline" data-automation-delete disabled={writeDisabled} className="mt-1 narrow:min-h-11 narrow:px-4"
+  return <section data-automation-delete-section className="mt-4 flex items-center justify-between gap-2 border-t border-rule pt-3">
+    <p className="m-0 text-sm">{t("deleteDialog.section")}</p>
+    <Button type="button" variant="outline" data-automation-delete disabled={writeDisabled} className="flex-none narrow:min-h-11 narrow:px-4"
       onClick={() => { remove.reset(); setAsking(true); }}>{t("delete")}</Button>
     {asking && <DeleteAutomationDialog automation={automation} onOpenChange={setAsking} onDelete={confirm} pending={remove.isPending} failure={remove.error} />}
   </section>;
@@ -261,8 +261,11 @@ function FailedBand({ automation, attention }: {
   const reason = "reason" in band ? t(band.reason) : null;
   const detailSentence = why ? failureSentence(why, t("sentenceEnd")) : null;
   const description = reason && detailSentence ? t("reason.withDetail", { reason, detail: detailSentence }) : reason ?? detailSentence;
-  return <Message data-automation-band="failed" data-automation-attention={band.label} tone={band.tone} icon={band.icon} size="band" className="mb-4"
-    title={t(band.title, { time: formatLogTime(attention.at, i18n.language) })}
+  return <Message data-automation-band="failed" data-automation-attention={band.label} tone={band.tone} icon={band.icon} size="band"
+    className={cn("mb-4 items-start rounded-md narrow:flex-col narrow:items-stretch narrow:[&>*]:basis-auto narrow:[&>[data-message-actions]]:ps-6.5",
+      band.tone === "error" && "border-s-3 border-s-error")}
+    title={<><strong className="font-semibold">{t(band.label)}</strong>{t("join")}
+      <time dateTime={attention.at} className="text-xs tabular-nums text-muted">{formatLogTime(attention.at, i18n.language)}</time></>}
     description={<>
       {description && <p data-automation-failure-reason className="m-0">{description}</p>}
       <p data-automation-failure-next className="m-0 mt-1">{t(recovery.next)}</p>
@@ -367,35 +370,53 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
 function AboutPane({ automation, destinationsAbove }: { automation: Automation; destinationsAbove: boolean }) {
   const { t } = useTranslation("automations");
   const version = automation.live ?? automation.latest;
-  const facts = version.facts;
+  const { facts, docs } = version;
   const [senders, setSenders] = useState(false);
-  const notes = whenNotes(t, facts.when, automation.hook.exists);
+  const notes = whenNotes(t, facts.when);
+  const isSignal = automationEventSource(facts.when.event) === "signal";
   const busiest = automation.enabled && !automation.awaitingEnable ? automation.week?.busiestDay ?? 0 : 0;
+  const pills = aiWords(t, facts);
+  if (facts.limits.tasksPerRun > 0) pills.push(`${t("about.tasks")} ${t("outside.tasks", { count: facts.limits.tasksPerRun })}`);
+  const direct = automation.live && outsideEffects(version).length > 0;
+
+  const stages: { key: string; title: string; icon: IconName; action?: ReactNode; content: ReactNode }[] = [
+    { key: "start", title: t("about.when"), icon: "activity",
+      action: isSignal && <Button variant="ref" data-automation-senders aria-expanded={senders} className="text-xs narrow:min-h-8"
+        onClick={() => setSenders(!senders)}>{t(automation.hook.exists ? "about.hookDetails" : "about.cliDetails")}</Button>,
+      content: <>
+        <p className="m-0 font-medium">{whenText(t, facts.when, facts.limits.timezone)}</p>
+        {notes.length > 0 && <p className="m-0 text-xs text-muted">{notes.join(t("join"))}</p>}
+        {isSignal && <DisclosureBody open={senders} release><div className="pt-2"><Sender automation={automation} /></div></DisclosureBody>}
+      </> },
+    ...(docs.trigger ? [{ key: "condition", title: t("about.trigger"), icon: "check" as const, content: <ProgramText doc={docs.trigger} /> }] : []),
+    { key: "run", title: t("about.run"), icon: "play", content: <>
+      <ProgramText doc={docs.run} />
+      {pills.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">
+        {pills.map((text, index) => <Tag key={index} className="min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]">{text}</Tag>)}
+      </div>}
+      {direct && <SummaryGrid className="mb-0 mt-2 border-t border-rule pt-2 text-sm"><DirectEffects version={version} /></SummaryGrid>}
+    </> },
+    ...(!destinationsAbove && facts.outside.length ? [{ key: "destinations", title: t("about.destinations"), icon: "arrowRight" as const,
+      content: <DestinationRows automation={automation} names={facts.outside} /> }] : []),
+  ];
   return <div data-automation-about>
-    <SettingSection id="automation-program" title={t("about.run")} sub>
-      <ProgramDoc doc={version.docs.run} />
-    </SettingSection>
-    <SettingSection id="automation-facts" title={t("about.facts")} sub>
-      <SummaryGrid className="my-0 text-sm">
-        <Fact name={t("about.when")}>
-          <p className="m-0">{whenText(t, facts.when, facts.limits.timezone)}</p>
-          {notes.length > 0 && <p className="m-0 text-xs text-muted">
-            {automationEventSource(facts.when.event) === "signal"
-              ? <Button variant="ref" data-automation-senders aria-expanded={senders} className="text-xs" onClick={() => setSenders(!senders)}>{notes.join(t("join"))}</Button>
-              : notes.join(t("join"))}</p>}
-          {senders && <div className="mt-2"><Sender automation={automation} /></div>}
-        </Fact>
-        {version.docs.trigger && <Fact name={t("about.trigger")}><ProgramDoc doc={version.docs.trigger} /></Fact>}
-        <Fact name={t("about.limits")}>
-          <p className="m-0">{limitsText(t, facts.limits)}</p>
-          {busiest > 0 && busiest >= facts.limits.perDay * 0.8 && <p className="m-0 text-xs text-muted">{t("about.nearLimit", { count: busiest })}</p>}
-        </Fact>
-        {facts.ai.length > 0 && <Fact name={t("about.ai")}>{aiText(t, facts)}</Fact>}
-        {!destinationsAbove && facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={facts.outside} /></Fact>}
-        {facts.limits.tasksPerRun > 0 && <Fact name={t("about.tasks")}>{t("outside.tasks", { count: facts.limits.tasksPerRun })}</Fact>}
-        {automation.live && <DirectEffects version={version} />}
-      </SummaryGrid>
-    </SettingSection>
+    <ol data-automation-flow role="list" className="m-0 list-none p-0">
+      {stages.map(({ key, icon, title, action, content }, index) => <li key={key} data-automation-stage={key}>
+        {index > 0 && <Icon name="arrowDown" aria-hidden="true" className="mx-auto block h-[18px] w-4 text-soft" />}
+        <ReaderCardFrame className={cn("border border-line p-3 text-sm narrow:p-2.5", key === "start" && "bg-hover/50")}>
+          <div className="mb-1 flex min-h-5 flex-wrap items-center justify-between gap-x-2">
+            <h3 className="m-0 flex items-center gap-1.5 text-xs font-semibold"><Icon name={icon} className="size-3.5 text-muted" />{title}</h3>
+            {action}
+          </div>
+          {content}
+        </ReaderCardFrame>
+      </li>)}
+    </ol>
+    <SummaryGrid className="mb-0 mt-3 border-t border-rule pt-3 text-sm narrow:gap-y-0"><Fact name={t("about.limits")}>
+      {limitsText(t, facts.limits)}
+      {busiest > 0 && busiest >= facts.limits.perDay * 0.8 && <span className="text-muted">{t("join")}{t("about.nearLimit", { count: busiest })}</span>}
+    </Fact></SummaryGrid>
+    <ProgramSpecs docs={docs} />
     <DeleteSection automation={automation} />
   </div>;
 }
@@ -410,18 +431,36 @@ function DirectEffects({ version }: { version: Version }) {
   </Fact>;
 }
 
-function ProgramDoc({ doc }: { doc: Doc }) {
-  const { t } = useTranslation("automations");
-  const plain = (text: string) => nodeWords(inlineNodes(text, { markdown: true }));
-  const takes = doc.params.map(param => plain(param.text)).join(t("join"));
+function ProgramText({ doc }: { doc: Doc }) {
   return <div className="text-sm">
-    <div dir="auto"><MarkdownBody variant="note" text={doc.summary} task={null} onFollow={() => {}} /></div>
+    <div dir="auto" className="font-medium"><MarkdownBody variant="note" text={doc.summary} task={null} onFollow={() => {}} /></div>
     {doc.body && <div className="text-muted"><MarkdownBody variant="note" text={doc.body} task={null} onFollow={() => {}} /></div>}
-    {(takes || doc.returns) && <p className="m-0 mt-1 text-xs text-muted">
-      {takes && <><b className="font-semibold text-ink">{t("about.takes")}</b> {takes}</>}
-      {takes && doc.returns && t("join")}
-      {doc.returns && <><b className="font-semibold text-ink">{t("about.returns")}</b> {plain(doc.returns)}</>}</p>}
-    {doc.throws.length > 0 && <p className="m-0 text-xs text-muted"><b className="font-semibold text-ink">{t("about.throws")}</b> {doc.throws.map(plain).join(t("join"))}</p>}
+  </div>;
+}
+
+function ProgramSpecs({ docs }: { docs: Version["docs"] }) {
+  const { t } = useTranslation("automations");
+  const [open, setOpen] = useState(false);
+  const plain = (text: string) => nodeWords(inlineNodes(text, { markdown: true }));
+  const specs = [
+    { doc: docs.trigger, title: t("about.trigger") },
+    { doc: docs.run, title: t("about.run") },
+  ].flatMap(({ doc, title }) => doc && (doc.params.length || doc.returns || doc.throws.length) ? [{ doc, title }] : []);
+  if (!specs.length) return null;
+  return <div className="mt-2 text-sm">
+    <Button variant="ghost" data-automation-specs className="-ms-2 gap-1.5 px-2 narrow:min-h-9" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Icon name={open ? "down" : "right"} className="size-3.5 text-muted" />{t("about.specs")}
+    </Button>
+    <DisclosureBody open={open} release>
+      {specs.map(({ doc, title }) => <section key={title} className="mt-1">
+        {specs.length > 1 && <h4 className="m-0 text-sm font-medium">{title}</h4>}
+        <SummaryGrid className="my-1 text-sm">
+          {doc.params.length > 0 && <Fact name={t("about.takes")}>{doc.params.map(param => plain(param.text)).join(t("join"))}</Fact>}
+          {doc.returns && <Fact name={t("about.returns")}>{plain(doc.returns)}</Fact>}
+          {doc.throws.length > 0 && <Fact name={t("about.throws")}>{doc.throws.map(plain).join(t("join"))}</Fact>}
+        </SummaryGrid>
+      </section>)}
+    </DisclosureBody>
   </div>;
 }
 

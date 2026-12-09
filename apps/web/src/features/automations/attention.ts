@@ -1,9 +1,9 @@
 import type { Automation } from "./shape";
 
 const failed = { label: "runs.state.failed", tone: "error", icon: "error", color: "text-error",
-  title: "band.failedTitle", next: "band.checkProgram", action: "history" } as const;
+  next: "band.checkProgram", action: "history" } as const;
 const off = { label: "mark.off", tone: "info", icon: "info", color: "text-muted",
-  title: "band.offTitle", next: "band.checkProgram", action: "history" } as const;
+  next: "band.checkProgram", action: "history" } as const;
 const offAfterFailures = { ...off, label: "attention.failedOff", tone: failed.tone, icon: failed.icon, color: failed.color,
   reason: "reason.consecutive_failures" } as const;
 const recovery = {

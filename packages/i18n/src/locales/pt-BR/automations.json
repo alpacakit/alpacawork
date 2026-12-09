@@ -1,19 +1,20 @@
 {
   "about": {
-    "ai": "IA",
     "destinations": "Destinos",
-    "facts": "Como funciona",
     "limits": "Limites",
     "nearLimit_many": "Perto do limite diário (máximo nos últimos 7 dias: {{count}} execuções)",
     "nearLimit_one": "Perto do limite diário (máximo nos últimos 7 dias: {{count}} execução)",
     "nearLimit_other": "Perto do limite diário (máximo nos últimos 7 dias: {{count}} execuções)",
     "returns": "Retorna",
-    "run": "O que faz",
+    "run": "Execução",
     "takes": "Recebe",
-    "tasks": "Tarefas",
+    "tasks": "Criação de tarefas",
     "throws": "Falha quando",
     "trigger": "Regra",
-    "when": "Quando"
+    "when": "Início",
+    "specs": "Entradas e saídas",
+    "cliDetails": "Instruções para a CLI",
+    "hookDetails": "URL de recebimento e instruções"
   },
   "actions": {
     "disable": "Desligar"
@@ -35,7 +36,7 @@
     "awaitingTitle": "Nova versão disponível ({{time}})",
     "beforeNewTitle": "Antes de ligar a nova versão",
     "beforeTitle": "Antes de ligar",
-    "checkAi": "Ative-a nas configurações de IA ou peça ao coordenador para usar outra IA.",
+    "checkAi": "Confira as configurações de IA ou mude para outra IA.",
     "checkDelivery": "Verifique se chegou ao destino antes de tentar novamente.",
     "checkDestination": "Verifique as configurações do destino e se ele está respondendo antes de tentar novamente.",
     "checkProgram": "Veja a etapa que falhou no Histórico e peça ao coordenador para corrigir, se necessário.",
@@ -45,11 +46,9 @@
     "direct": "Direto",
     "directNote": "Operações executadas diretamente pelo programa não podem ser interrompidas.",
     "discard": "Descartar nova versão",
-    "failedTitle": "Falhou em {{time}}",
     "instruction": "Instrução: {{text}}",
     "intentNothing": "Nenhuma tarefa criada ou envio externo",
     "madeByAsk": "Seu pedido: “{{words}}”",
-    "offTitle": "Desligada em {{time}}",
     "readRuns": "Ver histórico",
     "review": "Revisão",
     "switchVersion": "Trocar para a nova versão",
@@ -74,7 +73,7 @@
   "deleteDialog": {
     "final": "Uma automação excluída não pode ser restaurada.",
     "keeps": "As tarefas criadas por esta automação são mantidas.",
-    "section": "Excluir automação",
+    "section": "Excluir esta automação",
     "title": "Excluir {{id}} “{{name}}”?"
   },
   "deleted": "{{id}} excluída",
@@ -369,8 +368,6 @@
     "stateFromTo": "Quando uma tarefa passa de {{from}} para {{to}}",
     "usedAny": "tarefas que usaram alguma de {{skills}}",
     "usedOne": "tarefas que usaram {{skill}}",
-    "viaCli": "Pode ser acionada pela CLI",
-    "viaHook": "URL de recebimento HTTP disponível · Suporta CLI",
     "who": {
       "ai": "IA",
       "human": "você"

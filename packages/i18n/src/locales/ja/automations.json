@@ -1,17 +1,18 @@
 {
   "about": {
-    "ai": "AI",
     "destinations": "送り先",
-    "facts": "動かし方",
-    "limits": "上限",
+    "limits": "制限",
     "nearLimit_other": "1日の上限に近づいています（過去7日の最多 {{count}}回）",
     "returns": "返す",
-    "run": "すること",
+    "run": "実行",
     "takes": "受け取る",
-    "tasks": "タスク",
+    "tasks": "タスク作成",
     "throws": "失敗するとき",
     "trigger": "条件",
-    "when": "いつ"
+    "when": "起動",
+    "specs": "入出力の仕様",
+    "cliDetails": "CLI の呼び出し方法",
+    "hookDetails": "受信 URL と呼び出し方法"
   },
   "actions": {
     "disable": "オフにする"
@@ -31,7 +32,7 @@
     "awaitingTitle": "新しい版があります（{{time}}）",
     "beforeNewTitle": "新しい版をオンにする前に",
     "beforeTitle": "オンにする前に",
-    "checkAi": "AI の設定で使える状態にするか、別の AI を使うようコーディネーターに頼んでください。",
+    "checkAi": "AI の設定を確認するか、別の AI に変更してください。",
     "checkDelivery": "もう一度試す前に、送り先に届いているか確かめてください。",
     "checkDestination": "送り先の設定と相手側の状態を確かめてから、もう一度試してください。",
     "checkProgram": "履歴で失敗した内容を確認し、必要ならコーディネーターに修正を頼んでください。",
@@ -41,11 +42,9 @@
     "direct": "直接操作",
     "directNote": "プログラムが直接行う操作は止められません。",
     "discard": "新しい版を捨てる",
-    "failedTitle": "{{time}} に失敗しました",
     "instruction": "依頼内容：{{text}}",
     "intentNothing": "作成や送信などの操作はありません",
     "madeByAsk": "あなたの依頼「{{words}}」",
-    "offTitle": "{{time}} にオフになりました",
     "readRuns": "履歴を見る",
     "review": "見直し",
     "switchVersion": "新しい版に替える",
@@ -70,7 +69,7 @@
   "deleteDialog": {
     "final": "削除した自動実行は元に戻せません。",
     "keeps": "この自動実行が作ったタスクは残ります。",
-    "section": "自動実行の削除",
+    "section": "この自動実行を削除",
     "title": "{{id}}「{{name}}」を削除しますか？"
   },
   "deleted": "{{id}} を削除しました",
@@ -80,7 +79,7 @@
     "headerExample": "X-API-Key: abc123",
     "missing": "未設定",
     "note": "URL と認証ヘッダーは保存後に表示されません。",
-    "reenter": "変更する",
+    "reenter": "変更",
     "save": "保存",
     "url": "送り先の URL",
     "usedBy": "ほかに使っている自動実行：{{list}}"
@@ -349,8 +348,6 @@
     "stateFromTo": "{{from}}から{{to}}になったとき",
     "usedAny": "{{skills}} のいずれかを使ったタスク",
     "usedOne": "{{skill}} を使ったタスク",
-    "viaCli": "CLI から呼び出せます",
-    "viaHook": "HTTP 受信 URL あり · CLI からも呼び出せます",
     "who": {
       "ai": "AI",
       "human": "あなた"

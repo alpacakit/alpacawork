@@ -75,9 +75,8 @@ export function whenText(t: T, when: Facts["when"], timezone: string, compact = 
 }
 
 /** What narrows it further, a line under it: only tasks I asked for; only words that hold a text; how a signal comes. */
-export function whenNotes(t: T, when: Facts["when"], hook: boolean): string[] {
+export function whenNotes(t: T, when: Facts["when"]): string[] {
   const where = when.where;
-  if (automationEventSource(when.event) === "signal") return [hook ? t("trigger.viaHook") : t("trigger.viaCli")];
   return [where.userRequestedOnly === true ? t("trigger.mine") : null,
     typeof where.contains === "string" ? t("trigger.contains", { text: where.contains }) : null,
     where.includeAutomated === true ? t("trigger.includeAutomated") : null].filter(line => line !== null);
@@ -116,10 +115,10 @@ export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agen
  * The AI it may use, as one line: what it asks in short ("judges with haiku(low), up to 20 a day") and whom it gives a
  * task to ("asks gpt-6.2-sol(medium)"). Nothing when it uses none.
  */
-export function aiText(t: T, facts: Facts): string {
+export function aiWords(t: T, facts: Facts): string[] {
   // Which is asked in short and which is given a task, where the server says it; else each by its name in the program.
   return facts.ai.map(row => row.use === "ask" ? t("ai.ask", { ai: aiName(row), count: facts.limits.aiCallsPerDay })
-    : row.use === "task" ? t("ai.task", { ai: aiName(row) }) : t("ai.named", { name: row.name, ai: aiName(row) })).join(t("join"));
+    : row.use === "task" ? t("ai.task", { ai: aiName(row) }) : t("ai.named", { name: row.name, ai: aiName(row) }));
 }
 
 /** A sum in US dollars, as short as it reads: $0.0002, $0.12, $3. */

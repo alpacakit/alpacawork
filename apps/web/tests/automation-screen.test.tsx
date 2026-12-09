@@ -58,6 +58,23 @@ const windowOn = (data: ReturnType<typeof screenData>, id: string) => {
   return render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="docked" canDock={false} /></TestWorkspace>);
 };
 
+test("the description orders the relevant stages and opens input and output details on request", () => {
+  const data = screenData();
+  const base = version();
+  const described = automation({ latest: version({ docs: {
+    run: { ...base.docs.run, returns: "Task identifier" },
+    trigger: { summary: "Selects one event", body: "", params: [], returns: null, throws: [] },
+  } }) });
+  seedAutomations(data, listOf([described]));
+  opened(described.id);
+  windowOn(data, described.id);
+  expect([...document.querySelectorAll<HTMLElement>("[data-automation-stage]")].map(node => node.dataset.automationStage))
+    .toEqual(["start", "condition", "run"]);
+  expect(text("[data-automation-about]")).not.toContain("Task identifier");
+  fireEvent.click(document.querySelector("[data-automation-specs]")!);
+  expect(text("[data-automation-about]")).toContain("Task identifier");
+});
+
 test("a draft whose AI review found something is turned on from its band, saying the person read it", async () => {
   const data = screenData();
   seedAutomations(data, listOf([draft]));

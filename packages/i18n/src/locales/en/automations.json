@@ -1,18 +1,19 @@
 {
   "about": {
-    "ai": "AI",
     "destinations": "Sends to",
-    "facts": "How it runs",
     "limits": "Limits",
     "nearLimit_one": "Near the daily limit (peak in last 7 days: {{count}} run)",
     "nearLimit_other": "Near the daily limit (peak in last 7 days: {{count}} runs)",
     "returns": "Returns",
-    "run": "What it does",
+    "run": "Run",
     "takes": "Takes",
-    "tasks": "Tasks",
+    "tasks": "Task creation",
     "throws": "Fails when",
     "trigger": "Rule",
-    "when": "When"
+    "when": "Start",
+    "specs": "Inputs and outputs",
+    "cliDetails": "CLI instructions",
+    "hookDetails": "Receiving URL and instructions"
   },
   "actions": {
     "disable": "Turn off"
@@ -33,7 +34,7 @@
     "awaitingTitle": "New version available ({{time}})",
     "beforeNewTitle": "Before turning on the new version",
     "beforeTitle": "Before turning it on",
-    "checkAi": "Enable it in AI settings or ask the coordinator to use another AI.",
+    "checkAi": "Check AI settings or switch to another AI.",
     "checkDelivery": "Check whether the destination received it before trying again.",
     "checkDestination": "Check the destination settings and whether it is responding before trying again.",
     "checkProgram": "Check the failed step in History and ask the coordinator to fix it if needed.",
@@ -43,11 +44,9 @@
     "direct": "Direct",
     "directNote": "Operations the program performs directly cannot be stopped.",
     "discard": "Discard new version",
-    "failedTitle": "Failed at {{time}}",
     "instruction": "Instruction: {{text}}",
     "intentNothing": "No tasks created or external sends",
     "madeByAsk": "Your request: “{{words}}”",
-    "offTitle": "Turned off at {{time}}",
     "readRuns": "View history",
     "review": "Review",
     "switchVersion": "Switch to the new version",
@@ -72,7 +71,7 @@
   "deleteDialog": {
     "final": "A deleted automation can’t be restored.",
     "keeps": "Tasks created by this automation stay.",
-    "section": "Delete automation",
+    "section": "Delete this automation",
     "title": "Delete {{id}} “{{name}}”?"
   },
   "deleted": "Deleted {{id}}",
@@ -359,8 +358,6 @@
     "stateFromTo": "When a task moves from {{from}} to {{to}}",
     "usedAny": "tasks using any of {{skills}}",
     "usedOne": "tasks using {{skill}}",
-    "viaCli": "Can be triggered via CLI",
-    "viaHook": "HTTP receiving URL available · CLI supported",
     "who": {
       "ai": "AI",
       "human": "you"

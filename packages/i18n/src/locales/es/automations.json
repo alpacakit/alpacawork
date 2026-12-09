@@ -1,19 +1,20 @@
 {
   "about": {
-    "ai": "IA",
     "destinations": "Destinos",
-    "facts": "Cómo funciona",
     "limits": "Límites",
     "nearLimit_many": "Cerca del límite diario (máximo en los últimos 7 días: {{count}} ejecuciones)",
     "nearLimit_one": "Cerca del límite diario (máximo en los últimos 7 días: {{count}} ejecución)",
     "nearLimit_other": "Cerca del límite diario (máximo en los últimos 7 días: {{count}} ejecuciones)",
     "returns": "Devuelve",
-    "run": "Qué hace",
+    "run": "Ejecución",
     "takes": "Recibe",
-    "tasks": "Tareas",
+    "tasks": "Creación de tareas",
     "throws": "Falla cuando",
     "trigger": "Regla",
-    "when": "Cuándo"
+    "when": "Inicio",
+    "specs": "Entradas y salidas",
+    "cliDetails": "Instrucciones para la CLI",
+    "hookDetails": "URL de recepción e instrucciones"
   },
   "actions": {
     "disable": "Desactivar"
@@ -35,7 +36,7 @@
     "awaitingTitle": "Hay una versión nueva ({{time}})",
     "beforeNewTitle": "Antes de activar la versión nueva",
     "beforeTitle": "Antes de activarla",
-    "checkAi": "Actívala en la configuración de IA o pide al coordinador que use otra IA.",
+    "checkAi": "Revisa los ajustes de IA o cambia a otra IA.",
     "checkDelivery": "Comprueba si llegó al destino antes de volver a intentarlo.",
     "checkDestination": "Comprueba la configuración del destino y si está respondiendo antes de volver a intentarlo.",
     "checkProgram": "Revisa el paso que falló en el Historial y pide al coordinador que lo corrija si hace falta.",
@@ -45,11 +46,9 @@
     "direct": "Directo",
     "directNote": "Las operaciones que el programa realiza directamente no se pueden detener.",
     "discard": "Descartar versión nueva",
-    "failedTitle": "Falló ({{time}})",
     "instruction": "Instrucción: {{text}}",
     "intentNothing": "No crea tareas ni realiza envíos externos",
     "madeByAsk": "Tu solicitud: «{{words}}»",
-    "offTitle": "Desactivada ({{time}})",
     "readRuns": "Ver historial",
     "review": "Revisión",
     "switchVersion": "Cambiar a la versión nueva",
@@ -74,7 +73,7 @@
   "deleteDialog": {
     "final": "Una automatización eliminada no se puede recuperar.",
     "keeps": "Las tareas creadas por esta automatización se conservan.",
-    "section": "Eliminar automatización",
+    "section": "Eliminar esta automatización",
     "title": "¿Eliminar {{id}} «{{name}}»?"
   },
   "deleted": "Se eliminó {{id}}",
@@ -369,8 +368,6 @@
     "stateFromTo": "Cuando una tarea pasa de {{from}} a {{to}}",
     "usedAny": "tareas que usaron alguna de {{skills}}",
     "usedOne": "tareas que usaron {{skill}}",
-    "viaCli": "Se puede llamar por CLI",
-    "viaHook": "URL de recepción HTTP disponible · Compatible con CLI",
     "who": {
       "ai": "la IA",
       "human": "ti"
