@@ -5,6 +5,8 @@ import { Icon } from "@/components/ui/icon";
 import { MENU_GROUP, MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TAB, TAB_ROW } from "@/components/ui/tabs";
+import { moveMenuFocus } from "@/features/chrome/menu-move";
+import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { filterChoice, matchesAutomation, matchesResult, type AutomationFacts } from "./filters";
@@ -23,21 +25,25 @@ function FilterMenu<K extends string>({ stage, label, title = label, current, ch
   const selected = choices.find(choice => choice.value === current);
   const state = stage === "from" || stage === "to";
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger aria-label={active && selected ? `${title}: ${selected.name}` : title}
+    <PopoverTrigger aria-label={selected ? `${title}: ${selected.name}` : title} aria-haspopup="menu"
       data-automation-filter={stage}
       className={cn(TAB, "text-base", active && "bg-tab-shown")}>
       <span className={active ? "narrow:hidden" : undefined}>{label}</span>
       {selected && <span className={cn("text-ink", active ? "font-semibold" : "narrow:hidden")}>{selected.name}</span>}
       <Icon name="down" aria-hidden className="size-3" />
     </PopoverTrigger>
-    <PopoverContent aria-label={title} data-automation-filter-menu={stage} className={cn("p-1.5", state && "w-48")}>
-      <div className={MENU_GROUP}>{title}</div>
+    <PopoverContent role="menu" aria-label={title} onKeyDown={moveMenuFocus} data-automation-filter-menu={stage}
+      className={cn("w-max p-1.5", state ? "min-w-48" : "min-w-64")}>
+      <div aria-hidden className={MENU_GROUP}>{title}</div>
       {choices.map(({ value, name, count, hint }) => <button key={value} type="button"
-        aria-pressed={current === value} data-automation-filter-choice={value}
+        role="menuitemradio" aria-checked={current === value} data-automation-filter-choice={value}
         disabled={count === 0 && current !== value && value !== "" && value !== "ran" && value !== "all"}
         className={menuRow(current === value)} onClick={() => { onChange(value); setOpen(false); }}>
-        <span>{name}{count !== undefined && <span className="ms-1.5 text-xs font-normal tabular-nums text-muted">{count}</span>}</span>
-        <span className="ms-auto text-end text-xs font-normal text-muted">{hint}</span>
+        {/* If the hint needs a second line, leave it out of the visible row. */}
+        <span className="flex h-6 min-w-0 grow basis-auto flex-wrap items-start gap-x-3 overflow-hidden whitespace-nowrap">
+          <span className="flex h-full flex-none items-center">{name}{count !== undefined && <span className="ms-1.5 text-xs font-normal tabular-nums text-muted">{count}</span>}</span>
+          {hint && <span className="ms-auto flex h-full flex-none items-center text-xs font-normal text-muted">{hint}</span>}
+        </span>
         <MenuTick checked={current === value} />
       </button>)}
     </PopoverContent>
@@ -53,6 +59,8 @@ export function AutomationFilters({ place, facts, query, runs, count }: {
 }) {
   const { t } = useTranslation("automations");
   const narrow = useNarrow();
+  const [strip, setStrip] = useState<HTMLDivElement | null>(null);
+  const more = useScrollMore(strip);
   const isRuns = place.tab === "runs";
   const filtering = isFiltering(place, query);
   const all = t("filter.all");
@@ -102,9 +110,11 @@ export function AutomationFilters({ place, facts, query, runs, count }: {
   if (place.trigger === "message" || place.trigger === "run") {
     const isMessage = place.trigger === "message";
     const by = isMessage ? (["human", "ai"] as const) : (["owner", "member"] as const);
+    const actors = by.map(value => ({ value, count: countFor("by", value) }));
     refinement = <Seg label={t(isMessage ? "filter.by" : "filter.whose")} value={place.by ?? ""}
-      items={[["", all], ...by.map(value => [value, t(`filter.actor.${value}`)] as const)]}
-      disabled={by.filter(value => value !== place.by && !countFor("by", value))}
+      items={[["", `${all} ${countFor("by", undefined)}`],
+        ...actors.map(({ value, count }) => [value, `${t(`filter.actor.${value}`)} ${count}`] as const)]}
+      disabled={actors.filter(({ value, count }) => value !== place.by && !count).map(({ value }) => value)}
       onChange={value => choose("by", value || undefined)} />;
   }
   const schedule = !isRuns && place.trigger === "schedule" && <Seg label={t("filter.scheduleView")}
@@ -112,8 +122,8 @@ export function AutomationFilters({ place, facts, query, runs, count }: {
     items={[["list", t("list.viewList")], ["calendar", t("calendar.title")]]}
     onChange={showAutomationsTab} />;
   const summary = <div className="flex flex-none items-center gap-x-3 text-sm text-muted tabular-nums">
-    {count !== undefined && <span data-automation-filter-count>{t(isRuns ? "filter.runCount" : "filter.count", { count })}</span>}
-    {filtering && <button type="button" data-automation-clear-filters className="cursor-pointer rounded-sm underline underline-offset-2 hover:text-ink"
+    {count !== undefined && place.tab !== "calendar" && <span data-automation-filter-count>{t(isRuns ? "filter.runCount" : "filter.count", { count })}</span>}
+    {filtering && !!count && <button type="button" data-automation-clear-filters className="cursor-pointer rounded-sm underline underline-offset-2 hover:text-ink"
       onClick={clearAutomationFilters}>{t("list.clearFilters")}</button>}
   </div>;
   const step = <Icon name="right" aria-hidden className="size-3 flex-none text-muted narrow:hidden" />;
@@ -123,8 +133,10 @@ export function AutomationFilters({ place, facts, query, runs, count }: {
         items={[["list", t("list.tabList")], ["runs", t("reader:entries.history")]]} onChange={showAutomationsTab} />
       {narrow && summary}
     </div>
-    <div className={cn(TAB_ROW, "min-w-0 flex-1 gap-x-0.5 px-1 py-0.5 not-narrow:border-s not-narrow:border-rule")}>
-      {trigger}{!narrow && refinement}{step}{condition}{step}{action}{isRuns && step}{result}
+    <div ref={setStrip} data-more={more} className="min-w-0 flex-1 overflow-x-auto scroll-more-x [scrollbar-width:none] not-narrow:border-s not-narrow:border-rule">
+      <div className={cn(TAB_ROW, "w-max gap-x-0.5 p-1")}>
+        {trigger}{!narrow && refinement}{step}{condition}{step}{action}{isRuns && step}{result}
+      </div>
     </div>
     {narrow ? (refinement || schedule) && <div className="flex min-w-0 items-center">{refinement}{schedule}</div>
       : <>{schedule}{summary}</>}

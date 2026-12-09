@@ -223,9 +223,9 @@
     "off": "Desligada"
   },
   "next": {
-    "other": "Próxima: {{date}}",
-    "today": "Próxima: hoje {{time}}",
-    "tomorrow": "Próxima: amanhã {{time}}"
+    "other": "{{date}} {{time}}",
+    "today": "Hoje {{time}}",
+    "tomorrow": "Amanhã {{time}}"
   },
   "operation": {
     "ask": "Pediu avaliação a {{model}}: {{answer}}",

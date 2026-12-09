@@ -64,10 +64,11 @@ export function automationsValues(place: AutomationsPlace | null): [typeof AUTOM
   return values;
 }
 
-/** List and calendar are views of the same place; history is a step of its own. */
+/** Each tab is a step. Changing the trigger from the calendar falls back to the list as part of that filter edit. */
 export function automationsMoved(before: AutomationsPlace | null, after: AutomationsPlace | null): boolean {
   if (!before || !after) return before !== after;
-  return (before.tab === "runs") !== (after.tab === "runs");
+  if (before.tab === after.tab) return false;
+  return before.tab !== "calendar" || after.tab !== "list" || after.trigger === "schedule";
 }
 
 /** What of the automation open is shown: what it does (`about`), its runs (`log`), its files (`code`). */

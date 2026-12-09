@@ -343,6 +343,10 @@ test("list stages intersect with search and read the running version", () => {
     fireEvent.click(document.querySelector(`[data-automation-filter-menu="${stage}"] [data-automation-filter-choice="${value}"]`)!);
   };
   choose("trigger", "state");
+  expect(document.querySelector('[data-automation-filter="trigger"]')?.getAttribute("aria-label")).toBe("Trigger: State change");
+  fireEvent.click(document.querySelector('[data-automation-filter="trigger"]')!);
+  expect(document.querySelector('[role="menu"] [role="menuitemradio"][data-automation-filter-choice="state"]')?.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(document.querySelector('[data-automation-filter="trigger"]')!);
   choose("to", "done");
   choose("condition", "with");
   choose("action", "tasks");
@@ -351,11 +355,12 @@ test("list stages intersect with search and read the running version", () => {
   expect(rows("on")).toEqual(["A4"]);
   act(() => useViewStore.getState().setQuery("CI"));
   expect(rows("on")).toEqual([]);
-  fireEvent.click(document.querySelector("[data-automation-clear-filters]")!);
+  expect(document.querySelector("[data-automation-clear-filters]")).toBeNull();
+  fireEvent.click(document.querySelector("[data-automation-table] [data-message] button")!);
   expect(rows("on")).toEqual(["A2", "A4", "A8"]);
 });
 
-test("automation filter URLs discard unrelated values and make only history a separate step", () => {
+test("automation tab changes make a history step while filters, including leaving the calendar by trigger, replace it", () => {
   const parse = (query: string) => readAutomations(new URLSearchParams(`face=automations&${query}`));
   const states = parse("trigger=state&to=done&from=invalid&action=tasks&hook=http&by=human&result=failed");
   const calendar = parse("automations=calendar&trigger=signal&hook=http&action=tasks");
@@ -363,7 +368,11 @@ test("automation filter URLs discard unrelated values and make only history a se
   expect(new URLSearchParams(automationsValues(states)).toString()).toBe("face=automations&trigger=state&to=done&action=tasks");
   expect(new URLSearchParams(automationsValues(calendar)).toString()).toBe("face=automations&automations=calendar&trigger=schedule&action=tasks");
   expect(new URLSearchParams(automationsValues(history)).toString()).toBe("face=automations&automations=runs&trigger=signal&hook=http&result=failed");
-  expect(automationsMoved(states, calendar)).toBe(false);
+  const scheduled = parse("trigger=schedule&action=tasks");
+  expect(automationsMoved(scheduled, calendar)).toBe(true);
+  expect(automationsMoved(calendar, scheduled)).toBe(true);
+  expect(automationsMoved(calendar, states)).toBe(false);
+  expect(automationsMoved(scheduled, states)).toBe(false);
   expect(automationsMoved(calendar, history)).toBe(true);
 });
 

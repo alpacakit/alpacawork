@@ -201,9 +201,9 @@
     "off": "关闭"
   },
   "next": {
-    "other": "下次：{{date}}",
-    "today": "下次：今天 {{time}}",
-    "tomorrow": "下次：明天 {{time}}"
+    "other": "{{date}} {{time}}",
+    "today": "今天 {{time}}",
+    "tomorrow": "明天 {{time}}"
   },
   "operation": {
     "ask": "已请 {{model}} 判定：{{answer}}",

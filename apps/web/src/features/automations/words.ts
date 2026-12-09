@@ -4,7 +4,7 @@ import { taskStateSchema } from "@alpacawork/contract/fields";
 import type { TFunction } from "i18next";
 import { clockText, dayFrom, scheduleShape } from "@/domain/automations";
 import { launchName } from "@/domain/agent-label";
-import { formatClock, formatLogTime } from "@/domain/time";
+import { formatLogDay } from "@/domain/time";
 import type { Facts, Operation, Run } from "./shape";
 
 /**
@@ -92,11 +92,13 @@ export function whenNotes(t: T, when: Facts["when"]): string[] {
     where.includeAutomated === true ? t("trigger.includeAutomated") : null].filter(line => line !== null);
 }
 
-/** The next run, in the screen's own time: "Next: tomorrow 9:00". */
+/** When the next run starts, in the screen's own time: "tomorrow 9:00". */
 export function nextText(t: T, next: string, now: Date, locale: string): string {
-  const day = dayFrom(new Date(next), now);
-  if (day !== "other") return say(t, `next.${day}`, { time: formatClock(next) });
-  return t("next.other", { date: formatLogTime(next, locale) });
+  const at = new Date(next);
+  const day = dayFrom(at, now);
+  const time = clockText({ hour: at.getHours(), minute: at.getMinutes() });
+  if (day !== "other") return t(`next.${day}`, { time });
+  return t("next.other", { date: formatLogDay(next, locale), time });
 }
 
 /** A span of minutes: "30 minutes", "2 hours", "1 hour 30 minutes". */

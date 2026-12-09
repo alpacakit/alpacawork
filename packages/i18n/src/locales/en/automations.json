@@ -212,9 +212,9 @@
     "off": "Off"
   },
   "next": {
-    "other": "Next: {{date}}",
-    "today": "Next: today {{time}}",
-    "tomorrow": "Next: tomorrow {{time}}"
+    "other": "{{date}} {{time}}",
+    "today": "Today {{time}}",
+    "tomorrow": "Tomorrow {{time}}"
   },
   "operation": {
     "ask": "Asked {{model}} to judge: {{answer}}",

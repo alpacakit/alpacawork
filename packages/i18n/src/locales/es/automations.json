@@ -223,9 +223,9 @@
     "off": "Desactivada"
   },
   "next": {
-    "other": "Próxima: {{date}}",
-    "today": "Próxima: hoy {{time}}",
-    "tomorrow": "Próxima: mañana {{time}}"
+    "other": "{{date}} {{time}}",
+    "today": "Hoy {{time}}",
+    "tomorrow": "Mañana {{time}}"
   },
   "operation": {
     "ask": "Pidió evaluación a {{model}}: {{answer}}",

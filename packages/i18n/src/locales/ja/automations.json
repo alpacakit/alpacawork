@@ -201,9 +201,9 @@
     "off": "オフ"
   },
   "next": {
-    "other": "次は {{date}}",
-    "today": "次は 今日 {{time}}",
-    "tomorrow": "次は 明日 {{time}}"
+    "other": "{{date}} {{time}}",
+    "today": "今日 {{time}}",
+    "tomorrow": "明日 {{time}}"
   },
   "operation": {
     "ask": "{{model}} に判定を依頼しました：{{answer}}",

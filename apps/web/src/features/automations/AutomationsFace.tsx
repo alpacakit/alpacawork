@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { usePersonalSettings } from "@/data/personal-settings";
 import { Message } from "@/components/ui/message";
@@ -60,8 +60,8 @@ function AutomationDirectory({ place, layout }: { place: AutomationsPlace; layou
     : section === "message" || section === "run" ? [t("list.col.trigger"), t("list.col.condition")]
     : [t("list.col.trigger"), t("list.col.action")];
   return <div data-automation-table>
-    <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} />
     {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
+    <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} />
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
       : !automations ? <PendingRegion pending shape="time" />
       : !shown.length ? <Message tone="empty" size="region" title={t(automations.length ? "list.noMatches" : "list.empty")}
@@ -147,16 +147,18 @@ function RecentRuns({ automation, signal }: { automation: Automation; signal: bo
   const { t } = useTranslation("automations");
   const attention = automationAttention(automation);
   const day = automation.day;
-  const dayParts: string[] = [];
+  const dayParts: { text: string; failed?: boolean }[] = [];
   if (day) {
-    if (signal && day.arrivals) dayParts.push(t("list.runs", { count: day.arrivals }));
-    if (!signal && day.done) dayParts.push(t("list.dayDone", { count: day.done }));
-    if (day.failed) dayParts.push(t("runs.dayFailed", { count: day.failed }));
-    if (day.tasks) dayParts.push(t("list.dayTasks", { count: day.tasks }));
-    if (day.skipped) dayParts.push(t("list.daySkipped", { count: day.skipped }));
+    if (signal && day.arrivals) dayParts.push({ text: t("list.runs", { count: day.arrivals }) });
+    if (!signal && day.done) dayParts.push({ text: t("list.dayDone", { count: day.done }) });
+    if (day.failed) dayParts.push({ text: t("runs.dayFailed", { count: day.failed }), failed: true });
+    if (day.tasks) dayParts.push({ text: t("list.dayTasks", { count: day.tasks }) });
+    if (day.skipped) dayParts.push({ text: t("list.daySkipped", { count: day.skipped }) });
   }
-  return <span data-automation-last className={cn(CELL, "tabular-nums narrow:text-xs")} title={dayParts.join(t("join")) || undefined}>
-    {!signal && attention?.band ? <AttentionLabel attention={attention} /> : dayParts.join(t("join")) || "—"}
+  const join = t("join");
+  return <span data-automation-last className={cn(CELL, "tabular-nums narrow:text-xs")} title={dayParts.map(part => part.text).join(join) || undefined}>
+    {!signal && attention?.band ? <AttentionLabel attention={attention} /> : !dayParts.length ? "—" : dayParts.map(({ text, failed }, index) =>
+      <Fragment key={index}>{index > 0 && join}{failed ? <span className="font-semibold text-error">{text}</span> : text}</Fragment>)}
   </span>;
 }
 
