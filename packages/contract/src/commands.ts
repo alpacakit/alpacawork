@@ -522,7 +522,7 @@ const definitions = {
   'automation/delete': command('write', 'Delete an automation', automationProgramInputs.version,
     [automationId, text('expectedHash', 'Current hash returned by automation get')], { output: automationProgramViewResultSchema }),
   'automation/destination/set': command('write', 'Set a named private HTTPS destination in one project', automationProgramInputs.destination,
-    [automationUnder, automationName, destinationSecret('url', 'Private HTTPS URL (person only)'),
+    [automationUnder, text('name', 'Destination name'), destinationSecret('url', 'Private HTTPS URL (person only)'),
       destinationSecret('header', 'Optional private authentication header'),
       text('signingKey', 'Optional Standard Webhooks signing key'), sourceRequest], { output: automationDestinationListSchema }),
   'automation/destination/list': command('read', 'Read named destinations and their public hosts', automationProgramInputs.destinations,
