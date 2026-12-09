@@ -84,8 +84,21 @@ export function copyRehearsalControl(source: string, destination: string): void 
   }
 }
 
+const usage = [
+  'Usage: node scripts/dev-fixtures/rehearsal-control-copy.ts <stopped-source> <rehearsal-directory>',
+  '',
+  'Export a stopped control database to a separate rehearsal directory without modifying the source.',
+  'The copy gets a new workspace identity, all automations disabled, pending signals cleared, and empty secrets tables.',
+].join('\n');
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [, , source, destination, ...extra] = process.argv;
-  if (source && destination && !extra.length) copyRehearsalControl(source, destination);
-  else throw new Error('Usage: node scripts/dev-fixtures/rehearsal-control-copy.ts <stopped-source> <rehearsal-directory>');
+  const args = process.argv.slice(2);
+  if (args.length === 1 && (args[0] === '-h' || args[0] === '--help')) {
+    process.stdout.write(`${usage}\n`);
+  } else if (args.length === 2 && !args[0]!.startsWith('-') && !args[1]!.startsWith('-')) {
+    copyRehearsalControl(args[0]!, args[1]!);
+  } else {
+    process.stderr.write(`${usage}\n`);
+    process.exitCode = 2;
+  }
 }
