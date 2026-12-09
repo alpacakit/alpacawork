@@ -556,7 +556,9 @@
       "workspace_requires_repair_or_explicit_migration_before_serve": "The workspace needs repair or an explicit migration before starting serve",
       "workspace_root_moved_during_initialization": "The initialized workspace directory moved. No installation record was created",
       "workspace_selection_changed": "The selected workspace changed before initialization",
-      "write_requires_operation_id": "This write requires an operation ID"
+      "write_requires_operation_id": "This write requires an operation ID",
+      "automation_builtin_delete": "A built-in automation cannot be deleted. Turn it off instead.",
+      "automation_builtin_ai_unavailable": "A configured task AI and Claude are required to judge instructions."
     },
     "retry": {
       "check": "Check whether the change was saved.",

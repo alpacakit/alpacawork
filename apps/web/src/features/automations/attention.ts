@@ -11,6 +11,8 @@ const recovery = {
   disabled: off,
   consecutive_failures: offAfterFailures,
   program_contract_changed: { ...off, reason: "reason.program_contract_changed", next: "band.updateProgram", action: null },
+  builtin_ai_unavailable: { ...off, label: "attention.builtinAiUnavailable", reason: "reason.builtinAiUnavailable",
+    next: "band.checkAi", action: "ai" },
   program_timeout: { ...failed, next: "band.checkTimeout" },
   destination: { ...failed, next: "band.checkDestination" },
   unknown_result: { ...failed, next: "band.checkDelivery" },
@@ -27,7 +29,8 @@ export function automationAttention(automation: Pick<Automation, "attention" | "
   if (disabled && !automation.enabled) {
     if (automation.disabledReason === "consecutive_failures")
       return { at: disabled.at, display: offAfterFailures, band: offAfterFailures, run };
-    const display = automation.disabledReason === "program_contract_changed" ? recovery.program_contract_changed : off;
+    const display = automation.disabledReason === "program_contract_changed" ? recovery.program_contract_changed
+      : automation.disabledReason === "ai_unavailable" ? recovery.builtin_ai_unavailable : off;
     return { at: disabled.at, display, band: display };
   }
   if (run) {

@@ -556,7 +556,9 @@
       "workspace_requires_repair_or_explicit_migration_before_serve": "启动 serve 前，工作区需要修复或显式迁移",
       "workspace_root_moved_during_initialization": "已初始化的工作区目录被移动了。未创建安装记录",
       "workspace_selection_changed": "所选的工作区在初始化前发生了变化",
-      "write_requires_operation_id": "此写入需要操作 ID"
+      "write_requires_operation_id": "此写入需要操作 ID",
+      "automation_builtin_delete": "内置自动化无法删除，可以关闭。",
+      "automation_builtin_ai_unavailable": "评估指示需要 Claude，并且需要配置处理任务的 AI。"
     },
     "retry": {
       "check": "请检查更改是否已保存。",

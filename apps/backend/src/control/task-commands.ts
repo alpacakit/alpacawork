@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite';
 import { directionReason, type DirectionOptions } from './action-reasons.js';
 import { assertDependencyAcyclic, dependencyStatus, replaceDependencies } from './dependencies.js';
 import { projectShelfIn, taskShelfIn } from './project-shelf.js';
@@ -98,8 +99,13 @@ export class ControlTaskCommands {
    * is a project or a task, and it belongs to that project or to that task's. A Task created without a parent got its
    * default from the entry (`defaultParentAt`). Only the parent’s responsible Run creates its unmarked children.
    */
-  create(input: CreateTasks) {
-    return this.write(this.creation(input));
+  create(input: CreateTasks, onProjectsCreated?: (db: DatabaseSync) => void) {
+    const create = this.creation(input);
+    return this.write((writer, tx) => {
+      const created = create(writer, tx);
+      if (input.kind === 'project') onProjectsCreated?.(tx.store.connection);
+      return created;
+    });
   }
 
   private creation(input: CreateTasks, automationOrigin?: AutomationOrigin) {

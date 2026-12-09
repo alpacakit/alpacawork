@@ -5,12 +5,13 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
   AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationEvents,
   automationProgramDocsSchema, automationProgramPreviewSchema, automationReviewResultSchema,
-  type AutomationBundle, type AutomationConfig, type AutomationVersion,
+  type AutomationAi, type AutomationBundle, type AutomationConfig, type AutomationVersion,
 } from '@alpacawork/contract/automation-program';
 import type { Issue } from '@alpacawork/core/issues';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import type { TaskActor } from '@alpacawork/raw';
+import { judgeClaudeExecutable } from '../agents/adapters/judge-claude.js';
 import { launchSnapshot, readAgentsSettings } from '../agents-settings.js';
 import { restoreId } from '../release/journal.js';
 import { analyzeAutomationBundle } from './bundle-source.js';
@@ -35,6 +36,7 @@ export type BundleAutomation = {
   live: string | null;
   enabled: boolean;
   deleted: boolean;
+  builtin: string | null;
   activationRevision: number | null;
   activationEpoch: number | null;
   disabledReason: string | null;
@@ -45,18 +47,31 @@ export type BundleAutomation = {
 export const automationBundleDigest = (files: AutomationBundle, version = AUTOMATION_SDK_CONTRACT_VERSION) =>
   createHash('sha256').update(JSON.stringify([version, files])).digest('hex');
 
-export function frozenBundleAi(root: string, selection: { agent: string; model: string; effort: string }) {
+export function frozenBundleAi(root: string, selection: AutomationAi) {
   const settings = readAgentsSettings(root);
   if (settings.ok === false) throw settings.error;
   const { agent, model, effort } = selection;
-  const snap = launchSnapshot(settings.config, agent, 'start', process.env.PATH ?? '', { model, effort });
+  const snap = launchSnapshot(settings.config, agent, 'start', process.env.PATH ?? '', { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) });
   if (!snap.ok || !isDeepStrictEqual({ model, effort }, {
-    model: snap.launch.values.model, effort: snap.launch.values.effort,
+    model: snap.launch.values.model ?? null, effort: snap.launch.values.effort ?? null,
   })) throw new Error('Choose an available agent, model and effort');
   return snap.launch;
 }
 
-export function prepareAutomationVersion(root: string, input: AutomationBundle, now = new Date()) {
+function checkBuiltinAi(root: string, config: AutomationConfig): void {
+  const choices = config.uses?.ai;
+  try {
+    if (choices?.worker && choices.judge && judgeClaudeExecutable() &&
+      frozenBundleAi(root, choices.judge).adapter === 'claude') {
+      frozenBundleAi(root, choices.worker);
+      return;
+    }
+  } catch { /* A bundled program stays off if its configured launch is unavailable. */ }
+  throw new Problem(PROBLEM_CODE.unavailable, 'A configured task AI and Claude are required to judge instructions',
+    undefined, { reason: { kind: 'automation_builtin_ai_unavailable' } });
+}
+
+export function prepareAutomationVersion(root: string, input: AutomationBundle, now = new Date(), checkAvailability = true) {
   const files = [...input].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   let checked: (AutomationConfig & { timezone: string }) | undefined;
   const { docs, parts, aiUses, directFetch } = analyzeAutomationBundle(files, (config, configPath, configLine) => {
@@ -80,7 +95,7 @@ export function prepareAutomationVersion(root: string, input: AutomationBundle, 
           throw new Error('The schedule has no upcoming occurrence');
       } catch (error) { issue(['on', 'where', 'cron'], (error as Error).message); }
     }
-    for (const [name, selection] of Object.entries(value.uses?.ai ?? {})) {
+    if (checkAvailability) for (const [name, selection] of Object.entries(value.uses?.ai ?? {})) {
       try { frozenBundleAi(root, selection); }
       catch (error) { issue(['uses', 'ai', name], (error as Error).message); }
     }
@@ -101,7 +116,7 @@ function decodeAutomation(row: Row): BundleAutomation {
     uuid: String(row.id), id, projectUuid: String(row.project_task_id), project: String(row.project), name: String(row.name), revision,
     hash: createHash('sha256').update(JSON.stringify([row.id, revision])).digest('hex'),
     latest: String(row.latest_digest), live: row.live_digest as string | null, enabled: Boolean(row.enabled),
-    deleted: Boolean(row.deleted), activationRevision: row.activation_revision as number | null, disabledReason: row.disabled_reason as string | null,
+    deleted: Boolean(row.deleted), builtin: row.builtin as string | null, activationRevision: row.activation_revision as number | null, disabledReason: row.disabled_reason as string | null,
     activationEpoch: row.activation_epoch as number | null,
     nextAt: row.next_at as string | null, eventAfter: row.event_after as number | null,
   };
@@ -137,7 +152,7 @@ export function editableBundleAutomation(db: DatabaseSync, id: string, hash: str
 }
 
 function insertVersion(db: DatabaseSync, uuid: string, bundle: PreparedAutomationVersion, now: string, actor: BundleReviewer): boolean {
-  const review: AutomationVersion['review'] = { state: 'running', findings: [], summary: '', reasonKind: null, model: null, at: now, acknowledged: null };
+  const review: AutomationVersion['review'] = { state: actor.kind === 'system' ? 'ok' : 'running', findings: [], summary: actor.kind === 'system' ? bundle.docs.run.summary : '', reasonKind: null, model: null, at: now, acknowledged: null };
   return !!db.prepare(`INSERT INTO automation_versions(automation_id,digest,contract_version,saved_at,saved_by,files,config,docs,parts,ai_uses,direct_fetch,review)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(automation_id,digest) DO NOTHING`)
     .run(uuid, bundle.digest, bundle.contractVersion, now, JSON.stringify(actor), JSON.stringify(bundle.files), JSON.stringify(bundle.config),
@@ -166,11 +181,11 @@ function recordChange(db: DatabaseSync, automation: BundleAutomation, kind: Bund
 }
 
 export function createBundleAutomation(db: DatabaseSync, project: string, name: string, bundle: PreparedAutomationVersion,
-  actor: BundleReviewer, at: string, message?: Parameters<typeof recordChange>[5]) {
+  actor: BundleReviewer, at: string, message?: Parameters<typeof recordChange>[5], builtin: string | null = null) {
   const uuid = randomUUID(), projectUuid = bundleProject(db, project);
-  const row = db.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,revision)
-    VALUES (?, (SELECT coalesce(max(number),0)+1 FROM automations),?,?,?,1) RETURNING external_id`)
-    .get(uuid, projectUuid, name, bundle.digest)!;
+  const row = db.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,builtin,revision)
+    VALUES (?, (SELECT coalesce(max(number),0)+1 FROM automations),?,?,?,?,1) RETURNING external_id`)
+    .get(uuid, projectUuid, name, bundle.digest, builtin)!;
   insertVersion(db, uuid, bundle, at, actor);
   const automation = readBundleAutomation(db, String(row.external_id));
   db.prepare('UPDATE automation_previews SET automation_id=? WHERE project_task_id=? AND automation_id IS NULL AND digest=?')
@@ -266,7 +281,7 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
         until: config.limits.until ?? null, timeoutMinutes: config.limits.timeoutMinutes ?? 10,
         aiCallsPerDay: config.limits.aiCallsPerDay ?? 20, tasksPerRun: config.limits.tasksPerRun ?? 0, timezone: config.timezone },
       ai: Object.entries(config.uses?.ai ?? {}).map(([name, row]) => {
-        const { mean } = cost.get(recent, project, name, row.agent, row.model, row.effort)!;
+        const { mean } = cost.get(recent, project, name, row.agent, row.model ?? '', row.effort ?? '')!;
         const uses = Object.hasOwn(saved.aiUses, name) ? saved.aiUses[name]! : null;
         return { name, ...row, uses, costHint: typeof mean === 'number' ? { perCallUsd: mean } : null };
       }),
@@ -291,6 +306,7 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       if (version.contractVersion !== AUTOMATION_SDK_CONTRACT_VERSION) throw new Problem(PROBLEM_CODE.conflict, 'Save with the current SDK');
       if (version.config.limits.until && automationLocalDay(version.config.timezone, now) > version.config.limits.until)
         throw new Problem(PROBLEM_CODE.conflict, 'The automation has expired');
+      if (automation.builtin && version.savedBy.kind === 'system') checkBuiltinAi(root, version.config);
       for (const selection of Object.values(version.config.uses?.ai ?? {})) frozenBundleAi(root, selection);
       const { missingDestinations } = bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.send ?? []);
       if (missingDestinations.length)
@@ -310,7 +326,10 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       Object.assign(values, startingBundlePosition(bundleEventReader(version.config.on), db, version.config, now));
       break;
     }
-    case 'deleted': values.deleted = true;
+    case 'deleted':
+      if (automation.builtin) throw new Problem(PROBLEM_CODE.forbidden, 'A built-in automation cannot be deleted. Turn it off instead.',
+        undefined, { reason: { kind: 'automation_builtin_delete' } });
+      values.deleted = true;
     // Both operations revoke all ongoing work.
     case 'disabled':
       values.live = null; values.activation = null; values.epoch = null; values.next = null; values.after = null;

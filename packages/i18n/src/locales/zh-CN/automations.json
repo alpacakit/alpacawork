@@ -24,7 +24,8 @@
   },
   "attention": {
     "failedOff": "因失败关闭",
-    "stopping": "正在停止"
+    "stopping": "正在停止",
+    "builtinAiUnavailable": "AI 不可用"
   },
   "band": {
     "acknowledgeOn": "确认意见后开启",
@@ -129,7 +130,9 @@
     "sha": "提交",
     "task": "任务",
     "to": "变更后",
-    "type": "类型"
+    "type": "类型",
+    "role": "角色",
+    "runState": "运行状态"
   },
   "group": {
     "attention": "需要处理",
@@ -219,7 +222,8 @@
   "reason": {
     "consecutive_failures": "已连续失败 3 次。",
     "program_contract_changed": "由于 alpacawork 更新，此版本已无法运行。",
-    "withDetail": "{{reason}}{{detail}}"
+    "withDetail": "{{reason}}{{detail}}",
+    "builtinAiUnavailable": "需要 Claude 才能识别可复用的指示。"
   },
   "review": {
     "close": "收起",
@@ -334,7 +338,8 @@
       "answer": "回答",
       "question": "提问",
       "report": "报告",
-      "send_back": "退回"
+      "send_back": "退回",
+      "instruction": "指示"
     },
     "message": {
       "ai": {
@@ -342,7 +347,8 @@
         "answer": "AI 回答时",
         "question": "AI 提问时",
         "report": "AI 报告时",
-        "send_back": "AI 退回时"
+        "send_back": "AI 退回时",
+        "instruction": "AI 发出指示时"
       },
       "any": "收到来自{{who}}的消息时",
       "human": {
@@ -350,7 +356,8 @@
         "answer": "你回答时",
         "question": "你提问时",
         "report": "你报告时",
-        "send_back": "你退回时"
+        "send_back": "你退回时",
+        "instruction": "你发出指示时"
       },
       "many": "收到来自{{who}}的{{kinds}}时"
     },
@@ -368,7 +375,26 @@
       "ai": "AI",
       "human": "你"
     },
-    "withSkills": "{{text}}（{{skills}}）"
+    "withSkills": "{{text}}（{{skills}}）",
+    "coordinatorInstruction": "协调员发出指示时",
+    "run": "{{who}}{{to}}时",
+    "runWho": {
+      "ai": "AI 运行",
+      "owner": "负责人 AI 的运行",
+      "member": "成员 AI 的运行"
+    },
+    "runState": {
+      "running": "开始",
+      "succeeded": "成功",
+      "failed": "失败",
+      "stopped": "被停止"
+    },
+    "role": {
+      "user": "你",
+      "coordinator": "协调员",
+      "owner": "负责人",
+      "member": "成员"
+    }
   },
   "try": {
     "badData": "请检查 JSON 格式和填写的字段。",
@@ -424,5 +450,13 @@
     "next": "下一个自动执行",
     "previous": "上一个自动执行"
   },
-  "sentenceEnd": "。"
+  "sentenceEnd": "。",
+  "builtin": {
+    "savedBy": "由 alpacawork 保存",
+    "badge": "内置",
+    "about": "此自动化由 alpacawork 提供，可以关闭。",
+    "notice": "alpacawork 新增了一项自动化，用来识别指示中可复用的检查项和片段。你可以关闭它。",
+    "dismiss": "知道了",
+    "changed": "更新会保留你的修改。如需还原，请选择由 alpacawork 保存的版本。"
+  }
 }

@@ -1,14 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { questionText, type FieldItem } from '@alpacawork/contract';
-import { type automationMessages } from '@alpacawork/contract/automation-program';
-import { speaksForUser, type TaskLog } from '@alpacawork/raw/task-log-schema';
+import { questionText, type FieldItem, type RunRecord } from '@alpacawork/contract';
+import type { automationMessages, automationMessageRoles, ProgramAutomationEvent } from '@alpacawork/contract/automation-program';
+import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import type { TaskBaseState } from '@alpacawork/raw';
 import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/task-history.js';
 
 type MessageTypes = typeof automationMessages;
-type Words = { [By in keyof MessageTypes]: { by: By; type: MessageTypes[By][number] } }[keyof MessageTypes];
+type Words = { [By in keyof MessageTypes]: { by: By; type: MessageTypes[By][number]; role: (typeof automationMessageRoles)[By][number] } }[keyof MessageTypes];
 type StateChange = { event: 'state_changed'; from: TaskBaseState; to: TaskBaseState };
 type Message = { event: 'message_received' } & Words;
+type RunEvent = Extract<ProgramAutomationEvent, { kind: 'run.state_changed' }>;
+type RunChange = { event: 'run_state_changed'; to: RunEvent['to']; run: RunEvent['run'] };
 export type TaskEvent = {
   kind: 'task_event';
   key: string;
@@ -20,7 +22,7 @@ export type TaskEvent = {
   userRequested: boolean;
   automated: boolean;
   fields: Record<string, string>;
-} & (StateChange | Message);
+} & (StateChange | Message | RunChange);
 
 export const eventCursor = (db: DatabaseSync): number =>
   Number(db.prepare('SELECT event_sequence FROM automation_cursor WHERE singleton=1').get()!.event_sequence);
@@ -33,36 +35,46 @@ export function advanceEvents(db: DatabaseSync, through: number): void {
 const baseState = "CASE WHEN json_extract(l.entry,'$.toState') IS NOT NULL THEN coalesce(json_extract(l.entry,'$.stage.baseState'),nullif(json_extract(l.entry,'$.toState'),'held')) END";
 const eventColumns = `${TASK_RECORD_COLUMNS},l.task_id,l.ordinal,l.event_sequence,t.external_id,t.title AS task_title,
   p.external_id AS project,${baseState} AS state,x.text AS answer_body,
-  CASE WHEN q.purpose='review_send_back' THEN q.body END AS send_back_body`;
+  q.body AS request_body`;
 const eventRows = `FROM task_log l JOIN tasks t ON t.id=l.task_id JOIN tasks p ON p.id=t.project_task_id
   ${TASK_RECORD_JOINS} LEFT JOIN log_texts x ON x.log_id=l.id`;
 const relevantRecords = `(json_extract(l.entry,'$.toState') IS NOT NULL
-  OR l.kind IN ('reported','asked','answered','review_approved') OR q.purpose='review_send_back')`;
+  OR l.kind IN ('reported','asked','answered','review_approved')
+  OR q.purpose IN ('review_send_back','instruction') AND json_extract(q.author,'$.kind')<>'automation')`;
 const recordedAt = 'julianday(coalesce(l.at,q.submitted_at))';
 
-function words(entry: TaskLog): Message | null {
-  if (speaksForUser(entry.actor)) {
+function words(db: DatabaseSync, entry: TaskLog, source: Record<string, unknown>): Message | null {
+  const actor = entry.actor;
+  if (actor.kind === 'human' || actor.kind === 'main') {
+    const role = actor.kind === 'human' ? 'user' : 'coordinator';
     switch (entry.kind) {
-      case 'answered': return { event: 'message_received', by: 'human', type: 'answer' };
-      case 'review_sent_back': return { event: 'message_received', by: 'human', type: 'send_back' };
-      case 'review_approved': return { event: 'message_received', by: 'human', type: 'accept' };
+      case 'answered': return { event: 'message_received', by: 'human', type: 'answer', role };
+      case 'review_sent_back': return { event: 'message_received', by: 'human', type: 'send_back', role };
+      case 'review_approved': return { event: 'message_received', by: 'human', type: 'accept', role };
+      case 'request_accepted':
+        if (source.purpose === 'instruction') return { event: 'message_received', by: 'human', type: 'instruction', role };
+        break;
     }
   }
-  if (entry.actor.kind !== 'placement') return null;
-  if (entry.kind === 'asked') return { event: 'message_received', by: 'ai', type: 'question' };
+  if (actor.kind !== 'placement') return null;
+  const placement = db.prepare('SELECT task_id,responsible FROM placements WHERE id=?').get(actor.placementId);
+  const role = placement?.task_id === source.external_id && placement?.responsible === 0 ? 'member' : 'owner';
+  const ai = { event: 'message_received', by: 'ai', role } as const;
+  if (entry.kind === 'request_accepted' && source.purpose === 'instruction') return { ...ai, type: 'instruction' };
+  if (entry.kind === 'asked') return { ...ai, type: 'question' };
   if (entry.kind === 'reported') {
     const action = entry.stage?.action;
     // A comment or administrative state change is not a report of the AI's work.
     if (action === 'report_doing' || action === 'report_done' || action === undefined &&
         (entry.toState === 'doing' || entry.toState === 'waiting' || entry.toState === 'done'))
-      return { event: 'message_received', by: 'ai', type: 'report' };
+      return { ...ai, type: 'report' };
   }
   return null;
 }
 
 function descriptionOf(entry: TaskLog, source: Record<string, unknown>): string {
   if (entry.kind === 'answered' && typeof source.answer_body === 'string') return source.answer_body;
-  if (entry.kind === 'review_sent_back' && typeof source.send_back_body === 'string') return source.send_back_body;
+  if ((entry.kind === 'review_sent_back' || entry.kind === 'request_accepted') && typeof source.request_body === 'string') return source.request_body;
   if (entry.kind === 'asked' && entry.decide) return [entry.description, questionText(entry.decide as FieldItem[])].filter(Boolean).join('\n\n');
   return entry.description ?? '';
 }
@@ -74,7 +86,7 @@ function decodeEvent(db: DatabaseSync, source: Record<string, unknown>): TaskEve
   const from = (previous?.state ?? null) as TaskBaseState | null;
   const to = (source.state ?? null) as TaskBaseState | null;
   const entry = taskEvent(source, from);
-  const message = words(entry);
+  const message = words(db, entry, source);
   const transition: StateChange | null = from !== null && to !== null && to !== from && entry.kind !== 'created'
     ? { event: 'state_changed', from, to } : null;
   if (!message && !transition) return [];
@@ -94,20 +106,60 @@ function decodeEvent(db: DatabaseSync, source: Record<string, unknown>): TaskEve
   return events;
 }
 
+const runRows = `FROM run_events e JOIN runs r ON r.id=e.run_id JOIN tasks t ON t.external_id=r.task_id
+  JOIN tasks p ON p.id=t.project_task_id`;
+const runColumns = `e.id,e.event_sequence,e."to" AS state,e.at,t.id AS task_id,t.external_id,t.title AS task_title,
+  t.base_state,p.external_id AS project,r.record,
+  CASE WHEN e."to"='running' THEN (SELECT body FROM requests WHERE id=r.request_id)
+       WHEN r.result_state='present' THEN r.result END AS words,
+  (SELECT note_title FROM task_log WHERE request_id=r.request_id) AS instruction_title,
+  (SELECT json_type(entry,'$.origin') FROM task_log WHERE task_id=t.id AND ordinal=0) AS origin`;
+const isoOrNull = (value: string | null) => value === null ? null : new Date(value).toISOString();
+
+function decodeRunEvent(db: DatabaseSync, row: Record<string, unknown>): TaskEvent {
+  const record = JSON.parse(String(row.record)) as RunRecord;
+  const to = row.state as RunEvent['to'], started = to === 'running';
+  const task = String(row.task_id), sequence = Number(row.event_sequence);
+  const mark = db.prepare(`SELECT json_extract(entry,'$.userRequested') AS requested FROM task_log
+    WHERE task_id=? AND event_sequence<? AND kind IN ('created','user_request_changed') ORDER BY ordinal DESC LIMIT 1`).get(task, sequence);
+  const state = db.prepare(`SELECT ${baseState} AS state FROM task_log l
+    WHERE l.task_id=? AND l.event_sequence<? AND ${baseState} IS NOT NULL ORDER BY l.ordinal DESC LIMIT 1`).get(task, sequence);
+  const description = typeof row.words === 'string' ? row.words : '';
+  const title = started && typeof row.instruction_title === 'string' ? row.instruction_title
+    : (description.trim().split(/\r?\n/, 1)[0] ?? '').slice(0, 120);
+  const run = { id: record.id, role: record.role === 'owner' ? 'owner' : 'member', agent: record.agent,
+    model: record.launch.values.model ?? null, effort: record.launch.values.effort ?? null,
+    reason: to === 'failed' ? record.reason as RunEvent['run']['reason'] : null,
+    startedAt: isoOrNull(record.started_at), endedAt: started ? null : isoOrNull(record.ended_at) } as const;
+  return { kind: 'task_event', event: 'run_state_changed', to, run, key: String(row.id), sequence,
+    project: String(row.project), at: new Date(String(row.at)).toISOString(), title, description,
+    userRequested: mark?.requested === 1, automated: row.origin != null,
+    fields: { 'task.id': String(row.external_id), 'task.title': String(row.task_title), 'task.state': String(state?.state ?? row.base_state),
+      'event.title': title, 'event.description': description } };
+}
+
+function readRunEvent(db: DatabaseSync, where: string, ...values: (number | string)[]): TaskEvent[] {
+  const row = db.prepare(`SELECT ${runColumns} ${runRows} WHERE ${where}`).get(...values);
+  return row ? [decodeRunEvent(db, row)] : [];
+}
+
 /** A report can both change state and deliver words, with one position in the immutable history. */
 export function readTaskEvents(db: DatabaseSync, sequence: number): TaskEvent[] {
   const row = db.prepare(`SELECT ${eventColumns} ${eventRows} WHERE l.event_sequence=? AND ${relevantRecords}`).get(sequence);
-  return row ? decodeEvent(db, row) : [];
+  return row ? decodeEvent(db, row) : readRunEvent(db, 'e.event_sequence=?', sequence);
 }
 
 export function readTaskEventReference(db: DatabaseSync, project: string, ref: string): TaskEvent[] {
+  if (/^R[0-9]+\.(running|succeeded|failed|stopped)$/.test(ref)) return readRunEvent(db, 'p.external_id=? AND e.id=?', project, ref);
   const row = db.prepare(`SELECT ${eventColumns} ${eventRows} WHERE p.external_id=? AND l.id=? AND ${relevantRecords}`).get(project, ref);
   return row ? decodeEvent(db, row) : [];
 }
 
 export function* recentTaskEvents(db: DatabaseSync, project: string, since: string, until: string): Iterable<TaskEvent> {
-  for (const row of db.prepare(`SELECT ${eventColumns} ${eventRows}
-    WHERE p.external_id=? AND ${recordedAt}>=julianday(?) AND ${recordedAt}<=julianday(?) AND ${relevantRecords}
-    ORDER BY ${recordedAt} DESC,l.event_sequence DESC`).iterate(project, since, until))
-    yield* decodeEvent(db, row);
+  const rows = db.prepare(`SELECT l.id,l.event_sequence AS sequence,${recordedAt} AS time ${eventRows}
+    WHERE p.external_id=? AND ${recordedAt} BETWEEN julianday(?) AND julianday(?) AND ${relevantRecords}
+    UNION ALL SELECT e.id,e.event_sequence,julianday(e.at) ${runRows}
+    WHERE p.external_id=? AND julianday(e.at) BETWEEN julianday(?) AND julianday(?)
+    ORDER BY time DESC,sequence DESC`).iterate(project, since, until, project, since, until);
+  for (const row of rows) yield* readTaskEventReference(db, project, String(row.id));
 }

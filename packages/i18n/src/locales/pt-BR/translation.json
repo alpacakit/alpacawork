@@ -556,7 +556,9 @@
       "workspace_requires_repair_or_explicit_migration_before_serve": "O workspace precisa de reparo ou de uma migração explícita antes de iniciar o serve",
       "workspace_root_moved_during_initialization": "O diretório do workspace inicializado foi movido. Nenhum registro de instalação foi criado",
       "workspace_selection_changed": "O workspace selecionado mudou antes da inicialização",
-      "write_requires_operation_id": "Esta gravação exige um ID de operação"
+      "write_requires_operation_id": "Esta gravação exige um ID de operação",
+      "automation_builtin_delete": "Uma automação inclusa não pode ser excluída. Desative-a.",
+      "automation_builtin_ai_unavailable": "É preciso ter Claude e uma IA configurada para tarefas para avaliar as instruções."
     },
     "retry": {
       "check": "Verifique se a alteração foi salva.",

@@ -1,3 +1,4 @@
+import { installBuiltins } from '../automations/builtin/install.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { BundleEngine } from '../automations/bundle-engine.js';
 import { BundleRuntime } from '../automations/bundle-runtime.js';
@@ -123,7 +124,7 @@ import { POLL_INTERVAL_MS } from '../poll-interval.js';
 
 /** `environmentFile`: what `serve` read as it started (environment-file.ts); a receiver started without one read none. */
 export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; automationJudge?: AutomationJudgeTransport; hostSource?: HostSource; environmentFile?: EnvironmentFile;
-  agentInspection?: import('../agents/availability.js').InspectionEnvironment };
+  agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean };
 
 async function body(request: Request, limit: number, checkSource?: (source: string) => void): Promise<RawValueMap> {
   if (request.headers.get('content-type') !== 'application/json')
@@ -400,6 +401,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   let pushNoticesError = false, automationPushDirty = true;
   let publishedPresence: PresenceStatus = { state: 'away', until: null };
   context.presenceSettings = () => latestSettings;
+  if (options.installBuiltinAutomations) context.installBuiltins = db => installBuiltins(db, root);
   context.automationLanguage = () => uiLocaleOrDefault(latestSettings.language);
   let pushSettingsError = false;
   const personRevisions: import('@alpacawork/contract/control').ControlIndexDTO['person'] = { settings: personSettings.revision(), notices: noticeState.revision(), snippets: snippets.revision(), coordinator: null };
@@ -1229,6 +1231,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     }
     // The first index includes registration's repair demand. A failed attempt proceeds with the existing poll path.
     await watcher.initialized;
+    if (context.installBuiltins) {
+      const control = new ControlStore(root);
+      try { control.write(context.installBuiltins); } finally { control.close(); }
+    }
     await projection.start();
     await new Promise<void>((done, reject) => {
       server.once('error', reject);

@@ -22,6 +22,7 @@ const plain = (value: unknown) => typeof value === "string" ? value : JSON.strin
  */
 function savedBy(value: unknown, request: AutomationVersion["sourceRequest"]): Version["savedBy"] {
   const by = record(value);
+  if (by.kind === "system") return { kind: "system", name: null, request: null };
   if (by.kind === "human") return { kind: "person", name: null, request: null };
   // The coordinator's save names the person's words it was asked in: the message it was given, else its own quote.
   if (by.kind === "main") return { kind: "coordinator", name: null, request: request?.text ?? (typeof by.quote === "string" ? by.quote : null) };
@@ -119,7 +120,7 @@ const toWeek = (week: AutomationProgramView["week"]): NonNullable<Automation["we
 
 /** One automation in full (`automation get`). */
 export function toAutomation(view: AutomationProgramView): Automation {
-  return { id: view.id, project: view.project, name: view.name, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
+  return { id: view.id, project: view.project, name: view.name, builtin: view.builtin, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
     latest: toVersion(view.latest), live: view.live ? toVersion(view.live) : null, awaitingEnable: view.awaitingEnable,
     everEnabled: view.everEnabled, hook: view.hook, pendingSignal: view.pendingSignal,
     lastRun: view.lastRun ? toRun(view.id, view.lastRun) : null, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, view.lastRun), week: toWeek(view.week) };
@@ -133,7 +134,7 @@ function fromListItem(item: ListItem): Automation {
   const latest: Version = { digest: "", contractVersion: 0, savedAt: "", savedBy: { kind: "person", name: null, request: null }, files: [],
     facts: toFacts(item.latest.facts), docs: item.latest.docs, parts: [], missingDestinations: item.latest.missingDestinations, direct: null,
     review: item.latest.review as Version["review"], preview: null };
-  return { id: item.id, project: item.project, name: item.name, enabled: item.enabled, disabledReason: item.disabledReason, hash: item.hash, latest, live: null,
+  return { id: item.id, project: item.project, name: item.name, builtin: item.builtin, enabled: item.enabled, disabledReason: item.disabledReason, hash: item.hash, latest, live: null,
     awaitingEnable: item.awaitingEnable, everEnabled: item.everEnabled, hook: { exists: false }, pendingSignal: null,
     lastRun: item.lastRun ? toRun(item.id, item.lastRun) : null, next: item.nextAt ? [item.nextAt] : [], attention: attentionOf(item.attention, item.lastRun), week: toWeek(item.week), listed: true };
 }

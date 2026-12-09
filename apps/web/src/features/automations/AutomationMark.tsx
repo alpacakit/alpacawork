@@ -9,7 +9,10 @@ import type { Automation } from "./shape";
 export function AutomationMark({ automation, showingAttention }: { automation: Automation; showingAttention?: boolean }) {
   const { t } = useTranslation("automations");
   const mark = nameMark(automation);
-  return mark && !(mark === "off" && showingAttention) && <Tag data-automation-mark={mark}>{t(`mark.${mark}`)}</Tag>;
+  return <>
+    {automation.builtin && <Tag data-automation-mark="builtin" title={t("builtin.about")}>{t("builtin.badge")}</Tag>}
+    {mark && !(mark === "off" && showingAttention) && <Tag data-automation-mark={mark}>{t(`mark.${mark}`)}</Tag>}
+  </>;
 }
 
 

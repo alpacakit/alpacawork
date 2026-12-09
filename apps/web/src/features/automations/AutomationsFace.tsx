@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { usePersonalSettings } from "@/data/personal-settings";
 import { Message } from "@/components/ui/message";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
@@ -54,6 +55,7 @@ function AutomationTable() {
   if (!automations) return <PendingRegion pending shape="time" />;
   if (!automations.length) return <Message tone="empty" size="region" title={t("list.empty")} />;
   return <div data-automation-table>
+    {automations.some(automation => automation.builtin) && <BuiltinNotice />}
     {groups.map(({ group, rows, open }, at) =>
       <section key={group} data-automation-group={group}>
         <SectionHead id={group} first={at === 0} name={t(`group.${group}`)} count={rows.length}
@@ -63,6 +65,16 @@ function AutomationTable() {
         </ul>}
       </section>)}
   </div>;
+}
+
+function BuiltinNotice() {
+  const { t } = useTranslation("automations");
+  const seen = usePersonalSettings(state => state.values["automations.builtinNoticeSeen"]);
+  const fresh = usePersonalSettings(state => state.fresh);
+  const save = usePersonalSettings(state => state.save);
+  return seen === false && <Message data-automation-builtin-notice tone="info" size="band" className="mb-3 rounded-md"
+    title={t("builtin.notice")} action={{ label: t("builtin.dismiss"), disabled: !fresh,
+      run: () => { void save("automations.builtinNoticeSeen", true); } }} />;
 }
 
 function AutomationRow({ automation, open }: { automation: Automation; open: boolean }) {

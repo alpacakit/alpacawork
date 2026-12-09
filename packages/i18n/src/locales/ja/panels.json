@@ -421,6 +421,7 @@
     },
     "personal": {
       "aiLanguage": "AI とのやり取りの言語",
+      "builtinNoticeSeen": "標準の自動実行のお知らせを閉じた",
       "awayAfter": "操作がないと離席に",
       "awayAfterHelp": "離席中にだけ通知を送ります",
       "guide": "チュートリアル",

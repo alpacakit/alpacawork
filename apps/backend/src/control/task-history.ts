@@ -9,7 +9,7 @@ import { storedTaskLogSchema, type TaskLog } from '@alpacawork/raw/task-log-sche
 
 /** Durable position shared by the event cursor and the activation boundary. */
 export const taskEventTail = (db: DatabaseSync): number =>
-  Number(db.prepare('SELECT coalesce(max(event_sequence),0) AS sequence FROM task_log').get()!.sequence);
+  Number(db.prepare('SELECT sequence FROM automation_event_tail').get()!.sequence);
 
 export const TASK_RECORD_COLUMNS = `l.id,l.entry,l.request_id,l.note_title,l.note_description,q.purpose,q.author,q.submitted_at,q.about_run_id,q.answers_question,q.reason,
   json_extract(r.record,'$.role') AS role`;

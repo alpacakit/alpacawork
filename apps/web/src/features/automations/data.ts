@@ -157,8 +157,8 @@ export function useAutomationVersions({ id, hash }: Automation) {
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ queryKey: ["automation-versions", root, id, hash], enabled: !!root, staleTime: Infinity,
     queryFn: ({ signal }) => api.request(`${commandRoute("automation/versions")}?automation=${encodeURIComponent(id)}`, automationVersionsResultSchema, signal)
-      .then(({ versions }) => versions.map(({ digest, savedAt, facts }, index) => ({
-        digest, savedAt, number: versions.length - index, timeoutMinutes: facts.limits.timeoutMinutes,
+      .then(({ versions }) => versions.map(({ digest, savedAt, savedBy, facts }, index) => ({
+        digest, savedAt, builtin: (savedBy as { kind?: unknown } | null)?.kind === "system", number: versions.length - index, timeoutMinutes: facts.limits.timeoutMinutes,
       }))) });
 }
 

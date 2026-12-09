@@ -18,7 +18,7 @@ test('the distributed automation examples pass the save checks', t => {
   });
   process.env.PATH = installAgentStub(root, 'claude');
   writeFileSync(join(root, 'config.yaml'), stringify({ agents: { claude: fixtureAgentSetting('claude') } }));
-  const kinds = ['signal', 'task.message', 'task.state_changed', 'schedule'].sort();
+  const kinds = ['signal', 'task.message', 'task.message', 'task.state_changed', 'run.state_changed', 'schedule'].sort();
   const prepared = automationExamples.map(({ name, files }) => {
     try { return prepareAutomationVersion(root, [...files]); }
     catch (cause) { throw new Error('The distributed example failed the save checks: ' + name, { cause }); }

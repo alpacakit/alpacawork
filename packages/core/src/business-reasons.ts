@@ -6,6 +6,7 @@ export const executableIssueSchema = z.enum(['not_absolute', 'not_found', 'not_f
 export type ExecutableIssue = z.infer<typeof executableIssueSchema>;
 
 export const businessReasonOptions = [
+  z.object({ kind: z.enum(['automation_builtin_delete','automation_builtin_ai_unavailable']) }).strict(),
   z.object({ kind: z.literal('automation_destination_missing'), names: z.array(z.string()).min(1) }).strict(),
   z.object({ kind: z.literal('http_destination_blocked') }).strict(),
   z.object({ kind: z.literal('http_destination_certificate') }).strict(),

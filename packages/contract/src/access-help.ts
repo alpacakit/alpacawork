@@ -142,9 +142,10 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
     ['task checklist.' + name, [{ label: 'Manage the task checklist', action: { name: 'checklist.manage' } }]])),
   ...Object.fromEntries(['ok', 'ng', 'test'].map(name =>
     ['task checklist.' + name, [{ label: 'Send a result', action: { name: 'checklist.result' } }]])),
-  'snippet.list': [{ label: 'List or search snippets', action: { name: 'snippet.read' } }],
+  'snippet.list': [{ label: 'List or search snippets', action: { name: 'snippet.list' } }],
   'snippet.get': [{ label: 'Read the full text of snippets', action: { name: 'snippet.read' } }],
-  'snippet.set': [{ label: 'Add or change a snippet', action: { name: 'snippet.set' } }],
+  'snippet.set': [{ label: 'Add a snippet', action: { name: 'snippet.add' } },
+    { label: 'Change a snippet', action: { name: 'snippet.set' } }],
   'snippet.delete': [{ label: 'Delete a snippet', action: { name: 'snippet.set' } }],
   'workspace.returns': [{ label: 'Retry returns', action: { name: 'admin' } }],
   'workspace.init': [{ label: 'Local administration', action: { name: 'admin' } }],

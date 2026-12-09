@@ -421,6 +421,7 @@
     },
     "personal": {
       "aiLanguage": "与 AI 对话的语言",
+      "builtinNoticeSeen": "已关闭内置自动化通知",
       "awayAfter": "无操作时视为离开",
       "awayAfterHelp": "仅在离开时发送通知。",
       "guide": "教程",

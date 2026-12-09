@@ -24,7 +24,8 @@
   },
   "attention": {
     "failedOff": "失敗でオフ",
-    "stopping": "停止中"
+    "stopping": "停止中",
+    "builtinAiUnavailable": "使える AI がありません"
   },
   "band": {
     "acknowledgeOn": "指摘を確かめてオンにする",
@@ -129,7 +130,9 @@
     "sha": "コミット",
     "task": "タスク",
     "to": "変更後",
-    "type": "種類"
+    "type": "種類",
+    "role": "役割",
+    "runState": "実行の状態"
   },
   "group": {
     "attention": "対応待ち",
@@ -219,7 +222,8 @@
   "reason": {
     "consecutive_failures": "3回続けて失敗しました。",
     "program_contract_changed": "alpacawork の更新で、この版を動かせなくなりました。",
-    "withDetail": "{{reason}}{{detail}}"
+    "withDetail": "{{reason}}{{detail}}",
+    "builtinAiUnavailable": "指示の判定には Claude が必要です。"
   },
   "review": {
     "close": "閉じる",
@@ -334,7 +338,8 @@
       "answer": "回答",
       "question": "質問",
       "report": "報告",
-      "send_back": "差し戻し"
+      "send_back": "差し戻し",
+      "instruction": "指示"
     },
     "message": {
       "ai": {
@@ -342,7 +347,8 @@
         "answer": "AI が回答したとき",
         "question": "AI が質問したとき",
         "report": "AI が報告したとき",
-        "send_back": "AI が差し戻したとき"
+        "send_back": "AI が差し戻したとき",
+        "instruction": "AI が指示したとき"
       },
       "any": "{{who}}からメッセージが届いたとき",
       "human": {
@@ -350,7 +356,8 @@
         "answer": "あなたが回答したとき",
         "question": "あなたが質問したとき",
         "report": "あなたが報告したとき",
-        "send_back": "あなたが差し戻したとき"
+        "send_back": "あなたが差し戻したとき",
+        "instruction": "あなたが指示したとき"
       },
       "many": "{{who}}から{{kinds}}があったとき"
     },
@@ -368,7 +375,26 @@
       "ai": "AI",
       "human": "あなた"
     },
-    "withSkills": "{{text}}（{{skills}}）"
+    "withSkills": "{{text}}（{{skills}}）",
+    "coordinatorInstruction": "コーディネーターが指示したとき",
+    "run": "{{who}}が{{to}}とき",
+    "runWho": {
+      "ai": "AI の実行",
+      "owner": "責任者の AI の実行",
+      "member": "メンバーの AI の実行"
+    },
+    "runState": {
+      "running": "始まった",
+      "succeeded": "成功した",
+      "failed": "失敗した",
+      "stopped": "止められた"
+    },
+    "role": {
+      "user": "あなた",
+      "coordinator": "コーディネーター",
+      "owner": "責任者",
+      "member": "メンバー"
+    }
   },
   "try": {
     "badData": "JSON の形式と入力した項目を確認してください。",
@@ -424,5 +450,13 @@
     "next": "次の自動実行",
     "previous": "前の自動実行"
   },
-  "sentenceEnd": "。"
+  "sentenceEnd": "。",
+  "builtin": {
+    "savedBy": "alpacawork が保存",
+    "badge": "標準",
+    "about": "alpacawork が最初から入れている自動実行です。要らなければオフにできます。",
+    "notice": "指示からチェックやスニペットの候補を拾う自動実行が入りました。要らなければオフにできます。",
+    "dismiss": "分かった",
+    "changed": "中身を変更したので、alpacawork を更新してもこの自動実行は変わりません。最初の中身に戻すには、版の一覧で alpacawork が保存した版を選んでください。"
+  }
 }

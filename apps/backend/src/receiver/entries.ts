@@ -446,7 +446,7 @@ const implementations = {
   },
   'snippet/list': {
     run: (root, input, context) => {
-      authorizeRead(root, context, { name: 'snippet.read' }, null);
+      authorizeRead(root, context, { name: 'snippet.list' }, null);
       return context.snippets!.list(input.text);
     },
   },
@@ -457,11 +457,11 @@ const implementations = {
     },
   },
   'snippet/set': {
-    act: () => ({ action: { name: 'snippet.set' }, task: null }),
+    act: input => ({ action: { name: input.snippet === undefined ? 'snippet.add' : 'snippet.set' }, task: null }),
     run: async (_root, { expectedRevision, source, ...change }, context) => {
       // What an AI adds is new to the person; what the person adds, on the screen or in a terminal, is not.
       const caller = requireCaller(context);
-      const result = await context.snippets!.set(change, expectedRevision, { unseen: caller.kind !== 'human', auto: addedByAi(caller, source) });
+      const result = await context.snippets!.set(change, expectedRevision, { unseen: caller.kind !== 'human', auto: caller.kind === 'run' || addedByAi(caller, source) });
       context.personChanged?.('snippets', result.revision);
       return result;
     },

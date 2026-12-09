@@ -108,7 +108,7 @@ export type Action =
   /** settings get and settings set: the person's own settings, the screen's and the AI's reply language. */
   | { name: 'settings.read' | 'settings.set' }
   /** snippet list, get, set and delete: the texts the person calls in the input. */
-  | { name: 'snippet.read' | 'snippet.set' }
+  | { name: 'snippet.list' | 'snippet.read' | 'snippet.add' | 'snippet.set' }
   | { name: 'check.register' | 'check.manage' | 'checklist.manage' | 'checklist.result' }
   | { name: 'screen' | 'coordinator.screen' | 'coordinator.memo' | 'coordinator.message' | 'runtime' | 'config.inspect' | 'config.set' | 'admin' | 'release' };
 
@@ -245,6 +245,8 @@ export const ACTIONS = {
   'check.manage': { grants: [['user']] },
   'checklist.manage': { grants: [['own']] },
   'checklist.result': { grants: [['placement']] },
+  'snippet.list': { grants: [['user'], ['run']] },
+  'snippet.add': { grants: [['user'], ['run']] },
   'snippet.read': { grants: [['user']] },
   'snippet.set': { grants: [['user']] },
   'admin': { grants: [['human']] },

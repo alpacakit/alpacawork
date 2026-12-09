@@ -335,7 +335,7 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   if (a.enabled && a.latest !== a.live) attention.push({ kind: 'awaiting_enable', at: latest.savedAt });
   if (stopped) attention.push({ kind: 'stopping', at: String(stopped.at) });
   return {
-    id: a.id, project: a.project, name: a.name, hash: a.hash, enabled: a.enabled, disabledReason: a.disabledReason,
+    id: a.id, project: a.project, name: a.name, builtin: a.builtin, hash: a.hash, enabled: a.enabled, disabledReason: a.disabledReason,
     latest, live, awaitingEnable: a.enabled && a.latest !== a.live,
     everEnabled, nextAt: a.enabled ? a.nextAt : null, week: recentBundleWeek(db, a, (live ?? latest).facts.limits.timezone, now),
     hook: { exists: !!db.prepare('SELECT 1 FROM automation_secrets WHERE automation_id=?').get(a.uuid) },

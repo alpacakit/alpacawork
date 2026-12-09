@@ -28,7 +28,7 @@ export const factsSchema = z.object({
   limits: z.object({ perDay: z.number(), cooldownMinutes: z.number(), waitForPrevious: z.boolean(), until: z.string().nullable(),
     timeoutMinutes: z.number(), aiCallsPerDay: z.number(), tasksPerRun: z.number(), timezone: z.string() }),
   /** Each AI it may use, by its name in the program: a short question (`ai.ask`) or a task's agent. The cost is the last 7 days' average per call. */
-  ai: z.array(z.object({ name: z.string(), agent: z.string(), model: z.string(), effort: z.string().nullable(),
+  ai: z.array(z.object({ name: z.string(), agent: z.string(), model: z.string().nullable(), effort: z.string().nullable(),
     use: z.enum(["ask", "task"]).optional(), costHint: z.object({ perCallUsd: z.number() }).nullable() })),
   /** Where it may send: a destination's name and its host (null, and not ready, until a person enters it). */
   outside: z.array(z.object({ name: z.string(), host: z.string().nullable(), ready: z.boolean() })),
@@ -79,7 +79,7 @@ export type Preview = z.infer<typeof previewSchema>;
 export const versionSchema = z.object({
   digest: z.string(), contractVersion: z.number(), savedAt: at,
   /** Who saved it, and from what: a person, or the coordinator asked in these words (`request`). */
-  savedBy: z.object({ kind: z.enum(["person", "coordinator", "agent"]), name: z.string().nullable(), request: z.string().nullable() }),
+  savedBy: z.object({ kind: z.enum(["person", "coordinator", "agent", "system"]), name: z.string().nullable(), request: z.string().nullable() }),
   files: z.array(z.object({ path: z.string(), bytes: z.number() })),
   facts: factsSchema, docs: z.object({ run: docSchema, trigger: docSchema.nullable() }),
   /** The `node:` parts it uses, and what it does that does not go through alpacawork (files, the network, other programs). */
@@ -135,6 +135,7 @@ export const automationSchema = z.object({
   id: z.string(), project: z.string(), name: z.string(), enabled: z.boolean(), deleted: z.boolean().optional(),
   /** Why it is off when it went off by itself (failures one after another, the SDK changed…): a kind with words. */
   disabledReason: z.string().nullable(),
+  builtin: z.string().nullable(),
   /** The hash a write to it is checked against: it moves with every change. */
   hash: z.string(),
   latest: versionSchema, live: versionSchema.nullable(),

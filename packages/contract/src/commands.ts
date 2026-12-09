@@ -873,7 +873,7 @@ const definitions = {
     text('source', 'instruction when the user asked for the new snippet; left out, the user\'s lists show an AI\'s snippet as added on its own judgment'),
     text('expectedRevision', 'Current revision (snippet list)'),
   ], { output: snippetsResponseSchema, help: help(snippetHelp,
-    'With --snippet, an option left out keeps its current value; a new snippet needs --text-file and is the last of the list. Answers every snippet and the new revision.') }),
+    'With --snippet, an option left out keeps its current value; a new snippet needs --text-file. Snippets added by a task Run are always marked as AI additions. Answers every snippet and the new revision.') }),
   'snippet/delete': command('write', 'Delete a snippet', snippetDeleteInput, [
     text('snippet', 'Snippet ID (snippet list)'), text('expectedRevision', 'Current revision (snippet list)'),
   ], { output: snippetsResponseSchema, help: help('Answers the snippets left and the new revision.') }),

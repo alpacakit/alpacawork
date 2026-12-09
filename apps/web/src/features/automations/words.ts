@@ -62,11 +62,21 @@ export function whenText(t: T, when: Facts["when"], timezone: string, compact = 
       return skills.length ? t("trigger.withSkills", { text, skills: skills.length === 1
         ? t("trigger.usedOne", { skill: skills[0] }) : t("trigger.usedAny", { skills: skills.join(join) }) }) : text;
     }
+    case "run": {
+      const to = listOf(where.to).map(value => say(t, `trigger.runState.${value}`)).join(join);
+      const role = listOf(where.role);
+      const who = say(t, `trigger.runWho.${role.length === 1 ? role[0] : "ai"}`);
+      return say(t, textKey, { who, to });
+    }
     case "message": {
       const by = where.by === "ai" ? "ai" : "human";
       const types = listOf(where.type);
-      if (types.length === 1) return say(t, `${textKey}.${by}.${types[0]}`);
-      const who = say(t, `trigger.who.${by}`);
+      const roles = listOf(where.role);
+      if (types.length === 1 && (!roles.length || (roles.length === 1 && roles[0] === "user")))
+        return say(t, `${textKey}.${by}.${types[0]}`);
+      if (types.length === 1 && roles.length === 1 && roles[0] === "coordinator" && types[0] === "instruction")
+        return t("trigger.coordinatorInstruction");
+      const who = roles.length ? roles.map(role => say(t, `trigger.role.${role}`)).join(join) : say(t, `trigger.who.${by}`);
       return types.length ? say(t, `${textKey}.many`, { who, kinds: types.map(type => say(t, `trigger.kind.${type}`)).join(join) })
         : say(t, `${textKey}.any`, { who });
     }
@@ -109,7 +119,7 @@ export function limitsText(t: T, limits: Facts["limits"]): string {
 }
 
 /** An AI row as the input names a model: its model and effort (`haiku(low)`). */
-export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { model: row.model, ...row.effort ? { effort: row.effort } : {} } }).full;
+export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { ...row.model ? { model: row.model } : {}, ...row.effort ? { effort: row.effort } : {} } }).full;
 
 /**
  * The AI it may use, as one line: what it asks in short ("judges with haiku(low), up to 20 a day") and whom it gives a

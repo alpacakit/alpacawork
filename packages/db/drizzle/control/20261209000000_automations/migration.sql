@@ -19,8 +19,39 @@ BEGIN SELECT RAISE(ABORT,'task log is immutable'); END;
 CREATE TRIGGER task_log_event_sequence_insert BEFORE INSERT ON task_log WHEN NEW.event_sequence IS NOT NULL
 BEGIN SELECT RAISE(ABORT,'task log event sequence is assigned on insert'); END;
 --> statement-breakpoint
+CREATE TABLE run_events (
+  id TEXT PRIMARY KEY,
+  event_sequence INTEGER NOT NULL UNIQUE CHECK(event_sequence > 0),
+  run_id INTEGER NOT NULL REFERENCES runs(id),
+  "to" TEXT NOT NULL CHECK("to" IN ('running','succeeded','failed','stopped')),
+  at TEXT NOT NULL
+) STRICT;
+--> statement-breakpoint
+CREATE INDEX run_events_recent ON run_events(julianday(at),event_sequence);
+--> statement-breakpoint
+CREATE VIEW automation_event_tail AS SELECT max(
+  coalesce((SELECT max(event_sequence) FROM task_log),0),
+  coalesce((SELECT max(event_sequence) FROM run_events),0)
+) AS sequence;
+--> statement-breakpoint
 CREATE TRIGGER task_log_event_sequence_assign AFTER INSERT ON task_log BEGIN
-  UPDATE task_log SET event_sequence=(SELECT coalesce(max(event_sequence),0)+1 FROM task_log) WHERE id=NEW.id;
+  UPDATE task_log SET event_sequence=(SELECT sequence+1 FROM automation_event_tail) WHERE id=NEW.id;
+END;
+--> statement-breakpoint
+CREATE TRIGGER run_event_state_change AFTER UPDATE OF record ON runs
+WHEN NEW.task_id IS NOT NULL AND OLD.state<>NEW.state AND (
+  (NEW.state='running' AND NEW.attempt=0)
+  OR NEW.state='succeeded'
+  OR (NEW.state='failed' AND json_extract(NEW.record,'$.supersededBy') IS NULL)
+  OR (NEW.state='cancelled' AND json_extract(NEW.record,'$.reason') IN ('stopped','scope_invalidated'))
+)
+BEGIN
+  INSERT INTO run_events(id,event_sequence,run_id,"to",at)
+  SELECT 'R'||NEW.id||'.'||state."to", sequence+1, NEW.id, state."to",
+    json_extract(NEW.record,CASE WHEN NEW.state='running' THEN '$.started_at' ELSE '$.ended_at' END)
+  FROM automation_event_tail CROSS JOIN (
+    SELECT CASE NEW.state WHEN 'cancelled' THEN 'stopped' ELSE NEW.state END AS "to"
+  ) state;
 END;
 --> statement-breakpoint
 CREATE TABLE automation_cursor (
@@ -28,7 +59,7 @@ CREATE TABLE automation_cursor (
   event_sequence INTEGER NOT NULL CHECK(event_sequence >= 0)
 ) STRICT;
 --> statement-breakpoint
-INSERT INTO automation_cursor SELECT 1,coalesce(max(event_sequence),0) FROM task_log;
+INSERT INTO automation_cursor SELECT 1,sequence FROM automation_event_tail;
 --> statement-breakpoint
 CREATE TABLE analysis_run_skills (
   run_id INTEGER PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
@@ -50,7 +81,8 @@ CREATE TABLE automations (
   revision INTEGER NOT NULL CHECK(revision>0),
   activation_revision INTEGER,
   activation_epoch INTEGER,
-  disabled_reason TEXT CHECK(disabled_reason IN ('consecutive_failures','program_contract_changed')),
+  builtin TEXT,
+  disabled_reason TEXT CHECK(disabled_reason IN ('consecutive_failures','program_contract_changed','ai_unavailable')),
   next_at TEXT,
   event_after INTEGER CHECK(event_after>=0),
   next_run_number INTEGER NOT NULL DEFAULT 1 CHECK(next_run_number>0),
@@ -61,6 +93,8 @@ CREATE TABLE automations (
   CHECK(enabled=0 OR (deleted=0 AND disabled_reason IS NULL)),
   CHECK(enabled=1 OR (next_at IS NULL AND event_after IS NULL))
 ) STRICT;
+--> statement-breakpoint
+CREATE UNIQUE INDEX automation_builtin ON automations(project_task_id,builtin) WHERE builtin IS NOT NULL;
 --> statement-breakpoint
 CREATE INDEX automation_project ON automations(project_task_id,number) WHERE deleted=0;
 --> statement-breakpoint
@@ -86,7 +120,7 @@ CREATE TABLE automation_versions (
 --> statement-breakpoint
 CREATE TABLE automation_pending_skill_events (
   automation_id TEXT NOT NULL REFERENCES automations(id),
-  event_sequence INTEGER NOT NULL REFERENCES task_log(event_sequence),
+  event_sequence INTEGER NOT NULL CHECK(event_sequence>0),
   PRIMARY KEY(automation_id,event_sequence)
 ) STRICT;
 --> statement-breakpoint

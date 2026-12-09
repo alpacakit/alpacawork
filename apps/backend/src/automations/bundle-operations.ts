@@ -161,13 +161,13 @@ const recordKind = (record: TaskLog): TaskView['records'][number]['kind'] | null
 function taskRecords(db: DatabaseSync, taskUuid: string): TaskView['records'] {
   const rows = db.prepare(`SELECT ${TASK_RECORD_COLUMNS},x.text AS answer_body,q.body AS request_body FROM task_log l
     ${TASK_RECORD_JOINS} LEFT JOIN log_texts x ON x.log_id=l.id
-    WHERE l.task_id=? AND (l.kind IN ('reported','asked','answered','review_approved') OR q.purpose='review_send_back')
+    WHERE l.task_id=? AND (l.kind IN ('reported','asked','answered','review_approved') OR q.purpose IN ('review_send_back','instruction') AND json_extract(q.author,'$.kind')<>'automation')
     ORDER BY l.ordinal DESC LIMIT 50`).all(taskUuid);
   return rows.flatMap(row => {
-    const record = taskEvent(row, null), kind = recordKind(record);
+    const record = taskEvent(row, null), kind = row.purpose === 'instruction' ? 'instruction' : recordKind(record);
     if (!kind) return [];
     const by = record.actor.kind === 'automation' ? 'automation' : record.actor.kind === 'placement' ? 'ai' : 'human';
-    let body = kind === 'answer' ? row.answer_body : kind === 'send_back' ? row.request_body : record.description;
+    let body = kind === 'answer' ? row.answer_body : (kind === 'send_back' || kind === 'instruction') ? row.request_body : record.description;
     if (kind === 'question' && record.decide)
       body = [record.description, questionText(record.decide as FieldItem[])].filter(Boolean).join('\n\n');
     const { shortened, truncated } = bounded(typeof body === 'string' ? body : record.description ?? '', 16_384);
@@ -431,7 +431,7 @@ async function askAi(root: string, ctx: BundleOperationContext, phase: BundlePha
       try {
         const reply = await transport(executable, JSON.stringify({ ...material, ...(input.schema === undefined ? {} : { schema: input.schema }),
           ...(validationIssues ? { validationIssues } : {}) }), deadline, expectedModel, undefined,
-        { model: settings.model, effort: settings.effort, systemPrompt });
+        { model: settings.model ?? 'haiku', effort: settings.effort ?? 'low', systemPrompt });
         usage = reply.usage;
         if (deadline.aborted || reply.kind !== 'answer') {
           refusal = new AlpacaworkError('temporary', name, 'The AI did not return a tool-free answer');

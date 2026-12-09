@@ -130,7 +130,7 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
     });
     return () => cancelAnimationFrame(frame);
   }, [focusDestination, pane]);
-  const beforeOn = (reading === automation.latest.digest && needsBefore(automation.latest)) || !automation.everEnabled && !automation.enabled;
+  const beforeOn = (reading === automation.latest.digest && needsBefore(automation.latest)) || !automation.everEnabled && !automation.enabled && !automation.disabledReason;
   const attention = automationAttention(automation);
   return <>
     <div data-head-title className={`relative -mx-4 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
@@ -400,6 +400,10 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
       content: <DestinationRows automation={automation} names={facts.outside} /> }] : []),
   ];
   return <div data-automation-about>
+    {automation.builtin && <div className="mb-3 space-y-1 text-sm text-muted">
+      <p className="m-0">{t("builtin.about")}</p>
+      {automation.latest.savedBy.kind !== "system" && <p className="m-0">{t("builtin.changed")}</p>}
+    </div>}
     <ol data-automation-flow role="list" className="m-0 list-none p-0">
       {stages.map(({ key, icon, title, action, content }, index) => <li key={key} data-automation-stage={key}>
         {index > 0 && <Icon name="arrowDown" aria-hidden="true" className="mx-auto block h-[18px] w-4 text-soft" />}
@@ -417,7 +421,7 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
       {busiest > 0 && busiest >= facts.limits.perDay * 0.8 && <span className="text-muted">{t("join")}{t("about.nearLimit", { count: busiest })}</span>}
     </Fact></SummaryGrid>
     <ProgramSpecs docs={docs} />
-    <DeleteSection automation={automation} />
+    {!automation.builtin && <DeleteSection automation={automation} />}
   </div>;
 }
 
@@ -502,6 +506,7 @@ function CodePane({ automation }: { automation: Automation }) {
             const status = each.digest === live?.digest ? "live" : automation.awaitingEnable && each.digest === latest.digest ? "pending" : undefined;
             const at = `${formatCalendarDate(Date.parse(each.savedAt), now, i18n.language)} ${formatClock(each.savedAt)}`;
             const label = [t("code.versionNumber", { number: each.number }), at];
+            if (each.builtin) label.push(t("builtin.savedBy"));
             if (status) label.push(status === "live" ? t("code.running") : t("mark.awaiting"));
             return <option key={each.digest} value={each.digest} data-version-status={status}>{label.join(t("join"))}</option>;
           })}

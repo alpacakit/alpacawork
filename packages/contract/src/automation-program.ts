@@ -5,7 +5,8 @@ import { TASK_BASE_STATES } from '@alpacawork/raw/task-enums';
 import { AUTOMATION_SIGNAL_DATA_BYTES, signalSenderSchema } from './automation.js';
 import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
-import { digestSchema, taskIdSchema, taskStateSchema } from './fields.js';
+import { RUN_STATE_REASONS } from './run-contract.js';
+import { digestSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
 
 export const AUTOMATION_BUNDLE_LIMITS = { files: 20, fileBytes: 65_536, totalBytes: 262_144, entry: 'main.ts' } as const;
 export const AUTOMATION_BUNDLE_EXTENSIONS = ['.ts', '.mts', '.js', '.mjs', '.json'] as const;
@@ -40,14 +41,21 @@ const stateWhere = z.strictObject({ from: states.optional(), to: states, userReq
 }).refine(({ from, to, userRequestedOnly }) => (from === undefined ? TASK_BASE_STATES : [from].flat())
   .some(before => [to].flat().some(after => mayChangeTaskBaseState(before, after, userRequestedOnly))),
   { path: ['to'], error: 'Choose at least one state change the task can make' });
-export const automationMessages = { human: ['answer', 'send_back', 'accept'], ai: ['report', 'question'] } as const;
+export const automationMessages = { human: ['answer', 'send_back', 'accept', 'instruction'], ai: ['report', 'question', 'instruction'] } as const;
+export const automationMessageRoles = { human: ['user', 'coordinator'], ai: ['owner', 'member'] } as const;
 const messageWhere = z.discriminatedUnion('by', [
-  z.strictObject({ by: z.literal('human'), type: oneOrMore(automationMessages.human, 'Choose an answer, send-back, or acceptance for a person').optional(),
-    contains: nonblank(500).optional(), ...taskFilter }),
-  z.strictObject({ by: z.literal('ai'), type: oneOrMore(automationMessages.ai, 'Choose a report or question for AI').optional(),
-    contains: nonblank(500).optional(), ...taskFilter }),
+  z.strictObject({ by: z.literal('human'), type: oneOrMore(automationMessages.human).optional(),
+    role: oneOrMore(automationMessageRoles.human).optional(), contains: nonblank(500).optional(), ...taskFilter }),
+  z.strictObject({ by: z.literal('ai'), type: oneOrMore(automationMessages.ai).optional(),
+    role: oneOrMore(automationMessageRoles.ai).optional(), contains: nonblank(500).optional(), ...taskFilter }),
 ]);
-const messageKinds = [...automationMessages.human, ...automationMessages.ai] as const;
+const messageKinds = ['answer', 'send_back', 'accept', 'instruction', 'report', 'question'] as const;
+export const automationRunStates = ['running', 'succeeded', 'failed', 'stopped'] as const;
+const run = z.strictObject({
+  id: runIdSchema, role: z.enum(automationMessageRoles.ai), agent: name,
+  model: name.nullable(), effort: name.nullable(), reason: z.enum(RUN_STATE_REASONS.failed).nullable(),
+  startedAt: date.nullable(), endedAt: date.nullable(),
+});
 
 function oneOrMore<const T extends readonly [string, ...string[]]>(choices: T, error?: string) {
   const item = z.enum(choices);
@@ -60,15 +68,15 @@ const taskMatches = (where: { includeAutomated?: boolean }, event: { task: z.inf
   !!where.includeAutomated || !evidence?.automated && event.task.origin === null;
 
 type EventDisplay = { title: string | null; fields: [string, string][] };
-const taskDisplay = (event: { task: { id: string }; title: string }, fields: EventDisplay['fields']): EventDisplay =>
-  ({ title: `${event.task.id} ${event.title}`, fields: [['task', event.task.id], ...fields] });
+const taskDisplay = (event: { task: { id: string; title?: string }; title: string }, fields: EventDisplay['fields']): EventDisplay =>
+  ({ title: `${event.task.id} ${event.title || event.task.title || ""}`, fields: [['task', event.task.id], ...fields] });
 const taskExample = { task: { id: 'T1', title: '', state: 'waiting', userRequested: true, origin: null }, title: '', description: '' };
 
 function eventDefinition<const K extends string, const Source extends string, W extends z.ZodType, E extends z.ZodObject>(kind: K, where: W, event: E,
   definition: {
-    textKey: string; textFormat?: 'schedule' | 'state' | 'message';
+    textKey: string; textFormat?: 'schedule' | 'state' | 'message' | 'run';
     source: Source; coalesce?: boolean; candidates: 'next' | 'task' | 'retained';
-    taskRecord?: { event: 'state_changed' | 'message_received'; fields: readonly string[] };
+    taskRecord?: { event: 'state_changed' | 'message_received' | 'run_state_changed'; fields: readonly string[] };
     matches: (where: z.output<W>, event: z.output<E>, evidence?: MatchEvidence) => boolean;
     example: (at: string) => object;
     written?: (at: string, input: unknown) => object;
@@ -99,14 +107,29 @@ export const automationEvents = {
       display: event => taskDisplay(event, [['from', event.from], ['to', event.to]]),
     }),
   'task.message': eventDefinition('task.message', messageWhere,
-    eventBase.extend({ kind: z.literal('task.message'), ...words, by: z.enum(['human', 'ai']), type: z.enum(messageKinds) })
-      .refine(({ by, type }) => (automationMessages[by] as readonly string[]).includes(type), { path: ['type'], message: 'Choose a message kind for the sender' }), {
+    eventBase.extend({ kind: z.literal('task.message'), ...words, by: z.enum(['human', 'ai']), type: z.enum(messageKinds),
+      role: z.enum([...automationMessageRoles.human, ...automationMessageRoles.ai]) })
+      .refine(({ by, type }) => (automationMessages[by] as readonly string[]).includes(type), { path: ['type'], message: 'Choose a message kind for the sender' })
+      .refine(({ by, role }) => (automationMessageRoles[by] as readonly string[]).includes(role),
+        { path: ['role'], message: 'Choose a role for the sender' }), {
       textKey: 'trigger.message', textFormat: 'message', source: 'task_event', candidates: 'task',
-      taskRecord: { event: 'message_received', fields: ['by', 'type'] },
+      taskRecord: { event: 'message_received', fields: ['by', 'type', 'role'] },
       matches: (where, event, evidence) => taskMatches(where, event, evidence) && where.by === event.by && anyOf<string>(where.type, event.type)
+        && anyOf<string>(where.role, event.role)
         && (!where.contains || event.title.includes(where.contains) || (evidence?.description ?? event.description).includes(where.contains)),
-      example: () => ({ ...taskExample, by: 'human', type: 'send_back' }),
+      example: () => ({ ...taskExample, by: 'human', type: 'instruction', role: 'user' }),
       display: event => taskDisplay(event, [['by', event.by], ['type', event.type]]),
+    }),
+  'run.state_changed': eventDefinition('run.state_changed',
+    z.strictObject({ to: oneOrMore(automationRunStates), role: oneOrMore(automationMessageRoles.ai).optional(), ...taskFilter }),
+    eventBase.extend({ kind: z.literal('run.state_changed'), ...words, to: z.enum(automationRunStates), run }), {
+      textKey: 'trigger.run', textFormat: 'run', source: 'task_event', candidates: 'task',
+      taskRecord: { event: 'run_state_changed', fields: ['to', 'run'] },
+      matches: (where, event, evidence) => taskMatches(where, event, evidence)
+        && anyOf(where.to, event.to) && anyOf(where.role, event.run.role),
+      example: () => ({ ...taskExample, to: 'failed', run: { id: 'R1', role: 'owner', agent: 'claude',
+        model: 'haiku', effort: 'low', reason: 'exit', startedAt: null, endedAt: null } }),
+      display: event => taskDisplay(event, [['run', event.run.id], ['runState', event.to], ['role', event.run.role]]),
     }),
   signal: eventDefinition('signal', z.undefined().optional(),
     eventBase.extend({ kind: z.literal('signal'), count: positive, firstAt: date, lastAt: date, items: z.array(signalItem).max(20) }), {
@@ -159,7 +182,8 @@ export function automationWrittenEvent(kind: AutomationEventKind, at: string, va
   return { kind, ref: `written-${at}`, at, manual: true, ...fields };
 }
 
-const ai = z.strictObject({ agent: name, model: name, effort: name });
+const ai = z.strictObject({ agent: name, model: name.nullable(), effort: name.nullable() });
+export type AutomationAi = z.infer<typeof ai>;
 export const automationConfigSchema = z.strictObject({
   on: automationOnSchema,
   timezone: text(128).optional(),
@@ -182,7 +206,7 @@ export type AutomationConfig = z.infer<typeof automationConfigSchema>;
 
 export const automationTaskRecordSchema = z.strictObject({
   at: date, by: z.enum(['human', 'ai', 'automation']),
-  kind: z.enum(['report', 'question', 'answer', 'send_back', 'accept', 'comment']),
+  kind: z.enum(['report', 'question', 'answer', 'send_back', 'accept', 'instruction', 'comment']),
   title: z.string(), description: bytes(16_384), truncated: z.literal(true).optional(),
 });
 const sdkTask = task.extend({ id: z.string(), records: z.array(automationTaskRecordSchema).max(50),
@@ -373,6 +397,7 @@ export const automationWeekSchema = z.strictObject({
   skippedBy: z.array(z.strictObject({ reason: z.string(), count })),
 });
 export const automationProgramViewSchema = z.strictObject({
+  builtin: name.nullable(),
   id: automationIdSchema, project: taskIdSchema, name, hash: digestSchema, enabled: z.boolean(), disabledReason: z.string().nullable(),
   latest: automationVersionSchema, live: automationVersionSchema.nullable(), awaitingEnable: z.boolean(),
   everEnabled: z.boolean(), nextAt: date.nullable(), week: automationWeekSchema,
@@ -383,7 +408,7 @@ export type AutomationProgramView = z.infer<typeof automationProgramViewSchema>;
 export const automationProgramViewResultSchema = z.strictObject({ automation: automationProgramViewSchema });
 export const automationProgramSaveResultSchema = automationProgramViewResultSchema.extend({ saved: automationVersionSchema });
 export const automationProgramListResultSchema = z.strictObject({
-  automations: z.array(automationProgramViewSchema.pick({ id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
+  automations: z.array(automationProgramViewSchema.pick({ builtin: true, id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
     awaitingEnable: true, everEnabled: true, nextAt: true, week: true, lastRun: true, attention: true }).extend({ latest: automationVersionSchema.pick({ facts: true, docs: true, review: true, missingDestinations: true }) })),
   counts: z.strictObject({ enabled: count, draft: count, stopped: count }),
   today: z.strictObject({ aiCalls: count, outside: count }),

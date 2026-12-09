@@ -138,7 +138,8 @@ export function fieldWords(t: ReturnType<typeof useTranslation<"automations">>["
   const say = (key: string) => (t as unknown as (key: string, options?: object) => string)(key, { defaultValue: "" });
   const label = say(`field.${name}`) || name;
   const words = name === "from" || name === "to" ? taskStateText(t, value) : name === "by" ? say(`field.by_${value}`) : name === "type" ? say(`trigger.kind.${value}`)
-    : name === "scheduledAt" ? formatClock(value) : "";
+    : name === "scheduledAt" ? formatClock(value)
+    : name === "runState" ? say(`trigger.runState.${value}`) : name === "role" ? say(`trigger.role.${value}`) : "";
   return [label, words || value];
 }
 export const fieldsText = (t: ReturnType<typeof useTranslation<"automations">>["t"], kind: string, fields: readonly (readonly [string, string])[]) =>

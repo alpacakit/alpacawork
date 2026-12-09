@@ -28,7 +28,8 @@
   },
   "attention": {
     "failedOff": "Desligada por falhas",
-    "stopping": "Parando"
+    "stopping": "Parando",
+    "builtinAiUnavailable": "IA indisponível"
   },
   "band": {
     "acknowledgeOn": "Revisar apontamentos e ligar",
@@ -139,7 +140,9 @@
     "sha": "Commit",
     "task": "Tarefa",
     "to": "Depois",
-    "type": "Tipo"
+    "type": "Tipo",
+    "role": "Função",
+    "runState": "Estado da execução"
   },
   "group": {
     "attention": "Requer atenção",
@@ -233,7 +236,8 @@
   "reason": {
     "consecutive_failures": "Falhou 3 vezes seguidas.",
     "program_contract_changed": "Esta versão não pode mais ser executada após uma atualização do alpacawork.",
-    "withDetail": "{{reason}} {{detail}}"
+    "withDetail": "{{reason}} {{detail}}",
+    "builtinAiUnavailable": "É preciso ter Claude para identificar instruções reutilizáveis."
   },
   "review": {
     "close": "Fechar",
@@ -356,7 +360,8 @@
       "answer": "resposta",
       "question": "pergunta",
       "report": "relatório",
-      "send_back": "devolução"
+      "send_back": "devolução",
+      "instruction": "Instrução"
     },
     "message": {
       "ai": {
@@ -364,7 +369,8 @@
         "answer": "Quando a IA responde",
         "question": "Quando a IA pergunta",
         "report": "Quando a IA informa",
-        "send_back": "Quando a IA devolve"
+        "send_back": "Quando a IA devolve",
+        "instruction": "Quando a IA dá uma instrução"
       },
       "any": "Quando chega uma mensagem de {{who}}",
       "human": {
@@ -372,7 +378,8 @@
         "answer": "Quando você responde",
         "question": "Quando você pergunta",
         "report": "Quando você informa",
-        "send_back": "Quando você devolve"
+        "send_back": "Quando você devolve",
+        "instruction": "Quando você dá uma instrução"
       },
       "many": "Quando chega {{kinds}} de {{who}}"
     },
@@ -390,7 +397,26 @@
       "ai": "IA",
       "human": "você"
     },
-    "withSkills": "{{text}} ({{skills}})"
+    "withSkills": "{{text}} ({{skills}})",
+    "coordinatorInstruction": "Quando o coordenador dá uma instrução",
+    "run": "Quando {{who}} {{to}}",
+    "runWho": {
+      "ai": "uma execução de IA",
+      "owner": "a execução da IA responsável",
+      "member": "a execução de uma IA da equipe"
+    },
+    "runState": {
+      "running": "começa",
+      "succeeded": "termina com sucesso",
+      "failed": "falha",
+      "stopped": "é interrompida"
+    },
+    "role": {
+      "user": "Você",
+      "coordinator": "Coordenador",
+      "owner": "IA responsável",
+      "member": "IA da equipe"
+    }
   },
   "try": {
     "badData": "Confira o formato JSON e os campos preenchidos.",
@@ -446,5 +472,13 @@
     "next": "Próxima automação",
     "previous": "Automação anterior"
   },
-  "sentenceEnd": "."
+  "sentenceEnd": ".",
+  "builtin": {
+    "savedBy": "Salva pelo alpacawork",
+    "badge": "Inclusa",
+    "about": "Esta automação vem com o alpacawork. Você pode desativá-la.",
+    "notice": "O alpacawork adicionou uma automação que identifica verificações e trechos reutilizáveis em instruções. Você pode desativá-la.",
+    "dismiss": "Entendi",
+    "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork."
+  }
 }

@@ -26,7 +26,8 @@
   },
   "attention": {
     "failedOff": "Off after failures",
-    "stopping": "Stopping"
+    "stopping": "Stopping",
+    "builtinAiUnavailable": "AI unavailable"
   },
   "band": {
     "acknowledgeOn": "Review findings and turn on",
@@ -134,7 +135,9 @@
     "sha": "Commit",
     "task": "Task",
     "to": "After",
-    "type": "Kind"
+    "type": "Kind",
+    "role": "Role",
+    "runState": "Run status"
   },
   "group": {
     "attention": "Needs attention",
@@ -226,7 +229,8 @@
   "reason": {
     "consecutive_failures": "Failed 3 times in a row.",
     "program_contract_changed": "This version can no longer run after an alpacawork update.",
-    "withDetail": "{{reason}} {{detail}}"
+    "withDetail": "{{reason}} {{detail}}",
+    "builtinAiUnavailable": "Recognizing reusable guidance requires Claude."
   },
   "review": {
     "close": "Close",
@@ -345,7 +349,8 @@
       "answer": "answer",
       "question": "question",
       "report": "report",
-      "send_back": "send-back"
+      "send_back": "send-back",
+      "instruction": "Instruction"
     },
     "message": {
       "ai": {
@@ -353,7 +358,8 @@
         "answer": "When AI answers",
         "question": "When AI asks a question",
         "report": "When AI reports",
-        "send_back": "When AI sends back"
+        "send_back": "When AI sends back",
+        "instruction": "AI gave an instruction"
       },
       "any": "When a message arrives from {{who}}",
       "human": {
@@ -361,7 +367,8 @@
         "answer": "When you answer",
         "question": "When you ask a question",
         "report": "When you report",
-        "send_back": "When you send back"
+        "send_back": "When you send back",
+        "instruction": "You gave an instruction"
       },
       "many": "When {{kinds}} arrives from {{who}}"
     },
@@ -379,7 +386,26 @@
       "ai": "AI",
       "human": "you"
     },
-    "withSkills": "{{text}} ({{skills}})"
+    "withSkills": "{{text}} ({{skills}})",
+    "coordinatorInstruction": "The coordinator gave an instruction",
+    "run": "When {{who}} {{to}}",
+    "runWho": {
+      "ai": "an AI run",
+      "owner": "the responsible AI’s run",
+      "member": "a member AI’s run"
+    },
+    "runState": {
+      "running": "starts",
+      "succeeded": "succeeds",
+      "failed": "fails",
+      "stopped": "is stopped"
+    },
+    "role": {
+      "user": "You",
+      "coordinator": "Coordinator",
+      "owner": "Responsible AI",
+      "member": "Member AI"
+    }
   },
   "try": {
     "badData": "Check the JSON format and the fields you entered.",
@@ -435,5 +461,13 @@
     "next": "Next automation",
     "previous": "Previous automation"
   },
-  "sentenceEnd": "."
+  "sentenceEnd": ".",
+  "builtin": {
+    "savedBy": "Saved by alpacawork",
+    "badge": "Built in",
+    "about": "This automation comes with alpacawork. You can turn it off.",
+    "notice": "alpacawork added an automation that finds reusable checks and snippets in instructions. You can turn it off.",
+    "dismiss": "Got it",
+    "changed": "Updates keep your changes. To go back, restore a version saved by alpacawork."
+  }
 }

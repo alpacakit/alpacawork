@@ -100,10 +100,10 @@ export const groupOf = (automation: Grouped): AutomationGroup =>
  * version waiting to be turned on.
  */
 export type NameMark = "draft" | "off" | "awaiting";
-export function nameMark(automation: Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable">): NameMark | null {
+export function nameMark(automation: Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable"> & Partial<Pick<Automation, "disabledReason">>): NameMark | null {
   if (automation.awaitingEnable) return "awaiting";
   if (automation.enabled) return null;
-  return automation.everEnabled ? "off" : "draft";
+  return automation.everEnabled || automation.disabledReason ? "off" : "draft";
 }
 
 /** Which day a time falls on, from `now`, in the screen's own time zone: today, tomorrow, or another date. */

@@ -108,3 +108,56 @@ test('an automation descendant cannot trigger AI from its words even after a mov
       where: { by: 'ai', type: 'question' } }, event), false);
   });
 });
+
+test('Run lifecycle and instructions enter the same ordered stream and can be tried by reference', async t => {
+  const flow = await taskFlow(t);
+  const task = await flow.task('Run through the lifecycle', { userRequested: true });
+  const first = await flow.work(task);
+  const joined = await flow.request(task);
+  flow.store(store => store.write(tx => tx.finish({ ...tx.get(joined.runId)!, state: 'joined',
+    into: first.runId, ended_at: new Date().toISOString() }, { state: 'missing', text: null })));
+  const replacement = flow.store(store => store.write(tx => {
+    const run = tx.get(first.runId)!;
+    const next = tx.create({ task: run.task, placementId: run.placementId, requestId: run.requestId, role: run.role,
+      agent: run.agent, caller: run.caller, continues: false, resumes: null, cwd: run.cwd, launch: run.launch,
+      session: run.session, attempt: 1, firstRunId: run.id }, '');
+    tx.finish({ ...run, state: 'failed', reason: 'exit', supersededBy: next.id, ended_at: new Date().toISOString() },
+      { state: 'missing', text: null });
+    tx.update({ ...next, state: 'running', started_at: new Date().toISOString() });
+    return { ...task, runId: next.id };
+  }));
+  flow.end(replacement);
+  const child = await flow.task('Child task', { parentId: task.id });
+  const parent = await flow.work(task);
+  const failed = await flow.work(child, parent);
+  flow.end(failed, 'failed');
+  flow.end(parent, 'cancelled');
+
+  const now = new Date();
+  const { bundleEventCandidates, bundleEventChoice } = await import('@alpacawork/backend/test-dist/automations/bundle-events.js');
+  const { taskEventTail } = await import('@alpacawork/backend/test-dist/control/task-history.js');
+  flow.store(({ connection: db }) => {
+    const events = Array.from({ length: taskEventTail(db) }, (_, index) => readTaskEvents(db, index + 1)).flat();
+    const changes = events.filter(event => event.event === 'run_state_changed');
+    assert.deepEqual(changes.map(event => event.key), [
+      first.runId + '.running', replacement.runId + '.succeeded', parent.runId + '.running',
+      failed.runId + '.running', failed.runId + '.failed', parent.runId + '.stopped',
+    ]);
+    assert.equal(changes[0]!.description, 'Do the work');
+    assert.equal(changes[0]!.run.endedAt, null);
+    assert.equal(changes[1]!.description, 'done');
+    assert.equal(changes[4]!.run.reason, 'exit');
+    assert.equal(changes[4]!.description, '');
+    const instructions = events.filter(event => event.event === 'message_received' && event.type === 'instruction');
+    assert.deepEqual([...new Set(instructions.map(event => event.role))], ['user', 'owner']);
+    assert.ok(instructions[0]!.sequence < changes[0]!.sequence);
+    assert.ok(changes[0]!.sequence < instructions[1]!.sequence);
+
+    const config: AutomationConfig = { on: { event: 'run.state_changed', where: { to: ['failed', 'stopped'], role: 'owner' } },
+      limits: { perDay: 5 } };
+    const candidates = bundleEventCandidates(db, flow.root, config, flow.project, null, now);
+    assert.deepEqual(candidates.map(event => event.ref), [parent.runId + '.stopped', failed.runId + '.failed']);
+    assert.deepEqual(bundleEventChoice(db, flow.root, config, flow.project, null, { event: candidates[1]!.ref }, now), candidates[1]);
+    assert.deepEqual(readTaskEventReference(db, 'P999', candidates[1]!.ref), []);
+  });
+});
