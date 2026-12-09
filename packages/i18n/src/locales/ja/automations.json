@@ -32,9 +32,9 @@
     "beforeNewTitle": "新しい版をオンにする前に",
     "beforeTitle": "オンにする前に",
     "checkAi": "AI の設定で使える状態にするか、別の AI を使うようコーディネーターに頼んでください。",
-    "checkDelivery": "もう一度試す前に、送り先で届いているか確かめてください。",
-    "checkDestination": "送り先の設定と相手側の状態を確かめてから、試してください。",
-    "checkProgram": "履歴で失敗の経緯を確かめ、必要ならコーディネーターに修正を頼んでください。",
+    "checkDelivery": "もう一度試す前に、送り先に届いているか確かめてください。",
+    "checkDestination": "送り先の設定と相手側の状態を確かめてから、もう一度試してください。",
+    "checkProgram": "履歴で失敗した内容を確認し、必要ならコーディネーターに修正を頼んでください。",
     "checkTimeout": "処理を短くするか、時間の上限を延ばすようコーディネーターに頼んでください。",
     "destinationsMissing": "送り先を設定するとオンにできます",
     "diff": "違いを見る",
@@ -51,7 +51,7 @@
     "switchVersion": "新しい版に替える",
     "tried": "試行結果",
     "turnOn": "オンにする",
-    "updateProgram": "コーディネーターに更新を頼み、更新した版をオンにしてください。"
+    "updateProgram": "コーディネーターに更新を頼み、新しい版をオンにしてください。"
   },
   "cancel": "やめる",
   "code": {
@@ -114,7 +114,7 @@
     "rest": "下書き・オフ"
   },
   "hook": {
-    "cli": "この PC からは CLI でも送れます（{{command}}）。",
+    "cli": "この PC からは CLI でも呼び出せます（{{command}}）。",
     "copy": "受信 URL をコピー",
     "example": "呼び出し例（URL はシークレットから読み込みます）",
     "exampleCopy": "呼び出し例をコピー",
@@ -127,7 +127,7 @@
     "remakeCaller": "呼び出し側の URL を更新するまで、「{{name}}」は HTTP では動きません。",
     "remakeCallerAt": "最後の HTTP 呼び出しは {{time}} です。呼び出し側の URL を更新するまで、「{{name}}」は HTTP では動きません。",
     "remakeTitle": "受信 URL を作り直す",
-    "secret": "この URL を知っていれば実行できるため、シークレットとして管理してください（この PC と同じネットワークから届きます）。",
+    "secret": "URL だけで実行できるため、会話やリポジトリに貼らないでください。VPN 内からのみ届き、GitHub など外部サービスからは届きません。",
     "show": "表示",
     "url": "受信 URL",
     "urlFailed": "受信 URL を読み込めませんでした"
@@ -187,14 +187,14 @@
     "trialTip": "自動実行 {{id}}「{{name}}」の試し実行で作成"
   },
   "outside": {
-    "tasks_other": "1回に{{count}}件まで作る"
+    "tasks_other": "1回に{{count}}件まで作成"
   },
   "pane": {
     "about": "説明",
     "code": "中身"
   },
   "reason": {
-    "consecutive_failures": "3回続けて失敗したためオフになりました。",
+    "consecutive_failures": "3回続けて失敗しました。",
     "program_contract_changed": "alpacawork の更新で、この版を動かせなくなりました。"
   },
   "review": {
@@ -228,12 +228,12 @@
     "noLine": "—",
     "output": "出力の末尾を見る",
     "outputHide": "出力の末尾を閉じる",
-    "pending_other": "合図 {{count}}件をまとめて待機中です。実行できる状態になったら1回動きます",
+    "pending_other": "外部呼び出し {{count}}件をまとめて待機中です。実行できる状態になったら1回動きます",
     "reason": {
       "ai_unavailable": "担当の AI が使えない状態でした（設定 → AI）",
       "answered": "送信先が HTTP {{status}} を返しました",
       "automation_expired": "終了期限を過ぎていました",
-      "cancelled": "キャンセルされました",
+      "cancelled": "手で止めました",
       "cooldown": "前の回から十分な間隔が空いていませんでした",
       "daily_limit": "1日の回数上限に達しました",
       "definition_changed": "自動実行の内容が変更されました",
@@ -267,9 +267,9 @@
       "temporary": "一時的なエラーで失敗しました",
       "unknown": "タスクを作成できませんでした",
       "unknown_result": "結果を確認できませんでした（届いたかは相手側で確認してください）",
-      "version_changed": "版が更新されたため見送りました"
+      "version_changed": "版が更新されました"
     },
-    "rejected": "条件に合わず見送り（{{reason}}）",
+    "rejected": "条件に合わず（{{reason}}）",
     "report": "報告",
     "requested": "<task/> に「{{title}}」を依頼しました",
     "seconds": "{{seconds}}秒",
@@ -295,11 +295,11 @@
     "weekly": "毎週 {{days}} {{times}}",
     "zone": "{{text}}（{{zone}}）"
   },
-  "sentenceJoin": "　",
+  "sentenceJoin": " ",
   "signal": {
     "commandNote": "再送するときは同じ <KEY> を使います。データを渡す場合は --data-file で指定してください。",
-    "copy": "送信コマンドをコピー",
-    "howToSend": "送信コマンド"
+    "copy": "呼び出しコマンドをコピー",
+    "howToSend": "呼び出しコマンド"
   },
   "trigger": {
     "contains": "「{{text}}」を含む",
@@ -333,14 +333,14 @@
     "or": "・",
     "other": "{{event}} が起きたとき",
     "schedule": "{{text}}",
-    "signal": "合図が届いたとき",
-    "signalShort": "合図",
+    "signal": "外部から呼び出されたとき",
+    "signalShort": "外部呼び出し",
     "state": "タスクが{{to}}になったとき",
     "stateFromTo": "{{from}}から{{to}}になったとき",
     "usedAny": "{{skills}} のいずれかを使ったタスク",
     "usedOne": "{{skill}} を使ったタスク",
-    "viaCli": "CLI から送信できます",
-    "viaHook": "HTTP 受信 URL あり · CLI からも送信できます",
+    "viaCli": "CLI から呼び出せます",
+    "viaHook": "HTTP 受信 URL あり · CLI からも呼び出せます",
     "who": {
       "ai": "AI",
       "human": "あなた"

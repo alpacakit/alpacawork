@@ -1,8 +1,8 @@
 {
   "about": {
-    "ai": "AI",
-    "destinations": "Sends to",
-    "facts": "How it runs",
+    "ai": "IA",
+    "destinations": "Destinos",
+    "facts": "Cómo funciona",
     "limits": "Límites",
     "nearLimit_many": "Cerca del límite diario (máximo en los últimos 7 días: {{count}} ejecuciones)",
     "nearLimit_one": "Cerca del límite diario (máximo en los últimos 7 días: {{count}} ejecución)",
@@ -10,9 +10,9 @@
     "returns": "Devuelve",
     "run": "Qué hace",
     "takes": "Recibe",
-    "tasks": "Tasks",
+    "tasks": "Tareas",
     "throws": "Falla cuando",
-    "trigger": "Condiciones",
+    "trigger": "Regla",
     "when": "Cuándo"
   },
   "actions": {
@@ -26,36 +26,36 @@
     "task": "Asigna tareas a {{ai}}"
   },
   "attention": {
-    "failedOff": "Off after failures",
+    "failedOff": "Desactivada por fallos",
     "stopping": "Deteniéndose"
   },
   "band": {
     "acknowledgeOn": "Revisar observaciones y activar",
-    "aiUnavailable": "Could not use {{ai}}.",
+    "aiUnavailable": "No se pudo usar {{ai}}.",
     "awaitingTitle": "Hay una versión nueva ({{time}})",
     "beforeNewTitle": "Antes de activar la versión nueva",
     "beforeTitle": "Antes de activarla",
-    "checkAi": "Enable it in AI settings or ask the coordinator to choose another AI.",
-    "checkDelivery": "Check whether the destination received it before trying again.",
-    "checkDestination": "Check the destination settings and whether it is responding before trying again.",
-    "checkProgram": "Check the failed step in History and ask the coordinator to fix it if needed.",
-    "checkTimeout": "Ask the coordinator to shorten the work or raise the time limit.",
+    "checkAi": "Actívala en la configuración de IA o pide al coordinador que use otra IA.",
+    "checkDelivery": "Comprueba si llegó al destino antes de volver a intentarlo.",
+    "checkDestination": "Comprueba la configuración del destino y si está respondiendo antes de volver a intentarlo.",
+    "checkProgram": "Revisa el paso que falló en el Historial y pide al coordinador que lo corrija si hace falta.",
+    "checkTimeout": "Pide al coordinador que acorte el proceso o amplíe el límite de tiempo.",
     "destinationsMissing": "Configura el destino para poder activarla.",
     "diff": "Ver cambios",
-    "direct": "Direct",
+    "direct": "Directo",
     "directNote": "Las operaciones que el programa realiza directamente no se pueden detener.",
     "discard": "Descartar versión nueva",
-    "failedTitle": "Failed at {{time}}",
+    "failedTitle": "Falló ({{time}})",
     "instruction": "Instrucción: {{text}}",
     "intentNothing": "No crea tareas ni realiza envíos externos",
     "madeByAsk": "Tu solicitud: «{{words}}»",
-    "offTitle": "Turned off at {{time}}",
+    "offTitle": "Desactivada ({{time}})",
     "readRuns": "Ver historial",
-    "review": "Review",
-    "switchVersion": "Switch to the new version",
-    "tried": "Preview",
+    "review": "Revisión",
+    "switchVersion": "Cambiar a la versión nueva",
+    "tried": "Prueba",
     "turnOn": "Activar",
-    "updateProgram": "Ask the coordinator to update the automation, then turn on the updated version."
+    "updateProgram": "Pide al coordinador que la actualice y luego activa la versión nueva."
   },
   "cancel": "Cancelar",
   "code": {
@@ -63,7 +63,7 @@
     "failed": "No se pudieron cargar los archivos",
     "noDiff": "No hay cambios en el código.",
     "showLive": "Versión actual",
-    "timeLimit": "Time limit {{duration}}",
+    "timeLimit": "Límite de tiempo: {{duration}}",
     "versions": "Cambiar versión"
   },
   "colon": ": ",
@@ -79,8 +79,8 @@
     "enter": "Configurar",
     "header": "Encabezado de autorización",
     "headerExample": "X-API-Key: abc123",
-    "missing": "Not set",
-    "note": "The authorization header is hidden after saving.",
+    "missing": "Sin configurar",
+    "note": "El encabezado de autorización se oculta después de guardar.",
     "reenter": "Cambiar",
     "save": "Guardar",
     "url": "URL de destino",
@@ -122,7 +122,7 @@
     "rest": "Borradores y desactivadas"
   },
   "hook": {
-    "cli": "También puedes enviar señales por CLI desde este PC ({{command}}).",
+    "cli": "También puedes llamarla por CLI desde este PC ({{command}}).",
     "copy": "Copiar URL de recepción",
     "example": "Ejemplo de llamada (la URL se lee desde un secreto)",
     "exampleCopy": "Copiar ejemplo de llamada",
@@ -135,7 +135,7 @@
     "remakeCaller": "«{{name}}» no se ejecutará por HTTP hasta que quien llama actualice a la URL nueva.",
     "remakeCallerAt": "Última llamada HTTP a las {{time}}. «{{name}}» no se ejecutará por HTTP hasta que quien llama actualice a la URL nueva.",
     "remakeTitle": "Volver a generar la URL de recepción",
-    "secret": "Cualquiera con esta URL puede ejecutar la automatización, así que guárdala como secreto (accesible desde la red de este PC).",
+    "secret": "Cualquiera con esta URL puede ejecutarla; no la pegues en conversaciones ni repositorios. Solo es accesible dentro de la VPN (servicios externos como GitHub no pueden llegar a ella).",
     "show": "Mostrar",
     "url": "URL de recepción",
     "urlFailed": "No se pudo cargar la URL de recepción"
@@ -182,8 +182,8 @@
     "sendFailed": "No se pudo enviar a {{host}}",
     "sent": "Envió a {{host}}",
     "wouldComment": "Escribir una nota en {{task}}",
-    "wouldCreate": "Create task “{{title}}”",
-    "wouldCreateAsk": "Create task “{{title}}” and assign it to {{ai}}",
+    "wouldCreate": "Crear la tarea «{{title}}»",
+    "wouldCreateAsk": "Crear la tarea «{{title}}» y asignarla a {{ai}}",
     "wouldSend": "Enviar a {{host}}"
   },
   "origin": {
@@ -197,17 +197,17 @@
     "trialTip": "Creada en una ejecución de prueba de {{id}} «{{name}}»"
   },
   "outside": {
-    "tasks_many": "Create up to {{count}} tasks per run",
-    "tasks_one": "Create up to {{count}} task per run",
-    "tasks_other": "Create up to {{count}} tasks per run"
+    "tasks_many": "Crear hasta {{count}} tareas por ejecución",
+    "tasks_one": "Crear hasta {{count}} tarea por ejecución",
+    "tasks_other": "Crear hasta {{count}} tareas por ejecución"
   },
   "pane": {
     "about": "Acerca de",
     "code": "Código"
   },
   "reason": {
-    "consecutive_failures": "Turned off after three failures in a row.",
-    "program_contract_changed": "This version can no longer run after an alpacawork update."
+    "consecutive_failures": "Falló 3 veces seguidas.",
+    "program_contract_changed": "Esta versión ya no puede ejecutarse tras una actualización de alpacawork."
   },
   "review": {
     "close": "Cerrar",
@@ -219,7 +219,7 @@
     "unavailable": "No se pudo revisar (la IA no pudo ejecutarse)"
   },
   "runs": {
-    "arrived": "Data",
+    "arrived": "Datos",
     "dayCounts": "Ejecutadas {{ran}} (fallos {{failed}}) · Omitidas {{skipped}}",
     "detailFailed": "No se pudieron cargar los detalles de esta ejecución",
     "didFor": "Lo que hizo alpacawork",
@@ -236,20 +236,20 @@
       "hide": "Ocultar datos recibidos",
       "none": "No se recibieron datos",
       "note": "Datos de referencia para esta ejecución. No se tratan como instrucciones.",
-      "show": "View received data"
+      "show": "Ver datos recibidos"
     },
-    "judged": "AI check",
+    "judged": "Evaluación IA",
     "noLine": "—",
     "output": "Ver el final de la salida",
     "outputHide": "Ocultar el final de la salida",
-    "pending_many": "{{count}} señales en espera para ejecutarse juntas una vez",
-    "pending_one": "{{count}} señal en espera para ejecutarse cuando esté lista",
-    "pending_other": "{{count}} señales en espera para ejecutarse juntas una vez",
+    "pending_many": "{{count}} llamadas externas en espera para ejecutarse juntas una vez",
+    "pending_one": "{{count}} llamada externa en espera para ejecutarse cuando esté lista",
+    "pending_other": "{{count}} llamadas externas en espera para ejecutarse juntas una vez",
     "reason": {
       "ai_unavailable": "La IA asignada no estaba disponible (Configuración → IA)",
       "answered": "El destino devolvió HTTP {{status}}",
       "automation_expired": "Pasó su fecha límite",
-      "cancelled": "Cancelada",
+      "cancelled": "Detenida manualmente",
       "cooldown": "Demasiado pronto tras la ejecución anterior",
       "daily_limit": "Se alcanzó el límite diario",
       "definition_changed": "Se modificó la automatización",
@@ -283,9 +283,9 @@
       "temporary": "Falló por un error temporal",
       "unknown": "No se pudo crear la tarea",
       "unknown_result": "No se pudo confirmar el resultado (comprueba en el destino si llegó)",
-      "version_changed": "Omitida porque cambió la versión"
+      "version_changed": "Cambió la versión"
     },
-    "rejected": "Omitida por no cumplir la condición ({{reason}})",
+    "rejected": "No cumple la condición ({{reason}})",
     "report": "Informe",
     "requested": "Se solicitó «{{title}}» en <task/>",
     "seconds": "{{seconds}} s",
@@ -318,8 +318,8 @@
   "sentenceJoin": " ",
   "signal": {
     "commandNote": "Usa el mismo <KEY> al reintentar. Usa --data-file para incluir datos.",
-    "copy": "Copiar comando de envío",
-    "howToSend": "Comando de envío"
+    "copy": "Copiar comando de llamada",
+    "howToSend": "Comando de llamada"
   },
   "trigger": {
     "contains": "Contiene «{{text}}»",
@@ -353,13 +353,13 @@
     "or": " o ",
     "other": "Cuando ocurre {{event}}",
     "schedule": "{{text}}",
-    "signal": "Cuando llega una señal",
-    "signalShort": "Señal",
+    "signal": "Cuando recibe una llamada externa",
+    "signalShort": "Llamada externa",
     "state": "Cuando una tarea pasa a {{to}}",
     "stateFromTo": "Cuando una tarea pasa de {{from}} a {{to}}",
     "usedAny": "tareas que usaron alguna de {{skills}}",
     "usedOne": "tareas que usaron {{skill}}",
-    "viaCli": "Se puede enviar por CLI",
+    "viaCli": "Se puede llamar por CLI",
     "viaHook": "URL de recepción HTTP disponible · Compatible con CLI",
     "who": {
       "ai": "la IA",
@@ -371,7 +371,7 @@
     "do": "Ejecutar de verdad",
     "done": "Se probó {{id}}. Puedes ver el resultado en el Historial.",
     "events": "Evento para probar",
-    "intent": "Actions",
+    "intent": "Acciones",
     "intentAi": "Simula la ejecución sin escribir nada. Usa IA y genera coste.",
     "intentCost": "Simula la ejecución sin escribir nada. Usa IA (aprox. ${{usd}}).",
     "intentMayAi": "Simula la ejecución sin escribir nada. Puede usar IA.",
@@ -381,7 +381,7 @@
     "noEvent": "No hay eventos en los últimos 7 días. Puedes escribir datos de prueba directamente.",
     "open": "Probar",
     "pass": "Cumple la condición ({{reason}})",
-    "passes": "Rule",
+    "passes": "Condición",
     "showIntent": "Ver qué haría",
     "summary": "Informe: {{text}}",
     "title": "Probar {{id}}",

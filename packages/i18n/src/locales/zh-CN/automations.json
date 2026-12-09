@@ -1,14 +1,14 @@
 {
   "about": {
     "ai": "AI",
-    "destinations": "Sends to",
-    "facts": "How it runs",
+    "destinations": "发送目标",
+    "facts": "运行方式",
     "limits": "上限",
     "nearLimit_other": "接近每日上限（过去 7 天最多 {{count}} 次）",
     "returns": "返回",
     "run": "执行内容",
     "takes": "接收",
-    "tasks": "Tasks",
+    "tasks": "任务",
     "throws": "失败时",
     "trigger": "条件",
     "when": "何时"
@@ -22,36 +22,36 @@
     "task": "任务委托：{{ai}}"
   },
   "attention": {
-    "failedOff": "Off after failures",
+    "failedOff": "因失败关闭",
     "stopping": "正在停止"
   },
   "band": {
     "acknowledgeOn": "确认意见后开启",
-    "aiUnavailable": "Could not use {{ai}}.",
+    "aiUnavailable": "无法使用 {{ai}}。",
     "awaitingTitle": "有新版本（{{time}}）",
     "beforeNewTitle": "开启新版本之前",
     "beforeTitle": "开启之前",
-    "checkAi": "Enable it in AI settings or ask the coordinator to choose another AI.",
-    "checkDelivery": "Check whether the destination received it before trying again.",
-    "checkDestination": "Check the destination settings and whether it is responding before trying again.",
-    "checkProgram": "Check the failed step in History and ask the coordinator to fix it if needed.",
-    "checkTimeout": "Ask the coordinator to shorten the work or raise the time limit.",
+    "checkAi": "请在 AI 设置中启用，或让协调员改用其他 AI。",
+    "checkDelivery": "再次尝试前，请先确认发送目标是否已收到。",
+    "checkDestination": "请先确认发送目标的设置及对方状态，再试一次。",
+    "checkProgram": "请在历史中查看失败经过，必要时让协调员修正。",
+    "checkTimeout": "请让协调员缩短处理内容或提高时间上限。",
     "destinationsMissing": "设置发送目标后即可开启",
     "diff": "查看差异",
-    "direct": "Direct",
+    "direct": "直接操作",
     "directNote": "程序直接执行的操作无法阻止。",
     "discard": "丢弃新版本",
-    "failedTitle": "Failed at {{time}}",
+    "failedTitle": "于 {{time}} 失败",
     "instruction": "委托内容：{{text}}",
     "intentNothing": "没有创建任务或对外发送等操作",
     "madeByAsk": "你的委托：“{{words}}”",
-    "offTitle": "Turned off at {{time}}",
+    "offTitle": "于 {{time}} 关闭",
     "readRuns": "查看历史",
-    "review": "Review",
-    "switchVersion": "Switch to the new version",
-    "tried": "Preview",
+    "review": "复查",
+    "switchVersion": "切换到新版本",
+    "tried": "预览",
     "turnOn": "开启",
-    "updateProgram": "Ask the coordinator to update the automation, then turn on the updated version."
+    "updateProgram": "请让协调员更新，然后开启新版本。"
   },
   "cancel": "取消",
   "code": {
@@ -59,7 +59,7 @@
     "failed": "无法加载文件",
     "noDiff": "代码没有差异",
     "showLive": "当前版本",
-    "timeLimit": "Time limit {{duration}}",
+    "timeLimit": "时间上限 {{duration}}",
     "versions": "切换版本"
   },
   "colon": "：",
@@ -75,8 +75,8 @@
     "enter": "设置",
     "header": "认证请求头",
     "headerExample": "X-API-Key: abc123",
-    "missing": "Not set",
-    "note": "The authorization header is hidden after saving.",
+    "missing": "未设置",
+    "note": "认证请求头在保存后不会显示。",
     "reenter": "修改",
     "save": "保存",
     "url": "目标 URL",
@@ -114,7 +114,7 @@
     "rest": "草稿 · 关闭"
   },
   "hook": {
-    "cli": "在此 PC 上也可以通过 CLI 发送信号（{{command}}）。",
+    "cli": "在此 PC 上也可以通过 CLI 调用（{{command}}）。",
     "copy": "复制接收 URL",
     "example": "调用示例（URL 从密钥读取）",
     "exampleCopy": "复制调用示例",
@@ -127,7 +127,7 @@
     "remakeCaller": "在调用方更新为新 URL 之前，“{{name}}”不会通过 HTTP 运行。",
     "remakeCallerAt": "上次 HTTP 调用时间为 {{time}}。在调用方更新为新 URL 之前，“{{name}}”不会通过 HTTP 运行。",
     "remakeTitle": "重新生成接收 URL",
-    "secret": "知道此 URL 即可触发自动执行，请作为密钥妥善保管（仅此 PC 所在网络可访问）。",
+    "secret": "知道此 URL 即可触发运行，请勿粘贴到对话或代码仓库中。仅限 VPN 内访问，GitHub 等外部服务无法访问。",
     "show": "显示",
     "url": "接收 URL",
     "urlFailed": "无法加载接收 URL"
@@ -172,8 +172,8 @@
     "sendFailed": "未能发送到 {{host}}",
     "sent": "已发送到 {{host}}",
     "wouldComment": "在 {{task}} 写记录",
-    "wouldCreate": "Create task “{{title}}”",
-    "wouldCreateAsk": "Create task “{{title}}” and assign it to {{ai}}",
+    "wouldCreate": "创建任务“{{title}}”",
+    "wouldCreateAsk": "创建任务“{{title}}”并委托给 {{ai}}",
     "wouldSend": "发送到 {{host}}"
   },
   "origin": {
@@ -187,15 +187,15 @@
     "trialTip": "试运行自动执行 {{id}}“{{name}}”时创建"
   },
   "outside": {
-    "tasks_other": "Create up to {{count}} tasks per run"
+    "tasks_other": "每次最多创建 {{count}} 个任务"
   },
   "pane": {
     "about": "说明",
     "code": "代码"
   },
   "reason": {
-    "consecutive_failures": "Turned off after three failures in a row.",
-    "program_contract_changed": "This version can no longer run after an alpacawork update."
+    "consecutive_failures": "已连续失败 3 次。",
+    "program_contract_changed": "由于 alpacawork 更新，此版本已无法运行。"
   },
   "review": {
     "close": "收起",
@@ -207,7 +207,7 @@
     "unavailable": "无法复查（AI 未能运行）"
   },
   "runs": {
-    "arrived": "Data",
+    "arrived": "接收数据",
     "dayCounts": "运行 {{ran}}（失败 {{failed}}） · 跳过 {{skipped}}",
     "detailFailed": "无法加载此次运行的详情",
     "didFor": "alpacawork 执行的操作",
@@ -222,18 +222,18 @@
       "hide": "隐藏收到的数据",
       "none": "没有收到数据",
       "note": "运行时的参考数据，不作为指示处理。",
-      "show": "View received data"
+      "show": "查看收到的数据"
     },
-    "judged": "AI check",
+    "judged": "AI 判定",
     "noLine": "—",
     "output": "查看输出末尾",
     "outputHide": "隐藏输出末尾",
-    "pending_other": "{{count}} 个信号正在合并等待，就绪后将运行一次",
+    "pending_other": "{{count}} 次外部调用正在合并等待，就绪后将运行一次",
     "reason": {
       "ai_unavailable": "负责的 AI 不可用（设置 → AI）",
       "answered": "目标返回了 HTTP {{status}}",
       "automation_expired": "已过截止日期",
-      "cancelled": "已取消",
+      "cancelled": "手动停止",
       "cooldown": "距上一次间隔不足",
       "daily_limit": "已达每日次数上限",
       "definition_changed": "自动执行内容已修改",
@@ -267,9 +267,9 @@
       "temporary": "因临时错误失败",
       "unknown": "未能创建任务",
       "unknown_result": "无法确认结果（请在对方处确认是否送达）",
-      "version_changed": "因版本已更新而跳过"
+      "version_changed": "版本已更新"
     },
-    "rejected": "未满足运行条件，已跳过（{{reason}}）",
+    "rejected": "未满足条件（{{reason}}）",
     "report": "报告",
     "requested": "已向 <task/> 委托“{{title}}”",
     "seconds": "{{seconds}} 秒",
@@ -298,8 +298,8 @@
   "sentenceJoin": " ",
   "signal": {
     "commandNote": "重试时请使用相同的 <KEY>。如需传递数据，请使用 --data-file。",
-    "copy": "复制发送命令",
-    "howToSend": "发送命令"
+    "copy": "复制调用命令",
+    "howToSend": "调用命令"
   },
   "trigger": {
     "contains": "包含“{{text}}”",
@@ -333,14 +333,14 @@
     "or": "、",
     "other": "发生 {{event}} 时",
     "schedule": "{{text}}",
-    "signal": "收到信号时",
-    "signalShort": "信号",
+    "signal": "收到外部调用时",
+    "signalShort": "外部调用",
     "state": "任务变为{{to}}时",
     "stateFromTo": "任务从{{from}}变为{{to}}时",
     "usedAny": "使用了 {{skills}} 中任一技能的任务",
     "usedOne": "使用了 {{skill}} 的任务",
-    "viaCli": "可通过 CLI 发送",
-    "viaHook": "有 HTTP 接收 URL · 支持 CLI 发送",
+    "viaCli": "可通过 CLI 调用",
+    "viaHook": "有 HTTP 接收 URL · 支持 CLI 调用",
     "who": {
       "ai": "AI",
       "human": "你"
@@ -351,7 +351,7 @@
     "do": "实际执行",
     "done": "已试运行 {{id}}。结果可在历史中查看。",
     "events": "要试运行的事件",
-    "intent": "Actions",
+    "intent": "执行内容",
     "intentAi": "不实际写入，模拟运行并查看结果。会使用 AI 并产生费用。",
     "intentCost": "不实际写入，模拟运行并查看结果。会使用 AI，约 ${{usd}}。",
     "intentMayAi": "不实际写入，模拟运行并查看结果。可能会使用 AI。",
@@ -361,7 +361,7 @@
     "noEvent": "过去 7 天没有可试运行的事件。可以直接填写测试数据。",
     "open": "试运行",
     "pass": "满足条件（{{reason}}）",
-    "passes": "Rule",
+    "passes": "条件",
     "showIntent": "预览运行后会做什么",
     "summary": "报告：{{text}}",
     "title": "试运行 {{id}}",

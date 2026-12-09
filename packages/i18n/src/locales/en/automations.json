@@ -11,7 +11,7 @@
     "takes": "Takes",
     "tasks": "Tasks",
     "throws": "Fails when",
-    "trigger": "Conditions",
+    "trigger": "Rule",
     "when": "When"
   },
   "actions": {
@@ -33,7 +33,7 @@
     "awaitingTitle": "New version available ({{time}})",
     "beforeNewTitle": "Before turning on the new version",
     "beforeTitle": "Before turning it on",
-    "checkAi": "Enable it in AI settings or ask the coordinator to choose another AI.",
+    "checkAi": "Enable it in AI settings or ask the coordinator to use another AI.",
     "checkDelivery": "Check whether the destination received it before trying again.",
     "checkDestination": "Check the destination settings and whether it is responding before trying again.",
     "checkProgram": "Check the failed step in History and ask the coordinator to fix it if needed.",
@@ -53,7 +53,7 @@
     "switchVersion": "Switch to the new version",
     "tried": "Preview",
     "turnOn": "Turn on",
-    "updateProgram": "Ask the coordinator to update the automation, then turn on the updated version."
+    "updateProgram": "Ask the coordinator to update it, then turn on the new version."
   },
   "cancel": "Cancel",
   "code": {
@@ -118,7 +118,7 @@
     "rest": "Drafts & off"
   },
   "hook": {
-    "cli": "You can also send signals via CLI from this PC ({{command}}).",
+    "cli": "You can also trigger this via CLI from this PC ({{command}}).",
     "copy": "Copy receiving URL",
     "example": "Example call (read the URL from a secret)",
     "exampleCopy": "Copy example call",
@@ -131,7 +131,7 @@
     "remakeCaller": "“{{name}}” won’t run via HTTP until the caller updates to the new URL.",
     "remakeCallerAt": "Last called via HTTP at {{time}}. “{{name}}” won’t run via HTTP until the caller updates to the new URL.",
     "remakeTitle": "Regenerate receiving URL",
-    "secret": "Anyone with this URL can trigger the automation, so keep it secret (reachable from this PC’s network).",
+    "secret": "Anyone with this URL can trigger it—don’t paste it in conversations or repositories. Reachable only within the VPN (external services like GitHub can’t reach it).",
     "show": "Show",
     "url": "Receiving URL",
     "urlFailed": "Couldn’t load the receiving URL"
@@ -200,7 +200,7 @@
     "code": "Code"
   },
   "reason": {
-    "consecutive_failures": "Turned off after three failures in a row.",
+    "consecutive_failures": "Failed 3 times in a row.",
     "program_contract_changed": "This version can no longer run after an alpacawork update."
   },
   "review": {
@@ -235,13 +235,13 @@
     "noLine": "—",
     "output": "View end of output",
     "outputHide": "Hide end of output",
-    "pending_one": "{{count}} signal waiting to run together once ready",
-    "pending_other": "{{count}} signals waiting to run together once ready",
+    "pending_one": "{{count}} external trigger waiting to run once ready",
+    "pending_other": "{{count}} external triggers waiting to run together once ready",
     "reason": {
       "ai_unavailable": "The assigned AI wasn’t available (Settings → AI)",
       "answered": "The destination answered {{status}}",
       "automation_expired": "Past its end date",
-      "cancelled": "Cancelled",
+      "cancelled": "Stopped manually",
       "cooldown": "Too soon after the previous run",
       "daily_limit": "Reached the daily limit",
       "definition_changed": "The automation was modified",
@@ -275,9 +275,9 @@
       "temporary": "Failed due to a temporary error",
       "unknown": "Couldn’t create the task",
       "unknown_result": "Couldn’t confirm the result (check the destination to see if it arrived)",
-      "version_changed": "Skipped because the version changed"
+      "version_changed": "The version changed"
     },
-    "rejected": "Skipped — condition not met ({{reason}})",
+    "rejected": "Condition not met ({{reason}})",
     "report": "Report",
     "requested": "Requested “{{title}}” on <task/>",
     "seconds": "{{seconds}}s",
@@ -308,8 +308,8 @@
   "sentenceJoin": " ",
   "signal": {
     "commandNote": "Use the same <KEY> when retrying. Use --data-file to include data.",
-    "copy": "Copy send command",
-    "howToSend": "Send command"
+    "copy": "Copy trigger command",
+    "howToSend": "Trigger command"
   },
   "trigger": {
     "contains": "Containing “{{text}}”",
@@ -343,13 +343,13 @@
     "or": " or ",
     "other": "When {{event}} occurs",
     "schedule": "{{text}}",
-    "signal": "When a signal arrives",
-    "signalShort": "Signal",
+    "signal": "When triggered externally",
+    "signalShort": "External trigger",
     "state": "When a task becomes {{to}}",
     "stateFromTo": "When a task moves from {{from}} to {{to}}",
     "usedAny": "tasks using any of {{skills}}",
     "usedOne": "tasks using {{skill}}",
-    "viaCli": "Can be sent via CLI",
+    "viaCli": "Can be triggered via CLI",
     "viaHook": "HTTP receiving URL available · CLI supported",
     "who": {
       "ai": "AI",
