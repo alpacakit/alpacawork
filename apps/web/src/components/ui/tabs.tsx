@@ -30,11 +30,11 @@ export const TAB_COUNT = "rounded-full bg-hover px-1.5 py-0.5 text-xs tabular-nu
  * or a copy. A text's line box is centred by its font's ascent and descent, which differ by device: trimmed to the
  * capitals and the baseline, it is what the eye reads as the text, on any font.
  */
-export function TabLabel({ children }: { children: string }) {
+export const TabLabel = React.memo(function TabLabel({ children }: { children: string }) {
   return <span data-text={children} className="inline-grid after:invisible after:font-semibold after:content-[attr(data-text)_/_''] after:[grid-area:1/1] after:cap-box">
     <span className="[grid-area:1/1] cap-box">{children}</span>
   </span>;
-}
+});
 
 /**
  * The grey ground under the tab shown, the first thing in its row. It finds that tab with `current` and stands under
@@ -42,7 +42,7 @@ export function TabLabel({ children }: { children: string }) {
  * (mid-way, if it was still sliding) and takes its width, over the motion step for a move within its place. Only its
  * transform moves. It is placed at once, not slid, the first time, when a tab's size changes, and under reduced motion.
  */
-export function TabMarker({ current }: { current: string }) {
+export const TabMarker = React.memo(function TabMarker({ current }: { current: string }) {
   const marker = React.useRef<HTMLSpanElement>(null);
   React.useLayoutEffect(() => {
     const self = marker.current, row = self?.parentElement;
@@ -92,7 +92,7 @@ export function TabMarker({ current }: { current: string }) {
     return () => { changed.disconnect(); sized.disconnect(); sliding?.cancel(); };
   }, [current]);
   return <span ref={marker} hidden aria-hidden data-tab-marker className="pointer-events-none absolute top-0 left-0 origin-left rounded-md bg-tab-shown" />;
-}
+});
 
 /** shadcn's Tabs (Radix), drawn as the row above. */
 function Tabs({

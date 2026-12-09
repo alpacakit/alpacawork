@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -24,7 +24,7 @@ const FADE = 32;
  * not fit (a phone), it scrolls sideways with every word kept, and brings the tab shown into view; an edge with more
  * beyond it fades, so what is out of sight is seen to be there.
  */
-export function ReaderEntries({ task, detail, pane }: { task: Task; detail: TaskDetail | undefined; pane: ReaderPane }) {
+export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane }: { task: Task; detail: TaskDetail | undefined; pane: ReaderPane }) {
   const { t } = useTranslation("reader");
   const row = useRef<HTMLDivElement>(null);
   const overflows = useRef(false);
@@ -90,14 +90,14 @@ export function ReaderEntries({ task, detail, pane }: { task: Task; detail: Task
     <PaneEntry pane="stats" shown={pane} icon="activity" label={t("entries.stats")} />
     <RelatedEntries task={task} />
   </div>;
-}
+});
 
 /**
  * The way to the task's parent and child tasks, and what it waits on. Each opens and closes the related-task
  * panel (ReaderPanel), which stands beside what the reader shows rather than over it, on any pane.
  * A task alone under its project (no parent, no children) shows no Task tree.
  */
-function RelatedEntries({ task }: { task: Task }) {
+const RelatedEntries = memo(function RelatedEntries({ task }: { task: Task }) {
   const { t } = useTranslation("reader");
   const index = useReaderIndex(task);
   const lists = relatedListsOf(task, index);
@@ -108,9 +108,9 @@ function RelatedEntries({ task }: { task: Task }) {
     {family && <RelatedEntry kind="family" icon="family" label={t("family.entry")} count={lists.family!.count} />}
     {dependencies && <RelatedEntry kind="dependencies" icon="swap" label={t("entries.dependencies")} count={lists.dependencies!.count} />}
   </>;
-}
+});
 
-function RelatedEntry({ kind, icon, label, count }: { kind: ReaderPanelKind; icon: IconName; label: string; count: number }) {
+const RelatedEntry = memo(function RelatedEntry({ kind, icon, label, count }: { kind: ReaderPanelKind; icon: IconName; label: string; count: number }) {
   const { t } = useTranslation("reader");
   const open = useReaderPanel(state => state.kind === kind);
   return <button type="button" data-family-entry={kind === "family" ? "" : undefined} data-reader-panel-entry={kind}
@@ -118,9 +118,9 @@ function RelatedEntry({ kind, icon, label, count }: { kind: ReaderPanelKind; ico
     className={TAB}>
     <EntryFace icon={icon} label={label} count={String(count)} />
   </button>;
-}
+});
 
-function PaneEntry({ pane, shown, icon, iconClassName, label, count }: { pane: ReaderPane; shown: ReaderPane; icon: IconName; iconClassName?: string; label: string; count?: string }) {
+const PaneEntry = memo(function PaneEntry({ pane, shown, icon, iconClassName, label, count }: { pane: ReaderPane; shown: ReaderPane; icon: IconName; iconClassName?: string; label: string; count?: string }) {
   const current = pane === shown, said = [label, count].filter(Boolean).join(" ");
   return <button type="button" data-reader-entry={pane} aria-current={current ? "page" : undefined}
     aria-label={said === label ? undefined : said}
@@ -128,13 +128,13 @@ function PaneEntry({ pane, shown, icon, iconClassName, label, count }: { pane: R
     className={cn(TAB, "group")}>
     <EntryFace icon={icon} iconClassName={iconClassName} label={label} count={count} />
   </button>;
-}
+});
 
 /** A count is a number on a chip; the tab's name read out says it in words (its aria-label). */
-function EntryFace({ icon, iconClassName, label, count }: { icon: IconName; iconClassName?: string; label: string; count?: string }) {
+const EntryFace = memo(function EntryFace({ icon, iconClassName, label, count }: { icon: IconName; iconClassName?: string; label: string; count?: string }) {
   return <>
     <Icon name={icon} className={cn("size-3.5 flex-none", iconClassName)} />
     <TabLabel>{label}</TabLabel>
     {count && <span className={TAB_COUNT}>{count}</span>}
   </>;
-}
+});
