@@ -62,6 +62,7 @@ export default defineConfig({
       "automations:band.*", // Failure and recovery messages are selected by the automation attention table.
       "automations:trigger.*", "automations:runs.state.*",
       "automations:attention.*", "automations:group.*", "automations:mark.*", "automations:pane.*", "automations:effect.*", "automations:field.*",
+      "automations:list.category.*", "automations:runs.filter.*",
       "panels:update.card.failedBody.*", // A failed update said by its category (features/update/UpdateView.tsx).
       "panels:telemetry.outcome.*", // What became of a request sent, by its outcome (features/telemetry/Telemetry.tsx).
       "panels:telemetry.fields.*", // A kind of information sent, by its field's name (features/telemetry/field-text.ts).

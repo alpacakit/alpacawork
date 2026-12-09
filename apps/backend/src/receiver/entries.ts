@@ -440,6 +440,7 @@ const implementations = {
     run: async (_root, input, context) => {
       const values = parseInput(personSettingsSetInput, input);
       const result = await context.personSettings!.set(values.key, values.value, values.expectedRevision, values.timeZone);
+      if (values.key === 'language' || values.key === 'ai.language') context.installBuiltins?.();
       context.personChanged?.('settings', result.revision);
       return result;
     },

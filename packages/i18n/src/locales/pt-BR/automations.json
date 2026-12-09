@@ -14,7 +14,10 @@
     "when": "Início",
     "specs": "Entradas e saídas",
     "cliDetails": "Instruções para a CLI",
-    "hookDetails": "URL de recebimento e instruções"
+    "hookDetails": "URL de recebimento e instruções",
+    "madeTasks_many": "Tarefas criadas ({{count}})",
+    "madeTasks_one": "Tarefas criadas ({{count}})",
+    "madeTasks_other": "Tarefas criadas ({{count}})"
   },
   "actions": {
     "disable": "Desligar"
@@ -73,7 +76,9 @@
     "title": "Calendário",
     "today": "Hoje",
     "truncated": "Algumas execuções estão ocultas. Escolha um período mais curto.",
-    "week": "Semana"
+    "week": "Semana",
+    "scopeWithInactive": "Exibindo {{active}} automação(ões) agendada(s) ativa(s) ({{inactive}} rascunho/desativada excluída)",
+    "scope": "Exibindo {{active}} automação(ões) agendada(s) ativa(s)"
   },
   "code": {
     "compareLive": "Comparar com a versão em uso",
@@ -94,7 +99,6 @@
     "section": "Excluir esta automação",
     "title": "Excluir {{id}} “{{name}}”?"
   },
-  "deleted": "{{id}} excluída",
   "destination": {
     "enter": "Configurar",
     "header": "Cabeçalho de autorização",
@@ -181,7 +185,33 @@
     "failed": "Não foi possível carregar as automações",
     "tabList": "Lista",
     "title": "Automações",
-    "views": "Trocar visualização"
+    "views": "Trocar visualização",
+    "categoryLabel": "Filtrar por gatilho",
+    "category": {
+      "all": "Todas",
+      "schedule": "Agendadas",
+      "task": "Eventos de tarefa",
+      "signal": "Externas"
+    },
+    "createsTasks": "Cria tarefas",
+    "scheduleView": "Visualização de agenda",
+    "viewList": "Lista",
+    "searchPlaceholder": "Filtrar por nome ou gatilho",
+    "noMatches": "Nenhuma automação corresponde aos filtros",
+    "clearFilters": "Limpar filtros",
+    "colName": "Automação",
+    "colTrigger": "Gatilho",
+    "colRecent": "Últimas 24h / Status",
+    "taskBadge": "Cria tarefas",
+    "dayTasks_many": "{{count}} tarefas",
+    "dayTasks_one": "{{count}} tarefa",
+    "dayTasks_other": "{{count}} tarefas",
+    "dayDone_many": "{{count}} concluídas",
+    "dayDone_one": "{{count}} concluída",
+    "dayDone_other": "{{count}} concluídas",
+    "daySkipped_many": "{{count}} ignoradas",
+    "daySkipped_one": "{{count}} ignorada",
+    "daySkipped_other": "{{count}} ignoradas"
   },
   "listJoin": ", ",
   "mark": {
@@ -318,7 +348,6 @@
     },
     "rejected": "Condição não atendida ({{reason}})",
     "report": "Relatório",
-    "requested": "Solicitou “{{title}}” em <task/>",
     "seconds": "{{seconds}} s",
     "state": {
       "failed": "Falhou",
@@ -327,7 +356,15 @@
       "waiting": "Aguardando"
     },
     "stop": "Parar",
-    "waitingForPrevious": "Aguardando a execução anterior terminar"
+    "waitingForPrevious": "Aguardando a execução anterior terminar",
+    "filterLabel": "Filtrar execuções",
+    "emptyFiltered": "Nenhuma execução corresponde a este filtro",
+    "filter": {
+      "ran": "Executadas",
+      "failed": "Falhas",
+      "tasks": "Tarefas criadas",
+      "all": "Todas"
+    }
   },
   "schedule": {
     "custom": "Em horários definidos ({{cron}})",
@@ -415,7 +452,9 @@
       "coordinator": "Coordenador",
       "owner": "IA responsável",
       "member": "IA da equipe"
-    }
+    },
+    "signalHttp": "Externa (HTTP)",
+    "signalCli": "Externa (CLI)"
   },
   "try": {
     "badData": "Confira o formato JSON e os campos preenchidos.",
@@ -426,10 +465,7 @@
     "directEffects": "O programa grava dados ou faz solicitações diretamente. Use a CLI para testá-lo.",
     "do": "Executar",
     "doWith": "Executar ({{effects}})",
-    "done": "O teste de {{id}} foi concluído. Veja o resultado no histórico.",
     "effectsJoin": ", ",
-    "ended": "O teste de {{id}} não foi concluído. {{reason}}",
-    "failed": "O teste de {{id}} falhou. {{reason}}",
     "fullText": "Ver texto completo",
     "hideText": "Ocultar texto completo",
     "intent": "O que vai acontecer",
@@ -480,5 +516,23 @@
     "dismiss": "Entendi",
     "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork.",
     "installClaude": "Instale o Claude e depois ative esta automação."
+  },
+  "home": {
+    "failedCount_many": "{{count}} falhas",
+    "failedCount_one": "{{count}} falha",
+    "failedCount_other": "{{count}} falhas",
+    "awaitingCount_many": "{{count}} novas versões",
+    "awaitingCount_one": "{{count}} nova versão",
+    "awaitingCount_other": "{{count}} novas versões",
+    "otherCount_many": "{{count}} pendentes",
+    "otherCount_one": "{{count}} pendente",
+    "otherCount_other": "{{count}} pendentes",
+    "openList": "Abrir lista"
+  },
+  "taskRuns": {
+    "label": "Automações acionadas por esta tarefa",
+    "more_many": "Mostrar mais {{count}} execuções",
+    "more_one": "Mostrar mais {{count}} execução",
+    "more_other": "Mostrar mais {{count}} execuções"
   }
 }

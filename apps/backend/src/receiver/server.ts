@@ -1114,7 +1114,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (language && lifecycle.state === 'accepting' && releaseAdmission(root) === 'accepting') {
           try {
             const revision = await lifecycle.run(() => personSettings.initializeLanguage(language));
-            if (revision) context.personChanged?.('settings', revision);
+            if (revision) {
+              context.installBuiltins?.();
+              context.personChanged?.('settings', revision);
+            }
           } catch { /* An unreadable settings file is reported by the settings read. */ }
         }
         // Both addresses are the one packaged page; any other address has no page of its own.

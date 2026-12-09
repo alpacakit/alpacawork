@@ -95,6 +95,18 @@ type Grouped = Pick<Automation, "enabled" | "attention">;
 export const groupOf = (automation: Grouped): AutomationGroup =>
   automation.attention.length ? "attention" : automation.enabled ? "on" : "rest";
 
+/** The three primary trigger patterns shown as list categories. */
+export type TriggerCategory = "schedule" | "task" | "signal";
+export function triggerCategory(event: string): TriggerCategory {
+  if (event === "schedule") return "schedule";
+  if (event === "signal") return "signal";
+  return "task";
+}
+
+/** Whether the automation's current config permits creating tasks. */
+export const createsTasks = (automation: Pick<Automation, "latest" | "live">): boolean =>
+  (automation.live ?? automation.latest).facts.limits.tasksPerRun > 0;
+
 /**
  * The mark beside an automation's name, when it is not simply on: never turned on (a draft), off, or on with a new
  * version waiting to be turned on.

@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
@@ -26,9 +26,11 @@ function RunTask({ task }: { task: Run["tasks"][number] }) {
   const prefetch = usePrefetch(task.id);
   const state = useMadeTaskState(task);
   const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(task.id, () => followTask(task.id), { opens: true });
-  return <span className="block">
-    <Trans t={t} i18nKey="runs.requested" values={{ title: task.title }} components={{ task: <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 text-xs" {...prefetch} {...trigger}>{task.id}</Button> }} />{card}
-    {state && <span data-automation-task-state className="ms-1 text-xs text-muted">{taskStateText(t, state)}</span>}
+  return <span className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted">
+    <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 text-xs tabular-nums" {...prefetch} {...trigger}>{task.id}</Button>
+    {task.title && <span dir="auto" className="min-w-0 truncate text-ink">{task.title}</span>}
+    {state && <span data-automation-task-state className="flex-none text-muted">{t("join")}{taskStateText(t, state)}</span>}
+    {card}
   </span>;
 }
 
@@ -36,12 +38,18 @@ function RunTask({ task }: { task: Run["tasks"][number] }) {
  * One run of the automation open, one line: its time, its outcome in a word (a failure in red), and its line (what it
  * did, why it was skipped or failed) with the tasks it made. Pressed, it opens what is kept of it under the line.
  */
-export function RunRow({ automation, run, facts }: { automation: string; run: Run; facts: Facts }) {
+export function RunRow({ automation, run, facts, autoOpen = false }: { automation: string; run: Run; facts: Facts; autoOpen?: boolean }) {
   const { t } = useTranslation("automations");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(autoOpen);
+  const rowRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!autoOpen) return;
+    setOpen(true);
+    rowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [autoOpen]);
   const line = runLine(t, run);
   const failed = run.state === "failed";
-  return <li data-automation-run={run.number} data-run-state={run.state} className="border-b border-rule">
+  return <li ref={rowRef} data-automation-run={run.number} data-run-state={run.state} className={cn("border-b border-rule", autoOpen && "bg-row-picked/40")}>
     <div className="relative grid grid-cols-[3.25rem_auto_minmax(0,1fr)] items-baseline gap-x-3 py-2.5 text-sm narrow:grid-cols-[2.75rem_auto_minmax(0,1fr)] narrow:py-3">
       <span className="tabular-nums">{formatClock(run.at)}</span>
       <span className={cn("text-xs whitespace-nowrap", failed ? "font-semibold text-error" : "text-muted")}>{outcomeWord(t, run)}

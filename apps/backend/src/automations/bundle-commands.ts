@@ -198,7 +198,7 @@ export const bundleCommands = {
       return { automations: views.map(v => ({
         id: v.id, project: v.project, name: v.name, builtin: v.builtin, hash: v.hash, enabled: v.enabled, disabledReason: v.disabledReason, awaitingEnable: v.awaitingEnable,
         latest: { facts: v.latest.facts, docs: v.latest.docs, review: v.latest.review, missingDestinations: v.latest.missingDestinations }, lastRun: v.lastRun, attention: v.attention,
-        week: v.week, nextAt: v.nextAt, everEnabled: v.everEnabled,
+        day: v.day, week: v.week, hook: v.hook, nextAt: v.nextAt, everEnabled: v.everEnabled,
       })), counts: { enabled: views.filter(v => v.enabled).length,
         draft: views.filter(v => !v.everEnabled && !v.disabledReason).length, stopped: views.filter(v => !v.enabled && (v.everEnabled || v.disabledReason)).length },
       today: { aiCalls: Number(today?.ai ?? 0), outside: Number(today?.outside ?? 0) } };
@@ -222,7 +222,7 @@ export const bundleCommands = {
     run: (root, input, context) => bundleNowRead(root, db => {
       const { readScope } = authorize(db, caller(context), { name: 'automation.runs' }, { task: null, quote: null });
       const automation = input.automation === undefined ? undefined : readBundleAutomation(db, input.automation, readScope);
-      return bundleRunsPage(db, { automation, scope: readScope, limit: input.limit ?? 50, before: input.before, cursor: input.cursor });
+      return bundleRunsPage(db, { automation, task: input.task, scope: readScope, limit: input.limit ?? 50, before: input.before, cursor: input.cursor });
     }),
   },
   'automation/run': {

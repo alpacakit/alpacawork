@@ -398,11 +398,14 @@ export const automationWeekSchema = z.strictObject({
   matched: count, started: count, done: count, skipped: count, failed: count, stopped: count, busiestDay: count,
   skippedBy: z.array(z.strictObject({ reason: z.string(), count })),
 });
+export const automationDaySchema = z.strictObject({
+  done: count, failed: count, skipped: count, tasks: count,
+});
 export const automationProgramViewSchema = z.strictObject({
   builtin: name.nullable(),
   id: automationIdSchema, project: taskIdSchema, name, hash: digestSchema, enabled: z.boolean(), disabledReason: z.string().nullable(),
   latest: automationVersionSchema, live: automationVersionSchema.nullable(), awaitingEnable: z.boolean(),
-  everEnabled: z.boolean(), nextAt: date.nullable(), week: automationWeekSchema,
+  everEnabled: z.boolean(), nextAt: date.nullable(), day: automationDaySchema, week: automationWeekSchema,
   hook: z.strictObject({ exists: z.boolean() }), pendingSignal: z.strictObject({ count: positive, firstAt: date, lastAt: date }).nullable(),
   lastRun: automationProgramRunSchema.nullable(), attention: automationAttentionSchema,
 });
@@ -411,7 +414,7 @@ export const automationProgramViewResultSchema = z.strictObject({ automation: au
 export const automationProgramSaveResultSchema = automationProgramViewResultSchema.extend({ saved: automationVersionSchema });
 export const automationProgramListResultSchema = z.strictObject({
   automations: z.array(automationProgramViewSchema.pick({ builtin: true, id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
-    awaitingEnable: true, everEnabled: true, nextAt: true, week: true, lastRun: true, attention: true }).extend({ latest: automationVersionSchema.pick({ facts: true, docs: true, review: true, missingDestinations: true }) })),
+    awaitingEnable: true, everEnabled: true, nextAt: true, day: true, week: true, hook: true, lastRun: true, attention: true }).extend({ latest: automationVersionSchema.pick({ facts: true, docs: true, review: true, missingDestinations: true }) })),
   counts: z.strictObject({ enabled: count, draft: count, stopped: count }),
   today: z.strictObject({ aiCalls: count, outside: count }),
 });
@@ -441,7 +444,7 @@ export const automationProgramInputs = {
     // The month grid spans up to six weeks, including a possible daylight-saving transition.
     return duration > 0 && duration <= 43 * 86_400_000;
   }, 'Choose a calendar range of up to 43 days'),
-  runs: z.strictObject({ automation: automationIdSchema.optional(), limit: z.coerce.number().int().min(1).max(200).optional(),
+  runs: z.strictObject({ automation: automationIdSchema.optional(), task: taskIdSchema.optional(), limit: z.coerce.number().int().min(1).max(200).optional(),
     before: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(), cursor: runCursor.optional() })
     .refine(input => input.before === undefined || input.automation !== undefined && input.cursor === undefined,
       'Use before only with one automation and without a cursor'),

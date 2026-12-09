@@ -15,7 +15,7 @@ import { Tag } from "@/components/ui/tag";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TAB, TAB_ROW, TabMarker } from "@/components/ui/tabs";
-import { notify } from "@/lib/notify";
+import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { appear } from "@/lib/motion";
 import { inlineNodes, nodeWords } from "@/domain/markdown";
 import { groupOf } from "@/domain/automations";
@@ -33,7 +33,11 @@ import { automationAttention, failureRecovery } from "./attention";
 import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reader/TaskSheet";
 import { COLUMN } from "@/features/reader/reading-column";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
-import { useAutomationAct, useAutomationRuns, useAutomationVersions, useRunDetail, useShownAutomation, useVersionFiles } from "./data";
+import { useAutomationAct, useAutomationRuns, useAutomationVersions, useMadeTasksByAutomation, useRunDetail, useShownAutomation, useVersionFiles } from "./data";
+import { clearFocusedRun, useFocusedRun } from "./open";
+import { followTask } from "@/features/coordinator/follow-task";
+import { usePrefetch } from "@/data/prefetch";
+import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { DestinationRows } from "./Destinations";
 import { ReviewSummary } from "./ReviewSummary";
 import { pointInputAt } from "./input-badge";
@@ -43,7 +47,7 @@ import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
 import type { Automation, Doc, Run, Version } from "./shape";
-import { aiName, aiWords, limitsText, reasonText, whenNotes, whenText } from "./words";
+import { aiName, aiWords, limitsText, reasonText, taskStateText, whenNotes, whenText } from "./words";
 import { ENTRY_ROW, EntryFace } from "@/features/reader/EntryFace";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
@@ -78,7 +82,11 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
     <header {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader border-transparent`}>
       <div className={`-mr-3 flex min-w-0 items-center overflow-x-clip pr-3 text-xs text-muted ${HEAD_MARK_GAP}`}>
         <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-2 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
-          <TaskId id={id} />{automation?.builtin && <BuiltinMark />}{automation && !automation.enabled && <AutomationMark automation={automation} />}
+          <TaskId id={id} />
+          {automation?.builtin && <BuiltinMark />}
+          {automation && (automation.enabled && !automation.awaitingEnable
+            ? <Tag data-automation-status="on">{t("group.on")}</Tag>
+            : <AutomationMark automation={automation} />)}
         </span>
         {navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
           <ListPager id={id} navigation={navigation} labels={{ previous: t("window.previous"), next: t("window.next") }} />
@@ -90,6 +98,7 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
         {automation ? <Opened key={automation.id} automation={automation} pane={pane} phone={mode === "sheet"} />
           : read.error ? <ReadFailure what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
+        <SheetScrollRoom />
     </div>
   </aside>;
 }
@@ -97,23 +106,12 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
 function Opened({ automation, pane, phone }: { automation: Automation; pane: AutomationPane; phone: boolean }) {
   const { t } = useTranslation("automations");
   const [trying, setTrying] = useState(false);
-  const [trial, setTrial] = useState<Pick<Run, "number"> | null>(null);
   const [reading, setReading] = useState<string | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [focusDestination, setFocusDestination] = useState(false);
   const pressed = useViewStore(readerOpenedByPress);
   useEffect(() => { if (pressed) title.current?.focus({ preventScroll: true }); }, [automation.id, pressed]);
-  const finished = useRunDetail(automation.id, trial, !!trial).data;
-  useEffect(() => {
-    if (!trial || finished?.number !== trial.number || !finished.endedAt) return;
-    const id = automation.id;
-    const reason = reasonText(t, finished) ?? t("runs.reason.other");
-    if (finished.state === "done") notify.success(t("try.done", { id }));
-    else if (finished.state === "failed") notify.error(t("try.failed", { id, reason }));
-    else notify.info(t("try.ended", { id, reason }));
-    setTrial(null);
-  }, [automation.id, finished, t, trial]);
   const read = () => {
     useViewStore.getState().setAutomationPane("about");
     setReading(automation.latest.digest);
@@ -142,7 +140,7 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
       {pane === "log" ? <LogPane automation={automation} /> : pane === "code" ? <CodePane key={automation.id} automation={automation} /> : <>
         {attention?.band && <FailedBand automation={automation} attention={attention} />}
         {automation.disabledReason === "ai_unavailable" && <Message data-automation-builtin-off tone="info" size="band"
-          className="mb-4 rounded-md" title={t("reason.builtinAiUnavailable")} description={t("builtin.installClaude")}
+          className="mb-4" title={t("reason.builtinAiUnavailable")} description={t("builtin.installClaude")}
           action={{ label: t("ui:coordinatorCard.ai.settings"), run: () => openSettings("ai") }} />}
         {beforeOn ? <BeforeOnBand automation={automation} onBack={reading ? () => setReading(null) : undefined} />
           : automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />}
@@ -151,7 +149,7 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
     </div>
     {trying && <TryDialog key={automation.latest.digest} automation={automation} onClose={() => setTrying(false)}
       onSettings={() => { setTrying(false); read(); setFocusDestination(true); }}
-      onTried={run => { setTrying(false); setTrial({ number: run.number }); useViewStore.getState().setAutomationPane("log"); }} />}
+      onTried={() => { setTrying(false); useViewStore.getState().setAutomationPane("log"); }} />}
   </>;
 }
 
@@ -215,7 +213,6 @@ function DeleteSection({ automation }: { automation: Automation }) {
   const writeDisabled = useWriteDisabled();
   const confirm = () => remove.mutate({ act: "delete", automation }, { onSuccess: () => {
     setAsking(false);
-    notify.success(t("deleted", { id: automation.id }));
     closeReaderStep();
   } });
   return <section data-automation-delete-section className="mt-4 flex items-center justify-between gap-2 border-t border-rule pt-3">
@@ -265,8 +262,7 @@ function FailedBand({ automation, attention }: {
   const detailSentence = why ? failureSentence(why, t("sentenceEnd")) : null;
   const description = reason && detailSentence ? t("reason.withDetail", { reason, detail: detailSentence }) : reason ?? detailSentence;
   return <Message data-automation-band="failed" data-automation-attention={band.label} tone={band.tone} icon={band.icon} size="band"
-    className={cn("mb-4 items-start rounded-md narrow:flex-col narrow:items-stretch narrow:[&>*]:basis-auto narrow:[&>[data-message-actions]]:ps-6.5",
-      band.tone === "error" && "border-s-3 border-s-error")}
+    className="mb-4 items-start narrow:flex-col narrow:items-stretch narrow:[&>*]:basis-auto narrow:[&>[data-message-actions]]:ps-6.5"
     title={<><strong className="font-semibold">{t(band.label)}</strong>{t("join")}
       <time dateTime={attention.at} className="text-xs tabular-nums text-muted">{formatLogTime(attention.at, i18n.language)}</time></>}
     description={<>
@@ -423,9 +419,39 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
       {limitsText(t, facts.limits)}
       {busiest > 0 && busiest >= facts.limits.perDay * 0.8 && <span className="text-muted">{t("join")}{t("about.nearLimit", { count: busiest })}</span>}
     </Fact></SummaryGrid>
+    <MadeTasksSection automationId={automation.id} />
     <ProgramSpecs docs={docs} />
     {!automation.builtin && <DeleteSection automation={automation} />}
   </div>;
+}
+
+function MadeTasksSection({ automationId }: { automationId: string }) {
+  const { t } = useTranslation("automations");
+  const tasks = useMadeTasksByAutomation(automationId);
+  if (!tasks.length) return null;
+  const shown = tasks.slice(0, 5);
+  return <section data-automation-made-tasks className="mt-3 border-t border-rule pt-3">
+    <h3 className="m-0 mb-1.5 text-xs font-semibold text-muted">{t("about.madeTasks", { count: tasks.length })}</h3>
+    <ul className="m-0 list-none p-0">
+      {shown.map(task => <MadeTaskItem key={task.id} id={task.id} title={task.title} state={task.state} />)}
+    </ul>
+  </section>;
+}
+
+function MadeTaskItem({ id, title, state }: { id: string; title: string; state: string }) {
+  const { t } = useTranslation("automations");
+  const prefetch = usePrefetch(id);
+  const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(id, () => followTask(id), { opens: true });
+  return <li className="border-b border-rule last:border-b-0">
+    <button ref={anchor} type="button" data-automation-made-task={id}
+      className="flex w-full items-baseline gap-2 py-1.5 text-start text-sm hover:bg-row-hover narrow:min-h-10 narrow:items-center"
+      {...prefetch} {...trigger}>
+      <TaskId id={id} className="flex-none text-xs text-muted tabular-nums" />
+      <span dir="auto" className="min-w-0 flex-1 truncate">{title}</span>
+      <span className="flex-none text-xs text-muted">{taskStateText(t, state)}</span>
+    </button>
+    {card}
+  </li>;
 }
 
 function DirectEffects({ version }: { version: Version }) {
@@ -471,16 +497,40 @@ function ProgramSpecs({ docs }: { docs: Version["docs"] }) {
   </div>;
 }
 
+type LogFilter = "ran" | "failed" | "all";
+
 function LogPane({ automation }: { automation: Automation }) {
   const { t } = useTranslation("automations");
   const runs = useAutomationRuns(automation.id);
+  const focused = useFocusedRun(state => state?.id === automation.id ? state.number : null);
+  const [filter, setFilter] = useState<LogFilter>("ran");
   const facts = (automation.live ?? automation.latest).facts;
+  const all = runs.data ?? [];
+  const ran = all.filter(run => run.state !== "skipped");
+  const failed = all.filter(run => run.state === "failed");
+  const skippedCount = all.length - ran.length;
+  // If a specific skipped run is focused or there are only skipped runs, show all so nothing looks empty.
+  const effective: LogFilter = focused !== null && all.some(run => run.number === focused && run.state === "skipped")
+    ? "all" : filter === "ran" && ran.length === 0 && skippedCount > 0 ? "all" : filter;
+  const shown = effective === "failed" ? failed : effective === "ran" ? ran : all;
+  useEffect(() => {
+    if (focused !== null && runs.data) clearFocusedRun();
+  }, [focused, runs.data]);
   return <div data-automation-runs>
     {automation.pendingSignal && <p data-automation-pending className="m-0 mb-2 text-sm text-muted">{t("runs.pending", { count: automation.pendingSignal.count })}</p>}
+    {runs.data && all.length > 0 && (skippedCount > 0 || failed.length > 0) && <div role="group" aria-label={t("runs.filterLabel")} className="mb-2 flex flex-wrap gap-1">
+      {([["ran", ran.length], ["failed", failed.length], ["all", all.length]] as const).map(([key, count]) =>
+        <button key={key} type="button" data-runs-filter={key} aria-pressed={effective === key} onClick={() => setFilter(key)}
+          className={cn("rounded-sm px-2 py-1 text-xs transition-colors narrow:min-h-9",
+            effective === key ? "bg-hover font-medium text-ink" : "text-muted hover:bg-row-hover hover:text-ink")}>
+          {t(`runs.filter.${key}`)} <span className="tabular-nums opacity-75">{count}</span>
+        </button>)}
+    </div>}
     {runs.error && !runs.data ? <ReadFailure what={t("runs.failed")} error={runs.error} retry={() => runs.refetch()} />
       : !runs.data ? <PendingRegion pending shape="reports" />
-      : !runs.data.length ? <Message tone="empty" size="line" title={t("runs.empty")} />
-      : <RunDays runs={runs.data} row={run => <RunRow automation={automation.id} run={run} facts={facts} />} />}
+      : !all.length ? <Message tone="empty" size="line" title={t("runs.empty")} />
+      : !shown.length ? <Message tone="empty" size="line" title={t("runs.emptyFiltered")} />
+      : <RunDays runs={shown} row={run => <RunRow automation={automation.id} run={run} facts={facts} autoOpen={focused === run.number} />} />}
   </div>;
 }
 

@@ -13,7 +13,9 @@
     "when": "Start",
     "specs": "Inputs and outputs",
     "cliDetails": "CLI instructions",
-    "hookDetails": "Receiving URL and instructions"
+    "hookDetails": "Receiving URL and instructions",
+    "madeTasks_one": "Created tasks ({{count}})",
+    "madeTasks_other": "Created tasks ({{count}})"
   },
   "actions": {
     "disable": "Turn off"
@@ -70,7 +72,9 @@
     "title": "Calendar",
     "today": "Today",
     "truncated": "Some runs are hidden. Choose a shorter period.",
-    "week": "Week"
+    "week": "Week",
+    "scopeWithInactive": "Showing {{active}} active scheduled automation(s) ({{inactive}} draft/off excluded)",
+    "scope": "Showing {{active}} active scheduled automation(s)"
   },
   "code": {
     "compareLive": "Compare with running version",
@@ -91,7 +95,6 @@
     "section": "Delete this automation",
     "title": "Delete {{id}} “{{name}}”?"
   },
-  "deleted": "Deleted {{id}}",
   "destination": {
     "enter": "Set",
     "header": "Authorization header",
@@ -175,7 +178,30 @@
     "failed": "Couldn’t load automations",
     "tabList": "List",
     "title": "Automations",
-    "views": "Switch view"
+    "views": "Switch view",
+    "categoryLabel": "Filter by trigger",
+    "category": {
+      "all": "All",
+      "schedule": "Schedule",
+      "task": "Task events",
+      "signal": "External"
+    },
+    "createsTasks": "Creates tasks",
+    "scheduleView": "Schedule view",
+    "viewList": "List",
+    "searchPlaceholder": "Filter by name or trigger",
+    "noMatches": "No automations match these filters",
+    "clearFilters": "Clear filters",
+    "colName": "Automation",
+    "colTrigger": "Trigger",
+    "colRecent": "Last 24h / Status",
+    "taskBadge": "Creates tasks",
+    "dayTasks_one": "{{count}} task",
+    "dayTasks_other": "{{count}} tasks",
+    "dayDone_one": "{{count}} done",
+    "dayDone_other": "{{count}} done",
+    "daySkipped_one": "{{count}} skipped",
+    "daySkipped_other": "{{count}} skipped"
   },
   "listJoin": ", ",
   "mark": {
@@ -309,7 +335,6 @@
     },
     "rejected": "Condition not met ({{reason}})",
     "report": "Report",
-    "requested": "Requested “{{title}}” on <task/>",
     "seconds": "{{seconds}}s",
     "state": {
       "failed": "Failed",
@@ -318,7 +343,15 @@
       "waiting": "Waiting"
     },
     "stop": "Stop",
-    "waitingForPrevious": "Waiting for the previous run to finish"
+    "waitingForPrevious": "Waiting for the previous run to finish",
+    "filterLabel": "Filter runs",
+    "emptyFiltered": "No runs match this filter",
+    "filter": {
+      "ran": "Executed",
+      "failed": "Failed",
+      "tasks": "Created tasks",
+      "all": "All"
+    }
   },
   "schedule": {
     "custom": "At set times ({{cron}})",
@@ -404,7 +437,9 @@
       "coordinator": "Coordinator",
       "owner": "Responsible AI",
       "member": "Member AI"
-    }
+    },
+    "signalHttp": "External (HTTP)",
+    "signalCli": "External (CLI)"
   },
   "try": {
     "badData": "Check the JSON format and the fields you entered.",
@@ -415,10 +450,7 @@
     "directEffects": "The program writes data or makes requests directly. Use the CLI to try it.",
     "do": "Run",
     "doWith": "Run ({{effects}})",
-    "done": "{{id}} was tried successfully. See the result in History.",
     "effectsJoin": ", ",
-    "ended": "The {{id}} trial did not complete. {{reason}}",
-    "failed": "The {{id}} trial failed. {{reason}}",
     "fullText": "Show full text",
     "hideText": "Hide full text",
     "intent": "What will happen",
@@ -469,5 +501,19 @@
     "dismiss": "Got it",
     "changed": "Updates keep your changes. To go back, restore a version saved by alpacawork.",
     "installClaude": "Install Claude, then turn on this automation."
+  },
+  "home": {
+    "failedCount_one": "{{count}} failed",
+    "failedCount_other": "{{count}} failed",
+    "awaitingCount_one": "{{count}} new version",
+    "awaitingCount_other": "{{count}} new versions",
+    "otherCount_one": "{{count}} needs attention",
+    "otherCount_other": "{{count}} need attention",
+    "openList": "Open list"
+  },
+  "taskRuns": {
+    "label": "Automations triggered by this task",
+    "more_one": "Show {{count}} more automation run",
+    "more_other": "Show {{count}} more automation runs"
   }
 }

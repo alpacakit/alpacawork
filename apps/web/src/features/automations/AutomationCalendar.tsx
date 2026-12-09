@@ -6,7 +6,8 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useWaited } from "@/components/ui/loadable";
 import { TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { useNarrow } from "@/state/view-store";
-import { useAutomationCalendar } from "./data";
+import { triggerCategory } from "@/domain/automations";
+import { useAutomationCalendar, useAutomationsInView } from "./data";
 import { openAutomation } from "./open";
 import { outcomeWord } from "./words";
 import "@event-calendar/core/index.css";
@@ -26,6 +27,10 @@ export default function AutomationCalendar() {
   const calendar = useRef<Calendar>(null);
   const view = month ? "dayGridMonth" : narrow ? "timeGridDay" : "timeGridWeek";
   const read = useAutomationCalendar(range?.start.toISOString(), range?.end.toISOString());
+  const { automations } = useAutomationsInView();
+  const scheduled = useMemo(() => (automations ?? []).filter(item => triggerCategory((item.live ?? item.latest).facts.when.event) === "schedule"), [automations]);
+  const activeCount = scheduled.filter(item => item.enabled).length;
+  const inactiveCount = scheduled.length - activeCount;
   const pending = useWaited(read.isPending);
   const events = useMemo(() => read.data?.entries.map((entry, index): Calendar.EventInput => {
     const start = new Date(entry.at);
@@ -86,7 +91,11 @@ export default function AutomationCalendar() {
   useEffect(() => { calendar.current?.setOption("events", events); }, [events]);
 
   const period = range && calendarPeriod(range.view, locale);
-  return <div className="automation-calendar min-w-0" aria-busy={read.isFetching || undefined}>
+  return <div className="automation-calendar min-w-0 pb-8" aria-busy={read.isFetching || undefined}>
+    {automations && <p data-calendar-scope className="m-0 mb-1 text-xs text-muted">
+      {inactiveCount > 0 ? t("calendar.scopeWithInactive", { active: activeCount, inactive: inactiveCount })
+        : t("calendar.scope", { active: activeCount })}
+    </p>}
     <div className="calendar-toolbar">
       <div className="calendar-move flex items-center gap-1">
         <Button type="button" variant="outline" onClick={() => calendar.current?.gotoDate()}>{t("calendar.today")}</Button>

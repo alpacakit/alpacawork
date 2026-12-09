@@ -36,7 +36,7 @@ export function installBuiltins(root: string, projects?: readonly string[], now 
       const digest = automationBundleDigest(files);
       // Restoring a system version opts back into updates.
       const needsInstall = (current: ReturnType<typeof readBuiltinAutomation>) =>
-        !current || settingsReadable && current.systemVersion && current.latest !== digest;
+        !current || settingsReadable && current.systemVersion && (current.latest !== digest || current.name !== name);
       const pending = targets.filter(project => needsInstall(readBuiltinAutomation(db, project, key)));
       if (!pending.length) return;
       const bundle = prepareAutomationVersion(root, files, now, false);
@@ -46,7 +46,7 @@ export function installBuiltins(root: string, projects?: readonly string[], now 
           control.write(() => {
             const current = readBuiltinAutomation(db, project, key);
             if (!needsInstall(current)) return;
-            const { automation } = current ? saveBundleAutomation(db, current, bundle, system, at)
+            const { automation } = current ? saveBundleAutomation(db, current, bundle, system, at, undefined, name)
               : createBundleAutomation(db, project, name, bundle, system, at, undefined, key);
             if (current && !current.enabled) return;
             try {

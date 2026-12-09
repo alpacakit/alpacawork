@@ -4,6 +4,7 @@ import { TaskStats } from "./turns/TaskStats";
 import { TurnWordsScope } from "./turns/task-facts";
 import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
 import { AutomationWindow } from "@/features/automations/AutomationWindow";
+import { TaskAutomationRuns } from "@/features/automations/TaskAutomationRuns";
 import { endTime } from '@/features/telemetry/count';
 import { markRead, useReadReady } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
@@ -290,7 +291,7 @@ function TaskReader({ mode, overlapping, canDock }: { mode: ReaderMode; overlapp
           path={filePath?.taskId === task.id ? filePath.path : ""} />
           : pane === "about" ? <ContextPage task={ready} onFollow={follow} />
           : pane === "stats" ? <TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope>
-            : <LiveReaderPeople id={task.id}><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} /></LiveReaderPeople>}
+            : <LiveReaderPeople id={task.id}><TaskAutomationRuns taskId={ready.id} /><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} /></LiveReaderPeople>}
         </>}</Loadable>}
         </ReaderBody>
         </div>

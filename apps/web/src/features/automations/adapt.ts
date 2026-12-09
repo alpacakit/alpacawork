@@ -123,7 +123,7 @@ export function toAutomation(view: AutomationProgramView): Automation {
   return { id: view.id, project: view.project, name: view.name, builtin: view.builtin, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
     latest: toVersion(view.latest), live: view.live ? toVersion(view.live) : null, awaitingEnable: view.awaitingEnable,
     everEnabled: view.everEnabled, hook: view.hook, pendingSignal: view.pendingSignal,
-    lastRun: view.lastRun ? toRun(view.id, view.lastRun) : null, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, view.lastRun), week: toWeek(view.week) };
+    lastRun: view.lastRun ? toRun(view.id, view.lastRun) : null, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, view.lastRun), day: view.day, week: toWeek(view.week) };
 }
 
 /**
@@ -135,8 +135,8 @@ function fromListItem(item: ListItem): Automation {
     facts: toFacts(item.latest.facts), docs: item.latest.docs, parts: [], missingDestinations: item.latest.missingDestinations, direct: null,
     review: item.latest.review as Version["review"], preview: null };
   return { id: item.id, project: item.project, name: item.name, builtin: item.builtin, enabled: item.enabled, disabledReason: item.disabledReason, hash: item.hash, latest, live: null,
-    awaitingEnable: item.awaitingEnable, everEnabled: item.everEnabled, hook: { exists: false }, pendingSignal: null,
-    lastRun: item.lastRun ? toRun(item.id, item.lastRun) : null, next: item.nextAt ? [item.nextAt] : [], attention: attentionOf(item.attention, item.lastRun), week: toWeek(item.week), listed: true };
+    awaitingEnable: item.awaitingEnable, everEnabled: item.everEnabled, hook: item.hook, pendingSignal: null,
+    lastRun: item.lastRun ? toRun(item.id, item.lastRun) : null, next: item.nextAt ? [item.nextAt] : [], attention: attentionOf(item.attention, item.lastRun), day: item.day, week: toWeek(item.week), listed: true };
 }
 
 export function toList(list: z.infer<typeof automationProgramListResultSchema>): AutomationList {

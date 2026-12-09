@@ -14,7 +14,10 @@
     "when": "Inicio",
     "specs": "Entradas y salidas",
     "cliDetails": "Instrucciones para la CLI",
-    "hookDetails": "URL de recepción e instrucciones"
+    "hookDetails": "URL de recepción e instrucciones",
+    "madeTasks_many": "Tareas creadas ({{count}})",
+    "madeTasks_one": "Tareas creadas ({{count}})",
+    "madeTasks_other": "Tareas creadas ({{count}})"
   },
   "actions": {
     "disable": "Desactivar"
@@ -73,7 +76,9 @@
     "title": "Calendario",
     "today": "Hoy",
     "truncated": "Hay ejecuciones ocultas. Elige un período más corto.",
-    "week": "Semana"
+    "week": "Semana",
+    "scopeWithInactive": "Mostrando {{active}} automatización(es) programada(s) activa(s) ({{inactive}} borrador/desactivada excluida)",
+    "scope": "Mostrando {{active}} automatización(es) programada(s) activa(s)"
   },
   "code": {
     "compareLive": "Comparar con la versión en uso",
@@ -94,7 +99,6 @@
     "section": "Eliminar esta automatización",
     "title": "¿Eliminar {{id}} «{{name}}»?"
   },
-  "deleted": "Se eliminó {{id}}",
   "destination": {
     "enter": "Configurar",
     "header": "Encabezado de autorización",
@@ -181,7 +185,33 @@
     "failed": "No se pudieron cargar las automatizaciones",
     "tabList": "Lista",
     "title": "Automatizaciones",
-    "views": "Cambiar vista"
+    "views": "Cambiar vista",
+    "categoryLabel": "Filtrar por activador",
+    "category": {
+      "all": "Todas",
+      "schedule": "Programadas",
+      "task": "Eventos de tarea",
+      "signal": "Externas"
+    },
+    "createsTasks": "Crea tareas",
+    "scheduleView": "Vista de programación",
+    "viewList": "Lista",
+    "searchPlaceholder": "Filtrar por nombre o activador",
+    "noMatches": "Ninguna automatización coincide con los filtros",
+    "clearFilters": "Limpiar filtros",
+    "colName": "Automatización",
+    "colTrigger": "Activador",
+    "colRecent": "Últimas 24 h / Estado",
+    "taskBadge": "Crea tareas",
+    "dayTasks_many": "{{count}} tareas",
+    "dayTasks_one": "{{count}} tarea",
+    "dayTasks_other": "{{count}} tareas",
+    "dayDone_many": "{{count}} completadas",
+    "dayDone_one": "{{count}} completada",
+    "dayDone_other": "{{count}} completadas",
+    "daySkipped_many": "{{count}} omitidas",
+    "daySkipped_one": "{{count}} omitida",
+    "daySkipped_other": "{{count}} omitidas"
   },
   "listJoin": ", ",
   "mark": {
@@ -318,7 +348,6 @@
     },
     "rejected": "No cumple la condición ({{reason}})",
     "report": "Informe",
-    "requested": "Se solicitó «{{title}}» en <task/>",
     "seconds": "{{seconds}} s",
     "state": {
       "failed": "Fallida",
@@ -327,7 +356,15 @@
       "waiting": "En espera"
     },
     "stop": "Detener",
-    "waitingForPrevious": "Esperando a que termine la ejecución anterior"
+    "waitingForPrevious": "Esperando a que termine la ejecución anterior",
+    "filterLabel": "Filtrar ejecuciones",
+    "emptyFiltered": "Ninguna ejecución coincide con este filtro",
+    "filter": {
+      "ran": "Ejecutadas",
+      "failed": "Fallidas",
+      "tasks": "Tareas creadas",
+      "all": "Todas"
+    }
   },
   "schedule": {
     "custom": "En horarios fijos ({{cron}})",
@@ -415,7 +452,9 @@
       "coordinator": "Coordinador",
       "owner": "IA responsable",
       "member": "IA miembro"
-    }
+    },
+    "signalHttp": "Externa (HTTP)",
+    "signalCli": "Externa (CLI)"
   },
   "try": {
     "badData": "Comprueba el formato JSON y los campos que has introducido.",
@@ -426,10 +465,7 @@
     "directEffects": "El programa escribe datos o hace solicitudes directamente. Usa la CLI para probarlo.",
     "do": "Ejecutar",
     "doWith": "Ejecutar ({{effects}})",
-    "done": "La prueba de {{id}} se completó. Consulta el resultado en el historial.",
     "effectsJoin": ", ",
-    "ended": "La prueba de {{id}} no se completó. {{reason}}",
-    "failed": "La prueba de {{id}} falló. {{reason}}",
     "fullText": "Ver texto completo",
     "hideText": "Ocultar texto completo",
     "intent": "Qué ocurrirá",
@@ -480,5 +516,23 @@
     "dismiss": "Entendido",
     "changed": "Las actualizaciones conservan tus cambios. Para volver al contenido anterior, restaura una versión guardada por alpacawork.",
     "installClaude": "Instala Claude y luego activa esta automatización."
+  },
+  "home": {
+    "failedCount_many": "{{count}} fallidas",
+    "failedCount_one": "{{count}} fallida",
+    "failedCount_other": "{{count}} fallidas",
+    "awaitingCount_many": "{{count}} versiones nuevas",
+    "awaitingCount_one": "{{count}} versión nueva",
+    "awaitingCount_other": "{{count}} versiones nuevas",
+    "otherCount_many": "{{count}} pendientes",
+    "otherCount_one": "{{count}} pendiente",
+    "otherCount_other": "{{count}} pendientes",
+    "openList": "Abrir lista"
+  },
+  "taskRuns": {
+    "label": "Automatizaciones activadas por esta tarea",
+    "more_many": "Mostrar {{count}} ejecuciones más",
+    "more_one": "Mostrar {{count}} ejecución más",
+    "more_other": "Mostrar {{count}} ejecuciones más"
   }
 }

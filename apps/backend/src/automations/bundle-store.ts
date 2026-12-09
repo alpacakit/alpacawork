@@ -209,10 +209,12 @@ export function createBundleAutomation(db: DatabaseSync, project: string, name: 
 }
 
 export function saveBundleAutomation(db: DatabaseSync, automation: BundleAutomation, bundle: PreparedAutomationVersion,
-  actor: BundleReviewer, at: string, message?: Parameters<typeof recordChange>[5]) {
+  actor: BundleReviewer, at: string, message?: Parameters<typeof recordChange>[5], name?: string) {
   const inserted = insertVersion(db, automation.uuid, bundle, at, actor);
-  if (bundle.digest === automation.latest) return { automation, inserted };
-  db.prepare('UPDATE automations SET latest_digest=?,revision=revision+1 WHERE id=?').run(bundle.digest, automation.uuid);
+  const renamed = name !== undefined && name !== automation.name;
+  if (bundle.digest === automation.latest && !renamed) return { automation, inserted };
+  if (renamed) db.prepare('UPDATE automations SET name=?,latest_digest=?,revision=revision+1 WHERE id=?').run(name, bundle.digest, automation.uuid);
+  else db.prepare('UPDATE automations SET latest_digest=?,revision=revision+1 WHERE id=?').run(bundle.digest, automation.uuid);
   const saved = readBundleAutomation(db, automation.id);
   recordChange(db, saved, 'saved', actor, at, message);
   return { automation: saved, inserted };

@@ -15,7 +15,7 @@ export function OriginLine({ task, detail }: { task: Task; detail: TaskDetail | 
   if (!origin) return null;
   const deleted = automation?.deleted === true;
   return <button type="button" data-task-origin={origin.automationId} disabled={deleted} aria-label={deleted ? undefined : t("origin.open", { id: origin.automationId })}
-    onClick={() => openAutomation(origin.automationId)}
+    onClick={() => openAutomation(origin.automationId, "log", origin.runNumber)}
     className="mb-1 flex max-w-full items-center gap-1.5 rounded-sm text-start text-sm text-muted enabled:hover:text-ink disabled:cursor-default">
     {/* A trial's task says so: it is not one of the runs it counts. */}
     <span data-task-origin-chip={origin.trial ? "trial" : "run"} className={origin.trial ? "flex-none rounded-sm bg-new/10 px-1 text-xs text-new" : "flex-none rounded-sm px-1 text-xs ring-1 ring-line"}>

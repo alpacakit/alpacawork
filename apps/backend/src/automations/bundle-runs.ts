@@ -236,7 +236,7 @@ function bundleRunView(db: DatabaseSync, key: RunKey, row: DbRow): AutomationPro
   });
 }
 
-type RunsPage = { automation?: BundleAutomation; scope: string | null; limit: number; before?: number; cursor?: string; mode?: BundleMode };
+type RunsPage = { automation?: BundleAutomation; task?: string; scope: string | null; limit: number; before?: number; cursor?: string; mode?: BundleMode };
 
 function decodeRunCursor(cursor: string | undefined) {
   if (cursor === undefined) return null;
@@ -247,10 +247,14 @@ function decodeRunCursor(cursor: string | undefined) {
   }
 }
 
-export function bundleRunsPage(db: DatabaseSync, { automation, scope, limit, before, cursor, mode }: RunsPage) {
+export function bundleRunsPage(db: DatabaseSync, { automation, task, scope, limit, before, cursor, mode }: RunsPage) {
   const after = decodeRunCursor(cursor);
   const filters: [string, ...(string | number)[]][] = [];
   if (automation) filters.push(['r.automation_id=?', automation.uuid]);
+  if (task) {
+    filters.push(["r.mode='live'"]);
+    filters.push([`EXISTS(SELECT 1 FROM automation_run_data d WHERE d.automation_id=r.automation_id AND d.run_number=r.number AND json_extract(d.event,'$.task.id')=?)`, task]);
+  }
   if (mode) filters.push(['r.mode=?', mode]);
   if (scope !== null) filters.push(['p.external_id=?', scope]);
   if (before !== undefined) filters.push(['r.number<?', before]);
@@ -318,6 +322,33 @@ function recentBundleWeek(db: DatabaseSync, automation: BundleAutomation, timezo
     skippedBy: [...skippedBy].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)) };
 }
 
+function recentBundleDay(db: DatabaseSync, automation: BundleAutomation, now: Date): AutomationProgramView['day'] {
+  const since = new Date(now.getTime() - 86_400_000).toISOString();
+  const end = now.toISOString();
+  const rows = db.prepare(`SELECT at,finished_at,state,folded_matches FROM automation_runs
+    WHERE automation_id=? AND mode='live' AND (last_at>=? OR finished_at>=?)`)
+    .iterate(automation.uuid, since, since);
+  let done = 0, failed = 0, skipped = 0;
+  for (const row of rows) {
+    const finished = typeof row.finished_at === 'string' && row.finished_at >= since && row.finished_at <= end;
+    if (!finished) continue;
+    const own = typeof row.at === 'string' && row.at >= since && row.at <= end;
+    if (own && row.state === 'done') done++;
+    else if (own && row.state === 'failed') failed++;
+    else if (row.state === 'skipped') {
+      let matches = Number(own);
+      for (const [minute, count] of Object.entries(json<Record<string, number>>(row.folded_matches, {}))) {
+        if (minute >= since && minute <= end) matches += count;
+      }
+      skipped += matches;
+    }
+  }
+  const tasks = Number(db.prepare(`SELECT count(*) AS total FROM automation_operations
+    WHERE automation_id=? AND name='tasks.create' AND preview_id IS NULL AND trial=0 AND outcome='done' AND at>=? AND at<=?`)
+    .get(automation.uuid, since, end)?.total ?? 0);
+  return { done, failed, skipped, tasks };
+}
+
 export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAutomation, now: Date, includeSource = false): AutomationProgramView {
   const latest = bundleVersionView(db, root, a, a.latest, now, includeSource);
   const live = a.live ? a.latest === a.live ? latest : bundleVersionView(db, root, a, a.live, now, includeSource) : null;
@@ -338,7 +369,7 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   return {
     id: a.id, project: a.project, name: a.name, builtin: a.builtin, hash: a.hash, enabled: a.enabled, disabledReason: a.disabledReason,
     latest, live, awaitingEnable: a.enabled && a.latest !== a.live,
-    everEnabled, nextAt: a.enabled ? a.nextAt : null, week: recentBundleWeek(db, a, (live ?? latest).facts.limits.timezone, now),
+    everEnabled, nextAt: a.enabled ? a.nextAt : null, day: recentBundleDay(db, a, now), week: recentBundleWeek(db, a, (live ?? latest).facts.limits.timezone, now),
     hook: { exists: !!db.prepare('SELECT 1 FROM automation_secrets WHERE automation_id=?').get(a.uuid) },
     pendingSignal: waiting ? { count: Number(waiting.count), firstAt: String(waiting.at), lastAt: String(waiting.last_at) } : null,
     lastRun: lastLiveRun(db, a), attention,

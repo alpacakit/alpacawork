@@ -1,3 +1,4 @@
+import { create } from "zustand";
 import { useViewStore } from "@/state/view-store";
 import { automationsHome, type AutomationsPane } from "./place";
 
@@ -5,14 +6,24 @@ import { automationsHome, type AutomationsPane } from "./place";
 let left = automationsHome;
 useViewStore.subscribe(state => { if (state.automations) left = state.automations; });
 
+/** Run number requested to expand when opening an automation's history directly (e.g. from a task). */
+export const useFocusedRun = create<{ id: string; number: number } | null>(() => null);
+export const clearFocusedRun = () => useFocusedRun.setState(null, true);
+
 /** Opens the automations face where it was last left. */
 export const openAutomations = () => useViewStore.getState().showAutomations(left);
+
+/** Opens the automations list view explicitly (e.g. from the Use tab's attention summary). */
+export const openAutomationsList = () => useViewStore.getState().showAutomations(automationsHome);
 
 /** Switches tabs on the automations face. */
 export const showAutomationsTab = (tab: AutomationsPane) => useViewStore.getState().showAutomations({ tab });
 
 /**
  * Opens one automation in the reader's window over the face shown (the home's list stays under it, as under a task),
- * on what it does unless a pane is named.
+ * on what it does unless a pane is named. When a run number is given, opens directly to that run in history.
  */
-export const openAutomation = (id: string, pane?: "about" | "log" | "code") => useViewStore.getState().openAutomation(id, pane);
+export const openAutomation = (id: string, pane?: "about" | "log" | "code", runNumber?: number) => {
+  useFocusedRun.setState(runNumber !== undefined ? { id, number: runNumber } : null, true);
+  useViewStore.getState().openAutomation(id, pane);
+};

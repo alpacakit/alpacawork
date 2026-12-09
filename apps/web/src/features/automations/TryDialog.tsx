@@ -65,7 +65,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const input = checked?.value ? toEvent(checked.value) : null;
 
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent data-automation-try-dialog className="h-[min(39rem,calc(var(--screen-height)-56px))] narrow:top-auto narrow:mb-0 narrow:h-[min(42rem,calc(var(--screen-height)-12px))] narrow:max-h-none narrow:w-full narrow:max-w-none narrow:animate-sheet narrow:rounded-b-none">
+    <DialogContent data-automation-try-dialog className="max-h-[min(39rem,calc(var(--screen-height)-56px))] narrow:top-auto narrow:mb-0 narrow:max-h-[min(42rem,calc(var(--screen-height)-12px))] narrow:w-full narrow:max-w-none narrow:animate-sheet narrow:rounded-b-none">
       <DialogHeading title={t("try.title", { name: automation.name })}
         description={automation.awaitingEnable ? t("try.newVersion") : undefined} />
       <DialogBody>

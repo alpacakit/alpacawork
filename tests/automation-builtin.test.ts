@@ -97,6 +97,7 @@ console.log('2.1.330 (Claude Code)');
   mkdirSync(join(flow.root, 'claude-settings'));
   writeFileSync(join(flow.root, 'claude-settings', 'managed-settings.json'), '{}');
   install();
+  assert.equal(find(flow.project).name, '指示から使い回せる決まりを拾う', 'Language change updates the system built-in name');
   assert.equal(find(unavailable).disabledReason, 'ai_unavailable', 'Claude readiness is checked on replacement');
   assert.equal(find(unavailable).enabled, false);
   flow.store(({ connection: db }) => {

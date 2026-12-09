@@ -12,7 +12,8 @@
     "when": "起動",
     "specs": "入出力の仕様",
     "cliDetails": "CLI の呼び出し方法",
-    "hookDetails": "受信 URL と呼び出し方法"
+    "hookDetails": "受信 URL と呼び出し方法",
+    "madeTasks_other": "作成したタスク（{{count}}件）"
   },
   "actions": {
     "disable": "オフにする"
@@ -67,7 +68,9 @@
     "title": "カレンダー",
     "today": "今日",
     "truncated": "一部の実行を省略しています。表示期間を短くしてください。",
-    "week": "週"
+    "week": "週",
+    "scopeWithInactive": "稼働中の定期実行 {{active}}件を表示（下書き・オフ {{inactive}}件は含みません）",
+    "scope": "稼働中の定期実行 {{active}}件を表示"
   },
   "code": {
     "compareLive": "稼働中の版と比較",
@@ -88,7 +91,6 @@
     "section": "この自動実行を削除",
     "title": "{{id}}「{{name}}」を削除しますか？"
   },
-  "deleted": "{{id}} を削除しました",
   "destination": {
     "enter": "設定する",
     "header": "認証ヘッダー",
@@ -169,7 +171,27 @@
     "failed": "自動実行を読み込めませんでした",
     "tabList": "一覧",
     "title": "自動実行",
-    "views": "表示の切り替え"
+    "views": "表示の切り替え",
+    "categoryLabel": "きっかけで絞り込み",
+    "category": {
+      "all": "すべて",
+      "schedule": "定期実行",
+      "task": "タスク連動",
+      "signal": "外部呼び出し"
+    },
+    "createsTasks": "タスク作成",
+    "scheduleView": "定期実行の表示形式",
+    "viewList": "リスト",
+    "searchPlaceholder": "名前・きっかけで絞り込み",
+    "noMatches": "条件に合う自動実行はありません",
+    "clearFilters": "絞り込みを解除",
+    "colName": "自動実行",
+    "colTrigger": "きっかけ",
+    "colRecent": "直近24時間・状態",
+    "taskBadge": "タスク作成",
+    "dayTasks_other": "タスク {{count}}",
+    "dayDone_other": "完了 {{count}}",
+    "daySkipped_other": "見送り {{count}}"
   },
   "listJoin": "、",
   "mark": {
@@ -300,7 +322,6 @@
     },
     "rejected": "条件に合わず（{{reason}}）",
     "report": "報告",
-    "requested": "<task/> に「{{title}}」を依頼しました",
     "seconds": "{{seconds}}秒",
     "state": {
       "failed": "失敗",
@@ -309,7 +330,15 @@
       "waiting": "待ち"
     },
     "stop": "止める",
-    "waitingForPrevious": "前の回が終わるまで待っています"
+    "waitingForPrevious": "前の回が終わるまで待っています",
+    "filterLabel": "結果で絞り込み",
+    "emptyFiltered": "この条件に合う履歴はありません",
+    "filter": {
+      "ran": "動いたもの",
+      "failed": "失敗",
+      "tasks": "タスク作成",
+      "all": "すべて"
+    }
   },
   "schedule": {
     "custom": "決まった時刻（{{cron}}）",
@@ -393,7 +422,9 @@
       "coordinator": "コーディネーター",
       "owner": "責任者",
       "member": "メンバー"
-    }
+    },
+    "signalHttp": "外部呼び出し（HTTP）",
+    "signalCli": "外部呼び出し（CLI）"
   },
   "try": {
     "badData": "JSON の形式と入力した項目を確認してください。",
@@ -404,10 +435,7 @@
     "directEffects": "プログラムが直接書き込みや通信を行います。試すには CLI を使ってください。",
     "do": "実行する",
     "doWith": "実行する（{{effects}}）",
-    "done": "{{id}} を試しました。結果は履歴で確認できます。",
     "effectsJoin": "、",
-    "ended": "{{id}} の試しは実行を完了しませんでした。{{reason}}",
-    "failed": "{{id}} の試しに失敗しました。{{reason}}",
     "fullText": "全文を見る",
     "hideText": "全文を閉じる",
     "intent": "起きること",
@@ -458,5 +486,15 @@
     "dismiss": "分かった",
     "changed": "中身を変更したので、alpacawork を更新してもこの自動実行は変わりません。最初の中身に戻すには、版の一覧で alpacawork が保存した版を選んで戻してください。",
     "installClaude": "Claude を入れてから、オンにしてください。"
+  },
+  "home": {
+    "failedCount_other": "失敗 {{count}}",
+    "awaitingCount_other": "新しい版 {{count}}",
+    "otherCount_other": "要確認 {{count}}",
+    "openList": "一覧を開く"
+  },
+  "taskRuns": {
+    "label": "このタスクで動いた自動実行",
+    "more_other": "ほか {{count}}件の自動実行を表示"
   }
 }

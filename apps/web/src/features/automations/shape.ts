@@ -127,6 +127,9 @@ export const attentionSchema = z.object({ kind: z.enum(["failed", "disabled", "a
   run: z.number().nullable(), reasonKind: z.string().nullable(), reasonText: z.string().nullable(), httpStatus: z.number().nullable().optional() });
 export type Attention = z.infer<typeof attentionSchema>;
 
+/** The last 24 hours of live runs: completed, failed, skipped, and tasks created. */
+export const daySchema = z.object({ done: z.number(), failed: z.number(), skipped: z.number(), tasks: z.number() });
+
 /** The last 7 days of runs: those its event matched, those that went on to `run`, failed, skipped (and why, counted). */
 export const weekSchema = z.object({ matched: z.number(), started: z.number(), done: z.number(), failed: z.number(), stopped: z.number(), skipped: z.number(),
   skippedBy: z.array(z.object({ reason: z.string(), count: z.number() })), busiestDay: z.number() });
@@ -149,6 +152,7 @@ export const automationSchema = z.object({
   /** The next times it runs by the clock (on), or would (off). */
   next: z.array(at),
   attention: z.array(attentionSchema),
+  day: daySchema.nullable().optional(),
   week: weekSchema.nullable(),
   /** Read from the list, which holds only what the table draws: its window reads it whole. */
   listed: z.boolean().optional(),

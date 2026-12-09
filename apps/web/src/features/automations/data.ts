@@ -4,7 +4,7 @@ import { automationHookResultSchema, automationInputResultSchema } from "@alpaca
 import { automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type ProgramAutomationEvent, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
 import { z } from "zod";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNow } from "@/state/clock";
 import { api } from "@/data/resources";
@@ -14,7 +14,7 @@ import { useWorkspaceInfo } from "@/data/queries";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task, TaskState } from "@/data/types";
 import { useViewStore } from "@/state/view-store";
-import { inProject } from "@/domain/automations";
+import { inProject, triggerCategory } from "@/domain/automations";
 import { toAutomation, toList, toPreviewResult, toRun, toRunDetail } from "./adapt";
 import type { Automation, AutomationList, Preview, PreviewResult, Run } from "./shape";
 
@@ -42,6 +42,39 @@ function useMadeTasks(automation: string | null): string {
 export function useMadeTaskState(task: Run["tasks"][number]): TaskState | null {
   const listed = useWorkspaceSelector(data => data.tasks.find(each => each.id === task.id)?.state);
   return listed ?? (task.state as TaskState | null);
+}
+
+/** Live tasks in the workspace index that were created by a given automation, newest first. */
+export function useMadeTasksByAutomation(automationId: string): Task[] {
+  const tasks = useWorkspaceSelector(data => data.tasks);
+  return useMemo(() => tasks.filter(task => task.madeBy?.automationId === automationId), [tasks, automationId]);
+}
+
+/** Subscribes to the already-loaded automation list without triggering a fetch from isolated components like Reader. */
+export function useCachedAutomationList() {
+  const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
+  const made = useMadeTasks(null);
+  return useQuery<AutomationList>({
+    queryKey: ["automations", root, version, made],
+    enabled: false,
+    staleTime: Infinity,
+    queryFn: ({ signal }) => api.request(commandRoute("automation/list"), automationProgramListResultSchema, signal).then(toList),
+  });
+}
+
+/** Live automation runs that were triggered by events on `taskId`, newest first (skipped unless task-event automations exist). */
+export function useTaskAutomationRuns(taskId: string | null) {
+  const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
+  const automations = useCachedAutomationList().data?.automations;
+  const hasTaskAutomations = !!automations?.some(item => triggerCategory((item.live ?? item.latest).facts.when.event) === "task");
+  return useQuery<Run[]>({
+    queryKey: ["automation-task-runs", root, taskId, version],
+    enabled: !!root && !!taskId && hasTaskAutomations,
+    staleTime: Infinity,
+    placeholderData: (previous, query) => query?.queryKey[2] === taskId ? previous : undefined,
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/runs")}?task=${encodeURIComponent(taskId!)}&limit=10`,
+      automationProgramRunsViewSchema, signal).then(answer => answer.runs.map(run => toRun(run.automationId, run))),
+  });
 }
 
 /**
