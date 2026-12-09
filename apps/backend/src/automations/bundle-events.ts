@@ -115,7 +115,10 @@ function* candidateEvents(db: DatabaseSync, root: string, config: AutomationConf
 export function bundleEventCandidates(db: DatabaseSync, root: string, config: AutomationConfig, project: string,
   automation: BundleAutomation | null, now: Date): ProgramAutomationEvent[] {
   const events: ProgramAutomationEvent[] = [];
+  const refs = new Set<string>();
   for (const event of candidateEvents(db, root, config, project, automation, now)) {
+    if (refs.has(event.ref)) continue;
+    refs.add(event.ref);
     events.push(event);
     if (events.length === 5) break;
   }

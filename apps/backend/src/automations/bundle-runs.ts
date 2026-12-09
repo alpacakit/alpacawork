@@ -236,7 +236,7 @@ function bundleRunView(db: DatabaseSync, key: RunKey, row: DbRow): AutomationPro
   });
 }
 
-type RunsPage = { automation?: BundleAutomation; scope: string | null; limit: number; before?: number; cursor?: string };
+type RunsPage = { automation?: BundleAutomation; scope: string | null; limit: number; before?: number; cursor?: string; mode?: BundleMode };
 
 function decodeRunCursor(cursor: string | undefined) {
   if (cursor === undefined) return null;
@@ -247,10 +247,11 @@ function decodeRunCursor(cursor: string | undefined) {
   }
 }
 
-export function bundleRunsPage(db: DatabaseSync, { automation, scope, limit, before, cursor }: RunsPage) {
+export function bundleRunsPage(db: DatabaseSync, { automation, scope, limit, before, cursor, mode }: RunsPage) {
   const after = decodeRunCursor(cursor);
   const filters: [string, ...(string | number)[]][] = [];
   if (automation) filters.push(['r.automation_id=?', automation.uuid]);
+  if (mode) filters.push(['r.mode=?', mode]);
   if (scope !== null) filters.push(['p.external_id=?', scope]);
   if (before !== undefined) filters.push(['r.number<?', before]);
   if (after) {
@@ -269,10 +270,6 @@ export function bundleRunsPage(db: DatabaseSync, { automation, scope, limit, bef
     nextCursor: rows.length > limit && last
       ? Buffer.from(JSON.stringify([last.at, last.automation_number, last.number])).toString('base64url') : null,
   };
-}
-
-export function listBundleRuns(db: DatabaseSync, automation: BundleAutomation, limit: number) {
-  return bundleRunsPage(db, { automation, scope: null, limit }).runs.map(({ automationId: _id, ...run }) => run);
 }
 
 function recentBundleWeek(db: DatabaseSync, automation: BundleAutomation, timezone: string, now: Date): AutomationProgramView['week'] {
@@ -343,8 +340,15 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
     everEnabled, nextAt: a.enabled ? a.nextAt : null, week: recentBundleWeek(db, a, (live ?? latest).facts.limits.timezone, now),
     hook: { exists: !!db.prepare('SELECT 1 FROM automation_secrets WHERE automation_id=?').get(a.uuid) },
     pendingSignal: waiting ? { count: Number(waiting.count), firstAt: String(waiting.at), lastAt: String(waiting.last_at) } : null,
-    lastRun: listBundleRuns(db, a, 1)[0] ?? null, attention,
+    lastRun: lastLiveRun(db, a), attention,
   };
+}
+
+function lastLiveRun(db: DatabaseSync, automation: BundleAutomation): AutomationProgramRun | null {
+  const row = bundleRunsPage(db, { automation, scope: null, limit: 1, mode: 'live' }).runs[0];
+  if (!row) return null;
+  const { automationId: _id, ...run } = row;
+  return run;
 }
 
 export function pruneBundleHistory(db: DatabaseSync, now: Date) {

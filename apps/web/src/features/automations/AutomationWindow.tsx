@@ -42,7 +42,7 @@ import { Sender } from "./SignalSender";
 import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
-import type { Automation, Doc, Version } from "./shape";
+import type { Automation, Doc, Run, Version } from "./shape";
 import { aiName, aiText, limitsText, reasonText, whenNotes, whenText } from "./words";
 import { ENTRY_ROW, EntryFace } from "@/features/reader/EntryFace";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
@@ -87,7 +87,7 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
       </div>
     </header>
     <div data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto px-4 pt-0 pb-(--foot-gap) [overflow-wrap:anywhere] narrow:px-3">
-        {automation ? <Opened automation={automation} pane={pane} phone={mode === "sheet"} />
+        {automation ? <Opened key={automation.id} automation={automation} pane={pane} phone={mode === "sheet"} />
           : read.error ? <ReadFailure what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
     </div>
@@ -95,15 +95,41 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
 }
 
 function Opened({ automation, pane, phone }: { automation: Automation; pane: AutomationPane; phone: boolean }) {
+  const { t } = useTranslation("automations");
   const [trying, setTrying] = useState(false);
+  const [trial, setTrial] = useState<Pick<Run, "number"> | null>(null);
   const [reading, setReading] = useState<string | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [focusDestination, setFocusDestination] = useState(false);
   const pressed = useViewStore(readerOpenedByPress);
   useEffect(() => { if (pressed) title.current?.focus({ preventScroll: true }); }, [automation.id, pressed]);
+  const finished = useRunDetail(automation.id, trial, !!trial).data;
+  useEffect(() => {
+    if (!trial || finished?.number !== trial.number || !finished.endedAt) return;
+    const id = automation.id;
+    const reason = reasonText(t, finished) ?? t("runs.reason.other");
+    if (finished.state === "done") notify.success(t("try.done", { id }));
+    else if (finished.state === "failed") notify.error(t("try.failed", { id, reason }));
+    else notify.info(t("try.ended", { id, reason }));
+    setTrial(null);
+  }, [automation.id, finished, t, trial]);
   const read = () => {
     useViewStore.getState().setAutomationPane("about");
     setReading(automation.latest.digest);
   };
+  useEffect(() => {
+    if (!focusDestination || pane !== "about") return;
+    const frame = requestAnimationFrame(() => {
+      const fields = body.current?.querySelectorAll<HTMLElement>("[data-automation-destination]");
+      const missing = Array.from(fields ?? []).find(field => field.querySelector("[data-automation-destination-missing]"));
+      const edit = missing?.querySelector<HTMLElement>("[data-automation-destination-edit]");
+      edit?.focus({ preventScroll: true });
+      edit?.scrollIntoView?.({ block: "nearest" });
+      setFocusDestination(false);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusDestination, pane]);
   const beforeOn = (reading === automation.latest.digest && needsBefore(automation.latest)) || !automation.everEnabled && !automation.enabled;
   const attention = automationAttention(automation);
   return <>
@@ -112,7 +138,7 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
       <PaneTabs pane={pane} />
     </div>
     <AutomationActions automation={automation} phone={phone} beforeOn={beforeOn} onRead={read} onTry={() => setTrying(true)} />
-    <div className={COLUMN.body}>
+    <div ref={body} className={COLUMN.body}>
       {pane === "log" ? <LogPane automation={automation} /> : pane === "code" ? <CodePane key={automation.id} automation={automation} /> : <>
         {attention?.band && <FailedBand automation={automation} attention={attention} />}
         {beforeOn ? <BeforeOnBand automation={automation} onBack={reading ? () => setReading(null) : undefined} />
@@ -120,7 +146,9 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
         <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)} />
       </>}
     </div>
-    {trying && <TryDialog automation={automation} onClose={() => setTrying(false)} />}
+    {trying && <TryDialog key={automation.latest.digest} automation={automation} onClose={() => setTrying(false)}
+      onSettings={() => { setTrying(false); read(); setFocusDestination(true); }}
+      onTried={run => { setTrying(false); setTrial({ number: run.number }); useViewStore.getState().setAutomationPane("log"); }} />}
   </>;
 }
 

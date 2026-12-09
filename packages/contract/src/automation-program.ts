@@ -254,7 +254,7 @@ export const automationOperations = {
 export type AutomationOperation = keyof typeof automationOperations;
 export type AutomationOperationInput<N extends AutomationOperation> = z.infer<typeof automationOperations[N]['input']>;
 export const automationOperationErrorCodes = ['limit', 'forbidden', 'invalid', 'temporary', 'unknown_result'] as const;
-const operationRecordCode = z.enum([...automationOperationErrorCodes, 'ai_unavailable']);
+const operationRecordCode = z.enum([...automationOperationErrorCodes, 'ai_unavailable', 'destination_missing']);
 export type AutomationOperationRecordCode = z.infer<typeof operationRecordCode>;
 export const automationTriggerResultSchema = z.strictObject({ run: z.boolean(), reason: line, context: jsonBytes(16_384).optional() });
 export const automationRunResultSchema = z.strictObject({ summary: line, report: bytes(16_384).optional(), notify: z.literal(true).optional() });
@@ -305,6 +305,7 @@ export const automationProgramOutcomeSchema = z.strictObject({
 });
 export const automationProgramPreviewSchema = z.strictObject({
   hash: digestSchema, at: date, by: z.unknown(),
+  trial: z.literal(true).optional(),
   event: automationEventReferenceSchema, ran: z.boolean(),
   trigger: automationTriggerResultSchema.omit({ context: true }).nullable(),
   operations: z.array(automationPreviewOperationSchema), outcome: automationProgramOutcomeSchema,
@@ -416,7 +417,7 @@ export const automationProgramInputs = {
   restore: expected.extend({ version: digestSchema }),
   version: expected,
   preview: eventChoice({ automation: automationIdSchema.optional(), under: project.optional(), files: automationBundleSchema.optional(),
-    run: z.boolean().optional() }).refine(value => value.automation ? value.under === undefined : !!value.under && !!value.files,
+    run: z.boolean().optional(), trial: z.literal(true).optional() }).refine(value => value.automation ? value.under === undefined : !!value.under && !!value.files && !value.trial,
     'Choose an automation or provide a project and files'),
   try: eventChoice({ ...selection.shape, previewHash: digestSchema }),
   runNow: eventChoice(selection.shape),
@@ -437,4 +438,4 @@ export const automationDestinationListSchema = z.strictObject({
   destinations: z.array(z.strictObject({ name, host: z.string(), ready: z.boolean(), usedBy: z.array(z.strictObject({ id: automationIdSchema, name })) })),
 });
 export const automationProgramPreviewResultSchema = z.strictObject({ preview: automationProgramPreviewSchema.nullable(),
-  events: z.array(automationEventSchema) });
+  events: z.array(automationEventSchema), trial: z.strictObject({ dailyLimit: z.boolean(), directEffects: z.boolean() }).optional() });

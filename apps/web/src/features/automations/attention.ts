@@ -44,6 +44,6 @@ export function failureRecovery(run: { reasonKind: string | null; httpStatus?: n
   if (run.reasonKind === "ai_unavailable") return recovery.ai_unavailable;
   if (run.reasonKind === "program_timeout" || run.reasonKind === "timeout") return recovery.program_timeout;
   if (run.reasonKind === "unknown_result") return recovery.unknown_result;
-  if (run.httpStatus || run.destinationFailed) return recovery.destination;
+  if (run.reasonKind === "destination_missing" || run.httpStatus || run.destinationFailed) return recovery.destination;
   return failed;
 }

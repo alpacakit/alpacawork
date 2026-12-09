@@ -229,7 +229,7 @@ function versionSourceRequest(db: DatabaseSync, automation: string, digest: stri
   return { id: result.id, text };
 }
 
-function bundleDestinationReadiness(db: DatabaseSync, root: string, project: string, names: readonly string[]) {
+export function bundleDestinationReadiness(db: DatabaseSync, root: string, project: string, names: readonly string[]) {
   const destination = db.prepare(`SELECT d.host,s.restore_id,s.version AS secret_version,d.version FROM automation_destinations d
     LEFT JOIN automation_destination_secrets s USING(project_task_id,name) WHERE d.project_task_id=? AND d.name=?`);
   const generation = restoreId(root);
@@ -244,7 +244,8 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
   const saved = bundleVersion(db, automation.uuid, digest), { config } = saved;
   const project = automation.projectUuid;
   const latestPreview = db.prepare(`SELECT result FROM automation_previews WHERE project_task_id=? AND
-    (automation_id=? OR automation_id IS NULL) AND digest=? AND result IS NOT NULL ORDER BY at DESC,id LIMIT 1`).get(project, automation.uuid, digest);
+    (automation_id=? OR automation_id IS NULL) AND digest=? AND result IS NOT NULL AND json_extract(result,'$.trial') IS NOT 1
+    ORDER BY at DESC,id LIMIT 1`).get(project, automation.uuid, digest);
   const recent = new Date(now.getTime() - 7 * 86_400_000).toISOString();
   const cost = db.prepare(`SELECT sum(cost_usd)/count(DISTINCT call_id) AS mean
     FROM automation_operations WHERE name='ai.ask' AND at>=? AND cost_usd IS NOT NULL AND project_task_id=?

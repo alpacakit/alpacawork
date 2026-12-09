@@ -168,6 +168,7 @@ export function reasonWords(t: T, kind: string): string | null {
   if (kind === "limit:tasks.create") return t("runs.reason.limitTasks");
   if (kind.startsWith("limit:")) return t("runs.reason.limit", { name: kind.slice("limit:".length) });
   switch (kind) {
+    case "destination_missing": return t("runs.reason.destination_missing");
     case "timeout": return t("runs.reason.program_timeout");
     case "program_wait_expired": return t("runs.reason.start_wait_expired");
     case "unavailable": return t("runs.reason.ai_unavailable");

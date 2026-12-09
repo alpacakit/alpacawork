@@ -379,7 +379,7 @@ export class BundleRuntime {
   }
 
   async preview(project: string, automation: BundleAutomation | null, version: PreparedAutomationVersion, event: ProgramAutomationEvent,
-    by: TaskActor, executeRun: boolean) {
+    by: TaskActor, executeRun: boolean, trial = false) {
     const deadline = Date.now() + START_MS;
     const hasSlot = () => bundleNowRead(this.root, db => {
       const attempts = db.prepare("SELECT automation_id FROM automation_runs WHERE state='running' AND attempt IS NOT NULL").all();
@@ -443,7 +443,7 @@ export class BundleRuntime {
           : outcome?.error ?? (state === 'failed' ? bundleError(result.abortedBySignal ? 'interrupted' : 'program_no_result') : null);
         const preview = automationProgramPreviewSchema.parse({
           hash: digest(JSON.stringify([uuid, projectUuid, version.digest, event])),
-          at, by, event: { kind: event.kind, ref: event.ref, manual: event.manual },
+          at, by, ...(trial ? { trial: true } : {}), event: { kind: event.kind, ref: event.ref, manual: event.manual },
           ran: db.prepare("SELECT json_extract(attempt,'$.ran') AS ran FROM automation_previews WHERE id=?").get(uuid)?.ran === 1,
           trigger: trigger && { run: trigger.run, reason: redactSecrets(trigger.reason) }, operations,
           outcome: { state, summary: previewSummary(outcome?.result?.summary, records),
@@ -451,10 +451,10 @@ export class BundleRuntime {
             error },
         });
         db.prepare('UPDATE automation_previews SET result=?,attempt=NULL WHERE id=?').run(JSON.stringify(preview), uuid);
-        if (automation) touch(db, { kind: 'automation', id: automation.id });
+        if (automation && !trial) touch(db, { kind: 'automation', id: automation.id });
         return preview;
       });
-      if (executeRun && preview.trigger?.run === false)
+      if (!trial && executeRun && preview.trigger?.run === false)
         throw new Problem(PROBLEM_CODE.conflict, 'The trigger declined the event', preview);
       return preview;
     } finally {

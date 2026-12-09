@@ -310,7 +310,7 @@ function readDeclaredDestination(root: string, db: DatabaseSync, ctx: BundleOper
     FROM automation_destinations d JOIN automation_destination_secrets s USING(project_task_id,name)
     WHERE d.project_task_id=? AND d.name=?`).get(ctx.project.uuid, to);
   if (!row || row.version !== row.secret_version || row.restore_id !== restoreId(root))
-    throw new AlpacaworkError('temporary', name, 'Save the destination again before using it');
+    throw new AlpacaworkError('temporary', name, 'The destination is not configured', 'destination_missing');
   let url: URL, header: Destination['header'];
   try {
     url = parseDestination(String(row.url));

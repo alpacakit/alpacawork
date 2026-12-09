@@ -1,7 +1,7 @@
 import { automationAttention } from "./attention";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema, automationInputResultSchema } from "@alpacawork/contract/automation";
-import { automationEventKindSchema, automationEvents, automationVersionsResultSchema, automationWrittenEvent, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
+import { automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type ProgramAutomationEvent, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
 import { z } from "zod";
 import { useEffect } from "react";
@@ -211,43 +211,43 @@ export function useUpcoming(automation: Pick<Automation, "next">, shown = true):
   return upcoming;
 }
 
-/**
- * Showing it, first step: `trigger` alone, at one past event (the newest when none is chosen; a written one when the
- * person wrote it), and the events it can be shown at. Writing nothing, it runs whenever the event or the version moves.
- */
-export function usePreview(automation: Pick<Automation, "id" | "latest">, event: string | null, written: string | null, asked = true) {
+type TrialChoice = { event: string } | { syntheticEvent: ProgramAutomationEvent } | "now";
+
+/** Opens with candidates only, except for schedules. A choice runs one preview with writes substituted. */
+export function useTrialPreview(automation: Pick<Automation, "id" | "latest">, choice: TrialChoice | null, session: string) {
   const root = useWorkspaceInfo(info => info.root);
-  const digest = automation.latest.digest;
-  return useQuery<PreviewResult>({ queryKey: ["automation-preview", root, automation.id, digest, event, written], enabled: !!root && asked, staleTime: Infinity, retry: false,
-    meta: { errorToast: false }, placeholderData: (previous, query) => query?.queryKey[2] === automation.id ? previous : undefined,
-    // Showing runs `trigger`, which may ask an AI: the server takes it as a write, so it goes with the write basis.
+  return useQuery({ queryKey: ["automation-trial-preview", root, automation.id, automation.latest.digest, session, choice],
+    enabled: !!root, staleTime: Infinity, retry: false, meta: { errorToast: false },
+    placeholderData: previous => previous,
     queryFn: () => api.request(commandRoute("automation/preview"), automationProgramPreviewResultSchema, undefined,
-      { automation: automation.id, ...written !== null ? { syntheticEvent: writtenEvent(automation.latest.facts.when.event, written) } : event ? { event } : {} },
-      crypto.randomUUID(), workspaceWriteBasis()).then(toPreviewResult) });
+      { automation: automation.id, trial: true, run: choice !== null, ...(choice && choice !== "now" ? choice : {}) },
+      crypto.randomUUID(), workspaceWriteBasis()).then(answer => ({
+        ...toPreviewResult(answer), example: answer.events[0], trial: answer.trial,
+      })) });
 }
 
-/**
- * The event a person wrote, as the server takes it: what a signal brings (its data alone, wrapped as one signal), or
- * for another kind the event's own fields, over the parts every event has.
- */
-export function writtenEvent(kind: string, written: string): unknown {
-  let value: unknown;
-  try { value = JSON.parse(written); } catch { value = written; }
-  return automationWrittenEvent(automationEventKindSchema.parse(kind), new Date().toISOString(), value);
+/** Parse and validate the editor before asking the server to run anything. */
+export function writtenEvent(kind: string, written: string) {
+  return automationEventSchema.parse(automationWrittenEvent(automationEventKindSchema.parse(kind), new Date().toISOString(), JSON.parse(written)));
 }
 
-/** What a person starts from when writing an event of a kind: the fields its event has, to fill in. */
-export function eventTemplate(kind: string): string {
-  return JSON.stringify(automationEvents[automationEventKindSchema.parse(kind)].example(new Date().toISOString()), null, 2);
-}
-
-/** Showing it, second step: `run` too, its writes replaced by what it would do. It may call an AI, so only on a press. */
-export function usePreviewRun() {
-  return useMutation({ meta: { errorToast: false }, mutationFn: async ({ automation, preview, written }: { automation: Pick<Automation, "id" | "latest">; preview: Preview; written: string | null }) => {
-    return toPreviewResult(await api.request(commandRoute("automation/preview"), automationProgramPreviewResultSchema, undefined,
-      { automation: automation.id, run: true, ...written !== null ? { syntheticEvent: writtenEvent(automation.latest.facts.when.event, written) } : { event: preview.event.ref } },
-      crypto.randomUUID(), workspaceWriteBasis())).preview;
-  } });
+/** Start from the newest matching event, or the configured kind and filter if there is no example yet. */
+export function eventTemplate(when: Automation["latest"]["facts"]["when"], event?: ProgramAutomationEvent): string {
+  if (event?.kind === "signal") return JSON.stringify(event.items[0]?.data ?? {}, null, 2);
+  if (event) {
+    const { kind: _kind, at: _at, ref: _ref, manual: _manual, ...fields } = event;
+    return JSON.stringify(fields, null, 2);
+  }
+  const kind = automationEventKindSchema.parse(when.event);
+  const example = automationEvents[kind].example(new Date().toISOString());
+  const first = (value: unknown) => Array.isArray(value) ? value[0] : value;
+  if (kind === "task.message") {
+    const by = when.where.by === "ai" ? "ai" : "human";
+    return JSON.stringify({ ...example, by, type: first(when.where.type) ?? automationMessages[by][0] }, null, 2);
+  }
+  if (kind === "task.state_changed")
+    return JSON.stringify({ ...example, ...when.where.from ? { from: first(when.where.from) } : {}, to: first(when.where.to) }, null, 2);
+  return JSON.stringify(example, null, 2);
 }
 
 /** Doing it for real at the event shown (the showing's hash), as a trial: not counted toward its limits. */

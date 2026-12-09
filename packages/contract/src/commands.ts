@@ -490,7 +490,7 @@ const definitions = {
     [automationId, number('number', 'Run number within the automation')], { output: automationProgramRunViewSchema }),
   'automation/preview': command('write', 'Preview the trigger and optionally preview execution', automationProgramInputs.preview,
     [automationId, automationUnder, json('files', 'Source files in the bundle'), text('dir', 'Local source directory', { local: true }), boolean('run', 'Preview execution as well as the trigger'),
-      text('event', 'Choose a recent event'), automationEventFile],
+      text('event', 'Choose a recent event'), automationEventFile, { ...boolean('trial', 'Prepare a trial without publishing the preview'), apiOnly: true }],
     { output: automationProgramPreviewResultSchema }),
   'automation/try': command('write', 'Try an automation with a confirmed preview', automationProgramInputs.try,
     [automationId, text('previewHash', 'Hash returned by preview'), text('event', 'Choose a recent event'),

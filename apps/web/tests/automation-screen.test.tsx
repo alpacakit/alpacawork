@@ -133,7 +133,7 @@ test("the code tab can show a saved version and compare it with the running vers
   expect(text('[data-automation-source-diff] [data-diff-line="add"]')).toContain("first()");
 });
 
-test("trying runs trigger first, shows what run would do only when asked, and does it for real with what was shown", async () => {
+test("selecting a trial event shows what will happen and confirms the exact preview", async () => {
   const data = screenData(tree());
   seedAutomations(data, listOf([fine]), { A2: [] });
   const sent: { path: string; body?: unknown }[] = [];
@@ -141,18 +141,24 @@ test("trying runs trigger first, shows what run would do only when asked, and do
     sent.push({ path, body });
     if (path.includes("automation/preview")) return { events: [serverSignal("s1", { service: "api" })], preview: (body as { run?: boolean }).run
       ? serverPreview("s1", "service is api", [{ name: "tasks.create", target: null, input: { title: "Check the API", ai: "worker" }, replaced: true, result: null, code: null, usage: null, outcome: "done" }], "asked")
-      : serverPreview("s1", "service is api") };
+      : null };
     if (path.includes("automation/try")) return { automation: { id: "A2", project: "P1" }, run: serverRun(9, "trial") };
     return new Promise(() => {});
   });
   opened("A2");
   windowOn(data, "A2");
   fireEvent.click(document.querySelector("[data-automation-try]")!);
-  await waitFor(() => expect(text("[data-automation-try-result]")).toContain("service is api"));
-  // Only trigger was run: run was not asked for.
-  expect(sent.filter(call => call.path.includes("automation/preview")).every(call => !(call.body as { run?: boolean }).run)).toBe(true);
-  fireEvent.click(document.querySelector("[data-automation-try-run]")!);
+  const event = await waitFor(() => {
+    const input = document.querySelector('[data-automation-try-event="s1"] input');
+    expect(input).not.toBeNull();
+    return input!;
+  });
+  expect(document.querySelector("[data-automation-try-result]")).toBeNull();
+  fireEvent.click(event);
   await waitFor(() => expect(text('[data-automation-try-result] [data-automation-intent="tasks.create"]')).toContain("Check the API"));
+  expect(sent.filter(call => call.path.includes("automation/preview")).map(call => call.body)).toEqual([
+    { automation: "A2", trial: true, run: false }, { automation: "A2", trial: true, run: true, event: "s1" },
+  ]);
   fireEvent.click(document.querySelector("[data-automation-try-do]")!);
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/try"))?.body).toEqual({ automation: "A2", previewHash: "p-s1-run" }));
   await waitFor(() => expect(useViewStore.getState().automation?.pane).toBe("log"));
@@ -191,21 +197,26 @@ test("while another event's showing is on its way, the last one's answer is not 
   const events = [serverSignal("s1"), serverSignal("s2")];
   let answer: (value: unknown) => void = () => {};
   vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
-    if (path.includes("automation/preview")) return (body as { event?: string }).event === "s2" ? new Promise(resolve => { answer = resolve; })
-      : { events, preview: serverPreview("s1", "passes s1") };
+    if (path.includes("automation/preview")) {
+      const event = (body as { event?: string }).event;
+      return event === "s2" ? new Promise(resolve => { answer = resolve; })
+        : { events, preview: event === "s1" ? serverPreview("s1", "passes s1", [], null, true) : null };
+    }
     return new Promise(() => {});
   });
   opened("A2");
   windowOn(data, "A2");
   fireEvent.click(document.querySelector("[data-automation-try]")!);
+  await waitFor(() => expect(document.querySelector('[data-automation-try-event="s1"] input')).not.toBeNull());
+  fireEvent.click(document.querySelector('[data-automation-try-event="s1"] input')!);
   await waitFor(() => expect(text("[data-automation-try-result]")).toContain("passes s1"));
   fireEvent.click(document.querySelector('[data-automation-try-event="s2"] input')!);
   await waitFor(() => expect(document.querySelector("[data-automation-try-result]")).toBeNull());
   expect(document.querySelector<HTMLButtonElement>("[data-automation-try-do]")!.disabled).toBe(true);
-  act(() => answer({ events, preview: serverPreview("s2", "passes s2") }));
+  act(() => answer({ events, preview: serverPreview("s2", "passes s2", [], null, true) }));
   await waitFor(() => expect(text("[data-automation-try-result]")).toContain("passes s2"));
-  // Choosing to write what arrives shows nothing to do until it is sent.
-  fireEvent.click(document.querySelector("[data-automation-try-write] input")!);
+  // Editing the input invalidates the previous result immediately.
+  fireEvent.click(document.querySelector("[data-automation-try-write]")!);
   await waitFor(() => expect(document.querySelector("[data-automation-try-result]")).toBeNull());
   expect(document.querySelector<HTMLButtonElement>("[data-automation-try-do]")!.disabled).toBe(true);
 });
@@ -256,24 +267,21 @@ test("a review shows the full required finding before enabling and discloses not
   expect(document.querySelectorAll('[data-automation-finding="note"]')).toHaveLength(2);
 });
 
-test("one by the clock with a trigger asks nothing on opening: its next time is shown only once asked", async () => {
+test("a scheduled automation previews a run now without asking for an event", async () => {
   const clocked = automation({ id: "A4", latest: version({ facts: { ...version().facts, when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null } },
     docs: { run: { summary: "Sums up", body: "", params: [], returns: null, throws: [] }, trigger: { summary: "Only on weekdays", body: "", params: [], returns: null, throws: [] } } }) });
   const data = screenData(tree());
   seedAutomations(data, listOf([clocked]), { A4: [] });
-  const sent: string[] = [];
-  vi.spyOn(api, "request").mockImplementation(async (path: string) => {
-    sent.push(path);
-    if (path.includes("automation/preview")) return { events: [], preview: null };
+  const sent: unknown[] = [];
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    if (path.includes("automation/preview")) { sent.push(body); return { events: [], preview: null }; }
     return new Promise(() => {});
   });
   opened("A4");
   windowOn(data, "A4");
   fireEvent.click(document.querySelector("[data-automation-try]")!);
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
-  expect(sent.some(path => path.includes("automation/preview"))).toBe(false);
-  fireEvent.click(document.querySelector("[data-automation-try-next]")!);
-  await waitFor(() => expect(sent.some(path => path.includes("automation/preview"))).toBe(true));
+  await waitFor(() => expect(sent).toContainEqual({ automation: "A4", trial: true, run: true }));
+  expect(document.querySelector("[data-automation-try-event], [data-automation-try-write]")).toBeNull();
 });
 
 test("an outside effect the review also names is said once, with its finding, never as none found", () => {

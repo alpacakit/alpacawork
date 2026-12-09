@@ -375,4 +375,17 @@ test('two-stage previews substitute task creation and follow the exact inspected
     assert.equal(saved.latest.preview?.hash, full.hash);
     assert.equal(saved.latest.preview?.outcome.summary, 'A task would be created');
     assert.equal(taskCount(), before);
+
+    const trial = automationProgramPreviewResultSchema.parse(await f.request('preview', { automation: saved.id, trial: true, run: true }));
+    assert.ok(trial.preview?.ran);
+    assert.deepEqual(trial.events, []);
+    assert.equal(taskCount(), before);
+    await f.request('try', { automation: saved.id, previewHash: trial.preview.hash });
+    const rows = await eventually(() => f.runs(saved.id), entries => entries[0]?.state === 'done');
+    assert.equal(rows[0]?.mode, 'trial');
+    const result = await f.request('get', undefined, { automation: saved.id }) as { automation: unknown };
+    const after = automationProgramViewSchema.parse(result.automation);
+    assert.equal(after.latest.preview?.hash, full.hash);
+    assert.equal(after.lastRun, null);
+    assert.equal(taskCount(), Number(before) + 1);
   });

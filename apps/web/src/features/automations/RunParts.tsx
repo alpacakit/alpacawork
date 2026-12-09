@@ -125,10 +125,16 @@ export function Fact({ name, children }: { name: string; children: ReactNode }) 
 
 /**
  * An event's fields as words: a task's state changing, words on a task, a time are the server's fields, said in the
- * screen's words; a signal's data is its sender's, said as it came.
+ * screen's words. Keep a signal's other fields as supplied by its sender.
  */
 export function fieldWords(t: ReturnType<typeof useTranslation<"automations">>["t"], kind: string, [name, value]: readonly [string, string]): [string, string] {
-  if (kind === "signal") return [name, value];
+  if (kind === "signal") {
+    if (name === "run") return [t("field.run"), value];
+    if (name === "sha") return [t("field.sha"), value];
+    if (name === "result") return [t("field.result"), value === "success" ? t("field.result_success") : value === "failure" || value === "failed"
+      ? t("field.result_failed") : value];
+    return [name, value];
+  }
   const say = (key: string) => (t as unknown as (key: string, options?: object) => string)(key, { defaultValue: "" });
   const label = say(`field.${name}`) || name;
   const words = name === "from" || name === "to" ? taskStateText(t, value) : name === "by" ? say(`field.by_${value}`) : name === "type" ? say(`trigger.kind.${value}`)

@@ -20,7 +20,7 @@ import {
 } from './bundle-runs.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
 import {
-  bundleHookChange, bundleLifecycle, bundleProject, bundleVersion, bundleVersionView, createBundleAutomation,
+  bundleDestinationReadiness, bundleHookChange, bundleLifecycle, bundleOutsideEffects, bundleProject, bundleVersion, bundleVersionView, createBundleAutomation,
   editableBundleAutomation, listBundleAutomations, prepareAutomationVersion, readBundleAutomation, saveBundleAutomation,
   type BundleAutomation,
 } from './bundle-store.js';
@@ -226,20 +226,28 @@ export const bundleCommands = {
     act: () => ({ action: { name: 'automation.preview' }, task: null }), journaled: true, limit: bodyLimit,
     run: async (root, input, context) => {
       const prepared = input.files && prepareAutomationVersion(root, input.files);
-      const { automation, project, version, event, events } = bundleNowRead(root, db => {
+      const { automation, project, version, event, events, trial } = bundleNowRead(root, db => {
         const { readScope } = authorize(db, caller(context), { name: 'automation.preview' }, { task: null, quote: null });
         const automation = input.automation ? readBundleAutomation(db, input.automation, readScope) : null;
         const project = automation?.project ?? input.under!;
         if (readScope !== null && readScope !== project || automation?.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation project does not exist');
         bundleProject(db, project);
-        const version = prepared || bundleVersion(db, automation!.uuid, automation!.latest);
+        const saved = prepared ? null : bundleVersion(db, automation!.uuid, automation!.latest);
+        const version = prepared || saved!;
         const now = new Date();
-        const events = bundleEventCandidates(db, root, version.config, project, automation, now);
-        const event = input.event === undefined && input.syntheticEvent === undefined && automationEvents[version.config.on.event].candidates === 'next' && events.length
+        const trial = input.trial && automation ? {
+          dailyLimit: bundleLimit(db, automation, version.config, now)?.kind === 'daily_limit',
+          directEffects: bundleOutsideEffects(version).length > 0 || !!saved?.review.findings.some(finding => finding.outsideEffect),
+        } : undefined;
+        const byClock = automationEvents[version.config.on.event].candidates === 'next';
+        const events = trial && byClock ? [] : bundleEventCandidates(db, root, version.config, project, automation, now);
+        const event = trial && (!input.run || trial.directEffects) ? null
+          : input.event === undefined && input.syntheticEvent === undefined && byClock && events.length
           ? events[0]! : bundleEventChoice(db, root, version.config, project, automation, input, now);
-        return { automation, project, version, event, events };
+        return { automation, project, version, event, events, trial };
       });
-      return { events, preview: event ? await runtime(context).preview(project, automation, version, event, actor(context), !!input.run) : null };
+      return { events, ...(trial ? { trial } : {}), preview: event
+        ? await runtime(context).preview(project, automation, version, event, actor(context), !!input.run, !!trial) : null };
     },
   },
   'automation/try': {
@@ -248,6 +256,9 @@ export const bundleCommands = {
       const automation = readBundleAutomation(db, input.automation), now = new Date();
       if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted');
       const version = bundleVersion(db, automation.uuid, automation.latest);
+      const { missingDestinations } = bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.send ?? []);
+      if (missingDestinations.length)
+        throw new Problem(PROBLEM_CODE.invalidInput, 'The destination is not configured', undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });
       const selected = db.prepare(`SELECT event,result FROM automation_previews WHERE automation_id=? AND digest=? AND at>=?
         AND json_extract(result,'$.hash')=?`).get(automation.uuid, version.digest, new Date(now.getTime() - 7 * 86_400_000).toISOString(), input.previewHash);
       if (!selected) throw new Problem(PROBLEM_CODE.conflict, 'Preview changed; run the preview again');
@@ -257,7 +268,7 @@ export const bundleCommands = {
       const event = input.event === undefined && input.syntheticEvent === undefined ? stored
         : bundleEventChoice(db, root, version.config, automation.project, automation, input, now);
       if (!event || !isDeepStrictEqual(event, stored)) throw new Problem(PROBLEM_CODE.conflict, 'Event changed; run the preview again');
-      if (db.prepare("SELECT 1 FROM automation_runs WHERE automation_id=? AND mode='trial' AND state='running'").get(automation.uuid))
+      if (db.prepare("SELECT 1 FROM automation_runs WHERE automation_id=? AND mode='trial' AND state IN ('waiting','running')").get(automation.uuid))
         throw new Problem(PROBLEM_CODE.conflict, 'An automation trial is already running');
       return { automation: { id: automation.id, project: automation.project },
         run: enqueueBundleRun(db, automation, version.digest, event, 'trial', now) };
