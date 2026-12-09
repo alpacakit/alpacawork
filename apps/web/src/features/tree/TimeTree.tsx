@@ -6,7 +6,8 @@ import { type Busy } from "@alpacawork/contract";
 import { useTimelineAxis } from "@/data/timeline-axis";
 import { useLaneReads, useTimelineLanes } from "@/data/timeline-lanes";
 import { createContext, Fragment, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { TodayMarks } from "@/features/analysis/FaceSwitch";
+import { TodayMarks } from "@/features/analysis/TodayMarks";
+import { AutomationAttentionRows, useHomeAttention } from "@/features/automations/AttentionRows";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import { isFinished } from "@alpacawork/contract/branch";
@@ -34,6 +35,7 @@ import { finishWordsFor, useFinishWords } from "@/features/people/labels";
 import { RowLines } from "./RowLines";
 import { RowProjectTile } from "./RowProjectTile";
 import { RowEnd, RowTime, RowTimeRoom } from "./RowStatus";
+import { MadeByMark } from "./MadeByMark";
 import { capitalized, dayAge, dayClock, dayHeading } from "@/domain/day-clock";
 import type { FinishWords } from "@/domain/finish-words";
 import { saysRuns } from "@/domain/row-status";
@@ -227,6 +229,8 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // Rows outside the vertical viewport keep their space, but have no time drawing to recompute
   // for each zoom. Keep one small screen margin so ordinary scrolling reveals a finished strip.
   const [visibleRows, setVisibleRows] = useState<ReadonlySet<string> | null>(() => typeof IntersectionObserver === "undefined" ? null : new Set());
+  // Automations whose run failed wait for a look among the tasks that do (one row each, ahead of them).
+  const attention = useHomeAttention();
   // The days turn at the reader's midnight, not with every tick.
   const today = new Date(now).setHours(23, 59, 59, 999);
   const { tree, sections, listed, daysBySection, lanes } = useMemo(() => {
@@ -248,7 +252,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
       ({ task }) => homeRowAt(section, task.ball, task.movedAt), today)]));
     // A section is drawn while it holds something, its heading included: Done holds its finished Tasks and the
     // shelved ones at its end. One divided by day is drawn over a list holding any, so that nothing waits on you is said.
-    const holds = { ...home.counts, done: closedCounts.finished + closedCounts.shelved };
+    const holds = { ...home.counts, error: home.counts.error + attention, done: closedCounts.finished + closedCounts.shelved };
     const nodeOf = ({ task, row, dated }: Listed, day: number | null): Node => {
       const up = !!task.parent && !dated;
       const path: string[] = [];
@@ -267,14 +271,14 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
       const before = split?.earlier, beforeOpen = !!before && isOpen(before.fold, { stored, opened });
       const earlier = before ? { ...before, open: beforeOpen, parts: beforeOpen ? before.days.map(partOf) : [] } : null;
       const workingTops = section === "doing" ? sectionTops(all, index) : null;
-      return { section, count: section === "done" ? closedCounts.finished : home.counts[section], open, hidden, nodes, days: (split?.days ?? []).map(partOf), earlier, workingTops };
+      return { section, count: section === "done" ? closedCounts.finished : holds[section], open, hidden, nodes, days: (split?.days ?? []).map(partOf), earlier, workingTops };
     });
     // What the strips' time is laid out for: the rows drawn, and those of an open section's days folded away, so that
     // opening or closing the days before moves rows up and down, not the time beside them.
     const lanes = sections.flatMap(({ nodes, days, earlier }) =>
       [...nodes, ...[...days.map(({ day }) => day), ...earlier?.days ?? []].flatMap(({ rows }) => rows)].map(({ task }) => task.id)).join();
     return { tree: { nodes: sections.flatMap(partNodes) }, sections, listed, daysBySection, lanes };
-  }, [place, welcome, index, home, stored, opened, more, closedCounts, finishedPageIds, finishedRows, finishedDated, today]);
+  }, [place, welcome, index, home, stored, opened, more, closedCounts, finishedPageIds, finishedRows, finishedDated, today, attention]);
   const navigation = useMemo(() => ({ ids: drawnTaskIds(tree), open: openDetail }), [tree]);
   useListNavigationSource(navigation);
   // Only a change to the drawn rows/section furniture can rearrange this fixed-height list. Selecting a row
@@ -468,6 +472,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
           {<>
             {sections.map((section, at) => <Fragment key={section.section}>
               <SectionHead section={section} first={at === 0} shared={shared} onToggle={() => toggle(foldOf(section.section), section.open)} />
+              {section.section === "error" && section.open && <AutomationAttentionRows width={frozen(shared)} edge={columnEdge(shared)} />}
               <Rows nodes={section.nodes} shared={shared} visibleRows={visibleRows} />
               {section.open && section.count === 0 && !section.days.length && SECTION_START[section.section].days && <NoneLine section={section.section} shared={shared} />}
               {section.days.map(({ day, nodes }) => <Fragment key={day.key}>
@@ -798,6 +803,7 @@ const TaskRow = memo(function TaskRow({ node, shared, visible }: TaskRowProps) {
             </span>
             {press(<>
               <RowProjectTile project={task.projectId} />
+              <MadeByMark task={task} />
               <TaskId id={task.id} className="flex-none text-xs tabular-nums text-muted cap-box" />
               {/* The title keeps about half the line; what stands at its end (the agents first) gives way. */}
               <RowTitle title={task.title} className="min-w-[45%] flex-1 text-base text-ink" />

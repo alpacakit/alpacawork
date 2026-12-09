@@ -12,21 +12,21 @@
     "recommended": "Recomendada"
   },
   "checkCatalog": {
-    "title": "Lista de comprobaciones",
-    "open": "Abrir la lista de comprobaciones",
     "back": "Volver",
-    "scope": "Comprobaciones que puede usar {{project}}",
-    "search": "Filtrar por palabras",
     "count_one": "{{count}} comprobación",
     "count_many": "{{count}} comprobaciones",
     "count_other": "{{count}} comprobaciones",
     "empty": "Aún no hay ninguna. Una IA registra una comprobación cuando la misma hizo falta en dos tareas.",
-    "unread": "No se pudieron cargar las comprobaciones",
-    "when": "Cuándo aplica",
+    "follows": "La comprobación global {{check}}",
     "global": "Global",
-    "sources": "Tareas de origen",
     "noMatch": "Ninguna comprobación tiene estas palabras.",
-    "follows": "La comprobación global {{check}}"
+    "open": "Abrir la lista de comprobaciones",
+    "scope": "Comprobaciones que puede usar {{project}}",
+    "search": "Filtrar por palabras",
+    "sources": "Tareas de origen",
+    "title": "Lista de comprobaciones",
+    "unread": "No se pudieron cargar las comprobaciones",
+    "when": "Cuándo aplica"
   },
   "delimited": {
     "empty": "Este archivo está vacío.",
@@ -94,8 +94,8 @@
   "entries": {
     "after": "Espera a",
     "context": "Contexto",
-    "count_many": "{{count}}",
     "count_one": "{{count}}",
+    "count_many": "{{count}}",
     "count_other": "{{count}}",
     "dependencies": "Dependencias",
     "files": "Archivos",
@@ -458,33 +458,6 @@
     "continueHint": "Añade {{id}} al cuadro de texto. Escribe y envía instrucciones, y esta tarea continúa desde donde quedó"
   },
   "turns": {
-    "requestAnswer": "Respondió a la pregunta «{{title}}»",
-    "requestAt": "Solicitud de las {{at}}",
-    "answerNotReceived": "Aún no se ha recibido",
-    "runEnding": {
-      "failed": "Se produjo un error durante la ejecución",
-      "cancelled": "Se canceló antes de empezar",
-      "timeout": "Se detuvo al llegar al tiempo fijado",
-      "launch": "No se pudo iniciar el agente",
-      "busy": "No pudo empezar: la misma conversación estaba en uso",
-      "unconfirmed": "No se pudo confirmar que el agente lo recibiera",
-      "replaced": "se pasó a otro responsable",
-      "stopped": {
-        "child": "Lo detuvo el responsable de la subtarea",
-        "coordinator": "Lo detuvo el coordinador",
-        "member": "Lo detuvo un miembro",
-        "other": "Se detuvo desde otra tarea",
-        "parent": "Lo detuvo el responsable de la tarea superior",
-        "self": "Lo detuvo el responsable de esta tarea",
-        "unknown": "Se detuvo a mitad",
-        "you": "Lo detuviste tú"
-      },
-      "stoppedBeforeStart": "Se detuvo antes de empezar"
-    },
-    "responsible": {
-      "replaced": "Cambió el responsable",
-      "released": "Se liberó al responsable"
-    },
     "after": {
       "asked": "se pidió corregirlo",
       "label": "Después",
@@ -495,10 +468,10 @@
     },
     "and": ", ",
     "anew": "Empezó una conversación nueva",
+    "answerNotReceived": "Aún no se ha recibido",
     "asked": {
       "none": "Solicitud"
     },
-    "redoTag": "Corrección",
     "askedAgain": {
       "none": "<b>Se pidió corregirlo</b>",
       "of": " (el informe de las {{at}})"
@@ -510,6 +483,101 @@
       "askedBy": " (lo pidió: {{who}})",
       "handoff": " (en un punto de corte)",
       "unresumable": " (la anterior no podía seguir)"
+    },
+    "checklist": {
+      "afterThis": "Después de esta solicitud",
+      "clean": "sin cambios sin confirmar",
+      "commit": "commit {{commit}}",
+      "dirty": "cambios sin confirmar",
+      "dirtyUnknown": "cambios sin confirmar: desconocido",
+      "event": {
+        "added": "Añadida a la lista",
+        "excluded": "Excluida",
+        "reopened": "Reabierta"
+      },
+      "excluded": "Excluidas {{n}}",
+      "exit": "código de salida {{code}}",
+      "follows": "Creada a partir de la comprobación global {{check}}",
+      "heading": "Lista de comprobaciones",
+      "how": {
+        "review": "La revisa otra IA",
+        "self": "La comprueba la propia IA que trabaja",
+        "test": "Ejecuta una prueba"
+      },
+      "howHere": "En este proyecto: {{how}}",
+      "howHereCommand": "En este proyecto se comprueba con este comando",
+      "howLabel": "Método de comprobación",
+      "made": "Solo para esta tarea",
+      "ng": "Fallidas {{n}}",
+      "noCommit": "commit desconocido",
+      "nth": "Resultado {{n}}: {{what}}",
+      "ok": "Aprobadas {{ok}}/{{total}}",
+      "pass": "Criterio de aprobación",
+      "passedBefore": "Aprobadas antes de esta solicitud ({{n}})",
+      "reasonLabel": "Por qué está excluida",
+      "source": {
+        "catalog": "{{check}} de la lista de comprobaciones",
+        "global": "{{check}} de la lista de comprobaciones (global)",
+        "instruction": "Tus instrucciones",
+        "migration": "Condiciones de finalización anteriores",
+        "none": "Creada para esta tarea",
+        "policy": "La política del proyecto"
+      },
+      "sourceLabel": "Origen",
+      "status": {
+        "excluded": "Excluida",
+        "ng": "Fallida",
+        "ok": "Aprobada",
+        "unchecked": "Sin comprobar"
+      },
+      "timeline": {
+        "bodyUnknown": "Texto sin registrar",
+        "counts": "{{results}} resultados · {{events}} eventos",
+        "eventsOnly": "{{n}} eventos",
+        "heading": "Historial de comprobación",
+        "newestFirst": "Más reciente primero",
+        "nthResult": "#{{n}} {{what}}",
+        "oldestFirst": "Más antiguo primero",
+        "relation": {
+          "answer": "Respuesta",
+          "member_request": "Solicitud",
+          "parent_request": "Solicitud del padre",
+          "run_request": "Instrucción"
+        },
+        "resultsOnly": "{{results}} resultados",
+        "runStart": "Inicio de ejecución",
+        "show": "Mostrar",
+        "showing": "Mostrando",
+        "skillRead": "Lectura de skill",
+        "source": "Origen",
+        "sourceUnknown": "Fuente no disponible",
+        "stepTime": "hora del paso",
+        "tallyEmpty": "Sin skills registrados (conteo total; se desconoce si se heredaron de ejecuciones previas)",
+        "tallyOutOfScope": "Fuera del conteo general (ver pasos por separado)",
+        "tallyPartial": "recuento parcial de entradas · éxito y hora desconocidos",
+        "tallyPending": "Recuento de la ejecución no disponible",
+        "tallyPrior": "Lectura en ejecución previa: {{skills}} (herencia desconocida)",
+        "tallyRecorded": "mención en las entradas de la ejecución · éxito y hora desconocidos",
+        "tallyUnsupported": "Conteo no admitido",
+        "tallyUntimedSteps": "Registro de pasos (sin hora): {{skills}}",
+        "unread": "No se pudieron cargar los registros adicionales (los resultados siguen visibles)",
+        "unreadBody": "No se pudo cargar el texto completo"
+      },
+      "times": "{{what}} ×{{n}}",
+      "title": "Comprobaciones de esta solicitud",
+      "tries": "Resultados",
+      "turn": {
+        "none": "Todas las comprobaciones ya aprobadas",
+        "ok": "Aprobadas {{n}}"
+      },
+      "unchecked": "Sin comprobar {{n}}",
+      "unread": "No se pudo cargar la lista de comprobaciones",
+      "via": {
+        "api": "Informado por la IA (API)",
+        "migration": "Traída de las condiciones de finalización",
+        "result": "Informado por la IA",
+        "test": "Ejecutó la prueba"
+      }
     },
     "close": "Cerrar",
     "columns": {
@@ -527,6 +595,7 @@
       "failed": "Terminó con un error",
       "interrupted": "Terminó a mitad",
       "leftSentBack": "Quedó devuelto",
+      "reported": "Informe recibido",
       "sentBack": "Devuelto otra vez",
       "working": "En corrección"
     },
@@ -553,55 +622,55 @@
     "list": {
       "adopted": {
         "all": {
-          "by_many": "{{who}} <b>adoptó</b> {{count}} informes",
           "by_one": "{{who}} <b>adoptó</b> {{count}} informe",
+          "by_many": "{{who}} <b>adoptó</b> {{count}} informes",
           "by_other": "{{who}} <b>adoptó</b> {{count}} informes",
-          "none_many": "{{count}} informes <b>adoptados</b>",
           "none_one": "{{count}} informe <b>adoptado</b>",
+          "none_many": "{{count}} informes <b>adoptados</b>",
           "none_other": "{{count}} informes <b>adoptados</b>"
         },
         "also": {
-          "by_many": "{{who}} también <b>adoptó</b> {{count}} informes",
           "by_one": "{{who}} también <b>adoptó</b> {{count}} informe",
+          "by_many": "{{who}} también <b>adoptó</b> {{count}} informes",
           "by_other": "{{who}} también <b>adoptó</b> {{count}} informes",
-          "none_many": "{{count}} informes más <b>adoptados</b>",
           "none_one": "{{count}} informe más <b>adoptado</b>",
+          "none_many": "{{count}} informes más <b>adoptados</b>",
           "none_other": "{{count}} informes más <b>adoptados</b>"
         },
         "some": {
-          "by_many": "{{who}} <b>adoptó</b> {{count}} de {{of}} informes",
           "by_one": "{{who}} <b>adoptó</b> {{count}} de {{of}} informes",
+          "by_many": "{{who}} <b>adoptó</b> {{count}} de {{of}} informes",
           "by_other": "{{who}} <b>adoptó</b> {{count}} de {{of}} informes",
-          "none_many": "{{count}} de {{of}} informes <b>adoptados</b>",
           "none_one": "{{count}} de {{of}} informes <b>adoptado</b>",
+          "none_many": "{{count}} de {{of}} informes <b>adoptados</b>",
           "none_other": "{{count}} de {{of}} informes <b>adoptados</b>"
         }
       },
       "afterFailure": "después informó a las {{at}}",
       "back": {
-        "by_many": "{{who}} <b>devolvió informes {{count}} veces</b>",
         "by_one": "{{who}} <b>devolvió {{count}} informe</b>",
+        "by_many": "{{who}} <b>devolvió informes {{count}} veces</b>",
         "by_other": "{{who}} <b>devolvió informes {{count}} veces</b>",
-        "none_many": "<b>Informes devueltos {{count}} veces</b>",
         "none_one": "<b>{{count}} informe devuelto</b>",
+        "none_many": "<b>Informes devueltos {{count}} veces</b>",
         "none_other": "<b>Informes devueltos {{count}} veces</b>"
       },
-      "count_many": "{{count}}",
       "count_one": "{{count}}",
+      "count_many": "{{count}}",
       "count_other": "{{count}}",
       "dropped": {
-        "by_many": "{{who}} <b>descartó</b> {{count}} informes",
         "by_one": "{{who}} <b>descartó</b> {{count}} informe",
+        "by_many": "{{who}} <b>descartó</b> {{count}} informes",
         "by_other": "{{who}} <b>descartó</b> {{count}} informes",
-        "none_many": "{{count}} informes <b>descartados</b>",
         "none_one": "{{count}} informe <b>descartado</b>",
+        "none_many": "{{count}} informes <b>descartados</b>",
         "none_other": "{{count}} informes <b>descartados</b>"
       },
-      "failed_many": "<b>{{count}} errores durante la ejecución</b>",
       "failed_one": "<b>{{count}} error durante la ejecución</b>",
+      "failed_many": "<b>{{count}} errores durante la ejecución</b>",
       "failed_other": "<b>{{count}} errores durante la ejecución</b>",
-      "jobs_many": " (en {{count}} solicitudes)",
       "jobs_one": " (en {{count}} solicitud)",
+      "jobs_many": " (en {{count}} solicitudes)",
       "jobs_other": " (en {{count}} solicitudes)"
     },
     "live": {
@@ -610,8 +679,8 @@
       "flow": "Todo el trabajo desde la solicitud de las {{at}}",
       "reported": "Informó a las {{at}}"
     },
-    "moreSeats_many": "Mostrar {{count}} agentes más",
     "moreSeats_one": "Mostrar {{count}} agente más",
+    "moreSeats_many": "Mostrar {{count}} agentes más",
     "moreSeats_other": "Mostrar {{count}} agentes más",
     "noted": ": {{note}}",
     "nothing": "No hay trabajo registrado",
@@ -622,8 +691,8 @@
       "toOld": "Primero los más recientes. Mostrar primero los más antiguos"
     },
     "parentOf": "Tarea superior {{task}}",
-    "people_many": " ({{count}} agentes)",
     "people_one": " ({{count}} agente)",
+    "people_many": " ({{count}} agentes)",
     "people_other": " ({{count}} agentes)",
     "pick": {
       "other": "no es la opción recomendada",
@@ -638,8 +707,15 @@
     "placedFor": "Por qué {{model}}:",
     "placedWhy": "Por qué este modelo:",
     "reason": "Motivo:",
+    "redoTag": "Corrección",
     "reported": {
       "none": "Informó el resultado"
+    },
+    "requestAnswer": "Respondió a la pregunta «{{title}}»",
+    "requestAt": "Solicitud de las {{at}}",
+    "responsible": {
+      "released": "Se liberó al responsable",
+      "replaced": "Cambió el responsable"
     },
     "row": {
       "again": {
@@ -678,6 +754,26 @@
         "out": "Resultado de {{who}} <b>{{took}}</b>"
       }
     },
+    "runEnding": {
+      "busy": "No pudo empezar: la misma conversación estaba en uso",
+      "cancelled": "Se canceló antes de empezar",
+      "failed": "Se produjo un error durante la ejecución",
+      "launch": "No se pudo iniciar el agente",
+      "replaced": "se pasó a otro responsable",
+      "stopped": {
+        "child": "Lo detuvo el responsable de la subtarea",
+        "coordinator": "Lo detuvo el coordinador",
+        "member": "Lo detuvo un miembro",
+        "other": "Se detuvo desde otra tarea",
+        "parent": "Lo detuvo el responsable de la tarea superior",
+        "self": "Lo detuvo el responsable de esta tarea",
+        "unknown": "Se detuvo a mitad",
+        "you": "Lo detuviste tú"
+      },
+      "stoppedBeforeStart": "Se detuvo antes de empezar",
+      "timeout": "Se detuvo al llegar al tiempo fijado",
+      "unconfirmed": "No se pudo confirmar que el agente lo recibiera"
+    },
     "skills": "Skills",
     "slip": {
       "answer": "Respuesta pasada a {{task}}",
@@ -692,33 +788,33 @@
       "fewer": "Mostrar menos",
       "input": "Entrada",
       "models": "Modelos utilizados",
-      "more_many": "y {{count}} más",
       "more_one": "y {{count}} más",
+      "more_many": "y {{count}} más",
       "more_other": "y {{count}} más",
       "none": "Todavía no ha terminado ninguna ejecución.",
       "output": "Salida",
       "outputOf": "tokens de salida {{tokens}}",
       "parts": "Tokens por tipo",
-      "roleRuns_many": "{{role}} · {{count}} ejecuciones",
       "roleRuns_one": "{{role}} · {{count}} ejecución",
+      "roleRuns_many": "{{role}} · {{count}} ejecuciones",
       "roleRuns_other": "{{role}} · {{count}} ejecuciones",
-      "runsTimes_many": "{{count}} ejecuciones",
       "runsTimes_one": "{{count}} ejecución",
+      "runsTimes_many": "{{count}} ejecuciones",
       "runsTimes_other": "{{count}} ejecuciones",
       "self": "Solo esta tarea",
       "subtree": "Con las tareas inferiores",
-      "times_many": "{{count}} usos",
       "times_one": "{{count}} uso",
+      "times_many": "{{count}} usos",
       "times_other": "{{count}} usos",
       "title": "Cifras",
       "tokens": "{{tokens}} tokens",
-      "tokensUnknown_many": "{{count}} ejecuciones sin registro de tokens.",
       "tokensUnknown_one": "{{count}} ejecución sin registro de tokens.",
+      "tokensUnknown_many": "{{count}} ejecuciones sin registro de tokens.",
       "tokensUnknown_other": "{{count}} ejecuciones sin registro de tokens.",
       "total": "Total",
       "unread": "No se pudieron leer las cifras",
-      "usesUnknown_many": "{{count}} ejecuciones sin registro de skills y MCP.",
       "usesUnknown_one": "{{count}} ejecución sin registro de skills y MCP.",
+      "usesUnknown_many": "{{count}} ejecuciones sin registro de skills y MCP.",
       "usesUnknown_other": "{{count}} ejecuciones sin registro de skills y MCP."
     },
     "tally": {
@@ -736,12 +832,12 @@
       "failed_other": "{{count}} errores"
     },
     "took": {
-      "continue": "pidió seguir",
       "adopted": "adoptado",
+      "continue": "pidió seguir",
       "dropped": "descartado",
       "fix": "devuelto",
-      "redo": "devuelto (para rehacer)",
-      "later": "dejó la decisión pendiente"
+      "later": "dejó la decisión pendiente",
+      "redo": "devuelto (para rehacer)"
     },
     "total": "{{tokens}} tokens en total",
     "trigger": {
@@ -755,8 +851,8 @@
     "untilLast": "De la solicitud al último trabajo: {{time}}",
     "untilResult": "De la solicitud al resultado: {{time}}",
     "verdict": {
-      "question": "Pregunta «{{title}}»",
-      "onCompletion": "Al informar de la finalización"
+      "onCompletion": "Al informar de la finalización",
+      "question": "Pregunta «{{title}}»"
     },
     "whole": {
       "report": "Informe completo",
@@ -765,102 +861,7 @@
     "within": " ({{what}})",
     "work": "Detalles del trabajo",
     "workUnread": "No se pudieron leer los detalles del trabajo",
-    "you": "ti",
-    "checklist": {
-      "passedBefore": "Aprobadas antes de esta solicitud ({{n}})",
-      "clean": "sin cambios sin confirmar",
-      "commit": "commit {{commit}}",
-      "dirty": "cambios sin confirmar",
-      "dirtyUnknown": "cambios sin confirmar: desconocido",
-      "event": {
-        "added": "Añadida a la lista",
-        "excluded": "Excluida",
-        "reopened": "Reabierta"
-      },
-      "excluded": "Excluidas {{n}}",
-      "exit": "código de salida {{code}}",
-      "follows": "Creada a partir de la comprobación global {{check}}",
-      "how": {
-        "review": "La revisa otra IA",
-        "self": "La comprueba la propia IA que trabaja",
-        "test": "Ejecuta una prueba"
-      },
-      "howHere": "En este proyecto: {{how}}",
-      "howHereCommand": "En este proyecto se comprueba con este comando",
-      "howLabel": "Método de comprobación",
-      "times": "{{what}} ×{{n}}",
-      "nth": "Resultado {{n}}: {{what}}",
-      "tries": "Resultados",
-      "afterThis": "Después de esta solicitud",
-      "ng": "Fallidas {{n}}",
-      "noCommit": "commit desconocido",
-      "ok": "Aprobadas {{ok}}/{{total}}",
-      "made": "Solo para esta tarea",
-      "pass": "Criterio de aprobación",
-      "reasonLabel": "Por qué está excluida",
-      "source": {
-        "catalog": "{{check}} de la lista de comprobaciones",
-        "global": "{{check}} de la lista de comprobaciones (global)",
-        "migration": "Condiciones de finalización anteriores",
-        "instruction": "Tus instrucciones",
-        "policy": "La política del proyecto",
-        "none": "Creada para esta tarea"
-      },
-      "sourceLabel": "Origen",
-      "status": {
-        "excluded": "Excluida",
-        "ng": "Fallida",
-        "ok": "Aprobada",
-        "unchecked": "Sin comprobar"
-      },
-      "title": "Comprobaciones de esta solicitud",
-      "heading": "Lista de comprobaciones",
-      "turn": {
-        "ok": "Aprobadas {{n}}",
-        "none": "Todas las comprobaciones ya aprobadas"
-      },
-      "unchecked": "Sin comprobar {{n}}",
-      "unread": "No se pudo cargar la lista de comprobaciones",
-      "via": {
-        "api": "Informado por la IA (API)",
-        "migration": "Traída de las condiciones de finalización",
-        "result": "Informado por la IA",
-        "test": "Ejecutó la prueba"
-      },
-      "timeline": {
-        "heading": "Historial de comprobación",
-        "counts": "{{results}} resultados · {{events}} eventos",
-        "eventsOnly": "{{n}} eventos",
-        "resultsOnly": "{{results}} resultados",
-        "newestFirst": "Más reciente primero",
-        "oldestFirst": "Más antiguo primero",
-        "showing": "Mostrando",
-        "show": "Mostrar",
-        "nthResult": "#{{n}} {{what}}",
-        "runStart": "Inicio de ejecución",
-        "skillRead": "Lectura de skill",
-        "stepTime": "hora del paso",
-        "source": "Origen",
-        "sourceUnknown": "Fuente no disponible",
-        "bodyUnknown": "Texto sin registrar",
-        "tallyRecorded": "mención en las entradas de la ejecución · éxito y hora desconocidos",
-        "tallyEmpty": "Sin skills registrados (conteo total; se desconoce si se heredaron de ejecuciones previas)",
-        "tallyOutOfScope": "Fuera del conteo general (ver pasos por separado)",
-        "tallyPending": "Recuento de la ejecución no disponible",
-        "tallyPartial": "recuento parcial de entradas · éxito y hora desconocidos",
-        "tallyUnsupported": "Conteo no admitido",
-        "tallyPrior": "Lectura en ejecución previa: {{skills}} (herencia desconocida)",
-        "tallyUntimedSteps": "Registro de pasos (sin hora): {{skills}}",
-        "relation": {
-          "run_request": "Instrucción",
-          "member_request": "Solicitud",
-          "parent_request": "Solicitud del padre",
-          "answer": "Respuesta"
-        },
-        "unread": "No se pudieron cargar los registros adicionales (los resultados siguen visibles)",
-        "unreadBody": "No se pudo cargar el texto completo"
-      }
-    }
+    "you": "ti"
   },
   "viewer": {
     "binary": "No es un archivo de texto, así que no se puede abrir",

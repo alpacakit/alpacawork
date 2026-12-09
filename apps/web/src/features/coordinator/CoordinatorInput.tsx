@@ -8,7 +8,6 @@ import { canSendWrites } from '@/data/connection';
 import { readerTurn, sameTurn } from '@/features/reader/submission';
 import { onScreen, swipesOnSend, useSitting, useReaderTurnUnadmitted, type ReaderAdmission, type ReaderCard } from '@/features/reader/next-question';
 import { expectWorkAfterSend } from '@/features/reader/work-after-send';
-import { useViewStore } from '@/state/view-store';
 import { memo, useContext, useEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import { useTranslation } from 'react-i18next';
@@ -30,7 +29,7 @@ import { useConversation } from './coordinator';
 import { useShared, acknowledgeShared } from './shared';
 import { focusCoordinator, useInputDraft } from './editor/draft';
 import { writtenIn } from './editor/document';
-import { inlines, answeredQuestions, replyIn, hasContent, taskReferencesIn, serialize, draftDocument, textDocument, type Document } from './editor/document';
+import { inlines, answeredQuestions, replyIn, automationIn, hasContent, taskReferencesIn, serialize, draftDocument, textDocument, type Document } from './editor/document';
 import { LabelEditor, typeTrigger } from './editor/LabelEditor';
 import { useNewSnippets } from '@/data/snippets';
 import { skillMark, useCoordinatorSkills } from './editor/skills';
@@ -41,7 +40,7 @@ import { /* VoiceInput, */ useVoiceInput } from '@/features/reader/VoiceInput';
 import { cn } from '@/lib/utils';
 import { COLUMN } from '@/features/reader/reading-column';
 import { SurfaceDocument } from '@/lib/surface';
-import { useNarrow } from '@/state/view-store';
+import { useNarrow, useViewStore } from '@/state/view-store';
 import { FieldError } from '@/components/ui/field';
 import { inputFinger, /* inputSpeak, */ inputTool } from './task-action-slot';
 import { useInputPlaceholder } from './editor/placeholder';
@@ -176,7 +175,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     const tasks = [...new Set([...taskReferencesIn(doc, workspace.getState().tasks), ...(meaning.intent ? [meaning.intent.task] : [])])].sort();
     const fixed: Fixed = { conversationId, text: serialize(doc, skillMark(catalog)),
       skills: [...new Set(inlines(doc).flatMap(node => node.type === 'skillLabel' ? [node.attrs.name] : []))].sort(),
-      attachments, ...(replyIn(doc) ? { replyTo: replyIn(doc)!.id } : {}), ...meaning };
+      attachments, ...(replyIn(doc) ? { replyTo: replyIn(doc)!.id } : {}), ...(automationIn(doc) ? { automation: automationIn(doc)!.id } : {}), ...meaning };
     const requestId = values.requestId!, scope = { root, conversationId };
     const accept = captureReaderSubmission(fixed, doc, serverTasksFor(client) ?? [], requestId, scope, recheck(requestId, scope), card);
     if (accept.reader.some(reader => holdsReaderTurn(useDraftStore.getState().entries, root, reader))) return null;

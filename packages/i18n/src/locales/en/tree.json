@@ -1,5 +1,6 @@
 {
-  "awaitedCount": "{{word}} ({{count}})",
+  "awaitedCount_one": "{{word}} ×{{count}}",
+  "awaitedCount_other": "{{word}} ×{{count}}",
   "guide": {
     "again": {
       "accept": "<b>A report arrived.</b> If you are happy with it, finish the task with “{{finish}}”.",
@@ -25,9 +26,9 @@
     "over": "That's the end of the tutorial. You can show it again from {{settings}} → {{tab}}, under “{{guide}}”.",
     "reopen": "Undo",
     "roles": {
+      "optional": "optional",
       "task": "Task",
-      "where": "The AI you chat with",
-      "optional": "optional"
+      "where": "The AI you chat with"
     },
     "say": {
       "accept": "If you are happy with it, <b>finish the task with this button ({{finish}}).</b> To ask for more, send another instruction instead of finishing.",

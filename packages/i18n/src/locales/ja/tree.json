@@ -1,5 +1,5 @@
 {
-  "awaitedCount": "{{word}} {{count}}件",
+  "awaitedCount_other": "{{word}} ×{{count}}",
   "guide": {
     "again": {
       "accept": "<b>報告が届きました。</b>これでよければ、「{{finish}}」でタスクを終えます。",
@@ -25,9 +25,9 @@
     "over": "チュートリアルはこれで終わりです。{{settings}} → {{tab}}の「{{guide}}」から、もう一度表示できます。",
     "reopen": "元に戻す",
     "roles": {
+      "optional": "いないことも",
       "task": "タスク",
-      "where": "チャットで対話する AI",
-      "optional": "いないことも"
+      "where": "チャットで対話する AI"
     },
     "say": {
       "accept": "これでよければ、<b>このボタン（{{finish}}）でタスクを終えます。</b>続けて頼みたいときは、終えずに、そのまま指示を送っても構いません。",

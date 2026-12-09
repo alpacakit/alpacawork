@@ -16,8 +16,26 @@
     "waiting_other": "$t(tree:home.turn): {{count}}",
     "withCounts": "({{counts}}) {{page}}"
   },
+  "face": {
+    "analysis": "Analysis",
+    "automations": "Automations",
+    "automationsAttention_one": "{{count}} automation needs a look",
+    "automationsAttention_other": "{{count}} automations need a look",
+    "label": "Screen",
+    "use": "Use"
+  },
   "gathered": {
     "markAllRead": "Mark all read"
+  },
+  "howItWorks": {
+    "button": "How it works",
+    "child": "A subtask's owner returns its result to the parent task's owner, not to you.",
+    "coordinator": "The AI you chat with. It turns what you ask for into tasks and hands them to an owner.",
+    "hide": "Hide this button",
+    "hideHint": "Show it again from {{settings}} → {{tab}}, under “{{name}}”.",
+    "member": "A helper AI the owner calls when needed. It returns its results to the owner.",
+    "owner": "One AI per task. It does the work and sends you questions and reports. It splits large work into subtasks.",
+    "title": "Who does what"
   },
   "limits": {
     "barLabel": "AI plan limits: {{agent}}, {{window}}: {{percent}} used",
@@ -39,11 +57,11 @@
     "refreshFailed": "Could not refresh AI plan limits",
     "refreshing": "Refreshing…",
     "reset": {
+      "at": "Resets {{when}}",
       "compactHours": "in {{hours}}h {{minutes}}m",
       "compactMinutes_one": "in {{count}} min",
       "compactMinutes_other": "in {{count}} min",
       "compactWholeHours": "in {{hours}}h",
-      "at": "Resets {{when}}",
       "done": "Reset · new usage hasn't been read yet",
       "inHours": "Resets in {{hours}}h {{minutes}}m",
       "inMinutes_one": "Resets in {{count}} min",
@@ -137,15 +155,5 @@
   "toolbar": {
     "searchLabel": "Search tasks",
     "searchPlaceholder": "Search title, body or ID"
-  },
-  "howItWorks": {
-    "button": "How it works",
-    "title": "Who does what",
-    "coordinator": "The AI you chat with. It turns what you ask for into tasks and hands them to an owner.",
-    "owner": "One AI per task. It does the work and sends you questions and reports. It splits large work into subtasks.",
-    "member": "A helper AI the owner calls when needed. It returns its results to the owner.",
-    "child": "A subtask's owner returns its result to the parent task's owner, not to you.",
-    "hide": "Hide this button",
-    "hideHint": "Show it again from {{settings}} → {{tab}}, under “{{name}}”."
   }
 }

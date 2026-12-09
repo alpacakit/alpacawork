@@ -12,19 +12,19 @@
     "recommended": "おすすめ"
   },
   "checkCatalog": {
-    "title": "チェック一覧",
-    "open": "チェック一覧を開く",
     "back": "戻る",
-    "scope": "{{project}} で使えるチェック",
-    "search": "キーワードで絞り込み",
     "count_other": "{{count}}件",
     "empty": "まだありません。同じ確認が2つのタスクで要ったときに、AI が登録します。",
-    "unread": "チェックを読み込めませんでした",
-    "when": "適用場面",
+    "follows": "全プロジェクト共通の {{check}}",
     "global": "全プロジェクト共通",
-    "sources": "登録元のタスク",
     "noMatch": "このキーワードを含むチェックはありません。",
-    "follows": "全プロジェクト共通の {{check}}"
+    "open": "チェック一覧を開く",
+    "scope": "{{project}} で使えるチェック",
+    "search": "キーワードで絞り込み",
+    "sources": "登録元のタスク",
+    "title": "チェック一覧",
+    "unread": "チェックを読み込めませんでした",
+    "when": "適用場面"
   },
   "delimited": {
     "empty": "このファイルは空です。",
@@ -423,33 +423,6 @@
     "continueHint": "{{id}} を入力欄に入れます。指示を書いて送ると、このタスクの続きから進みます"
   },
   "turns": {
-    "requestAnswer": "質問「{{title}}」に回答",
-    "requestAt": "{{at}} の依頼",
-    "answerNotReceived": "まだ届いていません",
-    "runEnding": {
-      "failed": "実行中にエラーが発生しました",
-      "cancelled": "始める前に取り消されました",
-      "timeout": "決めた実行時間を過ぎたため止まりました",
-      "launch": "エージェントを起動できませんでした",
-      "busy": "同じ会話が使われていたため、始められませんでした",
-      "unconfirmed": "エージェントに届いたか確かめられませんでした",
-      "replaced": "担当を替えました",
-      "stopped": {
-        "child": "子タスクの責任者が止めました",
-        "coordinator": "コーディネーターが止めました",
-        "member": "作業者が止めました",
-        "other": "別のタスクから止めました",
-        "parent": "親タスクの責任者が止めました",
-        "self": "このタスクの責任者が止めました",
-        "unknown": "途中で止まりました",
-        "you": "あなたが止めました"
-      },
-      "stoppedBeforeStart": "始まる前に止めました"
-    },
-    "responsible": {
-      "replaced": "責任者が替わりました",
-      "released": "責任者が外れました"
-    },
     "after": {
       "asked": "手直しの依頼",
       "label": "その後",
@@ -460,10 +433,10 @@
     },
     "and": "、",
     "anew": "新しい会話で開始",
+    "answerNotReceived": "まだ届いていません",
     "asked": {
       "none": "依頼"
     },
-    "redoTag": "手直し",
     "askedAgain": {
       "none": "<b>手直しを依頼</b>",
       "of": "（{{at}} の報告）"
@@ -475,6 +448,101 @@
       "askedBy": "（{{who}}が指定）",
       "handoff": "（作業の区切り）",
       "unresumable": "（前の会話を続けられなかったため）"
+    },
+    "checklist": {
+      "afterThis": "この依頼の後",
+      "clean": "未コミットの変更なし",
+      "commit": "コミット {{commit}}",
+      "dirty": "未コミットの変更あり",
+      "dirtyUnknown": "未コミットの変更は不明",
+      "event": {
+        "added": "チェックリストに追加",
+        "excluded": "対象外に変更",
+        "reopened": "未確認に変更"
+      },
+      "excluded": "対象外 {{n}}",
+      "exit": "終了コード {{code}}",
+      "follows": "全プロジェクト共通の {{check}} から作成",
+      "heading": "チェックリスト",
+      "how": {
+        "review": "別の AI のレビュー",
+        "self": "作業した AI の自己確認",
+        "test": "試験の実行"
+      },
+      "howHere": "このプロジェクトでは、{{how}}",
+      "howHereCommand": "このプロジェクトでは、次のコマンドで確認",
+      "howLabel": "確認方法",
+      "made": "このタスク専用のチェック",
+      "ng": "NG {{n}}",
+      "noCommit": "コミット不明",
+      "nth": "{{n}}回目の点検で {{what}}",
+      "ok": "OK {{ok}}/{{total}}",
+      "pass": "合格条件",
+      "passedBefore": "この依頼の前から OK（{{n}} 件）",
+      "reasonLabel": "対象外の理由",
+      "source": {
+        "catalog": "チェック一覧の {{check}}",
+        "global": "チェック一覧の {{check}}（全プロジェクト共通）",
+        "instruction": "あなたの指示",
+        "migration": "以前の完了条件",
+        "none": "このタスク用に新規作成",
+        "policy": "プロジェクトの方針"
+      },
+      "sourceLabel": "作成元",
+      "status": {
+        "excluded": "対象外",
+        "ng": "NG",
+        "ok": "OK",
+        "unchecked": "未確認"
+      },
+      "timeline": {
+        "bodyUnknown": "本文の記録なし",
+        "counts": "結果 {{results}}・出来事 {{events}}",
+        "eventsOnly": "出来事 {{n}}",
+        "heading": "点検の経緯",
+        "newestFirst": "新しい順",
+        "nthResult": "{{n}}回目 {{what}}",
+        "oldestFirst": "古い順",
+        "relation": {
+          "answer": "回答",
+          "member_request": "依頼",
+          "parent_request": "親タスクの指示",
+          "run_request": "指示"
+        },
+        "resultsOnly": "結果 {{results}}",
+        "runStart": "実行開始",
+        "show": "表示する",
+        "showing": "表示中",
+        "skillRead": "スキル読込",
+        "source": "参照元",
+        "sourceUnknown": "参照元を確認できません",
+        "stepTime": "ステップ時刻",
+        "tallyEmpty": "スキル記録なし（実行全体集計・前実行からの引継ぎは不明）",
+        "tallyOutOfScope": "既存集計の対象外（ステップ記録を別参照）",
+        "tallyPartial": "一部の入力を集計・成否と時刻は不明",
+        "tallyPending": "実行全体の集計は未取得",
+        "tallyPrior": "前実行で読込記録あり: {{skills}}（引継ぎは不明）",
+        "tallyRecorded": "実行全体の入力に記載・成否と時刻は不明",
+        "tallyUnsupported": "集計対象外",
+        "tallyUntimedSteps": "ステップ記録（時刻なし）: {{skills}}",
+        "unread": "経緯の補足記録を読み込めませんでした（点検結果はそのまま表示しています）",
+        "unreadBody": "全文を読み込めませんでした"
+      },
+      "times": "{{what}} {{n}}回",
+      "title": "この依頼のチェック",
+      "tries": "点検の結果",
+      "turn": {
+        "none": "チェックはすべてこの依頼の前から OK",
+        "ok": "OK {{n}}"
+      },
+      "unchecked": "未確認 {{n}}",
+      "unread": "チェックリストを読み込めませんでした",
+      "via": {
+        "api": "AI の報告（API）",
+        "migration": "以前の完了条件から引き継ぎ",
+        "result": "AI の報告",
+        "test": "試験を実行"
+      }
     },
     "close": "閉じる",
     "columns": {
@@ -492,6 +560,7 @@
       "failed": "エラーで終了",
       "interrupted": "途中で終了",
       "leftSentBack": "差し戻しのまま終了",
+      "reported": "報告済み",
       "sentBack": "再度差し戻し",
       "working": "手直し中"
     },
@@ -573,8 +642,15 @@
     "placedFor": "{{model}} を選んだ理由",
     "placedWhy": "このモデルを選んだ理由",
     "reason": "理由",
+    "redoTag": "手直し",
     "reported": {
       "none": "結果を報告"
+    },
+    "requestAnswer": "質問「{{title}}」に回答",
+    "requestAt": "{{at}} の依頼",
+    "responsible": {
+      "released": "責任者が外れました",
+      "replaced": "責任者が替わりました"
     },
     "row": {
       "again": {
@@ -612,6 +688,26 @@
         "in": "{{who}}が<b>{{took}}</b>",
         "out": "{{who}}の結果を<b>{{took}}</b>"
       }
+    },
+    "runEnding": {
+      "busy": "同じ会話が使われていたため、始められませんでした",
+      "cancelled": "始める前に取り消されました",
+      "failed": "実行中にエラーが発生しました",
+      "launch": "エージェントを起動できませんでした",
+      "replaced": "担当を替えました",
+      "stopped": {
+        "child": "子タスクの責任者が止めました",
+        "coordinator": "コーディネーターが止めました",
+        "member": "作業者が止めました",
+        "other": "別のタスクから止めました",
+        "parent": "親タスクの責任者が止めました",
+        "self": "このタスクの責任者が止めました",
+        "unknown": "途中で止まりました",
+        "you": "あなたが止めました"
+      },
+      "stoppedBeforeStart": "始まる前に止めました",
+      "timeout": "決めた実行時間を過ぎたため止まりました",
+      "unconfirmed": "エージェントに届いたか確かめられませんでした"
     },
     "skills": "スキル",
     "slip": {
@@ -651,12 +747,12 @@
       "failed_other": "エラー {{count}}回"
     },
     "took": {
-      "continue": "続けて依頼",
       "adopted": "採用",
+      "continue": "続けて依頼",
       "dropped": "不採用",
       "fix": "差し戻し",
-      "redo": "差し戻し（やり直しを依頼）",
-      "later": "判断を保留"
+      "later": "判断を保留",
+      "redo": "差し戻し（やり直しを依頼）"
     },
     "total": "合計 {{tokens}} トークン",
     "trigger": {
@@ -670,8 +766,8 @@
     "untilLast": "依頼から最後の作業まで {{time}}",
     "untilResult": "依頼から結果まで {{time}}",
     "verdict": {
-      "question": "質問「{{title}}」",
-      "onCompletion": "完了の報告で"
+      "onCompletion": "完了の報告で",
+      "question": "質問「{{title}}」"
     },
     "whole": {
       "report": "報告の全文",
@@ -680,102 +776,7 @@
     "within": "（{{what}}）",
     "work": "作業の詳細",
     "workUnread": "作業の詳細を読み込めませんでした",
-    "you": "あなた",
-    "checklist": {
-      "passedBefore": "この依頼の前から OK（{{n}} 件）",
-      "clean": "未コミットの変更なし",
-      "commit": "コミット {{commit}}",
-      "dirty": "未コミットの変更あり",
-      "dirtyUnknown": "未コミットの変更は不明",
-      "event": {
-        "added": "チェックリストに追加",
-        "excluded": "対象外に変更",
-        "reopened": "未確認に変更"
-      },
-      "excluded": "対象外 {{n}}",
-      "exit": "終了コード {{code}}",
-      "follows": "全プロジェクト共通の {{check}} から作成",
-      "how": {
-        "review": "別の AI のレビュー",
-        "self": "作業した AI の自己確認",
-        "test": "試験の実行"
-      },
-      "howHere": "このプロジェクトでは、{{how}}",
-      "howHereCommand": "このプロジェクトでは、次のコマンドで確認",
-      "howLabel": "確認方法",
-      "times": "{{what}} {{n}}回",
-      "nth": "{{n}}回目の点検で {{what}}",
-      "tries": "点検の結果",
-      "afterThis": "この依頼の後",
-      "ng": "NG {{n}}",
-      "noCommit": "コミット不明",
-      "ok": "OK {{ok}}/{{total}}",
-      "made": "このタスク専用のチェック",
-      "pass": "合格条件",
-      "reasonLabel": "対象外の理由",
-      "source": {
-        "catalog": "チェック一覧の {{check}}",
-        "global": "チェック一覧の {{check}}（全プロジェクト共通）",
-        "migration": "以前の完了条件",
-        "instruction": "あなたの指示",
-        "policy": "プロジェクトの方針",
-        "none": "このタスク用に新規作成"
-      },
-      "sourceLabel": "作成元",
-      "status": {
-        "excluded": "対象外",
-        "ng": "NG",
-        "ok": "OK",
-        "unchecked": "未確認"
-      },
-      "title": "この依頼のチェック",
-      "heading": "チェックリスト",
-      "turn": {
-        "ok": "OK {{n}}",
-        "none": "チェックはすべてこの依頼の前から OK"
-      },
-      "unchecked": "未確認 {{n}}",
-      "unread": "チェックリストを読み込めませんでした",
-      "via": {
-        "api": "AI の報告（API）",
-        "migration": "以前の完了条件から引き継ぎ",
-        "result": "AI の報告",
-        "test": "試験を実行"
-      },
-      "timeline": {
-        "heading": "点検の経緯",
-        "counts": "結果 {{results}}・出来事 {{events}}",
-        "eventsOnly": "出来事 {{n}}",
-        "resultsOnly": "結果 {{results}}",
-        "newestFirst": "新しい順",
-        "oldestFirst": "古い順",
-        "showing": "表示中",
-        "show": "表示する",
-        "nthResult": "{{n}}回目 {{what}}",
-        "runStart": "実行開始",
-        "skillRead": "スキル読込",
-        "stepTime": "ステップ時刻",
-        "source": "参照元",
-        "sourceUnknown": "参照元を確認できません",
-        "bodyUnknown": "本文の記録なし",
-        "tallyRecorded": "実行全体の入力に記載・成否と時刻は不明",
-        "tallyEmpty": "スキル記録なし（実行全体集計・前実行からの引継ぎは不明）",
-        "tallyOutOfScope": "既存集計の対象外（ステップ記録を別参照）",
-        "tallyPending": "実行全体の集計は未取得",
-        "tallyPartial": "一部の入力を集計・成否と時刻は不明",
-        "tallyUnsupported": "集計対象外",
-        "tallyPrior": "前実行で読込記録あり: {{skills}}（引継ぎは不明）",
-        "tallyUntimedSteps": "ステップ記録（時刻なし）: {{skills}}",
-        "relation": {
-          "run_request": "指示",
-          "member_request": "依頼",
-          "parent_request": "親タスクの指示",
-          "answer": "回答"
-        },
-        "unread": "経緯の補足記録を読み込めませんでした（点検結果はそのまま表示しています）",
-        "unreadBody": "全文を読み込めませんでした"
-      }
-    }
+    "you": "あなた"
   },
   "viewer": {
     "binary": "文字のファイルではないので開けません",

@@ -72,7 +72,7 @@ export function Workspace({ children }: { children: ReactNode }) {
       finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
       info: { root: index.root, rev: index.rev, writable: index.writable, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles, attachmentBytes: index.attachmentBytes,
         projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
-        counts: index.counts, home: index.home, checkpointAt: checkpoint.at } };
+        counts: index.counts, home: index.home, checkpointAt: checkpoint.at, automationsVersion: index.automationsVersion } };
   }, [index, restoredAt, mapped, checkpoint, people]);
   // What the screen cannot be drawn without, not read at first: the whole screen says so.
   // An update whose switch has not ended holds the workspace: nothing else is read until it goes on, so its line (and

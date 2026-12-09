@@ -12,20 +12,20 @@
     "recommended": "Recommended"
   },
   "checkCatalog": {
-    "title": "List of checks",
-    "open": "Open the list of checks",
     "back": "Back",
-    "scope": "Checks {{project}} can use",
-    "search": "Filter by keyword",
     "count_one": "{{count}} check",
     "count_other": "{{count}} checks",
     "empty": "None yet. An AI registers a check once the same check was needed in two tasks.",
-    "unread": "Could not load the checks",
-    "when": "Applies when",
+    "follows": "The global check {{check}}",
     "global": "Global",
-    "sources": "Source tasks",
     "noMatch": "No checks match these keywords.",
-    "follows": "The global check {{check}}"
+    "open": "Open the list of checks",
+    "scope": "Checks {{project}} can use",
+    "search": "Filter by keyword",
+    "sources": "Source tasks",
+    "title": "List of checks",
+    "unread": "Could not load the checks",
+    "when": "Applies when"
   },
   "delimited": {
     "empty": "This file is empty.",
@@ -440,33 +440,6 @@
     "continueHint": "Add {{id}} to the input box. Write and send instructions, and this task continues from where it left off"
   },
   "turns": {
-    "requestAnswer": "Answered the question “{{title}}”",
-    "requestAt": "Request at {{at}}",
-    "answerNotReceived": "Not received yet",
-    "runEnding": {
-      "failed": "An error occurred while it ran",
-      "cancelled": "Cancelled before it started",
-      "timeout": "Stopped at the time limit",
-      "launch": "The agent could not start",
-      "busy": "Could not start: the same conversation was in use",
-      "unconfirmed": "Could not confirm the agent received it",
-      "replaced": "handed over to another owner",
-      "stopped": {
-        "child": "The subtask's owner stopped it",
-        "coordinator": "The coordinator stopped it",
-        "member": "A member stopped it",
-        "other": "Stopped from another task",
-        "parent": "The parent task's owner stopped it",
-        "self": "This task's owner stopped it",
-        "unknown": "Stopped partway",
-        "you": "You stopped it"
-      },
-      "stoppedBeforeStart": "Stopped before it began"
-    },
-    "responsible": {
-      "replaced": "The owner was changed",
-      "released": "The owner was released"
-    },
     "after": {
       "asked": "asked to fix it",
       "label": "Then",
@@ -477,10 +450,10 @@
     },
     "and": ", ",
     "anew": "Started a new conversation",
+    "answerNotReceived": "Not received yet",
     "asked": {
       "none": "Asked"
     },
-    "redoTag": "Revision",
     "askedAgain": {
       "none": "<b>Asked to fix it</b>",
       "of": " (the report at {{at}})"
@@ -492,6 +465,101 @@
       "askedBy": " ({{who}} asked for it)",
       "handoff": " (at a breakpoint)",
       "unresumable": " (could not continue previous one)"
+    },
+    "checklist": {
+      "afterThis": "After this request",
+      "clean": "no uncommitted changes",
+      "commit": "commit {{commit}}",
+      "dirty": "uncommitted changes",
+      "dirtyUnknown": "uncommitted changes unknown",
+      "event": {
+        "added": "Added to the checklist",
+        "excluded": "Excluded",
+        "reopened": "Reopened"
+      },
+      "excluded": "Excluded {{n}}",
+      "exit": "exit code {{code}}",
+      "follows": "Made from the global check {{check}}",
+      "heading": "Checklist",
+      "how": {
+        "review": "Another AI reviews it",
+        "self": "The working AI checks it itself",
+        "test": "Runs a test"
+      },
+      "howHere": "In this project: {{how}}",
+      "howHereCommand": "In this project, checked with this command",
+      "howLabel": "Check method",
+      "made": "Only for this task",
+      "ng": "Failed {{n}}",
+      "noCommit": "commit unknown",
+      "nth": "Result {{n}}: {{what}}",
+      "ok": "Passed {{ok}}/{{total}}",
+      "pass": "Pass criteria",
+      "passedBefore": "Passed before this request ({{n}})",
+      "reasonLabel": "Why it's excluded",
+      "source": {
+        "catalog": "{{check}} in the list of checks",
+        "global": "{{check}} in the list of checks (global)",
+        "instruction": "Your instructions",
+        "migration": "Earlier done conditions",
+        "none": "Created for this task",
+        "policy": "The project policy"
+      },
+      "sourceLabel": "Source",
+      "status": {
+        "excluded": "Excluded",
+        "ng": "Failed",
+        "ok": "Passed",
+        "unchecked": "Not checked yet"
+      },
+      "timeline": {
+        "bodyUnknown": "Text not recorded",
+        "counts": "{{results}} results · {{events}} events",
+        "eventsOnly": "{{n}} events",
+        "heading": "Inspection timeline",
+        "newestFirst": "Newest first",
+        "nthResult": "#{{n}} {{what}}",
+        "oldestFirst": "Oldest first",
+        "relation": {
+          "answer": "Answer",
+          "member_request": "Request",
+          "parent_request": "Parent request",
+          "run_request": "Instruction"
+        },
+        "resultsOnly": "{{results}} results",
+        "runStart": "Run started",
+        "show": "Show",
+        "showing": "Showing",
+        "skillRead": "Skill read",
+        "source": "Source",
+        "sourceUnknown": "Source unavailable",
+        "stepTime": "step time",
+        "tallyEmpty": "No skills recorded (run-wide tally; carryover from earlier runs is unknown)",
+        "tallyOutOfScope": "Outside run-wide tally (see step log separately)",
+        "tallyPartial": "partial input tally · success and time unknown",
+        "tallyPending": "Run-wide tally unavailable",
+        "tallyPrior": "Earlier run read: {{skills}} (carryover unknown)",
+        "tallyRecorded": "mentioned in run inputs · success and time unknown",
+        "tallyUnsupported": "Tally unsupported",
+        "tallyUntimedSteps": "Step log (untimed): {{skills}}",
+        "unread": "Couldn't load extra timeline records (check results are still shown)",
+        "unreadBody": "Couldn't load the full text"
+      },
+      "times": "{{what}} ×{{n}}",
+      "title": "Checks for this request",
+      "tries": "Results",
+      "turn": {
+        "none": "All checks passed before this request",
+        "ok": "Passed {{n}}"
+      },
+      "unchecked": "Not checked yet {{n}}",
+      "unread": "Couldn't load the checklist",
+      "via": {
+        "api": "Reported by the AI (API)",
+        "migration": "Carried over from done conditions",
+        "result": "Reported by the AI",
+        "test": "Ran the test"
+      }
     },
     "close": "Close",
     "columns": {
@@ -509,6 +577,7 @@
       "failed": "Ended with an error",
       "interrupted": "Ended partway",
       "leftSentBack": "Left sent back",
+      "reported": "Reported",
       "sentBack": "Sent back again",
       "working": "Being fixed"
     },
@@ -605,8 +674,15 @@
     "placedFor": "Why {{model}}:",
     "placedWhy": "Why this model:",
     "reason": "Reason:",
+    "redoTag": "Revision",
     "reported": {
       "none": "Reported the result"
+    },
+    "requestAnswer": "Answered the question “{{title}}”",
+    "requestAt": "Request at {{at}}",
+    "responsible": {
+      "released": "The owner was released",
+      "replaced": "The owner was changed"
     },
     "row": {
       "again": {
@@ -644,6 +720,26 @@
         "in": "Result <b>{{took}}</b> by {{who}}",
         "out": "{{who}}'s result <b>{{took}}</b>"
       }
+    },
+    "runEnding": {
+      "busy": "Could not start: the same conversation was in use",
+      "cancelled": "Cancelled before it started",
+      "failed": "An error occurred while it ran",
+      "launch": "The agent could not start",
+      "replaced": "handed over to another owner",
+      "stopped": {
+        "child": "The subtask's owner stopped it",
+        "coordinator": "The coordinator stopped it",
+        "member": "A member stopped it",
+        "other": "Stopped from another task",
+        "parent": "The parent task's owner stopped it",
+        "self": "This task's owner stopped it",
+        "unknown": "Stopped partway",
+        "you": "You stopped it"
+      },
+      "stoppedBeforeStart": "Stopped before it began",
+      "timeout": "Stopped at the time limit",
+      "unconfirmed": "Could not confirm the agent received it"
     },
     "skills": "Skills",
     "slip": {
@@ -693,12 +789,12 @@
       "failed_other": "{{count}} errors"
     },
     "took": {
-      "continue": "asked to go on",
       "adopted": "adopted",
+      "continue": "asked to go on",
       "dropped": "set aside",
       "fix": "sent back",
-      "redo": "sent back (to be redone)",
-      "later": "held the decision"
+      "later": "held the decision",
+      "redo": "sent back (to be redone)"
     },
     "total": "{{tokens}} tokens in all",
     "trigger": {
@@ -712,8 +808,8 @@
     "untilLast": "Request to last work: {{time}}",
     "untilResult": "Request to result: {{time}}",
     "verdict": {
-      "question": "Question “{{title}}”",
-      "onCompletion": "On the completion report"
+      "onCompletion": "On the completion report",
+      "question": "Question “{{title}}”"
     },
     "whole": {
       "report": "Full report",
@@ -722,102 +818,7 @@
     "within": " ({{what}})",
     "work": "Work details",
     "workUnread": "Could not load work details",
-    "you": "you",
-    "checklist": {
-      "passedBefore": "Passed before this request ({{n}})",
-      "clean": "no uncommitted changes",
-      "commit": "commit {{commit}}",
-      "dirty": "uncommitted changes",
-      "dirtyUnknown": "uncommitted changes unknown",
-      "event": {
-        "added": "Added to the checklist",
-        "excluded": "Excluded",
-        "reopened": "Reopened"
-      },
-      "excluded": "Excluded {{n}}",
-      "exit": "exit code {{code}}",
-      "follows": "Made from the global check {{check}}",
-      "how": {
-        "review": "Another AI reviews it",
-        "self": "The working AI checks it itself",
-        "test": "Runs a test"
-      },
-      "howHere": "In this project: {{how}}",
-      "howHereCommand": "In this project, checked with this command",
-      "howLabel": "Check method",
-      "times": "{{what}} ×{{n}}",
-      "nth": "Result {{n}}: {{what}}",
-      "tries": "Results",
-      "afterThis": "After this request",
-      "ng": "Failed {{n}}",
-      "noCommit": "commit unknown",
-      "ok": "Passed {{ok}}/{{total}}",
-      "made": "Only for this task",
-      "pass": "Pass criteria",
-      "reasonLabel": "Why it's excluded",
-      "source": {
-        "catalog": "{{check}} in the list of checks",
-        "global": "{{check}} in the list of checks (global)",
-        "migration": "Earlier done conditions",
-        "instruction": "Your instructions",
-        "policy": "The project policy",
-        "none": "Created for this task"
-      },
-      "sourceLabel": "Source",
-      "status": {
-        "excluded": "Excluded",
-        "ng": "Failed",
-        "ok": "Passed",
-        "unchecked": "Not checked yet"
-      },
-      "title": "Checks for this request",
-      "heading": "Checklist",
-      "turn": {
-        "ok": "Passed {{n}}",
-        "none": "All checks passed before this request"
-      },
-      "unchecked": "Not checked yet {{n}}",
-      "unread": "Couldn't load the checklist",
-      "via": {
-        "api": "Reported by the AI (API)",
-        "migration": "Carried over from done conditions",
-        "result": "Reported by the AI",
-        "test": "Ran the test"
-      },
-      "timeline": {
-        "heading": "Inspection timeline",
-        "counts": "{{results}} results · {{events}} events",
-        "eventsOnly": "{{n}} events",
-        "resultsOnly": "{{results}} results",
-        "newestFirst": "Newest first",
-        "oldestFirst": "Oldest first",
-        "showing": "Showing",
-        "show": "Show",
-        "nthResult": "#{{n}} {{what}}",
-        "runStart": "Run started",
-        "skillRead": "Skill read",
-        "stepTime": "step time",
-        "source": "Source",
-        "sourceUnknown": "Source unavailable",
-        "bodyUnknown": "Text not recorded",
-        "tallyRecorded": "mentioned in run inputs · success and time unknown",
-        "tallyEmpty": "No skills recorded (run-wide tally; carryover from earlier runs is unknown)",
-        "tallyOutOfScope": "Outside run-wide tally (see step log separately)",
-        "tallyPending": "Run-wide tally unavailable",
-        "tallyPartial": "partial input tally · success and time unknown",
-        "tallyUnsupported": "Tally unsupported",
-        "tallyPrior": "Earlier run read: {{skills}} (carryover unknown)",
-        "tallyUntimedSteps": "Step log (untimed): {{skills}}",
-        "relation": {
-          "run_request": "Instruction",
-          "member_request": "Request",
-          "parent_request": "Parent request",
-          "answer": "Answer"
-        },
-        "unread": "Couldn't load extra timeline records (check results are still shown)",
-        "unreadBody": "Couldn't load the full text"
-      }
-    }
+    "you": "you"
   },
   "viewer": {
     "binary": "Not a text file, so it cannot be opened",

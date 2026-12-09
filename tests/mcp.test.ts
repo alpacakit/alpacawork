@@ -186,6 +186,31 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   assert.equal(text(stale).error.code, PROBLEM_CODE.restoreChanged);
   assert.equal(text(await call(get(20))).task.log.filter((entry: { title: string }) => entry.title === comment.title).length, 1);
 
+  const newAutomation = (ownerProject: string) => ({
+    under: ownerProject, name: 'Synthetic automation',
+    files: [{ path: 'main.ts', source: `
+export const config = { on: { event: 'schedule', where: { cron: '0 9 * * *' } }, timezone: 'UTC', limits: { perDay: 1 } };
+/** Report the synthetic run. */
+export function run() { return { summary: 'Reviewed fixture data' }; }
+` }],
+  });
+  const draftOperation = randomUUID(), outsideOperation = randomUUID();
+  const draftWrite = write('automation new', identity, newAutomation(project), draftOperation);
+  const draft = text(await call(draftWrite)).automation;
+  assert.equal(draft.enabled, false);
+  assert.deepEqual(text(await call(draftWrite)).automation, draft);
+  const outsideAutomation = text(await call(write('automation new', identity, newAutomation('P1'), outsideOperation))).automation;
+  assert.deepEqual(text(await call(read('operation get', { opId: draftOperation }))).body.automation, draft);
+  assert.equal(text(await call(read('operation get', { opId: outsideOperation }), runHeaders)).error.code, PROBLEM_CODE.notFound);
+  const activate = { automation: draft.id, expectedHash: draft.hash };
+  assert.equal(text(await call(write('automation enable', identity, activate, randomUUID()))).error.code, PROBLEM_CODE.forbidden);
+  assert.equal(text(await call(read('automation get', { automation: draft.id }), runHeaders)).automation.id, draft.id);
+  assert.deepEqual(text(await call(read('automation runs', { automation: draft.id }), runHeaders)).runs, []);
+  assert.deepEqual(text(await call(read('automation list'), runHeaders)).automations.map((item: { id: string }) => item.id), [draft.id]);
+  assert.deepEqual(text(await call(read('automation list', { under: 'P1' }), runHeaders)).automations, []);
+  for (const command of ['automation get', 'automation runs'])
+    assert.equal(text(await call(read(command, { automation: outsideAutomation.id }), runHeaders)).error.code, PROBLEM_CODE.notFound);
+
   const destination = { task: task!.id, path: 'notes.txt' };
   const inline = '😀' + '\t'.repeat(27_000);
   const put = write('task file put', identity, { ...destination, content: inline }, randomUUID());

@@ -39,6 +39,8 @@
     "more": "Other apps",
     "numbers": "Numbers shown (up to {{limit}})",
     "passed": "Done without rework",
+    "postCancel": "Cancel",
+    "postClose": "OK",
     "postCopied": "Image copied to your clipboard. Paste it into your post on {{name}}",
     "postFinished_one": "In the last {{days}} days, AI finished {{value}} task I handed it",
     "postFinished_other": "In the last {{days}} days, AI finished {{value}} tasks I handed it",
@@ -46,13 +48,11 @@
     "postFinishedAll_other": "So far, AI has finished {{value}} tasks I handed it",
     "postHintCopy": "Copies the image to your clipboard. Paste it into your post.",
     "postHintSave": "Saves the image. Attach it to your post.",
-    "postPreparing": "Getting the image ready…",
+    "postOpen": "Open {{name}}",
+    "postOpenNow": "Open now",
     "postOpensIn_one": "Opening {{name}} in {{count}} second",
     "postOpensIn_other": "Opening {{name}} in {{count}} seconds",
-    "postOpenNow": "Open now",
-    "postOpen": "Open {{name}}",
-    "postCancel": "Cancel",
-    "postClose": "OK",
+    "postPreparing": "Getting the image ready…",
     "postSave": "Image saved. Attach it to your post on {{name}}",
     "postShare": "In the last {{days}} days, {{value}} of the work I handed AI was done without rework",
     "postShareAll": "So far, {{value}} of the work I handed AI has been done without rework",
@@ -86,8 +86,8 @@
     "laterTip": "The work redone and waited on after each task's first review",
     "meant": "As intended",
     "noFixes": "No fixes were categorized in this period.",
-    "noQuestions": "Accepted with no questions",
     "none": "Nothing to show for this period.",
+    "noQuestions": "Accepted with no questions",
     "ofFixes_one": "Of the {{count}} fix you asked for, by kind",
     "ofFixes_other": "Of the {{count}} fixes you asked for, by kind",
     "ofItems_one": "Of {{count}} answered item",
@@ -136,8 +136,6 @@
   "colon": ": ",
   "day": "{{weekday}} {{day}}",
   "def": {
-    "waitingForUserText": "Tasks waiting for your review or answer at the end of each interval and of the period (now, for today). Tasks on hold are not included",
-    "waitAgesText": "Shares of the tasks waiting at that point, by days since the wait began. A wait that moves straight from review to answer, or back, counts from when it first began",
     "acceptedText": "Tasks you accepted. The no-fix rate, time taken, reviews, questions to you and related PRs count accepted tasks only",
     "acceptsText": "Times you marked a task done, whether or not it was awaiting your review",
     "after": "Instructions added while it worked do not count. The rate is shown from 10 accepted tasks.",
@@ -192,13 +190,15 @@
     "toolText": "Running commands, reading and writing files and the like. Calls inside subagents excluded",
     "two": "No send-back and no added instruction while in review",
     "usedTasksText": "Tasks the AI worked on. A task worked on by several models counts for each, so the total can exceed the finished tasks",
+    "waitAgesText": "Shares of the tasks waiting at that point, by days since the wait began. A wait that moves straight from review to answer, or back, counts from when it first began",
+    "waitingForUserText": "Tasks waiting for your review or answer at the end of each interval and of the period (now, for today). Tasks on hold are not included",
     "wastedShareText": "The share of all tokens that were wasted",
     "wastedTokensText": "Tokens used on stopped tasks and on tasks now awaiting review or on hold, subtasks included. Counted by current state, so accepting or stopping a task changes past days' numbers too",
     "youText": "Awaiting your review, and awaiting your answer to a question"
   },
   "face": {
-    "empty": "Nothing recorded yet. Once you ask for a task, finished tasks and AI usage show here from that day on.",
     "analysis": "Analysis",
+    "empty": "Nothing recorded yet. Once you ask for a task, finished tasks and AI usage show here from that day on.",
     "label": "Screen",
     "use": "Use"
   },
@@ -212,6 +212,14 @@
     "marks_one": "Done today: {{count}} ({{passed}} with no fixes)",
     "marks_other": "Done today: {{count}} ({{passed}} with no fixes)"
   },
+  "judgments": {
+    "accepts": "Accepted",
+    "answers": "Answered questions",
+    "count": "Count",
+    "sendBacks": "Sent back",
+    "stops": "Stopped or held",
+    "title": "Your decisions"
+  },
   "lead": {
     "ever": "All time {{value}}"
   },
@@ -220,14 +228,6 @@
     "perFinished": "Per finished task",
     "perTask": "Per task",
     "wastedShare": "Wasted share"
-  },
-  "judgments": {
-    "title": "Your decisions",
-    "answers": "Answered questions",
-    "accepts": "Accepted",
-    "sendBacks": "Sent back",
-    "stops": "Stopped or held",
-    "count": "Count"
   },
   "list": {
     "asOfDay": "As of the end of {{day}}",
@@ -241,9 +241,9 @@
     "more_one": "Show {{count}} more",
     "more_other": "Show {{count}} more",
     "outcome": "Outcome",
+    "resize": "Width (left and right arrow keys)",
     "task": "Task",
-    "usedTitle": "{{name}}",
-    "resize": "Width (left and right arrow keys)"
+    "usedTitle": "{{name}}"
   },
   "look": {
     "label": "View",
@@ -291,17 +291,17 @@
     "failed-run": "Failed run",
     "fan-out": "Repeated calls instead of one",
     "idle": "Nothing going on",
+    "large-output": "Large tool result",
     "limit-hit": "Stopped at the time limit",
     "long-step": "Long step",
     "long-wait": "Long wait for an answer",
+    "outputChars": "{{count, number}} characters",
     "queue-wait": "Waited to start",
     "repeated-failure": "Same failure again",
     "repeated-question": "Same question asked again",
     "rework": "Work done again",
-    "large-output": "Large tool result",
-    "same-test-same-commit": "Same test on the same checkout",
-    "outputChars": "{{count, number}} characters",
-    "same-result": "Same result read again"
+    "same-result": "Same result read again",
+    "same-test-same-commit": "Same test on the same checkout"
   },
   "same": "±0",
   "sep": " · ",
@@ -428,18 +428,18 @@
     "usedLaunches": "Launches using it",
     "wasted": "Wasted tokens",
     "wastedStalled": "Awaiting review or on hold",
-    "wastedStoppedWithin": "Of which stopped",
-    "wastedStalledWithin": "Of which in review or on hold"
+    "wastedStalledWithin": "Of which in review or on hold",
+    "wastedStoppedWithin": "Of which stopped"
+  },
+  "waitAges": {
+    "atLeast7Days": "7+ days",
+    "from1To3Days": "1–3 days",
+    "from3To7Days": "3–7 days",
+    "title": "Days waiting",
+    "under1Day": "Under 1 day"
   },
   "waitingForUser": {
     "title": "Tasks waiting for you"
-  },
-  "waitAges": {
-    "title": "Days waiting",
-    "under1Day": "Under 1 day",
-    "from1To3Days": "1–3 days",
-    "from3To7Days": "3–7 days",
-    "atLeast7Days": "7+ days"
   },
   "waits": {
     "away": "Away",

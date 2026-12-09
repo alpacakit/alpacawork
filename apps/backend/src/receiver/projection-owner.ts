@@ -351,7 +351,9 @@ export class ProjectionOwner {
     const taskEdits = [...changeKeys.filter(key => key.kind === 'task').map(key => key.id), ...reloadTasks];
     const finishedMarksPv = full || marksDayChanged || finishedMarksChanged(before!.records, records, taskEdits, marksDay, this.marksCalendar)
       ? pv : before!.meta.finishedMarksPv;
-    const meta: ProjectionMeta = { ...environment, finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, staleIds: [...taskFailures.keys()],
+    // The automations are not Tasks: any write of one, or of a run, moves their one version.
+    const automationsVersion = full || keys.some(key => key.kind === 'automation' || key.kind === 'automation_run') ? String(through) : before!.meta.automationsVersion;
+    const meta: ProjectionMeta = { ...environment, finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, automationsVersion, staleIds: [...taskFailures.keys()],
       person: personal.person, presence: personal.presence, host: personal.host, coordinatorWork: personal.coordinatorWork,
       errors: [...environment.errors, ...personal.errors ?? [], ...[...taskFailures.values()].map(failure => failure.error)] };
     let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, structural, good, aggregate,

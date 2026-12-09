@@ -6,6 +6,11 @@ export const executableIssueSchema = z.enum(['not_absolute', 'not_found', 'not_f
 export type ExecutableIssue = z.infer<typeof executableIssueSchema>;
 
 export const businessReasonOptions = [
+  z.object({ kind: z.literal('automation_destination_missing'), names: z.array(z.string()).min(1) }).strict(),
+  z.object({ kind: z.literal('http_destination_blocked') }).strict(),
+  z.object({ kind: z.literal('http_destination_certificate') }).strict(),
+  z.object({ kind: z.literal('http_destination_invalid') }).strict(),
+  z.object({ kind: z.literal('http_destination_unreachable') }).strict(),
   // Installation and descriptor publication refusals share the existing typed reason contract.
   z.object({ kind: z.literal('directory_path_invalid'), path: z.string() }).strict(),
   z.object({ kind: z.literal('filesystem_access_denied'), path: z.string(), operation: z.string(), code: z.string() }).strict(),
