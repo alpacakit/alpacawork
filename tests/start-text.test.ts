@@ -132,6 +132,30 @@ test('a project policy too long for the system instructions becomes the command 
   assert.ok(instructions.includes(`${POLICY}\nToo large to include. Read the policies of ${w.project} with alpacawork task get --task`), instructions);
 });
 
+test('a new request asks its owner to open the skills for the work before starting it', async t => {
+  const w = await workspace(t);
+  const work = await w.create('Work', w.project);
+  const guide = /"Open the skills for your next action" now/;
+  assert.match(await launch(w, work), guide);
+  assert.doesNotMatch(await launch(w, work, { responsible: false }), guide);
+});
+
+test('a continuation says the project policy may have changed only after the chain changed', async t => {
+  const w = await workspace(t);
+  const work = await w.create('Work', w.project);
+  await w.write(w.project, { project_policy: 'Ship a small increment' });
+  await delay(5);
+  const since = new Date().toISOString();
+  await delay(5);
+  const notice = /policy may have changed.*task get --task/;
+  for (const responsible of [true, false]) assert.doesNotMatch(await launch(w, work, { responsible, mode: 'continue', since }), notice);
+  await w.write(w.project, { project_policy: 'Ship a larger increment' });
+  for (const responsible of [true, false]) {
+    assert.match(await launch(w, work, { responsible, mode: 'continue', since }), notice);
+    assert.doesNotMatch(await launch(w, work, { responsible }), notice);
+  }
+});
+
 test('the system instructions name the role and the user\'s saved language, and say to open skills again after a compaction', async t => {
   const w = await workspace(t);
   const work = await w.create('Work', w.project), line = languageLine('fr-CA');
@@ -141,7 +165,7 @@ test('the system instructions name the role and the user\'s saved language, and 
   assert.match(member, new RegExp(`^You are a member of task ${work} .*Do not change the task's values`));
   for (const text of [owner, member]) {
     assert.ok(text.includes(line));
-    assert.match(text, /compacted.*skill/);
+    assert.match(text, /compacted.*skill.*again/);
   }
   assert.equal((await instructionsOf(w, work)).includes('Language:'), false);
 });
@@ -319,6 +343,22 @@ test('the attempt reserved for an admitted request carries the system instructio
     const attempt = runs.write(tx => reserveAttempt(runs, tx, tx.get(runId)!, managerScript, DEFAULT_LIMITS));
     assert.equal(attempt.instructions, await instructionsOf(w, work));
     assert.ok(attempt.instructions!.includes('Ship a small increment'));
+  } finally { runs.close(); }
+});
+
+test('an attempt whose launch would pass its limit with the policy carries the command that reads the policy instead', async t => {
+  const w = await workspace(t);
+  const work = await w.create('Work', w.project);
+  await w.write(w.project, { project_policy: 'p'.repeat(PROTOCOL_LIMITS.instructions - 4096) });
+  const placement = place(w.root, [work]).get(work)!;
+  // A control character takes six bytes in the launch's JSON: this request fits the prompt but leaves too little room for the policy.
+  const { runId } = await new RequestService(w.root).request({ taskId: work, mode: 'new', body: '\u0001'.repeat(76 * 1024), requestId: randomUUID(),
+    expectedTaskHash: (await w.tasks.get(work)).hash, expectedPlacementRevision: placement.revision }, human);
+  const runs = new RunStore(w.root, { busyTimeoutMs: 0 });
+  try {
+    const attempt = runs.write(tx => reserveAttempt(runs, tx, tx.get(runId)!, managerScript, DEFAULT_LIMITS));
+    assert.ok(Buffer.byteLength(JSON.stringify(attempt)) <= PROTOCOL_LIMITS.launch);
+    assert.match(attempt.instructions!, /Too large to include\. Read the policies of/);
   } finally { runs.close(); }
 });
 

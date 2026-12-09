@@ -21,7 +21,8 @@ import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
-import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
+import { ControlTaskStore, TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
+import { attemptOf } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { launchSnapshot, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { settle } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { AgentInputChannel } from '@alpacawork/backend/test-dist/runs/input.js';
@@ -186,7 +187,7 @@ async function setup(t: TestContext) {
   const state = (run: RunRecord, wanted: RunRecord['state']) => wait(() => {
     const latest = store.get(run.id); return latest?.state === wanted && latest;
   }, `${run.id} becomes ${wanted}`);
-  return { root, taskId, placementId, store, send, tick, release, notes, state, advance, until: wait };
+  return { root, project, taskId, placementId, store, send, tick, release, notes, state, advance, until: wait };
 }
 
 test('an instruction chosen to start with other launch values waits for the working Run instead of joining it', async t => {
@@ -205,6 +206,23 @@ test('an instruction chosen to start with other launch values waits for the work
   const own = await h.until(() => { const run = h.store.get(second.id); return run && run.state !== 'queued' && run; }, 'second starts its own Run');
   assert.notEqual(own.state, 'joined');
   assert.equal(own.launch.values.effort, 'max');
+});
+
+test('an instruction admitted after the project policy changed waits for the working Run, then launches with the new policy', async t => {
+  const h = await setup(t);
+  const first = h.send({ gate: 'first' });
+  await h.tick();
+  await h.until(() => h.notes().some(note => note.taken === JSON.stringify({ gate: 'first' })), 'first instruction taken');
+  await new ControlTaskCommands(h.root, { kind: 'human' }).update({ id: h.project, values: { project_policy: 'Ship a larger increment' },
+    expectedTaskHash: (await new ControlTaskStore(h.root).get(h.project)).hash });
+  const second = h.send({ step: 'second' });
+  await h.advance(5);
+  assert.equal(h.store.get(second.id)!.state, 'queued');
+  h.release('first');
+  await h.state(first, 'succeeded');
+  await h.tick();
+  await h.until(() => { const run = h.store.get(second.id); return run && run.state !== 'queued' && run; }, 'second starts its own Run');
+  assert.match(attemptOf(h.store, second.id)!.instructions!, /Ship a larger increment/);
 });
 
 test('an instruction sent while the agent works joins its Run, and the Run ends with one reply', async t => {

@@ -29,7 +29,8 @@ function launch(t: TestContext, session?: string, instructions?: string) {
     : { mode: 'start', path: process.env.PATH! });
   const [, kind, ...args] = resolveAgentLaunchArgv(planned.launch, { result, ...(session ? { session } : {}) });
   const bridge = spawnBridge(t, [entry, kind!, '--command', binary, ...args, ...instructions ? ['--instructions', instructions] : []], { cwd: root,
-    ...instructions ? { env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ instructions: ['CONTRIBUTING.md'] }) } } : {} });
+    // OpenCode reads its inline configuration as JSONC.
+    ...instructions ? { env: { ...process.env, OPENCODE_CONFIG_CONTENT: '{ // the user\'s own\n "instructions": ["CONTRIBUTING.md"],\n}' } } : {} });
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return { ...bridge, root, result, log };
 }

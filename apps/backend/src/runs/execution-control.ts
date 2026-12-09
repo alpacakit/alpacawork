@@ -20,7 +20,7 @@ import { AWAITING_RECEIPT_SQL, UNSETTLED_INPUTS_SQL, type RunStore, type RunTran
 import { digestBytes, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { aiStackSchema, type AiRow, type Limits } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
-import { inputUnsettled, launchSchema, commandSchema, protocolFingerprint, type LaunchSnapshot, type RunCommand } from '@alpacawork/contract/run-protocol';
+import { inputUnsettled, launchSchema, PROTOCOL_LIMITS, commandSchema, protocolFingerprint, type LaunchSnapshot, type RunCommand } from '@alpacawork/contract/run-protocol';
 import { RUN_ENDED_STATES, runNumber, type ReadRunRecord, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { connectionPath, readConnection } from '@alpacawork/contract/connection';
 import { issueRunCredential } from '../control/credentials.js';
@@ -44,11 +44,16 @@ export function attemptOf(store: Pick<RunStore, 'connection'>, id: string): Laun
   return row ? launchSchema.parse({ ...JSON.parse(String(row.launch_json)), prompt: String(row.prompt) }) : null;
 }
 /** A Task's Run is told its role, the reply language and the project policy as they stand when its attempt is reserved. */
-function taskRunInstructions(store: RunStore, run: RuntimeRunRecord): string {
+function taskRunInstructions(store: RunStore, run: RuntimeRunRecord, limit?: number): string {
   const db = store.connection, task = run.task!;
   const tasks = new TaskRepository(store.root, db);
   const tree = new TaskTree(tasks.getMany(tasks.ancestry(task).map(each => each.id)));
-  return launchInstructions({ tree, contexts: readTaskContexts(db, tree) }, task, run.role === 'owner', savedReplyLanguage(store.root));
+  return launchInstructions({ tree, contexts: readTaskContexts(db, tree) }, task, run.role === 'owner', savedReplyLanguage(store.root), limit);
+}
+/** The launch with its instructions; when the whole launch would pass its limit, their policy is the command that reads it. */
+function withInstructions(store: RunStore, run: RuntimeRunRecord, launch: Omit<LaunchSnapshot, 'instructions'>): LaunchSnapshot {
+  const full = { ...launch, instructions: taskRunInstructions(store, run) };
+  return Buffer.byteLength(JSON.stringify(full)) <= PROTOCOL_LIMITS.launch ? full : { ...launch, instructions: taskRunInstructions(store, run, 0) };
 }
 /**
  * Fixes what one attempt launches. A Task's Run calls alpacawork with its own credential, below its callers, in its
@@ -81,11 +86,12 @@ export function reserveAttempt(store: RunStore, tx: RunTransaction, run: Runtime
     const boundary = conversationBoundary(conversationBoundaryPolicy(settings), windowTokens);
     if (boundary) autoCompaction = { tokens: boundary.tokens, windowTokens };
   }
-  const launch = launchSchema.parse({ protocol: 1, workspaceId, runId: run.id,
+  const bare = { protocol: 1 as const, workspaceId, runId: run.id,
     attemptId, compaction, ...(autoCompaction && { autoCompaction }),
-    ...(coordinator ? {} : { instructions: taskRunInstructions(store, run) }), cwd: coordinator ? coordinatorCwd(store.root) : run.cwd, invocation, prompt: String(row.prompt),
+    cwd: coordinator ? coordinatorCwd(store.root) : run.cwd, invocation, prompt: String(row.prompt),
     initialInputId: randomUUID(), format: protocolFingerprint(), runMinutes, commandSeconds: coordinator ? limits.coordinator_command_seconds : null,
-    credential: coordinator ? null : issueRunCredential(store.root, run.id), entry, version: packageVersionForEntry(entry), server, ancestors, release: releaseForEntry(entry) });
+    credential: coordinator ? null : issueRunCredential(store.root, run.id), entry, version: packageVersionForEntry(entry), server, ancestors, release: releaseForEntry(entry) };
+  const launch = launchSchema.parse(coordinator ? bare : withInstructions(store, run, bare));
   const { prompt: _prompt, ...storedLaunch } = launch;
   db.prepare('INSERT INTO run_attempts(run_no,attempt_id,launch_json) VALUES (?,?,?)')
     .run(runNumber(run.id), launch.attemptId, JSON.stringify(storedLaunch));
@@ -242,7 +248,9 @@ export function planInputs(store: RunStore): void {
           if (!settings.ok) continue;
           session = coordinatorInputSession(store.connection, settings.config, run, next);
         } else session = taskInputSession(runs, next, run);
+        // The working invocation keeps the system instructions it launched with; changed ones wait for a launch.
         if (next.stop_requested || !session || !compatibleFallbacks(store.connection, run, next) ||
+          next.role !== 'coordinator' && taskRunInstructions(store, next) !== launch.instructions ||
           heldForJoin(store.connection, holds ??= aiHolds(store.connection, Date.now()), run, next, config)) { if (next.role === 'coordinator') continue; break; }
         const promptRow = store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(next.id));
         const prompt = promptRow ? String(promptRow.prompt) : null;

@@ -3,6 +3,7 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { execFile, spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
@@ -33,10 +34,15 @@ function options(args: string[]): Options {
   });
 }
 
-/** OpenCode reads the instructions file through its inline configuration's `instructions`, after any it already lists. */
+/**
+ * OpenCode reads the instructions file through its inline configuration's `instructions`, after any it already lists.
+ * The inline configuration is JSONC, as OpenCode reads it.
+ */
 function withInstructions(env: NodeJS.ProcessEnv, file: string): NodeJS.ProcessEnv {
-  const config = env.OPENCODE_CONFIG_CONTENT ? JSON.parse(env.OPENCODE_CONFIG_CONTENT) : {};
-  if (!config || typeof config !== 'object' || Array.isArray(config) || config.instructions !== undefined && !Array.isArray(config.instructions))
+  const errors: ParseError[] = [];
+  const config = env.OPENCODE_CONFIG_CONTENT ? parseJsonc(env.OPENCODE_CONFIG_CONTENT, errors, { allowTrailingComma: true }) : {};
+  if (errors.length || !config || typeof config !== 'object' || Array.isArray(config) ||
+      config.instructions !== undefined && !Array.isArray(config.instructions))
     throw new Error('OPENCODE_CONFIG_CONTENT must be an object whose instructions, if any, are a list');
   return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, instructions: [...config.instructions ?? [], file] }) };
 }

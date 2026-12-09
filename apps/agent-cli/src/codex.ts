@@ -151,7 +151,7 @@ export class CodexRuntime implements Runtime {
     }
     if (original) process.stderr.write('alpacawork-agent: resuming the existing conversation in its original Codex home\n');
     const thread = { model: this.options.model, sandbox: this.options.sandbox, approvalPolicy: 'never', cwd: process.cwd(),
-      ...(this.options.instructions ? { developerInstructions: readFileSync(this.options.instructions, 'utf8') } : {}) };
+      ...(this.options.instructions ? { developerInstructions: await this.developerInstructions(this.options.instructions) } : {}) };
     // The restored token count may share the same stdout chunk as the resume response.
     if (this.options.resume !== null) this.threadId = this.options.resume;
     const opened = this.options.resume === null ? await this.request('thread/start', thread)
@@ -159,6 +159,13 @@ export class CodexRuntime implements Runtime {
     if (this.options.resume && opened.thread.id !== this.options.resume) throw new Error('Codex resumed a different thread than requested');
     this.threadId = opened.thread.id;
     this.io.emit({ type: 'thread.started', thread_id: this.threadId });
+  }
+
+  /** The thread's developer instructions replace the configured ones, so alpacawork's follow those the user configured. */
+  private async developerInstructions(file: string): Promise<string> {
+    const { config } = await this.request('config/read', { includeLayers: false });
+    const own: unknown = config?.developer_instructions;
+    return [typeof own === 'string' ? own : '', readFileSync(file, 'utf8')].filter(Boolean).join('\n\n');
   }
 
   private async stopServer(): Promise<void> {

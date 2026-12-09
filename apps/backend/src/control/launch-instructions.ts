@@ -27,13 +27,14 @@ function policySection(source: InstructionSource, taskId: string, room: number):
   return Buffer.byteLength(full) <= room ? full : section('Project policy', [`Too large to include. Read the policies of ` +
     `${chain.map(link => link.project).join(', ')} with alpacawork task get --task <project ID>.`]);
 }
+/** Within `limit` bytes; a policy chain that does not fit becomes the command that reads it. */
 export function launchInstructions(source: InstructionSource, taskId: string, responsible: boolean,
-  replyLanguage: string | null): string {
+  replyLanguage: string | null, limit: number = PROTOCOL_LIMITS.instructions): string {
   const role = responsible ? `You are the owner of task ${taskId} in alpacawork.\n`
     : `You are a member of task ${taskId} in alpacawork. Do not change the task's values, state, questions or placements. ` +
       'Put anything you need decided in your final reply, with your result and what you verified.\n';
   const head = role + (replyLanguage ? languageLine(replyLanguage) : '') +
-    'When this conversation is compacted, the text of every skill you opened before is gone from it. ' +
+    'When this conversation is compacted, the text of skills you opened before may be gone from it. ' +
     'Open a skill again before you use it after a compaction.\n\n';
-  return head + policySection(source, taskId, PROTOCOL_LIMITS.instructions - Buffer.byteLength(head));
+  return head + policySection(source, taskId, limit - Buffer.byteLength(head));
 }
