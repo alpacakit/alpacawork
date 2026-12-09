@@ -7,6 +7,7 @@ type Watched = { target: Element; tell: IntersectionObserverCallback };
 let watching: Watched[] = [];
 let options: IntersectionObserverInit[] = [];
 let sights: Sight[] = [];
+let observed: Element[] = [];
 
 class Sight {
   private queued: IntersectionObserverEntry[] = [];
@@ -14,7 +15,7 @@ class Sight {
     options.push(init ?? {});
     sights.push(this);
   }
-  observe(target: Element) { watching.push({ target, tell: this.report }); }
+  observe(target: Element) { observed.push(target); watching.push({ target, tell: this.report }); }
   unobserve(target: Element) { watching = watching.filter(watch => watch.target !== target); }
   disconnect() { watching = []; }
   takeRecords() { const records = this.queued; this.queued = []; return records; }
@@ -23,7 +24,7 @@ class Sight {
   deliverEntries(entries: IntersectionObserverEntry[]) { this.report(entries, this as unknown as IntersectionObserver); }
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); watching = []; options = []; sights = []; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); watching = []; options = []; sights = []; observed = []; });
 
 function Feed({ rows }: { rows: string[] }) {
   const list = useRef<HTMLOListElement>(null);
@@ -179,4 +180,20 @@ test("an entry delivered for a removed row does not mark it", async () => {
 
   deliver([gone], true);
   expect(gone.hasAttribute("data-near")).toBe(false);
+});
+
+test("a row being placed is watched afresh, so a work row far down it is let go by the observer's next word", async () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  render(<Feed rows={["a", "b"]} />);
+  await act(async () => {});
+  observed = [];
+  act(() => row("b").setAttribute("data-placing-row", ""));
+  await act(async () => {});
+  // Observed again, each row gets a fresh first entry instead of waiting for its state to change.
+  expect(observed).toEqual([row("b"), row("b-work")]);
+  expect(watching.filter(watch => watch.target === row("b-work"))).toHaveLength(1);
+
+  see(["b-work"], false);
+  expect(row("b").hasAttribute("data-near")).toBe(true);
+  expect(row("b-work").hasAttribute("data-near")).toBe(false);
 });

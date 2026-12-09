@@ -42,11 +42,16 @@ export function useNearRows(list: RefObject<HTMLElement | null>) {
     const watch = (node: Element) => {
       for (const row of rowsOf(node)) if (!watched.has(row)) { watched.add(row); sight.observe(row); }
     };
-    // A row drawn now in sight: apply what the observer already queued, watch it, then mark it and the rows inside it.
+    // A row drawn now in sight: apply what the observer already queued, then mark it and the rows inside it, and watch
+    // them afresh so the observer's next word says where each now stands (a work row far down a tall row is let go).
     const drawnNow = (node: Element) => {
       apply(sight.takeRecords());
-      watch(node);
-      for (const row of rowsOf(node)) row.setAttribute("data-near", "");
+      for (const row of rowsOf(node)) {
+        watched.add(row);
+        sight.unobserve(row);
+        sight.observe(row);
+        row.setAttribute("data-near", "");
+      }
     };
     for (const row of feed.querySelectorAll<HTMLElement>(ROW)) watch(row);
     const arrivals = new MutationObserver(records => {
