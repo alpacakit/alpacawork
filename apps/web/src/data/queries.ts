@@ -508,6 +508,12 @@ export function useReadState(key: QueryKey): ReadView {
     return { assessment: state.assessment, error: state.error, fetching, retry: () => void readState(client, key).retry?.().catch(() => {}) };
   }, (a, b) => sameAssessment(a.assessment, b.assessment) && a.error === b.error && a.fetching === b.fetching, [hash]);
 }
+/** Only a read's current error: callers that act on failures or release holds do not redraw on fetch or proof churn. */
+export function useReadError(key: QueryKey): unknown {
+  const client = useQueryClient();
+  const hash = JSON.stringify(key);
+  return useCacheSnapshot(() => readQuery(client, key)?.state.error ?? null, Object.is, [hash]);
+}
 /**
  * What the History held for a Task says of its figures on its newest page: the versions they are read
  * again for (`held`: such a page is held and current). Only what is held: it starts no read of History. `history`:
