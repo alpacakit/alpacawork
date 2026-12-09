@@ -13,7 +13,7 @@ import { descendants, indexTasks, withinProjectFilter, type TaskIndex } from "@/
 import { api, indexKey, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
 import { rowTask } from "./map";
-import { useFrameSelector, useWorkspaceSelector, type WorkspaceData } from "./workspace-store";
+import { useFrameSelector, useWorkspaceSelector, useWorkspaceStore, type WorkspaceData } from "./workspace-store";
 import { indexPeople, sameCrewApartFromWork, samePeopleApartFromWork, sameRunsApartFromWork } from "@/domain/people";
 import { sameValue } from "@/domain/history-rows";
 import type { PeopleIndex } from "@/domain/people";
@@ -322,14 +322,32 @@ export function usePeopleStatusFor(id: string) {
   return useScopedPeople(id, true, readerPeople, sameCrewApartFromWork, sameRunsApartFromWork);
 }
 
-/** Narrow boolean subscription on steady reader people so Feed ignores work-note updates and only re-renders when working-row presence flips. */
+/**
+ * Narrow boolean subscription on reader people facts without subscribing to a whole PeopleIndex context.
+ * Feed re-renders only when working-row presence actually flips, ignoring work-note and unrelated-task updates.
+ */
 export function useHasWorkingRows(id: string, check: (taskId: string, people: PeopleIndex) => boolean): boolean {
-  const readerPeople = useContext(ReaderStatusPeopleContext);
-  const select = useMemo(
-    () => (data: { tasks: Task[]; people: PeopleIndex }) => check(id, readerPeople ?? data.people),
-    [id, readerPeople, check],
-  );
-  return useWorkspaceSelector(select);
+  const client = useQueryClient(), root = useWorkspaceInfo(info => info.root), store = useWorkspaceStore();
+  const held = useRef<{
+    id: string; check: (taskId: string, people: PeopleIndex) => boolean;
+    server: ProjectedIndexDTO | undefined; view: TaskProjectedViewDTO | undefined; workspace: PeopleIndex;
+    has: boolean;
+  } | null>(null);
+  const snapshot = () => {
+    const server = serverReadFacts(client), view = readerPeopleView(client, root, id), workspace = store.getState().people;
+    const prev = held.current;
+    if (prev && prev.id === id && prev.check === check && prev.server === server && prev.view === view && prev.workspace === workspace) return prev.has;
+    const people = view ? projectReaderPeople(server, view) : workspace;
+    const has = check(id, people);
+    held.current = { id, check, server, view, workspace, has };
+    return has;
+  };
+  const subscribe = useCallback((changed: () => void) => {
+    const offReads = subscribeReads(client, changed);
+    const offStore = store.subscribe(changed);
+    return () => { offReads(); offStore(); };
+  }, [client, store]);
+  return useSyncExternalStore(subscribe, snapshot);
 }
 
 function useScopedPeople(id: string, includeDescendants: boolean,
