@@ -50,7 +50,7 @@ import { CoordinatorCapsule } from "./CoordinatorCapsule";
 import { ShownConversationProvider, useShownConversation } from "./shown";
 import { useFoldOnPressAway } from "./fold-on-press-away";
 import { COLUMN } from "@/features/reader/reading-column";
-import { BETWEEN, ceilingOf, FIRST, FIRST_SHARE, keptFrame, type Edge, type Frame } from "./frame";
+import { BETWEEN, ceilingOf, FIRST, FIRST_SHARE, keptFrame, type Edge } from "./frame";
 import { FrameEdge, FrameGrip, FrameHandContext } from "./frame-hand";
 import { useFramePlacement } from "./use-frame-placement";
 import { goesDownByItself } from "./foot";
@@ -280,10 +280,8 @@ function Card() {
   const soon = useSoon();
   const turns = shownConversation.turns;
   const last = turns.at(-1);
-  // Where the hand put it (frame.ts), and while the hand holds it, where it is being put.
+  // Where the hand put it (frame.ts); where the hand puts it while it holds it is the placement's (useFramePlacement).
   const kept = useDeviceValue(keptFrame);
-  const [held, setHeld] = useState<Frame | null>(null);
-  const frame = held ?? kept ?? FIRST;
   const narrow = useNarrow();
   const bar = useBar(state => state.hidden ? 0 : state.height);
   const retryIds = useRef(new Map<string, { conversationId: string; id: string }>());
@@ -309,8 +307,8 @@ function Card() {
   // Ref attachment connects the footer; its layout effect prepares the canonical draft first.
   // This surface is the one focus consumer; it commits that draft before resolving the requested position.
   // A consumed request makes later moves between surfaces leave the user's selection alone.
-  useLayoutEffect(applyCoordinatorFocus, [open, expanded, own, frame, drawn, focusRequested]);
-  const { shown, footSize, maximized, toggleMaximized, hand } = useFramePlacement({ surfaces: { card, panel, outline, entrance }, frame, setHeld, open, expanded, own, narrow, bar });
+  useLayoutEffect(applyCoordinatorFocus, [open, expanded, own, kept, drawn, focusRequested]);
+  const { shown, footSize, maximized, toggleMaximized, hand, edge } = useFramePlacement({ surfaces: { card, panel, outline, entrance }, kept, open, expanded, own, narrow, bar });
   // Put down with the focus in it (sent, Esc), the input hands the focus to its line, so the keys keep their place.
   // The focus may have dropped to the page already (its send button disabled while sending): it was in the input last.
   useEffect(() => {
@@ -479,13 +477,13 @@ function Card() {
         {/* The composer keeps its draft and sender while the folded controls stand in their row above it. */}
         {open ? <div className="contents" ref={drawn.holdFoot} /> : <CoordinatorCapsule />}
         {/* Folded, the frame's grip is the input's; open, the conversation's (on its head line). */}
-        {!narrow && !expanded && <FrameGrip className={frame.edge === "top" ? "top-full mt-3" : "bottom-full mb-3"} />}
+        {!narrow && !expanded && <FrameGrip className={edge === "top" ? "top-full mt-3" : "bottom-full mb-3"} />}
       </div>
       {/* The frame's one outline (placeFoot sizes it to the input and the conversation as one): every edge it is sized by,
           each with its one handle, whatever is open. Nothing of it but the edges takes a press. */}
       {!narrow && <div ref={outline} data-frame-outline className="pointer-events-none fixed z-(--layer-coordinator-input)">
-        <FrameEdge side="far" edge={frame.edge} /><FrameEdge side="far-left" edge={frame.edge} /><FrameEdge side="far-right" edge={frame.edge} />
-        <FrameEdge side="left" edge={frame.edge} /><FrameEdge side="right" edge={frame.edge} />
+        <FrameEdge side="far" edge={edge} /><FrameEdge side="far-left" edge={edge} /><FrameEdge side="far-right" edge={edge} />
+        <FrameEdge side="left" edge={edge} /><FrameEdge side="right" edge={edge} />
       </div>}
       {/* The conversation: a surface of its own over the input, with room between them and nothing round it. */}
       {shown && (narrow ? <PhoneSheet ref={panel} data-coordinator-panel data-coordinator-phone role="dialog" aria-label={t("coordinatorCard.title")} label={t("coordinatorCard.height")}
@@ -498,12 +496,12 @@ function Card() {
       </PhoneSheet> : <div ref={panel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
         // Over the input it stands on, as wide and as far left as it, as tall as the frame says (placeFoot writes all
         // four). It is sized by its sides and top, and moved, with the input, by its head line.
-        data-frame-edge-end={frame.edge}
+        data-frame-edge-end={edge}
         className="group/frame fixed z-(--layer-coordinator) flex max-h-(--coordinator-panel-room) origin-bottom flex-col text-base text-ink transition-opacity duration-150 data-frame-let-go:opacity-50 data-[frame-edge-end=top]:origin-top">
         {/* The surface owns a scrolling body and a fixed end row; its still copy keeps the same structure. */}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane border-hairline border-lit-line bg-raised shadow-float">
           <div ref={holdArea} className={AREA_UNDER_HEAD}>
-            <div data-card-scroll className={cn(PANE_SCROLL, HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead grip><PaneHeadControls maximize={{ maximized, toggle: toggleMaximized }} edge={frame.edge} popOut={documentPip() ? () => void popOut() : undefined} /></PanelHead><div ref={drawn.holdBody} /></div></div>
+            <div data-card-scroll className={cn(PANE_SCROLL, HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead grip><PaneHeadControls maximize={{ maximized, toggle: toggleMaximized }} edge={edge} popOut={documentPip() ? () => void popOut() : undefined} /></PanelHead><div ref={drawn.holdBody} /></div></div>
           </div>
           <div className={PANE_FOOT}><div ref={drawn.holdEnd} className={END_ROW} /></div>
         </div>

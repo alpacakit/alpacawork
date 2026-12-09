@@ -147,6 +147,12 @@ for (const phone of [false, true]) test.describe(phone ? 'a phone sheet' : 'a co
   if (phone) test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test(`held by the hand, the conversation's height moves no room behind it; let go, the room is the height it rests at${phone ? ' (phone)' : ''}`, async ({ page, runtime }) => {
     configureCoordinator(runtime.root);
+    // What the app renders (React's commits), counted while the hand moves a computer's frame.
+    if (!phone) await page.addInitScript(() => {
+      (window as any).commits = 0;
+      Object.defineProperty(window, '__REACT_DEVTOOLS_GLOBAL_HOOK__', { value: { renderers: new Map(), supportsFiber: true, isDisabled: false,
+        checkDCE() {}, inject() { return 1; }, onCommitFiberRoot() { (window as any).commits++; }, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {}, onScheduleFiberRoot() {} } });
+    });
     await open(page, runtime, '?agent=1');
     // Opening it starts the background warm-up, whose "Starting the coordinator" pulse lasts as long as that runs: what
     // is measured here is the frame's own finite motion, so the wait is for that (finiteOnly), the pulse ambient.
@@ -160,12 +166,17 @@ for (const phone of [false, true]) test.describe(phone ? 'a phone sheet' : 'a co
       ? cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: to }] })
       : type === 'touchStart' ? (await page.mouse.move(x, to), page.mouse.down()) : type === 'touchEnd' ? page.mouse.up() : page.mouse.move(x, to);
     await press('touchStart', y);
-    for (let by = 20; by <= 100; by += 20) await press('touchMove', y + by);
+    await press('touchMove', y + 20);
+    // Held, each move of a computer's frame is drawn where it is asked, with nothing rendered for it: a render of the
+    // whole card on every move came late and uneven under the hand.
+    if (!phone) await page.evaluate(() => { (window as any).commits = 0; });
+    for (let by = 40; by <= 100; by += 20) await press('touchMove', y + by);
     // Held: it is drawn shorter, and the room behind it is still the one it rested at.
     await expect.poll(async () => Math.round(tall - (await panel(page).boundingBox())!.height)).toBe(100);
     expect(await dock(page)).toBe(rested);
-    // Held, nothing under the pointer is pointed at, so its moves across the frame's edges restyle nothing.
-    if (!phone) expect(await page.evaluate(() => document.querySelectorAll('body :hover').length)).toBe(0);
+    if (!phone) expect(await page.evaluate(() => (window as any).commits)).toBe(0);
+    // Held, nothing under the pointer is pointed at (the hand's cover alone is), so its moves across the frame's edges restyle nothing.
+    if (!phone) expect(await page.evaluate(() => document.querySelectorAll('body :hover:not([data-hand-cover])').length)).toBe(0);
     // Let go where it is held (still, so no flick): it rests at that height, and the room follows it once.
     await page.waitForTimeout(200);
     await press('touchEnd', y + 100);
