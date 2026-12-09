@@ -1,0 +1,46 @@
+name: Windows desktop build
+
+# The desktop pull request conflicts with the base branch, so its pull_request workflows
+# cannot start. This job runs on every push to its branch instead: with the pinned Rust
+# toolchain and pnpm it only checks that the Windows app and a test NSIS installer build.
+# It publishes, uploads and signs nothing and needs no write access.
+
+on:
+  push:
+    branches: [desktop-tauri-window-and-connection]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install the pinned pnpm
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # rust-toolchain.toml names the version and components for every machine.
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+
+      - name: Build the app and its NSIS installer
+        run: pnpm --filter @alpacawork/desktop tauri build --bundles nsis --ci
