@@ -118,7 +118,8 @@ export function discardDraft(key: string): boolean {
 export function useStoredDraft(operation: string, task: string | null, initial: () => Omit<DraftEntry, "status">) {
   const root = useWorkspaceInfo((info) => info.root);
   const key = draftKey(root, operation, task);
-  // What is drawn before the opening below is stored; drawing never writes the store, which other inputs draw from.
+  // Drawing reads the stored draft, or a fresh one until the opening below stores it; it never writes the store, which
+  // other inputs draw from.
   const fresh = useMemo((): DraftEntry => ({ ...initial(), status: "editing" }), [key]);
   // Opened once committed, before the page is painted or anything else (an event, an effect) writes the draft.
   useLayoutEffect(() => {
