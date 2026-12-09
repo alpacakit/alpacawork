@@ -75,7 +75,7 @@ import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
 import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, LiveRest, MoreRow, partAim, personKey, CardEnd, WorkingSection, useLiveTurn, type LiveDisclosure, type LiveTurn } from "./turns/LiveWork";
 import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
-import { ChecklistOf, useTurnChecks } from "./turns/turn-checks";
+import { useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
 import { useFeedWordSet } from "./turns/task-facts";
 import { HeldCheckCount, HeldCheckFold, TurnCheckCount, TurnCheckFold } from "./turns/TurnChecks";
@@ -1048,9 +1048,7 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   // comes (before the first paint) the row waits closed, so one asked open (standing, pressed before, named by an
   // address) never shows a body that says nothing more; a row named by a jump then only lights.
   // The checks stand beside the figures while closed and can be opened after the body while reading the record.
-  const checklist = useContext(ChecklistOf), checks = useTurnChecks(checklist, figures && { from: figures.from, to: report.at });
-  // While History's checklist is read, a record that ended a request keeps the room its count will take.
-  const checksHeld = !checks && checklist === null && !!figures;
+  const { checks, checksHeld } = useTurnChecks(figures && { from: figures.from, to: report.at });
   // A question asked of you that closed keeps what it asked in its projection (the text and choices fixed when it was
   // asked), so opening it can read the record even after the wait is gone. A question's body is more than its closed
   // words show even where the record itself says nothing else, so such a row always opens.
