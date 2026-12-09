@@ -37,7 +37,7 @@ test('message admission records its Request and Run and publishes the updated co
     assert.deepEqual(rest, []);
     assert.equal(stored?.body, input.text, 'acceptance is durable as the Request, in the words the screen sent');
     assert.equal(stored?.run?.role, 'coordinator'); assert.equal(messagePart(stored!.prompt!), input.text);
-    assert.match(stored!.prompt!, new RegExp(`Request ID of this input: ${id}.*--source-request ${id}`));
+    assert.match(stored!.prompt!, new RegExp(`Request ID of this input: ${id}.*--source-request ${id}.*coordinator message set --message ${id}`));
     let changed = await stream.index();
     while (changed.person.coordinator?.revision === before.person.coordinator?.revision) changed = await stream.index();
     await eventually(async () => (await h.get()).turns.find(turn => turn.id === id)?.status === 'running', 'the Run starts');
