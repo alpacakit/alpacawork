@@ -9,7 +9,7 @@ import { receiveSignal } from '@alpacawork/backend/test-dist/automations/signals
 import { publishRestoreIdentity } from '@alpacawork/backend/test-dist/release/journal.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { automationHookResultSchema, automationSignalResultSchema } from '@alpacawork/contract/automation';
-import { automationProgramViewResultSchema } from '@alpacawork/contract/automation-program';
+import { automationProgramListResultSchema, automationProgramViewResultSchema } from '@alpacawork/contract/automation-program';
 import { ControlStore, controlDatabasePath } from '@alpacawork/db';
 import { copyRehearsalControl } from '../scripts/dev-fixtures/rehearsal-control-copy.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
@@ -106,6 +106,9 @@ test('HTTP hooks authenticate one automation, share retry keys with CLI, and res
     const cli = await cliRun(server.url, ['automation', 'signal', '--automation', draft.id, '--key', 'delivery-1', '--data', '{"a":1,"b":2}']);
     assert.equal(cli.code, 0, cli.stderr);
     assert.deepEqual(automationSignalResultSchema.parse(JSON.parse(cli.stdout)), replay);
+    const list = automationProgramListResultSchema.parse(await (await get('/api/commands/automation/list')).json());
+    assert.equal(list.automations.find(item => item.id === draft.id)?.day.arrivals, 1);
+
     const store = new ControlStore(f.root, { busyTimeoutMs: 1000 }, true);
     try {
       const counts = store.read(db => db.prepare(`SELECT (SELECT count(*) FROM automation_signal_receipts) AS receipts,

@@ -9,6 +9,7 @@ import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { AutomationsFace } from "../src/features/automations/AutomationsFace";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
+import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
 import { dayCounts } from "../src/features/automations/words";
 import { automation, listOf, run, seedAutomations, seedOne, serverPreview, serverRun, serverSignal, version } from "./automation-fixture";
 import { screenData, TestWorkspace, tree } from "./fixtures";
@@ -318,27 +319,52 @@ test("an outside effect the review also names is said once, with its finding, ne
   expect(band).not.toContain("None found");
 });
 
-test("list filters narrow by trigger category, task creation, and search text", () => {
-  const scheduled = automation({ id: "A2", name: "Morning digest", latest: version({ facts: { ...version().facts,
-    when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null },
-    limits: { ...version().facts.limits, tasksPerRun: 0 } } }) });
-  const onTask = automation({ id: "A4", name: "Watch send-back", latest: version({ facts: { ...version().facts,
-    when: { event: "task.state.changed", where: { to: "doing" }, textKey: "trigger.state", filter: null },
-    limits: { ...version().facts.limits, tasksPerRun: 1 } } }) });
-  const signal = automation({ id: "A8", name: "CI check", latest: version({ facts: { ...version().facts,
-    when: { event: "signal", where: {}, textKey: "trigger.signal", filter: null },
-    limits: { ...version().facts.limits, tasksPerRun: 1 } } }) });
+test("list stages intersect with search and read the running version", () => {
+  const schedule = version({ facts: { ...version().facts,
+    when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null } } });
+  const state = version({ facts: { ...version().facts,
+    when: { event: "task.state_changed", where: { to: ["doing", "done"], userRequestedOnly: true }, textKey: "trigger.state", filter: "Checks page changes" } } });
+  const signal = version();
   const data = screenData();
-  seedAutomations(data, listOf([scheduled, onTask, signal]));
-  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+  seedAutomations(data, listOf([
+    automation({ id: "A2", latest: schedule }),
+    automation({ id: "A4", name: "Watch send-back", live: state, latest: signal }),
+    automation({ id: "A8", name: "CI check", latest: signal }),
+  ]));
+  useViewStore.getState().showAutomations({ tab: "list" });
+  function Directory() {
+    const place = useViewStore(state => state.automations);
+    return place && <AutomationsFace place={place} />;
+  }
+  render(<TestWorkspace data={data}><Directory /></TestWorkspace>);
   expect(rows("on")).toEqual(["A2", "A4", "A8"]);
-  fireEvent.click(document.querySelector('[data-automation-category="schedule"]')!);
-  expect(rows("on")).toEqual(["A2"]);
-  fireEvent.click(document.querySelector('[data-automation-category="all"]')!);
-  fireEvent.click(document.querySelector("[data-automation-filter-tasks]")!);
-  expect(rows("on")).toEqual(["A4", "A8"]);
-  fireEvent.change(document.querySelector("[data-automation-search]")!, { target: { value: "CI" } });
-  expect(rows("on")).toEqual(["A8"]);
+  const choose = (stage: string, value: string) => {
+    fireEvent.click(document.querySelector(`[data-automation-filter="${stage}"]`)!);
+    fireEvent.click(document.querySelector(`[data-automation-filter-menu="${stage}"] [data-automation-filter-choice="${value}"]`)!);
+  };
+  choose("trigger", "state");
+  choose("to", "done");
+  choose("condition", "with");
+  choose("action", "tasks");
+  expect(rows("on")).toEqual(["A4"]);
+  act(() => useViewStore.getState().setQuery("page changes"));
+  expect(rows("on")).toEqual(["A4"]);
+  act(() => useViewStore.getState().setQuery("CI"));
+  expect(rows("on")).toEqual([]);
+  fireEvent.click(document.querySelector("[data-automation-clear-filters]")!);
+  expect(rows("on")).toEqual(["A2", "A4", "A8"]);
+});
+
+test("automation filter URLs discard unrelated values and make only history a separate step", () => {
+  const parse = (query: string) => readAutomations(new URLSearchParams(`face=automations&${query}`));
+  const states = parse("trigger=state&to=done&from=invalid&action=tasks&hook=http&by=human&result=failed");
+  const calendar = parse("automations=calendar&trigger=signal&hook=http&action=tasks");
+  const history = parse("automations=runs&trigger=signal&hook=http&result=failed");
+  expect(new URLSearchParams(automationsValues(states)).toString()).toBe("face=automations&trigger=state&to=done&action=tasks");
+  expect(new URLSearchParams(automationsValues(calendar)).toString()).toBe("face=automations&automations=calendar&trigger=schedule&action=tasks");
+  expect(new URLSearchParams(automationsValues(history)).toString()).toBe("face=automations&automations=runs&trigger=signal&hook=http&result=failed");
+  expect(automationsMoved(states, calendar)).toBe(false);
+  expect(automationsMoved(calendar, history)).toBe(true);
 });
 
 test("two or more automations needing attention collapse into one summary row on the home screen", () => {

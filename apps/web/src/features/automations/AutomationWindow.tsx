@@ -528,12 +528,12 @@ function LogPane({ automation }: { automation: Automation }) {
   }, [focused, runs.data]);
   return <div data-automation-runs>
     {automation.pendingSignal && <p data-automation-pending className="m-0 mb-2 text-sm text-muted">{t("runs.pending", { count: automation.pendingSignal.count })}</p>}
-    {runs.data && all.length > 0 && (skippedCount > 0 || failed.length > 0) && <div role="group" aria-label={t("runs.filterLabel")} className="mb-2 flex flex-wrap gap-1">
+    {runs.data && all.length > 0 && (skippedCount > 0 || failed.length > 0) && <div role="group" aria-label={t("filter.stage.result")} className="mb-2 flex flex-wrap gap-1">
       {([["ran", sum(ran)], ["failed", sum(failed)], ["all", sum(all)]] as const).map(([key, count]) =>
         <button key={key} type="button" data-runs-filter={key} aria-pressed={effective === key} onClick={() => setFilter(key)}
           className={cn("rounded-sm px-2 py-1 text-xs transition-colors narrow:min-h-9",
             effective === key ? "bg-hover font-medium text-ink" : "text-muted hover:bg-row-hover hover:text-ink")}>
-          {t(`runs.filter.${key}`)} <span className="tabular-nums opacity-75">{count}</span>
+          {t(`filter.result.${key}`)} <span className="tabular-nums opacity-75">{count}</span>
         </button>)}
     </div>}
     {runs.error && !runs.data ? <ReadFailure what={t("runs.failed")} error={runs.error} retry={() => runs.refetch()} />

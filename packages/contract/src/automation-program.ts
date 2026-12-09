@@ -397,9 +397,10 @@ export const automationAttentionSchema = z.array(z.discriminatedUnion('kind', [
 export const automationWeekSchema = z.strictObject({
   matched: count, started: count, done: count, skipped: count, failed: count, stopped: count, busiestDay: count,
   skippedBy: z.array(z.strictObject({ reason: z.string(), count })),
+  operations: z.array(z.enum(["notify", "tasks.comment"])),
 });
 export const automationDaySchema = z.strictObject({
-  done: count, failed: count, skipped: count, tasks: count,
+  arrivals: count, done: count, failed: count, skipped: count, tasks: count,
 });
 export const automationProgramViewSchema = z.strictObject({
   builtin: name.nullable(),
@@ -412,9 +413,11 @@ export const automationProgramViewSchema = z.strictObject({
 export type AutomationProgramView = z.infer<typeof automationProgramViewSchema>;
 export const automationProgramViewResultSchema = z.strictObject({ automation: automationProgramViewSchema });
 export const automationProgramSaveResultSchema = automationProgramViewResultSchema.extend({ saved: automationVersionSchema });
+const listedVersion = automationVersionSchema.pick({ facts: true, docs: true, review: true, missingDestinations: true });
 export const automationProgramListResultSchema = z.strictObject({
   automations: z.array(automationProgramViewSchema.pick({ builtin: true, id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
-    awaitingEnable: true, everEnabled: true, nextAt: true, day: true, week: true, hook: true, lastRun: true, attention: true }).extend({ latest: automationVersionSchema.pick({ facts: true, docs: true, review: true, missingDestinations: true }) })),
+    awaitingEnable: true, everEnabled: true, nextAt: true, day: true, week: true, hook: true, pendingSignal: true, lastRun: true, attention: true })
+    .extend({ latest: listedVersion, live: listedVersion.nullable() })),
   counts: z.strictObject({ enabled: count, draft: count, stopped: count }),
   today: z.strictObject({ aiCalls: count, outside: count }),
 });

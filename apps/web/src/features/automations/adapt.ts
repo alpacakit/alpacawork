@@ -87,7 +87,7 @@ export function toRun(automationId: string, run: ServerRun): Run {
     return operation.name === "tasks.create" && !operation.replaced && typeof result.id === "string"
       ? [{ id: result.id, title: typeof input.title === "string" ? input.title : "", state: operation.taskState }] : [];
   });
-  return { automationId, number: run.number, version: run.version, at: run.at, kind: run.mode === "live" ? "real" : "trial", state: run.state, phase: run.phase,
+  return { automationId, number: run.number, version: run.version, at: run.at, lastAt: run.lastAt, kind: run.mode === "live" ? "real" : "trial", state: run.state, phase: run.phase,
     event: run.event, digest: run.digest, trigger: run.trigger, summary: run.summary, notify: run.notify,
     reasonKind: run.reasonKind, reasonText: run.reason, error: run.error, startedAt: run.startedAt, endedAt: run.finishedAt, tasks, httpStatus: answeredStatus(run.operations),
     ...run.count > 1 ? { folded: run.count - 1 } : {} };
@@ -130,12 +130,15 @@ export function toAutomation(view: AutomationProgramView): Automation {
  * One automation as the list has it: what the table draws. What only its window reads (its versions in full, its
  * receiving point) is read with `automation get` when it opens.
  */
+function listedVersion(version: ListItem["latest"]): Version {
+  return { digest: "", contractVersion: 0, savedAt: "", savedBy: { kind: "person", name: null, request: null }, files: [],
+    facts: toFacts(version.facts), docs: version.docs, parts: [], missingDestinations: version.missingDestinations, direct: null,
+    review: version.review as Version["review"], preview: null };
+}
+
 function fromListItem(item: ListItem): Automation {
-  const latest: Version = { digest: "", contractVersion: 0, savedAt: "", savedBy: { kind: "person", name: null, request: null }, files: [],
-    facts: toFacts(item.latest.facts), docs: item.latest.docs, parts: [], missingDestinations: item.latest.missingDestinations, direct: null,
-    review: item.latest.review as Version["review"], preview: null };
-  return { id: item.id, project: item.project, name: item.name, builtin: item.builtin, enabled: item.enabled, disabledReason: item.disabledReason, hash: item.hash, latest, live: null,
-    awaitingEnable: item.awaitingEnable, everEnabled: item.everEnabled, hook: item.hook, pendingSignal: null,
+  return { id: item.id, project: item.project, name: item.name, builtin: item.builtin, enabled: item.enabled, disabledReason: item.disabledReason, hash: item.hash, latest: listedVersion(item.latest), live: item.live && listedVersion(item.live),
+    awaitingEnable: item.awaitingEnable, everEnabled: item.everEnabled, hook: item.hook, pendingSignal: item.pendingSignal,
     lastRun: item.lastRun ? toRun(item.id, item.lastRun) : null, next: item.nextAt ? [item.nextAt] : [], attention: attentionOf(item.attention, item.lastRun), day: item.day, week: toWeek(item.week), listed: true };
 }
 

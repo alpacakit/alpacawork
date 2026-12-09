@@ -5,7 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import type { Caller } from '@alpacawork/contract/command-access';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
-import { automationEvents, automationProgramPreviewSchema } from '@alpacawork/contract/automation-program';
+import { automationEvents, automationProgramPreviewSchema, type AutomationProgramView } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore, touch } from '@alpacawork/db';
 import { taskOrigin } from '@alpacawork/raw/task-log-schema';
@@ -195,10 +195,12 @@ export const bundleCommands = {
         count(*) FILTER(WHERE o.name IN ('fetch','send') AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done') AS outside
         FROM automation_operations o JOIN tasks p ON p.id=o.project_task_id
         WHERE o.workspace_day=? AND (? IS NULL OR p.external_id=?)`).get(day, project, project) : undefined;
+      const listVersion = ({ facts, docs, review, missingDestinations }: AutomationProgramView['latest']) =>
+        ({ facts, docs, review, missingDestinations });
       return { automations: views.map(v => ({
         id: v.id, project: v.project, name: v.name, builtin: v.builtin, hash: v.hash, enabled: v.enabled, disabledReason: v.disabledReason, awaitingEnable: v.awaitingEnable,
-        latest: { facts: v.latest.facts, docs: v.latest.docs, review: v.latest.review, missingDestinations: v.latest.missingDestinations }, lastRun: v.lastRun, attention: v.attention,
-        day: v.day, week: v.week, hook: v.hook, nextAt: v.nextAt, everEnabled: v.everEnabled,
+        latest: listVersion(v.latest), live: v.live && listVersion(v.live), lastRun: v.lastRun, attention: v.attention,
+        day: v.day, week: v.week, hook: v.hook, pendingSignal: v.pendingSignal, nextAt: v.nextAt, everEnabled: v.everEnabled,
       })), counts: { enabled: views.filter(v => v.enabled).length,
         draft: views.filter(v => !v.everEnabled && !v.disabledReason).length, stopped: views.filter(v => !v.enabled && (v.everEnabled || v.disabledReason)).length },
       today: { aiCalls: Number(today?.ai ?? 0), outside: Number(today?.outside ?? 0) } };

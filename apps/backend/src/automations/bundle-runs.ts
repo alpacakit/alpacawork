@@ -282,7 +282,7 @@ function recentBundleWeek(db: DatabaseSync, automation: BundleAutomation, timezo
   const first = new Date(Date.parse(today) - 6 * 86_400_000).toISOString().slice(0, 10);
   const since = new Date(now.getTime() - WEEK_MS - 86_400_000).toISOString();
   const end = now.toISOString();
-  const rows = db.prepare(`SELECT at,run_started_at,finished_at,state,reason_kind,folded_matches FROM automation_runs
+  const rows = db.prepare(`SELECT at,run_started_at,finished_at,state,reason_kind,folded_matches,notify FROM automation_runs
     WHERE automation_id=? AND mode='live' AND (last_at>=? OR run_started_at>=? OR finished_at>=?)`)
     .iterate(automation.uuid, since, since, since);
   const inWeek = (value: SQLOutputValue | undefined) => {
@@ -292,6 +292,11 @@ function recentBundleWeek(db: DatabaseSync, automation: BundleAutomation, timezo
   };
   let matched = 0, started = 0, done = 0, skipped = 0, failed = 0, stopped = 0, busiestDay = 0;
   const startsByDay = new Map<string, number>(), skippedBy = new Map<string, number>();
+  const operations = new Set<AutomationProgramView['week']['operations'][number]>();
+  const comments = db.prepare(`SELECT at FROM automation_operations
+    WHERE automation_id=? AND name='tasks.comment' AND preview_id IS NULL AND trial=0 AND outcome='done' AND at BETWEEN ? AND ?`)
+    .all(automation.uuid, since, end);
+  if (comments.some(comment => inWeek(comment.at))) operations.add('tasks.comment');
   for (const row of rows) {
     const startedDay = inWeek(row.run_started_at);
     if (startedDay) {
@@ -307,6 +312,7 @@ function recentBundleWeek(db: DatabaseSync, automation: BundleAutomation, timezo
     matched += matches;
     if (ownMatch && startedDay) started++;
     const finishedDay = inWeek(row.finished_at);
+    if (finishedDay && row.notify) operations.add('notify');
     if (ownMatch && finishedDay) {
       if (row.state === 'done') done++;
       if (row.state === 'failed') failed++;
@@ -318,11 +324,11 @@ function recentBundleWeek(db: DatabaseSync, automation: BundleAutomation, timezo
       skippedBy.set(reason, (skippedBy.get(reason) ?? 0) + matches);
     }
   }
-  return { matched, started, done, skipped, failed, stopped, busiestDay,
+  return { matched, started, done, skipped, failed, stopped, busiestDay, operations: [...operations].sort(),
     skippedBy: [...skippedBy].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)) };
 }
 
-function recentBundleDay(db: DatabaseSync, automation: BundleAutomation, now: Date): AutomationProgramView['day'] {
+function recentBundleDay(db: DatabaseSync, automation: BundleAutomation, now: Date, signal: boolean): AutomationProgramView['day'] {
   const since = new Date(now.getTime() - 86_400_000).toISOString();
   const end = now.toISOString();
   const rows = db.prepare(`SELECT at,finished_at,state,folded_matches FROM automation_runs
@@ -343,15 +349,18 @@ function recentBundleDay(db: DatabaseSync, automation: BundleAutomation, now: Da
       skipped += matches;
     }
   }
+  const arrivals = signal ? Number(db.prepare(`SELECT count(*) AS total FROM automation_signal_receipts
+    WHERE automation_id=? AND at BETWEEN ? AND ?`).get(automation.uuid, since, end)?.total ?? 0) : 0;
   const tasks = Number(db.prepare(`SELECT count(*) AS total FROM automation_operations
     WHERE automation_id=? AND name='tasks.create' AND preview_id IS NULL AND trial=0 AND outcome='done' AND at>=? AND at<=?`)
     .get(automation.uuid, since, end)?.total ?? 0);
-  return { done, failed, skipped, tasks };
+  return { arrivals, done, failed, skipped, tasks };
 }
 
 export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAutomation, now: Date, includeSource = false): AutomationProgramView {
   const latest = bundleVersionView(db, root, a, a.latest, now, includeSource);
   const live = a.live ? a.latest === a.live ? latest : bundleVersionView(db, root, a, a.live, now, includeSource) : null;
+  const facts = (live ?? latest).facts;
   const waiting = db.prepare("SELECT count,at,last_at FROM automation_runs WHERE automation_id=? AND state='waiting'").get(a.uuid);
   const failures = db.prepare(`SELECT number,finished_at,reason,reason_kind FROM automation_runs WHERE automation_id=? AND mode='live' AND state='failed' AND resolved_at IS NULL
     AND (activation_epoch=? OR ?='consecutive_failures') ORDER BY finished_at DESC,number DESC LIMIT 1`)
@@ -369,7 +378,7 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   return {
     id: a.id, project: a.project, name: a.name, builtin: a.builtin, hash: a.hash, enabled: a.enabled, disabledReason: a.disabledReason,
     latest, live, awaitingEnable: a.enabled && a.latest !== a.live,
-    everEnabled, nextAt: a.enabled ? a.nextAt : null, day: recentBundleDay(db, a, now), week: recentBundleWeek(db, a, (live ?? latest).facts.limits.timezone, now),
+    everEnabled, nextAt: a.enabled ? a.nextAt : null, day: recentBundleDay(db, a, now, facts.when.event === "signal"), week: recentBundleWeek(db, a, facts.limits.timezone, now),
     hook: { exists: !!db.prepare('SELECT 1 FROM automation_secrets WHERE automation_id=?').get(a.uuid) },
     pendingSignal: waiting ? { count: Number(waiting.count), firstAt: String(waiting.at), lastAt: String(waiting.last_at) } : null,
     lastRun: lastLiveRun(db, a), attention,

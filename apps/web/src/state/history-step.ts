@@ -246,7 +246,7 @@ export function isStep(before: Navigation, after: Navigation, beforeUrl: URL, af
     || automationsMoved(before.automations, after.automations)
     || after.automation?.id !== before.automation?.id && !!after.automation || !!after.automation && before.automation?.pane !== after.automation.pane
     || analysisMoved(before.analysis, after.analysis)
-    || gathering(before) !== gathering(after)
+    || !before.automations && !after.automations && gathering(before) !== gathering(after)
     || !!readerOn(after) && (readerOn(before) !== readerOn(after) || before.pane !== after.pane || before.path !== after.path
       || !!before.view && !!after.view && before.view !== after.view);
   return opened || moved;

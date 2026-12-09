@@ -1,156 +1,81 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { usePersonalSettings } from "@/data/personal-settings";
-import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
-import { TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
-import { Tag } from "@/components/ui/tag";
 import { TaskId } from "@/components/ui/task-id";
-import { createsTasks, triggerCategory, type TriggerCategory } from "@/domain/automations";
 import { cn } from "@/lib/utils";
-import { automationAttention } from "./attention";
-import { toggleAutomationGroup, useAutomationListLayout } from "./list";
-import { ENTRY_ROW } from "@/features/reader/EntryFace";
 import { formatClock, formatLogTime } from "@/domain/time";
 import { useNow } from "@/state/clock";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
 import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
-import { useAllRuns, useAutomationsInView, useUpcoming } from "./data";
+import { automationAttention } from "./attention";
+import { AutomationFilters, isFiltering } from "./AutomationFilters";
 import { AttentionLabel, AutomationMark, BuiltinMark } from "./AutomationMark";
-import { RunDays } from "./RunDays";
-import { openAutomation, showAutomationsTab } from "./open";
+import { useAllRuns, useUpcoming } from "./data";
+import { matchesResult, stateChangeText, type AutomationFacts } from "./filters";
+import { toggleAutomationGroup, useAutomationListLayout } from "./list";
+import { clearAutomationFilters, openAutomation } from "./open";
 import type { AutomationsPlace } from "./place";
-import type { Automation, Run } from "./shape";
-import { nextText, outcomeWord, runLine, runWeight, whenText } from "./words";
+import { RunDays } from "./RunDays";
 import { RunTasks } from "./RunParts";
+import type { Automation, Run } from "./shape";
+import { nextText, outcomeWord, runLine, runWeight } from "./words";
 
 const AutomationCalendar = lazy(() => import("./AutomationCalendar"));
-
 const AUTOMATION_GROUP_MARK = { attention: SECTION_MARK.error, on: SECTION_MARK.working, rest: SECTION_MARK.muted };
-type ListCategory = "all" | TriggerCategory;
-type AllRunsFilter = "ran" | "failed" | "tasks" | "all";
+const LIST_COLUMNS = "grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)_minmax(0,2fr)]";
+const CONDITION_COLUMNS = "grid-cols-[minmax(0,2.6fr)_minmax(0,1.6fr)_minmax(0,3fr)_minmax(0,1.8fr)]";
+const RUN_COLUMNS = "grid-cols-[3rem_minmax(0,2.6fr)_3.5rem_minmax(0,5fr)]";
+const CELL = "min-w-0 truncate text-sm text-muted";
+type Layout = ReturnType<typeof useAutomationListLayout>;
 
 export function AutomationsFace({ place }: { place: AutomationsPlace }) {
   const { t } = useTranslation("automations");
-  const isRuns = place.tab === "runs";
+  const layout = useAutomationListLayout(place);
   return <section data-automations data-list-scroll aria-label={t("list.title")}
     className="@container scroll-pb-(--list-foot) pane-scroll flex min-h-0 flex-1 flex-col overflow-auto px-6 pt-2 pb-(--list-foot) narrow:px-3">
     <div className="max-w-[1180px] pb-32">
-      <div role="group" aria-label={t("list.views")} className={cn(TAB_ROW, ENTRY_ROW, "mb-2")}>
-        <TabMarker current='[aria-current="page"]' />
-        <button type="button" data-automations-tab="list" aria-current={!isRuns ? "page" : undefined}
-          onClick={() => showAutomationsTab("list")} className={TAB}><TabLabel>{t("list.tabList")}</TabLabel></button>
-        <button type="button" data-automations-tab="runs" aria-current={isRuns ? "page" : undefined}
-          onClick={() => showAutomationsTab("runs")} className={TAB}><TabLabel>{t("reader:entries.history")}</TabLabel></button>
-      </div>
-      {isRuns ? <AllRuns /> : <AutomationDirectory calendar={place.tab === "calendar"} />}
+      {place.tab === "runs" ? <AllRuns place={place} layout={layout} /> : <AutomationDirectory place={place} layout={layout} />}
     </div>
   </section>;
 }
 
-function AutomationDirectory({ calendar }: { calendar: boolean }) {
+function Columns({ grid, labels }: { grid: string; labels: string[] }) {
+  return <div aria-hidden className={cn("grid gap-x-4 border-b border-rule pb-1.5 pr-2 pl-list-text text-xs text-muted narrow:hidden", grid)}>
+    {labels.map((label, index) => <span key={index} className="truncate">{label}</span>)}
+  </div>;
+}
+
+function AutomationDirectory({ place, layout }: { place: AutomationsPlace; layout: Layout }) {
   const { t } = useTranslation("automations");
-  const { automations, failed, retry, groups } = useAutomationListLayout();
+  const { automations, failed, retry, groups, facts, shown, query } = layout;
   const selected = useViewStore(state => state.automation?.id ?? null);
-  const [category, setCategory] = useState<ListCategory>(() => calendar ? "schedule" : "all");
-  const [tasksOnly, setTasksOnly] = useState(false);
-  const [query, setQuery] = useState("");
-  const activeCategory: ListCategory = calendar ? "schedule" : category;
-
-  const counts = useMemo(() => {
-    const all = automations ?? [];
-    const by: Record<ListCategory, number> = { all: all.length, schedule: 0, task: 0, signal: 0 };
-    let taskMakers = 0;
-    for (const item of all) {
-      by[triggerCategory((item.live ?? item.latest).facts.when.event)]++;
-      if (createsTasks(item)) taskMakers++;
-    }
-    return { by, taskMakers };
-  }, [automations]);
-
-  const filteredGroups = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return groups.map(group => ({
-      ...group,
-      rows: group.rows.filter(item => {
-        const version = item.live ?? item.latest;
-        if (activeCategory !== "all" && triggerCategory(version.facts.when.event) !== activeCategory) return false;
-        if (tasksOnly && !createsTasks(item)) return false;
-        if (needle) {
-          const trigger = triggerLabel(t, item).toLowerCase();
-          if (!item.name.toLowerCase().includes(needle) && !item.id.toLowerCase().includes(needle) && !trigger.includes(needle)) return false;
-        }
-        return true;
-      }),
-    })).filter(group => group.rows.length > 0);
-  }, [activeCategory, groups, query, t, tasksOnly]);
-
-  const selectCategory = (next: ListCategory) => {
-    setCategory(next);
-    if (calendar && next !== "schedule") showAutomationsTab("list");
-  };
-
-  if (failed && !automations) return <ReadFailure what={t("list.failed")} error={failed} retry={retry} />;
-  if (!automations) return <PendingRegion pending shape="time" />;
-  if (!automations.length) return <Message tone="empty" size="region" title={t("list.empty")} />;
-
-  const filtering = activeCategory !== "all" || tasksOnly || query.trim().length > 0;
+  const section = place.trigger;
+  const grid = section === "state" || section === "message" || section === "run" ? CONDITION_COLUMNS : LIST_COLUMNS;
+  const labels = section === "schedule" ? [t("list.col.when"), t("list.col.next")]
+    : section === "state" ? [t("list.col.change"), t("list.col.condition")]
+    : section === "signal" ? [t("list.col.hook"), t("list.col.lastArrived")]
+    : section === "message" || section === "run" ? [t("list.col.trigger"), t("list.col.condition")]
+    : [t("list.col.trigger"), t("list.col.action")];
   return <div data-automation-table>
-    {automations.some(automation => automation.builtin) && <BuiltinNotice />}
-    <div data-automation-filters className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-rule pb-2.5">
-      <div role="group" aria-label={t("list.categoryLabel")} className="flex flex-wrap items-center gap-1">
-        {(["all", "schedule", "task", "signal"] as const).map(key =>
-          <button key={key} type="button" data-automation-category={key} aria-pressed={activeCategory === key}
-            onClick={() => selectCategory(key)}
-            className={cn("rounded-sm px-2 py-1 text-xs transition-colors narrow:min-h-9",
-              activeCategory === key ? "bg-hover font-medium text-ink" : "text-muted hover:bg-row-hover hover:text-ink")}>
-            {t(`list.category.${key}`)} <span className="tabular-nums opacity-75">{counts.by[key]}</span>
-          </button>)}
-      </div>
-      {counts.taskMakers > 0 && !calendar && <button type="button" data-automation-filter-tasks aria-pressed={tasksOnly}
-        onClick={() => setTasksOnly(!tasksOnly)}
-        className={cn("rounded-sm border px-2 py-1 text-xs transition-colors narrow:min-h-9",
-          tasksOnly ? "border-ink/30 bg-hover font-medium text-ink" : "border-line text-muted hover:bg-row-hover hover:text-ink")}>
-        {t("list.createsTasks")} <span className="tabular-nums opacity-75">{counts.taskMakers}</span>
-      </button>}
-      {counts.by.schedule > 0 && (activeCategory === "schedule" || calendar) && <div role="group" aria-label={t("list.scheduleView")}
-        className="flex items-center rounded-sm border border-line p-0.5 text-xs">
-        <button type="button" data-schedule-view="list" aria-pressed={!calendar}
-          onClick={() => showAutomationsTab("list")}
-          className={cn("rounded-xs px-2 py-0.5 narrow:min-h-8", !calendar ? "bg-hover font-medium text-ink" : "text-muted hover:text-ink")}>
-          {t("list.viewList")}
-        </button>
-        <button type="button" data-schedule-view="calendar" aria-pressed={calendar}
-          onClick={() => showAutomationsTab("calendar")}
-          className={cn("rounded-xs px-2 py-0.5 narrow:min-h-8", calendar ? "bg-hover font-medium text-ink" : "text-muted hover:text-ink")}>
-          {t("calendar.title")}
-        </button>
-      </div>}
-      {!calendar && <label className="relative ms-auto flex min-w-44 flex-1 items-center sm:max-w-60 narrow:w-full narrow:flex-none">
-        <Icon name="search" aria-hidden="true" className="pointer-events-none absolute start-2 size-3.5 text-muted" />
-        <input type="search" data-automation-search value={query} onChange={event => setQuery(event.currentTarget.value)}
-          placeholder={t("list.searchPlaceholder")} aria-label={t("list.searchPlaceholder")}
-          className="h-7 w-full rounded-sm border border-line bg-bg ps-7 pe-2 text-xs text-ink placeholder:text-muted focus:border-ring focus:outline-none narrow:h-9" />
-      </label>}
-    </div>
-
-    {calendar ? <Suspense fallback={<PendingRegion pending shape="time" />}><AutomationCalendar /></Suspense>
-      : !filteredGroups.length ? <Message tone="empty" size="region" title={t("list.noMatches")}
-        secondary={filtering ? { label: t("list.clearFilters"), run: () => { setCategory("all"); setTasksOnly(false); setQuery(""); } } : undefined} />
-      : <>
-        <div aria-hidden="true" className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)] gap-x-4 border-b border-rule pb-1.5 pr-2 pl-list-text text-xs text-muted narrow:hidden">
-          <span>{t("list.colName")}</span>
-          <span>{t("list.colTrigger")}</span>
-          <span>{t("list.colRecent")}</span>
-        </div>
-        {filteredGroups.map(({ group, rows, open }, at) =>
+    <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} />
+    {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
+    {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
+      : !automations ? <PendingRegion pending shape="time" />
+      : !shown.length ? <Message tone="empty" size="region" title={t(automations.length ? "list.noMatches" : "list.empty")}
+        secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
+      : place.tab === "calendar" ? <Suspense fallback={<PendingRegion pending shape="time" />}>
+        <AutomationCalendar scheduled={shown} />
+      </Suspense> : <>
+        <Columns grid={grid} labels={[t("list.colName"), ...labels, t("list.col.recent")]} />
+        {groups.map(({ group, rows, open }, at) =>
           <section key={group} data-automation-group={group}>
             <SectionHead id={group} first={at === 0} name={t(`group.${group}`)} count={rows.length}
               mark={AUTOMATION_GROUP_MARK[group]} open={open} onToggle={() => toggleAutomationGroup(group, open)} />
             {open && <ul className="m-0 list-none p-0">
-              {rows.map(automation => <AutomationRow key={automation.id} automation={automation} open={automation.id === selected} />)}
+              {rows.map(item => <AutomationRow key={item.automation.id} item={item} trigger={section} grid={grid} open={item.automation.id === selected} />)}
             </ul>}
           </section>)}
       </>}
@@ -167,117 +92,120 @@ function BuiltinNotice() {
       run: () => { void save("automations.builtinNoticeSeen", true); } }} />;
 }
 
-function triggerLabel(t: ReturnType<typeof useTranslation<"automations">>["t"], automation: Automation): string {
-  const { when, limits } = (automation.live ?? automation.latest).facts;
-  if (triggerCategory(when.event) === "signal") return t(automation.hook.exists ? "trigger.signalHttp" : "trigger.signalCli");
-  return whenText(t, when, limits.timezone, true);
-}
-
-function AutomationRow({ automation, open }: { automation: Automation; open: boolean }) {
-  const { t } = useTranslation("automations");
+function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; trigger: AutomationsPlace["trigger"]; open: boolean; grid: string }) {
+  const { t, i18n } = useTranslation("automations");
+  const { automation } = item;
   const narrow = useNarrow();
-  const attention = automationAttention(automation);
-  const state = automation.lastRun?.state;
-  const going = state === "running" || state === "waiting";
-  const status = attention?.band && !going ? attention : null;
   const row = useRef<HTMLLIElement>(null);
-  // On a phone the reader covers the list; keep the list where the person left it behind the sheet.
+  // The phone reader covers the list; opening it keeps the list where the person left it.
   useEffect(() => { if (open && !narrow) row.current?.scrollIntoView({ block: "nearest" }); }, [open, narrow]);
+  const upcoming = useUpcoming(automation, trigger === "schedule" && automation.enabled);
+  const now = useNow();
+  const next = upcoming ? nextText(t, upcoming, new Date(now), i18n.language) : null;
+  const arrivals = [automation.pendingSignal?.lastAt, automation.lastRun?.lastAt ?? automation.lastRun?.at];
+  const lastAt = arrivals.reduce<string | undefined>((newest, at) => at && (!newest || at > newest) ? at : newest, undefined);
+  const last = lastAt ? formatLogTime(lastAt, i18n.language) : null;
+  const condition = item.notes.join(t("join")) || (item.withCondition ? t("filter.condition.with") : null);
+  const action = item.action.map(value => t(`filter.action.${value}`)).join(t("join"));
+  const label = item.trigger === "state" ? stateChangeText(t, item) : item.label;
+  const first = trigger === "signal" ? item.hook.toUpperCase()
+    : !trigger && item.withCondition ? [label, t("filter.condition.with")].join(t("join")) : label;
+  const second = trigger === "schedule" ? next
+    : trigger === "signal" ? last ?? t("list.notArrived")
+    : trigger ? condition : action;
+  const smallSecond = trigger === "schedule" ? next && t("list.nextAt", { time: next })
+    : trigger === "signal" && last ? t("list.lastArrivedAt", { time: last }) : second;
+  const smallFacts = [first, smallSecond].filter(Boolean).join(t("join"));
   const press = (content: ReactNode, layout: string, describedBy?: string) => <button type="button"
     data-automation-open={automation.id} aria-describedby={describedBy} onClick={() => openAutomation(automation.id)}
     className={cn(layout, "after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring")}>
     {content}
   </button>;
   const id = <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />;
-  const mark = <AutomationMark automation={automation} showingAttention={!!status} />;
-  const builtin = automation.builtin && <BuiltinMark />;
-  const taskTag = createsTasks(automation) && <Tag data-automation-makes-tasks>{t("list.taskBadge")}</Tag>;
-  const trigger = triggerLabel(t, automation);
-  const last = <LastRun automation={automation} status={status} going={going} />;
+  const marks = <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} showingAttention /></>;
+  const recent = <RecentRuns automation={automation} signal={trigger === "signal"} />;
   return <li ref={row} data-automation-row={automation.id} aria-current={open ? "true" : undefined}
     className="relative border-b border-rule hover:bg-row-hover aria-[current=true]:bg-row-picked">
     {narrow ? <RowLines title={press} name={<span className="flex min-w-0 flex-1 flex-col">
       <RowLineTitle>{automation.name}</RowLineTitle>
-      <span className="mt-0.5 truncate text-xs text-muted">{trigger}</span>
+      <span className="mt-0.5 truncate text-xs text-muted">{smallFacts}</span>
     </span>}>
-      {id}{builtin}{taskTag}{mark}<span aria-hidden className="ms-auto w-0 text-sm">{"\u200b"}</span>{last}
-    </RowLines> : <div className="grid h-8 grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)] items-center gap-x-4 pr-2 pl-list-text">
+      {id}{marks}<span aria-hidden className="ms-auto w-0 text-sm">{"​"}</span>{recent}
+    </RowLines> : <div className={cn("grid h-8 items-center gap-x-4 pr-2 pl-list-text", grid)}>
       <div className="flex min-w-0 items-baseline gap-1.5">
         {press(<>{id}<span dir="auto" className="min-w-0 truncate">{automation.name}</span></>, "flex min-w-0 items-baseline gap-1.5 text-start text-base")}
-        {builtin}{taskTag}{mark}
+        {marks}
       </div>
-      <span className="truncate text-sm text-muted">{trigger}</span>
-      {last}
+      <span className={CELL} title={first}>{first}</span>
+      <span className={CELL} title={second ?? undefined}>{second ?? "—"}</span>
+      {recent}
     </div>}
   </li>;
 }
 
-function LastRun({ automation, status, going }: { automation: Automation; status: ReturnType<typeof automationAttention>; going: boolean }) {
-  const { t, i18n } = useTranslation("automations");
-  const now = new Date(useNow());
-  const last = automation.lastRun;
-  const upcoming = useUpcoming(automation, automation.enabled);
+function RecentRuns({ automation, signal }: { automation: Automation; signal: boolean }) {
+  const { t } = useTranslation("automations");
+  const attention = automationAttention(automation);
   const day = automation.day;
   const dayParts: string[] = [];
   if (day) {
-    if (day.tasks > 0) dayParts.push(t("list.dayTasks", { count: day.tasks }));
-    if (day.done > 0) dayParts.push(t("list.dayDone", { count: day.done }));
-    else if (day.skipped > 0 && !upcoming) dayParts.push(t("list.daySkipped", { count: day.skipped }));
+    if (signal && day.arrivals) dayParts.push(t("list.runs", { count: day.arrivals }));
+    if (!signal && day.done) dayParts.push(t("list.dayDone", { count: day.done }));
+    if (day.failed) dayParts.push(t("runs.dayFailed", { count: day.failed }));
+    if (day.tasks) dayParts.push(t("list.dayTasks", { count: day.tasks }));
+    if (day.skipped) dayParts.push(t("list.daySkipped", { count: day.skipped }));
   }
-  return <span data-automation-last className="min-w-0 truncate text-sm text-muted tabular-nums narrow:text-xs">
-    {automation.disabledReason === "ai_unavailable" ? <span data-automation-builtin-off>{t("reason.builtinAiUnavailable")}</span>
-      : status ? <AttentionLabel attention={status} />
-      : automation.enabled && upcoming && !going ? <>
-        {nextText(t, upcoming, now, i18n.language)}
-        {day && day.done > 0 && <span className="text-muted">{t("join")}{t("list.dayDone", { count: day.done })}</span>}
-      </>
-      : going && last ? <>{outcomeWord(t, last)} {formatLogTime(last.at, i18n.language)}</>
-      : dayParts.length > 0 ? dayParts.join(t("join"))
-      : last ? <>{outcomeWord(t, last)} {formatLogTime(last.at, i18n.language)}</> : "—"}
+  return <span data-automation-last className={cn(CELL, "tabular-nums narrow:text-xs")} title={dayParts.join(t("join")) || undefined}>
+    {!signal && attention?.band ? <AttentionLabel attention={attention} /> : dayParts.join(t("join")) || "—"}
   </span>;
 }
 
-function AllRuns() {
+function AllRuns({ place, layout }: { place: AutomationsPlace; layout: Layout }) {
   const { t } = useTranslation("automations");
-  const { automations } = useAutomationsInView();
+  const { automations, facts, shown, query, failed, retry } = layout;
   const project = useViewStore(state => state.project);
-  const runs = useAllRuns(useMemo(() => project === null ? null : (automations ?? []).map(automation => automation.id), [project, automations]));
-  const [filter, setFilter] = useState<AllRunsFilter>("ran");
-  const named = new Map((automations ?? []).map(automation => [automation.id, automation]));
-  const all = (runs.data ?? []).filter(run => named.has(run.automationId));
-  const ran = all.filter(run => run.state !== "skipped");
-  const failed = all.filter(run => run.state === "failed");
-  const withTasks = all.filter(run => run.tasks.length > 0);
-  const sum = (items: readonly Run[]) => items.reduce((total, run) => total + runWeight(run), 0);
-  const effective: AllRunsFilter = filter === "ran" && ran.length === 0 && all.length > 0 ? "all" : filter;
-  const shown = effective === "failed" ? failed : effective === "tasks" ? withTasks : effective === "ran" ? ran : all;
+  const named = useMemo(() => new Map(shown.map(item => [item.automation.id, item.automation])), [shown]);
+  const ids = useMemo(() => automations && project === null && shown.length === automations.length ? null
+    : [...named.keys()], [automations, named, project, shown.length]);
+  const runs = useAllRuns(ids);
+  const all = runs.data?.filter(run => named.has(run.automationId));
+  const filtered = all?.filter(run => matchesResult(run, place.result));
   return <div data-automation-runs-all>
-    {all.length > 0 && <div role="group" aria-label={t("runs.filterLabel")} className="mb-3 flex flex-wrap items-center gap-1 border-b border-rule pb-2">
-      {([["ran", sum(ran)], ["failed", sum(failed)], ["tasks", sum(withTasks)], ["all", sum(all)]] as const).map(([key, count]) =>
-        <button key={key} type="button" data-all-runs-filter={key} aria-pressed={effective === key} onClick={() => setFilter(key)}
-          className={cn("rounded-sm px-2 py-1 text-xs transition-colors narrow:min-h-9",
-            effective === key ? "bg-hover font-medium text-ink" : "text-muted hover:bg-row-hover hover:text-ink")}>
-          {t(`runs.filter.${key}`)} <span className="tabular-nums opacity-75">{count}</span>
-        </button>)}
-    </div>}
-    {runs.error && !runs.data ? <ReadFailure what={t("runs.failed")} error={runs.error} retry={() => runs.refetch()} />
-      : !runs.data || !automations ? <PendingRegion pending shape="reports" />
-      : !all.length ? <Message tone="empty" size="line" title={t("runs.empty")} />
-      : !shown.length ? <Message tone="empty" size="line" title={t("runs.emptyFiltered")} />
-      : <RunDays runs={shown} row={run => <AllRunsLine run={run} automation={named.get(run.automationId)!} />} />}
+    <AutomationFilters place={place} facts={facts} query={query} runs={all}
+      count={filtered?.reduce((sum, run) => sum + runWeight(run), 0)} />
+    {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
+      : runs.error && !runs.data ? <ReadFailure what={t("runs.failed")} error={runs.error} retry={() => runs.refetch()} />
+      : !filtered || !automations ? <PendingRegion pending shape="reports" />
+      : !filtered.length ? <Message tone="empty" size="region" title={t(all?.length || isFiltering(place, query) ? "runs.emptyFiltered" : "runs.empty")}
+        secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
+      : <>
+        <Columns grid={RUN_COLUMNS} labels={[t("runs.col.time"), t("list.colName"), t("filter.stage.result"), t("runs.col.body")]} />
+        <RunDays runs={filtered} directory row={run => {
+          const automation = named.get(run.automationId);
+          return automation && <AllRunsLine run={run} automation={automation} />;
+        }} />
+      </>}
   </div>;
 }
 
 function AllRunsLine({ run, automation }: { run: Run; automation: Automation }) {
   const { t } = useTranslation("automations");
+  const body = runLine(t, run);
+  const folded = run.folded && run.state !== "skipped" ? t("runs.folded", { count: run.folded + 1 }) : "";
+  const line = (body ?? "") + folded;
+  const outcome = run.kind === "trial" && run.state !== "failed" ? t("origin.trial") : outcomeWord(t, run);
   return <li data-automation-run={`${run.automationId}:${run.number}`}
-    className="relative grid grid-cols-[3.5rem_minmax(0,14rem)_auto_minmax(0,1fr)] items-baseline gap-x-3 border-b border-rule py-2 text-sm hover:bg-row-hover narrow:grid-cols-[3rem_minmax(0,1fr)_auto] narrow:py-2.5">
+    className={cn("relative grid h-8 items-center gap-x-4 border-b border-rule pr-2 pl-list-text text-sm hover:bg-row-hover",
+      RUN_COLUMNS, "narrow:h-auto narrow:min-h-11 narrow:grid-cols-[auto_minmax(0,1fr)_auto] narrow:content-center narrow:gap-x-1.5 narrow:py-1")}>
     <span className="tabular-nums text-muted">{formatClock(run.at)}</span>
-    <button type="button" onClick={() => openAutomation(run.automationId, "log", run.number)} className="min-w-0 truncate text-start after:absolute after:inset-0 after:content-['']">
-      <TaskId id={automation.id} className="text-xs text-muted tabular-nums" /> {automation.name}</button>
-    <span className={cn("text-xs", run.state === "failed" ? "font-semibold text-error" : "text-muted")}>{outcomeWord(t, run)}</span>
-    <span className={cn("min-w-0 narrow:col-start-2 narrow:col-end-4", run.state === "skipped" && "text-muted")}>
-      {runLine(t, run)}<RunTasks run={run} />
+    <button type="button" onClick={() => openAutomation(run.automationId, "log", run.number)}
+      className="flex min-w-0 items-baseline gap-1.5 text-start text-base after:absolute after:inset-0 after:content-[''] narrow:text-sm">
+      <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />
+      <span className="truncate" dir="auto">{automation.name}</span></button>
+    <span className={cn("truncate narrow:text-xs", run.state === "failed" ? "font-semibold text-error" : run.state === "skipped" ? "text-soft" : "text-muted")}>{outcome}</span>
+    <span className={cn("flex min-w-0 items-baseline narrow:col-span-3", run.state === "skipped" && "text-muted")}>
+      <span className="truncate" title={line || undefined}>{line}</span>
+      {run.tasks.length > 0 && <span className="min-w-0 max-w-1/2 shrink-0 truncate"><RunTasks run={run} inline /></span>}
     </span>
   </li>;
 }

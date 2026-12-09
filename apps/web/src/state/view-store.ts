@@ -8,7 +8,7 @@ import { useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
 import { fitReaderWidth, readerWidth } from "./screen-settings";
 import { useTimeView } from "./time-view";
-import type { AutomationPane, AutomationsPlace, OpenAutomation } from "@/features/automations/place";
+import { automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
 import { analysisValues, type AnalysisPlace } from "@/features/analysis/place";
 import { notifyActiveHistoryChange, setActiveHistoryReader } from "@/data/streamed-turns";
 
@@ -250,7 +250,6 @@ function intent<A extends unknown[]>(change: (...args: A) => void, bound: boolea
 /** The face shown and what is open on it: the automations, the analysis, or neither (the list of tasks). */
 type Face = Pick<Navigation, "automations" | "analysis">;
 const NO_FACE: Face = { automations: null, analysis: null };
-const sameAutomations = (a: AutomationsPlace | null, b: AutomationsPlace | null) => a === b || !!a && !!b && a.tab === b.tab;
 /** One analysis place is the other, or differs only by its look (another look is no move: a task open over it stays). */
 const sameAnalysis = (a: AnalysisPlace | null, b: AnalysisPlace | null) => a === b || !!a && !!b
   && String(analysisValues({ ...a, look: b.look })) === String(analysisValues(b));
@@ -259,13 +258,13 @@ const sameAnalysis = (a: AnalysisPlace | null, b: AnalysisPlace | null) => a ===
  * task open over it closes that task, as moving under any surface does.
  */
 function toFace(state: ViewState, face: Face): Partial<ViewState> {
-  const moved = !(sameAutomations(state.automations, face.automations) && sameAnalysis(state.analysis, face.analysis));
+  const moved = automationsMoved(state.automations, face.automations) || !sameAnalysis(state.analysis, face.analysis);
   return { ...face, ...moved && state.automation ? { automation: null } : {},
     ...moved && state.reader.open ? { selected: null, ...NO_SURFACE, event: null, reader: closedReader(state.reader) } : {} };
 }
 /** The face shown by its switch, a link or a notification: coming to a face (not the list's) ends a search too. */
 const showFace = (state: ViewState, face: Face): Partial<ViewState> => ({ ...toFace(state, face),
-  ...face.automations || face.analysis ? { searchOpen: false, query: "", ...state.query ? queryEdit(state) : {} } : {} });
+  ...(!!face.automations !== !!state.automations || face.analysis) ? { searchOpen: false, query: "", ...state.query ? queryEdit(state) : {} } : {} });
 
 /** What closes with the reader or a move in it: every surface over it (`surfacesOf`, state/history-step.ts). */
 const NO_SURFACE = { image: null, view: null } as const;
@@ -299,8 +298,8 @@ export const useViewStore = create<ViewState>((set, get) => ({
     }
     get().setReaderFull(requested === "full");
   },
-  // A search shows its results on the list's face: begun on another face, it moves the face as its button does.
-  setQuery: intent((query) => set((state) => ({ ...query && (state.automations || state.analysis) ? toFace(state, NO_FACE) : {}, query, ...queryEdit(state) }))),
+  // On analysis the search opens the task list; on automations it filters the current view.
+  setQuery: intent((query) => set((state) => ({ ...query && state.analysis ? toFace(state, NO_FACE) : {}, query, ...queryEdit(state) }))),
   clearSearch: intent(() => set((state) => ({ query: "", ...queryEdit(state) }))),
   select: intent((id) => set({ selected: id })),
   // The move on to the next question after an answer acts on the reader that took the answer.
@@ -363,9 +362,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   setAutomationPane: intent((pane) => set((state) => state.automation ? { automation: { ...state.automation, pane } } : {}), true),
   analysis: null,
   // A task opens over whatever face is shown (openTask leaves the face as it is). Moving the face or what is open on it
-  // closes the task over it, as moving under a surface does (another look of the analysis is no move); coming to the
-  // automations or the analysis ends a search too, as the search's own button does: the face takes the list's place. A
-  // search begun on one goes back to the list, where its results are (setQuery).
+  // closes the task over it. Changing a filter or the look of the current face keeps the reader open.
   showAutomations: intent((automations) => set((state) => showFace(state, { automations, analysis: null }))),
   showAnalysis: intent((analysis) => set((state) => showFace(state, { automations: null, analysis }))),
   /** The URL shown into the store (state/bootstrap.ts): the only other writer of what the URL holds. */

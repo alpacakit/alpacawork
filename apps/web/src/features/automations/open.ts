@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { useViewStore } from "@/state/view-store";
-import { automationsHome, type AutomationsPane } from "./place";
+import { automationPlace, automationsHome, type AutomationsPane } from "./place";
 
 /** Where the automations face was last left: coming back finds it so. */
 let left = automationsHome;
@@ -17,7 +17,14 @@ export const openAutomations = () => useViewStore.getState().showAutomations(lef
 export const openAutomationsList = () => useViewStore.getState().showAutomations(automationsHome);
 
 /** Switches tabs on the automations face. */
-export const showAutomationsTab = (tab: AutomationsPane) => useViewStore.getState().showAutomations({ tab });
+export const showAutomationsTab = (tab: AutomationsPane) => useViewStore.getState().showAutomations(automationPlace({ ...left, tab }));
+
+export function clearAutomationFilters() {
+  const view = useViewStore.getState();
+  if (!view.automations) return;
+  view.showAutomations({ tab: view.automations.tab === "runs" ? "runs" : "list" });
+  view.clearSearch();
+}
 
 /**
  * Opens one automation in the reader's window over the face shown (the home's list stays under it, as under a task),

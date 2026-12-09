@@ -185,23 +185,10 @@
     "tabList": "Lista",
     "title": "Automatizaciones",
     "views": "Cambiar vista",
-    "categoryLabel": "Filtrar por activador",
-    "category": {
-      "all": "Todas",
-      "schedule": "Programadas",
-      "task": "Eventos de tarea",
-      "signal": "Externas"
-    },
-    "createsTasks": "Crea tareas",
-    "scheduleView": "Vista de programación",
     "viewList": "Lista",
-    "searchPlaceholder": "Filtrar por nombre o activador",
     "noMatches": "Ninguna automatización coincide con los filtros",
-    "clearFilters": "Limpiar filtros",
+    "clearFilters": "Quitar filtros",
     "colName": "Automatización",
-    "colTrigger": "Activador",
-    "colRecent": "Últimas 24 h / Estado",
-    "taskBadge": "Crea tareas",
     "dayTasks_many": "{{count}} tareas",
     "dayTasks_one": "{{count}} tarea",
     "dayTasks_other": "{{count}} tareas",
@@ -210,7 +197,24 @@
     "dayDone_other": "{{count}} completadas",
     "daySkipped_many": "{{count}} omitidas",
     "daySkipped_one": "{{count}} omitida",
-    "daySkipped_other": "{{count}} omitidas"
+    "daySkipped_other": "{{count}} omitidas",
+    "nextAt": "Próxima: {{time}}",
+    "lastArrivedAt": "Última recepción: {{time}}",
+    "notArrived": "Sin recepciones todavía",
+    "col": {
+      "trigger": "Disparador",
+      "action": "Acción",
+      "condition": "Condición",
+      "recent": "Últimas 24 horas",
+      "when": "Cuándo",
+      "next": "Próxima ejecución",
+      "change": "Cambio",
+      "hook": "Origen",
+      "lastArrived": "Última recepción"
+    },
+    "runs_other": "{{count}} ejecuciones",
+    "runs_one": "{{count}} ejecución",
+    "runs_many": "{{count}} ejecuciones"
   },
   "listJoin": ", ",
   "mark": {
@@ -355,14 +359,7 @@
     },
     "stop": "Detener",
     "waitingForPrevious": "Esperando a que termine la ejecución anterior",
-    "filterLabel": "Filtrar ejecuciones",
     "emptyFiltered": "Ninguna ejecución coincide con este filtro",
-    "filter": {
-      "ran": "Ejecutadas",
-      "failed": "Fallidas",
-      "tasks": "Tareas creadas",
-      "all": "Todas"
-    },
     "dayFailed_many": "{{count}} fallos",
     "dayFailed_one": "{{count}} fallo",
     "dayFailed_other": "{{count}} fallos",
@@ -383,7 +380,11 @@
     "dayRunning_other": "{{count}} en curso",
     "dayStopped_many": "{{count}} detenidas",
     "dayStopped_one": "{{count}} detenida",
-    "dayStopped_other": "{{count}} detenidas"
+    "dayStopped_other": "{{count}} detenidas",
+    "col": {
+      "time": "Hora",
+      "body": "Detalles"
+    }
   },
   "schedule": {
     "custom": "En horarios fijos ({{cron}})",
@@ -553,5 +554,82 @@
     "more_many": "Mostrar {{count}} ejecuciones más",
     "more_one": "Mostrar {{count}} ejecución más",
     "more_other": "Mostrar {{count}} ejecuciones más"
+  },
+  "filter": {
+    "all": "Todas",
+    "stage": {
+      "trigger": "Disparador",
+      "condition": "Condición",
+      "action": "Acción",
+      "result": "Resultado"
+    },
+    "trigger": {
+      "schedule": "Programación",
+      "state": "Cambio de estado",
+      "message": "Instrucciones y preguntas",
+      "run": "Actividad de IA",
+      "signal": "Llamada externa"
+    },
+    "triggerHint": {
+      "schedule": "A una hora programada",
+      "state": "Cuando una tarea cambia de estado",
+      "message": "Al recibir una instrucción, devolución o pregunta",
+      "run": "Al empezar o terminar una ejecución de IA",
+      "signal": "Por URL o comando"
+    },
+    "from": "Desde",
+    "to": "Hasta",
+    "fromMenu": "Estado anterior",
+    "toMenu": "Estado nuevo",
+    "anyState": "Cualquier estado",
+    "by": "Remitente",
+    "whose": "A cargo de",
+    "scheduleView": "Vista de programación",
+    "actor": {
+      "human": "Tú",
+      "ai": "IA",
+      "owner": "Responsable",
+      "member": "Miembro"
+    },
+    "condition": {
+      "with": "Con condición",
+      "without": "Sin condición"
+    },
+    "conditionHint": {
+      "with": "Comprueba una regla antes de ejecutarse",
+      "without": "Se ejecuta cada vez que se activa"
+    },
+    "action": {
+      "tasks": "Crear tareas",
+      "ai": "Ejecutar IA",
+      "send": "Llamar a una URL",
+      "local": "Solo local",
+      "report": "Informar o comentar"
+    },
+    "actionHint": {
+      "send": "Envía datos a un destino o los lee",
+      "local": "No usa tareas, IA ni destinos",
+      "report": "Hubo informes o comentarios en los últimos 7 días"
+    },
+    "result": {
+      "ran": "Ejecutadas",
+      "failed": "Fallidas",
+      "all": "Todas",
+      "tasks": "Crearon tareas"
+    },
+    "resultHint": {
+      "ran": "Excluye las omitidas",
+      "all": "Incluye las omitidas"
+    },
+    "count_one": "{{count}} automatización",
+    "count_other": "{{count}} automatizaciones",
+    "runCount_one": "{{count}} ejecución",
+    "runCount_other": "{{count}} ejecuciones",
+    "count_many": "{{count}} automatizaciones",
+    "runCount_many": "{{count}} ejecuciones"
+  },
+  "search": {
+    "placeholder": "Buscar automatizaciones por nombre, ID o condición",
+    "label": "Buscar automatizaciones"
   }
 }

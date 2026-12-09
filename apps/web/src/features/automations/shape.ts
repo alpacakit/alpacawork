@@ -94,7 +94,7 @@ export type RunState = z.infer<typeof runStateSchema>;
 
 /** One run, as listed: its event, how far it went, what `trigger` said, the line `run` returned or why it failed. */
 export const runSchema = z.object({
-  automationId: z.string(), number: z.number(), version: z.number(), at,
+  automationId: z.string(), number: z.number(), version: z.number(), at, lastAt: at.optional(),
   kind: z.enum(["real", "trial"]), state: runStateSchema, phase: z.enum(["trigger", "run", "stopping"]).nullable(),
   event: eventSchema, digest: z.string(),
   trigger: z.object({ run: z.boolean(), reason: z.string() }).nullable(),
@@ -128,11 +128,11 @@ export const attentionSchema = z.object({ kind: z.enum(["failed", "disabled", "a
 export type Attention = z.infer<typeof attentionSchema>;
 
 /** The last 24 hours of live runs: completed, failed, skipped, and tasks created. */
-export const daySchema = z.object({ done: z.number(), failed: z.number(), skipped: z.number(), tasks: z.number() });
+export const daySchema = z.object({ arrivals: z.number(), done: z.number(), failed: z.number(), skipped: z.number(), tasks: z.number() });
 
 /** The last 7 days of runs: those its event matched, those that went on to `run`, failed, skipped (and why, counted). */
 export const weekSchema = z.object({ matched: z.number(), started: z.number(), done: z.number(), failed: z.number(), stopped: z.number(), skipped: z.number(),
-  skippedBy: z.array(z.object({ reason: z.string(), count: z.number() })), busiestDay: z.number() });
+  skippedBy: z.array(z.object({ reason: z.string(), count: z.number() })), busiestDay: z.number(), operations: z.array(z.enum(["notify", "tasks.comment"])) });
 
 export const automationSchema = z.object({
   id: z.string(), project: z.string(), name: z.string(), enabled: z.boolean(), deleted: z.boolean().optional(),

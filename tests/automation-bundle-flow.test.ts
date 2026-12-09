@@ -5,7 +5,7 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
 import {
-  automationCalendarSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunsViewSchema,
+  automationCalendarSchema, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunsViewSchema,
   automationProgramViewSchema, type AutomationBundle, type AutomationConfig, type AutomationProgramView,
 } from '@alpacawork/contract/automation-program';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
@@ -137,7 +137,7 @@ test('the calendar shows the active schedule and past runs, then hides them when
   const hourInTokyo = (new Date().getUTCHours() + 6 + 9) % 24;
   const daily: AutomationConfig = { ...schedule, on: { event: 'schedule', where: { cron: `0 ${hourInTokyo} * * *` } }, timezone: 'Asia/Tokyo' };
   const clock = await f.enable(await f.create('Daily check', summaryBundle(daily, 'Checked')));
-  await f.save(clock, summaryBundle(schedule, 'New draft'));
+  const draft = await f.save(clock, summaryBundle(schedule, 'New draft'));
   await f.enable(await f.create('On completion', summaryBundle(completed, 'Checked')));
   await f.create('Draft schedule', summaryBundle(daily, 'Checked'));
   await f.runNow(clock.id);
@@ -147,6 +147,12 @@ test('the calendar shows the active schedule and past runs, then hides them when
   const calendar = async () => automationCalendarSchema.parse(await f.request('calendar', undefined, {
     under: f.project, start: runs[0]!.at, end: new Date(next.getTime() + 86_400_000).toISOString(),
   }));
+  const directory = automationProgramListResultSchema.parse(await f.request('list'));
+  const listed = directory.automations.find(item => item.id === clock.id)!;
+  assert.deepEqual(listed.live?.facts.when, clock.live?.facts.when);
+  assert.deepEqual(listed.latest.facts.when, draft.latest.facts.when);
+  assert.equal(listed.day.done, 1);
+
   const entry = { automationId: clock.id, name: clock.name };
   assert.deepEqual(await calendar(), { entries: [
     { ...entry, at: runs[0]!.at, state: 'done' },

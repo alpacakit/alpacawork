@@ -1,13 +1,16 @@
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DayHead } from "@/features/reader/DayHead";
+import { SectionHead } from "@/features/tree/SectionHead";
+import { dayHeading } from "@/domain/day-clock";
 import { sameCalendarDay } from "@/domain/time";
 import { useNow } from "@/state/clock";
 import type { Run } from "./shape";
 import { dayCounts } from "./words";
 
-export function RunDays({ runs, row }: { runs: readonly Run[]; row: (run: Run) => ReactNode }) {
+export function RunDays({ runs, row, directory }: { runs: readonly Run[]; row: (run: Run) => ReactNode; directory?: boolean }) {
   const { t } = useTranslation("automations");
+  const { t: people, i18n } = useTranslation("people");
   const today = useNow();
   const days: { at: number; runs: Run[] }[] = [];
   for (const run of runs) {
@@ -26,13 +29,17 @@ export function RunDays({ runs, row }: { runs: readonly Run[]; row: (run: Run) =
       if (counts.stopped > 0) parts.push({ key: "stopped", text: t("runs.dayStopped", { count: counts.stopped }) });
       if (counts.trial > 0) parts.push({ key: "trial", text: t("runs.dayTrial", { count: counts.trial }) });
       if (counts.skipped > 0) parts.push({ key: "skipped", text: t("runs.daySkipped", { count: counts.skipped }) });
+      const summary = <span className="min-w-0 truncate text-xs font-normal tabular-nums text-muted narrow:max-w-full">
+        {parts.map((part, index) => <Fragment key={part.key}>
+          {index > 0 && t("join")}
+          <span className={part.error ? "font-semibold text-error" : undefined}>{part.text}</span>
+        </Fragment>)}
+      </span>;
+      const heading = directory ? dayHeading(day.at, today, people, i18n.language) : null;
       return <section key={day.at} className="mb-2">
-        <DayHead at={day.at} today={today}><span className="text-muted tabular-nums">
-          {parts.map((part, index) => <Fragment key={part.key}>
-            {index > 0 && t("join")}
-            <span className={part.error ? "font-semibold text-error" : undefined}>{part.text}</span>
-          </Fragment>)}
-        </span></DayHead>
+        {heading ? <SectionHead id={String(day.at)} first name={[sameCalendarDay(day.at, today) ? people("day.today") : heading.name, heading.date].filter(Boolean).join(" ")}
+          className="w-full narrow:h-auto narrow:py-1">{summary}</SectionHead>
+          : <DayHead at={day.at} today={today}>{summary}</DayHead>}
         <ul className="isolate m-0 list-none p-0">{day.runs.map(run => <Fragment key={`${run.automationId}:${run.number}`}>{row(run)}</Fragment>)}</ul>
       </section>;
     })}

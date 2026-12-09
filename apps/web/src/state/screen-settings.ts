@@ -104,6 +104,8 @@ const SCREEN_KEYS = {
   view: { storage: false },
   theme: { storage: false }, settings: { storage: false },
   // The face shown and what is open on it (features/automations/place.ts, features/analysis/place.ts).
+  trigger: { storage: false }, from: { storage: false }, to: { storage: false }, by: { storage: false },
+  hook: { storage: false }, condition: { storage: false }, action: { storage: false }, result: { storage: false },
   face: { storage: false }, automation: { storage: false }, automationTab: { storage: false }, automations: { storage: false },
   look: { storage: false }, span: { storage: false }, list: { storage: false },
   measure: { storage: false }, group: { storage: false }, member: { storage: false }, bin: { storage: false },

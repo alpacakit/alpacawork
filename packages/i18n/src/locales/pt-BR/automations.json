@@ -185,23 +185,10 @@
     "tabList": "Lista",
     "title": "Automações",
     "views": "Trocar visualização",
-    "categoryLabel": "Filtrar por gatilho",
-    "category": {
-      "all": "Todas",
-      "schedule": "Agendadas",
-      "task": "Eventos de tarefa",
-      "signal": "Externas"
-    },
-    "createsTasks": "Cria tarefas",
-    "scheduleView": "Visualização de agenda",
     "viewList": "Lista",
-    "searchPlaceholder": "Filtrar por nome ou gatilho",
     "noMatches": "Nenhuma automação corresponde aos filtros",
     "clearFilters": "Limpar filtros",
     "colName": "Automação",
-    "colTrigger": "Gatilho",
-    "colRecent": "Últimas 24h / Status",
-    "taskBadge": "Cria tarefas",
     "dayTasks_many": "{{count}} tarefas",
     "dayTasks_one": "{{count}} tarefa",
     "dayTasks_other": "{{count}} tarefas",
@@ -210,7 +197,24 @@
     "dayDone_other": "{{count}} concluídas",
     "daySkipped_many": "{{count}} ignoradas",
     "daySkipped_one": "{{count}} ignorada",
-    "daySkipped_other": "{{count}} ignoradas"
+    "daySkipped_other": "{{count}} ignoradas",
+    "nextAt": "Próxima: {{time}}",
+    "lastArrivedAt": "Último recebimento: {{time}}",
+    "notArrived": "Nenhuma chamada recebida",
+    "col": {
+      "trigger": "Gatilho",
+      "action": "Ação",
+      "condition": "Condição",
+      "recent": "Últimas 24 horas",
+      "when": "Quando",
+      "next": "Próxima execução",
+      "change": "Mudança",
+      "hook": "Origem",
+      "lastArrived": "Último recebimento"
+    },
+    "runs_other": "{{count}} execuções",
+    "runs_one": "{{count}} execução",
+    "runs_many": "{{count}} execuções"
   },
   "listJoin": ", ",
   "mark": {
@@ -355,14 +359,7 @@
     },
     "stop": "Parar",
     "waitingForPrevious": "Aguardando a execução anterior terminar",
-    "filterLabel": "Filtrar execuções",
     "emptyFiltered": "Nenhuma execução corresponde a este filtro",
-    "filter": {
-      "ran": "Executadas",
-      "failed": "Falhas",
-      "tasks": "Tarefas criadas",
-      "all": "Todas"
-    },
     "dayFailed_many": "{{count}} falhas",
     "dayFailed_one": "{{count}} falha",
     "dayFailed_other": "{{count}} falhas",
@@ -383,7 +380,11 @@
     "dayRunning_other": "{{count}} em execução",
     "dayStopped_many": "{{count}} paradas",
     "dayStopped_one": "{{count}} parada",
-    "dayStopped_other": "{{count}} paradas"
+    "dayStopped_other": "{{count}} paradas",
+    "col": {
+      "time": "Hora",
+      "body": "Detalhes"
+    }
   },
   "schedule": {
     "custom": "Em horários definidos ({{cron}})",
@@ -553,5 +554,82 @@
     "more_many": "Mostrar mais {{count}} execuções",
     "more_one": "Mostrar mais {{count}} execução",
     "more_other": "Mostrar mais {{count}} execuções"
+  },
+  "filter": {
+    "all": "Todas",
+    "stage": {
+      "trigger": "Gatilho",
+      "condition": "Condição",
+      "action": "Ação",
+      "result": "Resultado"
+    },
+    "trigger": {
+      "schedule": "Agendamento",
+      "state": "Mudança de estado",
+      "message": "Instruções e perguntas",
+      "run": "Atividade de IA",
+      "signal": "Chamada externa"
+    },
+    "triggerHint": {
+      "schedule": "Em um horário programado",
+      "state": "Quando uma tarefa muda de estado",
+      "message": "Ao receber uma instrução, devolução ou pergunta",
+      "run": "Quando uma execução de IA começa ou termina",
+      "signal": "Por URL ou comando"
+    },
+    "from": "De",
+    "to": "Para",
+    "fromMenu": "Estado anterior",
+    "toMenu": "Novo estado",
+    "anyState": "Qualquer estado",
+    "by": "Remetente",
+    "whose": "Executado por",
+    "scheduleView": "Visualização do agendamento",
+    "actor": {
+      "human": "Você",
+      "ai": "IA",
+      "owner": "Responsável",
+      "member": "Membro"
+    },
+    "condition": {
+      "with": "Com condição",
+      "without": "Sem condição"
+    },
+    "conditionHint": {
+      "with": "Verifica uma regra antes de executar",
+      "without": "Executa sempre que o gatilho é acionado"
+    },
+    "action": {
+      "tasks": "Criar tarefas",
+      "ai": "Executar IA",
+      "send": "Chamar uma URL",
+      "local": "Apenas local",
+      "report": "Relatar ou comentar"
+    },
+    "actionHint": {
+      "send": "Envia dados a um destino ou lê dados dele",
+      "local": "Não usa tarefas, IA nem destinos",
+      "report": "Houve relatos ou comentários nos últimos 7 dias"
+    },
+    "result": {
+      "ran": "Executadas",
+      "failed": "Falhas",
+      "all": "Todas",
+      "tasks": "Criaram tarefas"
+    },
+    "resultHint": {
+      "ran": "Exclui as ignoradas",
+      "all": "Inclui as ignoradas"
+    },
+    "count_one": "{{count}} automação",
+    "count_other": "{{count}} automações",
+    "runCount_one": "{{count}} execução",
+    "runCount_other": "{{count}} execuções",
+    "count_many": "{{count}} automações",
+    "runCount_many": "{{count}} execuções"
+  },
+  "search": {
+    "placeholder": "Buscar automações por nome, ID ou condição",
+    "label": "Buscar automações"
   }
 }

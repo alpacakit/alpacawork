@@ -6,9 +6,9 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useWaited } from "@/components/ui/loadable";
 import { TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { useNarrow } from "@/state/view-store";
-import { triggerCategory } from "@/domain/automations";
-import { useAutomationCalendar, useAutomationsInView } from "./data";
+import { useAutomationCalendar } from "./data";
 import { openAutomation } from "./open";
+import type { AutomationFacts } from "./filters";
 import { outcomeWord } from "./words";
 import "@event-calendar/core/index.css";
 import "./automation-calendar.css";
@@ -17,7 +17,7 @@ const STATES = ["scheduled", "done", "failed"] as const;
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 const HEIGHT = "clamp(26rem, calc(100dvh - 12rem), 39rem)";
 
-export default function AutomationCalendar() {
+export default function AutomationCalendar({ scheduled }: { scheduled: AutomationFacts[] }) {
   const { t, i18n } = useTranslation("automations");
   const locale = i18n.resolvedLanguage ?? i18n.language;
   const narrow = useNarrow();
@@ -27,12 +27,11 @@ export default function AutomationCalendar() {
   const calendar = useRef<Calendar>(null);
   const view = month ? "dayGridMonth" : narrow ? "timeGridDay" : "timeGridWeek";
   const read = useAutomationCalendar(range?.start.toISOString(), range?.end.toISOString());
-  const { automations } = useAutomationsInView();
-  const scheduled = useMemo(() => (automations ?? []).filter(item => triggerCategory((item.live ?? item.latest).facts.when.event) === "schedule"), [automations]);
-  const activeCount = scheduled.filter(item => item.enabled).length;
+  const ids = useMemo(() => new Set(scheduled.map(item => item.automation.id)), [scheduled]);
+  const activeCount = scheduled.filter(item => item.automation.enabled).length;
   const inactiveCount = scheduled.length - activeCount;
   const pending = useWaited(read.isPending);
-  const events = useMemo(() => read.data?.entries.map((entry, index): Calendar.EventInput => {
+  const events = useMemo(() => read.data?.entries.filter(entry => ids.has(entry.automationId)).map((entry, index): Calendar.EventInput => {
     const start = new Date(entry.at);
     return {
       id: `${entry.automationId}:${entry.at}:${index}`,
@@ -41,7 +40,7 @@ export default function AutomationCalendar() {
       classNames: [`calendar-${entry.state}`],
       extendedProps: { automationId: entry.automationId, state: entry.state },
     };
-  }) ?? [], [read.data, month]);
+  }) ?? [], [read.data, month, ids]);
   const labels = useMemo(() => ({
     scheduled: t("calendar.scheduled"), done: outcomeWord(t, { state: "done" }), failed: outcomeWord(t, { state: "failed" }),
   }), [t]);
@@ -92,10 +91,10 @@ export default function AutomationCalendar() {
 
   const period = range && calendarPeriod(range.view, locale);
   return <div className="automation-calendar min-w-0 pb-8" aria-busy={read.isFetching || undefined}>
-    {automations && <p data-calendar-scope className="m-0 mb-1 text-xs text-muted">
+    <p data-calendar-scope className="m-0 mb-1 text-xs text-muted">
       {inactiveCount > 0 ? t("calendar.scopeWithInactive", { active: activeCount, inactive: inactiveCount })
         : t("calendar.scope", { active: activeCount })}
-    </p>}
+    </p>
     <div className="calendar-toolbar">
       <div className="calendar-move flex items-center gap-1">
         <Button type="button" variant="outline" onClick={() => calendar.current?.gotoDate()}>{t("calendar.today")}</Button>

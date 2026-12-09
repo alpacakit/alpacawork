@@ -94,7 +94,8 @@ export function useAutomationsInView(): { automations: Automation[] | undefined;
   const list = useAutomationList();
   const project = useViewStore(state => state.project);
   const projects = useWorkspaceInfo(info => info.projects);
-  return { automations: list.data?.automations.filter(automation => inProject(automation.project, project, projects)), list: list.data,
+  const automations = useMemo(() => list.data?.automations.filter(automation => inProject(automation.project, project, projects)), [list.data, project, projects]);
+  return { automations, list: list.data,
     failed: list.error, retry: list.refetch };
 }
 

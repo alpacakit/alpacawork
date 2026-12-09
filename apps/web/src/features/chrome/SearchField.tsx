@@ -9,8 +9,15 @@ import { registerSearchClose } from "./search-ref";
  * The search box (⌘K): in the app bar when it fits; otherwise the bar's button opens its row.
  * A search shows results in the list's place; the groups of the list stand in for a state filter.
  */
+export function useSearchWords() {
+  const { t } = useTranslation(["chrome", "automations"]);
+  const automations = useViewStore(state => !!state.automations);
+  return automations ? { label: t("automations:search.label"), placeholder: t("automations:search.placeholder") }
+    : { label: t("toolbar.searchLabel"), placeholder: t("toolbar.searchPlaceholder") };
+}
+
 export function SearchField({ className }: { className?: string }) {
-  const { t } = useTranslation("chrome");
+  const { label, placeholder } = useSearchWords();
   const query = useViewStore((state) => state.query);
   const { setQuery } = useViewStore.getState();
   const [draft, setDraft] = useState(query);
@@ -59,8 +66,8 @@ export function SearchField({ className }: { className?: string }) {
           if (dropped.current) { dropped.current = false; setDraft(useViewStore.getState().query); return; }
           setDraft(event.currentTarget.value); settle(event.currentTarget.value);
         }}
-        placeholder={t("toolbar.searchPlaceholder")}
-        aria-label={t("toolbar.searchLabel")}
+        placeholder={placeholder}
+        aria-label={label}
         className="h-control-sm w-full min-w-0 border-0 bg-transparent px-0.5 py-px text-sm text-ink outline-none"
       />
       <span className="flex-none text-xs whitespace-nowrap text-soft narrow:hidden">⌘ K</span>

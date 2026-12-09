@@ -171,26 +171,28 @@
     "tabList": "一覧",
     "title": "自動実行",
     "views": "表示の切り替え",
-    "categoryLabel": "きっかけで絞り込み",
-    "category": {
-      "all": "すべて",
-      "schedule": "定期実行",
-      "task": "タスク連動",
-      "signal": "外部呼び出し"
-    },
-    "createsTasks": "タスク作成",
-    "scheduleView": "定期実行の表示形式",
     "viewList": "リスト",
-    "searchPlaceholder": "名前・きっかけで絞り込み",
     "noMatches": "条件に合う自動実行はありません",
-    "clearFilters": "絞り込みを解除",
+    "clearFilters": "絞り込みを消す",
     "colName": "自動実行",
-    "colTrigger": "きっかけ",
-    "colRecent": "直近24時間・状態",
-    "taskBadge": "タスク作成",
     "dayTasks_other": "タスク {{count}}",
     "dayDone_other": "完了 {{count}}",
-    "daySkipped_other": "見送り {{count}}"
+    "daySkipped_other": "見送り {{count}}",
+    "nextAt": "次は {{time}}",
+    "lastArrivedAt": "最後に届いた {{time}}",
+    "notArrived": "まだ来ていない",
+    "col": {
+      "trigger": "きっかけ",
+      "action": "実行",
+      "condition": "条件",
+      "recent": "この24時間",
+      "when": "いつ",
+      "next": "次に動く",
+      "change": "変化",
+      "hook": "受け口",
+      "lastArrived": "最後に届いた"
+    },
+    "runs_other": "{{count}}回"
   },
   "listJoin": "、",
   "mark": {
@@ -329,21 +331,18 @@
     },
     "stop": "止める",
     "waitingForPrevious": "前の回が終わるまで待っています",
-    "filterLabel": "結果で絞り込み",
     "emptyFiltered": "この条件に合う履歴はありません",
-    "filter": {
-      "ran": "動いたもの",
-      "failed": "失敗",
-      "tasks": "タスク作成",
-      "all": "すべて"
-    },
     "dayFailed_other": "失敗 {{count}}",
     "dayWaiting_other": "待ち {{count}}",
     "dayTrial_other": "試し {{count}}",
     "daySkipped_other": "見送り {{count}}",
     "dayDone_other": "完了 {{count}}",
     "dayRunning_other": "実行中 {{count}}",
-    "dayStopped_other": "中止 {{count}}"
+    "dayStopped_other": "中止 {{count}}",
+    "col": {
+      "time": "時刻",
+      "body": "中身"
+    }
   },
   "schedule": {
     "custom": "決まった時刻（{{cron}}）",
@@ -501,5 +500,78 @@
   "taskRuns": {
     "label": "このタスクで動いた自動実行",
     "more_other": "ほか {{count}}件の自動実行を表示"
+  },
+  "filter": {
+    "all": "すべて",
+    "stage": {
+      "trigger": "きっかけ",
+      "condition": "条件",
+      "action": "実行",
+      "result": "結果"
+    },
+    "trigger": {
+      "schedule": "定期",
+      "state": "状態の変化",
+      "message": "指示・質問",
+      "run": "AI の動き",
+      "signal": "外部呼び出し"
+    },
+    "triggerHint": {
+      "schedule": "決まった時刻に",
+      "state": "タスクの状態が変わったとき",
+      "message": "指示・差し戻し・質問が来たとき",
+      "run": "AI が始まった・終わったとき",
+      "signal": "URL・コマンドで呼ばれたとき"
+    },
+    "from": "変わる前",
+    "to": "変わった後",
+    "fromMenu": "変わる前の状態",
+    "toMenu": "変わった後の状態",
+    "anyState": "どれでも",
+    "by": "誰から",
+    "whose": "誰の",
+    "scheduleView": "定期の表示",
+    "actor": {
+      "human": "あなた",
+      "ai": "AI",
+      "owner": "責任者",
+      "member": "メンバー"
+    },
+    "condition": {
+      "with": "条件あり",
+      "without": "条件なし"
+    },
+    "conditionHint": {
+      "with": "動く前に確かめる決まりがある",
+      "without": "きっかけが来たら毎回動く"
+    },
+    "action": {
+      "tasks": "タスクを作る",
+      "ai": "AI が動く",
+      "send": "URL を呼ぶ",
+      "local": "PC の中だけ",
+      "report": "報告・書き込み"
+    },
+    "actionHint": {
+      "send": "送り先に送る・読む",
+      "local": "タスク・AI・送り先を使わない",
+      "report": "過去7日に報告やタスクへの書き込みがあった"
+    },
+    "result": {
+      "ran": "動いたもの",
+      "failed": "失敗",
+      "all": "すべて",
+      "tasks": "タスクを作った"
+    },
+    "resultHint": {
+      "ran": "見送りを除く",
+      "all": "見送りも含む"
+    },
+    "count_other": "{{count}}件",
+    "runCount_other": "{{count}}回"
+  },
+  "search": {
+    "placeholder": "自動実行を名前・ID・条件で探す",
+    "label": "自動実行を探す"
   }
 }

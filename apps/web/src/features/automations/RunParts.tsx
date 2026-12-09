@@ -16,21 +16,21 @@ import { operationText, outcomeWord, runLine, taskStateText, usd } from "./words
  * The tasks a run made, right after its line: each by its ID (pointed at, its card; pressed, opened over the screen)
  * and its state now, so what came of the run is read where the run is.
  */
-export function RunTasks({ run }: { run: Pick<Run, "tasks"> }) {
+export function RunTasks({ run, inline }: { run: Pick<Run, "tasks">; inline?: boolean }) {
   if (!run.tasks.length) return null;
-  return <>{run.tasks.map(task => <RunTask key={task.id} task={task} />)}</>;
+  return <>{run.tasks.map(task => <RunTask key={task.id} task={task} inline={inline} />)}</>;
 }
 
-function RunTask({ task }: { task: Run["tasks"][number] }) {
+function RunTask({ task, inline }: { task: Run["tasks"][number]; inline?: boolean }) {
   const { t } = useTranslation("automations");
   const prefetch = usePrefetch(task.id);
   const state = useMadeTaskState(task);
   const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(task.id, () => followTask(task.id), { opens: true });
-  return <span className="mt-0.5 flex min-w-0 items-baseline gap-x-1.5 text-xs text-muted">
+  return <span className={cn("min-w-0 text-xs text-muted", inline ? "ms-1 whitespace-nowrap" : "mt-0.5 flex items-baseline gap-x-1.5")}>
     <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 flex-none text-xs tabular-nums" {...prefetch} {...trigger}>{task.id}</Button>
-    {task.title && <span dir="auto" className="min-w-0 truncate text-ink">{task.title}</span>}
+    {!inline && task.title && <span dir="auto" className="min-w-0 truncate text-ink">{task.title}</span>}
     {state && <>
-      <span aria-hidden="true" className="flex-none text-muted">{t("join").trim()}</span>
+      <span aria-hidden="true" className="flex-none text-muted">{inline ? " " : t("join").trim()}</span>
       <span data-automation-task-state className="flex-none whitespace-nowrap text-muted">{taskStateText(t, state)}</span>
     </>}
     {card}

@@ -171,26 +171,28 @@
     "tabList": "列表",
     "title": "自动执行",
     "views": "切换视图",
-    "categoryLabel": "按触发方式筛选",
-    "category": {
-      "all": "全部",
-      "schedule": "定时执行",
-      "task": "任务联动",
-      "signal": "外部调用"
-    },
-    "createsTasks": "创建任务",
-    "scheduleView": "定时执行视图",
     "viewList": "列表",
-    "searchPlaceholder": "按名称或触发方式筛选",
     "noMatches": "没有符合条件的自动执行",
     "clearFilters": "清除筛选",
     "colName": "自动执行",
-    "colTrigger": "触发方式",
-    "colRecent": "近24小时 / 状态",
-    "taskBadge": "创建任务",
     "dayTasks_other": "{{count}} 个任务",
     "dayDone_other": "{{count}} 次完成",
-    "daySkipped_other": "{{count}} 次跳过"
+    "daySkipped_other": "{{count}} 次跳过",
+    "nextAt": "下次：{{time}}",
+    "lastArrivedAt": "最近收到：{{time}}",
+    "notArrived": "尚未收到",
+    "col": {
+      "trigger": "触发条件",
+      "action": "操作",
+      "condition": "筛选条件",
+      "recent": "过去 24 小时",
+      "when": "运行时间",
+      "next": "下次运行",
+      "change": "变化",
+      "hook": "来源",
+      "lastArrived": "最近收到"
+    },
+    "runs_other": "{{count}} 次"
   },
   "listJoin": "、",
   "mark": {
@@ -329,21 +331,18 @@
     },
     "stop": "停止",
     "waitingForPrevious": "正在等待上一次运行结束",
-    "filterLabel": "按结果筛选",
     "emptyFiltered": "没有符合此筛选条件的记录",
-    "filter": {
-      "ran": "已执行",
-      "failed": "失败",
-      "tasks": "创建任务",
-      "all": "全部"
-    },
     "dayFailed_other": "失败 {{count}}",
     "dayWaiting_other": "等待 {{count}}",
     "dayTrial_other": "试运行 {{count}}",
     "daySkipped_other": "跳过 {{count}}",
     "dayDone_other": "完成 {{count}}",
     "dayRunning_other": "运行中 {{count}}",
-    "dayStopped_other": "已中止 {{count}}"
+    "dayStopped_other": "已中止 {{count}}",
+    "col": {
+      "time": "时间",
+      "body": "详情"
+    }
   },
   "schedule": {
     "custom": "按设定时间（{{cron}}）",
@@ -501,5 +500,78 @@
   "taskRuns": {
     "label": "此任务触发的自动执行",
     "more_other": "显示其余 {{count}} 条自动执行记录"
+  },
+  "filter": {
+    "all": "全部",
+    "stage": {
+      "trigger": "触发条件",
+      "condition": "筛选条件",
+      "action": "操作",
+      "result": "结果"
+    },
+    "trigger": {
+      "schedule": "定时",
+      "state": "状态变化",
+      "message": "指示和提问",
+      "run": "AI 活动",
+      "signal": "外部调用"
+    },
+    "triggerHint": {
+      "schedule": "在指定时间",
+      "state": "任务状态变化时",
+      "message": "收到指示、退回或提问时",
+      "run": "AI 运行开始或结束时",
+      "signal": "通过 URL 或命令调用时"
+    },
+    "from": "原状态",
+    "to": "新状态",
+    "fromMenu": "变化前的状态",
+    "toMenu": "变化后的状态",
+    "anyState": "任意状态",
+    "by": "发送者",
+    "whose": "运行者",
+    "scheduleView": "定时视图",
+    "actor": {
+      "human": "你",
+      "ai": "AI",
+      "owner": "负责人",
+      "member": "成员"
+    },
+    "condition": {
+      "with": "有条件",
+      "without": "无条件"
+    },
+    "conditionHint": {
+      "with": "运行前检查规则",
+      "without": "每次触发时都运行"
+    },
+    "action": {
+      "tasks": "创建任务",
+      "ai": "运行 AI",
+      "send": "调用 URL",
+      "local": "仅本地",
+      "report": "报告或评论"
+    },
+    "actionHint": {
+      "send": "向目标发送或读取数据",
+      "local": "不使用任务、AI 或发送目标",
+      "report": "最近 7 天发布过报告或任务评论"
+    },
+    "result": {
+      "ran": "已执行",
+      "failed": "失败",
+      "all": "全部",
+      "tasks": "创建了任务"
+    },
+    "resultHint": {
+      "ran": "不含跳过的记录",
+      "all": "含跳过的记录"
+    },
+    "count_other": "{{count}} 个自动化",
+    "runCount_other": "{{count}} 次"
+  },
+  "search": {
+    "placeholder": "按名称、ID 或条件搜索自动化",
+    "label": "搜索自动化"
   }
 }

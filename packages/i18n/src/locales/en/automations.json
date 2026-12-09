@@ -178,29 +178,32 @@
     "tabList": "List",
     "title": "Automations",
     "views": "Switch view",
-    "categoryLabel": "Filter by trigger",
-    "category": {
-      "all": "All",
-      "schedule": "Schedule",
-      "task": "Task events",
-      "signal": "External"
-    },
-    "createsTasks": "Creates tasks",
-    "scheduleView": "Schedule view",
     "viewList": "List",
-    "searchPlaceholder": "Filter by name or trigger",
     "noMatches": "No automations match these filters",
     "clearFilters": "Clear filters",
     "colName": "Automation",
-    "colTrigger": "Trigger",
-    "colRecent": "Last 24h / Status",
-    "taskBadge": "Creates tasks",
     "dayTasks_one": "{{count}} task",
     "dayTasks_other": "{{count}} tasks",
     "dayDone_one": "{{count}} done",
     "dayDone_other": "{{count}} done",
     "daySkipped_one": "{{count}} skipped",
-    "daySkipped_other": "{{count}} skipped"
+    "daySkipped_other": "{{count}} skipped",
+    "nextAt": "Next: {{time}}",
+    "lastArrivedAt": "Last received {{time}}",
+    "notArrived": "Nothing received yet",
+    "col": {
+      "trigger": "Trigger",
+      "action": "Action",
+      "condition": "Condition",
+      "recent": "Last 24 hours",
+      "when": "When",
+      "next": "Next run",
+      "change": "Change",
+      "hook": "Source",
+      "lastArrived": "Last received"
+    },
+    "runs_other": "{{count}} runs",
+    "runs_one": "{{count}} run"
   },
   "listJoin": ", ",
   "mark": {
@@ -342,14 +345,7 @@
     },
     "stop": "Stop",
     "waitingForPrevious": "Waiting for the previous run to finish",
-    "filterLabel": "Filter runs",
     "emptyFiltered": "No runs match this filter",
-    "filter": {
-      "ran": "Executed",
-      "failed": "Failed",
-      "tasks": "Created tasks",
-      "all": "All"
-    },
     "dayFailed_one": "{{count}} failed",
     "dayFailed_other": "{{count}} failed",
     "dayWaiting_one": "{{count}} waiting",
@@ -363,7 +359,11 @@
     "dayRunning_one": "{{count}} running",
     "dayRunning_other": "{{count}} running",
     "dayStopped_one": "{{count}} stopped",
-    "dayStopped_other": "{{count}} stopped"
+    "dayStopped_other": "{{count}} stopped",
+    "col": {
+      "time": "Time",
+      "body": "Details"
+    }
   },
   "schedule": {
     "custom": "At set times ({{cron}})",
@@ -527,5 +527,80 @@
     "label": "Automations triggered by this task",
     "more_one": "Show {{count}} more automation run",
     "more_other": "Show {{count}} more automation runs"
+  },
+  "filter": {
+    "all": "All",
+    "stage": {
+      "trigger": "Trigger",
+      "condition": "Condition",
+      "action": "Action",
+      "result": "Result"
+    },
+    "trigger": {
+      "schedule": "Schedule",
+      "state": "State change",
+      "message": "Instructions and questions",
+      "run": "AI activity",
+      "signal": "External call"
+    },
+    "triggerHint": {
+      "schedule": "At a set time",
+      "state": "When a task changes state",
+      "message": "On an instruction, send-back, or question",
+      "run": "When an AI run starts or ends",
+      "signal": "On a URL or command call"
+    },
+    "from": "From",
+    "to": "To",
+    "fromMenu": "Previous state",
+    "toMenu": "New state",
+    "anyState": "Any state",
+    "by": "Sender",
+    "whose": "Run by",
+    "scheduleView": "Schedule view",
+    "actor": {
+      "human": "You",
+      "ai": "AI",
+      "owner": "Owner",
+      "member": "Member"
+    },
+    "condition": {
+      "with": "With a condition",
+      "without": "Without a condition"
+    },
+    "conditionHint": {
+      "with": "Checks a rule before running",
+      "without": "Runs every time the trigger fires"
+    },
+    "action": {
+      "tasks": "Create tasks",
+      "ai": "Run AI",
+      "send": "Call a URL",
+      "local": "Local only",
+      "report": "Report or comment"
+    },
+    "actionHint": {
+      "send": "Send to or read from a destination",
+      "local": "Uses no tasks, AI, or destinations",
+      "report": "Reported or commented in the last 7 days"
+    },
+    "result": {
+      "ran": "Executed",
+      "failed": "Failed",
+      "all": "All",
+      "tasks": "Created tasks"
+    },
+    "resultHint": {
+      "ran": "Excludes skipped runs",
+      "all": "Includes skipped runs"
+    },
+    "count_one": "{{count}} automation",
+    "count_other": "{{count}} automations",
+    "runCount_one": "{{count}} run",
+    "runCount_other": "{{count}} runs"
+  },
+  "search": {
+    "placeholder": "Search automations by name, ID, or condition",
+    "label": "Search automations"
   }
 }

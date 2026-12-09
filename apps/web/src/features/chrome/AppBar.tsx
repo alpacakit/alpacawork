@@ -10,7 +10,7 @@ import { useTimeView } from "@/state/time-view";
 import { flushSync } from "react-dom";
 import { cancelPendingSearch, focusSearchInput } from "./search-ref";
 import { cn } from "@/lib/utils";
-import { SearchField } from "./SearchField";
+import { SearchField, useSearchWords } from "./SearchField";
 import { PresenceMenu } from './PresenceMenu';
 import { LimitsMenu } from './LimitsMenu';
 import { ProjectMenu } from "./ProjectMenu";
@@ -77,6 +77,7 @@ export function AppBar({ docked = false }: { docked?: boolean }) {
   const { t: tt } = useTranslation("tree");
   const strips = useTimeView((state) => state.strips);
   const searchShown = useViewStore(isSearchShown);
+  const { label: searchLabel } = useSearchWords();
   const narrow = useNarrow();
   const ready = useFrameSelector(data => data !== null);
   const { open } = useDialogStore.getState();
@@ -112,7 +113,7 @@ export function AppBar({ docked = false }: { docked?: boolean }) {
           </div>
           {/* The bar's face. On a phone every button here is a 36px place (44px tall), so their marks stand 20px apart. */}
           <div className="flex flex-none items-center gap-1.5 narrow:gap-0">
-            <Button variant="ghost" size="bar" data-search-toggle aria-label={t("toolbar.searchLabel")} title={t("toolbar.searchLabel")}
+            <Button variant="ghost" size="bar" data-search-toggle aria-label={searchLabel} title={searchLabel}
               aria-expanded={searchShown} className={cn("hidden flex-none compactbar:flex narrow:w-9", folded && "press-end narrow:me-[-0.75rem]")}
               onClick={() => { if (searchShown) cancelPendingSearch(); flushSync(() => useViewStore.getState().toggleSearch()); if (!searchShown) { countUse('search'); focusSearchInput(); } }}>
               <Icon name="search" />
