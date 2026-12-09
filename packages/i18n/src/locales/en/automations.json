@@ -7,7 +7,6 @@
     "returns": "Returns",
     "run": "Run",
     "takes": "Takes",
-    "tasks": "Task creation",
     "throws": "Fails when",
     "trigger": "Rule",
     "when": "Start",
@@ -269,7 +268,6 @@
   },
   "runs": {
     "arrived": "Data",
-    "dayCounts": "Ran {{ran}} ({{failed}} failed) · Skipped {{skipped}}",
     "detailFailed": "Couldn’t load details for this run",
     "didFor": "What alpacawork did",
     "didNothing": "None",
@@ -351,7 +349,17 @@
       "failed": "Failed",
       "tasks": "Created tasks",
       "all": "All"
-    }
+    },
+    "dayRan_one": "Ran {{count}}",
+    "dayRan_other": "Ran {{count}}",
+    "dayFailed_one": "{{count}} failed",
+    "dayFailed_other": "{{count}} failed",
+    "dayWaiting_one": "{{count}} waiting",
+    "dayWaiting_other": "{{count}} waiting",
+    "dayTrial_one": "{{count}} trial",
+    "dayTrial_other": "{{count}} trials",
+    "daySkipped_one": "{{count}} skipped",
+    "daySkipped_other": "{{count}} skipped"
   },
   "schedule": {
     "custom": "At set times ({{cron}})",

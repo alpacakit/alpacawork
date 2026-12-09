@@ -6,7 +6,6 @@
     "returns": "返す",
     "run": "実行",
     "takes": "受け取る",
-    "tasks": "タスク作成",
     "throws": "失敗するとき",
     "trigger": "条件",
     "when": "起動",
@@ -234,7 +233,7 @@
     "trialTip": "自動実行 {{id}}「{{name}}」の試し実行で作成"
   },
   "outside": {
-    "tasks_other": "1回に{{count}}件まで作成"
+    "tasks_other": "タスク作成：1回{{count}}件まで"
   },
   "pane": {
     "about": "説明",
@@ -258,7 +257,6 @@
   },
   "runs": {
     "arrived": "受信内容",
-    "dayCounts": "動いた {{ran}}（失敗 {{failed}}） · 見送り {{skipped}}",
     "detailFailed": "この回の詳細を読み込めませんでした",
     "didFor": "alpacawork がしたこと",
     "didNothing": "なし",
@@ -338,7 +336,12 @@
       "failed": "失敗",
       "tasks": "タスク作成",
       "all": "すべて"
-    }
+    },
+    "dayRan_other": "動いた {{count}}",
+    "dayFailed_other": "失敗 {{count}}",
+    "dayWaiting_other": "待ち {{count}}",
+    "dayTrial_other": "試し {{count}}",
+    "daySkipped_other": "見送り {{count}}"
   },
   "schedule": {
     "custom": "決まった時刻（{{cron}}）",

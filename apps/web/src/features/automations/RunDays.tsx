@@ -18,9 +18,18 @@ export function RunDays({ runs, row }: { runs: readonly Run[]; row: (run: Run) =
   return <div data-automation-run-days className="[--day-head:1.5rem] [--gutter:0px] [--history-sticky-edge:0px]">
     {days.map(day => {
       const counts = dayCounts(day.runs);
+      const parts: { key: string; text: string; error?: boolean }[] = [];
+      if (counts.ran > 0) parts.push({ key: "ran", text: t("runs.dayRan", { count: counts.ran }) });
+      if (counts.failed > 0) parts.push({ key: "failed", text: t("runs.dayFailed", { count: counts.failed }), error: true });
+      if (counts.waiting > 0) parts.push({ key: "waiting", text: t("runs.dayWaiting", { count: counts.waiting }) });
+      if (counts.trial > 0) parts.push({ key: "trial", text: t("runs.dayTrial", { count: counts.trial }) });
+      if (counts.skipped > 0) parts.push({ key: "skipped", text: t("runs.daySkipped", { count: counts.skipped }) });
       return <section key={day.at} className="mb-2">
-        <DayHead at={day.at} today={today}><span className="text-muted">
-          {t("runs.dayCounts", { ran: counts.ran, failed: counts.failed, skipped: counts.skipped })}
+        <DayHead at={day.at} today={today}><span className="text-muted tabular-nums">
+          {parts.map((part, index) => <Fragment key={part.key}>
+            {index > 0 && t("join")}
+            <span className={part.error ? "font-semibold text-error" : undefined}>{part.text}</span>
+          </Fragment>)}
         </span></DayHead>
         <ul className="isolate m-0 list-none p-0">{day.runs.map(run => <Fragment key={`${run.automationId}:${run.number}`}>{row(run)}</Fragment>)}</ul>
       </section>;

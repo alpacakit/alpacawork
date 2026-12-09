@@ -26,10 +26,10 @@ function RunTask({ task }: { task: Run["tasks"][number] }) {
   const prefetch = usePrefetch(task.id);
   const state = useMadeTaskState(task);
   const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(task.id, () => followTask(task.id), { opens: true });
-  return <span className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted">
-    <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 text-xs tabular-nums" {...prefetch} {...trigger}>{task.id}</Button>
+  return <span className="mt-0.5 flex min-w-0 items-baseline gap-x-1.5 text-xs text-muted">
+    <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 flex-none text-xs tabular-nums" {...prefetch} {...trigger}>{task.id}</Button>
     {task.title && <span dir="auto" className="min-w-0 truncate text-ink">{task.title}</span>}
-    {state && <span data-automation-task-state className="flex-none text-muted">{t("join")}{taskStateText(t, state)}</span>}
+    {state && <span data-automation-task-state className="flex-none whitespace-nowrap text-muted">{t("join")}{taskStateText(t, state)}</span>}
     {card}
   </span>;
 }

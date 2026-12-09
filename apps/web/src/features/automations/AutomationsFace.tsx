@@ -23,7 +23,7 @@ import { RunDays } from "./RunDays";
 import { openAutomation, showAutomationsTab } from "./open";
 import type { AutomationsPlace } from "./place";
 import type { Automation, Run } from "./shape";
-import { nextText, outcomeWord, runLine, whenText } from "./words";
+import { nextText, outcomeWord, runLine, runWeight, whenText } from "./words";
 import { RunTasks } from "./RunParts";
 
 const AutomationCalendar = lazy(() => import("./AutomationCalendar"));
@@ -37,7 +37,7 @@ export function AutomationsFace({ place }: { place: AutomationsPlace }) {
   const isRuns = place.tab === "runs";
   return <section data-automations data-list-scroll aria-label={t("list.title")}
     className="@container scroll-pb-(--list-foot) pane-scroll flex min-h-0 flex-1 flex-col overflow-auto px-6 pt-2 pb-(--list-foot) narrow:px-3">
-    <div className="max-w-[1180px] pb-8">
+    <div className="max-w-[1180px] pb-32">
       <div role="group" aria-label={t("list.views")} className={cn(TAB_ROW, ENTRY_ROW, "mb-2")}>
         <TabMarker current='[aria-current="page"]' />
         <button type="button" data-automations-tab="list" aria-current={!isRuns ? "page" : undefined}
@@ -138,7 +138,7 @@ function AutomationDirectory({ calendar }: { calendar: boolean }) {
 
     {calendar ? <Suspense fallback={<PendingRegion pending shape="time" />}><AutomationCalendar /></Suspense>
       : !filteredGroups.length ? <Message tone="empty" size="region" title={t("list.noMatches")}
-        action={filtering ? { label: t("list.clearFilters"), run: () => { setCategory("all"); setTasksOnly(false); setQuery(""); } } : undefined} />
+        secondary={filtering ? { label: t("list.clearFilters"), run: () => { setCategory("all"); setTasksOnly(false); setQuery(""); } } : undefined} />
       : <>
         <div aria-hidden="true" className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)] gap-x-4 border-b border-rule pb-1.5 pr-2 pl-list-text text-xs text-muted narrow:hidden">
           <span>{t("list.colName")}</span>
@@ -196,10 +196,10 @@ function AutomationRow({ automation, open }: { automation: Automation; open: boo
   const last = <LastRun automation={automation} status={status} going={going} />;
   return <li ref={row} data-automation-row={automation.id} aria-current={open ? "true" : undefined}
     className="relative border-b border-rule hover:bg-row-hover aria-[current=true]:bg-row-picked">
-    {narrow ? <RowLines title={press} name={<>
+    {narrow ? <RowLines title={press} name={<span className="flex min-w-0 flex-1 flex-col">
       <RowLineTitle>{automation.name}</RowLineTitle>
-      <span className="mt-0.5 block truncate text-xs text-muted">{trigger}</span>
-    </>}>
+      <span className="mt-0.5 truncate text-xs text-muted">{trigger}</span>
+    </span>}>
       {id}{builtin}{taskTag}{mark}<span aria-hidden className="ms-auto w-0 text-sm">{"\u200b"}</span>{last}
     </RowLines> : <div className="grid h-8 grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)] items-center gap-x-4 pr-2 pl-list-text">
       <div className="flex min-w-0 items-baseline gap-1.5">
@@ -248,11 +248,12 @@ function AllRuns() {
   const ran = all.filter(run => run.state !== "skipped");
   const failed = all.filter(run => run.state === "failed");
   const withTasks = all.filter(run => run.tasks.length > 0);
+  const sum = (items: readonly Run[]) => items.reduce((total, run) => total + runWeight(run), 0);
   const effective: AllRunsFilter = filter === "ran" && ran.length === 0 && all.length > 0 ? "all" : filter;
   const shown = effective === "failed" ? failed : effective === "tasks" ? withTasks : effective === "ran" ? ran : all;
   return <div data-automation-runs-all>
     {all.length > 0 && <div role="group" aria-label={t("runs.filterLabel")} className="mb-3 flex flex-wrap items-center gap-1 border-b border-rule pb-2">
-      {([["ran", ran.length], ["failed", failed.length], ["tasks", withTasks.length], ["all", all.length]] as const).map(([key, count]) =>
+      {([["ran", sum(ran)], ["failed", sum(failed)], ["tasks", sum(withTasks)], ["all", sum(all)]] as const).map(([key, count]) =>
         <button key={key} type="button" data-all-runs-filter={key} aria-pressed={effective === key} onClick={() => setFilter(key)}
           className={cn("rounded-sm px-2 py-1 text-xs transition-colors narrow:min-h-9",
             effective === key ? "bg-hover font-medium text-ink" : "text-muted hover:bg-row-hover hover:text-ink")}>

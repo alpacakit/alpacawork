@@ -6,7 +6,6 @@
     "returns": "返回",
     "run": "执行",
     "takes": "接收",
-    "tasks": "创建任务",
     "throws": "失败时",
     "trigger": "条件",
     "when": "启动",
@@ -258,7 +257,6 @@
   },
   "runs": {
     "arrived": "接收数据",
-    "dayCounts": "运行 {{ran}}（失败 {{failed}}） · 跳过 {{skipped}}",
     "detailFailed": "无法加载此次运行的详情",
     "didFor": "alpacawork 执行的操作",
     "didNothing": "无",
@@ -338,7 +336,12 @@
       "failed": "失败",
       "tasks": "创建任务",
       "all": "全部"
-    }
+    },
+    "dayRan_other": "运行 {{count}}",
+    "dayFailed_other": "失败 {{count}}",
+    "dayWaiting_other": "等待 {{count}}",
+    "dayTrial_other": "试运行 {{count}}",
+    "daySkipped_other": "跳过 {{count}}"
   },
   "schedule": {
     "custom": "按设定时间（{{cron}}）",

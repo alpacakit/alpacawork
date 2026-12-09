@@ -8,7 +8,6 @@
     "returns": "Retorna",
     "run": "Execução",
     "takes": "Recebe",
-    "tasks": "Criação de tarefas",
     "throws": "Falha quando",
     "trigger": "Regra",
     "when": "Início",
@@ -280,7 +279,6 @@
   },
   "runs": {
     "arrived": "Dados",
-    "dayCounts": "Executadas {{ran}} (falhas {{failed}}) · Ignoradas {{skipped}}",
     "detailFailed": "Não foi possível carregar os detalhes desta execução",
     "didFor": "O que o alpacawork fez",
     "didNothing": "Nada",
@@ -364,7 +362,22 @@
       "failed": "Falhas",
       "tasks": "Tarefas criadas",
       "all": "Todas"
-    }
+    },
+    "dayRan_many": "Executadas {{count}}",
+    "dayRan_one": "Executada {{count}}",
+    "dayRan_other": "Executadas {{count}}",
+    "dayFailed_many": "{{count}} falhas",
+    "dayFailed_one": "{{count}} falha",
+    "dayFailed_other": "{{count}} falhas",
+    "dayWaiting_many": "{{count}} aguardando",
+    "dayWaiting_one": "{{count}} aguardando",
+    "dayWaiting_other": "{{count}} aguardando",
+    "dayTrial_many": "{{count}} testes",
+    "dayTrial_one": "{{count}} teste",
+    "dayTrial_other": "{{count}} testes",
+    "daySkipped_many": "{{count}} ignoradas",
+    "daySkipped_one": "{{count}} ignorada",
+    "daySkipped_other": "{{count}} ignoradas"
   },
   "schedule": {
     "custom": "Em horários definidos ({{cron}})",

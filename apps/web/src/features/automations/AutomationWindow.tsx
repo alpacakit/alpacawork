@@ -47,7 +47,7 @@ import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
 import type { Automation, Doc, Run, Version } from "./shape";
-import { aiName, aiWords, limitsText, reasonText, taskStateText, whenNotes, whenText } from "./words";
+import { aiName, aiWords, limitsText, reasonText, runWeight, taskStateText, whenNotes, whenText } from "./words";
 import { ENTRY_ROW, EntryFace } from "@/features/reader/EntryFace";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
@@ -356,7 +356,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   </div>;
   return <div ref={box} className="group/before-on"><BandFrame data-automation-band="before-on" title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
     action={onBack && <Button variant="outline" data-automation-band-back className={BAND_BUTTON} onClick={onBack}>{t("cancel")}</Button>}>
-    <SummaryGrid className="my-2 text-sm">
+    <SummaryGrid className="my-2 text-sm narrow:grid-cols-1 narrow:gap-y-1">
       {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} /></Fact>}
       {(!missing || review.findings.some(finding => finding.level === "must")) && review.state !== "running" && <Fact name={t("band.review")}><ReviewSummary review={review} /></Fact>}
       <DirectEffects version={latest} />
@@ -375,7 +375,7 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
   const isSignal = automationEventSource(facts.when.event) === "signal";
   const busiest = automation.enabled && !automation.awaitingEnable ? automation.week?.busiestDay ?? 0 : 0;
   const pills = aiWords(t, facts);
-  if (facts.limits.tasksPerRun > 0) pills.push(`${t("about.tasks")} ${t("outside.tasks", { count: facts.limits.tasksPerRun })}`);
+  if (facts.limits.tasksPerRun > 0) pills.push(t("outside.tasks", { count: facts.limits.tasksPerRun }));
   const direct = automation.live && outsideEffects(version).length > 0;
 
   const stages: { key: string; title: string; icon: IconName; action?: ReactNode; content: ReactNode }[] = [
@@ -444,11 +444,12 @@ function MadeTaskItem({ id, title, state }: { id: string; title: string; state: 
   const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(id, () => followTask(id), { opens: true });
   return <li className="border-b border-rule last:border-b-0">
     <button ref={anchor} type="button" data-automation-made-task={id}
-      className="flex w-full items-baseline gap-2 py-1.5 text-start text-sm hover:bg-row-hover narrow:min-h-10 narrow:items-center"
+      className="-mx-1 flex w-[calc(100%+0.5rem)] items-baseline gap-2 rounded-sm px-1 py-1.5 text-start text-sm hover:bg-row-hover narrow:min-h-10 narrow:items-center"
       {...prefetch} {...trigger}>
       <TaskId id={id} className="flex-none text-xs text-muted tabular-nums" />
       <span dir="auto" className="min-w-0 flex-1 truncate">{title}</span>
-      <span className="flex-none text-xs text-muted">{taskStateText(t, state)}</span>
+      <span className="flex-none text-xs text-muted whitespace-nowrap">{taskStateText(t, state)}</span>
+      <Icon name="right" className="size-3 flex-none text-muted" />
     </button>
     {card}
   </li>;
@@ -503,23 +504,32 @@ function LogPane({ automation }: { automation: Automation }) {
   const { t } = useTranslation("automations");
   const runs = useAutomationRuns(automation.id);
   const focused = useFocusedRun(state => state?.id === automation.id ? state.number : null);
+  const [highlighted, setHighlighted] = useState<number | null>(focused);
   const [filter, setFilter] = useState<LogFilter>("ran");
   const facts = (automation.live ?? automation.latest).facts;
   const all = runs.data ?? [];
   const ran = all.filter(run => run.state !== "skipped");
   const failed = all.filter(run => run.state === "failed");
   const skippedCount = all.length - ran.length;
+  const sum = (items: readonly Run[]) => items.reduce((total, run) => total + runWeight(run), 0);
+  const target = focused ?? highlighted;
   // If a specific skipped run is focused or there are only skipped runs, show all so nothing looks empty.
-  const effective: LogFilter = focused !== null && all.some(run => run.number === focused && run.state === "skipped")
+  const effective: LogFilter = target !== null && all.some(run => run.number === target && run.state === "skipped")
     ? "all" : filter === "ran" && ran.length === 0 && skippedCount > 0 ? "all" : filter;
   const shown = effective === "failed" ? failed : effective === "ran" ? ran : all;
   useEffect(() => {
-    if (focused !== null && runs.data) clearFocusedRun();
+    setHighlighted(focused);
+  }, [automation.id]);
+  useEffect(() => {
+    if (focused !== null) {
+      setHighlighted(focused);
+      if (runs.data) clearFocusedRun();
+    }
   }, [focused, runs.data]);
   return <div data-automation-runs>
     {automation.pendingSignal && <p data-automation-pending className="m-0 mb-2 text-sm text-muted">{t("runs.pending", { count: automation.pendingSignal.count })}</p>}
     {runs.data && all.length > 0 && (skippedCount > 0 || failed.length > 0) && <div role="group" aria-label={t("runs.filterLabel")} className="mb-2 flex flex-wrap gap-1">
-      {([["ran", ran.length], ["failed", failed.length], ["all", all.length]] as const).map(([key, count]) =>
+      {([["ran", sum(ran)], ["failed", sum(failed)], ["all", sum(all)]] as const).map(([key, count]) =>
         <button key={key} type="button" data-runs-filter={key} aria-pressed={effective === key} onClick={() => setFilter(key)}
           className={cn("rounded-sm px-2 py-1 text-xs transition-colors narrow:min-h-9",
             effective === key ? "bg-hover font-medium text-ink" : "text-muted hover:bg-row-hover hover:text-ink")}>
@@ -530,7 +540,7 @@ function LogPane({ automation }: { automation: Automation }) {
       : !runs.data ? <PendingRegion pending shape="reports" />
       : !all.length ? <Message tone="empty" size="line" title={t("runs.empty")} />
       : !shown.length ? <Message tone="empty" size="line" title={t("runs.emptyFiltered")} />
-      : <RunDays runs={shown} row={run => <RunRow automation={automation.id} run={run} facts={facts} autoOpen={focused === run.number} />} />}
+      : <RunDays runs={shown} row={run => <RunRow automation={automation.id} run={run} facts={facts} autoOpen={target === run.number} />} />}
   </div>;
 }
 

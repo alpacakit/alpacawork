@@ -192,13 +192,21 @@ export function knownWords(t: T, key: string): string | null {
   return words && words !== key && !words.endsWith(key) ? words : null;
 }
 
-/** One day's runs counted: how many ran, failed, or were skipped. */
-export function dayCounts(runs: readonly Pick<Run, "state" | "kind" | "folded">[]): { ran: number; skipped: number; failed: number } {
+/** Number of occurrences represented by a run row (folded skipped runs count all occurrences). */
+export const runWeight = (run: Pick<Run, "folded">) => 1 + (run.folded ?? 0);
+
+/** One day's runs counted: real runs that executed, failed, waiting, trials, and skipped. */
+export function dayCounts(runs: readonly Pick<Run, "state" | "kind" | "folded">[]): { ran: number; skipped: number; failed: number; waiting: number; trial: number } {
   const real = runs.filter(run => run.kind === "real");
-  const weight = (run: Pick<Run, "folded">) => 1 + (run.folded ?? 0);
-  const count = (states: readonly Run["state"][]) => real.filter(run => states.includes(run.state)).reduce((sum, run) => sum + weight(run), 0);
-  return { ran: count(["done", "failed", "running", "stopped"]),
-    skipped: count(["skipped"]), failed: count(["failed"]) };
+  const count = (items: readonly Pick<Run, "state" | "folded">[], states?: readonly Run["state"][]) =>
+    items.filter(run => !states || states.includes(run.state)).reduce((sum, run) => sum + runWeight(run), 0);
+  return {
+    ran: count(real, ["done", "failed", "running", "stopped"]),
+    failed: count(real, ["failed"]),
+    waiting: count(real, ["waiting"]),
+    trial: count(runs.filter(run => run.kind === "trial")),
+    skipped: count(real, ["skipped"]),
+  };
 }
 
 /** An operation the program asked of alpacawork, in words: "made task T52 and asked gpt-6.2-sol(medium)", "sent to hooks.slack.com". */
