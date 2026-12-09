@@ -523,7 +523,7 @@
     "savedBy": "Saved by alpacawork",
     "badge": "Built in",
     "about": "This automation comes with alpacawork.",
-    "notice": "alpacawork added an automation that finds reusable checks and snippets in instructions.",
+    "notice": "alpacawork added the built-in automation “Find reusable guidance in instructions”. It picks up reusable checks and snippets from your instructions.",
     "dismiss": "Got it",
     "changed": "Updates keep your changes. To go back, restore a version saved by alpacawork.",
     "installClaude": "Install Claude, then turn on this automation."
