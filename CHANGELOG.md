@@ -30,14 +30,14 @@ GitHub Release text, and folds the full list of pull requests below it by itself
 
 Questions put to you stand out in History, and an answered question can be opened again to read what was asked and how you answered. Task analysis shows the decisions you made each day and the tasks waiting for you.
 
-**Update:** Settings → Update, or `alpacawork deploy npm:alpacawork@0.1.15`. From 0.1.14, the update can run while agents are working. From 0.1.0-beta.9 or earlier, follow the [older-beta update instructions](https://github.com/alpacakit/alpacawork/blob/v0.1.1/CHANGELOG.md#011), using `alpacawork@0.1.15` in step 4.
+**Update:** Settings → Update, or `alpacawork deploy npm:alpacawork@0.1.15`. The database schema and Run execution format did not change from 0.1.14, so the update can run while agents are working. From 0.1.0-beta.9 or earlier, follow the [older-beta update instructions](https://github.com/alpacakit/alpacawork/blob/v0.1.1/CHANGELOG.md#011), using `alpacawork@0.1.15` in step 4.
 
 ### Highlights
-- **Questions in History.** A question put to you has a pale orange ground in History. Open an answered question to read its text, its choices as they were offered, and your answer. While an agent keeps working after asking, its question stays above the work card. ([#470](https://github.com/alpacakit/alpacawork/pull/470), [#477](https://github.com/alpacakit/alpacawork/pull/477), [#478](https://github.com/alpacakit/alpacawork/pull/478), [#481](https://github.com/alpacakit/alpacawork/pull/481), [#482](https://github.com/alpacakit/alpacawork/pull/482), [#484](https://github.com/alpacakit/alpacawork/pull/484))
+- **Questions in History.** A question waiting for your answer, or one you answered, has a pale orange ground in History while closed. Open an answered question to read its text, its choices as they were offered, and your answer. While an agent keeps working after asking, its question stays above the work card. ([#470](https://github.com/alpacakit/alpacawork/pull/470), [#477](https://github.com/alpacakit/alpacawork/pull/477), [#478](https://github.com/alpacakit/alpacawork/pull/478), [#481](https://github.com/alpacakit/alpacawork/pull/481), [#482](https://github.com/alpacakit/alpacawork/pull/482), [#484](https://github.com/alpacakit/alpacawork/pull/484))
 - **Your decisions and waiting tasks in analysis.** Analysis → Tasks shows how many decisions you made each day, how many tasks were waiting for your review or answer, and how long they had been waiting. ([#469](https://github.com/alpacakit/alpacawork/pull/469))
 - **Wasted tokens in analysis.** Analysis → AI usage shows the tokens spent on tasks that were stopped, are awaiting review or are on hold, and their share of each day's tokens. ([#471](https://github.com/alpacakit/alpacawork/pull/471))
 - **A larger coordinator conversation.** On a tall window, the coordinator conversation opens at three quarters of its room, and the restore button returns it to a size that is clearly smaller. Dragging its edges to resize it is smooth. ([#476](https://github.com/alpacakit/alpacawork/pull/476), [#485](https://github.com/alpacakit/alpacawork/pull/485))
-- **Agents follow your project's rules more closely.** The coordinator applies the project policy's model rules when it places a task's owner, and links each exchange about a task to that task's History. When you point out a fault in a result, the owner also fixes or adds the check that should have caught it. ([#448](https://github.com/alpacakit/alpacawork/pull/448), [#475](https://github.com/alpacakit/alpacawork/pull/475), [#487](https://github.com/alpacakit/alpacawork/pull/487), [#494](https://github.com/alpacakit/alpacawork/pull/494))
+- **Agents follow your project's rules more closely.** The coordinator applies the project policy's model rules when it places a task's owner, and links each exchange about a task to that task's History. When you point out a fault in a result, the owner also fixes or adds the check that should have caught it, and owners look for reusable checks again when the kind of work changes. ([#448](https://github.com/alpacakit/alpacawork/pull/448), [#475](https://github.com/alpacakit/alpacawork/pull/475), [#487](https://github.com/alpacakit/alpacawork/pull/487), [#494](https://github.com/alpacakit/alpacawork/pull/494))
 
 ### Screens
 - The analysis line of AI environment changes keeps its place when you switch periods and is easier to read. ([#479](https://github.com/alpacakit/alpacawork/pull/479))
@@ -47,10 +47,9 @@ Questions put to you stand out in History, and an answered question can be opene
 - Links and buttons in History rows take clicks reliably. ([#493](https://github.com/alpacakit/alpacawork/pull/493))
 - After you return to the page on a phone or switch back to the tab, an opened task shows its latest state at once instead of after several seconds. ([#468](https://github.com/alpacakit/alpacawork/pull/468))
 - On a slow connection, History's drawers and reports open without jumping, and History stays at full opacity while the task refreshes. ([#473](https://github.com/alpacakit/alpacawork/pull/473), [#480](https://github.com/alpacakit/alpacawork/pull/480))
-- Status labels in list rows update when you open or switch tasks. ([#491](https://github.com/alpacakit/alpacawork/pull/491))
 
 ### Faster
-- Opening or switching tasks redraws less of the task list and History. ([#488](https://github.com/alpacakit/alpacawork/pull/488), [#490](https://github.com/alpacakit/alpacawork/pull/490))
+- Opening or switching tasks redraws less of the task list and History, including the status times in list rows. ([#488](https://github.com/alpacakit/alpacawork/pull/488), [#490](https://github.com/alpacakit/alpacawork/pull/490), [#491](https://github.com/alpacakit/alpacawork/pull/491))
 
 If alpacawork helps you, a ⭐ on GitHub is welcome.
 
