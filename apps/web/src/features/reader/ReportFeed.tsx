@@ -344,9 +344,8 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   const turns = useMemo(() => placed === liveTurn ? everyTurn : everyTurn.filter(turn => turn !== liveTurn), [everyTurn, placed, liveTurn]);
   const days = useMemo(() => feedDays(turns), [turns]);
   const selfFlow = useMemo((): Flow => { const owner = { party: "self", taskId: task.id, role: "owner" } as const; return { from: owner, to: owner }; }, [task.id]);
-  const activePlaced = useContext(HasWorkingRows) ? placed?.key : undefined;
-  const layout = useMemo(() => buildFeedLayout(days, activePlaced, selfFlow), [days, activePlaced, selfFlow]);
-  const totalPlaces = useMemo(() => countLayoutPlaces(layout), [layout]);
+  const basePlan = useMemo(() => buildFeedLayout(days, placed?.key, selfFlow), [days, placed?.key, selfFlow]);
+  const totalPlaces = useMemo(() => countLayoutPlaces(basePlan), [basePlan]);
   // Until its turn is drawn the card stands at the top of History, but not over a question or review waiting on you that
   // the work going on asked: it stands under that one's turn, as turnRail places it once its turn is drawn.
   const askedNow = useMemo(() => {
@@ -369,7 +368,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
   useEffect(() => { opening.current = false; }, []);
   // Short feeds and older pages already fit without staging; longer first screens advance one chunk per committed frame.
   // Toggling an already-drawn row writes `event` too; only an unmounted target (or jump/image) flushes the rest at once.
-  const needsAll = !!(picked ?? imageId) || (!!event && !layoutHasEvent(sliceLayout(layout, shownPlaces), event));
+  const needsAll = !!(picked ?? imageId) || (!!event && !layoutHasEvent(sliceLayout(basePlan, shownPlaces), event));
   if (needsAll && shownPlaces !== Infinity) setShownPlaces(Infinity);
   const placeLimit = needsAll || (pages?.length ?? 0) > 1 ? Infinity : shownPlaces;
   const partial = held && placeLimit < totalPlaces;
@@ -755,7 +754,7 @@ const Feed = memo(function Feed({ task, people, onFollow, waitFrom, first }: Fee
           turn of a question or review waiting on you that it asked (askedNow). */}
       {!placed && !askedNow && workingRow}
       <AssignedRow task={task} />
-      {layout.length > 0 && <FeedDays plan={layout} self={selfFlow} limit={placeLimit}
+      {basePlan.length > 0 && <FeedDays days={days} placed={placed?.key} basePlan={basePlan} self={selfFlow} limit={placeLimit}
         rowTask={rowTask} historyPv={historyPv} historyHeads={historyHeads} agentAt={agentAt} chosen={chosen}
         flashKey={flash?.key ?? null} firstReportKey={firstReport?.key ?? null} standing={standing}
         workOpen={workOpen} workRowStates={workRowStates} openLivePeople={openLivePeople}
@@ -941,7 +940,9 @@ function buildLiveWork({ turn, liveWorkingTurn, workOpen, historyHeads, historyP
 }
 
 type FeedDaysProps = {
-  plan: FeedLayout;
+  days: readonly FeedDay[];
+  placed?: string;
+  basePlan: FeedLayout;
   self: Flow;
   limit: number;
   rowTask: RowTask;
@@ -970,15 +971,18 @@ type FeedDaysProps = {
 };
 
 /**
- * Slice the memoized feed layout to `limit` places. Opening a row or advancing staged chunks reuses
+ * Slice the memoized feed layout to `limit` places. Reuses `basePlan` when `HasWorkingRows` agrees with `placed`,
+ * and otherwise rebuilds via the same `buildFeedLayout` owner. Opening a row or advancing staged chunks reuses
  * untouched day and turn references so already-mounted rows do not re-render.
  */
-const FeedDays = memo(function FeedDays({ plan, self, limit, ...shared }: FeedDaysProps) {
+const FeedDays = memo(function FeedDays({ days, placed, basePlan, self, limit, ...shared }: FeedDaysProps) {
+  const active = useContext(HasWorkingRows) ? placed : undefined;
+  const plan = useMemo(() => active === placed ? basePlan : buildFeedLayout(days, active, self), [active, placed, basePlan, days, self]);
   const shown = useMemo(() => sliceLayout(plan, limit), [plan, limit]);
   return <>{shown.map(day => <FeedDaySection key={day.key} day={day} self={self} {...shared} />)}</>;
 });
 
-type FeedDaySectionProps = Omit<FeedDaysProps, "plan" | "limit"> & { day: FeedLayout[number] };
+type FeedDaySectionProps = Omit<FeedDaysProps, "days" | "placed" | "basePlan" | "limit"> & { day: FeedLayout[number] };
 
 /**
  * A day's turns. Every row keeps the same room after it (ROW_ROOM) and its own line runs the whole of it, so the rail
