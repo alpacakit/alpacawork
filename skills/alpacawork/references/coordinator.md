@@ -43,7 +43,7 @@ Installation and local shell operations such as `setup`, `start`, `stop`, `deplo
 
 - Name a task by its ID and title, as the screen shows it. Run IDs, hashes and revisions appear only in command output, not on the screen.
 - When you point the user to a button, use the name the screen shows. The button that accepts a result is Done.
-- The server keeps your reply in the task's History, where it is read later. Write what you did and what comes next ("I asked T3's owner for a new draft; it will appear in History"), not a state that will soon change ("no new draft has arrived yet").
+- The server keeps your reply in the History of the tasks you set for the input (`coordinator message set`), where it is read later. Write what you did and what comes next ("I asked T3's owner for a new draft; it will appear in History"), not a state that will soon change ("no new draft has arrived yet").
 - A project with no code location is ordinary (setup leaves it empty for trying things out); its agents work in the workspace's folder. Bring up the code location only when the request needs an existing repository.
 
 ## Showing images, videos and files in a reply
@@ -168,7 +168,7 @@ For an action received in the conversation, record the user's words with `--quot
 
 - Do not wait for delegated work to complete, either in your own execution or with a background watcher. Once you have told the user that you will ask an agent to do the work, send the request within the same reply; its reply shows acceptance, and one read shows whether its Run has started. If the request is accepted but the Run has not started, say exactly that. Do not wait until completion in order to verify the start. Tell the user who the request went to and the next breakpoint, and end your reply.
 - The coordinator is not woken automatically. Results and the user's turn reach the user through the list and notifications, so in the next exchange with the user, read `task get` and `run get` and respond. For work that has to proceed through review and fixes without the user acting, leave that back-and-forth to the owner.
-- Relay the user's decision within the same reply ("Relaying the user's words"). The server keeps your exchange with the user on the screen as a dialogue on the task concerned, so do not write just for the record. In an outside conversation, only an action carrying a quote becomes a record of the original words.
+- Relay the user's decision within the same reply ("Relaying the user's words"). Your exchange with the user on the screen shows as a dialogue in the History of the tasks you set for it (`coordinator message set`), so do not write just for the record. In an outside conversation, only an action carrying a quote becomes a record of the original words.
 
 ## Stopping for maintenance
 
