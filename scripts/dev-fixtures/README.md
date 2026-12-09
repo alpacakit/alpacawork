@@ -97,8 +97,8 @@ Use this procedure only with approved production data to rehearse a migration in
    To check what production currently runs, run `alpacawork version` (not listed in `alpacawork -h`; unlike `alpacawork --version`, which prints only the version number, `alpacawork version` prints JSON with `version`, `source` as the 40-character Git commit SHA, `format`, and `schema`) or read `current/SOURCE` inside the `releases` directory recorded in `${XDG_CONFIG_HOME:-~/.config}/alpacawork/installation.json`.
    `rehearsal-control-copy.ts` accepts a production database at the same schema or an earlier migration prefix of this checkout, and refuses a database containing migrations unknown to this checkout (for example, when production is newer).
 
-2. **Stop production.**
-   Run `alpacawork stop` and confirm it is stopped with `alpacawork status`.
+2. **Wait for Runs to finish, then stop production.**
+   A copy taken while Runs are unfinished cannot be migrated (step 6 refuses it). Run `alpacawork run list` and wait until its `runs` list is empty, then run `alpacawork stop` and confirm it is stopped with `alpacawork status`.
    `rehearsal-control-copy.ts` only reads the source control database (`mode=ro`) and never modifies production files.
 
 3. **Create a private rehearsal directory and copy only needed non-database files.**
@@ -133,15 +133,22 @@ Use this procedure only with approved production data to rehearse a migration in
    agents: {}
    ```
 
-   Only profiles explicitly listed under `agents:` exist (omitted built-in profiles are not enabled by default), so `agents: {}` disables every agent profile.
-   - From the target checkout built in step 1, run the migration and start the server against the rehearsal directory only:
+   These two lines are a complete config. Only profiles explicitly listed under `agents:` exist (omitted built-in profiles are not enabled by default), so `agents: {}` disables every agent profile.
+   - From the target checkout built in step 1, check the copy first. In the JSON output, `unfinishedRuns` must be `[]`:
+
+   ```sh
+   node apps/backend/dist/backend.js --workspace /absolute/private-rehearsal workspace maintenance --mode inspect
+   ```
+
+   If it lists Runs, the copy was taken while they were unfinished and the migration will refuse it. Remove the rehearsal directory and start again from step 2.
+   - Migrate, then start the server against the rehearsal directory only:
 
    ```sh
    node apps/backend/dist/backend.js --workspace /absolute/private-rehearsal workspace maintenance --mode migrate
    node apps/backend/dist/backend.js --workspace /absolute/private-rehearsal workspace serve --port 0
    ```
 
-   Check that `unfinishedRuns` in the JSON output of `workspace maintenance --mode migrate` (or `--mode inspect`) is `[]` before serving: migration itself refuses if any unfinished or queued Runs remain, tasks awaiting review do not wake agents on their own, and `agents: {}` with `automatic_per_placement: 0` prevents any new or automatic AI launch once served.
+   Tasks awaiting review do not wake agents on their own, and `agents: {}` with `automatic_per_placement: 0` prevents any new or automatic AI launch once served.
    Passing `--port 0` and omitting `--public-host` (without registering it in `tailscale serve`) binds only to a free loopback port on `127.0.0.1` and keeps the rehearsal off the production VPN address; `workspace serve` prints the chosen URL (`{"url":"http://127.0.0.1:<port>",...}`) to stdout in that terminal. Because `workspace serve` loads `${XDG_CONFIG_HOME:-~/.config}/alpacawork/env` on startup, set `XDG_CONFIG_HOME` to an empty temporary directory when starting `serve` if you also want to keep API keys in that file out of the rehearsal process.
 
 7. **Clean up after the rehearsal.**
