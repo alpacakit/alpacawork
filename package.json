@@ -1,6 +1,6 @@
 {
   "name": "alpacawork",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "description": "Run Claude Code, Codex and other supported agents from one chat. Assign tasks, follow their progress and review results from your computer or phone.",
   "keywords": [
     "ai-agents", "ai", "claude-code", "codex", "coding-agents", "ai-coding", "agentic-coding",
