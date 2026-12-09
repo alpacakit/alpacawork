@@ -1,6 +1,6 @@
 /* Keep the compact search field in front of an overlapping reader without narrowing the list underneath it.
    The list's right inset has 36px beyond its reservation; the reader's right gap is 12px. */
-[data-search-row][data-docked] {
+[data-page][data-docked] [data-search-row] {
   padding-inline-end: max(0px, calc(var(--window-fit) - var(--window-reserve) - 24px));
 }
 

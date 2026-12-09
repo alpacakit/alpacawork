@@ -7,12 +7,12 @@ import { endTime } from '@/features/telemetry/count';
 import { useObserveRead } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
 import { ReaderSwipe } from './swipe-answer';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { windowBox, WindowWidthHandle } from "@/features/shell/docked-window";
 import { openTaskLink } from "@/state/bootstrap";
 import { closeReaderStep, isTurnSequenceNavigation } from "@/state/history-step";
-import { LiveReaderPeopleContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useReadState, useTaskDetail, useReaderTask, useWorkspaceInfo } from "@/data/queries";
+import { LiveReaderPeopleContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useTaskDetail, useTaskHistoryDisplay, useTaskRefreshing, useReaderTask, useWorkspaceInfo } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { historyWindowRefused, moveHistoryToLatest } from "@/data/history-resource";
 import { useQueryClient } from "@tanstack/react-query";
@@ -104,11 +104,10 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   const card = useMemo(() => reader.open && selected ? { taskId: selected } : null, [reader.open, selected, cardVersion]);
   const sitting = <ReaderSitting key="sitting" card={card} taskId={task?.id} byHand={!reader.turnSequence} />;
   // The row shows the header at once; the about and files panes wait for the opened view (body, log, files, requests).
-  const { detail, failure, refreshing, query: view, assessment, fetching, viewSettled, presentation, retry: retryRead } = useTaskDetail(open ? task : undefined, pane === "task");
+  const { detail, failure, query: view, assessment, fetching, viewSettled, presentation, retry: retryRead } = useTaskDetail(open ? task : undefined, pane === "task");
   // The reports do not wait for it: a held History is drawn with the row, and what only the view says (its questions,
   // its review band, its images) joins it when the view arrives.
   const root = useWorkspaceInfo((info) => info.root);
-  const history = useReadState(["task-history", root, open && pane === "task" && task ? task.id : ""]);
   const client = useQueryClient();
   // When the wait for what the reader shows began: this opening, of this task, on this pane. Its placeholders, one
   // taking over from another as the reads move on (RegionSkeleton), keep this one time. With nothing of History held as
@@ -121,8 +120,9 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   // Waited once, it is not waited for again: a view read again after it failed leaves what was drawn.
   if (detail || !view.isPending) waiting.current.waited = true;
   const waits = first && !waiting.current.waited;
-  const reports = useMemo(() => detail ?? (open && pane === "task" && task && history.assessment.display && !waits ? rowDetail(task) : undefined),
-    [detail, open, pane, task, history.assessment.display, waits]);
+  const history = useTaskHistoryDisplay(root, open && pane === "task" && task ? task.id : "", !waits);
+  const reports = useMemo(() => detail ?? (open && pane === "task" && task && history.display && !waits ? rowDetail(task) : undefined),
+    [detail, open, pane, task, history.display, waits]);
   // What was read is shown as its group's assessment allows; the held DOM stays mounted either way.
   const offline = useConnection((state) => state.offline);
   const hidden = hidesHeldContent(assessment, fetching, !!detail) && !(pane === "task" && reports);
@@ -190,8 +190,8 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   // that rule as the screen's line does for the feed. It goes with the rule when that is scrolled away; each task's
   // reads are its own. The line shows a refresh of readable content. Before content arrives, the placeholder or
   // retry button shows the wait.
-  const shownRead = !(presentation.kind === "written" && !detail) && (pane === "task" ? !!reports && history.assessment.display : !!detail);
-  const reading = shownRead && <ReadingLine key={task.id} reading={refreshing} className="absolute inset-x-0 top-full z-1" />;
+  const shownRead = !(presentation.kind === "written" && !detail) && (pane === "task" ? !!reports && history.display : !!detail);
+  const reading = shownRead && <ReaderReadingLine key={task.id} root={root} taskId={task.id} reports={pane === "task"} />;
   const surface = <>
     <ReaderOperationStatus />
     <aside
@@ -289,6 +289,12 @@ function ReaderBody({ headingFirst, measuredTask, children }: { headingFirst: bo
   useEffect(() => { if (shown && measuredTask) endTime('task', measuredTask); }, [shown, measuredTask]);
   return shown ? children : null;
 }
+
+/** Isolates refresh-status subscriptions so background fetch flips never redraw the Reader surface. */
+const ReaderReadingLine = memo(function ReaderReadingLine({ root, taskId, reports }: { root: string; taskId: string; reports: boolean }) {
+  const refreshing = useTaskRefreshing(root, taskId, reports);
+  return <ReadingLine reading={refreshing} className="absolute inset-x-0 top-full z-1" />;
+});
 
 /**
  * The reader's sitting, kept beside what it draws: which questions it goes on through and what it reads ahead follow

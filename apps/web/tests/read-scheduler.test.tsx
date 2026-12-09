@@ -1,5 +1,6 @@
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import type { TurnHead } from '@alpacawork/contract';
 import type { IndexPatchDTO, ProjectedIndexDTO } from '@alpacawork/contract/control';
 import { readScheduler, startReadScheduler } from '../src/data/read-scheduler';
 import { applyConnection, useConnection } from '../src/data/connection';
@@ -28,7 +29,7 @@ function clock() {
   return { window, run: () => { for (const [id, run] of [...timers]) { timers.delete(id); run(); } } };
 }
 
-function screen(value = plain, navigationReady = true) {
+function screen(value = plain, navigationReady = true, turnsByTask: Record<string, Record<string, TurnHead>> = {}) {
   useViewStore.setState({ navigationReady, project: null, query: '', analysis: null });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const reader = clock();
@@ -41,13 +42,16 @@ function screen(value = plain, navigationReady = true) {
   const failing = new Set<string>();
   vi.spyOn(globalThis, 'fetch').mockImplementation(url => new Promise<Response>(resolve => {
     const query = new URL(String(url), 'http://x'), id = query.searchParams.get('task')!;
-    const kind = query.pathname.split('/').pop() as 'view' | 'files' | 'history' | 'checklist';
-    asked.push(`${kind} ${id}`);
+    const kind = query.pathname.split('/').pop() as 'view' | 'files' | 'history' | 'checklist' | 'turns';
+    const turnKeys = kind === 'turns' ? (query.searchParams.get('turns') ?? '').split(',').filter(Boolean) : [];
+    asked.push(kind === 'turns' ? `turns ${id} ${turnKeys.join(',')}` : `${kind} ${id}`);
     const sourcePv = (client.getQueryData<ProjectedIndexDTO>(indexKey)?.sourcePv ?? 0) as number;
+    const taskTurns = turnsByTask[id];
     const body = kind === 'view' ? { ...viewsOf(value, sourcePv).find(each => each.task.id === id)! }
       : kind === 'files' ? { generation: 'a', sourcePv, files: [] }
       : kind === 'checklist' ? { summary: { unchecked: 0, ok: 1, ng: 0, excluded: 0 }, senders: {}, groups: [] }
-      : { generation: 'a', sourcePv, events: [], oldestKey: null, hasOlder: false, tasks: {} };
+      : kind === 'turns' ? { turns: Object.fromEntries(turnKeys.map(key => [key, { version: taskTurns?.[key]?.version ?? 'v1', ms: 100, tokens: 10, toResult: true, seats: [], jobs: [], notes: [], working: [], verdicts: [] }])) }
+      : { generation: 'a', sourcePv, events: [], oldestKey: null, hasOlder: false, tasks: {}, ...(taskTurns ? { turns: taskTurns } : {}) };
     const answer = () => resolve(failing.has(`${kind} ${id}`)
       ? new Response(JSON.stringify({ error: { code: 'unavailable', message: 'busy' } }), { status: 503, headers: { 'content-type': 'application/json' } })
       : new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } }));
@@ -285,4 +289,41 @@ test('an unread review list issues no detail reads until a task is opened', asyn
   raise(s.client, { T1: 3 });
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(s.asked).toEqual(['view T41', 'files T41', 'history T41']);
+});
+
+test('opening a task on History prefetches newest worked turns in one batch without prefetching on pointer or next', async () => {
+  const headAt = (minute: number, seats: number, version = `v${minute}`): TurnHead => ({
+    from: `2026-12-09T10:${String(minute).padStart(2, '0')}:00.000Z`,
+    to: null, seats, version, live: false, reasons: [],
+  });
+  const t1Turns: Record<string, TurnHead> = {
+    'turn-empty': headAt(50, 0),
+    ...Object.fromEntries(Array.from({ length: 9 }, (_, idx) => [`turn-${idx + 1}`, headAt(idx + 1, 2)])),
+  };
+  const s = screen(plain, true, { T1: t1Turns, T2: { 'turn-t2': headAt(10, 2) }, T4: { 'turn-t4': headAt(10, 2) } });
+
+  // Pointer and next read-ahead fetch History without fetching turns.
+  s.scheduler.pointed('T2');
+  await eventually(() => { s.rest(); expect(s.asked).toEqual(['view T2', 'files T2', 'history T2']); });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(s.asked.some(entry => entry.startsWith('turns '))).toBe(false);
+
+  // Opening T1 on History prefetches the newest 8 worked turns (skipping seats: 0 and oldest turn-1) in one batch.
+  s.scheduler.opened('T1', true);
+  await eventually(() => expect(s.asked).toContain('turns T1 turn-9,turn-8,turn-7,turn-6,turn-5,turn-4,turn-3,turn-2'));
+  const afterOpen = s.asked.length;
+
+  // Re-opening T1 when cached turn versions already match issues no duplicate turns request.
+  s.scheduler.opened('T1', true);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(s.asked).toHaveLength(afterOpen);
+
+  // Switching away while T4's History is still in flight cancels T4's opening turn prefetch.
+  s.hold(true);
+  s.scheduler.opened('T4', true);
+  await eventually(() => expect(s.asked).toContain('history T4'));
+  s.scheduler.opened('T2', false);
+  s.answerAll();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(s.asked.some(entry => entry.startsWith('turns T4'))).toBe(false);
 });

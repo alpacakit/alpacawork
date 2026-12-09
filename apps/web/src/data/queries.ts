@@ -446,27 +446,65 @@ export function useTaskHistory(root: string, id: string) {
 export function useTaskDetail(task: Task | undefined, reports = false) {
   const root = useWorkspaceInfo((info) => info.root);
   const client = useQueryClient();
-  const query = useQuery({ ...resources.taskView(root, task?.id ?? ""), enabled: !!task });
-  const filesQuery = useQuery({ ...resources.taskFiles(root, task?.id ?? ""), enabled: !!task });
-  const files = useCacheSnapshot(() => task ? heldTaskFiles(client, root, task.id) : undefined, Object.is, [root, task?.id]);
+  const offline = useConnection((state) => state.offline);
+  const id = task?.id ?? "";
+  // Subscribe only to query errors here; the unified snapshot below owns qualified view/files state without split commits.
+  const query = useQuery({ ...resources.taskView(root, id), enabled: !!task, notifyOnChangeProps: ['error', 'isError'] });
+  const filesQuery = useQuery({ ...resources.taskFiles(root, id), enabled: !!task, notifyOnChangeProps: ['error', 'isError'] });
   // The parent that qualifies this group also owns both acquisitions. If the History proof expires,
   // ReportFeed can unmount; its child observer must not be the only thing keeping recovery active.
-  const history = useQuery({ ...resources.history(root, task?.id ?? ''), enabled: !!task && reports });
+  const history = useQuery({ ...resources.history(root, id), enabled: !!task && reports, notifyOnChangeProps: ['error'] });
   // The existing group assessment owns display; raw Query data cannot bypass its identity/refusal gates.
-  const { assessment, fetching, refreshing, viewSettled, view } = useTaskReadState(root, task?.id ?? '', reports);
+  const snapshot = useCacheSnapshot(() => {
+    const reads = taskReadState(client, root, id, reports);
+    const view = reads.view;
+    // Do not publish files before the view arrives; detail needs both, so early files arrival must not split Reader commits.
+    const files = task && view ? heldTaskFiles(client, root, id) : undefined;
+    const held = !!(task && view && view.task.id === task.id && files);
+    const fetching = (offline || held && !reads.assessment.display)
+      && [["task", root, id], ["task-history", root, id]].slice(0, reports ? 2 : 1)
+        .some(key => readQuery(client, key)?.state.fetchStatus === "fetching");
+    return { assessment: reads.assessment, view, files, viewSettled: reads.viewSettled, fetching };
+  }, (a, b) => a.assessment.state === b.assessment.state && a.assessment.display === b.assessment.display
+    && a.assessment.project === b.assessment.project && a.fetching === b.fetching
+    && a.view === b.view && a.files === b.files && a.viewSettled === b.viewSettled, [root, id, reports, offline, !!task]);
+  const { assessment, view, files, viewSettled, fetching } = snapshot;
   const detail = useMemo(() => task && view && view.task.id === task.id ? taskDetail(task, view, files) : undefined, [task, view, files]);
-  const presentation = readerPresentation(client, root, task?.id ?? '');
-  const retry = () => recoverReads(client, [resources.taskView(root, task?.id ?? '').queryKey, resources.taskFiles(root, task?.id ?? '').queryKey,
-    ...(reports ? [resources.history(root, task?.id ?? '').queryKey] : [])]);
+  const presentation = readerPresentation(client, root, id);
+  const retry = () => recoverReads(client, [resources.taskView(root, id).queryKey, resources.taskFiles(root, id).queryKey,
+    ...(reports ? [resources.history(root, id).queryKey] : [])]);
   // Loadable consumes the qualified group, not the Task GET's unrelated success status.
   const error = query.error ?? filesQuery.error ?? (reports ? history.error : null);
   // Whether the view is held and shown (detail) and whether its last read failed (failure) are separate: a held view
   // stays on screen while a failed read of it, or of its folder's files, is said and both can be read again (retry).
   const failure = query.isError ? query.error : filesQuery.isError ? filesQuery.error : null;
-  return { detail, failure, refreshing, query: { isPending: !detail && !error, isError: !detail && !!error,
+  return { detail, failure, query: { isPending: !detail && !error, isError: !detail && !!error,
     isFetching: fetching, error, refetch: async (options?: Parameters<typeof query.refetch>[0]) => {
       await ensureReadAnchor(client); return query.refetch(options);
     } }, assessment, fetching, viewSettled, presentation, retry };
+}
+
+/** Narrow History read view for Reader: tracks only display availability (when needed) and refusal error, never fetch churn. */
+export function useTaskHistoryDisplay(root: string, id: string, trackDisplay = true) {
+  const client = useQueryClient();
+  return useCacheSnapshot(() => {
+    if (!id) return { display: false, error: null as unknown };
+    const state = readState(client, ["task-history", root, id]);
+    return { display: trackDisplay && state.assessment.display, error: state.error };
+  }, (a, b) => a.display === b.display && a.error === b.error, [root, id, trackDisplay]);
+}
+
+/** Whether an opened Task's current reads (excluding older History pages) are actively fetching. */
+export function useTaskRefreshing(root: string, id: string, reports: boolean): boolean {
+  const client = useQueryClient();
+  return useCacheSnapshot(() => {
+    if (!id) return false;
+    return [["task", root, id], ["task-history", root, id]].slice(0, reports ? 2 : 1)
+      .some(key => {
+        const query = readQuery(client, key);
+        return query?.state.fetchStatus === "fetching" && readExecution(query)?.plan.kind !== 'older';
+      });
+  }, Object.is, [root, id, reports]);
 }
 
 /** A Task's own view without its folder's files, for what reads only its title, settings and values (a project's settings). */
