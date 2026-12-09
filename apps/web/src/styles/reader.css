@@ -75,13 +75,20 @@
 [data-report-feed] li.turn-row { scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-over) + 4.5rem); }
 [data-reader-content] { isolation: isolate; }
 /* The reader holds the pressed row in script. Keep the browser's anchoring out of that decision and leave
- * enough scroll range for the script to position the row even when the content shrinks. */
+ * enough scroll range for the script to position the row even when the content shrinks. The scroller writes the floor
+ * on every step of a wheel scroll; inherited, each write restyled the whole column (near two thousand elements a step),
+ * so it is registered as not inherited and the ::after below takes the scroller's value. */
+@property --reader-scroll-floor {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 [data-reader-content] {
-  --reader-scroll-floor: 0px;
   position: relative;
   overflow-anchor: none;
 }
 [data-reader-content]::after {
+  --reader-scroll-floor: inherit;
   content: "";
   position: absolute;
   inset-inline-start: 0;
