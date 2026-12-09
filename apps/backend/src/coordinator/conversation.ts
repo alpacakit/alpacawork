@@ -83,7 +83,7 @@ function shown(db: DatabaseSync, tx: RunTransaction, conversation: Conversation,
  * the words answer, the files.
  */
 function launchText(id: string, message: CoordinatorMessage, body: string, files: readonly (readonly [string, string])[]) {
-  return [`Request ID of this input: ${id}. Add --source-request ${id} to the records of what you do for this input, and before you end the reply set the tasks this exchange belongs to with \`alpacawork coordinator message set --message ${id}\` (--tasks or --none).`, body,
+  return [`Request ID of this input: ${id}. Add --source-request ${id} to the records of what you do for this input, and if this exchange is about any tasks, link it to all of them with \`alpacawork coordinator message set --message ${id} --tasks <IDs>\` before you end the reply.`, body,
     message.intent === null ? '' : `Screen action: ${JSON.stringify(message.intent)}`,
     message.answers === undefined ? '' : `Questions being answered: ${JSON.stringify(message.answers)}`,
     ...files.map(([name, file]) => `![${name}](${file})`)].filter(Boolean).join('\n');
