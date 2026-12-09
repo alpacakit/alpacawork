@@ -5,7 +5,7 @@ import { readerTurn } from '@/features/reader/submission';
 import type { Task } from '@/data/types';
 import { clearedEditableIntent, editableIntentValues } from './editable-intent';
 import { create } from 'zustand';
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
 import { useStoredDraft, useDraftStore, draftKey, transferDraft, writeDrafts } from '@/features/forms/draft-store';
 import { useWorkspaceInfo } from '@/data/queries';
 import { useConversation, type AnswerAt } from '../coordinator';
@@ -36,7 +36,8 @@ export function useInputDraft() {
   const voiceKey = useVoiceLock(state => state.key);
   const id = useConversation(state => state.conversation?.id) ?? 'loading';
   const root = useWorkspaceInfo(info => info.root);
-  useMemo(() => {
+  // Moved once committed, before the draft opens under the conversation (useStoredDraft): drawing never writes it.
+  useLayoutEffect(() => {
     if (id === 'loading') return;
     transferDraft(draftKey(root, 'coordinator', 'loading'), draftKey(root, 'coordinator', id), (source, target) => {
       if (!target || target.status === 'saved') return source;

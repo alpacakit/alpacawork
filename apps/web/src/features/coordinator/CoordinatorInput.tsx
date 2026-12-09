@@ -260,7 +260,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   }, []);
   // The button's short waits (serve reached again, the last message's admission) do not dim it; a press in one sends once
   // the wait ends, what was written then and no more: written on since, it is not sent (useSteadyControl). Having
-  // nothing to send shows at once.
+  // nothing to send shows at once, as does a draft storage that refuses writes, which lasts for the page.
   const steady = useSteadyControl(!canSend, writtenIn(draft.entry.values));
   const shownNow = useRef(shown);
   shownNow.current = shown;
@@ -348,7 +348,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           {launch.ready && <span className="flex min-w-0 flex-1"><CoordinatorStatus next={launch.next} /></span>}
           <span className="flex flex-none">
           {/* Initial release: voice.enabled && !content ? <VoiceInput voice={voice} disabled={unreachable} round className={cn(inputSpeak, inputFinger)} /> : */}<Button type="submit" data-ask-send className={action}
-            aria-label={t('coordinatorCard.send')} title={closing ? t('coordinatorCard.clearingHint') : undefined} disabled={steady.disabled || !content} onClick={steady.press()}><Icon name="plane" className="size-4" /></Button>
+            aria-label={t('coordinatorCard.send')} title={closing ? t('coordinatorCard.clearingHint') : undefined} disabled={steady.disabled || !content || draft.unavailable} onClick={steady.press()}><Icon name="plane" className="size-4" /></Button>
           </span>
           </span>
         </div>}
