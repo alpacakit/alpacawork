@@ -1,4 +1,4 @@
-import { connectionRequest, initialMethod, savedMethod } from './connection.js';
+import { connectionRequest, firstRunNotice, initialMethod, savedMethod } from './connection.js';
 import { pageSettings } from './messages.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -80,17 +80,20 @@ for (const type of ['click', 'input']) {
 try {
   const settings = await invoke('read_server_url');
   const localSetup = settings.localSetupSupported === true;
+  const localDiscovery = settings.localDiscoverySupported === true;
   const issue = settings.readFailed ? 'read' : params.get('issue') ?? '';
   methods.querySelector('[data-method="setup"]').hidden = !localSetup;
+  // Without a way to find a server on this computer, the form asks for its URL.
+  methods.querySelector('[data-method="auto"]').hidden = !localDiscovery;
   const saved = savedMethod(settings);
   if (saved && issue !== 'localUnavailable') methods.querySelector(`[data-method="${saved}"] .in-use`).hidden = false;
   address.value = settings.current ?? '';
-  radio(initialMethod({ ...settings, localSetup, issue })).checked = true;
+  radio(initialMethod({ ...settings, localSetup, localDiscovery, issue })).checked = true;
   showChoice();
   setEditable(true);
   // On first launch no server is a starting point, not a failure.
   if (issue === 'localUnavailable') {
-    say(notice, localSetup ? 'firstRun' : 'localUnavailable', 'info');
+    say(notice, firstRunNotice({ localSetup, localDiscovery }), 'info');
   } else {
     showIssue(issue);
   }

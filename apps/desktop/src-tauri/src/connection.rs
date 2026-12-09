@@ -145,7 +145,14 @@ impl ServerConnection {
         // GET requests even when a proxy or route rejects HEAD.
         // Only the response headers matter here. The webview owns redirects,
         // authentication, cookies, and rendering.
-        self.http
+        // A server on this computer is reached directly, so a configured proxy
+        // cannot decide whether the app waits forever.
+        let client = if is_loopback(url) {
+            &self.loopback
+        } else {
+            &self.http
+        };
+        client
             .get(url.clone())
             .send()
             .await
@@ -251,6 +258,16 @@ pub fn loopback_origin(input: &str) -> Option<Url> {
         && url.query().is_none()
         && url.fragment().is_none())
     .then_some(url)
+}
+
+/// Whether the address names this computer, which is reached without a proxy.
+fn is_loopback(url: &Url) -> bool {
+    match url.host() {
+        Some(url::Host::Domain("localhost")) => true,
+        Some(url::Host::Ipv4(address)) => address.is_loopback(),
+        Some(url::Host::Ipv6(address)) => address.is_loopback(),
+        _ => false,
+    }
 }
 
 #[cfg(test)]

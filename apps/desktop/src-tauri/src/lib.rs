@@ -88,8 +88,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             ));
             let args = address::from_args(std::env::args_os().skip(1));
             let (target, issue) = start_address(&connection, args);
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
-            let issue = initial_connection_issue(app.handle(), &target, issue);
+            let issue = launch_issue(issue, &target, local_server_available(app.handle()));
             app.manage(ServerConnection::new(target)?);
             app.manage(connection);
             app.manage(Mutex::new(()));
@@ -111,8 +110,13 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                         }
                         NewWindowResponse::Deny
                     });
-            // Let WKWebView deliver Finder drops to the web composer's DOM file handler.
-            #[cfg(target_os = "macos")]
+            // Windows' webview would reload on Ctrl+R by itself, without the page's
+            // chance to protect unsaved input; the app's Reload handles the key.
+            #[cfg(target_os = "windows")]
+            let main = main.browser_accelerator_keys(false);
+            // Let each webview deliver file drops to the web composer: WKWebView on
+            // macOS and WebView2 on Windows otherwise replace the page with the file.
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
             let main = main
                 .disable_drag_drop_handler()
                 .initialization_script(include_str!("file-drop.js"));
@@ -153,16 +157,30 @@ fn start_address(
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-fn initial_connection_issue(app: &AppHandle, target: &Target, issue: &'static str) -> &'static str {
-    if issue.is_empty()
-        && *target == Target::Local
-        && !app
-            .state::<Option<local_setup::LocalSetup>>()
+/// Whether the app can find a running server on this computer without being told its URL.
+///
+/// Linux and macOS installs reach the server through their own `alpacawork` command.
+/// On Windows the server usually runs in WSL2, which the app cannot ask, so the
+/// connection form asks for its URL instead of waiting for a server it cannot find.
+fn local_server_available(app: &AppHandle) -> bool {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        app.state::<Option<local_setup::LocalSetup>>()
             .as_ref()
             .is_some_and(local_setup::LocalSetup::has_installation_attempt)
-        && !connection::has_local_cli()
+            || connection::has_local_cli()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
+        let _ = app;
+        false
+    }
+}
+
+/// The launch problem to show: a computer with nothing to wait for still needs
+/// the connection form, because only the person can point the app at its server.
+fn launch_issue(issue: &'static str, target: &Target, available: bool) -> &'static str {
+    if issue.is_empty() && *target == Target::Local && !available {
         "localUnavailable"
     } else {
         issue
@@ -435,7 +453,7 @@ fn show_connection_settings(
     } else {
         Color(244, 246, 249, 255)
     };
-    let settings = WebviewWindowBuilder::new(app, CONNECTION_WINDOW, WebviewUrl::App(page.into()))
+    let builder = WebviewWindowBuilder::new(app, CONNECTION_WINDOW, WebviewUrl::App(page.into()))
         .title("alpacawork")
         .parent(&parent)?
         .center()
@@ -448,8 +466,10 @@ fn show_connection_settings(
                 || url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
                 && url.path() == "/index.html"
         })
-        .on_new_window(|_, _| NewWindowResponse::Deny)
-        .build()?;
+        .on_new_window(|_, _| NewWindowResponse::Deny);
+    #[cfg(target_os = "windows")]
+    let builder = builder.browser_accelerator_keys(false);
+    let settings = builder.build()?;
     #[cfg(not(target_os = "macos"))]
     settings.hide_menu()?;
     #[cfg(target_os = "linux")]
@@ -551,6 +571,7 @@ struct ServerUrl {
     current: Option<String>,
     read_failed: bool,
     local_setup_supported: bool,
+    local_discovery_supported: bool,
 }
 
 #[tauri::command]
@@ -578,6 +599,8 @@ fn read_server_url(app: AppHandle, connection: State<'_, Connection>) -> ServerU
         read_failed: current.is_err(),
         current: current.ok().flatten().map(String::from),
         local_setup_supported,
+        // Where the app cannot ask a local server, the form offers a URL instead.
+        local_discovery_supported: cfg!(any(target_os = "linux", target_os = "macos")),
     }
 }
 
@@ -785,4 +808,18 @@ fn close_connection_settings(window: WebviewWindow) -> Result<(), &'static str> 
 #[expect(clippy::print_stderr, reason = "report faults to the app launcher")]
 fn report_error(action: &str, error: &dyn Error) {
     eprintln!("alpacawork desktop: could not {action}: {error}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_computer_without_a_local_server_opens_the_connection_form() {
+        let remote = Target::Address(Url::parse("http://127.0.0.1:5499/").expect("test URL"));
+        assert_eq!(launch_issue("", &Target::Local, false), "localUnavailable");
+        assert_eq!(launch_issue("", &Target::Local, true), "");
+        assert_eq!(launch_issue("invalid", &Target::Local, false), "invalid");
+        assert_eq!(launch_issue("", &remote, false), "");
+    }
 }

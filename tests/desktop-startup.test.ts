@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
-import { connectionRequest, initialMethod } from '../apps/desktop/src/connection.js';
+import { connectionRequest, firstRunNotice, initialMethod } from '../apps/desktop/src/connection.js';
 import { pageSettings } from '../apps/desktop/src/messages.js';
 
 test('the bundled startup page can load its language on WebKit without Object.hasOwn', () => {
@@ -34,6 +34,40 @@ test('connection settings start on the saved method and never save an empty URL'
   assert.deepEqual(connectionRequest('manual', ' http://h:1/ ', 'ja'), { command: 'save_server_url', args: { url: 'http://h:1/' } });
   assert.deepEqual(connectionRequest('auto', 'http://h:1/', 'ja'), { command: 'save_server_url', args: { url: null } });
   assert.deepEqual(connectionRequest('setup', '', 'ja'), { command: 'use_local_server', args: { language: 'ja' } });
+});
+
+test('a computer the app cannot search for a server starts on the URL it is given', () => {
+  const start = (current: string | null, extra = {}) =>
+    initialMethod({ current, readFailed: false, localSetup: false, localDiscovery: false, issue: '', ...extra });
+  assert.equal(start(null), 'manual');
+  assert.equal(start(null, { issue: 'localUnavailable' }), 'manual');
+  assert.equal(start('http://127.0.0.1:5499/'), 'manual');
+  assert.equal(start(null, { readFailed: true }), 'manual');
+
+  assert.equal(firstRunNotice({ localSetup: true, localDiscovery: false }), 'firstRun');
+  assert.equal(firstRunNotice({ localSetup: false, localDiscovery: true }), 'localUnavailable');
+  assert.equal(firstRunNotice({ localSetup: false, localDiscovery: false }), 'firstRunWsl');
+});
+
+test('a dropped file or link cannot replace the desktop page', () => {
+  const script = readFileSync(new URL('../apps/desktop/src-tauri/src/file-drop.js', import.meta.url), 'utf8');
+  const { window } = new JSDOM('', { url: 'https://workspace.example.test/', runScripts: 'outside-only' });
+  try {
+    window.eval(script);
+    const carry = (type: string, types: string[]) => {
+      const event = new window.Event(type, { cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: { types } });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    for (const type of ['dragenter', 'dragover', 'drop']) {
+      assert.equal(carry(type, ['Files']), true, `${type} of a file`);
+      assert.equal(carry(type, ['text/uri-list']), true, `${type} of a link`);
+      assert.equal(carry(type, ['text/plain']), false, `${type} of dragged text`);
+    }
+  } finally {
+    window.close();
+  }
 });
 
 test('a desktop window restores the page theme when it becomes visible again', async () => {

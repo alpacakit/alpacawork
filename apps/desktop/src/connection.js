@@ -6,10 +6,23 @@ export function savedMethod({ current, readFailed }) {
   return typeof current === 'string' ? 'manual' : 'auto';
 }
 
-/** The method the form starts on: the saved one, or setup when no server was found and this computer can prepare one. */
-export function initialMethod({ current, readFailed, localSetup, issue }) {
-  if (!readFailed && localSetup && current == null && issue === 'localUnavailable') return 'setup';
-  return savedMethod({ current, readFailed }) ?? 'auto';
+/**
+ * The method the form starts on: setup when no server was found and this computer can
+ * prepare one, otherwise the saved one, otherwise automatic connection where the app can
+ * find a server on this computer. Everywhere else it starts on the URL the person enters.
+ */
+export function initialMethod({ current, readFailed, localSetup, localDiscovery = true, issue }) {
+  if (typeof current === 'string') return 'manual';
+  if (!localDiscovery) return 'manual';
+  if (readFailed) return 'auto';
+  if (localSetup && issue === 'localUnavailable') return 'setup';
+  return 'auto';
+}
+
+/** The notice shown when this computer has no server set up yet. */
+export function firstRunNotice({ localSetup, localDiscovery }) {
+  if (localSetup) return 'firstRun';
+  return localDiscovery ? 'localUnavailable' : 'firstRunWsl';
 }
 
 /** The desktop command for the chosen method, or the issue that keeps it from being sent. */
