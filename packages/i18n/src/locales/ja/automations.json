@@ -1,14 +1,14 @@
 {
   "about": {
-    "ai": "使う AI",
+    "ai": "AI",
     "destinations": "送り先",
-    "facts": "動く条件と上限",
+    "facts": "動かし方",
     "limits": "上限",
     "nearLimit_other": "1日の上限に近づいています（過去7日の最多 {{count}}回）",
     "returns": "返す",
     "run": "すること",
     "takes": "受け取る",
-    "tasks": "タスク数",
+    "tasks": "タスク",
     "throws": "失敗するとき",
     "trigger": "条件",
     "when": "いつ"
@@ -22,17 +22,23 @@
     "task": "タスク依頼：{{ai}}"
   },
   "attention": {
-    "disabled": "失敗でオフ",
+    "failedOff": "失敗でオフ",
     "stopping": "停止中"
   },
   "band": {
     "acknowledgeOn": "指摘を確かめてオンにする",
+    "aiUnavailable": "{{ai}} を使えませんでした。",
     "awaitingTitle": "新しい版があります（{{time}}）",
     "beforeNewTitle": "新しい版をオンにする前に",
     "beforeTitle": "オンにする前に",
+    "checkAi": "AI の設定で使える状態にするか、別の AI を使うようコーディネーターに頼んでください。",
+    "checkDelivery": "もう一度試す前に、送り先で届いているか確かめてください。",
+    "checkDestination": "送り先の設定と相手側の状態を確かめてから、試してください。",
+    "checkProgram": "履歴で失敗の経緯を確かめ、必要ならコーディネーターに修正を頼んでください。",
+    "checkTimeout": "処理を短くするか、時間の上限を延ばすようコーディネーターに頼んでください。",
     "destinationsMissing": "送り先を設定するとオンにできます",
     "diff": "違いを見る",
-    "direct": "止められない操作",
+    "direct": "直接操作",
     "directNote": "プログラムが直接行う操作は止められません。",
     "discard": "新しい版を捨てる",
     "failedTitle": "{{time}} に失敗しました",
@@ -40,10 +46,12 @@
     "intentNothing": "作成や送信などの操作はありません",
     "madeByAsk": "あなたの依頼「{{words}}」",
     "offTitle": "{{time}} にオフになりました",
-    "openAi": "AI の設定を開く",
     "readRuns": "履歴を見る",
-    "review": "AI の見直し",
-    "turnOn": "オンにする"
+    "review": "見直し",
+    "switchVersion": "新しい版に替える",
+    "tried": "試行結果",
+    "turnOn": "オンにする",
+    "updateProgram": "コーディネーターに更新を頼み、更新した版をオンにしてください。"
   },
   "cancel": "やめる",
   "code": {
@@ -51,24 +59,24 @@
     "failed": "ファイルを読み込めませんでした",
     "noDiff": "コードに違いはありません",
     "showLive": "今の版",
-    "showNew": "新しい版",
+    "timeLimit": "時間の上限 {{duration}}",
     "versions": "版の切り替え"
   },
   "colon": "：",
   "delete": "削除",
-  "deleted": "{{id}} を削除しました",
   "deleteDialog": {
     "final": "削除した自動実行は元に戻せません。",
     "keeps": "この自動実行が作ったタスクは残ります。",
     "section": "自動実行の削除",
     "title": "{{id}}「{{name}}」を削除しますか？"
   },
+  "deleted": "{{id}} を削除しました",
   "destination": {
     "enter": "設定する",
     "header": "認証ヘッダー",
-    "hidden": "{{host}}/…",
+    "headerExample": "X-API-Key: abc123",
     "missing": "未設定",
-    "note": "保存後は見えません。",
+    "note": "認証ヘッダーは保存後に表示されません。",
     "reenter": "変更する",
     "save": "保存",
     "url": "送り先の URL",
@@ -80,8 +88,8 @@
     "title": "新しい版を捨てますか？"
   },
   "duration": {
-    "hours_other": "{{count}}時間",
     "hoursMinutes": "{{hours}}時間{{minutes}}分",
+    "hours_other": "{{count}}時間",
     "minutes_other": "{{count}}分"
   },
   "effect": {
@@ -140,11 +148,9 @@
   },
   "listJoin": "、",
   "mark": {
-    "ai": "AI を使う",
     "awaiting": "新しい版",
     "draft": "下書き",
-    "off": "オフ",
-    "program": "プログラムのみ"
+    "off": "オフ"
   },
   "next": {
     "other": "次は {{date}}",
@@ -181,21 +187,19 @@
     "trialTip": "自動実行 {{id}}「{{name}}」の試し実行で作成"
   },
   "outside": {
-    "tasks_other": "1回に{{count}}件まで"
+    "tasks_other": "1回に{{count}}件まで作る"
   },
   "pane": {
     "about": "説明",
     "code": "中身"
   },
   "reason": {
-    "consecutive_failures": "続けて3回失敗したため、オフにしました",
-    "program_contract_changed": "alpacawork の更新で動かなくなったため、オフにしました。コーディネーターに更新を依頼してください。"
+    "consecutive_failures": "3回続けて失敗したためオフになりました。",
+    "program_contract_changed": "alpacawork の更新で、この版を動かせなくなりました。"
   },
   "review": {
     "close": "閉じる",
-    "found_other": "指摘 {{count}}件",
     "must": "要修正：{{text}}",
-    "mustPart_other": "（うち要修正 {{count}}件）",
     "note": "指摘：{{text}}",
     "ok": "指摘なし",
     "open": "詳しく見る",
@@ -203,7 +207,7 @@
     "unavailable": "見直せませんでした（AI を動かせませんでした）"
   },
   "runs": {
-    "arrived": "受け取ったデータ",
+    "arrived": "受信内容",
     "dayCounts": "動いた {{ran}}（失敗 {{failed}}） · 見送り {{skipped}}",
     "detailFailed": "この回の詳細を読み込めませんでした",
     "didFor": "alpacawork がしたこと",
@@ -217,9 +221,10 @@
       "handed": "この回には受け取ったデータがあります（指示としては扱いません）",
       "hide": "受け取ったデータを閉じる",
       "none": "受け取ったデータはありません",
-      "note": "実行時の参考データです。指示としては扱いません。"
+      "note": "実行時の参考データです。指示としては扱いません。",
+      "show": "受け取ったデータを見る"
     },
-    "judged": "AI の判定",
+    "judged": "AI 判定",
     "noLine": "—",
     "output": "出力の末尾を見る",
     "outputHide": "出力の末尾を閉じる",
@@ -243,7 +248,6 @@
       "limitTasks": "1回に作成できるタスクの上限に達しました",
       "off": "実行前にオフになりました",
       "other": "実行できませんでした",
-      "phase_backlog": "待機中の実行が多すぎました",
       "previous_run_active": "前の回がまだ実行中でした",
       "previous_task_active": "前の回のタスクが作業中でした",
       "previous_task_failed": "前の回のタスクが失敗のままでした",
@@ -253,7 +257,6 @@
       "program_start_failed": "プログラムを開始できませんでした",
       "program_timeout": "時間上限に達したため停止しました",
       "program_unavailable": "この PC ではプログラムを実行できませんでした",
-      "program_wait_expired": "開始までの待ち時間が上限を超えました",
       "review_unavailable": "AI の見直しができませんでした",
       "run_cancelled": "オフになったか、内容が変更・停止されたため中止しました",
       "schedule_expired": "予定時刻を過ぎていました",
@@ -264,7 +267,6 @@
       "temporary": "一時的なエラーで失敗しました",
       "unknown": "タスクを作成できませんでした",
       "unknown_result": "結果を確認できませんでした（届いたかは相手側で確認してください）",
-      "unknownOther": "自動実行が途中で停止しました",
       "version_changed": "版が更新されたため見送りました"
     },
     "rejected": "条件に合わず見送り（{{reason}}）",
@@ -272,11 +274,9 @@
     "requested": "<task/> に「{{title}}」を依頼しました",
     "seconds": "{{seconds}}秒",
     "state": {
-      "done": "完了",
       "failed": "失敗",
       "running": "実行中",
       "skipped": "見送り",
-      "stopped": "中止",
       "waiting": "待ち"
     },
     "stop": "止める",
@@ -285,19 +285,17 @@
   "schedule": {
     "custom": "決まった時刻（{{cron}}）",
     "daily": "毎日 {{times}}",
-    "daysJoin": "・",
-    "everyHours": "{{count}}時間ごと（{{minute}}分）",
     "everyHours_other": "{{count}}時間ごと（{{minute}}分）",
-    "everyMinutes": "{{count}}分ごと",
     "everyMinutes_other": "{{count}}分ごと",
     "hourly": "毎時 {{minute}}分",
     "monthly": "毎月 {{day}}日 {{times}}",
-    "timesJoin": "・",
+    "partsJoin": "・",
     "weekdays": "平日 {{times}}",
     "weekends": "土日 {{times}}",
     "weekly": "毎週 {{days}} {{times}}",
     "zone": "{{text}}（{{zone}}）"
   },
+  "sentenceJoin": "　",
   "signal": {
     "commandNote": "再送するときは同じ <KEY> を使います。データを渡す場合は --data-file で指定してください。",
     "copy": "送信コマンドをコピー",
@@ -353,7 +351,7 @@
     "do": "実際に実行する",
     "done": "{{id}} を試しました。結果は履歴で確認できます。",
     "events": "試す出来事",
-    "intent": "動かすとどうなるか",
+    "intent": "実行内容",
     "intentAi": "実際には書き込まずに動作を確認します。AI を使うため費用がかかります。",
     "intentCost": "実際には書き込まずに動作を確認します。AI を使い、約 ${{usd}} かかります。",
     "intentMayAi": "実際には書き込まずに動作を確認します。AI を使う場合があります。",
@@ -363,7 +361,7 @@
     "noEvent": "過去7日に試せる出来事がありません。データを直接書いて試せます。",
     "open": "試す",
     "pass": "条件に合いました（{{reason}}）",
-    "passes": "動かす条件",
+    "passes": "条件",
     "showIntent": "動かすとどうなるかを見る",
     "summary": "報告：{{text}}",
     "title": "{{id}} を試す",
@@ -389,7 +387,6 @@
     "failed": "{{id}} を読み込めませんでした",
     "label": "自動実行 {{id}}",
     "next": "次の自動実行",
-    "previous": "前の自動実行",
-    "resize": "詳細の幅（左右の矢印キーで変える）"
+    "previous": "前の自動実行"
   }
 }

@@ -1,15 +1,15 @@
 {
   "about": {
-    "ai": "AI used",
-    "destinations": "Destinations",
-    "facts": "When it runs and its limits",
+    "ai": "AI",
+    "destinations": "Sends to",
+    "facts": "How it runs",
     "limits": "Limits",
     "nearLimit_one": "Near the daily limit (peak in last 7 days: {{count}} run)",
     "nearLimit_other": "Near the daily limit (peak in last 7 days: {{count}} runs)",
     "returns": "Returns",
     "run": "What it does",
     "takes": "Takes",
-    "tasks": "Task limit",
+    "tasks": "Tasks",
     "throws": "Fails when",
     "trigger": "Conditions",
     "when": "When"
@@ -24,17 +24,23 @@
     "task": "Assigns tasks to {{ai}}"
   },
   "attention": {
-    "disabled": "Turned off after failure",
+    "failedOff": "Off after failures",
     "stopping": "Stopping"
   },
   "band": {
     "acknowledgeOn": "Review findings and turn on",
+    "aiUnavailable": "Could not use {{ai}}.",
     "awaitingTitle": "New version available ({{time}})",
     "beforeNewTitle": "Before turning on the new version",
     "beforeTitle": "Before turning it on",
+    "checkAi": "Enable it in AI settings or ask the coordinator to choose another AI.",
+    "checkDelivery": "Check whether the destination received it before trying again.",
+    "checkDestination": "Check the destination settings and whether it is responding before trying again.",
+    "checkProgram": "Check the failed step in History and ask the coordinator to fix it if needed.",
+    "checkTimeout": "Ask the coordinator to shorten the work or raise the time limit.",
     "destinationsMissing": "Set the destination to turn it on.",
     "diff": "See changes",
-    "direct": "Unstoppable operations",
+    "direct": "Direct",
     "directNote": "Operations the program performs directly cannot be stopped.",
     "discard": "Discard new version",
     "failedTitle": "Failed at {{time}}",
@@ -42,10 +48,12 @@
     "intentNothing": "No tasks created or external sends",
     "madeByAsk": "Your request: “{{words}}”",
     "offTitle": "Turned off at {{time}}",
-    "openAi": "Open the AI settings",
     "readRuns": "View history",
-    "review": "AI review",
-    "turnOn": "Turn on"
+    "review": "Review",
+    "switchVersion": "Switch to the new version",
+    "tried": "Preview",
+    "turnOn": "Turn on",
+    "updateProgram": "Ask the coordinator to update the automation, then turn on the updated version."
   },
   "cancel": "Cancel",
   "code": {
@@ -53,24 +61,24 @@
     "failed": "Couldn’t load the files",
     "noDiff": "No code changes.",
     "showLive": "Current version",
-    "showNew": "New version",
+    "timeLimit": "Time limit {{duration}}",
     "versions": "Switch version"
   },
   "colon": ": ",
   "delete": "Delete",
-  "deleted": "Deleted {{id}}",
   "deleteDialog": {
     "final": "A deleted automation can’t be restored.",
     "keeps": "Tasks created by this automation stay.",
     "section": "Delete automation",
     "title": "Delete {{id}} “{{name}}”?"
   },
+  "deleted": "Deleted {{id}}",
   "destination": {
     "enter": "Set",
     "header": "Authorization header",
-    "hidden": "{{host}}/…",
-    "missing": "Not entered yet",
-    "note": "Hidden after saving.",
+    "headerExample": "X-API-Key: abc123",
+    "missing": "Not set",
+    "note": "The authorization header is hidden after saving.",
     "reenter": "Change",
     "save": "Save",
     "url": "Destination URL",
@@ -82,9 +90,9 @@
     "title": "Discard the new version?"
   },
   "duration": {
+    "hoursMinutes": "{{hours}} h {{minutes}} min",
     "hours_one": "{{count}} hour",
     "hours_other": "{{count}} hours",
-    "hoursMinutes": "{{hours}} h {{minutes}} min",
     "minutes_one": "{{count}} minute",
     "minutes_other": "{{count}} minutes"
   },
@@ -145,11 +153,9 @@
   },
   "listJoin": ", ",
   "mark": {
-    "ai": "Uses AI",
     "awaiting": "New version",
     "draft": "Draft",
-    "off": "Off",
-    "program": "Program only"
+    "off": "Off"
   },
   "next": {
     "other": "Next: {{date}}",
@@ -171,8 +177,8 @@
     "sendFailed": "Could not send to {{host}}",
     "sent": "Sent to {{host}}",
     "wouldComment": "Write a note on {{task}}",
-    "wouldCreate": "Make task “{{title}}”",
-    "wouldCreateAsk": "Make task “{{title}}” and ask {{ai}}",
+    "wouldCreate": "Create task “{{title}}”",
+    "wouldCreateAsk": "Create task “{{title}}” and assign it to {{ai}}",
     "wouldSend": "Send to {{host}}"
   },
   "origin": {
@@ -186,24 +192,20 @@
     "trialTip": "Created by a trial run of automation {{id}} “{{name}}”"
   },
   "outside": {
-    "tasks_one": "Up to {{count}} per run",
-    "tasks_other": "Up to {{count}} per run"
+    "tasks_one": "Create up to {{count}} task per run",
+    "tasks_other": "Create up to {{count}} tasks per run"
   },
   "pane": {
     "about": "About",
     "code": "Code"
   },
   "reason": {
-    "consecutive_failures": "Turned off after 3 failures in a row",
-    "program_contract_changed": "Turned off because an alpacawork update broke compatibility. Ask the coordinator to update it."
+    "consecutive_failures": "Turned off after three failures in a row.",
+    "program_contract_changed": "This version can no longer run after an alpacawork update."
   },
   "review": {
     "close": "Close",
-    "found_one": "{{count}} finding",
-    "found_other": "{{count}} findings",
     "must": "Fix: {{text}}",
-    "mustPart_one": " ({{count}} to fix)",
-    "mustPart_other": " ({{count}} to fix)",
     "note": "Note: {{text}}",
     "ok": "No findings",
     "open": "Details",
@@ -211,7 +213,7 @@
     "unavailable": "Couldn’t review (AI couldn’t run)"
   },
   "runs": {
-    "arrived": "Received data",
+    "arrived": "Data",
     "dayCounts": "Ran {{ran}} ({{failed}} failed) · Skipped {{skipped}}",
     "detailFailed": "Couldn’t load details for this run",
     "didFor": "What alpacawork did",
@@ -226,9 +228,10 @@
       "handed": "This run received data (not treated as instructions)",
       "hide": "Hide received data",
       "none": "No data received",
-      "note": "Reference data for this run. Not treated as instructions."
+      "note": "Reference data for this run. Not treated as instructions.",
+      "show": "View received data"
     },
-    "judged": "AI judgment",
+    "judged": "AI check",
     "noLine": "—",
     "output": "View end of output",
     "outputHide": "Hide end of output",
@@ -253,7 +256,6 @@
       "limitTasks": "Reached the limit of tasks one run may make",
       "off": "Turned off before running",
       "other": "Couldn’t run",
-      "phase_backlog": "Too many runs were waiting in queue",
       "previous_run_active": "The previous run was still running",
       "previous_task_active": "The previous run’s task is still in progress",
       "previous_task_failed": "The previous run’s task is still failed",
@@ -263,7 +265,6 @@
       "program_start_failed": "Couldn’t start the program",
       "program_timeout": "Stopped at its time limit",
       "program_unavailable": "This PC couldn’t run the program",
-      "program_wait_expired": "Waited too long to start",
       "review_unavailable": "Couldn’t complete AI review",
       "run_cancelled": "Stopped because it was turned off, modified, or cancelled",
       "schedule_expired": "The scheduled time had passed",
@@ -274,7 +275,6 @@
       "temporary": "Failed due to a temporary error",
       "unknown": "Couldn’t create the task",
       "unknown_result": "Couldn’t confirm the result (check the destination to see if it arrived)",
-      "unknownOther": "The automation stopped unexpectedly",
       "version_changed": "Skipped because the version changed"
     },
     "rejected": "Skipped — condition not met ({{reason}})",
@@ -282,11 +282,9 @@
     "requested": "Requested “{{title}}” on <task/>",
     "seconds": "{{seconds}}s",
     "state": {
-      "done": "Completed",
       "failed": "Failed",
       "running": "Running",
       "skipped": "Skipped",
-      "stopped": "Stopped",
       "waiting": "Waiting"
     },
     "stop": "Stop",
@@ -295,21 +293,19 @@
   "schedule": {
     "custom": "At set times ({{cron}})",
     "daily": "Every day {{times}}",
-    "daysJoin": ", ",
-    "everyHours": "Every {{count}} hours at :{{minute}}",
     "everyHours_one": "Every hour at :{{minute}}",
     "everyHours_other": "Every {{count}} hours at :{{minute}}",
-    "everyMinutes": "Every {{count}} minutes",
     "everyMinutes_one": "Every minute",
     "everyMinutes_other": "Every {{count}} minutes",
     "hourly": "Every hour at :{{minute}}",
     "monthly": "Monthly on day {{day}} {{times}}",
-    "timesJoin": ", ",
+    "partsJoin": ", ",
     "weekdays": "Weekdays {{times}}",
     "weekends": "Weekends {{times}}",
     "weekly": "Every {{days}} {{times}}",
     "zone": "{{text}} ({{zone}})"
   },
+  "sentenceJoin": " ",
   "signal": {
     "commandNote": "Use the same <KEY> when retrying. Use --data-file to include data.",
     "copy": "Copy send command",
@@ -365,7 +361,7 @@
     "do": "Run for real",
     "done": "Ran a trial of {{id}}. Check the result in History.",
     "events": "Event to try",
-    "intent": "What it would do",
+    "intent": "Actions",
     "intentAi": "Simulates the run without writing anything. Uses AI and incurs cost.",
     "intentCost": "Simulates the run without writing anything. Uses AI (about ${{usd}}).",
     "intentMayAi": "Simulates the run without writing anything. May use AI.",
@@ -375,7 +371,7 @@
     "noEvent": "No events to try from the last 7 days. You can enter sample data directly.",
     "open": "Try",
     "pass": "Condition met ({{reason}})",
-    "passes": "Run condition",
+    "passes": "Rule",
     "showIntent": "Preview what it would do",
     "summary": "Report: {{text}}",
     "title": "Try {{id}}",
@@ -401,7 +397,6 @@
     "failed": "Couldn’t load {{id}}",
     "label": "Automation {{id}}",
     "next": "Next automation",
-    "previous": "Previous automation",
-    "resize": "Details width (left and right arrow keys)"
+    "previous": "Previous automation"
   }
 }

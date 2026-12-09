@@ -30,8 +30,9 @@ test("the table puts those asking for a look first, shows the run that failed, a
   seedAutomations(data, listOf([fine, failing, draft]));
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
   expect([rows("attention"), rows("on"), rows("rest")]).toEqual([["A7"], ["A2"], ["A9"]]);
-  expect(text('[data-automation-row="A7"] [data-automation-last]')).toBe(`Failed ${formatLogTime("2026-11-27T00:33:00.000Z", "en")}`);
-  expect(text('[data-automation-row="A9"] [data-automation-mark]')).toBe("Draft");
+  expect(document.querySelector('[data-automation-row="A7"] [data-automation-last] [data-automation-attention="runs.state.failed"]')?.textContent)
+    .toContain(formatLogTime("2026-11-27T00:33:00.000Z", "en"));
+  expect(document.querySelector('[data-automation-row="A9"] [data-automation-mark="draft"]')).not.toBeNull();
   const attention = document.querySelector('[data-automation-group="attention"] button[aria-expanded]')!;
   fireEvent.click(attention);
   expect(rows("attention")).toEqual([]);
@@ -68,10 +69,9 @@ test("a draft whose AI review found something is turned on from its band, saying
   });
   opened("A9");
   windowOn(data, "A9");
-  // The review in one line; opened, each finding.
-  expect(text('[data-automation-band="before-on"] [data-automation-review]')).toMatch(/^1 finding/);
+  expect(document.querySelector('[data-automation-finding="note"]')).toBeNull();
   fireEvent.click(document.querySelector("[data-automation-review-open]")!);
-  expect(text('[data-automation-band="before-on"]')).toContain("Note: Cut long text");
+  expect(text('[data-automation-finding="note"]')).toContain("Cut long text");
   expect(document.querySelector("[data-automation-toggle]")).toBeNull();
   fireEvent.click(document.querySelector("[data-automation-band-act]")!);
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A9", expectedHash: draft.hash, acknowledgeReview: true }));
@@ -94,8 +94,8 @@ test("a new version waits beside the one running, what differs marked; dropping 
   windowOn(data, "A3");
   expect([...document.querySelectorAll("[data-automation-differs]")].map(mark => mark.textContent)).toEqual(["1", "3"]);
   fireEvent.click(document.querySelector("[data-automation-diff]")!);
-  await waitFor(() => expect(text("[data-automation-source-diff]")).toContain("-old()"));
-  expect(text("[data-automation-source-diff]")).toContain("+new()");
+  await waitFor(() => expect(text('[data-automation-source-diff] [data-diff-line="del"]')).toContain("old()"));
+  expect(text('[data-automation-source-diff] [data-diff-line="add"]')).toContain("new()");
   expect(useViewStore.getState().automation?.pane).toBe("about");
   expect(document.querySelector<HTMLButtonElement>("[data-automation-band-act]")?.disabled).toBe(false);
   // Asked once before it goes: nothing is sent until the dialog says so.
@@ -120,11 +120,11 @@ test("trying runs trigger first, shows what run would do only when asked, and do
   opened("A2");
   windowOn(data, "A2");
   fireEvent.click(document.querySelector("[data-automation-try]")!);
-  await waitFor(() => expect(text("[data-automation-try-result]")).toContain("Condition met (service is api)"));
+  await waitFor(() => expect(text("[data-automation-try-result]")).toContain("service is api"));
   // Only trigger was run: run was not asked for.
   expect(sent.filter(call => call.path.includes("automation/preview")).every(call => !(call.body as { run?: boolean }).run)).toBe(true);
   fireEvent.click(document.querySelector("[data-automation-try-run]")!);
-  await waitFor(() => expect(text("[data-automation-try-result]")).toContain("Make task “Check the API” and ask"));
+  await waitFor(() => expect(text('[data-automation-try-result] [data-automation-intent="tasks.create"]')).toContain("Check the API"));
   fireEvent.click(document.querySelector("[data-automation-try-do]")!);
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/try"))?.body).toEqual({ automation: "A2", previewHash: "p-s1-run" }));
   await waitFor(() => expect(useViewStore.getState().automation?.pane).toBe("log"));
@@ -148,9 +148,7 @@ test("a new version whose review is unread is turned on only after its findings 
   fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
   expect(document.querySelector('[data-automation-band="before-on"] h3 + [data-automation-band-back]')).not.toBeNull();
   expect(sent.some(call => call.path.includes("automation/enable"))).toBe(false);
-  expect(text('[data-automation-band="before-on"] [data-automation-review]')).toMatch(/^1 finding \(1 to fix\): Counts done tasks too/);
-  fireEvent.click(document.querySelector("[data-automation-review-open]")!);
-  expect(text('[data-automation-band="before-on"]')).toContain("Fix: Counts done tasks too");
+  expect(text('[data-automation-band="before-on"] [data-automation-finding="must"]')).toContain("Counts done tasks too");
   // Having read them, the person may go back to the band they came from (to drop the new version instead).
   fireEvent.click(document.querySelector("[data-automation-band-back]")!);
   expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
@@ -198,7 +196,7 @@ test("a draft that sends to a destination not entered yet says so and is turned 
   opened("A8");
   windowOn(data, "A8");
   const band = '[data-automation-band="before-on"]';
-  expect(text(`${band} [data-automation-destination="chat"]`)).toContain("Not entered yet");
+  expect(document.querySelector(`${band} [data-automation-destination="chat"] [data-automation-destination-missing]`)).not.toBeNull();
   expect(document.querySelector<HTMLButtonElement>(`${band} [data-automation-band-act]`)!.disabled).toBe(true);
   fireEvent.click(document.querySelector(`${band} [data-automation-destination-edit]`)!);
   fireEvent.keyDown(document.querySelector(`${band} [data-automation-destination-url]`)!, { key: "Escape" });
@@ -210,7 +208,7 @@ test("a draft that sends to a destination not entered yet says so and is turned 
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/destination-set"))?.body).toEqual({ under: "P1", name: "chat", url: "https://hooks.example.com/x" }));
 });
 
-test("a review says how many of its findings must be fixed, in one line led by a fix, its long summary only when opened", () => {
+test("a review shows the full required finding before enabling and discloses notes on request", () => {
   const review = { state: "fix" as const, summary: "A long summary of everything the review saw. ".repeat(10), model: "sonnet", at: "2026-11-27T05:01:00.000Z", acknowledged: null,
     findings: [{ level: "note" as const, file: "main.ts", line: 2, title: "A note", text: "A note in full" },
       { level: "must" as const, file: "main.ts", line: 9, title: "Counts done tasks too", text: "It counts done tasks too, in full" },
@@ -220,9 +218,12 @@ test("a review says how many of its findings must be fixed, in one line led by a
   seedAutomations(data, listOf([reviewed]));
   opened("A9");
   windowOn(data, "A9");
-  const line = text('[data-automation-band="before-on"] [data-automation-review]')!;
-  expect(line).toMatch(/^3 findings \(1 to fix\): Counts done tasks too/);
-  expect(line).not.toContain("A long summary");
+  const must = document.querySelector('[data-automation-finding="must"]')!;
+  expect(must.textContent).toContain("It counts done tasks too, in full");
+  expect(must.compareDocumentPosition(document.querySelector("[data-automation-band-act]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(document.querySelector('[data-automation-finding="note"]')).toBeNull();
+  fireEvent.click(document.querySelector("[data-automation-review-open]")!);
+  expect(document.querySelectorAll('[data-automation-finding="note"]')).toHaveLength(2);
 });
 
 test("one by the clock with a trigger asks nothing on opening: its next time is shown only once asked", async () => {

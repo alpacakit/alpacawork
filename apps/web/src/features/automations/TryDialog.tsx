@@ -80,8 +80,11 @@ export function TryDialog({ automation, onClose }: { automation: Automation; onC
             className={cn("flex cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-2 hover:bg-row-hover has-checked:bg-hover narrow:min-h-11")}>
             <input type="radio" name="event" className="mt-1 accent-ink" checked={chosen === each.ref} onChange={() => pick(each.ref)} />
             <span className="min-w-0 flex-1">
-              <span className="flex items-baseline justify-between gap-3"><span dir="auto" className="min-w-0 truncate">{each.title ?? formatLogTime(each.at, i18n.language)}</span>
-                <span className="flex-none text-xs text-muted tabular-nums">{formatLogTime(each.at, i18n.language)}</span></span>
+              <span className="flex items-baseline justify-between gap-3">
+                {each.title ? <><span dir="auto" className="min-w-0 truncate">{each.title}</span>
+                  <span className="flex-none text-xs text-muted tabular-nums">{formatLogTime(each.at, i18n.language)}</span></>
+                  : <span className="tabular-nums">{formatLogTime(each.at, i18n.language)}</span>}
+              </span>
               {!!otherFields(each).length && <span className="block truncate text-xs text-muted">{fieldsText(t, each.kind, otherFields(each))}</span>}
             </span>
           </label>)}
@@ -106,7 +109,7 @@ export function TryDialog({ automation, onClose }: { automation: Automation; onC
           {!failedTrigger && (!shown.trigger || shown.trigger.run) && <Fact name={t("try.intent")}>
             {shown.ran ? <IntentResult preview={shown} automation={automation} />
               : <div className="flex flex-col items-start gap-1">
-                <Button variant="outline" data-automation-try-run className="narrow:min-h-11" disabled={writeDisabled || run.isPending}
+                <Button data-automation-try-run className="narrow:min-h-11" disabled={writeDisabled || run.isPending}
                   onClick={() => run.mutate({ automation, preview: shown, written: writing ? sentWritten : null })}>{t("try.showIntent")}</Button>
                 <span className="text-xs text-muted">{asks ? cost !== undefined ? t("try.intentCost", { usd: usd(cost) }) : t("try.intentAi") : facts.ai.length ? t("try.intentMayAi") : t("try.intentNoAi")}</span>
                 {run.error && <span className="text-sm text-error">{errorText(run.error)}</span>}
@@ -118,7 +121,7 @@ export function TryDialog({ automation, onClose }: { automation: Automation; onC
         {go.error && <Message tone="caution" size="line" className="mt-2" title={errorText(go.error)} />}
         <DialogFooter>
           <Button variant="outline" className="narrow:min-h-11" onClick={onClose}>{t("cancel")}</Button>
-          <Button data-automation-try-do className="narrow:min-h-11" disabled={writeDisabled || go.isPending || !shown || failedTrigger || shown.trigger?.run === false || shown.ran && shown.outcome?.state === "failed"} onClick={doIt}>{t("try.do")}</Button>
+          <Button variant="outline" data-automation-try-do className="narrow:min-h-11" disabled={writeDisabled || go.isPending || !shown || failedTrigger || shown.trigger?.run === false || shown.ran && shown.outcome?.state === "failed"} onClick={doIt}>{t("try.do")}</Button>
         </DialogFooter>
       </DialogBody>
     </DialogContent>

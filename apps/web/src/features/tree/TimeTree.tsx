@@ -7,6 +7,7 @@ import { useTimelineAxis } from "@/data/timeline-axis";
 import { useLaneReads, useTimelineLanes } from "@/data/timeline-lanes";
 import { createContext, Fragment, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
+import { AUTOMATION_GROUP_MARK } from "@/features/automations/attention";
 import { AutomationAttentionRows, useHomeAttention } from "@/features/automations/AttentionRows";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
@@ -576,7 +577,7 @@ function usePageTasks(data: InfiniteData<TaskProjectedPageDTO> | undefined, asse
 }
 
 /** A section's colour, on the small square before its name (system.md: the name itself is in ink), so every name starts on one line. */
-const SECTION_MARK: Record<HomeSection, string> = { error: "bg-error", review: "bg-turn", awaited: "bg-muted", held: "bg-muted", doing: "bg-working", todo: "bg-todo", done: "bg-done" };
+const SECTION_MARK: Record<HomeSection, string> = { error: AUTOMATION_GROUP_MARK.attention, review: "bg-turn", awaited: "bg-muted", held: "bg-muted", doing: "bg-working", todo: "bg-todo", done: "bg-done" };
 
 /**
  * A section's heading: its name and how many. Pressing the heading opens or closes the section, every section alike.

@@ -150,7 +150,7 @@ export function IntentLine({ operation, automation }: { operation: Operation; au
   const { t } = useTranslation("automations");
   const input = (operation.input ?? {}) as Record<string, unknown>;
   const instruction = typeof input.instruction === "string" ? input.instruction : null;
-  return <div className="mb-1">
+  return <div data-automation-intent={operation.name} className="mb-1">
     <p className="m-0">{operationText(t, operation, automation.latest.facts)}</p>
     {instruction && <p className="m-0 line-clamp-3 text-xs text-muted">{t("band.instruction", { text: instruction })}</p>}
   </div>;

@@ -1,5 +1,5 @@
 {
-  "awaitedCount_other": "{{word}} {{count}} 个",
+  "awaitedCount": "{{word}} {{count}} 个",
   "guide": {
     "again": {
       "accept": "<b>报告到了。</b>如果可以，用“{{finish}}”结束任务。",
@@ -25,9 +25,9 @@
     "over": "教程到此结束。可在{{settings}} → {{tab}}的“{{guide}}”中再次显示。",
     "reopen": "撤销",
     "roles": {
-      "optional": "可选",
       "task": "任务",
-      "where": "与你聊天的 AI"
+      "where": "与你聊天的 AI",
+      "optional": "可选"
     },
     "say": {
       "accept": "如果可以，<b>用这个按钮（{{finish}}）结束任务。</b>还想继续提要求时，不必结束，直接发送指示即可。",

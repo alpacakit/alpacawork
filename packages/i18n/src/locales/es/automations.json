@@ -1,16 +1,16 @@
 {
   "about": {
-    "ai": "IA que usa",
-    "destinations": "Destinos",
-    "facts": "Cuándo se ejecuta y límites",
+    "ai": "AI",
+    "destinations": "Sends to",
+    "facts": "How it runs",
     "limits": "Límites",
-    "nearLimit_one": "Cerca del límite diario (máximo en los últimos 7 días: {{count}} ejecución)",
     "nearLimit_many": "Cerca del límite diario (máximo en los últimos 7 días: {{count}} ejecuciones)",
+    "nearLimit_one": "Cerca del límite diario (máximo en los últimos 7 días: {{count}} ejecución)",
     "nearLimit_other": "Cerca del límite diario (máximo en los últimos 7 días: {{count}} ejecuciones)",
     "returns": "Devuelve",
     "run": "Qué hace",
     "takes": "Recibe",
-    "tasks": "Tareas",
+    "tasks": "Tasks",
     "throws": "Falla cuando",
     "trigger": "Condiciones",
     "when": "Cuándo"
@@ -19,35 +19,43 @@
     "disable": "Desactivar"
   },
   "ai": {
-    "ask_one": "Evalúa con {{ai}} (hasta {{count}} al día)",
     "ask_many": "Evalúa con {{ai}} (hasta {{count}} al día)",
+    "ask_one": "Evalúa con {{ai}} (hasta {{count}} al día)",
     "ask_other": "Evalúa con {{ai}} (hasta {{count}} al día)",
     "named": "{{name}}: {{ai}}",
     "task": "Asigna tareas a {{ai}}"
   },
   "attention": {
-    "disabled": "Desactivada tras fallar",
+    "failedOff": "Off after failures",
     "stopping": "Deteniéndose"
   },
   "band": {
     "acknowledgeOn": "Revisar observaciones y activar",
+    "aiUnavailable": "Could not use {{ai}}.",
     "awaitingTitle": "Hay una versión nueva ({{time}})",
     "beforeNewTitle": "Antes de activar la versión nueva",
     "beforeTitle": "Antes de activarla",
+    "checkAi": "Enable it in AI settings or ask the coordinator to choose another AI.",
+    "checkDelivery": "Check whether the destination received it before trying again.",
+    "checkDestination": "Check the destination settings and whether it is responding before trying again.",
+    "checkProgram": "Check the failed step in History and ask the coordinator to fix it if needed.",
+    "checkTimeout": "Ask the coordinator to shorten the work or raise the time limit.",
     "destinationsMissing": "Configura el destino para poder activarla.",
     "diff": "Ver cambios",
-    "direct": "Operaciones imparables",
+    "direct": "Direct",
     "directNote": "Las operaciones que el programa realiza directamente no se pueden detener.",
     "discard": "Descartar versión nueva",
-    "failedTitle": "Falló a las {{time}}",
+    "failedTitle": "Failed at {{time}}",
     "instruction": "Instrucción: {{text}}",
     "intentNothing": "No crea tareas ni realiza envíos externos",
     "madeByAsk": "Tu solicitud: «{{words}}»",
-    "offTitle": "Desactivada a las {{time}}",
-    "openAi": "Abrir la configuración de IA",
+    "offTitle": "Turned off at {{time}}",
     "readRuns": "Ver historial",
-    "review": "Revisión de IA",
-    "turnOn": "Activar"
+    "review": "Review",
+    "switchVersion": "Switch to the new version",
+    "tried": "Preview",
+    "turnOn": "Activar",
+    "updateProgram": "Ask the coordinator to update the automation, then turn on the updated version."
   },
   "cancel": "Cancelar",
   "code": {
@@ -55,24 +63,24 @@
     "failed": "No se pudieron cargar los archivos",
     "noDiff": "No hay cambios en el código.",
     "showLive": "Versión actual",
-    "showNew": "Versión nueva",
+    "timeLimit": "Time limit {{duration}}",
     "versions": "Cambiar versión"
   },
   "colon": ": ",
   "delete": "Eliminar",
-  "deleted": "Se eliminó {{id}}",
   "deleteDialog": {
     "final": "Una automatización eliminada no se puede recuperar.",
     "keeps": "Las tareas creadas por esta automatización se conservan.",
     "section": "Eliminar automatización",
     "title": "¿Eliminar {{id}} «{{name}}»?"
   },
+  "deleted": "Se eliminó {{id}}",
   "destination": {
     "enter": "Configurar",
     "header": "Encabezado de autorización",
-    "hidden": "{{host}}/…",
-    "missing": "Sin configurar",
-    "note": "Se oculta después de guardar.",
+    "headerExample": "X-API-Key: abc123",
+    "missing": "Not set",
+    "note": "The authorization header is hidden after saving.",
     "reenter": "Cambiar",
     "save": "Guardar",
     "url": "URL de destino",
@@ -84,12 +92,12 @@
     "title": "¿Descartar la versión nueva?"
   },
   "duration": {
-    "hours_one": "{{count}} hora",
-    "hours_many": "{{count}} horas",
-    "hours_other": "{{count}} horas",
     "hoursMinutes": "{{hours}} h {{minutes}} min",
-    "minutes_one": "{{count}} minuto",
+    "hours_many": "{{count}} horas",
+    "hours_one": "{{count}} hora",
+    "hours_other": "{{count}} horas",
     "minutes_many": "{{count}} minutos",
+    "minutes_one": "{{count}} minuto",
     "minutes_other": "{{count}} minutos"
   },
   "effect": {
@@ -135,8 +143,8 @@
   "join": " · ",
   "limits": {
     "cooldown": "Con {{span}} de intervalo",
-    "perDay_one": "Hasta {{count}} vez al día",
     "perDay_many": "Hasta {{count}} veces al día",
+    "perDay_one": "Hasta {{count}} vez al día",
     "perDay_other": "Hasta {{count}} veces al día",
     "until": "hasta el {{date}}",
     "waitsForPrevious": "espera a que termine la ejecución anterior"
@@ -150,11 +158,9 @@
   },
   "listJoin": ", ",
   "mark": {
-    "ai": "Usa IA",
     "awaiting": "Versión nueva",
     "draft": "Borrador",
-    "off": "Desactivada",
-    "program": "Solo programa"
+    "off": "Desactivada"
   },
   "next": {
     "other": "Próxima: {{date}}",
@@ -176,8 +182,8 @@
     "sendFailed": "No se pudo enviar a {{host}}",
     "sent": "Envió a {{host}}",
     "wouldComment": "Escribir una nota en {{task}}",
-    "wouldCreate": "Crear la tarea «{{title}}»",
-    "wouldCreateAsk": "Crear la tarea «{{title}}» y asignarla a {{ai}}",
+    "wouldCreate": "Create task “{{title}}”",
+    "wouldCreateAsk": "Create task “{{title}}” and assign it to {{ai}}",
     "wouldSend": "Enviar a {{host}}"
   },
   "origin": {
@@ -191,27 +197,21 @@
     "trialTip": "Creada en una ejecución de prueba de {{id}} «{{name}}»"
   },
   "outside": {
-    "tasks_one": "Hasta {{count}} por ejecución",
-    "tasks_many": "Hasta {{count}} por ejecución",
-    "tasks_other": "Hasta {{count}} por ejecución"
+    "tasks_many": "Create up to {{count}} tasks per run",
+    "tasks_one": "Create up to {{count}} task per run",
+    "tasks_other": "Create up to {{count}} tasks per run"
   },
   "pane": {
     "about": "Acerca de",
     "code": "Código"
   },
   "reason": {
-    "consecutive_failures": "Desactivada tras fallar 3 veces seguidas",
-    "program_contract_changed": "Desactivada porque una actualización de alpacawork la dejó incompatible. Pide al coordinador que la actualice."
+    "consecutive_failures": "Turned off after three failures in a row.",
+    "program_contract_changed": "This version can no longer run after an alpacawork update."
   },
   "review": {
     "close": "Cerrar",
-    "found_one": "{{count}} observación",
-    "found_many": "{{count}} observaciones",
-    "found_other": "{{count}} observaciones",
     "must": "Corregir: {{text}}",
-    "mustPart_one": " ({{count}} por corregir)",
-    "mustPart_many": " ({{count}} por corregir)",
-    "mustPart_other": " ({{count}} por corregir)",
     "note": "Nota: {{text}}",
     "ok": "Sin observaciones",
     "open": "Ver detalles",
@@ -219,7 +219,7 @@
     "unavailable": "No se pudo revisar (la IA no pudo ejecutarse)"
   },
   "runs": {
-    "arrived": "Datos recibidos",
+    "arrived": "Data",
     "dayCounts": "Ejecutadas {{ran}} (fallos {{failed}}) · Omitidas {{skipped}}",
     "detailFailed": "No se pudieron cargar los detalles de esta ejecución",
     "didFor": "Lo que hizo alpacawork",
@@ -227,22 +227,23 @@
     "empty": "Aún no se ha ejecutado",
     "error": "Error",
     "failed": "No se pudo cargar el historial",
-    "folded_one": " ({{count}} vez)",
     "folded_many": " ({{count}} veces)",
+    "folded_one": " ({{count}} vez)",
     "folded_other": " ({{count}} veces)",
     "input": {
       "failed": "No se pudieron cargar los datos recibidos",
       "handed": "Esta ejecución recibió datos (no se tratan como instrucciones)",
       "hide": "Ocultar datos recibidos",
       "none": "No se recibieron datos",
-      "note": "Datos de referencia para esta ejecución. No se tratan como instrucciones."
+      "note": "Datos de referencia para esta ejecución. No se tratan como instrucciones.",
+      "show": "View received data"
     },
-    "judged": "Evaluación de IA",
+    "judged": "AI check",
     "noLine": "—",
     "output": "Ver el final de la salida",
     "outputHide": "Ocultar el final de la salida",
-    "pending_one": "{{count}} señal en espera para ejecutarse cuando esté lista",
     "pending_many": "{{count}} señales en espera para ejecutarse juntas una vez",
+    "pending_one": "{{count}} señal en espera para ejecutarse cuando esté lista",
     "pending_other": "{{count}} señales en espera para ejecutarse juntas una vez",
     "reason": {
       "ai_unavailable": "La IA asignada no estaba disponible (Configuración → IA)",
@@ -263,7 +264,6 @@
       "limitTasks": "Se alcanzó el límite de tareas por ejecución",
       "off": "Se desactivó antes de ejecutarse",
       "other": "No se pudo ejecutar",
-      "phase_backlog": "Había demasiadas ejecuciones en espera",
       "previous_run_active": "La ejecución anterior seguía en curso",
       "previous_task_active": "La tarea de la ejecución anterior sigue en curso",
       "previous_task_failed": "La tarea de la ejecución anterior sigue fallida",
@@ -273,7 +273,6 @@
       "program_start_failed": "No se pudo iniciar el programa",
       "program_timeout": "Se detuvo al alcanzar el límite de tiempo",
       "program_unavailable": "Este PC no pudo ejecutar el programa",
-      "program_wait_expired": "Se superó el tiempo de espera para iniciar",
       "review_unavailable": "No se pudo completar la revisión de IA",
       "run_cancelled": "Se detuvo por desactivación, cambio o cancelación",
       "schedule_expired": "Ya había pasado la hora prevista",
@@ -284,7 +283,6 @@
       "temporary": "Falló por un error temporal",
       "unknown": "No se pudo crear la tarea",
       "unknown_result": "No se pudo confirmar el resultado (comprueba en el destino si llegó)",
-      "unknownOther": "La automatización se detuvo inesperadamente",
       "version_changed": "Omitida porque cambió la versión"
     },
     "rejected": "Omitida por no cumplir la condición ({{reason}})",
@@ -292,11 +290,9 @@
     "requested": "Se solicitó «{{title}}» en <task/>",
     "seconds": "{{seconds}} s",
     "state": {
-      "done": "Completada",
       "failed": "Fallida",
       "running": "En ejecución",
       "skipped": "Omitida",
-      "stopped": "Detenida",
       "waiting": "En espera"
     },
     "stop": "Detener",
@@ -305,23 +301,21 @@
   "schedule": {
     "custom": "En horarios fijos ({{cron}})",
     "daily": "Todos los días {{times}}",
-    "daysJoin": ", ",
-    "everyHours": "Cada {{count}} horas, en el minuto {{minute}}",
-    "everyHours_one": "Cada hora, en el minuto {{minute}}",
     "everyHours_many": "Cada {{count}} horas, en el minuto {{minute}}",
+    "everyHours_one": "Cada hora, en el minuto {{minute}}",
     "everyHours_other": "Cada {{count}} horas, en el minuto {{minute}}",
-    "everyMinutes": "Cada {{count}} minutos",
-    "everyMinutes_one": "Cada minuto",
     "everyMinutes_many": "Cada {{count}} minutos",
+    "everyMinutes_one": "Cada minuto",
     "everyMinutes_other": "Cada {{count}} minutos",
     "hourly": "Cada hora, en el minuto {{minute}}",
     "monthly": "Cada mes el día {{day}} {{times}}",
-    "timesJoin": ", ",
+    "partsJoin": ", ",
     "weekdays": "Días laborables {{times}}",
     "weekends": "Fines de semana {{times}}",
     "weekly": "Cada {{days}} {{times}}",
     "zone": "{{text}} ({{zone}})"
   },
+  "sentenceJoin": " ",
   "signal": {
     "commandNote": "Usa el mismo <KEY> al reintentar. Usa --data-file para incluir datos.",
     "copy": "Copiar comando de envío",
@@ -377,7 +371,7 @@
     "do": "Ejecutar de verdad",
     "done": "Se probó {{id}}. Puedes ver el resultado en el Historial.",
     "events": "Evento para probar",
-    "intent": "Qué haría",
+    "intent": "Actions",
     "intentAi": "Simula la ejecución sin escribir nada. Usa IA y genera coste.",
     "intentCost": "Simula la ejecución sin escribir nada. Usa IA (aprox. ${{usd}}).",
     "intentMayAi": "Simula la ejecución sin escribir nada. Puede usar IA.",
@@ -387,7 +381,7 @@
     "noEvent": "No hay eventos en los últimos 7 días. Puedes escribir datos de prueba directamente.",
     "open": "Probar",
     "pass": "Cumple la condición ({{reason}})",
-    "passes": "Condición de ejecución",
+    "passes": "Rule",
     "showIntent": "Ver qué haría",
     "summary": "Informe: {{text}}",
     "title": "Probar {{id}}",
@@ -413,7 +407,6 @@
     "failed": "No se pudo cargar {{id}}",
     "label": "Automatización {{id}}",
     "next": "Siguiente automatización",
-    "previous": "Automatización anterior",
-    "resize": "Ancho de los detalles (flechas izquierda y derecha)"
+    "previous": "Automatización anterior"
   }
 }

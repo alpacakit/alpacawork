@@ -100,18 +100,22 @@ async function saved(root: string, input: CommandInput<'automation/new'> | Comma
   } finally { control.close(); }
 }
 
-function destinationList(db: DatabaseSync, root: string, project: string) {
+function destinationList(db: DatabaseSync, root: string, project: string, includeUrl = false) {
   const p = bundleProject(db, project);
-  const views = db.prepare(`SELECT d.name,d.host,d.version,s.version AS secret_version,s.restore_id FROM automation_destinations d
-    LEFT JOIN automation_destination_secrets s USING(project_task_id,name) WHERE d.project_task_id=? ORDER BY d.name`).all(p);
+  const views = db.prepare(`SELECT d.name,d.host,d.version,s.version AS secret_version,s.restore_id,
+    CASE WHEN ? THEN s.url END AS url FROM automation_destinations d
+    LEFT JOIN automation_destination_secrets s USING(project_task_id,name) WHERE d.project_task_id=? ORDER BY d.name`).all(+includeUrl, p);
   const uses = db.prepare(`SELECT DISTINCT a.external_id AS id,a.name FROM automations a
     JOIN automation_versions v ON v.automation_id=a.id AND v.digest IN (a.latest_digest,a.live_digest)
     WHERE a.project_task_id=? AND a.deleted=0 AND EXISTS(SELECT 1 FROM json_each(v.config,'$.uses.send') WHERE value=?)
     ORDER BY a.number`);
   const generation = restoreId(root);
-  return { destinations: views.map(row => ({ name: String(row.name), host: String(row.host),
-    ready: row.version === row.secret_version && row.restore_id === generation,
-    usedBy: uses.all(p, String(row.name)).map(item => ({ id: String(item.id), name: String(item.name) })) })) };
+  return { destinations: views.map(row => {
+    const ready = row.version === row.secret_version && row.restore_id === generation;
+    return { name: String(row.name), host: String(row.host), ready,
+      ...ready && typeof row.url === 'string' ? { url: row.url } : {},
+      usedBy: uses.all(p, String(row.name)).map(item => ({ id: String(item.id), name: String(item.name) })) };
+  }) };
 }
 
 function destinationUrl(db: DatabaseSync, input: CommandInput<'automation/destination-set'>, context: Context) {
@@ -348,7 +352,7 @@ export const bundleCommands = {
     run: (root, input, context) => bundleNowRead(root, db => {
       const { readScope } = authorize(db, caller(context), { name: 'automation.destination-list' }, { task: input.under, quote: null });
       if (readScope && readScope !== input.under) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
-      return destinationList(db, root, input.under);
+      return destinationList(db, root, input.under, caller(context).kind === 'human');
     }),
   },
   'automation/signal': {

@@ -12,7 +12,7 @@ import { useTaskIndex, useWorkspaceInfo, useWorkspaceWritable } from "@/data/que
 import { useViewAncestors } from "@/data/view-ancestors";
 import type { Task } from "@/data/types";
 import { pathTo } from "@/domain/tasks";
-import { listNeighbours, useListNavigation } from "@/features/tree/list-navigation";
+import { listNeighbours, useListNavigation, type ListNavigation } from "@/features/tree/list-navigation";
 import { useViewStore } from "@/state/view-store";
 import { closeReaderStep } from "@/state/history-step";
 import { readerBack, useReaderBehind } from "@/state/reader-position";
@@ -232,9 +232,10 @@ function PathStep({ task, onFollow }: { task: Pick<Task, "id" | "title">; onFoll
 }
 
 /** The current list's ordinary row-opening action, in its displayed order. */
-export function ListPager({ id, labels }: { id: string; labels?: { previous: string; next: string } }) {
+export function ListPager({ id, labels, navigation }: { id: string; labels?: { previous: string; next: string }; navigation?: ListNavigation }) {
   const { t } = useTranslation("reader");
-  const list = useListNavigation();
+  const current = useListNavigation();
+  const list = navigation ?? current;
   const { at, previous, next } = listNeighbours(list.ids, id);
   return <span data-list-pager data-gathered-pager={list.total !== undefined && at >= 0 ? "" : undefined} className={`flex flex-none items-center text-xs tabular-nums text-muted ${HEAD_MARK_GAP}`}>
     {list.total !== undefined && at >= 0 && <span data-list-position className="px-1 @max-[600px]/reader:hidden">{t("gathered.position", { current: at + 1, total: list.total })}</span>}

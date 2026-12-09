@@ -1,19 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Message } from "@/components/ui/message";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { TaskId } from "@/components/ui/task-id";
 import { cn } from "@/lib/utils";
-import { groupOf, type AutomationGroup } from "@/domain/automations";
+import { automationAttention, AUTOMATION_GROUP_MARK } from "./attention";
+import { toggleAutomationGroup, useAutomationListLayout } from "./list";
+import { ENTRY_ROW } from "@/features/reader/EntryFace";
 import { formatClock, formatLogTime } from "@/domain/time";
 import { useNow } from "@/state/clock";
 import { useNarrow, useViewStore } from "@/state/view-store";
-import { useListNavigationSource } from "@/features/tree/list-navigation";
 import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
 import { SectionHead } from "@/features/tree/SectionHead";
-import { attentionOf, useAllRuns, useAutomationsInView, useUpcoming } from "./data";
-import { AutomationMark } from "./AutomationMark";
+import { useAllRuns, useAutomationsInView, useUpcoming } from "./data";
+import { AttentionLabel, AutomationMark } from "./AutomationMark";
 import { RunDays } from "./RunDays";
 import { openAutomation, showAutomationsTab } from "./open";
 import type { AutomationsPlace } from "./place";
@@ -26,7 +27,7 @@ export function AutomationsFace({ place }: { place: AutomationsPlace }) {
   return <section data-automations data-list-scroll aria-label={t("list.title")}
     className="@container scroll-pb-(--list-foot) pane-scroll flex min-h-0 flex-1 flex-col overflow-auto px-6 pt-2 pb-(--list-foot) narrow:px-3">
     <div className="max-w-[1180px]">
-      <div role="group" aria-label={t("list.views")} className={cn(TAB_ROW, "-mx-1 mb-2 py-1.5 narrow:py-2")}>
+      <div role="group" aria-label={t("list.views")} className={cn(TAB_ROW, ENTRY_ROW, "mb-2")}>
         <TabMarker current='[aria-current="page"]' />
         <button type="button" data-automations-tab="list" aria-current={place.tab === "list" ? "page" : undefined}
           onClick={() => showAutomationsTab("list")} className={TAB}><TabLabel>{t("list.tabList")}</TabLabel></button>
@@ -38,31 +39,20 @@ export function AutomationsFace({ place }: { place: AutomationsPlace }) {
   </section>;
 }
 
-const GROUP_MARK = { attention: "bg-turn", on: "bg-working", rest: "bg-muted" } as const;
-
 function AutomationTable() {
   const { t } = useTranslation("automations");
-  const { automations, failed, retry } = useAutomationsInView();
+  const { automations, failed, retry, groups } = useAutomationListLayout();
   const selected = useViewStore(state => state.automation?.id ?? null);
-  const [closed, setClosed] = useState<Partial<Record<AutomationGroup, boolean>>>({});
-  const groups = useMemo(() => {
-    const by: Record<AutomationGroup, Automation[]> = { attention: [], on: [], rest: [] };
-    for (const automation of automations ?? []) by[groupOf(automation)].push(automation);
-    return by;
-  }, [automations]);
-  const ids = useMemo(() => (["attention", "on", "rest"] as const).flatMap(group =>
-    closed[group] ? [] : groups[group].map(automation => automation.id)), [groups, closed]);
-  useListNavigationSource(useMemo(() => ({ ids, open: openAutomation }), [ids]));
   if (failed && !automations) return <ReadFailure what={t("list.failed")} error={failed} retry={retry} />;
   if (!automations) return <PendingRegion pending shape="time" />;
   if (!automations.length) return <Message tone="empty" size="region" title={t("list.empty")} />;
   return <div data-automation-table>
-    {(["attention", "on", "rest"] as const).filter(group => groups[group].length > 0).map((group, at) =>
+    {groups.map(({ group, rows, open }, at) =>
       <section key={group} data-automation-group={group}>
-        <SectionHead id={group} first={at === 0} name={t(`group.${group}`)} count={groups[group].length}
-          mark={GROUP_MARK[group]} open={!closed[group]} onToggle={() => setClosed(previous => ({ ...previous, [group]: !previous[group] }))} />
-        {!closed[group] && <ul className="m-0 list-none p-0">
-          {groups[group].map(automation => <AutomationRow key={automation.id} automation={automation} open={automation.id === selected} />)}
+        <SectionHead id={group} first={at === 0} name={t(`group.${group}`)} count={rows.length}
+          mark={AUTOMATION_GROUP_MARK[group]} open={open} onToggle={() => toggleAutomationGroup(group)} />
+        {open && <ul className="m-0 list-none p-0">
+          {rows.map(automation => <AutomationRow key={automation.id} automation={automation} open={automation.id === selected} />)}
         </ul>}
       </section>)}
   </div>;
@@ -97,12 +87,12 @@ function LastRun({ automation }: { automation: Automation }) {
   const { t, i18n } = useTranslation("automations");
   const now = new Date(useNow());
   const last = automation.lastRun;
-  const attention = attentionOf(automation);
+  const attention = automationAttention(automation);
   const going = last?.state === "running" || last?.state === "waiting";
-  const failure = !going && (attention?.kind === "failed" || attention?.kind === "disabled") ? attention : null;
+  const status = attention?.band && !going ? attention : null;
   const upcoming = useUpcoming(automation, automation.enabled);
   return <span data-automation-last className="min-w-0 truncate text-sm text-muted tabular-nums narrow:text-xs">
-    {failure ? <><span className="font-semibold text-error">{t("runs.state.failed")}</span> {formatLogTime(failure.at, i18n.language)}</>
+    {status ? <AttentionLabel attention={status} />
       : automation.enabled && upcoming && !going ? nextText(t, upcoming, now, i18n.language)
       : last ? <>{outcomeWord(t, last)} {formatLogTime(last.at, i18n.language)}</> : "—"}
   </span>;

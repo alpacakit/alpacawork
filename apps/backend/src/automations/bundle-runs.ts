@@ -325,8 +325,9 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   const latest = bundleVersionView(db, root, a, a.latest, now, includeSource);
   const live = a.live ? a.latest === a.live ? latest : bundleVersionView(db, root, a, a.live, now, includeSource) : null;
   const waiting = db.prepare("SELECT count,at,last_at FROM automation_runs WHERE automation_id=? AND state='waiting'").get(a.uuid);
-  const failures = db.prepare(`SELECT number,finished_at,reason,reason_kind FROM automation_runs WHERE automation_id=? AND activation_epoch=? AND mode='live'
-    AND state='failed' AND resolved_at IS NULL ORDER BY finished_at DESC,number DESC LIMIT 1`).get(a.uuid, a.activationEpoch);
+  const failures = db.prepare(`SELECT number,finished_at,reason,reason_kind FROM automation_runs WHERE automation_id=? AND mode='live' AND state='failed' AND resolved_at IS NULL
+    AND (activation_epoch=? OR ?='consecutive_failures') ORDER BY finished_at DESC,number DESC LIMIT 1`)
+    .get(a.uuid, a.activationEpoch, a.disabledReason);
   const everEnabled = !!db.prepare("SELECT 1 FROM automation_changes WHERE automation_id=? AND kind='enabled' LIMIT 1").get(a.uuid);
   const stopped = db.prepare("SELECT at FROM automation_runs WHERE automation_id=? AND phase='stopping' ORDER BY at LIMIT 1").get(a.uuid);
   const changed = db.prepare('SELECT at FROM automation_changes WHERE automation_id=? AND revision=?').get(a.uuid, a.revision);

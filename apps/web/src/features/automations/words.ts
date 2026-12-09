@@ -27,8 +27,8 @@ const screenZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** When a schedule runs: "Every day 9:00", "Weekdays 9:00", "Every 30 minutes"… */
 export function scheduleText(t: T, cron: string, timezone: string): string {
   const shape = scheduleShape(cron);
-  const times = "times" in shape ? shape.times.map(clockText).join(t("schedule.timesJoin")) : "";
-  const text = shape.kind === "weekly" ? t("schedule.weekly", { days: shape.days.map(day => say(t, `weekday.${day}`)).join(t("schedule.daysJoin")), times })
+  const times = "times" in shape ? shape.times.map(clockText).join(t("schedule.partsJoin")) : "";
+  const text = shape.kind === "weekly" ? t("schedule.weekly", { days: shape.days.map(day => say(t, `weekday.${day}`)).join(t("schedule.partsJoin")), times })
     : shape.kind === "monthly" ? t("schedule.monthly", { day: shape.day, times })
     : shape.kind === "everyMinutes" ? t("schedule.everyMinutes", { count: shape.minutes })
     : shape.kind === "hourly" ? t("schedule.hourly", { minute: shape.minute })
@@ -110,7 +110,7 @@ export function limitsText(t: T, limits: Facts["limits"]): string {
 }
 
 /** An AI row as the input names a model: its model and effort (`haiku(low)`). */
-const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { model: row.model, ...row.effort ? { effort: row.effort } : {} } }).full;
+export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { model: row.model, ...row.effort ? { effort: row.effort } : {} } }).full;
 
 /**
  * The AI it may use, as one line: what it asks in short ("judges with haiku(low), up to 20 a day") and whom it gives a
@@ -126,14 +126,18 @@ export function aiText(t: T, facts: Facts): string {
 export const usd = (value: number) => value >= 1 ? value.toFixed(2).replace(/\.00$/, "") : value >= 0.01 ? value.toFixed(2) : value.toPrecision(1);
 
 export function outcomeWord(t: T, run: Pick<Run, "state">): string {
-  return say(t, `runs.state.${run.state}`);
+  switch (run.state) {
+    case "done": return t("ui:state.done");
+    case "stopped": return t("ui:state.stopped");
+    default: return say(t, `runs.state.${run.state}`);
+  }
 }
 
 /**
  * A run's line, after its outcome word: what `run` reported it did, why it was skipped (what `trigger` said, or the
  * limit it met), what it is waiting for, or why it failed. Null when there is nothing more to say.
  */
-export function runLine(t: T, run: Pick<Run, "state" | "summary" | "trigger" | "reasonKind" | "reasonText" | "error" | "folded">): string | null {
+export function runLine(t: T, run: Pick<Run, "state" | "summary" | "trigger" | "reasonKind" | "reasonText" | "error" | "folded" | "httpStatus">): string | null {
   const folded = run.folded ? t("runs.folded", { count: run.folded + 1 }) : "";
   if (run.state === "done" || run.state === "stopped" && run.summary) return run.summary;
   if (run.state === "skipped") {
@@ -148,7 +152,7 @@ export function runLine(t: T, run: Pick<Run, "state" | "summary" | "trigger" | "
 
 /** Why a run did not go through, in words the screen has for the server's kind, else the server's own sentence. */
 export function reasonText(t: T, run: Pick<Run, "reasonKind" | "reasonText"> & { error?: Run["error"]; httpStatus?: number | null }): string | null {
-  if (run.httpStatus && (run.reasonKind === "temporary" || run.reasonKind === "unknown_result" || run.error?.code === "temporary"))
+  if (run.httpStatus != null)
     return t("runs.reason.answered", { status: run.httpStatus });
   // That the program failed says nothing a person can act on: what it wrote itself says why (the server keeps it as
   // the run's reason); a failure the server names (the AI unavailable, the time limit) is said in the screen's words.
@@ -165,10 +169,8 @@ export function reasonWords(t: T, kind: string): string | null {
   if (kind.startsWith("limit:")) return t("runs.reason.limit", { name: kind.slice("limit:".length) });
   switch (kind) {
     case "timeout": return t("runs.reason.program_timeout");
-    case "program_error": return t("runs.reason.error");
+    case "program_wait_expired": return t("runs.reason.start_wait_expired");
     case "unavailable": return t("runs.reason.ai_unavailable");
-    case "signal_cancelled": return t("runs.reason.off");
-    case "start_refused": return t("runs.reason.program_start_failed");
     case "skipped": return t("runs.state.skipped");
     default: return knownWords(t, `runs.reason.${kind}`);
   }

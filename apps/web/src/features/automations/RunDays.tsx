@@ -15,14 +15,14 @@ export function RunDays({ runs, row }: { runs: readonly Run[]; row: (run: Run) =
     if (!days.length || !sameCalendarDay(days.at(-1)!.at, at)) days.push({ at, runs: [] });
     days.at(-1)!.runs.push(run);
   }
-  return <div className="[--day-head:1.5rem] [--gutter:0px] [--history-sticky-edge:0px]">
+  return <div data-automation-run-days className="[--day-head:1.5rem] [--gutter:0px] [--history-sticky-edge:0px]">
     {days.map(day => {
       const counts = dayCounts(day.runs);
       return <section key={day.at} className="mb-2">
         <DayHead at={day.at} today={today}><span className="text-muted">
           {t("runs.dayCounts", { ran: counts.ran, failed: counts.failed, skipped: counts.skipped })}
         </span></DayHead>
-        <ul className="m-0 list-none p-0">{day.runs.map(run => <Fragment key={`${run.automationId}:${run.number}`}>{row(run)}</Fragment>)}</ul>
+        <ul className="isolate m-0 list-none p-0">{day.runs.map(run => <Fragment key={`${run.automationId}:${run.number}`}>{row(run)}</Fragment>)}</ul>
       </section>;
     })}
   </div>;

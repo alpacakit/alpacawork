@@ -18,6 +18,8 @@ Return only a JSON object with state ("ok" or "fix"), findings (array of {level:
 and summary. For a finding about an effect outside the SDK, add outsideEffect ("file", "network", "process", or "other").
 If the finding concerns a specific entry in outsideParts, copy its text verbatim into outsidePart and use its kind for outsideEffect.
 Omit outsidePart unless it identifies the same operation.
+Write title, text, and summary for someone who does not read code. Describe what happens and its effects
+without referring to function, type, or variable names.
 Use title for the key point in one short line and text for the details, without repeating the title.
 Omit outsideEffect for unrelated findings. Use "fix" if there is a required finding. Quote no secrets or personal information.`;
 

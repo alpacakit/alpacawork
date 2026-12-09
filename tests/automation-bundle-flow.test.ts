@@ -316,6 +316,24 @@ test('run history separates a program message from an unavailable AI and its fai
     [{ name: 'tasks.create', code: 'ai_unavailable', outcome: 'failed', result: null }]);
 });
 
+test('turning an automation off after three failures keeps the last failure in its attention', { timeout: 20_000 }, async t => {
+  const f = await fixture(t);
+  const automation = await f.enable(await f.create('Check the backup', bundle(schedule, `
+    /** Check the backup. */
+    export async function run() { throw new Error('The backup is unusually small'); }
+  `)));
+  for (const number of [1, 2, 3]) {
+    await f.runNow(automation.id);
+    await eventually(() => f.runs(automation.id), rows => rows[0]?.number === number && rows[0]?.state === 'failed');
+  }
+  const view = await f.request('get', undefined, { automation: automation.id }) as { automation: AutomationProgramView };
+  assert.equal(view.automation.disabledReason, 'consecutive_failures');
+  assert.equal(view.automation.enabled, false);
+  const failure = view.automation.attention.find(item => item.kind === 'failed');
+  assert.equal(failure?.run, 3);
+  assert.equal(failure?.reason, 'The backup is unusually small');
+});
+
 test('two-stage previews substitute task creation and follow the exact inspected files into the saved version',
   { timeout: 20_000 }, async t => {
     const f = await fixture(t);

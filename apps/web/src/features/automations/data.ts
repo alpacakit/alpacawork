@@ -1,3 +1,4 @@
+import { automationAttention } from "./attention";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema, automationInputResultSchema } from "@alpacawork/contract/automation";
 import { automationEventKindSchema, automationEvents, automationWrittenEvent, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
@@ -68,17 +69,12 @@ export function useAutomationsInView(): { automations: Automation[] | undefined;
  * The automations in view that ask for a look (a run failed, it went off by itself, a new version waits to be turned
  * on), each with what asks and since when: the newest of its reasons.
  */
-export function useAutomationsAttention(): { automation: Automation; kind: Automation["attention"][number]["kind"]; at: string }[] {
+export function useAutomationsAttention() {
   const { automations } = useAutomationsInView();
   return (automations ?? []).flatMap(automation => {
-    const first = attentionOf(automation);
-    return first ? [{ automation, ...first }] : [];
+    const attention = automationAttention(automation);
+    return attention ? [{ automation, attention }] : [];
   });
-}
-/** What one asks for a look for, the heaviest first: a failure, then going off, then a version to turn on. */
-export function attentionOf(automation: Pick<Automation, "attention">) {
-  const order = ["failed", "disabled", "stopping", "awaiting_enable"] as const;
-  return [...automation.attention].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0] ?? null;
 }
 
 /** One automation by its ID, deleted ones too (a task made by one names it after it is gone). */
@@ -130,11 +126,12 @@ export function useAllRuns(ids: readonly string[] | null) {
 const RECENT_EACH = RUNS_SHOWN;
 
 /** One run in full (what arrived, its operations, its report, the end of its output), read when a person opens it. */
-export function useRunDetail(automation: string, run: Pick<Run, "number" | "version">, open: boolean) {
+export function useRunDetail(automation: string, run: (Pick<Run, "number"> & Partial<Pick<Run, "version">>) | null, open: boolean) {
   const root = useWorkspaceInfo(info => info.root);
+  const version = useWorkspaceInfo(info => info.automationsVersion);
   // Keyed by the run's version, which moves with every write to it.
-  return useQuery({ queryKey: ["automation-run", root, automation, run.number, run.version], enabled: !!root && open, staleTime: Infinity,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run")}?automation=${encodeURIComponent(automation)}&number=${run.number}`,
+  return useQuery({ queryKey: ["automation-run", root, automation, run?.number, run?.version ?? version], enabled: !!root && !!run && open, staleTime: Infinity,
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run")}?automation=${encodeURIComponent(automation)}&number=${run!.number}`,
       automationProgramRunViewSchema, signal).then(answer => toRunDetail(automation, answer.run, answer.event)) });
 }
 
