@@ -28,7 +28,7 @@ import {
 import { readHookUrl } from './hooks.js';
 import { parseDestination, safeSigningKey } from './http-config.js';
 import { verifyHttpDestination } from './http-transport.js';
-import { receiveSignal, signalTarget } from './signals.js';
+import { receiveSignal, recordTriggerReceipt, signalTarget } from './signals.js';
 
 const bodyLimit = 4 * 1024 * 1024;
 type AutomationCommands = Extract<import('@alpacawork/contract/commands').CommandName, `automation/${string}`>;
@@ -51,6 +51,17 @@ function reviewed(context: Context) {
 const includeSource = (context: Context) => caller(context).kind === 'human';
 const view = (db: DatabaseSync, root: string, a: BundleAutomation, context: Context) =>
   ({ automation: bundleAutomationView(db, root, a, new Date(), includeSource(context)) });
+
+function bundleTriggerWrite<T>(root: string, id: string, context: Context,
+  run: (db: DatabaseSync, automation: BundleAutomation, now: Date, opId: string) => T): T {
+  const opId = context.opId;
+  if (!opId) throw new Error('Automation trigger must have an operation ID');
+  return bundleNowWrite(root, db => {
+    const automation = readBundleAutomation(db, id);
+    recordTriggerReceipt(db, automation, opId);
+    return run(db, automation, new Date(), opId);
+  });
+}
 
 function messageFor(db: DatabaseSync, context: Context, request: string | undefined, expected: string) {
   const source = caller(context);
@@ -289,8 +300,7 @@ export const bundleCommands = {
   },
   'automation/try': {
     act: () => ({ action: { name: 'automation.try' }, task: null }), limit: bodyLimit,
-    run: (root, input) => bundleNowWrite(root, db => {
-      const automation = readBundleAutomation(db, input.automation), now = new Date();
+    run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
       if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted');
       const version = bundleVersion(db, automation.uuid, automation.latest);
       const { missingDestinations } = bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.send ?? []);
@@ -313,8 +323,7 @@ export const bundleCommands = {
   },
   'automation/run/now': {
     act: () => ({ action: { name: 'automation.run.now' }, task: null }), limit: bodyLimit,
-    run: (root, input) => bundleNowWrite(root, db => {
-      const automation = readBundleAutomation(db, input.automation), now = new Date();
+    run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
       if (!automation.live || automation.deleted) throw new Problem(PROBLEM_CODE.conflict, 'Enable the automation before running it');
       const version = bundleVersion(db, automation.uuid, automation.live);
       const event = bundleEventChoice(db, root, version.config, automation.project, automation, input, now);
@@ -402,7 +411,8 @@ export const bundleCommands = {
   'automation/signal': {
     automationIngress: ({ automation }) => automation,
     act: (input, context) => ({ action: { name: 'automation.signal' }, task: signalTarget(context.db, input.automation, context.caller) }),
-    run: (root, input, context) => bundleNowWrite(root, db => receiveSignal(db, input, caller(context), context.opId!, new Date())),
+    run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now, opId) =>
+      receiveSignal(db, automation, input, caller(context), opId, now)),
     limit: bodyLimit,
   },
   'automation/input': {

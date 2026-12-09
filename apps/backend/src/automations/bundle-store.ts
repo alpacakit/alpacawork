@@ -19,7 +19,7 @@ import { analyzeAutomationBundle } from './bundle-source.js';
 import { checkAutomationTimezone } from './schedule.js';
 import { bundleScheduleTimes } from './bundle-events.js';
 import { bundleEventReader, startingBundlePosition } from './bundle-readers.js';
-import { requestBundleStop } from './bundle-runs.js';
+import { requestBundleStop, settleBundleSignalReceipts } from './bundle-runs.js';
 
 export type BundleReviewer = TaskActor | { kind: 'system' };
 type Row = Record<string, SQLOutputValue>;
@@ -413,8 +413,7 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       WHERE automation_id=? AND state IN ('waiting','running') AND (?=1 OR mode='live') AND attempt IS NULL RETURNING number`)
       .all(at, turningOff ? 'off' : 'version_changed', turningOff ? 'Automation turned off' : 'The enabled version changed', automation.uuid, +turningOff);
     for (const row of pending) {
-      db.prepare('UPDATE automation_signal_receipts SET settled_at=? WHERE automation_id=? AND run_number=? AND settled_at IS NULL')
-        .run(at, automation.uuid, row.number!);
+      settleBundleSignalReceipts(db, { uuid: automation.uuid, number: Number(row.number) }, at);
       touch(db, { kind: 'automation_run', id: JSON.stringify([automation.id, row.number]) });
     }
     db.prepare('DELETE FROM automation_pending_skill_events WHERE automation_id=?').run(automation.uuid);

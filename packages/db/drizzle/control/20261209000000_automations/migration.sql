@@ -211,9 +211,7 @@ CREATE TABLE automation_runs (
 --> statement-breakpoint
 CREATE INDEX automation_run_timeline ON automation_runs(at DESC,automation_id,number DESC);
 --> statement-breakpoint
-CREATE INDEX automation_live_timeline ON automation_runs(automation_id,at DESC,number DESC) WHERE mode='live';
---> statement-breakpoint
-CREATE INDEX automation_run_owner_timeline ON automation_runs(automation_id,at DESC,number DESC);
+CREATE INDEX automation_run_owner_timeline ON automation_runs(automation_id,at DESC,number DESC,mode);
 --> statement-breakpoint
 CREATE INDEX automation_running ON automation_runs(at) WHERE state='running';
 --> statement-breakpoint
@@ -259,6 +257,13 @@ CREATE TABLE automation_signal_items (
   PRIMARY KEY(automation_id,run_number,sequence),
   FOREIGN KEY(automation_id,run_number) REFERENCES automation_runs(automation_id,number) ON DELETE CASCADE
 ) STRICT;
+--> statement-breakpoint
+CREATE TABLE automation_trigger_receipts (
+  op_id TEXT PRIMARY KEY REFERENCES cli_operations(op_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+  automation_id TEXT NOT NULL REFERENCES automations(id)
+) STRICT;
+--> statement-breakpoint
+CREATE INDEX automation_trigger_receipts_owner ON automation_trigger_receipts(automation_id);
 --> statement-breakpoint
 CREATE TABLE automation_signal_receipts (
   automation_id TEXT NOT NULL REFERENCES automations(id),
@@ -324,8 +329,6 @@ CREATE TABLE automation_operation_data (
 CREATE INDEX automation_operations_run ON automation_operations(automation_id,run_number,ordinal);
 --> statement-breakpoint
 CREATE INDEX automation_operations_preview ON automation_operations(preview_id,ordinal);
---> statement-breakpoint
-CREATE INDEX automation_ai_day ON automation_operations(workspace_day,project_task_id) WHERE name='ai.ask';
 --> statement-breakpoint
 CREATE INDEX automation_ai_cost ON automation_operations(project_task_id,at) WHERE name='ai.ask' AND cost_usd IS NOT NULL;
 --> statement-breakpoint

@@ -10,7 +10,7 @@ import { drizzle } from 'drizzle-orm/node-sqlite';
 import { migrate } from 'drizzle-orm/node-sqlite/migrator';
 import { bundleLifecycle, bundleHookChange, createBundleAutomation, prepareAutomationVersion, updateBundleReview } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
-import { receiveSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
+import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { publishRestoreIdentity } from '@alpacawork/backend/test-dist/release/journal.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { automationHookResultSchema, automationSignalResultSchema } from '@alpacawork/contract/automation';
@@ -174,6 +174,15 @@ test('HTTP hooks authenticate one automation, share retry keys with CLI, and res
   }
 });
 
+function copyFixtureControl(t: Parameters<typeof taskFlow>[0], root: string): string {
+  const sandbox = mkdtempSync(join(tmpdir(), 'automation-hook-rehearsal-'));
+  t.after(() => rmSync(sandbox, { force: true, recursive: true }));
+  const rehearsal = join(sandbox, 'rehearsal');
+  mkdirSync(rehearsal, { mode: 0o700 });
+  copyRehearsalControl(root, rehearsal);
+  return rehearsal;
+}
+
 test('a rehearsal copy starts off, settles a pending signal, and contains no live hook secret', async t => {
   const f = await taskFlow(t);
   const draft = draftAt(f.root, f.project, 'Pending deliveries');
@@ -181,16 +190,12 @@ test('a rehearsal copy starts off, settles a pending signal, and contains no liv
   const token = source.write(db => {
     const now = new Date(), hooked = bundleHookChange(db, draft, 'create', randomBytes(32).toString('base64url'), human, now.toISOString());
     const enabled = bundleLifecycle(db, f.root, hooked, { kind: 'enabled', acknowledge: true }, human, now);
-    receiveSignal(db, { automation: enabled.id }, human, randomUUID(), now);
+    acceptSignal(db, enabled, null, human, randomUUID(), now, null);
     return String(db.prepare('SELECT hook_token FROM automation_secrets').get()?.hook_token);
   });
   source.close();
 
-  const sandbox = mkdtempSync(join(tmpdir(), 'automation-hook-rehearsal-'));
-  t.after(() => rmSync(sandbox, { force: true, recursive: true }));
-  const rehearsal = join(sandbox, 'rehearsal');
-  mkdirSync(rehearsal, { mode: 0o700 });
-  copyRehearsalControl(f.root, rehearsal);
+  const rehearsal = copyFixtureControl(t, f.root);
   const control = new ControlStore(rehearsal, { busyTimeoutMs: 1000 }, true);
   try {
     control.read(db => {
@@ -208,6 +213,36 @@ test('a rehearsal copy starts off, settles a pending signal, and contains no liv
       assert.equal(db.prepare("SELECT count(*) AS count FROM automation_runs WHERE state='waiting'").get()?.count, 1);
     });
   } finally { unchanged.close(); }
+});
+
+test('a rehearsal copy settles the receipt of an in-flight signal run', async t => {
+  const f = await taskFlow(t);
+  const draft = draftAt(f.root, f.project, 'In-flight delivery');
+  const source = new ControlStore(f.root);
+  try {
+    source.write(db => {
+      const now = new Date(), at = now.toISOString();
+      const enabled = bundleLifecycle(db, f.root, draft, { kind: 'enabled', acknowledge: true }, human, now);
+      acceptSignal(db, enabled, null, human, randomUUID(), now, null);
+      db.prepare(`UPDATE automation_runs SET state='running',phase='run',run_started_at=?,attempt='{}'
+        WHERE automation_id=?`).run(at, draft.uuid);
+    });
+  } finally { source.close(); }
+
+  const receipt = (root: string) => {
+    const control = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
+    try {
+      return control.read(db => db.prepare(`SELECT r.state,r.finished_at,s.settled_at FROM automation_signal_receipts s
+        JOIN automation_runs r ON r.automation_id=s.automation_id AND r.number=s.run_number WHERE s.automation_id=?`).get(draft.uuid));
+    } finally { control.close(); }
+  };
+  const copied = receipt(copyFixtureControl(t, f.root));
+  assert.equal(copied?.state, 'stopped');
+  assert.ok(copied.finished_at);
+  assert.equal(copied.settled_at, copied.finished_at);
+  const original = receipt(f.root);
+  assert.equal(original?.state, 'running');
+  assert.equal(original.settled_at, null);
 });
 
 test('a rehearsal copy accepts a pre-automation control database for migration and refuses unknown migrations', async t => {

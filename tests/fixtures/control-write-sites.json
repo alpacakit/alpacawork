@@ -311,7 +311,7 @@
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "UPDATE automation_signal_receipts SET settled_at=?,run_number=? WHERE automation_id=? AND run_number=? AND settled_at IS NULL",
     "table": "automation_signal_receipts",
-    "line": 189,
+    "line": 200,
     "status": "unobserved"
   },
   {
@@ -351,9 +351,9 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "DELETE FROM cli_operations WHERE operation IN ('automation/signal','automation/run/now','automation/try') AND committed_at<?",
+    "sql": "DELETE FROM cli_operations WHERE op_id IN ( SELECT r.op_id FROM automation_trigger_receipts r CROSS JOIN cli_operations c WHERE c.op_id=r.op_id AND c.committed_at<? )",
     "table": "cli_operations",
-    "line": 365,
+    "line": 560,
     "status": "unobserved"
   },
   {
@@ -568,13 +568,6 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
-    "sql": "UPDATE automation_signal_receipts SET settled_at=? WHERE automation_id=? AND run_number=? AND settled_at IS NULL",
-    "table": "automation_signal_receipts",
-    "line": 339,
-    "status": "unobserved"
-  },
-  {
-    "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "DELETE FROM automation_pending_skill_events WHERE automation_id=?",
     "table": "automation_pending_skill_events",
     "line": 343,
@@ -613,6 +606,13 @@
     "sql": "UPDATE automation_cursor SET event_sequence=? WHERE singleton=1 AND event_sequence<?",
     "table": "automation_cursor",
     "line": 29,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/automations/signals.ts",
+    "sql": "INSERT INTO automation_trigger_receipts(op_id,automation_id) VALUES (?,?)",
+    "table": "automation_trigger_receipts",
+    "line": 52,
     "status": "unobserved"
   },
   {

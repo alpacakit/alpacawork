@@ -4,7 +4,8 @@ import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { receiveSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
+import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
@@ -211,8 +212,9 @@ export function run({ event }) {
     try {
       // Submit an already admitted batch so receiver rate limiting and the worker tick cannot split it.
       store.write(db => {
+        const target = readBundleAutomation(db, automation);
         for (let number = 1; number <= 21; number++) {
-          receiveSignal(db, { automation, data: { number } }, { kind: 'human' }, randomUUID(), new Date(now - 21 + number));
+          acceptSignal(db, target, { number }, { kind: 'human' }, randomUUID(), new Date(now - 21 + number), null);
         }
       });
     } finally { store.close(); }

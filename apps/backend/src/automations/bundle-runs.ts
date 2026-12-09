@@ -184,8 +184,7 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
     }
   }
   failRunningOperations(db, key);
-  db.prepare('UPDATE automation_signal_receipts SET settled_at=?,run_number=? WHERE automation_id=? AND run_number=? AND settled_at IS NULL')
-    .run(at, savedNumber, automation.uuid, number);
+  settleBundleSignalReceipts(db, key, at, savedNumber);
   touchBundleRun(db, automation, savedNumber);
   if (live && root && outcome.state === 'failed' && automation.activationEpoch === row.activation_epoch && automation.enabled) {
     const recent = db.prepare(`SELECT state,resolved_at FROM automation_runs WHERE automation_id=? AND activation_epoch=?
@@ -197,6 +196,11 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
   return readBundleRun(db, automation, savedNumber);
 }
 
+export function settleBundleSignalReceipts(db: DatabaseSync, key: RunKey, at: string, savedNumber = key.number): void {
+  db.prepare('UPDATE automation_signal_receipts SET settled_at=?,run_number=? WHERE automation_id=? AND run_number=? AND settled_at IS NULL')
+    .run(at, savedNumber, key.uuid, key.number);
+}
+
 export function failRunningOperations(db: DatabaseSync, key?: RunKey | { previewId: string }): void {
   const [condition, values] = !key ? ['', []] : 'previewId' in key
     ? [' AND preview_id=?', [key.previewId]] : [' AND automation_id=? AND run_number=?', [key.uuid, key.number]];
@@ -206,16 +210,19 @@ export function failRunningOperations(db: DatabaseSync, key?: RunKey | { preview
 }
 
 export function closeRehearsalBundleRuns(db: DatabaseSync, at: Date): void {
+  const finishedAt = at.toISOString();
   const rows = db.prepare(`UPDATE automation_runs SET state=CASE WHEN run_started_at IS NULL THEN 'skipped' ELSE 'stopped' END,
     phase=NULL,attempt=NULL,finished_at=?,version=version+1,reason_kind='off',reason='Preserved from the stopped workspace'
-    WHERE state='running' RETURNING automation_id,number`).all(at.toISOString());
+    WHERE state='running' RETURNING automation_id,number`).all(finishedAt);
   const ids = new Map<string, string>();
   const externalId = db.prepare('SELECT external_id FROM automations WHERE id=?');
   for (const row of rows) {
     const uuid = String(row.automation_id);
     const id = ids.get(uuid) ?? String(externalId.get(uuid)!.external_id);
     ids.set(uuid, id);
-    touchBundleRun(db, { id }, Number(row.number));
+    const number = Number(row.number);
+    settleBundleSignalReceipts(db, { uuid, number }, finishedAt);
+    touchBundleRun(db, { id }, number);
   }
   db.prepare('UPDATE automation_previews SET attempt=NULL WHERE attempt IS NOT NULL').run();
   failRunningOperations(db);
@@ -550,7 +557,10 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
   };
   mark(db.prepare('DELETE FROM automation_previews WHERE at<? AND attempt IS NULL RETURNING automation_id').all(week), 'preview');
   db.prepare('DELETE FROM automation_signal_receipts WHERE settled_at<?').run(week);
-  db.prepare("DELETE FROM cli_operations WHERE operation IN ('automation/signal','automation/run/now','automation/try') AND committed_at<?").run(week);
+  db.prepare(`DELETE FROM cli_operations WHERE op_id IN (
+    SELECT r.op_id FROM automation_trigger_receipts r CROSS JOIN cli_operations c
+    WHERE c.op_id=r.op_id AND c.committed_at<?
+  )`).run(week);
   mark(db.prepare(`DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL)
     AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT EXISTS(
       SELECT 1 FROM automation_operations o JOIN tasks t ON t.external_id=o.requested_task_id

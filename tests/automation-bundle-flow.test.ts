@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -9,7 +10,8 @@ import {
   automationProgramViewSchema, type AutomationBundle, type AutomationConfig, type AutomationProgramView,
 } from '@alpacawork/contract/automation-program';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
-import { bundleNowRead } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
+import { bundleNowRead, bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
+import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { taskEventTail } from '@alpacawork/backend/test-dist/control/task-history.js';
 import { startServer, type ServerOptions } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
@@ -91,12 +93,15 @@ async function fixture(t: TestContext, ai = false, destination?: Pick<ServerOpti
     server = await startServer(flow.root, 0, { hostSource: { supported: false, platform: 'test' }, automationJudge: answer, ...destination });
   }
   await start();
-  async function request(command: string, input?: object, query: Record<string, string> = {}): Promise<unknown> {
+  function send(command: string, input?: object, query: Record<string, string> = {}): Promise<Response> {
     const url = new URL('/api/commands/automation/' + command, server!.url);
     url.search = new URLSearchParams(query).toString();
-    const response = await commandFetch(url, input && {
+    return commandFetch(url, input && {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
     });
+  }
+  async function request(command: string, input?: object, query?: Record<string, string>): Promise<unknown> {
+    const response = await send(command, input, query);
     const body = await response.text();
     assert.equal(response.status, 200, body);
     return JSON.parse(body);
@@ -129,8 +134,52 @@ async function fixture(t: TestContext, ai = false, destination?: Pick<ServerOpti
     await server!.close();
     await start();
   }
-  return { ...flow, request, create, enable, edit, save, runs, runNow, complete, waitForEvents, restart, prompts };
+  return { ...flow, send, request, create, enable, edit, save, runs, runNow, complete, waitForEvents, restart, prompts };
 }
+
+test('trigger commands share the receipt limit and replay saved operations at capacity', async t => {
+  const f = await fixture(t);
+  const signal = await f.enable(await f.create('Receive updates', summaryBundle({
+    ...schedule, on: { event: 'signal' },
+  }, 'Received')));
+  const other = await f.enable(await f.create('Scheduled check', summaryBundle(schedule, 'Checked')));
+  const old = new Date(Date.now() - 8 * 86_400_000).toISOString();
+  bundleNowWrite(f.root, db => {
+    const { uuid } = readBundleAutomation(db, signal.id);
+    db.prepare(`WITH RECURSIVE seed(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seed WHERE n<2047)
+      INSERT INTO cli_operations SELECT 'old-trigger-'||n,'automation/signal','fixture',200,'{}',? FROM seed`).run(old);
+    db.prepare(`INSERT INTO automation_trigger_receipts(op_id,automation_id)
+      SELECT op_id,? FROM cli_operations WHERE op_id LIKE 'old-trigger-%'`).run(uuid);
+    db.prepare("INSERT INTO cli_operations VALUES ('old-unrelated','task/comment','fixture',200,'{}',?)").run(old);
+  });
+  const invalidTrial = await f.send('try', { automation: signal.id, previewHash: 'a'.repeat(64) });
+  assert.equal(invalidTrial.status, 409);
+  assert.equal((await invalidTrial.json()).error.code, 'conflict');
+
+  const input = { automation: signal.id, key: 'delivery', opId: randomUUID() };
+  const accepted = await f.request('signal', input);
+  assert.deepEqual(await f.request('signal', input), accepted);
+  for (const [command, values] of [
+    ['signal', { key: input.key }],
+    ['run/now', {}],
+    ['try', { previewHash: 'a'.repeat(64) }],
+  ] as const) {
+    const blocked = await f.send(command, { automation: signal.id, ...values });
+    assert.equal(blocked.status, 409);
+    assert.equal((await blocked.json()).error.code, 'busy', command);
+  }
+  await f.runNow(other.id);
+
+  bundleNowWrite(f.root, db => pruneBundleHistory(db, new Date()));
+  bundleNowRead(f.root, db => {
+    assert.equal(db.prepare("SELECT count(*) AS n FROM cli_operations WHERE op_id LIKE 'old-trigger-%'").get()!.n, 0);
+    assert.ok(db.prepare("SELECT 1 FROM cli_operations WHERE op_id='old-unrelated'").get());
+    assert.equal(db.prepare('SELECT count(*) AS n FROM automation_trigger_receipts').get()!.n, 2);
+  });
+  const duplicate = await f.request('signal', { automation: signal.id, key: input.key });
+  assert.equal((duplicate as { duplicate: boolean }).duplicate, true);
+  assert.equal(bundleNowRead(f.root, db => db.prepare('SELECT count(*) AS n FROM automation_trigger_receipts').get()!.n), 3);
+});
 
 test('the calendar shows the active schedule and past runs, then hides them when disabled', async t => {
   const f = await fixture(t);

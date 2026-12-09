@@ -4,7 +4,7 @@ import { BundleEngine } from '@alpacawork/backend/test-dist/automations/bundle-e
 import { BundleReviews } from '@alpacawork/backend/test-dist/automations/bundle-review.js';
 import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { BundleRuntime, stopBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
-import { receiveSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
+import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { setTimeout as pause } from 'node:timers/promises';
 import { coordinatorRunFor } from './helpers/coordinator-run.ts';
 import { test } from 'node:test';
@@ -148,7 +148,7 @@ export async function run({ event, sdk, signal }) {
       return runtime.preview('P1', automation, version, syntheticEvent(), human, true);
     });
     const signal = (data: { n: number } | { hold: true }) =>
-      write(db => receiveSignal(db, { automation: id, data }, human, randomUUID(), date()));
+      write(db => acceptSignal(db, readBundleAutomation(db, id), data, human, randomUUID(), date(), null));
     await step('receive and group delivered signals', () => {
       for (let n = 1; n <= 21; n++) signal({ n });
     });

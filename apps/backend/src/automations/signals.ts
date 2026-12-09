@@ -43,14 +43,13 @@ export class AutomationIngress {
   }
 }
 
-export function assertTriggerReceiptCapacity(db: DatabaseSync, automation: BundleAutomation): void {
-  const operationCount = db.prepare(`SELECT count(*) AS total FROM cli_operations
-    WHERE operation IN ('automation/signal','automation/run/now','automation/try')`).get()!;
-  const automationCount = db.prepare(`SELECT count(*) AS total FROM cli_operations
-    WHERE operation IN ('automation/signal','automation/run/now','automation/try') AND json_extract(response_json,'$.automation.id')=?`).get(automation.id)!;
-  if (Number(operationCount.total) >= MAX_TRIGGER_RECEIPTS.workspace ||
-      Number(automationCount.total) >= MAX_TRIGGER_RECEIPTS.automation)
+/** The command journal saves the matching operation in this transaction after the command succeeds. */
+export function recordTriggerReceipt(db: DatabaseSync, automation: BundleAutomation, opId: string): void {
+  const workspace = db.prepare('SELECT count(*) AS total FROM automation_trigger_receipts').get()!;
+  const owner = db.prepare('SELECT count(*) AS total FROM automation_trigger_receipts WHERE automation_id=?').get(automation.uuid)!;
+  if (Number(workspace.total) >= MAX_TRIGGER_RECEIPTS.workspace || Number(owner.total) >= MAX_TRIGGER_RECEIPTS.automation)
     busy('Automation trigger operation receipts are full');
+  db.prepare('INSERT INTO automation_trigger_receipts(op_id,automation_id) VALUES (?,?)').run(opId, automation.uuid);
 }
 
 function assertSignalReceiptCapacity(db: DatabaseSync, automation: BundleAutomation): void {
@@ -112,9 +111,8 @@ function signalSender(caller: Caller): SignalSender {
 }
 
 /** The caller has passed the command table in this same transaction, including for replays. */
-export function receiveSignal(db: DatabaseSync, input: CommandInput<'automation/signal'>, caller: Caller, opId: string, now: Date): AutomationSignalResult {
-  const automation = readBundleAutomation(db, input.automation);
-  assertTriggerReceiptCapacity(db, automation);
+export function receiveSignal(db: DatabaseSync, automation: BundleAutomation, input: CommandInput<'automation/signal'>,
+  caller: Caller, opId: string, now: Date): AutomationSignalResult {
   return acceptSignal(db, automation, input.data ?? null, signalSender(caller), input.key ?? opId, now, input.key ?? null);
 }
 
