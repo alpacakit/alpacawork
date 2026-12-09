@@ -55,7 +55,7 @@ const run = z.strictObject({
   id: runIdSchema, role: z.enum(automationMessageRoles.ai), agent: name,
   model: name.nullable(), effort: name.nullable(), reason: z.enum(RUN_STATE_REASONS.failed).nullable(),
   startedAt: date.nullable(), endedAt: date.nullable(),
-});
+}).describe('The id is the Run ID of the first attempt for the request. All other fields describe the attempt that produced this event.');
 
 function oneOrMore<const T extends readonly [string, ...string[]]>(choices: T, error?: string) {
   const item = z.enum(choices);

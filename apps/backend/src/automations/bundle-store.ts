@@ -44,8 +44,9 @@ export type BundleAutomation = {
   eventAfter: number | null;
 };
 
+const orderedBundle = (files: AutomationBundle) => [...files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 export const automationBundleDigest = (files: AutomationBundle, version = AUTOMATION_SDK_CONTRACT_VERSION) =>
-  createHash('sha256').update(JSON.stringify([version, files])).digest('hex');
+  createHash('sha256').update(JSON.stringify([version, orderedBundle(files)])).digest('hex');
 
 export function frozenBundleAi(root: string, selection: AutomationAi) {
   const settings = readAgentsSettings(root);
@@ -58,7 +59,7 @@ export function frozenBundleAi(root: string, selection: AutomationAi) {
   return snap.launch;
 }
 
-export function checkBuiltinAi(root: string, config: AutomationConfig): void {
+function checkBuiltinAi(root: string, config: AutomationConfig): void {
   const choices = config.uses?.ai;
   try {
     if (choices?.worker && choices.judge && judgeClaudeExecutable() &&
@@ -72,7 +73,7 @@ export function checkBuiltinAi(root: string, config: AutomationConfig): void {
 }
 
 export function prepareAutomationVersion(root: string, input: AutomationBundle, now = new Date(), checkAvailability = true) {
-  const files = [...input].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  const files = orderedBundle(input);
   let checked: (AutomationConfig & { timezone: string }) | undefined;
   const { docs, parts, aiUses, directFetch } = analyzeAutomationBundle(files, (config, configPath, configLine, declaredUses) => {
     const decoded = automationConfigSchema.safeParse(config);
@@ -139,9 +140,12 @@ export function listBundleAutomations(db: DatabaseSync, project: string | null):
     .all(project, project).map(decodeAutomation);
 }
 
-export function readBuiltinAutomation(db: DatabaseSync, project: string, builtin: string): BundleAutomation | null {
-  const row = db.prepare(automationRows + ' WHERE p.external_id=? AND a.builtin=? AND a.deleted=0').get(project, builtin);
-  return row ? decodeAutomation(row) : null;
+export function readBuiltinAutomation(db: DatabaseSync, project: string, builtin: string) {
+  const row = db.prepare(`SELECT a.*,p.external_id AS project,json_extract(v.saved_by,'$.kind')='system' AS system_version
+    FROM automations a JOIN tasks p ON p.id=a.project_task_id
+    JOIN automation_versions v ON v.automation_id=a.id AND v.digest=a.latest_digest
+    WHERE p.external_id=? AND a.builtin=? AND a.deleted=0`).get(project, builtin);
+  return row ? { ...decodeAutomation(row), systemVersion: row.system_version === 1 } : null;
 }
 
 export function bundleProject(db: DatabaseSync, project: string): string {
@@ -304,7 +308,7 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
 }
 
 export function bundleLifecycle(db: DatabaseSync, root: string, automation: BundleAutomation, command:
-  { kind: 'enabled'; acknowledge: boolean; checkedBuiltinDigest?: string } | { kind: 'disabled'; reason?: string } | { kind: 'deleted' }
+  { kind: 'enabled'; acknowledge: boolean } | { kind: 'disabled'; reason?: string } | { kind: 'deleted' }
   | { kind: 'restored'; digest: string } | { kind: 'renamed'; name: string }, actor: BundleReviewer, now: Date): BundleAutomation {
   const at = now.toISOString(), values = { latest: automation.latest, live: automation.live, activation: automation.activationRevision, epoch: automation.activationEpoch,
     name: automation.name, deleted: automation.deleted, disabled: automation.disabledReason, next: automation.nextAt,
@@ -318,8 +322,7 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       if (version.config.limits.until && automationLocalDay(version.config.timezone, now) > version.config.limits.until)
         throw new Problem(PROBLEM_CODE.conflict, 'The automation has expired');
       if (automation.builtin && version.savedBy.kind === 'system') {
-        // The installer can verify readiness before opening its project write.
-        if (actor.kind !== 'system' || command.checkedBuiltinDigest !== version.digest) checkBuiltinAi(root, version.config);
+        checkBuiltinAi(root, version.config);
       } else {
         for (const selection of Object.values(version.config.uses?.ai ?? {})) frozenBundleAi(root, selection);
       }

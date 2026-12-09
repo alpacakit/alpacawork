@@ -32,18 +32,25 @@ export function advanceEvents(db: DatabaseSync, through: number): void {
 }
 
 // Hold is an overlay. A record that also changes the base state still carries that change.
-const baseState = "CASE WHEN json_extract(l.entry,'$.toState') IS NOT NULL THEN coalesce(json_extract(l.entry,'$.stage.baseState'),nullif(json_extract(l.entry,'$.toState'),'held')) END";
-const eventColumns = `${TASK_RECORD_COLUMNS},l.task_id,l.ordinal,l.event_sequence,t.external_id,t.title AS task_title,
-  p.external_id AS project,${baseState} AS state,x.text AS answer_body,
-  q.body AS request_body`;
+const baseState = (row: string) => `CASE WHEN json_extract(${row}.entry,'$.toState') IS NOT NULL
+  THEN coalesce(json_extract(${row}.entry,'$.stage.baseState'),nullif(json_extract(${row}.entry,'$.toState'),'held')) END`;
+const eventColumns = `${TASK_RECORD_COLUMNS},l.event_sequence,t.external_id,t.title AS task_title,
+  p.external_id AS project,${baseState('l')} AS state,x.text AS answer_body,q.body AS request_body,
+  (SELECT ${baseState('prev')} FROM task_log prev WHERE prev.task_id=l.task_id AND prev.ordinal<l.ordinal
+    AND ${baseState('prev')} IS NOT NULL ORDER BY prev.ordinal DESC LIMIT 1) AS previous_state,
+  (SELECT json_type(entry,'$.origin') FROM task_log WHERE task_id=l.task_id AND ordinal=0) AS task_origin,
+  (SELECT json_extract(entry,'$.userRequested') FROM task_log WHERE task_id=l.task_id AND ordinal<=l.ordinal
+    AND kind IN ('created','user_request_changed') ORDER BY ordinal DESC LIMIT 1) AS task_requested,
+  author.task_id=t.external_id AND author.responsible=0 AS member_message`;
 const eventRows = `FROM task_log l JOIN tasks t ON t.id=l.task_id JOIN tasks p ON p.id=t.project_task_id
-  ${TASK_RECORD_JOINS} LEFT JOIN log_texts x ON x.log_id=l.id`;
+  ${TASK_RECORD_JOINS} LEFT JOIN log_texts x ON x.log_id=l.id
+  LEFT JOIN placements author ON author.id=coalesce(json_extract(q.author,'$.placementId'),json_extract(l.entry,'$.actor.placementId'))`;
 const relevantRecords = `(json_extract(l.entry,'$.toState') IS NOT NULL
   OR l.kind IN ('reported','asked','answered','review_approved')
   OR q.purpose IN ('review_send_back','instruction') AND json_extract(q.author,'$.kind')<>'automation')`;
 const recordedAt = 'julianday(coalesce(l.at,q.submitted_at))';
 
-function words(db: DatabaseSync, entry: TaskLog, source: Record<string, unknown>): Message | null {
+function words(entry: TaskLog, source: Record<string, unknown>): Message | null {
   const actor = entry.actor;
   if (actor.kind === 'human' || actor.kind === 'main') {
     const role = actor.kind === 'human' ? 'user' : 'coordinator';
@@ -57,8 +64,7 @@ function words(db: DatabaseSync, entry: TaskLog, source: Record<string, unknown>
     }
   }
   if (actor.kind !== 'placement') return null;
-  const placement = db.prepare('SELECT task_id,responsible FROM placements WHERE id=?').get(actor.placementId);
-  const role = placement?.task_id === source.external_id && placement?.responsible === 0 ? 'member' : 'owner';
+  const role = source.member_message === 1 ? 'member' : 'owner';
   const ai = { event: 'message_received', by: 'ai', role } as const;
   if (entry.kind === 'request_accepted' && source.purpose === 'instruction') return { ...ai, type: 'instruction' };
   if (entry.kind === 'asked') return { ...ai, type: 'question' };
@@ -79,25 +85,19 @@ function descriptionOf(entry: TaskLog, source: Record<string, unknown>): string 
   return entry.description ?? '';
 }
 
-function decodeEvent(db: DatabaseSync, source: Record<string, unknown>): TaskEvent[] {
-  const task = String(source.task_id), ordinal = Number(source.ordinal);
-  const previous = db.prepare(`SELECT ${baseState} AS state FROM task_log l
-    WHERE l.task_id=? AND l.ordinal<? AND ${baseState} IS NOT NULL ORDER BY l.ordinal DESC LIMIT 1`).get(task, ordinal);
-  const from = (previous?.state ?? null) as TaskBaseState | null;
+function decodeEvent(source: Record<string, unknown>): TaskEvent[] {
+  const from = source.previous_state as TaskBaseState | null;
   const to = (source.state ?? null) as TaskBaseState | null;
   const entry = taskEvent(source, from);
-  const message = words(db, entry, source);
+  const message = words(entry, source);
   const transition: StateChange | null = from !== null && to !== null && to !== from && entry.kind !== 'created'
     ? { event: 'state_changed', from, to } : null;
   if (!message && !transition) return [];
-  const created = db.prepare("SELECT json_type(entry,'$.origin') AS origin FROM task_log WHERE task_id=? AND ordinal=0").get(task);
-  const mark = db.prepare(`SELECT json_extract(entry,'$.userRequested') AS requested FROM task_log
-    WHERE task_id=? AND ordinal<=? AND kind IN ('created','user_request_changed') ORDER BY ordinal DESC LIMIT 1`).get(task, ordinal);
   const title = entry.title ?? String(source.task_title);
   const description = descriptionOf(entry, source);
   const common = { kind: 'task_event' as const, key: entry.id, sequence: Number(source.event_sequence),
     project: String(source.project), at: new Date(entry.at).toISOString(), title, description,
-    userRequested: mark?.requested === 1, automated: created?.origin != null || entry.actor.kind === 'automation',
+    userRequested: source.task_requested === 1, automated: source.task_origin != null || entry.actor.kind === 'automation',
     fields: { 'task.id': String(source.external_id), 'task.title': String(source.task_title), 'task.state': to ?? from ?? '',
       'event.title': entry.title ?? '', 'event.description': description } };
   const events: TaskEvent[] = [];
@@ -115,11 +115,11 @@ const runFacts = `r.record AS run_record,
   (SELECT json_type(entry,'$.origin') FROM task_log WHERE task_id=t.id AND ordinal=0) AS run_origin,
   (SELECT json_extract(entry,'$.userRequested') FROM task_log WHERE task_id=t.id AND event_sequence<e.event_sequence
     AND kind IN ('created','user_request_changed') ORDER BY ordinal DESC LIMIT 1) AS run_requested,
-  coalesce((SELECT ${baseState} FROM task_log l WHERE l.task_id=t.id AND l.event_sequence<e.event_sequence
-    AND ${baseState} IS NOT NULL ORDER BY l.ordinal DESC LIMIT 1),t.base_state) AS run_task_state`;
+  coalesce((SELECT ${baseState('l')} FROM task_log l WHERE l.task_id=t.id AND l.event_sequence<e.event_sequence
+    AND ${baseState('l')} IS NOT NULL ORDER BY l.ordinal DESC LIMIT 1),t.base_state) AS run_task_state`;
 // The nullable columns from task history keep both kinds in the same ordered result set.
 const runColumns = `e.id,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
-  t.id,NULL,e.event_sequence,t.external_id,t.title,p.external_id,e."to",NULL,NULL,${runFacts}`;
+  e.event_sequence,t.external_id,t.title,p.external_id,e."to",NULL,NULL,NULL,NULL,NULL,NULL,${runFacts}`;
 const isoOrNull = (value: string | null) => value === null ? null : new Date(value).toISOString();
 
 function decodeRunEvent(row: Record<string, unknown>): TaskEvent {
@@ -148,13 +148,13 @@ function readRunEvent(db: DatabaseSync, where: string, ...values: (number | stri
 /** A report can both change state and deliver words, with one position in the immutable history. */
 export function readTaskEvents(db: DatabaseSync, sequence: number): TaskEvent[] {
   const row = db.prepare(`SELECT ${eventColumns} ${eventRows} WHERE l.event_sequence=? AND ${relevantRecords}`).get(sequence);
-  return row ? decodeEvent(db, row) : readRunEvent(db, 'e.event_sequence=?', sequence);
+  return row ? decodeEvent(row) : readRunEvent(db, 'e.event_sequence=?', sequence);
 }
 
 export function readTaskEventReference(db: DatabaseSync, project: string, ref: string): TaskEvent[] {
   if (/^R[0-9]+\.(running|succeeded|failed|stopped)$/.test(ref)) return readRunEvent(db, 'p.external_id=? AND e.id=?', project, ref);
   const row = db.prepare(`SELECT ${eventColumns} ${eventRows} WHERE p.external_id=? AND l.id=? AND ${relevantRecords}`).get(project, ref);
-  return row ? decodeEvent(db, row) : [];
+  return row ? decodeEvent(row) : [];
 }
 
 export function* recentTaskEvents(db: DatabaseSync, project: string, since: string, until: string): Iterable<TaskEvent> {
@@ -164,5 +164,5 @@ export function* recentTaskEvents(db: DatabaseSync, project: string, since: stri
     UNION ALL SELECT ${runColumns},e.at,julianday(e.at) ${runRows}
     WHERE p.external_id=? AND julianday(e.at) BETWEEN julianday(?) AND julianday(?)
     ORDER BY sort_time DESC,event_sequence DESC`).iterate(project, since, until, project, since, until);
-  for (const row of rows) yield* row.run_record === null ? decodeEvent(db, row) : [decodeRunEvent(row)];
+  for (const row of rows) yield* row.run_record === null ? decodeEvent(row) : [decodeRunEvent(row)];
 }

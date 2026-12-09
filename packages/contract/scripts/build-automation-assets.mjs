@@ -68,8 +68,11 @@ function schemaTypes(name, contract, io = 'output') {
         return prefix + '(' + type(node.items ?? true) + ')[]';
       }
       case 'object': {
-        const fields = Object.entries(node.properties ?? {}).map(([key, property]) =>
-          JSON.stringify(key) + (node.required?.includes(key) ? ': ' : '?: ') + type(property));
+        const fields = Object.entries(node.properties ?? {}).map(([key, property]) => {
+          const description = property.description?.replaceAll('*/', '* /').replace(/\s+/g, ' ');
+          return (description ? '\n/** ' + description + ' */\n' : '') +
+            JSON.stringify(key) + (node.required?.includes(key) ? ': ' : '?: ') + type(property);
+        });
         if (node.additionalProperties && typeof node.additionalProperties === 'object')
           fields.push('[key: string]: ' + type(node.additionalProperties));
         if (!fields.length) return node.additionalProperties === false ? 'Record<string, never>' : 'Record<string, unknown>';

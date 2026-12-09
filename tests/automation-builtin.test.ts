@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { stringify } from 'yaml';
@@ -32,7 +32,12 @@ test('bundled definitions follow the default AI, keep off and edited copies, and
   process.env.CLAUDE_CONFIG_DIR = join(flow.root, 'claude-settings');
   process.env.XDG_STATE_HOME = join(flow.root, 'state');
   const stub = join(flow.root, 'claude-version.mjs');
-  writeFileSync(stub, "if (process.argv[2] === '--version') console.log('2.1.330 (Claude Code)'); else process.exit(1);");
+  const probes = join(flow.root, 'claude-probes');
+  writeFileSync(stub, `import { appendFileSync } from 'node:fs';
+if (process.argv[2] !== '--version') process.exit(1);
+appendFileSync(${JSON.stringify(probes)}, 'version\\n');
+console.log('2.1.330 (Claude Code)');
+`);
   process.env.PATH = installAgentStub(flow.root, 'claude', [process.execPath, stub]);
   const configure = (agent: string) => writeFileSync(join(flow.root, 'config.yaml'), stringify({
     agents: { claude: fixtureAgentSetting('claude'), worker: fixtureAgentSetting('codex'), alternate: fixtureAgentSetting('codex') },
@@ -61,6 +66,11 @@ test('bundled definitions follow the default AI, keep off and edited copies, and
   assert.equal(version(flow.project).config.uses!.ai!.worker!.agent, 'worker');
   assert.equal(version(flow.project).review.state, 'ok');
   assert.equal(version(flow.project).savedBy.kind, 'system');
+  // Change the executable's fingerprint so a real probe cannot return the cached version.
+  appendFileSync(join(flow.root, 'fixture-claude.sh'), '# Updated launcher\n');
+  install();
+  assert.equal(readFileSync(probes, 'utf8'), 'version\n');
+  assert.equal(find(flow.project).hash, active.hash);
 
   flow.store(store => store.write(() => {
     const db = store.connection, now = new Date();
