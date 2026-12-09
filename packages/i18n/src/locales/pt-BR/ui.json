@@ -23,9 +23,9 @@
     },
     "automationResult": {
       "created": "<open>{{id}}</open> criada",
-      "edited": "<open>{{id}}</open> alterada",
-      "notBadge": " (não é {{id}}, a automação da etiqueta)",
-      "notNew": " (a etiqueta pedia uma automação nova)"
+      "edited": "<open>{{id}}</open> atualizada",
+      "notBadge": " (diferente da {{id}} selecionada)",
+      "notNew": " (atualizou uma existente em vez de criar uma nova)"
     },
     "clear": "Limpar conversa",
     "clearAbout": "Apaga as mensagens e a nota. Não dá para desfazer",
@@ -346,10 +346,10 @@
     "openTask": "Abrir",
     "placeholder": "Gerencie tarefas e solicite trabalho, tudo por aqui",
     "placeholderAutomation": "Instruções ou perguntas sobre {{id}} (ex.: passe para 8:30)",
-    "placeholderAutomations": "Crie ou mude automações com palavras (ex.: toda manhã às 9, relate as tarefas aguardando revisão)",
+    "placeholderAutomations": "Crie ou edite automações com palavras (ex.: toda manhã às 9, relate as tarefas aguardando revisão)",
     "placeholderContinue": "Envie mais para continuar de onde parou",
     "placeholderFolded": "Peça o que precisar aqui",
-    "placeholderNewAutomation": "Diga o que executar e quando (ex.: toda manhã às 9, relate as tarefas aguardando revisão)",
+    "placeholderNewAutomation": "Descreva o que executar e quando (ex.: toda manhã às 9, relate as tarefas aguardando revisão)",
     "placeholderProject": "Instruções ou perguntas sobre este projeto",
     "placeholderTask": "Instruções ou perguntas sobre {{id}}",
     "placeholderTasks": "Instruções ou perguntas sobre {{id}} e outras",

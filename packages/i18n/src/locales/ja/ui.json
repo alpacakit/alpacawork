@@ -22,10 +22,10 @@
       "tookOver": "{{agent}} が引き継ぎました"
     },
     "automationResult": {
-      "created": "<open>{{id}}</open> を作りました",
-      "edited": "<open>{{id}}</open> を直しました",
-      "notBadge": "（札の {{id}} とは別の1件です）",
-      "notNew": "（札は「新しい自動実行」でした）"
+      "created": "<open>{{id}}</open> を作成しました",
+      "edited": "<open>{{id}}</open> を更新しました",
+      "notBadge": "（選択中の {{id}} とは別の自動実行です）",
+      "notNew": "（「新しい自動実行」ではなく既存の自動実行です）"
     },
     "clear": "会話を消す",
     "clearAbout": "表示もメモも消えます。元に戻せません",
@@ -322,10 +322,10 @@
     "openTask": "開く",
     "placeholder": "タスクの管理も作業の依頼も、すべてここで",
     "placeholderAutomation": "{{id}} 関連の指示・質問（例：8時半に変えて）",
-    "placeholderAutomations": "自動実行を言葉で作る・直す（例：毎朝9時に、確認待ちのタスクをまとめて報告して）",
+    "placeholderAutomations": "自動実行を言葉で作る・変える（例：毎朝9時に、確認待ちのタスクをまとめて報告して）",
     "placeholderContinue": "指示で続きから進みます",
     "placeholderFolded": "依頼はすべてここから",
-    "placeholderNewAutomation": "何をいつ動かすかを書く（例：毎朝9時に、確認待ちのタスクをまとめて報告して）",
+    "placeholderNewAutomation": "いつ何をするかを入力（例：毎朝9時に、確認待ちのタスクをまとめて報告して）",
     "placeholderProject": "このプロジェクト関連の指示・質問",
     "placeholderTask": "{{id}} 関連の指示・質問",
     "placeholderTasks": "{{id}}ほか 関連の指示・質問",

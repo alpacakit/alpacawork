@@ -46,10 +46,10 @@
     "title": "This machine is under heavy load"
   },
   "push": {
-    "automationConsecutiveFailures": "It failed three times in a row.",
-    "automationDefinitionChanged": "Its definition changed.",
-    "automationFailed": "{{automation}} failed to run",
-    "automationFailureAction": "View the automation to check why it failed.",
+    "automationConsecutiveFailures": "Turned off after failing 3 times in a row.",
+    "automationDefinitionChanged": "Turned off because an alpacawork update broke compatibility.",
+    "automationFailed": "{{automation}} failed",
+    "automationFailureAction": "Open the automation to see why it failed.",
     "automationOff": "{{automation}} turned off",
     "groupTitle": "{{updateCount}} updates",
     "reason": {

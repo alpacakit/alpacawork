@@ -23,9 +23,9 @@
     },
     "automationResult": {
       "created": "Created <open>{{id}}</open>",
-      "edited": "Changed <open>{{id}}</open>",
-      "notBadge": " (not {{id}}, the badge’s automation)",
-      "notNew": " (the badge asked for a new automation)"
+      "edited": "Updated <open>{{id}}</open>",
+      "notBadge": " (different from the selected {{id}})",
+      "notNew": " (updated an existing automation instead of creating a new one)"
     },
     "clear": "Clear conversation",
     "clearAbout": "Removes messages and memo. Cannot be undone",
@@ -334,10 +334,10 @@
     "openTask": "Open",
     "placeholder": "Manage tasks and request work, all from here",
     "placeholderAutomation": "Instructions or questions about {{id}} (e.g. make it 8:30)",
-    "placeholderAutomations": "Make or change automations in words (e.g. every morning at 9, report the tasks awaiting review)",
+    "placeholderAutomations": "Create or edit automations in words (e.g., every morning at 9, report tasks awaiting review)",
     "placeholderContinue": "Send instructions to continue from where it left off",
     "placeholderFolded": "Ask for anything here",
-    "placeholderNewAutomation": "Say what to run and when (e.g. every morning at 9, report the tasks awaiting review)",
+    "placeholderNewAutomation": "Describe what to run and when (e.g., every morning at 9, report tasks awaiting review)",
     "placeholderProject": "Instructions or questions about this project",
     "placeholderTask": "Instructions or questions about {{id}}",
     "placeholderTasks": "Instructions or questions about {{id}} and others",

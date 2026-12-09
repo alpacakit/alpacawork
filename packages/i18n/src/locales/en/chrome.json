@@ -19,8 +19,8 @@
   "face": {
     "analysis": "Analysis",
     "automations": "Automations",
-    "automationsAttention_one": "{{count}} automation needs a look",
-    "automationsAttention_other": "{{count}} automations need a look",
+    "automationsAttention_one": "{{count}} automation needs attention",
+    "automationsAttention_other": "{{count}} automations need attention",
     "label": "Screen",
     "use": "Use"
   },

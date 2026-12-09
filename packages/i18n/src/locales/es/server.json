@@ -47,11 +47,11 @@
     "title": "Este equipo tiene mucha carga"
   },
   "push": {
-    "automationConsecutiveFailures": "Falló tres veces seguidas.",
-    "automationDefinitionChanged": "Cambió su definición.",
-    "automationFailed": "{{automation}} no se pudo ejecutar",
-    "automationFailureAction": "Abre la automatización para ver por qué falló.",
-    "automationOff": "{{automation}} desactivada",
+    "automationConsecutiveFailures": "Se desactivó tras fallar 3 veces seguidas.",
+    "automationDefinitionChanged": "Se desactivó porque una actualización de alpacawork la dejó incompatible.",
+    "automationFailed": "{{automation}} falló",
+    "automationFailureAction": "Abre la automatización para ver el motivo.",
+    "automationOff": "{{automation}} se desactivó",
     "groupTitle": "{{updateCount}} novedades",
     "reason": {
       "blocked": {

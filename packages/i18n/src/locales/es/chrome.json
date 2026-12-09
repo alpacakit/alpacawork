@@ -20,9 +20,9 @@
   "face": {
     "analysis": "Análisis",
     "automations": "Automatizaciones",
-    "automationsAttention_one": "{{count}} automatización necesita revisión",
-    "automationsAttention_many": "{{count}} automatizaciones necesitan revisión",
-    "automationsAttention_other": "{{count}} automatizaciones necesitan revisión",
+    "automationsAttention_one": "{{count}} automatización requiere atención",
+    "automationsAttention_many": "{{count}} automatizaciones requieren atención",
+    "automationsAttention_other": "{{count}} automatizaciones requieren atención",
     "label": "Pantalla",
     "use": "Usar"
   },

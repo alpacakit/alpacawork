@@ -18,7 +18,7 @@
   "face": {
     "analysis": "分析",
     "automations": "自动执行",
-    "automationsAttention_other": "{{count}} 个自动执行需要查看",
+    "automationsAttention_other": "{{count}} 个自动执行需要处理",
     "label": "画面",
     "use": "使用"
   },
