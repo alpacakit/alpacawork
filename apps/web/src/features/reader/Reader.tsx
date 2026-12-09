@@ -7,7 +7,9 @@ import { endTime } from '@/features/telemetry/count';
 import { markRead, useReadReady } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
 import { ReaderSwipe } from './swipe-answer';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Component, createContext, memo, startTransition, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { flushSync } from "react-dom";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { windowBox, WindowWidthHandle } from "@/features/shell/docked-window";
 import { openTaskLink } from "@/state/bootstrap";
@@ -17,10 +19,11 @@ import type { Task, TaskDetail } from "@/data/types";
 import { historyWindowRefused, moveHistoryToLatest } from "@/data/history-resource";
 import { useQueryClient } from "@tanstack/react-query";
 import { AwaitedLookup } from "./AwaitedLookup";
+import type { PeopleIndex } from "@/domain/people";
 import { failureCause, titleTurn } from "@/domain/lead";
 import { OpeningForm, focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { useDialogStore, type OpenInput } from "@/state/dialog-store";
-import { fileViewerOpen, readerOpenedByPress, readerShows, readerStartsWithHeading, useNarrow, useViewStore } from "@/state/view-store";
+import { fileViewerOpen, readerOpenedByPress, readerShows, readerStartsWithHeading, useNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
 import { readerWidthBeside, windowMargin } from "@/state/screen-settings";
 import { VIEW_BESIDE_WIDTH } from "./viewer/viewer-layout";
 import { ResponsibleSection } from "@/features/forms/ResponsibleInputs";
@@ -79,24 +82,57 @@ function LiveReaderPeople({ id, children }: { id: string; children: ReactNode })
   return <LiveReaderPeopleContext value={useLiveReaderPeople(id)}>{children}</LiveReaderPeopleContext>;
 }
 
-export function Reader({ mode, overlapping = false, canDock = mode === "docked" }: { mode: ReaderMode; overlapping?: boolean; canDock?: boolean }) {
+type ReaderProps = { mode: ReaderMode; overlapping?: boolean; canDock?: boolean };
+const readerEntry = (state: ReturnType<typeof useViewStore.getState>) => ({
+  selected: state.selected, reader: state.reader, filePath: state.filePath, headingFirst: readerStartsWithHeading(state),
+});
+
+type ReaderOpening = ReturnType<typeof readerEntry>["reader"];
+export type ReaderHandle = { openedFromList: (opening: ReaderOpening) => void };
+
+export function Reader({ ref, ...props }: ReaderProps & { ref?: Ref<ReaderHandle> }) {
+  const entry = useViewStore(useShallow(readerEntry));
+  const [presented, setPresented] = useState(entry);
+  const [listOpening, setListOpening] = useState<ReaderOpening | null>(null);
+  useImperativeHandle(ref, () => ({ openedFromList: setListOpening }), []);
+  const switching = entry.reader === listOpening && presented.reader.open && entry.selected !== presented.selected;
+  if (!switching && presented !== entry) setPresented(entry);
+  const box = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!switching) return;
+    // A heading that has yet to mount its column has no reading surface to keep.
+    if (!box.current?.querySelector("[data-reading-column]")?.childElementCount) {
+      setPresented(entry);
+      return;
+    }
+    let active = true;
+    // Copy the old surface in the next browser task, once the list has committed the press.
+    later(() => { if (active) flushSync(() => setPresented(entry)); });
+    return () => { active = false; };
+  }, [entry, switching]);
+  return <ReaderCrossfade entry={presented} box={box}>
+    <ReaderPresentation {...props} entry={presented} box={box} />
+  </ReaderCrossfade>;
+}
+
+const ReaderPresentation = memo(function ReaderPresentation({ mode, overlapping = false, canDock = mode === "docked",
+  entry, box }: ReaderProps & { entry: ReturnType<typeof readerEntry>; box: RefObject<HTMLElement | null> }) {
   const { t } = useTranslation("reader");
-  const selected = useViewStore((state) => state.selected);
+  const { selected, reader, filePath } = entry;
   const people = useReaderPeople(selected);
-  const reader = useViewStore((state) => state.reader);
   const whole = reader.whole === true;
-  const filePath = useViewStore((state) => state.filePath);
   const task = useReaderTask(selected);
   const completed = useDeckEmptied(task?.id);
   const open = reader.open && !!task;
   const coveredByCatalog = useCheckCatalog(state => !!task && state.place?.task === task.id);
   const openingInput = useDialogStore(state => state.dialog?.kind === "input" && state.dialog.taskId === selected ? state.dialog : null);
-  const headingFirst = useViewStore(readerStartsWithHeading) && mode !== "sheet" && !openingInput;
+  const switching = reader.entry === "switch";
+  const headingFirst = entry.headingFirst && mode !== "sheet" && !openingInput;
   const { titleRef, formRef } = useFocusOnOpen(open, openingInput);
   const pane = reader.pane;
   useAnswerCueLifetime(open ? task!.id : null, pane);
   // The folder or file the files pane shows: with the task and the pane, the reader's place.
-  const shownPath = pane === "files" && filePath && filePath.taskId === task?.id ? filePath.path || null : null;
+  const shownPath = pane === "files" && filePath?.taskId === task?.id ? filePath?.path || null : null;
   // Each opening on a task is a card of its own: an answer started on an earlier one does not move this one.
   // Opening by hand the task whose card says every question was answered (it was the last one, held or answered here)
   // begins a new card on it.
@@ -105,37 +141,6 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   // Only navigation owns an opening; publishing a write must not create a new card or clear completion.
   const card = useMemo(() => reader.open && selected ? { taskId: selected } : null, [reader.open, selected, cardVersion]);
   const sitting = <ReaderSitting key="sitting" card={card} taskId={task?.id} byHand={!reader.turnSequence} />;
-  // The row shows the header at once; the about and files panes wait for the opened view (body, log, files, requests).
-  const { detail, failure, refreshing, query: view, assessment, fetching, viewSettled, presentation, retry: retryRead } = useTaskDetail(open ? task : undefined, pane === "task");
-  // The reports do not wait for it: a held History is drawn with the row, and what only the view says (its questions,
-  // its review band, its images) joins it when the view arrives.
-  const root = useWorkspaceInfo((info) => info.root);
-  const history = useReadState(["task-history", root, open && pane === "task" && task ? task.id : ""]);
-  const client = useQueryClient();
-  // When the wait for what the reader shows began: this opening, of this task, on this pane. Its placeholders, one
-  // taking over from another as the reads move on (RegionSkeleton), keep this one time. With nothing of History held as
-  // it began (`first`), one placeholder stands for all of it until the view and History are both here: drawn part by
-  // part as each came, what was there moved with every part.
-  const waiting = useRef({ on: "", from: 0, first: false, waited: false });
-  const opening = `${open}/${task?.id}/${pane}`;
-  if (waiting.current.on !== opening) waiting.current = { on: opening, from: performance.now(), first: !client.getQueryData(["task-history", root, task?.id ?? ""]), waited: false };
-  const { from: waitFrom, first } = waiting.current;
-  // Waited once, it is not waited for again: a view read again after it failed leaves what was drawn.
-  if (detail || !view.isPending) waiting.current.waited = true;
-  const waits = first && !waiting.current.waited;
-  const reports = useMemo(() => detail ?? (open && pane === "task" && task && history.assessment.display && !waits ? rowDetail(task) : undefined),
-    [detail, open, pane, task, history.assessment.display, waits]);
-  // What was read is shown as its group's assessment allows; the held DOM stays mounted either way.
-  const offline = useConnection((state) => state.offline);
-  const hidden = hidesHeldContent(assessment, fetching, !!detail) && !(pane === "task" && reports);
-  const readReady = useReadReady();
-  // Navigation may precede the personal checkpoint. A currently visible, qualified reader owns that later observation.
-  useEffect(() => {
-    if (open && readReady && !hidden && assessment.project && detail) void markRead(task!.id);
-  }, [open, readReady, hidden, assessment.project, detail?.id, task?.id]);
-  // Another pane's first read fades in where it lands, as History's does (ReportFeed).
-  const column = useRef<HTMLDivElement>(null);
-  useFadeIn(column, open && pane !== "task" && !detail);
   // A new task or pane starts at the top; the report position below retains the row being read across live updates.
   const content = useRef<HTMLDivElement>(null);
   // Where the card is read, its head over the reports: a sideways finger anywhere on it swipes the card (ReaderSwipe).
@@ -143,15 +148,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   // Read away from the top, the head is ruled off from what passes under it.
   const [scrolled, setScrolled] = useState(false);
   // The reader card comes in when opened; its header shares the list bar's reading direction.
-  const box = useRef<HTMLElement>(null);
   const headerLayer = useRef<HTMLDivElement>(null);
-  const narrow = useNarrow();
-  const placing = useRef<string | null>(null);
-  const { reset: resetHeader, rebase: rebaseHeader } = useReaderHeaderAway(headerLayer, content, open && narrow,
-    `${open}/${task?.id}/${pane}/${shownPath ?? ""}`, placing);
-  const { retry: retryReading, noteScroll } = useReaderRestoration(content, open, task?.id, pane, shownPath, detail?.id, viewSettled, resetHeader, setScrolled, placing);
-  // Every pane holds a row pressed in it where it was pressed; History's reports are its only rows held besides.
-  useReaderReportPosition(content, open ? `${task!.id}/${pane}` : null, placing, rebaseHeader);
   useWheelBack(box, open);
   // It comes in when a press opened it; a reader the URL, Back or Forward opened is simply there (readerOpenedByPress).
   // Closed, it goes back the way it came. A phone's sheet comes and goes by itself (TaskSheet).
@@ -166,51 +163,27 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
     }
     wasOpen.current = open;
   }, [open, mode, openedByPress]);
-  // Another task shown in the open reader (a row pressed, a reference followed, Back), in a window or a phone's sheet: the
-  // reader stays, what it showed dissolves into what it shows now, its reading column moving a little in the same turn
-  // (crossfade). Another pane of the same task (a tab chosen) is the same turn under the head: the title and its tabs
-  // stay, the tab's grey sliding along them (TabMarker), and what was read under them dissolves into the pane chosen on
-  // the same time, so the ground arrives as the new pane settles. It is seen as the store turns, before React draws the
-  // other task or pane. Another task dissolves in once it is drawn (readerDrawn): its reads may still be on the way, and
-  // what was shown stays until then, for as long as a placeholder would wait. While an answered card's stamped copy is over it (held, then flying away: departure.ts), the
-  // card has already been shown leaving: nothing more goes.
-  useEffect(() => useViewStore.subscribe((view, before) => {
-    if (!view.reader.open || !before.reader.open || cardFlying()) return;
-    if (view.selected !== before.selected) crossfade(box.current, { content: "[data-reader-content]", ready: unnameReader,
-      drawn: { done: () => readerDrawn(box.current, view.selected), within: PLACEHOLDER_WAIT_MS } });
-    else if (view.reader.pane !== before.reader.pane) crossfade(box.current, { content: "[data-reading-column]", ready: (copy, find) => {
-      // Only what was read is drawn, on the reader's own ground over all of the pane chosen; it is cut where the live
-      // title and tabs stand once that pane is drawn at its own place (scrolled back up, they come down into view), so
-      // they always show, the tab's grey sliding along them.
-      unnameReader(copy);
-      copy.style.visibility = "hidden";
-      const read = find("[data-reader-content]"), live = box.current;
-      if (!read || !live) return;
-      Object.assign(read.style, { visibility: "visible", backgroundColor: getComputedStyle(live).backgroundColor });
-      find("[data-head-title]")?.style.setProperty("visibility", "hidden");
-      const cut = () => {
-        const head = live.querySelector("[data-head-title]")?.getBoundingClientRect().bottom ?? 0, top = read.getBoundingClientRect().top;
-        read.style.clipPath = head > top ? `inset(${head - top}px 0 0 0)` : "";
-      };
-      queueMicrotask(cut);
-      requestAnimationFrame(cut);
-    } });
-  }), []);
   // The URL's task still being looked up: the reader stands where it stood, waiting for it (`AwaitedSurface`).
-  const awaited = useViewStore(readerShows);
+  const awaited = readerShows(entry);
   const follow = openTaskLink;
   // Kept while `follow` is: the viewer reads its document again only when what it read changes.
   const renderProse = useCallback((words: string) => <MarkdownBody text={words} task={null} onFollow={follow} />, [follow]);
   // The same keyed panel survives moving through a task still being looked up.
   const shownTask = useRef(task);
-  if (task) shownTask.current = task;
-  const family = reader.open && shownTask.current && <ReaderPanel key="related" task={shownTask.current} onFollow={follow} />;
-  if (!open || !task) return <>
-    {awaited && <ReadRetryContext value={retryReading}>
-    <ReaderCardContext value={null}>
+  useLayoutEffect(() => { if (task) shownTask.current = task; }, [task]);
+  const familyTask = task ?? shownTask.current;
+  const family = reader.open && familyTask && <ReaderPanel key="related" task={familyTask} onFollow={follow} />;
+  const show = (surface: ReactNode, active?: Task) => <>
+    {surface && <ReaderReadScope task={active} pane={pane} shownPath={shownPath} headerLayer={headerLayer} content={content} onScroll={setScrolled}>
+      {surface}
+    </ReaderReadScope>}
+    {family}
+    {sitting}
+  </>;
+  if (!open || !task) return show(
+    awaited && <ReaderCardContext value={null}>
     <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={mode === "sheet"} whole={whole}><AwaitedSurface address={awaited} mode={mode} canDock={canDock} /></ReaderFrame></ReaderStatusPeopleContext>
-    </ReaderCardContext>
-    </ReadRetryContext>}{family}{sitting}</>;
+    </ReaderCardContext>);
 
   const walking = reader.turnSequence || isTurnSequenceNavigation();
   const sheet = mode === "sheet";
@@ -219,17 +192,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   // pinching. Declared here, on the content that lasts from card to card, so moving on to the next card, or an update
   // of this one, never lets go of it and takes it back: each change of it restyles all the content holds.
   const swipeable = !completed && pane === 'task' && task.state !== 'held';
-  const wide = looksWide(shownPath);
   const header = <ReaderHeader task={task} mode={mode} canDock={canDock} onFollow={follow} walking={walking} pane={pane} ruled={scrolled} />;
-  // Why the user's turn came, answered here: Continue and Retry go to the coordinator; Stop reports directly.
-  const turn = titleTurn(task);
-  const notes = turn && <p className="my-type-close text-sm text-turn"><TurnReason turn={turn} task={task} cause={failureCause(task, people)} /></p>;
-  // What it shows being read again flows along the rule under the task's head (title and tabs), standing in for
-  // that rule as the screen's line does for the feed. It goes with the rule when that is scrolled away; each task's
-  // reads are its own. The line shows a refresh of readable content. Before content arrives, the placeholder or
-  // retry button shows the wait.
-  const shownRead = !(presentation.kind === "written" && !detail) && (pane === "task" ? !!reports && history.assessment.display : !!detail);
-  const reading = shownRead && <ReadingLine key={task.id} reading={refreshing} className="absolute inset-x-0 top-full z-1" />;
   const surface = <>
     <ReaderOperationStatus />
     <aside
@@ -254,37 +217,8 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
         </div>
       {/* Under the head: the reports, and a diff or a file the URL names over them while the reader takes the screen (UrlViewer). */}
       <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={content} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
-        onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
-        onScroll={(event) => { setScrolled(event.currentTarget.scrollTop > 0); noteScroll(event.currentTarget.scrollTop); }} className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
-        {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
-        <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
-          <ReaderTitle task={task} titleRef={titleRef} /><ReaderEntries task={task} detail={detail} pane={pane} /><ReaderPanelSlot />{notes}
-          <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{reading}</div>
-        <div ref={column} data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
-          className={cn(!wide && COLUMN.body, hidden && "invisible")}>
-        <ReaderBody headingFirst={headingFirst} measuredTask={!hidden && detail?.id === task.id ? task.id : null}>
-        {/* A History read back too far to read again whole keeps what it showed, and offers its newest events instead. */}
-        {pane === "task" && historyWindowRefused(history.error) && <Message data-read-failure tone="error" size="line" title={problemText(history.error)}
-          action={{ label: t("reportFeed.jumpToLatest"), run: () => moveHistoryToLatest(client, root, task.id) }} />}
-        {presentation.kind === 'written' && !detail ? <>
-          <WrittenContext fields={presentation.earlier?.values.fields ?? DEFAULT_SCHEMA} values={presentation.document.values as TaskValues} onFollow={follow} />
-          {offline ? <ReadNote kind="absent" /> : view.isError ? <ReadFailure error={view.error} retry={retryRead} /> : <RegionSkeleton shape="reports" />}
-        </> : offline && !reports && !view.isFetching ? <ReadNote kind="absent" />
-        : <Loadable readKey={opening} query={{ ...view, ...(pane === "task" && reports && { isPending: false, isError: false }), data: pane === "task" ? reports : detail, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} />} empty={null} unwrapped>{(ready) => <>
-        {/* One rule for every pane drawn: what is shown stays (a held view, or History before its view), and above it the
-            view's state is said in one place: offline with no view held, or its last read failed, with a way to read it again. */}
-        {offline && !detail ? <ReadNote kind="absent" /> : failure ? <ReadFailure error={failure} retry={retryRead} /> : null}
-        {pane === "files" ? <FilesTab task={ready}
-          path={filePath?.taskId === task.id ? filePath.path : ""} />
-          : pane === "about" ? <ContextPage task={ready} onFollow={follow} />
-          : pane === "stats" ? <TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope>
-            : <LiveReaderPeople id={task.id}><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} /></LiveReaderPeople>}
-        </>}</Loadable>}
-        </ReaderBody>
-        </div>
-        <SheetScrollRoom />
-      </div>
+      <ReaderReading task={task} pane={pane} shownPath={shownPath} headingFirst={headingFirst} switching={switching}
+        content={content} titleRef={titleRef} swipeable={swipeable} onScroll={setScrolled} people={people} onFollow={follow} />
       {/* A diff or a file the URL names: over the page on a phone; on a computer right of the docked reader, which moves
           to the screen's left for it, or over the reports while the reader takes the whole screen. */}
       <UrlViewer task={task} renderProse={renderProse} onFollow={follow} place={mode === "docked" ? "page" : "reader"} />
@@ -300,32 +234,185 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
     </aside>
     <ReaderSwipe key={task.id} task={task} box={box} reading={readArea} content={content} className={readerBox(mode)} enabled={swipeable} />
   </>;
-  return <>
-    <ReadRetryContext value={retryReading}>
+  return show(
     <ReaderCardContext value={card}>
     <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={sheet} whole={whole}><OpeningForm value={formRef}>{surface}</OpeningForm></ReaderFrame></ReaderStatusPeopleContext>
-    </ReaderCardContext>
-    </ReadRetryContext>
-    {family}
-    {sitting}
-  </>;
+    </ReaderCardContext>, task);
+});
+
+type ReaderCrossfadeProps = {
+  entry: ReturnType<typeof readerEntry>; box: RefObject<HTMLElement | null>; children: ReactNode;
+};
+
+/** Capture the old surface at the presentation commit, while its DOM is still the one the person saw. */
+class ReaderCrossfade extends Component<ReaderCrossfadeProps> {
+  getSnapshotBeforeUpdate({ entry: before }: ReaderCrossfadeProps) {
+    const { entry, box } = this.props;
+    if (!entry.reader.open || !before.reader.open || cardFlying()) return null;
+    if (entry.selected !== before.selected) {
+      crossfade(box.current, { content: "[data-reader-content]", ready: unnameReader,
+        drawn: { done: () => readerDrawn(box.current, entry.selected), within: PLACEHOLDER_WAIT_MS } });
+    } else if (entry.reader.pane !== before.reader.pane) {
+      // The copy covers only the pane below the title, which stays live with its tab marker.
+      crossfade(box.current, { content: "[data-reading-column]", ready: (copy, find) => {
+        unnameReader(copy);
+        copy.style.visibility = "hidden";
+        const read = find("[data-reader-content]"), live = box.current;
+        if (!read || !live) return;
+        Object.assign(read.style, { visibility: "visible", backgroundColor: getComputedStyle(live).backgroundColor });
+        find("[data-head-title]")?.style.setProperty("visibility", "hidden");
+        const cut = () => {
+          const head = live.querySelector("[data-head-title]")?.getBoundingClientRect().bottom ?? 0, top = read.getBoundingClientRect().top;
+          read.style.clipPath = head > top ? `inset(${head - top}px 0 0 0)` : "";
+        };
+        queueMicrotask(cut);
+        requestAnimationFrame(cut);
+      } });
+    }
+    return null;
+  }
+
+  componentDidUpdate() {
+    // getSnapshotBeforeUpdate uses the pre-commit DOM for the still copy.
+  }
+
+  render() { return this.props.children; }
 }
 
-function ReaderBody({ headingFirst, measuredTask, children }: { headingFirst: boolean; measuredTask: string | null; children: ReactNode }) {
-  const [shown, setShown] = useState(!headingFirst);
-  // A switch or a restored entry can take over while the initial heading is up.
-  if (!headingFirst && !shown) setShown(true);
+/** Reading its view, files or History can change the column without redrawing the frame around it. */
+type ReadingView = ReturnType<typeof useTaskDetail> & { noteScroll: (top: number) => void };
+const ReadingView = createContext<ReadingView>(null!);
+
+function ReaderReadScope({ task, pane, shownPath, headerLayer, content, onScroll, children }: {
+  task: Task | undefined; pane: ReaderPane; shownPath: string | null; headerLayer: RefObject<HTMLDivElement | null>;
+  content: RefObject<HTMLDivElement | null>; onScroll: (scrolled: boolean) => void; children: ReactNode;
+}) {
+  const open = !!task;
+  const read = useTaskDetail(task, pane === "task");
+  const narrow = useNarrow();
+  const placing = useRef<string | null>(null);
+  const { reset: resetHeader, rebase: rebaseHeader } = useReaderHeaderAway(headerLayer, content, open && narrow,
+    `${open}/${task?.id}/${pane}/${shownPath ?? ""}`, placing);
+  const { retry: retryReading, noteScroll } = useReaderRestoration(content, open, task?.id, pane, shownPath, read.detail?.id, read.viewSettled, resetHeader, onScroll, placing);
+  // Every pane holds a row pressed in it where it was pressed; History's reports are its only rows held besides.
+  useReaderReportPosition(content, task ? `${task.id}/${pane}` : null, placing, rebaseHeader);
+
+  return <ReadRetryContext value={retryReading}>
+    <ReadingView value={{ ...read, noteScroll }}>{children}</ReadingView>
+  </ReadRetryContext>;
+}
+
+const ReaderReading = memo(function ReaderReading({ task, pane, shownPath, headingFirst, switching, content, titleRef, swipeable, onScroll, people, onFollow }: {
+  task: Task; pane: ReaderPane; shownPath: string | null; headingFirst: boolean; switching: boolean; content: RefObject<HTMLDivElement | null>;
+  titleRef: RefObject<HTMLHeadingElement | null>; swipeable: boolean; onScroll: (scrolled: boolean) => void;
+  people: PeopleIndex; onFollow: (id: string) => void;
+}) {
+  const { t } = useTranslation("reader");
+  const { noteScroll, detail, failure, refreshing, query: view, assessment, fetching, presentation, retry: retryRead } = useContext(ReadingView);
+  const wide = looksWide(shownPath);
+  // The reports do not wait for it: a held History is drawn with the row, and what only the view says (its questions,
+  // its review band, its images) joins it when the view arrives.
+  const root = useWorkspaceInfo((info) => info.root);
+  const history = useReadState(["task-history", root, pane === "task" ? task.id : ""]);
+  const client = useQueryClient();
+  // When the wait for what the reader shows began: this opening, of this task, on this pane. Its placeholders, one
+  // taking over from another as the reads move on (RegionSkeleton), keep this one time. With nothing of History held as
+  // it began (`first`), one placeholder stands for all of it until the view and History are both here: drawn part by
+  // part as each came, what was there moved with every part.
+  const opening = `${task.id}/${pane}`;
+  const waiting = useMemo(() => ({
+    from: performance.now(), first: !client.getQueryData(["task-history", root, task.id]), waited: false,
+  }), [client, root, task.id, pane]);
+  const { from: waitFrom, first } = waiting;
+  // Waited once, it is not waited for again: a view read again after it failed leaves what was drawn.
+  const settled = !!detail || !view.isPending;
+  useLayoutEffect(() => { if (settled) waiting.waited = true; }, [waiting, settled]);
+  const waits = first && !waiting.waited && !settled;
+  const reports = useMemo(() => detail ?? (pane === "task" && history.assessment.display && !waits ? rowDetail(task) : undefined),
+    [detail, pane, task, history.assessment.display, waits]);
+  // What was read is shown as its group's assessment allows; the held DOM stays mounted either way.
+  const offline = useConnection((state) => state.offline);
+  const hidden = hidesHeldContent(assessment, fetching, !!detail) && !(pane === "task" && reports);
+  const readReady = useReadReady();
+  // Navigation may precede the personal checkpoint. A currently visible, qualified reader owns that later observation.
+  useEffect(() => {
+    if (readReady && !hidden && assessment.project && detail) void markRead(task.id);
+  }, [readReady, hidden, assessment.project, detail?.id, task.id]);
+  // Another pane's first read fades in where it lands, as History's does (ReportFeed).
+  const column = useRef<HTMLDivElement>(null);
+  useFadeIn(column, pane !== "task" && !detail);
+  // Why the user's turn came, answered here: Continue and Retry go to the coordinator; Stop reports directly.
+  const turn = titleTurn(task);
+  const notes = turn && <p className="my-type-close text-sm text-turn"><TurnReason turn={turn} task={task} cause={failureCause(task, people)} /></p>;
+  // What it shows being read again flows along the rule under the task's head (title and tabs), standing in for
+  // that rule as the screen's line does for the feed. It goes with the rule when that is scrolled away; each task's
+  // reads are its own. The line shows a refresh of readable content. Before content arrives, the placeholder or
+  // retry button shows the wait.
+  const shownRead = !(presentation.kind === "written" && !detail) && (pane === "task" ? !!reports && history.assessment.display : !!detail);
+  const reading = shownRead && <ReadingLine key={task.id} reading={refreshing} className="absolute inset-x-0 top-full z-1" />;
+  return <div ref={content} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
+    onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
+    onScroll={(event) => { onScroll(event.currentTarget.scrollTop > 0); noteScroll(event.currentTarget.scrollTop); }} className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
+    {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
+    <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
+      <ReaderTitle task={task} titleRef={titleRef} /><ReaderEntries task={task} detail={detail} pane={pane} /><ReaderPanelSlot />{notes}
+      <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{reading}</div>
+    <div ref={column} data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
+      className={cn(!wide && COLUMN.body, hidden && "invisible")}>
+    <ReaderBody taskId={task.id} headingFirst={headingFirst} switching={switching} waitFrom={waitFrom}
+      measuredTask={!hidden && detail?.id === task.id ? task.id : null}>
+    {/* A History read back too far to read again whole keeps what it showed, and offers its newest events instead. */}
+    {pane === "task" && historyWindowRefused(history.error) && <Message data-read-failure tone="error" size="line" title={problemText(history.error)}
+      action={{ label: t("reportFeed.jumpToLatest"), run: () => moveHistoryToLatest(client, root, task.id) }} />}
+    {presentation.kind === 'written' && !detail ? <>
+      <WrittenContext fields={presentation.earlier?.values.fields ?? DEFAULT_SCHEMA} values={presentation.document.values as TaskValues} onFollow={onFollow} />
+      {offline ? <ReadNote kind="absent" /> : view.isError ? <ReadFailure error={view.error} retry={retryRead} /> : <RegionSkeleton shape="reports" />}
+    </> : offline && !reports && !view.isFetching ? <ReadNote kind="absent" />
+    : <Loadable readKey={opening} query={{ ...view, ...(pane === "task" && reports && { isPending: false, isError: false }), data: pane === "task" ? reports : detail, refetch: retryRead }} skeleton={<RegionSkeleton shape="reports" waitFrom={waitFrom} />} empty={null} unwrapped>{(ready) => <>
+    {/* One rule for every pane drawn: what is shown stays (a held view, or History before its view), and above it the
+        view's state is said in one place: offline with no view held, or its last read failed, with a way to read it again. */}
+    {offline && !detail ? <ReadNote kind="absent" /> : failure ? <ReadFailure error={failure} retry={retryRead} /> : null}
+    {pane === "files" ? <FilesTab task={ready}
+      path={shownPath ?? ""} />
+      : pane === "about" ? <ContextPage task={ready} onFollow={onFollow} />
+      : pane === "stats" ? <TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope>
+        : <LiveReaderPeople id={task.id}><ReportFeed key={task.id} task={ready} people={people} onFollow={onFollow} waitFrom={waitFrom} first={first} /></LiveReaderPeople>}
+    </>}</Loadable>}
+    </ReaderBody>
+    </div>
+    <SheetScrollRoom />
+  </div>;
+});
+
+function ReaderBody({ taskId, headingFirst, switching, waitFrom, measuredTask, children }: {
+  taskId: string; headingFirst: boolean; switching: boolean; waitFrom: number; measuredTask: string | null; children: ReactNode;
+}) {
+  type Body = { taskId: string; wait: "initial" | "switch" | null };
+  const [body, setBody] = useState<Body>(() => ({ taskId, wait: headingFirst ? "initial" : null }));
+  if (body.taskId !== taskId) {
+    // A press during the first heading paint replaces the opening without waiting for a History that never mounted.
+    setBody({ taskId, wait: switching && body.wait !== "initial" ? "switch" : null });
+  } else if (body.wait === "initial" ? !headingFirst : body.wait === "switch" && !switching) {
+    setBody({ taskId, wait: null });
+  }
+  const shown = body.wait === null;
   useLayoutEffect(() => {
     if (shown) return;
     let active = true;
-    // On a throttled desktop, painting the heading first cut click response from 164 ms to 88 ms.
-    // Queue normal-priority rendering after this frame's paint, leaving input free to go first.
-    const frame = requestAnimationFrame(() => later(() => { if (active) setShown(true); }));
+    const release = () => {
+      if (active) startTransition(() => setBody(current => current === body ? { ...current, wait: null } : current));
+    };
+    // An initial opening paints its heading first. A switch already gave input a separate task for its heading.
+    if (body.wait === "switch") {
+      later(release);
+      return () => { active = false; };
+    }
+    const frame = requestAnimationFrame(() => later(release));
     return () => { active = false; cancelAnimationFrame(frame); };
-  }, [shown]);
+  }, [body, shown]);
   // Measure a task opening through its visible content commit, including a staged mount.
   useEffect(() => { if (shown && measuredTask) endTime('task', measuredTask); }, [shown, measuredTask]);
-  return shown ? children : null;
+  return shown ? children : body.wait === "switch" ? <RegionSkeleton shape="reports" waitFrom={waitFrom} /> : null;
 }
 
 /**

@@ -36,7 +36,7 @@ import { TimeTree } from "@/features/tree/TimeTree";
 import { useDeviceValue } from "@/lib/device-storage";
 import { readerEdgeHeld, readerWidth, fitReaderWidth, MIN_DOCK_VIEWPORT_WIDTH, READER_MIN_WIDTH, readerListReservation, readerWidthBeside, stripHidden, urlValue, besideMargins } from "@/state/screen-settings";
 import { VIEW_BESIDE_WIDTH } from "@/features/reader/viewer/viewer-layout";
-import { Reader, readerBox, type ReaderMode } from "@/features/reader/Reader";
+import { Reader, readerBox, type ReaderHandle, type ReaderMode } from "@/features/reader/Reader";
 import { DialogHost } from "./DialogHost";
 import { barVars, useBar, useBarAutoHide } from "@/state/bar";
 import { AWAY, Bar, BarRoom } from "@/features/chrome/Bar";
@@ -111,6 +111,8 @@ export function Workbench() {
   useEffect(() => { if (ready) later(() => void loadAnalysisLayers().catch(() => {}), { priority: 'background' }); }, [ready]);
   useEffect(() => { if (regionReady) later(warmMotionStyles, { priority: 'background' }); }, [regionReady]);
   const readerOpen = useReaderOpen();
+  const beforeListPress = useRef<string | null>(null);
+  const reading = useRef<ReaderHandle>(null);
   const full = useViewStore((state) => state.readerFull);
   // A diff or a file read on a computer stands right of the reader, which moves to the screen's left over the list
   // (UrlViewer); where that room is narrower than its least width, the reader takes the whole screen and it stands over
@@ -175,7 +177,18 @@ export function Workbench() {
             ? <div className="fixed inset-x-0 bottom-0 z-(--layer-reader) h-[67dvh]"><RegionSkeleton shape="reader" className={readerBox(mode)} /></div>
             : <RegionSkeleton shape="reader" className={readerBox(mode)} />)}
         </>}>{() => <>
-          <div inert={covered || listAway} className={cn("contents", listAway && AWAY)}>
+          <div inert={covered || listAway} className={cn("contents", listAway && AWAY)}
+            onClickCapture={(event) => {
+              const list = (event.target as Element).closest?.("[data-time-tree]");
+              beforeListPress.current = list && event.currentTarget.contains(list) ? shownInReader(useViewStore.getState()) : null;
+            }}
+            onClick={() => {
+              const view = useViewStore.getState();
+              // The shell can let this press paint before exchanging the two reading surfaces.
+              if (beforeListPress.current && view.reader.open && view.selected !== beforeListPress.current) {
+                reading.current?.openedFromList(view.reader);
+              }
+            }}>
             {/* The analysis face stands in the list's place whatever the list would show (a search ends as it opens). */}
             {analysisShown ? <AnalysisView place={analysisShown} mode={mode} canDock={canDock} />
               : place === "search" ? <ListScroll room><BarRoom /><SearchResults /></ListScroll>
@@ -183,7 +196,7 @@ export function Workbench() {
               : place === "no-projects" ? <div className="flex-1"><BarRoom /><NoProjects onOpenArchive={() => openSettings("projects")} onCreateProject={() => useDialogStore.getState().openProject()} /></div>
               : <TimeTree entering={leavingAnalysis} />}
           </div>
-          <Reader mode={mode} overlapping={overlapping} canDock={canDock} />
+          <Reader ref={reading} mode={mode} overlapping={overlapping} canDock={canDock} />
         </>}</IndexRegions>
       </main>
       {ready && <DialogHost />}
