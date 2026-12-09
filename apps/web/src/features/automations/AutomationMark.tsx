@@ -6,10 +6,10 @@ import { formatLogTime } from "@/domain/time";
 import type { automationAttention } from "./attention";
 import type { Automation } from "./shape";
 
-export function AutomationMark({ automation }: { automation: Automation }) {
+export function AutomationMark({ automation, showingAttention }: { automation: Automation; showingAttention?: boolean }) {
   const { t } = useTranslation("automations");
   const mark = nameMark(automation);
-  return mark && <Tag data-automation-mark={mark}>{t(`mark.${mark}`)}</Tag>;
+  return mark && !(mark === "off" && showingAttention) && <Tag data-automation-mark={mark}>{t(`mark.${mark}`)}</Tag>;
 }
 
 

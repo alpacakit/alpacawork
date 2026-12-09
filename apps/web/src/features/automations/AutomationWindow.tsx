@@ -17,6 +17,7 @@ import { TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { notify } from "@/lib/notify";
 import { appear } from "@/lib/motion";
 import { inlineNodes, nodeWords } from "@/domain/markdown";
+import { groupOf } from "@/domain/automations";
 import { cn } from "@/lib/utils";
 import { useWriteDisabled } from "@/data/queries";
 import { formatLogTime } from "@/domain/time";
@@ -26,7 +27,7 @@ import { openSettings } from "@/state/dialog-store";
 import { WindowWidthHandle } from "@/features/shell/docked-window";
 import { readerBox, type ReaderMode } from "@/features/reader/Reader";
 import { FrameButtons, HEAD_ROW, ListPager, readerHeadBox } from "@/features/reader/ReaderHeader";
-import { useAutomationListLayout } from "./list";
+import { revealAutomationGroup, useAutomationListLayout } from "./list";
 import { automationAttention, failureRecovery } from "./attention";
 import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reader/TaskSheet";
 import { COLUMN } from "@/features/reader/reading-column";
@@ -61,6 +62,8 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
   const { navigation } = useAutomationListLayout();
   const pressed = useViewStore(readerOpenedByPress);
   const box = useRef<HTMLElement>(null);
+  const group = automation ? groupOf(automation) : null;
+  useLayoutEffect(() => { if (group) revealAutomationGroup(group); }, [id, group]);
   // It comes in when a press opened it, as a task's window does; one a URL opened is simply there.
   useLayoutEffect(() => { if (pressed && mode !== "sheet") appear(box.current, mode === "overlay" ? "below" : "right"); }, []);
   // The input talks about the automation open, on any face, until the window closes.
@@ -76,9 +79,9 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
         <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-2 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
           <TaskId id={id} />{automation && !automation.enabled && <AutomationMark automation={automation} />}
         </span>
-        <span className={`flex flex-none items-center ${HEAD_ROW}`}>
+        {navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
           <ListPager id={id} navigation={navigation} labels={{ previous: t("window.previous"), next: t("window.next") }} />
-        </span>
+        </span>}
         <FrameButtons canDock={canDock} />
       </div>
     </header>
@@ -193,11 +196,12 @@ function DeleteSection({ automation }: { automation: Automation }) {
 
 const BAND_BUTTON = "narrow:min-h-11";
 
-function BandFrame({ title, action, children, ...data }: {
-  title: ReactNode; action?: ReactNode; children: ReactNode; [data: `data-${string}`]: unknown;
+function BandFrame({ title, action, sticky, children, ...data }: {
+  title: ReactNode; action?: ReactNode; sticky?: boolean; children: ReactNode; [data: `data-${string}`]: unknown;
 }) {
   return <ReaderCardFrame {...data} waiting className="mb-4 p-3 narrow:p-2.5">
-    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+    <div data-automation-band-head className={cn("mb-1.5 flex flex-wrap items-center justify-between gap-2",
+      sticky && "sticky top-0 z-10 -mx-3 rounded-t-md bg-question-wait px-3 py-1.5 narrow:-mx-2.5 narrow:px-2.5")}>
       <h3 className="m-0 text-sm font-semibold text-ink">{title}</h3>
       {action}
     </div>
@@ -226,15 +230,22 @@ function FailedBand({ automation, attention }: {
   const why = run && (ai && run.reasonKind === "ai_unavailable" ? t("band.aiUnavailable", { ai: aiName(ai) })
     : reasonText(t, detail ?? last ?? run));
   const reason = "reason" in band ? t(band.reason) : null;
+  const detailSentence = why ? failureSentence(why, t("sentenceEnd")) : null;
+  const description = reason && detailSentence ? t("reason.withDetail", { reason, detail: detailSentence }) : reason ?? detailSentence;
   return <Message data-automation-band="failed" data-automation-attention={band.label} tone={band.tone} icon={band.icon} size="band" className="mb-4"
     title={t(band.title, { time: formatLogTime(attention.at, i18n.language) })}
     description={<>
-      {(reason || why) && <p data-automation-failure-reason className="m-0">{[reason, why].filter(Boolean).join(t("sentenceJoin"))}</p>}
+      {description && <p data-automation-failure-reason className="m-0">{description}</p>}
       <p data-automation-failure-next className="m-0 mt-1">{t(recovery.next)}</p>
     </>}
     action={recovery.action ? { label: recovery.action === "ai" ? t("ui:coordinatorCard.ai.settings") : t("band.readRuns"),
       run: () => { if (recovery.action === "ai") openSettings("ai"); else setPane("log"); },
       data: { "data-automation-band-act": "" } } : undefined} />;
+}
+
+function failureSentence(text: string, end: string) {
+  const words = text.trim();
+  return /\p{Sentence_Terminal}$/u.test(words) ? words : words + end;
 }
 
 function AwaitingBand({ automation, live, onRead }: { automation: Automation; live: Version; onRead: () => void }) {
@@ -245,7 +256,7 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
   const enable = () => needsBefore(latest) ? onRead() : act.mutate({ act: "enable", automation });
   const [discarding, setDiscarding] = useState(false);
   const [diff, setDiff] = useState(false);
-  return <BandFrame data-automation-band="awaiting" title={t("band.awaitingTitle", { time: formatLogTime(latest.savedAt, i18n.language) })}
+  return <BandFrame data-automation-band="awaiting" sticky={diff} title={t("band.awaitingTitle", { time: formatLogTime(latest.savedAt, i18n.language) })}
     action={<Button data-automation-band-act className={BAND_BUTTON} disabled={writeDisabled || act.isPending} onClick={enable}>{t("band.switchVersion")}</Button>}>
     {latest.savedBy.kind === "coordinator" && latest.savedBy.request && <p className="m-0 text-sm text-muted">{t("band.madeByAsk", { words: latest.savedBy.request })}</p>}
     <p dir="auto" className="m-0 mb-2 text-sm">{wordChanges(live.docs.run.summary, latest.docs.run.summary).map((part, at) =>
@@ -290,7 +301,7 @@ function VersionDiff({ id, before, after }: { id: string; before: string; after:
     const header = patch.indexOf("\n--- ") + 1;
     return `diff --git a/${path} b/${path}\n${patch.slice(header)}`;
   }).join("\n");
-  return <div data-automation-source-diff className="mt-2 max-h-[60vh] overflow-auto">
+  return <div data-automation-source-diff className="mt-2">
     {diff ? <DiffBlock text={diff} /> : <p className="m-0 text-sm text-muted">{t("code.noDiff")}</p>}
   </div>;
 }

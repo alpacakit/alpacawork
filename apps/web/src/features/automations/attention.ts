@@ -1,7 +1,5 @@
 import type { Automation } from "./shape";
 
-export const AUTOMATION_GROUP_MARK = { attention: "bg-error", on: "bg-working", rest: "bg-muted" } as const;
-
 const failed = { label: "runs.state.failed", tone: "error", icon: "error", color: "text-error",
   title: "band.failedTitle", next: "band.checkProgram", action: "history" } as const;
 const off = { label: "mark.off", tone: "info", icon: "info", color: "text-muted",

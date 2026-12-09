@@ -49,7 +49,7 @@
     "readRuns": "查看历史",
     "review": "复查",
     "switchVersion": "切换到新版本",
-    "tried": "预览",
+    "tried": "试运行",
     "turnOn": "开启",
     "updateProgram": "请让协调员更新，然后开启新版本。"
   },
@@ -76,7 +76,7 @@
     "header": "认证请求头",
     "headerExample": "X-API-Key: abc123",
     "missing": "未设置",
-    "note": "认证请求头在保存后不会显示。",
+    "note": "保存后不会显示 URL 和认证请求头。",
     "reenter": "修改",
     "save": "保存",
     "url": "目标 URL",
@@ -195,7 +195,8 @@
   },
   "reason": {
     "consecutive_failures": "已连续失败 3 次。",
-    "program_contract_changed": "由于 alpacawork 更新，此版本已无法运行。"
+    "program_contract_changed": "由于 alpacawork 更新，此版本已无法运行。",
+    "withDetail": "{{reason}}{{detail}}"
   },
   "review": {
     "close": "收起",
@@ -204,7 +205,8 @@
     "ok": "无意见",
     "open": "查看详情",
     "running": "AI 正在复查…",
-    "unavailable": "无法复查（AI 未能运行）"
+    "unavailable": "无法复查（AI 未能运行）",
+    "noRequiredFixes": "无需修改"
   },
   "runs": {
     "arrived": "接收数据",
@@ -295,7 +297,6 @@
     "weekly": "每周{{days}} {{times}}",
     "zone": "{{text}}（{{zone}}）"
   },
-  "sentenceJoin": " ",
   "signal": {
     "commandNote": "重试时请使用相同的 <KEY>。如需传递数据，请使用 --data-file。",
     "copy": "复制调用命令",
@@ -388,5 +389,6 @@
     "label": "自动执行 {{id}}",
     "next": "下一个自动执行",
     "previous": "上一个自动执行"
-  }
+  },
+  "sentenceEnd": "。"
 }

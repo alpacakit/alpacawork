@@ -80,7 +80,7 @@
     "header": "Encabezado de autorización",
     "headerExample": "X-API-Key: abc123",
     "missing": "Sin configurar",
-    "note": "El encabezado de autorización se oculta después de guardar.",
+    "note": "La URL y el encabezado de autorización se ocultan después de guardar.",
     "reenter": "Cambiar",
     "save": "Guardar",
     "url": "URL de destino",
@@ -207,7 +207,8 @@
   },
   "reason": {
     "consecutive_failures": "Falló 3 veces seguidas.",
-    "program_contract_changed": "Esta versión ya no puede ejecutarse tras una actualización de alpacawork."
+    "program_contract_changed": "Esta versión ya no puede ejecutarse tras una actualización de alpacawork.",
+    "withDetail": "{{reason}} {{detail}}"
   },
   "review": {
     "close": "Cerrar",
@@ -216,7 +217,8 @@
     "ok": "Sin observaciones",
     "open": "Ver detalles",
     "running": "La IA está revisando…",
-    "unavailable": "No se pudo revisar (la IA no pudo ejecutarse)"
+    "unavailable": "No se pudo revisar (la IA no pudo ejecutarse)",
+    "noRequiredFixes": "No hay correcciones obligatorias"
   },
   "runs": {
     "arrived": "Datos",
@@ -315,7 +317,6 @@
     "weekly": "Cada {{days}} {{times}}",
     "zone": "{{text}} ({{zone}})"
   },
-  "sentenceJoin": " ",
   "signal": {
     "commandNote": "Usa el mismo <KEY> al reintentar. Usa --data-file para incluir datos.",
     "copy": "Copiar comando de llamada",
@@ -408,5 +409,6 @@
     "label": "Automatización {{id}}",
     "next": "Siguiente automatización",
     "previous": "Automatización anterior"
-  }
+  },
+  "sentenceEnd": "."
 }

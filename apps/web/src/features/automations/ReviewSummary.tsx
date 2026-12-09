@@ -13,6 +13,7 @@ export function ReviewSummary({ review }: { review: Review }) {
   const must = review.findings.filter(finding => finding.level === "must");
   const notes = review.findings.filter(finding => finding.level === "note");
   return <div data-automation-review>
+    {!must.length && <p data-automation-review-conclusion className="m-0">{t("review.noRequiredFixes")}</p>}
     {must.map((finding, at) => <div key={at} data-automation-finding="must" className="mb-1">
       <p className="m-0 font-semibold">{t("review.must", { text: finding.title ?? finding.text })}</p>
       {finding.title && finding.text !== finding.title && <p className="m-0">{finding.text}</p>}

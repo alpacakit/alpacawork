@@ -49,7 +49,7 @@
     "readRuns": "履歴を見る",
     "review": "見直し",
     "switchVersion": "新しい版に替える",
-    "tried": "試行結果",
+    "tried": "試し",
     "turnOn": "オンにする",
     "updateProgram": "コーディネーターに更新を頼み、新しい版をオンにしてください。"
   },
@@ -76,7 +76,7 @@
     "header": "認証ヘッダー",
     "headerExample": "X-API-Key: abc123",
     "missing": "未設定",
-    "note": "認証ヘッダーは保存後に表示されません。",
+    "note": "URL と認証ヘッダーは保存後に表示されません。",
     "reenter": "変更する",
     "save": "保存",
     "url": "送り先の URL",
@@ -195,7 +195,8 @@
   },
   "reason": {
     "consecutive_failures": "3回続けて失敗しました。",
-    "program_contract_changed": "alpacawork の更新で、この版を動かせなくなりました。"
+    "program_contract_changed": "alpacawork の更新で、この版を動かせなくなりました。",
+    "withDetail": "{{reason}}{{detail}}"
   },
   "review": {
     "close": "閉じる",
@@ -204,7 +205,8 @@
     "ok": "指摘なし",
     "open": "詳しく見る",
     "running": "AI が見直しています…",
-    "unavailable": "見直せませんでした（AI を動かせませんでした）"
+    "unavailable": "見直せませんでした（AI を動かせませんでした）",
+    "noRequiredFixes": "必須の修正はありません"
   },
   "runs": {
     "arrived": "受信内容",
@@ -295,7 +297,6 @@
     "weekly": "毎週 {{days}} {{times}}",
     "zone": "{{text}}（{{zone}}）"
   },
-  "sentenceJoin": " ",
   "signal": {
     "commandNote": "再送するときは同じ <KEY> を使います。データを渡す場合は --data-file で指定してください。",
     "copy": "呼び出しコマンドをコピー",
@@ -388,5 +389,6 @@
     "label": "自動実行 {{id}}",
     "next": "次の自動実行",
     "previous": "前の自動実行"
-  }
+  },
+  "sentenceEnd": "。"
 }

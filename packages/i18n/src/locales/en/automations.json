@@ -51,7 +51,7 @@
     "readRuns": "View history",
     "review": "Review",
     "switchVersion": "Switch to the new version",
-    "tried": "Preview",
+    "tried": "Trial",
     "turnOn": "Turn on",
     "updateProgram": "Ask the coordinator to update it, then turn on the new version."
   },
@@ -78,7 +78,7 @@
     "header": "Authorization header",
     "headerExample": "X-API-Key: abc123",
     "missing": "Not set",
-    "note": "The authorization header is hidden after saving.",
+    "note": "The URL and authorization header are hidden after saving.",
     "reenter": "Change",
     "save": "Save",
     "url": "Destination URL",
@@ -201,7 +201,8 @@
   },
   "reason": {
     "consecutive_failures": "Failed 3 times in a row.",
-    "program_contract_changed": "This version can no longer run after an alpacawork update."
+    "program_contract_changed": "This version can no longer run after an alpacawork update.",
+    "withDetail": "{{reason}} {{detail}}"
   },
   "review": {
     "close": "Close",
@@ -210,7 +211,8 @@
     "ok": "No findings",
     "open": "Details",
     "running": "AI is reviewing…",
-    "unavailable": "Couldn’t review (AI couldn’t run)"
+    "unavailable": "Couldn’t review (AI couldn’t run)",
+    "noRequiredFixes": "No fixes are required"
   },
   "runs": {
     "arrived": "Data",
@@ -305,7 +307,6 @@
     "weekly": "Every {{days}} {{times}}",
     "zone": "{{text}} ({{zone}})"
   },
-  "sentenceJoin": " ",
   "signal": {
     "commandNote": "Use the same <KEY> when retrying. Use --data-file to include data.",
     "copy": "Copy trigger command",
@@ -398,5 +399,6 @@
     "label": "Automation {{id}}",
     "next": "Next automation",
     "previous": "Previous automation"
-  }
+  },
+  "sentenceEnd": "."
 }

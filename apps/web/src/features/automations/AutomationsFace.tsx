@@ -5,14 +5,14 @@ import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { TaskId } from "@/components/ui/task-id";
 import { cn } from "@/lib/utils";
-import { automationAttention, AUTOMATION_GROUP_MARK } from "./attention";
+import { automationAttention } from "./attention";
 import { toggleAutomationGroup, useAutomationListLayout } from "./list";
 import { ENTRY_ROW } from "@/features/reader/EntryFace";
 import { formatClock, formatLogTime } from "@/domain/time";
 import { useNow } from "@/state/clock";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
-import { SectionHead } from "@/features/tree/SectionHead";
+import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
 import { useAllRuns, useAutomationsInView, useUpcoming } from "./data";
 import { AttentionLabel, AutomationMark } from "./AutomationMark";
 import { RunDays } from "./RunDays";
@@ -21,6 +21,8 @@ import type { AutomationsPlace } from "./place";
 import type { Automation, Run } from "./shape";
 import { nextText, outcomeWord, runLine, whenText } from "./words";
 import { RunTasks } from "./RunParts";
+
+const AUTOMATION_GROUP_MARK = { attention: SECTION_MARK.error, on: SECTION_MARK.working, rest: SECTION_MARK.muted };
 
 export function AutomationsFace({ place }: { place: AutomationsPlace }) {
   const { t } = useTranslation("automations");
@@ -50,7 +52,7 @@ function AutomationTable() {
     {groups.map(({ group, rows, open }, at) =>
       <section key={group} data-automation-group={group}>
         <SectionHead id={group} first={at === 0} name={t(`group.${group}`)} count={rows.length}
-          mark={AUTOMATION_GROUP_MARK[group]} open={open} onToggle={() => toggleAutomationGroup(group)} />
+          mark={AUTOMATION_GROUP_MARK[group]} open={open} onToggle={() => toggleAutomationGroup(group, open)} />
         {open && <ul className="m-0 list-none p-0">
           {rows.map(automation => <AutomationRow key={automation.id} automation={automation} open={automation.id === selected} />)}
         </ul>}
@@ -62,34 +64,37 @@ function AutomationRow({ automation, open }: { automation: Automation; open: boo
   const { t } = useTranslation("automations");
   const narrow = useNarrow();
   const { when, limits } = (automation.live ?? automation.latest).facts;
+  const attention = automationAttention(automation);
+  const state = automation.lastRun?.state;
+  const going = state === "running" || state === "waiting";
+  const status = attention?.band && !going ? attention : null;
   const row = useRef<HTMLLIElement>(null);
-  useEffect(() => { if (open) row.current?.scrollIntoView({ block: "nearest" }); }, [open]);
+  // On a phone the reader covers the list; keep the list where the person left it behind the sheet.
+  useEffect(() => { if (open && !narrow) row.current?.scrollIntoView({ block: "nearest" }); }, [open, narrow]);
   const press = (content: ReactNode, layout: string, describedBy?: string) => <button type="button"
     data-automation-open={automation.id} aria-describedby={describedBy} onClick={() => openAutomation(automation.id)}
     className={cn(layout, "after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring")}>
     {content}
   </button>;
   const id = <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />;
-  const mark = <AutomationMark automation={automation} />;
+  const mark = <AutomationMark automation={automation} showingAttention={!!status} />;
+  const last = <LastRun automation={automation} status={status} going={going} />;
   return <li ref={row} data-automation-row={automation.id} aria-current={open ? "true" : undefined}
     className="relative border-b border-rule hover:bg-row-hover aria-[current=true]:bg-row-picked">
     {narrow ? <RowLines title={press} name={<RowLineTitle>{automation.name}</RowLineTitle>}>
-      {id}{mark}<span aria-hidden className="ms-auto w-0 text-sm">{"\u200b"}</span><LastRun automation={automation} />
+      {id}{mark}<span aria-hidden className="ms-auto w-0 text-sm">{"\u200b"}</span>{last}
     </RowLines> : <div className="grid h-8 grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)] items-center gap-x-4 pr-2 pl-list-text">
       {press(<>{id}<span dir="auto" className="min-w-0 truncate">{automation.name}</span>{mark}</>, "flex min-w-0 items-baseline gap-1.5 text-start text-base")}
       <span className="truncate text-sm text-muted">{whenText(t, when, limits.timezone, true)}</span>
-      <LastRun automation={automation} />
+      {last}
     </div>}
   </li>;
 }
 
-function LastRun({ automation }: { automation: Automation }) {
+function LastRun({ automation, status, going }: { automation: Automation; status: ReturnType<typeof automationAttention>; going: boolean }) {
   const { t, i18n } = useTranslation("automations");
   const now = new Date(useNow());
   const last = automation.lastRun;
-  const attention = automationAttention(automation);
-  const going = last?.state === "running" || last?.state === "waiting";
-  const status = attention?.band && !going ? attention : null;
   const upcoming = useUpcoming(automation, automation.enabled);
   return <span data-automation-last className="min-w-0 truncate text-sm text-muted tabular-nums narrow:text-xs">
     {status ? <AttentionLabel attention={status} />

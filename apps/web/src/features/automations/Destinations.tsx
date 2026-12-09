@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { commandRoute } from "@alpacawork/contract/command-path";
@@ -15,8 +15,7 @@ import type { Automation } from "./shape";
 
 /**
  * Where an automation may send, as its project keeps them: each by its name, its host once entered, and the
- * automations using it. Entering or entering again is a person's act here (the coordinator can enter one given in a
- * conversation too). The person sees the host and path and can edit the address. Headers are write-only.
+ * automations using it. The address and authorization header are write-only.
  */
 export function useDestinations(project: string) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
@@ -43,13 +42,13 @@ export function DestinationRows({ automation, names }: { automation: Pick<Automa
     {names.map(each => {
       const kept = listed?.find(item => item.name === each.name);
       const others = (kept?.usedBy ?? []).filter(user => user.id !== automation.id);
-      return <Destination key={each.name} project={automation.project} name={each.name} currentUrl={kept?.url} loading={destinations.isPending} host={kept?.host ?? each.host} ready={kept?.ready ?? each.ready}
+      return <Destination key={each.name} project={automation.project} name={each.name} host={kept?.host ?? each.host} ready={kept?.ready ?? each.ready}
         others={others.map(user => `${user.id} ${user.name}`)} />;
     })}
   </div>;
 }
 
-function Destination({ project, name, currentUrl, loading, host, ready, others }: { project: string; name: string; currentUrl?: string; loading: boolean; host: string | null; ready: boolean; others: string[] }) {
+function Destination({ project, name, host, ready, others }: { project: string; name: string; host: string | null; ready: boolean; others: string[] }) {
   const { t } = useTranslation("automations");
   const [editing, setEditing] = useState(false);
   const [url, setUrl] = useState(""), [header, setHeader] = useState("");
@@ -57,7 +56,7 @@ function Destination({ project, name, currentUrl, loading, host, ready, others }
   const writeDisabled = useWriteDisabled();
   const fieldId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
-  const address = currentUrl ? new URL(currentUrl) : null;
+  const focusUrl = useCallback((input: HTMLInputElement | null) => { input?.focus({ preventScroll: true }); }, []);
   const close = () => {
     setEditing(false);
     setUrl("");
@@ -67,11 +66,11 @@ function Destination({ project, name, currentUrl, loading, host, ready, others }
   };
   useEscapeLayer(editing, ESCAPE_LAYER.input, close);
   return <div data-automation-destination={name} className="text-sm">
-    <p className="m-0 flex flex-wrap items-baseline gap-x-2">
+    <p className="m-0 flex flex-wrap items-baseline gap-x-2 narrow:pe-(--sheet-close-room)">
       <span className="font-mono text-xs">{name}</span>
-      {ready && host ? <span data-automation-destination-address className="[overflow-wrap:anywhere]">{address ? address.host + address.pathname : host}</span>
+      {ready && host ? <span data-automation-destination-address className="min-w-0 [overflow-wrap:anywhere]">{host}</span>
         : <span data-automation-destination-missing className="text-error">{t("destination.missing")}</span>}
-      {!editing && <Button ref={editButton} variant="ref" data-automation-destination-edit disabled={writeDisabled || ready && loading} className="narrow:min-h-11" onClick={() => { setUrl(currentUrl ?? ""); setEditing(true); }}>
+      {!editing && <Button ref={editButton} variant="ref" data-automation-destination-edit disabled={writeDisabled} className="narrow:min-h-11" onClick={() => setEditing(true)}>
         {t(ready ? "destination.reenter" : "destination.enter")}</Button>}
     </p>
     {others.length > 0 && <p className="m-0 text-xs text-muted">{t("destination.usedBy", { list: others.join(t("listJoin")) })}</p>}
@@ -80,7 +79,8 @@ function Destination({ project, name, currentUrl, loading, host, ready, others }
       if (!writeDisabled && !save.isPending) save.mutate({ name, url, header }, { onSuccess: close });
     }}>
       <Field label={t("destination.url")} htmlFor={fieldId} className="my-0">
-        <Input id={fieldId} type="url" data-automation-destination-url autoFocus required value={url}
+        <Input id={fieldId} type="password" autoComplete="off" inputMode="url" data-automation-destination-url
+          ref={focusUrl} required value={url}
           aria-describedby={`${fieldId}-note`} onChange={change => setUrl(change.target.value)}
           className="font-mono narrow:min-h-11" />
       </Field>

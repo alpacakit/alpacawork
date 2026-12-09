@@ -40,7 +40,7 @@ async function eventually<T>(read: () => T | Promise<T>, ready: (value: T) => bo
   }
 }
 
-async function fixture(t: TestContext, ai = false) {
+async function fixture(t: TestContext, ai = false, destination?: Pick<ServerOptions, 'verifyAutomationHttp'>) {
   const environment = new Map(['PATH', 'CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'ALPACAWORK_MANAGED_RELEASES']
     .map(name => [name, process.env[name]]));
   const cleanups: (() => void)[] = [];
@@ -88,7 +88,7 @@ async function fixture(t: TestContext, ai = false) {
       usage: { costUsd: typeof material.prompt === 'string' ? 0.02 : null, inputTokens: null, outputTokens: null } };
   };
   async function start() {
-    server = await startServer(flow.root, 0, { hostSource: { supported: false, platform: 'test' }, automationJudge: answer });
+    server = await startServer(flow.root, 0, { hostSource: { supported: false, platform: 'test' }, automationJudge: answer, ...destination });
   }
   await start();
   async function request(command: string, input?: object, query: Record<string, string> = {}): Promise<unknown> {
@@ -131,6 +131,15 @@ async function fixture(t: TestContext, ai = false) {
   }
   return { ...flow, request, create, enable, edit, save, runs, runNow, complete, waitForEvents, restart, prompts };
 }
+
+test('saving and listing a destination reveal its host without its credentials', async t => {
+  const url = 'https://hooks.example.test:8443/private/token?key=sample';
+  const f = await fixture(t, false, { verifyAutomationHttp: async destination => destination.href === url ? null : 'http_destination_unreachable' });
+  const input = { under: f.project, name: 'chat', url, header: 'X-API-Key: sample' };
+  const visible = { destinations: [{ name: 'chat', host: 'hooks.example.test', ready: true, usedBy: [] }] };
+  assert.deepEqual(await f.request('destination-set', input), visible);
+  assert.deepEqual(await f.request('destination-list', undefined, { under: f.project }), visible);
+});
 
 test('static misses and daily-limit skips start neither the program nor AI', { timeout: 20_000 }, async t => {
   const f = await fixture(t, true);

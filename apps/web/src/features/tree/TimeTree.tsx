@@ -7,7 +7,6 @@ import { useTimelineAxis } from "@/data/timeline-axis";
 import { useLaneReads, useTimelineLanes } from "@/data/timeline-lanes";
 import { createContext, Fragment, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
-import { AUTOMATION_GROUP_MARK } from "@/features/automations/attention";
 import { AutomationAttentionRows, useHomeAttention } from "@/features/automations/AttentionRows";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
@@ -34,7 +33,7 @@ import { childProgress, childrenOf, descendants, pathTo, type TaskIndex } from "
 import { useTitleKeys } from "@/features/forms/title-keys";
 import { finishWordsFor, useFinishWords } from "@/features/people/labels";
 import { TaskRowLines } from "./RowLines";
-import { HEAD_PRESS, SectionHead } from "./SectionHead";
+import { HEAD_PRESS, SECTION_MARK, SectionHead } from "./SectionHead";
 import { RowProjectTile } from "./RowProjectTile";
 import { RowEnd, RowTime, RowTimeRoom } from "./RowStatus";
 import { MadeByMark } from "./MadeByMark";
@@ -577,7 +576,8 @@ function usePageTasks(data: InfiniteData<TaskProjectedPageDTO> | undefined, asse
 }
 
 /** A section's colour, on the small square before its name (system.md: the name itself is in ink), so every name starts on one line. */
-const SECTION_MARK: Record<HomeSection, string> = { error: AUTOMATION_GROUP_MARK.attention, review: "bg-turn", awaited: "bg-muted", held: "bg-muted", doing: "bg-working", todo: "bg-todo", done: "bg-done" };
+const TASK_SECTION_MARK = { error: SECTION_MARK.error, review: SECTION_MARK.review, awaited: SECTION_MARK.muted, held: SECTION_MARK.muted,
+  doing: SECTION_MARK.working, todo: SECTION_MARK.todo, done: SECTION_MARK.done } satisfies Record<HomeSection, string>;
 
 /**
  * A section's heading: its name and how many. Pressing the heading opens or closes the section, every section alike.
@@ -588,7 +588,7 @@ function TaskSectionHead({ section, first, shared, onToggle }: { section: Sectio
   const tops = section.workingTops;
   const compact = shared.lane < SPEED_LANE;
   return <SectionHead id={section.section} first={first} name={name} count={section.count}
-    mark={SECTION_MARK[section.section]} open={section.open} onToggle={onToggle} style={frozen(shared)} className={columnEdge(shared)}
+    mark={TASK_SECTION_MARK[section.section]} open={section.open} onToggle={onToggle} style={frozen(shared)} className={columnEdge(shared)}
     aside={tops && shared.lane > 0 && <>
       <SpeedLane width={shared.lane} className={cn(compact && "pr-3")}><HeadingTokenSpeed tops={tops} compact={compact} /></SpeedLane>
       <RowTimeRoom>{compact && <HeadingSpeedUnit tops={tops} />}</RowTimeRoom>

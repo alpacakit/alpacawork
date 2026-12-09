@@ -53,7 +53,7 @@
     "readRuns": "Ver histórico",
     "review": "Revisão",
     "switchVersion": "Trocar para a nova versão",
-    "tried": "Prévia",
+    "tried": "Teste",
     "turnOn": "Ligar",
     "updateProgram": "Peça ao coordenador para atualizá-la e depois ligue a nova versão."
   },
@@ -80,7 +80,7 @@
     "header": "Cabeçalho de autorização",
     "headerExample": "X-API-Key: abc123",
     "missing": "Não configurado",
-    "note": "O cabeçalho de autorização fica oculto após salvar.",
+    "note": "O URL e o cabeçalho de autorização ficam ocultos depois de salvar.",
     "reenter": "Alterar",
     "save": "Salvar",
     "url": "URL de destino",
@@ -207,7 +207,8 @@
   },
   "reason": {
     "consecutive_failures": "Falhou 3 vezes seguidas.",
-    "program_contract_changed": "Esta versão não pode mais ser executada após uma atualização do alpacawork."
+    "program_contract_changed": "Esta versão não pode mais ser executada após uma atualização do alpacawork.",
+    "withDetail": "{{reason}} {{detail}}"
   },
   "review": {
     "close": "Fechar",
@@ -216,7 +217,8 @@
     "ok": "Sem apontamentos",
     "open": "Ver detalhes",
     "running": "A IA está revisando…",
-    "unavailable": "Não foi possível revisar (a IA não pôde executar)"
+    "unavailable": "Não foi possível revisar (a IA não pôde executar)",
+    "noRequiredFixes": "Não há correções obrigatórias"
   },
   "runs": {
     "arrived": "Dados",
@@ -315,7 +317,6 @@
     "weekly": "Toda {{days}} {{times}}",
     "zone": "{{text}} ({{zone}})"
   },
-  "sentenceJoin": " ",
   "signal": {
     "commandNote": "Use a mesma <KEY> ao tentar novamente. Use --data-file para incluir dados.",
     "copy": "Copiar comando de chamada",
@@ -408,5 +409,6 @@
     "label": "Automação {{id}}",
     "next": "Próxima automação",
     "previous": "Automação anterior"
-  }
+  },
+  "sentenceEnd": "."
 }

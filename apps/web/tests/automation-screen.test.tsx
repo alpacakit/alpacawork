@@ -199,6 +199,8 @@ test("a draft that sends to a destination not entered yet says so and is turned 
   expect(document.querySelector(`${band} [data-automation-destination="chat"] [data-automation-destination-missing]`)).not.toBeNull();
   expect(document.querySelector<HTMLButtonElement>(`${band} [data-automation-band-act]`)!.disabled).toBe(true);
   fireEvent.click(document.querySelector(`${band} [data-automation-destination-edit]`)!);
+  const field = document.querySelector<HTMLInputElement>(`${band} [data-automation-destination-url]`)!;
+  expect([field.type, field.value]).toEqual(["password", ""]);
   fireEvent.keyDown(document.querySelector(`${band} [data-automation-destination-url]`)!, { key: "Escape" });
   expect(document.querySelector(`${band} [data-automation-destination-url]`)).toBeNull();
   expect(document.querySelector(band)).not.toBeNull();

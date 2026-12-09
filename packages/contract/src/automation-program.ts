@@ -433,7 +433,7 @@ export const automationProgramRunsViewSchema = z.strictObject({
 export const automationProgramRunReceiptSchema = z.strictObject({ automation: z.strictObject({ id: automationIdSchema, project }),
   run: automationProgramRunSchema });
 export const automationDestinationListSchema = z.strictObject({
-  destinations: z.array(z.strictObject({ name, host: z.string(), ready: z.boolean(), url: z.url().optional(), usedBy: z.array(z.strictObject({ id: automationIdSchema, name })) })),
+  destinations: z.array(z.strictObject({ name, host: z.string(), ready: z.boolean(), usedBy: z.array(z.strictObject({ id: automationIdSchema, name })) })),
 });
 export const automationProgramPreviewResultSchema = z.strictObject({ preview: automationProgramPreviewSchema.nullable(),
   events: z.array(automationEventSchema) });

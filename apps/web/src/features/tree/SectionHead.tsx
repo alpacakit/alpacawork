@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
  */
 const HEAD_LINE = "flex items-center gap-1.5 narrow:min-h-11 narrow:pt-3 narrow:pb-0.5";
 export const HEAD_PRESS = "rounded-sm hover:underline hover:underline-offset-3 active:text-muted";
+export const SECTION_MARK = { error: "bg-error", review: "bg-turn", muted: "bg-muted", working: "bg-working", todo: "bg-todo", done: "bg-done" } as const;
 /** A collapsible group heading. Its caller supplies the words, colour, and any measurements alongside them. */
 export function SectionHead({ id, first, name, count, mark, open, onToggle, style, className, aside, children }: {
   id: string; first: boolean; name: string; count: number; mark: string; open: boolean; onToggle: () => void;
