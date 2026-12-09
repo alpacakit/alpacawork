@@ -72,7 +72,7 @@ function Destination({ project, name, host, ready, others }: { project: string; 
         {t(ready ? "destination.reenter" : "destination.enter")}</Button>}
     </p>
     {others.length > 0 && <p className="m-0 text-xs text-muted">{t("destination.usedBy", { list: others.join(t("listJoin")) })}</p>}
-    {editing && <form className="mt-1.5 flex flex-col gap-1.5" onSubmit={event => {
+    {editing && <form data-automation-destination-form className="mt-1.5 flex flex-col gap-1.5" onSubmit={event => {
       event.preventDefault();
       if (!writeDisabled && !save.isPending) save.mutate({ name, url, header }, { onSuccess: close });
     }}>

@@ -281,12 +281,12 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const held = writeDisabled || act.isPending || review.state === "running" || missing;
   const intents = latest.preview?.operations.filter(operation => operation.replaced) ?? [];
   const block = missing ? t("band.destinationsMissing") : review.state === "running" ? t("review.running") : null;
-  const enable = <>
+  const enable = <div className="narrow:group-has-[[data-automation-destination-form]]/before-on:hidden">
     {block && <p id={`enable-block-${automation.id}`} className="m-0 mb-1 text-sm text-muted">{block}</p>}
     <Button data-automation-band-act className={BAND_BUTTON} disabled={held} aria-describedby={block ? `enable-block-${automation.id}` : undefined}
       onClick={() => act.mutate({ act: "enable", automation, acknowledge: toRead })}>{t(toRead && !missing ? "band.acknowledgeOn" : "band.turnOn")}</Button>
-  </>;
-  return <div ref={box}><BandFrame data-automation-band="before-on" title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
+  </div>;
+  return <div ref={box} className="group/before-on"><BandFrame data-automation-band="before-on" title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
     action={onBack && <Button variant="outline" data-automation-band-back className={BAND_BUTTON} onClick={onBack}>{t("cancel")}</Button>}>
     {missing && enable}
     <SummaryGrid className="my-2 text-sm">
