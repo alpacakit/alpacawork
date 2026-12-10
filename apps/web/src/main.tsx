@@ -1,3 +1,4 @@
+import "@/zod-jitless";
 import { startReadScheduler } from '@/data/read-scheduler';
 import { watchUndoOffers } from '@/features/undo/undo-toast';
 import { recordFailure } from '@/lib/notify';

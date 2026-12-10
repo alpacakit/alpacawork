@@ -335,21 +335,32 @@ function Card() {
     const foot = drawn.foot, engage = () => { if (!useConversation.getState().engaged) useConversation.setState({ engaged: true }); };
     foot.addEventListener("focusin", engage); return () => foot.removeEventListener("focusin", engage);
   }, [drawn]);
-  // The grip is one, on the far surface: the conversation open, or the input folded. Opened or folded with the focus on
-  // the grip (its keys, Esc), the focus goes with it (the one leaving fades out before it is taken away).
-  // Whether the focus was last on a grip: one taken away drops it to the page, which says nothing of where it was.
-  const onGrip = useRef(false);
+  // Opened or folded with the focus on what is taken away, the focus goes to its counterpart on the surface now shown.
+  // The grip is one, on the far surface: the conversation open, or the input folded; with the focus on it (its keys, Esc),
+  // the focus goes with it (the one leaving fades out before it is taken away). The folded row's pill and the open
+  // conversation's fold button each give way to the other.
+  // Where the focus was last: one taken away drops it to the page, which says nothing of where it was.
+  const handAt = useRef<"grip" | "row" | "fold" | null>(null);
   useEffect(() => {
     // A press anywhere (a click on the page moves the focus to it without a focusin) is where the hand is now.
-    const seen = (event: Event) => { onGrip.current = event.target instanceof Element && !!event.target.closest("[data-frame-grip]"); };
+    const seen = (event: Event) => {
+      const at = event.target instanceof Element ? event.target : null;
+      handAt.current = at?.closest("[data-frame-grip]") ? "grip" : at?.closest("[data-coordinator-fold-area]") ? "row"
+        : at?.closest("[data-coordinator-fold]") ? "fold" : null;
+    };
     document.addEventListener("focusin", seen); document.addEventListener("pointerdown", seen, true);
     return () => { document.removeEventListener("focusin", seen); document.removeEventListener("pointerdown", seen, true); };
   }, []);
   useLayoutEffect(() => {
-    const at = document.activeElement;
-    if (!onGrip.current || at && at !== document.body && !at.hasAttribute("data-frame-grip")) return;
-    const grip = (expanded ? panel.current : card.current)?.querySelector<HTMLElement>(expanded ? "[data-frame-grip]" : ":scope > [data-frame-grip]");
-    if (grip && grip !== at) grip.focus({ preventScroll: true });
+    const at = document.activeElement, from = handAt.current;
+    const left = from === "grip" ? at?.hasAttribute("data-frame-grip") : from === "row" ? entrance.current?.contains(at)
+      : at?.closest("[data-coordinator-fold]");
+    if (!from || at && at !== document.body && !left) return;
+    const counterpart = from === "grip"
+      ? (expanded ? panel.current : card.current)?.querySelector<HTMLElement>(expanded ? "[data-frame-grip]" : ":scope > [data-frame-grip]")
+      : from === "row" ? expanded && panel.current?.querySelector<HTMLElement>("[data-coordinator-fold]")
+      : !expanded && entrance.current?.querySelector<HTMLElement>("[data-coordinator-expand]");
+    if (counterpart && counterpart !== at) counterpart.focus({ preventScroll: true });
   }, [expanded, shown]);
   useThreadPosition(drawn.body, area, open && (expanded || own !== null), own ?? narrow, shownConversation.local);
   // Moved, the input keeps the focus, in the window it is now in.
@@ -441,8 +452,9 @@ function Card() {
   </div>;
   return <FrameHandContext.Provider value={hand}>
     {/* Folded, the way into the conversation over the input's left end. Kept measurable while hidden, it reserves
-        the same room at the top in either state; inert removes it from focus and accessibility while open. */}
-    <div ref={entrance} data-coordinator-fold-area inert={!folded} aria-hidden={!folded || undefined}
+        the same room at the top in either state; inert removes it from focus and accessibility while open (aria-hidden
+        would hide the focus that a press on its pill leaves in it, and the browser refuses that). */}
+    <div ref={entrance} data-coordinator-fold-area inert={!folded}
       className="invisible pointer-events-none fixed z-(--layer-edit-surface) *:visible"
       style={{ display: folded ? undefined : "none", left: "var(--coordinator-left, 12px)", top: ceilingOf(narrow, bar),
         bottom: `calc(var(--coordinator-input-top, 0px) + ${BETWEEN}px)`, width: "var(--coordinator-width, 440px)" }}>

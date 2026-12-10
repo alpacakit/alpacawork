@@ -66,7 +66,9 @@ export function webConfig(optimized = true): UserConfig {
     { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
   ] },
   worker: { format: "es", plugins: () => [thirdParty.worker] },
-  build: { rolldownOptions: { output: { entryFileNames: 'assets/[name]-[hash].js' }, input: { app: fileURLToPath(new URL("./index.html", import.meta.url)), mermaidFrame: fileURLToPath(new URL("./mermaid-frame.html", import.meta.url)) } }, manifest: "asset-manifest.json", outDir: "../backend/public", emptyOutDir: true,
+  build: { rolldownOptions: { output: { entryFileNames: 'assets/[name]-[hash].js',
+    // zod with its setting, in a chunk of their own that runs before any chunk building schemas (src/zod-jitless.ts).
+    codeSplitting: { groups: [{ name: 'zod', test: /[\\/]node_modules[\\/]zod[\\/]|[\\/]src[\\/]zod-jitless\.ts$/ }] } }, input: { app: fileURLToPath(new URL("./index.html", import.meta.url)), mermaidFrame: fileURLToPath(new URL("./mermaid-frame.html", import.meta.url)) } }, manifest: "asset-manifest.json", outDir: "../backend/public", emptyOutDir: true,
   },
 }; }
 export default defineConfig(({ command, mode }) => {

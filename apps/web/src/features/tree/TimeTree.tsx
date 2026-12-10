@@ -95,7 +95,7 @@ function Period({ chosen, previewScale, fullScale, onScale, onShowAll }: {
   return <span data-time-period className="relative ml-auto flex h-full flex-none items-center bg-bg narrow:absolute narrow:top-full narrow:left-0 narrow:z-20 narrow:ml-0 narrow:h-11 narrow:border-r narrow:border-rule"
     // As wide as its longest period at the reader's text size.
     style={{ width: MOBILE_PERIOD_W * textScale() }}>
-    <NativeSelect data-span value={String(chosen)} aria-label={t("timeView.scaleLabel")} title={t("timeView.scaleLabel")}
+    <NativeSelect data-span name="period" value={String(chosen)} aria-label={t("timeView.scaleLabel")} title={t("timeView.scaleLabel")}
       onChange={(event) => event.target.value === "all" ? onShowAll() : onScale(Number(event.target.value))}
       className="h-full min-h-6 w-full appearance-none border-0 bg-bg py-0 ps-1.5 pe-5 text-xs text-ink [text-align-last:right] narrow:[text-align-last:auto] hover:bg-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[-2px] focus-visible:outline-ink narrow:min-h-11">
       {periods.map((ms) => <option key={ms} value={ms} disabled={ms === custom}>

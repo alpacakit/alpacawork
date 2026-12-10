@@ -54,6 +54,7 @@ export function SearchField({ className }: { className?: string }) {
         ref={(input) => registerSearchClose(input, () => { cancel(); setDraft(""); })}
         data-search-input
         type="search"
+        name="q"
         value={draft}
         onChange={(event) => {
           const value = event.target.value;
