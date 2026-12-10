@@ -53,7 +53,7 @@ import { ENTRY_ROW, EntryFace } from "@/features/reader/EntryFace";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
 import { ReaderCardFrame } from "@/features/reader/ReaderCardFrame";
-import { CodeBlock } from "@/features/reader/CodeBlock";
+import { SourceCode } from "@/features/reader/CodeBlock";
 import { SheetClose } from "@/features/reader/TaskActions";
 import { wordChanges } from "@/features/reader/diff/word-changes";
 import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/task-action-slot";
@@ -585,8 +585,8 @@ function CodePane({ automation }: { automation: Automation }) {
   return <div data-automation-code>
     {versions.error ? <ReadFailure what={t("code.versionsFailed")} error={versions.error} retry={() => versions.refetch()} />
       : !versions.data ? <PendingRegion pending shape="rows" />
-      : <div className="mb-2 flex flex-wrap items-center gap-2">
-        <NativeSelect data-automation-versions aria-label={t("code.versions")} value={digest} className="min-w-0"
+      : <div className="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+        <NativeSelect data-automation-versions aria-label={t("code.versions")} value={digest} className="min-w-0 max-w-full text-sm narrow:text-base"
           onChange={event => { setVersion(event.currentTarget.value); setCompare(false); }}>
           {versions.data.map(each => {
             const status = each.digest === live?.digest ? "live" : automation.awaitingEnable && each.digest === latest.digest ? "pending" : undefined;
@@ -599,18 +599,29 @@ function CodePane({ automation }: { automation: Automation }) {
         </NativeSelect>
         {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare}
           className={BAND_BUTTON} onClick={() => setCompare(!compare)}>{t("code.compareLive")}</Button>}
+        {shown && <span className="ms-auto narrow:ms-0 text-xs text-muted tabular-nums whitespace-nowrap">
+          {t("code.timeLimit", { duration: t("duration.minutes", { count: shown.timeoutMinutes }) })}
+        </span>}
       </div>}
     {baseline && <DisclosureBody open={compare} release>
-      <VersionDiff id={automation.id} before={baseline} after={digest} />
+      <div className="mb-3"><VersionDiff id={automation.id} before={baseline} after={digest} /></div>
     </DisclosureBody>}
-    {shown && <p className="m-0 mb-2 text-xs text-muted">{t("code.timeLimit", { duration: t("duration.minutes", { count: shown.timeoutMinutes }) })}</p>}
-    <ul className="m-0 list-none p-0">{files.data?.map(each => <li key={each.path} className="border-b border-rule">
-      <button type="button" data-automation-file={each.path} aria-pressed={each.path === path} onClick={() => setFile(each.path)}
-        className="flex w-full items-baseline gap-2 py-2 text-start font-mono text-xs hover:bg-row-hover aria-pressed:font-semibold narrow:min-h-11">
-        {each.path}{each.path === "main.ts" && <span className="font-sans text-muted">{t("code.entry")}</span>}</button></li>)}</ul>
     {files.error ? <ReadFailure what={t("code.failed")} error={files.error} retry={() => files.refetch()} />
       : !files.data ? <PendingRegion pending shape="rows" />
-      : text !== undefined && <div data-automation-source className="mt-2"><CodeBlock text={text} /></div>}
+      : text !== undefined && <div data-automation-source>
+        <SourceCode text={text} path={path} copyKey={digest} header={
+          <div aria-label={t("pane.code")} className={cn(TAB_ROW, "px-0")}>
+            <TabMarker current='[aria-current="page"]' />
+            {files.data.map(each => (
+              <button key={each.path} type="button" data-automation-file={each.path} aria-current={each.path === path ? "page" : undefined}
+                onClick={() => setFile(each.path)} className={cn(TAB, "font-mono text-xs")}>
+                <span>{each.path}</span>
+                {each.path === "main.ts" && <span className="font-sans font-normal text-muted">{t("code.entry")}</span>}
+              </button>
+            ))}
+          </div>
+        } />
+      </div>}
   </div>;
 }
 
