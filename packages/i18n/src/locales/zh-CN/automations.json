@@ -175,7 +175,7 @@
   "limits": {
     "cooldown": "间隔 {{span}}",
     "label": {
-      "aiCallsPerDay": "判定 AI 调用",
+      "aiCallsPerDay": "AI 调用",
       "cooldown": "运行间隔",
       "overlap": "上次任务",
       "perDay": "运行次数",

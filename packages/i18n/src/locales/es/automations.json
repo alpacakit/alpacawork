@@ -185,7 +185,7 @@
   "limits": {
     "cooldown": "Con {{span}} de intervalo",
     "label": {
-      "aiCallsPerDay": "Llamadas a la IA de evaluación",
+      "aiCallsPerDay": "Llamadas a la IA",
       "cooldown": "Intervalo mínimo",
       "overlap": "Tarea anterior",
       "perDay": "Ejecuciones",

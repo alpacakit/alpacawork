@@ -180,7 +180,7 @@
   "limits": {
     "cooldown": "{{span}} apart",
     "label": {
-      "aiCallsPerDay": "Judge AI calls",
+      "aiCallsPerDay": "AI calls",
       "cooldown": "Minimum interval",
       "overlap": "Previous task",
       "perDay": "Runs",
