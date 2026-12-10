@@ -966,29 +966,81 @@ export function arrivalStarts<Item extends { contains(other: Item): boolean }>(i
  */
 export type Held = { row: Element; shift: number; key?: string; scrollDelta?: number };
 /** Where an item stands, from the list's top, and how tall it is; stuck when it is held to the top (sticky). */
-type Spot = { top: number; height: number; stuck: boolean; item: HTMLElement; left: number; width: number };
+type Spot = { top: number; height: number; stuck: boolean; item: HTMLElement; left: number; width: number; /** The sideways scroll the box stood at, so a place read earlier can be put where it is drawn now. */ scrollLeft: number };
 /**
  * The items that have gone from the list, each drawn where it stood and fading out as the items under it close up, so
  * they do not glide up through an empty place. Each is a picture only: no key, no pointer, unseen by assistive technology.
+ * It stays in the list's box (its title, stuck to the list's left, keeps its place) and is held where it stood on the
+ * screen for as long as it fades: a list whose time re-lays out as an item goes (a task completed in it) scrolls under
+ * the picture, and a box around the list holding fixed pictures would carry it sideways.
  */
-function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, timing: KeyframeAnimationOptions) {
+function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, timing: KeyframeAnimationOptions,
+  scroller: HTMLElement, scrollSeen: number, justFinished: (key: string) => boolean) {
+  // A row that leaves because its task finished is drawn in the list's own box: the list's time re-lays out at that
+  // moment and moves under it, so that one is held where it was seen. A row that leaves for another reason (a fold) is
+  // drawn as it always was. Neither draws over the page beside the list.
+  const held: { item: HTMLElement; moved: boolean; left: number; top: number; animation: Animation | null }[] = [];
   for (const [item, spot] of gone) {
+    const moved = justFinished(item.dataset.motionKey ?? "");
     for (const each of [item, ...item.querySelectorAll("[data-motion-key]")]) each.removeAttribute("data-motion-key");
     item.inert = true;
     item.setAttribute("aria-hidden", "true");
-    Object.assign(item.style, { position: "fixed", top: `${spot.top + base}px`, left: `${spot.left}px`, width: `${spot.width}px`,
+    Object.assign(item.style, { position: "fixed", top: "0px", left: "0px", width: `${spot.width}px`,
       height: `${spot.height}px`, margin: "0", pointerEvents: "none", transform: "none" });
-    root.append(item);
+    (moved ? scroller : root).append(item);
+    // Its place read earlier, moved by the list's own sideways scroll since (the row goes where it is drawn now), and its
+    // top on the screen then; a fold's row stands at the place it was read at.
+    held.push({ item, moved, left: moved ? spot.left - (scrollSeen - spot.scrollLeft) : spot.left, top: spot.top + base, animation: null });
   }
-  // Fixed is from the window unless a box around it is transformed or contained: then put back by what it is off by,
-  // read for all of them once they all stand there, so the page is laid out once however many have gone.
-  const drawn = [...gone].map(([item, spot]) => ({ item, spot, at: item.getBoundingClientRect() }));
-  for (const { item, spot, at } of drawn) {
-    item.style.top = `${2 * (spot.top + base) - at.top}px`;
-    item.style.left = `${2 * spot.left - at.left}px`;
+  const settle = (acrossOnly: boolean, subset = held) => {
+    const places = subset.filter(({ item }) => item.isConnected).map(({ item }) => ({ item, at: item.getBoundingClientRect() }));
+    for (const { item, at } of places) {
+      const place = subset.find(each => each.item === item)!;
+      const dx = place.left - at.left, dy = place.top - at.top;
+      if (Math.abs(dx) >= 0.5) item.style.left = `${(Number.parseFloat(item.style.left) || 0) + dx}px`;
+      if (!acrossOnly && Math.abs(dy) >= 0.5) item.style.top = `${(Number.parseFloat(item.style.top) || 0) + dy}px`;
+    }
+  };
+  settle(false);
+  // The title stood at the list's left once the time scrolled under it; in a finished row's picture its own sticky column
+  // no longer has the list to stick to, so it is put at that place by hand (the strip keeps the place the content had).
+  const listLeft = scroller.getBoundingClientRect().left;
+  const visible = scroller.getBoundingClientRect();
+  for (const { item, moved, left } of held) {
+    if (moved) {
+      const label = item.querySelector<HTMLElement>("[data-row-label]");
+      if (label) {
+        label.style.position = "static";
+        label.style.transform = `translateX(${Math.max(left, listLeft) - left}px)`;
+      }
+      // Nothing the picture carries is drawn beside the list: it is clipped to the list's visible box.
+      const at = item.getBoundingClientRect();
+      item.style.clipPath = `inset(${Math.max(0, visible.top - at.top)}px ${Math.max(0, at.right - visible.right)}px `
+        + `${Math.max(0, at.bottom - visible.bottom)}px ${Math.max(0, visible.left - at.left)}px)`;
+    }
     // Gone in the first half of the move, so its words and those coming into its place are seldom drawn over each other.
-    item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" }).finished.then(() => item.remove(), () => item.remove());
+    item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" })
+      .finished.then(() => item.remove(), () => item.remove());
   }
+  const moving = held.filter(({ moved }) => moved);
+  if (!moving.length) return;
+  for (const place of moving) place.animation = place.item.getAnimations().at(-1) ?? null;
+  // Across only, and only while the picture fades: the list closes up under it (up and down) as it should, and a reader's
+  // reading position moving the list is the list's own. Across, either of the two above would carry it away; put it back.
+  // Only a finished row's picture is held: a fold's pictures are drawn as they always were.
+  const keep = () => settle(true, moving);
+  const stop = () => scroller.removeEventListener("scroll", keep);
+  const live = () => moving.some(({ item, animation }) => item.isConnected && !!animation && animation.playState !== "finished" && animation.playState !== "idle");
+  // Until the fades end (they may wait for a surface to rest), and no longer: a fade taken away ends the loop with it.
+  const until = performance.now() + (Number(timing.delay ?? 0) || 0) + Number(timing.duration) + 100;
+  const frame = () => {
+    if (performance.now() >= until || !live()) return stop();
+    keep();
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  // The list's own sideways scroll (the scroller, not the box the pictures stand in: a scroll does not bubble).
+  scroller.addEventListener("scroll", keep, { passive: true });
 }
 /** A picture of an item that stays in the list, to be drawn where it was: a copy, without the ids the item keeps. */
 function pictureOf(item: HTMLElement): HTMLElement {
@@ -1061,7 +1113,11 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
-  holds: (root: HTMLElement) => Held | null = () => null, { watchesDrawing = false, within = box, onContentRestored }: { watchesDrawing?: boolean; within?: RefObject<HTMLElement | null>; onContentRestored?: (root: HTMLElement, restored: number) => void } = {}) {
+  holds: (root: HTMLElement) => Held | null = () => null, { watchesDrawing = false, within = box, onContentRestored, justFinished = () => false }: {
+    watchesDrawing?: boolean; within?: RefObject<HTMLElement | null>; onContentRestored?: (root: HTMLElement, restored: number) => void;
+    /** Whether an item whose key leaves left because its task finished (a completion): only those are held across. */
+    justFinished?: (key: string) => boolean;
+  } = {}) {
   const spots = useRef<Map<string, Spot> | null>(null);
   const width = useRef(0);
   // The list as its frame shows it, read at the frame's first change: every change until the frame is painted starts
@@ -1078,6 +1134,11 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   watchesRef.current = watchesDrawing;
   const withinRef = useRef(within);
   withinRef.current = within;
+  // The sideways scroll the list was last seen (painted) at: a change may scroll it as it re-lays out the time, and the
+  // place a row is put at is where it was seen, not where that change has just moved the list to.
+  const lastScroll = useRef(0);
+  const justFinishedRef = useRef(justFinished);
+  justFinishedRef.current = justFinished;
   const moves = useRef<Moves>(new Map()).current;
   // The items still showing their new part, by each item's first key: their foot is clipped until the item under them passes.
   const reveals = useRef(new Map<string, Reveal>()).current;
@@ -1135,6 +1196,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       return { items, offsets, underWay, now, base: 0 };
     }
     const place = root.getBoundingClientRect(), base = place.top - root.scrollTop;
+    const scroller = withinRef.current.current ?? root;
+    const scrolled = scroller.scrollLeft;
     observedHeights.set(root, place.height);
     const first = root.firstElementChild;
     for (const item of items) {
@@ -1145,7 +1208,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       if (item === first) observedHeights.set(item, height);
       const drawn = top - (stop ? 0 : offsets.get(keys[0]!) ?? 0);
       const flow = item.hasAttribute("data-motion-sticky") ? item.parentElement!.getBoundingClientRect().top : drawn;
-      for (const key of keys) now.set(key, { top: flow - base, height, stuck: Math.abs(drawn - flow) >= 1, item, left, width });
+      for (const key of keys) now.set(key, { top: flow - base, height, stuck: Math.abs(drawn - flow) >= 1, item, left, width, scrollLeft: scrolled });
     }
     if (watchesRef.current) {
       boxes.current = movingHeights(root);
@@ -1365,7 +1428,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
       for (const [item, spot] of leaving) gone.set(pictureOf(item), spot);
       if (gone.size) {
-        fadeOut(root, gone, screen, fade);
+        fadeOut(root, gone, screen, fade, withinRef.current.current ?? root, lastScroll.current, justFinishedRef.current);
         // Putting them back in the list is no change to plan for.
         watcher.current?.takeRecords();
         // Drawn fixed on the screen where the list will be, it follows the list if the column moved it by another amount.
@@ -1500,6 +1563,18 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     resizeObserver.current = { root, first, observer, onEnd };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
+  // The list's sideways scroll as last painted: a change that re-lays out the time also scrolls the list, and a row that
+  // goes is put where it was last seen, not where that change has just scrolled it to.
+  useEffect(() => {
+    const root = box.current;
+    if (!root) return;
+    const scroller = withinRef.current.current ?? root;
+    lastScroll.current = scroller.scrollLeft;
+    const track = () => { lastScroll.current = scroller.scrollLeft; };
+    scroller.addEventListener("scroll", track, { passive: true });
+    return () => scroller.removeEventListener("scroll", track);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [box]);
   useEffect(() => () => {
     cancelSettle();
     disconnectMutation();

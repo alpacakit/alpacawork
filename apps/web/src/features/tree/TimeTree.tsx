@@ -292,9 +292,34 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
     rows.forEach((row) => observer.observe(row));
     return () => observer.disconnect();
   }, [rowLayout]);
+  // The rows that just left the list because their task finished (a completion). The list's time re-lays out as such a
+  // row goes and moves under it, so that row's picture is drawn in the list and held where it was seen; a row that leaves
+  // for another reason (a fold) keeps the state it had and is drawn as before. This runs before the motion below.
+  const drawnRows = useRef<Set<string>>(new Set()), rowStates = useRef(new Map<string, string>()), finishedLeaving = useRef<Set<string>>(new Set());
+  const finishedBefore = useRef(closedCounts.finished);
+  useLayoutEffect(() => {
+    const drawn = new Set(drawnTaskIds(tree));
+    // A row the home list still lists has only been folded away. One it no longer lists left the list's data; it is a
+    // completion only if its task has finished now, or a task finished in this change (a move leaves it unfinished).
+    const listed = new Set(home.rows.map(row => row.taskId));
+    const completed = closedCounts.finished > finishedBefore.current;
+    const leaving = new Set<string>();
+    for (const id of drawnRows.current) {
+      if (drawn.has(id) || listed.has(id)) continue;
+      const before = rowStates.current.get(id), now = index.byId.get(id)?.state;
+      if (!before || isFinished(before)) continue;
+      if (completed || now && isFinished(now)) leaving.add(id);
+    }
+    finishedBefore.current = closedCounts.finished;
+    finishedLeaving.current = leaving;
+    drawnRows.current = drawn;
+    const states = new Map(rowStates.current);
+    for (const id of drawn) { const state = index.byId.get(id)?.state; if (state) states.set(id, state); }
+    rowStates.current = states;
+  });
   // A task added, moving to another section or leaving one: the rows glide to their new places.
   // Measure row rearrangements within their sheet: pulling moves that whole sheet, not its rows.
-  useListMotion(sheetRef, [rowLayout], undefined, undefined, { within: box });
+  useListMotion(sheetRef, [rowLayout], undefined, undefined, { within: box, justFinished: id => finishedLeaving.current.has(id) });
   const rowNodes = tree.nodes;
   const visibleIds = useMemo(() => {
     const ids = new Set<string>();
