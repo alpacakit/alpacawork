@@ -19,8 +19,6 @@ const faceClass = {
 export function LabelFace({ kind, className, children, ...props }: ComponentProps<'span'> & { kind: keyof typeof faceClass }) {
   return <span {...props} className={cn(labelPlaceClass, 'select-none')}><span data-label-face className={cn(badgeClass, 'max-w-44', faceClass[kind], className)}>{children}</span></span>;
 }
-/** A skill's mark: the square with its slash, wherever a skill is named. */
-export const SkillMark = () => <span className="grid size-4 place-items-center rounded-xs bg-ink text-xs text-bg">/</span>;
 /** A task's label: its state mark, its project's square (as a list row draws it), its number and its title. */
 export function TaskLabelText({ id, title, mark, project }: { id: string; title: string; mark?: ReactNode; project?: string }) {
   return <>{mark}{project && <LabelProjectTile project={project} />}<span data-label-id className="shrink-0 text-ink tabular-nums">{id}</span><span data-label-title className={cn(taskTitleClass, 'min-w-0')}>{title}</span></>;

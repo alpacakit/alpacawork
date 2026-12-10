@@ -24,7 +24,7 @@ import type { MarkdownTask } from "../MarkdownBody";
 import { AgentNames } from "../feed-context";
 import { forgetInnerScroll, noteExplicitScroll, readInnerScroll, rememberInnerScroll, type ReadingSurface } from "../reading-position";
 import { ReportBody } from "../ReportBody";
-import { meantEnding, SeatMark, seatModelLabel, SENT_BACK_INK, UseMark, useEndingWords, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
+import { meantEnding, SeatMark, seatModelLabel, SENT_BACK_INK, Use, useEndingWords, useTurnWords, verdictIcon, verdictTone } from "./turn-words";
 import { AnswerPicks, VerdictCompletion, useVerdictDetails } from "./TurnVerdict";
 
 export type WorkReading = { task: MarkdownTask; taskId: string; turnKey: string; onFollow: (id: string) => void; surface?: ReadingSurface };
@@ -418,7 +418,7 @@ function Usage({ job }: { job: TurnJob }) {
   const mcp = job.mcp.map(each => each.calls > 1 ? `${each.name} ×${each.calls}` : each.name).join(t("turns.and"));
   // Each mark stands centred on its words' line, a small gap before them, as every other mark beside words here.
   return <span data-turn-used className="flex max-w-full min-w-0 items-center gap-1" title={[skills, mcp].filter(Boolean).join(" · ")}>
-    {skills && <><UseMark kind="skill" /><span className="min-w-0 cap-truncate">{t("turns.skills")} {skills}</span></>}
-    {mcp && <><UseMark kind="mcp" className={skills ? "ml-1.5" : ""} /><span className="min-w-0 cap-truncate">MCP {mcp}</span></>}
+    {skills && <Use kind="skill" flow="one" names={skills} />}
+    {mcp && <Use kind="mcp" flow="one" names={mcp} className={skills ? "ml-1.5" : ""} />}
   </span>;
 }

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { readAnswer } from '@/domain/questions';
 import { followTask } from './follow-task';
 import { useTaskCardOn } from './TaskCard';
-import { AutomationLabelText, SkillMark } from './LabelFace';
+import { AutomationLabelText } from './LabelFace';
 import { badgeClass, labelHoldClass, labelPlaceClass, taskTitleClass } from './label-style';
 import { cn } from '@/lib/utils';
 import { piecesClip, writeClip } from '@/lib/clipboard';
@@ -13,6 +13,7 @@ import { useLongPress } from '@/lib/long-press';
 import { useSurfaceDocument } from '@/lib/surface';
 import { messagePieces } from './editor/clip';
 import type { TaskIndex } from '@/domain/tasks';
+import { UseMark } from '@/components/ui/use-mark';
 import type { SentTurn } from './shown';
 const names = new WeakMap<TaskIndex, Map<string, string>>();
 /** Parts shared by a sent message's display and copy; history stays plain text except explicit labels. */
@@ -72,7 +73,7 @@ export function SentMessage({ parts, automation }: { parts: readonly MessagePart
     const token = part.text;
     if (part.kind === 'automation') return <SentAutomation key={at} id={part.id!} name={part.title ?? ''} />;
     if (part.kind === 'task') return <LabelPlace key={at}><SentTaskLabel id={part.id!} title={part.title} token={token} /></LabelPlace>;
-    if (part.kind === 'skill') return <LabelPlace key={at}><span data-label="skill" className={cn(badgeClass, 'border border-lit-line bg-lit pl-0.5 text-ink')}><SkillMark />{token.slice(1)}</span></LabelPlace>;
+    if (part.kind === 'skill') return <LabelPlace key={at}><span data-label="skill" className={cn(badgeClass, 'border border-lit-line bg-lit pl-0.5 text-ink')}><UseMark kind="skill" />{token.slice(1)}</span></LabelPlace>;
     if (part.kind === 'answer') return <LabelPlace key={at}><SentAnswer token={token} /></LabelPlace>;
     return <Fragment key={at}>{token}</Fragment>;
   })}</span>;

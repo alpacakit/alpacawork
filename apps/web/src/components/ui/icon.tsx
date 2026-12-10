@@ -235,6 +235,8 @@ const paths = {
      (TaskActions); the arrow keeps its line either way. */
   autoSwipe: <><rect x="3.5" y="5.5" width="10" height="13" rx="1.5" /><path d="M16.5 12h5M19 9.5l2.5 2.5-2.5 2.5" fill="none" /></>,
   swap: <path d="M4 8h15l-4-4M20 16H5l4 4" />,
+  /* The checks a project can reuse: a list of ticked lines. The open book stays a skill's alone. */
+  checks: <path d="m4 6.5 1.5 1.5 2.5-2.5M11 7h9M4 14.5 5.5 16 8 13.5M11 15h9" />,
   /* What an agent used: a skill (an open book) and an MCP server (a plug). */
   book: <path d="M12 6.5C10 5 7 4.5 4 4.8v13.4c3-.3 6 .2 8 1.8 2-1.6 5-2.1 8-1.8V4.8c-3-.3-6 .2-8 1.7zM12 6.5V20" />,
   plug: <path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4" />,

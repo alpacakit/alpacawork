@@ -22,7 +22,7 @@ import { LANE_TINT } from "../lanes";
 import { keepPressedRow } from "../reading-position";
 import { timelineSegments, type Anchor, type Gap, type GapLine, type Work } from "./checklist-timeline-rows";
 import type { Try } from "./turn-checks";
-import { SeatMark, UseMark, useTurnWords } from "./turn-words";
+import { SeatMark, Use, useTurnWords } from "./turn-words";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
 type Event = Item["events"][number];
@@ -219,7 +219,6 @@ export function ChecklistTimeline({
     resultCount > 0 ? t("turns.checklist.timeline.countResults", { count: resultCount }) : null,
     ...tallyWords(t, gaps.reduce((sum, gap) => sum + gap.said, 0), new Set(gaps.flatMap(gapRuns)).size),
   ].filter(Boolean).join(" · ");
-  const railGround = inWell ? "bg-raised" : "bg-well";
   // The disc's ring and the glyph cut out of it take the same ground, so the rail stops at the disc.
   const discGround = inWell ? "ring-raised text-raised" : "ring-well text-well";
 
@@ -265,8 +264,10 @@ export function ChecklistTimeline({
             mark={<VerdictDisc kind={event.kind} ground={discGround} />}>
               {/* The words of the result stand beside the button, not inside it: they are read in place and can be
                   selected and copied, while the button alone picks the round. */}
+              {/* A result stands on a ground of its own, so the rounds read apart from the folds and changes between
+                  them; the one shown is edged and a step deeper. */}
               <div className={`group/tlrow flex min-w-0 flex-col rounded-md border ${
-                chosen ? "border-lit-line bg-row-picked" : "border-transparent hover:bg-row-pointed"
+                chosen ? "border-lit-line bg-row-picked" : "border-transparent bg-row-hover hover:bg-row-picked"
               }`}>
                 <button
                   type="button"
@@ -288,24 +289,19 @@ export function ChecklistTimeline({
                     <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
                       <ResultMeta at={event.at} n={n} kind={event.kind} what={what} actor={actor} run={event.run} after={segment.after} />
                     </span>
-                    <span className={LINE_END}><span className="grid items-center justify-items-end">
-                      <span data-check-showing={chosen || undefined} aria-hidden={!chosen}
-                        className={`col-start-1 row-start-1 rounded-full border border-line ${railGround} px-2 py-0.5 text-xs font-medium text-ink whitespace-nowrap ${chosen ? "" : "invisible"}`}>
-                        {t("turns.checklist.timeline.showing")}
-                      </span>
-                      <span aria-hidden={chosen} className={`col-start-1 row-start-1 px-1 py-0.5 text-xs text-soft underline underline-offset-2 whitespace-nowrap group-hover/tlrow:text-ink ${chosen ? "invisible" : ""}`}>
-                        {t("turns.checklist.timeline.show")}
-                      </span>
-                    </span></span>
+                    {/* The one shown says so by its edge and its words opened; the rest offer to show theirs. */}
+                    {!chosen && <span className={LINE_END}><span className="px-1 py-0.5 text-xs text-soft underline underline-offset-2 whitespace-nowrap group-hover/tlrow:text-ink">
+                      {t("turns.checklist.timeline.show")}
+                    </span></span>}
                   </span>
                   {/* The one shown keeps two lines and its Run's skills, the rest a line to pick from. In a record its
                       words are said whole just above, so it does not say them again. */}
                   {!full && notePreview && !(chosen && leadPlacement === "record") && <span className={`min-w-0 text-sm text-row-words ${chosen ? "line-clamp-2 wrap-anywhere" : "truncate"}`}>{notePreview}</span>}
-                  {!full && chosen && runContext && <RunTallyNote tally={runContext.tally} />}
+                  {!full && chosen && runContext && <RunSkills tally={runContext.tally} />}
                 </button>
                 {full && <div data-check-result-body className="flex flex-col gap-1 px-2.5 pb-2">
                   {full(event)}
-                  {runContext && <RunTallyNote tally={runContext.tally} />}
+                  {runContext && <RunSkills tally={runContext.tally} />}
                 </div>}
               </div>
           </RailRow>;
@@ -406,47 +402,25 @@ function ResultMeta({ at, n, kind, what, actor, run, after }: {
   </>;
 }
 
-function RunTallyNote({ tally }: { tally: ChecklistRunTally }) {
+/**
+ * The skills the Run that gave a result read, said as the work's details say them. Where its record cannot name them,
+ * the line says why instead: none were read, the record is not in yet, or this AI's record does not tell. The skills
+ * read earlier in the same conversation follow, as the Run may still have them in mind.
+ */
+function RunSkills({ tally }: { tally: ChecklistRunTally }) {
   const { t } = useTurnWords();
   const comma = t("turns.and");
-  const skillsText = tally.skills.join(comma);
-  const priorText = tally.priorSkills.length > 0 ? t("turns.checklist.timeline.tallyPrior", { skills: tally.priorSkills.join(comma) }) : null;
-  const untimedText = tally.stepSkillsUntimed.length > 0 ? t("turns.checklist.timeline.tallyUntimedSteps", { skills: tally.stepSkillsUntimed.join(comma) }) : null;
-
-  let main: React.ReactNode;
-  switch (tally.status) {
-    case "recorded":
-      main = <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-1">
-        <UseMark kind="skill" />
-        <span className="text-row-words">{skillsText}</span>
-        <span className="text-soft">({t("turns.checklist.timeline.tallyRecorded")})</span>
-      </span>;
-      break;
-    case "partial":
-      main = <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-1">
-        <UseMark kind="skill" />
-        {skillsText && <span className="text-row-words">{skillsText}</span>}
-        <span className="text-soft">({t("turns.checklist.timeline.tallyPartial")})</span>
-      </span>;
-      break;
-    case "empty":
-      main = <span className="text-soft">{t("turns.checklist.timeline.tallyEmpty")}</span>;
-      break;
-    case "out_of_scope":
-      main = <span className="text-soft">{t("turns.checklist.timeline.tallyOutOfScope")}</span>;
-      break;
-    case "pending":
-      main = <span className="text-soft">{t("turns.checklist.timeline.tallyPending")}</span>;
-      break;
-    case "unsupported":
-      main = <span className="text-soft">{t("turns.checklist.timeline.tallyUnsupported")}</span>;
-      break;
-  }
-
+  // Read in this Run: by its whole record, and by its steps where they keep no time.
+  const names = [...new Set([...tally.skills, ...tally.stepSkillsUntimed])].join(comma);
+  // Part of the record read with no skill in it says no more than that.
+  const said = tally.status === "pending" ? t("turns.checklist.timeline.skillsPending")
+    : tally.status === "unsupported" || tally.status === "out_of_scope" ? t("turns.checklist.timeline.skillsUntracked")
+    : tally.status === "partial" ? t("turns.checklist.timeline.skillsNoneInPart")
+    : t("turns.checklist.timeline.skillsNone");
   return <span data-check-tally={tally.status} className="flex min-w-0 flex-col gap-0.5 text-xs">
-    {main}
-    {untimedText && <span className="text-soft">{untimedText}</span>}
-    {priorText && <span className="text-soft">{priorText}</span>}
+    <Use kind="skill" flow="hang" names={names || undefined} said={said}
+      then={tally.status === "partial" && names ? t("turns.checklist.timeline.skillsPartial") : undefined} />
+    {tally.priorSkills.length > 0 && <span className="ps-4.5 text-soft">{t("turns.checklist.timeline.skillsEarlier", { skills: tally.priorSkills.join(comma) })}</span>}
   </span>;
 }
 
@@ -583,7 +557,7 @@ function WorkLine({ work, at, said = false }: { work: Work; at?: string; said?: 
   const fill = once ? [once.beforeTokens, once.afterTokens].filter((n): n is number => typeof n === "number").map(n => tokenText(n)).join(" → ") : "";
   const parts: React.ReactNode[] = [];
   if (work.started) parts.push(t("turns.checklist.timeline.runStart"));
-  if (work.skills.length > 0) parts.push(<><UseMark kind="skill" /> <span className="text-row-words">{work.skills.join(t("turns.and"))}</span></>);
+  if (work.skills.length > 0) parts.push(<Use kind="skill" flow="line" names={work.skills.join(t("turns.and"))} />);
   if (compacted.length > 0) parts.push(<><span className="text-conversation">{t("turns.compacted")}</span>
     {once ? <>{once.because ? t(`turns.compactedBy.${once.because}`, { defaultValue: "" }) : null}{fill ? <> {t("turns.fill", { fill })}</> : null}</> : ` ×${compacted.length}`}</>);
   if (anew.length > 0) parts.push(<><span className="text-conversation">{t("turns.anew")}</span>{anew.length > 1 ? ` ×${anew.length}` : null}</>);
