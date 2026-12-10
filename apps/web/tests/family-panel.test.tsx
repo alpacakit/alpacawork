@@ -14,6 +14,7 @@ import { branchOpen, familyRoot, familyShape, familySize, FAMILY_LEVEL_CAP, forg
 import { Dialog, DialogContent, DialogHeading } from "../src/components/ui/dialog";
 import { TestWorkspace, at, userBall, dto, homeFixture, narrowScreen, screenData, tree } from "./fixtures";
 import { TimeTree } from "../src/features/tree/TimeTree";
+import { FamilyTree } from "../src/features/reader/FamilyTree";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 beforeEach(() => {
@@ -528,4 +529,28 @@ test("a task has the same mark in the list as in the task tree: idle work waits,
   await waitFor(() => panel());
   const inTree = (id: string) => document.querySelector(`[data-family-row="${id}"] [data-icon]:not([data-icon="right"])`)?.getAttribute("data-icon");
   expect([inTree("T1"), inTree("T2"), inTree("T3")]).toEqual(["pause", "held", "error"]);
+});
+
+test("unrelated re-renders of FamilyTree do not read list scrollTop, while an under slot change syncs scrolled state", () => {
+  const tasks = [dto({ id: "T1", title: "Root work" }), dto({ id: "T2", title: "Child", parentId: "T1" })];
+  const data = screenData(tree({ tasks }));
+  const index = indexTasks(data.tasks);
+  const slotA = document.createElement("div");
+  const slotB = document.createElement("div");
+  useReaderPanel.setState({ kind: "family", entries: {}, slot: slotA });
+  const view = render(<TestWorkspace data={data}><FamilyTree form="under" root={data.tasks[0]!} current="T2" index={index} onPick={() => {}} onClose={() => {}} /></TestWorkspace>);
+  const list = document.querySelector<HTMLElement>("[data-family-panel] > div")!;
+  let top = 40;
+  const reads = vi.fn(() => top);
+  Object.defineProperty(list, "scrollTop", { configurable: true, get: reads, set: (v: number) => { top = v; } });
+
+  fireEvent.scroll(list);
+  reads.mockClear();
+
+  view.rerender(<TestWorkspace data={data}><FamilyTree form="under" root={data.tasks[0]!} current="T2" index={index} onPick={() => {}} onClose={() => {}} /></TestWorkspace>);
+  expect(reads).not.toHaveBeenCalled();
+
+  top = 0;
+  act(() => useReaderPanel.setState({ slot: slotB }));
+  expect(reads).toHaveBeenCalledTimes(1);
 });

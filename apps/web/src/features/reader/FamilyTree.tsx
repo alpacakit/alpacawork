@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { branchOpen, FAMILY_INDENT_CAP, FAMILY_LEVEL_CAP, familyShape, finishedChildren, hasChildren, openOn, shownChildren, type FamilyShape } from "./family";
 import type { PanelForm } from "./ReaderPanel";
+import { useReaderPanel } from "./reader-panel";
 import { useOrderWord } from "./StartOrder";
 import { PanelFirstRow } from "./PanelFirstRow";
 
@@ -53,6 +54,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
   });
   const [, redraw] = useState(0);
   const [scrolled, setScrolled] = useState(false);
+  const slot = useReaderPanel((state) => (form === "under" ? state.slot : null));
   const list = useRef<HTMLDivElement>(null);
   const focusNext = useRef<string | null>(null);
   // Going back to where the list was, until it is there or the person moves it themselves (a wheel, a touch, a press, a
@@ -64,7 +66,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
   // way to it opens, the way to the one before stays open), and its row is brought just into view if it is not; the list
   // does not jump to it.
   // Moved in the page with the reader's slot, the list is back at its top with no scroll to say so.
-  useEffect(() => { if (list.current) setScrolled(list.current.scrollTop > 0); });
+  useEffect(() => { if (list.current) setScrolled(list.current.scrollTop > 0); }, [form, root.id, current, slot]);
   const seen = useRef(current);
   if (seen.current !== current) { openOn(shape, current, index); seen.current = current; }
   useEffect(() => {
@@ -72,6 +74,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
     if (restoring.current || !box || !here) return;   // still being placed: placing brings it into view
     box.scrollTop += toSight(box, here);
     shape.position.scroll = box.scrollTop;
+    setScrolled(box.scrollTop > 0);
   }, [current, shape]);
 
   // Opened: once the surface has put the list on the screen (a sheet comes up after this draws), the list goes back to
@@ -98,6 +101,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
         box.scrollTop += row.top - view.top - (view.height - row.height) / 2;
       }
       shape.position.scroll = box.scrollTop;
+      setScrolled(box.scrollTop > 0);
     };
     const place = () => {
       const box = list.current;

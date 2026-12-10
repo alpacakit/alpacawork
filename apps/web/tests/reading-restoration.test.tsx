@@ -179,3 +179,23 @@ test('Back restores an acquired report and its inner reading position at a held 
   fireEvent.scroll(area);
   expect(noteReaderScroll).not.toHaveBeenCalled();
 });
+
+test('switching panes resets scroll to top and notifies onStart(false) without reading scrollTop synchronously', () => {
+  function Switchable({ pane }: { pane: 'task' | 'files' }) {
+    const area = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderRestoration(area, true, 'T1', pane, null, 'T1', true, reset, start, placing);
+    return <div data-reader-content ref={area} />;
+  }
+  const view = render(<Switchable pane="task" />);
+  const area = view.container.firstElementChild as HTMLElement;
+  const reads = vi.fn(() => 0);
+  const scrollTo = vi.fn();
+  area.scrollTo = scrollTo;
+  Object.defineProperty(area, 'scrollTop', { configurable: true, get: reads, set: () => {} });
+  start.mockClear();
+
+  view.rerender(<Switchable pane="files" />);
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  expect(start).toHaveBeenLastCalledWith(false);
+  expect(reads).not.toHaveBeenCalled();
+});

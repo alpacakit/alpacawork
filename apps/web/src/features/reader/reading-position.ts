@@ -176,6 +176,40 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     // Count of active explicit programmatic scrolls (e.g. scrollReport glide) owning this column.
     let explicitMoves = 0;
     let scrollFloor = 0;
+    // Cached DOM queries within the feed, invalidated on every childList mutation inside the column.
+    let cachedFeed: HTMLElement | null | undefined = undefined;
+    let cachedRows: HTMLElement[] | null = null;
+    let cachedTopRows: Array<{ row: HTMLElement; index: number }> | null = null;
+    let cachedReadingAnchors: HTMLElement[] | null = null;
+    const invalidateDomCache = () => {
+      cachedFeed = undefined;
+      cachedRows = null;
+      cachedTopRows = null;
+      cachedReadingAnchors = null;
+    };
+    const getFeed = () => {
+      if (cachedFeed === undefined) cachedFeed = area.querySelector<HTMLElement>("[data-report-feed]");
+      return cachedFeed;
+    };
+    const getRows = (feedEl: HTMLElement) => {
+      if (!cachedRows) {
+        cachedRows = Array.from(feedEl.querySelectorAll<HTMLElement>("li[data-report-key], li[data-working-row], li[data-work-row]"));
+        const topRows: Array<{ row: HTMLElement; index: number }> = [];
+        let currentTop: HTMLElement | null = null;
+        for (let i = 0; i < cachedRows.length; i++) {
+          const row = cachedRows[i]!;
+          if (currentTop && currentTop.contains(row)) continue;
+          currentTop = row;
+          topRows.push({ row, index: i });
+        }
+        cachedTopRows = topRows;
+      }
+      return { allRows: cachedRows, topRows: cachedTopRows! };
+    };
+    const getReadingAnchors = (feedEl: HTMLElement) => {
+      if (!cachedReadingAnchors) cachedReadingAnchors = Array.from(feedEl.querySelectorAll<HTMLElement>("[data-reading-anchor]"));
+      return cachedReadingAnchors;
+    };
     const keepScrollRange = (top: number) => {
       const next = Math.ceil(Math.max(0, top));
       if (next === scrollFloor) return;
@@ -204,15 +238,19 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         .filter(other => live(other) && other.dataset.readingAnchor === readingKey);
       return matches.find(other => (other.dataset.readingSurface ?? DEFAULT_SURFACE) === DEFAULT_SURFACE) ?? matches[0];
     };
-    const collectReadingAnchors = (selector: string, scrollTop: number, handoffOnly: boolean): Anchor[] => {
-      const columnTop = layoutTop(area);
+    const collectReadingAnchors = (nodes: Iterable<HTMLElement>, scrollTop: number, handoffOnly: boolean,
+      layout?: { columnTop: number; viewHeight: number }): Anchor[] => {
+      const listNodes = Array.isArray(nodes) ? nodes : Array.from(nodes);
+      if (!listNodes.length) return [];
+      const columnTop = layout?.columnTop ?? layoutTop(area);
+      const viewBottom = scrollTop + (layout?.viewHeight ?? area.clientHeight);
       const candidates = new Map<string, Array<{ node: HTMLElement; top: number; overlap: number; surface: string }>>();
-      for (const node of area.querySelectorAll<HTMLElement>(selector)) {
+      for (const node of listNodes) {
         if (!live(node) || !node.dataset.readingAnchor) continue;
         const top = layoutTop(node) - columnTop;
         const height = node.offsetHeight;
-        if (top > scrollTop + area.clientHeight || top + height <= scrollTop) continue;
-        const overlap = Math.min(top + height, scrollTop + area.clientHeight) - Math.max(top, scrollTop);
+        if (top > viewBottom || top + height <= scrollTop) continue;
+        const overlap = Math.min(top + height, viewBottom) - Math.max(top, scrollTop);
         const key = node.dataset.readingAnchor;
         const surface = node.dataset.readingSurface ?? DEFAULT_SURFACE;
         const list = candidates.get(key) ?? [];
@@ -265,7 +303,8 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       return !!row;
     };
     const syncHandoffAnchors = () => {
-      const next = collectReadingAnchors("[data-report-feed] [data-working-row] [data-reading-anchor]", area.scrollTop, true);
+      const feedEl = getFeed();
+      const next = feedEl ? collectReadingAnchors(feedEl.querySelectorAll<HTMLElement>("[data-working-row] [data-reading-anchor]"), area.scrollTop, true) : [];
       if (next.length) anchors = next;
       else if (anchors.every(each => each.handoffOnly)) anchors = [];
     };
@@ -278,22 +317,62 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         syncHandoffAnchors();
         return;
       }
-      anchors.push(...collectReadingAnchors("[data-report-feed] [data-reading-anchor]", scrollTop, false));
-      const columnTop = layoutTop(area);
-      let rows = 0;
-      for (const row of area.querySelectorAll<HTMLElement>("[data-report-feed] li[data-report-key], [data-report-feed] li[data-working-row], [data-report-feed] li[data-work-row]")) {
-        if (!live(row)) continue;
-        const top = layoutTop(row) - columnTop;
-        if (rows && top > scrollTop + area.clientHeight) break;
-        if (top + row.offsetHeight > scrollTop) { anchors.push(anchorAt(row, top - scrollTop)); rows++; }
-        if (rows === HELD_ROWS) break;
+      const feedEl = getFeed();
+      if (!feedEl) {
+        if (scrollFloor > 0) keepScrollRange(0);
+        return;
       }
-      keepScrollRange(anchors.length ? scrollTop : 0);
+      const layout = { columnTop: layoutTop(area), viewHeight: area.clientHeight };
+      const viewBottom = scrollTop + layout.viewHeight;
+      const readingNodes = getReadingAnchors(feedEl);
+      if (readingNodes.length) {
+        anchors.push(...collectReadingAnchors(readingNodes, scrollTop, false, layout));
+      }
+      const { allRows, topRows } = getRows(feedEl);
+      const parentTopCache = new Map<Element | null, number>();
+      const rowTop = (row: HTMLElement) => {
+        const parent = row.offsetParent as HTMLElement | null;
+        let parentTop = parentTopCache.get(parent);
+        if (parentTop === undefined) {
+          parentTop = parent ? layoutTop(parent) : 0;
+          parentTopCache.set(parent, parentTop);
+        }
+        return row.offsetTop + parentTop - layout.columnTop;
+      };
+      // Top-level rows are disjoint and monotonically ordered in both top and bottom, whereas nested rows end before
+      // their enclosing work row. Binary-search top-level rows, then walk forward from that top-level row in allRows so
+      // enclosing parent rows in view are never skipped.
+      let start = 0;
+      let lo = 0, hi = topRows.length;
+      let monotonic = true;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        const entry = topRows[mid]!;
+        if (!live(entry.row)) { monotonic = false; break; }
+        if (rowTop(entry.row) + entry.row.offsetHeight <= scrollTop) lo = mid + 1;
+        else hi = mid;
+      }
+      start = monotonic ? (lo < topRows.length ? topRows[lo]!.index : allRows.length) : 0;
+      let rows = 0;
+      for (let i = start; i < allRows.length; i++) {
+        const row = allRows[i]!;
+        if (!live(row)) continue;
+        const top = rowTop(row);
+        if (top + row.offsetHeight <= scrollTop) continue;
+        if (rows && top > viewBottom) break;
+        anchors.push(anchorAt(row, top - scrollTop));
+        if (++rows === HELD_ROWS) break;
+      }
+      // Only shrink or clear an already lent floor during ordinary scrolling; lending happens when holding a layout change.
+      if (scrollFloor > 0) keepScrollRange(anchors.length ? Math.min(scrollFloor, scrollTop) : 0);
     };
+    const hasClampHeldAnchor = () =>
+      pressed !== null || anchors.some(each => !!(each.readingKey || each.relocated || !live(each.row)));
     // The column shrank past rememberedTop so the browser clamped scrollTop to the new end.
     const bottomClamped = (top: number) => {
+      if (top >= rememberedTop) return false;
       const max = Math.max(0, area.scrollHeight - area.clientHeight);
-      return top < rememberedTop && max < rememberedTop - 0.5 && top >= max - 1;
+      return max < rememberedTop - 0.5 && top >= max - 1;
     };
     // The row or opened report the column holds where it stands as what is drawn now is settled, if any. An explicit jump
     // can set scrollTop before its scroll event arrives: it has priority over the rows held before it.
@@ -302,7 +381,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (placing.current || explicitMoves > 0) return null;
       if (top !== rememberedTop) {
         // Keep an open reading target anchored for the whole layout change, including shrink after its first relocation.
-        if (bottomClamped(top)) return anchors.find(each => (pressed || each.readingKey || each.relocated || !live(each.row)) && held(each)) ?? null;
+        if (hasClampHeldAnchor() && bottomClamped(top)) return anchors.find(each => (pressed || each.readingKey || each.relocated || !live(each.row)) && held(each)) ?? null;
         return null;
       }
       if (top <= 0 && !pressed) return anchors.find(each => (each.relocated || (!!each.handoffOnly && !live(each.row))) && held(each)) ?? null;
@@ -353,7 +432,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     const scrolled = () => {
       const top = area.scrollTop;
       if (top === rememberedTop) return;
-      if (holding()) { settle(); return; }
+      if (top < rememberedTop && hasClampHeldAnchor() && holding()) { settle(); return; }
       if (dropped && dropped.to !== top) dropped = null;
       remember(top);
     };
@@ -446,6 +525,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     area.addEventListener("transitionend", unfolded);
     area.addEventListener("transitioncancel", unfolded);
     const mutations = new MutationObserver(records => {
+      invalidateDomCache();
       // Updates within an existing feed still settle its anchor. Only changed layout targets need a new watch.
       if (records.some(({ target, addedNodes, removedNodes }) => target === area
           || Array.from(addedNodes).some(holdsFeed) || Array.from(removedNodes).some(holdsFeed))) watchLayout();

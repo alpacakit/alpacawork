@@ -27,7 +27,7 @@ export function RolesPicture({ lit, tone = "balloon" }: { lit?: GuideRole; tone?
   const you = (hidden: boolean) => <div className={cn("flex flex-col items-center", hidden && "invisible")}>
     {hidden && <span className={cn("h-3 border-l", c.line)} />}
     <Box c={c} title={name("you")} flow={hidden ? undefined : at(1)} />
-    {!hidden && <span data-roles-flow-line={at(2)} data-roles-flow-way="down" className={cn("relative h-3 border-l", c.line)} />}
+    {!hidden && <span data-roles-flow-line={at(2)} data-roles-flow-way="down" className={cn("relative h-3 border-l", c.line)}>{flowDot(at(2))}</span>}
   </div>;
   return <div aria-hidden="true" data-roles-picture={tone} data-guide-roles={lit} className="flex items-center justify-center py-1.5 text-xs">
     <div className="flex flex-none flex-col items-center">
@@ -88,12 +88,16 @@ function Frame({ c, title, children }: { c: Tone; title: string; children: React
   </div>;
 }
 
+function flowDot(step?: number) {
+  return step !== undefined ? <span data-roles-flow-dot={step} /> : null;
+}
+
 /**
  * A short line on to the next box; dashed to one that may not be there. Inside a Task it may `grow`, so what it leads to
  * stands at the Task's end and both Tasks end alike.
  */
 function Line({ c, dashed = false, grow = false, flow, className }: { c: Tone; dashed?: boolean; grow?: boolean; flow?: number; className?: string }) {
-  return <span data-roles-flow-line={flow} data-roles-flow-way="right" className={cn("relative border-t", grow ? "min-w-3 flex-1" : "w-3 flex-none", dashed && "border-dashed", c.line, className)} />;
+  return <span data-roles-flow-line={flow} data-roles-flow-way="right" className={cn("relative border-t", grow ? "min-w-3 flex-1" : "w-3 flex-none", dashed && "border-dashed", c.line, className)}>{flowDot(flow)}</span>;
 }
 
 /**
@@ -101,9 +105,10 @@ function Line({ c, dashed = false, grow = false, flow, className }: { c: Tone; d
  * the last's (each draws its half, across half the gap between them).
  */
 function Branch({ c, at, flow, children }: { c: Tone; at: "first" | "last"; flow?: number; children: React.ReactNode }) {
+  const across = flow !== undefined ? flow + 1 : undefined;
   return <div className="relative ps-3">
-    <span data-roles-flow-line={flow && flow + 1} data-roles-flow-way="right" className={cn("absolute start-0 top-1/2 w-3 border-t", c.line)} />
-    <span data-roles-flow-line={flow} data-roles-flow-way="up" className={cn("absolute start-0 border-s", at === "first" ? "top-1/2 -bottom-1" : "-top-1 bottom-1/2", c.line)} />
+    <span data-roles-flow-line={across} data-roles-flow-way="right" className={cn("absolute start-0 top-1/2 w-3 border-t", c.line)}>{flowDot(across)}</span>
+    <span data-roles-flow-line={flow} data-roles-flow-way="up" className={cn("absolute start-0 border-s", at === "first" ? "top-1/2 -bottom-1" : "-top-1 bottom-1/2", c.line)}>{flowDot(flow)}</span>
     {children}
   </div>;
 }

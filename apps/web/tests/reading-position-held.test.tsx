@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { act, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { forgetInnerScroll, heldReport, readInnerScroll, rememberInnerScroll, restoreClampedScroll, useReaderReportPosition } from "../src/features/reader/reading-position";
+import { forgetInnerScroll, heldReport, keepPressedRow, readInnerScroll, rememberInnerScroll, restoreClampedScroll, useReaderReportPosition } from "../src/features/reader/reading-position";
 import { DetailBody } from "../src/features/reader/turns/TurnJob";
 import { scrollReport } from "../src/features/reader/scroll-report";
 
@@ -361,4 +361,87 @@ test("dual-opened live-done and live-flow surfaces preserve the actively read su
   expect(scroll.top).toBe(340);
   expect(viewB.container.querySelector<HTMLElement>("[data-turn-whole]")!.scrollTop).toBe(880);
   viewB.unmount();
+});
+
+test("ordinary scrolling reuses cached DOM lists without writing scroll floor, preserves position on immediate prepend, and shrinks a lent floor when scrolling back up", async () => {
+  const scroll = stubLayout();
+  scroll.top = 0;
+
+  const view = render(<Column rows={["a", "b", "c", "d", "e", "f"]} />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const qsaSpy = vi.spyOn(Element.prototype, "querySelectorAll");
+  const setPropSpy = vi.spyOn(area.style, "setProperty");
+
+  // First scroll populates the DOM cache; subsequent scrolls reuse it without re-querying or writing --reader-scroll-floor.
+  scroll.top = 150;
+  area.dispatchEvent(new Event("scroll"));
+  const callsAfterFirst = qsaSpy.mock.calls.length;
+  scroll.top = 250;
+  area.dispatchEvent(new Event("scroll"));
+  scroll.top = 350;
+  area.dispatchEvent(new Event("scroll"));
+  expect(qsaSpy.mock.calls.length).toBe(callsAfterFirst);
+  expect(setPropSpy).not.toHaveBeenCalled();
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("d");
+  expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("");
+
+  // A row prepended immediately after scrolling (before any animation frame) preserves the reading position.
+  view.rerender(<Column rows={["z", "a", "b", "c", "d", "e", "f"]} />);
+  await Promise.resolve();
+  expect(scroll.top).toBe(450);
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("d");
+
+  // Lending a floor on press reserves the current range, then scrolling back up shrinks and clears it.
+  const rowD = area.querySelector<HTMLElement>('[data-report-key="d"]')!;
+  keepPressedRow(rowD);
+  expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("450px");
+  scroll.top = 150;
+  area.dispatchEvent(new Event("scroll"));
+  expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("150px");
+  scroll.top = 0;
+  area.dispatchEvent(new Event("scroll"));
+  expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("");
+  view.unmount();
+});
+
+test("scrolling inside an expanded work row still anchors the enclosing parent row when nested children end above scrollTop", async () => {
+  const scroll = stubLayout();
+  scroll.top = 0;
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    return this.dataset.top ? Number(this.dataset.top) : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.dataset.height ? Number(this.dataset.height) : 0;
+  });
+  function NestedColumn({ innerExtra = 0 }: { innerExtra?: number }) {
+    const content = useRef<HTMLDivElement>(null);
+    const placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, () => {});
+    return (
+      <div ref={content} data-reader-content style={{ position: "relative", height: 400, overflowY: "auto" }}>
+        <ul data-report-feed>
+          <li data-report-key="top0" data-motion-key="top0" data-top="0" data-height="100" />
+          <li data-work-row="w1" data-motion-key="w1" data-top="100" data-height={String(500 + innerExtra)}>
+            <ul>
+              <li data-report-key="c1" data-motion-key="c1" data-top="120" data-height="80" />
+              <li data-report-key="c2" data-motion-key="c2" data-top="200" data-height={String(80 + innerExtra)} />
+              <li data-report-key="c3" data-motion-key="c3" data-top={String(280 + innerExtra)} data-height="80" />
+            </ul>
+          </li>
+          <li data-report-key="after" data-motion-key="after" data-top={String(600 + innerExtra)} data-height="100" />
+        </ul>
+      </div>
+    );
+  }
+  const view = render(<NestedColumn />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  // Scroll inside w1 (100..600) past nested c1 (120..200) and c2 (200..280): w1 must still be the first held anchor.
+  scroll.top = 345;
+  area.dispatchEvent(new Event("scroll"));
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.workRow).toBe("w1");
+  // Growing inner c2 above scrollTop keeps w1 anchored at scrollTop 345 instead of shifting to c3 (425).
+  view.rerender(<NestedColumn innerExtra={80} />);
+  await Promise.resolve();
+  expect(scroll.top).toBe(345);
+  view.unmount();
 });

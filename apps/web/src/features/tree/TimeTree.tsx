@@ -47,7 +47,7 @@ import { BarRoom } from "@/features/chrome/Bar";
 import { cn } from "@/lib/utils";
 import { DEFAULT_TIMELINE_VIEW_MS, listColumns, SPEED_LANE } from "@/state/screen-settings";
 import { useListWidth } from "@/lib/use-list-width";
-import { atOf, EDGE_HALO, EdgeGround, EdgeLayer, buildAxis, futureBandWidth, futureWords, type FutureWords, Ground, StripGround, Lane, laneMarks, lineOf, lineReports, pastWidth, ProbeRule, shownScaleMs, stretchReport, stripAxis, stripKeys, TimeClock, clockHeight, textScale, rowTurn, TurnEdge, wordsW, type RowTurn, useStrip, useStripProbe, showZoom, StripPress, xOf, type Level, type MarkAt, type Piece, type Scale } from "./time-line";
+import { atOf, EDGE_HALO, EdgeGround, EdgeLayer, buildAxis, futureBandWidth, futureWords, type FutureWords, Ground, StripGround, Lane, laneMarks, lineOf, lineReports, pastWidth, ProbeRule, ROW_GROUND, shownScaleMs, stretchReport, stripAxis, stripKeys, TimeClock, clockHeight, textScale, rowTurn, TurnEdge, wordsW, type RowTurn, useStrip, useStripProbe, showZoom, StripPress, xOf, type Level, type MarkAt, type Piece, type Scale } from "./time-line";
 import { drawnTaskIds, useListNavigationSource } from "./list-navigation";
 import { ShelvedRow } from "./ShelvedRow";
 import { PageReadFailure, type PageRead, type ReadView } from "./PageReadFailure";
@@ -771,10 +771,10 @@ const TaskRow = memo(function TaskRow({ node, shared, visible }: TaskRowProps) {
     className={className}>{content}</button>;
   return (
     <li data-row={task.id} data-row-section={node.row?.section} data-row-turn={node.row?.section === "review" ? turnKind(task) : undefined} data-depth={0} data-held={task.state === "held" || undefined} data-dated={node.dated || undefined}>
-      <div data-row-head data-motion-key={task.id}
-        className={cn("group relative flex border-b border-rule", narrow && "flex-col",
-          picked ? "bg-row-picked [--row-ground:var(--color-row-picked-solid)]"
-            : !narrow && "hover:bg-row-hover hover:[--row-ground:var(--color-row-hover-solid)]")}>
+      <div data-row-head data-motion-key={task.id} data-picked={picked || undefined}
+        className={cn("group group/strip-row relative flex border-b border-rule", narrow && "flex-col",
+          picked ? "bg-row-picked"
+            : !narrow && "group/strip-hover hover:bg-row-hover")}>
         {/* A press anywhere on the row's words that is not a control of its own opens the task, as its title does, so every
             part keeps its own tip under the pointer (the speed, the agents at work, a stopped AI's logo). On a phone the title's
             cover still makes the whole row one press, for its focus and its tap size. */}
@@ -1006,7 +1006,7 @@ function EdgeNote({ edge, x, y, clock, form, onGo }: { edge: Exclude<Edge, { kin
   const text = left ? words : `${words} ›`;
   const textX = left ? x + 15 : x;
   const textW = wordsW(text, textScale());
-  const mark = cn("text-xs tabular-nums group-hover/edge:fill-ink group-focus-visible/edge:fill-ink", "stroke-[var(--row-ground,var(--bg))]",
+  const mark = cn("text-xs tabular-nums group-hover/edge:fill-ink group-focus-visible/edge:fill-ink", ROW_GROUND.stroke,
     state ? "fill-trail" : "fill-muted");
   return <EdgeLayer><StripPress onPress={onGo} attributes={{ "data-edge": edge.kind }} className="group/edge">
     <title>{t("timeView.edge.go", { note: heard })}</title>

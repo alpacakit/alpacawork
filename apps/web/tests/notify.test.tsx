@@ -534,3 +534,16 @@ test("connection loss has no read toast; server failures retain their own outcom
     expect(screen.getByRole("alert").textContent).toContain("Reload failed");
   }
 });
+
+test("registers no document pointer capture listeners while no toast is visible, and detaches them once dismissed", () => {
+  const add = vi.spyOn(document, "addEventListener");
+  const remove = vi.spyOn(document, "removeEventListener");
+  const pointerCalls = (calls: readonly (readonly unknown[])[]) =>
+    calls.filter(([type, , options]) => (type === "pointerover" || type === "pointerout") && options === true).map(([type]) => String(type));
+  render(<Toaster />);
+  expect(pointerCalls(add.mock.calls)).toHaveLength(0);
+  act(() => { notify.success("Saved", { id: "s1" }); });
+  expect(pointerCalls(add.mock.calls).sort()).toEqual(["pointerout", "pointerover"]);
+  act(() => { notify.dismiss("s1"); });
+  expect(pointerCalls(remove.mock.calls).sort()).toEqual(["pointerout", "pointerover"]);
+});
