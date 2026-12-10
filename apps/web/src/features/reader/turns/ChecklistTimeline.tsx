@@ -412,12 +412,14 @@ function RunSkills({ tally }: { tally: ChecklistRunTally }) {
   const comma = t("turns.and");
   // Read in this Run: by its whole record, and by its steps where they keep no time.
   const names = [...new Set([...tally.skills, ...tally.stepSkillsUntimed])].join(comma);
+  // Part of the record read with no skill in it says no more than that.
   const said = tally.status === "pending" ? t("turns.checklist.timeline.skillsPending")
     : tally.status === "unsupported" || tally.status === "out_of_scope" ? t("turns.checklist.timeline.skillsUntracked")
+    : tally.status === "partial" ? t("turns.checklist.timeline.skillsNoneInPart")
     : t("turns.checklist.timeline.skillsNone");
   return <span data-check-tally={tally.status} className="flex min-w-0 flex-col gap-0.5 text-xs">
     <Use kind="skill" flow="hang" names={names || undefined} said={said}
-      then={tally.status === "partial" ? t("turns.checklist.timeline.skillsPartial") : undefined} />
+      then={tally.status === "partial" && names ? t("turns.checklist.timeline.skillsPartial") : undefined} />
     {tally.priorSkills.length > 0 && <span className="ps-4.5 text-soft">{t("turns.checklist.timeline.skillsEarlier", { skills: tally.priorSkills.join(comma) })}</span>}
   </span>;
 }

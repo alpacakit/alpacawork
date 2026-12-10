@@ -483,6 +483,11 @@ test("the chosen result names its Run's skills as a work's details do, or says w
   const steps = await opened({ status: "out_of_scope", stepSkillsUntimed: ["askmeclearly"] });
   expect(steps).toContain("turns.skills askmeclearly");
   expect(steps).not.toContain("skillsUntracked");
+  // Part of a record read without a skill in it does not say none were read.
+  const part = await opened({ status: "partial" });
+  expect(part).toContain("turns.skills turns.checklist.timeline.skillsNoneInPart");
+  expect(part).not.toContain("skillsNone ");
+  expect(part).not.toContain("skillsPartial");
 });
 
 test("a single result with its Run keeps its place when its records fail and are retried", async () => {
