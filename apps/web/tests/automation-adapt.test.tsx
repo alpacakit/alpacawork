@@ -69,6 +69,26 @@ test("aiPills places shared trigger+run AI in both sections and puts undetermine
   expect(pills.other).toEqual(["unknown: sol(medium)"]);
 });
 
+test("the AI daily limit keeps the configured value whether AI runs in condition, in run, or only makes tasks", async () => {
+  const { i18n, startI18n } = await import("@alpacawork/i18n");
+  startI18n(); await i18n.changeLanguage("en");
+  const t = i18n.getFixedT("en", "automations");
+  const { limitItems } = await import("../src/features/automations/words");
+  const facts = (ai: { name: string; agent: string; model: string; effort: string; use?: "ask" | "task"; stage?: "condition" | "run" | "both"; costHint: null }[]) => ({
+    when: { event: "signal", where: {}, textKey: "trigger.signal", filter: null },
+    limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 12, tasksPerRun: 0, timezone: "UTC" },
+    ai, outside: [], directNetwork: false,
+  });
+  const cases = [
+    [{ name: "worker", agent: "claude", model: "opus", effort: "high", use: "task" as const, stage: "run" as const, costHint: null }],
+    [{ name: "asker", agent: "claude", model: "haiku", effort: "low", use: "ask" as const, stage: "run" as const, costHint: null }],
+    [{ name: "shared", agent: "claude", model: "haiku", effort: "low", use: "ask" as const, stage: "both" as const, costHint: null }],
+  ];
+  for (const ai of cases)
+    expect(limitItems(t as never, facts(ai)).filter(item => item.key === "aiCallsPerDay"))
+      .toEqual([{ key: "aiCallsPerDay", label: t("limits.label.aiCallsPerDay"), value: t("limits.perDay", { count: 12 }) }]);
+});
+
 test("the server's reason kinds are said in words, a limit naming the operation whose limit it met", async () => {
   const { i18n, startI18n } = await import("@alpacawork/i18n");
   startI18n(); await i18n.changeLanguage("en");

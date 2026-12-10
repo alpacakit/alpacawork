@@ -118,9 +118,10 @@ export function limitItems(t: T, facts: Facts): LimitItem[] {
   const { limits } = facts;
   const items: LimitItem[] = [
     { key: "perDay", label: t("limits.label.perDay"), value: t("limits.perDay", { count: limits.perDay }) },
+    // The configured value is said as it is, whichever stage asks an AI (condition, run, or only `tasks.create`):
+    // working it out from how the AIs are used hid a set limit from the person who set it.
+    { key: "aiCallsPerDay", label: t("limits.label.aiCallsPerDay"), value: t("limits.perDay", { count: limits.aiCallsPerDay }) },
   ];
-  if (facts.ai.some(row => row.use !== "task"))
-    items.push({ key: "aiCallsPerDay", label: t("limits.label.aiCallsPerDay"), value: t("limits.perDay", { count: limits.aiCallsPerDay }) });
   items.push({ key: "tasksPerRun", label: t("limits.label.tasksPerRun"),
     value: limits.tasksPerRun > 0 ? t("limits.tasksPerRun", { count: limits.tasksPerRun }) : t("limits.tasksPerRunZero") });
   items.push({ key: "timeoutMinutes", label: t("limits.label.timeout"), value: minutesText(t, limits.timeoutMinutes) });
