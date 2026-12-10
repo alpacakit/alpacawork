@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
 import {
   automationCalendarSchema, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema, automationProgramRunsViewSchema,
-  automationProgramViewSchema, type AutomationBundle, type AutomationConfig, type AutomationProgramView,
+  automationProgramViewSchema, automationTrialPreviewResultSchema, type AutomationBundle, type AutomationConfig, type AutomationProgramView,
 } from '@alpacawork/contract/automation-program';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleNowRead, bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
@@ -438,7 +438,8 @@ test('two-stage previews substitute task creation and follow the exact inspected
       export async function trigger() { return { run: true, reason: 'Selected the example' }; }
       /** Create a follow-up task. */
       export async function run({ sdk }) {
-        const task = await sdk.tasks.create({ title: 'Preview-only task', request: false });
+        await sdk.tasks.list({ limit: 1 });
+        const task = await sdk.tasks.create({ title: 'Preview-only task', instruction: 'Check the report.', request: false });
         return { summary: task.preview ? 'A task would be created' : 'Created a task', report: 'Synthetic preview report' };
       }
     `);
@@ -454,28 +455,35 @@ test('two-stage previews substitute task creation and follow the exact inspected
     assert.ok(full);
     assert.equal(full.outcome.summary, 'A task would be created');
     assert.equal(full.outcome.report, 'Synthetic preview report');
-    assert.deepEqual(full.operations.map(op => [op.name, op.replaced, op.result]), [
-      ['tasks.create', true, { id: 'preview-1', preview: true }],
-    ]);
+    const [list, create] = full.operations;
+    assert.deepEqual([list?.name, list?.replaced], ['tasks.list', false]);
+    assert.deepEqual([create?.name, create?.replaced, create?.result], ['tasks.create', true, { id: 'preview-1', preview: true }]);
     assert.equal(taskCount(), before);
 
     const saved = await f.create('Previewed follow-up', files);
-    assert.equal(saved.latest.preview?.hash, full.hash);
-    assert.deepEqual(saved.latest.preview?.outcome, { state: 'done' });
-    assert.deepEqual(saved.latest.preview?.intents.map(({ name, input }) => [name, input.title]), [['tasks.create', 'Preview-only task']]);
-    assert.equal('operations' in saved.latest.preview!, false);
+    const intent = { name: 'tasks.create', code: null, outcome: 'done', target: null,
+      input: { title: 'Preview-only task', instruction: 'Check the report.', ai: null }, httpStatus: null };
+    assert.deepEqual(saved.latest.preview, { intents: [intent] });
     assert.equal(taskCount(), before);
 
-    const trial = automationProgramPreviewResultSchema.parse(await f.request('preview', { automation: saved.id, trial: true, run: true }));
-    assert.ok(trial.preview?.ran);
-    assert.deepEqual(trial.events, []);
+    const trial = automationTrialPreviewResultSchema.parse(await f.request('preview', { automation: saved.id, trial: true, run: true }));
+    assert.ok(trial.preview);
+    assert.deepEqual(trial, {
+      events: [], trial: { dailyLimit: false, directEffects: false },
+      preview: { hash: trial.preview.hash, ran: true, trigger: { run: true, reason: 'Selected the example' },
+        intents: [{ ...intent, request: false }], judgments: [],
+        outcome: { state: 'done', summary: 'A task would be created', error: null } },
+    });
     assert.equal(taskCount(), before);
     await f.request('try', { automation: saved.id, previewHash: trial.preview.hash });
     const rows = await eventually(() => f.runs(saved.id), entries => entries[0]?.state === 'done');
     assert.equal(rows[0]?.mode, 'trial');
+    const detail = automationProgramRunViewSchema.parse(await f.request('run/get', undefined, { automation: saved.id, number: '1' }));
+    assert.equal(detail.run.report, 'Synthetic preview report');
+    assert.deepEqual(detail.run.operations.map(operation => operation.name), ['tasks.list', 'tasks.create']);
     const result = await f.request('get', undefined, { automation: saved.id }) as { automation: unknown };
     const after = automationProgramViewSchema.parse(result.automation);
-    assert.equal(after.latest.preview?.hash, full.hash);
+    assert.deepEqual(after.latest.preview, { intents: [intent] });
     assert.equal(after.lastRun, null);
     assert.equal(taskCount(), Number(before) + 1);
   });

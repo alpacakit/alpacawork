@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { automationEventDisplay } from "@alpacawork/contract/automation-program";
-import type { automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunSchema, AutomationProgramView, AutomationRunSummary,
-  AutomationVersion, ProgramAutomationEvent } from "@alpacawork/contract/automation-program";
+import type { automationProgramListResultSchema, automationTrialPreviewResultSchema, automationProgramRunSchema, AutomationProgramView, AutomationRunSummary,
+  AutomationTrialPreview, AutomationVersion, ProgramAutomationEvent } from "@alpacawork/contract/automation-program";
 import type { Automation, AutomationList, ListedAutomation, ListedVersion, Operation, Preview, PreviewResult, Run, RunDetail, RunEvent, Version } from "./shape";
 
 /**
@@ -11,7 +11,7 @@ import type { Automation, AutomationList, ListedAutomation, ListedVersion, Opera
  */
 type ListItem = z.infer<typeof automationProgramListResultSchema>["automations"][number];
 type ServerRun = z.infer<typeof automationProgramRunSchema>;
-type ServerPreviewResult = z.infer<typeof automationProgramPreviewResultSchema>;
+type ServerPreviewResult = z.infer<typeof automationTrialPreviewResultSchema>;
 
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const plain = (value: unknown) => typeof value === "string" ? value : JSON.stringify(value);
@@ -29,12 +29,8 @@ function savedBy(value: unknown, request: AutomationVersion["sourceRequest"]): V
   return { kind: "agent", name: null, request: null };
 }
 
-export function toPreview(preview: NonNullable<ServerPreviewResult["preview"]>): Preview {
-  const operations = preview.operations.map(toOperation);
-  return { hash: preview.hash, at: preview.at, by: typeof preview.by === "string" ? preview.by : "", event: { kind: preview.event.kind, ref: preview.event.ref, manual: preview.event.manual },
-    trigger: preview.trigger, operations,
-    ran: preview.ran,
-    durationMs: null, outcome: preview.outcome };
+export function toPreview(preview: AutomationTrialPreview): Preview {
+  return { ...preview, intents: preview.intents.map(({ request, ...intent }) => ({ ...toIntent(intent), request })) };
 }
 
 function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "task"; stage?: "condition" | "run" | "both" } {
@@ -62,10 +58,12 @@ export function toVersion(version: AutomationVersion): Version {
   return { digest: version.digest, contractVersion: version.contractVersion, savedAt: version.savedAt, savedBy: savedBy(version.savedBy, version.sourceRequest),
     files: version.files, facts: toFacts(version.facts),
     docs: version.docs, parts: version.parts, missingDestinations: version.missingDestinations, direct: version.outsideEffects.map(effect => ({ kind: effect.kind, text: effect.text })), review: version.review as Version["review"],
-    preview: version.preview ? { intents: version.preview.intents.map(({ httpStatus, target, ...intent }) => toOperation({
-      ...intent, target: target?.task || target?.name ? target : null, replaced: true,
-      result: httpStatus === null ? null : { status: httpStatus }, usage: null,
-    })) } : null };
+    preview: version.preview ? { intents: version.preview.intents.map(toIntent) } : null };
+}
+
+function toIntent({ httpStatus, target, ...intent }: NonNullable<AutomationVersion["preview"]>["intents"][number]): Operation {
+  return toOperation({ ...intent, target: target?.task || target?.name ? target : null, replaced: true,
+    result: httpStatus === null ? null : { status: httpStatus }, usage: null });
 }
 
 function toOperation(operation: { name: string; target: unknown; input: unknown; replaced: boolean; result: unknown; code: string | null;

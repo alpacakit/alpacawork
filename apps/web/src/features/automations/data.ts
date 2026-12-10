@@ -1,7 +1,7 @@
 import { automationAttention } from "./attention";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema, automationInputResultSchema } from "@alpacawork/contract/automation";
-import { automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type ProgramAutomationEvent, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
+import { automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type ProgramAutomationEvent, automationProgramListResultSchema, automationTrialPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
 import { z } from "zod";
 import { useEffect, useMemo } from "react";
@@ -16,7 +16,7 @@ import type { Task, TaskState } from "@/data/types";
 import { useViewStore } from "@/state/view-store";
 import { inProject, triggerCategory } from "@/domain/automations";
 import { listRowFromAutomation, toAutomation, toList, toPreviewResult, toRun, toRunDetail, toRunSummary } from "./adapt";
-import type { Automation, AutomationList, ListedAutomation, Preview, PreviewResult, Run } from "./shape";
+import type { Automation, AutomationList, ListedAutomation, Run } from "./shape";
 
 const RUNS_SHOWN = 50;
 
@@ -268,7 +268,7 @@ export function useTrialPreview(automation: Pick<Automation, "id" | "latest">, c
   return useQuery({ queryKey: ["automation-trial-preview", root, automation.id, automation.latest.digest, session, choice],
     enabled: !!root, staleTime: Infinity, retry: false, meta: { errorToast: false },
     placeholderData: previous => previous,
-    queryFn: () => api.request(commandRoute("automation/preview"), automationProgramPreviewResultSchema, undefined,
+    queryFn: () => api.request(commandRoute("automation/preview"), automationTrialPreviewResultSchema, undefined,
       { automation: automation.id, trial: true, run: choice !== null, ...(choice && choice !== "now" ? choice : {}) },
       crypto.randomUUID(), workspaceWriteBasis()).then(answer => ({
         ...toPreviewResult(answer), example: answer.events[0], trial: answer.trial,
@@ -303,9 +303,9 @@ export function eventTemplate(when: Automation["latest"]["facts"]["when"], event
 export function useTry() {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  return useMutation({ meta: { errorToast: false }, onSettled: () => rereadAutomations(client, root), mutationFn: async ({ automation, preview }: { automation: string; preview: Preview }) =>
+  return useMutation({ meta: { errorToast: false }, onSettled: () => rereadAutomations(client, root), mutationFn: async ({ automation, previewHash }: { automation: string; previewHash: string }) =>
     toRun(automation, (await api.request(commandRoute("automation/try"), automationProgramRunReceiptSchema, undefined,
-      { automation, previewHash: preview.hash }, crypto.randomUUID(), workspaceWriteBasis())).run) });
+      { automation, previewHash }, crypto.randomUUID(), workspaceWriteBasis())).run) });
 }
 
 /** Stops one run where it is; once it has, the run says so. */

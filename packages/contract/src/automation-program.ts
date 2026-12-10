@@ -336,15 +336,21 @@ export const automationProgramPreviewSchema = z.strictObject({
   trigger: automationTriggerResultSchema.omit({ context: true }).nullable(),
   operations: z.array(automationPreviewOperationSchema), outcome: automationProgramOutcomeSchema,
 });
-export const automationSavedPreviewSchema = automationProgramPreviewSchema.pick({ hash: true, at: true, ran: true }).extend({
-  trigger: automationTriggerResultSchema.pick({ run: true }).nullable(),
-  outcome: automationProgramOutcomeSchema.pick({ state: true }),
-  intents: z.array(automationPreviewOperationSchema.pick({ name: true, code: true, outcome: true }).extend({
-    target: z.strictObject({ task: z.string().nullable(), name: z.string().nullable(), host: z.string().nullable() }).nullable(),
-    input: z.strictObject({ title: z.string().nullable(), instruction: z.string().nullable(), ai: z.string().nullable() }),
-    httpStatus: z.number().nullable(),
-  })),
+const automationPreviewIntentSchema = automationPreviewOperationSchema.pick({ name: true, code: true, outcome: true }).extend({
+  target: z.strictObject({ task: z.string().nullable(), name: z.string().nullable(), host: z.string().nullable() }).nullable(),
+  input: z.strictObject({ title: z.string().nullable(), instruction: z.string().nullable(), ai: z.string().nullable() }),
+  httpStatus: z.number().nullable(),
 });
+export const automationSavedPreviewSchema = z.strictObject({ intents: z.array(automationPreviewIntentSchema) });
+export const automationTrialPreviewSchema = automationProgramPreviewSchema.pick({ hash: true, ran: true, trigger: true }).extend({
+  intents: z.array(automationPreviewIntentSchema.extend({ request: z.boolean().nullable() })),
+  judgments: z.array(automationPreviewOperationSchema.pick({ result: true, usage: true })),
+  outcome: automationProgramOutcomeSchema.pick({ state: true, summary: true }).extend({
+    error: z.strictObject({ code: programErrorCode.nullable(), message: z.string().nullable() }).nullable(),
+  }),
+});
+export type AutomationProgramPreview = z.infer<typeof automationProgramPreviewSchema>;
+export type AutomationTrialPreview = z.infer<typeof automationTrialPreviewSchema>;
 export const automationVersionSchema = z.strictObject({
   digest: digestSchema, contractVersion: positive, savedAt: date, savedBy: z.unknown(),
   files: z.array(z.strictObject({ path: z.string(), bytes: count })),
@@ -518,4 +524,8 @@ export const automationDestinationListSchema = z.strictObject({
   destinations: z.array(z.strictObject({ name, host: z.string(), ready: z.boolean(), usedBy: z.array(z.strictObject({ id: automationIdSchema, name })) })),
 });
 export const automationProgramPreviewResultSchema = z.strictObject({ preview: automationProgramPreviewSchema.nullable(),
-  events: z.array(automationEventSchema), trial: z.strictObject({ dailyLimit: z.boolean().optional(), directEffects: z.boolean() }).optional() });
+  events: z.array(automationEventSchema) });
+export const automationTrialPreviewResultSchema = automationProgramPreviewResultSchema.extend({
+  preview: automationTrialPreviewSchema.nullable(),
+  trial: z.strictObject({ dailyLimit: z.boolean().optional(), directEffects: z.boolean() }),
+});

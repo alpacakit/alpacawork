@@ -45,22 +45,22 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const writeDisabled = useWriteDisabled();
   const shown = choice && !read.isPlaceholderData ? read.data?.preview ?? null : null;
   const declined = shown?.trigger?.run === false;
-  const failed = shown?.outcome?.state === "failed";
+  const failed = shown?.outcome.state === "failed";
   const missing = latest.missingDestinations?.length || facts.outside.some(destination => !destination.ready);
   const directEffects = read.data?.trial?.directEffects;
   const blocked = missing || declined || failed || directEffects;
   const asks = facts.ai.find(row => row.use === "ask");
   const cost = asks?.costHint?.perCallUsd;
-  const intents = shown?.operations.filter(operation => operation.replaced) ?? [];
+  const intents = shown?.intents ?? [];
   const destinations = [...new Set(intents.filter(operation => operation.name === "send").flatMap(operation => operation.target ? [operation.target] : []))];
   const tasks = intents.filter(operation => operation.name === "tasks.create");
   const effects = [
     destinations.length ? t("try.willSend", { names: destinations.join(t("join")) }) : "",
-    tasks.length ? t(tasks.some(operation => (operation.input as { request?: boolean } | null)?.request !== false) ? "try.willAsk" : "try.willCreate", { number: tasks.length }) : "",
+    tasks.length ? t(tasks.some(operation => operation.request !== false) ? "try.willAsk" : "try.willCreate", { number: tasks.length }) : "",
     intents.some(operation => operation.name === "tasks.comment") ? t("try.willComment") : "",
     intents.some(operation => operation.name === "disable") ? t("try.willDisable") : "",
   ].filter(Boolean);
-  const ready = shown?.ran && shown.outcome?.state === "done" && !blocked;
+  const ready = shown?.ran && shown.outcome.state === "done" && !blocked;
   const candidateLoading = read.isPending && !read.data;
   const waiting = !!choice && (read.isPending || read.isPlaceholderData);
   const input = checked?.value ? toEvent(checked.value) : null;
@@ -101,10 +101,10 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             ? <span className="text-error">{previewFailure(t, shown)}</span>
             : <>{intents.length
               ? intents.map((operation, at) => <IntentLine key={at} operation={operation} automation={automation} />)
-              : shown.outcome?.summary || t("band.intentNothing")}</>}
+              : shown.outcome.summary || t("band.intentNothing")}</>}
           </Fact>
-          {shown.operations.filter(operation => operation.name === "ai.ask").map((operation, at) =>
-            <Fact key={at} name={t("runs.judged")}>{askText(t, operation)}</Fact>)}
+          {shown.judgments.map((judgment, at) =>
+            <Fact key={at} name={t("runs.judged")}>{askText(t, judgment)}</Fact>)}
         </SummaryGrid>}
       </DialogBody>
       <div className="flex-none px-6 pb-5 narrow:px-4.5 narrow:pb-4">
@@ -119,7 +119,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
         <DialogFooter className="mt-2 narrow:mt-2">
           <Button variant="outline" onClick={onClose}>{t("cancel")}</Button>
           <Button data-automation-try-do className="h-auto min-h-control-sm whitespace-normal" disabled={writeDisabled || go.isPending || !ready}
-            onClick={() => shown && go.mutate({ automation: automation.id, preview: shown }, { onSuccess: onTried })}>
+            onClick={() => shown && go.mutate({ automation: automation.id, previewHash: shown.hash }, { onSuccess: onTried })}>
             {effects.length ? t("try.doWith", { effects: effects.join(t("try.effectsJoin")) }) : t("try.do")}
           </Button>
         </DialogFooter>
@@ -129,7 +129,8 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
 }
 
 function previewFailure(t: ReturnType<typeof useTranslation<"automations">>["t"], shown: Preview) {
-  return reasonText(t, { reasonKind: shown.outcome?.error?.code ?? null, reasonText: null, error: shown.outcome?.error ?? null }) ?? t("try.previewFailed");
+  const { error } = shown.outcome;
+  return reasonText(t, { reasonKind: error?.code ?? null, reasonText: null, error }) ?? t("try.previewFailed");
 }
 
 function TrialEvent({ candidate, radio, selected, onSelect }: {

@@ -180,7 +180,9 @@ test("selecting a trial event shows what will happen and confirms the exact prev
   vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
     sent.push({ path, body });
     if (path.includes("automation/preview")) return { events: [serverSignal("s1", { service: "api" })], preview: (body as { run?: boolean }).run
-      ? serverPreview("s1", "service is api", [{ name: "tasks.create", target: null, input: { title: "Check the API", ai: "worker" }, replaced: true, result: null, code: null, usage: null, outcome: "done" }], "asked")
+      ? { ...serverPreview("s1", "service is api", [{ name: "tasks.create", target: null, input: { title: "Check the API", instruction: "Verify the API response.", ai: null },
+        request: false, httpStatus: null, code: null, outcome: "done" }], "created"),
+      judgments: [{ result: "API needs review", usage: { model: "haiku", costUsd: 0.01 } }] }
       : null };
     if (path.includes("automation/try")) return { automation: { id: "A2", project: "P1" }, run: serverRun(9, "trial") };
     return new Promise(() => {});
@@ -196,6 +198,8 @@ test("selecting a trial event shows what will happen and confirms the exact prev
   expect(document.querySelector("[data-automation-try-result]")).toBeNull();
   fireEvent.click(event);
   await waitFor(() => expect(text('[data-automation-try-result] [data-automation-intent="tasks.create"]')).toContain("Check the API"));
+  expect(text('[data-automation-try-result] [data-automation-intent="tasks.create"]')).toContain("Verify the API response.");
+  expect(text("[data-automation-try-result]")).toContain("API needs review");
   expect(sent.filter(call => call.path.includes("automation/preview")).map(call => call.body)).toEqual([
     { automation: "A2", trial: true, run: false }, { automation: "A2", trial: true, run: true, event: "s1" },
   ]);

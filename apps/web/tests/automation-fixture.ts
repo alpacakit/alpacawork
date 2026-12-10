@@ -57,9 +57,9 @@ export const serverSignal = (ref: string, data: Record<string, unknown> = {}) =>
   firstAt: "2026-11-27T00:37:00.000Z", lastAt: "2026-11-27T00:37:00.000Z", items: [{ at: "2026-11-27T00:37:00.000Z", by: { kind: "human" }, key: null, data }] });
 
 /** A showing as the server answers it: `trigger` alone, or with what `run` would do. */
-export const serverPreview = (ref: string, reason: string, operations: unknown[] = [], summary: string | null = null, ran = summary !== null) => ({
-  hash: `p-${ref}${operations.length ? "-run" : ""}`, at: "2026-11-27T01:00:00.000Z", by: "you", event: { kind: "signal", ref, manual: false },
-  trigger: { run: true, reason }, ran, operations, outcome: { state: "done", summary, report: null, notify: false, error: null } });
+export const serverPreview = (ref: string, reason: string, intents: unknown[] = [], summary: string | null = null, ran = summary !== null) => ({
+  hash: `p-${ref}${intents.length ? "-run" : ""}`, trigger: { run: true, reason }, ran, intents, judgments: [],
+  outcome: { state: "done", summary, error: null } });
 
 /** A run as the server answers it. */
 export const serverRun = (number: number, mode: "live" | "trial" = "live") => ({ number, version: 1, digest: "sha256:" + "a".repeat(64), activationRevision: null,

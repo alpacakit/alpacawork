@@ -344,9 +344,6 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
     ORDER BY at DESC,id LIMIT 1
   )
   SELECT json_object(
-    'hash', result -> '$.hash', 'at', at, 'ran', result -> '$.ran',
-    'trigger', CASE WHEN json_type(result,'$.trigger')='object' THEN json_object('run', result -> '$.trigger.run') END,
-    'outcome', json_object('state', result -> '$.outcome.state'),
     'intents', (SELECT json_group_array(json_object(
       'name', value -> '$.name', 'code', value -> '$.code', 'outcome', value -> '$.outcome',
       'target', CASE WHEN json_type(value,'$.target')='object' THEN json_object(

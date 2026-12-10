@@ -76,8 +76,11 @@ for (const statsApplied of [true, false]) test(`global automation upgrade ${stat
   const { digest } = version;
   const review = { state: 'ok', findings: [], summary: '', at, reasonKind: null, model: null, acknowledged: null };
   const event = { kind: 'signal', ref: 'preview', manual: false };
-  const result = { hash: 'a'.repeat(64), at, by: { kind: 'system' }, event, ran: true, trigger: null, operations: [],
-    outcome: { state: 'done', summary: 'Recorded in P1', report: null, notify: false, error: null } };
+  const input = { title: 'Synthetic task', instruction: null, ai: null };
+  const result = { hash: 'a'.repeat(64), at, by: { kind: 'system' }, event, ran: true, trigger: null,
+    operations: [{ name: 'tasks.create', target: null, input: { ...input, request: false }, replaced: true,
+      result: { id: 'preview-1', preview: true }, code: null, usage: null, outcome: 'done' }],
+    outcome: { state: 'done', summary: 'Recorded in P1', report: 'Synthetic report', notify: false, error: null } };
   db.exec('BEGIN');
   for (const num of numbers) {
     const id = `a${num}`, enabled = num !== 2;
@@ -121,7 +124,7 @@ for (const statsApplied of [true, false]) test(`global automation upgrade ${stat
   }
   const survivor = readBundleAutomation(db, 'A1');
   const detail = (scope?: string) => bundleAutomationView(db, previous, survivor, new Date(at), false, scope);
-  const preview = { hash: result.hash, at, ran: true, trigger: null, outcome: { state: 'done' }, intents: [] };
+  const preview = { intents: [{ name: 'tasks.create', target: null, input, code: null, outcome: 'done', httpStatus: null }] };
   assert.deepEqual(detail().latest.preview, preview);
   assert.deepEqual(detail('P1').latest.preview, preview);
   assert.equal(detail('P2').latest.preview, null);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { automationEventReferenceSchema, automationProgramErrorSchema, type AutomationListEntry } from "@alpacawork/contract/automation-program";
+import { automationEventReferenceSchema, automationProgramErrorSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
 
 /**
  * What the server hands the screen about automations, as the screen reads it. An automation is a program an AI wrote:
@@ -62,18 +62,9 @@ export const eventSchema = automationEventReferenceSchema.extend({ at: at.option
   title: z.string().nullable().optional(), fields: z.array(z.tuple([z.string(), z.string()])).optional() });
 export type RunEvent = z.infer<typeof eventSchema>;
 
-/** What showing it did at one event: `trigger`'s answer, and (once `run` was shown too) what it would do. */
-export const previewSchema = z.object({
-  hash: z.string(), at, by: z.string(), event: eventSchema,
-  trigger: z.object({ run: z.boolean(), reason: z.string() }).nullable(),
-  /** Whether `run` was shown as well (the second step): until then only `trigger` ran. */
-  ran: z.boolean(),
-  durationMs: z.number().nullable().optional(),
-  operations: z.array(operationSchema),
-  outcome: z.object({ state: z.enum(["done", "skipped", "stopped", "failed"]), summary: z.string().nullable(), report: z.string().nullable(),
-    notify: z.boolean(), error: automationProgramErrorSchema.nullable() }).nullable(),
-});
-export type Preview = z.infer<typeof previewSchema>;
+export type Preview = Omit<AutomationTrialPreview, "intents"> & {
+  intents: (Operation & { request: boolean | null })[];
+};
 
 /** One version of an automation: its files, the facts and words made from them, the AI's look, the last showing. */
 export const versionSchema = z.object({
@@ -178,11 +169,7 @@ export const automationGetSchema = z.object({ automation: automationSchema });
 export const runsSchema = z.object({ runs: z.array(runSchema) });
 export const runDetailResultSchema = z.object({ run: runDetailSchema });
 /** A showing: the events it can be shown at (the newest first), the one chosen, and what showing it there did. */
-export const previewResultSchema = z.object({
-  candidates: z.array(eventSchema.extend({ at })),
-  preview: previewSchema.nullable(),
-});
-export type PreviewResult = z.infer<typeof previewResultSchema>;
+export type PreviewResult = { candidates: (RunEvent & { at: string })[]; preview: Preview | null };
 export const tryResultSchema = z.object({ run: runSchema });
 export const automationResultSchema = z.object({ automation: automationSchema });
 /** A version's files, read when a person opens one. */

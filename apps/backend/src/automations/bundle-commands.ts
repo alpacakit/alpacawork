@@ -5,7 +5,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import type { Caller } from '@alpacawork/contract/command-access';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
-import { automationEvents, automationProgramPreviewSchema, type AutomationProgramView } from '@alpacawork/contract/automation-program';
+import { automationEvents, automationProgramPreviewSchema, type AutomationProgramPreview, type AutomationProgramView,
+  type AutomationTrialPreview } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore, controlChanges, touch, type ChangeLog } from '@alpacawork/db';
 import { taskOrigin } from '@alpacawork/raw/task-log-schema';
@@ -52,6 +53,28 @@ function reviewed(context: Context) {
 const includeSource = (context: Context) => caller(context).kind === 'human';
 const view = (db: DatabaseSync, root: string, a: BundleAutomation, context: Context, scope: string | null = null) =>
   ({ automation: bundleAutomationView(db, root, a, new Date(), includeSource(context), scope) });
+
+function trialPreviewView(preview: AutomationProgramPreview): AutomationTrialPreview {
+  const { hash, ran, trigger, operations, outcome: { state, summary, error } } = preview;
+  const fields = (value: AutomationProgramPreview['operations'][number]['input']) =>
+    value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const stringOrNull = (value: unknown) => typeof value === 'string' ? value : null;
+  return {
+    hash, ran, trigger,
+    intents: operations.filter(operation => operation.replaced).map(({ name, code, outcome, target, input, result }) => {
+      const { task, name: destination, host } = fields(target);
+      const { title, instruction, ai, request } = fields(input);
+      const { status } = fields(result);
+      return { name, code, outcome,
+        target: typeof task === 'string' || typeof destination === 'string'
+          ? { task: stringOrNull(task), name: stringOrNull(destination), host: stringOrNull(host) } : null,
+        input: { title: stringOrNull(title), instruction: stringOrNull(instruction), ai: stringOrNull(ai) },
+        httpStatus: typeof status === 'number' ? status : null, request: typeof request === 'boolean' ? request : null };
+    }),
+    judgments: operations.filter(operation => operation.name === 'ai.ask').map(({ result, usage }) => ({ result, usage })),
+    outcome: { state, summary, error: error && { code: error.code, message: error.message } },
+  };
+}
 
 function bundleTriggerWrite<T>(root: string, id: string, context: Context,
   run: (db: DatabaseSync, automation: BundleAutomation, now: Date, opId: string) => T): T {
@@ -298,8 +321,9 @@ export const bundleCommands = {
           ? events[0]! : bundleEventChoice(db, root, version.config, project, automation, input, now);
         return { automation, project, version, event, events, trial };
       });
-      return { events, ...(trial ? { trial } : {}), preview: event
-        ? await runtime(context).preview(project, automation, version, event, actor(context), !!input.run, !!trial) : null };
+      const preview = event
+        ? await runtime(context).preview(project, automation, version, event, actor(context), !!input.run, !!trial) : null;
+      return trial ? { events, trial, preview: preview && trialPreviewView(preview) } : { events, preview };
     },
   },
   'automation/try': {
