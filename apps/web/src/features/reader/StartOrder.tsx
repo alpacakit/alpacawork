@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { PanelFirstRow } from "./PanelFirstRow";
-import { panelPosition } from "./reader-panel";
+import { panelPosition, useReaderPanel } from "./reader-panel";
 import type { PanelForm } from "./ReaderPanel";
 import { useTranslation } from "react-i18next";
 import { TaskIcon, TaskLabel } from "@/components/ui/state-label";
@@ -70,8 +70,9 @@ export function OrderList({ task, form, onFollow, onClose }: {
   const waiters = waitersOf(task.id, index).map(asNamedItem);
   const list = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
+  const slot = useReaderPanel((state) => (form === "under" ? state.slot : null));
   const position = panelPosition("dependencies", task.id);
-  useEffect(() => { if (list.current) setScrolled(list.current.scrollTop > 0); });
+  useEffect(() => { if (list.current) setScrolled(list.current.scrollTop > 0); }, [form, task.id, slot]);
   useEffect(() => {
     let frame = 0, tries = 0;
     const place = () => {
@@ -81,6 +82,7 @@ export function OrderList({ task, form, onFollow, onClose }: {
         frame = requestAnimationFrame(place); return;
       }
       box.scrollTop = position.scroll;
+      if (position.scroll > 0) setScrolled(box.scrollTop > 0);
       box.querySelector<HTMLElement>("[data-order-task]")?.focus({ preventScroll: true });
     };
     frame = requestAnimationFrame(place);

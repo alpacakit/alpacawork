@@ -79,7 +79,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     holdPlace(request.current?.key ?? null);
     const area = content.current;
     area?.scrollTo(0, 0);
-    onStart((area?.scrollTop ?? 0) > 0);
+    onStart(false);
     resetHeader();
     if (!area) return;
     const taken = () => { if (placing.current) { holdPlace(null); resetHeader(); } };

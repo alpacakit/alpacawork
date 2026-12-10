@@ -403,3 +403,83 @@ test("a row arriving under a card at the same time is neither held behind an emp
   next({ tall: 30, news: true });
   expect(move("foot", "transform")).toBeUndefined();
 });
+
+test("continuous ResizeObserver ticks during a height transition skip per-frame measurement and settle once on transitionend", () => {
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { moves, at } = stubMotion();
+  const callbacks: ResizeObserverCallback[] = [];
+  const Resize = globalThis.ResizeObserver;
+  onTestFinished(() => { globalThis.ResizeObserver = Resize; });
+  globalThis.ResizeObserver = class {
+    constructor(cb: ResizeObserverCallback) { callbacks.push(cb); }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  let body = 0;
+  const layout = vi.mocked(Element.prototype.getBoundingClientRect);
+  layout.mockImplementation(function (this: Element) {
+    if (this.hasAttribute("data-motion-key")) {
+      const siblings = [...this.parentElement!.children];
+      const index = siblings.indexOf(this);
+      const height = 30 + (index === 0 ? body : 0);
+      const top = index === 0 ? 0 : 30 + body + (index - 1) * 30;
+      return { top, bottom: top + height, height, left: 0, right: 300, width: 300, x: 0, y: top, toJSON() {} } as DOMRect;
+    }
+    const total = 90 + body;
+    return { top: 0, bottom: total, height: total, left: 0, right: 300, width: 300, x: 0, y: 0, toJSON() {} } as DOMRect;
+  });
+
+  const { container, rerender } = render(<Watched rows={["a", "b", "c"]} words="closed" />);
+  const root = container.firstElementChild as HTMLElement;
+  const disclosure = container.querySelector<HTMLElement>("[data-disclosure-body]")!;
+  layout.mockClear();
+
+  // Simulate 10 animation frames of a height transition resizing the list without calling getBoundingClientRect.
+  for (let step = 1; step <= 10; step++) {
+    body = step * 10;
+    for (const cb of callbacks) {
+      cb([{
+        target: root,
+        borderBoxSize: [{ blockSize: 90 + body, inlineSize: 300 }],
+        contentRect: { height: 90 + body, width: 300 },
+      } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+    }
+  }
+  expect(layout).not.toHaveBeenCalled();
+
+  // Once the height transition ends, spots settle in a single measure pass (root + 3 items).
+  const end = new Event("transitionend", { bubbles: true });
+  Object.defineProperty(end, "propertyName", { value: "height" });
+  disclosure.dispatchEvent(end);
+  expect(layout).toHaveBeenCalledTimes(4);
+
+  // Subsequent list changes animate cleanly from the settled post-transition positions.
+  at(2000);
+  rerender(<Watched rows={["a", "new", "b", "c"]} words="closed" />);
+  expect(moves.filter(({ key }) => key === "b" || key === "c").map(({ key, from }) => [key, from])).toEqual([
+    ["b", "translateY(-30px)"],
+    ["c", "translateY(-30px)"],
+  ]);
+});
+
+test("mutations inside existing rows during initial settling defer re-measurement instead of forcing layout per mutation", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { at } = stubMotion();
+  const layout = vi.mocked(Element.prototype.getBoundingClientRect);
+
+  const { rerender } = render(<Watched rows={["a", "b", "c"]} words="v0" />);
+  layout.mockClear();
+
+  at(50);
+  for (const words of ["v1", "v2", "v3"]) {
+    rerender(<Watched rows={["a", "b", "c"]} words={words} />);
+    await Promise.resolve();
+  }
+  expect(layout).not.toHaveBeenCalled();
+
+  vi.advanceTimersByTime(150);
+  expect(layout).toHaveBeenCalledTimes(4);
+});

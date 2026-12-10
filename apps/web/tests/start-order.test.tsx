@@ -6,6 +6,7 @@ import type { InfiniteData } from '@tanstack/react-query';
 import { indexTasks } from '../src/domain/tasks';
 import { startOrderOf, waitersOf } from '../src/domain/start-order';
 import { OrderList, orderRecordWords } from '../src/features/reader/StartOrder';
+import { useReaderPanel } from '../src/features/reader/reader-panel';
 import { ReportFeed } from '../src/features/reader/ReportFeed';
 import { StatusTime, WaitedNote } from '../src/features/tree/RowStatus';
 import { at, dto, historyFixture, screenData, TestWorkspace, tree, userBall } from './fixtures';
@@ -192,4 +193,29 @@ test.each(['done', 'stopped'])('a %s prerequisite whose Run is unfinished still 
   const data = dataOf(order([after('T2', state, false)]));
   render(<TestWorkspace data={data}><OrderList form="under" task={data.tasks[0]!} onFollow={() => {}} onClose={() => {}} /></TestWorkspace>);
   expect(document.querySelector('[data-order-task="T2"]')!.textContent).toContain('実行の終わり待ち');
+});
+
+test('unrelated re-renders of OrderList do not read scrollTop, while an under slot change syncs scrolled state', () => {
+  const data = dataOf(order([after('T2')]));
+  const slotA = document.createElement('div');
+  const slotB = document.createElement('div');
+  useReaderPanel.setState({ kind: 'dependencies', entries: {}, slot: slotA });
+  const view = render(<TestWorkspace data={data}><OrderList form="under" task={data.tasks[0]!} onFollow={() => {}} onClose={() => {}} /></TestWorkspace>);
+  const list = document.querySelector<HTMLElement>('[data-order-scroll]')!;
+  let top = 40;
+  const reads = vi.fn(() => top);
+  Object.defineProperty(list, 'scrollTop', { configurable: true, get: reads, set: (v: number) => { top = v; } });
+
+  fireEvent.scroll(list);
+  reads.mockClear();
+
+  // Re-rendering with unchanged form, task and slot must not force a synchronous scrollTop read.
+  view.rerender(<TestWorkspace data={data}><OrderList form="under" task={data.tasks[0]!} onFollow={() => {}} onClose={() => {}} /></TestWorkspace>);
+  expect(reads).not.toHaveBeenCalled();
+
+  // Moving the under slot resets scrollTop in the browser without a scroll event, so the effect syncs scrolled state.
+  top = 0;
+  act(() => useReaderPanel.setState({ slot: slotB }));
+  expect(reads).toHaveBeenCalledTimes(1);
+  useReaderPanel.setState({ kind: null, entries: {}, slot: null });
 });
