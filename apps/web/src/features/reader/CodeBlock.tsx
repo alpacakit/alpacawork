@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { Fragment, useMemo, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Pre } from "@/components/ui/pre";
@@ -7,6 +7,7 @@ import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useDiffColours } from "./diff/diff-colours";
 import type { CodeFile, DiffColours } from "./diff/diff-types";
+import { FileLines } from "./viewer/FilePages";
 import { paint } from "./viewer/LineRows";
 import { WrapToggle } from "./WrapToggle";
 
@@ -72,12 +73,15 @@ export function CodeBlock({ text, path, language, className, codeClassName }: {
   </CodeFrame>;
 }
 
-const CORNER_PRESS = "relative size-7 min-h-7 shrink-0 hover:bg-lit narrow:size-7 narrow:min-h-7 narrow:after:absolute narrow:after:-inset-x-1 narrow:after:-inset-y-2 narrow:after:content-['']";
+/**
+ * A framed code/diff block's corner marks (wrap toggle and copy button): 28px so the header keeps its height, with a
+ * 36x44 phone press area on the header tint where the page's hover ground would not show.
+ */
+export const CODE_CORNER = "relative size-7 min-h-7 shrink-0 hover:bg-lit narrow:size-7 narrow:min-h-7 narrow:after:absolute narrow:after:-inset-x-1 narrow:after:-inset-y-2 narrow:after:content-['']";
 
 /**
- * A framed source-code viewer with an integrated header bar (e.g. file tabs + wrap/copy controls), non-selectable
- * line numbers, horizontal scroll by default (or line wrapping via WrapToggle), and Shiki syntax highlighting via the
- * shared diff/file worker.
+ * A framed source-code viewer with an integrated header bar (e.g. file tabs + wrap/copy controls), delegating line
+ * layout and Shiki syntax highlighting to FileLines (LineRows).
  */
 export function SourceCode({ text, path, language, header, className }: {
   text: string; path?: string; language?: string; header?: ReactNode; className?: string;
@@ -85,39 +89,18 @@ export function SourceCode({ text, path, language, header, className }: {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [wrapped, setWrapped] = useState(false);
   const target = codePath(path, language);
-  const file = useMemo<CodeFile | null>(() => target ? { kind: "file", path: target, text } : null, [target, text]);
-  const colours = useDiffColours(file, null, true);
-  const lines = useMemo(() => {
-    const split = text.split("\n");
-    if (split.length > 1 && split.at(-1) === "") split.pop();
-    return split.map(line => line.replace(/\r$/, ""));
-  }, [text]);
-  const digits = String(Math.max(1, lines.length)).length;
   return <CodeFrame data-source-wrap={wrapped ? "" : undefined}
     className={cn("overflow-hidden rounded-md p-0 font-sans whitespace-normal", className)}>
     <div data-source-head="" className="flex min-h-9 items-center justify-between gap-2 border-b border-rule bg-well/60 px-2 py-1">
       <div className="min-w-0 flex-1">{header}</div>
       <span className="flex shrink-0 items-center gap-1">
-        <WrapToggle wrapped={wrapped} onWrap={setWrapped} className={CORNER_PRESS} />
-        <CodeCopy text={text} className={CORNER_PRESS} />
+        <WrapToggle wrapped={wrapped} onWrap={setWrapped} className={CODE_CORNER} />
+        <CodeCopy text={text} className={CODE_CORNER} />
       </span>
     </div>
     <div ref={setScroller} data-source-body="" data-more={useScrollMore(scroller)}
       className="overflow-x-auto scroll-more-x py-2.5">
-      <div style={{ "--digits": `${digits}ch` } as CSSProperties}
-        className={cn(
-          "grid grid-cols-[calc(var(--digits)+1.5rem)_minmax(0,1fr)] font-mono text-xs",
-          wrapped ? "w-full" : "w-max min-w-full",
-        )}>
-        {lines.map((line, at) => (
-          <div key={at} className="col-span-full grid grid-cols-subgrid">
-            <span aria-hidden="true" className="select-none pe-3 ps-3 text-end text-aside tabular-nums">{at + 1}</span>
-            <span className={cn("min-w-0 pe-3.5", wrapped ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}>
-              {colours?.[at] ? paint(line, colours[at], null, "", 0) : line || "\u00a0"}
-            </span>
-          </div>
-        ))}
-      </div>
+      <FileLines path={target ?? undefined} text={text} wrap={wrapped} />
     </div>
   </CodeFrame>;
 }

@@ -572,7 +572,7 @@ function CodePane({ automation }: { automation: Automation }) {
         </NativeSelect>
         {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare}
           className={BAND_BUTTON} onClick={() => setCompare(!compare)}>{t("code.compareLive")}</Button>}
-        {shown && <span className="ms-auto text-xs text-muted tabular-nums whitespace-nowrap">
+        {shown && <span className="ms-auto narrow:ms-0 text-xs text-muted tabular-nums whitespace-nowrap">
           {t("code.timeLimit", { duration: t("duration.minutes", { count: shown.timeoutMinutes }) })}
         </span>}
       </div>}
@@ -583,10 +583,10 @@ function CodePane({ automation }: { automation: Automation }) {
       : !files.data ? <PendingRegion pending shape="rows" />
       : text !== undefined && <div data-automation-source>
         <SourceCode text={text} path={path} header={
-          <div role="tablist" aria-label={t("pane.code")} className={cn(TAB_ROW, "px-0")}>
-            <TabMarker current='[aria-selected="true"]' />
+          <div aria-label={t("pane.code")} className={cn(TAB_ROW, "px-0")}>
+            <TabMarker current='[aria-current="page"]' />
             {files.data.map(each => (
-              <button key={each.path} type="button" role="tab" data-automation-file={each.path} aria-selected={each.path === path}
+              <button key={each.path} type="button" data-automation-file={each.path} aria-current={each.path === path ? "page" : undefined}
                 onClick={() => setFile(each.path)} className={cn(TAB, "font-mono text-xs")}>
                 <span>{each.path}</span>
                 {each.path === "main.ts" && <span className="font-sans font-normal text-muted">{t("code.entry")}</span>}

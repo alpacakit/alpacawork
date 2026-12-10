@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -94,12 +94,13 @@ function linesOf(text: string) {
   return lines.map(line => line.replace(/\r$/, ""));
 }
 
-function FileLines({ path, text }: { path: string; text: string }) {
+export function FileLines({ path, text, wrap = true, className }: { path?: string; text: string; wrap?: boolean; className?: string }) {
   const letters = useMemo(() => linesOf(text), [text]);
-  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
-  const colours = useDiffColours(useMemo(() => ({ kind: "file", path, text }), [path, text]), frame, true);
-  const shown = useColoursSettled(colours);
+  const file = useMemo(() => path ? { kind: "file" as const, path, text } : null, [path, text]);
+  const colours = useDiffColours(file, null, true);
+  const settled = useColoursSettled(colours);
+  const shown = !file || settled;
   const rows = useMemo(() => letters.map((line, at): Line => ({ kind: "line", id: `l${at + 1}`, numbers: [at + 1], phone: at + 1,
     text: colours?.[at] ? paint(line, colours[at], null, "", 0) : line })), [letters, colours]);
-  return <LineRows frame={setFrame} rows={rows} signs={false} className={shown ? undefined : "invisible"} />;
+  return <LineRows rows={rows} signs={false} wrap={wrap} className={cn(!shown && "invisible", className)} />;
 }
