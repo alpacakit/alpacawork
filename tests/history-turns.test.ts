@@ -93,7 +93,7 @@ test('an answer that passes on your words stands under them, and each exchange i
     [{ key: 'reply', part: 'ask' }, { key: 'again', part: 'ask' }, { key: 'late', part: 'ask' }]);
 });
 
-test("the Task's answer ends the turn it answers, with whatever was said before it came", () => {
+test("a turn lasts while the Task's own work for it goes on, with whatever was said meanwhile", () => {
   const event = (id: string, n: number, kind: HistoryEvent['kind'], extra: Partial<HistoryEvent> = {}): HistoryEvent =>
     ({ id, at: at(n), taskId: 'T2', kind, fromChild: false, by: null, title: '', summary: '', state: null, ...extra });
   const main = { kind: 'main' } as const;
@@ -114,6 +114,19 @@ test("the Task's answer ends the turn it answers, with whatever was said before 
   const turns = historyTurnBoundaries(rows, causes as never);
   assert.deepEqual(turns.boundaries.map(turn => [turn.key, turn.result?.id]), [['words', 'asked'], ['next', 'next']]);
   assert.deepEqual(rows.map(row => turns.parts.get(row)?.key), ['next', 'words', 'words', 'words', 'words', 'words', 'words', 'words']);
+  // Before it answers, what the resumed Run says already keeps the turn open; a child's report does not.
+  const working = [...rows.filter(row => row.id !== 'asked' && row.id !== 'next'),
+    event('progress', 6, 'comment', { author: { kind: 'owner', profileKey: 'fake' }, runId: 'R2' })].sort(compareHistoryEvents);
+  assert.deepEqual(historyTurnBoundaries(working, causes as never).boundaries.map(turn => turn.key), ['words']);
+  const child = [...rows.filter(row => row.id !== 'asked' && row.id !== 'next'),
+    event('child', 6, 'report', { author: { kind: 'owner', profileKey: 'fake' }, fromChild: true, runId: 'R2' })].sort(compareHistoryEvents);
+  assert.deepEqual(historyTurnBoundaries(child, causes as never).boundaries.map(turn => turn.key), ['words', 'resume']);
+  // An earlier answer is no longer what the turn ended with, whether or not the Coordinator replied in between.
+  const twice = [...rows.filter(row => row.id !== 'next'),
+    event('first', 2, 'question', { author: { kind: 'owner', profileKey: 'fake' }, open: true, askedTo: 'user', runId: 'R2' })].sort(compareHistoryEvents);
+  const again = historyTurnBoundaries(twice, causes as never);
+  assert.deepEqual([again.boundaries.map(turn => [turn.key, turn.result?.id]), again.parts.get(twice.find(row => row.id === 'first')!)],
+    [[['words', 'asked']], { key: 'words', part: 'notice' }]);
 });
 
 test('a recorded send-back follows its linked instructions through repeated corrections, failure and release', async t => {
