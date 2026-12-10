@@ -1216,11 +1216,16 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // and holds until the next. Changes in tasks before a frame is painted share it; a change made inside a frame's
     // callbacks shares it with tasks after that frame is painted too, so a later change there may plan from that frame's start.
     const frame = Number(document.timeline?.currentTime ?? performance.now());
-    if (hadDirtyHeight || painted.current?.frame !== frame)
-      painted.current = { frame, was: spots.current, width: width.current, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn };
-    const { offsets, underWay, hidden, revealing } = painted.current;
-    const painting = painted.current.was;
-    const sameWidth = painted.current.width === room;
+    const snap = hadDirtyHeight
+      ? { frame, was: spots.current, width: width.current, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn }
+      : painted.current?.frame === frame
+        ? painted.current
+        : (painted.current = { frame, was: spots.current, width: width.current, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn });
+    // Do not retain stale pre-height-change coordinates in painted.current for a subsequent change in the same frame.
+    if (hadDirtyHeight) painted.current = null;
+    const { offsets, underWay, hidden, revealing } = snap;
+    const painting = snap.was;
+    const sameWidth = snap.width === room;
     spots.current = now;
     width.current = room;
     // The page's own clock, not the wall clock: it runs on whatever the date says.

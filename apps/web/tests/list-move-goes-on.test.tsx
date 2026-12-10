@@ -463,7 +463,8 @@ test("continuous ResizeObserver ticks during a height transition skip per-frame 
     ["c", "translateY(-30px)"],
   ]);
 
-  // A new row arriving while another row's height transition is still dirty keeps its own arrival animation.
+  // A new row arriving while another row's height transition is still dirty keeps its own arrival animation,
+  // and a second arrival in the same frame does not reuse stale pre-height-change coordinates for existing rows.
   moves.length = 0;
   body = 140;
   for (const cb of callbacks) {
@@ -476,6 +477,9 @@ test("continuous ResizeObserver ticks during a height transition skip per-frame 
   at(2500);
   rerender(<Watched rows={["arrived", "a", "new", "b", "c"]} words="closed" />);
   expect(moves.some(({ key }) => key === "arrived")).toBe(true);
+  moves.length = 0;
+  rerender(<Watched rows={["arrived2", "arrived", "a", "new", "b", "c"]} words="closed" />);
+  expect(moves.find(({ key }) => key === "b")?.from).toBe("translateY(-30px)");
 });
 
 test("mutations inside existing rows during initial settling defer re-measurement instead of forcing layout per mutation", async () => {

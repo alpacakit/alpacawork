@@ -179,10 +179,12 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     // Cached DOM queries within the feed, invalidated on every childList mutation inside the column.
     let cachedFeed: HTMLElement | null | undefined = undefined;
     let cachedRows: HTMLElement[] | null = null;
+    let cachedTopRows: Array<{ row: HTMLElement; index: number }> | null = null;
     let cachedReadingAnchors: HTMLElement[] | null = null;
     const invalidateDomCache = () => {
       cachedFeed = undefined;
       cachedRows = null;
+      cachedTopRows = null;
       cachedReadingAnchors = null;
     };
     const getFeed = () => {
@@ -190,8 +192,19 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       return cachedFeed;
     };
     const getRows = (feedEl: HTMLElement) => {
-      if (!cachedRows) cachedRows = Array.from(feedEl.querySelectorAll<HTMLElement>("li[data-report-key], li[data-working-row], li[data-work-row]"));
-      return cachedRows;
+      if (!cachedRows) {
+        cachedRows = Array.from(feedEl.querySelectorAll<HTMLElement>("li[data-report-key], li[data-working-row], li[data-work-row]"));
+        const topRows: Array<{ row: HTMLElement; index: number }> = [];
+        let currentTop: HTMLElement | null = null;
+        for (let i = 0; i < cachedRows.length; i++) {
+          const row = cachedRows[i]!;
+          if (currentTop && currentTop.contains(row)) continue;
+          currentTop = row;
+          topRows.push({ row, index: i });
+        }
+        cachedTopRows = topRows;
+      }
+      return { allRows: cachedRows, topRows: cachedTopRows! };
     };
     const getReadingAnchors = (feedEl: HTMLElement) => {
       if (!cachedReadingAnchors) cachedReadingAnchors = Array.from(feedEl.querySelectorAll<HTMLElement>("[data-reading-anchor]"));
@@ -315,7 +328,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       if (readingNodes.length) {
         anchors.push(...collectReadingAnchors(readingNodes, scrollTop, false, layout));
       }
-      const allRows = getRows(feedEl);
+      const { allRows, topRows } = getRows(feedEl);
       const parentTopCache = new Map<Element | null, number>();
       const rowTop = (row: HTMLElement) => {
         const parent = row.offsetParent as HTMLElement | null;
@@ -326,19 +339,20 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         }
         return row.offsetTop + parentTop - layout.columnTop;
       };
-      // Rows in the feed are laid out strictly top-to-bottom: binary-search the first row reaching scrollTop
-      // instead of linearly reading offsetTop/offsetHeight for every row above the viewport on every scroll event.
+      // Top-level rows are disjoint and monotonically ordered in both top and bottom, whereas nested rows end before
+      // their enclosing work row. Binary-search top-level rows, then walk forward from that top-level row in allRows so
+      // enclosing parent rows in view are never skipped.
       let start = 0;
-      let lo = 0, hi = allRows.length;
+      let lo = 0, hi = topRows.length;
       let monotonic = true;
       while (lo < hi) {
         const mid = (lo + hi) >>> 1;
-        const row = allRows[mid]!;
-        if (!live(row)) { monotonic = false; break; }
-        if (rowTop(row) + row.offsetHeight <= scrollTop) lo = mid + 1;
+        const entry = topRows[mid]!;
+        if (!live(entry.row)) { monotonic = false; break; }
+        if (rowTop(entry.row) + entry.row.offsetHeight <= scrollTop) lo = mid + 1;
         else hi = mid;
       }
-      start = monotonic ? lo : 0;
+      start = monotonic ? (lo < topRows.length ? topRows[lo]!.index : allRows.length) : 0;
       let rows = 0;
       for (let i = start; i < allRows.length; i++) {
         const row = allRows[i]!;

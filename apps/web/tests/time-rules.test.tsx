@@ -210,8 +210,8 @@ test("touch movement leaves the time guide closed", () => {
 
 test("arrow keys still move between adjacent stretches in the same minute even under 0.5px apart", () => {
   const strip = svg();
-  // Two stretches inside the same minute whose midpoints are 0.25px apart on a wide piece.
-  const closePieces: Piece[] = [{ kind: "run", from: 0, to: 10 * 60_000, x: 0, width: 60 }];
+  // Two stretches inside the same minute whose midpoints are 0.2px apart (2000ms / 600000ms * 60px = 0.2px < 0.5px).
+  const closePieces: Piece[] = [{ from: 0, to: 10 * 60_000, x0: 0, x1: 60, gap: false }];
   const stretches = [
     { from: 1_000, to: 2_000, count: 1, wait: false },
     { from: 3_000, to: 4_000, count: 1, wait: false },

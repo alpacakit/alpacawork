@@ -403,3 +403,45 @@ test("ordinary scrolling reuses cached DOM lists without writing scroll floor, p
   expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("");
   view.unmount();
 });
+
+test("scrolling inside an expanded work row still anchors the enclosing parent row when nested children end above scrollTop", async () => {
+  const scroll = stubLayout();
+  scroll.top = 0;
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    return this.dataset.top ? Number(this.dataset.top) : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.dataset.height ? Number(this.dataset.height) : 0;
+  });
+  function NestedColumn({ innerExtra = 0 }: { innerExtra?: number }) {
+    const content = useRef<HTMLDivElement>(null);
+    const placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, () => {});
+    return (
+      <div ref={content} data-reader-content style={{ position: "relative", height: 400, overflowY: "auto" }}>
+        <ul data-report-feed>
+          <li data-report-key="top0" data-motion-key="top0" data-top="0" data-height="100" />
+          <li data-work-row="w1" data-motion-key="w1" data-top="100" data-height={String(500 + innerExtra)}>
+            <ul>
+              <li data-report-key="c1" data-motion-key="c1" data-top="120" data-height="80" />
+              <li data-report-key="c2" data-motion-key="c2" data-top="200" data-height={String(80 + innerExtra)} />
+              <li data-report-key="c3" data-motion-key="c3" data-top={String(280 + innerExtra)} data-height="80" />
+            </ul>
+          </li>
+          <li data-report-key="after" data-motion-key="after" data-top={String(600 + innerExtra)} data-height="100" />
+        </ul>
+      </div>
+    );
+  }
+  const view = render(<NestedColumn />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  // Scroll inside w1 (100..600) past nested c1 (120..200) and c2 (200..280): w1 must still be the first held anchor.
+  scroll.top = 345;
+  area.dispatchEvent(new Event("scroll"));
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.workRow).toBe("w1");
+  // Growing inner c2 above scrollTop keeps w1 anchored at scrollTop 345 instead of shifting to c3 (425).
+  view.rerender(<NestedColumn innerExtra={80} />);
+  await Promise.resolve();
+  expect(scroll.top).toBe(345);
+  view.unmount();
+});
