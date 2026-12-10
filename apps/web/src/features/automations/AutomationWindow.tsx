@@ -27,7 +27,7 @@ import { readerOpenedByPress, useViewStore } from "@/state/view-store";
 import { openSettings } from "@/state/dialog-store";
 import { WindowWidthHandle } from "@/features/shell/docked-window";
 import { readerBox, type ReaderMode } from "@/features/reader/Reader";
-import { FrameButtons, HEAD_ROW, ListPager, readerHeadBox } from "@/features/reader/ReaderHeader";
+import { FrameButtons, HEAD_ROW, InsertButton, ListPager, readerHeadBox } from "@/features/reader/ReaderHeader";
 import { revealAutomationGroup, useAutomationListLayout } from "./list";
 import { automationAttention, failureRecovery } from "./attention";
 import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reader/TaskSheet";
@@ -40,14 +40,15 @@ import { usePrefetch } from "@/data/prefetch";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { DestinationRows } from "./Destinations";
 import { ReviewSummary } from "./ReviewSummary";
-import { pointInputAt } from "./input-badge";
+import { automationInDraft } from "@/features/coordinator/editor/draft";
+import { tokenText } from "@/domain/tokens";
 import { DeleteAutomationDialog } from "./DeleteAutomationDialog";
 import { Sender } from "./SignalSender";
 import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
 import type { Automation, Doc, Run, Version } from "./shape";
-import { aiName, aiWords, limitsText, reasonText, runWeight, taskStateText, whenNotes, whenText } from "./words";
+import { aiName, aiWords, limitsText, reasonText, runWeight, statsDurationText, taskStateText, whenNotes, whenText } from "./words";
 import { ENTRY_ROW, EntryFace } from "@/features/reader/EntryFace";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
@@ -71,10 +72,6 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
   useLayoutEffect(() => { if (group) revealAutomationGroup(group); }, [id, group]);
   // It comes in when a press opened it, as a task's window does; one a URL opened is simply there.
   useLayoutEffect(() => { if (pressed && mode !== "sheet") appear(box.current, mode === "overlay" ? "below" : "right"); }, []);
-  // The input talks about the automation open, on any face, until the window closes.
-  const name = automation?.name ?? null;
-  useEffect(() => { pointInputAt({ id, name }); }, [id, name]);
-  useEffect(() => () => pointInputAt(null), []);
   return <aside ref={box} aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
     onKeyDown={mode === "overlay" || sheet?.whole ? keepFocusInside : undefined} className={readerBox(mode)}>
     {canDock && <WindowWidthHandle label={t("reader:reader.resize")} />}
@@ -82,7 +79,11 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
     <header {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader border-transparent`}>
       <div className={`-mr-3 flex min-w-0 items-center overflow-x-clip pr-3 text-xs text-muted ${HEAD_MARK_GAP}`}>
         <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-2 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
-          <TaskId id={id} />
+          <div className={`flex flex-none items-center gap-0.5 narrow:gap-0 ${HEAD_ROW}`}>
+            <TaskId id={id} />
+            <InsertButton id={id} disabled={!automation}
+              onInsert={() => automation ? automationInDraft({ id, name: automation.name }, { pressed: true }) : false} />
+          </div>
           {automation?.builtin && <BuiltinMark />}
           {automation && (automation.enabled && !automation.awaitingEnable
             ? <Tag data-automation-status="on">{t("group.on")}</Tag>
@@ -415,6 +416,7 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
         </ReaderCardFrame>
       </li>)}
     </ol>
+    <AutomationStatsSection stats={automation.stats} />
     <SummaryGrid className="mb-0 mt-3 border-t border-rule pt-3 text-sm narrow:gap-y-0"><Fact name={t("about.limits")}>
       {limitsText(t, facts.limits)}
       {busiest > 0 && busiest >= facts.limits.perDay * 0.8 && <span className="text-muted">{t("join")}{t("about.nearLimit", { count: busiest })}</span>}
@@ -423,6 +425,31 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
     <ProgramSpecs docs={docs} />
     {!automation.builtin && <DeleteSection automation={automation} />}
   </div>;
+}
+
+function AutomationStatsSection({ stats }: { stats: Automation["stats"] }) {
+  const { t } = useTranslation("automations");
+  const { t: treeT } = useTranslation("tree");
+  return <dl data-automation-stats className="m-0 mt-3 grid grid-cols-3 gap-x-4 gap-y-2 border-t border-rule pt-3">
+    <div className="min-w-0">
+      <dt className="text-xs text-muted">{t("stats.calls")}</dt>
+      <dd data-automation-stat="calls" className="m-0 mt-0.5 text-sm font-semibold text-ink tabular-nums">
+        {t("list.runs", { count: stats.calls })}
+      </dd>
+    </div>
+    <div className="min-w-0">
+      <dt className="text-xs text-muted">{t("stats.duration")}</dt>
+      <dd data-automation-stat="duration" className="m-0 mt-0.5 text-sm font-semibold text-ink tabular-nums">
+        {statsDurationText(stats.durationMs, t, treeT)}
+      </dd>
+    </div>
+    <div className="min-w-0">
+      <dt className="text-xs text-muted">{t("stats.tokens")}</dt>
+      <dd data-automation-stat="tokens" className="m-0 mt-0.5 text-sm font-semibold text-ink tabular-nums">
+        {stats.tokens > 0 ? tokenText(stats.tokens) : "—"}
+      </dd>
+    </div>
+  </dl>;
 }
 
 function MadeTasksSection({ automationId }: { automationId: string }) {

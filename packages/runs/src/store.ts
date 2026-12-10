@@ -6,13 +6,13 @@ import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, statSync } from '
 import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync } from 'node:sqlite';
 import { hasCode, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { controlDatabasePath, currentControlConnection, inTransaction, touch, type TransactionBegin, openControlDatabase,
+import { addAutomationStats, controlDatabasePath, currentControlConnection, inTransaction, touch, type TransactionBegin, openControlDatabase,
   type DatabaseOptions } from '@alpacawork/db';
 import { RUN_ENDED_STATES, RUN_RESULT_LIMIT, RUN_ROLE, coordinatorRunRecordSchema, runFolder, runNumber, runRecordSchema,
   runtimeRunRecordSchema, type CoordinatorRunRecord, type RunRecord, type RunResultState, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
 import { DELIVERY_STATE, actorSchema, requestPurposeSchema, type DeliveryState, type RequestMode } from '@alpacawork/contract/control';
-import { isSeatContinuation, type AiRow, type AiStackPrefix } from '@alpacawork/contract';
+import { isSeatContinuation, runUsage, runUsageMs, runUsageSource, runUsageTokens, totalTokenCounters, type AiRow, type AiStackPrefix } from '@alpacawork/contract';
 import { requestActionReasonSchema, type TaskActor } from '@alpacawork/raw';
 import { canTransition } from './rules.js';
 import { storageOperation } from './record-codec.js';
@@ -312,6 +312,8 @@ export class RunStore {
               CASE WHEN result_state = 'pending' AND ? IN ('failed','cancelled') THEN 'missing'
               ELSE result_state END WHERE id = ?`).run(JSON.stringify(record), record.state, n);
             touch(this.db, { kind: 'run', id: record.id });
+            if (record.task !== null && (RUN_ENDED_STATES as readonly string[]).includes(record.state))
+              this.recordOriginAutomationRun(record.task, before, record);
           });
         },
         rebindQueued: (input, { aiStack, prompt }) => {
@@ -341,17 +343,39 @@ export class RunStore {
           if (result.text !== null && Buffer.byteLength(result.text, 'utf8') > RUN_RESULT_LIMIT)
             throw new Problem(PROBLEM_CODE.invalidInput, 'Final reply is too large', undefined, { reason: { kind: 'final_reply_too_large' } });
           storageOperation(() => {
-            const { resultState } = this.checkUpdate(record, n);
+            const { before, resultState } = this.checkUpdate(record, n);
             if (resultState !== 'pending')
               throw new Problem(PROBLEM_CODE.conflict, 'Run cannot be finished twice or changed', undefined, { reason: { kind: 'run_cannot_finished_twice_or_changed' } });
             this.db.prepare('UPDATE runs SET record = ?, result = ?, result_state = ? WHERE id = ?')
               .run(JSON.stringify(record), result.text, result.state, n);
             touch(this.db, { kind: 'run', id: record.id });
+            if (record.task !== null) this.recordOriginAutomationRun(record.task, before, record);
           });
         },
       };
       try { return callback(transaction); } finally { life.end(); }
     });
+  }
+  /** Add an ended task Run's duration and tokens to its originating automation and notify incremental sync. */
+  private recordOriginAutomationRun(taskId: string, before: RuntimeRunRecord, after: RuntimeRunRecord) {
+    const row = this.db.prepare(`WITH RECURSIVE ancestors(id, parent_id) AS (
+      SELECT id, parent_id FROM tasks WHERE external_id = ?
+      UNION ALL
+      SELECT t.id, t.parent_id FROM tasks t JOIN ancestors a ON t.id = a.parent_id
+    )
+    SELECT json_extract(l.entry, '$.origin.automationId') AS automation_id
+    FROM ancestors a CROSS JOIN task_log l ON l.task_id = a.id AND l.ordinal = 0
+    WHERE json_extract(l.entry, '$.actor.kind') = 'automation'
+      AND coalesce(json_extract(l.entry, '$.origin.trial'), 0) = 0
+    LIMIT 1`).get(taskId);
+    if (typeof row?.automation_id !== 'string') return;
+    const prev = endedRunStats(before);
+    const next = endedRunStats(after);
+    addAutomationStats(this.db, { externalId: row.automation_id }, {
+      durationMs: Math.max(0, next.durationMs - prev.durationMs),
+      tokens: Math.max(0, next.tokens - prev.tokens),
+    });
+    touch(this.db, { kind: 'automation', id: row.automation_id });
   }
   /** Both state-only updates and final reply commits enforce the same Run invariants. */
   private checkUpdate(record: RuntimeRunRecord, n: number, rebind = false) {
@@ -380,5 +404,16 @@ export class RunStore {
       }, begin, callback);
     } finally { this.active = false; }
   }
+}
+
+function endedRunStats(record: RuntimeRunRecord): { durationMs: number; tokens: number } {
+  if (!(RUN_ENDED_STATES as readonly string[]).includes(record.state)) return { durationMs: 0, tokens: 0 };
+  const contribution = runUsage(runUsageSource(record));
+  if (!contribution) return { durationMs: 0, tokens: 0 };
+  const counters = runUsageTokens(contribution);
+  return {
+    durationMs: runUsageMs(contribution, null),
+    tokens: counters ? totalTokenCounters(counters) : 0,
+  };
 }
 

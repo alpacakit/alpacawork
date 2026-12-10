@@ -409,11 +409,14 @@ export const automationWeekSchema = z.strictObject({
 export const automationDaySchema = z.strictObject({
   arrivals: count, done: count, failed: count, skipped: count, tasks: count,
 });
+export const automationStatsSchema = z.strictObject({
+  calls: count, durationMs: count, tokens: count,
+});
 export const automationProgramViewSchema = z.strictObject({
   builtin: name.nullable(),
   id: automationIdSchema, project: taskIdSchema, name, hash: digestSchema, enabled: z.boolean(), disabledReason: z.string().nullable(),
   latest: automationVersionSchema, live: automationVersionSchema.nullable(), awaitingEnable: z.boolean(),
-  everEnabled: z.boolean(), nextAt: date.nullable(), day: automationDaySchema, week: automationWeekSchema,
+  everEnabled: z.boolean(), nextAt: date.nullable(), day: automationDaySchema, week: automationWeekSchema, stats: automationStatsSchema,
   hook: z.strictObject({ exists: z.boolean() }), pendingSignal: z.strictObject({ count: positive, firstAt: date, lastAt: date }).nullable(),
   lastRun: automationProgramRunSchema.nullable(), attention: automationAttentionSchema,
 });
@@ -426,7 +429,7 @@ const listedVersion = z.strictObject({
 });
 export const automationListEntrySchema = automationProgramViewSchema.pick({
   builtin: true, id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
-  awaitingEnable: true, everEnabled: true, nextAt: true, day: true, hook: true, pendingSignal: true, attention: true,
+  awaitingEnable: true, everEnabled: true, nextAt: true, day: true, stats: true, hook: true, pendingSignal: true, attention: true,
 }).extend({
   latest: listedVersion, live: listedVersion.nullable(),
   lastRun: automationProgramRunSchema.pick({ number: true, state: true, at: true, lastAt: true }).extend({

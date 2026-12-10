@@ -4,7 +4,7 @@ import {
 } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { effectiveTaskState, type TaskBaseState } from '@alpacawork/raw';
-import { touch } from '@alpacawork/db';
+import { addAutomationStats, touch } from '@alpacawork/db';
 import { automationLocalDay, bundleLifecycle, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation } from './bundle-store.js';
 
 const WEEK_MS = 7 * 86_400_000;
@@ -183,6 +183,11 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
         .run(automation.uuid, number, outcome.report || null, outcome.output ? JSON.stringify(outcome.output) : null, at);
     }
   }
+  if (live) {
+    const startedAt = typeof row.started_at === 'string' ? Date.parse(row.started_at) : NaN;
+    const durationMs = Number.isFinite(startedAt) ? Math.max(0, Math.round(now.getTime() - startedAt)) : 0;
+    addAutomationStats(db, { uuid: automation.uuid }, { calls: Number(row.count), durationMs });
+  }
   failRunningOperations(db, key);
   settleBundleSignalReceipts(db, key, at, savedNumber);
   touchBundleRun(db, automation, savedNumber);
@@ -213,7 +218,7 @@ export function closeRehearsalBundleRuns(db: DatabaseSync, at: Date): void {
   const finishedAt = at.toISOString();
   const rows = db.prepare(`UPDATE automation_runs SET state=CASE WHEN run_started_at IS NULL THEN 'skipped' ELSE 'stopped' END,
     phase=NULL,attempt=NULL,finished_at=?,version=version+1,reason_kind='off',reason='Preserved from the stopped workspace'
-    WHERE state='running' RETURNING automation_id,number`).all(finishedAt);
+    WHERE state='running' RETURNING automation_id,number,mode,count,started_at`).all(finishedAt);
   const ids = new Map<string, string>();
   const externalId = db.prepare('SELECT external_id FROM automations WHERE id=?');
   for (const row of rows) {
@@ -221,6 +226,11 @@ export function closeRehearsalBundleRuns(db: DatabaseSync, at: Date): void {
     const id = ids.get(uuid) ?? String(externalId.get(uuid)!.external_id);
     ids.set(uuid, id);
     const number = Number(row.number);
+    if (row.mode === 'live') {
+      const startedAt = typeof row.started_at === 'string' ? Date.parse(row.started_at) : NaN;
+      const durationMs = Number.isFinite(startedAt) ? Math.max(0, Math.round(at.getTime() - startedAt)) : 0;
+      addAutomationStats(db, { uuid }, { calls: Number(row.count), durationMs });
+    }
     settleBundleSignalReceipts(db, { uuid, number }, finishedAt);
     touchBundleRun(db, { id }, number);
   }
@@ -467,7 +477,7 @@ function recentBundleDays(db: DatabaseSync, uuids: string, now: Date) {
 }
 
 function bundleReadStates(db: DatabaseSync, uuids: string) {
-  const rows = db.prepare(`SELECT a.id,
+  const rows = db.prepare(`SELECT a.id, a.total_calls, a.total_duration_ms, a.total_tokens,
     (SELECT json_object('count',r.count,'firstAt',r.at,'lastAt',r.last_at)
       FROM automation_runs r WHERE r.automation_id=a.id AND r.state='waiting') AS waiting,
     (SELECT json_object('kind','failed','at',r.finished_at,'run',r.number,'reason',r.reason,'reasonKind',r.reason_kind)
@@ -500,6 +510,12 @@ function bundleBaseView(a: BundleAutomation, row: DbRow, savedAt: string) {
   };
 }
 
+const rowStats = (row: DbRow) => ({
+  calls: Number(row.total_calls ?? 0),
+  durationMs: Number(row.total_duration_ms ?? 0),
+  tokens: Number(row.total_tokens ?? 0),
+});
+
 export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAutomation, now: Date, includeSource = false): AutomationProgramView {
   const latest = bundleVersionView(db, root, a, a.latest, now, includeSource);
   const live = a.live ? a.latest === a.live ? latest : bundleVersionView(db, root, a, a.live, now, includeSource) : null;
@@ -507,7 +523,7 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   const ids = JSON.stringify([a.uuid]), state = bundleReadStates(db, ids).get(a.uuid)!;
   const day = recentBundleDays(db, ids, now).get(a.uuid)!;
   return {
-    ...bundleBaseView(a, state, latest.savedAt), latest, live, day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
+    ...bundleBaseView(a, state, latest.savedAt), latest, live, day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 }, stats: rowStats(state),
     lastRun: state.last_run_number === null ? null : readBundleRun(db, a, Number(state.last_run_number)),
     week: recentBundleWeek(db, a, limits.timezone, now),
   };
@@ -528,10 +544,12 @@ export function bundleListEntries(db: DatabaseSync, automations: BundleAutomatio
     const latest = saved.get(a.latest)!, live = a.live ? saved.get(a.live)!.view : null;
     const { when, timezone } = live ?? latest.view;
     const day = days.get(a.uuid)!;
+    const state = states.get(a.uuid)!;
     const run = byOwner.get(a.uuid);
     const evidence = run && details.get(runKey(run.automation_id, run.number));
-    return { ...bundleBaseView(a, states.get(a.uuid)!, latest.savedAt), latest: latest.view, live,
+    return { ...bundleBaseView(a, state, latest.savedAt), latest: latest.view, live,
       day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
+      stats: rowStats(state),
       week: { operations: weekOperations(actions.get(a.uuid), weekDay(timezone, now)) },
       lastRun: run ? {
         number: Number(run.number), state: run.state as AutomationRunSummary['state'], at: String(run.at), lastAt: String(run.last_at),

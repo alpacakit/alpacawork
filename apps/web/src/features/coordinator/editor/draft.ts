@@ -8,7 +8,7 @@ import { create } from 'zustand';
 import { useLayoutEffect, useMemo } from 'react';
 import { useStoredDraft, useDraftStore, draftKey, transferDraft, writeDrafts } from '@/features/forms/draft-store';
 import { useWorkspaceInfo } from '@/data/queries';
-import { useConversation, type AnswerAt } from '../coordinator';
+import { useConversation, type AnswerAt, type FocusAt } from '../coordinator';
 import { NARROW_QUERY } from '@/state/view-store';
 import { draftDocument, emptyDocument, hasReaderOperation, filterDocument, inlines, toggleAnswer, replyIn, replyTo, documentSchema, taskLabel, sameAnswer, automationIn, aboutAutomation, type AutomationBadge, type Document, type Inline } from './document';
 import { badged, closed, composing, edited, observed, offered, unbadged, withLine } from './lifecycle';
@@ -99,18 +99,17 @@ export function registerCoordinatorField(element: HTMLElement, commit: () => voi
   return () => { if (coordinatorField === field) coordinatorField = null; };
 }
 type Editor = TiptapEditor;
-/** What the input's focus goes right after: an answer's chip, or a task's label (`{ label: <its id> }`). */
-type FocusAt = AnswerAt | { label: string };
 /** Right after that chip or label in the editor's document, where its words are written; null when it is not there. */
 function afterAtom(editor: Editor, at: FocusAt) {
   let found = null as number | null;
   editor.state.doc.descendants((node, pos) => {
     if ('label' in at ? node.type.name === 'taskLabel' && node.attrs.id === at.label
+      : 'automation' in at ? node.type.name === 'automationLabel' && node.attrs.id === at.automation
       : node.type.name === 'answerLabel' && sameAnswer(node.attrs as AnswerAt, at)) found = pos + node.nodeSize;
     return found === null;
   });
   // After a label, past the space put in with it, where # leaves the caret.
-  if (found !== null && 'label' in at && editor.state.doc.textBetween(found, Math.min(found + 1, editor.state.doc.content.size)) === ' ') found += 1;
+  if (found !== null && ('label' in at || 'automation' in at) && editor.state.doc.textBetween(found, Math.min(found + 1, editor.state.doc.content.size)) === ' ') found += 1;
   return found;
 }
 /** The committed editor and its connected surface deliver the same pending handoff. */
@@ -216,7 +215,7 @@ export function automationInDraft(target: { id: string; name: string } | 'new', 
   if (!writableEntry(key)) return false;
   const badge: AutomationBadge = target === 'new' ? { id: 'new', name: '' } : { id: target.id as AutomationBadge['id'], name: target.name };
   mutateInput(key, values => badged(values, badge, pressed));
-  if (pressed) focusCoordinator();
+  if (pressed) focusCoordinator(target === 'new' ? true : { automation: target.id });
   return true;
 }
 /**

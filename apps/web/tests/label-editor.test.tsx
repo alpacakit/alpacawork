@@ -13,8 +13,7 @@ import { beginPlaceholders } from '../src/features/coordinator/editor/snippet-pl
 import { LabelEditor } from '../src/features/coordinator/editor/LabelEditor';
 import { CoordinatorCard } from '../src/features/coordinator/CoordinatorCard';
 import { useViewStore } from '../src/state/view-store';
-import { automationInDraft, replyInDraft, useInputDraft } from '../src/features/coordinator/editor/draft';
-import { pointInputAt } from '../src/features/automations/input-badge';
+import { automationInDraft, automationLeftDraft, replyInDraft, useInputDraft } from '../src/features/coordinator/editor/draft';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { taskLabel, textDocument, replyTo, replyIn, inlines, emptyDocument, hasContent, automationIn, aboutAutomation, type Document } from '../src/features/coordinator/editor/document';
 import { useDraftStore } from '../src/features/forms/draft-store';
@@ -531,13 +530,13 @@ test.each([['new', 'A2106'], ['A2106', 'new']] as const)('a refused message sent
   expect(automationIn(input.doc)?.id).toBe(next);
 });
 
-test('the automation shown in settings is the badge of an input with nothing written, and leaves with it', () => {
+test('the automation shown in the panel is the badge of an input with nothing written, and leaves with it', () => {
   mount();
-  act(() => pointInputAt({ id: 'A2106', name: 'Morning digest' }));
+  act(() => input.observe({ panel: { kind: 'automation', id: 'A2106', title: 'Morning digest' }, project: null }));
   expect(automationIn(input.doc)?.id).toBe('A2106');
-  act(() => pointInputAt({ id: 'A7', name: 'Other' }));
+  act(() => input.observe({ panel: { kind: 'automation', id: 'A7', title: 'Other' }, project: null }));
   expect(automationIn(input.doc)?.id).toBe('A7');
-  act(() => pointInputAt(null));
+  act(() => input.close('A7'));
   expect(automationIn(input.doc)).toBeUndefined();
 });
 
@@ -545,11 +544,11 @@ test('away from the automations, a badge left from before (a reload) comes off a
   mount();
   // Put in by a page before this one: nothing here pointed the input at it.
   act(() => { automationInDraft({ id: 'A15', name: 'Every minute' }); });
-  act(() => pointInputAt(null));
+  act(() => automationLeftDraft(null));
   expect(automationIn(input.doc)).toBeUndefined();
   act(() => { automationInDraft({ id: 'A15', name: 'Every minute' }); });
   act(() => { current().commands.focus('end'); current().commands.insertContent('make it 8:30'); });
-  act(() => pointInputAt(null));
+  act(() => automationLeftDraft(null));
   expect(automationIn(input.doc)?.id).toBe('A15');
 });
 
