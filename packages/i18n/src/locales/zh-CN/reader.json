@@ -451,6 +451,10 @@
     },
     "checklist": {
       "afterThis": "此请求之后",
+      "boundary": {
+        "afterNg": "NG 之后",
+        "reopened": "重新检查"
+      },
       "clean": "无未提交的更改",
       "commit": "提交 {{commit}}",
       "dirty": "有未提交的更改",
@@ -458,7 +462,7 @@
       "event": {
         "added": "添加到检查清单",
         "excluded": "设为不适用",
-        "reopened": "改回未检查"
+        "reopened": "重新检查"
       },
       "excluded": "不适用 {{n}}",
       "exit": "退出码 {{code}}",
@@ -473,9 +477,14 @@
       "howHereCommand": "在本项目中，用以下命令检查",
       "howLabel": "检查方式",
       "made": "本任务专用的检查",
+      "method": {
+        "review": "其他 AI",
+        "self": "自行检查",
+        "test": "脚本"
+      },
       "ng": "未通过 {{n}}",
       "noCommit": "提交未知",
-      "nth": "第 {{n}} 次检查：{{what}}",
+      "nth": "结果 {{n}}：{{what}}",
       "ok": "通过 {{ok}}/{{total}}",
       "pass": "通过条件",
       "passedBefore": "本次请求之前已通过（{{n}} 项）",
@@ -499,7 +508,7 @@
         "bodyUnknown": "未记录正文",
         "heading": "检查经过",
         "newestFirst": "最新优先",
-        "nthResult": "第{{n}}次 {{what}}",
+        "nthResult": "结果 {{n}} {{what}}",
         "oldestFirst": "最早优先",
         "relation": {
           "answer": "回答",
@@ -510,7 +519,6 @@
         "runStart": "开始执行",
         "show": "显示",
         "source": "来源",
-        "sourceUnknown": "无法确认来源",
         "skillsNone": "本次执行未读取",
         "skillsNoneInPart": "已读取的部分记录中没有",
         "skillsPartial": "仅依据部分记录",
@@ -522,7 +530,8 @@
         "countResults_other": "结果 {{count}}",
         "countSaid_other": "往来 {{count}}",
         "countRuns_other": "执行 {{count}}",
-        "gapBefore": "第{{n}}次之前的经过",
+        "gapBefore": "结果 {{n}} 之前的经过",
+        "gapBeforeResult": "此结果之前的经过",
         "gapBeforeEvent": "“{{what}}”之前的经过",
         "gapAfter": "之后的经过",
         "gapAll": "目前的经过"
@@ -534,11 +543,16 @@
         "none": "所有检查在本次请求之前均已通过",
         "ok": "通过 {{n}}"
       },
+      "uncounted": {
+        "earlier": "上一轮 · 不计入",
+        "excluded": "已排除 · 不计入"
+      },
       "unchecked": "未检查 {{n}}",
       "unread": "无法加载检查清单",
       "via": {
         "api": "AI 报告（API）",
         "migration": "沿用之前的完成条件",
+        "ng": "手动报告 NG",
         "result": "AI 报告",
         "test": "运行了测试"
       }

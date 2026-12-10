@@ -1,5 +1,5 @@
 import type { ChecklistTimelineActor, ChecklistTimelineEntry, TaskChecklistView } from "@alpacawork/contract";
-import type { Try } from "./turn-checks";
+import type { CheckResult } from "./turn-checks";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
 type Event = Item["events"][number];
@@ -9,7 +9,7 @@ type Conversation = Extract<ChecklistTimelineEntry, { kind: "conversation" }>;
 
 /** What a check's timeline is read by: each result, and each time the check itself was reopened or set aside. */
 export type Anchor =
-  | { kind: "result"; id: string; at: string; item: Try; after: boolean }
+  | { kind: "result"; id: string; at: string; item: CheckResult; after: boolean }
   | { kind: "check_event"; id: string; at: string; event: Exclude<Event, { kind: "ok" | "ng" }> };
 
 /** One Run's work between two anchors, drawn on one line: who ran it, whether it started here, what it read and compacted. */
@@ -38,7 +38,8 @@ const time = (at: string) => Date.parse(at);
  * in a fold in the same order as the anchors.
  */
 export function timelineSegments(anchors: readonly Anchor[], entries: readonly ChecklistTimelineEntry[], order: "asc" | "desc"): Segment[] {
-  const sorted = [...anchors].sort((a, b) => time(a.at) - time(b.at) || (a.kind === b.kind ? a.id.localeCompare(b.id) : a.kind === "check_event" ? -1 : 1));
+  const seq = (anchor: Anchor) => anchor.kind === "result" ? anchor.item.event.seq : anchor.event.seq;
+  const sorted = [...anchors].sort((a, b) => time(a.at) - time(b.at) || seq(a) - seq(b));
   const buckets: ChecklistTimelineEntry[][] = sorted.map(() => []);
   const tail: ChecklistTimelineEntry[] = [];
   for (const entry of entries) {

@@ -468,6 +468,10 @@
     },
     "checklist": {
       "afterThis": "After this request",
+      "boundary": {
+        "afterNg": "After NG",
+        "reopened": "Reopened"
+      },
       "clean": "no uncommitted changes",
       "commit": "commit {{commit}}",
       "dirty": "uncommitted changes",
@@ -490,6 +494,11 @@
       "howHereCommand": "In this project, checked with this command",
       "howLabel": "Check method",
       "made": "Only for this task",
+      "method": {
+        "review": "Peer AI",
+        "self": "Self-check",
+        "test": "Script"
+      },
       "ng": "Failed {{n}}",
       "noCommit": "commit unknown",
       "nth": "Result {{n}}: {{what}}",
@@ -527,7 +536,6 @@
         "runStart": "Run started",
         "show": "Show",
         "source": "Source",
-        "sourceUnknown": "Source unavailable",
         "skillsNone": "none read in this run",
         "skillsNoneInPart": "none in the part of the record read",
         "skillsPartial": "from part of the record",
@@ -543,6 +551,7 @@
         "countRuns_one": "{{count}} run",
         "countRuns_other": "{{count}} runs",
         "gapBefore": "Leading to #{{n}}",
+        "gapBeforeResult": "Leading to this result",
         "gapBeforeEvent": "Leading to “{{what}}”",
         "gapAfter": "Since then",
         "gapAll": "So far"
@@ -554,11 +563,16 @@
         "none": "All checks passed before this request",
         "ok": "Passed {{n}}"
       },
+      "uncounted": {
+        "earlier": "Earlier round · not counted",
+        "excluded": "Set aside · not counted"
+      },
       "unchecked": "Not checked yet {{n}}",
       "unread": "Couldn't load the checklist",
       "via": {
         "api": "Reported by the AI (API)",
         "migration": "Carried over from done conditions",
+        "ng": "NG reported manually",
         "result": "Reported by the AI",
         "test": "Ran the test"
       }

@@ -46,7 +46,8 @@ function renderChecklist() {
   useViewStore.setState({ view: "checklist:T1" });
   return render(ui(<HistoryChecklist />));
 }
-const rowWords = (root: ParentNode) => [...root.querySelectorAll("li li button")].map(row => row.textContent!.replace(/turns\.checklist\.status\.(ng|ok|unchecked|excluded)/g, ""));
+const rowName = (row: Element) => row.textContent!.replace(/turns\.checklist\.(?:status\.(?:ok|ng|unchecked|excluded)|method\.(?:review|self|test))/g, "");
+const rowWords = (root: ParentNode) => [...root.querySelectorAll("li li button")].map(rowName);
 
 test("the checklist lists NG items, then unchecked ones, within each group, and the groups with open items first", async () => {
   const settled = group("Settled", [item("settledOk", "ok"), item("settledOut", "excluded")]);
@@ -77,7 +78,7 @@ const waiting = item("waiting", "ok", [added("2026-12-04T09:00:00Z"), sent(5, "o
 const foldersOf = (list: Element) => [...list.querySelectorAll(":scope > li:not(:has(> [data-passed-before]))")].map(folder => [folder.querySelector("div")!.textContent,
   ...[...folder.querySelectorAll(":scope > ul > li > button")].map(row => {
     const runs = row.querySelector("[data-check-runs]");
-    const name = row.textContent!.replace(runs?.textContent ?? "", "").replace(/turns\.checklist\.status\.(ng|ok|unchecked)/g, "");
+    const name = rowName(row).replace(runs ? rowName(runs) : "", "");
     return runs ? `${name}: ${[...runs.children].map(run => run.lastElementChild!.textContent).join(" > ")}` : name;
   })]);
 
@@ -231,7 +232,8 @@ test("a closed line under its words reads every try in order and its latest roun
   expect(marks.querySelector("[data-check-latest]")!.textContent).toContain("turns.checklist.timeline.nthResult 7");
   expect([...marks.querySelectorAll(".sr-only")].map(each => each.textContent)).toEqual(
     [2, 3, 4, 5, 6].map(n => `turns.checklist.timeline.nthResult ${n}`));
-  expect(trail(reopenedRow!)).toBeNull();
+  expect(trail(reopenedRow!)!.textContent).toContain("turns.checklist.boundary.reopened");
+  expect(trail(reopenedRow!)!.querySelector("[data-check-latest]")).toBeNull();
   expect(trail(excludedRow!)).toBeNull();
 });
 
@@ -293,7 +295,7 @@ test("a check reopened or set aside after a result keeps that result readable wi
     expect(said(row)).toBe("");
     tryMarks(row)[0]!.click();
     await waitFor(() => expect(shown(row)).toContain(note));
-    expect(trail(row)).toBeNull();
+    expect(trail(row)?.querySelector("[data-check-latest]") ?? null).toBeNull();
   }
 });
 

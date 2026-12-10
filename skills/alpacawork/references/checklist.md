@@ -46,6 +46,7 @@ Check an item when its result will still hold, not when it is first possible.
 
 - **While the direction is open.** Until the user has chosen among options or agreed to the plan, check only what the question needs. Details that a different direction would redo (how a screen looks, wording, tests of the built code) wait until the direction is settled.
 - **When the direction changes.** An answer or instruction that changes what was built voids the results on what it changes: the owner reopens those items (`task checklist reopen`) and excludes those that no longer apply. A send-back first ties its fault to an item ([After a send-back or a fault the user found](#after-a-send-back-or-a-fault-the-user-found)). The checklist then shows what this turn still has to check.
+- **After a change or a fix.** Compare the item’s previous target and conditions with the current ones. Reuse its recorded result if it checked the same target under the same conditions. Check again where the change can affect the result or the fix needs verification after an NG. Include any regression checks the change calls for.
 - **Before a question.** Read `task checklist get` and name in the question the items it bears on that are unchecked or NG, and why (for example, a check due after the merge).
 - **Before done.** A done report is refused while an item is unchecked or NG. When an NG cannot be fixed, or an item cannot be checked before done, ask the user how to proceed instead, and exclude the item if they answer to finish as it is ([Writing items](#writing-items)).
 
@@ -56,7 +57,7 @@ The CLI pins the item's version when the check starts (a review request pins it 
 | Way to verify | Who sends OK | How |
 |---|---|---|
 | `test` | owner or member | Wrap the command: `task checklist test C3 -- pnpm test:quick`. It sends OK on exit code 0 and NG otherwise, and records the command and the commit. `task checklist ok` is refused for a test item. |
-| `review` | only the member named for the item | The owner names the items in a request to a placed member: `task request --agent <member placement> --review C5,C6`. The member sends `task checklist ok C5` or `task checklist ng C5` for each. After fixing an NG, the owner names the item again in the next request to the same reviewer. |
+| `review` | only the member named for the item | The owner names the items that need a result in a request to a placed member: `task request --agent <member placement> --review C5,C6`. The member sends `task checklist ok C5` or `task checklist ng C5` for each. After fixing an NG, the owner names the item again in the next request to the same reviewer. |
 | `self` | owner or member | `task checklist ok C3` after checking the real thing. |
 
 - `task checklist ok` and `task checklist ng` need `--note`: one line that starts with what you found or what fails, then the evidence. The screen shows it with the result, sometimes only its start.
