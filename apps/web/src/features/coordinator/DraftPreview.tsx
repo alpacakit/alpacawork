@@ -2,11 +2,12 @@ import { ReplyLabelText } from './ReplyLabel';
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { TaskIcon } from '@/components/ui/state-label';
+import { UseMark } from '@/components/ui/use-mark';
 import { taskIndex } from '@/data/queries';
 import { useWorkspaceSelector } from '@/data/workspace-store';
 import { cn } from '@/lib/utils';
 import type { Document, Inline } from './editor/document';
-import { AUTOMATION_FACE, LabelFace, SkillMark, TaskLabelText, AnswerLabelText, AutomationLabelText, ProjectLabelText, projectFace } from './LabelFace';
+import { AUTOMATION_FACE, LabelFace, TaskLabelText, AnswerLabelText, AutomationLabelText, ProjectLabelText, projectFace } from './LabelFace';
 import { useProjectMarks } from '@/data/project-marks';
 
 type Label = Exclude<Inline, { type: 'text' | 'hardBreak' }>;
@@ -67,7 +68,7 @@ export const DraftPreview = memo(function DraftPreview({ preview, placeholder }:
     }
     // No × follows it here, so its right side takes the left's room.
     if (label.type === 'answerLabel') return <LabelFace kind="answer" className="pr-2"><AnswerLabelText n={label.attrs.n} name={label.attrs.name} /></LabelFace>;
-    return <LabelFace kind="skill"><SkillMark />{label.attrs.name}</LabelFace>;
+    return <LabelFace kind="skill"><UseMark kind="skill" />{label.attrs.name}</LabelFace>;
   }), [labels, tasks, marks]);
   const count = fit && fit.of === labels ? Math.min(fit.count, labels.length) : labels.length;
   useLayoutEffect(() => {
