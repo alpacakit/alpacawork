@@ -701,8 +701,8 @@
   "update": {
     "card": {
       "afterRuns": "Can be installed once agents stop",
-      "afterRunsBody_one": "This version installs only after the working agent stops. Send the coordinator the pause instruction: it tells the agent to stop at a good point, or stops it immediately if the agent can't be reached.",
-      "afterRunsBody_other": "This version installs only after the {{count}} working agents stop. Send the coordinator the pause instruction: it tells the working agents to stop at a good point, and immediately stops any it can't reach.",
+      "afterRunsBody_one": "This version installs only after the working agent stops. Send the coordinator the pause instruction: it tells the agent to stop at a good point, or stops it if the agent can't receive instructions while working.",
+      "afterRunsBody_other": "This version installs only after the {{count}} working agents stop. Send the coordinator the pause instruction: it tells the working agents to stop at a good point, and stops any that can't receive instructions while working.",
       "applying": "Switching to the new version…",
       "applyingBody": "The screen is unavailable for a moment and comes back when it ends.",
       "attention": "The switch stopped partway",
@@ -760,7 +760,7 @@
       "targets": "What gets updated",
       "targetsNote": "alpacawork and the skills that come with it move to the new version together. No skill needs updating on its own."
     },
-    "pauseInstruction": "I'm updating alpacawork to {{version}}. Put the tasks with working agents on hold and tell those agents to stop at a good point. Immediately stop any you can't reach.",
+    "pauseInstruction": "I'm updating alpacawork to {{version}}. Put the tasks with working agents on hold and tell those agents to stop at a good point. Stop any agents that can't receive instructions while working.",
     "postpone": "Postpone",
     "reload": "Reload",
     "resumeHint": "If you paused agents for the update, ask the coordinator to resume them.",
