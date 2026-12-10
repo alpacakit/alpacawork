@@ -1,4 +1,4 @@
-import { touch } from '@alpacawork/db';
+import { addAutomationStats, touch } from '@alpacawork/db';
 import { createHmac, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -113,6 +113,10 @@ function finishOperation(db: DatabaseSync, ctx: BundleOperationContext, record: 
     record.id);
   db.prepare('UPDATE automation_operation_data SET data=? WHERE operation_id=?')
     .run(operationData(record, result && ('evidence' in result ? result.evidence : result.value)), record.id);
+  if (record.name === 'ai.ask' && !isTrial(ctx) && ctx.automation && 'runNumber' in ctx.target && usage) {
+    const tokens = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
+    if (tokens > 0) addAutomationStats(db, { uuid: ctx.automation.uuid }, { tokens });
+  }
   operationTouch(db, ctx);
 }
 

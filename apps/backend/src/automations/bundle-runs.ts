@@ -4,7 +4,7 @@ import {
 } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { effectiveTaskState, type TaskBaseState } from '@alpacawork/raw';
-import { touch } from '@alpacawork/db';
+import { addAutomationStats, touch } from '@alpacawork/db';
 import { automationLocalDay, bundleLifecycle, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation } from './bundle-store.js';
 
 const WEEK_MS = 7 * 86_400_000;
@@ -183,6 +183,11 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
         .run(automation.uuid, number, outcome.report || null, outcome.output ? JSON.stringify(outcome.output) : null, at);
     }
   }
+  if (live) {
+    const startedAt = typeof row.started_at === 'string' ? Date.parse(row.started_at) : NaN;
+    const durationMs = Number.isFinite(startedAt) ? Math.max(0, Math.round(now.getTime() - startedAt)) : 0;
+    addAutomationStats(db, { uuid: automation.uuid }, { calls: Number(row.count), durationMs });
+  }
   failRunningOperations(db, key);
   settleBundleSignalReceipts(db, key, at, savedNumber);
   touchBundleRun(db, automation, savedNumber);
@@ -213,7 +218,7 @@ export function closeRehearsalBundleRuns(db: DatabaseSync, at: Date): void {
   const finishedAt = at.toISOString();
   const rows = db.prepare(`UPDATE automation_runs SET state=CASE WHEN run_started_at IS NULL THEN 'skipped' ELSE 'stopped' END,
     phase=NULL,attempt=NULL,finished_at=?,version=version+1,reason_kind='off',reason='Preserved from the stopped workspace'
-    WHERE state='running' RETURNING automation_id,number`).all(finishedAt);
+    WHERE state='running' RETURNING automation_id,number,mode,count,started_at`).all(finishedAt);
   const ids = new Map<string, string>();
   const externalId = db.prepare('SELECT external_id FROM automations WHERE id=?');
   for (const row of rows) {
@@ -221,6 +226,11 @@ export function closeRehearsalBundleRuns(db: DatabaseSync, at: Date): void {
     const id = ids.get(uuid) ?? String(externalId.get(uuid)!.external_id);
     ids.set(uuid, id);
     const number = Number(row.number);
+    if (row.mode === 'live') {
+      const startedAt = typeof row.started_at === 'string' ? Date.parse(row.started_at) : NaN;
+      const durationMs = Number.isFinite(startedAt) ? Math.max(0, Math.round(at.getTime() - startedAt)) : 0;
+      addAutomationStats(db, { uuid }, { calls: Number(row.count), durationMs });
+    }
     settleBundleSignalReceipts(db, { uuid, number }, finishedAt);
     touchBundleRun(db, { id }, number);
   }
@@ -467,7 +477,7 @@ function recentBundleDays(db: DatabaseSync, uuids: string, now: Date) {
 }
 
 function bundleReadStates(db: DatabaseSync, uuids: string) {
-  const rows = db.prepare(`SELECT a.id,
+  const rows = db.prepare(`SELECT a.id, a.total_calls, a.total_duration_ms, a.total_tokens,
     (SELECT json_object('count',r.count,'firstAt',r.at,'lastAt',r.last_at)
       FROM automation_runs r WHERE r.automation_id=a.id AND r.state='waiting') AS waiting,
     (SELECT json_object('kind','failed','at',r.finished_at,'run',r.number,'reason',r.reason,'reasonKind',r.reason_kind)
@@ -500,73 +510,11 @@ function bundleBaseView(a: BundleAutomation, row: DbRow, savedAt: string) {
   };
 }
 
-function bundleStats(db: DatabaseSync, automations: readonly Pick<BundleAutomation, 'uuid' | 'id'>[]) {
-  const empty = { calls: 0, durationMs: 0, tokens: 0 };
-  if (!automations.length) return new Map<string, typeof empty>();
-  const selected = JSON.stringify(automations.map(a => [a.uuid, a.id]));
-  const rows = db.prepare(`WITH selected(uuid, external_id) AS (
-      SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)
-    ),
-    own_runs AS (
-      SELECT r.automation_id AS uuid,
-        coalesce(sum(r.count), 0) AS calls,
-        coalesce(sum(CASE WHEN r.started_at IS NOT NULL AND r.finished_at IS NOT NULL
-          THEN max(0, CAST(round((julianday(r.finished_at) - julianday(r.started_at)) * 86400000) AS INTEGER))
-          ELSE 0 END), 0) AS duration_ms
-      FROM selected s JOIN automation_runs r ON r.automation_id = s.uuid
-      WHERE r.mode = 'live' AND r.state <> 'waiting'
-      GROUP BY r.automation_id
-    ),
-    own_ai AS (
-      SELECT o.automation_id AS uuid,
-        coalesce(sum(coalesce(o.input_tokens, 0) + coalesce(o.output_tokens, 0)), 0) AS tokens
-      FROM selected s CROSS JOIN automation_operations o ON o.automation_id = s.uuid
-      WHERE o.name = 'ai.ask' AND o.preview_id IS NULL AND o.trial = 0
-      GROUP BY o.automation_id
-    ),
-    made_tasks(uuid, task_id, external_id) AS (
-      SELECT s.uuid, t.id, t.external_id
-      FROM selected s
-      JOIN task_log l ON l.ordinal = 0
-        AND json_extract(l.entry, '$.actor.kind') = 'automation'
-        AND json_extract(l.entry, '$.origin.automationId') = s.external_id
-        AND coalesce(json_extract(l.entry, '$.origin.trial'), 0) = 0
-      JOIN tasks t ON t.id = l.task_id
-      UNION
-      SELECT m.uuid, c.id, c.external_id
-      FROM made_tasks m JOIN tasks c ON c.parent_id = m.task_id
-    ),
-    task_runs AS (
-      SELECT m.uuid,
-        coalesce(sum(CASE WHEN json_extract(r.record, '$.started_at') IS NOT NULL AND json_extract(r.record, '$.ended_at') IS NOT NULL
-          THEN max(0, CAST(round((julianday(json_extract(r.record, '$.ended_at')) - julianday(json_extract(r.record, '$.started_at'))) * 86400000) AS INTEGER))
-          ELSE 0 END), 0) AS duration_ms,
-        coalesce(sum(
-          coalesce(json_extract(r.record, '$.usage.run.input'), 0)
-          + coalesce(json_extract(r.record, '$.usage.run.output'), 0)
-          + coalesce(json_extract(r.record, '$.usage.run.cacheRead'), 0)
-          + coalesce(json_extract(r.record, '$.usage.run.cacheWrite'), 0)
-        ), 0) AS tokens
-      FROM made_tasks m
-      CROSS JOIN runs r ON r.task_id = m.external_id
-      WHERE r.state IN ('succeeded', 'failed', 'cancelled')
-        AND json_extract(r.record, '$.pids.agent') IS NOT NULL
-      GROUP BY m.uuid
-    )
-    SELECT s.uuid,
-      coalesce(r.calls, 0) AS calls,
-      coalesce(r.duration_ms, 0) + coalesce(tr.duration_ms, 0) AS duration_ms,
-      coalesce(ai.tokens, 0) + coalesce(tr.tokens, 0) AS tokens
-    FROM selected s
-    LEFT JOIN own_runs r ON r.uuid = s.uuid
-    LEFT JOIN own_ai ai ON ai.uuid = s.uuid
-    LEFT JOIN task_runs tr ON tr.uuid = s.uuid`).all(selected);
-  return new Map(rows.map(row => [String(row.uuid), {
-    calls: Number(row.calls ?? 0),
-    durationMs: Number(row.duration_ms ?? 0),
-    tokens: Number(row.tokens ?? 0),
-  }]));
-}
+const rowStats = (row: DbRow) => ({
+  calls: Number(row.total_calls ?? 0),
+  durationMs: Number(row.total_duration_ms ?? 0),
+  tokens: Number(row.total_tokens ?? 0),
+});
 
 export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAutomation, now: Date, includeSource = false): AutomationProgramView {
   const latest = bundleVersionView(db, root, a, a.latest, now, includeSource);
@@ -574,9 +522,8 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   const { when, limits } = (live ?? latest).facts;
   const ids = JSON.stringify([a.uuid]), state = bundleReadStates(db, ids).get(a.uuid)!;
   const day = recentBundleDays(db, ids, now).get(a.uuid)!;
-  const stats = bundleStats(db, [a]).get(a.uuid)!;
   return {
-    ...bundleBaseView(a, state, latest.savedAt), latest, live, day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 }, stats,
+    ...bundleBaseView(a, state, latest.savedAt), latest, live, day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 }, stats: rowStats(state),
     lastRun: state.last_run_number === null ? null : readBundleRun(db, a, Number(state.last_run_number)),
     week: recentBundleWeek(db, a, limits.timezone, now),
   };
@@ -586,7 +533,7 @@ export function bundleListEntries(db: DatabaseSync, automations: BundleAutomatio
   if (!automations.length) return [];
   const ids = JSON.stringify(automations.map(a => a.uuid));
   const versions = listedBundleVersions(db, ids), states = bundleReadStates(db, ids);
-  const days = recentBundleDays(db, ids, now), actions = recentBundleActions(db, ids, now), stats = bundleStats(db, automations);
+  const days = recentBundleDays(db, ids, now), actions = recentBundleActions(db, ids, now);
   const keys = JSON.stringify([...states.values()].filter(row => row.last_run_number !== null).map(row => [row.id, row.last_run_number]));
   const lastRuns = db.prepare(`SELECT r.automation_id,r.number,r.state,r.at,r.last_at
     FROM json_each(?) i JOIN automation_runs r ON r.automation_id=json_extract(i.value,'$[0]') AND r.number=json_extract(i.value,'$[1]')`).all(keys);
@@ -597,11 +544,12 @@ export function bundleListEntries(db: DatabaseSync, automations: BundleAutomatio
     const latest = saved.get(a.latest)!, live = a.live ? saved.get(a.live)!.view : null;
     const { when, timezone } = live ?? latest.view;
     const day = days.get(a.uuid)!;
+    const state = states.get(a.uuid)!;
     const run = byOwner.get(a.uuid);
     const evidence = run && details.get(runKey(run.automation_id, run.number));
-    return { ...bundleBaseView(a, states.get(a.uuid)!, latest.savedAt), latest: latest.view, live,
+    return { ...bundleBaseView(a, state, latest.savedAt), latest: latest.view, live,
       day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
-      stats: stats.get(a.uuid)!,
+      stats: rowStats(state),
       week: { operations: weekOperations(actions.get(a.uuid), weekDay(timezone, now)) },
       lastRun: run ? {
         number: Number(run.number), state: run.state as AutomationRunSummary['state'], at: String(run.at), lastAt: String(run.last_at),

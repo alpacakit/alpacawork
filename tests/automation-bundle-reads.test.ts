@@ -5,10 +5,10 @@ import {
   automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramViewResultSchema, type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 import { errorBody } from '@alpacawork/core';
-import { keepControlChanges, touch } from '@alpacawork/db';
+import { addAutomationStats, keepControlChanges, touch } from '@alpacawork/db';
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
 import {
-  appendBundleSignal, bundleAutomationView, enqueueBundleRun, settleBundleRun,
+  appendBundleSignal, bundleAutomationView, enqueueBundleRun, pruneBundleHistory, settleBundleRun,
 } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import {
@@ -197,20 +197,18 @@ test('automation stats aggregate live runs, ai.ask tokens, and descendant task r
     db.prepare('UPDATE automation_runs SET started_at=?,run_started_at=? WHERE automation_id=? AND number=?')
       .run('2026-01-08T01:00:00.000Z', '2026-01-08T01:00:01.000Z', live.uuid, run1.number);
     settleBundleRun(db, live, run1.number, when('2026-01-08T01:00:05Z'), { state: 'done' });
-    const projectUuid = String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(project)!.id);
-    db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,preview_id,ordinal,name,at,local_day,workspace_day,target,outcome,trial,input_tokens,output_tokens)
-      VALUES ('op-live',?,?,?,NULL,1,'ai.ask',?,'2026-01-08','2026-01-08',NULL,'done',0,100,50),
-             ('op-trial',?,?,?,NULL,2,'ai.ask',?,'2026-01-08','2026-01-08',NULL,'done',1,999,999)`).run(
-      projectUuid, live.uuid, run1.number, '2026-01-08T01:00:02.000Z',
-      projectUuid, live.uuid, run1.number, '2026-01-08T01:00:02.000Z',
-    );
+    addAutomationStats(db, { uuid: live.uuid }, { tokens: 150 });
 
-    // 2. Folded skipped runs (2 calls) + trial run (ignored) + waiting signal (ignored)
+    // 2. Folded skipped runs 8 hours apart (1s each -> 2s total, NOT 8h!) + trial run (ignored) + waiting signal (ignored)
     const skip = { state: 'skipped', kind: 'daily_limit', reason: 'Daily limit' } as const;
     const skip1 = admit(db, live, 'skip-1', '2026-01-08T02:00:00Z');
+    db.prepare('UPDATE automation_runs SET started_at=? WHERE automation_id=? AND number=?')
+      .run('2026-01-08T02:00:00.000Z', live.uuid, skip1.number);
     settleBundleRun(db, live, skip1.number, when('2026-01-08T02:00:01Z'), skip);
-    const skip2 = admit(db, live, 'skip-2', '2026-01-08T02:01:00Z');
-    settleBundleRun(db, live, skip2.number, when('2026-01-08T02:01:01Z'), skip);
+    const skip2 = admit(db, live, 'skip-2', '2026-01-08T10:00:00Z');
+    db.prepare('UPDATE automation_runs SET started_at=? WHERE automation_id=? AND number=?')
+      .run('2026-01-08T10:00:00.000Z', live.uuid, skip2.number);
+    settleBundleRun(db, live, skip2.number, when('2026-01-08T10:00:01Z'), skip);
     const trial = admit(db, live, 'trial-1', '2026-01-08T02:02:00Z', 'trial');
     db.prepare('UPDATE automation_runs SET started_at=? WHERE automation_id=? AND number=?')
       .run('2026-01-08T02:02:00.000Z', live.uuid, trial.number);
@@ -266,9 +264,9 @@ test('automation stats aggregate live runs, ai.ask tokens, and descendant task r
 
   const before = readList();
   assert.deepEqual(before.automations.find(row => row.id === a.id)?.stats, {
-    calls: 3, durationMs: 15_000, tokens: 1_150,
+    calls: 3, durationMs: 17_000, tokens: 1_150,
   });
-  assert.deepEqual(readOne().stats, { calls: 3, durationMs: 15_000, tokens: 1_150 });
+  assert.deepEqual(readOne().stats, { calls: 3, durationMs: 17_000, tokens: 1_150 });
 
   // 4. Finishing an agent run on a child task touches the origin automation and updates incremental list cursor
   const childAgent = await request(childTask);
@@ -278,6 +276,10 @@ test('automation stats aggregate live runs, ai.ask tokens, and descendant task r
   assert.equal(delta.automations.length, 1);
   assert.equal(delta.automations[0]!.id, a.id);
   assert.deepEqual(delta.automations[0]!.stats, {
-    calls: 3, durationMs: 22_000, tokens: 1_350,
+    calls: 3, durationMs: 24_000, tokens: 1_350,
   });
+
+  // 5. Pruning old automation runs never shrinks canonical cumulative stats
+  await bundleNowWrite(root, db => pruneBundleHistory(db, when('2026-06-01T00:00:00Z')));
+  assert.deepEqual(readOne().stats, { calls: 3, durationMs: 24_000, tokens: 1_350 });
 });

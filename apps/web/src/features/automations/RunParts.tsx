@@ -9,6 +9,7 @@ import { formatClock } from "@/domain/time";
 import { usePrefetch } from "@/data/prefetch";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { followTask } from "@/features/coordinator/follow-task";
+import { HISTORY_INSET } from "@/features/reader/DayHead";
 import { useMadeTaskState, useRunDetail, useRunStop } from "./data";
 import type { Automation, Facts, Operation, Run, RunDetail } from "./shape";
 import { operationText, outcomeWord, runLine, taskStateText, usd } from "./words";
@@ -61,9 +62,10 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
   }, [autoOpen]);
   const line = runLine(t, run);
   const failed = run.state === "failed";
-  return <li data-automation-run={run.number} data-run-state={run.state} className={cn("border-b border-rule", autoOpen && "bg-row-picked/40")}>
+  return <li data-automation-run={run.number} data-run-state={run.state}
+    className={cn(HISTORY_INSET, "border-b border-rule last:border-b-0 transition-colors hover:bg-row-pointed", autoOpen && "bg-row-picked/40 hover:bg-row-picked/50")}>
     <div ref={headRef} className="relative grid grid-cols-[3.25rem_auto_minmax(0,1fr)] items-baseline gap-x-3 py-2.5 text-sm narrow:grid-cols-[2.75rem_auto_minmax(0,1fr)] narrow:py-3">
-      <span className="tabular-nums">{formatClock(run.at)}</span>
+      <span className="tabular-nums text-muted">{formatClock(run.at)}</span>
       <span className={cn("text-xs whitespace-nowrap", failed ? "font-semibold text-error" : "text-muted")}>{outcomeWord(t, run)}
         {run.kind === "trial" && <span data-automation-trial className="ms-1 text-muted">{t("origin.trial")}</span>}</span>
       <span className={cn("min-w-0 [overflow-wrap:anywhere]", run.state === "skipped" && "text-muted")}>
@@ -94,7 +96,7 @@ function StopRun({ automation, run }: { automation: string; run: Run }) {
 function RunOpened({ automation, run, facts }: { automation: string; run: Run; facts: Facts }) {
   const { t } = useTranslation("automations");
   const detail = useRunDetail(automation, run, true);
-  return <div data-automation-run-detail className="mb-3 ms-[3.25rem] rounded-md border border-line p-3 text-sm narrow:ms-0">
+  return <div data-automation-run-detail className="mb-2.5 rounded-md border border-line bg-well/40 p-3 text-sm narrow:mb-3">
     {detail.error ? <ReadFailure what={t("runs.detailFailed")} error={detail.error} retry={() => detail.refetch()} />
       : !detail.data ? <PendingRegion pending shape="rows" />
       : <RunFacts run={detail.data} facts={facts} />}

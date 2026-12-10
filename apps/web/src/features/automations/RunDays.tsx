@@ -1,7 +1,8 @@
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { DayHead } from "@/features/reader/DayHead";
+import { DayHead, HISTORY_BLEED } from "@/features/reader/DayHead";
 import { SectionHead } from "@/features/tree/SectionHead";
+import { cn } from "@/lib/utils";
 import { dayHeading } from "@/domain/day-clock";
 import { sameCalendarDay } from "@/domain/time";
 import { useNow } from "@/state/clock";
@@ -18,7 +19,7 @@ export function RunDays({ runs, row, directory }: { runs: readonly Run[]; row: (
     if (!days.length || !sameCalendarDay(days.at(-1)!.at, at)) days.push({ at, runs: [] });
     days.at(-1)!.runs.push(run);
   }
-  return <div data-automation-run-days className="[--day-head:1.5rem] [--gutter:0px] [--history-sticky-edge:0px]">
+  return <div data-automation-run-days className={cn("[--day-head:1.5rem] [--gutter:0px] [--history-sticky-edge:0px]", !directory && HISTORY_BLEED)}>
     {days.map(day => {
       const counts = dayCounts(day.runs);
       const parts: { key: string; text: string; error?: boolean }[] = [];
@@ -36,7 +37,7 @@ export function RunDays({ runs, row, directory }: { runs: readonly Run[]; row: (
         </Fragment>)}
       </span>;
       const heading = directory ? dayHeading(day.at, today, people, i18n.language) : null;
-      return <section key={day.at} className="mb-2">
+      return <section key={day.at} data-day={directory ? undefined : day.at} className={directory ? "mb-2" : undefined}>
         {heading ? <SectionHead id={String(day.at)} first name={[sameCalendarDay(day.at, today) ? people("day.today") : heading.name, heading.date].filter(Boolean).join(" ")}
           className="w-full narrow:h-auto narrow:py-1">{summary}</SectionHead>
           : <DayHead at={day.at} today={today}>{summary}</DayHead>}
