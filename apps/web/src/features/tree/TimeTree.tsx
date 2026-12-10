@@ -296,16 +296,21 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // row goes and moves under it, so that row's picture is drawn in the list and held where it was seen; a row that leaves
   // for another reason (a fold) keeps the state it had and is drawn as before. This runs before the motion below.
   const drawnRows = useRef<Set<string>>(new Set()), rowStates = useRef(new Map<string, string>()), finishedLeaving = useRef<Set<string>>(new Set());
+  const finishedBefore = useRef(closedCounts.finished);
   useLayoutEffect(() => {
     const drawn = new Set(drawnTaskIds(tree));
-    // A row the home list still lists has only been folded away; one it no longer lists has left the list's data (its
-    // task finished or was stopped or moved), and one that was already finished left a page of finished tasks being folded.
+    // A row the home list still lists has only been folded away. One it no longer lists left the list's data; it is a
+    // completion only if its task has finished now, or a task finished in this change (a move leaves it unfinished).
     const listed = new Set(home.rows.map(row => row.taskId));
+    const completed = closedCounts.finished > finishedBefore.current;
     const leaving = new Set<string>();
     for (const id of drawnRows.current) {
-      const before = rowStates.current.get(id);
-      if (!drawn.has(id) && !listed.has(id) && before && !isFinished(before)) leaving.add(id);
+      if (drawn.has(id) || listed.has(id)) continue;
+      const before = rowStates.current.get(id), now = index.byId.get(id)?.state;
+      if (!before || isFinished(before)) continue;
+      if (completed || now && isFinished(now)) leaving.add(id);
     }
+    finishedBefore.current = closedCounts.finished;
     finishedLeaving.current = leaving;
     drawnRows.current = drawn;
     const states = new Map(rowStates.current);

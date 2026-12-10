@@ -992,10 +992,10 @@ function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, 
     // top on the screen then; a fold's row stands at the place it was read at.
     held.push({ item, moved, left: moved ? spot.left - (scrollSeen - spot.scrollLeft) : spot.left, top: spot.top + base, animation: null });
   }
-  const settle = (acrossOnly: boolean) => {
-    const places = held.filter(({ item }) => item.isConnected).map(({ item }) => ({ item, at: item.getBoundingClientRect() }));
+  const settle = (acrossOnly: boolean, subset = held) => {
+    const places = subset.filter(({ item }) => item.isConnected).map(({ item }) => ({ item, at: item.getBoundingClientRect() }));
     for (const { item, at } of places) {
-      const place = held.find(each => each.item === item)!;
+      const place = subset.find(each => each.item === item)!;
       const dx = place.left - at.left, dy = place.top - at.top;
       if (Math.abs(dx) >= 0.5) item.style.left = `${(Number.parseFloat(item.style.left) || 0) + dx}px`;
       if (!acrossOnly && Math.abs(dy) >= 0.5) item.style.top = `${(Number.parseFloat(item.style.top) || 0) + dy}px`;
@@ -1027,7 +1027,8 @@ function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, 
   for (const place of moving) place.animation = place.item.getAnimations().at(-1) ?? null;
   // Across only, and only while the picture fades: the list closes up under it (up and down) as it should, and a reader's
   // reading position moving the list is the list's own. Across, either of the two above would carry it away; put it back.
-  const keep = () => settle(true);
+  // Only a finished row's picture is held: a fold's pictures are drawn as they always were.
+  const keep = () => settle(true, moving);
   const stop = () => scroller.removeEventListener("scroll", keep);
   const live = () => moving.some(({ item, animation }) => item.isConnected && !!animation && animation.playState !== "finished" && animation.playState !== "idle");
   // Until the fades end (they may wait for a surface to rest), and no longer: a fade taken away ends the loop with it.
