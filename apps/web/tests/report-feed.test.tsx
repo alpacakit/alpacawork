@@ -190,7 +190,7 @@ test("what the Coordinator asked for your words is a row above them that reads i
   expect(document.querySelector("[data-instruction-work]")).toBeNull();
 });
 
-test("what the Coordinator passed on with no reply to tell it keeps a row, whose slip names the owner of the Task being read", async () => {
+test("what the Coordinator passed on with no reply to tell it yet stands on the reply's slip, whose line names the owner of the Task being read", async () => {
   await inEnglish();
   onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
   const turn = (part: "ask" | "covered") => ({ key: "D4", part });
@@ -198,8 +198,10 @@ test("what the Coordinator passed on with no reply to tell it keeps a row, whose
     { id: "R4", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D4", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
     { id: "D4", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", turn: turn("ask") }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const row = await waitFor(() => document.querySelector<HTMLElement>('[data-report-key$=":R4"]')!);
-  expect(row.querySelector("[data-row-slip] [data-task-slip]")?.textContent).toBe("Request passed to the owner");
+  // The reply's row stands before the reply is written: what was passed on is its slip, so nothing moves when it arrives.
+  const reply = await waitFor(() => document.querySelector<HTMLElement>('[data-reply-of$=":D4"]')!);
+  expect(document.querySelector('[data-report-key$=":R4"]')).toBeNull();
+  expect(reply.querySelector("[data-row-slips] [data-slip-records$=':R4'] button[aria-expanded]")?.textContent).toBe("Request passed to the owner");
 });
 
 test("an address naming what the Coordinator passed on lands on its reply's slip, opened", async () => {

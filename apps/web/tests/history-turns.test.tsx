@@ -223,13 +223,18 @@ test("a turn's rail: what was passed on of your words stands right above them, n
   const first = said("first", 5, "report", owner, you), later = said("later", 9, "question", owner, you, { currentWait: true });
   const turn: FeedTurn = { key: "t", at: 0, head: head("c"), above: [later, first], work: [], asks: [ask], passed: new Map([["ask", [older, newer]]]), told: [] };
   const rail = turnRail(turn, { from: owner, to: owner }, true);
-  expect(rail.map(place => place.row?.key ?? place.part)).toEqual(["later", "first", "work", "newer", "older", "ask"]);
-  expect(rail.map(place => place.part === "record" ? place.passed : null)).toEqual([false, false, null, true, true, false]);
+  // The reply's row stands from the start, with no words of its own yet: what was passed on of your words has no row
+  // of its own, so nothing has to move when the reply is written.
+  expect(rail.map(place => place.row?.key ?? place.part)).toEqual(["later", "first", "work", replyKey("ask"), "ask"]);
+  expect(rail.map(place => place.part)).toEqual(["record", "record", "work", "reply", "record"]);
+  expect(rail.map(place => place.part === "record" ? place.passed : null)).toEqual([false, false, null, null, false]);
+  expect(rail[3]).toMatchObject({ part: "reply", handed: [newer, older] });
+  expect(rail[3]!.row!.report.description ?? null).toBeNull();
   // The work stands under the report that ended the turn; how it was taken stands under the question that waits on you.
   expect(rail[0]).toMatchObject({ verdicts: true });
   expect(rail[1]).toMatchObject({ verdicts: false });
-  // With no reply yet, your words hand up to what was passed on of them.
-  expect(rail.map(place => place.hands)).toEqual([false, false, true, true, false, true]);
+  // Your words hand up to the reply, and the reply to the work it passed a request on to.
+  expect(rail.map(place => place.hands)).toEqual([false, false, true, true, true]);
 });
 
 test("a turn's rail: a dialogue is your words and, right above them, the Coordinator's reply, which holds what it passed on of them and hands up to the work", () => {
@@ -259,9 +264,13 @@ test("a turn's rail: a dialogue is your words and, right above them, the Coordin
   expect(reply).toMatchObject({ key: "reply:ask", report: { key: "ask", text: "", description: "I asked the owner." }, flow: { from: coordinator, to: you }, name: { ends: [{ party: "coordinator" }, { party: "you" }] } });
   expect(words).toMatchObject({ key: "ask", report: { text: "ask", description: null }, flow: { from: you, to: coordinator } });
   expect(words.report.answerFiles).toBeUndefined();
-  // The same row read again is the same two rows; your words with no reply yet are one row.
+  // The same row read again is the same two rows; a dialogue is two rows even before the reply is written, so the row
+  // does not change shape when it arrives.
   expect(dialogueRows(ask)!.reply).toBe(reply);
-  expect(dialogueRows(said("alone", 1, "dialogue", you, coordinator))).toBeNull();
+  const alone = dialogueRows(said("alone", 1, "dialogue", you, coordinator))!;
+  expect(alone.reply).toMatchObject({ key: "reply:alone", report: { text: "" } });
+  expect(alone.reply.report.description ?? null).toBeNull();
+  expect(alone.words).toMatchObject({ key: "alone", report: { text: "alone" } });
 });
 
 test("a turn's rail: your answer stands where you gave it, says which question it answers, and ends that question only right over it", () => {
