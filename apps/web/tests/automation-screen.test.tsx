@@ -268,8 +268,8 @@ test("trial choices reuse the opening candidates and each successful preview", a
   const data = screenData(tree());
   seedAutomations(data, listOf([fine]), { A2: [] });
   const candidates = [
-    { ...serverCandidate("s1"), title: "First notice", hasMore: true },
-    { ...serverCandidate("s2"), title: "Second notice", hasMore: true },
+    { ...serverCandidate("s1"), title: "Request received", hasMore: true },
+    { ...serverCandidate("s2"), title: "Request received", hasMore: true },
     serverCandidate("short"),
   ], example = { service: "api" };
   const trial = { directEffects: false };
@@ -282,7 +282,8 @@ test("trial choices reuse the opening candidates and each successful preview", a
     if (path.includes("automation/trial-candidate-detail")) {
       const ref = new URL(path, "http://localhost").searchParams.get("event")!;
       expansions.push(ref);
-      return { title: candidates.find(candidate => candidate.ref === ref)!.title, fields: [["payload", "same prefix " + ref + " suffix"]] };
+      return { title: candidates.find(candidate => candidate.ref === ref)!.title,
+        fields: [["title", "Request received"], ["task", ref === "s1" ? "Assign to East" : "Assign to West"]] };
     }
     if (path.includes("automation/preview")) {
       const input = body as { event?: string };
@@ -300,18 +301,18 @@ test("trial choices reuse the opening candidates and each successful preview", a
   fireEvent.click(document.querySelector("[data-automation-try]")!);
   await waitFor(() => expect(document.querySelectorAll("[data-automation-try-event]")).toHaveLength(3));
   expect(reads).toEqual([]);
-  expect(text('[data-automation-try-event="s1"]')).toContain("First notice");
-  expect(text('[data-automation-try-event="s2"]')).toContain("Second notice");
+  expect(text('[data-automation-try-event="s1"]')).toContain("Request received");
+  expect(text('[data-automation-try-event="s2"]')).toContain("Request received");
   const short = document.querySelector('[data-automation-try-candidate-expand="short"]');
   if (short) fireEvent.click(short);
   expect(expansions).toEqual([]);
-  for (const ref of ["s1", "s2"]) {
+  for (const [ref, assignment] of [["s1", "Assign to East"], ["s2", "Assign to West"]]) {
     const expand = document.querySelector(`[data-automation-try-candidate-expand="${ref}"]`)!;
     fireEvent.click(expand);
-    await waitFor(() => expect(text(`[data-automation-try-event="${ref}"]`)).toContain(ref + " suffix"));
+    await waitFor(() => expect(text(`[data-automation-try-event="${ref}"]`)).toContain(assignment));
     fireEvent.click(expand);
     fireEvent.click(expand);
-    await waitFor(() => expect(text(`[data-automation-try-event="${ref}"]`)).toContain(ref + " suffix"));
+    await waitFor(() => expect(text(`[data-automation-try-event="${ref}"]`)).toContain(assignment));
   }
   expect(expansions).toEqual(["s1", "s2"]);
   expect(reads).toEqual([]);

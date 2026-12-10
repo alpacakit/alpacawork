@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { AutomationTrialCandidate } from "@alpacawork/contract/automation-program";
+import { automationSignalTitleKeys, type AutomationTrialCandidate } from "@alpacawork/contract/automation-program";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { PendingRegion } from "@/components/ui/loadable";
@@ -160,7 +160,14 @@ function TrialEvent({ candidate, automation, session, radio, selected, onSelect 
   const { fields, title: heading } = expanded ? detail.data ?? candidate : candidate;
   const named = fields.find(([key, value]) => `${key}: ${value}` === heading);
   const title = named ? fieldsText(t, candidate.kind, [named]) : heading;
-  const details = fields.filter(field => field !== named && field[0] !== "task" && field[1] !== title);
+  const details = fields.filter(field => {
+    if (field === named) return false;
+    const [key, value] = field;
+    if (candidate.kind === "signal") {
+      return value !== heading || !automationSignalTitleKeys.some(titleKey => titleKey === key);
+    }
+    return key !== "task" && value !== title;
+  });
   useEffect(() => {
     if (expanded) return;
     const stopTitle = titleBox.current && watchCut(titleBox.current, setTitleCut);
