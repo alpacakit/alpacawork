@@ -23,7 +23,7 @@ Apply this check again when another row becomes relevant. Reuse a skill already 
 
 If you were launched through the agent's own subagent feature (such as `spawn_agent`) as the delegate for a one-off job, do the actual work within the scope the caller stated explicitly, and return the result and what you verified to the caller. Do not decide from the presence or absence of the Run mark (`ALPACAWORK_RUN`) to act as a coordinator or an owner; hand task state changes, questions and agent placements back to the caller. This is a distinction in how work is divided; it grants no CLI or API permissions.
 
-Otherwise, if you have the Run mark, read the file for the role that alpacawork's system instructions name: [references/owner.md](references/owner.md) for an owner, [references/member.md](references/member.md) for a member. If you have no mark, you are the coordinator; read [references/coordinator.md](references/coordinator.md). Do not infer your role from the wording of the request text; decide it from the Run mark and the system instructions.
+Otherwise, if you have the Run mark, your role is the one alpacawork's system instructions name; if you have no mark, you are the coordinator. Read the file for your role (the first rows of the second table below). Do not infer your role from the wording of the request text; decide it from the Run mark and the system instructions.
 
 | Name on the screen | CLI value | What it does |
 |---|---|---|
@@ -31,10 +31,13 @@ Otherwise, if you have the Run mark, read the file for the role that alpacawork'
 | Owner | `responsible` | Is responsible for the result of one task. Is launched by alpacawork. Chooses whether to do the work itself, assign members, or split the task into child tasks, and reports with `task report --state done` when finished |
 | Member | `member` | Is assigned by an owner to the owner's own task. Works on the owner's instructions and returns the result to the owner in its final reply. Does not change states and does not ask questions |
 
-Besides the file for your role, read the following according to the situation.
+Read the file for your role, and the others according to the situation.
 
 | Reader | Situation | What to read |
 |---|---|---|
+| Owner | Always, when the system instructions name you the owner | [Owner](references/owner.md) |
+| Member | Always, when the system instructions name you a member | [Member](references/member.md) |
+| Coordinator | Always, when you have no Run mark | [Coordinator](references/coordinator.md) |
 | Coordinator and owner | Before creating a task or sending a request or an answer | [Tasks and requests: the common procedure](references/request.md) |
 | Coordinator and owner | When woken; when asking or answering a question; when reporting the end or accepting; when handling a hold or a failure; when stopping a Run or stopping a task | The relevant section of [Delivery and completion](references/lifecycle.md) |
 | Coordinator | When installing or updating alpacawork itself, or connecting from another device or conversation; when preparing a project for the first time | [Setup](references/setup.md) |
