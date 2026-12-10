@@ -90,10 +90,10 @@ function trialOperations(db: DatabaseSync, previewId: string) {
       d.data ->> '$.input.ai' AS ai, d.data ->> '$.input.request' AS request,
       d.data ->> '$.result.status' AS http_status,
       CASE WHEN o.name='tasks.create' THEN d.data ->> '$.result.id' END AS preview_task
-    FROM automation_operations o LEFT JOIN automation_operation_data d ON o.name!='ai.ask' AND d.operation_id=o.id
-    WHERE o.preview_id=? AND (o.name='ai.ask'
-      OR o.name IN (SELECT value FROM json_each(?)) AND json_extract(d.data,'$.replaced')=1)
-    ORDER BY o.ordinal,o.id`).all(previewId, previewWrites);
+    FROM automation_operations o LEFT JOIN automation_operation_data d
+      ON d.operation_id=CASE WHEN o.name IN (SELECT value FROM json_each($writes)) THEN o.id END
+    WHERE o.preview_id=$preview AND (o.name='ai.ask' OR json_extract(d.data,'$.replaced')=1)
+    ORDER BY o.ordinal,o.id`).all({ $preview: previewId, $writes: previewWrites });
 }
 
 /** Each content address is immutable. Publish the ESM tree only after every file is written. */
