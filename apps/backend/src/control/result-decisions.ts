@@ -37,6 +37,13 @@ export function sourceDecision(db: DatabaseSync, id: string, task: string): Resu
   return row && rowDecision(row);
 }
 
+/** Read saved decisions by either their own ID or the ID of the operation that recorded them. */
+export function citedResultDecisions(db: DatabaseSync, ids: readonly string[]): ResultDecision[] {
+  return db.prepare(`WITH cited AS (SELECT value FROM json_each(?))
+    SELECT * FROM result_decisions WHERE id IN cited OR source_id IN cited ORDER BY at,id`)
+    .all(JSON.stringify(ids)).map(rowDecision);
+}
+
 /** Decisions are projected on the operation log, or on the child report for a parent's completion. */
 export function projectDecisions(db: DatabaseSync, logs: Map<string, TaskLog[]>): Map<string, TaskLog[]> {
   const grouped = new Map<string, Map<string, ResultDecision[]>>();

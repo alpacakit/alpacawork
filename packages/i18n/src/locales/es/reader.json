@@ -487,7 +487,7 @@
     "checklist": {
       "afterThis": "Después de esta solicitud",
       "boundary": {
-        "afterNg": "Tras NG",
+        "afterNg": "Tras un fallo",
         "reopened": "Reabierta"
       },
       "clean": "sin cambios sin confirmar",
@@ -547,6 +547,7 @@
         "oldestFirst": "Más antiguo primero",
         "relation": {
           "answer": "Respuesta",
+          "decision": "Decisión",
           "member_request": "Solicitud",
           "parent_request": "Solicitud del padre",
           "run_request": "Instrucción"
@@ -593,7 +594,7 @@
       "via": {
         "api": "Informado por la IA (API)",
         "migration": "Traída de las condiciones de finalización",
-        "ng": "NG registrado manualmente",
+        "ng": "Fallo registrado manualmente",
         "result": "Informado por la IA",
         "test": "Ejecutó la prueba"
       }

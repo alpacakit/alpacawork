@@ -28,6 +28,7 @@ type Item = TaskChecklistView["groups"][number]["items"][number];
 type Event = Item["events"][number];
 type Sent = Extract<Event, { kind: "ok" | "ng" }>;
 type Senders = TaskChecklistView["senders"];
+type Instruction = Extract<ChecklistTimelineEntry, { kind: "instruction" }>;
 
 const TONE = { ok: "text-done", ng: "text-(--sent-back)" } as const;
 /** A result's mark: its verdict as a filled disc, the glyph cut out of it in the ground under the rail. */
@@ -172,8 +173,20 @@ export function ChecklistTimeline({
 
   const data = timelineRead.data;
   const timelineId = useId();
-  const sources = useMemo(() => new Map(data?.entries.flatMap(entry =>
-    entry.kind === "instruction" && entry.sourceId ? [[entry.sourceId, entry] as const] : [])), [data]);
+  const sources = useMemo(() => {
+    const exact = new Map<string, Instruction>();
+    const operations = new Map<string, Instruction[]>();
+    for (const entry of data?.entries ?? []) {
+      if (entry.kind !== "instruction") continue;
+      if (entry.sourceId) exact.set(entry.sourceId, entry);
+      if (!entry.decision) continue;
+      exact.set(entry.decision.id, entry);
+      const sameOperation = operations.get(entry.decision.source) ?? [];
+      sameOperation.push(entry);
+      operations.set(entry.decision.source, sameOperation);
+    }
+    return { exact, operations };
+  }, [data]);
 
   // The lead said above is not drawn here again; what stands beside it still is.
   const drawn = useMemo(
@@ -216,13 +229,18 @@ export function ChecklistTimeline({
     jumpTo(document.getElementById(`${timelineId}-${place.line}`));
   };
   const sourceLink = (event: Event) => {
-    const source = event.because && sources.get(event.because);
-    if (!source) return null;
-    return <button type="button" onClick={() => reveal(source.id)}
-      className="-mx-1 inline-flex max-w-full flex-wrap items-center gap-1 rounded-sm px-1 underline underline-offset-2 hover:bg-row-pointed focus-visible:outline-2">
-      <span>{t("turns.checklist.timeline.source")} · {t(`turns.checklist.timeline.relation.${source.relation}`)}</span>
-      <TimeCell at={source.at} /><ChecklistActor actor={source.from} quiet />
-    </button>;
+    if (!event.because) return null;
+    const exact = sources.exact.get(event.because);
+    const records = exact ? [exact] : sources.operations.get(event.because);
+    return records?.map(source => {
+      const relation = event.because === source.decision?.id ? "decision" : source.relation;
+      return <button key={source.id} type="button" onClick={() => reveal(source.id)}
+        className="-mx-1 inline-flex max-w-full flex-wrap items-center gap-1 rounded-sm px-1 underline underline-offset-2 hover:bg-row-pointed focus-visible:outline-2">
+        <span>{t("turns.checklist.timeline.source")} · {t(`turns.checklist.timeline.relation.${relation}`)}</span>
+        {records.length > 1 && <span>{source.decision?.task}</span>}
+        <TimeCell at={source.at} /><ChecklistActor actor={source.from} quiet />
+      </button>;
+    });
   };
 
   const countText = [
@@ -483,10 +501,12 @@ function GapRow({ gap, place, open, turn, hasAnchors, taskId, lineId }: {
  * first words; a person's words the coordinator passed on name both hops. The work it set off follows, a line a Run.
  */
 function SaidLine({ id, taskId, line }: { id: string; taskId: string | null; line: Extract<GapLine, { kind: "said" }> }) {
-  const { t } = useTurnWords();
+  const { t, reason } = useTurnWords();
   const root = useWorkspaceInfo(info => info.root);
   const [open, setOpen] = useState(false);
   const { entry, relayed } = line;
+  const taken = entry.decision?.taken;
+  const why = taken && reason(taken.cause ? [[taken.cause, 1]] : [], taken.aspects.map(aspect => [aspect, 1]), []);
   const isUser = entry.from.role === "user";
   // Closed, its words keep to a line or two: a longer one opens to all of it.
   const expandable = entry.more || (entry.body !== null && entry.body.length > entry.preview.length) || entry.preview.length > LONG_WORDS;
@@ -515,6 +535,11 @@ function SaidLine({ id, taskId, line }: { id: string; taskId: string | null; lin
     {expandable && <span className={LINE_END}><DisclosureChevron open={open} /></span>}
   </span>;
 
+  const decision = taken && <span className="flex min-w-0 flex-col gap-0.5 text-xs text-soft">
+    <span className="text-row-words">{t(`turns.took.${taken.code}`)}</span>
+    {why && <span>{why}</span>}
+    {entry.relation !== "decision" && taken.note && <span className="wrap-anywhere">{taken.note}</span>}
+  </span>;
   const words = isUser ? "font-medium text-ink" : "text-row-words";
   const previewNode = !open && entry.preview
     ? <span className={`min-w-0 wrap-anywhere text-sm ${isUser ? "line-clamp-2" : "truncate"} ${words}`}>{entry.preview}</span>
@@ -532,11 +557,13 @@ function SaidLine({ id, taskId, line }: { id: string; taskId: string | null; lin
         ? <button type="button" aria-expanded={open} onClick={press => { keepPressedRow(press.currentTarget); setOpen(prev => !prev); }}
             className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2.5 py-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
             {meta}
+            {decision}
             {previewNode}
           </button>
         : <div className="flex w-full min-w-0 flex-col gap-0.5 px-2.5 py-1.5">
             {meta}
-            {!entry.preview && entry.body === null && <span className="text-xs text-soft">{t("turns.checklist.timeline.bodyUnknown")}</span>}
+            {decision}
+            {entry.relation !== "decision" && !entry.preview && entry.body === null && <span className="text-xs text-soft">{t("turns.checklist.timeline.bodyUnknown")}</span>}
             {entry.preview && <span className={`min-w-0 wrap-anywhere text-sm ${words}`}>{entry.preview}</span>}
           </div>}
       {expandable && <DisclosureBody open={open} swap={needsRemote && remoteBody.isPending ? "loading" : remoteBody.isError ? "error" : "ready"} className="mr-0 pr-0">

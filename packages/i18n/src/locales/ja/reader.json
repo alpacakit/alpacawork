@@ -512,6 +512,7 @@
         "oldestFirst": "古い順",
         "relation": {
           "answer": "回答",
+          "decision": "判断",
           "member_request": "依頼",
           "parent_request": "親タスクの指示",
           "run_request": "指示"

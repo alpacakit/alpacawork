@@ -469,7 +469,7 @@
     "checklist": {
       "afterThis": "After this request",
       "boundary": {
-        "afterNg": "After NG",
+        "afterNg": "After a failure",
         "reopened": "Reopened"
       },
       "clean": "no uncommitted changes",
@@ -529,6 +529,7 @@
         "oldestFirst": "Oldest first",
         "relation": {
           "answer": "Answer",
+          "decision": "Decision",
           "member_request": "Request",
           "parent_request": "Parent request",
           "run_request": "Instruction"
@@ -572,7 +573,7 @@
       "via": {
         "api": "Reported by the AI (API)",
         "migration": "Carried over from done conditions",
-        "ng": "NG reported manually",
+        "ng": "Failure reported manually",
         "result": "Reported by the AI",
         "test": "Ran the test"
       }

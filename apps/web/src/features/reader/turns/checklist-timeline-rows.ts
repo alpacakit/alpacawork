@@ -68,8 +68,8 @@ function gapLines(entries: readonly ChecklistTimelineEntry[]): GapLine[] {
     if (entry.kind === "instruction") {
       if (relays.has(entry)) continue;
       // The coordinator passes a person's words on at once: what the person said is the line, the relay its way on.
-      const relayed = entry.from.role === "user" ? sorted.find((other): other is Instruction => other.kind === "instruction"
-        && other.from.role === "coordinator" && !relays.has(other) && time(other.at) >= time(entry.at)
+      const relayed = entry.from.role === "user" && !entry.decision ? sorted.find((other): other is Instruction => other.kind === "instruction"
+        && !other.decision && other.from.role === "coordinator" && !relays.has(other) && time(other.at) >= time(entry.at)
         && time(other.at) - time(entry.at) <= TOGETHER_MS) ?? null : null;
       if (relayed) relays.add(relayed);
       said.push({ kind: "said", id: entry.id, at: entry.at, entry, relayed, work: [] });
@@ -91,7 +91,7 @@ function gapLines(entries: readonly ChecklistTimelineEntry[]): GapLine[] {
 function setOff(said: readonly Extract<GapLine, { kind: "said" }>[], work: Work) {
   for (let index = said.length - 1; index >= 0; index--) {
     const line = said[index]!;
-    if (time(line.at) > time(work.at)) continue;
+    if (line.entry.relation === "decision" || time(line.at) > time(work.at)) continue;
     return time(work.at) - time(line.relayed?.at ?? line.at) <= TOGETHER_MS ? line : undefined;
   }
   return undefined;

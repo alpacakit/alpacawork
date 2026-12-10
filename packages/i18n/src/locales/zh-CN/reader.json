@@ -452,7 +452,7 @@
     "checklist": {
       "afterThis": "此请求之后",
       "boundary": {
-        "afterNg": "NG 之后",
+        "afterNg": "未通过后",
         "reopened": "重新检查"
       },
       "clean": "无未提交的更改",
@@ -512,6 +512,7 @@
         "oldestFirst": "最早优先",
         "relation": {
           "answer": "回答",
+          "decision": "判断",
           "member_request": "请求",
           "parent_request": "父任务指示",
           "run_request": "指示"
@@ -552,7 +553,7 @@
       "via": {
         "api": "AI 报告（API）",
         "migration": "沿用之前的完成条件",
-        "ng": "手动报告 NG",
+        "ng": "手动报告未通过",
         "result": "AI 报告",
         "test": "运行了测试"
       }

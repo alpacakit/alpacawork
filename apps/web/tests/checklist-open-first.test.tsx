@@ -343,6 +343,39 @@ test("a reopened row leads to its recorded answer and leaves an unresolved cause
   expect(answer.textContent).toContain("Keep the heading.");
 });
 
+test("the reopening and its result can open the same decision by either recorded ID", async () => {
+  const newest = { ...sent(3, "ok", to), because: "decision-id" };
+  const reopened = { ...newest, seq: 2, kind: "reopened", at: "2026-12-04T10:30:00Z", detail: pin, because: "operation-id" };
+  const check = item("layout", "ok", [added(from), reopened, newest]);
+  const note = "The totals were clipped.";
+  read.checklist.mockResolvedValueOnce({ summary: summary([check]), groups: [group("Screen", [check])], senders: {} });
+  read.timeline.mockResolvedValueOnce({ runs: {}, entries: [{
+    kind: "instruction", id: "decision:decision-id", sourceId: "decision-id", at: from, relation: "decision",
+    from: { role: "user" }, run: null, body: note, preview: note, more: false, turnRef: null,
+    decision: { id: "decision-id", task: "T1", source: "operation-id", taken: { code: "redo", cause: "shortfall", aspects: [], note } },
+  }] });
+  const { container } = renderChecklist();
+  const row = await waitFor(() => {
+    const button = container.querySelector<HTMLButtonElement>("li li > button");
+    expect(button).toBeTruthy();
+    return button!;
+  });
+  expect(read.timeline).not.toHaveBeenCalled();
+  row.click();
+  const links = await waitFor(() => {
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>("[data-check-timeline] button")]
+      .filter(button => button.textContent?.includes("turns.checklist.timeline.relation.decision"));
+    expect(buttons).toHaveLength(2);
+    return buttons;
+  });
+  links[0]!.click();
+  const record = document.activeElement;
+  expect(record?.textContent).toContain(note);
+  links[1]!.click();
+  expect(document.activeElement).toBe(record);
+  expect(read.timeline).toHaveBeenCalledTimes(1);
+});
+
 test("opening and jumping inside the desktop checklist scrolls History", async () => {
   const list = { summary: summary([retried, passed]), senders: {}, groups: [group("Screen", [retried, passed])] };
   read.checklist.mockResolvedValueOnce(list);

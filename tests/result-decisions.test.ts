@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { taskTurnsSchema } from '@alpacawork/contract';
+import { taskChecklistTimelineSchema, taskTurnsSchema } from '@alpacawork/contract';
+import { writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
+import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { readTaskView } from '@alpacawork/backend/test-dist/control/task-views.js';
 import { decideTask } from '@alpacawork/backend/test-dist/control/task-decide.js';
-import { autoAdoptChildren, recordResultDecision } from '@alpacawork/backend/test-dist/control/result-decisions.js';
+import { autoAdoptChildren, insertDecision, recordResultDecision } from '@alpacawork/backend/test-dist/control/result-decisions.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
+import { checklistTimeline } from '@alpacawork/backend/test-dist/receiver/checklist-timeline.js';
 import { RunTallyCache } from '@alpacawork/backend/test-dist/receiver/history-turn-tallies.js';
 import { ProjectedHistory } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
 import { readWorkspaceProjection } from './helpers/workspace-projection.ts';
@@ -20,6 +23,55 @@ function asRun(seat: Seat) {
   return [{ kind: 'placement', placementId: seat.placementId } as const,
     { kind: 'run', runId: seat.runId, placementId: seat.placementId, taskId: seat.id, role: 'owner', responsible: true } as const] as const;
 }
+
+test('checklist details resolve both IDs of a cited decision and include only related evidence', async t => {
+  const f = await taskFlow(t);
+  const { id: parent } = await f.task('Parent');
+  const seat = await f.work(await f.task('Check layout', { parentId: parent }));
+  const child = await f.plan('Child', { parentId: seat.id });
+  const sibling = await f.plan('Sibling', { parentId: parent });
+  const [actor, caller] = asRun(seat);
+  const write = (change: Parameters<typeof writeChecklist>[2]) => writeChecklist(f.root, seat.id, change, actor, caller, randomUUID());
+
+  const source = randomUUID(), decision = randomUUID(), childSource = randomUUID(), childDecision = randomUUID(), unrelated = randomUUID();
+  const at = new Date().toISOString();
+  withControlWrite(f.root, (_tx, db) => {
+    for (const [task, id, operation, note] of [
+      [parent, decision, source, 'The narrow column clipped the totals.'],
+      [child, childDecision, childSource, null],
+      [sibling, unrelated, randomUUID(), 'Unrelated judgment.'],
+      [seat.id, randomUUID(), randomUUID(), 'Uncited judgment.'],
+    ] as const) {
+      insertDecision(db, { id, task, source: operation, at, origin: 'standalone', actor: 'user',
+        actorTask: null, actorPlacement: null, actorRun: null, actorContext: null,
+        subjectRequest: null, subjectRun: null, subjectLog: null, question: null,
+        taken: note ? { code: 'redo', cause: 'shortfall', aspects: ['presentation'], note }
+          : { code: 'adopted', cause: null, aspects: [] } });
+    }
+  });
+  write({ kind: 'add', input: { new: true, how: 'self', text: 'Read the totals', pass: 'All totals visible' } });
+  write({ kind: 'ok', input: { item: 'C1', note: 'Visible.' } });
+  write({ kind: 'reopen', input: { item: 'C1', because: source } });
+  write({ kind: 'ok', input: { item: 'C1', because: decision, note: 'Visible again.' } });
+  write({ kind: 'reopen', input: { item: 'C1', because: childDecision } });
+  assert.throws(() => write({ kind: 'ok', input: { item: 'C1', because: unrelated, note: 'Visible.' } }), { code: 'invalid_input' });
+  // Even an unrelated citation already present in the event stream cannot expose the decision.
+  withControlWrite(f.root, (_tx, db) => {
+    const row = db.prepare('SELECT id FROM tasks WHERE external_id=?').get(seat.id)!;
+    appendChecklistEvent(db, String(row.id), { kind: 'ok', item: 1, at, run: seat.runId, because: unrelated,
+      detail: { version: 1, generation: 2, receivedVersion: 1, receivedGeneration: 2, how: 'self', via: 'ok' } });
+  });
+  const { frame } = await readWorkspaceProjection(f.root);
+  const timeline = taskChecklistTimelineSchema.parse(await checklistTimeline(frame, seat.id, 'C1', f.root, new ProjectedHistory()));
+  const instructions = timeline.entries.filter(entry => entry.kind === 'instruction');
+  assert.deepEqual(instructions.filter(entry => entry.decision)
+    .map(entry => [entry.sourceId, entry.decision?.source, entry.decision?.task, entry.body]).sort(), [
+    [decision, source, parent, 'The narrow column clipped the totals.'],
+    [childDecision, childSource, child, null],
+  ].sort());
+  assert.equal(instructions.find(entry => entry.sourceId === childDecision)?.decision?.taken.cause, null);
+  assert.equal(instructions.find(entry => entry.relation === 'run_request')?.body, 'Do the work');
+});
 
 test('a parent adopts only unjudged completed direct results, and a released child can be set aside', async t => {
   const f = await taskFlow(t), parent = await f.work(await f.task('Parent'));
