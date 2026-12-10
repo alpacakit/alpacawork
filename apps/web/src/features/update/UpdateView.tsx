@@ -66,8 +66,8 @@ export function useGearLabel() {
 export const releaseNotesUrl = (version: string) => `https://github.com/alpacakit/alpacawork/releases/tag/v${encodeURIComponent(version)}`;
 
 /**
- * The words that ask the coordinator to pause working agents at a good point (hold their tasks, let running ones finish
- * their turn), to paste into its input: copied, not put into the input, so a draft there is never touched. Once none
+ * The words that ask the coordinator to pause working agents at a good point (hold their tasks, ask running ones to
+ * stop at a safe point), to paste into its input: copied, not put into the input, so a draft there is never touched. Once none
  * works, the line offers Update by itself.
  */
 function PauseInstruction({ version }: { version: string }) {

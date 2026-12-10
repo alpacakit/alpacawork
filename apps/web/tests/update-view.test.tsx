@@ -56,7 +56,7 @@ test("a version refused while agents work says so before any press, offers the c
   expect(first.container.querySelector("[data-update-state]")?.textContent).toContain("作業中のエージェント（2件）");
   expect(first.container.querySelector("[data-update-action]")).toBeNull();
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "止める指示をコピー" })); });
-  expect(copied).toMatch(/0\.10\.0 に更新します.*保留にして.*今の作業を終えるまで待つ/);
+  expect(copied).toMatch(/0\.10\.0 に更新します.*保留にして.*切りの良いところで止まるよう/);
   first.unmount();
   state.status = available({ runs: 0, requiresNoRuns: true });
   render(<Places />);

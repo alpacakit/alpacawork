@@ -709,9 +709,9 @@
   "update": {
     "card": {
       "afterRuns": "Se puede instalar cuando paren los agentes",
-      "afterRunsBody_one": "Esta versión solo se instala cuando para el agente en marcha. Envía al coordinador la instrucción de pausa y lo detendrá en un buen momento.",
-      "afterRunsBody_many": "Esta versión solo se instala cuando paran los {{count}} agentes en marcha. Envía al coordinador la instrucción de pausa y los detendrá en un buen momento.",
-      "afterRunsBody_other": "Esta versión solo se instala cuando paran los {{count}} agentes en marcha. Envía al coordinador la instrucción de pausa y los detendrá en un buen momento.",
+      "afterRunsBody_one": "Esta versión solo se instala cuando para el agente en marcha. Envía al coordinador la instrucción de pausa: indicará al agente que se detenga en un buen momento, o lo detendrá si el agente no puede recibir instrucciones mientras trabaja.",
+      "afterRunsBody_many": "Esta versión solo se instala cuando paran los {{count}} agentes en marcha. Envía al coordinador la instrucción de pausa: indicará a los agentes en marcha que se detengan en un buen momento y detendrá a los que no puedan recibir instrucciones mientras trabajan.",
+      "afterRunsBody_other": "Esta versión solo se instala cuando paran los {{count}} agentes en marcha. Envía al coordinador la instrucción de pausa: indicará a los agentes en marcha que se detengan en un buen momento y detendrá a los que no puedan recibir instrucciones mientras trabajan.",
       "applying": "Cambiando a la nueva versión…",
       "applyingBody": "La pantalla no estará disponible un momento y volverá al terminar.",
       "attention": "El cambio se detuvo a medias",
@@ -773,7 +773,7 @@
       "targets": "Lo que se actualiza",
       "targetsNote": "alpacawork y las skills que trae pasan juntos a la nueva versión. No hace falta actualizar ninguna skill por separado."
     },
-    "pauseInstruction": "Voy a actualizar alpacawork a {{version}}. Pon en pausa las tareas que tienen agentes trabajando para que se detengan en un buen momento (deja que los que están en ejecución terminen lo que están haciendo).",
+    "pauseInstruction": "Voy a actualizar alpacawork a {{version}}. Pon en pausa las tareas que tienen agentes trabajando e indica a esos agentes que se detengan en un buen momento. Detén a los agentes que no puedan recibir instrucciones mientras trabajan.",
     "postpone": "Posponer",
     "reload": "Recargar",
     "resumeHint": "Si pausaste agentes para la actualización, pide al coordinador que los reanude.",
