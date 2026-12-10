@@ -462,6 +462,106 @@ test("both scope tiles remain visible after selecting a project, including in it
   expect(document.querySelector("[data-project-tile][aria-label='Operations']")).not.toBeNull();
 });
 
+test("overview places judge AI under condition, worker AI under run, and lists all config limits", () => {
+  const data = screenData();
+  const base = version();
+  const item = automation({
+    id: "A1",
+    builtin: "instruction-lessons",
+    latest: version({
+      facts: {
+        ...base.facts,
+        limits: { ...base.facts.limits, perDay: 40, aiCallsPerDay: 25, tasksPerRun: 1, timeoutMinutes: 10, waitForPrevious: false },
+        ai: [
+          { name: "judge", agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "condition", costHint: null },
+          { name: "worker", agent: "claude", model: "opus", effort: "low", use: "task", stage: "run", costHint: null },
+        ],
+      },
+      docs: {
+        ...base.docs,
+        trigger: { summary: "Checks whether the instruction is reusable", body: "", params: [], returns: null, throws: [] },
+      },
+    }),
+  });
+  seedAutomations(data, listOf([item]));
+  opened("A1");
+  windowOn(data, "A1");
+
+  expect(text("[data-automation-about]")).toContain("Scans your instructions for reusable checks or snippets");
+  expect(text('[data-automation-stage="condition"]')).toContain("haiku(low)");
+  expect(text('[data-automation-stage="condition"]')).not.toContain("opus(low)");
+  expect(text('[data-automation-stage="run"]')).toContain("opus(low)");
+  expect(text('[data-automation-stage="run"]')).not.toContain("haiku(low)");
+
+  const limits = text("[data-automation-limits]");
+  expect(limits).toContain("Up to 40 a day");
+  expect(limits).toContain("Up to 25 a day");
+  expect(limits).toContain("Up to 1 per run");
+  expect(limits).toContain("10 minutes");
+  expect(limits).toContain("Continue without waiting");
+  expect(limits).toContain("UTC");
+});
+
+test("overview places run-only ai.ask under run and shows tasksPerRun=0 and local timezone", () => {
+  const data = screenData();
+  const base = version();
+  const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const item = automation({
+    id: "A2",
+    builtin: null,
+    latest: version({
+      facts: {
+        ...base.facts,
+        limits: { ...base.facts.limits, perDay: 10, aiCallsPerDay: 5, tasksPerRun: 0, timeoutMinutes: 5, waitForPrevious: true, timezone: localZone },
+        ai: [{ name: "summarizer", agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "run", costHint: null }],
+      },
+      docs: { ...base.docs, trigger: null },
+    }),
+  });
+  seedAutomations(data, listOf([item]));
+  opened("A2");
+  windowOn(data, "A2");
+
+  expect(document.querySelector('[data-automation-stage="condition"]')).toBeNull();
+  expect(text('[data-automation-stage="run"]')).toContain("haiku(low)");
+  const limits = text("[data-automation-limits]");
+  expect(limits).toContain("None (0)");
+  expect(limits).toContain("Wait until it finishes");
+  expect(limits).toContain(localZone);
+});
+
+test("a message trigger names the senders the configuration allows, not only the person", () => {
+  const t = i18n.getFixedT("en", "automations");
+  const role = (name: string) => t(`trigger.role.${name}`);
+  const cases: { name: string; where: Record<string, unknown>; is: string | null; has: string[] }[] = [
+    { name: "every sender", where: { by: "human", type: "instruction" }, is: null, has: [role("user"), role("coordinator")] },
+    { name: "the person only", where: { by: "human", type: "instruction", role: "user" }, is: t("trigger.message.human.instruction"), has: [] },
+    { name: "the coordinator only", where: { by: "human", type: "instruction", role: "coordinator" }, is: t("trigger.coordinatorInstruction"), has: [] },
+    { name: "both named", where: { by: "human", type: "instruction", role: ["user", "coordinator"] }, is: null, has: [role("user"), role("coordinator")] },
+    { name: "several kinds from every sender", where: { by: "human", type: ["instruction", "answer"] }, is: null, has: [role("user"), role("coordinator")] },
+    { name: "every AI sender", where: { by: "ai", type: "instruction" }, is: t("trigger.message.ai.instruction"), has: [] },
+    { name: "a named AI sender", where: { by: "ai", type: "report", role: "owner" }, is: null, has: [role("owner")] },
+    { name: "both AI senders", where: { by: "ai", type: "report", role: ["owner", "member"] }, is: null, has: [role("owner"), role("member")] },
+  ];
+  for (const [index, one] of cases.entries()) {
+    const data = screenData();
+    const base = version();
+    const id = `M${index}`;
+    const item = automation({ id, builtin: null, latest: version({
+      facts: { ...base.facts, when: { event: "task.message", where: one.where, textKey: "trigger.message", filter: null } },
+      docs: { ...base.docs, trigger: null },
+    }) });
+    seedAutomations(data, listOf([item]));
+    useViewStore.setState({ automation: { id, pane: "about" } });
+    const { unmount } = render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="docked" canDock={false} /></TestWorkspace>);
+    const line = document.querySelector('[data-automation-stage="start"] p')?.textContent ?? "";
+    // One named sender keeps that sender's own words; every other case must name each sender it takes.
+    if (one.is === null) for (const word of one.has) expect(line, one.name).toContain(word);
+    else expect(line, one.name).toBe(one.is);
+    unmount();
+  }
+});
+
 test("automation list and detail window display cumulative calls, execution time, and tokens", () => {
   const active = automation({ id: "A1", name: "Daily digest", stats: { calls: 12, durationMs: 185_000, tokens: 124_500 } });
   const unused = automation({ id: "A2", name: "Unused", stats: { calls: 0, durationMs: 0, tokens: 0 } });

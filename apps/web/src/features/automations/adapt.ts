@@ -37,6 +37,17 @@ export function toPreview(preview: NonNullable<ServerPreviewResult["preview"]>):
     durationMs: null, outcome: preview.outcome };
 }
 
+function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "task"; stage?: "condition" | "run" | "both" } {
+  if (!uses?.length) return {};
+  const hasAsk = uses.some(u => u === "ai.ask" || u === "trigger.ai.ask" || u === "run.ai.ask");
+  const hasTask = uses.includes("tasks.create");
+  const hasTrigger = uses.includes("trigger.ai.ask");
+  const hasRun = uses.includes("run.ai.ask") || hasTask;
+  const use = hasAsk && !hasTask ? "ask" as const : hasTask && !hasAsk ? "task" as const : undefined;
+  const stage = hasTrigger && hasRun ? "both" as const : hasTrigger ? "condition" as const : hasRun ? "run" as const : undefined;
+  return { ...use ? { use } : {}, ...stage ? { stage } : {} };
+}
+
 /**
  * The facts of a version. An AI row is said as a short judgement or as whom a task is given to only when the server
  * read it used one way alone; used both ways, or not read, it is said by its name.
@@ -44,7 +55,7 @@ export function toPreview(preview: NonNullable<ServerPreviewResult["preview"]>):
 function toFacts(facts: AutomationVersion["facts"]): Version["facts"] {
   return { ...facts, when: { ...facts.when, where: record(facts.when.where) },
     ai: facts.ai.map(row => ({ name: row.name, agent: row.agent, model: row.model, effort: row.effort, costHint: row.costHint,
-      ...row.uses?.length === 1 ? { use: row.uses[0] === "ai.ask" ? "ask" as const : "task" as const } : {} })) };
+      ...toAiUsage(row.uses) })) };
 }
 
 export function toVersion(version: AutomationVersion): Version {

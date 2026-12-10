@@ -295,7 +295,7 @@ export const automationProgramDocSchema = z.strictObject({
 });
 export const automationProgramDocsSchema = z.strictObject({ run: automationProgramDocSchema, trigger: automationProgramDocSchema.nullable() });
 export const automationOutsideEffectKindSchema = z.enum(['file', 'network', 'process', 'other']);
-export const automationAiUseSchema = z.enum(['ai.ask', 'tasks.create']);
+export const automationAiUseSchema = z.enum(['ai.ask', 'trigger.ai.ask', 'run.ai.ask', 'tasks.create']);
 export const automationReviewResultSchema = z.strictObject({
   state: z.enum(['ok', 'fix', 'unavailable', 'running']),
   findings: z.array(z.strictObject({ level: z.enum(['must', 'note']), file: z.string(), line: positive, title: line, text: z.string(),

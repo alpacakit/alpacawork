@@ -45,17 +45,61 @@ test("what a person writes for a signal goes to the server as one signal holding
 test("an AI row is said as a short judgement or as whom a task goes to only when the server read it used one way alone", () => {
   const facts = { when: { event: "signal", where: null, textKey: "trigger.signal", filter: null },
     limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" }, outside: [], directNetwork: false,
-    ai: [{ name: "judge", agent: "claude", model: "haiku", effort: "low", uses: ["ai.ask"], costHint: null },
+    ai: [{ name: "judge", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.ai.ask"], costHint: null },
+      { name: "summarizer", agent: "claude", model: "haiku", effort: "low", uses: ["run.ai.ask"], costHint: null },
       { name: "worker", agent: "codex", model: "sol", effort: "high", uses: ["tasks.create"], costHint: null },
-      { name: "both", agent: "codex", model: "sol", effort: "high", uses: ["ai.ask", "tasks.create"], costHint: null },
+      { name: "both", agent: "codex", model: "sol", effort: "high", uses: ["trigger.ai.ask", "tasks.create"], costHint: null },
+      { name: "bothAsk", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.ai.ask", "run.ai.ask"], costHint: null },
+      { name: "legacy", agent: "claude", model: "haiku", effort: "low", uses: ["ai.ask"], costHint: null },
       { name: "unread", agent: "codex", model: "sol", effort: "high", uses: null, costHint: null }] };
   const shown = toVersion({ digest: "sha256:" + "a".repeat(64), contractVersion: 1, savedAt: "2026-11-27T00:00:00.000Z", savedBy: { kind: "main", provider: "claude", conversationId: "c1" },
     files: [], facts, docs: { run: { summary: "s", body: "", params: [], returns: null, throws: [] }, trigger: null }, parts: [], missingDestinations: [],
     outsideEffects: [{ kind: "file", text: "Reads ~/.agents/skills" }], sourceRequest: { id: "m1", text: "only from 3 on" },
     review: { state: "ok", findings: [], summary: "", reasonKind: null, model: null, at: "2026-11-27T00:00:00.000Z", acknowledged: null }, preview: null } as AutomationVersion);
-  expect(shown.facts.ai.map(row => row.use ?? null)).toEqual(["ask", "task", null, null]);
+  expect(shown.facts.ai.map(row => [row.use ?? null, row.stage ?? null])).toEqual([
+    ["ask", "condition"], ["ask", "run"], ["task", "run"], [null, "both"], ["ask", "both"], ["ask", null], [null, null],
+  ]);
   // The person's words the coordinator was given, and what it does outside alpacawork.
   expect([shown.savedBy.request, shown.direct]).toEqual(["only from 3 on", [{ kind: "file", text: "Reads ~/.agents/skills" }]]);
+});
+
+test("aiPills places shared trigger+run AI in both sections and puts undetermined-stage AI in other instead of Condition or Run", async () => {
+  const { i18n, startI18n } = await import("@alpacawork/i18n");
+  startI18n(); await i18n.changeLanguage("en");
+  const t = i18n.getFixedT("en", "automations") as never;
+  const { aiPills } = await import("../src/features/automations/words");
+  const pills = aiPills(t, {
+    when: { event: "signal", where: {}, textKey: "trigger.signal", filter: "only high priority" },
+    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" },
+    outside: [], directNetwork: false,
+    ai: [
+      { name: "shared", agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "both", costHint: null },
+      { name: "unknown", agent: "codex", model: "sol", effort: "medium", use: "ask", costHint: null },
+    ],
+  }, true);
+  expect(pills.condition).toEqual(["Judge AI: haiku(low)"]);
+  expect(pills.run).toEqual(["shared: haiku(low)"]);
+  expect(pills.other).toEqual(["unknown: sol(medium)"]);
+});
+
+test("the AI daily limit keeps the configured value whether AI runs in condition, in run, or only makes tasks", async () => {
+  const { i18n, startI18n } = await import("@alpacawork/i18n");
+  startI18n(); await i18n.changeLanguage("en");
+  const t = i18n.getFixedT("en", "automations");
+  const { limitItems } = await import("../src/features/automations/words");
+  const facts = (ai: { name: string; agent: string; model: string; effort: string; use?: "ask" | "task"; stage?: "condition" | "run" | "both"; costHint: null }[]) => ({
+    when: { event: "signal", where: {}, textKey: "trigger.signal", filter: null },
+    limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 12, tasksPerRun: 0, timezone: "UTC" },
+    ai, outside: [], directNetwork: false,
+  });
+  const cases = [
+    [{ name: "worker", agent: "claude", model: "opus", effort: "high", use: "task" as const, stage: "run" as const, costHint: null }],
+    [{ name: "asker", agent: "claude", model: "haiku", effort: "low", use: "ask" as const, stage: "run" as const, costHint: null }],
+    [{ name: "shared", agent: "claude", model: "haiku", effort: "low", use: "ask" as const, stage: "both" as const, costHint: null }],
+  ];
+  for (const ai of cases)
+    expect(limitItems(t as never, facts(ai)).filter(item => item.key === "aiCallsPerDay"))
+      .toEqual([{ key: "aiCallsPerDay", label: t("limits.label.aiCallsPerDay"), value: t("limits.perDay", { count: 12 }) }]);
 });
 
 test("the server's reason kinds are said in words, a limit naming the operation whose limit it met", async () => {

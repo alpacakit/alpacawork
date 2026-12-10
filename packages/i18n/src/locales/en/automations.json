@@ -14,14 +14,14 @@
     "cliDetails": "CLI instructions",
     "hookDetails": "Receiving URL and instructions",
     "madeTasks_one": "Created tasks ({{count}})",
-    "madeTasks_other": "Created tasks ({{count}})"
+    "madeTasks_other": "Created tasks ({{count}})",
+    "ai": "AI"
   },
   "actions": {
     "disable": "Turn off"
   },
   "ai": {
-    "ask_one": "Judges with {{ai}} (up to {{count}}/day)",
-    "ask_other": "Judges with {{ai}} (up to {{count}}/day)",
+    "judge": "Judge AI: {{ai}}",
     "named": "{{name}}: {{ai}}",
     "task": "Assigns tasks to {{ai}}"
   },
@@ -179,10 +179,24 @@
   "join": " · ",
   "limits": {
     "cooldown": "{{span}} apart",
+    "label": {
+      "aiCallsPerDay": "AI calls",
+      "cooldown": "Minimum interval",
+      "overlap": "Previous task",
+      "perDay": "Runs",
+      "tasksPerRun": "Task creation",
+      "timeout": "Time limit per run",
+      "timezone": "Time zone",
+      "until": "Active until"
+    },
+    "noWaitForPrevious": "Continue without waiting",
     "perDay_one": "Up to {{count}} a day",
     "perDay_other": "Up to {{count}} a day",
-    "until": "until {{date}}",
-    "waitsForPrevious": "waits for previous run"
+    "tasksPerRun_one": "Up to {{count}} per run",
+    "tasksPerRun_other": "Up to {{count}} per run",
+    "tasksPerRunZero": "None (0)",
+    "until": "Until {{date}}",
+    "waitsForPrevious": "Wait until it finishes"
   },
   "list": {
     "failed": "Couldn’t load automations",
@@ -256,10 +270,6 @@
     "tip": "Created by automation {{id}} “{{name}}”",
     "trial": "Trial",
     "trialTip": "Created by a trial run of automation {{id}} “{{name}}”"
-  },
-  "outside": {
-    "tasks_one": "Create up to {{count}} task per run",
-    "tasks_other": "Create up to {{count}} tasks per run"
   },
   "pane": {
     "about": "Overview",
@@ -530,7 +540,8 @@
     "notice": "alpacawork added the built-in automation “Find reusable guidance in instructions”. It picks up reusable checks and snippets from your instructions.",
     "dismiss": "Got it",
     "changed": "Updates keep your changes. To go back, restore a version saved by alpacawork.",
-    "installClaude": "Install Claude, then turn on this automation."
+    "installClaude": "Install Claude, then turn on this automation.",
+    "instructionLessonsAbout": "Included with alpacawork. Scans your instructions for reusable checks or snippets and creates a task to register them."
   },
   "home": {
     "failedCount_one": "{{count}} failed",

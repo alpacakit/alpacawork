@@ -100,7 +100,8 @@ export function prepareAutomationVersion(root: string, input: AutomationBundle, 
     }
     for (const [name, selection] of Object.entries(value.uses?.ai ?? {})) {
       const uses = declaredUses.get(name);
-      if ((!uses?.has('tasks.create') || uses.has('ai.ask')) && !automationJudgeAiSchema.safeParse(selection).success) {
+      const asks = uses?.has('trigger.ai.ask') || uses?.has('run.ai.ask');
+      if ((!uses?.has('tasks.create') || asks) && !automationJudgeAiSchema.safeParse(selection).success) {
         issue(['uses', 'ai', name], 'Specify the model and effort for an AI unless it is used only to request a task');
       } else if (checkAvailability) {
         try { frozenBundleAi(root, selection); }

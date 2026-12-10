@@ -217,12 +217,14 @@ const verdictsRow = (turn: Pick<FeedTurn, "above">): HistoryRow | undefined => t
 export const replyKey = (key: string) => `reply:${key}`;
 /**
  * A dialogue on the rail is two rows: your words to the Coordinator, and above them its reply to you, each its own
- * party's. One record, so each row is that record with only its own part: your words alone, and the reply alone. Kept
- * by the record's row, so a History read again hands each row the object it drew.
+ * party's. One record, so each row is that record with only its own part: your words alone, and the reply alone. The
+ * reply's row can stand before the reply is written, with no words of its own (`turnRail` keeps it where what was passed
+ * on of your words is here to put under it), so the row does not change shape when the reply arrives. Kept by the
+ * record's row, so a History read again hands each row the object it drew.
  */
 const spoken = new WeakMap<HistoryRow, { words: HistoryRow; reply: HistoryRow }>();
 export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: HistoryRow } | null {
-  if (row.report.kind !== "dialogue" || !row.report.description || !row.flow.to) return null;
+  if (row.report.kind !== "dialogue" || !row.flow.to) return null;
   const held = spoken.get(row);
   if (held) return held;
   const { answerFiles: _files, ...words } = row.report, { name } = row;
@@ -287,15 +289,19 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
   for (const row of turnRows(turn)) {
     const passed = [...turn.passed.get(row.key) ?? []].sort((a, b) => b.report.at.localeCompare(a.report.at));
     const dialogue = dialogueRows(row);
+    // The reply's row stands from the start: as soon as what was passed on of your words is here to put under it, it
+    // is the row those words are read in, with no words of its own until the reply is written. A dialogue that left
+    // nothing on this Task keeps one row, as it did before.
+    const reply = dialogue && (dialogue.reply.report.description || passed.length) ? dialogue : null;
     // What was passed on of your words is told by the Coordinator's reply to them, on its slips (`handed`), as in the
     // conversation; it has a row of its own only where there is no reply to tell it.
-    if (!dialogue) for (const each of passed) items.push({ part: "record", row: each, passed: true, answers: carriesAnswer(each), answering: answerOf(each) });
+    if (!reply) for (const each of passed) items.push({ part: "record", row: each, passed: true, answers: carriesAnswer(each), answering: answerOf(each) });
     // Your words are an answer when what was passed on of them is one. Words that answer and ask for more at once
     // (an answer and a new request passed on of the same message) are an answer too: the question they close is what
     // the reader looks for under it, and the request passed on says the rest on its own row.
     const answering = [...new Set([...passed.flatMap(answerOf), ...answerOf(row)])];
-    if (dialogue) items.push({ part: "reply", row: dialogue.reply, handed: passed });
-    items.push({ part: "record", row: dialogue?.words ?? row, passed: false, answers: passed.some(carriesAnswer), answering });
+    if (reply) items.push({ part: "reply", row: reply.reply, handed: passed });
+    items.push({ part: "record", row: reply?.words ?? row, passed: false, answers: passed.some(carriesAnswer), answering });
     if (worked && (row === end || row === lead && standing || row === settled)) items.push(work);
   }
   const flows = items.map(each => each.row?.flow ?? self);
