@@ -81,9 +81,10 @@ test('the overview summarizes an earlier failure and leaves its payload to the r
     updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
       at: now.toISOString(), acknowledged: null });
     const a = bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, human, now);
-    const failed = admit(db, a, 'failure', '2026-01-08T12:00:01Z');
+    const failedAt = '2026-01-08T12:00:01.000Z';
+    const failed = admit(db, a, 'failure', failedAt);
     db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
-      VALUES ('failed-send',?,?,?,1,'send',?,'2026-01-08','2026-01-08','failed')`).run(a.projectUuid, a.uuid, failed.number, failed.at);
+      VALUES ('failed-send',?,?,?,1,'send',?,'2026-01-08','2026-01-08','failed')`).run(a.projectUuid, a.uuid, failed.number, failedAt);
     db.prepare("INSERT INTO automation_operation_data(operation_id,data) VALUES ('failed-send',?)").run(JSON.stringify({ input, result }));
     settleBundleRun(db, a, failed.number, when('2026-01-08T12:00:02Z'), { state: 'failed', kind: 'program_failed', error, report });
     const later = admit(db, a, 'later', '2026-01-08T12:00:03Z');

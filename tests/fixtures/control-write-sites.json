@@ -246,7 +246,7 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_ref,task_id,manual,state,phase,at,last_at,project_task_id) VALUES (?,?,?,?,?,?,?,?,?,?,'running','trigger',?,?,?)",
+    "sql": "INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_ref,task_id,manual,state,phase,at,last_at,project_task_id) VALUES (?,?,?,?,?,?,?,?,?,?,'running','trigger',?,?,?) RETURNING version",
     "table": "automation_runs",
     "line": 99,
     "status": "touch"
@@ -288,7 +288,7 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "UPDATE automation_runs SET version=version+1,count=count+?,last_at=?,finished_at=?,reason=?,trigger_result=?, folded_matches=json_set(folded_matches,?,coalesce(json_extract(folded_matches,?),0)+1) WHERE automation_id=? AND number=?",
+    "sql": "UPDATE automation_runs SET version=version+1,count=count+?,last_at=?,finished_at=?,reason=?,trigger_result=?, folded_matches=json_set(folded_matches,?,coalesce(json_extract(folded_matches,?),0)+1) WHERE automation_id=? AND number=? RETURNING version",
     "table": "automation_runs",
     "line": 168,
     "status": "touch"
@@ -302,7 +302,7 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "UPDATE automation_runs SET version=version+1,state=?,phase=NULL,finished_at=?,reason_kind=?,reason=?,trigger_result=?, summary=?,notify=?,error=?,failed_phase=?,skip_day=?,expires_at=NULL,attempt=NULL WHERE automation_id=? AND number=?",
+    "sql": "UPDATE automation_runs SET version=version+1,state=?,phase=NULL,finished_at=?,reason_kind=?,reason=?,trigger_result=?, summary=?,notify=?,error=?,failed_phase=?,skip_day=?,expires_at=NULL,attempt=NULL WHERE automation_id=? AND number=? RETURNING version",
     "table": "automation_runs",
     "line": 175,
     "status": "touch"
