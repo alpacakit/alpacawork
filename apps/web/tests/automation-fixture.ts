@@ -52,9 +52,9 @@ export function seedOne(data: ReturnType<typeof screenData>, one: Automation) {
   queryClient.setQueryData(["automation", data.info.root, one.id, data.info.automationsVersion, madeTasksKey(data.tasks, one.id)], one);
 }
 
-/** A signal the server keeps, in its own shape. */
-export const serverSignal = (ref: string, data: Record<string, unknown> = {}) => ({ kind: "signal", ref, at: "2026-11-27T00:37:00.000Z", manual: false, count: 1,
-  firstAt: "2026-11-27T00:37:00.000Z", lastAt: "2026-11-27T00:37:00.000Z", items: [{ at: "2026-11-27T00:37:00.000Z", by: { kind: "human" }, key: null, data }] });
+export const serverCandidate = (ref: string) => ({
+  kind: "signal", ref, at: "2026-11-27T00:37:00.000Z", title: "service: api", fields: [["service", "api"]],
+});
 
 /** A showing as the server answers it: `trigger` alone, or with what `run` would do. */
 export const serverPreview = (ref: string, reason: string, intents: unknown[] = [], summary: string | null = null, ran = summary !== null) => ({
@@ -62,7 +62,7 @@ export const serverPreview = (ref: string, reason: string, intents: unknown[] = 
   outcome: { state: "done", summary, error: null } });
 
 /** A run as the server answers it. */
-export const serverRun = (number: number, mode: "live" | "trial" = "live") => ({ number, version: 1, digest: "sha256:" + "a".repeat(64), activationRevision: null,
+export const serverRun = (number: number, mode: "live" | "trial" = "live") => ({ number, version: 1, digest: "a".repeat(64), activationRevision: null,
   event: { kind: "signal", ref: `s${number}`, manual: false }, mode, state: "done", phase: null, at: "2026-11-27T01:00:00.000Z", lastAt: "2026-11-27T01:00:00.000Z",
   startedAt: null, phaseStartedAt: null, runStartedAt: null, finishedAt: null, count: 1, reasonKind: null, reason: null, trigger: null, summary: "did it",
   report: null, notify: false, error: null, operations: [], output: [] });

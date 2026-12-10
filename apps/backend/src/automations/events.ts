@@ -21,6 +21,7 @@ export type TaskEvent = {
   description: string;
   userRequested: boolean;
   automated: boolean;
+  origin: NonNullable<Extract<ProgramAutomationEvent, { task: unknown }>['task']['origin']> | null;
   fields: Record<string, string>;
 } & (StateChange | Message | RunChange);
 
@@ -34,14 +35,17 @@ export function advanceEvents(db: DatabaseSync, through: number): void {
 // Hold is an overlay. A record that also changes the base state still carries that change.
 const baseState = (row: string) => `CASE WHEN json_extract(${row}.entry,'$.toState') IS NOT NULL
   THEN coalesce(json_extract(${row}.entry,'$.stage.baseState'),nullif(json_extract(${row}.entry,'$.toState'),'held')) END`;
-const eventColumns = `${TASK_RECORD_COLUMNS},l.event_sequence,t.external_id,t.title AS task_title,
-  p.external_id AS project,${baseState('l')} AS state,x.text AS answer_body,q.body AS request_body,
+const taskOrigin = "(SELECT json_extract(entry,'$.origin') FROM task_log WHERE task_id=t.id AND ordinal=0)";
+const eventColumns = (includeWords: boolean) => `${includeWords ? TASK_RECORD_COLUMNS : TASK_RECORD_COLUMNS
+    .replace('l.entry', "json_set(l.entry,'$.description',NULL) AS entry")
+    .replace('l.note_description', 'NULL AS note_description')},l.event_sequence,t.external_id,t.title AS task_title,
+  p.external_id AS project,${baseState('l')} AS state,${includeWords ? 'x.text' : 'NULL'} AS answer_body,${includeWords ? 'q.body' : 'NULL'} AS request_body,
   (SELECT ${baseState('prev')} FROM task_log prev WHERE prev.task_id=l.task_id AND prev.ordinal<l.ordinal
     AND ${baseState('prev')} IS NOT NULL ORDER BY prev.ordinal DESC LIMIT 1) AS previous_state,
-  (SELECT json_type(entry,'$.origin') FROM task_log WHERE task_id=l.task_id AND ordinal=0) AS task_origin,
+  ${taskOrigin} AS task_origin,
   (SELECT json_extract(entry,'$.userRequested') FROM task_log WHERE task_id=l.task_id AND ordinal<=l.ordinal
     AND kind IN ('created','user_request_changed') ORDER BY ordinal DESC LIMIT 1) AS task_requested,
-  author.task_id=t.external_id AND author.responsible=0 AS member_message`;
+  author.task_id=t.external_id AND author.responsible=0 AS member_message,t.base_state AS task_base_state`;
 const eventRows = `FROM task_log l JOIN tasks t ON t.id=l.task_id JOIN tasks p ON p.id=t.project_task_id
   ${TASK_RECORD_JOINS} LEFT JOIN log_texts x ON x.log_id=l.id
   LEFT JOIN placements author ON author.id=coalesce(json_extract(q.author,'$.placementId'),json_extract(l.entry,'$.actor.placementId'))`;
@@ -85,6 +89,12 @@ function descriptionOf(entry: TaskLog, source: Record<string, unknown>): string 
   return entry.description ?? '';
 }
 
+function readOrigin(value: unknown): TaskEvent['origin'] {
+  if (typeof value !== 'string') return null;
+  const { automationId, name, runNumber } = JSON.parse(value);
+  return { automationId, name, runNumber };
+}
+
 function decodeEvent(source: Record<string, unknown>): TaskEvent[] {
   const from = source.previous_state as TaskBaseState | null;
   const to = (source.state ?? null) as TaskBaseState | null;
@@ -98,7 +108,8 @@ function decodeEvent(source: Record<string, unknown>): TaskEvent[] {
   const common = { kind: 'task_event' as const, key: entry.id, sequence: Number(source.event_sequence),
     project: String(source.project), at: new Date(entry.at).toISOString(), title, description,
     userRequested: source.task_requested === 1, automated: source.task_origin != null || entry.actor.kind === 'automation',
-    fields: { 'task.id': String(source.external_id), 'task.title': String(source.task_title), 'task.state': to ?? from ?? '',
+    origin: readOrigin(source.task_origin),
+    fields: { 'task.id': String(source.external_id), 'task.title': String(source.task_title), 'task.state': to ?? from ?? String(source.task_base_state),
       'event.title': entry.title ?? '', 'event.description': description } };
   const events: TaskEvent[] = [];
   if (transition) events.push({ ...common, ...transition });
@@ -108,18 +119,19 @@ function decodeEvent(source: Record<string, unknown>): TaskEvent[] {
 
 const runRows = `FROM run_events e JOIN runs r ON r.id=e.run_id JOIN tasks t ON t.external_id=r.task_id
   JOIN tasks p ON p.id=t.project_task_id`;
-const runFacts = `r.record AS run_record,
-  CASE WHEN e."to"='running' THEN (SELECT body FROM requests WHERE id=r.request_id)
-       WHEN r.result_state='present' THEN r.result END AS run_words,
+const runFacts = (includeWords: boolean) => `r.record AS run_record,
+  CASE WHEN e."to"='running' THEN ${includeWords ? '(SELECT body FROM requests WHERE id=r.request_id)' : 'NULL'}
+       WHEN r.result_state='present' THEN ${includeWords ? 'r.result' : 'substr(ltrim(r.result,char(9,10,13,32)),1,120)'} END AS run_words,
   (SELECT note_title FROM task_log WHERE request_id=r.request_id) AS instruction_title,
-  (SELECT json_type(entry,'$.origin') FROM task_log WHERE task_id=t.id AND ordinal=0) AS run_origin,
+  ${taskOrigin} AS run_origin,
   (SELECT json_extract(entry,'$.userRequested') FROM task_log WHERE task_id=t.id AND event_sequence<e.event_sequence
     AND kind IN ('created','user_request_changed') ORDER BY ordinal DESC LIMIT 1) AS run_requested,
   coalesce((SELECT ${baseState('l')} FROM task_log l WHERE l.task_id=t.id AND l.event_sequence<e.event_sequence
     AND ${baseState('l')} IS NOT NULL ORDER BY l.ordinal DESC LIMIT 1),t.base_state) AS run_task_state`;
 // The nullable columns from task history keep both kinds in the same ordered result set.
-const runColumns = `e.id,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
-  e.event_sequence,t.external_id,t.title,p.external_id,e."to",NULL,NULL,NULL,NULL,NULL,NULL,${runFacts}`;
+const runColumns = (includeWords: boolean) => `e.id,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
+  e.event_sequence,t.external_id,t.title AS task_title,p.external_id AS project,e."to" AS state,
+  NULL,NULL,NULL,NULL,NULL,NULL,NULL,${runFacts(includeWords)}`;
 const isoOrNull = (value: string | null) => value === null ? null : new Date(value).toISOString();
 
 function decodeRunEvent(row: Record<string, unknown>): TaskEvent {
@@ -134,37 +146,42 @@ function decodeRunEvent(row: Record<string, unknown>): TaskEvent {
     startedAt: isoOrNull(record.started_at), endedAt: started ? null : isoOrNull(record.ended_at) } as const;
   return { kind: 'task_event', event: 'run_state_changed', to, run, key: String(row.id), sequence: Number(row.event_sequence),
     project: String(row.project), at: new Date(String(row.run_at)).toISOString(), title, description,
-    userRequested: row.run_requested === 1, automated: row.run_origin != null,
+    userRequested: row.run_requested === 1, automated: row.run_origin != null, origin: readOrigin(row.run_origin),
     fields: { 'task.id': String(row.external_id), 'task.title': String(row.task_title), 'task.state': String(row.run_task_state),
       'event.title': title, 'event.description': description } };
 }
 
 function readRunEvent(db: DatabaseSync, where: string, ...values: (number | string | null)[]): TaskEvent[] {
   const row = db.prepare(`SELECT e.id,e.event_sequence,e."to" AS state,e.at AS run_at,
-    t.external_id,t.title AS task_title,p.external_id AS project,${runFacts} ${runRows} WHERE ${where}`).get(...values);
+    t.external_id,t.title AS task_title,p.external_id AS project,${runFacts(true)} ${runRows} WHERE ${where}`).get(...values);
   return row ? [decodeRunEvent(row)] : [];
 }
 
 /** A report can both change state and deliver words, with one position in the immutable history. */
 export function readTaskEvents(db: DatabaseSync, sequence: number): TaskEvent[] {
-  const row = db.prepare(`SELECT ${eventColumns} ${eventRows} WHERE l.event_sequence=? AND ${relevantRecords}`).get(sequence);
+  const row = db.prepare(`SELECT ${eventColumns(true)} ${eventRows} WHERE l.event_sequence=? AND ${relevantRecords}`).get(sequence);
   return row ? decodeEvent(row) : readRunEvent(db, 'e.event_sequence=?', sequence);
 }
 
 export function readTaskEventReference(db: DatabaseSync, project: string | null, ref: string): TaskEvent[] {
   if (/^R[0-9]+\.(running|succeeded|failed|stopped)$/.test(ref))
     return readRunEvent(db, '(? IS NULL OR p.external_id=?) AND e.id=?', project, project, ref);
-  const row = db.prepare(`SELECT ${eventColumns} ${eventRows} WHERE (? IS NULL OR p.external_id=?) AND l.id=? AND ${relevantRecords}`)
+  const row = db.prepare(`SELECT ${eventColumns(true)} ${eventRows} WHERE (? IS NULL OR p.external_id=?) AND l.id=? AND ${relevantRecords}`)
     .get(project, project, ref);
   return row ? decodeEvent(row) : [];
 }
 
-export function* recentTaskEvents(db: DatabaseSync, project: string | null, since: string, until: string): Iterable<TaskEvent> {
-  const rows = db.prepare(`SELECT ${eventColumns},NULL AS run_record,NULL AS run_words,NULL AS instruction_title,
+export function* recentTaskEvents(db: DatabaseSync, project: string | null, since: string, until: string,
+  display?: { event: TaskEvent['event']; matchWords: boolean }): Iterable<TaskEvent> {
+  const projectFilter = project === null ? '' : 'p.external_id=$project AND ';
+  const taskRecords = display?.event === 'state_changed' ? "json_extract(l.entry,'$.toState') IS NOT NULL" : relevantRecords;
+  const task = `SELECT ${eventColumns(!display || display.matchWords)},NULL AS run_record,NULL AS run_words,NULL AS instruction_title,
     NULL AS run_origin,NULL AS run_requested,NULL AS run_task_state,NULL AS run_at,${recordedAt} AS sort_time ${eventRows}
-    WHERE (? IS NULL OR p.external_id=?) AND ${recordedAt} BETWEEN julianday(?) AND julianday(?) AND ${relevantRecords}
-    UNION ALL SELECT ${runColumns},e.at,julianday(e.at) ${runRows}
-    WHERE (? IS NULL OR p.external_id=?) AND julianday(e.at) BETWEEN julianday(?) AND julianday(?)
-    ORDER BY sort_time DESC,event_sequence DESC`).iterate(project, project, since, until, project, project, since, until);
-  for (const row of rows) yield* row.run_record === null ? decodeEvent(row) : [decodeRunEvent(row)];
+    WHERE ${projectFilter}${recordedAt} BETWEEN julianday($since) AND julianday($until) AND ${taskRecords}`;
+  const run = `SELECT ${runColumns(!display)},e.at AS run_at,julianday(e.at) AS sort_time ${runRows}
+    WHERE ${projectFilter}julianday(e.at) BETWEEN julianday($since) AND julianday($until)`;
+  const queries = display ? [display.event === 'run_state_changed' ? run : task] : [task, run];
+  const params = { $since: since, $until: until, ...(project === null ? {} : { $project: project }) };
+  const rows = db.prepare(`${queries.join(' UNION ALL ')} ORDER BY sort_time DESC,event_sequence DESC`).iterate(params);
+  for (const row of rows) yield* typeof row.run_record === 'string' ? [decodeRunEvent(row)] : decodeEvent(row);
 }

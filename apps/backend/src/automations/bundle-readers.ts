@@ -50,7 +50,7 @@ const readers: Record<(typeof automationEvents)[ProgramAutomationOn['event']]['s
         let pending = false;
         for (const row of read(sequence)) {
           if (automation.project !== null && row.project !== automation.project) continue;
-          const event = programTaskEvent(db, version.config.on, row);
+          const event = programTaskEvent(version.config.on, row);
           if (!event) continue;
           const match = bundleTaskMatch(db, version.config, event, row, tallySince, now);
           if (match === 'pending') {

@@ -1,8 +1,8 @@
 import type { z } from "zod";
 import { automationEventDisplay } from "@alpacawork/contract/automation-program";
-import type { automationProgramListResultSchema, automationTrialPreviewResultSchema, automationProgramRunSchema, AutomationProgramView, AutomationRunSummary,
+import type { automationProgramListResultSchema, automationProgramRunSchema, AutomationProgramView, AutomationRunSummary,
   AutomationTrialPreview, AutomationVersion, ProgramAutomationEvent } from "@alpacawork/contract/automation-program";
-import type { Automation, AutomationList, ListedAutomation, ListedVersion, Operation, Preview, PreviewResult, Run, RunDetail, RunEvent, Version } from "./shape";
+import type { Automation, AutomationList, ListedAutomation, ListedVersion, Operation, Preview, Run, RunDetail, RunEvent, Version } from "./shape";
 
 /**
  * The server's automations, as the screen reads them: the one place that turns what the server hands over into what
@@ -11,7 +11,6 @@ import type { Automation, AutomationList, ListedAutomation, ListedVersion, Opera
  */
 type ListItem = z.infer<typeof automationProgramListResultSchema>["automations"][number];
 type ServerRun = z.infer<typeof automationProgramRunSchema>;
-type ServerPreviewResult = z.infer<typeof automationTrialPreviewResultSchema>;
 
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const plain = (value: unknown) => typeof value === "string" ? value : JSON.stringify(value);
@@ -177,8 +176,4 @@ export function toList(list: z.infer<typeof automationProgramListResultSchema>, 
   for (const id of list.removed ?? []) rows?.delete(id);
   const automations = rows ? [...rows.values()].sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1))) : changed;
   return { automations, cursor: list.cursor };
-}
-
-export function toPreviewResult(result: ServerPreviewResult): PreviewResult {
-  return { candidates: result.events.map(event => ({ ...toEvent(event), at: event.at })), preview: result.preview ? toPreview(result.preview) : null };
 }

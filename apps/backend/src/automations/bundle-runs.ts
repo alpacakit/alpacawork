@@ -19,16 +19,24 @@ export type BundleRefusal = { kind: string; reason: string };
 const text = (value: SQLOutputValue | undefined) => typeof value === 'string' ? value : null;
 const json = <T>(value: SQLOutputValue | undefined, fallback: T): T => typeof value === 'string' ? JSON.parse(value) : fallback;
 
+export function bundleDailyLimitReached(db: DatabaseSync, uuid: string, config: { timezone: string; limits: Pick<AutomationConfig['limits'], 'perDay'> }, now: Date): boolean {
+  const day = automationLocalDay(config.timezone, now);
+  const rows = db.prepare(`SELECT run_started_at FROM automation_runs WHERE automation_id=? AND mode='live'
+    AND run_started_at IS NOT NULL AND run_started_at>=?`).iterate(uuid, new Date(now.getTime() - 25 * 60 * 60_000).toISOString());
+  let starts = 0;
+  for (const row of rows) if (automationLocalDay(config.timezone, new Date(String(row.run_started_at))) === day
+    && ++starts >= config.limits.perDay) return true;
+  return false;
+}
+
 export function bundleLimit(db: DatabaseSync, automation: BundleAutomation, config: AutomationConfig & { timezone: string }, now: Date): BundleRefusal | null {
   const { limits, timezone } = config;
   const day = automationLocalDay(timezone, now);
   if (limits.until && day > limits.until) return { kind: 'automation_expired', reason: 'The last day for this automation has passed' };
-  const rows = db.prepare(`SELECT number,run_started_at FROM automation_runs WHERE automation_id=? AND mode='live'
-    AND run_started_at IS NOT NULL AND run_started_at>=? ORDER BY run_started_at DESC,number DESC`)
-    .all(automation.uuid, new Date(now.getTime() - 25 * 60 * 60_000).toISOString());
-  if (rows.filter(row => automationLocalDay(timezone, new Date(String(row.run_started_at))) === day).length >= limits.perDay)
+  if (bundleDailyLimitReached(db, automation.uuid, config, now))
     return { kind: 'daily_limit', reason: 'The daily run limit has been reached' };
-  const previous = rows[0] ?? db.prepare(`SELECT number,run_started_at FROM automation_runs WHERE automation_id=? AND mode='live'
+  if (!limits.cooldownMinutes && limits.waitForPrevious === false) return null;
+  const previous = db.prepare(`SELECT number,run_started_at FROM automation_runs WHERE automation_id=? AND mode='live'
     AND run_started_at IS NOT NULL ORDER BY run_started_at DESC,number DESC LIMIT 1`).get(automation.uuid);
   if (!previous) return null;
   if (now.getTime() - Date.parse(String(previous.run_started_at)) < (limits.cooldownMinutes ?? 0) * 60_000)
@@ -66,10 +74,11 @@ export function bundleRunRow(db: DatabaseSync, key: RunKey) {
 }
 
 export function readBundleEvent(db: DatabaseSync, key: RunKey): ProgramAutomationEvent | null {
-  const row = bundleRunRow(db, key);
+  const row = db.prepare(`SELECT r.trigger_kind,r.trigger_ref,r.at,r.last_at,r.count,d.event
+    FROM automation_runs r LEFT JOIN automation_run_data d ON d.automation_id=r.automation_id AND d.run_number=r.number
+    WHERE r.automation_id=? AND r.number=?`).get(key.uuid, key.number);
   if (!row) return null;
-  const saved = db.prepare('SELECT event FROM automation_run_data WHERE automation_id=? AND run_number=?').get(key.uuid, key.number);
-  const event = json<ProgramAutomationEvent | null>(saved?.event, null);
+  const event = json<ProgramAutomationEvent | null>(row.event, null);
   if (event) return event;
   const kind = automationEventKindSchema.safeParse(row.trigger_kind);
   if (!kind.success || !automationEvents[kind.data].coalesce) return null;

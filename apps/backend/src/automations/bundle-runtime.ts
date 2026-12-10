@@ -11,7 +11,7 @@ import { restoreId } from '../release/journal.js';
 import type { TaskActor } from '@alpacawork/raw';
 import {
   bundleLifecycle, bundleProject, bundleVersion, readBundleAutomation,
-  type BundleAutomation, type PreparedAutomationVersion,
+  type BundleAutomation, type RunnableAutomationVersion,
 } from './bundle-store.js';
 import {
   bundleLimit, bundleRunRow, operationViews, readBundleEvent, requestBundleStop, safeBundleSettlement, settleBundleRun, touchBundleRun,
@@ -77,7 +77,7 @@ function previewSummary(summary: string | undefined, operations: ReturnType<type
 }
 
 /** Each content address is immutable. Publish the ESM tree only after every file is written. */
-export async function materializeBundle(root: string, version: PreparedAutomationVersion): Promise<string> {
+export async function materializeBundle(root: string, version: Pick<RunnableAutomationVersion, 'digest' | 'files'>): Promise<string> {
   const parent = join(root, '.automations'), destination = join(parent, version.digest), entry = join(destination, 'main.ts');
   try {
     if ((await lstat(destination)).isDirectory() && (await lstat(entry)).isFile()) return entry;
@@ -384,7 +384,7 @@ export class BundleRuntime {
     return result;
   }
 
-  async preview(project: string | null, automation: BundleAutomation | null, version: PreparedAutomationVersion, event: ProgramAutomationEvent,
+  async preview(project: string | null, automation: BundleAutomation | null, version: RunnableAutomationVersion, event: ProgramAutomationEvent,
     by: TaskActor, executeRun: boolean, trial = false) {
     const deadline = Date.now() + START_MS;
     const hasSlot = () => bundleNowRead(this.root, db => {
@@ -410,6 +410,10 @@ export class BundleRuntime {
     try {
       const at = new Date().toISOString();
       const { projectUuid, operationProject } = await this.write(db => {
+        if (trial && automation) {
+          const current = readBundleAutomation(db, automation.id);
+          if (current.deleted || current.latest !== version.digest) throw new Problem(PROBLEM_CODE.conflict, 'Automation version changed');
+        }
         const projectUuid = project === null ? null : bundleProject(db, project);
         db.prepare('INSERT INTO automation_previews(id,project_task_id,automation_id,digest,event,attempt,at) VALUES (?,?,?,?,?,?,?)')
           .run(uuid, projectUuid, automation?.uuid ?? null, version.digest, JSON.stringify(event), JSON.stringify(attempt), at);
@@ -441,7 +445,7 @@ export class BundleRuntime {
       }, stop.signal);
       await this.closeGrant(uuid);
       if (!result.stopped) throw new Problem(PROBLEM_CODE.conflict, 'Waiting to confirm the preview stopped');
-      const preview = await this.write(db => {
+      const { preview, judgments } = await this.write(db => {
         const outcome = result.outcome, trigger = outcome?.trigger ?? null;
         const records = operationViews(db, { previewId: uuid });
         const operations = records.map(({ ordinal: _ordinal, at: _at, durationMs: _duration,
@@ -460,11 +464,15 @@ export class BundleRuntime {
         });
         db.prepare('UPDATE automation_previews SET result=?,attempt=NULL WHERE id=?').run(JSON.stringify(preview), uuid);
         if (automation && !trial) touch(db, { kind: 'automation', id: automation.id });
-        return preview;
+        const judgments = trial ? records.flatMap(({ name, durationMs }, index) => {
+          const { result, usage } = preview.operations[index]!;
+          return name === 'ai.ask' ? [{ result, usage, durationMs }] : [];
+        }) : [];
+        return { preview, judgments };
       });
       if (!trial && executeRun && preview.trigger?.run === false)
         throw new Problem(PROBLEM_CODE.conflict, 'The trigger declined the event', preview);
-      return preview;
+      return { preview, judgments };
     } finally {
       await this.closeGrant(uuid);
       this.previewAbort.delete(uuid);

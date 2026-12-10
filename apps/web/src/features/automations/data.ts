@@ -1,7 +1,7 @@
 import { automationAttention } from "./attention";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema, automationInputResultSchema } from "@alpacawork/contract/automation";
-import { automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type ProgramAutomationEvent, automationProgramListResultSchema, automationTrialPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
+import { automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type ProgramAutomationEvent, automationProgramListResultSchema, automationTrialCandidatesResultSchema, automationTrialPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
 import { z } from "zod";
 import { useEffect, useMemo } from "react";
@@ -10,12 +10,14 @@ import { useNow } from "@/state/clock";
 import { api } from "@/data/resources";
 import { ApiError } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
+import { checkDirectIntent, sendDirectIntent } from "@/data/direct-write";
+import { intentKey, useCheckShownHere, useWriteIntentStore } from "@/data/write-intent";
 import { useWorkspaceInfo } from "@/data/queries";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task, TaskState } from "@/data/types";
 import { useViewStore } from "@/state/view-store";
 import { inProject, triggerCategory } from "@/domain/automations";
-import { listRowFromAutomation, toAutomation, toList, toPreviewResult, toRun, toRunDetail, toRunSummary } from "./adapt";
+import { listRowFromAutomation, toAutomation, toList, toPreview, toRun, toRunDetail, toRunSummary } from "./adapt";
 import type { Automation, AutomationList, ListedAutomation, Run } from "./shape";
 
 const RUNS_SHOWN = 50;
@@ -261,32 +263,41 @@ export function useUpcoming(automation: Pick<Automation, "next">, shown = true):
 }
 
 type TrialChoice = { event: string } | { syntheticEvent: ProgramAutomationEvent } | "now";
+const trialRead = { staleTime: Infinity, retry: false, retryOnMount: false, refetchOnMount: false, refetchOnWindowFocus: false,
+  refetchOnReconnect: false, meta: { errorToast: false } } as const;
 
-/** Opens with candidates only, except for schedules. A choice runs one preview with writes substituted. */
+export function useTrialCandidates(automation: Pick<Automation, "id" | "latest">, session: string) {
+  const root = useWorkspaceInfo(info => info.root);
+  const { id, latest: { digest } } = automation;
+  return useQuery({ ...trialRead, queryKey: ["automation-trial-candidates", root, id, digest, session],
+    enabled: !!root && automation.latest.facts.when.event !== "schedule",
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/trial-candidates")}?automation=${encodeURIComponent(id)}&version=${encodeURIComponent(digest)}`,
+      automationTrialCandidatesResultSchema, signal) });
+}
+
+/** Keep the result or in-flight preview with the choice for this opening. */
 export function useTrialPreview(automation: Pick<Automation, "id" | "latest">, choice: TrialChoice | null, session: string) {
   const root = useWorkspaceInfo(info => info.root);
-  return useQuery({ queryKey: ["automation-trial-preview", root, automation.id, automation.latest.digest, session, choice],
-    enabled: !!root, staleTime: Infinity, retry: false, meta: { errorToast: false },
-    placeholderData: previous => previous,
-    queryFn: () => api.request(commandRoute("automation/preview"), automationTrialPreviewResultSchema, undefined,
-      { automation: automation.id, trial: true, run: choice !== null, ...(choice && choice !== "now" ? choice : {}) },
-      crypto.randomUUID(), workspaceWriteBasis()).then(answer => ({
-        ...toPreviewResult(answer), example: answer.events[0], trial: answer.trial,
-      })) });
+  const client = useQueryClient();
+  const { id, latest: { digest } } = automation;
+  const queryKey = ["automation-trial-preview", root, id, digest, session, choice] as const;
+  return useQuery({ ...trialRead, queryKey,
+    enabled: !!root && choice !== null && client.getQueryState(queryKey)?.status !== "error",
+    queryFn: async () => {
+      const answer = await api.request(commandRoute("automation/preview"), automationTrialPreviewResultSchema, undefined,
+        { automation: id, version: digest, trial: true, ...(choice && choice !== "now" ? choice : {}) }, crypto.randomUUID(), workspaceWriteBasis());
+      return { trial: answer.trial, preview: answer.preview && toPreview(answer.preview) };
+    } });
 }
 
 /** Parse and validate the editor before asking the server to run anything. */
-export function writtenEvent(kind: string, written: string) {
-  return automationEventSchema.parse(automationWrittenEvent(automationEventKindSchema.parse(kind), new Date().toISOString(), JSON.parse(written)));
+export function writtenEvent(kind: string, written: string, at = new Date().toISOString()) {
+  return automationEventSchema.parse(automationWrittenEvent(automationEventKindSchema.parse(kind), at, JSON.parse(written)));
 }
 
 /** Start from the newest matching event, or the configured kind and filter if there is no example yet. */
-export function eventTemplate(when: Automation["latest"]["facts"]["when"], event?: ProgramAutomationEvent): string {
-  if (event?.kind === "signal") return JSON.stringify(event.items[0]?.data ?? {}, null, 2);
-  if (event) {
-    const { kind: _kind, at: _at, ref: _ref, manual: _manual, ...fields } = event;
-    return JSON.stringify(fields, null, 2);
-  }
+export function eventTemplate(when: Automation["latest"]["facts"]["when"], sample?: z.infer<typeof automationTrialCandidatesResultSchema>["example"]): string {
+  if (sample !== null && sample !== undefined) return JSON.stringify(sample, null, 2);
   const kind = automationEventKindSchema.parse(when.event);
   const example = automationEvents[kind].example(new Date().toISOString());
   const first = (value: unknown) => Array.isArray(value) ? value[0] : value;
@@ -300,12 +311,25 @@ export function eventTemplate(when: Automation["latest"]["facts"]["when"], event
 }
 
 /** Doing it for real at the event shown (the showing's hash), as a trial: not counted toward its limits. */
-export function useTry() {
+export function useTry(automation: Pick<Automation, "id" | "name">) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  return useMutation({ meta: { errorToast: false }, onSettled: () => rereadAutomations(client, root), mutationFn: async ({ automation, previewHash }: { automation: string; previewHash: string }) =>
-    toRun(automation, (await api.request(commandRoute("automation/try"), automationProgramRunReceiptSchema, undefined,
-      { automation, previewHash }, crypto.randomUUID(), workspaceWriteBasis())).run) });
+  const key = intentKey(root, "automation/try", automation.id);
+  const status = useWriteIntentStore(state => state.entries[key]?.status);
+  const checking = status === "unconfirmed";
+  useCheckShownHere(key, checking);
+  const mutation = useMutation({ meta: { errorToast: false },
+    onSuccess: () => {
+      for (const prefix of ["automation", "automation-runs"])
+        void client.invalidateQueries({ queryKey: [prefix, root, automation.id] });
+    },
+    mutationFn: async (previewHash: string | null) => {
+      const result = previewHash === null ? automationProgramRunReceiptSchema.parse(await checkDirectIntent(client, key))
+        : await sendDirectIntent(client, key, { path: "automation/try", response: "automationTrial", label: automation.name },
+          () => ({ automation: automation.id, previewHash }), workspaceWriteBasis());
+      return toRun(automation.id, result.run);
+    } });
+  return { ...mutation, checking, pending: status === "pending" || status === "waiting" || mutation.isPending };
 }
 
 /** Stops one run where it is; once it has, the run says so. */

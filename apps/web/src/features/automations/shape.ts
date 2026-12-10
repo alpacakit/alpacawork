@@ -168,8 +168,6 @@ export type AutomationList = {
 export const automationGetSchema = z.object({ automation: automationSchema });
 export const runsSchema = z.object({ runs: z.array(runSchema) });
 export const runDetailResultSchema = z.object({ run: runDetailSchema });
-/** A showing: the events it can be shown at (the newest first), the one chosen, and what showing it there did. */
-export type PreviewResult = { candidates: (RunEvent & { at: string })[]; preview: Preview | null };
 export const tryResultSchema = z.object({ run: runSchema });
 export const automationResultSchema = z.object({ automation: automationSchema });
 /** A version's files, read when a person opens one. */

@@ -117,6 +117,7 @@ export function prepareAutomationVersion(root: string, input: AutomationBundle, 
 }
 
 export type PreparedAutomationVersion = ReturnType<typeof prepareAutomationVersion>;
+export type RunnableAutomationVersion = Pick<PreparedAutomationVersion, 'digest' | 'config' | 'files'>;
 type SavedVersion = PreparedAutomationVersion & { savedAt: string; savedBy: BundleReviewer; review: AutomationVersion['review'] };
 
 function decodeAutomation(row: Row): BundleAutomation {
@@ -208,6 +209,40 @@ export function bundleVersion(db: DatabaseSync, uuid: string, digest: string): S
     review: automationReviewResultSchema.parse(JSON.parse(String(row.review))) };
 }
 
+export function bundleVersionConfig(db: DatabaseSync, uuid: string, digest: string): SavedVersion['config'] {
+  const row = db.prepare('SELECT config FROM automation_versions WHERE automation_id=? AND digest=?').get(uuid, digest);
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
+  return JSON.parse(String(row.config));
+}
+
+export function bundleVersionDestinations(db: DatabaseSync, uuid: string, digest: string): string[] {
+  const row = db.prepare("SELECT config -> '$.uses.send' AS names FROM automation_versions WHERE automation_id=? AND digest=?").get(uuid, digest);
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
+  return typeof row.names === 'string' ? JSON.parse(row.names) : [];
+}
+
+export function bundleTrialSettings(db: DatabaseSync, uuid: string, digest: string) {
+  const row = db.prepare(`SELECT config -> '$.on' AS event,config ->> '$.timezone' AS timezone,
+    config ->> '$.limits.perDay' AS per_day,parts,direct_fetch,
+    EXISTS(SELECT 1 FROM json_each(v.review,'$.findings') f WHERE json_extract(f.value,'$.outsideEffect') IS NOT NULL) AS review_effect
+    FROM automation_versions v WHERE automation_id=? AND digest=?`).get(uuid, digest);
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
+  const config = {
+    on: JSON.parse(String(row.event)) as AutomationConfig['on'],
+    timezone: String(row.timezone), limits: { perDay: Number(row.per_day) },
+  };
+  const directEffects = row.review_effect === 1 || bundleOutsideEffects({
+    parts: JSON.parse(String(row.parts)), directFetch: Boolean(row.direct_fetch),
+  }).length > 0;
+  return { config, directEffects };
+}
+
+export function bundleRunnableVersion(db: DatabaseSync, uuid: string, digest: string): RunnableAutomationVersion {
+  const row = db.prepare(`SELECT v.config,b.files FROM automation_versions v JOIN automation_bundles b ON b.digest=v.digest
+    WHERE v.automation_id=? AND v.digest=?`).get(uuid, digest);
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
+  return { digest, config: JSON.parse(String(row.config)), files: automationBundleSchema.parse(JSON.parse(String(row.files))) };
+}
 function recordChange(db: DatabaseSync, automation: BundleAutomation, kind: BundleChange, actor: BundleReviewer, at: string,
   message?: { id: string; badge: 'match' | 'mismatch' | 'no_badge' }, acknowledgement?: unknown) {
   const actors = { main: 'coordinator', placement: 'coordinator', human: 'human', automation: 'automation', system: 'system' } as const;

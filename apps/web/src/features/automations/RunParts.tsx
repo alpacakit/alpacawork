@@ -130,13 +130,13 @@ function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
  * What a short question to an AI answered, as it came (the program decides its shape: names and values, or a line),
  * with the model, how long it took and what it cost.
  */
-export function askText(t: ReturnType<typeof useTranslation<"automations">>["t"], { result, usage }: {
-  result: unknown; usage: { model: string | null; costUsd: number | null } | null;
+export function askText(t: ReturnType<typeof useTranslation<"automations">>["t"], { result, usage, durationMs }: {
+  result: unknown; usage: { model: string | null; costUsd: number | null } | null; durationMs?: number | null;
 }): string {
   const answer = result === null || result === undefined ? "" : typeof result === "object" && !Array.isArray(result)
     ? Object.entries(result as Record<string, unknown>).filter(([name]) => name !== "durationMs").map(([name, value]) => `${name}: ${typeof value === "string" ? value : JSON.stringify(value)}`).join(t("join"))
     : typeof result === "string" ? result : JSON.stringify(result);
-  const took = (result as { durationMs?: unknown } | null)?.durationMs;
+  const took = durationMs ?? (result as { durationMs?: unknown } | null)?.durationMs;
   const seconds = typeof took === "number" ? t("runs.seconds", { seconds: (took / 1000).toFixed(1) }) : null;
   const cost = usage?.costUsd != null ? `$${usd(usage.costUsd)}` : null;
   return [answer, usage?.model, seconds, cost].filter(Boolean).join(t("join"));

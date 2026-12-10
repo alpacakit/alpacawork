@@ -38,7 +38,7 @@ import {
 } from './automation.js';
 import {
   automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationJson, automationProgramInputs, automationProgramListResultSchema,
-  automationProgramPreviewResultSchema, automationTrialPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
+  automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationReviewResultSchema, automationVersionsResultSchema,
   AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema,
 } from './automation-program.js';
@@ -494,9 +494,12 @@ const definitions = {
     { output: automationProgramRunsViewSchema }),
   'automation/run/get': command('read', 'Read an automation run and its retained reference data', automationRunInput,
     [automationId, number('number', 'Run number within the automation')], { output: automationProgramRunViewSchema }),
+  'automation/trial-candidates': command('read', 'Read recent event choices and one input example for an automation trial',
+    automationProgramInputs.trialCandidates, [automationId, text('version', 'Saved version digest')], { output: automationTrialCandidatesResultSchema, cli: false }),
   'automation/preview': command('write', 'Preview the trigger and optionally preview execution', automationProgramInputs.preview,
     [automationId, automationUnder, json('files', 'Source files in the bundle'), text('dir', 'Local source directory', { local: true }), boolean('run', 'Preview execution as well as the trigger'),
-      text('event', 'Choose a recent event'), automationEventFile, { ...boolean('trial', 'Prepare a trial without publishing the preview'), apiOnly: true }],
+      text('event', 'Choose a recent event'), automationEventFile, { ...boolean('trial', 'Prepare a trial without publishing the preview'), apiOnly: true },
+      { ...text('version', 'Saved version digest for a trial'), apiOnly: true }],
     { output: automationProgramPreviewResultSchema.or(automationTrialPreviewResultSchema) }),
   'automation/try': command('write', 'Try an automation with a confirmed preview', automationProgramInputs.try,
     [automationId, text('previewHash', 'Hash returned by preview'), text('event', 'Choose a recent event'),
