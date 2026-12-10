@@ -18,7 +18,7 @@ import { taskFlow } from './task-flow.fixture.ts';
 
 const human = { kind: 'human' } as const;
 
-test('bundled definitions follow the default AI, keep off and edited copies, and install in new projects', async t => {
+test('bundled definitions use opus low for worker, keep off and edited copies, and install in new projects', async t => {
   const cleanup: (() => void)[] = [];
   t.after(() => { for (const remove of cleanup.reverse()) remove(); });
   const flow = await taskFlow({ after: remove => cleanup.push(remove) });
@@ -63,7 +63,8 @@ console.log('2.1.330 (Claude Code)');
   const active = find(flow.project);
   assert.ok(active.enabled);
   assert.equal(active.builtin, 'instruction-lessons');
-  assert.equal(version(flow.project).config.uses!.ai!.worker!.agent, 'worker');
+  assert.deepEqual(version(flow.project).config.uses!.ai!.judge, { agent: 'claude', model: 'haiku', effort: 'low' });
+  assert.deepEqual(version(flow.project).config.uses!.ai!.worker, { agent: 'claude', model: 'opus', effort: 'low' });
   assert.equal(version(flow.project).review.state, 'ok');
   assert.equal(version(flow.project).savedBy.kind, 'system');
   // Change the executable's fingerprint so a real probe cannot return the cached version.
@@ -81,25 +82,25 @@ console.log('2.1.330 (Claude Code)');
     saveBundleAutomation(db, find(edited), prepareAutomationVersion(flow.root, files), human, now.toISOString());
   }));
   const custom = find(edited), disabled = find(off);
-  configure('alternate');
+  const person = createPersonSettings(flow.root);
+  await person.set('ai.language', 'ja', person.get().revision);
   install();
   const switched = find(flow.project);
   assert.notEqual(switched.latest, active.latest);
   assert.equal(switched.live, switched.latest);
-  assert.equal(version(flow.project).config.uses!.ai!.worker!.agent, 'alternate');
+  assert.equal(switched.name, '指示から使い回せる決まりを拾う', 'Language change updates the system built-in name');
   assert.notEqual(find(off).latest, disabled.latest);
   assert.equal(find(off).enabled, false);
   assert.equal(find(edited).latest, custom.latest);
   assert.equal(find(edited).live, custom.live);
 
-  const person = createPersonSettings(flow.root);
-  await person.set('ai.language', 'ja', person.get().revision);
+  await person.set('ai.language', 'en', person.get().revision);
   mkdirSync(join(flow.root, 'claude-settings'));
   writeFileSync(join(flow.root, 'claude-settings', 'managed-settings.json'), '{}');
   install();
-  assert.equal(find(flow.project).name, '指示から使い回せる決まりを拾う', 'Language change updates the system built-in name');
   assert.equal(find(unavailable).disabledReason, 'ai_unavailable', 'Claude readiness is checked on replacement');
   assert.equal(find(unavailable).enabled, false);
+  await person.set('ai.language', 'ja', person.get().revision);
   flow.store(({ connection: db }) => {
     assert.deepEqual(bundleAutomationView(db, flow.root, find(unavailable), new Date()).attention, []);
     assert.deepEqual(automationDisableNotices(db, 'en'), []);
