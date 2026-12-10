@@ -970,28 +970,49 @@ type Spot = { top: number; height: number; stuck: boolean; item: HTMLElement; le
 /**
  * The items that have gone from the list, each drawn where it stood and fading out as the items under it close up, so
  * they do not glide up through an empty place. Each is a picture only: no key, no pointer, unseen by assistive technology.
- * It stands on the page itself, not in the list's box: a list that scrolls, zooms or wraps its rows in a transformed box
- * while its items change (a completion tightening the time beside them) would otherwise carry the picture with it.
+ * It stays in the list's box (its title, stuck to the list's left, keeps its place) and is held where it stood on the
+ * screen for as long as it fades: a list whose time re-lays out as an item goes (a task completed in it) scrolls under
+ * the picture, and a browser that counts that box as the fixed picture's containing block would carry it sideways.
  */
 function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, timing: KeyframeAnimationOptions) {
-  const page = root.ownerDocument.body;
   for (const [item, spot] of gone) {
     for (const each of [item, ...item.querySelectorAll("[data-motion-key]")]) each.removeAttribute("data-motion-key");
     item.inert = true;
     item.setAttribute("aria-hidden", "true");
     Object.assign(item.style, { position: "fixed", top: `${spot.top + base}px`, left: `${spot.left}px`, width: `${spot.width}px`,
       height: `${spot.height}px`, margin: "0", pointerEvents: "none", transform: "none" });
-    page.append(item);
+    root.append(item);
   }
   // Fixed is from the window unless a box around it is transformed or contained: then put back by what it is off by,
   // read for all of them once they all stand there, so the page is laid out once however many have gone.
   const drawn = [...gone].map(([item, spot]) => ({ item, spot, at: item.getBoundingClientRect() }));
+  const fade = { ...timing, duration: Number(timing.duration) / 2 };
+  const held: { item: HTMLElement; left: number; top: number }[] = [];
   for (const { item, spot, at } of drawn) {
     item.style.top = `${2 * (spot.top + base) - at.top}px`;
     item.style.left = `${2 * spot.left - at.left}px`;
+    held.push({ item, left: spot.left, top: spot.top + base });
     // Gone in the first half of the move, so its words and those coming into its place are seldom drawn over each other.
-    item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" }).finished.then(() => item.remove(), () => item.remove());
+    item.animate([{ opacity: 1 }, { opacity: 0 }], { ...fade, fill: "forwards" }).finished.then(() => item.remove(), () => item.remove());
   }
+  if (!held.length) return;
+  // Whatever moves the list under the picture, put it back where it stood before that frame is painted.
+  const keep = () => {
+    for (const { item, left, top } of held) {
+      if (!item.isConnected) continue;
+      const place = item.getBoundingClientRect();
+      const dx = left - place.left, dy = top - place.top;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+      item.style.left = `${(Number.parseFloat(item.style.left) || 0) + dx}px`;
+      item.style.top = `${(Number.parseFloat(item.style.top) || 0) + dy}px`;
+    }
+  };
+  const until = performance.now() + Number(fade.duration) + 50;
+  const frame = () => { keep(); if (performance.now() < until) requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+  const stop = () => root.removeEventListener("scroll", keep);
+  root.addEventListener("scroll", keep, { passive: true });
+  window.setTimeout(stop, Number(fade.duration) + 100);
 }
 /** A picture of an item that stays in the list, to be drawn where it was: a copy, without the ids the item keeps. */
 function pictureOf(item: HTMLElement): HTMLElement {

@@ -3,7 +3,7 @@ import { render } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { useListMotion, useRowsMove } from "../src/lib/motion";
 
-/** A row that goes is drawn on the page, outside the test's container: take its picture away with the test. */
+/** A gone row's picture is left behind when the stubbed fade never ends: take it away with the test. */
 afterEach(() => {
   vi.restoreAllMocks(); vi.unstubAllGlobals();
   for (const picture of document.querySelectorAll<HTMLElement>('[aria-hidden="true"]')) if (picture.style.position === "fixed") picture.remove();
@@ -206,7 +206,7 @@ test("an arriving row's reveal reaches only a little past its top and sides: a c
 });
 
 /** The pictures of rows that have gone, as drawn for the fade. */
-const pictures = () => [...document.querySelectorAll<HTMLElement>('[aria-hidden="true"]')].filter(el => el.style.position === "fixed");
+const pictures = (scope: ParentNode = document) => [...scope.querySelectorAll<HTMLElement>('[aria-hidden="true"]')].filter(el => el.style.position === "fixed");
 
 test("rows going together are all put where they stood before any is measured, so the page is laid out once", () => {
   const { at } = stubMotion();
@@ -223,15 +223,14 @@ test("rows going together are all put where they stood before any is measured, s
   expect(standing).toEqual([2, 2]);
 });
 
-test("a row that goes fades on the page where it stood, so scrolling the list cannot carry it away", () => {
+test("a row that goes fades in the list's box, over its own ground", () => {
   const { at } = stubMotion();
-  const { rerender } = render(<List rows={["a", "b", "c"]} />);
+  const { container, rerender } = render(<List rows={["a", "b", "c"]} />);
   at(2000);
   rerender(<List rows={["a", "c"]} />);
-  const [picture] = pictures();
+  const [picture] = pictures(container);
   expect(picture).toBeDefined();
-  expect(picture!.parentElement).toBe(document.body);
-  expect(picture!.style.left).toBe("0px");
+  expect(picture!.parentElement).toBe(container.firstElementChild);
 });
 
 test("rows pushed a screen away by many arriving above fade where they were seen as the new ones fade in", () => {
