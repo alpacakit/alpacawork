@@ -59,6 +59,7 @@ export function Toaster({ name }: { name?: string }) {
   const list = useRef<HTMLOListElement>(null);
   const [pointed, setPointed] = useState(false), [focused, setFocused] = useState(false);
   useEffect(() => {
+    if (!visible) return;
     // A replaced action can disappear under the pointer. Its React leave event then has no mounted target;
     // the document still receives the new target, so read the window's actual pointer boundary here.
     const point = (event: PointerEvent) => {
@@ -67,11 +68,11 @@ export function Toaster({ name }: { name?: string }) {
     };
     at.addEventListener("pointerover", point, true); at.addEventListener("pointerout", point, true);
     return () => { at.removeEventListener("pointerover", point, true); at.removeEventListener("pointerout", point, true); };
-  }, [at]);
+  }, [at, visible]);
   useLayoutEffect(() => {
     if (pointed && !list.current) setPointed(false);
     if (focused && !list.current?.contains(at.activeElement)) setFocused(false);
-  });
+  }, [at, toasts, pointed, focused]);
   useEffect(() => { notify.hold(at, pointed || focused); }, [at, pointed, focused]);
   // A new toast comes first, at the top: when the list scrolls, it is brought into view, unless the person is on it.
   const newest = toasts.at(-1)?.id;

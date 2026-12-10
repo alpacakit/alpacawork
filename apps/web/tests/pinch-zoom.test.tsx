@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { guardPinchZoom } from "../src/lib/pinch-zoom";
 
 const viewport = Object.assign(new EventTarget(), { scale: 1 });
@@ -53,4 +53,23 @@ test("a zoom too slight to see is no zoom: the gestures stay the app's until the
   zoom(1.2);
   expect(document.body.hasAttribute("data-pinch-zoomed")).toBe(true);
   expect(reaching(all())).not.toContain("pointermove:touch");
+});
+
+test("registers no capture gesture or pointer listeners at normal scale, and detaches them when zoom returns", () => {
+  const add = vi.spyOn(window, "addEventListener");
+  const remove = vi.spyOn(window, "removeEventListener");
+  const captureOf = (calls: readonly (readonly unknown[])[]) =>
+    calls.filter(([, , options]) => options === true || (typeof options === "object" && options !== null && (options as AddEventListenerOptions).capture === true))
+      .map(([type]) => String(type));
+  unguard = guardPinchZoom(window);
+  expect(captureOf(add.mock.calls)).toEqual([]);
+  zoom(2.5);
+  const attached = captureOf(add.mock.calls).sort();
+  expect(attached.length).toBeGreaterThan(0);
+  expect(attached).toContain("pointermove");
+  expect(attached).toContain("wheel");
+  expect(attached).toContain("pointerdown");
+  zoom(1);
+  expect(captureOf(remove.mock.calls).sort()).toEqual(attached);
+  vi.restoreAllMocks();
 });
