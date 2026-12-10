@@ -3,7 +3,11 @@ import { render } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { useListMotion, useRowsMove } from "../src/lib/motion";
 
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+/** A row that goes is drawn on the page, outside the test's container: take its picture away with the test. */
+afterEach(() => {
+  vi.restoreAllMocks(); vi.unstubAllGlobals();
+  for (const picture of document.querySelectorAll<HTMLElement>('[aria-hidden="true"]')) if (picture.style.position === "fixed") picture.remove();
+});
 
 function List({ rows }: { rows: string[] }) {
   const box = useRef<HTMLDivElement>(null);
@@ -201,19 +205,33 @@ test("an arriving row's reveal reaches only a little past its top and sides: a c
   }
 });
 
+/** The pictures of rows that have gone, as drawn for the fade. */
+const pictures = () => [...document.querySelectorAll<HTMLElement>('[aria-hidden="true"]')].filter(el => el.style.position === "fixed");
+
 test("rows going together are all put where they stood before any is measured, so the page is laid out once", () => {
   const { at } = stubMotion();
   const layout = vi.mocked(Element.prototype.getBoundingClientRect), measure = layout.getMockImplementation()!;
   // How many gone rows stood where they stood each time one of them was measured.
   const standing: number[] = [];
   layout.mockImplementation(function (this: Element) {
-    if (this.getAttribute("aria-hidden") === "true") standing.push(this.parentElement!.querySelectorAll(":scope > [aria-hidden=true]").length);
+    if (this.getAttribute("aria-hidden") === "true") standing.push(pictures().length);
     return measure.call(this);
   });
   const { rerender } = render(<List rows={["a", "b", "c", "d"]} />);
   at(2000);
   rerender(<List rows={["a", "d"]} />);
   expect(standing).toEqual([2, 2]);
+});
+
+test("a row that goes fades on the page where it stood, so scrolling the list cannot carry it away", () => {
+  const { at } = stubMotion();
+  const { rerender } = render(<List rows={["a", "b", "c"]} />);
+  at(2000);
+  rerender(<List rows={["a", "c"]} />);
+  const [picture] = pictures();
+  expect(picture).toBeDefined();
+  expect(picture!.parentElement).toBe(document.body);
+  expect(picture!.style.left).toBe("0px");
 });
 
 test("rows pushed a screen away by many arriving above fade where they were seen as the new ones fade in", () => {
