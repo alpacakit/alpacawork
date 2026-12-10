@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { automationEventDisplay, automationEventMatches, automationEventSchema, automationEvents, automationSignalDisplay,
+import { automationEventDisplay, automationEventMatches, automationEventSchema, automationEvents, automationSignalDataDisplay, automationSignalDisplay, automationSignalTitleKeys,
   type AutomationConfig, type ProgramAutomationEvent, type ProgramAutomationOn } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { matchTaskSkills, tasksWithSkillsAt } from '../analysis/run-skills.js';
@@ -153,40 +153,66 @@ export function bundleEventCandidates(db: DatabaseSync, root: string, config: Ev
   return collectCandidates(candidateEvents(db, root, config, project, automation, now));
 }
 
-function signalTrialCandidates(db: DatabaseSync, automation: BundleAutomation, project: string | null, since: string) {
+function retainedSignalData(project: string | null, automation: BundleAutomation, now: Date, ref?: string) {
   const read = bundleRunScope(project);
-  const rows = db.prepare(`WITH recent AS MATERIALIZED (
-    SELECT max(r.number) AS number,r.trigger_ref,coalesce(d.event ->> '$.at',r.last_at) AS event_at,
+  return {
+    sql: `SELECT max(r.number) AS number,r.trigger_ref,coalesce(d.event ->> '$.at',r.last_at) AS event_at,
       coalesce(d.event -> '$.items[0].data',i.item -> '$.data') AS data
     FROM automation_runs r
     LEFT JOIN automation_run_data d ON d.automation_id=r.automation_id AND d.run_number=r.number
     LEFT JOIN automation_signal_items i ON i.automation_id=r.automation_id AND i.run_number=r.number AND i.sequence=(
       SELECT max(s.sequence) FROM automation_signal_items s WHERE s.automation_id=r.automation_id AND s.run_number=r.number)
-    WHERE r.automation_id=? AND r.trigger_kind='signal' AND r.mode='live' AND r.last_at>=? AND ${read.owned('r')}
+    WHERE r.automation_id=$automation AND r.trigger_kind='signal' AND r.mode='live' AND r.last_at>=$since AND ${read.owned('r')}
       AND (i.item IS NOT NULL OR json_type(d.event,'$.items[0]')='object')
-    GROUP BY r.trigger_ref ORDER BY number DESC LIMIT 5
+      ${ref === undefined ? '' : 'AND r.trigger_ref=$ref'}
+    GROUP BY r.trigger_ref ORDER BY number DESC LIMIT ${ref === undefined ? 5 : 1}`,
+    params: { ...read.params, $automation: automation.uuid, $since: new Date(now.getTime() - WEEK_MS).toISOString(),
+      ...(ref === undefined ? {} : { $ref: ref }) },
+  };
+}
+
+function signalTrialCandidates(db: DatabaseSync, automation: BundleAutomation, project: string | null, now: Date) {
+  const recent = retainedSignalData(project, automation, now);
+  const rows = db.prepare(`WITH recent AS MATERIALIZED (${recent.sql}), display AS (
+    SELECT *, (SELECT f.value FROM json_each(recent.data) f
+      JOIN json_each($titleKeys) k ON k.value=f.key WHERE f.type='text' ORDER BY k.key LIMIT 1) AS full_title
+    FROM recent
   )
   SELECT trigger_ref,event_at,CASE WHEN number=(SELECT max(number) FROM recent) THEN data END AS example,
-    (SELECT json_group_array(json_array(key,value,type)) FROM (
-      SELECT substr(key,1,120) AS key, substr(CASE type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'
-        WHEN 'null' THEN 'null' ELSE value END,1,240) AS value,type
-      FROM json_each(recent.data) WHERE json_type(recent.data)='object' LIMIT 12)) AS fields
-  FROM recent ORDER BY number DESC`).all(read.params, automation.uuid, since);
+    substr(full_title,1,240) AS title,length(full_title)>240 AS title_shortened,
+    (SELECT json_group_array(json_array(substr(key,1,120),substr(words,1,240),type,length(key)>120 OR length(words)>240)) FROM (
+      SELECT key,CASE type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'
+        WHEN 'null' THEN 'null' ELSE value END AS words,type
+      FROM json_each(display.data) WHERE json_type(display.data)='object' LIMIT 13)) AS fields
+  FROM display ORDER BY number DESC`).all({ ...recent.params, $titleKeys: JSON.stringify(automationSignalTitleKeys) });
   return {
-    candidates: rows.map(row => ({ ref: String(row.trigger_ref), at: String(row.event_at), kind: 'signal' as const,
-      ...automationSignalDisplay(JSON.parse(String(row.fields))) })),
+    candidates: rows.map(row => {
+      const fields: [string, string, string, 0 | 1][] = JSON.parse(String(row.fields));
+      const excerpt = fields.slice(0, 12);
+      const display = automationSignalDisplay(excerpt.map(([key, value, type]) => [key, value, type]));
+      return { ref: String(row.trigger_ref), at: String(row.event_at), kind: 'signal' as const,
+        title: typeof row.title === 'string' ? row.title : display.title, fields: display.fields,
+        hasMore: row.title_shortened === 1 || fields.length > excerpt.length || excerpt.some(field => field[3] === 1) };
+    }),
     example: typeof rows[0]?.example === 'string' ? JSON.parse(rows[0].example) : null,
   };
+}
+
+export function bundleTrialCandidateDetail(db: DatabaseSync, automation: BundleAutomation, project: string | null, now: Date, ref: string) {
+  const selected = retainedSignalData(project, automation, now, ref);
+  const row = db.prepare(`SELECT data FROM (${selected.sql})`).get(selected.params);
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Choose a recent matching event');
+  return automationSignalDataDisplay(typeof row.data === 'string' ? JSON.parse(row.data) : null);
 }
 
 export function bundleTrialCandidates(db: DatabaseSync, root: string, config: EventConfig, project: string | null,
   automation: BundleAutomation, now: Date) {
   switch (automationEvents[config.on.event].candidates) {
     case 'next': return { candidates: [], example: null };
-    case 'retained': return signalTrialCandidates(db, automation, project, new Date(now.getTime() - WEEK_MS).toISOString());
+    case 'retained': return signalTrialCandidates(db, automation, project, now);
     case 'task': {
       const events = collectCandidates(candidateEvents(db, root, config, project, automation, now, undefined, true));
-      const candidates = events.map(event => ({ ref: event.ref, at: event.at, kind: event.kind, ...automationEventDisplay(event) }));
+      const candidates = events.map(event => ({ ref: event.ref, at: event.at, kind: event.kind, hasMore: false, ...automationEventDisplay(event) }));
       const event = events[0] && readTaskEventReference(db, project, events[0].ref)
         .map(source => programTaskEvent(config.on, source)).find(event => event !== null);
       if (!event) return { candidates, example: null };

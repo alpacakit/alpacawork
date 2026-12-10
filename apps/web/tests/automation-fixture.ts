@@ -53,7 +53,7 @@ export function seedOne(data: ReturnType<typeof screenData>, one: Automation) {
 }
 
 export const serverCandidate = (ref: string) => ({
-  kind: "signal", ref, at: "2026-11-27T00:37:00.000Z", title: "service: api", fields: [["service", "api"]],
+  kind: "signal", ref, at: "2026-11-27T00:37:00.000Z", title: "service: api", fields: [["service", "api"]], hasMore: false,
 });
 
 /** A showing as the server answers it: `trigger` alone, or with what `run` would do. */

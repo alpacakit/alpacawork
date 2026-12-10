@@ -2,7 +2,7 @@ import { commandRoute } from '@alpacawork/contract/command-path';
 import { type WriteBasis } from './connection';
 import type { QueryClient } from '@tanstack/react-query';
 import { stopResponseSchema, serverSettingsSchema, personalSettingsResponseSchema } from '@alpacawork/contract';
-import { automationProgramRunReceiptSchema } from '@alpacawork/contract/automation-program';
+import { automationTrialReceiptSchema } from '@alpacawork/contract/automation-program';
 import { taskWriteResultSchema, taskPlacementResultSchema } from '@alpacawork/contract/control';
 import { ApiError, requireWriteAccess } from './client';
 import { api } from './resources';
@@ -11,7 +11,7 @@ import { checkWriteIntent, sendWriteIntent, submitWriteIntent, bindIntentTranspo
 
 type DirectRecovery = NonNullable<WriteIntent['recovery']>;
 const responseSchemas = { stop: stopResponseSchema, settings: serverSettingsSchema,
-  personal: personalSettingsResponseSchema, automationTrial: automationProgramRunReceiptSchema };
+  personal: personalSettingsResponseSchema, automationTrial: automationTrialReceiptSchema };
 type Results = {
   task: ReturnType<typeof taskWriteResultSchema.parse> & { local: 'applied' | 'scope-changed' | 'failed' };
   placement: ReturnType<typeof taskPlacementResultSchema.parse>;

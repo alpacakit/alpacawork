@@ -103,15 +103,18 @@ function runProject(db: DatabaseSync, automation: BundleAutomation, event: Progr
 }
 
 export function enqueueBundleRun(db: DatabaseSync, automation: BundleAutomation, digest: string, event: ProgramAutomationEvent,
-  mode: BundleMode, now: Date, refusal?: BundleRefusal | null): AutomationProgramRun {
+  mode: BundleMode, now: Date, refusal?: BundleRefusal | null) {
   const number = nextRunNumber(db, automation), at = now.toISOString();
-  db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_ref,task_id,manual,state,phase,at,last_at,project_task_id)
-    VALUES (?,?,?,?,?,?,?,?,?,?,'running','trigger',?,?,?)`).run(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
-    mode, event.kind, event.ref, 'task' in event ? event.task.id : null, +event.manual, at, at, runProject(db, automation, event));
+  const row = db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_ref,task_id,manual,state,phase,at,last_at,project_task_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,'running','trigger',?,?,?) RETURNING version`).get(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
+    mode, event.kind, event.ref, 'task' in event ? event.task.id : null, +event.manual, at, at, runProject(db, automation, event))!;
   persistEvent(db, { uuid: automation.uuid, number }, event, at);
-  if (refusal) return settleBundleRun(db, automation, number, now, { state: 'skipped', ...refusal });
+  if (refusal) {
+    const settled = settleBundleRun(db, automation, number, now, { state: 'skipped', ...refusal });
+    return { ...settled, folded: settled.number !== number };
+  }
   touchBundleRun(db, automation, number);
-  return readBundleRun(db, automation, number);
+  return { number, version: Number(row.version), folded: false };
 }
 
 export function appendBundleSignal(db: DatabaseSync, automation: BundleAutomation, kind: AutomationEventKind, id: string, item:
@@ -159,10 +162,10 @@ export function safeBundleSettlement(outcome: BundleSettlement): BundleSettlemen
 }
 
 export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, number: number, now: Date,
-  result: BundleSettlement, root?: string): AutomationProgramRun {
+  result: BundleSettlement, root?: string) {
   const key = { uuid: automation.uuid, number }, row = bundleRunRow(db, key);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist');
-  if (row.finished_at !== null) return readBundleRun(db, automation, number);
+  if (row.finished_at !== null) return { number, version: Number(row.version) };
   const at = now.toISOString(), live = row.mode === 'live';
   const outcome = safeBundleSettlement(result);
   const reason = outcome.reason || null, trigger = outcome.trigger ?? null, error = outcome.error ?? null;
@@ -180,21 +183,22 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
     WHERE automation_id=? AND coalesce(project_task_id,'')=? AND skip_day=? AND reason_kind=?`)
     .get(automation.uuid, row.project_task_id ?? '', day, outcome.kind ?? 'skipped');
   const savedNumber = grouped ? Number(grouped.number) : number;
+  let version: number;
   if (grouped) {
     // Minute buckets retain calendar-day boundaries even when a later version uses another timezone.
     const matchedMinute = '$."' + String(row.at).slice(0, 16) + ':00.000Z"';
-    db.prepare(`UPDATE automation_runs SET version=version+1,count=count+?,last_at=?,finished_at=?,reason=?,trigger_result=?,
+    version = Number(db.prepare(`UPDATE automation_runs SET version=version+1,count=count+?,last_at=?,finished_at=?,reason=?,trigger_result=?,
       folded_matches=json_set(folded_matches,?,coalesce(json_extract(folded_matches,?),0)+1)
-      WHERE automation_id=? AND number=?`).run(Number(row.count), String(row.last_at), at, reason, trigger && JSON.stringify(trigger),
-      matchedMinute, matchedMinute, automation.uuid, savedNumber);
+      WHERE automation_id=? AND number=? RETURNING version`).get(Number(row.count), String(row.last_at), at, reason, trigger && JSON.stringify(trigger),
+      matchedMinute, matchedMinute, automation.uuid, savedNumber)!.version);
     db.prepare('DELETE FROM automation_runs WHERE automation_id=? AND number=?').run(automation.uuid, number);
     touchBundleRun(db, automation, number);
   } else {
-    db.prepare(`UPDATE automation_runs SET version=version+1,state=?,phase=NULL,finished_at=?,reason_kind=?,reason=?,trigger_result=?,
-      summary=?,notify=?,error=?,failed_phase=?,skip_day=?,expires_at=NULL,attempt=NULL WHERE automation_id=? AND number=?`)
-      .run(outcome.state, at, outcome.kind ?? (outcome.state === 'skipped' ? 'skipped' : null), reason, trigger && JSON.stringify(trigger),
+    version = Number(db.prepare(`UPDATE automation_runs SET version=version+1,state=?,phase=NULL,finished_at=?,reason_kind=?,reason=?,trigger_result=?,
+      summary=?,notify=?,error=?,failed_phase=?,skip_day=?,expires_at=NULL,attempt=NULL WHERE automation_id=? AND number=? RETURNING version`)
+      .get(outcome.state, at, outcome.kind ?? (outcome.state === 'skipped' ? 'skipped' : null), reason, trigger && JSON.stringify(trigger),
         outcome.summary || null, +(live && !!outcome.notify), error && JSON.stringify(error),
-        outcome.failedPhase ?? null, day, automation.uuid, number);
+        outcome.failedPhase ?? null, day, automation.uuid, number)!.version);
     if (outcome.report !== undefined || outcome.output?.length) {
       db.prepare(`INSERT INTO automation_run_data(automation_id,run_number,report,output,saved_at) VALUES (?,?,?,?,?)
         ON CONFLICT(automation_id,run_number) DO UPDATE SET report=excluded.report,output=excluded.output,saved_at=excluded.saved_at`)
@@ -216,7 +220,7 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
     if (recent.length === 3 && recent.every(result => result.state === 'failed' && result.resolved_at === null))
       bundleLifecycle(db, root, automation, { kind: 'disabled', reason: 'consecutive_failures' }, { kind: 'system' }, now);
   }
-  return readBundleRun(db, automation, savedNumber);
+  return { number: savedNumber, version };
 }
 
 export function settleBundleSignalReceipts(db: DatabaseSync, key: RunKey, at: string, savedNumber = key.number): void {
@@ -280,6 +284,14 @@ export function readBundleRun(db: DatabaseSync, automation: BundleAutomation, nu
     .get(scope.params, key.uuid, key.number);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist');
   return bundleRunView(db, key, row);
+}
+
+/** Fresh admissions have no operation or output records. A folded skip refers to an older run. */
+export function bundleAdmissionView(db: DatabaseSync, automation: BundleAutomation, admitted: { number: number; folded: boolean }): AutomationProgramRun {
+  if (admitted.folded) return readBundleRun(db, automation, admitted.number);
+  const row = bundleRunRow(db, { uuid: automation.uuid, number: admitted.number });
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist');
+  return automationProgramRunSchema.parse({ ...runFields(row), report: null, operations: [], output: [] });
 }
 
 function runFields(row: DbRow) {

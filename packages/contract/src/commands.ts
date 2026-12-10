@@ -38,7 +38,7 @@ import {
 } from './automation.js';
 import {
   automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationJson, automationProgramInputs, automationProgramListResultSchema,
-  automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
+  automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationReviewResultSchema, automationVersionsResultSchema,
   AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema,
 } from './automation-program.js';
@@ -496,6 +496,9 @@ const definitions = {
     [automationId, number('number', 'Run number within the automation')], { output: automationProgramRunViewSchema }),
   'automation/trial-candidates': command('read', 'Read recent event choices and one input example for an automation trial',
     automationProgramInputs.trialCandidates, [automationId, text('version', 'Saved version digest')], { output: automationTrialCandidatesResultSchema, cli: false }),
+  'automation/trial-candidate-detail': command('read', 'Read display fields for one retained signal', automationProgramInputs.trialCandidateDetail,
+    [automationId, text('version', 'Saved version digest'), text('event', 'Retained signal reference')],
+    { output: automationTrialCandidateDisplaySchema, cli: false }),
   'automation/preview': command('write', 'Preview the trigger and optionally preview execution', automationProgramInputs.preview,
     [automationId, automationUnder, json('files', 'Source files in the bundle'), text('dir', 'Local source directory', { local: true }), boolean('run', 'Preview execution as well as the trigger'),
       text('event', 'Choose a recent event'), automationEventFile, { ...boolean('trial', 'Prepare a trial without publishing the preview'), apiOnly: true },
@@ -503,7 +506,8 @@ const definitions = {
     { output: automationProgramPreviewResultSchema.or(automationTrialPreviewResultSchema) }),
   'automation/try': command('write', 'Try an automation with a confirmed preview', automationProgramInputs.try,
     [automationId, text('previewHash', 'Hash returned by preview'), text('event', 'Choose a recent event'),
-      automationEventFile], { output: automationProgramRunReceiptSchema }),
+      automationEventFile, { ...text('receipt', 'Return only the accepted run number'), apiOnly: true }],
+    { output: automationProgramRunReceiptSchema.or(automationTrialReceiptSchema) }),
   'automation/new': command('write', 'Save a new automation as a draft', automationProgramInputs.new,
     [automationName, automationUnder, json('files', 'Source files in the bundle'), text('dir', 'Local source directory', { local: true }), sourceRequest], { output: automationProgramSaveResultSchema }),
   'automation/save': command('write', 'Save a new version of an automation', automationProgramInputs.save,

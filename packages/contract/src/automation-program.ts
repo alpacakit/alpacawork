@@ -68,11 +68,17 @@ const taskMatches = (where: { includeAutomated?: boolean }, event: { task: z.inf
   !!where.includeAutomated || !evidence?.automated && event.task.origin === null;
 
 type EventDisplay = { title: string | null; fields: [string, string][] };
+export const automationSignalTitleKeys = ['text', 'message', 'title', 'summary', 'name'] as const;
 export function automationSignalDisplay(entries: readonly (readonly [string, string, string])[]): EventDisplay {
   const fields: EventDisplay['fields'] = entries.map(([key, value]) => [key, value]);
-  const words = ['text', 'message', 'title', 'summary', 'name'].map(key =>
+  const words = automationSignalTitleKeys.map(key =>
     entries.find(([name, , type]) => name === key && type === 'text')?.[1]).find(value => value !== undefined);
   return { title: words ?? (fields[0] ? `${fields[0][0]}: ${fields[0][1]}` : null), fields };
+}
+export function automationSignalDataDisplay(data: unknown): EventDisplay {
+  const object = data !== null && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  return automationSignalDisplay(Object.entries(object).map(([name, value]) => typeof value === 'string'
+    ? [name, value, 'text'] : [name, JSON.stringify(value), 'json']));
 }
 const taskDisplay = (event: { task: { id: string; title?: string }; title: string }, fields: EventDisplay['fields']): EventDisplay =>
   ({ title: `${event.task.id} ${event.title || event.task.title || ""}`, fields: [['task', event.task.id], ...fields] });
@@ -142,12 +148,7 @@ export const automationEvents = {
       textKey: 'trigger.signal', source: 'signal', coalesce: true, candidates: 'retained',
       matches: () => true, example: () => ({}),
       written: (at, data) => ({ count: 1, firstAt: at, lastAt: at, items: [{ at, by: { kind: 'human' }, key: null, data }] }),
-      display: event => {
-        const value = event.items[0]?.data;
-        const data = value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {};
-        return automationSignalDisplay(Object.entries(data).map(([name, item]) => typeof item === 'string'
-          ? [name, item, 'text'] : [name, JSON.stringify(item), 'json']));
-      },
+      display: event => automationSignalDataDisplay(event.items[0]?.data),
     }),
 } as const;
 
@@ -508,13 +509,14 @@ export const automationProgramInputs = {
   restore: expected.extend({ version: digestSchema }),
   version: expected,
   trialCandidates: versionReference,
+  trialCandidateDetail: versionReference.extend({ event: text(256) }),
   preview: eventChoice({ automation: automationIdSchema.optional(), under: project.optional(), files: automationBundleSchema.optional(),
     run: z.boolean().optional(), trial: z.literal(true).optional(), version: digestSchema.optional() })
     .refine(value => value.trial
       ? !!value.automation && !!value.version && value.under === undefined && value.files === undefined && value.run === undefined
       : value.version === undefined && (value.automation ? value.under === undefined : !!value.files),
     'Choose an automation or provide files. A trial requires the saved version.'),
-  try: eventChoice({ ...selection.shape, previewHash: digestSchema }),
+  try: eventChoice({ ...selection.shape, previewHash: digestSchema, receipt: z.literal('start').optional() }),
   runNow: eventChoice(selection.shape),
   destination: z.strictObject({ under: project, name,
     url: text(AUTOMATION_DESTINATION_MAX_CHARS).optional(), header: text(AUTOMATION_DESTINATION_MAX_CHARS).optional(),
@@ -535,9 +537,14 @@ export const automationDestinationListSchema = z.strictObject({
 export const automationProgramPreviewResultSchema = z.strictObject({ preview: automationProgramPreviewSchema.nullable(),
   events: z.array(automationEventSchema) });
 const automationTrialLimitsSchema = z.strictObject({ dailyLimit: z.boolean().optional(), directEffects: z.boolean() });
-export const automationTrialCandidateSchema = eventBase.pick({ ref: true, at: true }).extend({
-  kind: automationEventKindSchema, title: z.string().nullable(), fields: z.array(z.tuple([z.string(), z.string()])),
+export const automationTrialCandidateDisplaySchema = z.strictObject({
+  title: z.string().nullable(), fields: z.array(z.tuple([z.string(), z.string()])),
 });
+export const automationTrialCandidateSchema = eventBase.pick({ ref: true, at: true }).extend({
+  ...automationTrialCandidateDisplaySchema.shape, kind: automationEventKindSchema, hasMore: z.boolean(),
+});
+export const automationTrialReceiptSchema = z.strictObject({ number: positive });
+export const automationTrialExpiredDetailSchema = z.strictObject({ kind: z.literal('automation_preview_expired') });
 export type AutomationTrialCandidate = z.infer<typeof automationTrialCandidateSchema>;
 export const automationTrialCandidatesResultSchema = z.strictObject({
   candidates: z.array(automationTrialCandidateSchema).max(5), example: automationJson.nullable(),
