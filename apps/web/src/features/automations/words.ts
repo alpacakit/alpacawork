@@ -5,6 +5,7 @@ import type { TFunction } from "i18next";
 import { clockText, dayFrom, scheduleShape } from "@/domain/automations";
 import { launchName } from "@/domain/agent-label";
 import { formatLogDay } from "@/domain/time";
+import { workTimeWords } from "@/domain/work-time-words";
 import type { Facts, Operation, Run } from "./shape";
 
 /**
@@ -19,6 +20,14 @@ const say = (t: T, key: string, options?: Record<string, unknown>): string => (t
 export function taskStateText(t: T, value: string): string {
   const state = taskStateSchema.safeParse(value);
   return state.success ? stateWord(state.data, t as unknown as TFunction<"ui">) : value;
+}
+
+/** Cumulative execution time: sub-second, whole seconds under a minute, or the shared task work-time wording. */
+export function statsDurationText(ms: number, t: T, treeT: TFunction<"tree">): string {
+  if (ms <= 0) return "—";
+  if (ms < 1000) return t("stats.underSecond");
+  if (ms < 60_000) return t("runs.seconds", { seconds: Math.round(ms / 1000) });
+  return workTimeWords(ms, treeT);
 }
 
 /** The screen's own time zone: a schedule kept in another one says which. */

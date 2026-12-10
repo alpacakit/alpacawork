@@ -27,7 +27,7 @@ import { readerOpenedByPress, useViewStore } from "@/state/view-store";
 import { openSettings } from "@/state/dialog-store";
 import { WindowWidthHandle } from "@/features/shell/docked-window";
 import { readerBox, type ReaderMode } from "@/features/reader/Reader";
-import { FrameButtons, HEAD_ROW, ListPager, readerHeadBox } from "@/features/reader/ReaderHeader";
+import { FrameButtons, HEAD_ROW, InsertButton, ListPager, readerHeadBox } from "@/features/reader/ReaderHeader";
 import { revealAutomationGroup, useAutomationListLayout } from "./list";
 import { automationAttention, failureRecovery } from "./attention";
 import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reader/TaskSheet";
@@ -40,19 +40,20 @@ import { usePrefetch } from "@/data/prefetch";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { DestinationRows } from "./Destinations";
 import { ReviewSummary } from "./ReviewSummary";
-import { pointInputAt } from "./input-badge";
+import { automationInDraft } from "@/features/coordinator/editor/draft";
+import { tokenText } from "@/domain/tokens";
 import { DeleteAutomationDialog } from "./DeleteAutomationDialog";
 import { Sender } from "./SignalSender";
 import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
 import type { Automation, Doc, Run, Version } from "./shape";
-import { aiName, aiPills, builtinAbout, limitItems, reasonText, runWeight, taskStateText, whenNotes, whenText } from "./words";
+import { aiName, aiPills, builtinAbout, limitItems, reasonText, runWeight, statsDurationText, taskStateText, whenNotes, whenText } from "./words";
 import { ENTRY_ROW, EntryFace } from "@/features/reader/EntryFace";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
 import { ReaderCardFrame } from "@/features/reader/ReaderCardFrame";
-import { CodeBlock } from "@/features/reader/CodeBlock";
+import { SourceCode } from "@/features/reader/CodeBlock";
 import { SheetClose } from "@/features/reader/TaskActions";
 import { wordChanges } from "@/features/reader/diff/word-changes";
 import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/task-action-slot";
@@ -71,10 +72,6 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
   useLayoutEffect(() => { if (group) revealAutomationGroup(group); }, [id, group]);
   // It comes in when a press opened it, as a task's window does; one a URL opened is simply there.
   useLayoutEffect(() => { if (pressed && mode !== "sheet") appear(box.current, mode === "overlay" ? "below" : "right"); }, []);
-  // The input talks about the automation open, on any face, until the window closes.
-  const name = automation?.name ?? null;
-  useEffect(() => { pointInputAt({ id, name }); }, [id, name]);
-  useEffect(() => () => pointInputAt(null), []);
   return <aside ref={box} aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
     onKeyDown={mode === "overlay" || sheet?.whole ? keepFocusInside : undefined} className={readerBox(mode)}>
     {canDock && <WindowWidthHandle label={t("reader:reader.resize")} />}
@@ -82,7 +79,11 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
     <header {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader border-transparent`}>
       <div className={`-mr-3 flex min-w-0 items-center overflow-x-clip pr-3 text-xs text-muted ${HEAD_MARK_GAP}`}>
         <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-2 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
-          <TaskId id={id} />
+          <div className={`flex flex-none items-center gap-0.5 narrow:gap-0 ${HEAD_ROW}`}>
+            <TaskId id={id} />
+            <InsertButton id={id} disabled={!automation}
+              onInsert={() => automation ? automationInDraft({ id, name: automation.name }, { pressed: true }) : false} />
+          </div>
           {automation?.builtin && <BuiltinMark />}
           {automation && (automation.enabled && !automation.awaitingEnable
             ? <Tag data-automation-status="on">{t("group.on")}</Tag>
@@ -423,6 +424,7 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
       <h3 className="m-0 text-xs font-semibold text-muted">{t("about.ai")}</h3>
       {renderPills(ai.other)}
     </section>}
+    <AutomationStatsSection stats={automation.stats} />
     <section data-automation-limits className="mt-4 border-t border-rule pt-3">
       <h3 className="m-0 mb-2 text-xs font-semibold text-muted">{t("about.limits")}</h3>
       <SummaryGrid className="my-0 grid-cols-[minmax(--spacing(24),max-content)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm narrow:grid-cols-[minmax(--spacing(20),max-content)_minmax(0,1fr)]">
@@ -437,6 +439,31 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
     <ProgramSpecs docs={docs} />
     {!automation.builtin && <DeleteSection automation={automation} />}
   </div>;
+}
+
+function AutomationStatsSection({ stats }: { stats: Automation["stats"] }) {
+  const { t } = useTranslation("automations");
+  const { t: treeT } = useTranslation("tree");
+  return <dl data-automation-stats className="m-0 mt-3 grid grid-cols-3 gap-x-4 gap-y-2 border-t border-rule pt-3">
+    <div className="min-w-0">
+      <dt className="text-xs text-muted">{t("stats.calls")}</dt>
+      <dd data-automation-stat="calls" className="m-0 mt-0.5 text-sm font-semibold text-ink tabular-nums">
+        {t("list.runs", { count: stats.calls })}
+      </dd>
+    </div>
+    <div className="min-w-0">
+      <dt className="text-xs text-muted">{t("stats.duration")}</dt>
+      <dd data-automation-stat="duration" className="m-0 mt-0.5 text-sm font-semibold text-ink tabular-nums">
+        {statsDurationText(stats.durationMs, t, treeT)}
+      </dd>
+    </div>
+    <div className="min-w-0">
+      <dt className="text-xs text-muted">{t("stats.tokens")}</dt>
+      <dd data-automation-stat="tokens" className="m-0 mt-0.5 text-sm font-semibold text-ink tabular-nums">
+        {stats.tokens > 0 ? tokenText(stats.tokens) : "—"}
+      </dd>
+    </div>
+  </dl>;
 }
 
 function MadeTasksSection({ automationId }: { automationId: string }) {
@@ -572,8 +599,8 @@ function CodePane({ automation }: { automation: Automation }) {
   return <div data-automation-code>
     {versions.error ? <ReadFailure what={t("code.versionsFailed")} error={versions.error} retry={() => versions.refetch()} />
       : !versions.data ? <PendingRegion pending shape="rows" />
-      : <div className="mb-2 flex flex-wrap items-center gap-2">
-        <NativeSelect data-automation-versions aria-label={t("code.versions")} value={digest} className="min-w-0"
+      : <div className="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+        <NativeSelect data-automation-versions aria-label={t("code.versions")} value={digest} className="min-w-0 max-w-full text-sm narrow:text-base"
           onChange={event => { setVersion(event.currentTarget.value); setCompare(false); }}>
           {versions.data.map(each => {
             const status = each.digest === live?.digest ? "live" : automation.awaitingEnable && each.digest === latest.digest ? "pending" : undefined;
@@ -586,18 +613,29 @@ function CodePane({ automation }: { automation: Automation }) {
         </NativeSelect>
         {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare}
           className={BAND_BUTTON} onClick={() => setCompare(!compare)}>{t("code.compareLive")}</Button>}
+        {shown && <span className="ms-auto narrow:ms-0 text-xs text-muted tabular-nums whitespace-nowrap">
+          {t("code.timeLimit", { duration: t("duration.minutes", { count: shown.timeoutMinutes }) })}
+        </span>}
       </div>}
     {baseline && <DisclosureBody open={compare} release>
-      <VersionDiff id={automation.id} before={baseline} after={digest} />
+      <div className="mb-3"><VersionDiff id={automation.id} before={baseline} after={digest} /></div>
     </DisclosureBody>}
-    {shown && <p className="m-0 mb-2 text-xs text-muted">{t("code.timeLimit", { duration: t("duration.minutes", { count: shown.timeoutMinutes }) })}</p>}
-    <ul className="m-0 list-none p-0">{files.data?.map(each => <li key={each.path} className="border-b border-rule">
-      <button type="button" data-automation-file={each.path} aria-pressed={each.path === path} onClick={() => setFile(each.path)}
-        className="flex w-full items-baseline gap-2 py-2 text-start font-mono text-xs hover:bg-row-hover aria-pressed:font-semibold narrow:min-h-11">
-        {each.path}{each.path === "main.ts" && <span className="font-sans text-muted">{t("code.entry")}</span>}</button></li>)}</ul>
     {files.error ? <ReadFailure what={t("code.failed")} error={files.error} retry={() => files.refetch()} />
       : !files.data ? <PendingRegion pending shape="rows" />
-      : text !== undefined && <div data-automation-source className="mt-2"><CodeBlock text={text} /></div>}
+      : text !== undefined && <div data-automation-source>
+        <SourceCode text={text} path={path} copyKey={digest} header={
+          <div aria-label={t("pane.code")} className={cn(TAB_ROW, "px-0")}>
+            <TabMarker current='[aria-current="page"]' />
+            {files.data.map(each => (
+              <button key={each.path} type="button" data-automation-file={each.path} aria-current={each.path === path ? "page" : undefined}
+                onClick={() => setFile(each.path)} className={cn(TAB, "font-mono text-xs")}>
+                <span>{each.path}</span>
+                {each.path === "main.ts" && <span className="font-sans font-normal text-muted">{t("code.entry")}</span>}
+              </button>
+            ))}
+          </div>
+        } />
+      </div>}
   </div>;
 }
 

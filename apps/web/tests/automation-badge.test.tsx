@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { badged, edited, observed, offered, unbadged } from '../src/features/coordinator/editor/lifecycle';
+import { badged, closed, edited, observed, offered, unbadged } from '../src/features/coordinator/editor/lifecycle';
 import { aboutAutomation, automationIn, documentSchema, inlines, draftDocument, emptyDocument, serialize, taskLabel, taskReferencesIn, type Document, type Inline } from '../src/features/coordinator/editor/document';
 import { splitMessage } from '../src/features/coordinator/editor/wire';
 import { taskTokens } from '@alpacawork/contract/coordinator';
@@ -69,4 +69,27 @@ test("an example picked after asking for a new automation keeps the new automati
   const picked = offered(asking, { type: 'paragraph', content: [{ type: 'text', text: 'every morning at 9' }] })!;
   expect(automationIn(draftDocument(picked))?.id).toBe('new');
   expect(serialize(draftDocument(picked))).toBe('every morning at 9');
+});
+
+test("opening and closing an automation uses the same panel/project lifecycle as a task", () => {
+  const project = { id: 'P1', title: 'Project' };
+  const task = { id: 'T5', title: 'Five' };
+  const auto = { kind: 'automation' as const, id: 'A1' as const, title: 'Daily digest' };
+  // Opening a task under a project, closing it, and opening an automation seeds the automation (never overwritten by the project).
+  const onTask = observed(fresh(), { panel: task, project })!;
+  const afterCloseTask = closed(onTask, 'T5')!;
+  const onAuto = observed(afterCloseTask, { panel: auto, project })!;
+  expect(automationIn(draftDocument(onAuto))).toEqual({ id: 'A1', name: 'Daily digest' });
+  expect(onAuto.seen).toBe('A1');
+  expect(onAuto.seenProject).toBe('P1');
+  // Closing the automation clears its badge and allows the project behind it to seed again.
+  const afterCloseAuto = closed(onAuto, 'A1')!;
+  expect(automationIn(draftDocument(afterCloseAuto))).toBeUndefined();
+  const backToProject = observed(afterCloseAuto, { panel: null, project })!;
+  expect([...taskReferencesIn(draftDocument(backToProject), [])]).toEqual(['P1']);
+  // Composing text protects the draft from panel changes and from closing the automation.
+  const writing = edited(onAuto, current => ({ ...current, content: [{ type: 'paragraph', content: [...current.content[0]!.content ?? [], { type: 'text', text: 'change schedule' }] }] }))!.values;
+  expect(closed(writing, 'A1')).toBeNull();
+  const switched = observed(writing, { panel: { kind: 'automation', id: 'A2', title: 'Other' }, project })!;
+  expect(automationIn(draftDocument(switched))?.id).toBe('A1');
 });

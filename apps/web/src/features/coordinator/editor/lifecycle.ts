@@ -27,7 +27,9 @@ import { attachmentsOf } from '@/domain/attachments';
 import { aboutAutomation, draftDocument, emptyDocument, filterDocument, inlines, taskLabel, taskReferencesIn, type AutomationBadge, type Document, type Inline } from './document';
 
 type Values = Record<string, string>;
-type Seed = { id: string; title: string };
+type TaskSeed = { kind?: 'task'; id: string; title: string };
+type AutomationSeed = { kind: 'automation'; id: AutomationBadge['id']; title: string };
+type Seed = TaskSeed | AutomationSeed;
 
 const hasFiles = (values: Values) => !!values.uploadOps || attachmentsOf(values).length > 0;
 /** Only a draft the owner explicitly prepared is a screen seed; an existing draft is never presumed untouched. */
@@ -57,7 +59,7 @@ export function edited(values: Values, transform: (current: Document) => Documen
  * record afresh, so any Task opened over it next is new. Null when nothing changes. A seed is no longer the reader
  * draft an emptied one may have been: that card's binding goes with its words.
  */
-export function observed(values: Values, screen: { panel: Seed | null; project?: Seed | null }): Values | null {
+export function observed(values: Values, screen: { panel: Seed | null; project?: TaskSeed | null }): Values | null {
   const before = { seen: values.seen ?? '', seenProject: values.seenProject ?? '' };
   const seenProject = screen.project === undefined ? before.seenProject : screen.project?.id ?? '';
   const opening = screen.panel ? (screen.panel.id !== before.seen ? screen.panel : null)
@@ -67,16 +69,16 @@ export function observed(values: Values, screen: { panel: Seed | null; project?:
   if (!opening) return seen === before.seen && seenProject === before.seenProject ? null : noted;
   if (written(values) && !emptied(values)) return { ...noted, phase: 'composing' };
   const { readerDraftTask: _task, readerDraftTurn: _turn, ...rest } = noted;
-  return { ...rest, phase: 'prepared', doc: JSON.stringify(labelsDocument([opening])) };
+  return { ...rest, phase: 'prepared', doc: JSON.stringify(seedDocument(opening)) };
 }
 /**
- * The screen left `task` (the panel closed on it, or it was the project in view). With its label all that is in the
- * draft (blank words, line breaks and files are nothing), however it came in, the draft is fresh again: prepared, empty,
- * nothing seen on either layer, so what the screen shows next seeds it.
+ * The screen left `id` (the panel closed on a task or automation, or it was the project in view). With its label all
+ * that is in the draft (blank words, line breaks and files are nothing), however it came in, the draft is fresh again:
+ * prepared, empty, nothing seen on either layer, so what the screen shows next seeds it.
  */
-export function closed(values: Values, task: string): Values | null {
+export function closed(values: Values, id: string): Values | null {
   const left = inlines(draftDocument(values)).filter(node => node.type !== 'hardBreak' && (node.type !== 'text' || node.text.trim()));
-  if (!left.length || !left.every(node => node.type === 'taskLabel' && node.attrs.id === task)) return null;
+  if (!left.length || !left.every(node => (node.type === 'taskLabel' || node.type === 'automationLabel') && node.attrs.id === id)) return null;
   const { readerDraftTask: _task, readerDraftTurn: _turn, ...rest } = values;
   return { ...rest, phase: 'prepared', seen: '', seenProject: '', doc: JSON.stringify(emptyDocument()) };
 }
@@ -138,7 +140,10 @@ export function unbadged(values: Values, kept: string | null): Values | null {
 /** A refused send back in its input: its own words and labels, composing; what the screen has seen since stays. */
 export const restored = (sent: Values, input: Values): Values => ({ ...sent, phase: 'composing', seen: input.seen ?? '', seenProject: input.seenProject ?? '' });
 
-function labelsDocument(tasks: readonly Seed[]): Document {
+function seedDocument(seed: Seed): Document {
+  return seed.kind === 'automation' ? aboutAutomation(emptyDocument(), { id: seed.id, name: seed.title }) : labelsDocument([seed]);
+}
+function labelsDocument(tasks: readonly TaskSeed[]): Document {
   if (!tasks.length) return emptyDocument();
   return { type: 'doc', content: [{ type: 'paragraph', content: tasks.map(task => taskLabel(task)) }] };
 }

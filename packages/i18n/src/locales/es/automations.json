@@ -235,7 +235,8 @@
       "next": "Próxima ejecución",
       "change": "Cambio",
       "hook": "Origen",
-      "lastArrived": "Última recepción"
+      "lastArrived": "Última recepción",
+      "stats": "Totales"
     },
     "runs_other": "{{count}} ejecuciones",
     "runs_one": "{{count}} ejecución",
@@ -656,5 +657,11 @@
   "search": {
     "placeholder": "Buscar automatizaciones por nombre, ID o condición",
     "label": "Buscar automatizaciones"
+  },
+  "stats": {
+    "calls": "Llamadas",
+    "duration": "Tiempo total",
+    "tokens": "Tokens totales",
+    "underSecond": "<1 s"
   }
 }

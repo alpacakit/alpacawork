@@ -1,5 +1,5 @@
 import { ReaderCardFrame } from "./ReaderCardFrame";
-import { DayHead } from "./DayHead";
+import { DayHead, HISTORY_INSET as INSET } from "./DayHead";
 import { wholeLinesHeight } from "@/lib/use-line-clip";
 import { useQueryClient } from '@tanstack/react-query';
 import { orderRecordWords } from './StartOrder';
@@ -1547,12 +1547,6 @@ const FAINT_WORDS = "text-soft";
 const WAY = "inline-flex min-h-7 items-center gap-1 text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11";
 /** What a History row says, not opened: a record's words, and as one with them, the words of the work going on now; opened, ink. */
 const ROW_WORDS = "text-row-words";
-/**
- * The room a record's words keep from the column's edge (RECORD). The work's box (TurnWork), the card of the work going
- * on, how a result was taken (HeldVerdicts' --gutter) and the day's name (reader.css .day-words) keep the same room
- * their own way, so every row's words start on one line, grounded or not: change them together.
- */
-const INSET = "px-4 narrow:px-3";
 /** Where a row's rail mark stands from its words' edge (RailTime), the same in every grounded row. */
 const GUTTER = "[--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]";
 /**

@@ -5,7 +5,7 @@ import { words } from './words.ts';
 export const config = {
   on: { event: 'task.message', where: { by: 'human', type: 'instruction' } },
   limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, timeoutMinutes: 10, waitForPrevious: false },
-  uses: { ai: { judge: { agent: 'claude', model: 'haiku', effort: 'low' }, /* @worker */ } },
+  uses: { ai: { judge: { agent: 'claude', model: 'haiku', effort: 'low' }, worker: { agent: 'claude', model: 'opus', effort: 'low' } } },
 } satisfies Config;
 
 function instructionPrefix(value: string) {

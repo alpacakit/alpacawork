@@ -18,7 +18,6 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { NoProjects } from "@/features/archive/NoProjects";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { AutomationsFace } from "@/features/automations/AutomationsFace";
-import { useInputAwayFromAutomations } from "@/features/automations/input-badge";
 import { AwaitedLookup } from "@/features/reader/AwaitedLookup";
 import { useOpenFromNotification } from "@/data/push";
 import { useUrlBootstrap } from "@/state/bootstrap";
@@ -106,9 +105,6 @@ export function Workbench() {
   const noneSelected = useViewStore((state) => shownInReader(state) === null && urlValue("width") === "full");
   const project = useViewStore(state => state.project);
   const automations = useViewStore(state => state.automations), analysis = useViewStore(state => state.analysis);
-  // The input talks about the automation open in the window, on any face.
-  const automationOpen = useViewStore(state => state.automation !== null);
-  useInputAwayFromAutomations(!automations && !automationOpen);
   const place = useDeferredValue(useListPlace());
   const ready = useFrameSelector((data) => data !== null);
   const navigationReady = useViewStore(state => state.navigationReady);

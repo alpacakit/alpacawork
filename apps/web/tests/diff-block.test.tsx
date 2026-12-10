@@ -360,7 +360,7 @@ test("a diff drawn but not yet on the screen asks for nothing until it is seen",
 test("only a closed diff or patch fence is a diff; other code, an open fence and Mermaid stay as they were, the code's frame unchanged", async () => {
   const { container } = show("```ts\nconst a = 1;\n```\n\n```\n" + PATCH + "\n```\n\n```diff\n-still being written");
   await new Promise(resolve => setTimeout(resolve, 20));
-  expect(calls).toHaveLength(0);
+  expect(calls.filter(call => (call.diff as { kind: string }).kind !== "file")).toHaveLength(0);
   expect(container.querySelectorAll("[data-code-block]")).toHaveLength(3);
   // Other code is its frame, its copy mark and its text alone, as before: no wrap mark, no code of a diff's.
   for (const block of container.querySelectorAll<HTMLElement>("[data-code-block]")) {

@@ -215,7 +215,8 @@
       "next": "下次运行",
       "change": "变化",
       "hook": "来源",
-      "lastArrived": "最近收到"
+      "lastArrived": "最近收到",
+      "stats": "累计"
     },
     "runs_other": "{{count}} 次"
   },
@@ -598,5 +599,11 @@
   "search": {
     "placeholder": "按名称、ID 或条件搜索自动化",
     "label": "搜索自动化"
+  },
+  "stats": {
+    "calls": "调用次数",
+    "duration": "总运行时间",
+    "tokens": "总 Token 数",
+    "underSecond": "不足 1 秒"
   }
 }

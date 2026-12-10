@@ -118,9 +118,10 @@
 .day-words {
   position: relative;
   height: 100%;
-  /* Its words start where the rows' do, 16px in from the column's edge (12px on a phone; ReportFeed's INSET). */
+  /* Its words start where the rows' do, 16px in from the column's edge (12px on a phone; HISTORY_INSET). */
   padding-left: calc(var(--gutter) + 1rem);
-  @variant narrow { padding-left: calc(var(--gutter) + 0.75rem); }
+  padding-right: 1rem;
+  @variant narrow { padding-left: calc(var(--gutter) + 0.75rem); padding-right: 0.75rem; }
   background: var(--color-lit);
   border-bottom: 1px solid var(--color-rule);
 }

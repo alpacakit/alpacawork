@@ -130,6 +130,10 @@ export type Attention = z.infer<typeof attentionSchema>;
 /** The last 24 hours of live runs: completed, failed, skipped, and tasks created. */
 export const daySchema = z.object({ arrivals: z.number(), done: z.number(), failed: z.number(), skipped: z.number(), tasks: z.number() });
 
+/** Cumulative live usage: total invocations, total execution time (ms), and total tokens. */
+export const statsSchema = z.object({ calls: z.number(), durationMs: z.number(), tokens: z.number() });
+export type AutomationStats = z.infer<typeof statsSchema>;
+
 /** The last 7 days of runs: those its event matched, those that went on to `run`, failed, skipped (and why, counted). */
 export const weekSchema = z.object({ matched: z.number(), started: z.number(), done: z.number(), failed: z.number(), stopped: z.number(), skipped: z.number(),
   skippedBy: z.array(z.object({ reason: z.string(), count: z.number() })), busiestDay: z.number(), operations: z.array(z.enum(["notify", "tasks.comment"])) });
@@ -154,6 +158,7 @@ export const automationSchema = z.object({
   attention: z.array(attentionSchema),
   day: daySchema.nullable().optional(),
   week: weekSchema.nullable(),
+  stats: statsSchema,
 });
 export type Automation = z.infer<typeof automationSchema>;
 

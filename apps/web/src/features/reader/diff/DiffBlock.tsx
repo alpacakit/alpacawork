@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState, type CSSProperties, type ReactNode 
 import { useTranslation } from "react-i18next";
 import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
-import { CodeCopy, CodeFrame } from "../CodeBlock";
+import { CODE_CORNER, CodeCopy, CodeFrame } from "../CodeBlock";
 import { WrapToggle } from "../WrapToggle";
 import { useDiffColours } from "./diff-colours";
 import { describeDiff } from "./diff-source";
@@ -41,16 +41,12 @@ export function DiffBlock({ text, className, codeClassName }: { text: string; cl
 }
 
 /**
- * The diff's own marks: fold its lines at the frame's edge or keep them whole, and copy it as written. They are a code
- * block's corner marks, as its copy mark is (CODE_COPY): 28px, so the band keeps the height of its name; on a phone each
- * press reaches 36 by 44, the two meeting without overlapping. They stand on the band's tint, where the hover ground of
- * the page would not show; the lit one does.
+ * The diff's own marks: fold its lines at the frame's edge or keep them whole, and copy it as written.
  */
-const CORNER_PRESS = "relative size-7 min-h-7 shrink-0 hover:bg-lit narrow:size-7 narrow:min-h-7 narrow:after:absolute narrow:after:-inset-x-1 narrow:after:-inset-y-2 narrow:after:content-['']";
 function DiffMarks({ text, wrapped, onWrap }: { text: string; wrapped: boolean; onWrap: (wrapped: boolean) => void }) {
   return <span data-diff-marks="" className="flex shrink-0 items-center gap-2">
-    <WrapToggle wrapped={wrapped} onWrap={onWrap} className={CORNER_PRESS} />
-    <CodeCopy text={text} className={CORNER_PRESS} />
+    <WrapToggle wrapped={wrapped} onWrap={onWrap} className={CODE_CORNER} />
+    <CodeCopy text={text} className={CODE_CORNER} />
   </span>;
 }
 

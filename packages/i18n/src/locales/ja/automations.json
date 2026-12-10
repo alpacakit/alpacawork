@@ -215,7 +215,8 @@
       "next": "次回実行",
       "change": "状態変更",
       "hook": "受信方式",
-      "lastArrived": "最終受信"
+      "lastArrived": "最終受信",
+      "stats": "累計"
     },
     "runs_other": "{{count}}回"
   },
@@ -598,5 +599,11 @@
   "search": {
     "placeholder": "自動化を名前・ID・条件で検索",
     "label": "自動化を検索"
+  },
+  "stats": {
+    "calls": "呼び出し回数",
+    "duration": "総実行時間",
+    "tokens": "総トークン数",
+    "underSecond": "1秒未満"
   }
 }
