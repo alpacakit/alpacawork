@@ -30,8 +30,11 @@ test('the distributed examples and built-in program pass the save checks', t => 
   assert.deepEqual(prepared.map(({ config }) => config.on.event).sort(), kinds);
 
   const mainFiles = (['en', 'ja'] as const).map(locale => {
-    const { files } = instructionLessons(locale, { agent: 'worker', model: null, effort: null });
-    assert.equal(prepareAutomationVersion(root, files).config.on.event, 'task.message');
+    const { files } = instructionLessons(locale);
+    const preparedBuiltin = prepareAutomationVersion(root, files);
+    assert.equal(preparedBuiltin.config.on.event, 'task.message');
+    assert.deepEqual(preparedBuiltin.config.uses?.ai?.judge, { agent: 'claude', model: 'haiku', effort: 'low' });
+    assert.deepEqual(preparedBuiltin.config.uses?.ai?.worker, { agent: 'claude', model: 'opus', effort: 'low' });
     const dir = join(root, locale);
     mkdirSync(dir);
     for (const { path, source } of files) writeFileSync(join(dir, path), source);
@@ -51,7 +54,7 @@ test('the distributed examples and built-in program pass the save checks', t => 
     getCanonicalFileName: file => file, getCurrentDirectory: () => root, getNewLine: () => '\n',
   }));
 
-  const invalid = instructionLessons('en', { agent: 'worker', model: null, effort: null }).files
+  const invalid = instructionLessons('en').files
     .map(file => ({ ...file, source: file.source.replace("model: 'haiku'", 'model: null') }));
   assert.throws(() => prepareAutomationVersion(root, invalid), /Fix the issues/);
 });
