@@ -462,6 +462,20 @@ test("continuous ResizeObserver ticks during a height transition skip per-frame 
     ["b", "translateY(-30px)"],
     ["c", "translateY(-30px)"],
   ]);
+
+  // A new row arriving while another row's height transition is still dirty keeps its own arrival animation.
+  moves.length = 0;
+  body = 140;
+  for (const cb of callbacks) {
+    cb([{
+      target: root,
+      borderBoxSize: [{ blockSize: 120 + body, inlineSize: 300 }],
+      contentRect: { height: 120 + body, width: 300 },
+    } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+  }
+  at(2500);
+  rerender(<Watched rows={["arrived", "a", "new", "b", "c"]} words="closed" />);
+  expect(moves.some(({ key }) => key === "arrived")).toBe(true);
 });
 
 test("mutations inside existing rows during initial settling defer re-measurement instead of forcing layout per mutation", async () => {

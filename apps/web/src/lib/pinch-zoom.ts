@@ -46,21 +46,18 @@ export function guardPinchZoom(view: Window) {
   const attach = () => {
     if (guarding) return;
     guarding = true;
-    view.addEventListener("pointerdown", press, { capture: true, passive: true });
-    view.addEventListener("pointerup", lift, { capture: true, passive: true });
-    view.addEventListener("pointercancel", lift, { capture: true, passive: true });
     for (const type of GESTURES) view.addEventListener(type, stop, { capture: true, passive: true });
   };
   const detach = () => {
     if (!guarding) return;
     guarding = false;
-    handles.clear();
-    view.removeEventListener("pointerdown", press, { capture: true });
-    view.removeEventListener("pointerup", lift, { capture: true });
-    view.removeEventListener("pointercancel", lift, { capture: true });
     for (const type of GESTURES) view.removeEventListener(type, stop, { capture: true });
   };
-  // A pinch changes the visual viewport's scale, and a resize says so; keep capture listeners off at normal scale.
+  // Track handle presses for the guard's lifetime so a drag started at 1x scale stays owned if the user zooms mid-drag.
+  view.addEventListener("pointerdown", press, { capture: true, passive: true });
+  view.addEventListener("pointerup", lift, { capture: true, passive: true });
+  view.addEventListener("pointercancel", lift, { capture: true, passive: true });
+  // A pinch changes the visual viewport's scale, and a resize says so; keep gesture capture listeners off at normal scale.
   const follow = () => {
     const zoomed = pinchZoomed(view);
     body.toggleAttribute("data-pinch-zoomed", zoomed);
@@ -71,7 +68,11 @@ export function guardPinchZoom(view: Window) {
   viewport?.addEventListener("resize", follow);
   return () => {
     viewport?.removeEventListener("resize", follow);
+    view.removeEventListener("pointerdown", press, { capture: true });
+    view.removeEventListener("pointerup", lift, { capture: true });
+    view.removeEventListener("pointercancel", lift, { capture: true });
     detach();
+    handles.clear();
     body.removeAttribute("data-pinch-zoomed");
   };
 }

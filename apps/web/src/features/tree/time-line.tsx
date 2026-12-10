@@ -1097,12 +1097,12 @@ export function useStripProbe({ place, row, pieces, stretches, hands, now, back 
     if (frame.current) { cancelAnimationFrame(frame.current); frame.current = 0; }
     pendingX.current = null;
   };
-  const commit = (at: number) => {
+  const commit = (at: number, dedupeDrawn = false) => {
     const current = latest.current;
     const next: Probe = { place: current.place, row: current.row, at, runs: runsAtTime(current.hands, current.now, at) };
-    if (!sameDrawnProbe(useProbe.getState().probe, next, current.pieces)) set(next);
+    if (!dedupeDrawn || !sameDrawnProbe(useProbe.getState().probe, next, current.pieces)) set(next);
   };
-  const show = (at: number) => { cancelPending(); commit(at); };
+  const show = (at: number) => { cancelPending(); commit(at, false); };
   const hide = () => { cancelPending(); set(null); };
   useEffect(() => { clearLeft(); }, [pieces]);
   useEffect(() => () => { cancelPending(); clearLeft(); }, []);
@@ -1127,7 +1127,7 @@ export function useStripProbe({ place, row, pieces, stretches, hands, now, back 
             frame.current = 0;
             const px = pendingX.current;
             pendingX.current = null;
-            if (px !== null) commit(atOf(latest.current.pieces, px));
+            if (px !== null) commit(atOf(latest.current.pieces, px), true);
           });
         }
       },

@@ -1212,18 +1212,11 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     let { items, offsets: drawnNow, underWay: goingNow, now, base } = measure(root, true);
     if (!spots.current && !items.length) return;
     const room = (withinRef.current.current ?? root).clientWidth;
-    // Spots were stale due to an unsettled passive height change: take the new places quietly rather than gliding from stale coordinates.
-    if (hadDirtyHeight) {
-      spots.current = now;
-      width.current = room;
-      painted.current = null;
-      return;
-    }
     // A frame is told by the page's timeline time, which moves on as each frame starts (before its animation callbacks)
     // and holds until the next. Changes in tasks before a frame is painted share it; a change made inside a frame's
     // callbacks shares it with tasks after that frame is painted too, so a later change there may plan from that frame's start.
     const frame = Number(document.timeline?.currentTime ?? performance.now());
-    if (painted.current?.frame !== frame)
+    if (hadDirtyHeight || painted.current?.frame !== frame)
       painted.current = { frame, was: spots.current, width: width.current, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn };
     const { offsets, underWay, hidden, revealing } = painted.current;
     const painting = painted.current.was;
@@ -1291,6 +1284,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         const to = now.get(keysOf(item)[0]!)!, { stuck } = to, key = cameFrom(item);
         // Arriving, it grew from nothing: all of it is new, and shows as the items under it make room.
         if (key === undefined) { if (seen(to.top) && decide.current(item, change)) { arriving.push(item); grow(item, to.height); } continue; }
+        // Spots for existing items were stale due to an unsettled passive height change: take their new places quietly
+        // while still allowing genuinely new arriving items above to animate in.
+        if (hadDirtyHeight) continue;
         // When the column holds an opened reading target inside this row (e.g. WorkingCard -> WorkRow handoff), keep the
         // container itself completely still so neither a glide nor a foot clip disturbs the text being read.
         if (item === still && internalHold) continue;

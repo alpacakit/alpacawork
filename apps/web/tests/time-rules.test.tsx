@@ -207,3 +207,21 @@ test("touch movement leaves the time guide closed", () => {
   expect(useProbe.getState().probe).toBeNull();
   strip.remove();
 });
+
+test("arrow keys still move between adjacent stretches in the same minute even under 0.5px apart", () => {
+  const strip = svg();
+  // Two stretches inside the same minute whose midpoints are 0.25px apart on a wide piece.
+  const closePieces: Piece[] = [{ kind: "run", from: 0, to: 10 * 60_000, x: 0, width: 60 }];
+  const stretches = [
+    { from: 1_000, to: 2_000, count: 1, wait: false },
+    { from: 3_000, to: 4_000, count: 1, wait: false },
+  ];
+  const { result } = renderHook(() => useStripProbe({ place: "list", row: "T1", pieces: closePieces, stretches, hands: [], now: 10 * 60_000 }));
+  act(() => result.current.enter(strip));
+  expect(useProbe.getState().probe?.at).toBe(3_500);
+  act(() => result.current.strip.onKeyDown({ key: "ArrowLeft", preventDefault() {}, stopPropagation() {} } as never));
+  expect(useProbe.getState().probe?.at).toBe(1_500);
+  act(() => result.current.strip.onKeyDown({ key: "ArrowRight", preventDefault() {}, stopPropagation() {} } as never));
+  expect(useProbe.getState().probe?.at).toBe(3_500);
+  strip.remove();
+});
