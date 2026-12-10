@@ -974,7 +974,8 @@ type Spot = { top: number; height: number; stuck: boolean; item: HTMLElement; le
  * screen for as long as it fades: a list whose time re-lays out as an item goes (a task completed in it) scrolls under
  * the picture, and a box around the list holding fixed pictures would carry it sideways.
  */
-function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, timing: KeyframeAnimationOptions, scroller: HTMLElement) {
+function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, timing: KeyframeAnimationOptions,
+  scroller: HTMLElement, scrollSeen: number) {
   for (const [item, spot] of gone) {
     for (const each of [item, ...item.querySelectorAll("[data-motion-key]")]) each.removeAttribute("data-motion-key");
     item.inert = true;
@@ -988,7 +989,7 @@ function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, 
   // read once for all of them, so the page is laid out once however many have gone and no box around it is assumed.
   const held = [...gone].map(([item, spot]) => ({
     item,
-    left: spot.left - (scroller.scrollLeft - spot.scrollLeft),
+    left: spot.left - (scrollSeen - spot.scrollLeft),
     top: spot.top + base,
     animation: null as Animation | null,
   }));
@@ -1120,6 +1121,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   watchesRef.current = watchesDrawing;
   const withinRef = useRef(within);
   withinRef.current = within;
+  // The sideways scroll the list was last seen (painted) at: a change may scroll it as it re-lays out the time, and the
+  // place a row is put at is where it was seen, not where that change has just moved the list to.
+  const lastScroll = useRef(0);
   const moves = useRef<Moves>(new Map()).current;
   // The items still showing their new part, by each item's first key: their foot is clipped until the item under them passes.
   const reveals = useRef(new Map<string, Reveal>()).current;
@@ -1409,7 +1413,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
       for (const [item, spot] of leaving) gone.set(pictureOf(item), spot);
       if (gone.size) {
-        fadeOut(root, gone, screen, fade, withinRef.current.current ?? root);
+        fadeOut(root, gone, screen, fade, withinRef.current.current ?? root, lastScroll.current);
         // Putting them back in the list is no change to plan for.
         watcher.current?.takeRecords();
         // Drawn fixed on the screen where the list will be, it follows the list if the column moved it by another amount.
@@ -1544,6 +1548,18 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     resizeObserver.current = { root, first, observer, onEnd };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
+  // The list's sideways scroll as last painted: a change that re-lays out the time also scrolls the list, and a row that
+  // goes is put where it was last seen, not where that change has just scrolled it to.
+  useEffect(() => {
+    const root = box.current;
+    if (!root) return;
+    const scroller = withinRef.current.current ?? root;
+    lastScroll.current = scroller.scrollLeft;
+    const track = () => { lastScroll.current = scroller.scrollLeft; };
+    scroller.addEventListener("scroll", track, { passive: true });
+    return () => scroller.removeEventListener("scroll", track);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [box]);
   useEffect(() => () => {
     cancelSettle();
     disconnectMutation();

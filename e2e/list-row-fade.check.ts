@@ -63,6 +63,7 @@ for (const contained of [false, true]) test(`a row completed in the list fades w
   await settleMotion(page);
   // Past the list's own settling after the reader opened: what changes from here is drawn moving.
   await page.waitForTimeout(1200);
+  const head = (await row.locator('[data-motion-key]').boundingBox())!;
   const stood = (await row.locator('[data-row-label]').boundingBox())!;
   const done = page.locator('[data-task-done]:visible').first();
   await expect(done).toBeVisible();
@@ -80,7 +81,7 @@ for (const contained of [false, true]) test(`a row completed in the list fades w
 
   expect(read, 'the completed row was drawn fading').not.toBeNull();
   const picture = read!;
-  // Every place it was painted is the same: it stays where it was drawn while it fades.
-  for (const x of picture.box) expect(Math.abs(x - picture.box[0]!), `the fading row moved from ${picture.box[0]} to ${x}`).toBeLessThanOrEqual(1);
+  // It starts where the row was before it was completed, and every place it is painted is that same place.
+  for (const x of picture.box) expect(Math.abs(x - Math.round(head.x)), `the fading row's box at ${x} stood at ${head.x}`).toBeLessThanOrEqual(1);
   for (const x of picture.title) expect(Math.abs(x - Math.round(stood.x)), `the fading title at ${x} stood at ${stood.x}`).toBeLessThanOrEqual(1);
 });
