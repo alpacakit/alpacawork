@@ -418,3 +418,71 @@ test("empty or builtin-only automation list offers direct create and example pro
   expect(document.querySelector("[data-automation-empty-create]")).not.toBeNull();
   expect(document.querySelectorAll("[data-warm-example]")).toHaveLength(3);
 });
+
+test("overview places judge AI under condition, worker AI under run, and lists all config limits", () => {
+  const data = screenData();
+  const base = version();
+  const item = automation({
+    id: "A1",
+    builtin: "instruction-lessons",
+    latest: version({
+      facts: {
+        ...base.facts,
+        limits: { ...base.facts.limits, perDay: 40, aiCallsPerDay: 25, tasksPerRun: 1, timeoutMinutes: 10, waitForPrevious: false },
+        ai: [
+          { name: "judge", agent: "claude", model: "haiku", effort: "low", use: "ask", costHint: null },
+          { name: "worker", agent: "claude", model: "opus", effort: "low", use: "task", costHint: null },
+        ],
+      },
+      docs: {
+        ...base.docs,
+        trigger: { summary: "Checks whether the instruction is reusable", body: "", params: [], returns: null, throws: [] },
+      },
+    }),
+  });
+  seedAutomations(data, listOf([item]));
+  opened("A1");
+  windowOn(data, "A1");
+
+  expect(text("[data-automation-about]")).toContain("Scans your instructions for reusable checks or snippets");
+  expect(text('[data-automation-stage="condition"]')).toContain("haiku(low)");
+  expect(text('[data-automation-stage="condition"]')).not.toContain("opus(low)");
+  expect(text('[data-automation-stage="run"]')).toContain("opus(low)");
+  expect(text('[data-automation-stage="run"]')).not.toContain("haiku(low)");
+
+  const limits = text("[data-automation-limits]");
+  expect(limits).toContain("Up to 40 a day");
+  expect(limits).toContain("Up to 25 a day");
+  expect(limits).toContain("Up to 1 per run");
+  expect(limits).toContain("10 minutes");
+  expect(limits).toContain("Continue without waiting");
+  expect(limits).toContain("UTC");
+});
+
+test("overview places run-only ai.ask under run and shows tasksPerRun=0 and local timezone", () => {
+  const data = screenData();
+  const base = version();
+  const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const item = automation({
+    id: "A2",
+    builtin: null,
+    latest: version({
+      facts: {
+        ...base.facts,
+        limits: { ...base.facts.limits, perDay: 10, aiCallsPerDay: 5, tasksPerRun: 0, timeoutMinutes: 5, waitForPrevious: true, timezone: localZone },
+        ai: [{ name: "summarizer", agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "run", costHint: null }],
+      },
+      docs: { ...base.docs, trigger: null },
+    }),
+  });
+  seedAutomations(data, listOf([item]));
+  opened("A2");
+  windowOn(data, "A2");
+
+  expect(document.querySelector('[data-automation-stage="condition"]')).toBeNull();
+  expect(text('[data-automation-stage="run"]')).toContain("haiku(low)");
+  const limits = text("[data-automation-limits]");
+  expect(limits).toContain("None (0)");
+  expect(limits).toContain("Wait until it finishes");
+  expect(limits).toContain(localZone);
+});

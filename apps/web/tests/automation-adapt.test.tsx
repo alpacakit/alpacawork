@@ -32,15 +32,18 @@ test("what a person writes for a signal goes to the server as one signal holding
 test("an AI row is said as a short judgement or as whom a task goes to only when the server read it used one way alone", () => {
   const facts = { when: { event: "signal", where: null, textKey: "trigger.signal", filter: null },
     limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" }, outside: [], directNetwork: false,
-    ai: [{ name: "judge", agent: "claude", model: "haiku", effort: "low", uses: ["ai.ask"], costHint: null },
+    ai: [{ name: "judge", agent: "claude", model: "haiku", effort: "low", uses: ["trigger.ai.ask"], costHint: null },
+      { name: "summarizer", agent: "claude", model: "haiku", effort: "low", uses: ["run.ai.ask"], costHint: null },
       { name: "worker", agent: "codex", model: "sol", effort: "high", uses: ["tasks.create"], costHint: null },
-      { name: "both", agent: "codex", model: "sol", effort: "high", uses: ["ai.ask", "tasks.create"], costHint: null },
+      { name: "both", agent: "codex", model: "sol", effort: "high", uses: ["trigger.ai.ask", "tasks.create"], costHint: null },
       { name: "unread", agent: "codex", model: "sol", effort: "high", uses: null, costHint: null }] };
   const shown = toVersion({ digest: "sha256:" + "a".repeat(64), contractVersion: 1, savedAt: "2026-11-27T00:00:00.000Z", savedBy: { kind: "main", provider: "claude", conversationId: "c1" },
     files: [], facts, docs: { run: { summary: "s", body: "", params: [], returns: null, throws: [] }, trigger: null }, parts: [], missingDestinations: [],
     outsideEffects: [{ kind: "file", text: "Reads ~/.agents/skills" }], sourceRequest: { id: "m1", text: "only from 3 on" },
     review: { state: "ok", findings: [], summary: "", reasonKind: null, model: null, at: "2026-11-27T00:00:00.000Z", acknowledged: null }, preview: null } as AutomationVersion);
-  expect(shown.facts.ai.map(row => row.use ?? null)).toEqual(["ask", "task", null, null]);
+  expect(shown.facts.ai.map(row => [row.use ?? null, row.stage ?? null])).toEqual([
+    ["ask", "condition"], ["ask", "run"], ["task", "run"], [null, null], [null, null],
+  ]);
   // The person's words the coordinator was given, and what it does outside alpacawork.
   expect([shown.savedBy.request, shown.direct]).toEqual(["only from 3 on", [{ kind: "file", text: "Reads ~/.agents/skills" }]]);
 });

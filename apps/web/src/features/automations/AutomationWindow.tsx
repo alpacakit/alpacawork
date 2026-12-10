@@ -47,7 +47,7 @@ import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
 import type { Automation, Doc, Run, Version } from "./shape";
-import { aiName, aiWords, limitsText, reasonText, runWeight, taskStateText, whenNotes, whenText } from "./words";
+import { aiName, aiPills, builtinAbout, limitItems, reasonText, runWeight, taskStateText, whenNotes, whenText } from "./words";
 import { ENTRY_ROW, EntryFace } from "@/features/reader/EntryFace";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
@@ -374,9 +374,12 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
   const notes = whenNotes(t, facts.when);
   const isSignal = automationEventSource(facts.when.event) === "signal";
   const busiest = automation.enabled && !automation.awaitingEnable ? automation.week?.busiestDay ?? 0 : 0;
-  const pills = aiWords(t, facts);
-  if (facts.limits.tasksPerRun > 0) pills.push(t("outside.tasks", { count: facts.limits.tasksPerRun }));
+  const ai = aiPills(t, facts, Boolean(docs.trigger));
+  const limits = limitItems(t, facts);
   const direct = automation.live && outsideEffects(version).length > 0;
+  const renderPills = (items: string[]) => items.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">
+    {items.map((text, index) => <Tag key={index} className="min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]">{text}</Tag>)}
+  </div>;
 
   const stages: { key: string; title: string; icon: IconName; action?: ReactNode; content: ReactNode }[] = [
     { key: "start", title: t("about.when"), icon: "activity",
@@ -387,12 +390,13 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
         {notes.length > 0 && <p className="m-0 text-xs text-muted">{notes.join(t("join"))}</p>}
         {isSignal && <DisclosureBody open={senders} release><div className="pt-2"><Sender automation={automation} /></div></DisclosureBody>}
       </> },
-    ...(docs.trigger ? [{ key: "condition", title: t("about.trigger"), icon: "check" as const, content: <ProgramText doc={docs.trigger} /> }] : []),
+    ...(docs.trigger || ai.condition.length > 0 ? [{ key: "condition", title: t("about.trigger"), icon: "check" as const, content: <>
+      {docs.trigger && <ProgramText doc={docs.trigger} />}
+      {renderPills(ai.condition)}
+    </> }] : []),
     { key: "run", title: t("about.run"), icon: "play", content: <>
       <ProgramText doc={docs.run} />
-      {pills.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">
-        {pills.map((text, index) => <Tag key={index} className="min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]">{text}</Tag>)}
-      </div>}
+      {renderPills(ai.run)}
       {direct && <SummaryGrid className="mb-0 mt-2 border-t border-rule pt-2 text-sm"><DirectEffects version={version} /></SummaryGrid>}
     </> },
     ...(!destinationsAbove && facts.outside.length ? [{ key: "destinations", title: t("about.destinations"), icon: "arrowRight" as const,
@@ -400,7 +404,7 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
   ];
   return <div data-automation-about>
     {automation.builtin && <div className="mb-3 space-y-1 text-sm text-muted">
-      <p className="m-0">{t("builtin.about")}</p>
+      <p className="m-0">{builtinAbout(t, automation.builtin)}</p>
       {automation.latest.savedBy.kind !== "system" && <p className="m-0">{t("builtin.changed")}</p>}
     </div>}
     <ol data-automation-flow role="list" className="m-0 list-none p-0">
@@ -415,10 +419,16 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
         </ReaderCardFrame>
       </li>)}
     </ol>
-    <SummaryGrid className="mb-0 mt-3 border-t border-rule pt-3 text-sm narrow:gap-y-0"><Fact name={t("about.limits")}>
-      {limitsText(t, facts.limits)}
-      {busiest > 0 && busiest >= facts.limits.perDay * 0.8 && <span className="text-muted">{t("join")}{t("about.nearLimit", { count: busiest })}</span>}
-    </Fact></SummaryGrid>
+    <section data-automation-limits className="mt-4 border-t border-rule pt-3">
+      <h3 className="m-0 mb-2 text-xs font-semibold text-muted">{t("about.limits")}</h3>
+      <SummaryGrid className="my-0 grid-cols-[minmax(--spacing(24),max-content)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm narrow:grid-cols-[minmax(--spacing(20),max-content)_minmax(0,1fr)]">
+        {limits.map(item => <Fact key={item.key} name={item.label}>
+          {item.value}
+          {item.key === "perDay" && busiest > 0 && busiest >= facts.limits.perDay * 0.8 &&
+            <span className="text-muted">{t("join")}{t("about.nearLimit", { count: busiest })}</span>}
+        </Fact>)}
+      </SummaryGrid>
+    </section>
     <MadeTasksSection automationId={automation.id} />
     <ProgramSpecs docs={docs} />
     {!automation.builtin && <DeleteSection automation={automation} />}

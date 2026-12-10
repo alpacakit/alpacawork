@@ -22,9 +22,7 @@
     "disable": "Desligar"
   },
   "ai": {
-    "ask_many": "Avalia com {{ai}} (até {{count}} por dia)",
-    "ask_one": "Avalia com {{ai}} (até {{count}} por dia)",
-    "ask_other": "Avalia com {{ai}} (até {{count}} por dia)",
+    "judge": "IA de avaliação: {{ai}}",
     "named": "{{name}}: {{ai}}",
     "task": "Atribui tarefas a {{ai}}"
   },
@@ -185,11 +183,26 @@
   "join": " · ",
   "limits": {
     "cooldown": "Com {{span}} de intervalo",
+    "label": {
+      "aiCallsPerDay": "Chamadas à IA de avaliação",
+      "cooldown": "Intervalo mínimo",
+      "overlap": "Tarefa anterior",
+      "perDay": "Execuções",
+      "tasksPerRun": "Criação de tarefas",
+      "timeout": "Tempo limite por execução",
+      "timezone": "Fuso horário",
+      "until": "Ativa até"
+    },
+    "noWaitForPrevious": "Continuar sem aguardar",
     "perDay_many": "Até {{count}} vezes por dia",
     "perDay_one": "Até {{count}} vez por dia",
     "perDay_other": "Até {{count}} vezes por dia",
-    "until": "até {{date}}",
-    "waitsForPrevious": "aguarda a execução anterior terminar"
+    "tasksPerRun_many": "Até {{count}} por execução",
+    "tasksPerRun_one": "Até {{count}} por execução",
+    "tasksPerRun_other": "Até {{count}} por execução",
+    "tasksPerRunZero": "Nenhuma (0)",
+    "until": "Até {{date}}",
+    "waitsForPrevious": "Aguardar terminar"
   },
   "list": {
     "failed": "Não foi possível carregar as automações",
@@ -266,11 +279,6 @@
     "tip": "Criada pela automação {{id}} “{{name}}”",
     "trial": "Teste",
     "trialTip": "Criada em uma execução de teste de {{id}} “{{name}}”"
-  },
-  "outside": {
-    "tasks_many": "Criar até {{count}} tarefas por execução",
-    "tasks_one": "Criar até {{count}} tarefa por execução",
-    "tasks_other": "Criar até {{count}} tarefas por execução"
   },
   "pane": {
     "about": "Resumo",
@@ -550,7 +558,8 @@
     "notice": "O alpacawork adicionou uma automação que identifica verificações e trechos reutilizáveis em instruções.",
     "dismiss": "Entendi",
     "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork.",
-    "installClaude": "Instale o Claude e depois ative esta automação."
+    "installClaude": "Instale o Claude e depois ative esta automação.",
+    "instructionLessonsAbout": "Vem inclusa com o alpacawork. Analisa suas instruções em busca de verificações ou trechos reutilizáveis e cria uma tarefa para registrá-los."
   },
   "home": {
     "failedCount_many": "{{count}} falhas",

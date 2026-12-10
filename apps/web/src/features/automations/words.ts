@@ -108,29 +108,55 @@ function minutesText(t: T, minutes: number): string {
   return rest ? t("duration.hoursMinutes", { hours, minutes: rest }) : t("duration.hours", { count: hours });
 }
 
+export type LimitItem = { key: string; label: string; value: string };
+
 /**
- * The limits as one line: "Up to 10 a day · waits for the previous run". A signal waits for the previous run (signals
- * that come meanwhile run once together); anything else is skipped while the previous run's task goes on.
+ * Every limit declared in `config.limits` (plus `config.timezone`), separated into named rows so per-day run limits
+ * and AI call limits are immediately distinguishable and no configured setting is silently omitted.
  */
-export function limitsText(t: T, limits: Facts["limits"]): string {
-  return [t("limits.perDay", { count: limits.perDay }),
-    limits.cooldownMinutes ? t("limits.cooldown", { span: minutesText(t, limits.cooldownMinutes) }) : null,
-    limits.waitForPrevious ? t("limits.waitsForPrevious") : null,
-    limits.until ? t("limits.until", { date: limits.until }) : null]
-    .filter(Boolean).join(t("join"));
+export function limitItems(t: T, facts: Facts): LimitItem[] {
+  const { limits } = facts;
+  const items: LimitItem[] = [
+    { key: "perDay", label: t("limits.label.perDay"), value: t("limits.perDay", { count: limits.perDay }) },
+  ];
+  if (facts.ai.some(row => row.use !== "task"))
+    items.push({ key: "aiCallsPerDay", label: t("limits.label.aiCallsPerDay"), value: t("limits.perDay", { count: limits.aiCallsPerDay }) });
+  items.push({ key: "tasksPerRun", label: t("limits.label.tasksPerRun"),
+    value: limits.tasksPerRun > 0 ? t("limits.tasksPerRun", { count: limits.tasksPerRun }) : t("limits.tasksPerRunZero") });
+  items.push({ key: "timeoutMinutes", label: t("limits.label.timeout"), value: minutesText(t, limits.timeoutMinutes) });
+  items.push({ key: "waitForPrevious", label: t("limits.label.overlap"),
+    value: limits.waitForPrevious ? t("limits.waitsForPrevious") : t("limits.noWaitForPrevious") });
+  if (limits.cooldownMinutes > 0)
+    items.push({ key: "cooldownMinutes", label: t("limits.label.cooldown"), value: t("limits.cooldown", { span: minutesText(t, limits.cooldownMinutes) }) });
+  if (limits.until)
+    items.push({ key: "until", label: t("limits.label.until"), value: t("limits.until", { date: limits.until }) });
+  if (limits.timezone)
+    items.push({ key: "timezone", label: t("limits.label.timezone"), value: limits.timezone });
+  return items;
 }
 
 /** An AI row as the input names a model: its model and effort (`haiku(low)`). */
 export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { ...row.model ? { model: row.model } : {}, ...row.effort ? { effort: row.effort } : {} } }).full;
 
 /**
- * The AI it may use, as one line: what it asks in short ("judges with haiku(low), up to 20 a day") and whom it gives a
- * task to ("asks gpt-6.2-sol(medium)"). Nothing when it uses none.
+ * The AI rows split by stage: `ai.ask` models called in `trigger` belong under Condition, while `run`-stage AI calls
+ * (`tasks.create`, `run`-only `ai.ask`, or multi-stage named AIs) belong under Run.
  */
-export function aiWords(t: T, facts: Facts): string[] {
-  // Which is asked in short and which is given a task, where the server says it; else each by its name in the program.
-  return facts.ai.map(row => row.use === "ask" ? t("ai.ask", { ai: aiName(row), count: facts.limits.aiCallsPerDay })
-    : row.use === "task" ? t("ai.task", { ai: aiName(row) }) : t("ai.named", { name: row.name, ai: aiName(row) }));
+export function aiPills(t: T, facts: Facts, hasTrigger = Boolean(facts.when.filter)): { condition: string[]; run: string[] } {
+  const condition: string[] = [];
+  const run: string[] = [];
+  for (const row of facts.ai) {
+    const inCondition = row.stage === "condition" || (!row.stage && row.use === "ask" && hasTrigger);
+    if (inCondition) condition.push(t("ai.judge", { ai: aiName(row) }));
+    else if (row.use === "task") run.push(t("ai.task", { ai: aiName(row) }));
+    else run.push(t("ai.named", { name: row.name, ai: aiName(row) }));
+  }
+  return { condition, run };
+}
+
+/** Description for a built-in automation, explaining what it does when known. */
+export function builtinAbout(t: T, builtin: string): string {
+  return builtin === "instruction-lessons" ? t("builtin.instructionLessonsAbout") : t("builtin.about");
 }
 
 /** A sum in US dollars, as short as it reads: $0.0002, $0.12, $3. */

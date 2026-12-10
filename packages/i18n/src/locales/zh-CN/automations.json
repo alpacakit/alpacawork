@@ -18,7 +18,7 @@
     "disable": "关闭"
   },
   "ai": {
-    "ask_other": "判定：{{ai}}（每天最多 {{count}} 次）",
+    "judge": "判定 AI：{{ai}}",
     "named": "{{name}}：{{ai}}",
     "task": "任务委托：{{ai}}"
   },
@@ -173,9 +173,22 @@
   "join": " · ",
   "limits": {
     "cooldown": "间隔 {{span}}",
+    "label": {
+      "aiCallsPerDay": "判定 AI 调用",
+      "cooldown": "运行间隔",
+      "overlap": "上次任务",
+      "perDay": "运行次数",
+      "tasksPerRun": "创建任务",
+      "timeout": "单次时间上限",
+      "timezone": "时区",
+      "until": "有效期"
+    },
+    "noWaitForPrevious": "不等待，直接继续",
     "perDay_other": "每天最多 {{count}} 次",
+    "tasksPerRun_other": "每次最多 {{count}} 个",
+    "tasksPerRunZero": "不创建（0个）",
     "until": "截至 {{date}}",
-    "waitsForPrevious": "等待上一次运行结束"
+    "waitsForPrevious": "等待完成后再继续"
   },
   "list": {
     "failed": "无法加载自动化",
@@ -244,9 +257,6 @@
     "tip": "由自动化 {{id}}“{{name}}”创建",
     "trial": "试运行",
     "trialTip": "试运行自动化 {{id}}“{{name}}”时创建"
-  },
-  "outside": {
-    "tasks_other": "每次最多创建 {{count}} 个任务"
   },
   "pane": {
     "about": "概览",
@@ -502,7 +512,8 @@
     "notice": "alpacawork 新增了一项自动化，用来识别指示中可复用的检查项和片段。",
     "dismiss": "知道了",
     "changed": "更新会保留你的修改。如需还原，请选择由 alpacawork 保存的版本并还原。",
-    "installClaude": "安装 Claude 后，再开启此自动化。"
+    "installClaude": "安装 Claude 后，再开启此自动化。",
+    "instructionLessonsAbout": "此自动化由 alpacawork 内置提供。它会从你的指示中识别可复用的检查项或片段候选，并创建任务协助登记。"
   },
   "home": {
     "failedCount_other": "{{count}} 个失败",

@@ -22,7 +22,7 @@ type Expression = Extract<Statement, { type: 'ExpressionStatement' }>['expressio
 type Anchor = Pick<Statement, 'leadingComments' | 'loc' | 'start'>;
 type FunctionNode = Extract<Statement, { type: 'FunctionDeclaration' }> |
   Extract<Expression, { type: 'FunctionExpression' | 'ArrowFunctionExpression' }>;
-type AiUse = 'ai.ask' | 'tasks.create';
+type AiUse = 'trigger.ai.ask' | 'run.ai.ask' | 'tasks.create';
 type Module = BundleSource & { script: Script; report: Report };
 type Binding = { kind: 'value'; expression: Expression | null; constant: boolean; anchor: Anchor }
   | { kind: 'function'; node: Extract<Statement, { type: 'FunctionDeclaration' }>; anchor: Anchor }
@@ -427,7 +427,7 @@ function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, Ai
         const ai = keys.find(item => propertyName(item) === 'ai')?.value as SourceNode | undefined;
         if (ai?.type === 'StringLiteral' && typeof ai.value === 'string' &&
             (operation === 'ai.ask' || requested === undefined || requested.type === 'BooleanLiteral' && requested.value === true))
-          uses.push([ai.value, operation]);
+          uses.push([ai.value, operation === 'ai.ask' ? `${phase}.ai.ask` : operation]);
       }
     }
     for (const child of Object.values(node)) visit(child);
