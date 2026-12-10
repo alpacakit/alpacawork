@@ -15,7 +15,7 @@ import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-conte
 import { CallUsageReports, measuredUsage, ModelOutput, usageRecord as object } from './usage.js';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
 
-type Options = { output: string | null; session: string | null; model: string | null; thinking: string | null; trust: string | null };
+type Options = { output: string | null; session: string | null; model: string | null; thinking: string | null; trust: string | null; instructions: string | null };
 type Input = { input: Instruction; disposition: string | null; observed: boolean; taken: boolean; ambiguous: boolean; failure: string | null };
 // A bridge turn can contain multiple RPC executions when a steer crosses a settled boundary.
 // Pending preflight belongs to neither execution until its authoritative disposition arrives.
@@ -26,21 +26,22 @@ type Waiter = { command: string; resolve(value: Record<string, unknown>): void; 
 /** An ordinary response only admits work; a compaction's response comes when its summary is written. */
 const RESPONSE_MS = 10_000, COMPACTION_MS = 15 * 60_000;
 const THINKING = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
-const USAGE = 'Usage: alpacawork-agent pi [-o FILE] [--session ID] [--model PROVIDER/ID] [--thinking LEVEL] [--approve | --no-approve]';
+const USAGE = 'Usage: alpacawork-agent pi [-o FILE] [--session ID] [--model PROVIDER/ID] [--thinking LEVEL] [--instructions FILE] [--approve | --no-approve]';
 const INPUT_UNCONFIRMED = 'Pi input processing is unconfirmed';
 const sessionId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/.test(value);
 function options(args: string[]): Options {
   return withUsage(USAGE, () => {
-    const result: Options = { output: null, session: null, model: null, thinking: null, trust: null };
+    const result: Options = { output: null, session: null, model: null, thinking: null, trust: null, instructions: null };
     for (let i = 0; i < args.length; i++) {
       const flag = args[i]!;
       if (flag === '--approve' || flag === '--no-approve') {
         if (result.trust) throw new Error('Only one project trust override is allowed');
         result.trust = flag; continue;
       }
-      if (!['-o', '--session', '--model', '--thinking'].includes(flag)) unknownOption(flag);
+      if (!['-o', '--session', '--model', '--thinking', '--instructions'].includes(flag)) unknownOption(flag);
       const value = requiredValue(args, ++i, flag);
       if (flag === '-o') result.output = value;
+      if (flag === '--instructions') result.instructions = value;
       if (flag === '--session') { if (!sessionId(value)) throw new Error('--session needs a complete ID, not a path'); result.session = value; }
       if (flag === '--model') {
         const slash = value.indexOf('/');
@@ -121,7 +122,8 @@ export class PiRuntime implements Runtime {
     const o = this.options;
     const child = spawn(this.command, ['--mode', 'rpc', ...(o.model ? ['--model', o.model] : []),
       ...(o.thinking !== null ? ['--thinking', o.thinking] : []), ...(o.session ? ['--session', o.session] : []),
-      ...(o.trust ? [o.trust] : [])], { stdio: ['pipe', 'pipe', 'pipe'] });
+      ...(o.trust ? [o.trust] : []), ...(o.instructions ? ['--append-system-prompt', o.instructions] : [])],
+      { stdio: ['pipe', 'pipe', 'pipe'] });
     this.child = child;
     const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }); let buffered = '';
     this.ended = new Promise(resolve => child.once('close', () => resolve()));

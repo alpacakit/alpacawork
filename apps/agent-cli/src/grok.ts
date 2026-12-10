@@ -5,7 +5,7 @@ import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-conte
  */
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { toolArgumentText, toolResultText } from '@alpacawork/contract/run';
@@ -16,13 +16,13 @@ import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } fro
 import { parseFlags, withUsage } from './options.js';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
 
-type Options = { output: string | null; session: string | null; model: string | null; effort: string | null };
+type Options = { output: string | null; session: string | null; model: string | null; effort: string | null; instructions: string | null };
 type Active = Turn & { directory: string; text: string; terminal: Record<string, unknown> | null; error: string | null;
   /** Spawn calls still running, by call ID, with the moment the bridge read their start. */
   openSpawns: Map<string, number>;
   /** Spawns have run side by side, and no count has been read since only one was left. */
   spawnsOverlapped: boolean };
-const USAGE = 'Usage: alpacawork-agent grok [-o FILE] [--session UUID] [--model MODEL] [--effort EFFORT]';
+const USAGE = 'Usage: alpacawork-agent grok [-o FILE] [--session UUID] [--model MODEL] [--effort EFFORT] [--instructions FILE]';
 
 /**
  * Each model response's own counters (one `usage` row per response, headless-mode docs). streaming-json names no
@@ -86,15 +86,18 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
   private readonly options: Options;
   private readonly session: string;
   private established: boolean;
+  /** Grok takes system instructions only as text (`--rules`). */
+  private readonly rules: string | null;
 
   constructor(args: string[], io: RuntimeIO, private readonly command: string) {
     const options = withUsage(USAGE, () => {
-      const options: Options = { output: null, session: null, model: null, effort: null };
+      const options: Options = { output: null, session: null, model: null, effort: null, instructions: null };
       parseFlags(args, new Map([
         ['-o', value => { options.output = value; }],
         ['--session', value => { options.session = value; }],
         ['--model', value => { options.model = value; }],
         ['--effort', value => { options.effort = value; }],
+        ['--instructions', value => { options.instructions = value; }],
       ]));
       if (options.session && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(options.session))
         throw new Error('--session needs a Grok session UUID');
@@ -104,6 +107,7 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
     this.options = options;
     this.session = options.session ?? randomUUID();
     this.established = options.session !== null;
+    this.rules = options.instructions && readFileSync(options.instructions, 'utf8');
   }
   override close(): void {
     const directory = this.active?.directory;
@@ -122,6 +126,7 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
       child = spawn(this.command, ['--output-format', 'streaming-json', '--always-approve',
         ...(this.options.model ? ['--model', this.options.model] : []),
         ...(this.options.effort ? ['--reasoning-effort', this.options.effort] : []),
+        ...(this.rules ? ['--rules', this.rules] : []),
         this.established ? '--resume' : '--session-id', this.session, '--prompt-file', prompt],
       { stdio: ['ignore', 'pipe', 'inherit'] });
     } catch (error) { rmSync(directory, { recursive: true, force: true }); throw error; }

@@ -5,7 +5,7 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { spawnBridge } from './helpers/bridge-process.ts';
 import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
 import { readEnd } from '@alpacawork/backend/test-dist/runs/result-observation.js';
@@ -17,8 +17,8 @@ function setup(t: TestContext, session?: string, options: string[] = [], env: No
   copyFileSync(join(import.meta.dirname, 'fixtures/fake-grok.mjs'), binary);
   chmodSync(binary, 0o755);
   const log = join(area, 'invocations'), release = join(area, 'release'), ready = join(area, 'ready');
-  const bridge = spawnBridge(t, [entry, 'grok', '-o', join(area, 'result'), '--model', 'test-model',
-    ...(session ? ['--session', session] : []), ...options], {
+  const bridge = spawnBridge(t, [entry, 'grok', ...options, '-o', join(area, 'result'), '--model', 'test-model',
+    ...(session ? ['--session', session] : [])], {
     cwd: area, env: { ...process.env, PATH: `${area}${delimiter}${process.env.PATH}`,
       FAKE_GROK_LOG: log, FAKE_GROK_RELEASE: release, FAKE_GROK_READY: ready, ...env },
   });
@@ -76,6 +76,19 @@ test('Grok forwards reasoning effort with the model on new and resumed native tu
     assert.equal(call.args[call.args.indexOf('--reasoning-effort') + 1], 'xhigh');
   }
   assert.ok(h.invocations()[1].args.includes('--resume'));
+});
+
+test('Grok gives alpacawork\'s system instructions as rules on every native turn', async t => {
+  const file = join(realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-grok-rules-'))), 'AGENTS.md');
+  t.after(() => rmSync(dirname(file), { recursive: true, force: true }));
+  writeFileSync(file, 'Synthetic system instructions.\n');
+  const h = setup(t, undefined, ['--instructions', file]);
+  h.send('one', 'first');
+  h.send('two', 'second');
+  await h.until(rows => rows.filter(row => row.type === 'turn.completed').length === 2);
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  for (const call of h.invocations()) assert.equal(call.args[call.args.indexOf('--rules') + 1], 'Synthetic system instructions.\n');
 });
 
 test('Grok resumes a supplied conversation without starting a replacement', async t => {

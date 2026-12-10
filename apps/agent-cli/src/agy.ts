@@ -2,7 +2,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
@@ -13,7 +13,7 @@ import { parseFlags, withUsage } from './options.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
 import { measuredUsage, ModelOutput, usageRecord } from './usage.js';
 
-type Options = { output: string | null; conversation: string | null; model: string | null; effort: string | null };
+type Options = { output: string | null; conversation: string | null; model: string | null; effort: string | null; instructions: string | null };
 type Active = Turn & {
   initialized: boolean;
   compactCommand: boolean;
@@ -24,15 +24,16 @@ type Active = Turn & {
 };
 /** How the CLI's rejection of a turn for a spent quota begins. */
 const QUOTA_SPENT = 'Individual quota reached.';
-const USAGE = 'Usage: alpacawork-agent agy [-o FILE] [--conversation ID] [--model MODEL] [--effort EFFORT]';
+const USAGE = 'Usage: alpacawork-agent agy [-o FILE] [--conversation ID] [--model MODEL] [--effort EFFORT] [--instructions FILE]';
 
 function parseOptions(args: string[]): Options {
-  const options: Options = { output: null, conversation: null, model: null, effort: null };
+  const options: Options = { output: null, conversation: null, model: null, effort: null, instructions: null };
   parseFlags(args, new Map([
     ['-o', value => { options.output = value; }],
     ['--conversation', value => { options.conversation = value; }],
     ['--model', value => { options.model = value; }],
     ['--effort', value => { options.effort = value; }],
+    ['--instructions', value => { options.instructions = value; }],
   ]));
   return options;
 }
@@ -71,6 +72,8 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     if (this.options.model) args.push('--model', this.options.model);
     if (this.options.effort) args.push('--effort', this.options.effort);
     if (this.conversation) args.push('--conversation', this.conversation);
+    // An `AGENTS.md`: Antigravity reads the one in a folder it is given into its system instructions.
+    if (this.options.instructions) args.push('--add-dir', dirname(this.options.instructions));
     const child = spawn(this.command, args, { stdio: ['pipe', 'pipe', 'inherit'] });
     if (purpose.kind === 'compaction') child.stdin.end();
     return { ...newTurn(purpose, child), initialized: false, compactCommand: false, checkpoint: false, result: null,

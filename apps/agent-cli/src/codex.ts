@@ -9,7 +9,7 @@ import { usageLimitAvailability, type RunFailure } from '@alpacawork/contract/ru
 import { type ChildProcessByStdio } from 'node:child_process';
 import { spawn } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import { unknownOption, withUsage } from './options.js';
@@ -21,12 +21,12 @@ const INITIALIZE = { clientInfo: { name: 'alpacawork-agent', title: null, versio
 const DEFAULT_LIMIT_ID = 'codex';
 
 type Options = { model: string | null; config: string[]; features: string[]; sandbox: string | null;
-  output: string | null; resume: string | null };
+  output: string | null; resume: string | null; instructions: string | null };
 const USAGE = 'Usage: alpacawork-agent codex [-m MODEL] [-c KEY=VALUE]... [-s SANDBOX] [--skip-git-repo-check] [--json] ' +
-  '[-o FILE] [resume [options] [--] SESSION]';
+  '[-o FILE] [--instructions FILE] [resume [options] [--] SESSION]';
 
 function parseOptions(argv: readonly string[]): Options {
-  const options: Options = { model: null, config: [], features: [], sandbox: null, output: null, resume: null };
+  const options: Options = { model: null, config: [], features: [], sandbox: null, output: null, resume: null, instructions: null };
   let resuming = false, positional = false;
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index]!;
@@ -45,6 +45,8 @@ function parseOptions(argv: readonly string[]): Options {
     else if (arg === '--enable' || arg === '--disable') options.features.push(arg, value());
     else if (arg === '-s' || arg === '--sandbox') options.sandbox = value();
     else if (arg === '-o' || arg === '--output-last-message') options.output = value();
+    // alpacawork's system instructions, given to the thread as its developer instructions.
+    else if (arg === '--instructions') options.instructions = value();
     else if (arg === '--skip-git-repo-check' || arg === '--json') continue;
     else unknownOption(arg);
   }
@@ -148,7 +150,8 @@ export class CodexRuntime implements Runtime {
       if (!account.account) throw new Error('Shared Codex file authentication did not load; configure a dedicated CODEX_HOME explicitly');
     }
     if (original) process.stderr.write('alpacawork-agent: resuming the existing conversation in its original Codex home\n');
-    const thread = { model: this.options.model, sandbox: this.options.sandbox, approvalPolicy: 'never', cwd: process.cwd() };
+    const thread = { model: this.options.model, sandbox: this.options.sandbox, approvalPolicy: 'never', cwd: process.cwd(),
+      ...(this.options.instructions ? { developerInstructions: await this.developerInstructions(this.options.instructions) } : {}) };
     // The restored token count may share the same stdout chunk as the resume response.
     if (this.options.resume !== null) this.threadId = this.options.resume;
     const opened = this.options.resume === null ? await this.request('thread/start', thread)
@@ -156,6 +159,13 @@ export class CodexRuntime implements Runtime {
     if (this.options.resume && opened.thread.id !== this.options.resume) throw new Error('Codex resumed a different thread than requested');
     this.threadId = opened.thread.id;
     this.io.emit({ type: 'thread.started', thread_id: this.threadId });
+  }
+
+  /** The thread's developer instructions replace the configured ones (the project's included), so alpacawork's follow them. */
+  private async developerInstructions(file: string): Promise<string> {
+    const { config } = await this.request('config/read', { includeLayers: false, cwd: process.cwd() });
+    const own: unknown = config?.developer_instructions;
+    return [typeof own === 'string' ? own : '', readFileSync(file, 'utf8')].filter(Boolean).join('\n\n');
   }
 
   private async stopServer(): Promise<void> {

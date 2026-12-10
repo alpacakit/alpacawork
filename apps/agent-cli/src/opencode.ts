@@ -3,6 +3,7 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { execFile, spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
@@ -12,12 +13,12 @@ import { parseFlags, withUsage } from './options.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
 import { measuredUsage, ModelOutput, outputSpan, usageRecord as record } from './usage.js';
 
-const USAGE = 'Usage: alpacawork-agent opencode [-o FILE] [--session ID] [--model PROVIDER/MODEL[#VARIANT]]';
+const USAGE = 'Usage: alpacawork-agent opencode [-o FILE] [--session ID] [--model PROVIDER/MODEL[#VARIANT]] [--instructions FILE]';
 const permissionRejected = 'This non-interactive run cannot ask the user for permission';
 const PERMISSION_HELP = 'Review the tool permission in OpenCode’s configuration.';
 const PROMPT_EVENTS = new Set(['step_start', 'step_finish', 'text', 'tool_use', 'retry', 'background_wait']);
 
-type Options = { output?: string; session?: string; model?: string };
+type Options = { output?: string; session?: string; model?: string; instructions?: string };
 type Active = Turn & { message: string | null; text: string; finished: Set<string>; stepStarts: Map<string, unknown>; error: string | null };
 
 function options(args: string[]): Options {
@@ -27,9 +28,23 @@ function options(args: string[]): Options {
       ['-o', value => { input.output = value; }],
       ['--session', value => { input.session = value; }],
       ['--model', value => { input.model = value; }],
+      ['--instructions', value => { input.instructions = value; }],
     ]));
     return input;
   });
+}
+
+/**
+ * OpenCode reads the instructions file through its inline configuration's `instructions`, after any it already lists.
+ * The inline configuration is JSONC, as OpenCode reads it.
+ */
+function withInstructions(env: NodeJS.ProcessEnv, file: string): NodeJS.ProcessEnv {
+  const errors: ParseError[] = [];
+  const config = env.OPENCODE_CONFIG_CONTENT ? parseJsonc(env.OPENCODE_CONFIG_CONTENT, errors, { allowTrailingComma: true }) : {};
+  if (errors.length || !config || typeof config !== 'object' || Array.isArray(config) ||
+      config.instructions !== undefined && !Array.isArray(config.instructions))
+    throw new Error('OPENCODE_CONFIG_CONTENT must be an object whose instructions, if any, are a list');
+  return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, instructions: [...config.instructions ?? [], file] }) };
 }
 
 const helpForPermission = (message: string): string =>
@@ -106,7 +121,7 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
       'run', '--standalone', '--format', 'json',
       ...(this.options.model ? ['--model', this.options.model] : []),
       ...(this.session ? ['--session', this.session] : []),
-    ], { stdio: ['pipe', 'pipe', 'inherit'] });
+    ], { stdio: ['pipe', 'pipe', 'inherit'], env: this.options.instructions ? withInstructions(process.env, this.options.instructions) : process.env });
     return { ...newTurn(purpose, child), text: '', message: null, finished: new Set(), stepStarts: new Map(), error: null };
   }
 

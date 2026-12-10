@@ -33,7 +33,7 @@ if (!compacting) {
   assert.equal(typeof text, 'string');
 }
 appendFileSync('agy-calls.jsonl', JSON.stringify({ text, session, resumed: args.includes('--conversation'),
-  model: flag('--model'), effort: flag('--effort') }) + '\n');
+  model: flag('--model'), effort: flag('--effort'), ...args.includes('--add-dir') ? { addDir: flag('--add-dir') } : {} }) + '\n');
 
 const emit = event => process.stdout.write(JSON.stringify(event) + '\n');
 const done = (status, response) => emit({ event: 'result', result: { conversation_id: session, status, response,
