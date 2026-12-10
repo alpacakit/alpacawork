@@ -37,14 +37,14 @@ export function toPreview(preview: NonNullable<AutomationVersion["preview"]>): P
     durationMs: null, outcome: preview.outcome };
 }
 
-function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "task"; stage?: "condition" | "run" } {
+function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "task"; stage?: "condition" | "run" | "both" } {
   if (!uses?.length) return {};
   const hasAsk = uses.some(u => u === "ai.ask" || u === "trigger.ai.ask" || u === "run.ai.ask");
   const hasTask = uses.includes("tasks.create");
   const hasTrigger = uses.includes("trigger.ai.ask");
   const hasRun = uses.includes("run.ai.ask") || hasTask;
   const use = hasAsk && !hasTask ? "ask" as const : hasTask && !hasAsk ? "task" as const : undefined;
-  const stage = hasTrigger && !hasRun ? "condition" as const : hasRun && !hasTrigger ? "run" as const : undefined;
+  const stage = hasTrigger && hasRun ? "both" as const : hasTrigger ? "condition" as const : hasRun ? "run" as const : undefined;
   return { ...use ? { use } : {}, ...stage ? { stage } : {} };
 }
 

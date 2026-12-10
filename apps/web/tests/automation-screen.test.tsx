@@ -430,8 +430,8 @@ test("overview places judge AI under condition, worker AI under run, and lists a
         ...base.facts,
         limits: { ...base.facts.limits, perDay: 40, aiCallsPerDay: 25, tasksPerRun: 1, timeoutMinutes: 10, waitForPrevious: false },
         ai: [
-          { name: "judge", agent: "claude", model: "haiku", effort: "low", use: "ask", costHint: null },
-          { name: "worker", agent: "claude", model: "opus", effort: "low", use: "task", costHint: null },
+          { name: "judge", agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "condition", costHint: null },
+          { name: "worker", agent: "claude", model: "opus", effort: "low", use: "task", stage: "run", costHint: null },
         ],
       },
       docs: {

@@ -324,6 +324,9 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
   const { outside, missingDestinations } = bundleDestinationReadiness(db, root, project, config.uses?.send ?? []);
   const effects = bundleOutsideEffects(saved);
   const findings = saved.review.findings;
+  const resolvedAiUses = Object.values(saved.aiUses).some(uses => (uses as readonly string[]).includes('ai.ask'))
+    ? (() => { try { return analyzeAutomationBundle(saved.files, () => []).aiUses; } catch { return saved.aiUses; } })()
+    : saved.aiUses;
   return {
     digest, contractVersion: saved.contractVersion, savedAt: saved.savedAt, savedBy: saved.savedBy,
     files: saved.files.map(({ path, source }) => ({ path, bytes: Buffer.byteLength(source) })), docs: saved.docs, parts: saved.parts,
@@ -337,7 +340,7 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
         aiCallsPerDay: config.limits.aiCallsPerDay ?? 20, tasksPerRun: config.limits.tasksPerRun ?? 0, timezone: config.timezone },
       ai: Object.entries(config.uses?.ai ?? {}).map(([name, row]) => {
         const { mean } = cost.get(recent, project, name, row.agent, row.model ?? '', row.effort ?? '')!;
-        const uses = Object.hasOwn(saved.aiUses, name) ? saved.aiUses[name]! : null;
+        const uses = Object.hasOwn(resolvedAiUses, name) ? resolvedAiUses[name]! : null;
         return { name, ...row, uses, costHint: typeof mean === 'number' ? { perCallUsd: mean } : null };
       }),
       outside,

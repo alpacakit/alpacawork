@@ -142,14 +142,17 @@ export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agen
  * The AI rows split by stage: `ai.ask` models called in `trigger` belong under Condition, while `run`-stage AI calls
  * (`tasks.create`, `run`-only `ai.ask`, or multi-stage named AIs) belong under Run.
  */
-export function aiPills(t: T, facts: Facts, hasTrigger = Boolean(facts.when.filter)): { condition: string[]; run: string[] } {
+export function aiPills(t: T, facts: Facts, _hasTrigger = Boolean(facts.when.filter)): { condition: string[]; run: string[] } {
   const condition: string[] = [];
   const run: string[] = [];
   for (const row of facts.ai) {
-    const inCondition = row.stage === "condition" || (!row.stage && row.use === "ask" && hasTrigger);
-    if (inCondition) condition.push(t("ai.judge", { ai: aiName(row) }));
-    else if (row.use === "task") run.push(t("ai.task", { ai: aiName(row) }));
-    else run.push(t("ai.named", { name: row.name, ai: aiName(row) }));
+    if (row.stage === "condition" || row.stage === "both") {
+      condition.push(t("ai.judge", { ai: aiName(row) }));
+    }
+    if (row.stage === "run" || row.stage === "both" || !row.stage) {
+      if (row.use === "task") run.push(t("ai.task", { ai: aiName(row) }));
+      else run.push(t("ai.named", { name: row.name, ai: aiName(row) }));
+    }
   }
   return { condition, run };
 }
