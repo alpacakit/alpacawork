@@ -211,7 +211,8 @@
       "next": "Next run",
       "change": "Change",
       "hook": "Source",
-      "lastArrived": "Last received"
+      "lastArrived": "Last received",
+      "stats": "Totals"
     },
     "runs_other": "{{count}} runs",
     "runs_one": "{{count}} run"
@@ -616,5 +617,11 @@
   "search": {
     "placeholder": "Search automations by name, ID, or condition",
     "label": "Search automations"
+  },
+  "stats": {
+    "calls": "Calls",
+    "duration": "Total time",
+    "tokens": "Total tokens",
+    "underSecond": "<1s"
   }
 }

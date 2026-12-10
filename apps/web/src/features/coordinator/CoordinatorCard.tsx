@@ -22,7 +22,9 @@ import { SurfaceDocument, useSurfaceDocument } from "@/lib/surface";
 import { cn } from "@/lib/utils";
 import { useWorkspaceWritable, useWriteDisabled } from "@/data/queries";
 import { CoordinatorInput } from './CoordinatorInput';
-import { applyCoordinatorFocus, focusCoordinator, useInputDraft } from './editor/draft';
+import { applyCoordinatorFocus, automationLeftDraft, focusCoordinator, useInputDraft } from './editor/draft';
+import type { AutomationBadge } from './editor/document';
+import { useAutomation } from '@/features/automations/data';
 import { admitOutgoingIdentity, restoreReaderDraft, useOutbox } from './editor/outbox';
 import { useReaderSend } from './reader-send';
 import { composing, emptied } from './editor/lifecycle';
@@ -85,6 +87,9 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   const retired = useSitting(state => state.retired);
   const answered = useSitting(state => state.emptied?.taskId ?? null);
   const showing = useViewStore(readerShows), panel = showing === answered ? null : showing;
+  const automationId = useViewStore(state => state.automation?.id ?? null);
+  const automationsFace = useViewStore(state => state.automations !== null);
+  const shownAutomation = useAutomation(automationId).data;
   const project = useViewStore(state => state.project);
   const index = useEveryTaskIndex();
   const client = useQueryClient(), root = JSON.parse(draft.key)[0] as string;
@@ -92,28 +97,41 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   const subscribePresentation = useCallback((changed: () => void) => subscribeReads(client, changed), [client]);
   const presentation = useSyncExternalStore(subscribePresentation,
     () => panel ? readerPresentation(client, root, panel).kind : 'absent');
-  // The screen leaving a Task, on either layer: the panel closing on it (its ×, Esc, Back, a swipe, the address; a Task
-  // still being looked up is no close) or the reader moving on from it, or the project in view changing from it. A move from one Task in the panel to
-  // another, or the panel opening over the list, is an opening alone. The draft decides what leaving does
-  // (lifecycle.ts). Before the observing below, which then sees the draft leaving left.
+  // The screen leaving a Task or automation, on either layer: the panel closing on it (its ×, Esc, Back, a swipe, the
+  // address; a Task still being looked up is no close) or the reader moving on from it, or the project in view
+  // changing from it. A move from one panel item to another, or a panel opening over the list, is an opening alone.
+  // The draft decides what leaving does (lifecycle.ts). Before the observing below, which then sees the draft leaving left.
   useEffect(() => useViewStore.subscribe((state, before) => {
     const was = readerShows(before);
     if (was && !readerShows(state)) draft.close(was);
+    const wasAutomation = before.automation?.id ?? null;
+    if (wasAutomation && !state.automation) draft.close(wasAutomation);
     if (before.project && before.project !== state.project) draft.close(before.project);
   }), [draft.key]);
   useEffect(() => { if (retired) draft.close(retired.taskId); }, [retired, draft.key]);
+  // Away from the automations face and with no automation open, a left-over "new automation" badge comes off an untouched draft.
+  useEffect(() => {
+    if (!automationsFace && !automationId && conversation?.id) automationLeftDraft(null);
+  }, [automationsFace, automationId, conversation?.id]);
   useEffect(() => {
     // Observe after the editor's mount lifecycle; its initial transaction must precede canonical draft seeding.
     // Browsing only observes a composing draft. Recovery may fill a prepared input; the notice's explicit Open
     // recovers through the same outbox owner even while another draft is being written.
     const task = serverTasks?.find(task => task.id === selectedTask);
     if (!composing(draft.entry.values) && conversation && task && restoreReaderDraft(root, conversation.id, task.id, readerTurn(task)) === true) return;
-    // A project the index does not hold yet is not known: the panel's Task is observed alone meanwhile.
-    const front = panel ? index.byId.get(panel) : null, behind = project ? index.byId.get(project) : null;
+    // A project the index does not hold yet is not known: the panel is observed alone meanwhile.
+    const behind = project ? index.byId.get(project) : null;
+    if (automationId) {
+      if (!ready || shownAutomation?.id !== automationId) return;
+      draft.observe({ panel: { kind: 'automation', id: shownAutomation.id as AutomationBadge['id'], title: shownAutomation.name },
+        project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
+      return;
+    }
+    const front = panel ? index.byId.get(panel) : null;
     if (!ready || panel && (!front || presentation === 'refused' || presentation === 'absent') || !panel && project && !behind) return;
     draft.observe({ panel: front ? { id: front.id, title: front.title } : null,
       project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
-  }, [ready, panel, project, index, serverTasks, presentation, root, draft.key, draft.locked, draft.entry.values.phase, draft.entry.values.seen,
+  }, [ready, panel, automationId, shownAutomation?.id, shownAutomation?.name, project, index, serverTasks, presentation, root, draft.key, draft.locked, draft.entry.values.phase, draft.entry.values.seen,
     draft.entry.values.seenProject, emptied(draft.entry.values), revision, live, conversation?.id]);
 
   return <CoordinatorInput launch={launch} />;

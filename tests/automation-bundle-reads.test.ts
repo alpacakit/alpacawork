@@ -14,6 +14,9 @@ import { bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle
 import {
   bundleLifecycle, createBundleAutomation, prepareAutomationVersion, updateBundleReview, type BundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
+import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
+import { assignResponsible } from './helpers/control-fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
 const human = { kind: 'human' } as const;
@@ -169,4 +172,112 @@ test('the directory checkpoint returns changed rows and deletions, with a full r
   const full = read(changed.cursor);
   assert.equal(full.removed, undefined);
   assert.deepEqual(full.automations.map(automation => automation.id), [first.id]);
+});
+
+test('automation stats aggregate live runs, ai.ask tokens, and descendant task runs, and refresh when a descendant run finishes', async t => {
+  const flow = await taskFlow(t);
+  const { root, project, store, plan, task, request } = flow;
+  const journal = keepControlChanges(root);
+  t.after(journal.close);
+  const prepared = prepareAutomationVersion(root, [{
+    path: 'main.ts', source: `
+      export const config = { on: { event: 'signal' }, timezone: 'Asia/Tokyo', limits: { perDay: 5 } };
+      /** Record a synthetic result. */
+      export function run() { return { summary: 'Recorded' }; }
+    `,
+  }]);
+  const a = await bundleNowWrite(root, db => {
+    const draft = createBundleAutomation(db, project, 'Stats target', prepared, human, '2025-12-31T00:00:00Z').automation;
+    updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
+      at: '2025-12-31T00:00:00.000Z', acknowledged: null });
+    const live = bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, human, when('2025-12-31T00:00:00Z'));
+
+    // 1. Live done run (5s own duration) + live ai.ask (100 in + 50 out = 150 tokens) + trial/preview ai.ask (ignored)
+    const run1 = admit(db, live, 'live-1', '2026-01-08T01:00:00Z');
+    db.prepare('UPDATE automation_runs SET started_at=?,run_started_at=? WHERE automation_id=? AND number=?')
+      .run('2026-01-08T01:00:00.000Z', '2026-01-08T01:00:01.000Z', live.uuid, run1.number);
+    settleBundleRun(db, live, run1.number, when('2026-01-08T01:00:05Z'), { state: 'done' });
+    const projectUuid = String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(project)!.id);
+    db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,preview_id,ordinal,name,at,local_day,workspace_day,target,outcome,trial,input_tokens,output_tokens)
+      VALUES ('op-live',?,?,?,NULL,1,'ai.ask',?,'2026-01-08','2026-01-08',NULL,'done',0,100,50),
+             ('op-trial',?,?,?,NULL,2,'ai.ask',?,'2026-01-08','2026-01-08',NULL,'done',1,999,999)`).run(
+      projectUuid, live.uuid, run1.number, '2026-01-08T01:00:02.000Z',
+      projectUuid, live.uuid, run1.number, '2026-01-08T01:00:02.000Z',
+    );
+
+    // 2. Folded skipped runs (2 calls) + trial run (ignored) + waiting signal (ignored)
+    const skip = { state: 'skipped', kind: 'daily_limit', reason: 'Daily limit' } as const;
+    const skip1 = admit(db, live, 'skip-1', '2026-01-08T02:00:00Z');
+    settleBundleRun(db, live, skip1.number, when('2026-01-08T02:00:01Z'), skip);
+    const skip2 = admit(db, live, 'skip-2', '2026-01-08T02:01:00Z');
+    settleBundleRun(db, live, skip2.number, when('2026-01-08T02:01:01Z'), skip);
+    const trial = admit(db, live, 'trial-1', '2026-01-08T02:02:00Z', 'trial');
+    db.prepare('UPDATE automation_runs SET started_at=? WHERE automation_id=? AND number=?')
+      .run('2026-01-08T02:02:00.000Z', live.uuid, trial.number);
+    settleBundleRun(db, live, trial.number, when('2026-01-08T02:02:30Z'), { state: 'done' });
+    appendBundleSignal(db, live, 'signal', 'waiting-sig', {
+      at: '2026-01-08T02:05:00.000Z', by: human, key: 'w', data: null,
+    }, when('2026-01-08T02:05:00Z'));
+    return live;
+  });
+
+  // 3. Automation-created live task (run with 10s & 1000 tokens) + trial task (ignored)
+  const makeOriginTask = async (title: string, runNumber: number, trial: boolean) => {
+    const created = withControlWrite(root, tx => ControlTaskCommands.createAutomationTask(tx, {
+      project, title, awaitReview: false,
+      origin: { automationId: a.id, revision: a.revision, runNumber, digest: a.latest, name: a.name, ...(trial ? { trial: true } : {}) },
+    }));
+    const placementId = (await assignResponsible(root, created, 'fake')).id;
+    return { id: created.id, placementId };
+  };
+  const liveCreated = await makeOriginTask('Live task', 1, false);
+  const trialCreated = await makeOriginTask('Trial task', 3, true);
+  const finishWithUsage = (runId: string, startedAt: string, endedAt: string, input: number, output: number, cacheRead: number, cacheWrite: number, withAgent = true) =>
+    store(runs => {
+      runs.write(tx => {
+        const current = tx.get(runId)!;
+        tx.update({ ...current, state: 'running', started_at: startedAt, pids: { ...current.pids, agent: withAgent ? 12345 : null } });
+      });
+      runs.write(tx => {
+        const current = tx.get(runId)!;
+        const counts = { input, output, cacheRead, cacheWrite };
+        tx.finish({
+          ...current,
+          state: 'succeeded',
+          ended_at: endedAt,
+          usage: { run: counts, conversation: counts, includesEarlier: false },
+        }, { state: 'present', text: 'done' });
+      });
+    });
+  const liveSeat = await request(liveCreated);
+  const trialSeat = await request(trialCreated);
+  finishWithUsage(liveSeat.runId, '2026-01-08T01:01:00.000Z', '2026-01-08T01:01:10.000Z', 400, 300, 200, 100);
+  finishWithUsage(trialSeat.runId, '2026-01-08T02:03:00.000Z', '2026-01-08T02:04:00.000Z', 5000, 5000, 0, 0);
+
+  // Also add a non-agent ended run on the live task's child (must be excluded)
+  const childTask = await task('Child task', { parentId: liveCreated.id });
+  const childNoAgent = await request(childTask);
+  finishWithUsage(childNoAgent.runId, '2026-01-08T01:02:00.000Z', '2026-01-08T01:02:20.000Z', 777, 0, 0, 0, false);
+
+  const readList = (cursor?: string) => automationProgramListResultSchema.parse(
+    bundleCommands['automation/list'].run(root, { cursor }, { actor: human, caller: () => human }));
+  const readOne = () => automationProgramViewResultSchema.parse(
+    bundleCommands['automation/get'].run(root, { automation: a.id }, { actor: human, caller: () => human })).automation;
+
+  const before = readList();
+  assert.deepEqual(before.automations.find(row => row.id === a.id)?.stats, {
+    calls: 3, durationMs: 15_000, tokens: 1_150,
+  });
+  assert.deepEqual(readOne().stats, { calls: 3, durationMs: 15_000, tokens: 1_150 });
+
+  // 4. Finishing an agent run on a child task touches the origin automation and updates incremental list cursor
+  const childAgent = await request(childTask);
+  finishWithUsage(childAgent.runId, '2026-01-08T01:03:00.000Z', '2026-01-08T01:03:07.000Z', 100, 50, 25, 25);
+
+  const delta = readList(before.cursor);
+  assert.equal(delta.automations.length, 1);
+  assert.equal(delta.automations[0]!.id, a.id);
+  assert.deepEqual(delta.automations[0]!.stats, {
+    calls: 3, durationMs: 22_000, tokens: 1_350,
+  });
 });

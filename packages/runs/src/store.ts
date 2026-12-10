@@ -312,6 +312,8 @@ export class RunStore {
               CASE WHEN result_state = 'pending' AND ? IN ('failed','cancelled') THEN 'missing'
               ELSE result_state END WHERE id = ?`).run(JSON.stringify(record), record.state, n);
             touch(this.db, { kind: 'run', id: record.id });
+            if (record.task !== null && (RUN_ENDED_STATES as readonly string[]).includes(record.state))
+              this.touchOriginAutomation(record.task);
           });
         },
         rebindQueued: (input, { aiStack, prompt }) => {
@@ -347,11 +349,26 @@ export class RunStore {
             this.db.prepare('UPDATE runs SET record = ?, result = ?, result_state = ? WHERE id = ?')
               .run(JSON.stringify(record), result.text, result.state, n);
             touch(this.db, { kind: 'run', id: record.id });
+            if (record.task !== null) this.touchOriginAutomation(record.task);
           });
         },
       };
       try { return callback(transaction); } finally { life.end(); }
     });
+  }
+  /** Notify the originating automation so its cumulative run stats refresh on incremental sync. */
+  private touchOriginAutomation(taskId: string) {
+    const row = this.db.prepare(`WITH RECURSIVE ancestors(id, parent_id) AS (
+      SELECT id, parent_id FROM tasks WHERE external_id = ?
+      UNION ALL
+      SELECT t.id, t.parent_id FROM tasks t JOIN ancestors a ON t.id = a.parent_id
+    )
+    SELECT json_extract(l.entry, '$.origin.automationId') AS automation_id
+    FROM ancestors a CROSS JOIN task_log l ON l.task_id = a.id AND l.ordinal = 0
+    WHERE json_extract(l.entry, '$.actor.kind') = 'automation'
+      AND coalesce(json_extract(l.entry, '$.origin.trial'), 0) = 0
+    LIMIT 1`).get(taskId);
+    if (typeof row?.automation_id === 'string') touch(this.db, { kind: 'automation', id: row.automation_id });
   }
   /** Both state-only updates and final reply commits enforce the same Run invariants. */
   private checkUpdate(record: RuntimeRunRecord, n: number, rebind = false) {

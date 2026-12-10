@@ -79,7 +79,7 @@ export const ReaderHeader = memo(function ReaderHeader({ task, mode, canDock, on
             {/* On a phone the insert mark's 6px reach past its face (HEAD_MARK) stays inside the path's clip. */}
             <div className={`flex flex-none items-center gap-0.5 narrow:mr-1.5 narrow:gap-0 ${HEAD_ROW}`}>
               <TaskId id={task.id} data-reader-task-id aria-current="page" className="flex-none px-1 text-xs font-medium tabular-nums text-ink narrow:px-0" />
-              <InsertButton task={task} />
+              <InsertButton id={task.id} onInsert={() => taskInDraft(task)} />
             </div>
           </nav>
         </div>
@@ -91,17 +91,17 @@ export const ReaderHeader = memo(function ReaderHeader({ task, mode, canDock, on
 });
 
 /**
- * Puts this task's label in the input, where its caret is, as # does (taskInDraft), and the input comes up with focus
- * right after it. It says it worked where it was pressed: the mark turns to ✓ for a moment, as a copy mark does.
- * The mark is the one the empty list's examples go into the input with (`enter`). Where the workspace takes no writes
- * it is not offered, as the input's own # is not.
+ * Puts a task's or automation's label in the input, and the input comes up with focus right after it. It says it
+ * worked where it was pressed: the mark turns to ✓ for a moment, as a copy mark does. The mark is the one the empty
+ * list's examples go into the input with (`enter`). Where the workspace takes no writes it is not offered, as the
+ * input's own # is not.
  */
-function InsertButton({ task }: { task: Task }) {
+export function InsertButton({ id, disabled = false, onInsert }: { id: string; disabled?: boolean; onInsert: () => boolean }) {
   const { t } = useTranslation("reader");
   const writable = useWorkspaceWritable();
-  const [put, press] = useWorked(() => taskInDraft(task));
-  const name = t(put ? "readerHeader.inserted" : "readerHeader.insert", { id: task.id });
-  return <Button variant="quiet" size="icon" disabled={!writable} data-insert={put ? "done" : ""} aria-label={name} title={name} className={`text-muted hover:text-ink ${HEAD_MARK}`}
+  const [put, press] = useWorked(onInsert);
+  const name = t(put ? "readerHeader.inserted" : "readerHeader.insert", { id });
+  return <Button variant="quiet" size="icon" disabled={!writable || disabled} data-insert={put ? "done" : ""} aria-label={name} title={name} className={`text-muted hover:text-ink ${HEAD_MARK}`}
     onClick={press}>
     {put ? <Icon key="check" name="check" className="size-3.5 animate-pop" /> : <Icon key="enter" name="enter" className="size-3.5" />}
   </Button>;

@@ -8,6 +8,7 @@ import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { TaskId } from "@/components/ui/task-id";
 import { cn } from "@/lib/utils";
 import { formatClock, formatLogTime } from "@/domain/time";
+import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { automationInDraft, exampleInDraft } from "@/features/coordinator/editor/draft";
@@ -24,12 +25,12 @@ import type { AutomationsPlace } from "./place";
 import { RunDays } from "./RunDays";
 import { RunTasks } from "./RunParts";
 import type { ListedAutomation, Run } from "./shape";
-import { nextText, outcomeWord, runLine, runWeight } from "./words";
+import { nextText, outcomeWord, runLine, runWeight, statsDurationText } from "./words";
 
 const AutomationCalendar = lazy(() => import("./AutomationCalendar"));
 const AUTOMATION_GROUP_MARK = { attention: SECTION_MARK.error, on: SECTION_MARK.working, rest: SECTION_MARK.muted };
-const LIST_COLUMNS = "grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)_minmax(0,2fr)]";
-const CONDITION_COLUMNS = "grid-cols-[minmax(0,2.6fr)_minmax(0,1.6fr)_minmax(0,3fr)_minmax(0,1.8fr)]";
+const LIST_COLUMNS = "grid-cols-[minmax(0,2.8fr)_minmax(0,1.7fr)_minmax(0,1.6fr)_minmax(0,1.5fr)_minmax(0,1.8fr)]";
+const CONDITION_COLUMNS = "grid-cols-[minmax(0,2.4fr)_minmax(0,1.4fr)_minmax(0,2.4fr)_minmax(0,1.4fr)_minmax(0,1.8fr)]";
 const RUN_COLUMNS = "grid-cols-[3rem_minmax(0,2.6fr)_3.5rem_minmax(0,5fr)]";
 const CELL = "min-w-0 truncate text-sm text-muted";
 type Layout = ReturnType<typeof useAutomationListLayout>;
@@ -75,7 +76,7 @@ function AutomationDirectory({ place, layout }: { place: AutomationsPlace; layou
       : place.tab === "calendar" ? <Suspense fallback={<PendingRegion pending shape="time" />}>
         <AutomationCalendar scheduled={shown} />
       </Suspense> : <>
-        <Columns grid={grid} labels={[t("list.colName"), ...labels, t("list.col.recent")]} />
+        <Columns grid={grid} labels={[t("list.colName"), ...labels, t("list.col.recent"), t("list.col.stats")]} />
         {groups.map(({ group, rows, open }, at) =>
           <section key={group} data-automation-group={group}>
             <SectionHead id={group} first={at === 0} name={t(`group.${group}`)} count={rows.length}
@@ -122,6 +123,7 @@ function BuiltinNotice() {
 
 function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; trigger: AutomationsPlace["trigger"]; open: boolean; grid: string }) {
   const { t, i18n } = useTranslation("automations");
+  const { t: treeT } = useTranslation("tree");
   const { automation } = item;
   const narrow = useNarrow();
   const row = useRef<HTMLLIElement>(null);
@@ -143,7 +145,19 @@ function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; t
     : trigger ? condition : action;
   const smallSecond = trigger === "schedule" ? next && t("list.nextAt", { time: next })
     : trigger === "signal" && last ? t("list.lastArrivedAt", { time: last }) : second;
-  const smallFacts = [first, smallSecond].filter(Boolean).join(t("join"));
+  const stats = automation.stats;
+  const statsParts = stats && (stats.calls > 0 || stats.durationMs > 0 || stats.tokens > 0)
+    ? [t("list.runs", { count: stats.calls }), stats.durationMs > 0 ? statsDurationText(stats.durationMs, t, treeT) : null, stats.tokens > 0 ? tokenText(stats.tokens) : null].filter(Boolean) as string[]
+    : [];
+  const statsText = statsParts.join(t("join"));
+  const statsTitle = statsParts.length
+    ? [
+        `${t("stats.calls")}${t("colon")}${t("list.runs", { count: stats.calls })}`,
+        `${t("stats.duration")}${t("colon")}${statsDurationText(stats.durationMs, t, treeT)}`,
+        `${t("stats.tokens")}${t("colon")}${stats.tokens > 0 ? tokenText(stats.tokens) : "—"}`,
+      ].join(t("join"))
+    : undefined;
+  const smallFacts = [first, smallSecond, statsText].filter(Boolean).join(t("join"));
   const press = (content: ReactNode, layout: string, describedBy?: string) => <button type="button"
     data-automation-open={automation.id} aria-describedby={describedBy} onClick={() => openAutomation(automation.id)}
     className={cn(layout, ROW_COVER)}>
@@ -167,6 +181,7 @@ function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; t
       <span className={CELL} title={first}>{first}</span>
       <span className={CELL} title={second ?? undefined}>{second ?? "—"}</span>
       {recent}
+      <span data-automation-row-stats className={cn(CELL, "tabular-nums")} title={statsTitle}>{statsText || "—"}</span>
     </div>}
   </li>;
 }

@@ -221,7 +221,8 @@
       "next": "Próxima execução",
       "change": "Mudança",
       "hook": "Origem",
-      "lastArrived": "Último recebimento"
+      "lastArrived": "Último recebimento",
+      "stats": "Totais"
     },
     "runs_other": "{{count}} execuções",
     "runs_one": "{{count}} execução",
@@ -646,5 +647,11 @@
   "search": {
     "placeholder": "Buscar automações por nome, ID ou condição",
     "label": "Buscar automações"
+  },
+  "stats": {
+    "calls": "Chamadas",
+    "duration": "Tempo total",
+    "tokens": "Tokens totais",
+    "underSecond": "<1 s"
   }
 }

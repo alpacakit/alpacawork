@@ -418,3 +418,22 @@ test("empty or builtin-only automation list offers direct create and example pro
   expect(document.querySelector("[data-automation-empty-create]")).not.toBeNull();
   expect(document.querySelectorAll("[data-warm-example]")).toHaveLength(3);
 });
+
+test("automation list and detail window display cumulative calls, execution time, and tokens", () => {
+  const active = automation({ id: "A1", name: "Daily digest", stats: { calls: 12, durationMs: 185_000, tokens: 124_500 } });
+  const unused = automation({ id: "A2", name: "Unused", stats: { calls: 0, durationMs: 0, tokens: 0 } });
+  const data = screenData();
+  seedAutomations(data, listOf([active, unused]));
+  useViewStore.getState().showAutomations({ tab: "list" });
+  const { unmount } = render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+  expect(text("[data-automation-row='A1'] [data-automation-row-stats]")).toContain("12 runs");
+  expect(text("[data-automation-row='A1'] [data-automation-row-stats]")).toContain("3 min");
+  expect(text("[data-automation-row='A1'] [data-automation-row-stats]")).toContain("125k");
+  expect(text("[data-automation-row='A2'] [data-automation-row-stats]")).toBe("—");
+  unmount();
+
+  render(<TestWorkspace data={data}><AutomationWindow id="A1" mode="docked" canDock /></TestWorkspace>);
+  expect(text("[data-automation-stat='calls']")).toBe("12 runs");
+  expect(text("[data-automation-stat='duration']")).toBe("3 min");
+  expect(text("[data-automation-stat='tokens']")).toBe("125k");
+});
