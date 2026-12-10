@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { automationEventReferenceSchema, automationProgramErrorSchema, type AutomationListEntry } from "@alpacawork/contract/automation-program";
+import { automationEventReferenceSchema, automationProgramErrorSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
 
 /**
  * What the server hands the screen about automations, as the screen reads it. An automation is a program an AI wrote:
@@ -62,18 +62,9 @@ export const eventSchema = automationEventReferenceSchema.extend({ at: at.option
   title: z.string().nullable().optional(), fields: z.array(z.tuple([z.string(), z.string()])).optional() });
 export type RunEvent = z.infer<typeof eventSchema>;
 
-/** What showing it did at one event: `trigger`'s answer, and (once `run` was shown too) what it would do. */
-export const previewSchema = z.object({
-  hash: z.string(), at, by: z.string(), event: eventSchema,
-  trigger: z.object({ run: z.boolean(), reason: z.string() }).nullable(),
-  /** Whether `run` was shown as well (the second step): until then only `trigger` ran. */
-  ran: z.boolean(),
-  durationMs: z.number().nullable().optional(),
-  operations: z.array(operationSchema),
-  outcome: z.object({ state: z.enum(["done", "skipped", "stopped", "failed"]), summary: z.string().nullable(), report: z.string().nullable(),
-    notify: z.boolean(), error: automationProgramErrorSchema.nullable() }).nullable(),
-});
-export type Preview = z.infer<typeof previewSchema>;
+export type Preview = Omit<AutomationTrialPreview, "intents"> & {
+  intents: (Operation & { request: boolean | null })[];
+};
 
 /** One version of an automation: its files, the facts and words made from them, the AI's look, the last showing. */
 export const versionSchema = z.object({
@@ -84,7 +75,7 @@ export const versionSchema = z.object({
   facts: factsSchema, docs: z.object({ run: docSchema, trigger: docSchema.nullable() }),
   /** The `node:` parts it uses, and what it does that does not go through alpacawork (files, the network, other programs). */
   parts: z.array(z.string()), missingDestinations: z.array(z.string()).optional(), direct: z.array(z.object({ kind: z.enum(["file", "network", "process", "other"]), text: z.string() })).nullable(),
-  review: reviewSchema, preview: previewSchema.nullable(),
+  review: reviewSchema, preview: z.object({ intents: z.array(operationSchema) }).nullable(),
 });
 export type Version = z.infer<typeof versionSchema>;
 
@@ -124,7 +115,9 @@ export type RunDetail = z.infer<typeof runDetailSchema>;
  * failure names the run that failed and why (later runs may have been skipped since, for other reasons).
  */
 export const attentionSchema = z.object({ kind: z.enum(["failed", "disabled", "awaiting_enable", "stopping"]), at,
-  run: z.number().nullable(), reasonKind: z.string().nullable(), reasonText: z.string().nullable(), httpStatus: z.number().nullable().optional() });
+  run: z.number().nullable(), reasonKind: z.string().nullable(), reasonText: z.string().nullable(), httpStatus: z.number().nullable().optional(),
+  digest: z.string().optional(), error: automationProgramErrorSchema.nullable().optional(),
+  destinationFailed: z.boolean().optional(), aiAlias: z.string().nullable().optional() });
 export type Attention = z.infer<typeof attentionSchema>;
 
 /** The last 24 hours of live runs: completed, failed, skipped, and tasks created. */
@@ -139,7 +132,7 @@ export const weekSchema = z.object({ matched: z.number(), started: z.number(), d
   skippedBy: z.array(z.object({ reason: z.string(), count: z.number() })), busiestDay: z.number(), operations: z.array(z.enum(["notify", "tasks.comment"])) });
 
 export const automationSchema = z.object({
-  id: z.string(), project: z.string(), name: z.string(), enabled: z.boolean(), deleted: z.boolean().optional(),
+  id: z.string(), project: z.string().nullable(), name: z.string(), enabled: z.boolean(), deleted: z.boolean().optional(),
   /** Why it is off when it went off by itself (failures one after another, the SDK changed…): a kind with words. */
   disabledReason: z.string().nullable(),
   builtin: z.string().nullable(),
@@ -152,13 +145,14 @@ export const automationSchema = z.object({
   everEnabled: z.boolean(),
   hook: z.object({ exists: z.boolean() }),
   pendingSignal: z.object({ count: z.number(), firstAt: at, lastAt: at }).nullable(),
-  lastRun: runSchema.nullable(),
+  lastRun: runSchema.pick({ number: true, state: true, at: true, lastAt: true, event: true, httpStatus: true })
+    .extend({ tasks: z.array(z.object({ id: z.string(), title: z.string() })) }).nullable(),
   /** The next times it runs by the clock (on), or would (off). */
   next: z.array(at),
   attention: z.array(attentionSchema),
   day: daySchema.nullable().optional(),
   week: weekSchema.nullable(),
-  stats: statsSchema,
+  stats: statsSchema.nullable(),
 });
 export type Automation = z.infer<typeof automationSchema>;
 
@@ -168,19 +162,12 @@ export type ListedAutomation = Omit<AutomationListEntry, "latest" | "live" | "at
 };
 export type AutomationList = {
   automations: ListedAutomation[];
-  today: { ai: number; outside: number };
   cursor?: string;
 };
 
 export const automationGetSchema = z.object({ automation: automationSchema });
 export const runsSchema = z.object({ runs: z.array(runSchema) });
 export const runDetailResultSchema = z.object({ run: runDetailSchema });
-/** A showing: the events it can be shown at (the newest first), the one chosen, and what showing it there did. */
-export const previewResultSchema = z.object({
-  candidates: z.array(eventSchema.extend({ at })),
-  preview: previewSchema.nullable(),
-});
-export type PreviewResult = z.infer<typeof previewResultSchema>;
 export const tryResultSchema = z.object({ run: runSchema });
 export const automationResultSchema = z.object({ automation: automationSchema });
 /** A version's files, read when a person opens one. */

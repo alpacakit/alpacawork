@@ -13,8 +13,8 @@ import { taskFlow } from './task-flow.fixture.ts';
 
 const human = { kind: 'human' } as const;
 const matches = (db: Parameters<typeof bundleTaskMatch>[0], on: AutomationConfig['on'],
-  source: Parameters<typeof programTaskEvent>[2]) => {
-  const event = programTaskEvent(db, on, source);
+  source: Parameters<typeof programTaskEvent>[1]) => {
+  const event = programTaskEvent(on, source);
   return event !== null && bundleTaskMatch(db, { on, limits: { perDay: 1 } }, event, source, null, new Date()) === 'match';
 };
 

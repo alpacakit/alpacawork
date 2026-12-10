@@ -6,7 +6,7 @@ import { PlacementCommands } from '../control/placement-commands.js';
 import { RequestService } from '../control/requests.js';
 import type { BundleAutomation } from './bundle-store.js';
 
-export function createAutomationTaskAndRequest(tx: ControlTx, automation: Pick<BundleAutomation, 'id' | 'revision' | 'project' | 'name'>,
+export function createAutomationTaskAndRequest(tx: ControlTx, automation: Pick<BundleAutomation, 'id' | 'revision' | 'name'> & { project: string },
   options: { number: number; digest?: string; trial: boolean; title: string; awaitReview: boolean; ai: readonly AiRow[]; body: (taskId: string) => string }) {
   const { root, connection } = tx.store;
   const reference = { automationId: automation.id, revision: automation.revision, runNumber: options.number };

@@ -122,9 +122,9 @@ export function dayFrom(at: Date, now: Date): "today" | "tomorrow" | "other" {
 }
 
 /** Whether a project's automations show while the list is narrowed to `project` (null: every project). */
-export function inProject(automationProject: string, project: string | null,
+export function inProject(automationProject: string | null, project: string | null,
   projects: readonly { id: string; parentId: string | null }[]): boolean {
-  if (project === null) return true;
+  if (project === null || automationProject === null) return true;
   let at: string | null = automationProject;
   const seen = new Set<string>();
   while (at !== null && !seen.has(at)) {

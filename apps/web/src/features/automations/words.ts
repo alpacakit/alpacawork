@@ -210,7 +210,9 @@ export function runLine(t: T, run: Pick<Run, "state" | "summary" | "trigger" | "
 }
 
 /** Why a run did not go through, in words the screen has for the server's kind, else the server's own sentence. */
-export function reasonText(t: T, run: Pick<Run, "reasonKind" | "reasonText"> & { error?: Run["error"]; httpStatus?: number | null }): string | null {
+export function reasonText(t: T, run: Pick<Run, "reasonKind" | "reasonText"> & {
+  error?: Pick<NonNullable<Run["error"]>, "code" | "message"> | null; httpStatus?: number | null;
+}): string | null {
   if (run.httpStatus != null)
     return t("runs.reason.answered", { status: run.httpStatus });
   // That the program failed says nothing a person can act on: what it wrote itself says why (the server keeps it as

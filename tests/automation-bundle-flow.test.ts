@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
 import {
   automationCalendarSchema, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema, automationProgramRunsViewSchema,
-  automationProgramViewSchema, type AutomationBundle, type AutomationConfig, type AutomationProgramView,
+  automationProgramViewSchema, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationWrittenEvent, type AutomationBundle, type AutomationConfig, type AutomationProgramView,
 } from '@alpacawork/contract/automation-program';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleNowRead, bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
@@ -430,16 +430,100 @@ test('turning an automation off after three failures keeps the last failure in i
   assert.equal(failure?.reason, 'The backup is unusually small');
 });
 
+test('trial candidates send one example and previews show only the chosen input', { timeout: 20_000 }, async t => {
+  const f = await fixture(t);
+  const signal = await f.create('Signal check', bundle({ ...schedule, on: { event: 'signal' } }, `
+    /** Explain whether to act on the supplied signal. */
+    export async function trigger({ event }) {
+      const service = event.items.at(-1)?.data.service;
+      return { run: service !== 'ignore', reason: service ?? 'no service' };
+    }
+    /** Record the signal. */
+    export async function run() { return { summary: 'Received', report: 'Full report for history' }; }
+  `));
+  const read = (view: AutomationProgramView) => f.request('trial-candidates', undefined, { automation: view.id, version: view.latest.digest });
+  const zero = automationTrialCandidatesResultSchema.parse(await read(signal));
+  assert.deepEqual([zero.candidates, zero.example], [[], null]);
+  await f.enable(signal);
+  const data = (service: string) => ({ service, payload: 'x'.repeat(8_192) + service,
+    ...Object.fromEntries(Array.from({ length: 11 }, (_, index) => ['field' + index, index])), title: 'Deployment ' + service });
+  await f.request('signal', { automation: signal.id, key: 'first', data: data('first') });
+  await eventually(() => f.runs(signal.id), rows => rows[0]?.state === 'done');
+  await f.request('signal', { automation: signal.id, key: 'second', data: data('second') });
+  await eventually(() => f.runs(signal.id), rows => rows.length === 2 && rows[0]?.state === 'done');
+
+  const opened = automationTrialCandidatesResultSchema.parse(await read(signal));
+  assert.deepEqual(opened.candidates.map(({ title }) => title), ['Deployment second', 'Deployment first']);
+  assert.deepEqual(opened.example, data('second'));
+  assert.ok(opened.candidates.every(candidate => candidate.fields.every(([, value]) => value.length <= 240)));
+  assert.ok(opened.candidates.every(candidate => candidate.hasMore && !candidate.fields.some(([key]) => key === 'title')));
+  const details = [];
+  for (const candidate of opened.candidates) {
+    details.push(automationTrialCandidateDisplaySchema.parse(await f.request('trial-candidate-detail', undefined, {
+      automation: signal.id, version: signal.latest.digest, event: candidate.ref,
+    })));
+  }
+  assert.deepEqual(details.map(choice => choice.fields.find(([key]) => key === 'payload')?.[1]), [data('second').payload, data('first').payload]);
+  const input = { automation: signal.id, version: signal.latest.digest, trial: true };
+  const inspect = async (choice: object) => automationTrialPreviewResultSchema.parse(await f.request('preview', { ...input, ...choice }));
+  const hashes: string[] = [];
+  for (const [at, service] of ['second', 'first'].entries()) {
+    const selected = await inspect({ event: opened.candidates[at]!.ref });
+    assert.equal(selected.preview?.trigger?.reason, service);
+    assert.equal(selected.preview?.outcome.summary, 'Received');
+    assert.equal(Object.hasOwn(selected.preview!.outcome, 'report'), false);
+    hashes.push(selected.preview!.hash);
+  }
+  const syntheticEvent = automationWrittenEvent('signal', new Date().toISOString(), { service: 'ignore' });
+  const manual = await inspect({ syntheticEvent });
+  assert.equal(manual.preview?.trigger?.run, false);
+  assert.equal(manual.preview?.trigger?.reason, 'ignore');
+  assert.equal((await f.send('try', { automation: signal.id, previewHash: manual.preview!.hash })).status, 409);
+  assert.equal((await f.send('preview', { ...input, event: 'nonexistent' })).status, 404);
+  bundleNowWrite(f.root, db => {
+    db.prepare("UPDATE automation_previews SET at=? WHERE json_extract(result,'$.hash')=?")
+      .run(new Date(Date.now() - 8 * 86_400_000).toISOString(), hashes[0]!);
+  });
+  const expired = await f.send('try', { automation: signal.id, previewHash: hashes[0], receipt: 'start' });
+  assert.equal(expired.status, 409);
+  assert.deepEqual((await expired.json()).error.detail, { kind: 'automation_preview_expired' });
+  const refreshed = await inspect({ event: opened.candidates[0]!.ref });
+  assert.equal(refreshed.preview?.trigger?.reason, 'second');
+  assert.notEqual(refreshed.preview?.hash, hashes[0]);
+  const action = { automation: signal.id, previewHash: refreshed.preview!.hash, receipt: 'start', opId: randomUUID() };
+  const receipt = automationTrialReceiptSchema.parse(await f.request('try', action));
+  assert.deepEqual(await f.request('try', action), receipt);
+  await eventually(() => f.runs(signal.id), rows => rows[0]?.number === receipt.number && rows[0].state === 'done');
+  const detail = automationProgramRunViewSchema.parse(await f.request('run/get', undefined, { automation: signal.id, number: String(receipt.number) }));
+  assert.equal(detail.run.report, 'Full report for history');
+  assert.equal(detail.event?.ref, opened.candidates[0]!.ref);
+  const disabled = await f.edit('disable', { automation: signal.id });
+  const changed = await f.save(disabled, summaryBundle({ ...schedule, on: { event: 'signal' } }, 'Updated'));
+  assert.notEqual(changed.latest.digest, input.version);
+  assert.equal((await f.send('preview', { ...input, syntheticEvent })).status, 409);
+
+  const task = await f.create('Completed tasks', summaryBundle(completed, 'Checked'));
+  await f.complete('Finished the first task');
+  const latestTask = await f.complete('Finished the second task');
+  const completedChoices = automationTrialCandidatesResultSchema.parse(await read(task));
+  assert.equal(completedChoices.candidates.length, 2);
+  assert.equal(completedChoices.candidates[0]?.fields.find(([key]) => key === 'task')?.[1], latestTask);
+  assert.match(JSON.stringify(completedChoices.example), /Finished the second task/);
+});
+
 test('two-stage previews substitute task creation and follow the exact inspected files into the saved version',
   { timeout: 20_000 }, async t => {
-    const f = await fixture(t);
-    const files = bundle({ ...schedule, limits: { ...schedule.limits, tasksPerRun: 1 } }, `
+    const f = await fixture(t, true);
+    const files = bundle({ ...schedule, limits: { ...schedule.limits, tasksPerRun: 1 },
+      uses: { ai: { checker: { agent: 'review', model: 'sonnet', effort: 'high' } } } }, `
       /** Select one example. */
       export async function trigger() { return { run: true, reason: 'Selected the example' }; }
       /** Create a follow-up task. */
       export async function run({ sdk }) {
-        const task = await sdk.tasks.create({ title: 'Preview-only task', request: false });
-        return { summary: task.preview ? 'A task would be created' : 'Created a task' };
+        await sdk.tasks.list({ limit: 1 });
+        const task = await sdk.tasks.create({ title: 'Preview-only task', instruction: 'Check the report.', request: false });
+        await sdk.ai.ask({ ai: 'checker', prompt: 'Check the synthetic trial' });
+        return { summary: task.preview ? 'Would create ' + task.id : 'Created a task', report: 'Synthetic preview report' };
       }
     `);
     const taskCount = () => bundleNowRead(f.root, db => db.prepare('SELECT count(*) AS count FROM tasks').get()!.count);
@@ -452,27 +536,42 @@ test('two-stage previews substitute task creation and follow the exact inspected
     assert.deepEqual(triggerOnly?.operations, []);
     const full = await inspect(true);
     assert.ok(full);
-    assert.equal(full.outcome.summary, 'A task would be created');
-    assert.deepEqual(full.operations.map(op => [op.name, op.replaced, op.result]), [
-      ['tasks.create', true, { id: 'preview-1', preview: true }],
-    ]);
+    assert.equal(full.outcome.summary, 'Would create Preview-only task');
+    assert.equal(full.outcome.report, 'Synthetic preview report');
+    const [list, create, ask] = full.operations;
+    assert.deepEqual([list?.name, list?.replaced], ['tasks.list', false]);
+    assert.deepEqual([create?.name, create?.replaced, create?.result], ['tasks.create', true, { id: 'preview-1', preview: true }]);
+    assert.deepEqual([ask?.name, ask?.input, ask?.result], ['ai.ask', { ai: 'checker' }, null]);
     assert.equal(taskCount(), before);
 
     const saved = await f.create('Previewed follow-up', files);
-    assert.equal(saved.latest.preview?.hash, full.hash);
-    assert.equal(saved.latest.preview?.outcome.summary, 'A task would be created');
+    const intent = { name: 'tasks.create', code: null, outcome: 'done', target: null,
+      input: { title: 'Preview-only task', instruction: 'Check the report.', ai: null }, httpStatus: null };
+    assert.deepEqual(saved.latest.preview, { intents: [intent] });
     assert.equal(taskCount(), before);
 
-    const trial = automationProgramPreviewResultSchema.parse(await f.request('preview', { automation: saved.id, trial: true, run: true }));
-    assert.ok(trial.preview?.ran);
-    assert.deepEqual(trial.events, []);
+    const trial = automationTrialPreviewResultSchema.parse(await f.request('preview', { automation: saved.id, trial: true, version: saved.latest.digest }));
+    assert.ok(trial.preview);
+    const [judgment] = trial.preview.judgments;
+    assert.ok(judgment && typeof judgment.durationMs === 'number');
+    assert.deepEqual(trial, {
+      trial: { dailyLimit: false, directEffects: false },
+      preview: { hash: trial.preview.hash, ran: true, trigger: { run: true, reason: 'Selected the example' },
+        intents: [{ ...intent, request: false }],
+        judgments: [{ result: null, usage: { model: 'claude-sonnet-fixture', costUsd: 0.02 }, durationMs: judgment.durationMs }],
+        outcome: { state: 'done', summary: 'Would create Preview-only task', error: null } },
+    });
     assert.equal(taskCount(), before);
-    await f.request('try', { automation: saved.id, previewHash: trial.preview.hash });
+    const admitted = automationProgramRunReceiptSchema.parse(await f.request('try', { automation: saved.id, previewHash: trial.preview.hash }));
+    assert.deepEqual([admitted.run.state, admitted.run.operations, admitted.run.output, admitted.run.report], ['running', [], [], null]);
     const rows = await eventually(() => f.runs(saved.id), entries => entries[0]?.state === 'done');
     assert.equal(rows[0]?.mode, 'trial');
+    const detail = automationProgramRunViewSchema.parse(await f.request('run/get', undefined, { automation: saved.id, number: '1' }));
+    assert.equal(detail.run.report, 'Synthetic preview report');
+    assert.deepEqual(detail.run.operations.map(operation => operation.name), ['tasks.list', 'tasks.create', 'ai.ask']);
     const result = await f.request('get', undefined, { automation: saved.id }) as { automation: unknown };
     const after = automationProgramViewSchema.parse(result.automation);
-    assert.equal(after.latest.preview?.hash, full.hash);
+    assert.deepEqual(after.latest.preview, { intents: [intent] });
     assert.equal(after.lastRun, null);
     assert.equal(taskCount(), Number(before) + 1);
   });

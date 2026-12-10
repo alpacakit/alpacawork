@@ -1,8 +1,8 @@
 import type { z } from "zod";
 import { automationEventDisplay } from "@alpacawork/contract/automation-program";
-import type { automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunSchema, AutomationProgramView, AutomationRunSummary,
-  AutomationVersion, ProgramAutomationEvent } from "@alpacawork/contract/automation-program";
-import type { Automation, AutomationList, ListedAutomation, ListedVersion, Operation, Preview, PreviewResult, Run, RunDetail, RunEvent, Version } from "./shape";
+import type { automationProgramListResultSchema, automationProgramRunSchema, AutomationProgramView, AutomationRunSummary,
+  AutomationTrialPreview, AutomationVersion, ProgramAutomationEvent } from "@alpacawork/contract/automation-program";
+import type { Automation, AutomationList, ListedAutomation, ListedVersion, Operation, Preview, Run, RunDetail, RunEvent, Version } from "./shape";
 
 /**
  * The server's automations, as the screen reads them: the one place that turns what the server hands over into what
@@ -11,7 +11,6 @@ import type { Automation, AutomationList, ListedAutomation, ListedVersion, Opera
  */
 type ListItem = z.infer<typeof automationProgramListResultSchema>["automations"][number];
 type ServerRun = z.infer<typeof automationProgramRunSchema>;
-type ServerPreviewResult = z.infer<typeof automationProgramPreviewResultSchema>;
 
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const plain = (value: unknown) => typeof value === "string" ? value : JSON.stringify(value);
@@ -29,12 +28,8 @@ function savedBy(value: unknown, request: AutomationVersion["sourceRequest"]): V
   return { kind: "agent", name: null, request: null };
 }
 
-export function toPreview(preview: NonNullable<AutomationVersion["preview"]>): Preview {
-  const operations = preview.operations.map(toOperation);
-  return { hash: preview.hash, at: preview.at, by: typeof preview.by === "string" ? preview.by : "", event: { kind: preview.event.kind, ref: preview.event.ref, manual: preview.event.manual },
-    trigger: preview.trigger, operations,
-    ran: preview.ran,
-    durationMs: null, outcome: preview.outcome };
+export function toPreview(preview: AutomationTrialPreview): Preview {
+  return { ...preview, intents: preview.intents.map(({ request, ...intent }) => ({ ...toIntent(intent), request })) };
 }
 
 function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "task"; stage?: "condition" | "run" | "both" } {
@@ -62,7 +57,12 @@ export function toVersion(version: AutomationVersion): Version {
   return { digest: version.digest, contractVersion: version.contractVersion, savedAt: version.savedAt, savedBy: savedBy(version.savedBy, version.sourceRequest),
     files: version.files, facts: toFacts(version.facts),
     docs: version.docs, parts: version.parts, missingDestinations: version.missingDestinations, direct: version.outsideEffects.map(effect => ({ kind: effect.kind, text: effect.text })), review: version.review as Version["review"],
-    preview: version.preview ? toPreview(version.preview) : null };
+    preview: version.preview ? { intents: version.preview.intents.map(toIntent) } : null };
+}
+
+function toIntent({ httpStatus, target, ...intent }: NonNullable<AutomationVersion["preview"]>["intents"][number]): Operation {
+  return toOperation({ ...intent, target: target?.task || target?.name ? target : null, replaced: true,
+    result: httpStatus === null ? null : { status: httpStatus }, usage: null });
 }
 
 function toOperation(operation: { name: string; target: unknown; input: unknown; replaced: boolean; result: unknown; code: string | null;
@@ -123,10 +123,10 @@ export function toRunDetail(automationId: string, run: ServerRun, event: Program
 }
 
 /** What asks for a look, with the run that failed and why when it is a failure (the server names it). */
-function attentionOf(attention: AutomationProgramView["attention"], lastRun: { number: number; httpStatus: number | null } | null = null): Automation["attention"] {
-  // What a destination answered is read from the run that failed, when it is the last one.
+function attentionOf(attention: AutomationProgramView["attention"], lastRun: ListItem["lastRun"],
+  failure: AutomationProgramView["failureDetails"] = null): Automation["attention"] {
   return attention.map(item => item.kind === "failed" ? { kind: item.kind, at: item.at, run: item.run, reasonKind: item.reasonKind, reasonText: item.reason,
-    httpStatus: lastRun?.number === item.run ? lastRun.httpStatus : null }
+    httpStatus: lastRun?.number === item.run ? lastRun.httpStatus : null, ...failure }
     : { kind: item.kind, at: item.at, run: null, reasonKind: null, reasonText: null });
 }
 
@@ -135,11 +135,11 @@ const toWeek = (week: AutomationProgramView["week"]): NonNullable<Automation["we
 
 /** One automation in full (`automation get`). */
 export function toAutomation(view: AutomationProgramView): Automation {
-  const lastRun = view.lastRun ? toRun(view.id, view.lastRun) : null;
+  const lastRun = view.lastRun;
   return { id: view.id, project: view.project, name: view.name, builtin: view.builtin, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
     latest: toVersion(view.latest), live: view.live ? toVersion(view.live) : null, awaitingEnable: view.awaitingEnable,
     everEnabled: view.everEnabled, hook: view.hook, pendingSignal: view.pendingSignal,
-    lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun && { number: lastRun.number, httpStatus: lastRun.httpStatus ?? null }), day: view.day, week: toWeek(view.week), stats: view.stats };
+    lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun, view.failureDetails), day: view.day, week: toWeek(view.week), stats: view.stats };
 }
 
 /** A directory row holds its own small set of facts, independent of the version shown in its window. */
@@ -167,15 +167,13 @@ export function listRowFromAutomation(automation: Automation): ListedAutomation 
 }
 
 export function toList(list: z.infer<typeof automationProgramListResultSchema>, previous?: AutomationList): AutomationList {
+  if (previous && list.removed?.length === 0 && list.automations.length === 0)
+    return { automations: previous.automations, cursor: list.cursor };
   const changed = list.automations.map(fromListItem);
   const rows = list.removed && previous
     ? new Map([...previous.automations.map(row => [row.id, row] as const), ...changed.map(row => [row.id, row] as const)])
     : null;
   for (const id of list.removed ?? []) rows?.delete(id);
   const automations = rows ? [...rows.values()].sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1))) : changed;
-  return { automations, cursor: list.cursor, today: { ai: list.today.aiCalls, outside: list.today.outside } };
-}
-
-export function toPreviewResult(result: ServerPreviewResult): PreviewResult {
-  return { candidates: result.events.map(event => ({ ...toEvent(event), at: event.at })), preview: result.preview ? toPreview(result.preview) : null };
+  return { automations, cursor: list.cursor };
 }

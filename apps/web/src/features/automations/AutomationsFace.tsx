@@ -16,7 +16,7 @@ import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
 import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
-import { AttentionLabel, AutomationMark, BuiltinMark, ROW_COVER } from "./AutomationMark";
+import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, ROW_COVER } from "./AutomationMark";
 import { useAllRuns, useUpcoming } from "./data";
 import { matchesResult, stateChangeText, type AutomationFacts } from "./filters";
 import { toggleAutomationGroup, useAutomationListLayout } from "./list";
@@ -146,11 +146,11 @@ function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; t
   const smallSecond = trigger === "schedule" ? next && t("list.nextAt", { time: next })
     : trigger === "signal" && last ? t("list.lastArrivedAt", { time: last }) : second;
   const stats = automation.stats;
-  const statsParts = stats.calls > 0 || stats.durationMs > 0 || stats.tokens > 0
+  const statsParts = stats && (stats.calls > 0 || stats.durationMs > 0 || stats.tokens > 0)
     ? [t("list.runs", { count: stats.calls }), stats.durationMs > 0 ? statsDurationText(stats.durationMs, t, treeT) : null, stats.tokens > 0 ? tokenText(stats.tokens) : null].filter(Boolean) as string[]
     : [];
   const statsText = statsParts.join(t("join"));
-  const statsTitle = statsParts.length
+  const statsTitle = stats && statsParts.length
     ? [
         `${t("stats.calls")}${t("colon")}${t("list.runs", { count: stats.calls })}`,
         `${t("stats.duration")}${t("colon")}${statsDurationText(stats.durationMs, t, treeT)}`,
@@ -163,6 +163,7 @@ function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; t
     className={cn(layout, ROW_COVER)}>
     {content}
   </button>;
+  const scope = <AutomationScopeTile project={automation.project} />;
   const id = <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />;
   const marks = <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} showingAttention /></>;
   const recent = <RecentRuns automation={automation} signal={trigger === "signal"} />;
@@ -172,10 +173,10 @@ function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; t
       <RowLineTitle>{automation.name}</RowLineTitle>
       <span className="mt-0.5 truncate text-xs text-muted">{smallFacts}</span>
     </span>}>
-      {id}{marks}<span aria-hidden className="ms-auto w-0 text-sm">{"​"}</span>{recent}
+      {scope}{id}{marks}<span aria-hidden className="ms-auto w-0 text-sm">{"​"}</span>{recent}
     </RowLines> : <div className={cn("grid h-8 items-center gap-x-4 pr-2 pl-list-text", grid)}>
       <div className="flex min-w-0 items-baseline gap-1.5">
-        {press(<>{id}<span dir="auto" className="min-w-0 truncate">{automation.name}</span></>, "flex min-w-0 items-baseline gap-1.5 text-start text-base")}
+        {press(<>{scope}{id}<span dir="auto" className="min-w-0 truncate">{automation.name}</span></>, "flex min-w-0 items-baseline gap-1.5 text-start text-base")}
         {marks}
       </div>
       <span className={CELL} title={first}>{first}</span>
@@ -247,6 +248,7 @@ function AllRunsLine({ run, automation }: { run: Run; automation: ListedAutomati
     <span className="tabular-nums text-muted">{formatClock(run.at)}</span>
     <button type="button" onClick={() => openAutomation(run.automationId, "log", run.number)}
       className={cn("flex min-w-0 items-baseline gap-1.5 text-start text-base narrow:text-sm", ROW_COVER)}>
+      <AutomationScopeTile project={automation.project} />
       <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />
       <span className="truncate" dir="auto">{automation.name}</span></button>
     <span className={cn("truncate narrow:text-xs", run.state === "failed" ? "font-semibold text-error" : run.state === "skipped" ? "text-soft" : "text-muted")}>{outcome}</span>

@@ -20,8 +20,8 @@ export type Caller =
   | ({ kind: 'coordinator'; conversation: string } &
     ({ source: 'screen'; provider: Provider; runId: string } | { source: CoordinatorSource }))
   | { kind: 'program'; attemptId: string; automationUuid: string; automationId: string; revision: number; runNumber: number;
-      stage: 'condition' | 'action'; project: string; triggerTaskId: string | null; trial: boolean }
-  | { kind: 'program'; attemptId: string; previewActor: TaskActor; stage: 'condition' | 'action'; project: string }
+      stage: 'condition' | 'action'; project: string | null; triggerTaskId: string | null; trial: boolean }
+  | { kind: 'program'; attemptId: string; previewActor: TaskActor; stage: 'condition' | 'action'; project: string | null }
   | { kind: 'human' };
 
 export const automationProgramCommands = ['automation/operate'] as const;

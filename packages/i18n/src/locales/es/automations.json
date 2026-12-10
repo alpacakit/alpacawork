@@ -553,6 +553,9 @@
     "previous": "Automatización anterior"
   },
   "sentenceEnd": ".",
+  "scope": {
+    "global": "Global"
+  },
   "builtin": {
     "savedBy": "Guardada por alpacawork",
     "badge": "Incluida",

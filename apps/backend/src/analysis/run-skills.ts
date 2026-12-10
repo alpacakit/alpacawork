@@ -28,23 +28,26 @@ export function observedSkillNames(db: DatabaseSync, project: string | null): st
 
 export type SkillMatch = 'match' | 'miss' | 'pending' | 'unavailable';
 
-/** A Run begun before this event contributes once it finishes. Process evidence can arrive after a report. */
-export function matchTaskSkills(db: DatabaseSync, task: string, at: string, since: number | null,
-  wanted: readonly string[], deadline: number): SkillMatch {
-  const rows = db.prepare(`SELECT r.id,r.unfinished,r.collectible,s.state AS tally_state,s.names,s.observed_at FROM (
-      SELECT id, (${tallyUnfinished}) AS unfinished,
+function readSkillEvidence(db: DatabaseSync, tasks: readonly string[], latest: number, since: number | null) {
+  return db.prepare(`SELECT r.id,r.task_id,r.started,r.unfinished,r.collectible,s.state AS tally_state,s.names,s.observed_at FROM (
+      SELECT id,task_id,${tallyStartedAtMs} AS started,(${tallyUnfinished}) AS unfinished,
         ((${tallyUnfinished} AND ${tallyStartedAtMs}>=?) OR (${tallyEligible})) AS collectible
-      FROM runs WHERE task_id=? AND ${tallyStartedAtMs}<=? AND state<>?
+      FROM runs WHERE task_id IN (SELECT value FROM json_each(?)) AND ${tallyStartedAtMs}<=? AND state<>?
         AND NOT (json_extract(record,'$.pids.agent') IS NULL AND (
           (state=? AND json_extract(record,'$.reason') IS 'launch') OR
           (state=? AND json_extract(record,'$.reason') IS 'stopped')
         ))
     ) r LEFT JOIN analysis_run_skills s ON s.run_id=r.id AND s.parser_version=?`)
-    .all(since, since, task, Date.parse(at), RUN_STATE.joined, RUN_STATE.failed, RUN_STATE.cancelled, TALLY_VERSION);
+    .all(since, since, JSON.stringify(tasks), latest, RUN_STATE.joined, RUN_STATE.failed, RUN_STATE.cancelled, TALLY_VERSION);
+}
+type SkillRow = ReturnType<typeof readSkillEvidence>[number];
+
+/** A Run begun before this event contributes once it finishes. Process evidence can arrive after a report. */
+function matchSkillEvidence(db: DatabaseSync, rows: readonly SkillRow[], at: number, names: ReadonlySet<string>, deadline: number): SkillMatch {
   const root = controlRoot(db);
   let pending = false, incomplete = false;
-  const names = new Set(wanted);
   for (const row of rows) {
+    if (Number(row.started) > at) continue;
     let state = row.tally_state, observedAt = row.observed_at;
     let used = row.names === null ? [] : JSON.parse(String(row.names)) as string[];
     // The tally file is published before the parent receives the worker's batch. Read it during that gap,
@@ -71,4 +74,27 @@ export function matchTaskSkills(db: DatabaseSync, task: string, at: string, sinc
     else if (state !== 'complete') incomplete = true;
   }
   return pending ? 'pending' : incomplete ? 'unavailable' : 'miss';
+}
+
+export function matchTaskSkills(db: DatabaseSync, task: string, at: string, since: number | null,
+  wanted: readonly string[], deadline: number): SkillMatch {
+  const time = Date.parse(at);
+  return matchSkillEvidence(db, readSkillEvidence(db, [task], time, since), time, new Set(wanted), deadline);
+}
+
+export function tasksWithSkillsAt<T extends { task: { id: string }; at: string }>(db: DatabaseSync, events: readonly T[], since: number | null,
+  wanted: readonly string[], delayMs: number): T[] {
+  if (!events.length) return [];
+  const names = new Set(wanted), times = events.map(event => Date.parse(event.at));
+  const ids = [...new Set(events.map(event => event.task.id))];
+  const evidence = new Map<string, SkillRow[]>();
+  for (const row of readSkillEvidence(db, ids, Math.max(...times), since)) {
+    const id = String(row.task_id), rows = evidence.get(id) ?? [];
+    rows.push(row);
+    evidence.set(id, rows);
+  }
+  return events.filter((event, index) => {
+    const at = times[index]!;
+    return matchSkillEvidence(db, evidence.get(event.task.id) ?? [], at, names, at + delayMs) === 'match';
+  });
 }

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { MENU_GROUP, MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Seg, TAB, TAB_ROW } from "@/components/ui/tabs";
+import { Seg } from "@/components/ui/tabs";
 import { moveMenuFocus } from "@/features/chrome/menu-move";
 import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
@@ -26,10 +26,11 @@ function FilterMenu<K extends string>({ stage, label, title = label, current, ch
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger aria-label={selected ? `${title}: ${selected.name}` : title} aria-haspopup="menu"
       data-automation-filter={stage}
-      className={cn(TAB, "text-base", active && "bg-tab-shown")}>
+      className={cn("inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active ? "border-accent/40 bg-tab-shown font-medium text-ink" : "border-rule bg-surface text-muted hover:bg-row-hover hover:text-ink")}>
       <span className={active ? "narrow:hidden" : undefined}>{label}</span>
       {selected && <span className={cn("text-ink", active ? "font-semibold" : "narrow:hidden")}>{selected.name}</span>}
-      <Icon name="down" aria-hidden className="size-3" />
+      <Icon name="down" aria-hidden className="size-3 opacity-70" />
     </PopoverTrigger>
     <PopoverContent role="menu" aria-label={title} onKeyDown={moveMenuFocus} data-automation-filter-menu={stage}
       className={cn("w-max p-1.5", state ? "min-w-48" : "min-w-64")}>
@@ -125,19 +126,18 @@ export function AutomationFilters({ place, facts, query, runs, count }: {
     {filtering && !!count && <button type="button" data-automation-clear-filters className="cursor-pointer rounded-sm underline underline-offset-2 hover:text-ink"
       onClick={clearAutomationFilters}>{t("list.clearFilters")}</button>}
   </div>;
-  const step = <Icon name="right" aria-hidden className="size-3 flex-none text-muted narrow:hidden" />;
-  return <div data-automation-filters className="mb-2 flex min-w-0 items-center gap-x-2 border-b border-rule pb-2 narrow:flex-col narrow:items-stretch narrow:gap-y-1">
+  return <div data-automation-filters className="mb-2 flex min-w-0 items-center gap-x-2.5 border-b border-rule pb-2.5 narrow:flex-col narrow:items-stretch narrow:gap-y-1.5">
     <div className="flex flex-none items-center justify-between">
       <Seg label={t("list.views")} value={isRuns ? "runs" : "list"}
         items={[["list", t("list.tabList")], ["runs", t("reader:entries.history")]]} onChange={showAutomationsTab} />
       {narrow && summary}
     </div>
-    <div ref={setStrip} data-more={more} className="min-w-0 flex-1 overflow-x-auto scroll-more-x [scrollbar-width:none] not-narrow:border-s not-narrow:border-rule">
-      <div className={cn(TAB_ROW, "w-max gap-x-0.5 p-1")}>
-        {trigger}{!narrow && refinement}{step}{condition}{step}{action}{isRuns && step}{result}
+    <div ref={setStrip} data-more={more} className="min-w-0 flex-1 overflow-x-auto scroll-more-x [scrollbar-width:none] not-narrow:border-s not-narrow:border-rule not-narrow:ps-2.5">
+      <div className="flex w-max items-center gap-1.5 py-0.5">
+        {trigger}{!narrow && refinement}{condition}{action}{result}
       </div>
     </div>
-    {narrow ? (refinement || schedule) && <div className="flex min-w-0 items-center">{refinement}{schedule}</div>
+    {narrow ? (refinement || schedule) && <div className="flex min-w-0 items-center gap-1.5">{refinement}{schedule}</div>
       : <>{schedule}{summary}</>}
   </div>;
 }

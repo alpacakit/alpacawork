@@ -4,14 +4,15 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ProgramCaller } from './program-credentials.js';
 import { setTimeout as pause } from 'node:timers/promises';
-import { AUTOMATION_SDK_CONTRACT_VERSION, automationProgramPreviewSchema, type ProgramAutomationEvent } from '@alpacawork/contract/automation-program';
+import { AUTOMATION_SDK_CONTRACT_VERSION, automationOperations, automationProgramPreviewSchema, automationTrialPreviewSchema, type AutomationProgramPreview,
+  type AutomationTrialPreview, type ProgramAutomationEvent } from '@alpacawork/contract/automation-program';
 import { hasCode, Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { ControlStore, touch } from '@alpacawork/db';
 import { restoreId } from '../release/journal.js';
 import type { TaskActor } from '@alpacawork/raw';
 import {
   bundleLifecycle, bundleProject, bundleVersion, readBundleAutomation,
-  type BundleAutomation, type PreparedAutomationVersion,
+  type BundleAutomation, type RunnableAutomationVersion,
 } from './bundle-store.js';
 import {
   bundleLimit, bundleRunRow, operationViews, readBundleEvent, requestBundleStop, safeBundleSettlement, settleBundleRun, touchBundleRun,
@@ -21,12 +22,14 @@ import {
 import { recoverAutomationBundle, runAutomationBundle, type BundleCallbacks, type BundleCompletion, type BundleIdentity, type BundlePhase, type ObservedBundleResult } from './bundle-process.js';
 import { bundleError, type BundleError } from './bundle-ipc.js';
 import { createBundleOperator, type BundleOperationContext } from './bundle-operations.js';
+import { bundleTaskProject } from './bundle-run-scope.js';
 
 const START_MS = 60_000;
 const SERVER_SHUTDOWN = Symbol('server shutdown');
 type RunIdentity = { id: string; tokenDigest: string; generation: string; identity?: BundleIdentity; settlement?: BundleSettlement; cancelledAt?: number };
 type ClaimedRun = { key: RunKey; automation: BundleAutomation; version: ReturnType<typeof bundleVersion>;
-  event: ProgramAutomationEvent; identity: RunIdentity; token: string; revision: number; trial: boolean };
+  event: ProgramAutomationEvent; identity: RunIdentity; token: string; revision: number; trial: boolean;
+  project: BundleOperationContext['project'] };
 
 type Grant = { operate: BundleCallbacks['operate']; control: AbortController; stop: AbortSignal;
   receipts: Map<string, { fingerprint: string; result: Promise<unknown> }> };
@@ -61,7 +64,9 @@ function cancelledRun(started: boolean): BundleSettlement {
   return { state: started ? 'stopped' : 'skipped', kind: 'cancelled', reason: 'The automation was stopped' };
 }
 
-function previewSummary(summary: string | undefined, operations: ReturnType<typeof operationViews>): string | null {
+type PreviewSummaryOperation = Pick<ReturnType<typeof operationViews>[number], 'name' | 'replaced' | 'outcome' | 'result' | 'input'>;
+
+function previewSummary(summary: string | undefined, operations: readonly PreviewSummaryOperation[]): string | null {
   if (summary === undefined) return null;
   const titles = new Map<string, string>();
   for (const { name, replaced, outcome, result, input } of operations) {
@@ -74,8 +79,25 @@ function previewSummary(summary: string | undefined, operations: ReturnType<type
   return redactSecrets(composed);
 }
 
+const previewWrites = JSON.stringify(Object.entries(automationOperations).filter(([, spec]) => spec.write).map(([name]) => name));
+
+function trialOperations(db: DatabaseSync, previewId: string) {
+  return db.prepare(`SELECT o.name,o.code,o.outcome,o.duration_ms,
+      CASE WHEN o.name='ai.ask' THEN o.model END AS model,
+      CASE WHEN o.name='ai.ask' THEN o.cost_usd END AS cost,
+      o.target ->> '$.task' AS task, o.target ->> '$.name' AS destination, o.target ->> '$.host' AS host,
+      d.data ->> '$.input.title' AS title, d.data ->> '$.input.instruction' AS instruction,
+      d.data ->> '$.input.ai' AS ai, d.data ->> '$.input.request' AS request,
+      d.data ->> '$.result.status' AS http_status,
+      CASE WHEN o.name='tasks.create' THEN d.data ->> '$.result.id' END AS preview_task
+    FROM automation_operations o LEFT JOIN automation_operation_data d
+      ON d.operation_id=CASE WHEN o.name IN (SELECT value FROM json_each($writes)) THEN o.id END
+    WHERE o.preview_id=$preview AND (o.name='ai.ask' OR json_extract(d.data,'$.replaced')=1)
+    ORDER BY o.ordinal,o.id`).all({ $preview: previewId, $writes: previewWrites });
+}
+
 /** Each content address is immutable. Publish the ESM tree only after every file is written. */
-export async function materializeBundle(root: string, version: PreparedAutomationVersion): Promise<string> {
+export async function materializeBundle(root: string, version: Pick<RunnableAutomationVersion, 'digest' | 'files'>): Promise<string> {
   const parent = join(root, '.automations'), destination = join(parent, version.digest), entry = join(destination, 'main.ts');
   try {
     if ((await lstat(destination)).isDirectory() && (await lstat(entry)).isFile()) return entry;
@@ -271,7 +293,11 @@ export class BundleRuntime {
         WHERE automation_id=? AND number=?`).run(JSON.stringify(identity), at, at, key.uuid, key.number);
       touchBundleRun(db, automation, key.number);
       const revision = candidate.activation_revision === null ? automation.revision : Number(candidate.activation_revision);
-      return { key, automation, event, identity, token, version, revision, trial: candidate.mode === 'trial' };
+      // A queued run keeps the SDK project it had at admission, even if its task moves.
+      const owner = candidate.project_task_id === null ? undefined
+        : db.prepare('SELECT id, external_id FROM tasks WHERE id=?').get(candidate.project_task_id!);
+      const project = owner ? { id: String(owner.external_id), uuid: String(owner.id) } : null;
+      return { key, automation, event, identity, token, version, revision, trial: candidate.mode === 'trial', project };
     }
     return null;
   }
@@ -281,7 +307,7 @@ export class BundleRuntime {
     let cwd: string | undefined;
     let refusal: { kind: string; reason: string } | null = null;
     const operate = createBundleOperator(this.root, {
-      project: { id: run.automation.project, uuid: run.automation.projectUuid }, automation: run.automation, config: run.version.config,
+      project: run.project, automation: run.automation, config: run.version.config,
       event: run.event, target: { runNumber: run.key.number, revision: run.revision, digest: run.version.digest, trial: run.trial },
       permit: (db, phase) => this.isCurrent(db, run, phase),
     }, this.operations);
@@ -378,8 +404,13 @@ export class BundleRuntime {
     return result;
   }
 
-  async preview(project: string, automation: BundleAutomation | null, version: PreparedAutomationVersion, event: ProgramAutomationEvent,
-    by: TaskActor, executeRun: boolean, trial = false) {
+  preview(project: string | null, automation: BundleAutomation | null, version: RunnableAutomationVersion, event: ProgramAutomationEvent,
+    by: TaskActor, mode: 'trial'): Promise<AutomationTrialPreview>;
+  preview(project: string | null, automation: BundleAutomation | null, version: RunnableAutomationVersion, event: ProgramAutomationEvent,
+    by: TaskActor, mode: 'trigger' | 'run'): Promise<AutomationProgramPreview>;
+  async preview(project: string | null, automation: BundleAutomation | null, version: RunnableAutomationVersion, event: ProgramAutomationEvent,
+    by: TaskActor, mode: 'trial' | 'trigger' | 'run') {
+    const trial = mode === 'trial', executeRun = mode !== 'trigger';
     const deadline = Date.now() + START_MS;
     const hasSlot = () => bundleNowRead(this.root, db => {
       const attempts = db.prepare("SELECT automation_id FROM automation_runs WHERE state='running' AND attempt IS NOT NULL").all();
@@ -403,11 +434,17 @@ export class BundleRuntime {
     let cwd: string | undefined;
     try {
       const at = new Date().toISOString();
-      const projectUuid = await this.write(db => {
-        const projectUuid = bundleProject(db, project);
+      const { projectUuid, operationProject } = await this.write(db => {
+        if (trial && automation) {
+          const current = readBundleAutomation(db, automation.id);
+          if (current.deleted || current.latest !== version.digest) throw new Problem(PROBLEM_CODE.conflict, 'Automation version changed');
+        }
+        const projectUuid = project === null ? null : bundleProject(db, project);
         db.prepare('INSERT INTO automation_previews(id,project_task_id,automation_id,digest,event,attempt,at) VALUES (?,?,?,?,?,?,?)')
           .run(uuid, projectUuid, automation?.uuid ?? null, version.digest, JSON.stringify(event), JSON.stringify(attempt), at);
-        return projectUuid;
+        const operationProject = project !== null && projectUuid !== null ? { id: project, uuid: projectUuid }
+          : 'task' in event ? bundleTaskProject(db, event.task.id) : null;
+        return { projectUuid, operationProject };
       });
       const entry = await materializeBundle(this.root, version);
       cwd = await mkdtemp(join(this.root, '.automation-preview-'));
@@ -415,7 +452,7 @@ export class BundleRuntime {
         !!db.prepare("SELECT 1 FROM automation_previews WHERE id=? AND result IS NULL AND json_extract(attempt,'$.phase')=?").get(uuid, phase)
         && (!automation || !readBundleAutomation(db, automation.id).deleted);
       const operate = createBundleOperator(this.root, {
-        project: { id: project, uuid: projectUuid }, automation, config: version.config, event, target: { previewId: uuid }, permit,
+        project: operationProject, automation, config: version.config, event, target: { previewId: uuid }, permit,
       }, this.operations);
       this.openGrant(uuid, operate, stop.signal);
       const result = await runAutomationBundle({ entry, cwd, event, preview: true, previewRun: executeRun,
@@ -434,25 +471,53 @@ export class BundleRuntime {
       await this.closeGrant(uuid);
       if (!result.stopped) throw new Problem(PROBLEM_CODE.conflict, 'Waiting to confirm the preview stopped');
       const preview = await this.write(db => {
-        const outcome = result.outcome, trigger = outcome?.trigger ?? null;
-        const records = operationViews(db, { previewId: uuid });
-        const operations = records.map(({ ordinal: _ordinal, at: _at, durationMs: _duration,
-          taskState: _taskState, usage, ...operation }) => ({ ...operation, usage: usage && { model: usage.model, costUsd: usage.costUsd } }));
+        const outcome = result.outcome, decision = outcome?.trigger;
         const state = result.timedOut ? 'failed' : outcome?.state ?? 'failed';
         const error = result.timedOut ? bundleError('timeout')
           : outcome?.error ?? (state === 'failed' ? bundleError(result.abortedBySignal ? 'interrupted' : 'program_no_result') : null);
-        const preview = automationProgramPreviewSchema.parse({
+        const common = {
           hash: digest(JSON.stringify([uuid, projectUuid, version.digest, event])),
-          at, by, ...(trial ? { trial: true } : {}), event: { kind: event.kind, ref: event.ref, manual: event.manual },
           ran: db.prepare("SELECT json_extract(attempt,'$.ran') AS ran FROM automation_previews WHERE id=?").get(uuid)?.ran === 1,
-          trigger: trigger && { run: trigger.run, reason: redactSecrets(trigger.reason) }, operations,
+          trigger: decision ? { run: decision.run, reason: redactSecrets(decision.reason) } : null,
+        };
+        const save = db.prepare('UPDATE automation_previews SET result=?,attempt=NULL WHERE id=?');
+        if (trial) {
+          const rows = trialOperations(db, uuid);
+          const replaced = rows.filter(row => row.name !== 'ai.ask');
+          const summaryOperations = replaced.map(row => ({
+            name: String(row.name), replaced: true, outcome: row.outcome, input: { title: row.title }, result: { id: row.preview_task },
+          }));
+          const view = automationTrialPreviewSchema.parse({
+            ...common,
+            intents: replaced.map(row => ({
+              name: row.name, code: row.code, outcome: row.outcome,
+              target: row.task === null && row.destination === null ? null : { task: row.task, name: row.destination, host: row.host },
+              input: { title: row.title, instruction: row.instruction, ai: row.ai },
+              httpStatus: row.http_status, request: row.request === null ? null : row.request === 1,
+            })),
+            judgments: rows.filter(row => row.name === 'ai.ask').map(row => ({
+              result: null,
+              usage: { model: row.model, costUsd: row.cost }, durationMs: row.duration_ms,
+            })),
+            outcome: { state, summary: previewSummary(outcome?.result?.summary, summaryOperations),
+              error: error && { code: error.code, message: error.message } },
+          });
+          // A trial is used for execution confirmation and is never published as the overview's saved preview.
+          save.run(JSON.stringify({ trial: true, hash: view.hash,
+            trigger: view.trigger && { run: view.trigger.run }, outcome: { state } }), uuid);
+          return view;
+        }
+        const records = operationViews(db, { previewId: uuid });
+        const operations = records.map(({ ordinal: _ordinal, at: _at, durationMs: _duration,
+          taskState: _taskState, usage, ...operation }) => ({ ...operation, usage: usage && { model: usage.model, costUsd: usage.costUsd } }));
+        const full = automationProgramPreviewSchema.parse({
+          ...common, at, by, event: { kind: event.kind, ref: event.ref, manual: event.manual }, operations,
           outcome: { state, summary: previewSummary(outcome?.result?.summary, records),
-            report: outcome?.result?.report ?? null, notify: !!outcome?.result?.notify,
-            error },
+            report: outcome?.result?.report ?? null, notify: !!outcome?.result?.notify, error },
         });
-        db.prepare('UPDATE automation_previews SET result=?,attempt=NULL WHERE id=?').run(JSON.stringify(preview), uuid);
-        if (automation && !trial) touch(db, { kind: 'automation', id: automation.id });
-        return preview;
+        save.run(JSON.stringify(full), uuid);
+        if (automation) touch(db, { kind: 'automation', id: automation.id });
+        return full;
       });
       if (!trial && executeRun && preview.trigger?.run === false)
         throw new Problem(PROBLEM_CODE.conflict, 'The trigger declined the event', preview);

@@ -530,9 +530,12 @@
     "previous": "Previous automation"
   },
   "sentenceEnd": ".",
+  "scope": {
+    "global": "Global"
+  },
   "builtin": {
     "savedBy": "Saved by alpacawork",
-    "badge": "Built in",
+    "badge": "Built-in",
     "about": "This automation comes with alpacawork.",
     "notice": "alpacawork added the built-in automation “Find reusable guidance in instructions”. It picks up reusable checks and snippets from your instructions.",
     "dismiss": "Got it",

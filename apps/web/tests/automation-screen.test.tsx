@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
+import { ApiError } from "../src/data/client";
 import { api } from "../src/data/resources";
 import { queryClient } from "../src/data/query-client";
 import { formatLogTime } from "../src/domain/time";
@@ -11,8 +12,8 @@ import { AutomationWindow } from "../src/features/automations/AutomationWindow";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
 import { dayCounts } from "../src/features/automations/words";
-import { automation, listOf, run, seedAutomations, seedOne, serverPreview, serverRun, serverSignal, version } from "./automation-fixture";
-import { screenData, TestWorkspace, tree } from "./fixtures";
+import { automation, listOf, run, seedAutomations, seedOne, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
+import { project, screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); });
@@ -56,6 +57,29 @@ const unread = { state: "fix" as const, findings: [{ level: "must" as const, fil
 const opened = (id: string) => { useViewStore.setState({ automation: { id, pane: "about" } }); };
 const windowOn = (data: ReturnType<typeof screenData>, id: string) =>
   render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="docked" canDock={false} /></TestWorkspace>);
+
+test("a failed run keeps its explanation in the overview and fetches its content once when expanded", async () => {
+  const data = screenData();
+  const failed = run(4, { automationId: failing.id, state: "failed", httpStatus: 503, reasonKind: "program_failed" });
+  const one = { ...failing, attention: [{ kind: "failed" as const, at: failed.at, run: failed.number, reasonKind: "program_failed",
+    reasonText: null, httpStatus: 503, destinationFailed: true }] };
+  seedAutomations(data, listOf([one]), { [one.id]: [failed] });
+  const read = vi.spyOn(api, "request").mockResolvedValue({ run: { ...serverRun(4, "live"), state: "failed", report: "Synthetic delivery report" }, event: null });
+  opened(one.id);
+  windowOn(data, one.id);
+  expect(text("[data-automation-failure-reason]")).toContain("503");
+  const reads = () => read.mock.calls.filter(([path]) => path.includes("automation/run/get"));
+  expect(reads()).toHaveLength(0);
+  fireEvent.click(document.querySelector('[data-automation-pane="log"]')!);
+  expect(reads()).toHaveLength(0);
+  const expand = document.querySelector("[data-automation-run-open]")!;
+  fireEvent.click(expand);
+  await waitFor(() => expect(text("[data-automation-run-detail]")).toContain("Synthetic delivery report"));
+  fireEvent.click(expand);
+  fireEvent.click(expand);
+  expect(text("[data-automation-run-detail]")).toContain("Synthetic delivery report");
+  expect(reads()).toHaveLength(1);
+});
 
 test("the description orders the relevant stages and opens input and output details on request", () => {
   const data = screenData();
@@ -153,13 +177,19 @@ test("the code tab can show a saved version and compare it with the running vers
 test("selecting a trial event shows what will happen and confirms the exact preview", async () => {
   const data = screenData(tree());
   seedAutomations(data, listOf([fine]), { A2: [] });
-  const sent: { path: string; body?: unknown }[] = [];
-  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
-    sent.push({ path, body });
-    if (path.includes("automation/preview")) return { events: [serverSignal("s1", { service: "api" })], preview: (body as { run?: boolean }).run
-      ? serverPreview("s1", "service is api", [{ name: "tasks.create", target: null, input: { title: "Check the API", ai: "worker" }, replaced: true, result: null, code: null, usage: null, outcome: "done" }], "asked")
-      : null };
-    if (path.includes("automation/try")) return { automation: { id: "A2", project: "P1" }, run: serverRun(9, "trial") };
+  const sent: { path: string; body?: unknown; operationId?: string }[] = [];
+  let attempts = 0, previews = 0;
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown, operationId?: string) => {
+    sent.push({ path, body, operationId });
+    if (path.includes("automation/trial-candidates")) return { candidates: [serverCandidate("s1")], example: { service: "api" }, trial: { directEffects: false } };
+    if (path.includes("automation/preview")) return { trial: { directEffects: false }, preview: { ...serverPreview(++previews === 1 ? "s1" : "s1-fresh", previews === 1 ? "service is api" : "checked again", [{ name: "tasks.create", target: null, input: { title: "Check the API", instruction: "Verify the API response.", ai: null },
+        request: false, httpStatus: null, code: null, outcome: "done" }], "created"),
+      judgments: [{ result: "API needs review", usage: { model: "haiku", costUsd: 0.01 }, durationMs: 51 }] } };
+    if (path.endsWith("automation/try")) {
+      if (++attempts === 1) throw new ApiError("Preview changed", "conflict", "reread", { kind: "automation_preview_expired" });
+      if (attempts === 2) throw new ApiError("The server did not answer");
+      return { number: 9 };
+    }
     return new Promise(() => {});
   });
   opened("A2");
@@ -173,12 +203,38 @@ test("selecting a trial event shows what will happen and confirms the exact prev
   expect(document.querySelector("[data-automation-try-result]")).toBeNull();
   fireEvent.click(event);
   await waitFor(() => expect(text('[data-automation-try-result] [data-automation-intent="tasks.create"]')).toContain("Check the API"));
+  expect(text('[data-automation-try-result] [data-automation-intent="tasks.create"]')).toContain("Verify the API response.");
+  expect(text("[data-automation-try-result]")).toContain("API needs review");
   expect(sent.filter(call => call.path.includes("automation/preview")).map(call => call.body)).toEqual([
-    { automation: "A2", trial: true, run: false }, { automation: "A2", trial: true, run: true, event: "s1" },
+    { automation: "A2", trial: true, version: fine.latest.digest, event: "s1" },
   ]);
-  fireEvent.click(document.querySelector("[data-automation-try-do]")!);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/try"))?.body).toEqual({ automation: "A2", previewHash: "p-s1-run" }));
+  const execute = document.querySelector<HTMLButtonElement>("[data-automation-try-do]")!;
+  const writes = () => sent.filter(call => call.path.endsWith("automation/try"));
+  const reads = () => sent.filter(call => /automation\/(list|get|run\/list)\?/.test(call.path));
+  const before = reads().length;
+  fireEvent.click(execute);
+  await waitFor(() => expect(document.querySelector("[data-automation-try-retry]")).not.toBeNull());
+  expect(execute.disabled).toBe(true);
+  expect(document.querySelector("[data-automation-try-result]")).toBeNull();
+  fireEvent.click(execute);
+  expect(writes()).toHaveLength(1);
+  expect(reads()).toHaveLength(before);
+  expect(writes()[0]?.body).toEqual({ automation: "A2", previewHash: "p-s1-run", receipt: "start" });
+  fireEvent.click(document.querySelector("[data-automation-try-retry]")!);
+  await waitFor(() => expect(text("[data-automation-try-result]")).toContain("checked again"));
+  expect(sent.filter(call => call.path.includes("automation/trial-candidates"))).toHaveLength(1);
+  expect(sent.filter(call => call.path.includes("automation/preview")).map(call => call.body)).toEqual(
+    Array(2).fill({ automation: "A2", trial: true, version: fine.latest.digest, event: "s1" }));
+  fireEvent.click(execute);
+  await waitFor(() => expect(execute.textContent).toBe("Check"));
+  expect(reads()).toHaveLength(before);
+  fireEvent.click(execute);
   await waitFor(() => expect(useViewStore.getState().automation?.pane).toBe("log"));
+  expect(writes()).toHaveLength(3);
+  expect(writes()[1]?.body).toEqual({ automation: "A2", previewHash: "p-s1-fresh-run", receipt: "start" });
+  expect(writes()[1]?.operationId).toBeTruthy();
+  expect(writes()[2]).toEqual(writes()[1]);
+  expect(reads().some(call => call.path.includes("automation/run/list"))).toBe(true);
 });
 
 test("a new version whose review is unread is turned on only after its findings are shown, saying they were read", async () => {
@@ -208,33 +264,95 @@ test("a new version whose review is unread is turned on only after its findings 
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A3", expectedHash: waiting.hash, acknowledgeReview: true }));
 });
 
-test("while another event's showing is on its way, the last one's answer is not shown and nothing can be done from it", async () => {
+test("trial choices reuse the opening candidates and each successful preview", async () => {
   const data = screenData(tree());
   seedAutomations(data, listOf([fine]), { A2: [] });
-  const events = [serverSignal("s1"), serverSignal("s2")];
-  let answer: (value: unknown) => void = () => {};
-  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+  const candidates = [
+    { ...serverCandidate("s1"), title: "Request received", hasMore: true },
+    { ...serverCandidate("s2"), title: "Request received", hasMore: true },
+    serverCandidate("short"),
+  ], example = { service: "api" };
+  const trial = { directEffects: false };
+  const result = (ref: string, reason: string) => ({ trial, preview: serverPreview(ref, reason, [], null, true) });
+  const reads: string[] = [], expansions: string[] = [];
+  let fail!: (error: Error) => void;
+  let pending = true;
+  const request = vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    if (path.includes("automation/trial-candidates")) return { candidates, example, trial };
+    if (path.includes("automation/trial-candidate-detail")) {
+      const ref = new URL(path, "http://localhost").searchParams.get("event")!;
+      expansions.push(ref);
+      return { title: candidates.find(candidate => candidate.ref === ref)!.title,
+        fields: [["title", "Request received"], ["task", ref === "s1" ? "Assign to East" : "Assign to West"]] };
+    }
     if (path.includes("automation/preview")) {
-      const event = (body as { event?: string }).event;
-      return event === "s2" ? new Promise(resolve => { answer = resolve; })
-        : { events, preview: event === "s1" ? serverPreview("s1", "passes s1", [], null, true) : null };
+      const input = body as { event?: string };
+      const ref = input.event ?? "written";
+      reads.push(ref);
+      if (ref === "s2" && pending) { pending = false; return new Promise((_, reject) => { fail = reject; }); }
+      return result(ref, "passes " + ref);
     }
     return new Promise(() => {});
   });
+  const candidateReads = () => request.mock.calls.filter(([path]) => path.includes("automation/trial-candidates")).length;
+  const select = (ref: string) => fireEvent.click(document.querySelector(`[data-automation-try-event="${ref}"] input`)!);
   opened("A2");
   windowOn(data, "A2");
   fireEvent.click(document.querySelector("[data-automation-try]")!);
-  await waitFor(() => expect(document.querySelector('[data-automation-try-event="s1"] input')).not.toBeNull());
-  fireEvent.click(document.querySelector('[data-automation-try-event="s1"] input')!);
+  await waitFor(() => expect(document.querySelectorAll("[data-automation-try-event]")).toHaveLength(3));
+  expect(reads).toEqual([]);
+  expect(text('[data-automation-try-event="s1"]')).toContain("Request received");
+  expect(text('[data-automation-try-event="s2"]')).toContain("Request received");
+  const short = document.querySelector('[data-automation-try-candidate-expand="short"]');
+  if (short) fireEvent.click(short);
+  expect(expansions).toEqual([]);
+  for (const [ref, assignment] of [["s1", "Assign to East"], ["s2", "Assign to West"]]) {
+    const expand = document.querySelector(`[data-automation-try-candidate-expand="${ref}"]`)!;
+    fireEvent.click(expand);
+    await waitFor(() => expect(text(`[data-automation-try-event="${ref}"]`)).toContain(assignment));
+    fireEvent.click(expand);
+    fireEvent.click(expand);
+    await waitFor(() => expect(text(`[data-automation-try-event="${ref}"]`)).toContain(assignment));
+  }
+  expect(expansions).toEqual(["s1", "s2"]);
+  expect(reads).toEqual([]);
+  expect(candidateReads()).toBe(1);
+  select("s1");
   await waitFor(() => expect(text("[data-automation-try-result]")).toContain("passes s1"));
-  fireEvent.click(document.querySelector('[data-automation-try-event="s2"] input')!);
-  await waitFor(() => expect(document.querySelector("[data-automation-try-result]")).toBeNull());
+  select("s2");
+  await waitFor(() => expect(reads).toEqual(["s1", "s2"]));
+  expect(document.querySelector("[data-automation-try-result]")).toBeNull();
   expect(document.querySelector<HTMLButtonElement>("[data-automation-try-do]")!.disabled).toBe(true);
-  act(() => answer({ events, preview: serverPreview("s2", "passes s2", [], null, true) }));
+  act(() => fail(new ApiError("Preview failed", "not_found")));
+  const retry = await waitFor(() => {
+    const button = document.querySelector("[data-automation-try-retry]");
+    expect(button).not.toBeNull();
+    return button!;
+  });
+  expect(document.querySelectorAll("[data-automation-try-event]")).toHaveLength(3);
+  expect(candidateReads()).toBe(1);
+  fireEvent.click(retry);
   await waitFor(() => expect(text("[data-automation-try-result]")).toContain("passes s2"));
-  // Editing the input invalidates the previous result immediately.
+  select("s1");
+  await waitFor(() => expect(text("[data-automation-try-result]")).toContain("passes s1"));
+  select("s2");
+  await waitFor(() => expect(text("[data-automation-try-result]")).toContain("passes s2"));
   fireEvent.click(document.querySelector("[data-automation-try-write]")!);
-  await waitFor(() => expect(document.querySelector("[data-automation-try-result]")).toBeNull());
+  expect(document.querySelector("[data-automation-try-result]")).toBeNull();
+  const editor = document.querySelector<HTMLTextAreaElement>("[data-automation-try-json]")!;
+  expect(JSON.parse(editor.value)).toEqual(example);
+  fireEvent.change(editor, { target: { value: "{" } });
+  await waitFor(() => expect(document.querySelector("[data-automation-try-input-error]")).not.toBeNull());
+  expect(reads).toEqual(["s1", "s2", "s2"]);
+  fireEvent.change(editor, { target: { value: '{"service":"staging"}' } });
+  await waitFor(() => expect(text("[data-automation-try-result]")).toContain("passes written"));
+  expect(reads).toEqual(["s1", "s2", "s2", "written"]);
+  expect(candidateReads()).toBe(1);
+  fireEvent.keyDown(editor, { key: "Escape" });
+  await waitFor(() => expect(document.querySelector("[data-automation-try-dialog]")).toBeNull());
+  fireEvent.click(document.querySelector("[data-automation-try]")!);
+  await waitFor(() => expect(document.querySelectorAll("[data-automation-try-event]")).toHaveLength(3));
+  expect(candidateReads()).toBe(2);
   expect(document.querySelector<HTMLButtonElement>("[data-automation-try-do]")!.disabled).toBe(true);
 });
 
@@ -291,13 +409,14 @@ test("a scheduled automation previews a run now without asking for an event", as
   seedAutomations(data, listOf([clocked]), { A4: [] });
   const sent: unknown[] = [];
   vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
-    if (path.includes("automation/preview")) { sent.push(body); return { events: [], preview: null }; }
+    if (path.includes("automation/preview")) { sent.push(body); return { trial: { directEffects: false, dailyLimit: false }, preview: null }; }
+    if (path.includes("automation/trial-candidates")) sent.push(path);
     return new Promise(() => {});
   });
   opened("A4");
   windowOn(data, "A4");
   fireEvent.click(document.querySelector("[data-automation-try]")!);
-  await waitFor(() => expect(sent).toContainEqual({ automation: "A4", trial: true, run: true }));
+  await waitFor(() => expect(sent).toEqual([{ automation: "A4", trial: true, version: clocked.latest.digest }]));
   expect(document.querySelector("[data-automation-try-event], [data-automation-try-write]")).toBeNull();
 });
 
@@ -417,6 +536,26 @@ test("empty or builtin-only automation list offers direct create and example pro
   expect(text("[data-automation-empty]")).not.toContain("No automations yet");
   expect(document.querySelector("[data-automation-empty-create]")).not.toBeNull();
   expect(document.querySelectorAll("[data-warm-example]")).toHaveLength(3);
+});
+
+test("both scope tiles remain visible after selecting a project, including in its automation window", () => {
+  const data = screenData(tree({ tasks: [project({ id: "P1", title: "Operations" }), project({ id: "P2", title: "Planning" })] }));
+  const globalAuto = automation({ id: "A1", project: null, builtin: "instruction-lessons", name: "Pick up reusable guidance" });
+  const projAuto = automation({ id: "A2", project: "P1", builtin: null, name: "Nightly check" });
+  seedAutomations(data, listOf([globalAuto, projAuto]));
+  useViewStore.getState().showAutomations({ tab: "list" });
+  const { unmount } = render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+  expect(text("[data-automation-row='A1']")).toContain("Built-in");
+  expect(document.querySelector("[data-automation-row='A1'] [aria-label='Global']")).not.toBeNull();
+  const projectTile = () => document.querySelector("[data-automation-row='A2'] [aria-label='Operations']");
+  expect(projectTile()).not.toBeNull();
+  act(() => useViewStore.getState().setProject("P1"));
+  expect(projectTile()).not.toBeNull();
+  expect(document.querySelector("[data-automation-row='A1'] [aria-label='Global']")).not.toBeNull();
+  unmount();
+  opened(projAuto.id);
+  windowOn(data, projAuto.id);
+  expect(document.querySelector("[data-project-tile][aria-label='Operations']")).not.toBeNull();
 });
 
 test("overview places judge AI under condition, worker AI under run, and lists all config limits", () => {

@@ -34,7 +34,7 @@ import { prepareHttp, type PrepareHttp } from './http-transport.js';
 
 type OperationTarget = { runNumber: number; revision: number; digest?: string; trial: boolean } | { previewId: string };
 export type BundleOperationContext = {
-  project: { id: string; uuid: string };
+  project: { id: string; uuid: string } | null;
   automation: BundleAutomation | null;
   config: AutomationConfig & { timezone: string };
   event: ProgramAutomationEvent;
@@ -96,7 +96,7 @@ function reserveOperation(db: DatabaseSync, ctx: BundleOperationContext, record:
   const at = record.at.toISOString();
   db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,preview_id,ordinal,name,
     at,local_day,workspace_day,target,outcome,call_id,trial) VALUES (?,?,?,?,?,?,?,?,?,?,?,'running',?,?)`).run(
-    record.id, ctx.project.uuid, ctx.automation?.uuid ?? null, 'runNumber' in ctx.target ? ctx.target.runNumber : null,
+    record.id, ctx.project?.uuid ?? null, ctx.automation?.uuid ?? null, 'runNumber' in ctx.target ? ctx.target.runNumber : null,
     'previewId' in ctx.target ? ctx.target.previewId : null, record.ordinal, record.name, at,
     automationLocalDay(ctx.config.timezone, record.at), automationLocalDay(Intl.DateTimeFormat().resolvedOptions().timeZone, record.at),
     record.target === null ? null : JSON.stringify(safeRecord(record.target)), call ?? null, +isTrial(ctx));
@@ -148,8 +148,8 @@ function publicOrigin(value: unknown): TaskView['origin'] {
 }
 
 function scopedTask(db: DatabaseSync, ctx: BundleOperationContext, name: 'tasks.get' | 'tasks.comment', task: string) {
-  const row = db.prepare(`SELECT ${taskHeadColumns} FROM tasks t ${taskJoin} WHERE t.project_task_id=? AND
-    t.external_id=? AND t.kind='task' AND t.lifecycle<>'deleted'`).get(ctx.project.uuid, task);
+  const row = db.prepare(`SELECT ${taskHeadColumns} FROM tasks t ${taskJoin} WHERE (? IS NULL OR t.project_task_id=?) AND
+    t.external_id=? AND t.kind='task' AND t.lifecycle<>'deleted'`).get(ctx.project?.uuid ?? null, ctx.project?.uuid ?? null, task);
   if (!row) throw new AlpacaworkError('forbidden', name, 'Only tasks in this project can be used');
   return row;
 }
@@ -223,11 +223,11 @@ function findTasks(db: DatabaseSync, ctx: BundleOperationContext, input: Input<'
     if (since === null || since < cutoff) since = cutoff;
     until = new Date(endOfDay(today, dayInZone)).toISOString();
   }
-  return { tasks: db.prepare(`SELECT ${taskHeadColumns} FROM tasks t ${taskJoin} WHERE t.project_task_id=?
+  return { tasks: db.prepare(`SELECT ${taskHeadColumns} FROM tasks t ${taskJoin} WHERE (? IS NULL OR t.project_task_id=?)
     AND t.kind='task' AND t.lifecycle='active' AND (? IS NULL OR json_extract(l.entry,'$.origin.automationId')=?)
     AND (? IS NULL OR t.title=?) AND (? IS NULL OR t.base_state IN (SELECT value FROM json_each(?)))
     AND (? IS NULL OR t.created_at>?) AND (? IS NULL OR t.created_at<=?) ORDER BY t.created_at DESC,t.number DESC LIMIT ?`)
-    .all(ctx.project.uuid, self, self, input.title ?? null, input.title ?? null, states, states,
+    .all(ctx.project?.uuid ?? null, ctx.project?.uuid ?? null, self, self, input.title ?? null, input.title ?? null, states, states,
       since, since, until, until, input.limit ?? 20)
     .map(row => ({ id: String(row.external_id), title: String(row.title), state: String(row.base_state), origin: publicOrigin(row.origin) })) };
 }
@@ -269,10 +269,11 @@ function createTask(root: string, tx: ControlTx, db: DatabaseSync, ctx: BundleOp
   const ai = checkCreate(root, db, ctx, input);
   if (hasPreview(ctx)) return { value: { id: `preview-${createdTasks(db, ctx) + 1}`, preview: true } };
   const { automation } = ctx, actor = operationActor(ctx);
+  if (!ctx.project) throw new AlpacaworkError('invalid', 'tasks.create', 'A global automation without a task event cannot create a task');
   const { kind: _kind, ...reference } = actor;
   const { trial, digest } = ctx.target as Extract<OperationTarget, { runNumber: number }>;
   const options = { title: input.title, awaitReview: input.awaitReview ?? false };
-  const created = ai ? createAutomationTaskAndRequest(tx, { ...automation!, revision: actor.revision }, {
+  const created = ai ? createAutomationTaskAndRequest(tx, { ...automation!, project: ctx.project.id, revision: actor.revision }, {
     ...options, number: actor.runNumber, digest, trial, ai: [ai],
     body: id => {
       const instruction = input.instruction! + (input.data === undefined ? '' : automationInputNote(id));
@@ -321,6 +322,7 @@ function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: Bund
 
 const destinationHeaderSchema = z.strictObject({ name: z.string(), value: z.string() });
 function readDeclaredDestination(root: string, db: DatabaseSync, ctx: BundleOperationContext, name: 'fetch' | 'send', to: string): Destination {
+  if (!ctx.project) throw new AlpacaworkError('temporary', name, 'The destination is not configured', 'destination_missing');
   const row = db.prepare(`SELECT d.host,d.version,s.url,s.header,s.signing_key,s.version AS secret_version,s.restore_id
     FROM automation_destinations d JOIN automation_destination_secrets s USING(project_task_id,name)
     WHERE d.project_task_id=? AND d.name=?`).get(ctx.project.uuid, to);
@@ -376,11 +378,11 @@ function questionBudget(db: DatabaseSync, ctx: BundleOperationContext, at: Date)
   const localDay = automationLocalDay(ctx.config.timezone, at);
   const workspaceDay = automationLocalDay(Intl.DateTimeFormat().resolvedOptions().timeZone, at);
   const { all, preview, local } = db.prepare(`SELECT count(*) AS "all",
-    count(CASE WHEN preview_id IS NOT NULL AND project_task_id=? THEN 1 END) AS preview,
+    count(CASE WHEN preview_id IS NOT NULL AND project_task_id IS ? THEN 1 END) AS preview,
     (SELECT count(*) FROM automation_operations
       WHERE automation_id=? AND preview_id IS NULL AND local_day=? AND name='ai.ask' AND call_id IS NOT NULL AND trial=0) AS local
     FROM automation_operations WHERE workspace_day=? AND name='ai.ask' AND call_id IS NOT NULL AND trial=0`)
-    .get(ctx.project.uuid, ctx.automation?.uuid ?? null, localDay, workspaceDay)!;
+    .get(ctx.project?.uuid ?? null, ctx.automation?.uuid ?? null, localDay, workspaceDay)!;
   if (Number(all) >= assistantLimit || hasPreview(ctx) && Number(preview) >= previewAssistantLimit ||
       !hasPreview(ctx) && Number(local) >= (ctx.config.limits.aiCallsPerDay ?? 20))
     throw new AlpacaworkError('limit', 'ai.ask', 'The daily AI call limit has been reached');

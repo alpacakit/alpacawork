@@ -6,7 +6,7 @@ import { advanceEvents, eventCursor, readTaskEvents, type TaskEvent } from './ev
 import { bundleEventReader } from './bundle-readers.js';
 import { bundleNowWrite } from './bundle-runtime.js';
 import { bundleLimit, enqueueBundleRun, pruneBundleHistory } from './bundle-runs.js';
-import { bundleLifecycle, bundleVersion, listBundleAutomations } from './bundle-store.js';
+import { activeBundlePrograms, bundleLifecycle } from './bundle-store.js';
 
 const EVENT_BATCH = 128;
 type OrderedWrite = <T>(work: () => T | Promise<T>) => Promise<T>;
@@ -46,8 +46,7 @@ export class BundleEngine {
     const now = this.now();
     const tallySince = readTallyScope(this.root);
     await this.orderedWrite(() => bundleNowWrite(this.root, db => {
-      const automations = listBundleAutomations(db, null).filter(automation => automation.enabled);
-      const active = automations.map(automation => ({ automation, version: bundleVersion(db, automation.uuid, automation.live!) }));
+      const active = activeBundlePrograms(db);
       const at = now.toISOString();
       const start = eventCursor(db), tail = Math.min(taskEventTail(db), start + EVENT_BATCH);
       const events = new Map<number, TaskEvent[]>();

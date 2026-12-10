@@ -37,7 +37,7 @@ export const run = (number: number, extra: Partial<Run> = {}): Run => ({
   reasonKind: null, reasonText: null, error: null, startedAt: null, endedAt: null, tasks: [], ...extra,
 });
 
-export const listOf = (automations: Automation[]) => ({ automations, today: { ai: 0, outside: 0 } });
+export const listOf = (automations: Automation[]) => ({ automations });
 
 /** Puts the directory and each automation window's separate reads in the cache. */
 export function seedAutomations(data: ReturnType<typeof screenData>, list: ReturnType<typeof listOf>, runs: Record<string, Run[]> = {}) {
@@ -52,17 +52,17 @@ export function seedOne(data: ReturnType<typeof screenData>, one: Automation) {
   queryClient.setQueryData(["automation", data.info.root, one.id, data.info.automationsVersion, madeTasksKey(data.tasks, one.id)], one);
 }
 
-/** A signal the server keeps, in its own shape. */
-export const serverSignal = (ref: string, data: Record<string, unknown> = {}) => ({ kind: "signal", ref, at: "2026-11-27T00:37:00.000Z", manual: false, count: 1,
-  firstAt: "2026-11-27T00:37:00.000Z", lastAt: "2026-11-27T00:37:00.000Z", items: [{ at: "2026-11-27T00:37:00.000Z", by: { kind: "human" }, key: null, data }] });
+export const serverCandidate = (ref: string) => ({
+  kind: "signal", ref, at: "2026-11-27T00:37:00.000Z", title: "service: api", fields: [["service", "api"]], hasMore: false,
+});
 
 /** A showing as the server answers it: `trigger` alone, or with what `run` would do. */
-export const serverPreview = (ref: string, reason: string, operations: unknown[] = [], summary: string | null = null, ran = summary !== null) => ({
-  hash: `p-${ref}${operations.length ? "-run" : ""}`, at: "2026-11-27T01:00:00.000Z", by: "you", event: { kind: "signal", ref, manual: false },
-  trigger: { run: true, reason }, ran, operations, outcome: { state: "done", summary, report: null, notify: false, error: null } });
+export const serverPreview = (ref: string, reason: string, intents: unknown[] = [], summary: string | null = null, ran = summary !== null) => ({
+  hash: `p-${ref}${intents.length ? "-run" : ""}`, trigger: { run: true, reason }, ran, intents, judgments: [],
+  outcome: { state: "done", summary, error: null } });
 
 /** A run as the server answers it. */
-export const serverRun = (number: number, mode: "live" | "trial" = "live") => ({ number, version: 1, digest: "sha256:" + "a".repeat(64), activationRevision: null,
+export const serverRun = (number: number, mode: "live" | "trial" = "live") => ({ number, version: 1, digest: "a".repeat(64), activationRevision: null,
   event: { kind: "signal", ref: `s${number}`, manual: false }, mode, state: "done", phase: null, at: "2026-11-27T01:00:00.000Z", lastAt: "2026-11-27T01:00:00.000Z",
   startedAt: null, phaseStartedAt: null, runStartedAt: null, finishedAt: null, count: 1, reasonKind: null, reason: null, trigger: null, summary: "did it",
   report: null, notify: false, error: null, operations: [], output: [] });

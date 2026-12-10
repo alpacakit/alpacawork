@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { automationSignalTitleKeys, type AutomationTrialCandidate } from "@alpacawork/contract/automation-program";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { PendingRegion } from "@/components/ui/loadable";
@@ -9,21 +10,23 @@ import { useWriteDisabled } from "@/data/queries";
 import { cn } from "@/lib/utils";
 import { watchCut } from "@/lib/words-cut";
 import { toEvent } from "./adapt";
-import { eventTemplate, useTrialPreview, useTry, writtenEvent } from "./data";
+import { eventTemplate, trialPreviewExpired, useTrialCandidateDetail, useTrialCandidates, useTrialPreview, useTry, writtenEvent } from "./data";
 import { Fact, Fields, IntentLine, askText, fieldsText } from "./RunParts";
-import type { Automation, Preview, Run, RunEvent } from "./shape";
+import type { Automation, Preview } from "./shape";
 import { reasonText, usd, whenText } from "./words";
 
 type Edit = { source: string; value: ReturnType<typeof writtenEvent> | null };
 
 export function TryDialog({ automation, onClose, onSettings, onTried }: {
-  automation: Automation; onClose: () => void; onSettings: () => void; onTried: (run: Run) => void;
+  automation: Automation; onClose: () => void; onSettings: () => void; onTried: () => void;
 }) {
   const { t } = useTranslation("automations");
   const id = useId();
+  const [session] = useState(() => ({ id: crypto.randomUUID(), at: new Date().toISOString() }));
   const [event, setEvent] = useState<string | null>(null);
   const [written, setWritten] = useState<string | null>(null);
   const [edited, setEdited] = useState<Edit | null>(null);
+  const [expiredHashes, setExpiredHashes] = useState<ReadonlySet<string>>(() => new Set());
   const { latest } = automation;
   const { facts } = latest;
   const kind = facts.when.event;
@@ -31,38 +34,41 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   useEffect(() => {
     if (written === null) return;
     const timer = setTimeout(() => {
-      try { setEdited({ source: written, value: writtenEvent(kind, written) }); }
+      try { setEdited({ source: written, value: writtenEvent(kind, written, session.at) }); }
       catch { setEdited({ source: written, value: null }); }
     }, 450);
     return () => clearTimeout(timer);
-  }, [kind, written]);
+  }, [kind, written, session.at]);
+  const candidates = useTrialCandidates(automation, session.id);
   const checked = written !== null && edited?.source === written ? edited : null;
   const choice = scheduled ? "now" : written !== null
     ? checked?.value ? { syntheticEvent: checked.value } : null
     : event ? { event } : null;
-  const read = useTrialPreview(automation, choice, id);
-  const go = useTry();
+  const read = useTrialPreview(automation, candidates.data?.trial.directEffects ? null : choice, session.id);
+  const go = useTry(automation, hash => setExpiredHashes(hashes => new Set(hashes).add(hash)));
   const writeDisabled = useWriteDisabled();
-  const shown = choice && !read.isPlaceholderData ? read.data?.preview ?? null : null;
+  const preview = choice ? read.data?.preview : null;
+  const expired = !!preview && expiredHashes.has(preview.hash);
+  const shown = !expired && !read.error ? preview ?? null : null;
   const declined = shown?.trigger?.run === false;
-  const failed = shown?.outcome?.state === "failed";
+  const failed = shown?.outcome.state === "failed";
   const missing = latest.missingDestinations?.length || facts.outside.some(destination => !destination.ready);
-  const directEffects = read.data?.trial?.directEffects;
+  const directEffects = read.data?.trial.directEffects ?? candidates.data?.trial.directEffects;
   const blocked = missing || declined || failed || directEffects;
   const asks = facts.ai.find(row => row.use === "ask");
   const cost = asks?.costHint?.perCallUsd;
-  const intents = shown?.operations.filter(operation => operation.replaced) ?? [];
+  const intents = shown?.intents ?? [];
   const destinations = [...new Set(intents.filter(operation => operation.name === "send").flatMap(operation => operation.target ? [operation.target] : []))];
   const tasks = intents.filter(operation => operation.name === "tasks.create");
   const effects = [
     destinations.length ? t("try.willSend", { names: destinations.join(t("join")) }) : "",
-    tasks.length ? t(tasks.some(operation => (operation.input as { request?: boolean } | null)?.request !== false) ? "try.willAsk" : "try.willCreate", { number: tasks.length }) : "",
+    tasks.length ? t(tasks.some(operation => operation.request !== false) ? "try.willAsk" : "try.willCreate", { number: tasks.length }) : "",
     intents.some(operation => operation.name === "tasks.comment") ? t("try.willComment") : "",
     intents.some(operation => operation.name === "disable") ? t("try.willDisable") : "",
   ].filter(Boolean);
-  const ready = shown?.ran && shown.outcome?.state === "done" && !blocked;
-  const candidateLoading = read.isPending && !read.data;
-  const waiting = !!choice && (read.isPending || read.isPlaceholderData);
+  const ready = shown?.ran && shown.outcome.state === "done" && !blocked;
+  const candidateLoading = candidates.isPending && candidates.isFetching;
+  const waiting = !!choice && read.isFetching;
   const input = checked?.value ? toEvent(checked.value) : null;
 
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
@@ -75,13 +81,14 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             <legend className="mb-1 text-sm font-semibold">{t("try.which")}</legend>
             <p className="m-0 mb-2 text-sm text-muted">{whenText(t, facts.when, facts.limits.timezone)}</p>
             {candidateLoading ? <PendingRegion pending shape="rows" />
-              : !read.data?.candidates.length && !read.error ? <p className="m-0 py-1 text-sm text-muted">{t("try.noEvent")}</p> : null}
-            {read.data?.candidates.map(candidate => <TrialEvent key={candidate.ref} candidate={candidate}
+              : candidates.error ? <p role="status" className="m-0 py-1 text-sm text-error">{t("try.previewFailed")}</p>
+              : !candidates.data?.candidates.length ? <p className="m-0 py-1 text-sm text-muted">{t("try.noEvent")}</p> : null}
+            {candidates.data?.candidates.map(candidate => <TrialEvent key={candidate.ref} candidate={candidate} automation={automation} session={session.id}
               radio={id} selected={written === null && event === candidate.ref} onSelect={() => { setWritten(null); setEdited(null); setEvent(candidate.ref); }} />)}
           </fieldset>
           <Button variant="ref" data-automation-try-write className="my-1 text-sm" aria-expanded={written !== null} onClick={() => {
             setEdited(null);
-            if (written === null) { setEvent(null); setWritten(eventTemplate(facts.when, read.data?.example)); }
+            if (written === null) { setEvent(null); setWritten(eventTemplate(facts.when, candidates.data?.example)); }
             else setWritten(null);
           }}>{t("try.write")}</Button>
           {written !== null && <textarea data-automation-try-json aria-label={t("try.writeLabel")} value={written}
@@ -90,7 +97,11 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
         </>}
         {asks && !directEffects && <p className="m-0 mt-1 text-xs text-muted">{cost == null ? t("try.previewAi") : t("try.previewCost", { usd: usd(cost) })}</p>}
         {checked?.value === null && <p data-automation-try-input-error role="status" className="m-0 mt-1 text-sm text-error">{t("try.badData")}</p>}
-        {read.error && <p role="status" className="m-0 mt-1 text-sm text-error">{t(written !== null ? "try.badEvent" : "try.previewFailed")}</p>}
+        {(read.error || expired && !waiting) && <p role="status" className="m-0 mt-1 text-sm text-error">
+          {t(expired ? "try.startFailed" : written !== null ? "try.badEvent" : "try.previewFailed")}{" "}
+          <Button variant="ref" data-automation-try-retry className="text-sm" disabled={read.isFetching || writeDisabled}
+            onClick={() => void read.refetch()}>{t("translation:retry")}</Button>
+        </p>}
         {waiting && <PendingRegion pending shape="rows" />}
         {shown && <SummaryGrid data-automation-try-result className="my-0 mt-3 border-t border-rule pt-3 text-sm narrow:grid-cols-1 narrow:gap-y-0.5">
           {!!input?.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={input.fields} kind={input.kind} /></Fact>}
@@ -101,10 +112,10 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             ? <span className="text-error">{previewFailure(t, shown)}</span>
             : <>{intents.length
               ? intents.map((operation, at) => <IntentLine key={at} operation={operation} automation={automation} />)
-              : shown.outcome?.summary || t("band.intentNothing")}</>}
+              : shown.outcome.summary || t("band.intentNothing")}</>}
           </Fact>
-          {shown.operations.filter(operation => operation.name === "ai.ask").map((operation, at) =>
-            <Fact key={at} name={t("runs.judged")}>{askText(t, operation)}</Fact>)}
+          {shown.judgments.map((judgment, at) =>
+            <Fact key={at} name={t("runs.judged")}>{askText(t, judgment)}</Fact>)}
         </SummaryGrid>}
       </DialogBody>
       <div className="flex-none px-6 pb-5 narrow:px-4.5 narrow:pb-4">
@@ -113,14 +124,16 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             <Button variant="ref" className="text-sm" data-automation-try-settings onClick={onSettings}>{t("try.configure")}</Button></p>
             : declined ? <p data-automation-try-blocked="condition" className="m-0">{t("try.declined")}</p>
             : directEffects ? <p data-automation-try-blocked="program" className="m-0">{t("try.directEffects")}</p>
-            : read.data?.trial?.dailyLimit && <p className="m-0">{t("try.dailyLimit", { limit: facts.limits.perDay })}</p>}
-          {go.error && <p role="status" className="m-0 text-error">{t("try.startFailed")}</p>}
+            : (read.data?.trial.dailyLimit ?? candidates.data?.trial.dailyLimit) && <p className="m-0">{t("try.dailyLimit", { limit: facts.limits.perDay })}</p>}
+          {go.checking ? <p role="status" className="m-0 text-error">{t("forms:writeFailure.operationUnconfirmed")}</p>
+            : go.error && !trialPreviewExpired(go.error) && <p role="status" className="m-0 text-error">{t("try.startFailed")}</p>}
         </div>
         <DialogFooter className="mt-2 narrow:mt-2">
           <Button variant="outline" onClick={onClose}>{t("cancel")}</Button>
-          <Button data-automation-try-do className="h-auto min-h-control-sm whitespace-normal" disabled={writeDisabled || go.isPending || !ready}
-            onClick={() => shown && go.mutate({ automation: automation.id, preview: shown }, { onSuccess: onTried })}>
-            {effects.length ? t("try.doWith", { effects: effects.join(t("try.effectsJoin")) }) : t("try.do")}
+          <Button data-automation-try-do className="h-auto min-h-control-sm whitespace-normal"
+            disabled={writeDisabled || go.pending || !go.checking && (!ready || waiting)}
+            onClick={() => go.mutate(go.checking ? null : shown!.hash, { onSuccess: onTried })}>
+            {go.checking ? t("reader:recovery.check") : effects.length ? t("try.doWith", { effects: effects.join(t("try.effectsJoin")) }) : t("try.do")}
           </Button>
         </DialogFooter>
       </div>
@@ -129,11 +142,13 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
 }
 
 function previewFailure(t: ReturnType<typeof useTranslation<"automations">>["t"], shown: Preview) {
-  return reasonText(t, { reasonKind: shown.outcome?.error?.code ?? null, reasonText: null, error: shown.outcome?.error ?? null }) ?? t("try.previewFailed");
+  const { error } = shown.outcome;
+  return reasonText(t, { reasonKind: error?.code ?? null, reasonText: null, error }) ?? t("try.previewFailed");
 }
 
-function TrialEvent({ candidate, radio, selected, onSelect }: {
-  candidate: RunEvent & { at: string }; radio: string; selected: boolean; onSelect: () => void;
+function TrialEvent({ candidate, automation, session, radio, selected, onSelect }: {
+  candidate: AutomationTrialCandidate; automation: Automation; session: string;
+  radio: string; selected: boolean; onSelect: () => void;
 }) {
   const { t, i18n } = useTranslation("automations");
   const [expanded, setExpanded] = useState(false);
@@ -141,10 +156,18 @@ function TrialEvent({ candidate, radio, selected, onSelect }: {
   const [detailsCut, setDetailsCut] = useState(false);
   const titleBox = useRef<HTMLSpanElement>(null);
   const detailsBox = useRef<HTMLSpanElement>(null);
-  const fields = candidate.fields ?? [];
-  const named = fields.find(([key, value]) => `${key}: ${value}` === candidate.title);
-  const title = named ? fieldsText(t, candidate.kind, [named]) : candidate.title;
-  const details = fields.filter(field => field !== named && field[0] !== "task" && field[1] !== title);
+  const detail = useTrialCandidateDetail(automation, session, candidate.ref, expanded && candidate.hasMore);
+  const { fields, title: heading } = expanded ? detail.data ?? candidate : candidate;
+  const named = fields.find(([key, value]) => `${key}: ${value}` === heading);
+  const title = named ? fieldsText(t, candidate.kind, [named]) : heading;
+  const details = fields.filter(field => {
+    if (field === named) return false;
+    const [key, value] = field;
+    if (candidate.kind === "signal") {
+      return value !== heading || !automationSignalTitleKeys.some(titleKey => titleKey === key);
+    }
+    return key !== "task" && value !== title;
+  });
   useEffect(() => {
     if (expanded) return;
     const stopTitle = titleBox.current && watchCut(titleBox.current, setTitleCut);
@@ -164,7 +187,11 @@ function TrialEvent({ candidate, radio, selected, onSelect }: {
         {!!details.length && <span ref={detailsBox} className={cn("block wrap-anywhere text-xs text-muted", !expanded && "line-clamp-2")}>{fieldsText(t, candidate.kind, details)}</span>}
       </span>
     </label>
-    {(expanded || titleCut || detailsCut) && <Button variant="ref" className="ms-8 mb-1 text-xs" aria-expanded={expanded}
+    {(candidate.hasMore || expanded || titleCut || detailsCut) && <Button variant="ref" data-automation-try-candidate-expand={candidate.ref}
+      className="ms-8 mb-1 text-xs" aria-expanded={expanded}
       onClick={() => setExpanded(!expanded)}>{t(expanded ? "try.hideText" : "try.fullText")}</Button>}
+    {expanded && detail.isFetching && <PendingRegion pending shape="rows" />}
+    {expanded && detail.error && <Button variant="ref" className="ms-8 mb-1 text-xs"
+      onClick={() => void detail.refetch()}>{t("translation:retry")}</Button>}
   </div>;
 }

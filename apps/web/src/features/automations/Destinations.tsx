@@ -19,7 +19,7 @@ import type { Automation } from "./shape";
  */
 export function useDestinations(project: string) {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
-  return useQuery({ queryKey: ["automation-destinations", root, project, version], enabled: !!root, staleTime: Infinity,
+  return useQuery({ queryKey: ["automation-destinations", root, project, version], enabled: !!root && !!project, staleTime: Infinity,
     queryFn: ({ signal }) => api.request(`${commandRoute("automation/destination/list")}?under=${encodeURIComponent(project)}`, automationDestinationListSchema, signal)
       .then(answer => answer.destinations) });
 }
@@ -36,13 +36,15 @@ function useSetDestination(project: string) {
 /** Each destination the automation names: its host or that it is missing, the others using it, and entering it. */
 export function DestinationRows({ automation, names }: { automation: Pick<Automation, "id" | "project">; names: readonly { name: string; host: string | null; ready: boolean }[] }) {
   const { t } = useTranslation("automations");
-  const destinations = useDestinations(automation.project);
+  const project = automation.project;
+  const destinations = useDestinations(project ?? "");
+  if (project === null) return null;
   const listed = destinations.data;
   return <div data-automation-destinations className="flex flex-col gap-1.5">
     {names.map(each => {
       const kept = listed?.find(item => item.name === each.name);
       const others = (kept?.usedBy ?? []).filter(user => user.id !== automation.id);
-      return <Destination key={each.name} project={automation.project} name={each.name} host={kept?.host ?? each.host} ready={kept?.ready ?? each.ready}
+      return <Destination key={each.name} project={project} name={each.name} host={kept?.host ?? each.host} ready={kept?.ready ?? each.ready}
         others={others.map(user => `${user.id} ${user.name}`)} />;
     })}
   </div>;

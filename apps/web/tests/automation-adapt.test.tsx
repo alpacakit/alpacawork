@@ -1,10 +1,23 @@
 import { expect, test } from "vitest";
 import type { AutomationVersion } from "@alpacawork/contract/automation-program";
-import { toPreview, toRunDetail, toVersion } from "../src/features/automations/adapt";
+import { listRowFromAutomation, toList, toPreview, toRunDetail, toVersion } from "../src/features/automations/adapt";
 import { writtenEvent } from "../src/features/automations/data";
-import { serverPreview } from "./automation-fixture";
+import { automation, serverPreview } from "./automation-fixture";
 
 // The server's own answers, turned into what the screen draws.
+
+test("directory deltas retain unchanged rows and remove deleted rows without aggregate counts", () => {
+  const automations = ["A1", "A2", "A3"].map(id => listRowFromAutomation(automation({ id })));
+  const previous = { automations, cursor: "first" };
+  const zero = toList({ automations: [], removed: [], cursor: "zero" }, previous);
+  expect(zero.automations).toBe(automations);
+  expect(zero.cursor).toBe("zero");
+  const { next: _next, attention: _attention, latest, ...row } = automations[0]!;
+  const version = { ...latest, when: { ...latest.when, where: {} } };
+  const changed = toList({ automations: [{ ...row, latest: version, live: version, nextAt: null, attention: [], name: "Changed" }],
+    removed: ["A2"], cursor: "next" }, zero);
+  expect(changed.automations.map(({ id, name }) => [id, name])).toEqual([["A1", "Changed"], ["A3", "Morning"]]);
+});
 
 test("a version the coordinator saved says so, with the person's words it was asked in", () => {
   const facts = { when: { event: "signal", where: null, textKey: "trigger.signal", filter: null },
@@ -19,9 +32,9 @@ test("a version the coordinator saved says so, with the person's words it was as
 });
 
 test("a showing whose run failed after trigger let it through is one where run was shown, with its error", () => {
-  const failed = { ...serverPreview("s1", "passes", [], null, true), outcome: { state: "failed", summary: null, report: null, notify: false, error: { code: null, message: "boom", file: "main.ts", line: 3 } } };
+  const failed = { ...serverPreview("s1", "passes", [], null, true), outcome: { state: "failed", summary: null, error: { code: null, message: "boom" } } };
   const shown = toPreview(failed as Parameters<typeof toPreview>[0]);
-  expect([shown.ran, shown.outcome?.error?.message]).toEqual([true, "boom"]);
+  expect([shown.ran, shown.outcome.error?.message]).toEqual([true, "boom"]);
 });
 
 test("what a person writes for a signal goes to the server as one signal holding it", () => {
