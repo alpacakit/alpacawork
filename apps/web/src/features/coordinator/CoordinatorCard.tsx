@@ -89,7 +89,8 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   const index = useEveryTaskIndex();
   const client = useQueryClient(), root = JSON.parse(draft.key)[0] as string;
   const serverTasks = useServerTasks();
-  const presentation = useSyncExternalStore(changed => subscribeReads(client, changed),
+  const subscribePresentation = useCallback((changed: () => void) => subscribeReads(client, changed), [client]);
+  const presentation = useSyncExternalStore(subscribePresentation,
     () => panel ? readerPresentation(client, root, panel).kind : 'absent');
   // The screen leaving a Task, on either layer: the panel closing on it (its ×, Esc, Back, a swipe, the address; a Task
   // still being looked up is no close) or the reader moving on from it, or the project in view changing from it. A move from one Task in the panel to

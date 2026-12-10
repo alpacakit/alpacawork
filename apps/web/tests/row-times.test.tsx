@@ -4,6 +4,7 @@ import { i18n } from "@alpacawork/i18n";
 import { useConnection } from "../src/data/connection";
 import { OFFLINE_SHOWN_AFTER_MS } from "../src/data/reach";
 import { TimeTree } from "../src/features/tree/TimeTree";
+import { advanceNow } from "../src/state/clock";
 import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace, dto, homeFixture, logEntry, narrowScreen, decideItem, questionFixture, run, taskFixture, tree, userBall } from "./fixtures";
 import { canonical, created, fixture, iso, minute, now, report, served, setupTimeView } from "./time-view-fixture";
@@ -114,6 +115,11 @@ test("a stopped turn says its elapsed time, and a running Run with no start time
   expect(running.textContent).toBe("Running");
   expect(running.classList.contains("text-muted")).toBe(true);
   expect(running.classList.contains("text-working")).toBe(false);
+  fireEvent.click(still);
+  expect(document.querySelector("[data-time-tip]")?.textContent).toContain("3m");
+  act(() => { vi.setSystemTime(now + minute); advanceNow(); });
+  expect(still.textContent).toBe("4m");
+  expect(document.querySelector("[data-time-tip]")?.textContent).toContain("4m");
 });
 
 test.each([

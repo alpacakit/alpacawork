@@ -40,12 +40,22 @@ export function useMoveOn(waiting: readonly Task[]) {
 export function useReaderReads(waiting: readonly Task[]) {
   const client = useQueryClient();
   const workspace = useWorkspaceStore();
-  useEffect(() => useViewStore.subscribe((view, before) => {
-    const id = view.reader.open ? view.selected : null;
-    if (!id || id === before.selected && before.reader.open && view.reader.pane === before.reader.pane) return;
-    if (!readerHasTask(client, workspace.getState(), id)) return;
-    readScheduler(client)?.opened(id, view.reader.pane === "task");
-  }), [client, workspace]);
+  useEffect(() => {
+    const stop = useViewStore.subscribe((view, before) => {
+      const id = view.reader.open ? view.selected : null;
+      if (!id) {
+        if (before.reader.open) readScheduler(client)?.closed();
+        return;
+      }
+      if (id === before.selected && before.reader.open && view.reader.pane === before.reader.pane) return;
+      if (!readerHasTask(client, workspace.getState(), id)) {
+        readScheduler(client)?.closed();
+        return;
+      }
+      readScheduler(client)?.opened(id, view.reader.pane === "task");
+    });
+    return () => { stop(); readScheduler(client)?.closed(); };
+  }, [client, workspace]);
   const selected = useViewStore(state => state.selected);
   const open = useViewStore(state => state.reader.open);
   const { order } = useSitting();

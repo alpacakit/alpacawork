@@ -1,4 +1,4 @@
-import { createContext, useMemo } from "react";
+import { createContext, use, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import { useWorkspaceInfo } from "@/data/queries";
@@ -95,8 +95,10 @@ export function resultRuns(item: Item, at?: string): Run[] {
   return runs;
 }
 
-/** What the checklist said when a request ended; null without a checklist, or for a record that ended no request. */
-export function useTurnChecks(list: TaskChecklistView | null | undefined, span: { from: string; to: string } | null): TurnChecks | null {
+/** Only the record that ended a request reads its checks and reserves room for the count during the read. */
+export function useTurnChecks(span: { from: string; to: string } | null) {
+  const list = span ? use(ChecklistOf) : undefined;
   const from = span?.from, to = span?.to;
-  return useMemo(() => list && from !== undefined && to !== undefined ? turnChecks(list, from, to) : null, [list, from, to]);
+  const checks = useMemo(() => list && from !== undefined && to !== undefined ? turnChecks(list, from, to) : null, [list, from, to]);
+  return { checks, checksHeld: list === null };
 }

@@ -1075,3 +1075,67 @@ test("a held page that showed earlier values reads the refused settings again an
   await listed();
   expect(document.querySelector("[data-version-line]")).toBeNull();
 });
+
+test("notices fetch churn and read-receipt confirmation do not commit Workspace, while release holds still show", async () => {
+  const fetcher = serveSettings();
+  const respond = fetcher.getMockImplementation()!;
+  let releaseSave: (() => void) | undefined;
+  let holdNoticeGet = false;
+  fetcher.mockImplementation(async (url, init) => {
+    const path = String(url);
+    if (path === "/api/person/notices/save" && releaseSave === undefined && init?.method === "POST") {
+      const result = await respond(url, init);
+      const body = await result.text();
+      if (JSON.parse(String(init.body)).expectedRevision !== null) {
+        return await new Promise<Response>((resolve) => { releaseSave = () => resolve(new Response(body)); });
+      }
+      return new Response(body);
+    }
+    if (holdNoticeGet && path === "/api/person/notices") {
+      return Response.json({ error: { code: "unavailable", message: "maintenance", retry: "later", reason: { kind: "release_maintenance_incomplete" } } }, { status: 503 });
+    }
+    return respond(url, init);
+  });
+
+  let workspaceCommits = 0;
+  function ReadProbe() {
+    const read = useReadStore((state) => !!(state.reads["T1"] && state.reads["T1"].state === "waiting"));
+    return <span data-probe-read={String(read)} />;
+  }
+  render(
+    <QueryClientProvider client={queryClient}>
+      <Profiler id="workspace" onRender={() => { workspaceCommits++; }}>
+        <Workspace><ReadProbe /></Workspace>
+      </Profiler>
+    </QueryClientProvider>,
+  );
+  await feed();
+  await waitFor(() => expect(useReadStore.getState().status).toBe("ready"));
+  const changed = dto({ state: "waiting", hash: "c".repeat(64) });
+  await send(listing({ tasks: [changed] }), "a:2");
+  await waitFor(() => expect(document.querySelector('[data-probe-read="false"]')).not.toBeNull());
+
+  // Optimistic read updates the probe immediately; confirming the same receipt must not commit Workspace again.
+  act(() => { useViewStore.getState().openTask("T1", { reader: true }); });
+  await waitFor(() => expect(releaseSave).toBeTypeOf("function"));
+  await waitFor(() => expect(document.querySelector('[data-probe-read="true"]')).not.toBeNull());
+  workspaceCommits = 0;
+  await act(async () => { releaseSave!(); });
+  await waitFor(() => expect(useReadStore.getState().revision).toBe("2"));
+  expect(workspaceCommits).toBe(0);
+
+  // A notices fetch status transition with no error change must not commit Workspace either.
+  const noticesKey = ["person-notices", "/fixture"] as const;
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: noticesKey, exact: true });
+  });
+  expect(workspaceCommits).toBe(0);
+
+  // Release-hold errors on notices still transition Workspace into the held page.
+  holdNoticeGet = true;
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: noticesKey, exact: true });
+  });
+  await waitFor(() => expect(document.querySelector("[data-version-line]")).not.toBeNull());
+  expect(document.querySelector("[data-probe-read]")).toBeNull();
+});

@@ -69,7 +69,6 @@ export const e2eAreas = {
     "panel-live-update",
     "pinch-zoom",
     "reader-back",
-    "reader-crossfade",
     "reader-header",
     "reader-auto-swipe",
     "reader-prefetch",

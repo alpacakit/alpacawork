@@ -1,5 +1,5 @@
 import { countUse } from '@/features/telemetry/count';
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { memo, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -40,7 +40,7 @@ import { taskInDraft } from "@/features/coordinator/editor/draft";
  * browser knows it, short of that line). So the square gives way first, the parent last, and the row wraps
  * under Back only when Back, this ID and its insert mark do not fit (`min-w-min`).
  */
-export function ReaderHeader({ task, mode, canDock, onFollow, walking, pane, ruled }: {
+export const ReaderHeader = memo(function ReaderHeader({ task, mode, canDock, onFollow, walking, pane, ruled }: {
   task: Task; mode: ReaderMode; canDock: boolean; onFollow: (id: string) => void; walking: boolean; pane: ReaderPane; ruled: boolean }) {
   const { t } = useTranslation("reader");
   const index = useTaskIndex();
@@ -88,7 +88,7 @@ export function ReaderHeader({ task, mode, canDock, onFollow, walking, pane, rul
       </div>
     </header>
   );
-}
+});
 
 /**
  * Puts this task's label in the input, where its caret is, as # does (taskInDraft), and the input comes up with focus
@@ -191,14 +191,14 @@ function ReaderBack() {
  * everywhere; only what Expand grows is the frame's: a phone's sheet the whole screen, a computer's window the full width.
  * They are the list head's ⚙ (`bar`); their row keeps the head's height (`HEAD_ROW`) whether or not anything else stands in it.
  */
-export function FrameButtons({ canDock }: { canDock: boolean }) {
+export const FrameButtons = memo(function FrameButtons({ canDock }: { canDock: boolean }) {
   const { t } = useTranslation("reader");
   const grow = useGrow(canDock);
   return <span data-reader-frame-buttons className={`flex flex-none items-center ${HEAD_MARK_GAP} ${HEAD_ROW}`}>
     {grow && <FrameButton data-reader-grow icon={grow.grown ? "minimize" : "maximize"} label={grow.label} pressed={grow.grown} onPress={grow.toggle} />}
     <FrameButton icon="close" label={t("readerHeader.close")} title={t("readerHeader.closeShort")} onPress={closeReaderStep} />
   </span>;
-}
+});
 
 /** What Expand grows, if this frame can: a phone's sheet to the whole screen and back, a docked window to the full width and back. */
 function useGrow(canDock: boolean) {

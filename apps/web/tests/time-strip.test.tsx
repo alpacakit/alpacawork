@@ -95,6 +95,30 @@ test("the drawing window moves across long history at the chosen thirty-minute s
   } finally { strip.unmount(); request.mockRestore(); }
 });
 
+test("a long strip follows now while the reader resizes it across drawing windows", () => {
+  const element = document.createElement("div");
+  const scroller = { current: element };
+  const busy = { ...axis, busy: [work("T1", now - 72 * hour, now)], viewMs: hour / 2, setViewMs: () => {} };
+  let screen = 900, left = 0;
+  Object.defineProperties(element, {
+    clientWidth: { get: () => screen },
+    scrollWidth: { value: 60_000 },
+    scrollLeft: { get: () => Math.min(left, element.scrollWidth - screen), set: (next: number) => {
+      left = Math.max(0, Math.min(next, element.scrollWidth - screen));
+    } },
+  });
+  const { result, rerender } = renderHook(({ width }) =>
+    useStrip(scroller, { width, zoomWidth: width, letGo: true }, 0, busy, true), { initialProps: { width: screen } });
+  for (const width of [700, 900]) {
+    const firstDrawn = result.current.pieces[0]!.from;
+    screen = width;
+    rerender({ width });
+    expect(result.current.pieces[0]!.from).not.toBe(firstDrawn);
+    expect(result.current.seen!.to).toBe(busy.end());
+    expect(element.scrollLeft).toBe(element.scrollWidth - width);
+  }
+});
+
 test("zooming keeps the time under the pointer where it is", () => {
   const busy = { ...axis, busy: [work("T1", now - 72 * hour, now)] };
   const before = stripAxis({ ...busy, viewMs: 24 * hour }, 900);

@@ -40,12 +40,12 @@
            fold still under way) it spreads from the corner it shares with the button over slow out, what it holds
            uncovered by it in step; it folds back from the shape it showed over base in-out, the button's face coming
            back over its last part (lib/motion.ts growOut, growBack)
-   Placeholder a region's pale blocks fade in over --motion-slow with ease-in, the one appearance that starts slow: a
-           read that ends while they come in is hardly seen, and what it read is drawn at once (Loadable holds nothing).
-           What a panel reads for the first time is one wait with one placeholder; what takes its place is laid out where
-           it stays and fades in over base, out (lib/motion.ts fadeIn, useFadeIn). Read again, it just changes
-   Panel   the reader and the diff beside it. The reader comes in from its side, shift-far over slow, ease-out, solid by
-           halfway (lib/motion.ts appear); the diff rises into place as the conversation does (arise: shift-far and
+   Placeholder a region's pale blocks fade in as one over --motion-slow with ease-in (opacity only, no endless pulse
+           during fetches): a read that ends while they come in is hardly seen, and what it read is drawn at once
+           (Loadable holds nothing). What a panel reads for the first time is one wait with one placeholder; once data
+           arrives it renders immediately without an extra competing fade.
+   Panel   the reader and the diff beside it. The reader comes in from its side, shift-far over base, ease-out, solid by
+           halfway, moving only transform and opacity (lib/motion.ts appear); the diff rises into place as the conversation does (arise: shift-far and
            a little smaller), over slow, starting fast/2 after the reader starts to move, so the reader leads into the
            room it leaves. Going, a still copy goes the way it came over base: the reader out to its side, ease-in;
            the diff sinks (lib/motion.ts leave). Making room, a panel moves to its other place over slow, ease-move,
@@ -53,12 +53,8 @@
            beside it and back as it closes. The list under them stays seen while the reader moves over it (data-panel-moving).
    Closing is not animated: what the person dismissed goes at once (but a grown surface folds back into its button,
            a surface that rose sinks, and a panel goes back the way it came).
-   Crossfade the reader turned to another task stays where it is; what it showed, a still copy over it, fades away over
-           --motion-base in-out while what it shows now is there under it at once, and in the same turn the old reading
-           column sinks by --motion-shift as the new one rises that much into place; the head stays still
-           (lib/motion.ts `crossfade`). Another pane of the same task (a tab chosen) is the same turn under the title and
-           its tabs, on the same time as the tab's grey slides (tabs.tsx TabMarker), both starting as the tab is chosen:
-           the grey, out, is most of the way there as the panes pass halfway, and settles as the new pane does.
+   Switching tasks or tabs in an already-open reader updates the live reader directly without cloning the previous DOM
+           or holding a stale copy over an in-flight fetch (the tab indicator slides via TabMarker).
            The answered card flying away is its own leaving.
    Reshape  the coordinator at the foot (its one line, its input brought up, its sheet on a phone) is one surface changing
            shape, not one dismissed: what takes the other's place grows or shrinks from the other's height and corners
@@ -135,9 +131,9 @@
   --animate-spin: motion-spin 0.8s linear infinite;
   /* Something still at work: it pulses. */
   --animate-pulse: motion-pulse 2s var(--ease-in-out) infinite;
-  /* A placeholder while a region reads: its blocks come in slowly (slow, ease-in), so one that the data cuts short is
-     hardly seen, then pulse. It never holds the data back: what arrives replaces it at once (Loadable). */
-  --animate-placeholder: motion-fade var(--motion-slow) var(--ease-in) both, motion-pulse 2s var(--ease-in-out) var(--motion-slow) infinite;
+  /* A placeholder while a region reads: the container fades in once (slow, ease-in, opacity only) so a read that cuts
+     it short is hardly seen, then stays still without pulsing during fetches. What arrives replaces it at once (Loadable). */
+  --animate-placeholder: motion-fade var(--motion-slow) var(--ease-in) both;
 
   /* A value that changed without a press on it (the effort that came with another kind of agent): ringed, then let go
      to the thin line a chosen value has. The ring is a line (an outline), not a shadow: the site has one shadow. It is
@@ -220,13 +216,9 @@
   }
 }
 
-/* A placeholder standing for a wait already under way comes in on that wait's time (RegionSkeleton's waitFrom), its
-   rules and grounds with its blocks. */
+/* A placeholder standing for a wait already under way aligns its single container fade to that wait's time (RegionSkeleton's waitFrom). */
 [data-placeholder-at] {
-  animation: motion-fade var(--motion-slow) var(--ease-in) var(--placeholder-at) both;
-}
-[data-placeholder-at] .animate-placeholder {
-  animation-delay: var(--placeholder-at), calc(var(--motion-slow) + var(--placeholder-at));
+  animation-delay: var(--placeholder-at);
 }
 
 @keyframes send-grace-ring { from { stroke-dashoffset: 37.7; } to { stroke-dashoffset: 0; } }

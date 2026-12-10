@@ -271,9 +271,9 @@ const CARRIED_PX = 28;
  * while a long history is not styled and laid out a second time for one screen of it.
  */
 export function stillCopy(element: HTMLElement) {
-  // Only what is drawn can be scrolled or scroll: what has no box, or is skipped off the screen (content-visibility, a
-  // long History's rows), is left unasked, since asking it where it is scrolled would lay all of it out first.
-  const all = [...element.querySelectorAll<HTMLElement>("*")].filter(drawnNow);
+  // Only rendered container elements can scroll or hold offscreen rows; walk top-down so skipped
+  // (display: none / content-visibility: auto) subtrees and leaf/SVG nodes are never inspected.
+  const all = drawnContainers(element);
   const scrolled = all.filter((each) => each.scrollTop > 0).map((each) => [pathIn(element, each), each.scrollTop] as const);
   const moving = [...new Set((element.getAnimations?.({ subtree: true }) ?? []).map((each) => (each.effect as KeyframeEffect | null)?.target)
     .filter((each): each is Element => each instanceof Element))].map((each) => {
@@ -290,8 +290,7 @@ export function stillCopy(element: HTMLElement) {
   const scrolls = scrolled.map(([path, top]) => [at(path), top] as const);
   for (const [path, drawn] of moving) { const each = at(path); if (each instanceof HTMLElement || each instanceof SVGElement) Object.assign(each.style, drawn); }
   const drawing = styledAttributes();
-  for (const each of [copy, ...copy.querySelectorAll("*")]) for (const { name } of [...each.attributes])
-    if (name === "id" || name.startsWith("data-") && !drawing.has(name)) each.removeAttribute(name);
+  stripCopyAttributes(copy, drawing);
   // What moves inside it by the sheet's rules (a placeholder's pulse) stands still, rather than start again (styles.css).
   copy.setAttribute("data-still-copy", "");
   copy.setAttribute("aria-hidden", "true");
@@ -304,6 +303,37 @@ export function stillCopy(element: HTMLElement) {
 }
 /** Drawn now: it has a box, and no content-visibility skips it. A browser that cannot tell counts it drawn. */
 const drawnNow = (element: Element) => element.checkVisibility?.({ contentVisibilityAuto: true }) ?? true;
+/** Collect rendered container elements top-down, skipping hidden subtrees and non-scrollable leaves. */
+function drawnContainers(root: HTMLElement) {
+  const containers: HTMLElement[] = [];
+  const visit = (parent: Element) => {
+    for (let child = parent.firstElementChild; child; child = child.nextElementSibling) {
+      if (!(child instanceof HTMLElement)) continue;
+      const canScrollLeaf = child.tagName === "TEXTAREA" || child.tagName === "PRE";
+      if (child.childElementCount === 0 && !canScrollLeaf) continue;
+      if (!drawnNow(child)) {
+        // A display: contents wrapper has no CSS box of its own, yet its children remain rendered.
+        if (child.childElementCount > 0 && getComputedStyle(child).display === "contents") visit(child);
+        continue;
+      }
+      containers.push(child);
+      if (child.childElementCount > 0) visit(child);
+    }
+  };
+  visit(root);
+  return containers;
+}
+function stripCopyAttributes(root: Element, drawing: ReadonlySet<string>) {
+  const strip = (node: Element) => {
+    const attrs = node.attributes;
+    for (let i = attrs.length - 1; i >= 0; i--) {
+      const name = attrs[i]!.name;
+      if (name === "id" || name.startsWith("data-") && !drawing.has(name)) node.removeAttribute(name);
+    }
+    for (let child = node.firstElementChild; child; child = child.nextElementSibling) strip(child);
+  };
+  strip(root);
+}
 /**
  * What the scrollers among `elements` hold wholly a screen or more past where they are scrolled to, outermost first, each
  * with its laid-out height: a copy never scrolls, so none of it shows. Measured in layout (offsets), not as drawn, so a
@@ -458,98 +488,25 @@ function styledAttributes() {
   return names;
 }
 
-/** The still copies fading over each surface, newest first; and the move under way on each part that settles. */
-const fading = new WeakMap<Element, HTMLElement[]>();
-const settling = new WeakMap<Element, Animation>();
-/** The copy standing still over each surface until what it turned to is drawn (crossfade's `drawn`). */
-const holding = new WeakMap<Element, { done: () => boolean; until: number }>();
-/**
- * A surface turning to show something else in the same place (the reader on another task): a still copy of what it
- * showed lies over it and fades away over --motion-base (in-out), so the one dissolves into the other, while what it
- * shows now is there, live and pressable, under it at once. Its `content` (what it holds, under its own head) moves in
- * the same turn, on the same time: the copy's sinks by --motion-shift as it fades, and the live one rises the same way
- * into place as it shows, so the one hands over to the other halfway. Turned again while a copy fades, the new
- * copy goes under the older one, so what is seen never jumps; past two, the oldest (all but gone) goes at once, and the
- * live content starts its move again.
- * Reduced motion: nothing moves; it only fades, at --motion-fast.
- * The copy takes the surface's place among its siblings, so it stands where and as the surface stands; `ready` takes
- * from it what makes it the surface (what finds it, what names it), keeping its look, and what of it should not be
- * seen; `find` gives the copy's own of what a selector finds in the surface (the copy keeps few of the attributes that
- * find things).
- * `drawn` (when given) says whether the surface shows what it turned to yet, its reads perhaps still on the way: until
- * it does, for at most `within` ms from the turn, the copy stands still over it, so what was shown hands over to what is
- * shown, not to a surface still filling in; past that wait it hands over to the surface as it stands. Turned again while
- * a copy stands still, no copy is taken of what was never seen: the one standing waits for the newest turn instead, on
- * the time of the first.
- */
-export function crossfade(surface: HTMLElement | null, { content, ready, drawn }: { content: string;
-  ready: (copy: HTMLElement, find: (selector: string) => HTMLElement | null) => void; drawn?: { done: () => boolean; within: number } }) {
-  if (!canAnimate(surface)) return;
-  const standing = holding.get(surface);
-  if (standing && drawn) { standing.done = drawn.done; return; }
-  const timing = { duration: duration("base"), easing: easing("in-out"), fill: "forwards" } as const;
-  const opacity = getComputedStyle(surface).opacity || 1, shift = distance("shift");
-  const copy = pinnedCopy(surface, (copy) => surface.after(copy));
-  const find = (selector: string) => {
-    const live = surface.querySelector(selector);
-    const found = live && pathIn(surface, live).reduce<Element | undefined>((node, index) => node?.children[index], copy);
-    return found instanceof HTMLElement ? found : null;
-  };
-  ready(copy, find);
-  // The surface's own shadow stays drawn under it: doubled, it would darken and fade back.
-  copy.style.boxShadow = "none";
-  const copies = [copy, ...fading.get(surface) ?? []];
-  for (const old of copies.splice(2)) old.remove();
-  fading.set(surface, copies);
-  // From as much of it as shows (a reader still coming in shows less).
-  const fade = copy.animate([{ opacity }, { opacity: 0 }], timing);
-  const moves = [fade];
-  const left = find(content), live = surface.querySelector<HTMLElement>(content);
-  if (shift && left && live) {
-    // The copy's from where it was seen (a move it was still making is held in it), the live one afresh: one move each.
-    moves.push(left.animate([{ translate: left.style.translate || "0 0" }, { translate: `0 ${shift}px` }], timing));
-    settling.get(live)?.cancel();
-    const settle = live.animate([{ translate: `0 ${shift}px` }, { translate: "0 0" }], { ...timing, fill: "none" });
-    moves.push(settle);
-    settling.set(live, settle);
-    void settle.finished.then(() => { if (settling.get(live) === settle) settling.delete(live); }, () => {});
-  }
-  const gone = () => {
-    copy.remove();
-    const left = fading.get(surface)?.filter((each) => each !== copy) ?? [];
-    if (left.length) fading.set(surface, left); else fading.delete(surface);
-  };
-  void fade.finished.then(gone, gone);
-  if (!drawn || drawn.done()) return;
-  // The hand-over waits as one: the copy's fade and both moves start on the same frame. A move another turn has
-  // since taken over (cancelled) is not started again.
-  for (const each of moves) each.pause();
-  const hold = { done: drawn.done, until: performance.now() + drawn.within };
-  holding.set(surface, hold);
-  const look = () => {
-    if (holding.get(surface) !== hold) return;
-    if (copy.isConnected && !hold.done() && performance.now() < hold.until) { requestAnimationFrame(look); return; }
-    holding.delete(surface);
-    for (const each of moves) if (each.playState === "paused") each.play();
-  };
-  requestAnimationFrame(look);
-}
-
 type PanelEdge = "left" | "right" | "below";
 
 /**
  * A panel coming in from its side of the screen or up from below: it travels
- * --motion-shift-far over --motion-slow, ease-out, solid by the first half of the way, so it is seen arriving rather than
- * fading (styles.css, Panel).
+ * --motion-shift-far over --motion-base, ease-out, solid by the first half of the way, using only transform and
+ * opacity so it stays compositor-only and completes before typical fetches arrive (styles/motion.css, Panel).
  */
 export function appear(element: HTMLElement | null, from: PanelEdge) {
   if (!canAnimate(element)) return;
-  element.animate([{ opacity: 0, translate: panelOffset(from) }, { opacity: 1, offset: distance("shift-far") ? 0.5 : 1 }, { opacity: 1, translate: "0 0" }],
-    { duration: duration("slow"), easing: easing("out") });
+  const offset = panelTransform(from);
+  element.animate(
+    offset ? [{ opacity: 0, transform: offset }, { opacity: 1, offset: 0.5 }, { opacity: 1, transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }],
+    { duration: duration("base"), easing: easing("out") },
+  );
 }
-function panelOffset(edge: PanelEdge) {
+function panelTransform(edge: PanelEdge) {
   const far = distance("shift-far");
-  return edge === "below" ? `0 ${far}px` : `${edge === "left" ? -far : far}px 0`;
+  if (!far) return "";
+  return edge === "below" ? `translate3d(0, ${far}px, 0)` : `translate3d(${edge === "left" ? -far : far}px, 0, 0)`;
 }
 /**
  * A still copy of `element` (stillCopy) that, where the element is fixed on the screen, is pinned at the box it is drawn
@@ -576,11 +533,12 @@ export function leave(element: HTMLElement | null, to: "side" | "below" | "sink"
   if (!canAnimate(element) || !element.isConnected) return;
   const box = to === "side" ? element.getBoundingClientRect() : null;
   const edge = box ? (box.left + box.width / 2 < innerWidth / 2 ? "left" : "right") : "below";
-  const away = to === "sink" ? "" : panelOffset(edge);
+  const away = to === "sink" ? "" : panelTransform(edge);
   // In the page's frame: what held it (the reader's own frame) may be taken off the page with it.
   const copy = pinnedCopy(element, (copy) => (element.closest("[data-page]") ?? document.body).append(copy));
   const going = to === "sink" ? sink(copy)
-    : copy.animate([{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: away }], { duration: duration("base"), easing: easing("in"), fill: "forwards" });
+    : copy.animate(away ? [{ opacity: 1, transform: "none" }, { opacity: 0, transform: away }] : [{ opacity: 1 }, { opacity: 0 }],
+      { duration: duration("base"), easing: easing("in"), fill: "forwards" });
   if (!going) return copy.remove();
   void going.finished.then(() => copy.remove(), () => copy.remove());
 }

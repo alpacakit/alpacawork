@@ -83,7 +83,7 @@ function shown(db: DatabaseSync, tx: RunTransaction, conversation: Conversation,
  * questions the words answer, the files.
  */
 function launchText(id: string, message: CoordinatorMessage, body: string, files: readonly (readonly [string, string])[]) {
-  return [`Request ID of this input: ${id}. Add --source-request ${id} to the records of what you do for this input.`, body,
+  return [`Request ID of this input: ${id}. Add --source-request ${id} to the records of what you do for this input, and if this exchange is about any tasks, link it to all of them with \`alpacawork coordinator message set --message ${id} --tasks <IDs>\` before you end the reply.`, body,
     message.automation === undefined ? '' : message.automation === 'new'
       ? 'Automation badge: new (the person asks for a new automation).'
       : `Automation badge: ${message.automation} (the person's words are about this automation).`,
