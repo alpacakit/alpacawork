@@ -975,24 +975,23 @@ type Spot = { top: number; height: number; stuck: boolean; item: HTMLElement; le
  * the picture, and a box around the list holding fixed pictures would carry it sideways.
  */
 function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, timing: KeyframeAnimationOptions,
-  scroller: HTMLElement, scrollSeen: number) {
+  scroller: HTMLElement, scrollSeen: number, justFinished: (key: string) => boolean) {
+  // A row that leaves because its task finished is drawn in the list's own box: the list's time re-lays out at that
+  // moment and moves under it, so that one is held where it was seen. A row that leaves for another reason (a fold) is
+  // drawn as it always was. Neither draws over the page beside the list.
+  const held: { item: HTMLElement; moved: boolean; left: number; top: number; animation: Animation | null }[] = [];
   for (const [item, spot] of gone) {
+    const moved = justFinished(item.dataset.motionKey ?? "");
     for (const each of [item, ...item.querySelectorAll("[data-motion-key]")]) each.removeAttribute("data-motion-key");
     item.inert = true;
     item.setAttribute("aria-hidden", "true");
     Object.assign(item.style, { position: "fixed", top: "0px", left: "0px", width: `${spot.width}px`,
       height: `${spot.height}px`, margin: "0", pointerEvents: "none", transform: "none" });
-    scroller.append(item);
+    (moved ? scroller : root).append(item);
+    // Its place read earlier, moved by the list's own sideways scroll since (the row goes where it is drawn now), and its
+    // top on the screen then; a fold's row stands at the place it was read at.
+    held.push({ item, moved, left: moved ? spot.left - (scrollSeen - spot.scrollLeft) : spot.left, top: spot.top + base, animation: null });
   }
-  // Where each stood when it was last seen: its place read earlier, moved by the list's own sideways scroll since (the
-  // row goes where it is drawn now), and its top on the screen then. Then each is put there by however far it is off,
-  // read once for all of them, so the page is laid out once however many have gone and no box around it is assumed.
-  const held = [...gone].map(([item, spot]) => ({
-    item,
-    left: spot.left - (scrollSeen - spot.scrollLeft),
-    top: spot.top + base,
-    animation: null as Animation | null,
-  }));
   const settle = (acrossOnly: boolean) => {
     const places = held.filter(({ item }) => item.isConnected).map(({ item }) => ({ item, at: item.getBoundingClientRect() }));
     for (const { item, at } of places) {
@@ -1003,25 +1002,34 @@ function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, 
     }
   };
   settle(false);
-  // The title stood at the list's left once the time scrolled under it; in the picture its own sticky column no longer
-  // has the list to stick to, so it is put at that place by hand (the strip keeps the place the row's content had).
+  // The title stood at the list's left once the time scrolled under it; in a finished row's picture its own sticky column
+  // no longer has the list to stick to, so it is put at that place by hand (the strip keeps the place the content had).
   const listLeft = scroller.getBoundingClientRect().left;
-  for (const { item, left } of held) {
-    const label = item.querySelector<HTMLElement>("[data-row-label]");
-    if (!label) continue;
-    label.style.position = "static";
-    label.style.transform = `translateX(${Math.max(left, listLeft) - left}px)`;
-  }
-  for (const place of held) {
+  const visible = scroller.getBoundingClientRect();
+  for (const { item, moved, left } of held) {
+    if (moved) {
+      const label = item.querySelector<HTMLElement>("[data-row-label]");
+      if (label) {
+        label.style.position = "static";
+        label.style.transform = `translateX(${Math.max(left, listLeft) - left}px)`;
+      }
+      // Nothing the picture carries is drawn beside the list: it is clipped to the list's visible box.
+      const at = item.getBoundingClientRect();
+      item.style.clipPath = `inset(${Math.max(0, visible.top - at.top)}px ${Math.max(0, at.right - visible.right)}px `
+        + `${Math.max(0, at.bottom - visible.bottom)}px ${Math.max(0, visible.left - at.left)}px)`;
+    }
     // Gone in the first half of the move, so its words and those coming into its place are seldom drawn over each other.
-    place.animation = place.item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" });
-    place.animation.finished.then(() => place.item.remove(), () => place.item.remove());
+    item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" })
+      .finished.then(() => item.remove(), () => item.remove());
   }
+  const moving = held.filter(({ moved }) => moved);
+  if (!moving.length) return;
+  for (const place of moving) place.animation = place.item.getAnimations().at(-1) ?? null;
   // Across only, and only while the picture fades: the list closes up under it (up and down) as it should, and a reader's
   // reading position moving the list is the list's own. Across, either of the two above would carry it away; put it back.
   const keep = () => settle(true);
   const stop = () => scroller.removeEventListener("scroll", keep);
-  const live = () => held.some(({ item, animation }) => item.isConnected && !!animation && animation.playState !== "finished" && animation.playState !== "idle");
+  const live = () => moving.some(({ item, animation }) => item.isConnected && !!animation && animation.playState !== "finished" && animation.playState !== "idle");
   // Until the fades end (they may wait for a surface to rest), and no longer: a fade taken away ends the loop with it.
   const until = performance.now() + (Number(timing.delay ?? 0) || 0) + Number(timing.duration) + 100;
   const frame = () => {
@@ -1104,7 +1112,11 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
-  holds: (root: HTMLElement) => Held | null = () => null, { watchesDrawing = false, within = box, onContentRestored }: { watchesDrawing?: boolean; within?: RefObject<HTMLElement | null>; onContentRestored?: (root: HTMLElement, restored: number) => void } = {}) {
+  holds: (root: HTMLElement) => Held | null = () => null, { watchesDrawing = false, within = box, onContentRestored, justFinished = () => false }: {
+    watchesDrawing?: boolean; within?: RefObject<HTMLElement | null>; onContentRestored?: (root: HTMLElement, restored: number) => void;
+    /** Whether an item whose key leaves left because its task finished (a completion): only those are held across. */
+    justFinished?: (key: string) => boolean;
+  } = {}) {
   const spots = useRef<Map<string, Spot> | null>(null);
   const width = useRef(0);
   // The list as its frame shows it, read at the frame's first change: every change until the frame is painted starts
@@ -1124,6 +1136,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   // The sideways scroll the list was last seen (painted) at: a change may scroll it as it re-lays out the time, and the
   // place a row is put at is where it was seen, not where that change has just moved the list to.
   const lastScroll = useRef(0);
+  const justFinishedRef = useRef(justFinished);
+  justFinishedRef.current = justFinished;
   const moves = useRef<Moves>(new Map()).current;
   // The items still showing their new part, by each item's first key: their foot is clipped until the item under them passes.
   const reveals = useRef(new Map<string, Reveal>()).current;
@@ -1413,7 +1427,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
       for (const [item, spot] of leaving) gone.set(pictureOf(item), spot);
       if (gone.size) {
-        fadeOut(root, gone, screen, fade, withinRef.current.current ?? root, lastScroll.current);
+        fadeOut(root, gone, screen, fade, withinRef.current.current ?? root, lastScroll.current, justFinishedRef.current);
         // Putting them back in the list is no change to plan for.
         watcher.current?.takeRecords();
         // Drawn fixed on the screen where the list will be, it follows the list if the column moved it by another amount.

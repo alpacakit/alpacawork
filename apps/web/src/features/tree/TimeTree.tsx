@@ -292,9 +292,29 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
     rows.forEach((row) => observer.observe(row));
     return () => observer.disconnect();
   }, [rowLayout]);
+  // The rows that just left the list because their task finished (a completion). The list's time re-lays out as such a
+  // row goes and moves under it, so that row's picture is drawn in the list and held where it was seen; a row that leaves
+  // for another reason (a fold) keeps the state it had and is drawn as before. This runs before the motion below.
+  const drawnRows = useRef<Set<string>>(new Set()), rowStates = useRef(new Map<string, string>()), finishedLeaving = useRef<Set<string>>(new Set());
+  useLayoutEffect(() => {
+    const drawn = new Set(drawnTaskIds(tree));
+    // A row the home list still lists has only been folded away; one it no longer lists has left the list's data (its
+    // task finished or was stopped or moved), and one that was already finished left a page of finished tasks being folded.
+    const listed = new Set(home.rows.map(row => row.taskId));
+    const leaving = new Set<string>();
+    for (const id of drawnRows.current) {
+      const before = rowStates.current.get(id);
+      if (!drawn.has(id) && !listed.has(id) && before && !isFinished(before)) leaving.add(id);
+    }
+    finishedLeaving.current = leaving;
+    drawnRows.current = drawn;
+    const states = new Map(rowStates.current);
+    for (const id of drawn) { const state = index.byId.get(id)?.state; if (state) states.set(id, state); }
+    rowStates.current = states;
+  });
   // A task added, moving to another section or leaving one: the rows glide to their new places.
   // Measure row rearrangements within their sheet: pulling moves that whole sheet, not its rows.
-  useListMotion(sheetRef, [rowLayout], undefined, undefined, { within: box });
+  useListMotion(sheetRef, [rowLayout], undefined, undefined, { within: box, justFinished: id => finishedLeaving.current.has(id) });
   const rowNodes = tree.nodes;
   const visibleIds = useMemo(() => {
     const ids = new Set<string>();

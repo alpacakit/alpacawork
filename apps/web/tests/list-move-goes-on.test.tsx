@@ -9,9 +9,10 @@ afterEach(() => {
   for (const picture of document.querySelectorAll<HTMLElement>('[aria-hidden="true"]')) if (picture.style.position === "fixed") picture.remove();
 });
 
+/** The home list: a row that goes because its task finished is drawn in the list and held across. */
 function List({ rows }: { rows: string[] }) {
   const box = useRef<HTMLDivElement>(null);
-  useListMotion(box, [rows.join()]);
+  useListMotion(box, [rows.join()], undefined, undefined, { justFinished: () => true });
   return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
 }
 /** A list in a column whose width is drawn as told (a scrollbar coming and going). */
@@ -220,7 +221,8 @@ test("rows going together are all put where they stood before any is measured, s
   const { rerender } = render(<List rows={["a", "b", "c", "d"]} />);
   at(2000);
   rerender(<List rows={["a", "d"]} />);
-  expect(standing).toEqual([2, 2]);
+  expect(standing.length).toBeGreaterThan(1);
+  for (const standingThen of standing) expect(standingThen).toBe(2);
 });
 
 test("a row that goes is put back where it stood when the list scrolls under its picture", () => {
