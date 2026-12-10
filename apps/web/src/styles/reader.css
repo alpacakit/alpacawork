@@ -73,19 +73,21 @@
 .checklist-destination { scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-clear, 0px) + 0.5rem); }
 /* A row of a turn's work clears the names over its lines as well (.lane-head). */
 [data-report-feed] li.turn-row { scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-over) + 4.5rem); }
-[data-reader-content] { isolation: isolate; }
 /* The reader holds the pressed row in script. Keep the browser's anchoring out of that decision and leave
- * enough scroll range for the script to position the row even when the content shrinks. The scroller writes the floor
- * on every step of a wheel scroll; inherited, each write restyled the whole column (near two thousand elements a step),
- * so it is registered as not inherited and the ::after below takes the scroller's value. */
+ * enough scroll range for the script to position the row even when the content shrinks. The property is registered as
+ * not inherited so updating it never restyles the column; the hidden ::after takes it via inherit to reserve the
+ * scroll range without painting or registering layout shifts. Giving the scroller an opaque background lets the
+ * browser promote it to a composited scroller instead of layerizing every contained row inside it. */
 @property --reader-scroll-floor {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
 }
 [data-reader-content] {
+  isolation: isolate;
   position: relative;
   overflow-anchor: none;
+  background: var(--color-lit);
 }
 [data-reader-content]::after {
   --reader-scroll-floor: inherit;
@@ -95,6 +97,7 @@
   inset-block-start: calc(100% + var(--reader-scroll-floor, 0px) - 1px);
   width: 1px;
   height: 1px;
+  visibility: hidden;
   pointer-events: none;
 }
 .day-head {

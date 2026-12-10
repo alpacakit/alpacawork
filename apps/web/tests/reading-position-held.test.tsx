@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { act, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { forgetInnerScroll, heldReport, readInnerScroll, rememberInnerScroll, restoreClampedScroll, useReaderReportPosition } from "../src/features/reader/reading-position";
+import { forgetInnerScroll, heldReport, keepPressedRow, readInnerScroll, rememberInnerScroll, restoreClampedScroll, useReaderReportPosition } from "../src/features/reader/reading-position";
 import { DetailBody } from "../src/features/reader/turns/TurnJob";
 import { scrollReport } from "../src/features/reader/scroll-report";
 
@@ -361,4 +361,65 @@ test("dual-opened live-done and live-flow surfaces preserve the actively read su
   expect(scroll.top).toBe(340);
   expect(viewB.container.querySelector<HTMLElement>("[data-turn-whole]")!.scrollTop).toBe(880);
   viewB.unmount();
+});
+
+test("ordinary scrolling batches anchor scans to one animation frame without writing scroll floor, and shrinks a lent floor when scrolling back up", async () => {
+  const scroll = stubLayout();
+  scroll.top = 0;
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = 1;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(cb => {
+    const id = nextFrame++;
+    frames.set(id, cb);
+    return id;
+  });
+  const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(id => { frames.delete(id); });
+  const flushFrames = () => {
+    const queued = [...frames.entries()];
+    frames.clear();
+    for (const [, cb] of queued) cb(16);
+  };
+
+  const view = render(<Column rows={["a", "b", "c", "d", "e", "f"]} />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const qsaSpy = vi.spyOn(Element.prototype, "querySelectorAll");
+  const setPropSpy = vi.spyOn(area.style, "setProperty");
+
+  // Multiple scroll events within the same frame defer DOM scanning to one rAF and never write --reader-scroll-floor.
+  scroll.top = 150;
+  area.dispatchEvent(new Event("scroll"));
+  scroll.top = 250;
+  area.dispatchEvent(new Event("scroll"));
+  scroll.top = 350;
+  area.dispatchEvent(new Event("scroll"));
+  expect(qsaSpy).not.toHaveBeenCalled();
+  expect(setPropSpy).not.toHaveBeenCalled();
+  expect(frames.size).toBe(1);
+
+  flushFrames();
+  expect(qsaSpy).toHaveBeenCalled();
+  expect((heldReport(area)?.row as HTMLElement | undefined)?.dataset.reportKey).toBe("d");
+  expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("");
+  expect(setPropSpy).not.toHaveBeenCalled();
+
+  // Lending a floor on press reserves the current range, then scrolling back up shrinks and clears it.
+  const rowD = area.querySelector<HTMLElement>('[data-report-key="d"]')!;
+  keepPressedRow(rowD);
+  expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("350px");
+  scroll.top = 150;
+  area.dispatchEvent(new Event("scroll"));
+  flushFrames();
+  expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("150px");
+  scroll.top = 0;
+  area.dispatchEvent(new Event("scroll"));
+  flushFrames();
+  expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("");
+
+  // Unmounting cancels a pending scroll capture frame.
+  scroll.top = 200;
+  area.dispatchEvent(new Event("scroll"));
+  expect(frames.size).toBe(1);
+  view.unmount();
+  expect(cancelSpy).toHaveBeenCalled();
+  expect(frames.size).toBe(0);
 });
