@@ -22,7 +22,7 @@ type Expression = Extract<Statement, { type: 'ExpressionStatement' }>['expressio
 type Anchor = Pick<Statement, 'leadingComments' | 'loc' | 'start'>;
 type FunctionNode = Extract<Statement, { type: 'FunctionDeclaration' }> |
   Extract<Expression, { type: 'FunctionExpression' | 'ArrowFunctionExpression' }>;
-type AiUse = 'ai.ask' | 'tasks.create';
+type AiUse = 'trigger.ai.ask' | 'run.ai.ask' | 'tasks.create';
 type Module = BundleSource & { script: Script; report: Report };
 type Binding = { kind: 'value'; expression: Expression | null; constant: boolean; anchor: Anchor }
   | { kind: 'function'; node: Extract<Statement, { type: 'FunctionDeclaration' }>; anchor: Anchor }
@@ -403,21 +403,38 @@ function callsGlobalFetch(program: Script['program']): boolean {
 
 function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, AiUse][] {
   const input = fn.params[0];
-  if (input?.type !== 'ObjectPattern') return [];
-  const property = input.properties.find(item => item.type === 'ObjectProperty' && !item.computed &&
-    item.key.type === 'Identifier' && item.key.name === 'sdk');
-  if (property?.type !== 'ObjectProperty' || property.value.type !== 'Identifier') return [];
-  const sdk = property.value.name, uses: [string, AiUse][] = [];
-  let ambiguous = fn.params.slice(1).some(param => bindsName(param as SourceNode, sdk));
+  let sdk: string | null = null;
+  let inputParam: string | null = null;
+  if (input?.type === 'ObjectPattern') {
+    const property = input.properties.find(item => item.type === 'ObjectProperty' && !item.computed &&
+      item.key.type === 'Identifier' && item.key.name === 'sdk');
+    if (property?.type !== 'ObjectProperty' || property.value.type !== 'Identifier') return [];
+    sdk = property.value.name;
+  } else if (input?.type === 'Identifier') {
+    inputParam = input.name;
+  } else {
+    return [];
+  }
+  const bound = sdk ?? inputParam!;
+  const uses: [string, AiUse][] = [];
+  let ambiguous = fn.params.slice(1).some(param => bindsName(param as SourceNode, bound));
+
+  function isSdkTarget(target: SourceNode | undefined): boolean {
+    if (!target) return false;
+    if (sdk) return target.type === 'Identifier' && target.name === sdk;
+    return target.type === 'MemberExpression' && !target.computed
+      && target.object?.type === 'Identifier' && target.object.name === inputParam
+      && target.property?.type === 'Identifier' && target.property.name === 'sdk';
+  }
 
   function visit(value: unknown) {
     if (Array.isArray(value)) { value.forEach(item => visit(item)); return; }
     if (typeof value !== 'object' || value === null || !('type' in value)) return;
     const node = value as SourceNode;
-    if (changesSdkBinding(node, sdk)) ambiguous = true;
+    if (changesSdkBinding(node, bound)) ambiguous = true;
     const method = node.callee, group = method?.object;
     if (node.type === 'CallExpression' && method?.type === 'MemberExpression' && group?.type === 'MemberExpression' &&
-        !method.computed && !group.computed && group.object?.type === 'Identifier' && group.object.name === sdk) {
+        !method.computed && !group.computed && isSdkTarget(group.object)) {
       const operation = group.property?.name + '.' + method.property?.name;
       const input = node.arguments?.[0];
       if ((operation === 'ai.ask' || phase === 'run' && operation === 'tasks.create') && input?.type === 'ObjectExpression' &&
@@ -427,7 +444,7 @@ function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, Ai
         const ai = keys.find(item => propertyName(item) === 'ai')?.value as SourceNode | undefined;
         if (ai?.type === 'StringLiteral' && typeof ai.value === 'string' &&
             (operation === 'ai.ask' || requested === undefined || requested.type === 'BooleanLiteral' && requested.value === true))
-          uses.push([ai.value, operation]);
+          uses.push([ai.value, operation === 'ai.ask' ? `${phase}.ai.ask` : operation]);
       }
     }
     for (const child of Object.values(node)) visit(child);

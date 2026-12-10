@@ -12,13 +12,14 @@
     "specs": "入出力の仕様",
     "cliDetails": "CLI の呼び出し方法",
     "hookDetails": "受信 URL と呼び出し方法",
-    "madeTasks_other": "作成したタスク（{{count}}件）"
+    "madeTasks_other": "作成したタスク（{{count}}件）",
+    "ai": "AI"
   },
   "actions": {
     "disable": "無効にする"
   },
   "ai": {
-    "ask_other": "判定：{{ai}}（1日{{count}}回まで）",
+    "judge": "判定 AI：{{ai}}",
     "named": "{{name}}：{{ai}}",
     "task": "タスク依頼：{{ai}}"
   },
@@ -173,9 +174,22 @@
   "join": " · ",
   "limits": {
     "cooldown": "{{span}}あける",
+    "label": {
+      "aiCallsPerDay": "AI 呼び出し",
+      "cooldown": "実行間隔",
+      "overlap": "前回のタスク",
+      "perDay": "実行回数",
+      "tasksPerRun": "タスク作成",
+      "timeout": "時間上限",
+      "timezone": "タイムゾーン",
+      "until": "有効期限"
+    },
+    "noWaitForPrevious": "待たずに次へ進む",
     "perDay_other": "1日{{count}}回まで",
+    "tasksPerRun_other": "1回{{count}}件まで",
+    "tasksPerRunZero": "作成しない（0件）",
     "until": "{{date}} まで",
-    "waitsForPrevious": "前の回が終わるまで待つ"
+    "waitsForPrevious": "終わるまで待つ"
   },
   "list": {
     "failed": "自動化を読み込めませんでした",
@@ -245,9 +259,6 @@
     "tip": "自動化 {{id}}「{{name}}」が作成",
     "trial": "テスト",
     "trialTip": "自動化 {{id}}「{{name}}」のテスト実行で作成"
-  },
-  "outside": {
-    "tasks_other": "タスク作成：1回{{count}}件まで"
   },
   "pane": {
     "about": "概要",
@@ -503,7 +514,8 @@
     "notice": "標準の自動化「指示から使い回せる決まりを拾う」を追加しました。指示にあるチェックやスニペットの候補を拾います。",
     "dismiss": "閉じる",
     "changed": "コードを変更したため、alpacawork を更新してもこの自動化は上書きされません。初期状態に戻すには、版の一覧で alpacawork が保存した版を選んでください。",
-    "installClaude": "Claude を設定してから有効にしてください。"
+    "installClaude": "Claude を設定してから有効にしてください。",
+    "instructionLessonsAbout": "alpacawork に標準で含まれる自動化です。あなたの指示から、ほかのタスクでも使い回せるチェック項目やスニペットの候補を見つけて登録します。"
   },
   "home": {
     "failedCount_other": "失敗 {{count}}",
