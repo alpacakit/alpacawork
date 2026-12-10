@@ -121,6 +121,19 @@ test('a phone closes the conversation from its foot and has no maximize; a compu
   await expect(head.locator('[data-coordinator-fold]')).toBeVisible();
 });
 
+// The folded row's pill and the open conversation's fold button take each other's place: the focus on the one pressed
+// goes to the other, not left in the hidden row (where the browser refuses aria-hidden) nor dropped to the page.
+test('the focus on the pill goes to the fold button as the conversation opens, and back as it folds', async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  await open(page, runtime);
+  const pill = page.locator('[data-coordinator-fold-area] [data-coordinator-expand]');
+  const fold = page.locator('[data-coordinator-panel] [data-coordinator-fold]');
+  await pill.focus(); await page.keyboard.press('Enter');
+  await expect(fold).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(pill).toBeFocused();
+});
+
 // A conversation with nothing in it yet fills the pane under the computer's taller head without scrolling.
 test('on a computer, an empty conversation fits under its head without scrolling', async ({ page, runtime }) => {
   configureCoordinator(runtime.root);

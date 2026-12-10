@@ -335,21 +335,30 @@ function Card() {
     const foot = drawn.foot, engage = () => { if (!useConversation.getState().engaged) useConversation.setState({ engaged: true }); };
     foot.addEventListener("focusin", engage); return () => foot.removeEventListener("focusin", engage);
   }, [drawn]);
-  // The grip is one, on the far surface: the conversation open, or the input folded. Opened or folded with the focus on
-  // the grip (its keys, Esc), the focus goes with it (the one leaving fades out before it is taken away).
-  // Whether the focus was last on a grip: one taken away drops it to the page, which says nothing of where it was.
-  const onGrip = useRef(false);
+  // Each pair is one control in its two places, the conversation open and folded: the grip (one, on the far surface;
+  // the one leaving fades out before it is taken away), and the folded row's pill with the conversation's fold button.
+  // Opened or folded with the focus on one, the focus goes to the other: never left on what is hidden, nor dropped to
+  // the page. Where the focus was last: one taken away drops it to the page, which says nothing of where it was.
+  const focusPairs = useMemo(() => [
+    { mark: "[data-frame-grip]", open: [panel, "[data-frame-grip]"], folded: [card, ":scope > [data-frame-grip]"] },
+    { mark: "[data-coordinator-expand], [data-coordinator-fold]", open: [panel, "[data-coordinator-fold]"], folded: [entrance, "[data-coordinator-expand]"] },
+  ] as const, []);
+  const handAt = useRef<(typeof focusPairs)[number] | null>(null);
   useEffect(() => {
     // A press anywhere (a click on the page moves the focus to it without a focusin) is where the hand is now.
-    const seen = (event: Event) => { onGrip.current = event.target instanceof Element && !!event.target.closest("[data-frame-grip]"); };
+    const seen = (event: Event) => {
+      const at = event.target instanceof Element ? event.target : null;
+      handAt.current = (at && focusPairs.find(pair => at.closest(pair.mark))) ?? null;
+    };
     document.addEventListener("focusin", seen); document.addEventListener("pointerdown", seen, true);
     return () => { document.removeEventListener("focusin", seen); document.removeEventListener("pointerdown", seen, true); };
-  }, []);
+  }, [focusPairs]);
   useLayoutEffect(() => {
-    const at = document.activeElement;
-    if (!onGrip.current || at && at !== document.body && !at.hasAttribute("data-frame-grip")) return;
-    const grip = (expanded ? panel.current : card.current)?.querySelector<HTMLElement>(expanded ? "[data-frame-grip]" : ":scope > [data-frame-grip]");
-    if (grip && grip !== at) grip.focus({ preventScroll: true });
+    const pair = handAt.current, at = document.activeElement;
+    if (!pair || at && at !== document.body && !at.closest(pair.mark)) return;
+    const [surface, place] = expanded ? pair.open : pair.folded;
+    const counterpart = surface.current?.querySelector<HTMLElement>(place);
+    if (counterpart && counterpart !== at) counterpart.focus({ preventScroll: true });
   }, [expanded, shown]);
   useThreadPosition(drawn.body, area, open && (expanded || own !== null), own ?? narrow, shownConversation.local);
   // Moved, the input keeps the focus, in the window it is now in.
@@ -441,8 +450,9 @@ function Card() {
   </div>;
   return <FrameHandContext.Provider value={hand}>
     {/* Folded, the way into the conversation over the input's left end. Kept measurable while hidden, it reserves
-        the same room at the top in either state; inert removes it from focus and accessibility while open. */}
-    <div ref={entrance} data-coordinator-fold-area inert={!folded} aria-hidden={!folded || undefined}
+        the same room at the top in either state; inert removes it from focus and accessibility while open (aria-hidden
+        would hide the focus that a press on its pill leaves in it, and the browser refuses that). */}
+    <div ref={entrance} data-coordinator-fold-area inert={!folded}
       className="invisible pointer-events-none fixed z-(--layer-edit-surface) *:visible"
       style={{ display: folded ? undefined : "none", left: "var(--coordinator-left, 12px)", top: ceilingOf(narrow, bar),
         bottom: `calc(var(--coordinator-input-top, 0px) + ${BETWEEN}px)`, width: "var(--coordinator-width, 440px)" }}>
