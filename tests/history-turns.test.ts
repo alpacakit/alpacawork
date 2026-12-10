@@ -93,6 +93,29 @@ test('an answer that passes on your words stands under them, and each exchange i
     [{ key: 'reply', part: 'ask' }, { key: 'again', part: 'ask' }, { key: 'late', part: 'ask' }]);
 });
 
+test("the Task's answer ends the turn it answers, with whatever was said before it came", () => {
+  const event = (id: string, n: number, kind: HistoryEvent['kind'], extra: Partial<HistoryEvent> = {}): HistoryEvent =>
+    ({ id, at: at(n), taskId: 'T2', kind, fromChild: false, by: null, title: '', summary: '', state: null, ...extra });
+  const main = { kind: 'main' } as const;
+  const rows = [
+    event('words', 1, 'dialogue', { author: human, summary: 'Sent.' }),
+    event('instruction', 1, 'request', { author: main, message: 'words' }),
+    // Said to the Coordinator while the Task works: the reply is not the Task's answer.
+    event('pause', 3, 'dialogue', { author: human, summary: 'Held.' }),
+    event('held', 3, 'changed', { author: main, message: 'pause' }),
+    event('resume', 5, 'dialogue', { author: human, summary: 'Resumed.' }),
+    event('resumed', 5, 'changed', { author: main, message: 'resume' }),
+    // The Run resumed on the first instruction asks the user.
+    event('asked', 7, 'question', { author: { kind: 'owner', profileKey: 'fake' }, open: true, askedTo: 'user', runId: 'R2' }),
+    event('next', 9, 'dialogue', { author: human, summary: 'Noted.' }),
+  ].sort(compareHistoryEvents);
+  const causes = { requests: new Map(), runs: new Map(), creator: new Map(), requestOf: () => undefined,
+    givenTo: (run: string) => run === 'R2' ? [{ request: 'instruction', at: at(1) }] : undefined };
+  const turns = historyTurnBoundaries(rows, causes as never);
+  assert.deepEqual(turns.boundaries.map(turn => [turn.key, turn.result?.id]), [['words', 'asked'], ['next', 'next']]);
+  assert.deepEqual(rows.map(row => turns.parts.get(row)?.key), ['next', 'words', 'words', 'words', 'words', 'words', 'words', 'words']);
+});
+
 test('a recorded send-back follows its linked instructions through repeated corrections, failure and release', async t => {
   const root = mkdtempSync(join(tmpdir(), 'history-turn-verdict-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -400,11 +423,12 @@ test('a record stands in the turn of the work its Run was at, as the work itself
   assert.deepEqual(woken.turns.start!.jobs.map(job => job.id), ['c1', 'c2']);
   assert.equal(woken.turns.start!.jobs[1]!.report?.failure?.reason, 'exit');
 
-  // A Run still at an older ask answers that one, and what is asked next is a turn of its own.
+  // A Run still at an older ask answers that one: what was asked before that answer came joins its turn, so no row of
+  // it stands after a newer turn's start; what is asked after it is a turn of its own.
   const late = await read({ ...bundle('T2', 'P1', [says('early', 3, 'R1', 'done'), says('late', 8, 'R1', 'done')]), placements: [place('T2', 'owner')],
     requests: [request('a', 'T2', 'owner', 1, human, 'R1'), request('b', 'T2', 'owner', 5, human, 'R2'), request('c', 'T2', 'owner', 12, human, 'R3')],
     runs: [run('R1', 'T2', 'owner', 'a', 1, 9), run('R2', 'T2', 'owner', 'b', 9, 11), run('R3', 'T2', 'owner', 'c', 12, 14)] });
-  assert.deepEqual([late.part.late, late.part.b, late.part.c], ['a result', 'b ask', 'c ask']);
+  assert.deepEqual([late.part.late, late.part.b, late.part.c], ['a result', 'a ask', 'c ask']);
 
   // A correction another request joined is answered by the Run that took both in.
   const joined = await read({ ...bundle('T2', 'P1', [decision('w2', 8, 'w1', 'fix'), decision('take', 14, 'w3', 'adopted')]),

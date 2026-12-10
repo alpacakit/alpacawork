@@ -120,6 +120,26 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
     boundaries.push(boundary);
     return boundary;
   };
+  /**
+   * A turn lasts until the Task answers what it was asked. A turn opened before that answer (on a reply of the
+   * Coordinator's, or a hold or a resume) was asked while this one was still going on: it is part of this one, so no
+   * record of this turn stands after a newer turn's start.
+   */
+  const absorb = (turn: Boundary) => {
+    const later = boundaries.splice(turn.order + 1);
+    if (!later.length) return;
+    const absorbed = new Set(later), keys = new Set(later.map(each => each.key));
+    for (const each of later) {
+      turn.asks.push(...each.asks);
+      turn.result = each.result ?? turn.result;
+    }
+    turn.asks.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    turn.beforeFirstAsk &&= !turn.asks.length;
+    for (const map of [messages, questions, requests, answered])
+      for (const [key, each] of map) if (absorbed.has(each)) map.set(key, turn);
+    for (const each of given) if (absorbed.has(each.turn)) each.turn = turn;
+    for (const [event, part] of parts) if (keys.has(part.key)) parts.set(event, { ...part, key: turn.key });
+  };
   // Within a timestamp, register the cause before a record that points to it.
   const precedence = (event: HistoryEvent) => event.kind === 'dialogue' ? 0 :
     event.kind === 'request' && !event.answers ? 1 : event.kind === 'question' ? 2 :
@@ -175,6 +195,7 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
       else if (notices.has(event.kind) && !(event.fromChild && event.kind === 'urgent')) part = 'notice';
       else if (isResult(event) || !event.fromChild &&
         (event.kind === 'review' && event.open || event.kind === 'question' && event.open && event.askedTo === 'user')) {
+        absorb(turn);
         if (turn.result && turn.result.kind !== 'dialogue') {
           const earlier = turn.result;
           parts.set(earlier, { key: turn.key, part: earlier.open ? 'notice' : 'work' });
