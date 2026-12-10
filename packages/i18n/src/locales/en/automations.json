@@ -14,7 +14,8 @@
     "cliDetails": "CLI instructions",
     "hookDetails": "Receiving URL and instructions",
     "madeTasks_one": "Created tasks ({{count}})",
-    "madeTasks_other": "Created tasks ({{count}})"
+    "madeTasks_other": "Created tasks ({{count}})",
+    "ai": "AI"
   },
   "actions": {
     "disable": "Turn off"

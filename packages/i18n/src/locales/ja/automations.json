@@ -12,7 +12,8 @@
     "specs": "入出力の仕様",
     "cliDetails": "CLI の呼び出し方法",
     "hookDetails": "受信 URL と呼び出し方法",
-    "madeTasks_other": "作成したタスク（{{count}}件）"
+    "madeTasks_other": "作成したタスク（{{count}}件）",
+    "ai": "AI"
   },
   "actions": {
     "disable": "無効にする"

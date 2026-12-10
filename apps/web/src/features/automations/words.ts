@@ -139,22 +139,27 @@ export function limitItems(t: T, facts: Facts): LimitItem[] {
 export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { ...row.model ? { model: row.model } : {}, ...row.effort ? { effort: row.effort } : {} } }).full;
 
 /**
- * The AI rows split by stage: `ai.ask` models called in `trigger` belong under Condition, while `run`-stage AI calls
- * (`tasks.create`, `run`-only `ai.ask`, or multi-stage named AIs) belong under Run.
+ * The AI rows split by stage: `trigger.ai.ask` models belong under Condition, `run`-stage AI calls
+ * (`tasks.create` or `run.ai.ask`) belong under Run, shared AIs appear in both, and AIs whose stage
+ * could not be determined statically stay in `other` so they are never misattributed to Condition or Run.
  */
-export function aiPills(t: T, facts: Facts, _hasTrigger = Boolean(facts.when.filter)): { condition: string[]; run: string[] } {
+export function aiPills(t: T, facts: Facts, _hasTrigger = Boolean(facts.when.filter)): { condition: string[]; run: string[]; other: string[] } {
   const condition: string[] = [];
   const run: string[] = [];
+  const other: string[] = [];
   for (const row of facts.ai) {
     if (row.stage === "condition" || row.stage === "both") {
       condition.push(t("ai.judge", { ai: aiName(row) }));
     }
-    if (row.stage === "run" || row.stage === "both" || !row.stage) {
+    if (row.stage === "run" || row.stage === "both") {
       if (row.use === "task") run.push(t("ai.task", { ai: aiName(row) }));
       else run.push(t("ai.named", { name: row.name, ai: aiName(row) }));
     }
+    if (!row.stage) {
+      other.push(t("ai.named", { name: row.name, ai: aiName(row) }));
+    }
   }
-  return { condition, run };
+  return { condition, run, other };
 }
 
 /** Description for a built-in automation, explaining what it does when known. */

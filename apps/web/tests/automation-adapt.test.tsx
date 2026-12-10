@@ -50,7 +50,7 @@ test("an AI row is said as a short judgement or as whom a task goes to only when
   expect([shown.savedBy.request, shown.direct]).toEqual(["only from 3 on", [{ kind: "file", text: "Reads ~/.agents/skills" }]]);
 });
 
-test("aiPills places shared trigger+run AI in both sections and never guesses Condition for legacy unscoped ai.ask", async () => {
+test("aiPills places shared trigger+run AI in both sections and puts undetermined-stage AI in other instead of Condition or Run", async () => {
   const { i18n, startI18n } = await import("@alpacawork/i18n");
   startI18n(); await i18n.changeLanguage("en");
   const t = i18n.getFixedT("en", "automations") as never;
@@ -61,11 +61,12 @@ test("aiPills places shared trigger+run AI in both sections and never guesses Co
     outside: [], directNetwork: false,
     ai: [
       { name: "shared", agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "both", costHint: null },
-      { name: "legacy", agent: "codex", model: "sol", effort: "medium", use: "ask", costHint: null },
+      { name: "unknown", agent: "codex", model: "sol", effort: "medium", use: "ask", costHint: null },
     ],
   }, true);
   expect(pills.condition).toEqual(["Judge AI: haiku(low)"]);
-  expect(pills.run).toEqual(["shared: haiku(low)", "legacy: sol(medium)"]);
+  expect(pills.run).toEqual(["shared: haiku(low)"]);
+  expect(pills.other).toEqual(["unknown: sol(medium)"]);
 });
 
 test("the server's reason kinds are said in words, a limit naming the operation whose limit it met", async () => {

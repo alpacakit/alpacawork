@@ -419,6 +419,10 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
         </ReaderCardFrame>
       </li>)}
     </ol>
+    {ai.other.length > 0 && <section data-automation-ai className="mt-4 border-t border-rule pt-3">
+      <h3 className="m-0 text-xs font-semibold text-muted">{t("about.ai")}</h3>
+      {renderPills(ai.other)}
+    </section>}
     <section data-automation-limits className="mt-4 border-t border-rule pt-3">
       <h3 className="m-0 mb-2 text-xs font-semibold text-muted">{t("about.limits")}</h3>
       <SummaryGrid className="my-0 grid-cols-[minmax(--spacing(24),max-content)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm narrow:grid-cols-[minmax(--spacing(20),max-content)_minmax(0,1fr)]">

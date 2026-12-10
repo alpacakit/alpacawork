@@ -12,7 +12,8 @@
     "specs": "输入和输出",
     "cliDetails": "CLI 调用方法",
     "hookDetails": "接收网址和调用方法",
-    "madeTasks_other": "创建的任务（{{count}}个）"
+    "madeTasks_other": "创建的任务（{{count}}个）",
+    "ai": "AI"
   },
   "actions": {
     "disable": "关闭"

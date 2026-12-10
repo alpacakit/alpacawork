@@ -16,7 +16,8 @@
     "hookDetails": "URL de recepción e instrucciones",
     "madeTasks_many": "Tareas creadas ({{count}})",
     "madeTasks_one": "Tareas creadas ({{count}})",
-    "madeTasks_other": "Tareas creadas ({{count}})"
+    "madeTasks_other": "Tareas creadas ({{count}})",
+    "ai": "AI"
   },
   "actions": {
     "disable": "Desactivar"
