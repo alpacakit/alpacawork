@@ -157,7 +157,7 @@ for (const width of [1440]) {
       const target = row(page, STORY.single, STORY.singleQuestion);
       await expect(target.locator('[data-waiting-report-actions]')).toHaveCount(0);
       // Closed, its mark no longer waits: it takes its sender's colour, as every quiet row's mark does.
-      await expect(target.locator('[data-rail-time] svg').first()).toHaveClass(/text-\(--tint\)/);
+      await expect(target.locator('[data-rail-time] [data-timeline-mark]').first()).toHaveClass(/text-\(--tint\)/);
       await keepShot(page, `timeline-story-${width}-${kind}`);
     });
     if (width === 390) lifecycle('a held question retains its entry and choices in grey through reload', async ({ page, runtime }) => {

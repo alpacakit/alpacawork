@@ -832,7 +832,7 @@ test("the work going on stands at the top of its turn, as the owner's row the re
   expect(card.className).toContain("[--tint:var(--working)]");
   // Its mark is the dot every row has on the rail, in that colour, with nothing cut out round it.
   const mark = card.querySelector<HTMLElement>("[data-live-mark]")!;
-  expect(mark.getAttribute("data-icon")).toBe("dot");
+  expect(mark.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("dot");
   expect(mark.getAttribute("class")).toContain("text-(--tint)");
   expect(mark.getAttribute("class")).toContain("bg-transparent");
   expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("inset-y-0");
@@ -1566,7 +1566,7 @@ test("a row's head says who sent it and on which model, in the same place closed
   expect(record.className).not.toMatch(/isolate|z-1/);
   expect(report.querySelector("[data-row-ground]")).toBeNull();
   expect(head(report).className).not.toMatch(/hover:bg-(row-)?hover|peer\/head|-mx-/);
-  expect(report.querySelector("[data-record] [data-rail-time] svg")?.getAttribute("class")).toContain("z-1");
+  expect(report.querySelector("[data-record] [data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("z-1");
   // The head is one size of text at every width: who said it is never set smaller than its time and kind.
   for (const part of report.querySelectorAll("[data-row-name], [data-row-ends], [data-row-end]")) expect(part.className).not.toMatch(/text-micro/);
   // Open, its copy stands left of its chevron, and the head keeps that room free of its words: the room is taken in the

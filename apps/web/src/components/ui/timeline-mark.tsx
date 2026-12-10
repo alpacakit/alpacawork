@@ -30,11 +30,14 @@ export const ON_DISC = "rounded-full bg-lit ring-2 ring-lit";
 /**
  * A mark in an HTML row (History's rail): a 14px icon on a disc of the row's own colour, so the rail stops at it.
  * A `live` mark stands for work going on now and pulses as the screen's other marks of work at work do (the
- * coordinator's dot, `animate-pulse`); only its glyph pulses, so the disc keeps the rail stopped at it.
+ * coordinator's dot, `animate-pulse`); the outer span holds the still disc and placement while the inner `<svg>`
+ * root pulses, so the opacity animation stays on the compositor instead of animating SVG child shapes on the main thread.
  */
 export function TimelineMark({ kind, tone, live, className }: { kind: MarkKind; tone: MarkTone; live?: boolean; className?: string }) {
-  return <Icon name={ICON[kind]} data-live-mark={live || undefined}
-    className={cn("size-3.5 rounded-full bg-lit ring-2 ring-lit", TONE[tone], live && "motion-safe:*:animate-pulse", className)} />;
+  return <span data-timeline-mark data-live-mark={live || undefined}
+    className={cn("inline-flex size-3.5 flex-none items-center justify-center rounded-full bg-lit ring-2 ring-lit", TONE[tone], className)}>
+    <Icon name={ICON[kind]} className={cn("size-full", live && "motion-safe:animate-pulse")} />
+  </span>;
 }
 
 /** The same mark inside an SVG (the list's line), centred on (x, y), with `surface` under it. */

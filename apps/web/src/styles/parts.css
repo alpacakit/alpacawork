@@ -207,7 +207,8 @@
    comes. Each part plays the same loop, so they keep in step. With motion reduced, all stand still at the swipe. */
 [data-guide-phone-swipe] { --guide-swipe: 5s; }
 [data-guide-swipe-card] { animation: guide-swipe-card var(--guide-swipe) var(--ease-in-out) infinite; transform-origin: 50% 120%; }
-[data-guide-swipe-choice] { animation: guide-swipe-choice var(--guide-swipe) linear infinite; }
+[data-guide-swipe-choice] { position: relative; overflow: hidden; }
+[data-guide-swipe-choice]::before { content: ""; position: absolute; inset: 0; background-color: color-mix(in oklab, var(--color-ink) 55%, transparent); opacity: 0; animation: guide-swipe-choice var(--guide-swipe) linear infinite; }
 [data-guide-swipe-stamp] { animation: guide-swipe-stamp var(--guide-swipe) var(--ease-out) infinite; }
 [data-guide-swipe-finger] { animation: guide-swipe-finger var(--guide-swipe) var(--ease-in-out) infinite; }
 @keyframes guide-swipe-card {
@@ -219,9 +220,9 @@
   82%, 100% { translate: 0 0; rotate: 0deg; opacity: 1; scale: 1; }
 }
 @keyframes guide-swipe-choice {
-  0%, 15% { background-color: transparent; }
-  17%, 68% { background-color: color-mix(in oklab, var(--color-ink) 55%, transparent); }
-  69%, 100% { background-color: transparent; }
+  0%, 15% { opacity: 0; }
+  17%, 68% { opacity: 1; }
+  69%, 100% { opacity: 0; }
 }
 @keyframes guide-swipe-stamp {
   0%, 38% { opacity: 0; scale: 1.4; }
@@ -237,24 +238,29 @@
   62%, 100% { translate: 80px 64px; opacity: 0; }
 }
 /* The way what is sent goes in the picture of who does what (RolesPicture, lit "sent"), one loop: a box's lit copy
-   comes on at its step; a dot runs along each line in turn (::before) and the line stays lit behind it (::after, the
+   comes on at its step; a dot track ([data-roles-flow-dot], sized to the line's length so percentage translate moves it
+   on the compositor) runs its dot (::before) along each line in turn and the line stays lit behind it (::after, the
    line drawn again); all go out together. With motion reduced, the whole way stands lit, with no dot. */
-[data-roles-flow], [data-roles-flow-line]::before, [data-roles-flow-line]::after { --roles-flow: 4s; opacity: 0; animation: var(--roles-flow) linear infinite; }
+[data-roles-flow], [data-roles-flow-dot], [data-roles-flow-line]::after { --roles-flow: 4s; opacity: 0; animation: var(--roles-flow) linear infinite; }
 [data-roles-flow-line]::after { content: ""; position: absolute; inset: -1px; border: inherit; border-color: var(--color-bg); }
-[data-roles-flow-line]::before { content: ""; position: absolute; z-index: 1; width: 7px; height: 7px; border-radius: 9999px; background: var(--color-bg); }
-[data-roles-flow-way="down"]::before { left: -4px; }
-[data-roles-flow-way="up"]::before { left: -4px; }
-[data-roles-flow-way="right"]::before { top: -4px; }
+[data-roles-flow-dot] { position: absolute; z-index: 1; pointer-events: none; }
+[data-roles-flow-dot]::before { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 9999px; background: var(--color-bg); }
+[data-roles-flow-way="down"] > [data-roles-flow-dot],
+[data-roles-flow-way="up"] > [data-roles-flow-dot] { inset-block: 0; left: -1px; width: 1px; }
+[data-roles-flow-way="down"] > [data-roles-flow-dot]::before,
+[data-roles-flow-way="up"] > [data-roles-flow-dot]::before { top: -3.5px; left: -3px; }
+[data-roles-flow-way="right"] > [data-roles-flow-dot] { inset-inline: 0; top: -1px; height: 1px; }
+[data-roles-flow-way="right"] > [data-roles-flow-dot]::before { top: -3px; left: -3.5px; }
 [data-roles-flow="1"] { animation-name: roles-flow-1; }
 [data-roles-flow-line="2"]::after { animation-name: roles-flow-2; }
-[data-roles-flow-line="2"]::before { animation-name: roles-flow-dot-2, roles-flow-run-2; }
+[data-roles-flow-dot="2"] { animation-name: roles-flow-dot-2, roles-flow-run-2; }
 [data-roles-flow="3"] { animation-name: roles-flow-3; }
 [data-roles-flow-line="4"]::after { animation-name: roles-flow-4; }
-[data-roles-flow-line="4"]::before { animation-name: roles-flow-dot-4, roles-flow-run-4; }
+[data-roles-flow-dot="4"] { animation-name: roles-flow-dot-4, roles-flow-run-4; }
 [data-roles-flow-line="5"]::after { animation-name: roles-flow-5; }
-[data-roles-flow-line="5"]::before { animation-name: roles-flow-dot-5, roles-flow-run-5; }
+[data-roles-flow-dot="5"] { animation-name: roles-flow-dot-5, roles-flow-run-5; }
 [data-roles-flow-line="6"]::after { animation-name: roles-flow-6; }
-[data-roles-flow-line="6"]::before { animation-name: roles-flow-dot-6, roles-flow-run-6; }
+[data-roles-flow-dot="6"] { animation-name: roles-flow-dot-6, roles-flow-run-6; }
 [data-roles-flow="7"] { animation-name: roles-flow-7; }
 @keyframes roles-flow-1 { 0%, 2% { opacity: 0; } 4%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
 @keyframes roles-flow-2 { 0%, 14% { opacity: 0; } 16%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
@@ -267,12 +273,12 @@
 @keyframes roles-flow-dot-4 { 0%, 27.5% { opacity: 0; } 28%, 33% { opacity: 1; } 33.5%, 100% { opacity: 0; } }
 @keyframes roles-flow-dot-5 { 0%, 32.5% { opacity: 0; } 33%, 43% { opacity: 1; } 43.5%, 100% { opacity: 0; } }
 @keyframes roles-flow-dot-6 { 0%, 42.5% { opacity: 0; } 43%, 48% { opacity: 1; } 48.5%, 100% { opacity: 0; } }
-@keyframes roles-flow-run-2 { 0%, 6% { top: -4px; } 16%, 100% { top: calc(100% - 3px); } }
-@keyframes roles-flow-run-4 { 0%, 28% { left: -4px; } 33%, 100% { left: calc(100% - 3px); } }
-@keyframes roles-flow-run-5 { 0%, 33% { top: calc(100% - 3px); } 43%, 100% { top: -4px; } }
-@keyframes roles-flow-run-6 { 0%, 43% { left: -4px; } 48%, 100% { left: calc(100% - 3px); } }
+@keyframes roles-flow-run-2 { 0%, 6% { translate: 0 0; } 16%, 100% { translate: 0 100%; } }
+@keyframes roles-flow-run-4 { 0%, 28% { translate: 0 0; } 33%, 100% { translate: 100% 0; } }
+@keyframes roles-flow-run-5 { 0%, 33% { translate: 0 100%; } 43%, 100% { translate: 0 0; } }
+@keyframes roles-flow-run-6 { 0%, 43% { translate: 0 0; } 48%, 100% { translate: 100% 0; } }
 @media (prefers-reduced-motion: reduce) {
-  [data-guide-phone-swipe] * { animation-delay: calc(-0.5 * var(--guide-swipe)) !important; animation-play-state: paused !important; }
+  [data-guide-phone-swipe] *, [data-guide-swipe-choice]::before { animation-delay: calc(-0.5 * var(--guide-swipe)) !important; animation-play-state: paused !important; }
   [data-roles-flow], [data-roles-flow-line]::after { animation: none !important; opacity: 1; }
-  [data-roles-flow-line]::before { animation: none !important; opacity: 0; }
+  [data-roles-flow-dot] { animation: none !important; opacity: 0; }
 }
