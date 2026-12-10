@@ -139,7 +139,8 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
     const absorbed = new Set(later), keys = new Set(later.map(each => each.key));
     for (const each of later) {
       turn.asks.push(...each.asks);
-      if (each.result) settle(turn, each.result);
+      // The Coordinator's reply is a turn's end only while the Task has not answered: here, its words are only asked.
+      if (each.result && each.result.kind !== 'dialogue') settle(turn, each.result);
     }
     turn.asks.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     turn.beforeFirstAsk &&= !turn.asks.length;

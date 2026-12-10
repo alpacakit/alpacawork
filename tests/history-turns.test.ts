@@ -127,6 +127,12 @@ test("a turn lasts while the Task's own work for it goes on, with whatever was s
   const again = historyTurnBoundaries(twice, causes as never);
   assert.deepEqual([again.boundaries.map(turn => [turn.key, turn.result?.id]), again.parts.get(twice.find(row => row.id === 'first')!)],
     [[['words', 'asked']], { key: 'words', part: 'notice' }]);
+  // A reply that joins the turn does not take the place of the Task's open question as what it ended with.
+  const asked = [...rows.filter(row => !['pause', 'held', 'asked', 'next'].includes(row.id)),
+    event('progress', 9, 'comment', { author: { kind: 'owner', profileKey: 'fake' }, runId: 'R2' })].map(row => row.id === 'resume' ? event('first', 3, 'question',
+    { author: { kind: 'owner', profileKey: 'fake' }, open: true, askedTo: 'user', runId: 'R2' }) : row.id === 'resumed' ? event('chat', 5, 'dialogue', { author: human, summary: 'Noted.' }) : row)
+    .sort(compareHistoryEvents);
+  assert.deepEqual(historyTurnBoundaries(asked, causes as never).boundaries.map(turn => [turn.key, turn.result?.id]), [['words', 'first']]);
 });
 
 test('a recorded send-back follows its linked instructions through repeated corrections, failure and release', async t => {
