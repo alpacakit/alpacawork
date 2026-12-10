@@ -335,31 +335,29 @@ function Card() {
     const foot = drawn.foot, engage = () => { if (!useConversation.getState().engaged) useConversation.setState({ engaged: true }); };
     foot.addEventListener("focusin", engage); return () => foot.removeEventListener("focusin", engage);
   }, [drawn]);
-  // Opened or folded with the focus on what is taken away, the focus goes to its counterpart on the surface now shown.
-  // The grip is one, on the far surface: the conversation open, or the input folded; with the focus on it (its keys, Esc),
-  // the focus goes with it (the one leaving fades out before it is taken away). The folded row's pill and the open
-  // conversation's fold button each give way to the other.
-  // Where the focus was last: one taken away drops it to the page, which says nothing of where it was.
-  const handAt = useRef<"grip" | "row" | "fold" | null>(null);
+  // Each pair is one control in its two places, the conversation open and folded: the grip (one, on the far surface;
+  // the one leaving fades out before it is taken away), and the folded row's pill with the conversation's fold button.
+  // Opened or folded with the focus on one, the focus goes to the other: never left on what is hidden, nor dropped to
+  // the page. Where the focus was last: one taken away drops it to the page, which says nothing of where it was.
+  const focusPairs = useMemo(() => [
+    { mark: "[data-frame-grip]", open: [panel, "[data-frame-grip]"], folded: [card, ":scope > [data-frame-grip]"] },
+    { mark: "[data-coordinator-expand], [data-coordinator-fold]", open: [panel, "[data-coordinator-fold]"], folded: [entrance, "[data-coordinator-expand]"] },
+  ] as const, []);
+  const handAt = useRef<(typeof focusPairs)[number] | null>(null);
   useEffect(() => {
     // A press anywhere (a click on the page moves the focus to it without a focusin) is where the hand is now.
     const seen = (event: Event) => {
       const at = event.target instanceof Element ? event.target : null;
-      handAt.current = at?.closest("[data-frame-grip]") ? "grip" : at?.closest("[data-coordinator-fold-area]") ? "row"
-        : at?.closest("[data-coordinator-fold]") ? "fold" : null;
+      handAt.current = (at && focusPairs.find(pair => at.closest(pair.mark))) ?? null;
     };
     document.addEventListener("focusin", seen); document.addEventListener("pointerdown", seen, true);
     return () => { document.removeEventListener("focusin", seen); document.removeEventListener("pointerdown", seen, true); };
-  }, []);
+  }, [focusPairs]);
   useLayoutEffect(() => {
-    const at = document.activeElement, from = handAt.current;
-    const left = from === "grip" ? at?.hasAttribute("data-frame-grip") : from === "row" ? entrance.current?.contains(at)
-      : at?.closest("[data-coordinator-fold]");
-    if (!from || at && at !== document.body && !left) return;
-    const counterpart = from === "grip"
-      ? (expanded ? panel.current : card.current)?.querySelector<HTMLElement>(expanded ? "[data-frame-grip]" : ":scope > [data-frame-grip]")
-      : from === "row" ? expanded && panel.current?.querySelector<HTMLElement>("[data-coordinator-fold]")
-      : !expanded && entrance.current?.querySelector<HTMLElement>("[data-coordinator-expand]");
+    const pair = handAt.current, at = document.activeElement;
+    if (!pair || at && at !== document.body && !at.closest(pair.mark)) return;
+    const [surface, place] = expanded ? pair.open : pair.folded;
+    const counterpart = surface.current?.querySelector<HTMLElement>(place);
     if (counterpart && counterpart !== at) counterpart.focus({ preventScroll: true });
   }, [expanded, shown]);
   useThreadPosition(drawn.body, area, open && (expanded || own !== null), own ?? narrow, shownConversation.local);
