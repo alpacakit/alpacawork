@@ -317,7 +317,7 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
           case "code": {
             // A frame's look is the place's; a figure's space is its own.
             const frame = (at?: string) => ({ className: cn(at, flow.codeFrame, flow.code), codeClassName: flow.code });
-            const plain = (at?: string) => <CodeBlock text={block.text} {...frame(at)} />;
+            const plain = (at?: string) => <CodeBlock text={block.text} language={block.closed ? block.language : undefined} {...frame(at)} />;
             // Only a closed fence is drawn as its kind: one still being written stays ordinary code until it closes.
             const kind = block.closed ? fenceKind(block.language) : null;
             if (!kind) return <Fragment key={i}>{plain(space)}</Fragment>;
