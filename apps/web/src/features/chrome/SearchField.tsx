@@ -1,7 +1,7 @@
 import { startTransition, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
-import { isSearchShown, useViewStore } from "@/state/view-store";
+import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
 import { registerSearchClose } from "./search-ref";
 
@@ -9,8 +9,15 @@ import { registerSearchClose } from "./search-ref";
  * The search box (⌘K): in the app bar when it fits; otherwise the bar's button opens its row.
  * A search shows results in the list's place; the groups of the list stand in for a state filter.
  */
+export function useSearchWords() {
+  const { t } = useTranslation(["chrome", "automations"]);
+  const automations = useViewStore(state => !!state.automations);
+  return automations ? { label: t("automations:search.label"), placeholder: t("automations:search.placeholder") }
+    : { label: t("toolbar.searchLabel"), placeholder: t("toolbar.searchPlaceholder") };
+}
+
 export function SearchField({ className }: { className?: string }) {
-  const { t } = useTranslation("chrome");
+  const { label, placeholder } = useSearchWords();
   const query = useViewStore((state) => state.query);
   const { setQuery } = useViewStore.getState();
   const [draft, setDraft] = useState(query);
@@ -28,13 +35,13 @@ export function SearchField({ className }: { className?: string }) {
     }, 150);
   };
   useEffect(() => { if (!composing.current) { cancel(); setDraft(query); } }, [query]);
-  // The screen's face changing (Use, Analysis, today's marks, a task opened from the analysis, Back or Forward: every one
-  // goes through the store's `analysis`) drops an edit not yet applied, so a search typed just before cannot show its
-  // results over the face just chosen.
+  // The screen's face changing (Use, Analysis, Settings, today's marks, a task opened from the analysis, a notification,
+  // Back or Forward: every one goes through the store's face, `faceOf`) drops an edit not yet applied, so a search typed
+  // just before cannot show its results over the face just chosen.
   // A conversion under way when it changes is dropped too: its confirmation then runs no search.
   const dropped = useRef(false);
   useEffect(() => useViewStore.subscribe((state, before) => {
-    if (!!state.analysis === !!before.analysis || timer.current === null && !composing.current) return;
+    if (faceOf(state) === faceOf(before) || timer.current === null && !composing.current) return;
     cancel();
     if (composing.current) dropped.current = true;
     setDraft(state.query);
@@ -47,6 +54,7 @@ export function SearchField({ className }: { className?: string }) {
         ref={(input) => registerSearchClose(input, () => { cancel(); setDraft(""); })}
         data-search-input
         type="search"
+        name="q"
         value={draft}
         onChange={(event) => {
           const value = event.target.value;
@@ -59,8 +67,8 @@ export function SearchField({ className }: { className?: string }) {
           if (dropped.current) { dropped.current = false; setDraft(useViewStore.getState().query); return; }
           setDraft(event.currentTarget.value); settle(event.currentTarget.value);
         }}
-        placeholder={t("toolbar.searchPlaceholder")}
-        aria-label={t("toolbar.searchLabel")}
+        placeholder={placeholder}
+        aria-label={label}
         className="h-control-sm w-full min-w-0 border-0 bg-transparent px-0.5 py-px text-sm text-ink outline-none"
       />
       <span className="flex-none text-xs whitespace-nowrap text-soft narrow:hidden">⌘ K</span>
@@ -69,8 +77,8 @@ export function SearchField({ className }: { className?: string }) {
 }
 
 /** The search row is behind the compact bar's button, so the list starts higher; a search keeps it shown. */
-export function NarrowSearchRow({ docked = false }: { docked?: boolean }) {
+export function NarrowSearchRow() {
   const shown = useViewStore(isSearchShown);
   if (!shown) return null;
-  return <div data-search-row data-docked={docked || undefined} className="hidden flex-none pb-2 compactbar:flex"><SearchField className="h-11 flex-1" /></div>;
+  return <div data-search-row className="hidden flex-none pb-2 compactbar:flex"><SearchField className="h-11 flex-1" /></div>;
 }

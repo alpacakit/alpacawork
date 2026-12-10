@@ -172,8 +172,8 @@ test("an answer flies the card off stamped and the next question comes forward; 
 
   await page.goBack();
   await expect(shown(page)).toHaveText(first!);
-  // Back is the reader turned to another task by hand: what it showed dissolves into it.
-  await expect.poll(crossfades).toBe(1);
+  // Back switches the reader directly to the earlier task without laying a still copy over it.
+  baseExpect(await crossfades()).toBe(0);
   // The answered task is done: completion is no longer available.
   await expect(page.locator("[data-task-done]")).toHaveCount(0);
   baseExpect(await flying(page).count()).toBe(0);

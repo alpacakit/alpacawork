@@ -88,7 +88,7 @@ test("an answer's slips stand midway between its words and its signature; with n
   const answered = (result: CoordinatorTurn["result"]) => message('work', 'succeeded', { answer: 'Checked', answeredAt: '2026-10-15T12:00:03Z', result });
   const rooms = () => ['[data-coordinator-handoff]', '[data-coordinator-answer-meta]']
     .map(part => [...document.querySelector(part)?.classList ?? []].filter(name => name.startsWith('mt-')));
-  const view = render(<TestWorkspace><CoordinatorThread turns={[answered({ writes: [], refused: [] })]} retry={() => {}} /></TestWorkspace>);
+  const view = render(<TestWorkspace><CoordinatorThread turns={[answered({ writes: [], refused: [], automations: [] })]} retry={() => {}} /></TestWorkspace>);
   expect(document.querySelector('[data-handoff="none"]')).not.toBeNull();
   expect(rooms()).toEqual([['mt-type-block'], ['mt-type-block']]);
   view.unmount();

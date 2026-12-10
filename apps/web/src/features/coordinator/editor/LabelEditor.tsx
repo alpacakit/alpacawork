@@ -42,7 +42,7 @@ import { useInputDraft, registerCoordinatorField, labelContent } from './draft';
 import { VOICE_TRANSACTION } from '@/features/reader/VoiceInput';
 import { resolveReference, taskAtAddress } from '@/domain/tasks';
 import { skillStanding, skillsUnverified, type SkillCatalog } from './skills';
-import { LabelFace, SkillMark, TaskLabelText, AnswerLabelText, ProjectLabelText, projectFace } from '../LabelFace';
+import { AUTOMATION_FACE, LabelFace, TaskLabelText, AnswerLabelText, AutomationLabelText, ProjectLabelText, projectFace } from '../LabelFace';
 import { useProjectMarks, type ProjectMark } from '@/data/project-marks';
 import { SNIPPET_MARK, SNIPPET_MARKS, type Snippet } from '@alpacawork/contract';
 import { callsSnippet, categoriesOf, ENDS_STATEMENT, findSnippets, inUseOrder } from '@/domain/snippets';
@@ -55,6 +55,7 @@ import { choose, sideways } from './insert-choice';
 import { useProjects } from '@/data/queries';
 import { ProjectTile } from '@/components/ui/project-tile';
 import { CopyButton } from '@/components/ui/copy-button';
+import { UseMark } from '@/components/ui/use-mark';
 import { CountMarks } from '@/features/chrome/ProjectMenu';
 import { pressOpensRow } from '@/features/tree/row-press';
 
@@ -123,6 +124,17 @@ function AnswerBadge({ node, editor, getPos }: LabelProps) {
     </LabelFace>
   </span>;
 }
+/** The automation the draft is about: its face and its own way out. */
+function AutomationBadge({ node, editor, getPos }: LabelProps) {
+  const { t } = useTranslation('ui');
+  const id = String(node.attrs.id), name = id === 'new' ? t('input.newAutomation') : id;
+  return <span className="inline" data-label="automation" data-automation={id}>
+    <LabelFace kind="task" contentEditable={false} className={AUTOMATION_FACE} title={id === 'new' ? name : formatTask(id, String(node.attrs.name))}>
+      <AutomationLabelText id={id} name={String(node.attrs.name)} />
+      <LabelRemove name={t('coordinatorCard.removeTask', { id: name })} remove={() => removeLabel(editor, getPos)} />
+    </LabelFace>
+  </span>;
+}
 const SkillAvailability = createContext<SkillCatalog | null>(null);
 function SkillBadge({ node }: LabelProps) {
   const { t } = useTranslation('ui');
@@ -130,7 +142,7 @@ function SkillBadge({ node }: LabelProps) {
   // Still being read, a catalog has nothing to say about the skill yet.
   const warning = !catalog || catalog.status === 'loading' ? undefined : { usable: undefined, gone: t('input.skillsChanged'), unknown: skillsUnverified(t, catalog) }[skillStanding(catalog, String(node.attrs.name))];
   return <span className="inline" data-label="skill"><LabelFace kind="skill" contentEditable={false} title={warning} className={cn(warning && 'border-dashed border-warn text-warn')}>
-    <SkillMark />{node.attrs.name}</LabelFace></span>;
+    <UseMark kind="skill" />{node.attrs.name}</LabelFace></span>;
 }
 const atom = { group: 'inline', inline: true, atom: true, selectable: false, draggable: false } as const;
 function labelNode(name: string, attrs: Record<string, unknown>, view: Parameters<typeof labelView>[0], text: (attrs: Record<string, any>) => string) {
@@ -146,6 +158,7 @@ const TaskLabel = labelNode('taskLabel', { id: '', title: '' }, TaskBadge, a => 
 const AnswerLabel = labelNode('answerLabel', { question: '', task: '', n: '', name: '', answer: '' }, AnswerBadge, a => `${a.task} ${a.answer}`);
 const ReplyNode = labelNode('replyLabel', { id: '', answeredAt: '' }, ReplyBadge, () => '');
 const SkillLabel = labelNode('skillLabel', { name: '', invocation: '/' }, SkillBadge, a => `${a.invocation}${a.name}`);
+const AutomationNode = labelNode('automationLabel', { id: '', name: '' }, AutomationBadge, a => a.id === 'new' ? '' : a.id);
 
 export const composing = (event: KeyboardEvent, view?: EditorView) => !!view?.composing || isComposingKey(event);
 // Tiptap's Mac Ctrl+A/E move to the textblock's ends, skipping hardBreaks.
@@ -339,7 +352,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
   };
   const skillItems = (query: string): Item[] => {
     const foldedQuery = fold(query);
-    return (latest.current.catalog.status === 'ready' ? latest.current.catalog.skills : []).filter(skill => fold(`${skill.name} ${skill.description}`).includes(foldedQuery)).map(skill => ({ id: skill.name, apply: insert('skillLabel', skill), label: <><span className="flex flex-none items-center gap-1.5 font-medium"><SkillMark />{skill.name}</span><span className="min-w-0 flex-1 truncate text-muted">{skill.description}</span></> }));
+    return (latest.current.catalog.status === 'ready' ? latest.current.catalog.skills : []).filter(skill => fold(`${skill.name} ${skill.description}`).includes(foldedQuery)).map(skill => ({ id: skill.name, apply: insert('skillLabel', skill), label: <><span className="flex flex-none items-center gap-1.5 font-medium"><UseMark kind="skill" />{skill.name}</span><span className="min-w-0 flex-1 truncate text-muted">{skill.description}</span></> }));
   };
   const foundSnippets = (query: string, called: boolean, wanted: string | null): Found | null => {
     const { saved, example } = latest.current, all = findSnippets(saved?.length === 0 ? [example] : inUseOrder(saved ?? []), query, !called), named = categoriesOf(all);
@@ -381,7 +394,7 @@ export function LabelEditor({ draft, catalog, onSend, disabled, attaching, tall,
   const editor = useEditor({ immediatelyRender: true, content: draft.doc, autofocus: false,
     enableCoreExtensions: { keymap: false },
     extensions: [inputKeymap, StarterKit.configure({ heading: false, bold: false, italic: false, strike: false, code: false, codeBlock: false, blockquote: false, bulletList: false, orderedList: false, listItem: false, listKeymap: false, horizontalRule: false, link: false, underline: false, dropcursor: false, gapcursor: false, trailingNode: false }),
-      TaskLabel, AnswerLabel, SkillLabel, ReplyNode,
+      TaskLabel, AnswerLabel, SkillLabel, ReplyNode, AutomationNode,
       Extension.create({ name: 'atomSurface', addProseMirrorPlugins() { const editor = this.editor; return [new Plugin({ view: view => {
         const surface = atomSurface(editor, view);
         return { update: () => surface.schedule(), destroy: () => surface.disconnect() };

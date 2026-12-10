@@ -468,3 +468,14 @@ test("at the limit the brief says only why your turn came; a question is its lin
   expect(asks.textContent).toBe(`${i18n.t("ui:turn.question")}${question}`);
   expect(asked.querySelector("[data-turn-reason]")).toBeNull();
 });
+
+test("row hover uses targeted group classes instead of an inherited CSS custom property on the row head", () => {
+  const { container } = list();
+  const rowHead = head(container, "T1");
+  expect(rowHead.className).not.toContain("--row-ground");
+  expect(rowHead.className).toContain("group/strip-hover");
+  expect(rowHead.hasAttribute("data-picked")).toBe(false);
+  act(() => useViewStore.getState().openReader("T1"));
+  expect(rowHead.hasAttribute("data-picked")).toBe(true);
+  expect(rowHead.className).not.toContain("group/strip-hover");
+});

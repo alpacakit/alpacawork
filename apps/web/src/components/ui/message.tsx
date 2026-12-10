@@ -79,7 +79,7 @@ export function Message({ tone, size = "region", title, description, action, sec
   const block = size === "page" || size === "region";
   const mark = <Icon name={icon ?? look.icon} aria-hidden="true"
     className={cn("flex-none", look.color, tone === "waiting" && "animate-spin [animation-duration:1.4s]", size === "page" ? "size-7" : block ? "size-5" : "size-4")} />;
-  const buttons = (action || secondary) && <div className={cn("flex flex-wrap gap-2", block && "justify-center")}>
+  const buttons = (action || secondary) && <div data-message-actions className={cn("flex flex-wrap gap-2", block && "justify-center")}>
     {action && <ActionButton action={action} size={size} variant={block ? "default" : "outline"} />}
     {secondary && <ActionButton action={secondary} size={size} variant="outline" />}
   </div>;

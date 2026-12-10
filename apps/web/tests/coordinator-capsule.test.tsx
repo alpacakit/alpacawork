@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { CoordinatorCapsule } from '../src/features/coordinator/CoordinatorCapsule';
 import { fittingLabels, previewContent } from '../src/features/coordinator/DraftPreview';
+import * as labelFaceModule from '../src/features/coordinator/LabelFace';
 import { emptyDocument, taskLabel, textDocument, type Document, type Inline } from '../src/features/coordinator/editor/document';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { focusCoordinator } from '../src/features/coordinator/editor/draft';
@@ -18,7 +19,8 @@ vi.mock('../src/features/coordinator/editor/draft', async () => {
   }, () => source.value), focusCoordinator: vi.fn() };
 });
 const index = { byId: new Map() };
-vi.mock('../src/data/queries', () => ({ useWorkspaceWritable: () => true, useWriteDisabled: () => false, useEveryTaskIndex: () => index, taskIndex: () => index, useReferenceRow: (id: string) => ({ task: index.byId.get(id), error: null, pending: false }), useProjects: () => [] }));
+const noProjects: never[] = [];
+vi.mock('../src/data/queries', () => ({ useWorkspaceWritable: () => true, useWriteDisabled: () => false, useEveryTaskIndex: () => index, taskIndex: () => index, useReferenceRow: (id: string) => ({ task: index.byId.get(id), error: null, pending: false }), useProjects: () => noProjects }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => ({ 'coordinatorCard.draft': 'Draft', 'coordinatorCard.attached': 'Attachments only', 'ui:input.placeholderFolded': 'Ask for anything here' })[key] ?? key }) }));
 // The preview reads task labels from the workspace shown; none of these tasks is in it, so labels keep their own titles.
 const workspace = createWorkspaceStore({ tasks: [], info: { counts: { children: {} } } } as unknown as WorkspaceData);
@@ -111,4 +113,48 @@ for (const admission of ['rejected', 'retained', 'retired'] as const) test(`fold
   expect(send).toHaveBeenCalledOnce();
   expect(focusCoordinator).toHaveBeenCalledTimes(admission === 'rejected' ? 1 : 0);
   expect(source.value.doc).toEqual(textDocument('Keep these words'));
+});
+
+test('draft preview avoids extra LabelFace commits when ResizeObserver measures fitting or overflowing labels', () => {
+  const observers: ResizeObserverCallback[] = [];
+  const origRO = globalThis.ResizeObserver;
+  class FakeRO implements ResizeObserver {
+    constructor(cb: ResizeObserverCallback) { observers.push(cb); }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  globalThis.ResizeObserver = FakeRO as unknown as typeof ResizeObserver;
+  let containerWidth = 300;
+  const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    let width = 0;
+    if (this.hasAttribute('data-capsule-draft')) width = containerWidth;
+    else if (this.hasAttribute('data-preview-measure')) width = 80;
+    else if (this.hasAttribute('data-label-title')) width = 30;
+    else if (this.hasAttribute('data-preview-counter')) width = 20;
+    return { width, height: 20, top: 0, left: 0, right: width, bottom: 20, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+  });
+  const labelFace = vi.spyOn(labelFaceModule, 'LabelFace');
+  try {
+    draft(doc(taskLabel({ id: 'T111', title: 'One' }), taskLabel({ id: 'T112', title: 'Two' })));
+    const view = render(<CoordinatorCapsule />, { wrapper });
+    const initialCalls = labelFace.mock.calls.length;
+    expect(initialCalls).toBeGreaterThan(0);
+
+    // Firing ResizeObserver when all labels fit applies minWidth directly without redrawing LabelFace.
+    act(() => { for (const cb of observers) cb([], {} as ResizeObserver); });
+    expect(labelFace).toHaveBeenCalledTimes(initialCalls);
+    expect(view.container.querySelector<HTMLElement>('[data-capsule-label="taskLabel"]')?.style.minWidth).toBe('50px');
+    expect(view.container.querySelector('[data-capsule-more]')).toBeNull();
+
+    // Narrowing to fit only 1 label updates the overflow counter while reusing memoized LabelFace elements.
+    containerWidth = 90;
+    act(() => { for (const cb of observers) cb([], {} as ResizeObserver); });
+    expect(view.container.querySelector('[data-capsule-more]')?.textContent).toBe('+1');
+    expect(labelFace).toHaveBeenCalledTimes(initialCalls);
+  } finally {
+    rectSpy.mockRestore();
+    labelFace.mockRestore();
+    globalThis.ResizeObserver = origRO;
+  }
 });

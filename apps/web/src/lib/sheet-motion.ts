@@ -69,7 +69,7 @@ export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = scre
 
 /**
  * The live sheet closes immediately; an inert copy completes the same departure for both surfaces. `unname` takes from
- * the copy what makes the surfaces it carries findable, as crossfade's does.
+ * the copy what makes the surfaces it carries findable.
  */
 export function leaveSheet(el: HTMLElement, speed?: number, unname?: (copy: HTMLElement) => void) {
   if (!el.isConnected || typeof el.animate !== 'function' || document.hidden) return;

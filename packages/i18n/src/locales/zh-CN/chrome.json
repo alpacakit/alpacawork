@@ -15,8 +15,25 @@
     "waiting_other": "$t(tree:home.turn)：{{count}}",
     "withCounts": "({{counts}}) {{page}}"
   },
+  "face": {
+    "analysis": "分析",
+    "automations": "自动化",
+    "automationsAttention_other": "{{count}} 个自动化需要处理",
+    "label": "画面",
+    "use": "使用"
+  },
   "gathered": {
     "markAllRead": "全部标为已读"
+  },
+  "howItWorks": {
+    "button": "工作方式",
+    "child": "子任务的负责人把结果交给父任务的负责人，而不是交给你。",
+    "coordinator": "与你聊天的 AI。把你的请求变成任务，交给负责人。",
+    "hide": "隐藏此按钮",
+    "hideHint": "可在{{settings}} → {{tab}}的“{{name}}”中重新显示。",
+    "member": "负责人在需要时叫来帮忙的 AI。结果交回给负责人。",
+    "owner": "每个任务一个 AI。负责推进工作，并向你发送问题和报告。大的工作会拆成子任务。",
+    "title": "谁做什么"
   },
   "limits": {
     "barLabel": "AI 用量上限：{{agent}}，{{window}} 已用 {{percent}}",
@@ -37,10 +54,10 @@
     "refreshFailed": "无法刷新 AI 用量上限",
     "refreshing": "正在刷新…",
     "reset": {
+      "at": "{{when}} 重置",
       "compactHours": "{{hours}} 小时 {{minutes}} 分后",
       "compactMinutes_other": "{{count}} 分钟后",
       "compactWholeHours": "{{hours}} 小时后",
-      "at": "{{when}} 重置",
       "done": "已重置（尚未读取新的用量）",
       "inHours": "{{hours}} 小时 {{minutes}} 分后重置",
       "inMinutes_other": "{{count}} 分钟后重置",
@@ -129,15 +146,5 @@
   "toolbar": {
     "searchLabel": "搜索任务",
     "searchPlaceholder": "搜索标题、正文或 ID"
-  },
-  "howItWorks": {
-    "button": "工作方式",
-    "title": "谁做什么",
-    "coordinator": "与你聊天的 AI。把你的请求变成任务，交给负责人。",
-    "owner": "每个任务一个 AI。负责推进工作，并向你发送问题和报告。大的工作会拆成子任务。",
-    "member": "负责人在需要时叫来帮忙的 AI。结果交回给负责人。",
-    "child": "子任务的负责人把结果交给父任务的负责人，而不是交给你。",
-    "hide": "隐藏此按钮",
-    "hideHint": "可在{{settings}} → {{tab}}的“{{name}}”中重新显示。"
   }
 }

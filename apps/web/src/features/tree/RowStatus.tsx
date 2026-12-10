@@ -27,7 +27,7 @@ import { turnReasonKey, turnSentence } from "@/features/reader/TurnReason";
 import { causeSentence, runCauseKey, type ErrorCause } from "@/domain/run-labels";
 import { formatNoticeTime } from "@/domain/time";
 import { resetDisplayMinute } from "@/domain/limits";
-import { useNow } from "@/state/clock";
+import { useClockValue, useNow } from "@/state/clock";
 import { useOfflineShown } from "@/data/reach";
 import { cn } from "@/lib/utils";
 
@@ -56,37 +56,25 @@ const length = (ms: number, t: T) => {
  */
 export function StatusTime({ task }: { task: Task }) {
   const { t } = useTranslation("tree");
-  const now = useNow();
-  const offline = useOfflineShown();
-  // The time a running line ends at offline; online it runs to now, so the feed's arrivals change nothing here.
-  const receivedAt = useConnection((state) => offline ? state.lastReceivedAt : null);
   const { status } = task.rowFacts;
+  const working = representedWork(task) || status?.kind === "running";
+  const visible = status && saysStatus(task, status.kind) ? status : null;
+  const elapsed = useClockValue(now => !working && visible?.kind === "since" ? length(now - visible.at, t) : null);
   const order = useOrderWord(task);
   if (!saysRuns(task)) return null;
   // A task that waits for others to finish says which, in place of "Queued" (or of nothing, before it is asked to
   // work); a Run running, here or below it, an unclear state or a stop's time keep their place. Its press lists them by title.
-  if (order && !representedWork(task) && (!status || status.kind === "queued")) return <TimeTip data={{ "data-row-status": "order" }} shown={order.shown} heading={t("reader:order.tip")}
+  if (order && !working && (!status || status.kind === "queued")) return <TimeTip data={{ "data-row-status": "order" }} shown={order.shown} heading={t("reader:order.tip")}
     long={order.shown} body={close => <OrderTipBody items={order.items} onFollow={id => followOrder(close, id)} />} className="text-ink" />;
-  if (representedWork(task) || status?.kind === "running") return <WorkTime task={task} at={offline ? receivedAt ?? null : undefined} />;
-  if (!status || !saysStatus(task, status.kind)) return null;
-  const [shown, long, quiet] = (() => {
-    switch (status.kind) {
-      case "queued": {
-        const shown = t("status.queued");
-        return [shown, shown, false];
-      }
-      case "unclear": {
-        const shown = warningWord(task.rowFacts.warning, t);
-        return [shown, shown, false];
-      }
-      case "since": {
-        const shown = length(now - status.at, t);
-        return [shown, t(task.rowFacts.kind?.kind === "stopped" || task.rowFacts.kind?.kind === "followup"
-          ? "status.long.reason" : "status.long.since", { length: shown }), true];
-      }
-    }
-  })();
-  return <TimeTip data={{ "data-row-status": status.kind }} shown={shown} heading={status.kind === "since" ? t("status.tip.elapsed") : null}
+  if (working) return <WorkTime task={task} />;
+  if (!visible) return null;
+  const { kind } = visible;
+  const shown = kind === "queued" ? t("status.queued") : kind === "unclear" ? warningWord(task.rowFacts.warning, t) : elapsed;
+  if (shown === null) return null;
+  const quiet = kind === "since";
+  const long = quiet ? t(task.rowFacts.kind?.kind === "stopped" || task.rowFacts.kind?.kind === "followup"
+    ? "status.long.reason" : "status.long.since", { length: shown }) : shown;
+  return <TimeTip data={{ "data-row-status": kind }} shown={shown} heading={quiet ? t("status.tip.elapsed") : null}
     long={long} className={quiet ? "text-muted" : "text-ink"} />;
 }
 
@@ -110,15 +98,17 @@ export function RunningRuns({ task }: { task: Task }) {
  * own part. The walk under the task follows the data (domain/usage taskWorkTime), and the clock only adds the running Runs'
  * time to it, so a tick never walks the tree. Before any Run has started there is no time yet, and the row says it runs.
  */
-/** `at`: out of reach, the time the work time stands at (the last receipt), or null when nothing was received. */
-function WorkTime({ task, at }: { task: Task; at?: number | null }) {
+function WorkTime({ task }: { task: Task }) {
   const { t } = useTranslation("tree");
   const index = useTaskIndexFor(task.id);
   const people = usePeopleStatusFor(task.id);
   const times = useMemo(() => taskWorkTime(task.id, index, people.runsByTask), [task.id, index, people]);
-  const ticking = useNow(), now = at ?? ticking, still = at !== undefined;
+  const still = useOfflineShown();
+  const receivedAt = useConnection(state => still ? state.lastReceivedAt ?? null : null);
+  const hasTime = times.subtree.doneMs !== 0 || times.subtree.runningSince.length > 0;
+  const now = useClockValue(now => !hasTime ? null : still ? receivedAt : now);
   const data = { "data-row-status": "running" } as const;
-  if ((!times.subtree.doneMs && !times.subtree.runningSince.length) || at === null) {
+  if (now === null) {
     const empty = representedWork(task) ?? "running";
     const shown = t(`status.${empty}`);
     return <TimeTip data={{ "data-row-status": empty }} shown={shown} heading={null} long={shown} className={empty === "queued" && !still ? "text-ink" : "text-muted"} />;
@@ -272,7 +262,7 @@ function ReasonBadge({ found }: { found: AwaitedReasons }) {
   const { word, turn, tone } = useTaskLook(first);
   // Its words and their mark in one colour, the badge's (tokens.css); a failure keeps its mark's own red.
   const words = turn ? "text-turn-badge-words" : "text-badge-words";
-  const shown = found.count > 1 ? t("awaitedCount", { word, count: found.count }) : word;
+  const shown = found.count > 1 ? t("awaitedCount", { replace: { word, count: found.count } }) : word;
   // It stands before the counts and gives way last of the row's end: it is why the row is looked at. Its ground already
   // says it can be pressed, so a pointer on it, or its tip open, deepens the ground, with no underline.
   return <span className="flex min-w-0 shrink-[0.0001] items-baseline">
@@ -360,13 +350,15 @@ function KindWord({ task }: { task: Task }) {
 /** A stopped run's recognized cause (a usage limit, a busy model) by its name; hover says it in full, with when a limit lifts. */
 function CauseWord({ cause }: { cause: ErrorCause }) {
   const { t, i18n } = useTranslation("ui");
-  const now = useNow();
+  const title = useClockValue(now => causeSentence(cause, t, now, i18n.language));
   const name = t(`tree:status.cause.${runCauseKey[cause.cause]}`);
   // A limit still in force says when it lifts, shortly ("11/29 10:00"), so the list alone tells whether to wait. The
   // name gives way with "…" on a narrow row; the time does not, as it is what the row is read for.
-  const at = resetDisplayMinute(cause.resetsAt ?? null, now);
-  const until = at === null ? null : formatNoticeTime(new Date(at).toISOString(), i18n.language, new Date(now));
-  return <span data-row-kind="stopped" data-row-cause={cause.cause} title={causeSentence(cause, t, now, i18n.language)}
+  const until = useClockValue(now => {
+    const at = resetDisplayMinute(cause.resetsAt ?? null, now);
+    return at === null ? null : formatNoticeTime(new Date(at).toISOString(), i18n.language, new Date(now));
+  });
+  return <span data-row-kind="stopped" data-row-cause={cause.cause} title={title}
     className="flex min-w-0 shrink-[0.0001] items-baseline gap-x-1">
     <span className="min-w-0 truncate">{name}</span>
     {until && <span data-row-until className="flex-none whitespace-nowrap">{t("tree:status.causeUntil", { when: until })}</span>}

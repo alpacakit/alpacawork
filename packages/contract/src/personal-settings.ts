@@ -42,6 +42,8 @@ export const personalSettings = [
   ] },
   { key: 'update.confirm', group: 'display', owner: 'person', kind: 'checkbox', defaultValue: true,
     labelKey: 'settings.personal.updateConfirm', shownWhenChanged: true },
+  { key: 'automations.builtinNoticeSeen', group: 'display', owner: 'person', kind: 'checkbox', defaultValue: false,
+    labelKey: 'settings.personal.builtinNoticeSeen', hidden: true },
   { key: 'push.review', group: 'notifications', owner: 'person', kind: 'checkbox', defaultValue: true,
     labelKey: 'settings.personal.pushReview' },
   { key: 'push.question', group: 'notifications', owner: 'person', kind: 'checkbox', defaultValue: true,

@@ -1,0 +1,90 @@
+import { automationIdSchema } from "@alpacawork/contract/automation";
+
+/**
+ * Where the automations face stands, as the URL says it (`face=automations`): the table, calendar, or run history. One automation is not a place of the face: it opens in the reader's window
+ * over whatever face is shown (`OpenAutomation`), as a task does.
+ */
+export type AutomationsPane = "list" | "calendar" | "runs";
+export const triggers = ["schedule", "state", "message", "run", "signal"] as const;
+export const states = ["todo", "doing", "waiting", "held", "done", "stopped"] as const;
+export const conditions = ["with", "without"] as const;
+export const actions = ["tasks", "ai", "send", "local", "report"] as const;
+export const results = ["ran", "failed", "tasks", "all"] as const;
+export const hooks = ["http", "cli"] as const;
+export type AutomationsPlace = {
+  tab: AutomationsPane;
+  trigger?: typeof triggers[number];
+  from?: typeof states[number];
+  to?: typeof states[number];
+  by?: "human" | "ai" | "owner" | "member";
+  hook?: typeof hooks[number];
+  condition?: typeof conditions[number];
+  action?: typeof actions[number];
+  result?: typeof results[number];
+};
+
+export const automationsHome: AutomationsPlace = { tab: "list" };
+
+type Values = { get: (key: string) => string | null };
+const choice = <T extends string>(values: readonly T[], value: string | null) => values.find(each => each === value);
+
+/** Keep only refinements belonging to the selected trigger. */
+export function automationPlace(place: AutomationsPlace): AutomationsPlace {
+  const trigger = place.tab === "calendar" ? "schedule" : place.trigger;
+  return { tab: place.tab, trigger, condition: place.condition, action: place.action,
+    result: place.result === "ran" ? undefined : place.result,
+    from: trigger === "state" ? place.from : undefined, to: trigger === "state" ? place.to : undefined,
+    by: trigger === "message" ? choice(["human", "ai"] as const, place.by ?? null)
+      : trigger === "run" ? choice(["owner", "member"] as const, place.by ?? null) : undefined,
+    hook: trigger === "signal" ? place.hook : undefined };
+}
+
+/** The automations face the URL names, or null on another face. */
+export function readAutomations(url: Values): AutomationsPlace | null {
+  if (url.get("face") !== "automations") return null;
+  const tab = url.get("automations");
+  return automationPlace({ tab: tab === "calendar" || tab === "runs" ? tab : "list",
+    trigger: choice(triggers, url.get("trigger")), from: choice(states, url.get("from")), to: choice(states, url.get("to")),
+    by: choice(["human", "ai", "owner", "member"] as const, url.get("by")), hook: choice(hooks, url.get("hook")),
+    condition: choice(conditions, url.get("condition")), action: choice(actions, url.get("action")),
+    result: tab === "runs" ? choice(results, url.get("result")) : undefined });
+}
+
+const FILTER_KEYS = ["trigger", "from", "to", "by", "hook", "condition", "action", "result"] as const;
+export const AUTOMATIONS_KEYS = ["face", "automations", ...FILTER_KEYS] as const;
+/** The URL's values for a place, in one order. */
+export function automationsValues(place: AutomationsPlace | null): [typeof AUTOMATIONS_KEYS[number], string][] {
+  if (!place) return [];
+  const values: ReturnType<typeof automationsValues> = [["face", "automations"]];
+  if (place.tab !== "list") values.push(["automations", place.tab]);
+  for (const key of FILTER_KEYS) {
+    const value = place[key];
+    if (value && (key !== "result" || place.tab === "runs")) values.push([key, value]);
+  }
+  return values;
+}
+
+/** Each tab is a step. Changing the trigger from the calendar falls back to the list as part of that filter edit. */
+export function automationsMoved(before: AutomationsPlace | null, after: AutomationsPlace | null): boolean {
+  if (!before || !after) return before !== after;
+  if (before.tab === after.tab) return false;
+  return before.tab !== "calendar" || after.tab !== "list" || after.trigger === "schedule";
+}
+
+/** What of the automation open is shown: what it does (`about`), its runs (`log`), its files (`code`). */
+export type AutomationPane = "about" | "log" | "code";
+/** The automation open in the reader's window (`automation=A12`, its pane as `automationTab`), on any face. */
+export type OpenAutomation = { id: string; pane: AutomationPane };
+
+export const OPEN_AUTOMATION_KEYS = ["automation", "automationTab"] as const;
+/** The automation the URL opens, or null. */
+export function readOpenAutomation(url: Values): OpenAutomation | null {
+  const id = url.get("automation");
+  if (id === null || !automationIdSchema.safeParse(id).success) return null;
+  const tab = url.get("automationTab");
+  return { id, pane: tab === "log" || tab === "code" ? tab : "about" };
+}
+export function openAutomationValues(open: OpenAutomation | null): [typeof OPEN_AUTOMATION_KEYS[number], string][] {
+  if (!open) return [];
+  return open.pane === "about" ? [["automation", open.id]] : [["automation", open.id], ["automationTab", open.pane]];
+}

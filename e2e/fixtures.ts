@@ -101,7 +101,7 @@ export async function settleMotion(page: Page, area?: Locator, finiteOnly = fals
     return { state: animation.playState, endTime: animation.effect?.getComputedTiming().endTime ?? null,
       name: 'animationName' in animation ? String(animation.animationName) : null,
       placeholder: target instanceof Element && target.matches('.animate-placeholder') && !!target.closest('[data-skeleton]'),
-      liveMark: target instanceof Element && target.parentElement?.matches('svg[data-live-mark]') === true,
+      liveMark: target instanceof Element && target.matches('svg') && target.parentElement?.matches('[data-live-mark]') === true,
       runningStep: target instanceof Element && target.matches('[data-run-step-mark]') && target.closest('[data-run-step="running"]') !== null,
       workMark: target instanceof Element && target.closest('[data-work-mark]') !== null,
       workingPill: target instanceof Element && target.closest('[data-coordinator-pill-state="running"]') !== null,

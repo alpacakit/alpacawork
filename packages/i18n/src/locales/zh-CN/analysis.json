@@ -36,17 +36,17 @@
     "more": "其他​应用",
     "numbers": "显示的数字（最多 {{limit}} 个）",
     "passed": "无需返工即完成",
+    "postCancel": "取消",
+    "postClose": "知道了",
     "postCopied": "已将图片复制到剪贴板。请在 {{name}} 的发帖页面粘贴",
     "postFinished_other": "最近 {{days}} 天，我交给 AI 的工作完成了 {{value}} 件",
     "postFinishedAll_other": "到目前为止，我交给 AI 的工作完成了 {{value}} 件",
     "postHintCopy": "会将图片复制到剪贴板。请在发帖页面粘贴。",
     "postHintSave": "会保存图片。请在发帖页面添加。",
-    "postPreparing": "正在准备图片…",
-    "postOpensIn": "{{count}} 秒后打开 {{name}}",
-    "postOpenNow": "立即打开",
     "postOpen": "打开 {{name}}",
-    "postCancel": "取消",
-    "postClose": "知道了",
+    "postOpenNow": "立即打开",
+    "postOpensIn": "{{count}} 秒后打开 {{name}}",
+    "postPreparing": "正在准备图片…",
     "postSave": "已保存图片。请在 {{name}} 的发帖页面添加",
     "postShare": "最近 {{days}} 天，我交给 AI 的工作有 {{value}} 无需返工即完成",
     "postShareAll": "到目前为止，我交给 AI 的工作有 {{value}} 无需返工即完成",
@@ -80,8 +80,8 @@
     "laterTip": "各任务首次验收之后返工和等待的部分",
     "meant": "是否符合预期",
     "noFixes": "此期间没有已分类的修改。",
-    "noQuestions": "无提问即直接采用",
     "none": "此期间没有可显示的内容。",
+    "noQuestions": "无提问即直接采用",
     "ofFixes_one": "你要求的 {{count}} 项修改中（按类别）",
     "ofFixes_other": "你要求的 {{count}} 项修改中（按类别）",
     "ofItems_one": "已回答的 {{count}} 项中",
@@ -129,8 +129,6 @@
   "colon": "：",
   "day": "{{day}}（{{weekday}}）",
   "def": {
-    "waitingForUserText": "各区间及整个期间结束时（今天为当前）等待你确认或回答的任务数。不包括搁置中的任务",
-    "waitAgesText": "当时正在等待的任务按已等待天数所占的比例。从等待确认直接转为等待回答（或反过来）时，从最初开始等待时算起",
     "acceptedText": "你验收的任务。无需返工的比例、耗时、提交确认次数、向你提出的问题和相关 PR 只统计已验收的任务",
     "acceptsText": "你将任务设为完成的次数，也包括不在待验收状态的任务",
     "after": "工作中追加的指示不计入。比例在验收 10 个以上时才显示。",
@@ -184,13 +182,15 @@
     "toolText": "执行命令、读写文件等。不含子智能体内的调用",
     "two": "确认中没有退回也没有追加指示",
     "usedTasksText": "该 AI 运行过的任务。一个任务由多个模型运行时各计一次，所以合计可能多于已结束的任务",
+    "waitAgesText": "当时正在等待的任务按已等待天数所占的比例。从等待确认直接转为等待回答（或反过来）时，从最初开始等待时算起",
+    "waitingForUserText": "各区间及整个期间结束时（今天为当前）等待你确认或回答的任务数。不包括搁置中的任务",
     "wastedShareText": "全部令牌中浪费部分所占的百分比",
     "wastedTokensText": "已中止的任务，以及当前待验收或搁置的任务（含子任务）所用的令牌。按当前状态统计，因此验收或中止任务后，过去各天的数字也会变化",
     "youText": "等待确认（等你确认的时间）和等待回答（等你回答问题的时间）"
   },
   "face": {
-    "empty": "还没有记录。委托任务后，从当天起，完成的任务和 AI 使用量会显示在这里。",
     "analysis": "分析",
+    "empty": "还没有记录。委托任务后，从当天起，完成的任务和 AI 使用量会显示在这里。",
     "label": "界面",
     "use": "使用"
   },
@@ -203,6 +203,14 @@
     "label": "{{marks}}。打开分析",
     "marks_other": "今天完成 {{count}} 个（无需返工 {{passed}} 个）"
   },
+  "judgments": {
+    "accepts": "验收",
+    "answers": "回答问题",
+    "count": "次数",
+    "sendBacks": "退回",
+    "stops": "中止或搁置",
+    "title": "你的判断"
+  },
   "lead": {
     "ever": "全部期间 {{value}}"
   },
@@ -211,14 +219,6 @@
     "perFinished": "每个结束的任务",
     "perTask": "每个",
     "wastedShare": "浪费比例"
-  },
-  "judgments": {
-    "title": "你的判断",
-    "answers": "回答问题",
-    "accepts": "验收",
-    "sendBacks": "退回",
-    "stops": "中止或搁置",
-    "count": "次数"
   },
   "list": {
     "asOfDay": "截至 {{day}} 结束时",
@@ -230,9 +230,9 @@
     "empty": "没有任务",
     "more_other": "显示其余 {{count}} 个",
     "outcome": "结果",
+    "resize": "宽度（左右方向键）",
     "task": "任务",
-    "usedTitle": "{{name}} 的任务",
-    "resize": "宽度（左右方向键）"
+    "usedTitle": "{{name}} 的任务"
   },
   "look": {
     "label": "显示",
@@ -278,17 +278,17 @@
     "failed-run": "失败的运行",
     "fan-out": "本可一次完成却逐个执行",
     "idle": "无任何进展",
+    "large-output": "较大的工具输出",
     "limit-hit": "达到时间上限被中止",
     "long-step": "耗时的步骤",
     "long-wait": "长时间等待回答",
+    "outputChars": "{{count, number}} 个字符",
     "queue-wait": "排队等待",
     "repeated-failure": "重复同一失败",
     "repeated-question": "重复同一提问",
     "rework": "返工",
-    "large-output": "较大的工具输出",
-    "same-test-same-commit": "在同一工作树上重复测试",
-    "outputChars": "{{count, number}} 个字符",
-    "same-result": "重复执行结果相同的操作"
+    "same-result": "重复执行结果相同的操作",
+    "same-test-same-commit": "在同一工作树上重复测试"
   },
   "same": "±0",
   "sep": " · ",
@@ -406,18 +406,18 @@
     "usedLaunches": "使用的启动",
     "wasted": "浪费的令牌",
     "wastedStalled": "待验收或搁置",
-    "wastedStoppedWithin": "其中已中止",
-    "wastedStalledWithin": "其中待验收或搁置"
+    "wastedStalledWithin": "其中待验收或搁置",
+    "wastedStoppedWithin": "其中已中止"
+  },
+  "waitAges": {
+    "atLeast7Days": "7 天及以上",
+    "from1To3Days": "1–3 天",
+    "from3To7Days": "3–7 天",
+    "title": "等待天数",
+    "under1Day": "不到 1 天"
   },
   "waitingForUser": {
     "title": "等待你处理的任务"
-  },
-  "waitAges": {
-    "title": "等待天数",
-    "under1Day": "不到 1 天",
-    "from1To3Days": "1–3 天",
-    "from3To7Days": "3–7 天",
-    "atLeast7Days": "7 天及以上"
   },
   "waits": {
     "away": "不在",

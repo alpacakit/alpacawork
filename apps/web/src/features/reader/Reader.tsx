@@ -3,16 +3,18 @@ import { useCheckCatalog } from "@/state/check-catalog";
 import { TaskStats } from "./turns/TaskStats";
 import { TurnWordsScope } from "./turns/task-facts";
 import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
+import { AutomationWindow } from "@/features/automations/AutomationWindow";
+import { TaskAutomationRuns } from "@/features/automations/TaskAutomationRuns";
 import { endTime } from '@/features/telemetry/count';
-import { markRead, useReadReady } from "@/state/read-store";
+import { useObserveRead } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
 import { ReaderSwipe } from './swipe-answer';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { windowBox, WindowWidthHandle } from "@/features/shell/docked-window";
 import { openTaskLink } from "@/state/bootstrap";
 import { closeReaderStep, isTurnSequenceNavigation } from "@/state/history-step";
-import { LiveReaderPeopleContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useReadState, useTaskDetail, useReaderTask, useWorkspaceInfo } from "@/data/queries";
+import { LiveReaderPeopleContext, ReaderPeopleScopeContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useTaskDetail, useTaskHistoryDisplay, useTaskRefreshing, useReaderTask, useWorkspaceInfo } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { historyWindowRefused, moveHistoryToLatest } from "@/data/history-resource";
 import { useQueryClient } from "@tanstack/react-query";
@@ -26,8 +28,10 @@ import { VIEW_BESIDE_WIDTH } from "./viewer/viewer-layout";
 import { ResponsibleSection } from "@/features/forms/ResponsibleInputs";
 import { MoveSection } from "@/features/forms/MoveInputs";
 import { HoldKey } from "./HoldKey";
+import { ReaderTitle } from "./ReaderTitle";
 import { TaskActions } from "./TaskActions";
-import { FrameButtons, ReaderHeader, readerHeadBox, ReaderTitle } from "./ReaderHeader";
+import { FrameButtons, ReaderHeader, readerHeadBox } from "./ReaderHeader";
+import { OriginLine } from "./OriginLine";
 import { ContextPage, ReportFeed } from "./ReportFeed";
 import { COLUMN, looksWide } from "./reading-column";
 import { FilesTab } from "./files/FilesTab";
@@ -41,17 +45,15 @@ import { Loadable, ReadFailure, ReadNote, ReadRetryContext } from "@/components/
 import { useConnection } from "@/data/connection";
 import { cn } from "@/lib/utils";
 import { hidesHeldContent } from "./ReaderReadState";
-import { appear, crossfade, moveAcross, useFadeIn } from "@/lib/motion";
+import { appear, moveAcross } from "@/lib/motion";
 import { later } from "@/lib/later";
 import { usePanelGoing } from "./panel-going";
-import { cardFlying } from "./departure";
-import { unnameReader } from "./reader-copy";
 import { useReaderHeaderAway } from "./reader-header-away";
 import { useWheelBack } from "./wheel-back";
 import { useReaderReportPosition } from "./reading-position";
 import { cancelWorkAfterSend } from "./work-after-send";
 import { useReaderRestoration } from "./reading-restoration";
-import { PLACEHOLDER_WAIT_MS, RegionSkeleton } from "@/components/ui/skeleton";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadingLine } from "@/features/chrome/ProgressLine";
 import { TurnReason } from "./TurnReason";
 import { ReaderPanel, ReaderPanelSlot } from "./ReaderPanel";
@@ -80,6 +82,14 @@ function LiveReaderPeople({ id, children }: { id: string; children: ReactNode })
 }
 
 export function Reader({ mode, overlapping = false, canDock = mode === "docked" }: { mode: ReaderMode; overlapping?: boolean; canDock?: boolean }) {
+  const automation = useViewStore((state) => state.automation?.id ?? null);
+  const whole = useViewStore((state) => state.reader.whole === true);
+  // An automation open stands in the same window a task does (its frame, width, Expand and ×), with its own head.
+  if (automation) return <ReaderFrame sheet={mode === "sheet"} whole={whole}><AutomationWindow key={automation} id={automation} mode={mode} canDock={canDock} /></ReaderFrame>;
+  return <TaskReader mode={mode} overlapping={overlapping} canDock={canDock} />;
+}
+
+function TaskReader({ mode, overlapping, canDock }: { mode: ReaderMode; overlapping: boolean; canDock: boolean }) {
   const { t } = useTranslation("reader");
   const selected = useViewStore((state) => state.selected);
   const people = useReaderPeople(selected);
@@ -106,11 +116,10 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   const card = useMemo(() => reader.open && selected ? { taskId: selected } : null, [reader.open, selected, cardVersion]);
   const sitting = <ReaderSitting key="sitting" card={card} taskId={task?.id} byHand={!reader.turnSequence} />;
   // The row shows the header at once; the about and files panes wait for the opened view (body, log, files, requests).
-  const { detail, failure, refreshing, query: view, assessment, fetching, viewSettled, presentation, retry: retryRead } = useTaskDetail(open ? task : undefined, pane === "task");
+  const { detail, failure, query: view, assessment, fetching, viewSettled, presentation, retry: retryRead } = useTaskDetail(open ? task : undefined, pane === "task");
   // The reports do not wait for it: a held History is drawn with the row, and what only the view says (its questions,
   // its review band, its images) joins it when the view arrives.
   const root = useWorkspaceInfo((info) => info.root);
-  const history = useReadState(["task-history", root, open && pane === "task" && task ? task.id : ""]);
   const client = useQueryClient();
   // When the wait for what the reader shows began: this opening, of this task, on this pane. Its placeholders, one
   // taking over from another as the reads move on (RegionSkeleton), keep this one time. With nothing of History held as
@@ -123,19 +132,14 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   // Waited once, it is not waited for again: a view read again after it failed leaves what was drawn.
   if (detail || !view.isPending) waiting.current.waited = true;
   const waits = first && !waiting.current.waited;
-  const reports = useMemo(() => detail ?? (open && pane === "task" && task && history.assessment.display && !waits ? rowDetail(task) : undefined),
-    [detail, open, pane, task, history.assessment.display, waits]);
+  const history = useTaskHistoryDisplay(root, open && pane === "task" && task ? task.id : "", !waits);
+  const reports = useMemo(() => detail ?? (open && pane === "task" && task && history.display && !waits ? rowDetail(task) : undefined),
+    [detail, open, pane, task, history.display, waits]);
   // What was read is shown as its group's assessment allows; the held DOM stays mounted either way.
   const offline = useConnection((state) => state.offline);
   const hidden = hidesHeldContent(assessment, fetching, !!detail) && !(pane === "task" && reports);
-  const readReady = useReadReady();
   // Navigation may precede the personal checkpoint. A currently visible, qualified reader owns that later observation.
-  useEffect(() => {
-    if (open && readReady && !hidden && assessment.project && detail) void markRead(task!.id);
-  }, [open, readReady, hidden, assessment.project, detail?.id, task?.id]);
-  // Another pane's first read fades in where it lands, as History's does (ReportFeed).
-  const column = useRef<HTMLDivElement>(null);
-  useFadeIn(column, open && pane !== "task" && !detail);
+  useObserveRead(task?.id, !!(open && !hidden && assessment.project && detail && detail.id === task?.id));
   // A new task or pane starts at the top; the report position below retains the row being read across live updates.
   const content = useRef<HTMLDivElement>(null);
   // Where the card is read, its head over the reports: a sideways finger anywhere on it swipes the card (ReaderSwipe).
@@ -166,36 +170,6 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
     }
     wasOpen.current = open;
   }, [open, mode, openedByPress]);
-  // Another task shown in the open reader (a row pressed, a reference followed, Back), in a window or a phone's sheet: the
-  // reader stays, what it showed dissolves into what it shows now, its reading column moving a little in the same turn
-  // (crossfade). Another pane of the same task (a tab chosen) is the same turn under the head: the title and its tabs
-  // stay, the tab's grey sliding along them (TabMarker), and what was read under them dissolves into the pane chosen on
-  // the same time, so the ground arrives as the new pane settles. It is seen as the store turns, before React draws the
-  // other task or pane. Another task dissolves in once it is drawn (readerDrawn): its reads may still be on the way, and
-  // what was shown stays until then, for as long as a placeholder would wait. While an answered card's stamped copy is over it (held, then flying away: departure.ts), the
-  // card has already been shown leaving: nothing more goes.
-  useEffect(() => useViewStore.subscribe((view, before) => {
-    if (!view.reader.open || !before.reader.open || cardFlying()) return;
-    if (view.selected !== before.selected) crossfade(box.current, { content: "[data-reader-content]", ready: unnameReader,
-      drawn: { done: () => readerDrawn(box.current, view.selected), within: PLACEHOLDER_WAIT_MS } });
-    else if (view.reader.pane !== before.reader.pane) crossfade(box.current, { content: "[data-reading-column]", ready: (copy, find) => {
-      // Only what was read is drawn, on the reader's own ground over all of the pane chosen; it is cut where the live
-      // title and tabs stand once that pane is drawn at its own place (scrolled back up, they come down into view), so
-      // they always show, the tab's grey sliding along them.
-      unnameReader(copy);
-      copy.style.visibility = "hidden";
-      const read = find("[data-reader-content]"), live = box.current;
-      if (!read || !live) return;
-      Object.assign(read.style, { visibility: "visible", backgroundColor: getComputedStyle(live).backgroundColor });
-      find("[data-head-title]")?.style.setProperty("visibility", "hidden");
-      const cut = () => {
-        const head = live.querySelector("[data-head-title]")?.getBoundingClientRect().bottom ?? 0, top = read.getBoundingClientRect().top;
-        read.style.clipPath = head > top ? `inset(${head - top}px 0 0 0)` : "";
-      };
-      queueMicrotask(cut);
-      requestAnimationFrame(cut);
-    } });
-  }), []);
   // The URL's task still being looked up: the reader stands where it stood, waiting for it (`AwaitedSurface`).
   const awaited = useViewStore(readerShows);
   const follow = openTaskLink;
@@ -208,7 +182,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   if (!open || !task) return <>
     {awaited && <ReadRetryContext value={retryReading}>
     <ReaderCardContext value={null}>
-    <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={mode === "sheet"} whole={whole}><AwaitedSurface address={awaited} mode={mode} canDock={canDock} /></ReaderFrame></ReaderStatusPeopleContext>
+    <ReaderPeopleScopeContext value={true}><ReaderStatusPeopleContext value={people}><ReaderFrame sheet={mode === "sheet"} whole={whole}><AwaitedSurface address={awaited} mode={mode} canDock={canDock} /></ReaderFrame></ReaderStatusPeopleContext></ReaderPeopleScopeContext>
     </ReaderCardContext>
     </ReadRetryContext>}{family}{sitting}</>;
 
@@ -228,8 +202,8 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   // that rule as the screen's line does for the feed. It goes with the rule when that is scrolled away; each task's
   // reads are its own. The line shows a refresh of readable content. Before content arrives, the placeholder or
   // retry button shows the wait.
-  const shownRead = !(presentation.kind === "written" && !detail) && (pane === "task" ? !!reports && history.assessment.display : !!detail);
-  const reading = shownRead && <ReadingLine key={task.id} reading={refreshing} className="absolute inset-x-0 top-full z-1" />;
+  const shownRead = !(presentation.kind === "written" && !detail) && (pane === "task" ? !!reports && history.display : !!detail);
+  const reading = shownRead && <ReaderReadingLine key={task.id} root={root} taskId={task.id} reports={pane === "task"} />;
   const surface = <>
     <ReaderOperationStatus />
     <aside
@@ -259,9 +233,9 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
         onScroll={(event) => { setScrolled(event.currentTarget.scrollTop > 0); noteScroll(event.currentTarget.scrollTop); }} className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
-          <ReaderTitle task={task} titleRef={titleRef} /><ReaderEntries task={task} detail={detail} pane={pane} /><ReaderPanelSlot />{notes}
+          <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} /><ReaderEntries task={task} detail={detail} pane={pane} /><ReaderPanelSlot />{notes}
           <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{reading}</div>
-        <div ref={column} data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
+        <div data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
           className={cn(!wide && COLUMN.body, hidden && "invisible")}>
         <ReaderBody headingFirst={headingFirst} measuredTask={!hidden && detail?.id === task.id ? task.id : null}>
         {/* A History read back too far to read again whole keeps what it showed, and offers its newest events instead. */}
@@ -279,7 +253,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
           path={filePath?.taskId === task.id ? filePath.path : ""} />
           : pane === "about" ? <ContextPage task={ready} onFollow={follow} />
           : pane === "stats" ? <TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope>
-            : <LiveReaderPeople id={task.id}><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} /></LiveReaderPeople>}
+            : <LiveReaderPeople id={task.id}><TaskAutomationRuns taskId={ready.id} /><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} /></LiveReaderPeople>}
         </>}</Loadable>}
         </ReaderBody>
         </div>
@@ -303,7 +277,7 @@ export function Reader({ mode, overlapping = false, canDock = mode === "docked" 
   return <>
     <ReadRetryContext value={retryReading}>
     <ReaderCardContext value={card}>
-    <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={sheet} whole={whole}><OpeningForm value={formRef}>{surface}</OpeningForm></ReaderFrame></ReaderStatusPeopleContext>
+    <ReaderPeopleScopeContext value={true}><ReaderStatusPeopleContext value={people}><ReaderFrame sheet={sheet} whole={whole}><OpeningForm value={formRef}>{surface}</OpeningForm></ReaderFrame></ReaderStatusPeopleContext></ReaderPeopleScopeContext>
     </ReaderCardContext>
     </ReadRetryContext>
     {family}
@@ -328,16 +302,11 @@ function ReaderBody({ headingFirst, measuredTask, children }: { headingFirst: bo
   return shown ? children : null;
 }
 
-/**
- * Whether the reader shows `id` drawn: its head names it, and its pane shows what it reads, not the wait for it (an
- * empty column while a placeholder is still unseen, a part still busy reading, or held content hidden while it is read
- * again). Every wait a pane draws says it is busy (RegionSkeleton, a feed's first lines).
- */
-function readerDrawn(reader: HTMLElement | null, id: string | null) {
-  if (!reader || !id || reader.querySelector("[data-reader-task-id]")?.textContent !== id) return false;
-  const column = reader.querySelector("[data-reading-column]");
-  return !!column && column.childElementCount > 0 && !column.matches("[data-held-hidden]") && !column.querySelector('[aria-busy="true"]');
-}
+/** Isolates refresh-status subscriptions so background fetch flips never redraw the Reader surface. */
+const ReaderReadingLine = memo(function ReaderReadingLine({ root, taskId, reports }: { root: string; taskId: string; reports: boolean }) {
+  const refreshing = useTaskRefreshing(root, taskId, reports);
+  return <ReadingLine reading={refreshing} className="absolute inset-x-0 top-full z-1" />;
+});
 
 /**
  * The reader's sitting, kept beside what it draws: which questions it goes on through and what it reads ahead follow

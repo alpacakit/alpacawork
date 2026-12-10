@@ -6,7 +6,8 @@ import { type Busy } from "@alpacawork/contract";
 import { useTimelineAxis } from "@/data/timeline-axis";
 import { useLaneReads, useTimelineLanes } from "@/data/timeline-lanes";
 import { createContext, Fragment, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { TodayMarks } from "@/features/analysis/FaceSwitch";
+import { TodayMarks } from "@/features/analysis/TodayMarks";
+import { AutomationAttentionRows, useHomeAttention } from "@/features/automations/AttentionRows";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import { isFinished } from "@alpacawork/contract/branch";
@@ -25,19 +26,20 @@ import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { Task, WorkspaceInfo } from "@/data/types";
 import type { BelowRun, TaskHistory } from "@/domain/time-history";
-import type { TimePeopleIndex } from "@/domain/people";
 import { belowOf, chronologyKey, newTimeProjectionHeld, projectTimePeople, timeHistories, timeHistoryBases, type HeldBase, type HeldHistory } from "./time-people";
 import { pageRow } from "@/data/read-model";
 import { childProgress, childrenOf, descendants, pathTo, type TaskIndex } from "@/domain/tasks";
 import { useTitleKeys } from "@/features/forms/title-keys";
 import { finishWordsFor, useFinishWords } from "@/features/people/labels";
-import { RowLines } from "./RowLines";
+import { TaskRowLines } from "./RowLines";
+import { HEAD_PRESS, SECTION_MARK, SectionHead } from "./SectionHead";
 import { RowProjectTile } from "./RowProjectTile";
 import { RowEnd, RowTime, RowTimeRoom } from "./RowStatus";
+import { MadeByMark } from "./MadeByMark";
 import { capitalized, dayAge, dayClock, dayHeading } from "@/domain/day-clock";
 import type { FinishWords } from "@/domain/finish-words";
 import { saysRuns } from "@/domain/row-status";
-import { advanceNow, useNow } from "@/state/clock";
+import { advanceNow, useNow, useToday } from "@/state/clock";
 import { useTimeView } from "@/state/time-view";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { ListScroll } from "@/features/shell/ListScroll";
@@ -45,7 +47,7 @@ import { BarRoom } from "@/features/chrome/Bar";
 import { cn } from "@/lib/utils";
 import { DEFAULT_TIMELINE_VIEW_MS, listColumns, SPEED_LANE } from "@/state/screen-settings";
 import { useListWidth } from "@/lib/use-list-width";
-import { atOf, EDGE_HALO, EdgeGround, EdgeLayer, buildAxis, futureBandWidth, futureWords, type FutureWords, Ground, StripGround, Lane, laneMarks, lineOf, lineReports, pastWidth, ProbeRule, shownScaleMs, stretchReport, stripAxis, stripKeys, TimeClock, clockHeight, textScale, rowTurn, TurnEdge, wordsW, type RowTurn, useStrip, useStripProbe, showZoom, StripPress, xOf, type Level, type MarkAt, type Piece, type Scale } from "./time-line";
+import { atOf, EDGE_HALO, EdgeGround, EdgeLayer, buildAxis, futureBandWidth, futureWords, type FutureWords, Ground, StripGround, Lane, laneMarks, lineOf, lineReports, pastWidth, ProbeRule, ROW_GROUND, shownScaleMs, stretchReport, stripAxis, stripKeys, TimeClock, clockHeight, textScale, rowTurn, TurnEdge, wordsW, type RowTurn, useStrip, useStripProbe, showZoom, StripPress, xOf, type Level, type MarkAt, type Piece, type Scale } from "./time-line";
 import { drawnTaskIds, useListNavigationSource } from "./list-navigation";
 import { ShelvedRow } from "./ShelvedRow";
 import { PageReadFailure, type PageRead, type ReadView } from "./PageReadFailure";
@@ -93,7 +95,7 @@ function Period({ chosen, previewScale, fullScale, onScale, onShowAll }: {
   return <span data-time-period className="relative ml-auto flex h-full flex-none items-center bg-bg narrow:absolute narrow:top-full narrow:left-0 narrow:z-20 narrow:ml-0 narrow:h-11 narrow:border-r narrow:border-rule"
     // As wide as its longest period at the reader's text size.
     style={{ width: MOBILE_PERIOD_W * textScale() }}>
-    <NativeSelect data-span value={String(chosen)} aria-label={t("timeView.scaleLabel")} title={t("timeView.scaleLabel")}
+    <NativeSelect data-span name="period" value={String(chosen)} aria-label={t("timeView.scaleLabel")} title={t("timeView.scaleLabel")}
       onChange={(event) => event.target.value === "all" ? onShowAll() : onScale(Number(event.target.value))}
       className="h-full min-h-6 w-full appearance-none border-0 bg-bg py-0 ps-1.5 pe-5 text-xs text-ink [text-align-last:right] narrow:[text-align-last:auto] hover:bg-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[-2px] focus-visible:outline-ink narrow:min-h-11">
       {periods.map((ms) => <option key={ms} value={ms} disabled={ms === custom}>
@@ -115,15 +117,16 @@ type Node = { task: Task; path: string[]; lifted: boolean; row: HomeRow | null;
   day: number | null;
   /** A row as its page holds it (a list kept as of an earlier time, or a row the index does not hold yet): drawn, but no fact of the workspace's and never read. */
   dated?: boolean };
-type Shared = {
-  drawing: DrawingSource;
-  index: TaskIndex; timePeople: TimePeopleIndex | null; narrow: boolean; screen: number; lead: number;
+type ListColumns = {
+  narrow: boolean; labelWidth: number;
   /** The speed column's width at the title column's end, within `lead`; 0 when there is none. Only In progress rows
    *  and their heading draw it: every other row's title runs on over its width. */
   lane: number;
   /** The strips are always beside the rows on a wide sheet; on a narrow one only when asked for (Time). */
   strips: boolean;
 };
+type Shared = ListColumns & { drawing: DrawingSource; index: TaskIndex };
+
 /** A day as drawn, its rows' nodes. */
 type Part = { day: Day<Listed>; nodes: Node[] };
 /** A section's fold of the days before as drawn: closed, it has no parts. */
@@ -155,16 +158,13 @@ export function timelineWindow(old: { from: number; to: number } | null, seen: {
     to: Math.ceil(seen.to / step) * step + step };
   return old?.from === next.from && old.to === next.to ? old : next;
 }
-type RowTime = {
-  histories: ReadonlyMap<string, TaskHistory | null> | null; scale: Scale; pieces: Piece[]; now: number;
-  seen: { from: number; to: number } | null; show: (from: number, to: number) => void;
-};
+type RowTime = { scale: Scale; pieces: Piece[]; now: number };
+type Seen = { from: number; to: number };
+const ColumnsContext = createContext<ListColumns | null>(null);
 const RowTimeContext = createContext<RowTime | null>(null);
-const useRowTime = () => {
-  const value = useContext(RowTimeContext);
-  if (!value) throw new Error("Time row needs its clock and scale");
-  return value;
-};
+const RowHistoriesContext = createContext<ReadonlyMap<string, TaskHistory | null> | null>(null);
+const StripWidthContext = createContext(0);
+const StripEdgesContext = createContext<{ seen: Seen | null; show: (from: number, to: number) => void } | null>(null);
 
 /** The list with its time strips. */
 /** `entering`: drawn in place of the analysis just now, so its lines come in (useListEntrance). */
@@ -176,21 +176,10 @@ export const TimeTree = memo(function TimeTree({ entering = false }: { entering?
 });
 
 function TimeTreeList({ entering, project }: { entering: boolean; project: string | null }) {
-  const { t, i18n } = useTranslation("tree");
-  const { t: pt } = useTranslation("people");
   const index = useTaskIndex();
   const drawing = useWorkspaceSelector(data => data.drawing);
-  const people = usePeople();
   const root = useWorkspaceInfo(info => info.root);
-  const now = useNow();
-  const narrow = useNarrow();
-  const preferred = useTimeView((state) => state.viewMs);
-  const [preview, setPreview] = useState<{ preferred: typeof preferred; viewMs: number } | null>(null);
-  // A jump to earlier activity holds its own zoom only while reading the same list at the same preference.
-  const inPreview = preview !== null && preview.preferred === preferred;
-  if (preview && !inPreview) setPreview(null);
-  const chosen = inPreview ? preview.viewMs : preferred;
-  const stripsAsked = useTimeView((state) => state.strips);
+  const today = new Date(useToday()).setHours(23, 59, 59, 999);
   // The home list as the server projects it for the project in view: its rows by section and each section's count.
   const home = useHomeList();
   // The page's opening time ends where its list first shows rows.
@@ -217,18 +206,14 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
     return ids;
   }, [finished.data]);
   const finishedSentinel = useRef<HTMLDivElement>(null);
-  const toggle = (fold: Fold, open: boolean) => {
-    foldsOpen.set(storedWith(foldsOpen.get(), fold, !open));
-    if (open) setOpened((was) => without(was, fold.key));
-  };
   const box = useRef<HTMLDivElement>(null);
-  const sheetRef = useRef<HTMLDivElement>(null), markRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   usePageSentinel(finishedSentinel, finished, box);
   // Rows outside the vertical viewport keep their space, but have no time drawing to recompute
   // for each zoom. Keep one small screen margin so ordinary scrolling reveals a finished strip.
   const [visibleRows, setVisibleRows] = useState<ReadonlySet<string> | null>(() => typeof IntersectionObserver === "undefined" ? null : new Set());
-  // The days turn at the reader's midnight, not with every tick.
-  const today = new Date(now).setHours(23, 59, 59, 999);
+  // Automations whose run failed wait for a look among the tasks that do (one row each, ahead of them).
+  const attention = useHomeAttention();
   const { tree, sections, listed, daysBySection, lanes } = useMemo(() => {
     // Each Task the home list lists has its own row, in its section, in the order the server lists them.
     const listed: Record<HomeSection, Listed[]> = { doing: [], error: [], review: [], awaited: [], held: [], todo: [], done: [] };
@@ -248,7 +233,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
       ({ task }) => homeRowAt(section, task.ball, task.movedAt), today)]));
     // A section is drawn while it holds something, its heading included: Done holds its finished Tasks and the
     // shelved ones at its end. One divided by day is drawn over a list holding any, so that nothing waits on you is said.
-    const holds = { ...home.counts, done: closedCounts.finished + closedCounts.shelved };
+    const holds = { ...home.counts, error: home.counts.error + attention, done: closedCounts.finished + closedCounts.shelved };
     const nodeOf = ({ task, row, dated }: Listed, day: number | null): Node => {
       const up = !!task.parent && !dated;
       const path: string[] = [];
@@ -267,14 +252,14 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
       const before = split?.earlier, beforeOpen = !!before && isOpen(before.fold, { stored, opened });
       const earlier = before ? { ...before, open: beforeOpen, parts: beforeOpen ? before.days.map(partOf) : [] } : null;
       const workingTops = section === "doing" ? sectionTops(all, index) : null;
-      return { section, count: section === "done" ? closedCounts.finished : home.counts[section], open, hidden, nodes, days: (split?.days ?? []).map(partOf), earlier, workingTops };
+      return { section, count: section === "done" ? closedCounts.finished : holds[section], open, hidden, nodes, days: (split?.days ?? []).map(partOf), earlier, workingTops };
     });
     // What the strips' time is laid out for: the rows drawn, and those of an open section's days folded away, so that
     // opening or closing the days before moves rows up and down, not the time beside them.
     const lanes = sections.flatMap(({ nodes, days, earlier }) =>
       [...nodes, ...[...days.map(({ day }) => day), ...earlier?.days ?? []].flatMap(({ rows }) => rows)].map(({ task }) => task.id)).join();
     return { tree: { nodes: sections.flatMap(partNodes) }, sections, listed, daysBySection, lanes };
-  }, [place, welcome, index, home, stored, opened, more, closedCounts, finishedPageIds, finishedRows, finishedDated, today]);
+  }, [place, welcome, index, home, stored, opened, more, closedCounts, finishedPageIds, finishedRows, finishedDated, today, attention]);
   const navigation = useMemo(() => ({ ids: drawnTaskIds(tree), open: openDetail }), [tree]);
   useListNavigationSource(navigation);
   // Only a change to the drawn rows/section furniture can rearrange this fixed-height list. Selecting a row
@@ -307,11 +292,34 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
     rows.forEach((row) => observer.observe(row));
     return () => observer.disconnect();
   }, [rowLayout]);
+  // The rows that just left the list because their task finished (a completion). The list's time re-lays out as such a
+  // row goes and moves under it, so that row's picture is drawn in the list and held where it was seen; a row that leaves
+  // for another reason (a fold) keeps the state it had and is drawn as before. This runs before the motion below.
+  const drawnRows = useRef<Set<string>>(new Set()), rowStates = useRef(new Map<string, string>()), finishedLeaving = useRef<Set<string>>(new Set());
+  const finishedBefore = useRef(closedCounts.finished);
+  useLayoutEffect(() => {
+    const drawn = new Set(drawnTaskIds(tree));
+    // A row the home list still lists has only been folded away. One it no longer lists left the list's data; it is a
+    // completion only if its task has finished now, or a task finished in this change (a move leaves it unfinished).
+    const listed = new Set(home.rows.map(row => row.taskId));
+    const completed = closedCounts.finished > finishedBefore.current;
+    const leaving = new Set<string>();
+    for (const id of drawnRows.current) {
+      if (drawn.has(id) || listed.has(id)) continue;
+      const before = rowStates.current.get(id), now = index.byId.get(id)?.state;
+      if (!before || isFinished(before)) continue;
+      if (completed || now && isFinished(now)) leaving.add(id);
+    }
+    finishedBefore.current = closedCounts.finished;
+    finishedLeaving.current = leaving;
+    drawnRows.current = drawn;
+    const states = new Map(rowStates.current);
+    for (const id of drawn) { const state = index.byId.get(id)?.state; if (state) states.set(id, state); }
+    rowStates.current = states;
+  });
   // A task added, moving to another section or leaving one: the rows glide to their new places.
   // Measure row rearrangements within their sheet: pulling moves that whole sheet, not its rows.
-  useListMotion(sheetRef, [rowLayout], undefined, undefined, { within: box });
-  const strips = !narrow || stripsAsked;
-
+  useListMotion(sheetRef, [rowLayout], undefined, undefined, { within: box, justFinished: id => finishedLeaving.current.has(id) });
   const rowNodes = tree.nodes;
   const visibleIds = useMemo(() => {
     const ids = new Set<string>();
@@ -320,6 +328,76 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
     }
     return [...ids];
   }, [rowNodes, visibleRows]);
+  return <ListTimeline root={root} box={box} sheetRef={sheetRef} drawing={drawing} index={index}
+    rowNodes={rowNodes} visibleIds={visibleIds} lanes={lanes} empty={sections.length === 0} entering={entering} welcome={welcome}>
+    <RevealReaderRow index={index} listed={listed} daysBySection={daysBySection} opened={opened} setOpened={setOpened} setMore={setMore} />
+    <ListSections sections={sections} visibleRows={visibleRows} drawing={drawing} index={index}
+      finished={finished} finishedRead={finishedRead} finishedSentinel={finishedSentinel} setOpened={setOpened} setMore={setMore} />
+  </ListTimeline>;
+}
+
+/** Sections and labels need column widths, while their time strips also need the moving axis. */
+function ListSections({ sections, visibleRows, drawing, index, finished, finishedRead, finishedSentinel, setOpened, setMore }: {
+  sections: Section[]; visibleRows: ReadonlySet<string> | null; drawing: DrawingSource; index: TaskIndex;
+  finished: PageRead; finishedRead: ReadView; finishedSentinel: RefObject<HTMLDivElement | null>;
+  setOpened: Dispatch<SetStateAction<ReadonlySet<string>>>; setMore: Dispatch<SetStateAction<ReadonlySet<HomeSection>>>;
+}) {
+  const { t } = useTranslation("tree");
+  const columns = useContext(ColumnsContext);
+  if (!columns) throw new Error("List sections need their column widths");
+  const shared = useMemo<Shared>(() => ({ ...columns, index, drawing }), [columns, index, drawing]);
+  const toggle = (fold: Fold, open: boolean) => {
+    foldsOpen.set(storedWith(foldsOpen.get(), fold, !open));
+    if (open) setOpened((was) => without(was, fold.key));
+  };
+  return <>
+    {sections.map((section, at) => <Fragment key={section.section}>
+      <TaskSectionHead section={section} first={at === 0} shared={shared} onToggle={() => toggle(foldOf(section.section), section.open)} />
+      {section.section === "error" && section.open && <AutomationAttentionRows width={frozen(shared)} edge={columnEdge(shared)} />}
+      <Rows nodes={section.nodes} shared={shared} visibleRows={visibleRows} />
+      {section.open && section.count === 0 && !section.days.length && SECTION_START[section.section].days && <NoneLine section={section.section} shared={shared} />}
+      {section.days.map(({ day, nodes }) => <Fragment key={day.key}>
+        <DayHead section={section.section} day={day} shared={shared} />
+        <Rows nodes={nodes} shared={shared} visibleRows={visibleRows} />
+      </Fragment>)}
+      {section.earlier && <>
+        <DayHead section={section.section} shared={shared} fold={section.earlier}
+          onToggle={() => section.earlier && toggle(section.earlier.fold, section.earlier.open)} />
+        {section.earlier.parts.map(({ day, nodes }) => <Fragment key={day.key}>
+          <DayLine section={section.section} day={day} shared={shared} />
+          <Rows nodes={nodes} shared={shared} visibleRows={visibleRows} />
+        </Fragment>)}
+      </>}
+      {section.section === "done" && section.open && <div className="bg-bg"><PageTail page={finished} read={finishedRead} sentinel={finishedSentinel} shared={shared} /></div>}
+      {section.hidden !== null && <SectionLine shared={shared} data={{ "data-group-more": section.section, "data-motion-key": `more:${section.section}` }}>
+        <button type="button" aria-expanded={section.hidden === 0} onClick={() => setMore((was) => was.has(section.section) ? without(was, section.section) : new Set(was).add(section.section))}
+          className={LINE_PRESS}>{section.hidden > 0 ? t("home.more", { count: section.hidden }) : t("home.less")}</button>
+      </SectionLine>}
+      {section.section === "done" && section.open && <div className="bg-bg"><div data-time-shelved style={frozen(shared)} className="sticky left-0 py-1">
+        <ul className="m-0 list-none p-0"><ShelvedRow /></ul></div></div>}
+    </Fragment>)}
+  </>;
+}
+
+/** The axis and its window belong to the sheet that draws and scrolls them. */
+function ListTimeline({ root, box, sheetRef, drawing, index, rowNodes, visibleIds, lanes, empty, entering, welcome, children }: {
+  root: string; box: RefObject<HTMLDivElement | null>; sheetRef: RefObject<HTMLDivElement | null>; drawing: DrawingSource; index: TaskIndex;
+  rowNodes: Node[]; visibleIds: string[]; lanes: string; empty: boolean; entering: boolean; welcome: boolean; children: ReactNode;
+}) {
+  const { t } = useTranslation("tree");
+  const { t: pt, i18n } = useTranslation("people");
+  const now = useNow();
+  const narrow = useNarrow();
+  const people = usePeople();
+  const markRef = useRef<HTMLDivElement>(null);
+  const preferred = useTimeView((state) => state.viewMs);
+  const [preview, setPreview] = useState<{ preferred: typeof preferred; viewMs: number } | null>(null);
+  // A jump to earlier activity holds its own zoom only while reading the same list at the same preference.
+  const inPreview = preview !== null && preview.preferred === preferred;
+  if (preview && !inPreview) setPreview(null);
+  const chosen = inPreview ? preview.viewMs : preferred;
+  const stripsAsked = useTimeView((state) => state.strips);
+  const strips = !narrow || stripsAsked;
   // The chronology is read for the strips; a phone's list without them (Time not asked for) reads none.
   const needsTimeline = strips && visibleIds.length > 0;
   const [windowRange, setWindowRange] = useState<{ from: number; to: number } | null>(null);
@@ -338,7 +416,6 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // Only strips consume the acquired chronology. Keep held identities while Time is hidden;
   // reopening projects the latest people and pages, including before the axis is ready.
   const projected = useMemo(() => strips ? projectTimePeople(people, timelineLanes, projection.current) : null, [chronology, timelineLanes, strips]);
-  const timePeople = projected?.timePeople ?? null;
   // The Runs under each row come from the window the list reads now.
   const heldBelow = useRef({ lanes: [] as readonly TaskTimelineLaneDTO[], below: new Map<string, BelowRun[]>() });
   const below = useMemo(() => belowOf(timeline.shown, heldBelow.current), [timeline.shown]);
@@ -414,22 +491,21 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   useListEntrance(box, entering, rowNodes.length > 0 && (!strips || axisReady && visibleIds.length > 0), lead);
   const keys = (event: KeyboardEvent<HTMLDivElement>) => stripKeys(event, strip, showAll,
     (box.current?.getBoundingClientRect().left ?? 0) + lead + strip.screen / 2);
-  const shared = useMemo<Shared>(() => ({ drawing, index, timePeople, narrow,
-    screen: strip.screen, lead, lane, strips: strips && axisReady }),
-    [drawing, index, timePeople, narrow, strip.screen, lead, lane, strips, axisReady]);
+  const labelWidth = narrow ? strip.screen : lead;
+  const columnsShown = useMemo<ListColumns>(() => ({ narrow, labelWidth, lane, strips: strips && axisReady }),
+    [narrow, labelWidth, lane, strips, axisReady]);
   const stripRef = useRef(strip);
   stripRef.current = strip;
   const showTime = useMemo(() => (start: number, end: number) => stripRef.current.show(start, end,
     (viewMs) => setPreview({ preferred, viewMs })), [preferred]);
-  const rowTime = useMemo<RowTime>(() => ({ histories, scale, pieces, now, seen, show: showTime }),
-    [histories, scale, pieces, now, seen, showTime]);
+  const rowTime = useMemo<RowTime>(() => ({ scale, pieces, now }), [scale, pieces, now]);
+  const edges = useMemo(() => ({ seen, show: showTime }), [seen, showTime]);
   // A pull briefly opens a new stream itself. As with the progress line, only the shown offline state
   // disables it: a blip is treated as the progress line treats it, and the hook owns ending any pull when it is disabled.
   usePullToRefresh(box, sheetRef, markRef, narrow && !offlineShown, () => useConnection.getState().refresh());
   // A phone has one 44px clock row (h-11, which grows with the reader's text size as the clock does); only an actual
   // clock row reserves its own height.
   // A list with no section drawn has no time to read: no clock row and no ground either.
-  const empty = sections.length === 0;
   const k = textScale(), row = 44 * k;
   const head = empty ? 0 : !narrow ? clockHeight(k) + 1 : strips ? row + 1 : 0;
 
@@ -437,11 +513,10 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   return (
     <ListScroll ref={box} data-time-tree style={{ scrollPaddingTop: `calc(var(--bar-in) + ${head}px)`, ...narrow && { overscrollBehaviorY: "none" } }} tabIndex={0} onKeyDown={strips ? keys : undefined} aria-description={strips ? t("timeView.help") : undefined}
       className="isolate outline-none focus-visible:ring-1 focus-visible:ring-line">
-      <RevealReaderRow index={index} listed={listed} daysBySection={daysBySection} opened={opened} setOpened={setOpened} setMore={setMore} />
       <div className="sticky left-0 w-0"><BarRoom /></div>
       <div ref={sheetRef} style={{ width: lead + strip.width, "--head": `${head}px` } as CSSProperties} className="relative min-w-full">
         {strips && axisReady && !narrow && !empty && <Ground pieces={pieces} width={strip.width} now={now} lead={lead} seen={seen} />}
-        {narrow && <div style={frozen(shared)} className="sticky left-0 h-0"><PullMark mark={markRef} /></div>}
+        {narrow && <div style={frozen(columnsShown)} className="sticky left-0 h-0"><PullMark mark={markRef} /></div>}
         {/* The frozen top: the title column and the clock over the strip, kept under what is left
             of the bar over the list. */}
         {head > 0 && <div className={cn("sticky top-(--bar-h) translate-y-[calc(var(--bar-in)-var(--bar-h))] z-20 flex border-b border-rule bg-bg transition-transform duration-(--motion-base) ease-(--bar-ease) motion-reduce:transition-none", narrow && "flex-col")}>
@@ -456,42 +531,23 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
         </div>}
         {/* Only when no axis is drawn. Out of reach with none read here it says the axis is not on this device, not the
             failure again; an axis drawn in its stead (one read earlier, out of reach only) needs no note. */}
-        {axis.error && !axisReady && <div style={frozen(shared)}>{offline ? <ReadNote kind="absent" className="px-1 py-1.5">{t("timeView.axisAbsent")}</ReadNote>
+        {axis.error && !axisReady && <div style={frozen(columnsShown)}>{offline ? <ReadNote kind="absent" className="px-1 py-1.5">{t("timeView.axisAbsent")}</ReadNote>
           : <ReadFailure error={axis.error} retry={axis.retry} />}</div>}
         {/* A failed strip read must not move its rows and thereby change which rows are read. */}
         {needsTimeline && windowRange !== null && <div data-timeline-read
-          style={{ ...frozen(shared), top: `calc(var(--bar-in) + ${head}px)` }} className="sticky left-0 z-30 h-0">
+          style={{ ...frozen(columnsShown), top: `calc(var(--bar-in) + ${head}px)` }} className="sticky left-0 z-30 h-0">
           <div className="bg-bg">{timeline.absent ? <ReadNote kind="absent" className="py-1.5 pr-2 pl-4" />
             : timeline.error && !offline && <ReadFailure error={timeline.error} retry={timeline.retry} />}</div>
         </div>}
-        <RowTimeContext.Provider value={rowTime}>
-          {<>
-            {sections.map((section, at) => <Fragment key={section.section}>
-              <SectionHead section={section} first={at === 0} shared={shared} onToggle={() => toggle(foldOf(section.section), section.open)} />
-              <Rows nodes={section.nodes} shared={shared} visibleRows={visibleRows} />
-              {section.open && section.count === 0 && !section.days.length && SECTION_START[section.section].days && <NoneLine section={section.section} shared={shared} />}
-              {section.days.map(({ day, nodes }) => <Fragment key={day.key}>
-                <DayHead section={section.section} day={day} shared={shared} />
-                <Rows nodes={nodes} shared={shared} visibleRows={visibleRows} />
-              </Fragment>)}
-              {section.earlier && <>
-                <DayHead section={section.section} shared={shared} fold={section.earlier}
-                  onToggle={() => section.earlier && toggle(section.earlier.fold, section.earlier.open)} />
-                {section.earlier.parts.map(({ day, nodes }) => <Fragment key={day.key}>
-                  <DayLine section={section.section} day={day} shared={shared} />
-                  <Rows nodes={nodes} shared={shared} visibleRows={visibleRows} />
-                </Fragment>)}
-              </>}
-              {section.section === "done" && section.open && <div className="bg-bg"><PageTail page={finished} read={finishedRead} sentinel={finishedSentinel} shared={shared} /></div>}
-              {section.hidden !== null && <SectionLine shared={shared} data={{ "data-group-more": section.section, "data-motion-key": `more:${section.section}` }}>
-                <button type="button" aria-expanded={section.hidden === 0} onClick={() => setMore((was) => was.has(section.section) ? without(was, section.section) : new Set(was).add(section.section))}
-                  className={LINE_PRESS}>{section.hidden > 0 ? t("home.more", { count: section.hidden }) : t("home.less")}</button>
-              </SectionLine>}
-              {section.section === "done" && section.open && <div className="bg-bg"><div data-time-shelved style={frozen(shared)} className="sticky left-0 py-1">
-                <ul className="m-0 list-none p-0"><ShelvedRow /></ul></div></div>}
-            </Fragment>)}
-          </>}
-        </RowTimeContext.Provider>
+        <ColumnsContext.Provider value={columnsShown}>
+          <StripWidthContext.Provider value={strip.width}>
+            <RowTimeContext.Provider value={rowTime}>
+              <RowHistoriesContext.Provider value={histories}>
+                <StripEdgesContext.Provider value={edges}>{children}</StripEdgesContext.Provider>
+              </RowHistoriesContext.Provider>
+            </RowTimeContext.Provider>
+          </StripWidthContext.Provider>
+        </ColumnsContext.Provider>
         {/* The rule down the sheet at the pointed time; on a narrow screen the titles lie across the strips, so the clock alone says it. */}
         {!narrow && <ProbeRule place="list" pieces={pieces} lead={lead} scroller={box} />}
         {/* In the sheet a pull moves; as wide as the list's box, whatever the strip's width. */}
@@ -569,50 +625,27 @@ function usePageTasks(data: InfiniteData<TaskProjectedPageDTO> | undefined, asse
   }, [data, display]);
 }
 
-/**
- * A heading's line: its square, name, count and way in on one baseline, the marks centred on the words' capitals. On a phone it is a finger's 44px, and its words sit
- * low in it, 6px over the rule as on a computer (h-8 pb-1.5), so a heading stands with the rows under it, not halfway
- * between the groups. The 44px and the rule are the heading's height either way.
- */
-const HEAD_LINE = "flex items-center gap-1.5 narrow:min-h-11 narrow:pt-3 narrow:pb-0.5";
-const HEAD_PRESS = "rounded-sm hover:underline hover:underline-offset-3 active:text-muted";
 /** A section's colour, on the small square before its name (system.md: the name itself is in ink), so every name starts on one line. */
-const SECTION_MARK: Record<HomeSection, string> = { error: "bg-error", review: "bg-turn", awaited: "bg-muted", held: "bg-muted", doing: "bg-working", todo: "bg-todo", done: "bg-done" };
+const TASK_SECTION_MARK = { error: SECTION_MARK.error, review: SECTION_MARK.review, awaited: SECTION_MARK.muted, held: SECTION_MARK.muted,
+  doing: SECTION_MARK.working, todo: SECTION_MARK.todo, done: SECTION_MARK.done } satisfies Record<HomeSection, string>;
 
 /**
  * A section's heading: its name and how many. Pressing the heading opens or closes the section, every section alike.
  */
-function SectionHead({ section, first, shared, onToggle }: { section: Section; first: boolean; shared: Shared; onToggle: () => void }) {
+function TaskSectionHead({ section, first, shared, onToggle }: { section: Section; first: boolean; shared: Shared; onToggle: () => void }) {
   const { t } = useTranslation("tree");
   const name = { doing: t("home.running"), error: t("home.error"), review: t("home.turn"), awaited: t("home.awaited"), held: t("home.held"), todo: t("home.todo"), done: t("home.finished") }[section.section];
   const tops = section.workingTops;
   const compact = shared.lane < SPEED_LANE;
-  return <div data-section={section.section} data-motion-key={`section:${section.section}`} className="flex border-b border-rule">
-    <div style={frozen(shared)} className={cn("sticky left-0 flex h-8 bg-bg pl-list-text items-baseline-last pb-1.5 text-base font-semibold text-ink narrow:h-11 narrow:items-center narrow:pb-0",
-      !first && "h-12 pt-4 narrow:h-13 narrow:pt-2", columnEdge(shared))}>
-      {/* Its words, the name's and the agents' and speed's after it, stand on one baseline (the line's last, so the
-          heading still ends 6px over the rule); its marks centre on the capitals of the words beside them (CapCentred). */}
-      <h2 className="m-0 flex min-w-0 flex-1 items-baseline pr-2 text-base font-semibold">
-        <button type="button" aria-expanded={section.open} onClick={onToggle} className={cn(HEAD_LINE, HEAD_PRESS, "flex-none")}>
-          <span className="flex items-baseline gap-1.5">
-            {/* The square stands on the list's mark line, where a row's unread dot does; the name starts on the rows' icons. */}
-            <TextMark className="-mr-1.5 w-0">
-              <i className={cn("relative left-[calc(var(--spacing-list-mark)-var(--spacing-list-text))] size-2 flex-none -translate-x-1/2 rounded-xs", SECTION_MARK[section.section])} />
-            </TextMark>
-            <span>{name}</span>
-            <span className="font-normal tabular-nums text-muted">{section.count}</span>
-            <TextMark><span className={cn("block size-3 text-muted transition-transform motion-reduce:transition-none", section.open && "rotate-90")}><Icon name="right" className="block size-full" /></span></TextMark>
-          </span>
-        </button>
-        {section.section === "done" && <TodayMarks />}
-        {tops && <span className="ml-auto flex min-w-0 shrink items-baseline narrow:pr-1.5"><HeadingAgents tops={tops} narrow={shared.narrow} timeApart={shared.lane > 0} /></span>}
-      </h2>
-      {tops && shared.lane > 0 && <>
-        <SpeedLane width={shared.lane} className={cn(compact && "pr-3")}><HeadingTokenSpeed tops={tops} compact={compact} /></SpeedLane>
-        <RowTimeRoom>{compact && <HeadingSpeedUnit tops={tops} />}</RowTimeRoom>
-      </>}
-    </div>
-  </div>;
+  return <SectionHead id={section.section} first={first} name={name} count={section.count}
+    mark={TASK_SECTION_MARK[section.section]} open={section.open} onToggle={onToggle} style={frozen(shared)} className={columnEdge(shared)}
+    aside={tops && shared.lane > 0 && <>
+      <SpeedLane width={shared.lane} className={cn(compact && "pr-3")}><HeadingTokenSpeed tops={tops} compact={compact} /></SpeedLane>
+      <RowTimeRoom>{compact && <HeadingSpeedUnit tops={tops} />}</RowTimeRoom>
+    </>}>
+    {section.section === "done" && <TodayMarks />}
+    {tops && <span className="ml-auto flex min-w-0 shrink items-baseline narrow:pr-1.5"><HeadingAgents tops={tops} narrow={shared.narrow} timeApart={shared.lane > 0} /></span>}
+  </SectionHead>;
 }
 
 /** A line of a section that is not a row: "N more", a day's line, that of the days before. */
@@ -650,7 +683,7 @@ function DayHead(props: { section: HomeSection; shared: Shared } &
   const { section, shared, fold, onToggle } = props;
   const { t, i18n } = useTranslation("people");
   const { t: tt } = useTranslation("tree");
-  const now = useNow();
+  const today = useToday();
   const { day, key, count } = props.fold ? { day: null, key: props.fold.fold.key, count: props.fold.count }
     : { day: props.day, key: `${section}/${props.day.key}`, count: props.day.rows.length };
   // The first stands right under the section's heading, which has the room above it.
@@ -659,7 +692,7 @@ function DayHead(props: { section: HomeSection; shared: Shared } &
   const line = cn(DAY_LINE, first && "pt-2", count > 0 && "narrow:min-h-11");
   const words = <span className={DAY_WORDS}>
     <span className={cn(DAY_WORD, "font-medium text-ink")}>{day ? dayAge(day.age, t) : t("day.earlier")}</span>
-    {day?.at != null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, now, t, i18n.language).date}</span>}
+    {day?.at != null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, today, t, i18n.language).date}</span>}
     {count > 0 ? <span className={cn(DAY_WORD, "tabular-nums")}>{count}</span> : <span className={NONE_WORDS}>{tt("home.turnNone")}</span>}
     {fold && <TextMark><span className={cn("block size-3 transition-transform motion-reduce:transition-none", fold.open && "rotate-90")}><Icon name="right" className="block size-full" /></span></TextMark>}
   </span>;
@@ -672,12 +705,12 @@ function DayHead(props: { section: HomeSection; shared: Shared } &
 /** A day's name over its rows in the open fold of the days before, closer and quieter than the fold's line. */
 function DayLine({ section, day, shared }: { section: HomeSection; day: Day<Listed>; shared: Shared }) {
   const { t, i18n } = useTranslation("people");
-  const now = useNow();
+  const today = useToday();
   return <SectionLine shared={shared} data={{ "data-day-line": section, "data-motion-key": `day:${section}/${day.key}` }}>
     <h3 className={cn(DAY_LINE, "m-0 pt-3 font-normal")}>
       <span className={DAY_WORDS}>
         <span className={cn(DAY_WORD, "font-medium")}>{day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t)}</span>
-        {day.at !== null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, now, t, i18n.language).date}</span>}
+        {day.at !== null && <span className={cn(DAY_WORD, "tabular-nums")}>{dayHeading(day.at, today, t, i18n.language).date}</span>}
       </span>
     </h3>
   </SectionLine>;
@@ -695,7 +728,7 @@ function sectionTops(rows: readonly Listed[], index: TaskIndex) {
  */
 const columnEdge = (shared: Shared) => !shared.narrow && "border-r border-rule";
 /** What stays at the left while the strip scrolls: as wide as the title column, or the screen on a narrow one. */
-const frozen = (shared: Shared) => ({ width: shared.narrow ? shared.screen : shared.lead });
+const frozen = (columns: ListColumns) => ({ width: columns.labelWidth });
 
 type TaskRowProps = { node: Node; shared: Shared; visible: boolean };
 const sameRowItems = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((item, at) => item === b[at]);
@@ -704,12 +737,11 @@ const sameRowScope = (a: TaskRowProps, b: TaskRowProps) => {
   if (id !== b.node.task.id || a.node.task !== b.node.task ||
     a.node.lifted !== b.node.lifted || a.node.day !== b.node.day || a.node.row !== b.node.row || a.node.dated !== b.node.dated || !sameRowItems(a.node.path, b.node.path)) return false;
   const x = a.shared, y = b.shared;
-  if (!sameDrawingSource(x.drawing, y.drawing) || x.narrow !== y.narrow || x.screen !== y.screen || x.lead !== y.lead || x.lane !== y.lane || x.strips !== y.strips ||
+  if (!sameDrawingSource(x.drawing, y.drawing) || x.narrow !== y.narrow || x.labelWidth !== y.labelWidth || x.lane !== y.lane || x.strips !== y.strips ||
     a.visible !== b.visible) return false;
   // Node props and viewport membership live outside Shared and must be checked first.
-  if (x.index === y.index && x.timePeople === y.timePeople) return true;
-  // A home row's own subtree supplies its progress and rolled-up marks. A change
-  // elsewhere in the index does not change its label or its strip.
+  if (x.index === y.index) return true;
+  // A home row's own subtree supplies its progress. A change elsewhere in the index does not change its label.
   const before = [a.node.task, ...descendants(id, x.index)];
   const after = [b.node.task, ...descendants(id, y.index)];
   if (!sameRowItems(before, after)) return false;
@@ -717,12 +749,6 @@ const sameRowScope = (a: TaskRowProps, b: TaskRowProps) => {
     const taskId = task.id;
     const left = x.index.childCounts?.[taskId], right = y.index.childCounts?.[taskId];
     if (left?.live !== right?.live || left?.finished !== right?.finished) return false;
-    if (x.timePeople !== y.timePeople) {
-      const beforeRuns = x.timePeople?.runsByTask.get(taskId), afterRuns = y.timePeople?.runsByTask.get(taskId);
-      if (x.timePeople?.tasks.get(taskId) !== y.timePeople?.tasks.get(taskId) ||
-        (beforeRuns?.length ?? 0) !== (afterRuns?.length ?? 0) ||
-        beforeRuns?.some((run, at) => run !== afterRuns?.[at])) return false;
-    }
   }
   for (const ancestor of a.node.path) if (x.index.byId.get(ancestor) !== y.index.byId.get(ancestor)) return false;
   return true;
@@ -770,10 +796,10 @@ const TaskRow = memo(function TaskRow({ node, shared, visible }: TaskRowProps) {
     className={className}>{content}</button>;
   return (
     <li data-row={task.id} data-row-section={node.row?.section} data-row-turn={node.row?.section === "review" ? turnKind(task) : undefined} data-depth={0} data-held={task.state === "held" || undefined} data-dated={node.dated || undefined}>
-      <div data-row-head data-motion-key={task.id}
-        className={cn("group relative flex border-b border-rule", narrow && "flex-col",
-          picked ? "bg-row-picked [--row-ground:var(--color-row-picked-solid)]"
-            : !narrow && "hover:bg-row-hover hover:[--row-ground:var(--color-row-hover-solid)]")}>
+      <div data-row-head data-motion-key={task.id} data-picked={picked || undefined}
+        className={cn("group group/strip-row relative flex border-b border-rule", narrow && "flex-col",
+          picked ? "bg-row-picked"
+            : !narrow && "group/strip-hover hover:bg-row-hover")}>
         {/* A press anywhere on the row's words that is not a control of its own opens the task, as its title does, so every
             part keeps its own tip under the pointer (the speed, the agents at work, a stopped AI's logo). On a phone the title's
             cover still makes the whole row one press, for its focus and its tap size. */}
@@ -785,7 +811,7 @@ const TaskRow = memo(function TaskRow({ node, shared, visible }: TaskRowProps) {
           className={cn("sticky left-0 z-2 flex flex-none cursor-pointer items-stretch overflow-hidden", ground,
           columnEdge(shared), narrow && selected && "ring-1 ring-muted ring-inset")}>
           {/* A row lifted away from its parent says that parent once, before its id. */}
-          {narrow ? <RowLines task={task} look={look} unread={unread}
+          {narrow ? <TaskRowLines task={task} look={look} unread={unread}
             lifted={node.lifted && path.length ? path.at(-1)! : null}
             counts={progress && <span data-row-progress className="flex-none">{pt("line.children", { done: progress.done, total: progress.total })}</span>}
             // On a phone the whole row is the title's press (44px and more), under the fold box.
@@ -798,6 +824,7 @@ const TaskRow = memo(function TaskRow({ node, shared, visible }: TaskRowProps) {
             </span>
             {press(<>
               <RowProjectTile project={task.projectId} />
+              <MadeByMark task={task} />
               <TaskId id={task.id} className="flex-none text-xs tabular-nums text-muted cap-box" />
               {/* The title keeps about half the line; what stands at its end (the agents first) gives way. */}
               <RowTitle title={task.title} className="min-w-[45%] flex-1 text-base text-ink" />
@@ -813,7 +840,7 @@ const TaskRow = memo(function TaskRow({ node, shared, visible }: TaskRowProps) {
           </>}
         </div>
         {shared.strips && (visible
-          ? <RowStrip node={node} narrow={narrow} level={level} title={title} enter={enter} />
+          ? <RowHistory node={node} narrow={narrow} level={level} title={title} enter={enter} />
           : <EmptyStrip height={level.height} />)}
       </div>
     </li>
@@ -821,8 +848,8 @@ const TaskRow = memo(function TaskRow({ node, shared, visible }: TaskRowProps) {
 }, sameRowScope);
 
 function EmptyStrip({ height }: { height: number }) {
-  const { scale } = useRowTime();
-  return <svg data-time-strip width={scale.width} height={height} className="block flex-none" aria-hidden="true" />;
+  const width = useContext(StripWidthContext);
+  return <svg data-time-strip width={width} height={height} className="block flex-none" aria-hidden="true" />;
 }
 
 /**
@@ -856,12 +883,13 @@ const listedTask = ({ task, row }: Listed): Task => row ? { ...task, homeRow: ro
 /** A row's end words on its strip: none on an Awaiting review row (saysRuns), whose icon says the review. */
 const stripFinish = (node: Node, finish: FinishWords | null) => saysRuns(listedTask(node)) ? finish : null;
 
-/** The clock and moving scale reach only the strip; the row's controls keep their identity. */
-function RowStrip({ node, narrow, level, title, enter }: { node: Node; narrow: boolean; level: Level;
-  title: RefObject<HTMLButtonElement | null>; enter: RefObject<(() => void) | null> }) {
-  const { histories, scale, pieces, now, seen, show } = useRowTime();
-  return <Strip node={node} narrow={narrow} level={level} title={title} enter={enter} history={histories?.get(node.task.id) ?? null}
-    scale={scale} pieces={pieces} now={now} seen={seen} show={show} />;
+type RowStripProps = { node: Node; narrow: boolean; level: Level;
+  title: RefObject<HTMLButtonElement | null>; enter: RefObject<(() => void) | null> };
+
+/** Pass the held history of this row through to its strip. */
+function RowHistory(props: RowStripProps) {
+  const histories = useContext(RowHistoriesContext);
+  return <RowStrip {...props} history={histories?.get(props.node.task.id) ?? null} />;
 }
 
 // One at work is a band about the row's middle, standing where the title's letters stand; more at once rise over it
@@ -871,10 +899,10 @@ const WIDE_STRIP_LEVEL: Readonly<Level> = { height: WIDE_ROW, base: 21, unit: 10
 export const STRIP_LEVELS = { narrow: NARROW_STRIP_LEVEL, wide: WIDE_STRIP_LEVEL };
 
 /** One row's line, drawn again only when its own history or the shared clock and scale change. */
-const Strip = memo(function Strip({ node, narrow, level, title, enter, history, scale, pieces, now, seen, show }: { node: Node; narrow: boolean; level: Level;
-  title: RefObject<HTMLButtonElement | null>; enter: RefObject<(() => void) | null>; history: TaskHistory | null } & Omit<RowTime, "histories">) {
-  const { t } = useTranslation("tree");
-  const { t: pt, i18n } = useTranslation("people");
+const RowStrip = memo(function RowStrip({ node, narrow, level, title, enter, history }: RowStripProps & { history: TaskHistory | null }) {
+  const rowTime = useContext(RowTimeContext);
+  if (!rowTime) throw new Error("Time row needs its clock and scale");
+  const { scale, pieces, now } = rowTime;
   const { task } = node;
   const finish = stripFinish(node, useFinishWords(task.id));
   const strip = useRef<SVGSVGElement>(null);
@@ -889,15 +917,7 @@ const Strip = memo(function Strip({ node, narrow, level, title, enter, history, 
     return () => { enter.current = null; };
   }, [enter, history, probe.enter]);
   const { height } = level;
-  // Under its day's heading the row says the clock alone.
-  const clock = (at: number) => dayClock(at, now, pt, i18n.language, node.day ?? now);
   const turn = useMemo(() => rowTurn(task), [task]);
-  const edge = history && seen ? edgeOf(task, history, line, marks, seen, now, scale, turn) : null;
-  // The room is judged by the time the row itself writes, so a short clock ("22:38") keeps its "From" where a date would not fit.
-  const written = edge?.side === "left" && seen ? edgeForm(scale.x(Math.min(now, seen.to)) - scale.x(seen.from),
-    clock(edge.kind === "turn" ? edge.turn.at : edge.at), (time) => t("timeView.edge.since", { time }), textScale()) : "since";
-  const turnNote = (at: number) =>
-    written === "since" ? t("timeView.edge.since", { time: clock(at) }) : written === "time" ? capitalized(clock(at)) : "";
   return <svg ref={strip} data-time-strip width={scale.width} height={height} tabIndex={-1} className="flex-none cursor-pointer outline-none"
     onClick={(event) => { const hit = reportAt(atOf(pieces, event.clientX - event.currentTarget.getBoundingClientRect().left));
       open(hit?.key); }} {...probe.strip}
@@ -906,14 +926,35 @@ const Strip = memo(function Strip({ node, narrow, level, title, enter, history, 
     {narrow && <StripGround pieces={pieces} width={scale.width} height={height} now={now} />}
     {history && <Lane line={line} marks={marks} scale={scale} level={level} now={now} turnFrom={turn?.at ?? null}
       finish={finish} onPick={(key) => { probe.mark.hide(); open(key); }} probe={probe.mark} />}
-    {edge && seen && written !== "none" && (edge.kind === "turn" ? <TurnEdge turn={edge.turn} x={scale.x(seen.from) + TURN_EDGE_X} y={height / 2}
-      onPick={() => { probe.mark.hide(); open(edge.turn.key); }} probe={probe.mark} words={turnNote(edge.turn.at)}
+    {history && <RowStripEdges node={node} height={height} history={history} line={line}
+      marks={marks} turn={turn} now={now} scale={scale} probe={probe.mark} />}
+  </svg>;
+});
+
+function RowStripEdges({ node, height, history, line, marks, turn, now, scale, probe }: {
+  node: Node; height: number; history: TaskHistory; line: ReturnType<typeof lineOf>; marks: MarkAt[];
+  turn: RowTurn | null; now: number; scale: Scale; probe: ReturnType<typeof useStripProbe>["mark"];
+}) {
+  const edges = useContext(StripEdgesContext);
+  const { t } = useTranslation("tree");
+  const { t: pt, i18n } = useTranslation("people");
+  const seen = edges?.seen;
+  if (!seen) return null;
+  // Under its day's heading the row says the clock alone.
+  const clock = (at: number) => dayClock(at, now, pt, i18n.language, node.day ?? now);
+  const edge = edgeOf(node.task, history, line, marks, seen, now, scale, turn);
+  // The room is judged by the time the row itself writes, so a short clock ("22:38") keeps its "From" where a date would not fit.
+  const written = edge?.side === "left" ? edgeForm(scale.x(Math.min(now, seen.to)) - scale.x(seen.from),
+    clock(edge.kind === "turn" ? edge.turn.at : edge.at), (time) => t("timeView.edge.since", { time }), textScale()) : "since";
+  const turnNote = (at: number) =>
+    written === "since" ? t("timeView.edge.since", { time: clock(at) }) : written === "time" ? capitalized(clock(at)) : "";
+  return edge && written !== "none" ? (edge.kind === "turn" ? <TurnEdge turn={edge.turn} x={scale.x(seen.from) + TURN_EDGE_X} y={height / 2}
+      onPick={() => { probe.hide(); openDetail(node.task.id, edge.turn.key); }} probe={probe} words={turnNote(edge.turn.at)}
       heard={t("timeView.edge.turn", { kind: edge.turn.why === "question" ? t("ui:turn.question") : t("ui:state.waitingReview"), time: clock(edge.turn.at) })} />
       : <EdgeNote edge={edge} x={edge.side === "left" ? scale.x(seen.from) + 6 : scale.x(seen.to) - 6} y={height / 2} clock={clock}
         form={written}
-        onGo={() => show(edge.go[0], edge.go[1])} />)}
-  </svg>;
-});
+        onGo={() => edges.show(edge.go[0], edge.go[1])} />) : null;
+}
 
 /** How much a left edge's note writes: "From …", the time alone, only its icon, or nothing where now's rule is at the edge. */
 export type EdgeForm = "since" | "time" | "icon" | "none";
@@ -990,7 +1031,7 @@ function EdgeNote({ edge, x, y, clock, form, onGo }: { edge: Exclude<Edge, { kin
   const text = left ? words : `${words} ›`;
   const textX = left ? x + 15 : x;
   const textW = wordsW(text, textScale());
-  const mark = cn("text-xs tabular-nums group-hover/edge:fill-ink group-focus-visible/edge:fill-ink", "stroke-[var(--row-ground,var(--bg))]",
+  const mark = cn("text-xs tabular-nums group-hover/edge:fill-ink group-focus-visible/edge:fill-ink", ROW_GROUND.stroke,
     state ? "fill-trail" : "fill-muted");
   return <EdgeLayer><StripPress onPress={onGo} attributes={{ "data-edge": edge.kind }} className="group/edge">
     <title>{t("timeView.edge.go", { note: heard })}</title>

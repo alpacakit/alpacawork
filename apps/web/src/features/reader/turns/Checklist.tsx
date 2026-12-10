@@ -129,7 +129,7 @@ function ChecklistBody({ taskId, projectId, read, last }: {
   const catalog = <button type="button" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
     onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
     className={`${HEAD_MARK} ms-auto inline-flex items-center justify-center text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
-    <Icon name="book" className="size-4" />
+    <Icon name="checks" className="size-4" />
   </button>;
   const reading = useViewerReading();
   return <CatalogScope value={{ task: taskId, project: projectId }}>

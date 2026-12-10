@@ -190,7 +190,7 @@ test("what the Coordinator asked for your words is a row above them that reads i
   expect(document.querySelector("[data-instruction-work]")).toBeNull();
 });
 
-test("what the Coordinator passed on with no reply to tell it keeps a row, whose slip names the owner of the Task being read", async () => {
+test("what the Coordinator passed on with no reply to tell it yet stands on the reply's slip, whose line names the owner of the Task being read", async () => {
   await inEnglish();
   onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
   const turn = (part: "ask" | "covered") => ({ key: "D4", part });
@@ -198,8 +198,10 @@ test("what the Coordinator passed on with no reply to tell it keeps a row, whose
     { id: "R4", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D4", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
     { id: "D4", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", turn: turn("ask") }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const row = await waitFor(() => document.querySelector<HTMLElement>('[data-report-key$=":R4"]')!);
-  expect(row.querySelector("[data-row-slip] [data-task-slip]")?.textContent).toBe("Request passed to the owner");
+  // The reply's row stands before the reply is written: what was passed on is its slip, so nothing moves when it arrives.
+  const reply = await waitFor(() => document.querySelector<HTMLElement>('[data-reply-of$=":D4"]')!);
+  expect(document.querySelector('[data-report-key$=":R4"]')).toBeNull();
+  expect(reply.querySelector("[data-row-slips] [data-slip-records$=':R4'] button[aria-expanded]")?.textContent).toBe("Request passed to the owner");
 });
 
 test("an address naming what the Coordinator passed on lands on its reply's slip, opened", async () => {
@@ -832,7 +834,7 @@ test("the work going on stands at the top of its turn, as the owner's row the re
   expect(card.className).toContain("[--tint:var(--working)]");
   // Its mark is the dot every row has on the rail, in that colour, with nothing cut out round it.
   const mark = card.querySelector<HTMLElement>("[data-live-mark]")!;
-  expect(mark.getAttribute("data-icon")).toBe("dot");
+  expect(mark.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("dot");
   expect(mark.getAttribute("class")).toContain("text-(--tint)");
   expect(mark.getAttribute("class")).toContain("bg-transparent");
   expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("inset-y-0");
@@ -1566,7 +1568,7 @@ test("a row's head says who sent it and on which model, in the same place closed
   expect(record.className).not.toMatch(/isolate|z-1/);
   expect(report.querySelector("[data-row-ground]")).toBeNull();
   expect(head(report).className).not.toMatch(/hover:bg-(row-)?hover|peer\/head|-mx-/);
-  expect(report.querySelector("[data-record] [data-rail-time] svg")?.getAttribute("class")).toContain("z-1");
+  expect(report.querySelector("[data-record] [data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("z-1");
   // The head is one size of text at every width: who said it is never set smaller than its time and kind.
   for (const part of report.querySelectorAll("[data-row-name], [data-row-ends], [data-row-end]")) expect(part.className).not.toMatch(/text-micro/);
   // Open, its copy stands left of its chevron, and the head keeps that room free of its words: the room is taken in the

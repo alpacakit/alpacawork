@@ -42,6 +42,8 @@
     "more": "Otras apps",
     "numbers": "Números que se muestran (hasta {{limit}})",
     "passed": "Completadas sin correcciones",
+    "postCancel": "Cancelar",
+    "postClose": "Aceptar",
     "postCopied": "Imagen copiada al portapapeles. Pégala en tu publicación de {{name}}",
     "postFinished_one": "En los últimos {{days}} días, la IA terminó {{value}} tarea que le encargué",
     "postFinished_many": "En los últimos {{days}} días, la IA terminó {{value}} tareas que le encargué",
@@ -51,14 +53,12 @@
     "postFinishedAll_other": "Hasta ahora, la IA ha terminado {{value}} tareas que le encargué",
     "postHintCopy": "La imagen se copia al portapapeles. Pégala en la pantalla de publicación.",
     "postHintSave": "La imagen se guarda. Adjúntala en la pantalla de publicación.",
-    "postPreparing": "Preparando la imagen…",
+    "postOpen": "Abrir {{name}}",
+    "postOpenNow": "Abrir ya",
     "postOpensIn_one": "Abriendo {{name}} en {{count}} segundo",
     "postOpensIn_many": "Abriendo {{name}} en {{count}} segundos",
     "postOpensIn_other": "Abriendo {{name}} en {{count}} segundos",
-    "postOpenNow": "Abrir ya",
-    "postOpen": "Abrir {{name}}",
-    "postCancel": "Cancelar",
-    "postClose": "Aceptar",
+    "postPreparing": "Preparando la imagen…",
     "postSave": "Imagen guardada. Adjúntala a tu publicación en {{name}}",
     "postShare": "En los últimos {{days}} días, el {{value}} del trabajo que le encargué a la IA se completó sin correcciones",
     "postShareAll": "Hasta ahora, el {{value}} del trabajo que le encargué a la IA se ha completado sin correcciones",
@@ -92,8 +92,8 @@
     "laterTip": "El trabajo rehecho y esperado tras la primera revisión de cada tarea",
     "meant": "Como querías",
     "noFixes": "No hay arreglos clasificados en este período.",
-    "noQuestions": "Aceptadas sin preguntas ni arreglos",
     "none": "Nada que mostrar en este período.",
+    "noQuestions": "Aceptadas sin preguntas ni arreglos",
     "ofFixes_one": "De {{count}} arreglo que pediste, por tipo",
     "ofFixes_other": "De los {{count}} arreglos que pediste, por tipo",
     "ofItems_one": "De {{count}} elemento respondido",
@@ -114,8 +114,8 @@
   },
   "change": {
     "added": "{{what}} {{name}} añadido",
-    "days_many": "{{count}} días",
     "days_one": "{{count}} día",
+    "days_many": "{{count}} días",
     "days_other": "{{count}} días",
     "failed": "No se pudieron cargar",
     "fromTo": "{{what}} {{from}} → {{to}}",
@@ -143,8 +143,6 @@
   "colon": ": ",
   "day": "{{weekday}} {{day}}",
   "def": {
-    "waitingForUserText": "Tareas que esperaban tu revisión o respuesta al final de cada intervalo y del período (en este momento, si es hoy). Las tareas en pausa quedan fuera",
-    "waitAgesText": "Proporción de las tareas que esperaban en ese momento, según los días desde que empezó la espera. Si la espera pasa directamente de revisión a respuesta, o al revés, se cuenta desde que empezó",
     "acceptedText": "Tareas que aceptaste. La tasa sin correcciones, el tiempo, las revisiones, las preguntas para ti y los PR relacionados solo cuentan tareas aceptadas",
     "acceptsText": "Veces que diste una tarea por terminada, estuviera o no pendiente de revisión",
     "after": "Las instrucciones añadidas durante el trabajo no cuentan. La tasa se muestra a partir de 10 tareas aceptadas.",
@@ -193,20 +191,22 @@
     "three": "Ninguna instrucción después de aceptarla (si llega, deja de contar)",
     "tokensName": "Tokens",
     "tokensText": "Salida + entrada + lecturas y escrituras de caché, incluidas las tareas en curso",
-    "tokensUnknown_many": "Los totales de tokens excluyen {{count}} arranques sin datos de tokens",
     "tokensUnknown_one": "Los totales de tokens excluyen {{count}} arranque sin datos de tokens",
+    "tokensUnknown_many": "Los totales de tokens excluyen {{count}} arranques sin datos de tokens",
     "tokensUnknown_other": "Los totales de tokens excluyen {{count}} arranques sin datos de tokens",
     "toolName": "Herramientas",
     "toolText": "Ejecutar comandos, leer y escribir archivos, etc. Sin las llamadas dentro de subagentes",
     "two": "Sin devoluciones ni instrucciones añadidas durante la revisión",
     "usedTasksText": "Tareas en las que trabajó la IA. Una tarea con varios modelos cuenta para cada uno, así que el total puede superar las tareas terminadas",
+    "waitAgesText": "Proporción de las tareas que esperaban en ese momento, según los días desde que empezó la espera. Si la espera pasa directamente de revisión a respuesta, o al revés, se cuenta desde que empezó",
+    "waitingForUserText": "Tareas que esperaban tu revisión o respuesta al final de cada intervalo y del período (en este momento, si es hoy). Las tareas en pausa quedan fuera",
     "wastedShareText": "Porcentaje de todos los tokens que se desperdiciaron",
     "wastedTokensText": "Tokens usados en tareas detenidas y en tareas que ahora están por revisar o en pausa, incluidas sus subtareas. Se cuentan según el estado actual, así que aceptar o detener una tarea también cambia las cifras de días anteriores",
     "youText": "Esperando tu revisión y esperando tu respuesta a una pregunta"
   },
   "face": {
-    "empty": "Aún no hay registros. Cuando pidas una tarea, aquí aparecerán desde ese día las tareas terminadas y el uso de la IA.",
     "analysis": "Análisis",
+    "empty": "Aún no hay registros. Cuando pidas una tarea, aquí aparecerán desde ese día las tareas terminadas y el uso de la IA.",
     "label": "Pantalla",
     "use": "Usar"
   },
@@ -221,6 +221,14 @@
     "marks_many": "Completadas hoy: {{count}} ({{passed}} sin correcciones)",
     "marks_other": "Completadas hoy: {{count}} ({{passed}} sin correcciones)"
   },
+  "judgments": {
+    "accepts": "Aceptadas",
+    "answers": "Preguntas respondidas",
+    "count": "Cantidad",
+    "sendBacks": "Devueltas",
+    "stops": "Detenidas o en pausa",
+    "title": "Tus decisiones"
+  },
   "lead": {
     "ever": "Todo el período {{value}}"
   },
@@ -229,14 +237,6 @@
     "perFinished": "Por tarea terminada",
     "perTask": "Por tarea",
     "wastedShare": "Porcentaje desperdiciado"
-  },
-  "judgments": {
-    "title": "Tus decisiones",
-    "answers": "Preguntas respondidas",
-    "accepts": "Aceptadas",
-    "sendBacks": "Devueltas",
-    "stops": "Detenidas o en pausa",
-    "count": "Cantidad"
   },
   "list": {
     "asOfDay": "Al cierre del {{day}}",
@@ -252,9 +252,9 @@
     "more_many": "Mostrar {{count}} más",
     "more_other": "Mostrar {{count}} más",
     "outcome": "Resultado",
+    "resize": "Ancho (flechas izquierda y derecha)",
     "task": "Tarea",
-    "usedTitle": "{{name}}",
-    "resize": "Ancho (flechas izquierda y derecha)"
+    "usedTitle": "{{name}}"
   },
   "look": {
     "label": "Vista",
@@ -304,17 +304,17 @@
     "failed-run": "Ejecución fallida",
     "fan-out": "Uno por uno donde bastaba una lectura",
     "idle": "Nada en marcha",
+    "large-output": "Resultado de herramienta extenso",
     "limit-hit": "Detenido en el límite de tiempo",
     "long-step": "Paso largo",
     "long-wait": "Larga espera de respuesta",
+    "outputChars": "{{count, number}} caracteres",
     "queue-wait": "Esperó para empezar",
     "repeated-failure": "El mismo fallo otra vez",
     "repeated-question": "La misma pregunta otra vez",
     "rework": "Trabajo rehecho",
-    "large-output": "Resultado de herramienta extenso",
-    "same-test-same-commit": "Misma prueba en la misma copia de trabajo",
-    "outputChars": "{{count, number}} caracteres",
-    "same-result": "El mismo resultado leído otra vez"
+    "same-result": "El mismo resultado leído otra vez",
+    "same-test-same-commit": "Misma prueba en la misma copia de trabajo"
   },
   "same": "±0",
   "sep": " · ",
@@ -449,18 +449,18 @@
     "usedLaunches": "Arranques que la usaron",
     "wasted": "Tokens desperdiciados",
     "wastedStalled": "Por revisar o en pausa",
-    "wastedStoppedWithin": "Incl. detenidas",
-    "wastedStalledWithin": "Incl. por revisar o en pausa"
+    "wastedStalledWithin": "Incl. por revisar o en pausa",
+    "wastedStoppedWithin": "Incl. detenidas"
+  },
+  "waitAges": {
+    "atLeast7Days": "7 días o más",
+    "from1To3Days": "De 1 a 3 días",
+    "from3To7Days": "De 3 a 7 días",
+    "title": "Días de espera",
+    "under1Day": "Menos de 1 día"
   },
   "waitingForUser": {
     "title": "Tareas que te esperan"
-  },
-  "waitAges": {
-    "title": "Días de espera",
-    "under1Day": "Menos de 1 día",
-    "from1To3Days": "De 1 a 3 días",
-    "from3To7Days": "De 3 a 7 días",
-    "atLeast7Days": "7 días o más"
   },
   "waits": {
     "away": "Ausente",

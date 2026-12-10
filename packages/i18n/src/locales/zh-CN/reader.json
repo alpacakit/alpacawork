@@ -12,19 +12,19 @@
     "recommended": "推荐"
   },
   "checkCatalog": {
-    "title": "检查列表",
-    "open": "打开检查列表",
     "back": "返回",
-    "scope": "{{project}} 可用的检查",
-    "search": "按文字筛选",
     "count_other": "{{count}} 项",
     "empty": "还没有。同一项检查在两个任务中都需要时，AI 会登记它。",
-    "unread": "无法读取检查",
-    "when": "适用场景",
+    "follows": "全局检查 {{check}}",
     "global": "全局",
-    "sources": "来源任务",
     "noMatch": "没有包含这些文字的检查。",
-    "follows": "全局检查 {{check}}"
+    "open": "打开检查列表",
+    "scope": "{{project}} 可用的检查",
+    "search": "按文字筛选",
+    "sources": "来源任务",
+    "title": "检查列表",
+    "unread": "无法读取检查",
+    "when": "适用场景"
   },
   "delimited": {
     "empty": "此文件为空。",
@@ -423,33 +423,6 @@
     "continueHint": "把 {{id}} 放入输入框。写下指示并发送后，这个任务会接着之前的进度继续"
   },
   "turns": {
-    "requestAnswer": "回答了问题“{{title}}”",
-    "requestAt": "{{at}} 的请求",
-    "answerNotReceived": "尚未收到",
-    "runEnding": {
-      "failed": "运行中发生错误",
-      "cancelled": "开始前已取消",
-      "timeout": "到达设定的运行时间后停止",
-      "launch": "无法启动智能体",
-      "busy": "无法开始：同一对话正在使用中",
-      "unconfirmed": "无法确认智能体是否收到",
-      "replaced": "已更换负责人",
-      "stopped": {
-        "child": "由子任务的负责人停止",
-        "coordinator": "由协调员停止",
-        "member": "由成员停止",
-        "other": "从其他任务停止",
-        "parent": "由父任务的负责人停止",
-        "self": "由本任务的负责人停止",
-        "unknown": "中途停止",
-        "you": "由你停止"
-      },
-      "stoppedBeforeStart": "开始前已停止"
-    },
-    "responsible": {
-      "replaced": "负责人已更换",
-      "released": "负责人已解除"
-    },
     "after": {
       "asked": "已请求修改",
       "label": "之后",
@@ -460,10 +433,10 @@
     },
     "and": "、",
     "anew": "以新对话开始",
+    "answerNotReceived": "尚未收到",
     "asked": {
       "none": "请求"
     },
-    "redoTag": "返工",
     "askedAgain": {
       "none": "<b>请求修改</b>",
       "of": "（{{at}} 的报告）"
@@ -475,6 +448,100 @@
       "askedBy": "（由{{who}}指定）",
       "handoff": "（工作的节点）",
       "unresumable": "（上一个对话无法继续）"
+    },
+    "checklist": {
+      "afterThis": "此请求之后",
+      "clean": "无未提交的更改",
+      "commit": "提交 {{commit}}",
+      "dirty": "有未提交的更改",
+      "dirtyUnknown": "是否有未提交的更改未知",
+      "event": {
+        "added": "添加到检查清单",
+        "excluded": "设为不适用",
+        "reopened": "改回未检查"
+      },
+      "excluded": "不适用 {{n}}",
+      "exit": "退出码 {{code}}",
+      "follows": "由全局检查 {{check}} 创建",
+      "heading": "检查清单",
+      "how": {
+        "review": "由另一个 AI 审查",
+        "self": "由执行的 AI 自行确认",
+        "test": "运行测试"
+      },
+      "howHere": "在本项目中：{{how}}",
+      "howHereCommand": "在本项目中，用以下命令检查",
+      "howLabel": "检查方式",
+      "made": "本任务专用的检查",
+      "ng": "未通过 {{n}}",
+      "noCommit": "提交未知",
+      "nth": "第 {{n}} 次检查：{{what}}",
+      "ok": "通过 {{ok}}/{{total}}",
+      "pass": "通过条件",
+      "passedBefore": "本次请求之前已通过（{{n}} 项）",
+      "reasonLabel": "不适用的原因",
+      "source": {
+        "catalog": "检查列表中的 {{check}}",
+        "global": "检查列表中的 {{check}}（全局）",
+        "instruction": "你的指示",
+        "migration": "之前的完成条件",
+        "none": "为本任务新建",
+        "policy": "项目准则"
+      },
+      "sourceLabel": "来源",
+      "status": {
+        "excluded": "不适用",
+        "ng": "未通过",
+        "ok": "通过",
+        "unchecked": "未检查"
+      },
+      "timeline": {
+        "bodyUnknown": "未记录正文",
+        "heading": "检查经过",
+        "newestFirst": "最新优先",
+        "nthResult": "第{{n}}次 {{what}}",
+        "oldestFirst": "最早优先",
+        "relation": {
+          "answer": "回答",
+          "member_request": "请求",
+          "parent_request": "父任务指示",
+          "run_request": "指示"
+        },
+        "runStart": "开始执行",
+        "show": "显示",
+        "source": "来源",
+        "sourceUnknown": "无法确认来源",
+        "skillsNone": "本次执行未读取",
+        "skillsNoneInPart": "已读取的部分记录中没有",
+        "skillsPartial": "仅依据部分记录",
+        "skillsPending": "没有记录",
+        "skillsUntracked": "此 AI 的记录无法得知",
+        "skillsEarlier": "已在本对话的先前执行中读取：{{skills}}",
+        "unread": "无法加载补充经过记录（检查结果仍正常显示）",
+        "unreadBody": "无法加载全文",
+        "countResults_other": "结果 {{count}}",
+        "countSaid_other": "往来 {{count}}",
+        "countRuns_other": "执行 {{count}}",
+        "gapBefore": "第{{n}}次之前的经过",
+        "gapBeforeEvent": "“{{what}}”之前的经过",
+        "gapAfter": "之后的经过",
+        "gapAll": "目前的经过"
+      },
+      "times": "{{what}} {{n}} 次",
+      "title": "本次请求的检查",
+      "tries": "检查结果",
+      "turn": {
+        "none": "所有检查在本次请求之前均已通过",
+        "ok": "通过 {{n}}"
+      },
+      "unchecked": "未检查 {{n}}",
+      "unread": "无法加载检查清单",
+      "via": {
+        "api": "AI 报告（API）",
+        "migration": "沿用之前的完成条件",
+        "result": "AI 报告",
+        "test": "运行了测试"
+      }
     },
     "close": "关闭",
     "columns": {
@@ -492,6 +559,7 @@
       "failed": "因错误结束",
       "interrupted": "中途结束",
       "leftSentBack": "退回后未再修改",
+      "reported": "已报告",
       "sentBack": "再次退回",
       "working": "正在修改"
     },
@@ -573,8 +641,15 @@
     "placedFor": "选用 {{model}} 的理由",
     "placedWhy": "选用此模型的理由",
     "reason": "理由",
+    "redoTag": "返工",
     "reported": {
       "none": "报告结果"
+    },
+    "requestAnswer": "回答了问题“{{title}}”",
+    "requestAt": "{{at}} 的请求",
+    "responsible": {
+      "released": "负责人已解除",
+      "replaced": "负责人已更换"
     },
     "row": {
       "again": {
@@ -612,6 +687,26 @@
         "in": "{{who}}：<b>{{took}}</b>",
         "out": "<b>{{took}}</b>{{who}}的结果"
       }
+    },
+    "runEnding": {
+      "busy": "无法开始：同一对话正在使用中",
+      "cancelled": "开始前已取消",
+      "failed": "运行中发生错误",
+      "launch": "无法启动智能体",
+      "replaced": "已更换负责人",
+      "stopped": {
+        "child": "由子任务的负责人停止",
+        "coordinator": "由协调员停止",
+        "member": "由成员停止",
+        "other": "从其他任务停止",
+        "parent": "由父任务的负责人停止",
+        "self": "由本任务的负责人停止",
+        "unknown": "中途停止",
+        "you": "由你停止"
+      },
+      "stoppedBeforeStart": "开始前已停止",
+      "timeout": "到达设定的运行时间后停止",
+      "unconfirmed": "无法确认智能体是否收到"
     },
     "skills": "技能",
     "slip": {
@@ -651,12 +746,12 @@
       "failed_other": "错误 {{count}} 次"
     },
     "took": {
-      "continue": "请求继续",
       "adopted": "采用",
+      "continue": "请求继续",
       "dropped": "不采用",
       "fix": "退回",
-      "redo": "退回（要求重做）",
-      "later": "暂缓决定"
+      "later": "暂缓决定",
+      "redo": "退回（要求重做）"
     },
     "total": "共 {{tokens}} 令牌",
     "trigger": {
@@ -670,8 +765,8 @@
     "untilLast": "从请求到最后的工作 {{time}}",
     "untilResult": "从请求到结果 {{time}}",
     "verdict": {
-      "question": "问题“{{title}}”",
-      "onCompletion": "在完成报告中"
+      "onCompletion": "在完成报告中",
+      "question": "问题“{{title}}”"
     },
     "whole": {
       "report": "报告全文",
@@ -680,102 +775,7 @@
     "within": "（{{what}}）",
     "work": "工作详情",
     "workUnread": "无法读取工作详情",
-    "you": "你",
-    "checklist": {
-      "passedBefore": "本次请求之前已通过（{{n}} 项）",
-      "clean": "无未提交的更改",
-      "commit": "提交 {{commit}}",
-      "dirty": "有未提交的更改",
-      "dirtyUnknown": "是否有未提交的更改未知",
-      "event": {
-        "added": "添加到检查清单",
-        "excluded": "设为不适用",
-        "reopened": "改回未检查"
-      },
-      "excluded": "不适用 {{n}}",
-      "exit": "退出码 {{code}}",
-      "follows": "由全局检查 {{check}} 创建",
-      "how": {
-        "review": "由另一个 AI 审查",
-        "self": "由执行的 AI 自行确认",
-        "test": "运行测试"
-      },
-      "howHere": "在本项目中：{{how}}",
-      "howHereCommand": "在本项目中，用以下命令检查",
-      "howLabel": "检查方式",
-      "made": "本任务专用的检查",
-      "times": "{{what}} {{n}} 次",
-      "nth": "第 {{n}} 次检查：{{what}}",
-      "tries": "检查结果",
-      "afterThis": "此请求之后",
-      "ng": "未通过 {{n}}",
-      "noCommit": "提交未知",
-      "ok": "通过 {{ok}}/{{total}}",
-      "pass": "通过条件",
-      "reasonLabel": "不适用的原因",
-      "source": {
-        "catalog": "检查列表中的 {{check}}",
-        "global": "检查列表中的 {{check}}（全局）",
-        "migration": "之前的完成条件",
-        "instruction": "你的指示",
-        "policy": "项目准则",
-        "none": "为本任务新建"
-      },
-      "sourceLabel": "来源",
-      "status": {
-        "excluded": "不适用",
-        "ng": "未通过",
-        "ok": "通过",
-        "unchecked": "未检查"
-      },
-      "title": "本次请求的检查",
-      "heading": "检查清单",
-      "turn": {
-        "ok": "通过 {{n}}",
-        "none": "所有检查在本次请求之前均已通过"
-      },
-      "unchecked": "未检查 {{n}}",
-      "unread": "无法加载检查清单",
-      "via": {
-        "api": "AI 报告（API）",
-        "migration": "沿用之前的完成条件",
-        "result": "AI 报告",
-        "test": "运行了测试"
-      },
-      "timeline": {
-        "heading": "检查经过",
-        "counts": "结果 {{results}} · 事件 {{events}}",
-        "eventsOnly": "事件 {{n}}",
-        "resultsOnly": "结果 {{results}}",
-        "newestFirst": "最新优先",
-        "oldestFirst": "最早优先",
-        "showing": "显示中",
-        "show": "显示",
-        "nthResult": "第{{n}}次 {{what}}",
-        "runStart": "开始执行",
-        "skillRead": "读取技能",
-        "stepTime": "步骤时间",
-        "source": "来源",
-        "sourceUnknown": "无法确认来源",
-        "bodyUnknown": "未记录正文",
-        "tallyRecorded": "执行输入中提及 · 成功与时间未知",
-        "tallyEmpty": "未记录技能（整体统计・无法确认是否沿用前次执行）",
-        "tallyOutOfScope": "不在整体统计范围内（请另行查看步骤记录）",
-        "tallyPending": "暂无本次运行的汇总统计",
-        "tallyPartial": "部分输入统计 · 成功与时间未知",
-        "tallyUnsupported": "不支持统计",
-        "tallyPrior": "前次执行读取记录：{{skills}}（是否沿用不明）",
-        "tallyUntimedSteps": "步骤记录（无时间）：{{skills}}",
-        "relation": {
-          "run_request": "指示",
-          "member_request": "请求",
-          "parent_request": "父任务指示",
-          "answer": "回答"
-        },
-        "unread": "无法加载补充经过记录（检查结果仍正常显示）",
-        "unreadBody": "无法加载全文"
-      }
-    }
+    "you": "你"
   },
   "viewer": {
     "binary": "不是文本文件，无法打开",

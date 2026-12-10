@@ -8,7 +8,6 @@ import { canSendWrites } from '@/data/connection';
 import { readerTurn, sameTurn } from '@/features/reader/submission';
 import { onScreen, swipesOnSend, useSitting, useReaderTurnUnadmitted, type ReaderAdmission, type ReaderCard } from '@/features/reader/next-question';
 import { expectWorkAfterSend } from '@/features/reader/work-after-send';
-import { useViewStore } from '@/state/view-store';
 import { memo, useContext, useEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import { useTranslation } from 'react-i18next';
@@ -17,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { useWorkspaceSelector, useWorkspaceStore } from '@/data/workspace-store';
 import { notify } from '@/lib/notify';
 import { countUse } from '@/features/telemetry/count';
-import { acknowledgeReaderSend, captureReaderSubmission, cancelLocalReaderSend, readerSendReadiness, retryReaderIntent, useReaderSend, type SendScope, type SentIntent } from './reader-send';
+import { acknowledgeReaderSend, captureReaderSubmission, cancelLocalReaderSend, readerSendReadiness, retryReaderIntent, useReaderSend, type MissingAnswer, type SendScope, type SentIntent } from './reader-send';
 import { userTurn } from '@alpacawork/contract';
 import { crewOf } from '@/domain/people';
 import { decideOf } from '@/domain/questions';
@@ -30,7 +29,7 @@ import { useConversation } from './coordinator';
 import { useShared, acknowledgeShared } from './shared';
 import { focusCoordinator, useInputDraft } from './editor/draft';
 import { writtenIn } from './editor/document';
-import { inlines, answeredQuestions, replyIn, hasContent, taskReferencesIn, serialize, draftDocument, textDocument, type Document } from './editor/document';
+import { inlines, answeredQuestions, replyIn, automationIn, hasContent, taskReferencesIn, serialize, draftDocument, textDocument, type Document } from './editor/document';
 import { LabelEditor, typeTrigger } from './editor/LabelEditor';
 import { useNewSnippets } from '@/data/snippets';
 import { skillMark, useCoordinatorSkills } from './editor/skills';
@@ -41,7 +40,7 @@ import { /* VoiceInput, */ useVoiceInput } from '@/features/reader/VoiceInput';
 import { cn } from '@/lib/utils';
 import { COLUMN } from '@/features/reader/reading-column';
 import { SurfaceDocument } from '@/lib/surface';
-import { useNarrow } from '@/state/view-store';
+import { useNarrow, useViewStore } from '@/state/view-store';
 import { FieldError } from '@/components/ui/field';
 import { inputFinger, /* inputSpeak, */ inputTool } from './task-action-slot';
 import { useInputPlaceholder } from './editor/placeholder';
@@ -90,8 +89,14 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   // An earlier request not yet settled holds the next one (outbox.ts); writing goes on meanwhile.
   useSendGrace(state => state.revision);
   const next = useDraftStore(state => conversation ? nextDelivery(state.entries, root, conversation.id)?.requestId ?? null : null);
-  const activeCard = useSitting(state => state.card);
-  const cardTask = serverTasks?.find(each => each.id === activeCard?.taskId);
+  // Opening a task without a user turn cannot settle or miss a reader answer; keep CoordinatorInput out of those card changes.
+  const activeCardId = useSitting(state => {
+    const id = state.card?.taskId;
+    if (!id) return null;
+    const task = serverTasks?.find(each => each.id === id);
+    return task && userTurn(task.ball) ? id : null;
+  });
+  const cardTask = activeCardId ? serverTasks?.find(each => each.id === activeCardId) : undefined;
   const heldReader = useReaderTurnUnadmitted(cardTask?.id) && !!conversation;
   const shownConversation = useShownConversation();
   const [long, setLong] = useState(false), [tall, setTall] = useState(false);
@@ -176,7 +181,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     const tasks = [...new Set([...taskReferencesIn(doc, workspace.getState().tasks), ...(meaning.intent ? [meaning.intent.task] : [])])].sort();
     const fixed: Fixed = { conversationId, text: serialize(doc, skillMark(catalog)),
       skills: [...new Set(inlines(doc).flatMap(node => node.type === 'skillLabel' ? [node.attrs.name] : []))].sort(),
-      attachments, ...(replyIn(doc) ? { replyTo: replyIn(doc)!.id } : {}), ...meaning };
+      attachments, ...(replyIn(doc) ? { replyTo: replyIn(doc)!.id } : {}), ...(automationIn(doc) ? { automation: automationIn(doc)!.id } : {}), ...meaning };
     const requestId = values.requestId!, scope = { root, conversationId };
     const accept = captureReaderSubmission(fixed, doc, serverTasksFor(client) ?? [], requestId, scope, recheck(requestId, scope), card);
     if (accept.reader.some(reader => holdsReaderTurn(useDraftStore.getState().entries, root, reader))) return null;
@@ -269,29 +274,35 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   // The folded input uses this same sender and readiness gate, independently of the reader's current card.
   useEffect(() => {
     const action = canSend ? () => latestSend.current() : null;
-    useReaderSend.setState({ sendDraft: action });
-    return () => { if (useReaderSend.getState().sendDraft === action) useReaderSend.setState({ sendDraft: null }); };
+    useReaderSend.setState(state => state.sendDraft === action ? state : { sendDraft: action });
+    return () => { useReaderSend.setState(state => state.sendDraft === action ? { sendDraft: null } : state); };
   }, [canSend]);
   // An intent goes whatever is written or recorded in the input (canPost).
   const latestPost = useRef(post);
   latestPost.current = post;
   useEffect(() => {
     const action = canPost ? (intent: SentIntent, card: ReaderCard | null, text: string) => latestPost.current(intent, card, text) : null;
-    useReaderSend.setState({ post: action });
-    return () => { if (useReaderSend.getState().post === action) useReaderSend.setState({ post: null }); };
+    useReaderSend.setState(state => state.post === action ? state : { post: action });
+    return () => { useReaderSend.setState(state => state.post === action ? { post: null } : state); };
   }, [canPost]);
   const revision = useReaderSend(state => state.revision);
   // The card's open question as read, fixed when asked.
   const cardQuestion = cardTask && userTurn(cardTask.ball)?.questionId;
   const cardAsked = useReaderUserQuestion(root, cardTask?.id, cardQuestion)?.decide;
-  const readiness = canSend && activeCard ? readerSendReadiness(draft.doc, serverTasksFor(client) ?? [], cardAsked === undefined ? null : decideOf(cardAsked)) : null;
-  const answerTasks = readiness?.ready ? activeCard!.taskId : '';
+  const readiness = canSend && activeCardId ? readerSendReadiness(draft.doc, serverTasksFor(client) ?? [], cardAsked === undefined ? null : decideOf(cardAsked)) : null;
+  const answerTasks = readiness?.ready ? activeCardId! : '';
   const missing = readiness?.missing ?? null;
   const missingKey = missing ? JSON.stringify(missing) : '';
   useEffect(() => {
     const action = answerTasks ? { tasks: answerTasks.split(' '), run: () => latestSend.current('finish') } : null;
-    useReaderSend.setState({ action, missing: missingKey ? JSON.parse(missingKey) : null });
-    return () => { if (useReaderSend.getState().action === action) useReaderSend.setState({ action: null, missing: null }); };
+    const nextMissing: MissingAnswer | null = missingKey ? JSON.parse(missingKey) : null;
+    useReaderSend.setState(state => {
+      const sameMissing = state.missing === nextMissing || !!state.missing && !!nextMissing && JSON.stringify(state.missing) === missingKey;
+      return state.action === action && sameMissing ? state : { action, missing: nextMissing };
+    });
+    return () => {
+      useReaderSend.setState(state => state.action === action && (action !== null || state.missing !== null) ? { action: null, missing: null } : state);
+    };
   }, [canSend, answerTasks, missingKey, revision]);
   const content = hasContent(draft.doc, files.attachments.attached);
   const narrow = useNarrow();

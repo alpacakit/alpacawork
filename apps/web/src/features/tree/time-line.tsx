@@ -445,11 +445,6 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
     [start, to, now, busy, viewMs, futureWidth, screen, layout, all]);
   const length = axisPieces.at(-1)?.x1 ?? screen;
   const width = Math.min(length, STRIP_MAX);
-  const [origin, setOrigin] = useState(0);
-  const pieces = useMemo(() => drawnStrip(axisPieces, origin, width), [axisPieces, origin, width]);
-  const clampLeft = (left: number) => Math.max(0, Math.min(length - screen, left));
-  const latest = useRef({ axisPieces, origin, width, length });
-  latest.current = { axisPieces, origin, width, length };
   const hold = useRef<Hold | null>(null);
   /** The list's widths the strip last moved for once the reader's edge was let go: it moves once for each. */
   const settledFor = useRef<ListWidth | null>(null);
@@ -459,6 +454,25 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
   const laidOut = useRef<{
     axis: Piece[]; drawing: Piece[]; origin: number; left: number;
   } | null>(null);
+  const [origin, setOrigin] = useState(0);
+  const clampLeft = (left: number) => Math.max(0, Math.min(length - screen, left));
+  // Without a previous layout, the end or hold sets the position without reading the scroller.
+  const before = laidOut.current;
+  const previousLeft = before ? before.origin + before.left : origin;
+  let anchor = hold.current;
+  if (!anchor && !atEnd.current && before && before.axis !== axisPieces) {
+    const offset = xOf(before.axis, now) - previousLeft;
+    anchor = offset >= 0 && offset <= screen ? { at: now, offset }
+      : { at: atOf(before.axis, previousLeft), offset: 0 };
+  }
+  const logicalLeft = clampLeft(settleScroll(axisPieces, anchor, atEnd.current, length, previousLeft));
+  // Choose the drawing window before rendering its contents. The layout effect
+  // then puts the browser's scroll position in the same window before paint.
+  const nextOrigin = shown ? stripOrigin(length, screen, logicalLeft, origin) : origin;
+  if (nextOrigin !== origin) setOrigin(nextOrigin);
+  const pieces = useMemo(() => drawnStrip(axisPieces, origin, width), [axisPieces, origin, width]);
+  const latest = useRef({ axisPieces, origin, width, length });
+  latest.current = { axisPieces, origin, width, length };
   const zoomedAt = useRef(Number.NEGATIVE_INFINITY);
   const [seen, setSeen] = useState<{ from: number; to: number } | null>(null);
   const look = () => {
@@ -475,20 +489,6 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
     if (!shown) {
       atEnd.current = true; seeking.current = false; hold.current = null; laidOut.current = null;
       setSeen(null);
-      return;
-    }
-    const before = laidOut.current;
-    const previousLeft = before ? before.origin + before.left : origin + element.scrollLeft;
-    let anchor = hold.current;
-    if (!anchor && !atEnd.current && before && before.axis !== axisPieces) {
-      const offset = xOf(before.axis, now) - previousLeft;
-      anchor = offset >= 0 && offset <= screen ? { at: now, offset }
-        : { at: atOf(before.axis, previousLeft), offset: 0 };
-    }
-    const logicalLeft = clampLeft(settleScroll(axisPieces, anchor, atEnd.current, length, previousLeft));
-    const nextOrigin = stripOrigin(length, screen, logicalLeft, origin);
-    if (nextOrigin !== origin) {
-      setOrigin(nextOrigin);
       return;
     }
     if (list.letGo && settledFor.current !== list && before && before.axis !== axisPieces)
@@ -823,6 +823,15 @@ export function stretchReport(stretches: Stretch[], reports: TimeEvent[], pointe
   return latest;
 }
 
+/**
+ * Row surface classes for SVG halos and masks, matching the row's solid ground without mutating an inherited
+ * CSS custom property on hover (which invalidates every descendant in the row).
+ */
+export const ROW_GROUND = {
+  fill: "fill-bg group-hover/strip-hover:fill-row-hover-solid group-data-picked/strip-row:fill-row-picked-solid",
+  stroke: "stroke-bg group-hover/strip-hover:stroke-row-hover-solid group-data-picked/strip-row:stroke-row-picked-solid",
+  text: "text-bg group-hover/strip-hover:text-row-hover-solid group-data-picked/strip-row:text-row-picked-solid",
+} as const;
 /** An edge note's ground around its text: wide enough to meet across the gaps between its characters, so the line stops at the note. */
 export const EDGE_HALO = 8;
 /**
@@ -830,7 +839,7 @@ export const EDGE_HALO = 8;
  * words' middle, and stops clear of them rather than being nicked by each glyph's halo.
  */
 export const EdgeGround = ({ from, to, y }: { from: number; to: number; y: number }) =>
-  <rect x={from} y={y - 8} width={Math.max(0, to - from)} height={16} rx={8} className="fill-[var(--row-ground,var(--bg))]" />;
+  <rect x={from} y={y - 8} width={Math.max(0, to - from)} height={16} rx={8} className={ROW_GROUND.fill} />;
 
 /**
  * What every pressable glyph on a strip that opens History (a mark, an edge note) is: one button; the band's expected
@@ -889,9 +898,9 @@ function Mark({ event, shape: { kind, tone }, pin, x, y, onPick, probe }: { even
   const glyph = <StripPress glyph={own} style={{ transformBox: "fill-box", transformOrigin: "center" }} onPress={onPick}
     point={event} probe={probe} ring={{ x, y, tone, pointed: pin ? 8 : 8.5 }} attributes={{ "aria-label": label, "data-mark": event.key, "data-pin": pin || undefined }}>
     {pin ? <g className={TONE.turn}>
-      <rect x={x - 9} y={y - 8} width={18} height={16} rx={8} fill="currentColor" className="stroke-[var(--row-ground,var(--bg))]" strokeWidth={2} paintOrder="stroke" />
+      <rect x={x - 9} y={y - 8} width={18} height={16} rx={8} fill="currentColor" className={ROW_GROUND.stroke} strokeWidth={2} paintOrder="stroke" />
       <Icon name={icon} x={x - 6} y={y - 6} width={12} height={12} strokeWidth={2.2} className="size-3 text-bg" />
-    </g> : <MarkShape kind={kind} tone={tone} x={x} y={y} surface="text-[var(--row-ground,var(--bg))]" />}
+    </g> : <MarkShape kind={kind} tone={tone} x={x} y={y} surface={ROW_GROUND.text} />}
   </StripPress>;
   return layered ? <EdgeLayer layer={layer}>{glyph}</EdgeLayer> : glyph;
 }
@@ -923,7 +932,7 @@ export function TurnEdge({ turn, x, y, words, heard, onPick, probe }: { turn: Ro
     <EdgeGround from={x - 16} to={x + 8 + (words ? 2 + wordsW(words, textScale()) + 4 : 0)} y={y} />
     <Icon name={turn.why} x={x - 6} y={y - 6} width={12} height={12} className={cn("size-3", TONE.turn)} />
     {words && <text x={x + 10} y={y + 4} strokeWidth={EDGE_HALO} paintOrder="stroke" strokeLinejoin="round"
-      className="fill-trail stroke-[var(--row-ground,var(--bg))] text-xs tabular-nums group-hover/edge:fill-ink group-focus-visible/edge:fill-ink">{words}</text>}
+      className={cn("fill-trail text-xs tabular-nums group-hover/edge:fill-ink group-focus-visible/edge:fill-ink", ROW_GROUND.stroke)}>{words}</text>}
   </StripPress></EdgeLayer>;
 }
 
@@ -1031,31 +1040,99 @@ export const wordsW = (text: string, k: number) => {
 export type Probe = { place: string; row: string; at: number;
   /** How many Runs are at work on the row at that time, as its line and its running count say. */
   runs?: number };
-export const useProbe = create<{ probe: Probe | null; set: (probe: Probe | null) => void }>((set) => ({ probe: null, set: (probe) => set({ probe }) }));
+export const useProbe = create<{ probe: Probe | null; set: (probe: Probe | null) => void }>((set) => ({
+  probe: null,
+  set: (probe) => set((state) => {
+    const prev = state.probe;
+    if (prev === probe) return state;
+    if (prev && probe && prev.place === probe.place && prev.row === probe.row && prev.at === probe.at && prev.runs === probe.runs) return state;
+    return { probe };
+  }),
+}));
 if (typeof window !== "undefined") onReaderMove(() => useProbe.getState().set(null));
+// A Run counts from its start up to, not at, its end: pointing at where one ended (a stop's mark) counts it no more.
+// One still going counts at now and after it too, as the row's ■ does.
+const runsAtTime = (hands: Segment[], now: number, at: number) => {
+  const t = Math.min(at, now);
+  return hands.reduce((count, hand) => hand.from <= t && (t < hand.to || hand.open) ? count + 1 : count, 0);
+};
+const sameDrawnProbe = (prev: Probe | null, next: Probe, pieces: Piece[]) => {
+  if (!prev || prev.place !== next.place || prev.row !== next.row || prev.runs !== next.runs) return false;
+  if (prev.at === next.at) return true;
+  return Math.abs(xOf(pieces, prev.at) - xOf(pieces, next.at)) < 0.5
+    && Math.floor(prev.at / 60_000) === Math.floor(next.at / 60_000);
+};
 type MarkProbe = { show: (key: string, at: number) => void; hide: () => void };
 export function useStripProbe({ place, row, pieces, stretches, hands, now, back }: {
   place: string; row: string; pieces: Piece[]; stretches: Stretch[]; hands: Segment[]; now: number; back?: () => void;
 }) {
   const set = useProbe((state) => state.set);
-  // A Run counts from its start up to, not at, its end: pointing at where one ended (a stop's mark) counts it no more.
-  // One still going counts at now and after it too, as the row's ■ does.
-  const runsAt = (at: number) => { const t = Math.min(at, now); return hands.reduce((count, hand) => hand.from <= t && (t < hand.to || hand.open) ? count + 1 : count, 0); };
-  const show = (at: number) => set({ place, row, at, runs: runsAt(at) });
-  const hide = () => set(null);
+  const latest = useRef({ place, row, pieces, hands, now });
+  latest.current = { place, row, pieces, hands, now };
+  const left = useRef<number | null>(null);
+  const detachInvalidate = useRef<(() => void) | null>(null);
+  const frame = useRef(0);
+  const pendingX = useRef<number | null>(null);
+  const clearLeft = () => {
+    left.current = null;
+    detachInvalidate.current?.();
+    detachInvalidate.current = null;
+  };
+  const readLeft = (target: SVGSVGElement) => {
+    if (left.current !== null) return left.current;
+    const value = target.getBoundingClientRect().left;
+    left.current = value;
+    const view = target.ownerDocument.defaultView;
+    if (view && !detachInvalidate.current) {
+      view.addEventListener("scroll", clearLeft, { capture: true, passive: true });
+      view.addEventListener("resize", clearLeft, { passive: true });
+      detachInvalidate.current = () => {
+        view.removeEventListener("scroll", clearLeft, true);
+        view.removeEventListener("resize", clearLeft);
+      };
+    }
+    return value;
+  };
+  const cancelPending = () => {
+    if (frame.current) { cancelAnimationFrame(frame.current); frame.current = 0; }
+    pendingX.current = null;
+  };
+  const commit = (at: number, dedupeDrawn = false) => {
+    const current = latest.current;
+    const next: Probe = { place: current.place, row: current.row, at, runs: runsAtTime(current.hands, current.now, at) };
+    if (!dedupeDrawn || !sameDrawnProbe(useProbe.getState().probe, next, current.pieces)) set(next);
+  };
+  const show = (at: number) => { cancelPending(); commit(at, false); };
+  const hide = () => { cancelPending(); set(null); };
+  useEffect(() => { clearLeft(); }, [pieces]);
+  useEffect(() => () => { cancelPending(); clearLeft(); }, []);
   const steps = useMemo(() => stretches.filter(each => each.count || each.wait), [stretches]);
   return {
     mark: { show: (_key: string, at: number) => show(at), hide },
     enter: (svg: SVGSVGElement) => { svg.focus({ preventScroll: true }); const step = steps.at(-1); if (step) show((step.from + step.to) / 2); },
     strip: {
       "data-probe": place + ":" + row,
+      onPointerEnter: (event: ReactPointerEvent<SVGSVGElement>) => {
+        if (event.pointerType !== "mouse") return;
+        clearLeft();
+        readLeft(event.currentTarget);
+      },
       onPointerMove: (event: ReactPointerEvent<SVGSVGElement>) => {
         if (event.pointerType !== "mouse") return;
         if (event.buttons) { hide(); return; }
         if ((event.target as Element).closest("[data-mark]")) return;
-        show(atOf(pieces, event.clientX - event.currentTarget.getBoundingClientRect().left));
+        pendingX.current = event.clientX - readLeft(event.currentTarget);
+        if (!frame.current) {
+          frame.current = requestAnimationFrame(() => {
+            frame.current = 0;
+            const px = pendingX.current;
+            pendingX.current = null;
+            if (px !== null) commit(atOf(latest.current.pieces, px), true);
+          });
+        }
       },
-      onPointerLeave: hide, onBlur: hide,
+      onPointerLeave: () => { clearLeft(); hide(); },
+      onBlur: hide,
       onKeyDown: (event: ReactKeyboardEvent<SVGSVGElement>) => {
         if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" || !steps.length) return;
         event.preventDefault(); event.stopPropagation();
@@ -1072,11 +1149,11 @@ export function useStripProbe({ place, row, pieces, stretches, hands, now, back 
 
 /** The rule down the sheet at the pointed time; hidden where the frozen title column lies over the strip. */
 export function ProbeRule({ place, pieces, lead, scroller }: { place: string; pieces: Piece[]; lead: number; scroller: RefObject<HTMLElement | null> }) {
-  const probe = useProbe((state) => state.probe);
-  if (!probe || probe.place !== place) return null;
+  const probe = useProbe((state) => state.probe?.place === place ? state.probe : null);
+  if (!probe) return null;
   const x = xOf(pieces, probe.at);
   if (x < (scroller.current?.scrollLeft ?? 0)) return null;
-  return <div aria-hidden="true" data-probe-rule style={{ left: lead + x }} className="pointer-events-none absolute inset-y-0 z-4 w-px bg-clock-rule" />;
+  return <div aria-hidden="true" data-probe-rule style={{ transform: `translateX(${lead + x}px)` }} className="pointer-events-none absolute inset-y-0 left-0 z-4 w-px bg-clock-rule" />;
 }
 
 /**

@@ -16,7 +16,7 @@ import { unknownOption, withUsage } from './options.js';
 import { readJsonRpc } from './json-rpc.js';
 import { defaultCodexHome, originalCodexThread, prepareCodexHome } from './codex-home.js';
 
-const INITIALIZE = { clientInfo: { name: 'alpacawork-agent', title: null, version: '0.1.14' },
+const INITIALIZE = { clientInfo: { name: 'alpacawork-agent', title: null, version: '0.1.15' },
   capabilities: { experimentalApi: false, requestAttestation: false } };
 const DEFAULT_LIMIT_ID = 'codex';
 

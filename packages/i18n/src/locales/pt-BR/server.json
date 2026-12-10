@@ -47,6 +47,11 @@
     "title": "Este PC está com carga alta"
   },
   "push": {
+    "automationConsecutiveFailures": "Foi desligada após falhar 3 vezes seguidas.",
+    "automationDefinitionChanged": "Foi desligada porque uma atualização do alpacawork a tornou incompatível.",
+    "automationFailed": "{{automation}} falhou",
+    "automationFailureAction": "Abra a automação para ver o motivo.",
+    "automationOff": "{{automation}} foi desligada",
     "groupTitle": "{{updateCount}} atualizações",
     "reason": {
       "blocked": {

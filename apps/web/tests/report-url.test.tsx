@@ -218,7 +218,7 @@ test.each([
     balls: waiting ? { T1: userBall("question", "L3", question.at, { questionId: "L3" }) } : {}, history: { T1: asking } }));
   await openAt("/?task=T1&event=log:T1:L3", data);
   expect(row("log:T1:L3").querySelector(":scope > [data-rail-line]")?.getAttribute("class")).toContain(waiting ? `bg-current ${TONE.turn}` : "bg-(--rail-ink)");
-  expect(row("log:T1:L3").querySelector("[data-rail-time] svg")?.getAttribute("class")).toContain(waiting ? TONE.turn : "text-(--tint)");
+  expect(row("log:T1:L3").querySelector("[data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain(waiting ? TONE.turn : "text-(--tint)");
   const history = projectTimeHistory(timeHistoryBase(data.tasks[0]!, data.people, recordNotes(data.people, (data.tasks[0]!).id)), Date.parse("2026-10-10T14:00:00Z"))!;
   const mark = laneMarks(history).find(each => each.event.key === "log:T1:L3");
   // On the list it is marked only while it waits on you; the column keeps it as a quiet row.
@@ -231,7 +231,7 @@ test("a progress report's line stays in its party's colour as its mark does, and
     history: { T1: historyFixture([{ id: "L3", kind: "comment", at: progress.at, state: "doing", title: "Checking" }]) } }));
   await openAt("/?task=T1&event=log:T1:L3", data);
   expect(row("log:T1:L3").querySelector(":scope > [data-rail-line]")?.getAttribute("class")).toContain("bg-(--rail-ink)");
-  expect(row("log:T1:L3").querySelector("[data-rail-time] svg")?.getAttribute("class")).toContain("text-(--tint)");
+  expect(row("log:T1:L3").querySelector("[data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("text-(--tint)");
   const history = projectTimeHistory(timeHistoryBase(data.tasks[0]!, data.people, recordNotes(data.people, (data.tasks[0]!).id)), Date.parse("2026-10-10T14:00:00Z"))!;
   expect(laneMarks(history)).toEqual([]);
 });

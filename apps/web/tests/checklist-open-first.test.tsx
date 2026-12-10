@@ -151,6 +151,8 @@ test("a check in a record opens to the result that set its mark then, and every 
   await waitFor(() => expect(said(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
   expect(said(row)).toContain("turns.checklist.nth 1");
   expect(said(row)).not.toContain("turns.checklist.afterThis");
+  // Said whole above it, the result is not said again on its row in the timeline.
+  expect(shown(row)).not.toContain("ng said at 2026-12-04T10:10:00Z");
   const marks = tryMarks(row);
   expect(marks.map(mark => mark.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
   // The result that came after the request is there, told apart as after it.
@@ -331,9 +333,10 @@ test("a reopened row leads to its recorded answer and leaves an unresolved cause
     expect(links.length).toBe(1); return links[0]!;
   });
   expect(source.querySelector("time")?.dateTime).toBe(from);
-  const answer = container.querySelector<HTMLElement>("[data-check-row=user]")!;
-  answer.scrollIntoView = vi.fn();
+  // The answer is folded with what happened before the reopening; following the source opens that fold to it.
+  expect(container.querySelector("[data-check-row=user]")).toBeNull();
   source.click();
+  const answer = container.querySelector<HTMLElement>("[data-check-row=user]")!;
   expect(document.activeElement).toBe(answer);
   expect(answer.textContent).toContain("Keep the heading.");
 });
@@ -450,11 +453,41 @@ test("a single result with its Run keeps its place in the timeline while its rec
   expect(said(row)).toBe("");
   const before = row.parentElement!.querySelector("[data-check-row=result][data-check-selected]");
   resolveTimeline({ runs: {}, entries: [{ kind: "run_start", id: "rs1", at: "2026-12-04T10:00:00Z", run: "R1", actor: { role: "member", agent: "claude" } }] });
-  await waitFor(() => expect(row.parentElement!.textContent).toContain("turns.checklist.timeline.runStart"));
+  await waitFor(() => expect(row.parentElement!.querySelector("[data-check-row=gap]")).toBeTruthy());
   // The late record is added around it; the result keeps the same row and the same words.
   expect(row.parentElement!.querySelector("[data-check-row=result][data-check-selected]")).toBe(before);
   expect(shown(row)).toContain("Run result note.");
   expect(said(row)).toBe("");
+});
+
+test("the chosen result names its Run's skills as a work's details do, or says why it cannot, without a showing badge", async () => {
+  const check = item("runSkills", "ng", [added("2026-12-04T09:00:00Z"),
+    runSent(1, "ng", "2026-12-04T10:05:00Z", "R1", { note: "Run result note." })]);
+  const run = (tally: Record<string, unknown>) => ({ R1: { id: "R1", role: "worker" as const, agent: "claude", modelId: null, effort: null,
+    startedAt: null, endedAt: null, resumes: "R0", tally: { skills: [], resumedFrom: "R0", priorSkills: [], stepSkillsUntimed: [], ...tally } } });
+  const opened = async (tally: Record<string, unknown>) => {
+    cleanup();
+    read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: sendersOf("R1"), groups: [group("Screen", [check])] });
+    read.timeline.mockResolvedValueOnce({ runs: run(tally), entries: [] } as never);
+    const { container } = renderChecklist();
+    const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
+    row.click();
+    return await waitFor(() => { const skills = row.parentElement!.querySelector("[data-check-row=result][data-check-selected] [data-check-tally]"); expect(skills).toBeTruthy(); return skills!.textContent!; });
+  };
+  // None read in this Run, a skill read earlier in its conversation: said in words, with the skills' own word first.
+  const none = await opened({ status: "empty", priorSkills: ["alpacawork"] });
+  expect(none).toContain("turns.skills turns.checklist.timeline.skillsNone");
+  expect(none).toContain("turns.checklist.timeline.skillsEarlier");
+  expect(document.body.textContent).not.toContain("turns.checklist.timeline.showing");
+  // A Run whose whole record cannot tell still names what its steps read.
+  const steps = await opened({ status: "out_of_scope", stepSkillsUntimed: ["askmeclearly"] });
+  expect(steps).toContain("turns.skills askmeclearly");
+  expect(steps).not.toContain("skillsUntracked");
+  // Part of a record read without a skill in it does not say none were read.
+  const part = await opened({ status: "partial" });
+  expect(part).toContain("turns.skills turns.checklist.timeline.skillsNoneInPart");
+  expect(part).not.toContain("skillsNone ");
+  expect(part).not.toContain("skillsPartial");
 });
 
 test("a single result with its Run keeps its place when its records fail and are retried", async () => {

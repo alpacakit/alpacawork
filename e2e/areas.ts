@@ -59,6 +59,7 @@ export const e2eAreas = {
   "reader-view": [
     "start-order",
     "awaited",
+    "automation-destination",
     "behavior",
     "detail-step",
     "focus-refresh",
@@ -68,7 +69,6 @@ export const e2eAreas = {
     "panel-live-update",
     "pinch-zoom",
     "reader-back",
-    "reader-crossfade",
     "reader-header",
     "reader-auto-swipe",
     "reader-prefetch",
@@ -106,6 +106,7 @@ export const e2eAreas = {
     "appbar",
     "day-line",
     "family-panel",
+    "list-row-fade",
     "navigation-resume",
     "presence",
     "project-shelf-core",

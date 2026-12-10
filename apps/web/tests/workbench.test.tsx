@@ -14,6 +14,8 @@ import { TestWorkspace, homeFixture, narrowScreen, pointerCanHover, screenData, 
 import { problemResponse } from "./problem";
 import * as readerModule from "../src/features/reader/Reader";
 import * as appBarModule from "../src/features/chrome/AppBar";
+import * as timeTreeModule from "../src/features/tree/TimeTree";
+import * as coordinatorCardModule from "../src/features/coordinator/CoordinatorCard";
 import { useSitting } from "../src/features/reader/next-question";
 import { readerWidth } from "../src/state/screen-settings";
 
@@ -41,7 +43,7 @@ const mount = (workspace = data()) => {
   const view = useViewStore.getState();
   const dialog = useDialogStore.getState().dialog;
   const rendered = render(<TestWorkspace data={workspace}><Workbench /></TestWorkspace>);
-  act(() => { navigate(() => useViewStore.setState(view)); useDialogStore.setState({ dialog }); });
+  act(() => { navigate(() => useViewStore.setState({ ...view, navigationReady: true })); useDialogStore.setState({ dialog }); });
   return rendered;
 };
 const editor = () => screen.getByRole("textbox", { name: "本文" }) as HTMLTextAreaElement;
@@ -53,22 +55,36 @@ const mockWriteRefusal = (response: Response) => vi.spyOn(globalThis, "fetch").m
 const writes = (fetcher: ReturnType<typeof mockWriteRefusal>) => fetcher.mock.calls.filter(([input, init]) =>
   init?.method === "POST" && !String(input).includes("/api/presence"));
 
-test("moving the open reader to another task redraws no page around it, and its sitting redraws no reader", async () => {
+test("opening, switching and closing the docked reader redraws no unrelated page chrome or list tree, and sitting redraws no reader", async () => {
   const previousWidth = innerWidth;
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
   const appBar = vi.spyOn(appBarModule, "AppBar");
   const renderReader = vi.spyOn(readerModule, "Reader");
+  const timeTree = vi.spyOn(timeTreeModule.TimeTree as unknown as { type: (...args: unknown[]) => unknown }, "type");
+  const coordinatorCard = vi.spyOn(coordinatorCardModule, "CoordinatorCard");
   mockWriteRefusal(problemResponse("save_unconfirmed", "Unknown"));
   try {
     mount();
+    expect(appBar).toHaveBeenCalled();
+    expect(timeTree).toHaveBeenCalled();
+    expect(coordinatorCard).toHaveBeenCalled();
+    expect(document.querySelector("[data-page]")?.hasAttribute("data-docked")).toBe(false);
+    appBar.mockClear();
+    timeTree.mockClear();
+    coordinatorCard.mockClear();
     act(() => useViewStore.getState().openTask("T1", { reader: true }));
     await act(async () => {});
     expect(reader().querySelector("[data-reader-task-id]")?.textContent).toBe("T1");
-    appBar.mockClear();
+    expect(document.querySelector("[data-page]")?.hasAttribute("data-docked")).toBe(true);
+    expect(appBar).not.toHaveBeenCalled();
+    expect(timeTree).not.toHaveBeenCalled();
+    expect(coordinatorCard).not.toHaveBeenCalled();
     act(() => useViewStore.getState().openTask("T11", { reader: true }));
     await act(async () => {});
     expect(reader().querySelector("[data-reader-task-id]")?.textContent).toBe("T11");
     expect(appBar).not.toHaveBeenCalled();
+    expect(timeTree).not.toHaveBeenCalled();
+    expect(coordinatorCard).not.toHaveBeenCalled();
     renderReader.mockClear();
     act(() => useSitting.setState({ order: ["T11"] }));
     await act(async () => {});
@@ -76,7 +92,10 @@ test("moving the open reader to another task redraws no page around it, and its 
     act(() => useViewStore.getState().closeReader());
     await act(async () => {});
     expect(screen.queryByRole("complementary", { name: "Full text of the task" })).toBeNull();
-    expect(appBar).toHaveBeenCalled();
+    expect(document.querySelector("[data-page]")?.hasAttribute("data-docked")).toBe(false);
+    expect(appBar).not.toHaveBeenCalled();
+    expect(timeTree).not.toHaveBeenCalled();
+    expect(coordinatorCard).not.toHaveBeenCalled();
   } finally {
     cleanup();
     Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });

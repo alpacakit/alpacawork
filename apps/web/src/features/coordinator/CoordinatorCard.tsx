@@ -22,7 +22,9 @@ import { SurfaceDocument, useSurfaceDocument } from "@/lib/surface";
 import { cn } from "@/lib/utils";
 import { useWorkspaceWritable, useWriteDisabled } from "@/data/queries";
 import { CoordinatorInput } from './CoordinatorInput';
-import { applyCoordinatorFocus, focusCoordinator, useInputDraft } from './editor/draft';
+import { applyCoordinatorFocus, automationLeftDraft, focusCoordinator, useInputDraft } from './editor/draft';
+import type { AutomationBadge } from './editor/document';
+import { useAutomation } from '@/features/automations/data';
 import { admitOutgoingIdentity, restoreReaderDraft, useOutbox } from './editor/outbox';
 import { useReaderSend } from './reader-send';
 import { composing, emptied } from './editor/lifecycle';
@@ -85,34 +87,51 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   const retired = useSitting(state => state.retired);
   const answered = useSitting(state => state.emptied?.taskId ?? null);
   const showing = useViewStore(readerShows), panel = showing === answered ? null : showing;
+  const automationId = useViewStore(state => state.automation?.id ?? null);
+  const automationsFace = useViewStore(state => state.automations !== null);
+  const shownAutomation = useAutomation(automationId).data;
   const project = useViewStore(state => state.project);
   const index = useEveryTaskIndex();
   const client = useQueryClient(), root = JSON.parse(draft.key)[0] as string;
   const serverTasks = useServerTasks();
-  const presentation = useSyncExternalStore(changed => subscribeReads(client, changed),
+  const subscribePresentation = useCallback((changed: () => void) => subscribeReads(client, changed), [client]);
+  const presentation = useSyncExternalStore(subscribePresentation,
     () => panel ? readerPresentation(client, root, panel).kind : 'absent');
-  // The screen leaving a Task, on either layer: the panel closing on it (its ×, Esc, Back, a swipe, the address; a Task
-  // still being looked up is no close) or the reader moving on from it, or the project in view changing from it. A move from one Task in the panel to
-  // another, or the panel opening over the list, is an opening alone. The draft decides what leaving does
-  // (lifecycle.ts). Before the observing below, which then sees the draft leaving left.
+  // The screen leaving a Task or automation, on either layer: the panel closing on it (its ×, Esc, Back, a swipe, the
+  // address; a Task still being looked up is no close) or the reader moving on from it, or the project in view
+  // changing from it. A move from one panel item to another, or a panel opening over the list, is an opening alone.
+  // The draft decides what leaving does (lifecycle.ts). Before the observing below, which then sees the draft leaving left.
   useEffect(() => useViewStore.subscribe((state, before) => {
     const was = readerShows(before);
     if (was && !readerShows(state)) draft.close(was);
+    const wasAutomation = before.automation?.id ?? null;
+    if (wasAutomation && !state.automation) draft.close(wasAutomation);
     if (before.project && before.project !== state.project) draft.close(before.project);
   }), [draft.key]);
   useEffect(() => { if (retired) draft.close(retired.taskId); }, [retired, draft.key]);
+  // Away from the automations face and with no automation open, a left-over "new automation" badge comes off an untouched draft.
+  useEffect(() => {
+    if (!automationsFace && !automationId && conversation?.id) automationLeftDraft(null);
+  }, [automationsFace, automationId, conversation?.id]);
   useEffect(() => {
     // Observe after the editor's mount lifecycle; its initial transaction must precede canonical draft seeding.
     // Browsing only observes a composing draft. Recovery may fill a prepared input; the notice's explicit Open
     // recovers through the same outbox owner even while another draft is being written.
     const task = serverTasks?.find(task => task.id === selectedTask);
     if (!composing(draft.entry.values) && conversation && task && restoreReaderDraft(root, conversation.id, task.id, readerTurn(task)) === true) return;
-    // A project the index does not hold yet is not known: the panel's Task is observed alone meanwhile.
-    const front = panel ? index.byId.get(panel) : null, behind = project ? index.byId.get(project) : null;
+    // A project the index does not hold yet is not known: the panel is observed alone meanwhile.
+    const behind = project ? index.byId.get(project) : null;
+    if (automationId) {
+      if (!ready || shownAutomation?.id !== automationId) return;
+      draft.observe({ panel: { kind: 'automation', id: shownAutomation.id as AutomationBadge['id'], title: shownAutomation.name },
+        project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
+      return;
+    }
+    const front = panel ? index.byId.get(panel) : null;
     if (!ready || panel && (!front || presentation === 'refused' || presentation === 'absent') || !panel && project && !behind) return;
     draft.observe({ panel: front ? { id: front.id, title: front.title } : null,
       project: behind ? { id: behind.id, title: behind.title } : project ? undefined : null });
-  }, [ready, panel, project, index, serverTasks, presentation, root, draft.key, draft.locked, draft.entry.values.phase, draft.entry.values.seen,
+  }, [ready, panel, automationId, shownAutomation?.id, shownAutomation?.name, project, index, serverTasks, presentation, root, draft.key, draft.locked, draft.entry.values.phase, draft.entry.values.seen,
     draft.entry.values.seenProject, emptied(draft.entry.values), revision, live, conversation?.id]);
 
   return <CoordinatorInput launch={launch} />;
@@ -334,21 +353,30 @@ function Card() {
     const foot = drawn.foot, engage = () => { if (!useConversation.getState().engaged) useConversation.setState({ engaged: true }); };
     foot.addEventListener("focusin", engage); return () => foot.removeEventListener("focusin", engage);
   }, [drawn]);
-  // The grip is one, on the far surface: the conversation open, or the input folded. Opened or folded with the focus on
-  // the grip (its keys, Esc), the focus goes with it (the one leaving fades out before it is taken away).
-  // Whether the focus was last on a grip: one taken away drops it to the page, which says nothing of where it was.
-  const onGrip = useRef(false);
+  // Each pair is one control in its two places, the conversation open and folded: the grip (one, on the far surface;
+  // the one leaving fades out before it is taken away), and the folded row's pill with the conversation's fold button.
+  // Opened or folded with the focus on one, the focus goes to the other: never left on what is hidden, nor dropped to
+  // the page. Where the focus was last: one taken away drops it to the page, which says nothing of where it was.
+  const focusPairs = useMemo(() => [
+    { mark: "[data-frame-grip]", open: [panel, "[data-frame-grip]"], folded: [card, ":scope > [data-frame-grip]"] },
+    { mark: "[data-coordinator-expand], [data-coordinator-fold]", open: [panel, "[data-coordinator-fold]"], folded: [entrance, "[data-coordinator-expand]"] },
+  ] as const, []);
+  const handAt = useRef<(typeof focusPairs)[number] | null>(null);
   useEffect(() => {
     // A press anywhere (a click on the page moves the focus to it without a focusin) is where the hand is now.
-    const seen = (event: Event) => { onGrip.current = event.target instanceof Element && !!event.target.closest("[data-frame-grip]"); };
+    const seen = (event: Event) => {
+      const at = event.target instanceof Element ? event.target : null;
+      handAt.current = (at && focusPairs.find(pair => at.closest(pair.mark))) ?? null;
+    };
     document.addEventListener("focusin", seen); document.addEventListener("pointerdown", seen, true);
     return () => { document.removeEventListener("focusin", seen); document.removeEventListener("pointerdown", seen, true); };
-  }, []);
+  }, [focusPairs]);
   useLayoutEffect(() => {
-    const at = document.activeElement;
-    if (!onGrip.current || at && at !== document.body && !at.hasAttribute("data-frame-grip")) return;
-    const grip = (expanded ? panel.current : card.current)?.querySelector<HTMLElement>(expanded ? "[data-frame-grip]" : ":scope > [data-frame-grip]");
-    if (grip && grip !== at) grip.focus({ preventScroll: true });
+    const pair = handAt.current, at = document.activeElement;
+    if (!pair || at && at !== document.body && !at.closest(pair.mark)) return;
+    const [surface, place] = expanded ? pair.open : pair.folded;
+    const counterpart = surface.current?.querySelector<HTMLElement>(place);
+    if (counterpart && counterpart !== at) counterpart.focus({ preventScroll: true });
   }, [expanded, shown]);
   useThreadPosition(drawn.body, area, open && (expanded || own !== null), own ?? narrow, shownConversation.local);
   // Moved, the input keeps the focus, in the window it is now in.
@@ -406,7 +434,7 @@ function Card() {
       retryIds.current.set(retryKey, again);
     }
     scrollThreadToEnd(drawn.body);
-    try { await useConversation.getState().ask({ conversationId: again.conversationId, id: again.id, retryOf: turn.id, text: turn.ask, attachments: [],
+    try { await useConversation.getState().ask({ conversationId: again.conversationId, id: again.id, retryOf: turn.id, text: turn.ask, ...(turn.automation ? { automation: turn.automation } : {}), attachments: [],
       ...(turn.replyTo ? { replyTo: turn.replyTo.id } : {}), ...(intent?.success ? { intent: intent.data } : {}), ...(turn.answers ? { answers: turn.answers.map(({ task, question }) => ({ task, question })) } : {}) }); }
     // Pressed again, it goes under the same ID (a lost answer is said as unknown, not as this; lib/notify.ts failure).
     catch (error) { notify.failure(error, { about: "coordinator retry", from: "coordinator", text: t("coordinatorCard.sendFailed") }); }
@@ -440,8 +468,9 @@ function Card() {
   </div>;
   return <FrameHandContext.Provider value={hand}>
     {/* Folded, the way into the conversation over the input's left end. Kept measurable while hidden, it reserves
-        the same room at the top in either state; inert removes it from focus and accessibility while open. */}
-    <div ref={entrance} data-coordinator-fold-area inert={!folded} aria-hidden={!folded || undefined}
+        the same room at the top in either state; inert removes it from focus and accessibility while open (aria-hidden
+        would hide the focus that a press on its pill leaves in it, and the browser refuses that). */}
+    <div ref={entrance} data-coordinator-fold-area inert={!folded}
       className="invisible pointer-events-none fixed z-(--layer-edit-surface) *:visible"
       style={{ display: folded ? undefined : "none", left: "var(--coordinator-left, 12px)", top: ceilingOf(narrow, bar),
         bottom: `calc(var(--coordinator-input-top, 0px) + ${BETWEEN}px)`, width: "var(--coordinator-width, 440px)" }}>

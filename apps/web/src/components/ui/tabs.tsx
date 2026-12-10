@@ -30,11 +30,11 @@ export const TAB_COUNT = "rounded-full bg-hover px-1.5 py-0.5 text-xs tabular-nu
  * or a copy. A text's line box is centred by its font's ascent and descent, which differ by device: trimmed to the
  * capitals and the baseline, it is what the eye reads as the text, on any font.
  */
-export function TabLabel({ children }: { children: string }) {
+export const TabLabel = React.memo(function TabLabel({ children }: { children: string }) {
   return <span data-text={children} className="inline-grid after:invisible after:font-semibold after:content-[attr(data-text)_/_''] after:[grid-area:1/1] after:cap-box">
     <span className="[grid-area:1/1] cap-box">{children}</span>
   </span>;
-}
+});
 
 /**
  * The grey ground under the tab shown, the first thing in its row. It finds that tab with `current` and stands under
@@ -42,7 +42,7 @@ export function TabLabel({ children }: { children: string }) {
  * (mid-way, if it was still sliding) and takes its width, over the motion step for a move within its place. Only its
  * transform moves. It is placed at once, not slid, the first time, when a tab's size changes, and under reduced motion.
  */
-export function TabMarker({ current }: { current: string }) {
+export const TabMarker = React.memo(function TabMarker({ current }: { current: string }) {
   const marker = React.useRef<HTMLSpanElement>(null);
   React.useLayoutEffect(() => {
     const self = marker.current, row = self?.parentElement;
@@ -92,7 +92,7 @@ export function TabMarker({ current }: { current: string }) {
     return () => { changed.disconnect(); sized.disconnect(); sliding?.cancel(); };
   }, [current]);
   return <span ref={marker} hidden aria-hidden data-tab-marker className="pointer-events-none absolute top-0 left-0 origin-left rounded-md bg-tab-shown" />;
-}
+});
 
 /** shadcn's Tabs (Radix), drawn as the row above. */
 function Tabs({
@@ -147,4 +147,26 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
   );
 }
 
-export { Tabs, TabsList, TabsTrigger, TabsContent };
+/**
+ * One shape for every segmented switch across the app, reusing the tab row: 28px high, 6px corners, the chosen one
+ * bold on the grey ground that slides to it.
+ */
+function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled }: {
+  label: string; items: readonly (readonly [K, string])[]; value: K; onChange: (next: K) => void;
+  /** What pressing the chosen one does, when it does something. */
+  onAgain?: () => void; className?: string;
+  /** Those that cannot be chosen now (a number with no value): drawn faint, out of reach. */
+  disabled?: readonly K[];
+}) {
+  // It stays within the width it has: where its choices do not fit on one line (a narrow phone, a longer language) they
+  // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
+  return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center gap-x-0.5 gap-y-1", className)}>
+    <TabMarker current='[aria-current="true"]' />
+    {items.map(([key, name]) => <button key={key} type="button" aria-current={key === value ? "true" : undefined}
+      disabled={disabled?.includes(key)}
+      onClick={() => key !== value ? onChange(key) : onAgain?.()}
+      className={cn(TAB, "text-base aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}><TabLabel>{name}</TabLabel></button>)}
+  </div>;
+}
+
+export { Seg, Tabs, TabsList, TabsTrigger, TabsContent };

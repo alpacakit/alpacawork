@@ -18,10 +18,11 @@ import { turnResources, useKeptUp } from "@/data/turns";
 import { agentModelName } from "@/domain/agent-label";
 import { tokenText } from "@/domain/tokens";
 import { keepPressedRow } from "../reading-position";
-import { Seg } from "@/features/analysis/parts";
+import { Seg } from "@/components/ui/tabs";
 import { Icon } from "@/components/ui/icon";
 import { useTaskMarks } from "./task-facts";
-import { UseMark, useTurnWords } from "./turn-words";
+import { UseMark } from "@/components/ui/use-mark";
+import { useTurnWords } from "./turn-words";
 
 const calls = (list: readonly { calls: number }[]) => list.reduce((total, each) => total + each.calls, 0);
 

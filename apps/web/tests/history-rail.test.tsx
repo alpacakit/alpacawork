@@ -209,7 +209,7 @@ test("every row's line runs the whole row in its party's colour, and only the ra
   expect(instruction.className).toContain("[--tint:var(--party-coordinator)]");
   for (const each of [instruction, row("D0")]) expect(each.className).not.toContain("[--line-tint:");
   // The mark stands on the line: no disc of the ground is cut out round it.
-  const mark = instruction.querySelector<SVGElement>("[data-rail-time] svg")!;
+  const mark = instruction.querySelector<HTMLElement>("[data-rail-time] [data-timeline-mark]")!;
   expect(mark.getAttribute("class")).toContain("bg-transparent ring-0");
   expect(mark.getAttribute("class")).not.toMatch(/bg-lit|ring-2/);
   // Every row keeps the same 4px after it, and a turn no room outside its rows, so the rail's line runs on from one turn

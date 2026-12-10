@@ -7,12 +7,24 @@ import { defaultUiLocale, uiLocales } from "../core/src/ui-language.ts";
 export default defineConfig({
   locales: [...uiLocales],
   plugins: [{
-    name: "people-translator-arguments",
-    // These pure helpers receive useTranslation("people").t from their callers.
-    // Qualify that argument only for extraction; no runtime source is changed.
+    name: "translator-arguments",
+    // Qualify translators supplied by callers or by the History context during extraction.
     onLoad(code, path) {
       if (/\/domain\/(day-clock|finish-words)\.ts$/.test(path))
         return code.replace(/\bt\((["`])(?=(?:clock|day|finish)\.)/g, "t($1people:");
+      // The token speed's helper receives useTranslation("tree").t the same way.
+      if (/\/features\/tree\/token-speed\.tsx$/.test(path)) return code.replace(/\bt\((["`])speed\./g, "t($1tree:speed.");
+      // These receive useTranslation("automations").t the same way.
+      if (/\/features\/automations\/(?:words|filters)\.ts$/.test(path)) return code.replace(/\bt\((["`])(?![a-z]+:)/g, "t($1automations:");
+    },
+    onEnd(keys) {
+      // The History context passes the reader translator through custom hooks and expressions.
+      for (const [id, entry] of [...keys]) {
+        if (entry.ns === "reader" || !/^(?:turns|reportFeed|checkCatalog|history\.reasons)\./.test(entry.key)) continue;
+        keys.delete(id);
+        const target = `reader:${entry.key}`;
+        if (!keys.has(target)) keys.set(target, { ...entry, ns: "reader", nsIsImplicit: false });
+      }
     },
   }],
   extract: {
@@ -44,9 +56,20 @@ export default defineConfig({
       "reader:turns.*", // A turn's work says its figures, judgments and endings by the recorded codes (features/reader/turns).
       "reader:reportFeed.row.*", // A History row says its party, kind and ending by the record's own values.
       "translation:problem.*", "translation:validation.*",
+      // An automation said in words, by its fields' values and the server's codes (features/automations/words.ts).
+      "automations:schedule.*", "automations:weekday.*", "automations:next.*",
+      "automations:reason.*", "automations:runs.reason.*", "automations:duration.*",
+      "automations:band.*", // Failure and recovery messages are selected by the automation attention table.
+      "automations:trigger.*", "automations:runs.state.*",
+      "automations:attention.*", "automations:group.*", "automations:mark.*", "automations:pane.*", "automations:effect.*", "automations:field.*",
+      "automations:filter.*", "automations:empty.examples.*",
+      "panels:update.card.failedBody.*", // A failed update said by its category (features/update/UpdateView.tsx).
+      "panels:telemetry.outcome.*", // What became of a request sent, by its outcome (features/telemetry/Telemetry.tsx).
+      "panels:telemetry.fields.*", // A kind of information sent, by its field's name (features/telemetry/field-text.ts).
       "analysis:*", // The analysis writes its numbers and names through helpers and by the server's keys (features/analysis).
     ],
-    sort: true,
+    // Preserve existing catalog order so extracting a key does not reorder unrelated entries.
+    sort: false,
     indentation: 2,
   },
 });

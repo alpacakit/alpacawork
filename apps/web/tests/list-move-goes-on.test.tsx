@@ -3,11 +3,16 @@ import { render } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { useListMotion, useRowsMove } from "../src/lib/motion";
 
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+/** A gone row's picture is left behind when the stubbed fade never ends: take it away with the test. */
+afterEach(() => {
+  vi.restoreAllMocks(); vi.unstubAllGlobals();
+  for (const picture of document.querySelectorAll<HTMLElement>('[aria-hidden="true"]')) if (picture.style.position === "fixed") picture.remove();
+});
 
+/** The home list: a row that goes because its task finished is drawn in the list and held across. */
 function List({ rows }: { rows: string[] }) {
   const box = useRef<HTMLDivElement>(null);
-  useListMotion(box, [rows.join()]);
+  useListMotion(box, [rows.join()], undefined, undefined, { justFinished: () => true });
   return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
 }
 /** A list in a column whose width is drawn as told (a scrollbar coming and going). */
@@ -201,19 +206,59 @@ test("an arriving row's reveal reaches only a little past its top and sides: a c
   }
 });
 
+/** The pictures of rows that have gone, as drawn for the fade. */
+const pictures = (scope: ParentNode = document) => [...scope.querySelectorAll<HTMLElement>('[aria-hidden="true"]')].filter(el => el.style.position === "fixed");
+
 test("rows going together are all put where they stood before any is measured, so the page is laid out once", () => {
   const { at } = stubMotion();
   const layout = vi.mocked(Element.prototype.getBoundingClientRect), measure = layout.getMockImplementation()!;
   // How many gone rows stood where they stood each time one of them was measured.
   const standing: number[] = [];
   layout.mockImplementation(function (this: Element) {
-    if (this.getAttribute("aria-hidden") === "true") standing.push(this.parentElement!.querySelectorAll(":scope > [aria-hidden=true]").length);
+    if (this.getAttribute("aria-hidden") === "true") standing.push(pictures().length);
     return measure.call(this);
   });
   const { rerender } = render(<List rows={["a", "b", "c", "d"]} />);
   at(2000);
   rerender(<List rows={["a", "d"]} />);
-  expect(standing).toEqual([2, 2]);
+  expect(standing.length).toBeGreaterThan(1);
+  for (const standingThen of standing) expect(standingThen).toBe(2);
+});
+
+test("a row that goes is put back where it stood when the list scrolls under its picture", () => {
+  const { at } = stubMotion();
+  const layout = vi.mocked(Element.prototype.getBoundingClientRect), measure = layout.getMockImplementation()!;
+  // A box that holds its fixed pictures (some browsers do): scrolling carries them, and a place read off it is off by that.
+  let carried = 0;
+  layout.mockImplementation(function (this: Element) {
+    const box = measure.call(this);
+    if (this.getAttribute("aria-hidden") === "true" && (this as HTMLElement).style.position === "fixed") {
+      const left = (Number.parseFloat((this as HTMLElement).style.left) || 0) + carried;
+      return { ...box, left, x: left, right: left, width: 0 } as DOMRect;
+    }
+    return box;
+  });
+  const { container, rerender } = render(<List rows={["a", "b", "c"]} />);
+  at(2000);
+  rerender(<List rows={["a", "c"]} />);
+  const [picture] = pictures(container);
+  expect(picture).toBeDefined();
+  // The list scrolls under it: put it back before the next frame, across only.
+  const { top } = picture!.style;
+  carried = 200;
+  picture!.parentElement!.dispatchEvent(new Event("scroll"));
+  expect(picture!.style.left).toBe("-200px");
+  expect(picture!.style.top).toBe(top);
+});
+
+test("a row that goes fades in the list's box, over its own ground", () => {
+  const { at } = stubMotion();
+  const { container, rerender } = render(<List rows={["a", "b", "c"]} />);
+  at(2000);
+  rerender(<List rows={["a", "c"]} />);
+  const [picture] = pictures(container);
+  expect(picture).toBeDefined();
+  expect(picture!.parentElement).toBe(container.firstElementChild);
 });
 
 test("rows pushed a screen away by many arriving above fade where they were seen as the new ones fade in", () => {
@@ -402,4 +447,102 @@ test("a row arriving under a card at the same time is neither held behind an emp
   next({ tall: 130 });
   next({ tall: 30, news: true });
   expect(move("foot", "transform")).toBeUndefined();
+});
+
+test("continuous ResizeObserver ticks during a height transition skip per-frame measurement and settle once on transitionend", () => {
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { moves, at } = stubMotion();
+  const callbacks: ResizeObserverCallback[] = [];
+  const Resize = globalThis.ResizeObserver;
+  onTestFinished(() => { globalThis.ResizeObserver = Resize; });
+  globalThis.ResizeObserver = class {
+    constructor(cb: ResizeObserverCallback) { callbacks.push(cb); }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  let body = 0;
+  const layout = vi.mocked(Element.prototype.getBoundingClientRect);
+  layout.mockImplementation(function (this: Element) {
+    if (this.hasAttribute("data-motion-key")) {
+      const siblings = [...this.parentElement!.children];
+      const index = siblings.indexOf(this);
+      const height = 30 + (index === 0 ? body : 0);
+      const top = index === 0 ? 0 : 30 + body + (index - 1) * 30;
+      return { top, bottom: top + height, height, left: 0, right: 300, width: 300, x: 0, y: top, toJSON() {} } as DOMRect;
+    }
+    const total = 90 + body;
+    return { top: 0, bottom: total, height: total, left: 0, right: 300, width: 300, x: 0, y: 0, toJSON() {} } as DOMRect;
+  });
+
+  const { container, rerender } = render(<Watched rows={["a", "b", "c"]} words="closed" />);
+  const root = container.firstElementChild as HTMLElement;
+  const disclosure = container.querySelector<HTMLElement>("[data-disclosure-body]")!;
+  layout.mockClear();
+
+  // Simulate 10 animation frames of a height transition resizing the list without calling getBoundingClientRect.
+  for (let step = 1; step <= 10; step++) {
+    body = step * 10;
+    for (const cb of callbacks) {
+      cb([{
+        target: root,
+        borderBoxSize: [{ blockSize: 90 + body, inlineSize: 300 }],
+        contentRect: { height: 90 + body, width: 300 },
+      } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+    }
+  }
+  expect(layout).not.toHaveBeenCalled();
+
+  // Once the height transition ends, spots settle in a single measure pass (root + 3 items).
+  const end = new Event("transitionend", { bubbles: true });
+  Object.defineProperty(end, "propertyName", { value: "height" });
+  disclosure.dispatchEvent(end);
+  expect(layout).toHaveBeenCalledTimes(4);
+
+  // Subsequent list changes animate cleanly from the settled post-transition positions.
+  at(2000);
+  rerender(<Watched rows={["a", "new", "b", "c"]} words="closed" />);
+  expect(moves.filter(({ key }) => key === "b" || key === "c").map(({ key, from }) => [key, from])).toEqual([
+    ["b", "translateY(-30px)"],
+    ["c", "translateY(-30px)"],
+  ]);
+
+  // A new row arriving while another row's height transition is still dirty keeps its own arrival animation,
+  // and a second arrival in the same frame does not reuse stale pre-height-change coordinates for existing rows.
+  moves.length = 0;
+  body = 140;
+  for (const cb of callbacks) {
+    cb([{
+      target: root,
+      borderBoxSize: [{ blockSize: 120 + body, inlineSize: 300 }],
+      contentRect: { height: 120 + body, width: 300 },
+    } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+  }
+  at(2500);
+  rerender(<Watched rows={["arrived", "a", "new", "b", "c"]} words="closed" />);
+  expect(moves.some(({ key }) => key === "arrived")).toBe(true);
+  moves.length = 0;
+  rerender(<Watched rows={["arrived2", "arrived", "a", "new", "b", "c"]} words="closed" />);
+  expect(moves.find(({ key }) => key === "b")?.from).toBe("translateY(-30px)");
+});
+
+test("mutations inside existing rows during initial settling defer re-measurement instead of forcing layout per mutation", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { at } = stubMotion();
+  const layout = vi.mocked(Element.prototype.getBoundingClientRect);
+
+  const { rerender } = render(<Watched rows={["a", "b", "c"]} words="v0" />);
+  layout.mockClear();
+
+  at(50);
+  for (const words of ["v1", "v2", "v3"]) {
+    rerender(<Watched rows={["a", "b", "c"]} words={words} />);
+    await Promise.resolve();
+  }
+  expect(layout).not.toHaveBeenCalled();
+
+  vi.advanceTimersByTime(150);
+  expect(layout).toHaveBeenCalledTimes(4);
 });

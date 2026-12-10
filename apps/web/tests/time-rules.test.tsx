@@ -1,7 +1,7 @@
 import { act, cleanup, render, renderHook } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { Segment, TaskHistory } from "../src/domain/time-history";
-import { clockLabels, heightOf, shapeOf, stripAxis, TimeClock, useProbe, useStripProbe, type Piece } from "../src/features/tree/time-line";
+import { clockLabels, heightOf, ProbeRule, shapeOf, stripAxis, TimeClock, useProbe, useStripProbe, type Piece } from "../src/features/tree/time-line";
 
 /**
  * The time view's rules. The clock writes clock times only (a fold is a cut with round times
@@ -116,18 +116,69 @@ test("a fold is marked on the clock wherever it lies, the strip's very start too
   expect(container.querySelectorAll("path")).toHaveLength(1);
 });
 
-afterEach(() => { cleanup(); useProbe.getState().set(null); });
+afterEach(() => { cleanup(); useProbe.getState().set(null); vi.useRealTimers(); vi.restoreAllMocks(); });
 const pieces: Piece[] = [{ from: now - hour, to: now, x0: 0, x1: 600, gap: false }];
 const svg = () => document.body.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "svg"));
 
 test("the time guide follows a mouse without a held button and clears while dragging", () => {
+  vi.useFakeTimers();
   const strip = svg();
   const { result } = renderHook(() => useStripProbe({ place: "list", row: "T1", pieces, stretches: [], hands: [], now }));
-  const move = (buttons: number) => act(() => result.current.strip.onPointerMove({ pointerType: "mouse", buttons, target: strip, currentTarget: strip, clientX: 300 } as never));
+  const move = (buttons: number) => act(() => {
+    result.current.strip.onPointerMove({ pointerType: "mouse", buttons, target: strip, currentTarget: strip, clientX: 300 } as never);
+    vi.advanceTimersToNextFrame();
+  });
   move(0);
   expect(useProbe.getState().probe).toEqual({ place: "list", row: "T1", at: now - 30 * minute, runs: 0 });
   move(1);
   expect(useProbe.getState().probe).toBeNull();
+  strip.remove();
+});
+
+test("caches strip bounds across moves, coalesces probe updates per frame without duplicate commits, and positions ProbeRule with transform", () => {
+  vi.useFakeTimers();
+  const strip = svg();
+  let rectLeft = 100;
+  const rect = vi.spyOn(strip, "getBoundingClientRect").mockImplementation(() => ({ left: rectLeft } as DOMRect));
+  const updates = vi.fn();
+  const unsub = useProbe.subscribe(updates);
+  const { result } = renderHook(() => useStripProbe({ place: "list", row: "T1", pieces, stretches: [], hands: [], now }));
+  act(() => result.current.strip.onPointerEnter({ pointerType: "mouse", currentTarget: strip } as never));
+  expect(rect).toHaveBeenCalledTimes(1);
+  // Multiple moves in one frame reuse the cached left edge and coalesce into a single probe commit.
+  act(() => {
+    result.current.strip.onPointerMove({ pointerType: "mouse", buttons: 0, target: strip, currentTarget: strip, clientX: 200 } as never);
+    result.current.strip.onPointerMove({ pointerType: "mouse", buttons: 0, target: strip, currentTarget: strip, clientX: 300 } as never);
+    result.current.strip.onPointerMove({ pointerType: "mouse", buttons: 0, target: strip, currentTarget: strip, clientX: 400 } as never);
+  });
+  expect(rect).toHaveBeenCalledTimes(1);
+  expect(updates).toHaveBeenCalledTimes(0);
+  act(() => vi.advanceTimersToNextFrame());
+  expect(updates).toHaveBeenCalledTimes(1);
+  expect(useProbe.getState().probe).toEqual({ place: "list", row: "T1", at: now - 30 * minute, runs: 0 });
+  // Sub-pixel jitter within the same clock minute does not trigger another store commit.
+  act(() => {
+    result.current.strip.onPointerMove({ pointerType: "mouse", buttons: 0, target: strip, currentTarget: strip, clientX: 400.2 } as never);
+    vi.advanceTimersToNextFrame();
+  });
+  expect(updates).toHaveBeenCalledTimes(1);
+  // Scroll invalidates the cached left edge so the next move re-reads geometry once.
+  rectLeft = 150;
+  act(() => window.dispatchEvent(new Event("scroll")));
+  act(() => {
+    result.current.strip.onPointerMove({ pointerType: "mouse", buttons: 0, target: strip, currentTarget: strip, clientX: 450 } as never);
+    vi.advanceTimersToNextFrame();
+  });
+  expect(rect).toHaveBeenCalledTimes(2);
+  // ProbeRule uses compositor transform instead of inline left.
+  const { container } = render(<ProbeRule place="list" pieces={pieces} lead={120} scroller={{ current: null }} />);
+  const rule = container.querySelector<HTMLElement>("[data-probe-rule]")!;
+  expect(rule.style.transform).toBe("translateX(420px)");
+  expect(rule.style.left).toBe("");
+  act(() => result.current.strip.onPointerLeave());
+  expect(useProbe.getState().probe).toBeNull();
+  unsub();
+  strip.remove();
 });
 
 test("pointing at where a Run ended no longer counts it; pointing inside counts it", () => {
@@ -154,5 +205,23 @@ test("touch movement leaves the time guide closed", () => {
   const { result } = renderHook(() => useStripProbe({ place: "list", row: "T1", pieces, stretches: [], hands: [], now }));
   act(() => result.current.strip.onPointerMove({ pointerType: "touch", buttons: 0, target: strip, currentTarget: strip, clientX: 100 } as never));
   expect(useProbe.getState().probe).toBeNull();
+  strip.remove();
+});
+
+test("arrow keys still move between adjacent stretches in the same minute even under 0.5px apart", () => {
+  const strip = svg();
+  // Two stretches inside the same minute whose midpoints are 0.2px apart (2000ms / 600000ms * 60px = 0.2px < 0.5px).
+  const closePieces: Piece[] = [{ from: 0, to: 10 * 60_000, x0: 0, x1: 60, gap: false }];
+  const stretches = [
+    { from: 1_000, to: 2_000, count: 1, peak: 1, wait: null, merged: 0 },
+    { from: 3_000, to: 4_000, count: 1, peak: 1, wait: null, merged: 0 },
+  ];
+  const { result } = renderHook(() => useStripProbe({ place: "list", row: "T1", pieces: closePieces, stretches, hands: [], now: 10 * 60_000 }));
+  act(() => result.current.enter(strip));
+  expect(useProbe.getState().probe?.at).toBe(3_500);
+  act(() => result.current.strip.onKeyDown({ key: "ArrowLeft", preventDefault() {}, stopPropagation() {} } as never));
+  expect(useProbe.getState().probe?.at).toBe(1_500);
+  act(() => result.current.strip.onKeyDown({ key: "ArrowRight", preventDefault() {}, stopPropagation() {} } as never));
+  expect(useProbe.getState().probe?.at).toBe(3_500);
   strip.remove();
 });

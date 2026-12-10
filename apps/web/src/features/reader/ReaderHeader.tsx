@@ -1,5 +1,5 @@
 import { countUse } from '@/features/telemetry/count';
-import { useLayoutEffect, useRef, type ReactNode, type Ref, type RefObject } from "react";
+import { memo, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -12,7 +12,7 @@ import { useTaskIndex, useWorkspaceInfo, useWorkspaceWritable } from "@/data/que
 import { useViewAncestors } from "@/data/view-ancestors";
 import type { Task } from "@/data/types";
 import { pathTo } from "@/domain/tasks";
-import { listNeighbours, useListNavigation } from "@/features/tree/list-navigation";
+import { listNeighbours, useListNavigation, type ListNavigation } from "@/features/tree/list-navigation";
 import { useViewStore } from "@/state/view-store";
 import { closeReaderStep } from "@/state/history-step";
 import { readerBack, useReaderBehind } from "@/state/reader-position";
@@ -40,7 +40,7 @@ import { taskInDraft } from "@/features/coordinator/editor/draft";
  * browser knows it, short of that line). So the square gives way first, the parent last, and the row wraps
  * under Back only when Back, this ID and its insert mark do not fit (`min-w-min`).
  */
-export function ReaderHeader({ task, mode, canDock, onFollow, walking, pane, ruled }: {
+export const ReaderHeader = memo(function ReaderHeader({ task, mode, canDock, onFollow, walking, pane, ruled }: {
   task: Task; mode: ReaderMode; canDock: boolean; onFollow: (id: string) => void; walking: boolean; pane: ReaderPane; ruled: boolean }) {
   const { t } = useTranslation("reader");
   const index = useTaskIndex();
@@ -79,7 +79,7 @@ export function ReaderHeader({ task, mode, canDock, onFollow, walking, pane, rul
             {/* On a phone the insert mark's 6px reach past its face (HEAD_MARK) stays inside the path's clip. */}
             <div className={`flex flex-none items-center gap-0.5 narrow:mr-1.5 narrow:gap-0 ${HEAD_ROW}`}>
               <TaskId id={task.id} data-reader-task-id aria-current="page" className="flex-none px-1 text-xs font-medium tabular-nums text-ink narrow:px-0" />
-              <InsertButton task={task} />
+              <InsertButton id={task.id} onInsert={() => taskInDraft(task)} />
             </div>
           </nav>
         </div>
@@ -88,20 +88,20 @@ export function ReaderHeader({ task, mode, canDock, onFollow, walking, pane, rul
       </div>
     </header>
   );
-}
+});
 
 /**
- * Puts this task's label in the input, where its caret is, as # does (taskInDraft), and the input comes up with focus
- * right after it. It says it worked where it was pressed: the mark turns to ✓ for a moment, as a copy mark does.
- * The mark is the one the empty list's examples go into the input with (`enter`). Where the workspace takes no writes
- * it is not offered, as the input's own # is not.
+ * Puts a task's or automation's label in the input, and the input comes up with focus right after it. It says it
+ * worked where it was pressed: the mark turns to ✓ for a moment, as a copy mark does. The mark is the one the empty
+ * list's examples go into the input with (`enter`). Where the workspace takes no writes it is not offered, as the
+ * input's own # is not.
  */
-function InsertButton({ task }: { task: Task }) {
+export function InsertButton({ id, disabled = false, onInsert }: { id: string; disabled?: boolean; onInsert: () => boolean }) {
   const { t } = useTranslation("reader");
   const writable = useWorkspaceWritable();
-  const [put, press] = useWorked(() => taskInDraft(task));
-  const name = t(put ? "readerHeader.inserted" : "readerHeader.insert", { id: task.id });
-  return <Button variant="quiet" size="icon" disabled={!writable} data-insert={put ? "done" : ""} aria-label={name} title={name} className={`text-muted hover:text-ink ${HEAD_MARK}`}
+  const [put, press] = useWorked(onInsert);
+  const name = t(put ? "readerHeader.inserted" : "readerHeader.insert", { id });
+  return <Button variant="quiet" size="icon" disabled={!writable || disabled} data-insert={put ? "done" : ""} aria-label={name} title={name} className={`text-muted hover:text-ink ${HEAD_MARK}`}
     onClick={press}>
     {put ? <Icon key="check" name="check" className="size-3.5 animate-pop" /> : <Icon key="enter" name="enter" className="size-3.5" />}
   </Button>;
@@ -164,7 +164,7 @@ function PathProject({ task }: { task: Task }) {
  * ring shows whole. The reader's mode picks the box, not a style sheet's selector on it: a still copy keeps the marks
  * style sheets select on (lib/motion.ts), and a copy is no reader.
  */
-const HEAD_ROW = "min-h-head narrow:min-h-11";
+export const HEAD_ROW = "min-h-head narrow:min-h-11";
 export const readerHeadBox = (mode: ReaderMode) => `reader-header flex-none border-b px-4 narrow:px-3 ${{
   sheet: "", docked: "pt-head-room pb-1.5", overlay: "pt-head pb-1.5" }[mode]}`;
 
@@ -191,14 +191,14 @@ function ReaderBack() {
  * everywhere; only what Expand grows is the frame's: a phone's sheet the whole screen, a computer's window the full width.
  * They are the list head's ⚙ (`bar`); their row keeps the head's height (`HEAD_ROW`) whether or not anything else stands in it.
  */
-export function FrameButtons({ canDock }: { canDock: boolean }) {
+export const FrameButtons = memo(function FrameButtons({ canDock }: { canDock: boolean }) {
   const { t } = useTranslation("reader");
   const grow = useGrow(canDock);
   return <span data-reader-frame-buttons className={`flex flex-none items-center ${HEAD_MARK_GAP} ${HEAD_ROW}`}>
     {grow && <FrameButton data-reader-grow icon={grow.grown ? "minimize" : "maximize"} label={grow.label} pressed={grow.grown} onPress={grow.toggle} />}
     <FrameButton icon="close" label={t("readerHeader.close")} title={t("readerHeader.closeShort")} onPress={closeReaderStep} />
   </span>;
-}
+});
 
 /** What Expand grows, if this frame can: a phone's sheet to the whole screen and back, a docked window to the full width and back. */
 function useGrow(canDock: boolean) {
@@ -211,22 +211,11 @@ function useGrow(canDock: boolean) {
   return null;
 }
 
-function FrameButton({ icon, label, title = label, pressed, disabled, onPress, ...data }: { icon: IconName; label: string; title?: string; pressed?: boolean; disabled?: boolean; onPress: () => void; [data: `data-${string}`]: unknown }) {
+export function FrameButton({ icon, label, title = label, pressed, disabled, onPress, ...data }: { icon: IconName; label: string; title?: string; pressed?: boolean; disabled?: boolean; onPress: () => void; [data: `data-${string}`]: unknown }) {
   // Every one is the head's 32px circle (HEAD_MARK). The last, ×, ends its circle on the title's right edge, clear of
   // the window's round corner, as a related list's × ends on its rows' edge.
   return <Button variant="ghost" size="icon" {...data} disabled={disabled} aria-pressed={pressed} aria-label={label} title={title} onClick={onPress}
     className={HEAD_MARK}><Icon name={icon} /></Button>;
-}
-
-/**
- * The title scrolls with the reading and takes the column's whole width; its heading is also a sheet grip. It is read,
- * not edited, on the screen (the agents retitle a task). Opened from a control, the reader puts the focus here.
- */
-export function ReaderTitle({ task, titleRef }: { task: Task; titleRef?: Ref<HTMLHeadingElement> }) {
-  const sheet = useSheetControl();
-  return <div {...sheet?.grip} className="min-w-0">
-    <h2 ref={titleRef} tabIndex={-1} data-reader-title={task.id} dir="auto" className="mb-1 text-xl text-ink outline-none narrow:text-lg [overflow-wrap:anywhere]">{task.title}</h2>
-  </div>;
 }
 
 /**
@@ -237,21 +226,22 @@ export function ReaderTitle({ task, titleRef }: { task: Task; titleRef?: Ref<HTM
  * left of it.
  */
 function PathStep({ task, onFollow }: { task: Pick<Task, "id" | "title">; onFollow: (id: string) => void }) {
-  const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(task.id, () => onFollow(task.id));
+  const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(task.id, () => onFollow(task.id), { opens: true });
   return <><Button ref={anchor} variant="ghost" aria-label={`${task.id} ${task.title}`} className="relative min-h-6 flex-none justify-start px-1 text-xs tabular-nums text-muted after:absolute after:inset-y-0 after:left-0 after:w-[max(100%+0.5rem,2.75rem)] after:content-[''] hover:bg-transparent hover:underline narrow:min-h-11 narrow:px-0"
-    onPointerEnter={trigger.onPointerEnter} onPointerLeave={trigger.onPointerLeave} onClick={() => onFollow(task.id)}>{task.id}</Button>{card}</>;
+    {...trigger}>{task.id}</Button>{card}</>;
 }
 
 /** The current list's ordinary row-opening action, in its displayed order. */
-function ListPager({ id }: { id: string }) {
+export function ListPager({ id, labels, navigation }: { id: string; labels?: { previous: string; next: string }; navigation?: ListNavigation }) {
   const { t } = useTranslation("reader");
-  const list = useListNavigation();
+  const current = useListNavigation();
+  const list = navigation ?? current;
   const { at, previous, next } = listNeighbours(list.ids, id);
   return <span data-list-pager data-gathered-pager={list.total !== undefined && at >= 0 ? "" : undefined} className={`flex flex-none items-center text-xs tabular-nums text-muted ${HEAD_MARK_GAP}`}>
     {list.total !== undefined && at >= 0 && <span data-list-position className="px-1 @max-[600px]/reader:hidden">{t("gathered.position", { current: at + 1, total: list.total })}</span>}
-    <FrameButton data-list-previous icon="left" label={t("readerHeader.previous")} disabled={!previous}
+    <FrameButton data-list-previous icon="left" label={labels?.previous ?? t("readerHeader.previous")} disabled={!previous}
       onPress={() => { if (previous) list.open(previous); }} />
-    <FrameButton data-list-next icon="right" label={t("readerHeader.next")} disabled={at < 0 || !next && !list.loadNext}
+    <FrameButton data-list-next icon="right" label={labels?.next ?? t("readerHeader.next")} disabled={at < 0 || !next && !list.loadNext}
       onPress={() => {
         if (next) list.open(next);
         else if (at >= 0 && list.loadNext) {

@@ -6,7 +6,7 @@ Commands come in two groups. `task checklist` works on one task's checklist. `ch
 
 ## Build the checklist (owner)
 
-Build it before the work it judges: at the start of the task, and, when a new requirement appears, before the work it brings. Then check what you built against the items ([When to check](#when-to-check)).
+Build it before the work it judges: at the start of the task, when a new requirement appears, and when the work moves to a different kind (for example design, then code, then a screen, then its wording), before the work it brings. A reusable check's "when" is written by kind of work, so a check that did not fit at the start can fit later. Then check what you built against the items ([When to check](#when-to-check)).
 
 1. **Required checks.** Pick out every check that the user's words, the request and the project policy require, whether named by ID or written in words. Add a check with its source: `task checklist add K12 --source instruction` when the user's words or the request require it, `--source policy` when only the policy does. One `--source` applies to the whole call. `instruction` records the request your Run took in; when it took in more than one, name the one with `--because <ID>`.
 2. **Checks to reuse.** `checklist list` shows the top folders, each with when it is needed. Open only the fitting ones with `checklist list --under <folder>`, read a candidate with `checklist get K12` when its "when" is not enough, or search with `checklist list --text <part of the wording>`. Add every check whose "when" fits this task: `task checklist add K12 K31`.

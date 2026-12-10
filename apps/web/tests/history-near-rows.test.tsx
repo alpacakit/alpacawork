@@ -1,0 +1,216 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { act, cleanup, render } from "@testing-library/react";
+import { useRef } from "react";
+import { useNearRows } from "../src/features/reader/near-rows";
+
+type Watched = { target: Element; tell: IntersectionObserverCallback };
+let watching: Watched[] = [];
+let options: IntersectionObserverInit[] = [];
+let sights: Sight[] = [];
+let observed: Element[] = [];
+
+class Sight {
+  private queued: IntersectionObserverEntry[] = [];
+  constructor(private report: IntersectionObserverCallback, init?: IntersectionObserverInit) {
+    options.push(init ?? {});
+    sights.push(this);
+  }
+  observe(target: Element) { observed.push(target); watching.push({ target, tell: this.report }); }
+  unobserve(target: Element) { watching = watching.filter(watch => watch.target !== target); }
+  disconnect() { watching = []; }
+  takeRecords() { const records = this.queued; this.queued = []; return records; }
+  queue(entries: IntersectionObserverEntry[]) { this.queued.push(...entries); }
+  deliver() { if (this.queued.length) this.report(this.takeRecords(), this as unknown as IntersectionObserver); }
+  deliverEntries(entries: IntersectionObserverEntry[]) { this.report(entries, this as unknown as IntersectionObserver); }
+}
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); watching = []; options = []; sights = []; observed = []; });
+
+function Feed({ rows }: { rows: string[] }) {
+  const list = useRef<HTMLOListElement>(null);
+  useNearRows(list);
+  return <div data-reader-content><ol ref={list}>{rows.map(row =>
+    <li key={row} data-row={row} className="history-row">
+      {row === "b" && <ol><li data-row="b-work" className="turn-row" /></ol>}
+    </li>)}</ol></div>;
+}
+
+const row = (name: string) => document.querySelector(`[data-row="${name}"]`)!;
+const see = (names: string[], isIntersecting: boolean) => {
+  const targets = names.map(row);
+  act(() => {
+    for (const watch of watching) if (targets.includes(watch.target))
+      watch.tell([{ target: watch.target, isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
+  });
+};
+const entry = (target: Element, isIntersecting: boolean) => ({ target, isIntersecting } as IntersectionObserverEntry);
+const queue = (targets: Element[], isIntersecting: boolean) => {
+  for (const sight of sights) sight.queue(targets.map(target => entry(target, isIntersecting)));
+};
+const deliverQueued = () => { act(() => { for (const sight of sights) sight.deliver(); }); };
+const deliver = (targets: Element[], isIntersecting: boolean) => {
+  act(() => {
+    for (const sight of sights) sight.deliverEntries(targets.map(target => entry(target, isIntersecting)));
+  });
+};
+
+test("a History row drawn or removed with the work rows inside it takes them with it", async () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  const view = render(<Feed rows={["a"]} />);
+  view.rerender(<Feed rows={["a", "b"]} />);
+  await act(async () => {});
+  expect(watching.map(watch => watch.target)).toEqual(["a", "b", "b-work"].map(row));
+
+  see(["b", "b-work"], true);
+  expect(row("b").hasAttribute("data-near")).toBe(true);
+  expect(row("b-work").hasAttribute("data-near")).toBe(true);
+
+  const record = row("b"), work = row("b-work");
+  view.rerender(<Feed rows={["a"]} />);
+  await act(async () => {});
+  expect(watching.map(watch => watch.target)).toEqual([row("a")]);
+  expect(record.hasAttribute("data-near")).toBe(false);
+  expect(work.hasAttribute("data-near")).toBe(false);
+});
+
+test("History rows and the work rows inside them are marked near in the column or a screen of it, also after they are drawn", async () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  const view = render(<Feed rows={["a", "b", "c"]} />);
+  expect(options[0]?.root).toBe(document.querySelector("[data-reader-content]"));
+  expect(options[0]?.rootMargin).toBe("100% 0px");
+  expect(watching.map(watch => watch.target)).toEqual(["a", "b", "b-work", "c"].map(row));
+
+  see(["a", "b"], true);
+  expect(row("a").hasAttribute("data-near")).toBe(true);
+  expect(row("c").hasAttribute("data-near")).toBe(false);
+
+  // The outer record being drawn says nothing about the work row inside it: each carries its own mark.
+  expect(row("b-work").hasAttribute("data-near")).toBe(false);
+  see(["b-work"], true);
+  expect(row("b-work").hasAttribute("data-near")).toBe(true);
+  see(["b-work"], false);
+  expect(row("b-work").hasAttribute("data-near")).toBe(false);
+  expect(row("b").hasAttribute("data-near")).toBe(true);
+
+  see(["a"], false);
+  expect(row("a").hasAttribute("data-near")).toBe(false);
+
+  view.rerender(<Feed rows={["a", "b", "c", "d"]} />);
+  await act(async () => {});
+  expect(watching.map(watch => watch.target)).toContain(row("d"));
+  see(["d"], true);
+  expect(row("d").hasAttribute("data-near")).toBe(true);
+
+  const gone = row("c");
+  view.rerender(<Feed rows={["a", "b"]} />);
+  await act(async () => {});
+  expect(watching.map(watch => watch.target)).not.toContain(gone);
+  expect(gone.hasAttribute("data-near")).toBe(false);
+});
+
+test("a row being placed is near at once, and the observer still clears it when far", async () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  const view = render(<Feed rows={["a"]} />);
+  view.rerender(<Feed rows={["a", "b"]} />);
+  await act(async () => {});
+  // A row that merely arrives waits for the observer, as do the work rows inside it.
+  expect(row("b").hasAttribute("data-near")).toBe(false);
+  expect(row("b-work").hasAttribute("data-near")).toBe(false);
+
+  // The list motion draws the record anew in sight: it is near at once, and the work row inside it says so too.
+  act(() => row("b").setAttribute("data-placing-row", ""));
+  await act(async () => {});
+  expect(row("b").hasAttribute("data-near")).toBe(true);
+  expect(row("b-work").hasAttribute("data-near")).toBe(true);
+
+  // Releasing it hands the mark back to the observer.
+  act(() => row("b").removeAttribute("data-placing-row"));
+  await act(async () => {});
+  expect(row("b").hasAttribute("data-near")).toBe(true);
+  expect(row("b-work").hasAttribute("data-near")).toBe(true);
+
+  see(["b", "b-work"], false);
+  expect(row("b").hasAttribute("data-near")).toBe(false);
+  expect(row("b-work").hasAttribute("data-near")).toBe(false);
+});
+
+test("a queued observer entry cannot undo a row being placed", async () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  const view = render(<Feed rows={["a"]} />);
+  view.rerender(<Feed rows={["a", "b"]} />);
+  await act(async () => {});
+
+  // The observer saw the new row as missing before it was placed, but has not delivered that yet.
+  queue([row("b"), row("b-work")], false);
+  act(() => row("b").setAttribute("data-placing-row", ""));
+  await act(async () => {});
+  expect(row("b").hasAttribute("data-near")).toBe(true);
+  expect(row("b-work").hasAttribute("data-near")).toBe(true);
+
+  // The queued entries were taken and applied before the mark, so the stale false is never delivered.
+  deliverQueued();
+  expect(row("b").hasAttribute("data-near")).toBe(true);
+  expect(row("b-work").hasAttribute("data-near")).toBe(true);
+});
+
+test("a work row added under a History row being placed is marked near", async () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  render(<Feed rows={["a", "b"]} />);
+  act(() => row("b").setAttribute("data-placing-row", ""));
+  await act(async () => {});
+
+  const work = document.createElement("li");
+  work.className = "turn-row";
+  work.dataset.row = "b-late-work";
+  act(() => { row("b").querySelector("ol")!.append(work); });
+  await act(async () => {});
+
+  expect(watching.map(watch => watch.target)).toContain(work);
+  expect(work.hasAttribute("data-near")).toBe(true);
+});
+
+test("an entry delivered for a removed row does not mark it", async () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  const view = render(<Feed rows={["a", "b"]} />);
+  await act(async () => {});
+  const gone = row("b");
+  view.rerender(<Feed rows={["a"]} />);
+  await act(async () => {});
+  expect(watching.map(watch => watch.target)).not.toContain(gone);
+
+  deliver([gone], true);
+  expect(gone.hasAttribute("data-near")).toBe(false);
+});
+
+test("a row being placed is watched afresh, so a work row far down it is let go by the observer's next word", async () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  render(<Feed rows={["a", "b"]} />);
+  await act(async () => {});
+  observed = [];
+  act(() => row("b").setAttribute("data-placing-row", ""));
+  await act(async () => {});
+  // Observed again, each row gets a fresh first entry instead of waiting for its state to change.
+  expect(observed).toEqual([row("b"), row("b-work")]);
+  expect(watching.filter(watch => watch.target === row("b-work"))).toHaveLength(1);
+
+  see(["b-work"], false);
+  expect(row("b").hasAttribute("data-near")).toBe(true);
+  expect(row("b-work").hasAttribute("data-near")).toBe(false);
+});
+
+test("a History row added and placed in one batch is watched afresh once", async () => {
+  vi.stubGlobal("IntersectionObserver", Sight);
+  render(<Feed rows={["a"]} />);
+  await act(async () => {});
+  observed = [];
+  const list = row("a").parentElement!;
+  const record = document.createElement("li");
+  record.className = "history-row";
+  record.dataset.row = "c";
+  record.innerHTML = `<ol><li class="turn-row" data-row="c-work"></li></ol>`;
+  act(() => { list.append(record); record.setAttribute("data-placing-row", ""); });
+  await act(async () => {});
+  expect(observed).toEqual([row("c"), row("c-work")]);
+  expect(row("c").hasAttribute("data-near")).toBe(true);
+  expect(row("c-work").hasAttribute("data-near")).toBe(true);
+});
