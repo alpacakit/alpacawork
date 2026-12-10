@@ -112,6 +112,7 @@ function stoppingParty(index: HistoryTurnRecords, actor: TaskActor | undefined):
   if (!actor) return null;
   if (actor.kind === 'human') return 'you';
   if (actor.kind === 'main') return 'coordinator';
+  if (actor.kind === 'automation') return 'other';
   const placement = index.placements.get(actor.placementId);
   if (!placement) return index.records.placementOwner(actor.placementId) ? 'other' : null;
   if (placement.taskId === index.home) return placement.responsible ? 'self' : 'member';

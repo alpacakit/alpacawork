@@ -59,6 +59,7 @@ export const e2eAreas = {
   "reader-view": [
     "start-order",
     "awaited",
+    "automation-destination",
     "behavior",
     "detail-step",
     "focus-refresh",

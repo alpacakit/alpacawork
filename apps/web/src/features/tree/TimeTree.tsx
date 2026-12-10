@@ -6,7 +6,8 @@ import { type Busy } from "@alpacawork/contract";
 import { useTimelineAxis } from "@/data/timeline-axis";
 import { useLaneReads, useTimelineLanes } from "@/data/timeline-lanes";
 import { createContext, Fragment, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { TodayMarks } from "@/features/analysis/FaceSwitch";
+import { TodayMarks } from "@/features/analysis/TodayMarks";
+import { AutomationAttentionRows, useHomeAttention } from "@/features/automations/AttentionRows";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import { isFinished } from "@alpacawork/contract/branch";
@@ -30,9 +31,11 @@ import { pageRow } from "@/data/read-model";
 import { childProgress, childrenOf, descendants, pathTo, type TaskIndex } from "@/domain/tasks";
 import { useTitleKeys } from "@/features/forms/title-keys";
 import { finishWordsFor, useFinishWords } from "@/features/people/labels";
-import { RowLines } from "./RowLines";
+import { TaskRowLines } from "./RowLines";
+import { HEAD_PRESS, SECTION_MARK, SectionHead } from "./SectionHead";
 import { RowProjectTile } from "./RowProjectTile";
 import { RowEnd, RowTime, RowTimeRoom } from "./RowStatus";
+import { MadeByMark } from "./MadeByMark";
 import { capitalized, dayAge, dayClock, dayHeading } from "@/domain/day-clock";
 import type { FinishWords } from "@/domain/finish-words";
 import { saysRuns } from "@/domain/row-status";
@@ -209,6 +212,8 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
   // Rows outside the vertical viewport keep their space, but have no time drawing to recompute
   // for each zoom. Keep one small screen margin so ordinary scrolling reveals a finished strip.
   const [visibleRows, setVisibleRows] = useState<ReadonlySet<string> | null>(() => typeof IntersectionObserver === "undefined" ? null : new Set());
+  // Automations whose run failed wait for a look among the tasks that do (one row each, ahead of them).
+  const attention = useHomeAttention();
   const { tree, sections, listed, daysBySection, lanes } = useMemo(() => {
     // Each Task the home list lists has its own row, in its section, in the order the server lists them.
     const listed: Record<HomeSection, Listed[]> = { doing: [], error: [], review: [], awaited: [], held: [], todo: [], done: [] };
@@ -228,7 +233,7 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
       ({ task }) => homeRowAt(section, task.ball, task.movedAt), today)]));
     // A section is drawn while it holds something, its heading included: Done holds its finished Tasks and the
     // shelved ones at its end. One divided by day is drawn over a list holding any, so that nothing waits on you is said.
-    const holds = { ...home.counts, done: closedCounts.finished + closedCounts.shelved };
+    const holds = { ...home.counts, error: home.counts.error + attention, done: closedCounts.finished + closedCounts.shelved };
     const nodeOf = ({ task, row, dated }: Listed, day: number | null): Node => {
       const up = !!task.parent && !dated;
       const path: string[] = [];
@@ -247,14 +252,14 @@ function TimeTreeList({ entering, project }: { entering: boolean; project: strin
       const before = split?.earlier, beforeOpen = !!before && isOpen(before.fold, { stored, opened });
       const earlier = before ? { ...before, open: beforeOpen, parts: beforeOpen ? before.days.map(partOf) : [] } : null;
       const workingTops = section === "doing" ? sectionTops(all, index) : null;
-      return { section, count: section === "done" ? closedCounts.finished : home.counts[section], open, hidden, nodes, days: (split?.days ?? []).map(partOf), earlier, workingTops };
+      return { section, count: section === "done" ? closedCounts.finished : holds[section], open, hidden, nodes, days: (split?.days ?? []).map(partOf), earlier, workingTops };
     });
     // What the strips' time is laid out for: the rows drawn, and those of an open section's days folded away, so that
     // opening or closing the days before moves rows up and down, not the time beside them.
     const lanes = sections.flatMap(({ nodes, days, earlier }) =>
       [...nodes, ...[...days.map(({ day }) => day), ...earlier?.days ?? []].flatMap(({ rows }) => rows)].map(({ task }) => task.id)).join();
     return { tree: { nodes: sections.flatMap(partNodes) }, sections, listed, daysBySection, lanes };
-  }, [place, welcome, index, home, stored, opened, more, closedCounts, finishedPageIds, finishedRows, finishedDated, today]);
+  }, [place, welcome, index, home, stored, opened, more, closedCounts, finishedPageIds, finishedRows, finishedDated, today, attention]);
   const navigation = useMemo(() => ({ ids: drawnTaskIds(tree), open: openDetail }), [tree]);
   useListNavigationSource(navigation);
   // Only a change to the drawn rows/section furniture can rearrange this fixed-height list. Selecting a row
@@ -322,7 +327,8 @@ function ListSections({ sections, visibleRows, drawing, index, finished, finishe
   };
   return <>
     {sections.map((section, at) => <Fragment key={section.section}>
-      <SectionHead section={section} first={at === 0} shared={shared} onToggle={() => toggle(foldOf(section.section), section.open)} />
+      <TaskSectionHead section={section} first={at === 0} shared={shared} onToggle={() => toggle(foldOf(section.section), section.open)} />
+      {section.section === "error" && section.open && <AutomationAttentionRows width={frozen(shared)} edge={columnEdge(shared)} />}
       <Rows nodes={section.nodes} shared={shared} visibleRows={visibleRows} />
       {section.open && section.count === 0 && !section.days.length && SECTION_START[section.section].days && <NoneLine section={section.section} shared={shared} />}
       {section.days.map(({ day, nodes }) => <Fragment key={day.key}>
@@ -594,50 +600,27 @@ function usePageTasks(data: InfiniteData<TaskProjectedPageDTO> | undefined, asse
   }, [data, display]);
 }
 
-/**
- * A heading's line: its square, name, count and way in on one baseline, the marks centred on the words' capitals. On a phone it is a finger's 44px, and its words sit
- * low in it, 6px over the rule as on a computer (h-8 pb-1.5), so a heading stands with the rows under it, not halfway
- * between the groups. The 44px and the rule are the heading's height either way.
- */
-const HEAD_LINE = "flex items-center gap-1.5 narrow:min-h-11 narrow:pt-3 narrow:pb-0.5";
-const HEAD_PRESS = "rounded-sm hover:underline hover:underline-offset-3 active:text-muted";
 /** A section's colour, on the small square before its name (system.md: the name itself is in ink), so every name starts on one line. */
-const SECTION_MARK: Record<HomeSection, string> = { error: "bg-error", review: "bg-turn", awaited: "bg-muted", held: "bg-muted", doing: "bg-working", todo: "bg-todo", done: "bg-done" };
+const TASK_SECTION_MARK = { error: SECTION_MARK.error, review: SECTION_MARK.review, awaited: SECTION_MARK.muted, held: SECTION_MARK.muted,
+  doing: SECTION_MARK.working, todo: SECTION_MARK.todo, done: SECTION_MARK.done } satisfies Record<HomeSection, string>;
 
 /**
  * A section's heading: its name and how many. Pressing the heading opens or closes the section, every section alike.
  */
-function SectionHead({ section, first, shared, onToggle }: { section: Section; first: boolean; shared: Shared; onToggle: () => void }) {
+function TaskSectionHead({ section, first, shared, onToggle }: { section: Section; first: boolean; shared: Shared; onToggle: () => void }) {
   const { t } = useTranslation("tree");
   const name = { doing: t("home.running"), error: t("home.error"), review: t("home.turn"), awaited: t("home.awaited"), held: t("home.held"), todo: t("home.todo"), done: t("home.finished") }[section.section];
   const tops = section.workingTops;
   const compact = shared.lane < SPEED_LANE;
-  return <div data-section={section.section} data-motion-key={`section:${section.section}`} className="flex border-b border-rule">
-    <div style={frozen(shared)} className={cn("sticky left-0 flex h-8 bg-bg pl-list-text items-baseline-last pb-1.5 text-base font-semibold text-ink narrow:h-11 narrow:items-center narrow:pb-0",
-      !first && "h-12 pt-4 narrow:h-13 narrow:pt-2", columnEdge(shared))}>
-      {/* Its words, the name's and the agents' and speed's after it, stand on one baseline (the line's last, so the
-          heading still ends 6px over the rule); its marks centre on the capitals of the words beside them (CapCentred). */}
-      <h2 className="m-0 flex min-w-0 flex-1 items-baseline pr-2 text-base font-semibold">
-        <button type="button" aria-expanded={section.open} onClick={onToggle} className={cn(HEAD_LINE, HEAD_PRESS, "flex-none")}>
-          <span className="flex items-baseline gap-1.5">
-            {/* The square stands on the list's mark line, where a row's unread dot does; the name starts on the rows' icons. */}
-            <TextMark className="-mr-1.5 w-0">
-              <i className={cn("relative left-[calc(var(--spacing-list-mark)-var(--spacing-list-text))] size-2 flex-none -translate-x-1/2 rounded-xs", SECTION_MARK[section.section])} />
-            </TextMark>
-            <span>{name}</span>
-            <span className="font-normal tabular-nums text-muted">{section.count}</span>
-            <TextMark><span className={cn("block size-3 text-muted transition-transform motion-reduce:transition-none", section.open && "rotate-90")}><Icon name="right" className="block size-full" /></span></TextMark>
-          </span>
-        </button>
-        {section.section === "done" && <TodayMarks />}
-        {tops && <span className="ml-auto flex min-w-0 shrink items-baseline narrow:pr-1.5"><HeadingAgents tops={tops} narrow={shared.narrow} timeApart={shared.lane > 0} /></span>}
-      </h2>
-      {tops && shared.lane > 0 && <>
-        <SpeedLane width={shared.lane} className={cn(compact && "pr-3")}><HeadingTokenSpeed tops={tops} compact={compact} /></SpeedLane>
-        <RowTimeRoom>{compact && <HeadingSpeedUnit tops={tops} />}</RowTimeRoom>
-      </>}
-    </div>
-  </div>;
+  return <SectionHead id={section.section} first={first} name={name} count={section.count}
+    mark={TASK_SECTION_MARK[section.section]} open={section.open} onToggle={onToggle} style={frozen(shared)} className={columnEdge(shared)}
+    aside={tops && shared.lane > 0 && <>
+      <SpeedLane width={shared.lane} className={cn(compact && "pr-3")}><HeadingTokenSpeed tops={tops} compact={compact} /></SpeedLane>
+      <RowTimeRoom>{compact && <HeadingSpeedUnit tops={tops} />}</RowTimeRoom>
+    </>}>
+    {section.section === "done" && <TodayMarks />}
+    {tops && <span className="ml-auto flex min-w-0 shrink items-baseline narrow:pr-1.5"><HeadingAgents tops={tops} narrow={shared.narrow} timeApart={shared.lane > 0} /></span>}
+  </SectionHead>;
 }
 
 /** A line of a section that is not a row: "N more", a day's line, that of the days before. */
@@ -803,7 +786,7 @@ const TaskRow = memo(function TaskRow({ node, shared, visible }: TaskRowProps) {
           className={cn("sticky left-0 z-2 flex flex-none cursor-pointer items-stretch overflow-hidden", ground,
           columnEdge(shared), narrow && selected && "ring-1 ring-muted ring-inset")}>
           {/* A row lifted away from its parent says that parent once, before its id. */}
-          {narrow ? <RowLines task={task} look={look} unread={unread}
+          {narrow ? <TaskRowLines task={task} look={look} unread={unread}
             lifted={node.lifted && path.length ? path.at(-1)! : null}
             counts={progress && <span data-row-progress className="flex-none">{pt("line.children", { done: progress.done, total: progress.total })}</span>}
             // On a phone the whole row is the title's press (44px and more), under the fold box.
@@ -816,6 +799,7 @@ const TaskRow = memo(function TaskRow({ node, shared, visible }: TaskRowProps) {
             </span>
             {press(<>
               <RowProjectTile project={task.projectId} />
+              <MadeByMark task={task} />
               <TaskId id={task.id} className="flex-none text-xs tabular-nums text-muted cap-box" />
               {/* The title keeps about half the line; what stands at its end (the agents first) gives way. */}
               <RowTitle title={task.title} className="min-w-[45%] flex-1 text-base text-ink" />

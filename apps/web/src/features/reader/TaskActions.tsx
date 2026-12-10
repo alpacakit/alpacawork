@@ -64,7 +64,7 @@ export function TaskActions({ task, phone }: { task: Task; phone: boolean }) {
  * the input as the conversation's ∨ does, so the keyboard goes down with it. The reader keeps that room clear at its
  * end (surfaces.css, data-reader-sheet-close).
  */
-function SheetClose() {
+export function SheetClose() {
   const { t } = useTranslation('reader');
   const tool = useRowTool();
   return <button type="button" data-reader-sheet-close aria-label={t('readerHeader.close')} title={t('readerHeader.close')}

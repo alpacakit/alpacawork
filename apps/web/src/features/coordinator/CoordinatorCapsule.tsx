@@ -85,7 +85,7 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
       // Reached by the keyboard, the line itself says so (its edge darkens, its ground as pointed at), not a ring inside it.
       className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full pr-2 pl-3 text-left outline-none narrow:pl-4.5 pointer-coarse:pl-4.5 hover:bg-hover disabled:opacity-38 keys:focus-visible:bg-hover">
       {waiting ? <span className="min-w-0 flex-1 truncate text-muted motion-safe:animate-pulse">{said}</span>
-        : populated ? <DraftPreview preview={preview} />
+        : populated ? <DraftPreview preview={preview} placeholder={placeholder} />
         : draftName ? <span className="min-w-0 flex-1 truncate text-ink">{draftName}</span>
         : <span className="min-w-0 flex-1 truncate text-muted">{placeholder}</span>}
     </button>

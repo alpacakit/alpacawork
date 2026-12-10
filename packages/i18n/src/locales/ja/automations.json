@@ -1,0 +1,590 @@
+{
+  "about": {
+    "destinations": "送信先",
+    "limits": "制限",
+    "nearLimit_other": "1日の上限に近づいています（過去7日の最多 {{count}}回）",
+    "returns": "戻り値",
+    "run": "実行",
+    "takes": "入力",
+    "throws": "エラー",
+    "trigger": "条件",
+    "when": "トリガー",
+    "specs": "入出力の仕様",
+    "cliDetails": "CLI の呼び出し方法",
+    "hookDetails": "受信 URL と呼び出し方法",
+    "madeTasks_other": "作成したタスク（{{count}}件）"
+  },
+  "actions": {
+    "disable": "無効にする"
+  },
+  "ai": {
+    "ask_other": "判定：{{ai}}（1日{{count}}回まで）",
+    "named": "{{name}}：{{ai}}",
+    "task": "タスク依頼：{{ai}}"
+  },
+  "attention": {
+    "failedOff": "失敗により無効",
+    "stopping": "停止中"
+  },
+  "band": {
+    "acknowledgeOn": "指摘を確認して有効にする",
+    "aiUnavailable": "{{ai}} を使えませんでした。",
+    "awaitingTitle": "新しい版があります（{{time}}）",
+    "beforeNewTitle": "新しい版を有効にする前に",
+    "beforeTitle": "有効にする前に",
+    "checkAi": "AI の設定を確認するか、別の AI に変更してください。",
+    "checkDelivery": "再実行する前に、送信先に届いているか確認してください。",
+    "checkDestination": "送信先の設定と相手側の状態を確認してから、再度試してください。",
+    "checkProgram": "履歴で失敗した内容を確認し、必要ならコーディネーターに修正を依頼してください。",
+    "checkTimeout": "処理を短くするか、時間上限を延ばすようコーディネーターに依頼してください。",
+    "destinationsMissing": "送信先を設定すると有効にできます",
+    "diff": "差分を見る",
+    "direct": "直接操作",
+    "directNote": "プログラムが直接行う操作は止められません。",
+    "discard": "新しい版を破棄",
+    "instruction": "依頼内容：{{text}}",
+    "intentNothing": "作成や送信などの操作はありません",
+    "madeByAsk": "あなたの依頼「{{words}}」",
+    "readRuns": "履歴を見る",
+    "review": "AI レビュー",
+    "switchVersion": "新しい版に切り替え",
+    "tried": "テスト結果",
+    "turnOn": "有効にする",
+    "updateProgram": "コーディネーターに更新を依頼し、新しい版を有効にしてください。"
+  },
+  "cancel": "キャンセル",
+  "calendar": {
+    "day": "日",
+    "empty": "この期間に予定・実績はありません",
+    "failed": "カレンダーを読み込めませんでした",
+    "loading": "カレンダーを読み込み中…",
+    "month": "月",
+    "more_other": "ほか {{count}} 件",
+    "next": "次の期間",
+    "period": "表示期間",
+    "previous": "前の期間",
+    "scheduled": "予定",
+    "title": "カレンダー",
+    "today": "今日",
+    "truncated": "一部の実行を省略しています。表示期間を短くしてください。",
+    "week": "週",
+    "scopeWithInactive": "有効な定期実行 {{active}}件を表示（下書き・無効 {{inactive}}件は含みません）",
+    "scope": "有効な定期実行 {{active}}件を表示"
+  },
+  "code": {
+    "compareLive": "稼働中の版と比較",
+    "entry": "メイン",
+    "failed": "ファイルを読み込めませんでした",
+    "noDiff": "コードに違いはありません",
+    "running": "稼働中",
+    "timeLimit": "時間の上限 {{duration}}",
+    "versionNumber": "第{{number}}版",
+    "versions": "版の切り替え",
+    "versionsFailed": "版の一覧を読み込めませんでした"
+  },
+  "colon": "：",
+  "delete": "削除",
+  "deleteDialog": {
+    "final": "削除した自動化は元に戻せません。",
+    "keeps": "この自動化が作成したタスクは残ります。",
+    "section": "この自動化を削除",
+    "title": "{{id}}「{{name}}」を削除しますか？"
+  },
+  "destination": {
+    "enter": "設定する",
+    "header": "認証ヘッダー",
+    "headerExample": "X-API-Key: abc123",
+    "missing": "未設定",
+    "note": "URL と認証ヘッダーは保存後に表示されません。",
+    "reenter": "変更",
+    "save": "保存",
+    "url": "送信先 URL",
+    "usedBy": "ほかに使用している自動化：{{list}}"
+  },
+  "discard": {
+    "body": "新しい版を破棄します。現在の版はそのまま稼働します。",
+    "do": "破棄する",
+    "title": "新しい版を破棄しますか？"
+  },
+  "duration": {
+    "hoursMinutes": "{{hours}}時間{{minutes}}分",
+    "hours_other": "{{count}}時間",
+    "minutes_other": "{{count}}分"
+  },
+  "effect": {
+    "file": "ファイル",
+    "network": "外部への送信",
+    "other": "その他",
+    "process": "ほかのプログラム"
+  },
+  "empty": {
+    "title": "まだ自動化がありません",
+    "lead": "入力欄に、作りたい自動化を言葉で書いて送ってください。",
+    "create": "言葉で自動化を作成",
+    "examplesTitle": "たとえば、こんな依頼ができます",
+    "examples": {
+      "schedule": "毎週月曜9時に、作業中のタスクをまとめて報告して",
+      "state": "タスクが完了したら、結果を Slack に通知して",
+      "signal": "CI が失敗した通知を受け取ったら、原因を調査するタスクを作って"
+    },
+    "customTitle": "自分で作った自動化はまだありません"
+  },
+  "field": {
+    "by": "送信元",
+    "by_ai": "AI",
+    "by_human": "あなた",
+    "from": "変更前",
+    "result": "結果",
+    "result_failed": "失敗",
+    "result_success": "成功",
+    "run": "実行番号",
+    "scheduledAt": "予定時刻",
+    "sha": "コミット",
+    "task": "タスク",
+    "to": "変更後",
+    "type": "種類",
+    "role": "役割",
+    "runState": "実行の状態"
+  },
+  "group": {
+    "attention": "対応待ち",
+    "on": "有効",
+    "rest": "下書き・無効"
+  },
+  "hook": {
+    "cli": "この PC からは CLI でも呼び出せます（{{command}}）。",
+    "copy": "受信 URL をコピー",
+    "example": "呼び出し例（URL はシークレットから読み込みます）",
+    "exampleCopy": "呼び出し例をコピー",
+    "hide": "隠す",
+    "keyNote": "再送するときは同じ <KEY> を使います。データを渡す場合は <FILE> に JSON ファイルを指定してください。",
+    "offer": "外部ツールから HTTP で呼び出すには、<make>受信 URL を作成</make>してください（VPN 内からのみ届きます）。",
+    "remade": "新しい URL を発行しました。前の URL は無効（404）になるため、呼び出し側の設定を更新してください。",
+    "remake": "再発行",
+    "remakeBody": "新しい URL を発行し、現在の URL はすぐに無効にします。URL が漏れたときや呼び出し側を変えるときに使います。",
+    "remakeCaller": "呼び出し側の URL を更新するまで、「{{name}}」は HTTP では実行されません。",
+    "remakeCallerAt": "最後の HTTP 呼び出しは {{time}} です。呼び出し側の URL を更新するまで、「{{name}}」は HTTP では実行されません。",
+    "remakeTitle": "受信 URL を再発行",
+    "secret": "URL だけで実行できるため、会話やリポジトリに貼らないでください。VPN 内からのみ届き、GitHub など外部サービスからは届きません。",
+    "show": "表示",
+    "url": "受信 URL",
+    "urlFailed": "受信 URL を読み込めませんでした"
+  },
+  "join": " · ",
+  "limits": {
+    "cooldown": "{{span}}あける",
+    "perDay_other": "1日{{count}}回まで",
+    "until": "{{date}} まで",
+    "waitsForPrevious": "前の回が終わるまで待つ"
+  },
+  "list": {
+    "failed": "自動化を読み込めませんでした",
+    "tabList": "一覧",
+    "title": "自動化",
+    "views": "表示の切り替え",
+    "viewList": "リスト",
+    "noMatches": "条件に合う自動化はありません",
+    "clearFilters": "絞り込みを解除",
+    "colName": "自動化",
+    "dayTasks_other": "タスク {{count}}",
+    "dayDone_other": "完了 {{count}}",
+    "daySkipped_other": "スキップ {{count}}",
+    "nextAt": "次回 {{time}}",
+    "lastArrivedAt": "最終受信 {{time}}",
+    "notArrived": "受信なし",
+    "col": {
+      "trigger": "トリガー",
+      "action": "実行",
+      "condition": "条件",
+      "recent": "直近24時間",
+      "when": "スケジュール",
+      "next": "次回実行",
+      "change": "状態変更",
+      "hook": "受信方式",
+      "lastArrived": "最終受信"
+    },
+    "runs_other": "{{count}}回"
+  },
+  "listJoin": "、",
+  "mark": {
+    "awaiting": "新しい版",
+    "draft": "下書き",
+    "off": "無効"
+  },
+  "next": {
+    "other": "{{date}} {{time}}",
+    "today": "今日 {{time}}",
+    "tomorrow": "明日 {{time}}"
+  },
+  "operation": {
+    "ask": "{{model}} に判定を依頼しました：{{answer}}",
+    "comment": "{{task}} に記録を書きました",
+    "commentNew": "作成するタスクに記録を書く",
+    "create": "タスク {{task}} を作成しました",
+    "createAsk": "タスク {{task}} を作成し、{{ai}} に依頼しました",
+    "createFailed": "タスク「{{title}}」を作成できませんでした",
+    "disable": "この自動化を無効にしました",
+    "other": "{{name}}",
+    "otherFailed": "{{name}} に失敗しました",
+    "read": "{{host}} から読み込みました",
+    "readFailed": "{{host}} から読み込めませんでした",
+    "sendFailed": "{{host}} へ送信できませんでした",
+    "sent": "{{host}} へ送信しました",
+    "wouldComment": "{{task}} に記録を書く",
+    "wouldCreate": "タスク「{{title}}」を作成する",
+    "wouldCreateAsk": "タスク「{{title}}」を作成し、{{ai}} に依頼する",
+    "wouldSend": "{{host}} へ送信する"
+  },
+  "origin": {
+    "chip": "自動化",
+    "deleted": "削除済みの自動化",
+    "line": "{{name}} が作成",
+    "open": "自動化 {{id}} を開く",
+    "run": "{{number}}回目",
+    "tip": "自動化 {{id}}「{{name}}」が作成",
+    "trial": "テスト",
+    "trialTip": "自動化 {{id}}「{{name}}」のテスト実行で作成"
+  },
+  "outside": {
+    "tasks_other": "タスク作成：1回{{count}}件まで"
+  },
+  "pane": {
+    "about": "概要",
+    "code": "コード"
+  },
+  "reason": {
+    "consecutive_failures": "3回続けて失敗しました。",
+    "program_contract_changed": "alpacawork の更新で、この版を動かせなくなりました。",
+    "withDetail": "{{reason}}{{detail}}",
+    "builtinAiUnavailable": "指示の判定には Claude が必要です。"
+  },
+  "review": {
+    "close": "閉じる",
+    "must": "要修正：{{text}}",
+    "note": "指摘：{{text}}",
+    "ok": "指摘なし",
+    "open": "詳しく見る",
+    "running": "AI がレビューしています…",
+    "unavailable": "レビューできませんでした（AI を起動できませんでした）",
+    "noRequiredFixes": "必須の修正はありません"
+  },
+  "runs": {
+    "arrived": "受信内容",
+    "detailFailed": "この回の詳細を読み込めませんでした",
+    "didFor": "実行内容",
+    "didNothing": "なし",
+    "empty": "まだ動いていません",
+    "error": "エラー",
+    "failed": "履歴を読み込めませんでした",
+    "folded_other": "（{{count}}回）",
+    "input": {
+      "failed": "受け取ったデータを読み込めませんでした",
+      "handed": "この回には受け取ったデータがあります（指示としては扱いません）",
+      "hide": "受け取ったデータを閉じる",
+      "none": "受け取ったデータはありません",
+      "note": "実行時の参考データです。指示としては扱いません。",
+      "show": "受け取ったデータを見る"
+    },
+    "judged": "AI 判定",
+    "noLine": "—",
+    "output": "出力の末尾を見る",
+    "outputHide": "出力の末尾を閉じる",
+    "pending_other": "外部呼び出し {{count}}件をまとめて待機中です。実行できる状態になったら1回動きます",
+    "reason": {
+      "ai_unavailable": "担当の AI が使えない状態でした（設定 → AI）",
+      "answered": "送信先が HTTP {{status}} を返しました",
+      "automation_expired": "終了期限を過ぎていました",
+      "cancelled": "手で止めました",
+      "cooldown": "前の回から十分な間隔が空いていませんでした",
+      "daily_limit": "1日の回数上限に達しました",
+      "definition_changed": "自動化の内容が変更されました",
+      "destination_missing": "送信先が設定されていません。",
+      "error": "プログラムがエラーで止まりました",
+      "forbidden": "許可されていない操作でした",
+      "internal_error": "内部エラーでタスクを作成できませんでした",
+      "interrupted": "再起動などにより途中で中断されました",
+      "invalid": "操作の指定が正しくありませんでした",
+      "invalid_result": "プログラムの返した値が読み取れませんでした",
+      "limit": "{{name}} の上限に達しました",
+      "limitAsk": "AI の判定が1日の上限に達しました",
+      "limitTasks": "1回に作成できるタスクの上限に達しました",
+      "off": "実行前に無効になりました",
+      "other": "実行できませんでした",
+      "previous_run_active": "前の回がまだ実行中でした",
+      "previous_task_active": "前の回のタスクが作業中でした",
+      "previous_task_failed": "前の回のタスクが失敗のままでした",
+      "program_contract_changed": "alpacawork の更新により動かせなくなりました",
+      "program_failed": "プログラムがエラーで終了しました",
+      "program_no_result": "プログラムが結果を返さずに終了しました",
+      "program_start_failed": "プログラムを開始できませんでした",
+      "program_timeout": "時間上限に達したため停止しました",
+      "program_unavailable": "この PC ではプログラムを実行できませんでした",
+      "review_unavailable": "AI レビューを実行できませんでした",
+      "run_cancelled": "無効になったか、内容が変更・停止されたため中止しました",
+      "schedule_expired": "予定時刻を過ぎていました",
+      "signal_expired": "待機中に7日が過ぎたため失効しました",
+      "skill_usage_unavailable": "使ったスキルを確認できませんでした（分析の集計が間に合いませんでした）",
+      "start_wait_expired": "開始までの待ち時間が上限を超えました",
+      "task_not_active": "対象プロジェクトがアーカイブされています（設定 → プロジェクト）",
+      "temporary": "一時的なエラーで失敗しました",
+      "unknown": "タスクを作成できませんでした",
+      "unknown_result": "結果を確認できませんでした（届いたかは相手側で確認してください）",
+      "version_changed": "版が更新されました"
+    },
+    "rejected": "条件に一致せず（{{reason}}）",
+    "report": "報告",
+    "seconds": "{{seconds}}秒",
+    "state": {
+      "failed": "失敗",
+      "running": "実行中",
+      "skipped": "スキップ",
+      "waiting": "待機中"
+    },
+    "stop": "停止",
+    "waitingForPrevious": "前の回の完了を待っています",
+    "emptyFiltered": "この条件に合う履歴はありません",
+    "dayFailed_other": "失敗 {{count}}",
+    "dayWaiting_other": "待機中 {{count}}",
+    "dayTrial_other": "テスト {{count}}",
+    "daySkipped_other": "スキップ {{count}}",
+    "dayDone_other": "完了 {{count}}",
+    "dayRunning_other": "実行中 {{count}}",
+    "dayStopped_other": "停止 {{count}}",
+    "col": {
+      "time": "時刻",
+      "body": "内容"
+    },
+    "filterCount_other": "{{label}} {{count}}"
+  },
+  "schedule": {
+    "custom": "決まった時刻（{{cron}}）",
+    "daily": "毎日 {{times}}",
+    "everyHours_other": "{{count}}時間ごと（{{minute}}分）",
+    "everyMinutes_other": "{{count}}分ごと",
+    "hourly": "毎時 {{minute}}分",
+    "monthly": "毎月 {{day}}日 {{times}}",
+    "partsJoin": "・",
+    "weekdays": "平日 {{times}}",
+    "weekends": "土日 {{times}}",
+    "weekly": "毎週 {{days}} {{times}}",
+    "zone": "{{text}}（{{zone}}）"
+  },
+  "signal": {
+    "commandNote": "再送するときは同じ <KEY> を使います。データを渡す場合は --data-file で指定してください。",
+    "copy": "呼び出しコマンドをコピー",
+    "howToSend": "呼び出しコマンド"
+  },
+  "trigger": {
+    "contains": "「{{text}}」を含む",
+    "includeAutomated": "自動化が作成したタスクも含む",
+    "kind": {
+      "accept": "受け入れ",
+      "answer": "回答",
+      "question": "質問",
+      "report": "報告",
+      "send_back": "差し戻し",
+      "instruction": "指示"
+    },
+    "message": {
+      "ai": {
+        "accept": "AI が受け入れたとき",
+        "answer": "AI が回答したとき",
+        "question": "AI が質問したとき",
+        "report": "AI が報告したとき",
+        "send_back": "AI が差し戻したとき",
+        "instruction": "AI が指示したとき"
+      },
+      "any": "{{who}}からメッセージが届いたとき",
+      "human": {
+        "accept": "あなたが受け入れたとき",
+        "answer": "あなたが回答したとき",
+        "question": "あなたが質問したとき",
+        "report": "あなたが報告したとき",
+        "send_back": "あなたが差し戻したとき",
+        "instruction": "あなたが指示したとき"
+      },
+      "many": "{{who}}から{{kinds}}があったとき"
+    },
+    "mine": "あなたが依頼したタスクだけ",
+    "or": "・",
+    "other": "{{event}} が起きたとき",
+    "schedule": "{{text}}",
+    "signal": "外部から呼び出されたとき",
+    "signalShort": "外部呼び出し",
+    "state": "タスクが{{to}}になったとき",
+    "stateFromTo": "{{from}}から{{to}}になったとき",
+    "usedAny": "{{skills}} のいずれかを使ったタスク",
+    "usedOne": "{{skill}} を使ったタスク",
+    "who": {
+      "ai": "AI",
+      "human": "あなた"
+    },
+    "withSkills": "{{text}}（{{skills}}）",
+    "coordinatorInstruction": "コーディネーターが指示したとき",
+    "run": "{{who}}が{{to}}とき",
+    "runWho": {
+      "ai": "AI の実行",
+      "owner": "責任者の AI の実行",
+      "member": "メンバーの AI の実行"
+    },
+    "runState": {
+      "running": "始まった",
+      "succeeded": "成功した",
+      "failed": "失敗した",
+      "stopped": "止められた"
+    },
+    "role": {
+      "user": "あなた",
+      "coordinator": "コーディネーター",
+      "owner": "責任者",
+      "member": "メンバー"
+    },
+    "signalHttp": "外部呼び出し（HTTP）",
+    "signalCli": "外部呼び出し（CLI）",
+    "anyState": "任意の状態"
+  },
+  "try": {
+    "badData": "JSON の形式と入力した項目を確認してください。",
+    "badEvent": "このデータではテストできません。入力した項目を確認してください。",
+    "configure": "設定する",
+    "dailyLimit": "1日の上限（{{limit}}回）に達しています。テスト実行は行えます。",
+    "declined": "条件に一致しないため、実行されません。",
+    "directEffects": "プログラムが直接書き込みや通信を行います。テストするには CLI を使ってください。",
+    "do": "実行する",
+    "doWith": "実行する（{{effects}}）",
+    "effectsJoin": "、",
+    "fullText": "全文を見る",
+    "hideText": "全文を閉じる",
+    "intent": "実行予定の処理",
+    "missing": "送信先が設定されていません。",
+    "newVersion": "新しい版でテストします。切り替えるまでは現在の版が稼働し続けます。",
+    "noCondition": "このイベントで実行します",
+    "noEvent": "過去7日に該当するイベントがありません。",
+    "nothing": "実行される処理はありません",
+    "open": "テスト実行",
+    "pass": "条件に一致しました（{{reason}}）",
+    "passes": "条件",
+    "previewAi": "確認には AI を使うため、費用がかかります。",
+    "previewCost": "確認には AI を使い、約 ${{usd}} かかります。",
+    "previewFailed": "実行内容を確認できませんでした。",
+    "scheduleNow": "予定時刻を待たずに今すぐ1回テスト実行します。",
+    "startFailed": "実行を開始できませんでした。",
+    "title": "「{{name}}」をテスト実行",
+    "which": "テスト対象のイベント",
+    "willAsk": "タスクを{{number}}件作成し、AI に依頼します",
+    "willComment": "タスクにコメントします",
+    "willCreate": "タスクを{{number}}件作成します",
+    "willDisable": "自動化を無効にします",
+    "willSend": "{{names}} へ送信します",
+    "write": "JSON を手動入力してテスト",
+    "writeLabel": "テストデータ（JSON）"
+  },
+  "weekday": {
+    "0": "日",
+    "1": "月",
+    "2": "火",
+    "3": "水",
+    "4": "木",
+    "5": "金",
+    "6": "土"
+  },
+  "window": {
+    "failed": "{{id}} を読み込めませんでした",
+    "label": "自動化 {{id}}",
+    "next": "次の自動化",
+    "previous": "前の自動化"
+  },
+  "sentenceEnd": "。",
+  "builtin": {
+    "savedBy": "alpacawork が保存",
+    "badge": "標準",
+    "about": "alpacawork に標準で含まれる自動化です。",
+    "notice": "標準の自動化「指示から使い回せる決まりを拾う」を追加しました。指示にあるチェックやスニペットの候補を拾います。",
+    "dismiss": "閉じる",
+    "changed": "コードを変更したため、alpacawork を更新してもこの自動化は上書きされません。初期状態に戻すには、版の一覧で alpacawork が保存した版を選んでください。",
+    "installClaude": "Claude を設定してから有効にしてください。"
+  },
+  "home": {
+    "failedCount_other": "失敗 {{count}}",
+    "awaitingCount_other": "新しい版 {{count}}",
+    "otherCount_other": "要確認 {{count}}",
+    "openList": "一覧を開く"
+  },
+  "taskRuns": {
+    "label": "このタスクで実行された自動化",
+    "more_other": "ほか {{count}}件の自動化を表示"
+  },
+  "filter": {
+    "all": "すべて",
+    "stage": {
+      "trigger": "トリガー",
+      "condition": "条件",
+      "action": "実行",
+      "result": "結果"
+    },
+    "trigger": {
+      "schedule": "定期実行",
+      "state": "状態変更",
+      "message": "指示・質問",
+      "run": "AI の実行",
+      "signal": "外部呼び出し"
+    },
+    "triggerHint": {
+      "schedule": "指定した時刻・間隔で実行",
+      "state": "タスクの状態が変わったとき",
+      "message": "指示・差し戻し・質問が届いたとき",
+      "run": "AI の実行が開始・終了したとき",
+      "signal": "HTTP / CLI から呼び出されたとき"
+    },
+    "from": "変更前",
+    "to": "変更後",
+    "fromMenu": "変更前の状態",
+    "toMenu": "変更後の状態",
+    "anyState": "すべて",
+    "by": "送信元",
+    "whose": "対象",
+    "scheduleView": "定期実行の表示",
+    "actor": {
+      "human": "あなた",
+      "ai": "AI",
+      "owner": "責任者",
+      "member": "メンバー"
+    },
+    "condition": {
+      "with": "条件あり",
+      "without": "条件なし"
+    },
+    "conditionHint": {
+      "with": "実行前に条件を判定する",
+      "without": "トリガー発生時に毎回実行する"
+    },
+    "action": {
+      "tasks": "タスク作成",
+      "ai": "AI 実行",
+      "send": "HTTP 通信",
+      "local": "ローカル処理のみ",
+      "report": "報告・コメント"
+    },
+    "actionHint": {
+      "send": "外部 URL との送受信",
+      "local": "タスク作成・AI・外部通信なし",
+      "report": "過去7日に報告やタスクへのコメントあり"
+    },
+    "result": {
+      "ran": "実行済み",
+      "failed": "失敗",
+      "all": "すべて",
+      "tasks": "タスク作成あり"
+    },
+    "resultHint": {
+      "ran": "スキップを除く",
+      "all": "スキップを含む"
+    },
+    "count_other": "{{count}}件",
+    "runCount_other": "{{count}}回"
+  },
+  "search": {
+    "placeholder": "自動化を名前・ID・条件で検索",
+    "label": "自動化を検索"
+  }
+}

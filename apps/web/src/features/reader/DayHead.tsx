@@ -1,0 +1,15 @@
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { dayHeading } from "@/domain/day-clock";
+import { sameCalendarDay } from "@/domain/time";
+
+export function DayHead({ at, today, motionKey, rail, children }: { at: number; today: number; motionKey?: string; rail?: ReactNode; children?: ReactNode }) {
+  const { t, i18n } = useTranslation("people");
+  const { name: relative, date } = dayHeading(at, today, t, i18n.language);
+  const name = sameCalendarDay(at, today) ? t("day.today") : relative;
+  return <h3 data-day-head data-motion-key={motionKey} data-motion-sticky={motionKey ? "" : undefined} className="day-head m-0">
+    <span data-day-words className="day-words flex items-center gap-1.5 text-xs tabular-nums">{name && <><span className="font-semibold text-ink">{name}</span>{" "}</>}
+      <span className={name ? "text-muted" : "font-semibold text-ink"}>{date}</span>{children}</span>
+    {rail}
+  </h3>;
+}

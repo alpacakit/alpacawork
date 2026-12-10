@@ -262,7 +262,7 @@ function ReasonBadge({ found }: { found: AwaitedReasons }) {
   const { word, turn, tone } = useTaskLook(first);
   // Its words and their mark in one colour, the badge's (tokens.css); a failure keeps its mark's own red.
   const words = turn ? "text-turn-badge-words" : "text-badge-words";
-  const shown = found.count > 1 ? t("awaitedCount", { word, count: found.count }) : word;
+  const shown = found.count > 1 ? t("awaitedCount", { replace: { word, count: found.count } }) : word;
   // It stands before the counts and gives way last of the row's end: it is why the row is looked at. Its ground already
   // says it can be pressed, so a pointer on it, or its tip open, deepens the ground, with no underline.
   return <span className="flex min-w-0 shrink-[0.0001] items-baseline">

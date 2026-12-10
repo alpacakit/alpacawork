@@ -15,8 +15,25 @@
     "waiting_other": "$t(tree:home.turn) {{count}}件",
     "withCounts": "({{counts}}) {{page}}"
   },
+  "face": {
+    "analysis": "分析",
+    "automations": "自動化",
+    "automationsAttention_other": "対応待ちの自動化 {{count}}件",
+    "label": "画面",
+    "use": "使う"
+  },
   "gathered": {
     "markAllRead": "すべて既読に"
+  },
+  "howItWorks": {
+    "button": "仕組み",
+    "child": "子タスクの責任者は、結果をあなたではなく親のタスクの責任者に返します。",
+    "coordinator": "あなたがチャットで話す AI。頼まれた仕事をタスクにして、責任者に渡します。",
+    "hide": "このボタンを隠す",
+    "hideHint": "{{settings}} → {{tab}}の「{{name}}」で戻せます。",
+    "member": "責任者が要るときに呼ぶ手伝いの AI。結果は責任者に返します。",
+    "owner": "タスクに1人付く AI。仕事を進め、質問や報告をあなたに送ります。大きな仕事は子タスクに分けます。",
+    "title": "だれが何をするか"
   },
   "limits": {
     "barLabel": "AI の利用上限: {{agent}} の{{window}}は {{percent}} 使用",
@@ -37,10 +54,10 @@
     "refreshFailed": "利用上限の表示を更新できませんでした",
     "refreshing": "更新中…",
     "reset": {
+      "at": "{{when}} にリセット",
       "compactHours": "あと{{hours}}時間{{minutes}}分",
       "compactMinutes_other": "あと{{count}}分",
       "compactWholeHours": "あと{{hours}}時間",
-      "at": "{{when}} にリセット",
       "done": "リセット済み（新しい使用量はまだ読んでいません）",
       "inHours": "あと{{hours}}時間{{minutes}}分でリセット",
       "inMinutes_other": "あと{{count}}分でリセット",
@@ -129,15 +146,5 @@
   "toolbar": {
     "searchLabel": "タスクを検索",
     "searchPlaceholder": "タイトル・本文・ID を検索"
-  },
-  "howItWorks": {
-    "button": "仕組み",
-    "title": "だれが何をするか",
-    "coordinator": "あなたがチャットで話す AI。頼まれた仕事をタスクにして、責任者に渡します。",
-    "owner": "タスクに1人付く AI。仕事を進め、質問や報告をあなたに送ります。大きな仕事は子タスクに分けます。",
-    "member": "責任者が要るときに呼ぶ手伝いの AI。結果は責任者に返します。",
-    "child": "子タスクの責任者は、結果をあなたではなく親のタスクの責任者に返します。",
-    "hide": "このボタンを隠す",
-    "hideHint": "{{settings}} → {{tab}}の「{{name}}」で戻せます。"
   }
 }

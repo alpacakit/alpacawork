@@ -1,0 +1,623 @@
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
+import {
+  automationEventKindSchema, automationEvents, automationProgramRunCursorSchema, automationProgramRunSchema, automationRunSummarySchema, type AutomationListEntry, type AutomationRunSummary, type AutomationEventKind, type AutomationProgramRun, type ProgramAutomationEvent, type AutomationConfig, type AutomationProgramView,
+} from '@alpacawork/contract/automation-program';
+import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
+import { effectiveTaskState, type TaskBaseState } from '@alpacawork/raw';
+import { touch } from '@alpacawork/db';
+import { automationLocalDay, bundleLifecycle, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation } from './bundle-store.js';
+
+const WEEK_MS = 7 * 86_400_000;
+const THIRTY_DAYS_MS = 30 * 86_400_000;
+const STORAGE_BYTES = 200 * 1024 * 1024;
+type DbRow = Record<string, SQLOutputValue>;
+export type BundleMode = 'live' | 'trial';
+export type RunKey = { uuid: string; number: number };
+export type BundleRefusal = { kind: string; reason: string };
+const text = (value: SQLOutputValue | undefined) => typeof value === 'string' ? value : null;
+const json = <T>(value: SQLOutputValue | undefined, fallback: T): T => typeof value === 'string' ? JSON.parse(value) : fallback;
+
+export function bundleLimit(db: DatabaseSync, automation: BundleAutomation, config: AutomationConfig & { timezone: string }, now: Date): BundleRefusal | null {
+  const { limits, timezone } = config;
+  const day = automationLocalDay(timezone, now);
+  if (limits.until && day > limits.until) return { kind: 'automation_expired', reason: 'The last day for this automation has passed' };
+  const rows = db.prepare(`SELECT number,run_started_at FROM automation_runs WHERE automation_id=? AND mode='live'
+    AND run_started_at IS NOT NULL AND run_started_at>=? ORDER BY run_started_at DESC,number DESC`)
+    .all(automation.uuid, new Date(now.getTime() - 25 * 60 * 60_000).toISOString());
+  if (rows.filter(row => automationLocalDay(timezone, new Date(String(row.run_started_at))) === day).length >= limits.perDay)
+    return { kind: 'daily_limit', reason: 'The daily run limit has been reached' };
+  const previous = rows[0] ?? db.prepare(`SELECT number,run_started_at FROM automation_runs WHERE automation_id=? AND mode='live'
+    AND run_started_at IS NOT NULL ORDER BY run_started_at DESC,number DESC LIMIT 1`).get(automation.uuid);
+  if (!previous) return null;
+  if (now.getTime() - Date.parse(String(previous.run_started_at)) < (limits.cooldownMinutes ?? 0) * 60_000)
+    return { kind: 'cooldown', reason: 'The minimum time between runs has not elapsed' };
+  if (limits.waitForPrevious === false) return null;
+  const unfinished = db.prepare(`SELECT t.base_state AS state FROM automation_operations o JOIN tasks t ON t.external_id=o.requested_task_id
+    WHERE o.automation_id=? AND o.run_number=? AND o.name='tasks.create' AND o.request_id IS NOT NULL
+    AND t.lifecycle='active' AND (t.hold=1 OR t.base_state IN ('todo','doing','error'))
+    ORDER BY (t.base_state='error') DESC LIMIT 1`).get(automation.uuid, Number(previous.number));
+  return unfinished ? unfinished.state === 'error' ? { kind: 'previous_task_failed', reason: 'A task from the previous run is still failed' }
+    : { kind: 'previous_task_active', reason: 'A task from the previous run is still in progress' } : null;
+}
+
+export function touchBundleRun(db: DatabaseSync, automation: Pick<BundleAutomation, 'id'>, number: number): void {
+  touch(db, { kind: 'automation', id: automation.id });
+  touch(db, { kind: 'automation_run', id: JSON.stringify([automation.id, number]) });
+}
+
+/** Revoke the current attempt once, recording when the stop took effect for outcome ordering. */
+export function requestBundleStop(db: DatabaseSync, automation: BundleAutomation, now: Date, number?: number): void {
+  const rows = db.prepare(`UPDATE automation_runs SET phase='stopping',version=version+1,reason_kind='cancelled',
+    attempt=json_set(attempt,'$.cancelledAt',?)
+    WHERE automation_id=? AND state='running' AND phase<>'stopping' AND attempt IS NOT NULL
+      AND json_type(attempt,'$.settlement') IS NULL AND (? IS NULL OR number=?) RETURNING number`).all(now.getTime(), automation.uuid, number ?? null, number ?? null);
+  for (const row of rows) touchBundleRun(db, automation, Number(row.number));
+}
+
+function nextRunNumber(db: DatabaseSync, automation: BundleAutomation): number {
+  return Number(db.prepare('UPDATE automations SET next_run_number=next_run_number+1 WHERE id=? RETURNING next_run_number')
+    .get(automation.uuid)!.next_run_number) - 1;
+}
+
+export function bundleRunRow(db: DatabaseSync, key: RunKey) {
+  return db.prepare('SELECT * FROM automation_runs WHERE automation_id=? AND number=?').get(key.uuid, key.number);
+}
+
+export function readBundleEvent(db: DatabaseSync, key: RunKey): ProgramAutomationEvent | null {
+  const row = bundleRunRow(db, key);
+  if (!row) return null;
+  const saved = db.prepare('SELECT event FROM automation_run_data WHERE automation_id=? AND run_number=?').get(key.uuid, key.number);
+  const event = json<ProgramAutomationEvent | null>(saved?.event, null);
+  if (event) return event;
+  const kind = automationEventKindSchema.safeParse(row.trigger_kind);
+  if (!kind.success || !automationEvents[kind.data].coalesce) return null;
+  const items = db.prepare('SELECT item FROM automation_signal_items WHERE automation_id=? AND run_number=? ORDER BY sequence DESC')
+    .all(key.uuid, key.number).map(row => JSON.parse(String(row.item)));
+  return items.length ? automationEvents[kind.data].event.parse({
+    kind: kind.data, ref: String(row.trigger_ref), at: String(row.last_at), manual: false, count: Number(row.count),
+    firstAt: String(row.at), lastAt: String(row.last_at), items,
+  }) : null;
+}
+
+function persistEvent(db: DatabaseSync, key: RunKey, event: ProgramAutomationEvent, at: string): void {
+  // Signal members are stored individually. Keeping both would double the size of the reference data.
+  if (automationEvents[event.kind].coalesce && !event.manual) return;
+  db.prepare(`INSERT INTO automation_run_data(automation_id,run_number,event,saved_at) VALUES (?,?,?,?)
+    ON CONFLICT(automation_id,run_number) DO UPDATE SET event=excluded.event,saved_at=excluded.saved_at`)
+    .run(key.uuid, key.number, JSON.stringify(event), at);
+}
+
+export function enqueueBundleRun(db: DatabaseSync, automation: BundleAutomation, digest: string, event: ProgramAutomationEvent,
+  mode: BundleMode, now: Date, refusal?: BundleRefusal | null): AutomationProgramRun {
+  const number = nextRunNumber(db, automation), at = now.toISOString();
+  db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_ref,task_id,manual,state,phase,at,last_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,'running','trigger',?,?)`).run(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
+    mode, event.kind, event.ref, 'task' in event ? event.task.id : null, +event.manual, at, at);
+  persistEvent(db, { uuid: automation.uuid, number }, event, at);
+  if (refusal) return settleBundleRun(db, automation, number, now, { state: 'skipped', ...refusal });
+  touchBundleRun(db, automation, number);
+  return readBundleRun(db, automation, number);
+}
+
+export function appendBundleSignal(db: DatabaseSync, automation: BundleAutomation, kind: AutomationEventKind, id: string, item:
+  Extract<ProgramAutomationEvent, { kind: 'signal' }>['items'][number], now: Date) {
+  const at = now.toISOString();
+  let row = db.prepare("SELECT number,count,trigger_ref,expires_at FROM automation_runs WHERE automation_id=? AND state='waiting'")
+    .get(automation.uuid);
+  if (row && String(row.expires_at) <= at) {
+    settleBundleRun(db, automation, Number(row.number), now, { state: 'skipped', kind: 'signal_expired', reason: 'The pending signal expired' });
+    row = undefined;
+  }
+  const number = row ? Number(row.number) : nextRunNumber(db, automation);
+  const count = row ? Number(row.count) + 1 : 1;
+  if (row) db.prepare('UPDATE automation_runs SET last_at=?,count=?,version=version+1 WHERE automation_id=? AND number=?')
+    .run(at, count, automation.uuid, number);
+  else db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_ref,state,at,last_at,expires_at)
+    VALUES (?,?,?,?,?,'live',?,?,'waiting',?,?,?)`)
+    .run(automation.uuid, number, automation.live!, automation.activationRevision, automation.activationEpoch, kind, id, at, at, new Date(now.getTime() + WEEK_MS).toISOString());
+  db.prepare('INSERT INTO automation_signal_items(automation_id,run_number,sequence,item) VALUES (?,?,?,?)')
+    .run(automation.uuid, number, count, JSON.stringify(item));
+  db.prepare('DELETE FROM automation_signal_items WHERE automation_id=? AND run_number=? AND sequence<=?')
+    .run(automation.uuid, number, count - 20);
+  touchBundleRun(db, automation, number);
+  return { number, status: row ? 'coalesced' as const : 'accepted' as const };
+}
+
+export type BundleSettlement = {
+  state: 'done' | 'skipped' | 'failed' | 'stopped';
+  kind?: string; reason?: string; trigger?: AutomationProgramRun['trigger']; summary?: string; report?: string; notify?: true;
+  error?: AutomationProgramRun['error']; output?: AutomationProgramRun['output']; failedPhase?: 'trigger' | 'run'; resolveTrigger?: boolean;
+};
+
+export function safeBundleSettlement(outcome: BundleSettlement): BundleSettlement {
+  return {
+    ...outcome,
+    reason: outcome.reason && redactSecrets(outcome.reason),
+    trigger: outcome.trigger && { ...outcome.trigger, reason: redactSecrets(outcome.trigger.reason) },
+    error: outcome.error && { ...outcome.error,
+      message: outcome.error.message === null ? null : redactSecrets(outcome.error.message).slice(0, 1024) },
+    summary: outcome.summary && redactSecrets(outcome.summary),
+    report: outcome.report && redactSecrets(outcome.report),
+    output: outcome.output?.map(row => ({ ...row, text: redactSecrets(row.text) })),
+  };
+}
+
+export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, number: number, now: Date,
+  result: BundleSettlement, root?: string): AutomationProgramRun {
+  const key = { uuid: automation.uuid, number }, row = bundleRunRow(db, key);
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist');
+  if (row.finished_at !== null) return readBundleRun(db, automation, number);
+  const at = now.toISOString(), live = row.mode === 'live';
+  const outcome = safeBundleSettlement(result);
+  const reason = outcome.reason || null, trigger = outcome.trigger ?? null, error = outcome.error ?? null;
+  const day = outcome.state === 'skipped' && live
+    ? automationLocalDay(bundleVersion(db, automation.uuid, String(row.digest)).config.timezone, now) : null;
+  if (live && automation.activationEpoch === row.activation_epoch) {
+    for (const phase of [...(outcome.resolveTrigger ? ['trigger'] : []), ...(outcome.state === 'done' ? ['run'] : [])]) {
+      const resolved = db.prepare(`UPDATE automation_runs SET resolved_at=?,version=version+1 WHERE automation_id=? AND activation_epoch=?
+        AND failed_phase=? AND resolved_at IS NULL RETURNING number`).all(at, automation.uuid, automation.activationEpoch, phase);
+      for (const item of resolved) touchBundleRun(db, automation, Number(item.number));
+    }
+  }
+  const grouped = day === null ? undefined : db.prepare(`SELECT number FROM automation_runs WHERE automation_id=? AND skip_day=? AND reason_kind=?`)
+    .get(automation.uuid, day, outcome.kind ?? 'skipped');
+  const savedNumber = grouped ? Number(grouped.number) : number;
+  if (grouped) {
+    // Minute buckets retain calendar-day boundaries even when a later version uses another timezone.
+    const matchedMinute = '$."' + String(row.at).slice(0, 16) + ':00.000Z"';
+    db.prepare(`UPDATE automation_runs SET version=version+1,count=count+?,last_at=?,finished_at=?,reason=?,trigger_result=?,
+      folded_matches=json_set(folded_matches,?,coalesce(json_extract(folded_matches,?),0)+1)
+      WHERE automation_id=? AND number=?`).run(Number(row.count), String(row.last_at), at, reason, trigger && JSON.stringify(trigger),
+      matchedMinute, matchedMinute, automation.uuid, savedNumber);
+    db.prepare('DELETE FROM automation_runs WHERE automation_id=? AND number=?').run(automation.uuid, number);
+    touchBundleRun(db, automation, number);
+  } else {
+    db.prepare(`UPDATE automation_runs SET version=version+1,state=?,phase=NULL,finished_at=?,reason_kind=?,reason=?,trigger_result=?,
+      summary=?,notify=?,error=?,failed_phase=?,skip_day=?,expires_at=NULL,attempt=NULL WHERE automation_id=? AND number=?`)
+      .run(outcome.state, at, outcome.kind ?? (outcome.state === 'skipped' ? 'skipped' : null), reason, trigger && JSON.stringify(trigger),
+        outcome.summary || null, +(live && !!outcome.notify), error && JSON.stringify(error),
+        outcome.failedPhase ?? null, day, automation.uuid, number);
+    if (outcome.report !== undefined || outcome.output?.length) {
+      db.prepare(`INSERT INTO automation_run_data(automation_id,run_number,report,output,saved_at) VALUES (?,?,?,?,?)
+        ON CONFLICT(automation_id,run_number) DO UPDATE SET report=excluded.report,output=excluded.output,saved_at=excluded.saved_at`)
+        .run(automation.uuid, number, outcome.report || null, outcome.output ? JSON.stringify(outcome.output) : null, at);
+    }
+  }
+  failRunningOperations(db, key);
+  settleBundleSignalReceipts(db, key, at, savedNumber);
+  touchBundleRun(db, automation, savedNumber);
+  if (live && root && outcome.state === 'failed' && automation.activationEpoch === row.activation_epoch && automation.enabled) {
+    const recent = db.prepare(`SELECT state,resolved_at FROM automation_runs WHERE automation_id=? AND activation_epoch=?
+      AND mode='live' AND state IN ('failed','done') ORDER BY finished_at DESC,number DESC LIMIT 3`)
+      .all(automation.uuid, automation.activationEpoch);
+    if (recent.length === 3 && recent.every(result => result.state === 'failed' && result.resolved_at === null))
+      bundleLifecycle(db, root, automation, { kind: 'disabled', reason: 'consecutive_failures' }, { kind: 'system' }, now);
+  }
+  return readBundleRun(db, automation, savedNumber);
+}
+
+export function settleBundleSignalReceipts(db: DatabaseSync, key: RunKey, at: string, savedNumber = key.number): void {
+  db.prepare('UPDATE automation_signal_receipts SET settled_at=?,run_number=? WHERE automation_id=? AND run_number=? AND settled_at IS NULL')
+    .run(at, savedNumber, key.uuid, key.number);
+}
+
+export function failRunningOperations(db: DatabaseSync, key?: RunKey | { previewId: string }): void {
+  const [condition, values] = !key ? ['', []] : 'previewId' in key
+    ? [' AND preview_id=?', [key.previewId]] : [' AND automation_id=? AND run_number=?', [key.uuid, key.number]];
+  db.prepare(`UPDATE automation_operations SET outcome='failed',
+    code=CASE WHEN name='send' THEN 'unknown_result' ELSE 'temporary' END
+    WHERE outcome='running'${condition}`).run(...values);
+}
+
+export function closeRehearsalBundleRuns(db: DatabaseSync, at: Date): void {
+  const finishedAt = at.toISOString();
+  const rows = db.prepare(`UPDATE automation_runs SET state=CASE WHEN run_started_at IS NULL THEN 'skipped' ELSE 'stopped' END,
+    phase=NULL,attempt=NULL,finished_at=?,version=version+1,reason_kind='off',reason='Preserved from the stopped workspace'
+    WHERE state='running' RETURNING automation_id,number`).all(finishedAt);
+  const ids = new Map<string, string>();
+  const externalId = db.prepare('SELECT external_id FROM automations WHERE id=?');
+  for (const row of rows) {
+    const uuid = String(row.automation_id);
+    const id = ids.get(uuid) ?? String(externalId.get(uuid)!.external_id);
+    ids.set(uuid, id);
+    const number = Number(row.number);
+    settleBundleSignalReceipts(db, { uuid, number }, finishedAt);
+    touchBundleRun(db, { id }, number);
+  }
+  db.prepare('UPDATE automation_previews SET attempt=NULL WHERE attempt IS NOT NULL').run();
+  failRunningOperations(db);
+}
+
+export function operationViews(db: DatabaseSync, key: RunKey | { previewId: string }) {
+  const condition = 'previewId' in key ? 'preview_id=?' : 'automation_id=? AND run_number=?';
+  const values = 'previewId' in key ? [key.previewId] : [key.uuid, key.number] as const;
+  return db.prepare(`SELECT o.*,d.data,t.base_state AS task_state,t.hold AS task_hold
+    FROM automation_operations o LEFT JOIN automation_operation_data d ON d.operation_id=o.id
+    LEFT JOIN tasks t ON o.name='tasks.create' AND t.external_id=o.requested_task_id AND t.lifecycle<>'deleted'
+    WHERE ${condition} ORDER BY o.ordinal,o.id`).all(...values).map(row => {
+    const data = json<{ input?: unknown; result?: unknown; replaced?: boolean }>(row.data, {});
+    return { name: String(row.name), ordinal: Number(row.ordinal), at: String(row.at), target: json(row.target, null),
+      input: data.input ?? null, result: data.result ?? null, replaced: !!data.replaced, code: text(row.code), outcome: row.outcome,
+      usage: row.name === 'ai.ask' ? { model: text(row.model), costUsd: row.cost_usd as number | null,
+        inputTokens: row.input_tokens as number | null, outputTokens: row.output_tokens as number | null } : null,
+      durationMs: row.duration_ms as number | null,
+      taskState: row.task_state === null ? null
+        : effectiveTaskState({ baseState: row.task_state as TaskBaseState, hold: Boolean(row.task_hold) }) };
+  });
+}
+
+export function readBundleRun(db: DatabaseSync, automation: BundleAutomation, number: number): AutomationProgramRun {
+  const key = { uuid: automation.uuid, number }, row = bundleRunRow(db, key);
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist');
+  return bundleRunView(db, key, row);
+}
+
+function runFields(row: DbRow) {
+  return {
+    number: row.number, digest: row.digest, version: row.version, activationRevision: row.activation_revision, mode: row.mode,
+    event: { kind: row.trigger_kind, ref: row.trigger_ref, manual: Boolean(row.manual) },
+    state: row.state, phase: row.phase, at: row.at, lastAt: row.last_at, count: row.count,
+    startedAt: row.started_at, phaseStartedAt: row.phase_started_at, runStartedAt: row.run_started_at, finishedAt: row.finished_at,
+    reasonKind: row.reason_kind, reason: row.reason, trigger: json(row.trigger_result, null), summary: row.summary,
+    notify: Boolean(row.notify), error: json(row.error, null),
+  };
+}
+
+function bundleRunView(db: DatabaseSync, key: RunKey, row: DbRow): AutomationProgramRun {
+  const data = db.prepare('SELECT report,output FROM automation_run_data WHERE automation_id=? AND run_number=?').get(key.uuid, key.number);
+  return automationProgramRunSchema.parse({ ...runFields(row), report: text(data?.report),
+    operations: operationViews(db, key), output: json(data?.output, []) });
+}
+
+type RunListDetails = Pick<AutomationRunSummary, 'tasks' | 'httpStatus'>;
+
+/** Read only the evidence used by list rows, for the whole page. */
+function runListDetails(db: DatabaseSync, page: DbRow[], withTaskState: boolean): Map<string, RunListDetails> {
+  const details = new Map<string, RunListDetails>();
+  if (!page.length) return details;
+  const keys = JSON.stringify(page.map(row => [row.automation_id, row.number]));
+  const rows = db.prepare(`WITH page(automation_id,number) AS (
+      SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)
+    )
+    SELECT o.automation_id,o.run_number,o.name,o.requested_task_id AS task_id,
+      json_extract(d.data,'$.input.title') AS title,json_extract(d.data,'$.result.status') AS status,
+      ${withTaskState ? 't.base_state,t.hold' : 'NULL AS base_state,NULL AS hold'}
+    FROM page JOIN automation_operations o ON o.automation_id=page.automation_id AND o.run_number=page.number
+    LEFT JOIN automation_operation_data d ON d.operation_id=o.id
+    ${withTaskState ? "LEFT JOIN tasks t ON o.name='tasks.create' AND t.external_id=o.requested_task_id AND t.lifecycle<>'deleted'" : ''}
+    WHERE (o.name='tasks.create' AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
+      (o.name IN ('send','fetch') AND o.outcome='failed')
+    ORDER BY o.automation_id,o.run_number,o.ordinal,o.id`).all(keys);
+  for (const row of rows) {
+    const key = runKey(row.automation_id, row.run_number);
+    const item = details.get(key) ?? { tasks: [], httpStatus: null };
+    if (row.name === 'tasks.create') {
+      item.tasks.push({ id: String(row.task_id), title: text(row.title) ?? '', state: row.base_state === null ? null
+        : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }) });
+    } else item.httpStatus = typeof row.status === 'number' ? row.status : null;
+    details.set(key, item);
+  }
+  return details;
+}
+
+const runKey = (id: SQLOutputValue | undefined, number: SQLOutputValue | undefined) => JSON.stringify([id, number]);
+
+type RunsPage = { automation?: BundleAutomation; task?: string; scope: string | null; under?: string; ids?: string[];
+  limit: number; before?: number; cursor?: string };
+
+function decodeRunCursor(cursor: string | undefined) {
+  if (cursor === undefined) return null;
+  try {
+    return automationProgramRunCursorSchema.parse(JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')));
+  } catch {
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Use a cursor from an automation runs page');
+  }
+}
+
+export function bundleRunsPage(db: DatabaseSync, { automation, task, scope, under, ids, limit, before, cursor }: RunsPage) {
+  const after = decodeRunCursor(cursor);
+  const owners: [string, ...string[]][] = [];
+  if (scope !== null) owners.push(['a.project_task_id=(SELECT id FROM tasks WHERE external_id=?)', scope]);
+  if (under !== undefined) owners.push([`a.project_task_id IN (
+    WITH RECURSIVE branch(id) AS (
+      SELECT id FROM tasks WHERE external_id=?
+      UNION SELECT t.id FROM tasks t JOIN branch ON t.parent_id=branch.id WHERE t.kind='project'
+    ) SELECT id FROM branch
+  )`, under]);
+  if (ids) owners.push(['a.external_id IN (SELECT value FROM json_each(?))', JSON.stringify(ids)]);
+  const ownerConditions = owners.map(([sql]) => sql);
+  const ownerArgs = owners.flatMap(([, ...values]) => values);
+  const filters: [string, ...(string | number)[]][] = [];
+  if (automation) filters.push(['r.automation_id=?', automation.uuid]);
+  if (task) filters.push(["r.mode='live' AND r.task_id=?", task]);
+  if (before !== undefined) filters.push(['r.number<?', before]);
+  if (after) {
+    const [at, automationNumber, runNumber] = after;
+    // Seek on time first; the tuple disambiguates equal timestamps.
+    filters.push(['r.at<=? AND (r.at,a.number,r.number)<(?,?,?)', at, at, automationNumber, runNumber]);
+  }
+  const runConditions = filters.map(([sql]) => sql);
+  const runArgs = filters.flatMap(([, ...values]) => values);
+  const order = automation ? 'r.at DESC,r.number DESC' : 'r.at DESC,a.number DESC,r.number DESC';
+  let prefix = '';
+  let from = 'automation_runs r JOIN automations a ON a.id=r.automation_id';
+  let conditions = [...ownerConditions, ...runConditions];
+  let args = [...ownerArgs, ...runArgs, limit + 1];
+  if (!automation && !task && owners.length) {
+    // Take at most a page from each matching owner, using its time index, before merging the candidates.
+    prefix = `WITH selected AS MATERIALIZED (SELECT a.id,a.number,a.external_id,
+        (SELECT json_group_array(number) FROM (
+          SELECT r.number FROM automation_runs r WHERE ${['r.automation_id=a.id', ...runConditions].join(' AND ')}
+          ORDER BY r.at DESC,r.number DESC LIMIT ?
+        )) AS run_numbers
+      FROM automations a WHERE ${ownerConditions.join(' AND ')})`;
+    from = `selected a CROSS JOIN json_each(a.run_numbers) i
+      CROSS JOIN automation_runs r ON r.automation_id=a.id AND r.number=i.value`;
+    conditions = [];
+    args = [...runArgs, limit + 1, ...ownerArgs, limit + 1];
+  }
+  const rows = db.prepare(`${prefix} SELECT r.automation_id,r.number,r.digest,r.version,r.activation_revision,r.mode,r.trigger_kind,r.trigger_ref,r.manual,
+    r.state,r.phase,r.at,r.last_at,r.count,r.started_at,r.phase_started_at,r.run_started_at,r.finished_at,r.reason_kind,r.reason,
+    r.trigger_result,r.summary,r.notify,r.error,a.external_id AS automation_external_id,a.number AS automation_number
+    FROM ${from} ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''} ORDER BY ${order} LIMIT ?`).all(...args);
+  const page = rows.slice(0, limit), last = page.at(-1);
+  const details = runListDetails(db, page, true);
+  return {
+    runs: page.map(row => ({ ...automationRunSummarySchema.parse({ ...runFields(row),
+      ...details.get(runKey(row.automation_id, row.number)) ?? { tasks: [], httpStatus: null } }),
+      automationId: String(row.automation_external_id) })),
+    nextCursor: rows.length > limit && last
+      ? Buffer.from(JSON.stringify([last.at, last.automation_number, last.number])).toString('base64url') : null,
+  };
+}
+
+function weekRange(now: Date) {
+  return { since: new Date(now.getTime() - WEEK_MS - 86_400_000).toISOString(), end: now.toISOString() };
+}
+
+function weekDay(timezone: string, now: Date) {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const today = day.format(now);
+  const first = new Date(Date.parse(today) - 6 * 86_400_000).toISOString().slice(0, 10);
+  const end = now.toISOString();
+  return (value: SQLOutputValue | undefined) => {
+    if (typeof value !== 'string' || value > end) return null;
+    const local = day.format(new Date(value));
+    return local >= first && local <= today ? local : null;
+  };
+}
+
+/** A recent action is present when its newest occurrence falls within the automation's calendar week. */
+function recentBundleActions(db: DatabaseSync, uuids: string, now: Date) {
+  const { since, end } = weekRange(now);
+  const actions = new Map<string, DbRow>();
+  const rows = db.prepare(`SELECT i.value AS uuid,
+    (SELECT o.at FROM automation_operations o WHERE o.automation_id=i.value AND o.name='tasks.comment'
+      AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done' AND o.at BETWEEN ? AND ? ORDER BY o.at DESC LIMIT 1) AS comment_at,
+    (SELECT r.finished_at FROM automation_runs r WHERE r.automation_id=i.value AND r.mode='live' AND r.notify=1
+      AND r.finished_at BETWEEN ? AND ? ORDER BY r.finished_at DESC LIMIT 1) AS notify_at
+    FROM json_each(?) i`).all(since, end, since, end, uuids);
+  for (const row of rows) actions.set(String(row.uuid), row);
+  return actions;
+}
+
+function weekOperations(row: DbRow | undefined, inWeek: ReturnType<typeof weekDay>): AutomationProgramView['week']['operations'] {
+  return [...(inWeek(row?.notify_at) ? ['notify' as const] : []), ...(inWeek(row?.comment_at) ? ['tasks.comment' as const] : [])];
+}
+
+function recentBundleWeek(db: DatabaseSync, automation: BundleAutomation, timezone: string, now: Date): AutomationProgramView['week'] {
+  const { since } = weekRange(now);
+  const inWeek = weekDay(timezone, now);
+  const rows = db.prepare(`SELECT at,run_started_at,finished_at,state,reason_kind,folded_matches FROM automation_runs
+    WHERE automation_id=? AND mode='live' AND (last_at>=? OR run_started_at>=? OR finished_at>=?)`)
+    .iterate(automation.uuid, since, since, since);
+  let matched = 0, started = 0, done = 0, skipped = 0, failed = 0, stopped = 0, busiestDay = 0;
+  const startsByDay = new Map<string, number>(), skippedBy = new Map<string, number>();
+  const operations = weekOperations(recentBundleActions(db, JSON.stringify([automation.uuid]), now).get(automation.uuid), inWeek);
+  for (const row of rows) {
+    const startedDay = inWeek(row.run_started_at);
+    if (startedDay) {
+      const total = (startsByDay.get(startedDay) ?? 0) + 1;
+      startsByDay.set(startedDay, total);
+      busiestDay = Math.max(busiestDay, total);
+    }
+    const ownMatch = inWeek(row.at) !== null;
+    let matches = Number(ownMatch);
+    for (const [minute, count] of Object.entries(json<Record<string, number>>(row.folded_matches, {}))) {
+      if (inWeek(minute)) matches += count;
+    }
+    matched += matches;
+    if (ownMatch && startedDay) started++;
+    const finishedDay = inWeek(row.finished_at);
+    if (ownMatch && finishedDay) {
+      if (row.state === 'done') done++;
+      if (row.state === 'failed') failed++;
+      if (row.state === 'stopped') stopped++;
+    }
+    if (matches && row.state === 'skipped' && finishedDay) {
+      skipped += matches;
+      const reason = text(row.reason_kind) ?? 'skipped';
+      skippedBy.set(reason, (skippedBy.get(reason) ?? 0) + matches);
+    }
+  }
+  return { matched, started, done, skipped, failed, stopped, busiestDay, operations,
+    skippedBy: [...skippedBy].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)) };
+}
+
+function recentBundleDays(db: DatabaseSync, uuids: string, now: Date) {
+  const since = new Date(now.getTime() - 86_400_000).toISOString(), end = now.toISOString();
+  const rows = db.prepare(`WITH selected AS (SELECT value AS id FROM json_each($ids)), counts AS (
+    SELECT r.automation_id,
+      count(*) FILTER (WHERE r.state='done' AND r.at BETWEEN $since AND $end) AS done,
+      count(*) FILTER (WHERE r.state='failed' AND r.at BETWEEN $since AND $end) AS failed,
+      sum(CASE WHEN r.state='skipped' THEN (r.at BETWEEN $since AND $end) +
+        coalesce((SELECT sum(value) FROM json_each(r.folded_matches) WHERE key BETWEEN $since AND $end),0) ELSE 0 END) AS skipped
+    FROM selected JOIN automation_runs r ON r.automation_id=selected.id
+    WHERE r.mode='live' AND r.finished_at BETWEEN $since AND $end GROUP BY r.automation_id
+  )
+  SELECT selected.id,counts.done,counts.failed,counts.skipped,
+    (SELECT count(*) FROM automation_signal_receipts s WHERE s.automation_id=selected.id AND s.at BETWEEN $since AND $end) AS arrivals,
+    (SELECT count(*) FROM automation_operations o WHERE o.automation_id=selected.id AND o.name='tasks.create'
+      AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done' AND o.at BETWEEN $since AND $end) AS tasks
+    FROM selected LEFT JOIN counts ON counts.automation_id=selected.id`).all({ since, end, ids: uuids });
+  return new Map(rows.map(row => [String(row.id), {
+    arrivals: Number(row.arrivals), done: Number(row.done ?? 0), failed: Number(row.failed ?? 0),
+    skipped: Number(row.skipped ?? 0), tasks: Number(row.tasks),
+  }]));
+}
+
+function bundleReadStates(db: DatabaseSync, uuids: string) {
+  const rows = db.prepare(`SELECT a.id,
+    (SELECT json_object('count',r.count,'firstAt',r.at,'lastAt',r.last_at)
+      FROM automation_runs r WHERE r.automation_id=a.id AND r.state='waiting') AS waiting,
+    (SELECT json_object('kind','failed','at',r.finished_at,'run',r.number,'reason',r.reason,'reasonKind',r.reason_kind)
+      FROM automation_runs r WHERE r.automation_id=a.id AND r.mode='live' AND r.state='failed' AND r.resolved_at IS NULL
+      AND (r.activation_epoch=a.activation_epoch OR a.disabled_reason='consecutive_failures')
+      ORDER BY r.finished_at DESC,r.number DESC LIMIT 1) AS failure,
+    EXISTS(SELECT 1 FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled') AS ever_enabled,
+    (SELECT r.at FROM automation_runs r WHERE r.automation_id=a.id AND r.state='running' AND r.phase='stopping' ORDER BY r.at LIMIT 1) AS stopped,
+    (SELECT c.at FROM automation_changes c WHERE c.automation_id=a.id AND c.revision=a.revision) AS changed,
+    EXISTS(SELECT 1 FROM automation_secrets s WHERE s.automation_id=a.id) AS hook_exists,
+    (SELECT r.number FROM automation_runs r WHERE r.automation_id=a.id AND r.mode='live'
+      ORDER BY r.at DESC,r.number DESC LIMIT 1) AS last_run_number
+    FROM json_each(?) i JOIN automations a ON a.id=i.value`).all(uuids);
+  return new Map(rows.map(row => [String(row.id), row]));
+}
+
+function bundleBaseView(a: BundleAutomation, row: DbRow, savedAt: string) {
+  const attention: AutomationProgramView['attention'] = [];
+  const failure = json<AutomationProgramView['attention'][number] | null>(row.failure, null);
+  if (failure) attention.push(failure);
+  if ((a.disabledReason === 'consecutive_failures' || a.disabledReason === 'program_contract_changed') && row.changed)
+    attention.push({ kind: 'disabled', at: String(row.changed) });
+  const awaitingEnable = a.enabled && a.latest !== a.live;
+  if (awaitingEnable) attention.push({ kind: 'awaiting_enable', at: savedAt });
+  if (row.stopped) attention.push({ kind: 'stopping', at: String(row.stopped) });
+  return {
+    id: a.id, project: a.project, name: a.name, builtin: a.builtin, hash: a.hash, enabled: a.enabled, disabledReason: a.disabledReason,
+    awaitingEnable, everEnabled: Boolean(row.ever_enabled), nextAt: a.enabled ? a.nextAt : null,
+    hook: { exists: Boolean(row.hook_exists) }, pendingSignal: json<AutomationProgramView['pendingSignal']>(row.waiting, null), attention,
+  };
+}
+
+export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAutomation, now: Date, includeSource = false): AutomationProgramView {
+  const latest = bundleVersionView(db, root, a, a.latest, now, includeSource);
+  const live = a.live ? a.latest === a.live ? latest : bundleVersionView(db, root, a, a.live, now, includeSource) : null;
+  const { when, limits } = (live ?? latest).facts;
+  const ids = JSON.stringify([a.uuid]), state = bundleReadStates(db, ids).get(a.uuid)!;
+  const day = recentBundleDays(db, ids, now).get(a.uuid)!;
+  return {
+    ...bundleBaseView(a, state, latest.savedAt), latest, live, day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
+    lastRun: state.last_run_number === null ? null : readBundleRun(db, a, Number(state.last_run_number)),
+    week: recentBundleWeek(db, a, limits.timezone, now),
+  };
+}
+
+export function bundleListEntries(db: DatabaseSync, automations: BundleAutomation[], now: Date): AutomationListEntry[] {
+  if (!automations.length) return [];
+  const ids = JSON.stringify(automations.map(a => a.uuid));
+  const versions = listedBundleVersions(db, ids), states = bundleReadStates(db, ids);
+  const days = recentBundleDays(db, ids, now), actions = recentBundleActions(db, ids, now);
+  const keys = JSON.stringify([...states.values()].filter(row => row.last_run_number !== null).map(row => [row.id, row.last_run_number]));
+  const lastRuns = db.prepare(`SELECT r.automation_id,r.number,r.state,r.at,r.last_at
+    FROM json_each(?) i JOIN automation_runs r ON r.automation_id=json_extract(i.value,'$[0]') AND r.number=json_extract(i.value,'$[1]')`).all(keys);
+  const details = runListDetails(db, lastRuns, false);
+  const byOwner = new Map(lastRuns.map(row => [row.automation_id, row]));
+  return automations.map(a => {
+    const saved = versions.get(a.uuid)!;
+    const latest = saved.get(a.latest)!, live = a.live ? saved.get(a.live)!.view : null;
+    const { when, timezone } = live ?? latest.view;
+    const day = days.get(a.uuid)!;
+    const run = byOwner.get(a.uuid);
+    const evidence = run && details.get(runKey(run.automation_id, run.number));
+    return { ...bundleBaseView(a, states.get(a.uuid)!, latest.savedAt), latest: latest.view, live,
+      day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
+      week: { operations: weekOperations(actions.get(a.uuid), weekDay(timezone, now)) },
+      lastRun: run ? {
+        number: Number(run.number), state: run.state as AutomationRunSummary['state'], at: String(run.at), lastAt: String(run.last_at),
+        tasks: evidence ? evidence.tasks.map(({ id, title }) => ({ id, title })) : [], httpStatus: evidence?.httpStatus ?? null,
+      } : null,
+    };
+  });
+}
+
+export function pruneBundleHistory(db: DatabaseSync, now: Date) {
+  const week = new Date(now.getTime() - WEEK_MS).toISOString();
+  const month = new Date(now.getTime() - THIRTY_DAYS_MS).toISOString();
+  const quarter = new Date(now.getTime() - 3 * THIRTY_DAYS_MS).toISOString();
+  const ids = new Map(db.prepare('SELECT id,external_id FROM automations').all().map(row => [row.id, String(row.external_id)]));
+  const mark = (rows: DbRow[], kind: 'run' | 'preview' | 'task') => {
+    for (const row of rows) {
+      if (kind === 'task') { touch(db, { kind: 'task', id: String(row.task_id) }); continue; }
+      const id = ids.get(row.automation_id!);
+      if (!id) continue;
+      touch(db, { kind: 'automation', id });
+      if (kind === 'run') touch(db, { kind: 'automation_run', id: JSON.stringify([id, row.number ?? row.run_number]) });
+    }
+  };
+  mark(db.prepare('DELETE FROM automation_previews WHERE at<? AND attempt IS NULL RETURNING automation_id').all(week), 'preview');
+  db.prepare('DELETE FROM automation_signal_receipts WHERE settled_at<?').run(week);
+  db.prepare(`DELETE FROM cli_operations WHERE op_id IN (
+    SELECT r.op_id FROM automation_trigger_receipts r CROSS JOIN cli_operations c
+    WHERE c.op_id=r.op_id AND c.committed_at<?
+  )`).run(week);
+  mark(db.prepare(`DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL)
+    AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT EXISTS(
+      SELECT 1 FROM automation_operations o JOIN tasks t ON t.external_id=o.requested_task_id
+      WHERE o.automation_id=r.automation_id AND o.run_number=r.number AND t.lifecycle='active' AND t.base_state NOT IN ('done','stopped'))))
+    RETURNING automation_id,number`).all(month, quarter), 'run');
+  mark(db.prepare(`DELETE FROM automation_runs WHERE (automation_id,number) IN (SELECT automation_id,number FROM (
+    SELECT automation_id,number,row_number() OVER (PARTITION BY automation_id ORDER BY finished_at DESC,number DESC) AS ordinal
+    FROM automation_runs WHERE state='skipped') WHERE ordinal>1000) RETURNING automation_id,number`).all(), 'run');
+  db.prepare(`DELETE FROM automation_operations AS o WHERE o.at<? AND
+    NOT EXISTS(SELECT 1 FROM automation_runs r WHERE r.automation_id=o.automation_id AND r.number=o.run_number)
+    AND NOT EXISTS(SELECT 1 FROM automation_previews p WHERE p.id=o.preview_id)`).run(week);
+  const oldOperations = db.prepare(`SELECT d.rowid,o.automation_id,o.run_number FROM automation_operation_data d
+    JOIN automation_operations o ON o.id=d.operation_id WHERE o.at<? AND o.outcome<>'running'`).all(month);
+  db.prepare(`DELETE FROM automation_operation_data WHERE operation_id IN (
+    SELECT id FROM automation_operations WHERE at<? AND outcome<>'running')`).run(month);
+  mark(oldOperations.filter(row => row.run_number !== null), 'run');
+  mark(db.prepare(`DELETE FROM automation_run_data AS d WHERE d.saved_at<? AND EXISTS(
+    SELECT 1 FROM automation_runs r WHERE r.automation_id=d.automation_id AND r.number=d.run_number AND r.finished_at IS NOT NULL)
+    RETURNING automation_id,run_number`).all(month), 'run');
+  mark(db.prepare(`DELETE FROM automation_signal_items AS i WHERE EXISTS(
+    SELECT 1 FROM automation_runs r WHERE r.automation_id=i.automation_id AND r.number=i.run_number AND r.finished_at<?)
+    RETURNING automation_id,run_number`).all(month), 'run');
+  mark(db.prepare('DELETE FROM automation_task_inputs WHERE saved_at<? RETURNING task_id').all(month), 'task');
+  const largeRows = db.prepare(`WITH payloads(kind,row_id,saved,bytes,finished) AS (
+    SELECT 'run',d.rowid,d.saved_at,
+      coalesce(length(CAST(d.event AS BLOB)),0)+coalesce(length(CAST(d.report AS BLOB)),0)+coalesce(length(CAST(d.output AS BLOB)),0),
+      r.finished_at IS NOT NULL FROM automation_run_data d JOIN automation_runs r
+      ON d.automation_id=r.automation_id AND d.run_number=r.number
+    UNION ALL
+    SELECT 'signal',i.rowid,r.last_at,length(CAST(i.item AS BLOB)),r.finished_at IS NOT NULL
+      FROM automation_signal_items i JOIN automation_runs r ON i.automation_id=r.automation_id AND i.run_number=r.number
+    UNION ALL
+    SELECT 'operation',d.rowid,o.at,length(CAST(d.data AS BLOB)),o.outcome<>'running'
+      FROM automation_operation_data d JOIN automation_operations o ON o.id=d.operation_id
+    UNION ALL
+    SELECT 'preview',rowid,at,length(CAST(event AS BLOB))+coalesce(length(CAST(result AS BLOB)),0),attempt IS NULL
+      FROM automation_previews
+    UNION ALL
+    SELECT 'task',rowid,saved_at,length(CAST(data AS BLOB)),1 FROM automation_task_inputs
+  ), ranked AS (
+    SELECT kind,row_id,bytes,finished,sum(bytes) OVER () AS total,
+      coalesce(sum(CASE WHEN finished THEN bytes ELSE 0 END)
+        OVER (ORDER BY saved,kind,row_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0) AS released FROM payloads
+  ) SELECT kind,row_id FROM ranked WHERE finished AND bytes>0 AND total-released>?`).all(STORAGE_BYTES);
+  const rowsFor = (kind: string) => JSON.stringify(largeRows.filter(row => row.kind === kind).map(row => row.row_id));
+  if (largeRows.length) {
+    mark(db.prepare('DELETE FROM automation_run_data WHERE rowid IN (SELECT value FROM json_each(?)) RETURNING automation_id,run_number')
+      .all(rowsFor('run')), 'run');
+    mark(db.prepare('DELETE FROM automation_signal_items WHERE rowid IN (SELECT value FROM json_each(?)) RETURNING automation_id,run_number')
+      .all(rowsFor('signal')), 'run');
+    const operations = db.prepare(`SELECT o.automation_id,o.run_number FROM automation_operation_data d JOIN automation_operations o ON o.id=d.operation_id
+      WHERE d.rowid IN (SELECT value FROM json_each(?)) AND o.run_number IS NOT NULL`).all(rowsFor('operation'));
+    db.prepare('DELETE FROM automation_operation_data WHERE rowid IN (SELECT value FROM json_each(?))').run(rowsFor('operation'));
+    mark(operations, 'run');
+    mark(db.prepare('DELETE FROM automation_previews WHERE rowid IN (SELECT value FROM json_each(?)) RETURNING automation_id')
+      .all(rowsFor('preview')), 'preview');
+    mark(db.prepare('DELETE FROM automation_task_inputs WHERE rowid IN (SELECT value FROM json_each(?)) RETURNING task_id')
+      .all(rowsFor('task')), 'task');
+  }
+}

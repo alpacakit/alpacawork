@@ -12,6 +12,35 @@
   EOF
   ```
 
+## Create or edit an automation
+
+1. Run `alpacawork automation types --dir <directory>` with an absolute path in a working or temporary folder outside the workspace root (see ["Guardrails" in the main skill](../SKILL.md#guardrails)). This writes `alpacawork.d.ts`, `alpacawork-zod.d.ts`, and six complete examples. Read `alpacawork.d.ts` for the automation API (`Config`, event types, `TriggerInput`, `RunInput`, and `RunSdk`). For an edit, read the automation with `automation get --automation <id>` and unpack the chosen version with `automation pull --automation <id> --dir <directory>`.
+2. Write `main.ts`. Export a static `config` (plain literals only, optionally with `satisfies Config`, because save evaluates it statically without running the file), a `run` function, and a `trigger` function only when `config.on.where` (see `Config` in `alpacawork.d.ts`) is not enough on its own. Write the JSDoc in the user's language, stating what the automation does and what it reads, changes, or sends. Follow the closest example and `alpacawork.d.ts`.
+   - Choose the event and `where` filter first (`Config['on']` in `alpacawork.d.ts`). For checks at particular times, use `schedule` with five cron fields; set an IANA `timezone` when a specific zone is needed (omitting it uses the server's local timezone). Use `signal` for an outside event.
+   - Treat signal data and task records as reference material. Use a named project destination for network requests, and keep credentials and destination URLs out of source, instructions, replies, and records.
+   - Check existing project destinations first with `automation destination list --under <project>`.
+   - **If the needed destination is not registered yet:** choose a short, clear name yourself (1–128 non-empty characters, such as `chat` or `slack`), list it in `config.uses.send`, and pass it as `to` in `sdk.send` or `sdk.fetch`. If the user did not name the destination service (for example, they only said "chat"), match the closest example's payload shape (such as `{ text }` for a chat webhook) and state the assumed format in your reply so they can tell you if their service expects another shape. You can still save the automation as a draft with an unconfigured name: `automation new` and `automation save` succeed and list the unconfigured name under `missingDestinations`. That entry is not a code issue for you to fix; tell the person in step 5 to register that destination name before trying or enabling the automation.
+   - **To register a destination:** the person can set it on the screen or run `automation destination set --under <project> --name <name> --url-file -` (add `--header-file -` for a private authentication header; if both are needed, pass one as an absolute file path and the other as `-`). If the URL appears on its own line in a delivered screen message, the screen coordinator can register it with `automation destination set --under <project> --name <name> --source-request <ID>`, then tell the person once that the URL stays in that conversation and can be replaced on the screen.
+3. Preview with `alpacawork automation preview --dir <directory>`: pass `--under <project>` for a new automation, or `--automation <id>` for an existing one (omit `--dir` to preview the latest saved version).
+   - For a `schedule` automation, omit `--event` and `--event-file` to preview with the next scheduled time automatically.
+   - For other events, run `preview` without `--event` or `--event-file` first to see up to five matching recent events from the past 7 days in `events`, then pass one entry's `ref` via `--event <ref>` (for a retained `signal` run, `run:<number>` also works). When no matching recent event exists or you want a specific payload, pass `--event-file <path>` (or `-` for stdin) with a JSON object matching that event type in `alpacawork.d.ts` (`kind` must match `config.on.event`, and any `task.id` must exist in the project).
+   - Add `--run` to inspect planned actions as well. SDK writes (`tasks.create`, `tasks.comment`, `send`, `disable` — see `RunSdk` in `alpacawork.d.ts`) are recorded as planned actions without executing; `sdk.send` previews even when the destination is not registered yet (returning `status: null`). SDK reads (`sdk.fetch` and task reads) still run, so `sdk.fetch` fails if its destination is missing. Side effects outside the SDK are not blocked; check the `preview` boolean on the input to `trigger({ ..., preview })` and `run({ ..., preview })` (`true` during preview) to guard them.
+4. Save with `alpacawork automation new --under <project> --name <name> --dir <directory>` (creates a draft; write `--name` in the user's language) or `alpacawork automation save --automation <id> --expected-hash <hash> --dir <directory>` (saving keeps the currently running version in place). When acting on a screen input, include `--source-request <ID>` from that input (["What arrives from the screen"](#what-arrives-from-the-screen)).
+   - Both `new` and `save` run the AI review before returning and include its result in `review` (also at `latest.review` in `automation get`). Read that review and address any code issues it raises; `missingDestinations` is separate and stays until the person registers the destination. Run `automation review --automation <id> --version <digest>` only when you need to re-run the review (for example, if `review.state` was `unavailable`), taking `<digest>` from `digest` in the save response or `latest.digest` in `automation get`.
+   - For incoming HTTP on a `signal` automation, create its hook if asked (`automation hook new --automation <id> --expected-hash <hash>`). The person can copy its URL on the screen and use it within the VPN.
+5. In one or two lines, say what the automation does and point the person to it by its ID (`A<number>`) and name in the Automations view so they can open its details, try it with an event, and turn it on when ready. If any destination is listed in `missingDestinations`, name it and ask the person to register it under Destinations on the screen (or via `automation destination set`) first. Use the screen's words for replies and refusals.
+
+| Concept | Japanese screen term |
+| --- | --- |
+| Automation | 自動化 |
+| Enabled / Disabled / Draft | 有効 / 無効 / 下書き |
+| Trigger / Condition / Action / Limits | トリガー / 条件 / 実行 / 制限 |
+| Schedule trigger / its times | 定期実行（トリガーの種類） / スケジュール（時刻の列） |
+| Signal / Destination | 外部呼び出し / 送信先 |
+| Test run / Planned actions (preview) / Review | テスト実行 / 実行予定の処理 / AI レビュー |
+
+Avoid オートメーション, `cron`, and raw field names or values such as `awaitReview: false`.
+
 ## Delegating a one-off job
 
 - Delegate a one-off investigation, review, cleanup or similar job with `task request` to the owner of an existing task whose purpose fits. The result stays in that task's report and Run, and the coordinator reads it in the next exchange with the user. For a task that is awaiting review, a retry after a failure and the like, keep to the existing procedures for quoting and acceptance. Only when no existing task fits, create one as ["Turning a request into a task"](#turning-a-request-into-a-task) says.

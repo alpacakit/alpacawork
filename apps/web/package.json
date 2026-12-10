@@ -5,6 +5,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@event-calendar/core": "5.22.0",
     "@hookform/resolvers": "5.9.1",
     "@microsoft/fetch-event-source": "2.0.1",
     "@alpacawork/contract": "workspace:*",

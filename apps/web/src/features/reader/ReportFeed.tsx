@@ -1,3 +1,5 @@
+import { ReaderCardFrame } from "./ReaderCardFrame";
+import { DayHead } from "./DayHead";
 import { wholeLinesHeight } from "@/lib/use-line-clip";
 import { useQueryClient } from '@tanstack/react-query';
 import { orderRecordWords } from './StartOrder';
@@ -45,7 +47,7 @@ import { crewOf, type PeopleIndex } from "@/domain/people";
 import { childWork, working, type ChildWork } from "@/domain/working";
 import { isMedia } from "@/domain/task-files";
 import { calendarDays, sameCalendarDay } from "@/domain/time";
-import { dayClock, dayClockLabel, dayHeading } from "@/domain/day-clock";
+import { dayClock, dayClockLabel } from "@/domain/day-clock";
 import { useToday } from "@/state/clock";
 import { agentModelName, modelLabel, peopleAgentNames, placementAgentLabel, runAgentLabel, samePeopleAgentNames, visibleAgentNames, type ModelName } from "@/domain/agent-label";
 import { useActivityText, useDuration } from "@/features/people/labels";
@@ -62,6 +64,8 @@ import { useTimeView } from "@/state/time-view";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { MarkdownBody, type GalleryImage, type ReadGallery, type MarkdownTask } from "./MarkdownBody";
+import { splitAutomationInputNote } from "@alpacawork/contract/automation";
+import { HandedInput } from "@/features/automations/RunInput";
 import { fenceLabel } from "./embeds";
 import { feedNews } from "./feed-news";
 import { useNearRows } from "./near-rows";
@@ -988,7 +992,7 @@ type FeedDaySectionProps = Omit<FeedDaysProps, "plan" | "limit"> & { day: FeedLa
  */
 const FeedDaySection = memo(function FeedDaySection({ day, self, rowTask, historyPv, historyHeads, agentAt, chosen, flashKey, firstReportKey, standing, workOpen, workRowStates, openLivePeople, address, addressedRowKey, addressedTurnKey, askedNow, askedWorkingRow, liveCard, gallery, onFollow, onToggle, onSlip, openWork, setFlowRowOpen }: FeedDaySectionProps) {
   return <li data-day={day.key} className="relative">
-    <DayHead at={day.at} motionKey={`day:${day.key}`} />
+    <HistoryDayHead at={day.at} motionKey={`day:${day.key}`} />
     <ol className="isolate m-0 flex list-none flex-col p-0"><DayBase.Provider value={day.at}>{day.turns.map((plan, at) => {
       const { turn, carded } = plan;
       const explicit = turn.head ? workOpen.get(turn.key) : undefined;
@@ -1355,7 +1359,7 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   </>;
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
-    <div data-record data-lit={lit || undefined} data-flash={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} onMouseEnter={() => onPoint(true)} onMouseLeave={() => onPoint(false)} className={GROUND[rowGround(row, open)]}>
+    <ReaderCardFrame waiting={rowGround(row, open) === "question-waiting"} data-record data-lit={lit || undefined} data-flash={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} onMouseEnter={() => onPoint(true)} onMouseLeave={() => onPoint(false)} className={GROUND[rowGround(row, open)]}>
     <div className="flex items-baseline gap-2">
       {/* With nothing more to open it is no button: the same head in the same place, its room for the ⌄ kept (unseen),
           and its words can be selected, which is its copy. */}
@@ -1397,7 +1401,7 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
     {/* Under the reply, closed or open, what was passed on of your words, one slip for each Task as the conversation
         has: each opens what the Task was told under itself. A jump to one of those records lands on its slip
         (readerEventElement), which History opens as it does a row. */}
-    {handed.length > 0 && <ReplySlips handed={handed} open={slipsOpen} onToggle={onSlip} task={task} context={context} />}</div>
+    {handed.length > 0 && <ReplySlips handed={handed} open={slipsOpen} onToggle={onSlip} task={task} context={context} />}</ReaderCardFrame>
   </article>
     {/* How the turn's result was taken stands under the record it was taken on, its words on the record's own left
         edge (INSET): outside the record, so pointing at it does not point at the record, and a ground's room below it
@@ -1478,7 +1482,12 @@ function RecordBody({ report, task, gallery, onFollow, copy, children }: { repor
   if (!report.description) return <>{yours}{children}{copied && <BodyCopy text={copied} />}</>;
   const home = report.taskId, request = isInstruction(report), galleryKey = report.key;
   const held = (name: string) => home === task.id ? task.files.find(file => file.name === name) : undefined;
-  const sent = request ? splitAttachments(report.description, taskFileUrl(home, "")) : null;
+  // A task an automation made from a signal ends its first instruction with where its AI reads what
+  // was handed over: the person reads it as one line in their words (HandedInput). Only the automation's own request,
+  // naming its own task: the same words quoted in anyone else's request stay as written.
+  const found = request ? splitAutomationInputNote(report.description) : null;
+  const handed = found?.task && report.by === "automation" && found.task === home ? found : null;
+  const sent = request ? splitAttachments(handed?.words ?? report.description, taskFileUrl(home, "")) : null;
   const openAttachment = (path: string) => {
     const image = gallery().find(item => item.reportKey === galleryKey && item.path === path);
     if (image) useViewStore.getState().setImage(image.id);
@@ -1491,7 +1500,7 @@ function RecordBody({ report, task, gallery, onFollow, copy, children }: { repor
           const saved = held(file.path);
           return { id: file.path, name: file.name, size: saved?.size,
             src: file.media && saved ? taskFileUrl(home, saved.name, saved.revision) : null, open: () => openAttachment(file.path) };
-        })} /></>
+        })} />{handed?.task && <HandedInput task={handed.task} />}</>
       : report.kind === "answer" ? <MarkdownBody text={report.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryKey} />
       : <ReportBody text={report.description} sourceTaskId={home} parentTask={task} gallery={gallery} galleryReportKey={galleryKey} onFollow={onFollow}
         files={report.kind === "dialogue" && report.answerFiles ? answerBodyFiles({ id: report.answerFiles.requestId, answerFiles: report.answerFiles.files }) : undefined} />}
@@ -1557,7 +1566,7 @@ const GUTTER = "[--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]";
  * it takes that ground whatever it is, jumped to a ring as well (LIT). Its words stand in from that edge as the work's box's do (INSET), so a ground
  * never sits tight on them; its mark still stands on the rail (--gutter, RailTime).
  */
-const RECORD_BOX = `group/row relative rounded-md ${INSET} ${GUTTER}`;
+const RECORD_BOX = `group/row relative ${INSET} ${GUTTER}`;
 /* Lit from elsewhere (a jump, its mark on the list's line) is [&[data-lit]:not(:hover)]: a row lit only because the pointer
  * is on it is just pointed at. Each class is written out whole, as Tailwind makes only the classes it finds in the source. */
 /**
@@ -1590,7 +1599,7 @@ const QUESTION_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-question-ground transit
  * One that still waits on your answer stands a step deeper while closed; pointed at or lit from elsewhere, a step deeper
  * still. Open, it is any row (QUESTION_OPEN_RECORD).
  */
-const QUESTION_WAITING_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-question-wait transition-colors data-opens:hover:bg-question-wait-hover [&[data-lit]:not(:hover)]:bg-question-wait-hover ${LIT}`;
+const QUESTION_WAITING_RECORD = `${RECORD_BOX} ${GROUND_ROOM} transition-colors data-opens:hover:bg-question-wait-hover [&[data-lit]:not(:hover)]:bg-question-wait-hover ${LIT}`;
 /**
  * A question put to you, open: any row (RECORD), lit from elsewhere as any row is, its panel on the quiet well it keeps
  * elsewhere. It keeps only the room outside its ground, so opening moves nothing but the colour, which it turns over a
@@ -2100,16 +2109,10 @@ const feedDays = (turns: FeedTurn[]) => calendarDays(turns, turn => turn.at);
  * scrolling moves no layout and runs no script. The list's motion places it by its day (`data-motion-sticky`).
  * Today's rows open the timeline with no divider: one is drawn only where a day has turned, over yesterday's and older.
  */
-const DayHead = memo(function DayHead({ at, motionKey }: { at: number; motionKey: string }) {
-  const { t, i18n } = useTranslation("people");
+const HistoryDayHead = memo(function HistoryDayHead({ at, motionKey }: { at: number; motionKey: string }) {
   const today = useContext(Today);
   if (sameCalendarDay(at, today)) return null;
-  const { name, date } = dayHeading(at, today, t, i18n.language);
-  return <h3 data-day-head data-motion-key={motionKey} data-motion-sticky className="day-head m-0">
-    <span data-day-words className="day-words flex items-center gap-1.5 text-xs tabular-nums">{name && <><span className="font-semibold text-ink">{name}</span>{" "}</>}
-      <span className={name ? "text-muted" : "font-semibold text-ink"}>{date}</span></span>
-    <span aria-hidden className={`${RAIL_STROKE} day-rail`} />
-  </h3>;
+  return <DayHead at={at} today={today} motionKey={motionKey} rail={<span aria-hidden className={`${RAIL_STROKE} day-rail`} />} />;
 });
 
 /** Keep the same `RowTask` reference while id, title, files and questions remain value-equal across refetches. */

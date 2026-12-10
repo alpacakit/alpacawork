@@ -6,7 +6,7 @@ import { taskIndex } from '@/data/queries';
 import { useWorkspaceSelector } from '@/data/workspace-store';
 import { cn } from '@/lib/utils';
 import type { Document, Inline } from './editor/document';
-import { LabelFace, SkillMark, TaskLabelText, AnswerLabelText, ProjectLabelText, projectFace } from './LabelFace';
+import { AUTOMATION_FACE, LabelFace, SkillMark, TaskLabelText, AnswerLabelText, AutomationLabelText, ProjectLabelText, projectFace } from './LabelFace';
 import { useProjectMarks } from '@/data/project-marks';
 
 type Label = Exclude<Inline, { type: 'text' | 'hardBreak' }>;
@@ -19,7 +19,7 @@ export function previewContent(doc: Document) {
     labels.push(node);
     return '';
   }).join('')).join(' ').replace(/\s+/g, ' ').trim();
-  const order = { replyLabel: -1, taskLabel: 0, answerLabel: 1, skillLabel: 2 };
+  const order = { replyLabel: -2, automationLabel: -1, taskLabel: 0, answerLabel: 1, skillLabel: 2 };
   return { labels: labels.sort((a, b) => order[a.type] - order[b.type]), text };
 }
 /** Titles can give up their width; whole labels that cannot fit are counted at the end. */
@@ -45,7 +45,7 @@ function applyMinimums(root: HTMLElement, minimums: readonly number[]) {
 }
 
 /** The preview is inside the capsule's open button, so none of its label faces contains controls or takes focus. */
-export const DraftPreview = memo(function DraftPreview({ preview }: { preview: { readonly labels: readonly Label[]; readonly text: string } }) {
+export const DraftPreview = memo(function DraftPreview({ preview, placeholder }: { placeholder: string; preview: { readonly labels: readonly Label[]; readonly text: string } }) {
   const { labels, text } = preview;
   const tasks = useWorkspaceSelector(useShallow(data => {
     const index = taskIndex(data.tasks, data.info.counts.children);
@@ -57,6 +57,7 @@ export const DraftPreview = memo(function DraftPreview({ preview }: { preview: {
   const [fit, setFit] = useState<{ of: readonly Label[]; count: number } | null>(null);
   const faces = useMemo(() => labels.map((label, index) => {
     if (label.type === 'replyLabel') return <LabelFace kind="reply"><ReplyLabelText answeredAt={label.attrs.answeredAt} /></LabelFace>;
+    if (label.type === 'automationLabel') return <LabelFace kind="task" className={AUTOMATION_FACE}><AutomationLabelText {...label.attrs} /></LabelFace>;
     if (label.type === 'taskLabel') {
       const mark = marks.get(label.attrs.id);
       if (mark) return <LabelFace kind="project" style={projectFace(mark)}><ProjectLabelText mark={mark} /></LabelFace>;
@@ -99,6 +100,9 @@ export const DraftPreview = memo(function DraftPreview({ preview }: { preview: {
       {faces[i]}</span>)}
     {count < labels.length && <span data-capsule-more className="flex-none text-sm text-muted">+{labels.length - count}</span>}
     {text && <span data-capsule-text className="min-w-0 flex-1 truncate text-ink">{text}</span>}
+    {/* An automation's badge with nothing written beside it says, before a press, what may be asked of it. */}
+    {!text && labels.some(label => label.type === 'automationLabel') && <span data-capsule-hint className="min-w-0 flex-1 truncate text-muted">
+      {placeholder}</span>}
     {/* Natural faces supply their own metrics, including the shared typography; never estimate from string length. */}
     <span ref={ruler} className="pointer-events-none invisible absolute top-0 left-0 flex w-max items-center gap-0.5">
       {faces.map((face, i) => <span key={i} data-preview-measure className="flex flex-none">{face}</span>)}

@@ -142,6 +142,10 @@
 }
 /* Without scroll-state queries, cover the row marks beside every divider. */
 @supports not (container-type: scroll-state) { .day-words::before { opacity: 1; } }
+/* Automation history has no rail outside its column. */
+[data-automation-run-days] .day-words::before { display: none; }
+/* The face's scroller has half a rem of top padding before the tabs. A stuck history heading covers that edge. */
+[data-automation-runs-all] [data-automation-run-days] { --history-sticky-edge: -0.5rem; }
 /* On a phone it stays under the reading header, and rises with it when the header goes, as the list's sticky heads
  * follow its bar (TimeTree): only then does its place change. */
 .reader-reading :is(.day-head, .lane-head) { @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
