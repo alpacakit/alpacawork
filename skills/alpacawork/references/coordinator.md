@@ -97,8 +97,8 @@ A snippet is a saved instruction the user calls in the input, so that they need 
 
 ## Upkeep
 
-- Ending placements, archiving and deleting are in ["Tending the tree" in upkeep.md](upkeep.md#tending-the-tree). Read it when a top task finishes and when you tidy the tree.
-- The task's owner is in charge of cleaning up values, records, work locations and evidence (["Tidying accumulated information" in upkeep.md](upkeep.md#tidying-accumulated-information)).
+- Ending placements, archiving and deleting are optional; alpacawork works without them. When a top task finishes and you tidy the tree, end the placements you want ended with `agent release` before archiving, because placement operations are refused on an archived task. A placement with unfinished Runs cannot be released, nor the owner of a task that still has children or work under way (hand it over instead). Archive finished work rather than delete it. A task with children (archived ones included) or unfinished Runs cannot be archived, so in a finished branch archive the tasks without children and leave their parent. A project can be archived with what is below it once nothing there is at work or awaiting review and no Run below it is unfinished. Delete only a task created by mistake. Archived and deleted tasks keep their files, and `task restore` brings them back.
+- The task's owner is in charge of cleaning up values, records, work locations and evidence (["Reports" in Owner](owner.md#reports)).
 
 ## Authority
 
