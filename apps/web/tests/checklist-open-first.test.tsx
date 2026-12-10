@@ -151,6 +151,8 @@ test("a check in a record opens to the result that set its mark then, and every 
   await waitFor(() => expect(said(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
   expect(said(row)).toContain("turns.checklist.nth 1");
   expect(said(row)).not.toContain("turns.checklist.afterThis");
+  // Said whole above it, the result is not said again on its row in the timeline.
+  expect(shown(row)).not.toContain("ng said at 2026-12-04T10:10:00Z");
   const marks = tryMarks(row);
   expect(marks.map(mark => mark.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
   // The result that came after the request is there, told apart as after it.
@@ -331,9 +333,10 @@ test("a reopened row leads to its recorded answer and leaves an unresolved cause
     expect(links.length).toBe(1); return links[0]!;
   });
   expect(source.querySelector("time")?.dateTime).toBe(from);
-  const answer = container.querySelector<HTMLElement>("[data-check-row=user]")!;
-  answer.scrollIntoView = vi.fn();
+  // The answer is folded with what happened before the reopening; following the source opens that fold to it.
+  expect(container.querySelector("[data-check-row=user]")).toBeNull();
   source.click();
+  const answer = container.querySelector<HTMLElement>("[data-check-row=user]")!;
   expect(document.activeElement).toBe(answer);
   expect(answer.textContent).toContain("Keep the heading.");
 });
@@ -450,7 +453,7 @@ test("a single result with its Run keeps its place in the timeline while its rec
   expect(said(row)).toBe("");
   const before = row.parentElement!.querySelector("[data-check-row=result][data-check-selected]");
   resolveTimeline({ runs: {}, entries: [{ kind: "run_start", id: "rs1", at: "2026-12-04T10:00:00Z", run: "R1", actor: { role: "member", agent: "claude" } }] });
-  await waitFor(() => expect(row.parentElement!.textContent).toContain("turns.checklist.timeline.runStart"));
+  await waitFor(() => expect(row.parentElement!.querySelector("[data-check-row=gap]")).toBeTruthy());
   // The late record is added around it; the result keeps the same row and the same words.
   expect(row.parentElement!.querySelector("[data-check-row=result][data-check-selected]")).toBe(before);
   expect(shown(row)).toContain("Run result note.");
