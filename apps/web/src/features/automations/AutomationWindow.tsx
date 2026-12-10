@@ -582,7 +582,7 @@ function CodePane({ automation }: { automation: Automation }) {
     {files.error ? <ReadFailure what={t("code.failed")} error={files.error} retry={() => files.refetch()} />
       : !files.data ? <PendingRegion pending shape="rows" />
       : text !== undefined && <div data-automation-source>
-        <SourceCode text={text} path={path} header={
+        <SourceCode text={text} path={path} copyKey={digest} header={
           <div aria-label={t("pane.code")} className={cn(TAB_ROW, "px-0")}>
             <TabMarker current='[aria-current="page"]' />
             {files.data.map(each => (

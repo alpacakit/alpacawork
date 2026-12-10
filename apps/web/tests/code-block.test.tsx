@@ -67,3 +67,19 @@ test("SourceCode paints lines with Shiki, renders line numbers, and toggles line
   fireEvent.click(wrapButton);
   expect(frame.hasAttribute("data-source-wrap")).toBe(true);
 });
+
+test("SourceCode resets the copied state when switching to another file or version", async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  const { container, rerender } = render(<SourceCode text="const a = 1;" path="main.ts" copyKey="v1" />);
+  const copyButton = () => container.querySelectorAll<HTMLButtonElement>("[data-source-head] button")[1]!;
+  const beforeHtml = copyButton().innerHTML;
+  fireEvent.click(copyButton());
+  await waitFor(() => expect(copyButton().innerHTML).not.toBe(beforeHtml));
+  rerender(<SourceCode text="const a = 1;" path="main.ts" copyKey="v2" />);
+  expect(copyButton().innerHTML).toBe(beforeHtml);
+  fireEvent.click(copyButton());
+  await waitFor(() => expect(copyButton().innerHTML).not.toBe(beforeHtml));
+  rerender(<SourceCode text="export const words = {};" path="words.ts" copyKey="v2" />);
+  expect(copyButton().innerHTML).toBe(beforeHtml);
+});

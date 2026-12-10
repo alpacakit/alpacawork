@@ -7,7 +7,7 @@ import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useDiffColours } from "./diff/diff-colours";
 import type { CodeFile, DiffColours } from "./diff/diff-types";
-import { FileLines } from "./viewer/FilePages";
+import { FileLines } from "./viewer/FileLines";
 import { paint } from "./viewer/LineRows";
 import { WrapToggle } from "./WrapToggle";
 
@@ -83,8 +83,8 @@ export const CODE_CORNER = "relative size-7 min-h-7 shrink-0 hover:bg-lit narrow
  * A framed source-code viewer with an integrated header bar (e.g. file tabs + wrap/copy controls), delegating line
  * layout and Shiki syntax highlighting to FileLines (LineRows).
  */
-export function SourceCode({ text, path, language, header, className }: {
-  text: string; path?: string; language?: string; header?: ReactNode; className?: string;
+export function SourceCode({ text, path, language, copyKey, header, className }: {
+  text: string; path?: string; language?: string; copyKey?: string; header?: ReactNode; className?: string;
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [wrapped, setWrapped] = useState(false);
@@ -93,9 +93,9 @@ export function SourceCode({ text, path, language, header, className }: {
     className={cn("overflow-hidden rounded-md p-0 font-sans whitespace-normal", className)}>
     <div data-source-head="" className="flex min-h-9 items-center justify-between gap-2 border-b border-rule bg-well/60 px-2 py-1">
       <div className="min-w-0 flex-1">{header}</div>
-      <span className="flex shrink-0 items-center gap-1">
+      <span className="flex shrink-0 items-center gap-2">
         <WrapToggle wrapped={wrapped} onWrap={setWrapped} className={CODE_CORNER} />
-        <CodeCopy text={text} className={CODE_CORNER} />
+        <CodeCopy key={`${copyKey ?? ""}\0${target ?? ""}\0${text}`} text={text} className={CODE_CORNER} />
       </span>
     </div>
     <div ref={setScroller} data-source-body="" data-more={useScrollMore(scroller)}

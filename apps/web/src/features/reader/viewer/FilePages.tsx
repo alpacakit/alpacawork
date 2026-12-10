@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -16,8 +16,7 @@ import { HtmlFrame, isHtml } from "../files/HtmlFrame";
 import { MarkdownFile } from "../files/MarkdownFile";
 import type { MarkdownTask } from "../MarkdownBody";
 import { COLUMN } from "../reading-column";
-import { useColoursSettled, useDiffColours } from "../diff/diff-colours";
-import { LineRows, paint, type Line } from "./LineRows";
+import { FileLines, linesOf } from "./FileLines";
 import type { ViewerDocument } from "./Viewer";
 
 /**
@@ -85,22 +84,4 @@ export function NotText({ link }: { link: FileLink }) {
   const { t } = useTranslation("reader");
   return <Message tone="caution" icon="file" title={t("viewer.binary")}
     description={<FileLinkAnchor link={link} />} />;
-}
-
-/** A text's lines as read: a last newline ends the last line, starting no line of its own. */
-function linesOf(text: string) {
-  const lines = text.split("\n");
-  if (lines.length > 1 && lines.at(-1) === "") lines.pop();
-  return lines.map(line => line.replace(/\r$/, ""));
-}
-
-export function FileLines({ path, text, wrap = true, className }: { path?: string; text: string; wrap?: boolean; className?: string }) {
-  const letters = useMemo(() => linesOf(text), [text]);
-  const file = useMemo(() => path ? { kind: "file" as const, path, text } : null, [path, text]);
-  const colours = useDiffColours(file, null, true);
-  const settled = useColoursSettled(colours);
-  const shown = !file || settled;
-  const rows = useMemo(() => letters.map((line, at): Line => ({ kind: "line", id: `l${at + 1}`, numbers: [at + 1], phone: at + 1,
-    text: colours?.[at] ? paint(line, colours[at], null, "", 0) : line })), [letters, colours]);
-  return <LineRows rows={rows} signs={false} wrap={wrap} className={cn(!shown && "invisible", className)} />;
 }
