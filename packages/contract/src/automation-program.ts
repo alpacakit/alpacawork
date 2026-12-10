@@ -336,13 +336,22 @@ export const automationProgramPreviewSchema = z.strictObject({
   trigger: automationTriggerResultSchema.omit({ context: true }).nullable(),
   operations: z.array(automationPreviewOperationSchema), outcome: automationProgramOutcomeSchema,
 });
+export const automationSavedPreviewSchema = automationProgramPreviewSchema.pick({ hash: true, at: true, ran: true }).extend({
+  trigger: automationTriggerResultSchema.pick({ run: true }).nullable(),
+  outcome: automationProgramOutcomeSchema.pick({ state: true }),
+  intents: z.array(automationPreviewOperationSchema.pick({ name: true, code: true, outcome: true }).extend({
+    target: z.strictObject({ task: z.string().nullable(), name: z.string().nullable(), host: z.string().nullable() }).nullable(),
+    input: z.strictObject({ title: z.string().nullable(), instruction: z.string().nullable(), ai: z.string().nullable() }),
+    httpStatus: z.number().nullable(),
+  })),
+});
 export const automationVersionSchema = z.strictObject({
   digest: digestSchema, contractVersion: positive, savedAt: date, savedBy: z.unknown(),
   files: z.array(z.strictObject({ path: z.string(), bytes: count })),
   facts: automationProgramFactsSchema, docs: automationProgramDocsSchema, parts: z.array(z.string()),
   outsideEffects: z.array(z.strictObject({ kind: automationOutsideEffectKindSchema, text: z.string() })),
   sourceRequest: z.strictObject({ id: z.string(), text: z.string() }).nullable(),
-  missingDestinations: z.array(name), review: automationReviewResultSchema, preview: automationProgramPreviewSchema.nullable(),
+  missingDestinations: z.array(name), review: automationReviewResultSchema, preview: automationSavedPreviewSchema.nullable(),
 });
 export const automationVersionsResultSchema = z.strictObject({ versions: z.array(
   automationVersionSchema.pick({ digest: true, savedAt: true, savedBy: true }).extend({ timeoutMinutes: positive }),
@@ -418,7 +427,7 @@ export const automationProgramViewSchema = z.strictObject({
   builtin: name.nullable(),
   id: automationIdSchema, project: taskIdSchema.nullable(), name, hash: digestSchema, enabled: z.boolean(), disabledReason: z.string().nullable(),
   latest: automationVersionSchema, live: automationVersionSchema.nullable(), awaitingEnable: z.boolean(),
-  everEnabled: z.boolean(), nextAt: date.nullable(), day: automationDaySchema, week: automationWeekSchema, stats: automationStatsSchema,
+  everEnabled: z.boolean(), nextAt: date.nullable(), day: automationDaySchema, week: automationWeekSchema, stats: automationStatsSchema.nullable(),
   hook: z.strictObject({ exists: z.boolean() }), pendingSignal: z.strictObject({ count: positive, firstAt: date, lastAt: date }).nullable(),
   lastRun: lastRunSchema.extend({ event: automationEventReferenceSchema }).nullable(), attention: automationAttentionSchema,
   failureDetails: z.strictObject({ digest: digestSchema, error: automationProgramErrorSchema.nullable(),
@@ -443,8 +452,8 @@ export type AutomationListEntry = z.infer<typeof automationListEntrySchema>;
 export const automationProgramListResultSchema = z.strictObject({
   automations: z.array(automationListEntrySchema),
   removed: z.array(automationIdSchema).optional(), cursor: z.string().optional(),
-  counts: z.strictObject({ enabled: count, draft: count, stopped: count }),
-  today: z.strictObject({ aiCalls: count, outside: count }),
+  counts: z.strictObject({ enabled: count, draft: count, stopped: count }).optional(),
+  today: z.strictObject({ aiCalls: count, outside: count }).optional(),
 });
 export const automationProgramEventInput = z.strictObject({ event: text(256).optional(), syntheticEvent: automationJson.optional() })
   .refine(input => input.event === undefined || input.syntheticEvent === undefined, 'Select an event or supply an event file');
@@ -509,4 +518,4 @@ export const automationDestinationListSchema = z.strictObject({
   destinations: z.array(z.strictObject({ name, host: z.string(), ready: z.boolean(), usedBy: z.array(z.strictObject({ id: automationIdSchema, name })) })),
 });
 export const automationProgramPreviewResultSchema = z.strictObject({ preview: automationProgramPreviewSchema.nullable(),
-  events: z.array(automationEventSchema), trial: z.strictObject({ dailyLimit: z.boolean(), directEffects: z.boolean() }).optional() });
+  events: z.array(automationEventSchema), trial: z.strictObject({ dailyLimit: z.boolean().optional(), directEffects: z.boolean() }).optional() });

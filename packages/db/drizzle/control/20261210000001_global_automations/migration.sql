@@ -36,6 +36,17 @@ DROP TABLE automations;
 --> statement-breakpoint
 ALTER TABLE automations_new RENAME TO automations;
 --> statement-breakpoint
+ALTER TABLE automation_runs ADD COLUMN project_task_id TEXT REFERENCES tasks(id);
+--> statement-breakpoint
+UPDATE automation_runs
+SET project_task_id=(SELECT a.project_task_id FROM automations a WHERE a.id=automation_runs.automation_id);
+--> statement-breakpoint
+CREATE INDEX automation_run_project_time ON automation_runs(automation_id,project_task_id,at DESC,number DESC);
+--> statement-breakpoint
+DROP INDEX automation_daily_skip;
+--> statement-breakpoint
+CREATE UNIQUE INDEX automation_daily_skip ON automation_runs(automation_id,coalesce(project_task_id,''),skip_day,reason_kind) WHERE skip_day IS NOT NULL;
+--> statement-breakpoint
 UPDATE automations
 SET project_task_id=NULL
 WHERE id=(

@@ -6,6 +6,7 @@ import { readTallyScope } from '../analysis/tally-scope.js';
 import { recentTaskEvents, readTaskEventReference, type TaskEvent } from './events.js';
 import { nextAutomationTimes } from './schedule.js';
 import { readBundleEvent } from './bundle-runs.js';
+import { bundleRunScope, bundleTaskProject } from './bundle-run-scope.js';
 import type { BundleAutomation } from './bundle-store.js';
 
 type TaskProgramEvent = Extract<ProgramAutomationEvent, { task: unknown }>;
@@ -60,8 +61,8 @@ export function bundleEventChoice(db: DatabaseSync, root: string, config: Automa
       ? { ...source, manual: true } : source);
     if (parsed.kind !== on.event) throw new Problem(PROBLEM_CODE.invalidInput, 'Use the event kind declared in config');
     if ('task' in parsed) {
-      const task = db.prepare(`SELECT p.external_id AS project FROM tasks t JOIN tasks p ON p.id=t.project_task_id WHERE t.external_id=?`).get(parsed.task.id);
-      if (!task || (project !== null && task.project !== project)) throw new Problem(PROBLEM_CODE.notFound, 'The event task does not exist in this project');
+      const owner = bundleTaskProject(db, parsed.task.id);
+      if (!owner || (project !== null && owner.id !== project)) throw new Problem(PROBLEM_CODE.notFound, 'The event task does not exist in this project');
     }
     return parsed;
   }
@@ -101,9 +102,10 @@ function* candidateEvents(db: DatabaseSync, root: string, config: AutomationConf
     }
     case 'retained': {
       if (!automation) break;
-      for (const run of db.prepare(`SELECT number FROM automation_runs WHERE automation_id=? AND trigger_kind=? AND mode='live'
-        AND last_at>=? AND (? IS NULL OR trigger_ref=? OR 'run:' || number=?) ORDER BY number DESC`)
-        .iterate(automation.uuid, on.event, since, ref ?? null, ref ?? null, ref ?? null)) {
+      const read = bundleRunScope(project);
+      for (const run of db.prepare(`SELECT r.number FROM automation_runs r WHERE r.automation_id=? AND r.trigger_kind=? AND r.mode='live'
+        AND r.last_at>=? AND (? IS NULL OR r.trigger_ref=? OR 'run:' || r.number=?) AND ${read.owned('r')} ORDER BY r.number DESC`)
+        .iterate(read.params, automation.uuid, on.event, since, ref ?? null, ref ?? null, ref ?? null)) {
         const event = readBundleEvent(db, { uuid: automation.uuid, number: Number(run.number) });
         if (event && automationEventMatches(on, event)) yield { ...event, manual: true };
       }

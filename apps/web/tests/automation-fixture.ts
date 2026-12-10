@@ -37,7 +37,7 @@ export const run = (number: number, extra: Partial<Run> = {}): Run => ({
   reasonKind: null, reasonText: null, error: null, startedAt: null, endedAt: null, tasks: [], ...extra,
 });
 
-export const listOf = (automations: Automation[]) => ({ automations, today: { ai: 0, outside: 0 } });
+export const listOf = (automations: Automation[]) => ({ automations });
 
 /** Puts the directory and each automation window's separate reads in the cache. */
 export function seedAutomations(data: ReturnType<typeof screenData>, list: ReturnType<typeof listOf>, runs: Record<string, Run[]> = {}) {

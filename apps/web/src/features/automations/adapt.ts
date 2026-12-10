@@ -29,7 +29,7 @@ function savedBy(value: unknown, request: AutomationVersion["sourceRequest"]): V
   return { kind: "agent", name: null, request: null };
 }
 
-export function toPreview(preview: NonNullable<AutomationVersion["preview"]>): Preview {
+export function toPreview(preview: NonNullable<ServerPreviewResult["preview"]>): Preview {
   const operations = preview.operations.map(toOperation);
   return { hash: preview.hash, at: preview.at, by: typeof preview.by === "string" ? preview.by : "", event: { kind: preview.event.kind, ref: preview.event.ref, manual: preview.event.manual },
     trigger: preview.trigger, operations,
@@ -51,7 +51,10 @@ export function toVersion(version: AutomationVersion): Version {
   return { digest: version.digest, contractVersion: version.contractVersion, savedAt: version.savedAt, savedBy: savedBy(version.savedBy, version.sourceRequest),
     files: version.files, facts: toFacts(version.facts),
     docs: version.docs, parts: version.parts, missingDestinations: version.missingDestinations, direct: version.outsideEffects.map(effect => ({ kind: effect.kind, text: effect.text })), review: version.review as Version["review"],
-    preview: version.preview ? toPreview(version.preview) : null };
+    preview: version.preview ? { intents: version.preview.intents.map(({ httpStatus, target, ...intent }) => toOperation({
+      ...intent, target: target?.task || target?.name ? target : null, replaced: true,
+      result: httpStatus === null ? null : { status: httpStatus }, usage: null,
+    })) } : null };
 }
 
 function toOperation(operation: { name: string; target: unknown; input: unknown; replaced: boolean; result: unknown; code: string | null;
@@ -156,13 +159,15 @@ export function listRowFromAutomation(automation: Automation): ListedAutomation 
 }
 
 export function toList(list: z.infer<typeof automationProgramListResultSchema>, previous?: AutomationList): AutomationList {
+  if (previous && list.removed?.length === 0 && list.automations.length === 0)
+    return { automations: previous.automations, cursor: list.cursor };
   const changed = list.automations.map(fromListItem);
   const rows = list.removed && previous
     ? new Map([...previous.automations.map(row => [row.id, row] as const), ...changed.map(row => [row.id, row] as const)])
     : null;
   for (const id of list.removed ?? []) rows?.delete(id);
   const automations = rows ? [...rows.values()].sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1))) : changed;
-  return { automations, cursor: list.cursor, today: { ai: list.today.aiCalls, outside: list.today.outside } };
+  return { automations, cursor: list.cursor };
 }
 
 export function toPreviewResult(result: ServerPreviewResult): PreviewResult {

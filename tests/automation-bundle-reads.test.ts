@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import {
-  automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramRunViewSchema,
+  automationCalendarSchema, automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramRunViewSchema,
   automationProgramViewResultSchema, type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 import { errorBody } from '@alpacawork/core';
@@ -105,6 +105,93 @@ test('the overview summarizes an earlier failure and leaves its payload to the r
   assert.deepEqual(run.operations.map(item => [item.input, item.result]), [[input, result]]);
 });
 
+test('shared automation reads show only execution evidence from the caller’s project', async t => {
+  const flow = await taskFlow(t);
+  const { root, project } = flow;
+  const other = (await flow.commands.create({ kind: 'project', color: '#39659b', parentId: project, userRequested: null,
+    tasks: [{ title: 'Nested project' }] })).tasks[0]!.id;
+  const own = await flow.work(await flow.task('Own task'));
+  const foreign = await flow.plan('Nested task', { parentId: other });
+  const end = new Date(), start = new Date(end.getTime() - 60_000), at = start.toISOString();
+  const { id, scheduledId, ownRun, foreignRun, unknownRun } = await bundleNowWrite(root, db => {
+    function create(owner: string | null, name: string, eventSpec: string) {
+      const version = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
+        export const config = { on: ${eventSpec}, timezone: 'UTC', limits: { perDay: 5 } };
+        /** Record a synthetic result. */
+        export function run() { return { summary: 'Recorded' }; }
+      ` }]);
+      const draft = createBundleAutomation(db, owner, name, version, { kind: 'system' }, at).automation;
+      return bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, { kind: 'system' }, start);
+    }
+    const a = create(null, 'Shared task automation', "{ event: 'task.state_changed', where: { to: 'done' } }");
+    const record = (taskId: string, number: number, state: 'done' | 'failed') => {
+      const time = new Date(start.getTime() + number * 1000), recordedAt = time.toISOString();
+      const run = enqueueBundleRun(db, a, a.latest, {
+        kind: 'task.state_changed', ref: String(number), at: recordedAt, manual: false, from: 'doing', to: 'done',
+        task: { id: taskId, title: '', state: 'done', userRequested: true, origin: null }, title: '', description: 'Event content',
+      }, 'live', time);
+      settleBundleRun(db, a, run.number, time, { state, report: `Report ${number}`,
+        ...(state === 'failed' ? { reason: 'Nested failure', error: { code: null, message: 'Nested failure', file: null, line: null } }
+          : { notify: true as const }) });
+      return run.number;
+    };
+    const ownRun = record(own.id, 1, 'done'), foreignRun = record(foreign, 2, 'failed');
+    const operation = db.prepare(`INSERT INTO automation_operations
+      (id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
+      VALUES (?,?,?,1,?,?,?,?,'done')`);
+    const day = at.slice(0, 10);
+    operation.run('own-create', a.uuid, ownRun, 'tasks.create', at, day, day);
+    operation.run('nested-create', a.uuid, foreignRun, 'tasks.create', at, day, day);
+    operation.run('nested-comment', a.uuid, foreignRun, 'tasks.comment', at, day, day);
+    const scheduled = create(null, 'Shared schedule', "{ event: 'schedule', where: { cron: '* * * * *' } }");
+    const unknown = enqueueBundleRun(db, scheduled, scheduled.latest, { kind: 'schedule', ref: at, at, manual: false, scheduledAt: at }, 'live', start);
+    settleBundleRun(db, scheduled, unknown.number, start, { state: 'done' });
+    return { id: a.id, scheduledId: scheduled.id, ownRun, foreignRun, unknownRun: unknown.number };
+  });
+  const person = { actor: human, caller: () => human };
+  const actor = { kind: 'placement', placementId: own.placementId } as const;
+  const scoped = { actor, caller: () => ({ ...own, kind: 'run', role: 'owner', responsible: true, taskId: own.id } as const) };
+  const overview = (context: typeof person | typeof scoped) => automationProgramViewResultSchema.parse(
+    bundleCommands['automation/get'].run(root, { automation: id }, context)).automation;
+  const ownView = overview(scoped);
+  assert.equal(ownView.project, null);
+  assert.equal(ownView.lastRun?.number, ownRun);
+  assert.equal(ownView.failureDetails, null);
+  assert.deepEqual(ownView.attention, []);
+  assert.equal(ownView.day.failed, 0);
+  assert.equal(ownView.day.tasks, 1);
+  assert.equal(ownView.week.matched, 1);
+  assert.equal(ownView.week.done, 1);
+  assert.deepEqual(ownView.week.operations, ['notify']);
+  assert.equal(ownView.stats, null);
+  assert.equal(overview(person).stats?.calls, 2);
+  assert.equal(overview(person).day.tasks, 2);
+  assert.equal(overview(person).failureDetails?.error?.message, 'Nested failure');
+  const directory = automationProgramListResultSchema.parse(bundleCommands['automation/list'].run(root, {}, scoped));
+  assert.equal(directory.automations.find(row => row.id === id)?.lastRun?.number, ownRun);
+  assert.equal(directory.automations.find(row => row.id === scheduledId)?.lastRun, null);
+  for (const automation of [id, undefined]) {
+    const page = automationProgramRunsViewSchema.parse(bundleCommands['automation/run/list'].run(root, { automation, limit: 1 }, scoped));
+    assert.deepEqual(page.runs.map(run => run.number), [ownRun]);
+    assert.equal(page.nextCursor, null);
+  }
+  const otherHistory = automationProgramRunsViewSchema.parse(
+    bundleCommands['automation/run/list'].run(root, { under: other }, scoped));
+  assert.deepEqual(otherHistory, { runs: [], nextCursor: null });
+  const runDetail = (automation: string, number: number, context: typeof person | typeof scoped) =>
+    automationProgramRunViewSchema.parse(bundleCommands['automation/run/get'].run(root, { automation, number }, context));
+  assert.equal(runDetail(id, ownRun, scoped).run.report, 'Report 1');
+  assert.equal(runDetail(id, foreignRun, person).run.report, 'Report 2');
+  assert.throws(() => runDetail(id, foreignRun, scoped), error => errorBody(error).error.code === 'not_found');
+  assert.throws(() => runDetail(scheduledId, unknownRun, scoped), error => errorBody(error).error.code === 'not_found');
+  const window = { start: at, end: new Date(end.getTime() + 120_000).toISOString() };
+  const entries = (context: typeof person | typeof scoped) => automationCalendarSchema.parse(
+    bundleCommands['automation/calendar'].run(root, window, context)).entries.filter(entry => entry.automationId === scheduledId);
+  assert.ok(entries(person).some(entry => entry.state === 'done'));
+  assert.ok(entries(scoped).length > 0);
+  assert.ok(entries(scoped).every(entry => entry.state === 'scheduled'));
+});
+
 test('weekly counts use local days and count runs independently of trials and folded signals', async t => {
   const { root, write, create } = await fixture(t);
   const week = await write(db => {
@@ -194,6 +281,7 @@ test('the directory checkpoint returns changed rows and deletions, with a full r
   const original = read();
   assert.ok(original.cursor);
   assert.deepEqual(original.automations.map(automation => automation.id), [first.id, second.id]);
+  assert.deepEqual(read(original.cursor), { automations: [], removed: [], cursor: original.cursor });
 
   await write(db => {
     admit(db, first, 'recorded', '2026-01-08T03:00:00Z');
@@ -203,10 +291,12 @@ test('the directory checkpoint returns changed rows and deletions, with a full r
   const changed = read(original.cursor);
   assert.deepEqual(changed.automations.map(automation => [automation.id, automation.lastRun?.number]), [[first.id, 1]]);
   assert.deepEqual(changed.removed, [second.id]);
-  assert.equal(changed.counts.draft, 1);
+  assert.equal(changed.counts, undefined);
+  assert.equal(changed.today, undefined);
   journal.log.appendUnknown();
   const full = read(changed.cursor);
   assert.equal(full.removed, undefined);
+  assert.equal(full.counts?.draft, 1);
   assert.deepEqual(full.automations.map(automation => automation.id), [first.id]);
 });
 

@@ -84,7 +84,7 @@ export const versionSchema = z.object({
   facts: factsSchema, docs: z.object({ run: docSchema, trigger: docSchema.nullable() }),
   /** The `node:` parts it uses, and what it does that does not go through alpacawork (files, the network, other programs). */
   parts: z.array(z.string()), missingDestinations: z.array(z.string()).optional(), direct: z.array(z.object({ kind: z.enum(["file", "network", "process", "other"]), text: z.string() })).nullable(),
-  review: reviewSchema, preview: previewSchema.nullable(),
+  review: reviewSchema, preview: z.object({ intents: z.array(operationSchema) }).nullable(),
 });
 export type Version = z.infer<typeof versionSchema>;
 
@@ -161,7 +161,7 @@ export const automationSchema = z.object({
   attention: z.array(attentionSchema),
   day: daySchema.nullable().optional(),
   week: weekSchema.nullable(),
-  stats: statsSchema,
+  stats: statsSchema.nullable(),
 });
 export type Automation = z.infer<typeof automationSchema>;
 
@@ -171,7 +171,6 @@ export type ListedAutomation = Omit<AutomationListEntry, "latest" | "live" | "at
 };
 export type AutomationList = {
   automations: ListedAutomation[];
-  today: { ai: number; outside: number };
   cursor?: string;
 };
 

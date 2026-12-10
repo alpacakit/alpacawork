@@ -70,8 +70,7 @@ export function useTaskAutomationRuns(taskId: string | null) {
 }
 
 /**
- * Every automation of every project (deleted ones left out), in the order they were made, with today's calls to an AI
- * and sends out of this PC: one read serves the table, the home's waiting rows and the face's dot.
+ * One directory serves the table, the home's waiting rows and the face's dot.
  */
 export function useAutomationList() {
   const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);

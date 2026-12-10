@@ -146,11 +146,11 @@ function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; t
   const smallSecond = trigger === "schedule" ? next && t("list.nextAt", { time: next })
     : trigger === "signal" && last ? t("list.lastArrivedAt", { time: last }) : second;
   const stats = automation.stats;
-  const statsParts = stats.calls > 0 || stats.durationMs > 0 || stats.tokens > 0
+  const statsParts = stats && (stats.calls > 0 || stats.durationMs > 0 || stats.tokens > 0)
     ? [t("list.runs", { count: stats.calls }), stats.durationMs > 0 ? statsDurationText(stats.durationMs, t, treeT) : null, stats.tokens > 0 ? tokenText(stats.tokens) : null].filter(Boolean) as string[]
     : [];
   const statsText = statsParts.join(t("join"));
-  const statsTitle = statsParts.length
+  const statsTitle = stats && statsParts.length
     ? [
         `${t("stats.calls")}${t("colon")}${t("list.runs", { count: stats.calls })}`,
         `${t("stats.duration")}${t("colon")}${statsDurationText(stats.durationMs, t, treeT)}`,

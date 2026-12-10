@@ -439,7 +439,7 @@ test('two-stage previews substitute task creation and follow the exact inspected
       /** Create a follow-up task. */
       export async function run({ sdk }) {
         const task = await sdk.tasks.create({ title: 'Preview-only task', request: false });
-        return { summary: task.preview ? 'A task would be created' : 'Created a task' };
+        return { summary: task.preview ? 'A task would be created' : 'Created a task', report: 'Synthetic preview report' };
       }
     `);
     const taskCount = () => bundleNowRead(f.root, db => db.prepare('SELECT count(*) AS count FROM tasks').get()!.count);
@@ -453,6 +453,7 @@ test('two-stage previews substitute task creation and follow the exact inspected
     const full = await inspect(true);
     assert.ok(full);
     assert.equal(full.outcome.summary, 'A task would be created');
+    assert.equal(full.outcome.report, 'Synthetic preview report');
     assert.deepEqual(full.operations.map(op => [op.name, op.replaced, op.result]), [
       ['tasks.create', true, { id: 'preview-1', preview: true }],
     ]);
@@ -460,7 +461,9 @@ test('two-stage previews substitute task creation and follow the exact inspected
 
     const saved = await f.create('Previewed follow-up', files);
     assert.equal(saved.latest.preview?.hash, full.hash);
-    assert.equal(saved.latest.preview?.outcome.summary, 'A task would be created');
+    assert.deepEqual(saved.latest.preview?.outcome, { state: 'done' });
+    assert.deepEqual(saved.latest.preview?.intents.map(({ name, input }) => [name, input.title]), [['tasks.create', 'Preview-only task']]);
+    assert.equal('operations' in saved.latest.preview!, false);
     assert.equal(taskCount(), before);
 
     const trial = automationProgramPreviewResultSchema.parse(await f.request('preview', { automation: saved.id, trial: true, run: true }));

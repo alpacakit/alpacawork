@@ -10,7 +10,7 @@ import { isHookIngressPath, readHookUrl } from '../automations/hooks.js';
 import { handleHook, hookHeaders } from './automation-hook.js';
 import type { AutomationSignalData } from '@alpacawork/contract/automation';
 import { automationNotices } from '../automations/push.js';
-import { automationProgramViewSchema, automationVersionSchema } from '@alpacawork/contract/automation-program';
+import { automationIdSchema } from '@alpacawork/contract/automation';
 import { AnalysisReader, warmAnalysisWhenIdle } from '../analysis/reads.js';
 import { saveRunSkills } from '../analysis/run-skills.js';
 import { startTallyJob } from '../analysis/tally-job.js';
@@ -152,8 +152,13 @@ function identifyIn(root: string, db: DatabaseSync, claim: CallerClaim): Caller 
   const store = new RunStore(root, { busyTimeoutMs: 0 }, true, db);
   try { return resolveCaller(root, claim, store); } finally { store.close(); }
 }
-/** Automation receipts follow the same project boundary as their automation. */
-const automationReceipt = z.looseObject({ automation: automationProgramViewSchema, saved: automationVersionSchema.optional() });
+/** Authorize stored receipts using their identity and project, regardless of the version of the view they contain. */
+const automationVersionReceipt = z.looseObject({});
+const automationReceipt = z.looseObject({
+  automation: z.looseObject({ id: automationIdSchema, project: taskIdSchema.nullable(),
+    latest: automationVersionReceipt, live: automationVersionReceipt.nullable() }),
+  saved: automationVersionReceipt.optional(),
+});
 /** What a saved Task command response names: a Task, a plan's Tasks, or a stop's Runs. */
 const receiptNames = z.object({ task: z.object({ id: z.string() }).optional(), tasks: z.array(z.object({ id: z.string() })).optional(),
   cancelled: z.array(z.string()).optional(), stop_requested: z.array(z.string()).optional() });

@@ -16,6 +16,7 @@ import type { Context, ServerCommand } from '../entries.js';
 import { restoreId } from '../release/journal.js';
 import { bundleCalendar } from './bundle-calendar.js';
 import { bundleEventCandidates, bundleEventChoice } from './bundle-events.js';
+import { bundleRunScope } from './bundle-run-scope.js';
 import {
   bundleAutomationView, bundleListEntries, bundleLimit, bundleRunRow, enqueueBundleRun, bundleRunsPage, readBundleEvent, readBundleRun,
 } from './bundle-runs.js';
@@ -222,27 +223,27 @@ export const bundleCommands = {
       const checkpoint = log && listCheckpoint(log, input.cursor, now);
       const ids = checkpoint?.ids;
       const automations = fits && ids?.length !== 0 ? listBundleAutomations(db, project, ids) : [];
-      const entries = bundleListEntries(db, automations, now);
+      const entries = bundleListEntries(db, automations, now, readScope);
+      if (checkpoint && ids !== undefined) {
+        const found = new Set(entries.map(entry => entry.id));
+        return { automations: entries, cursor: checkpoint.cursor, removed: ids.filter(id => !found.has(id)) };
+      }
+      const read = bundleRunScope(readScope);
       const day = new Intl.DateTimeFormat('en-CA').format(now);
       const today = fits ? db.prepare(`SELECT count(*) FILTER(WHERE o.name='ai.ask' AND o.call_id IS NOT NULL AND o.trial=0) AS ai,
         count(*) FILTER(WHERE o.name IN ('fetch','send') AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done') AS outside
         FROM automation_operations o
         WHERE o.workspace_day=? AND o.name IN ('ai.ask','fetch','send')
-        ${project === null ? '' : 'AND (o.project_task_id=(SELECT id FROM tasks WHERE external_id=?) OR o.project_task_id IS NULL)'}`)
-        .get(day, ...(project === null ? [] : [project])) : undefined;
-      const counts = ids === undefined ? {
+        ${readScope !== null ? 'AND ' + read.operation('o')
+          : project !== null ? 'AND (o.project_task_id=(SELECT id FROM tasks WHERE external_id=?) OR o.project_task_id IS NULL)' : ''}`)
+        .get(read.params, day, ...(readScope === null && project !== null ? [project] : [])) : undefined;
+      const counts = {
         enabled: entries.filter(v => v.enabled).length,
         draft: entries.filter(v => !v.everEnabled && !v.disabledReason).length,
         stopped: entries.filter(v => !v.enabled && (v.everEnabled || v.disabledReason)).length,
-      } : db.prepare(`SELECT count(*) FILTER (WHERE a.enabled) AS enabled,
-        count(*) FILTER (WHERE NOT a.ever_enabled AND a.disabled_reason IS NULL) AS draft,
-        count(*) FILTER (WHERE NOT a.enabled AND (a.ever_enabled OR a.disabled_reason IS NOT NULL)) AS stopped
-        FROM (SELECT a.enabled,a.disabled_reason,
-          EXISTS(SELECT 1 FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled') AS ever_enabled
-          FROM automations a WHERE a.deleted=0) a`).get() as { enabled: number; draft: number; stopped: number };
-      const found = new Set(entries.map(entry => entry.id));
+      };
       return { automations: entries, counts, today: { aiCalls: Number(today?.ai ?? 0), outside: Number(today?.outside ?? 0) },
-        ...(checkpoint && { cursor: checkpoint.cursor }), ...(ids && { removed: ids.filter(id => !found.has(id)) }) };
+        ...(checkpoint && { cursor: checkpoint.cursor }) };
     }),
   },
   'automation/calendar': {
@@ -268,8 +269,8 @@ export const bundleCommands = {
     }),
   },
   'automation/run/get': {
-    run: (root, input, context) => automationRead(root, context, 'automation.run.get', input.automation, (db, a) =>
-      ({ run: readBundleRun(db, a, input.number), event: readBundleEvent(db, { uuid: a.uuid, number: input.number }) })),
+    run: (root, input, context) => automationRead(root, context, 'automation.run.get', input.automation, (db, a, scope) =>
+      ({ run: readBundleRun(db, a, input.number, scope), event: readBundleEvent(db, { uuid: a.uuid, number: input.number }) })),
   },
   'automation/preview': {
     act: () => ({ action: { name: 'automation.preview' }, task: null }), journaled: true, limit: bodyLimit,
@@ -278,14 +279,16 @@ export const bundleCommands = {
       const { automation, project, version, event, events, trial } = bundleNowRead(root, db => {
         const { readScope } = authorize(db, caller(context), { name: 'automation.preview' }, { task: null, quote: null });
         const automation = input.automation ? readBundleAutomation(db, input.automation, readScope) : null;
-        const project = automation ? automation.project : (input.under ?? null);
+        const project = (automation ? automation.project : input.under) ?? readScope;
         if (readScope !== null && project !== null && readScope !== project || automation?.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation project does not exist');
         if (project !== null) bundleProject(db, project);
         const saved = prepared ? null : bundleVersion(db, automation!.uuid, automation!.latest);
         const version = prepared || saved!;
         const now = new Date();
         const trial = input.trial && automation ? {
-          dailyLimit: bundleLimit(db, automation, version.config, now)?.kind === 'daily_limit',
+          ...(bundleRunScope(readScope).workspaceTotals(automation.project) && {
+            dailyLimit: bundleLimit(db, automation, version.config, now)?.kind === 'daily_limit',
+          }),
           directEffects: bundleOutsideEffects(version).length > 0 || !!saved?.review.findings.some(finding => finding.outsideEffect),
         } : undefined;
         const byClock = automationEvents[version.config.on.event].candidates === 'next';

@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
   AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationEvents, automationJudgeAiSchema,
-  automationProgramDocsSchema, automationProgramPreviewSchema, automationReviewResultSchema,
+  automationProgramDocsSchema, automationSavedPreviewSchema, automationReviewResultSchema,
   type AutomationAi, type AutomationBundle, type AutomationConfig, type AutomationVersion,
 } from '@alpacawork/contract/automation-program';
 import type { Issue } from '@alpacawork/core/issues';
@@ -20,6 +20,7 @@ import { checkAutomationTimezone } from './schedule.js';
 import { bundleScheduleTimes } from './bundle-events.js';
 import { bundleEventReader, startingBundlePosition } from './bundle-readers.js';
 import { requestBundleStop, settleBundleSignalReceipts } from './bundle-runs.js';
+import { bundleRunScope } from './bundle-run-scope.js';
 
 export type BundleReviewer = TaskActor | { kind: 'system' };
 type Row = Record<string, SQLOutputValue>;
@@ -331,13 +332,28 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
   includeSource = false, readScope: string | null = null): AutomationVersion {
   const saved = bundleVersion(db, automation.uuid, digest), { config } = saved;
   const project = automation.projectUuid;
+  const read = bundleRunScope(readScope);
   // Attached previews follow the automation across a scope change. Their recorded project still limits who can read them.
   const completed = "digest=$digest AND result IS NOT NULL AND json_extract(result,'$.trial') IS NOT 1";
-  const latestPreview = db.prepare(`SELECT result,at,id FROM automation_previews WHERE automation_id=$automation AND ${completed}
-      AND ($scope IS NULL OR project_task_id IS NULL OR project_task_id=(SELECT id FROM tasks WHERE external_id=$scope))
+  const latestPreview = db.prepare(`WITH selected AS (
+    SELECT p.result,p.at,p.id FROM automation_previews p WHERE p.automation_id=$automation AND ${completed} AND ${read.owned('p')}
     UNION ALL
-    SELECT result,at,id FROM automation_previews WHERE automation_id IS NULL AND project_task_id IS $project AND ${completed}
-    ORDER BY at DESC,id LIMIT 1`).get({ $automation: automation.uuid, $digest: digest, $scope: readScope, $project: project });
+    SELECT p.result,p.at,p.id FROM automation_previews p
+    WHERE p.automation_id IS NULL AND p.project_task_id IS $project AND ${completed} AND ${read.owned('p')}
+    ORDER BY at DESC,id LIMIT 1
+  )
+  SELECT json_object(
+    'hash', result -> '$.hash', 'at', at, 'ran', result -> '$.ran',
+    'trigger', CASE WHEN json_type(result,'$.trigger')='object' THEN json_object('run', result -> '$.trigger.run') END,
+    'outcome', json_object('state', result -> '$.outcome.state'),
+    'intents', (SELECT json_group_array(json_object(
+      'name', value -> '$.name', 'code', value -> '$.code', 'outcome', value -> '$.outcome',
+      'target', CASE WHEN json_type(value,'$.target')='object' THEN json_object(
+        'task', value -> '$.target.task', 'name', value -> '$.target.name', 'host', value -> '$.target.host') END,
+      'input', json_object('title', value -> '$.input.title', 'instruction', value -> '$.input.instruction', 'ai', value -> '$.input.ai'),
+      'httpStatus', value -> '$.result.status'
+    )) FROM json_each(result,'$.operations') WHERE json_extract(value,'$.replaced')=1)
+  ) AS summary FROM selected`).get({ ...read.params, $automation: automation.uuid, $digest: digest, $project: project });
   const recent = new Date(now.getTime() - 7 * 86_400_000).toISOString();
   const ai = config.uses?.ai ?? {};
   const choices = Object.entries(ai);
@@ -347,8 +363,8 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
       AND json_extract(o.target,'$.model')=coalesce(json_extract(i.value,'$.model'),'')
       AND json_extract(o.target,'$.effort')=coalesce(json_extract(i.value,'$.effort'),'')
     WHERE o.name='ai.ask' AND o.at>=? AND o.cost_usd IS NOT NULL
-      ${project === null ? '' : 'AND o.project_task_id=?'} GROUP BY alias`)
-    .all(JSON.stringify(ai), recent, ...(project === null ? [] : [project])) : [];
+      ${project === null ? '' : 'AND o.project_task_id=?'} AND ${read.operation('o')} GROUP BY alias`)
+    .all(read.params, JSON.stringify(ai), recent, ...(project === null ? [] : [project])) : [];
   const meanByAlias = new Map(costs.map(row => [row.alias, row.mean]));
   const { outside, missingDestinations } = project === null
     ? { outside: [], missingDestinations: [...(config.uses?.send ?? [])] }
@@ -374,7 +390,7 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
       outside,
       directNetwork: findings.some(finding => finding.outsideEffect === 'network') || effects.some(effect => effect.kind === 'network'),
     },
-    missingDestinations, review: saved.review, preview: latestPreview ? automationProgramPreviewSchema.parse(JSON.parse(String(latestPreview.result))) : null,
+    missingDestinations, review: saved.review, preview: latestPreview ? automationSavedPreviewSchema.parse(JSON.parse(String(latestPreview.summary))) : null,
   };
 }
 

@@ -4,6 +4,7 @@ import type { AutomationConfig, automationCalendarSchema } from '@alpacawork/con
 import type { z } from 'zod';
 import { automationLocalDay } from './bundle-store.js';
 import { bundleScheduleTimes } from './bundle-events.js';
+import { bundleRunScope } from './bundle-run-scope.js';
 
 type Calendar = z.infer<typeof automationCalendarSchema>;
 type Entry = Calendar['entries'][number];
@@ -29,12 +30,13 @@ export function bundleCalendar(db: DatabaseSync, input: CommandInput<'automation
 
   const start = new Date(input.start), end = new Date(input.end);
   const historyEnd = new Date(Math.min(end.getTime(), now.getTime()));
+  const read = bundleRunScope(scope);
   const history = start < historyEnd ? db.prepare(`SELECT a.external_id, a.name, r.at, r.state
     FROM automation_runs r JOIN automations a ON a.id=r.automation_id
     WHERE r.automation_id IN (SELECT value FROM json_each(?)) AND r.at>=? AND r.at<?
-      AND r.mode='live' AND r.trigger_kind='schedule' AND r.state IN ('done','failed')
+      AND r.mode='live' AND r.trigger_kind='schedule' AND r.state IN ('done','failed') AND ${read.owned('r')}
     ORDER BY r.at DESC, r.automation_id, r.number DESC LIMIT ?`)
-    .all(JSON.stringify(schedules.map(row => row.id)), start.toISOString(), historyEnd.toISOString(), LIMIT + 1) : [];
+    .all(read.params, JSON.stringify(schedules.map(row => row.id)), start.toISOString(), historyEnd.toISOString(), LIMIT + 1) : [];
   const entries: Entry[] = history.slice(0, LIMIT).map(row => ({
     automationId: String(row.external_id), name: String(row.name), at: String(row.at), state: row.state as 'done' | 'failed',
   }));

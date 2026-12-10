@@ -345,7 +345,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const latest = automation.latest, review = latest.review;
   const toRead = reviewToRead(latest), missing = missingDestination(latest);
   const held = writeDisabled || act.isPending || review.state === "running" || missing;
-  const intents = latest.preview?.operations.filter(operation => operation.replaced) ?? [];
+  const intents = latest.preview?.intents ?? [];
   const block = missing ? t("band.destinationsMissing") : review.state === "running" ? t("review.running") : null;
   const enable = <div className="narrow:group-has-[[data-automation-destination-form]]/before-on:hidden">
     {block && <p id={`enable-block-${automation.id}`} className="m-0 mb-1 text-sm text-muted">{block}</p>}
@@ -427,6 +427,7 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
 function AutomationStatsSection({ stats }: { stats: Automation["stats"] }) {
   const { t } = useTranslation("automations");
   const { t: treeT } = useTranslation("tree");
+  if (!stats) return null;
   return <dl data-automation-stats className="m-0 mt-3 grid grid-cols-3 gap-x-4 gap-y-2 border-t border-rule pt-3">
     <div className="min-w-0">
       <dt className="text-xs text-muted">{t("stats.calls")}</dt>

@@ -115,15 +115,17 @@ for (const statsApplied of [true, false]) test(`global automation upgrade ${stat
     ...numbers.slice(1).map(num => ({ id: `a${num}`, project_task_id: `p${num}`, builtin: null, enabled: 0, deleted: 1 })),
   ]);
   for (const num of numbers) {
-    const run = readBundleRun(db, readBundleAutomation(db, `A${num}`), 1);
+    const run = readBundleRun(db, readBundleAutomation(db, `A${num}`), 1, `P${num}`);
     assert.equal(run.event.ref, `event-${num}`);
     assert.equal(run.report, `report-${num}`);
   }
   const survivor = readBundleAutomation(db, 'A1');
   const detail = (scope?: string) => bundleAutomationView(db, previous, survivor, new Date(at), false, scope);
-  assert.deepEqual(detail().latest.preview, result);
-  assert.deepEqual(detail('P1').latest.preview, result);
+  const preview = { hash: result.hash, at, ran: true, trigger: null, outcome: { state: 'done' }, intents: [] };
+  assert.deepEqual(detail().latest.preview, preview);
+  assert.deepEqual(detail('P1').latest.preview, preview);
   assert.equal(detail('P2').latest.preview, null);
+  assert.equal(detail('P2').lastRun, null);
   const zero = { calls: 0, durationMs: 0, tokens: 0 };
   assert.deepEqual(detail().stats, statsApplied ? { calls: 12, durationMs: 60000, tokens: 3000 } : zero);
   assert.deepEqual(bundleAutomationView(db, previous, readBundleAutomation(db, 'A2'), new Date(at)).stats,

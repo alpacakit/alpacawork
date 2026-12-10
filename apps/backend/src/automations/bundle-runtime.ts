@@ -21,12 +21,14 @@ import {
 import { recoverAutomationBundle, runAutomationBundle, type BundleCallbacks, type BundleCompletion, type BundleIdentity, type BundlePhase, type ObservedBundleResult } from './bundle-process.js';
 import { bundleError, type BundleError } from './bundle-ipc.js';
 import { createBundleOperator, type BundleOperationContext } from './bundle-operations.js';
+import { bundleTaskProject } from './bundle-run-scope.js';
 
 const START_MS = 60_000;
 const SERVER_SHUTDOWN = Symbol('server shutdown');
 type RunIdentity = { id: string; tokenDigest: string; generation: string; identity?: BundleIdentity; settlement?: BundleSettlement; cancelledAt?: number };
 type ClaimedRun = { key: RunKey; automation: BundleAutomation; version: ReturnType<typeof bundleVersion>;
-  event: ProgramAutomationEvent; identity: RunIdentity; token: string; revision: number; trial: boolean };
+  event: ProgramAutomationEvent; identity: RunIdentity; token: string; revision: number; trial: boolean;
+  project: BundleOperationContext['project'] };
 
 type Grant = { operate: BundleCallbacks['operate']; control: AbortController; stop: AbortSignal;
   receipts: Map<string, { fingerprint: string; result: Promise<unknown> }> };
@@ -271,28 +273,21 @@ export class BundleRuntime {
         WHERE automation_id=? AND number=?`).run(JSON.stringify(identity), at, at, key.uuid, key.number);
       touchBundleRun(db, automation, key.number);
       const revision = candidate.activation_revision === null ? automation.revision : Number(candidate.activation_revision);
-      return { key, automation, event, identity, token, version, revision, trial: candidate.mode === 'trial' };
+      // A queued run keeps the SDK project it had at admission, even if its task moves.
+      const owner = candidate.project_task_id === null ? undefined
+        : db.prepare('SELECT id, external_id FROM tasks WHERE id=?').get(candidate.project_task_id!);
+      const project = owner ? { id: String(owner.external_id), uuid: String(owner.id) } : null;
+      return { key, automation, event, identity, token, version, revision, trial: candidate.mode === 'trial', project };
     }
     return null;
-  }
-
-  private resolveRunProject(project: { id: string; uuid: string } | null, event: ProgramAutomationEvent): { id: string; uuid: string } | null {
-    if (project) return project;
-    if (!('task' in event)) return null;
-    return bundleNowRead(this.root, db => {
-      const row = db.prepare('SELECT p.id, p.external_id FROM tasks t JOIN tasks p ON p.id=t.project_task_id WHERE t.external_id=?').get(event.task.id);
-      return row ? { id: String(row.external_id), uuid: String(row.id) } : null;
-    });
   }
 
   private async execute(run: ClaimedRun, stop: AbortSignal) {
     let result: BundleCompletion;
     let cwd: string | undefined;
     let refusal: { kind: string; reason: string } | null = null;
-    const baseProject = run.automation.project !== null && run.automation.projectUuid !== null
-      ? { id: run.automation.project, uuid: run.automation.projectUuid } : null;
     const operate = createBundleOperator(this.root, {
-      project: this.resolveRunProject(baseProject, run.event), automation: run.automation, config: run.version.config,
+      project: run.project, automation: run.automation, config: run.version.config,
       event: run.event, target: { runNumber: run.key.number, revision: run.revision, digest: run.version.digest, trial: run.trial },
       permit: (db, phase) => this.isCurrent(db, run, phase),
     }, this.operations);
@@ -414,20 +409,21 @@ export class BundleRuntime {
     let cwd: string | undefined;
     try {
       const at = new Date().toISOString();
-      const projectUuid = await this.write(db => {
+      const { projectUuid, operationProject } = await this.write(db => {
         const projectUuid = project === null ? null : bundleProject(db, project);
         db.prepare('INSERT INTO automation_previews(id,project_task_id,automation_id,digest,event,attempt,at) VALUES (?,?,?,?,?,?,?)')
           .run(uuid, projectUuid, automation?.uuid ?? null, version.digest, JSON.stringify(event), JSON.stringify(attempt), at);
-        return projectUuid;
+        const operationProject = project !== null && projectUuid !== null ? { id: project, uuid: projectUuid }
+          : 'task' in event ? bundleTaskProject(db, event.task.id) : null;
+        return { projectUuid, operationProject };
       });
       const entry = await materializeBundle(this.root, version);
       cwd = await mkdtemp(join(this.root, '.automation-preview-'));
       const permit: BundleOperationContext['permit'] = (db, phase) => !stop.signal.aborted && generation === restoreId(this.root) &&
         !!db.prepare("SELECT 1 FROM automation_previews WHERE id=? AND result IS NULL AND json_extract(attempt,'$.phase')=?").get(uuid, phase)
         && (!automation || !readBundleAutomation(db, automation.id).deleted);
-      const baseProject = project !== null && projectUuid !== null ? { id: project, uuid: projectUuid } : null;
       const operate = createBundleOperator(this.root, {
-        project: this.resolveRunProject(baseProject, event), automation, config: version.config, event, target: { previewId: uuid }, permit,
+        project: operationProject, automation, config: version.config, event, target: { previewId: uuid }, permit,
       }, this.operations);
       this.openGrant(uuid, operate, stop.signal);
       const result = await runAutomationBundle({ entry, cwd, event, preview: true, previewRun: executeRun,
