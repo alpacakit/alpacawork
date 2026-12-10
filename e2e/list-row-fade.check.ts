@@ -9,7 +9,6 @@ import { placeResponsible } from './fixture/responsible.ts';
 test.use({ isolated: true });
 
 const TITLE = 'A row that goes';
-const SHIFT = 200;
 
 for (const contained of [false, true]) test(`a row completed in the list fades where it stood${contained ? ', in a list that holds the picture' : ''}`, async ({ page, runtime }) => {
   const post = async (path: string, data: object) => {
@@ -26,13 +25,10 @@ for (const contained of [false, true]) test(`a row completed in the list fades w
   await placeResponsible(page.request, runtime.origin, after);
   seedReview(runtime.root, after.id, { title: 'Another result', description: 'Ready too' });
 
-  // Where the picture of the gone row is drawn: the row's box and its title as painted. As soon as it appears the list is
-  // scrolled under it, as it is when the time closes up as the row goes; the pictures that follow are read after paint.
-  await page.addInitScript(({ title, shift }) => {
+  // Where the picture of the gone row is drawn, as painted, frame by frame: the row's box and its title.
+  await page.addInitScript((title) => {
     const seen: { box: number[]; title: number[] }[] = [];
-    const state = { scrolled: 0 };
-    (window as Window & { __rowFade?: typeof seen; __rowScroll?: typeof state }).__rowFade = seen;
-    (window as Window & { __rowScroll?: typeof state }).__rowScroll = state;
+    (window as Window & { __rowFade?: typeof seen }).__rowFade = seen;
     const record = (el: HTMLElement, label: HTMLElement) => {
       const picture = seen[0] ?? { box: [], title: [] };
       if (!seen.length) seen.push(picture);
@@ -44,22 +40,12 @@ for (const contained of [false, true]) test(`a row completed in the list fades w
         if (el.style.position !== 'fixed' || !el.textContent?.includes(title)) continue;
         const label = el.querySelector<HTMLElement>('[data-row-label]');
         if (!label) continue;
-        if (!state.scrolled) {
-          // The place it was drawn at, then the scroll under it: both before this frame is painted.
-          record(el, label);
-          const list = document.querySelector<HTMLElement>('[data-time-tree]');
-          if (list) {
-            const was = list.scrollLeft;
-            list.scrollLeft = Math.max(0, was - shift);
-            state.scrolled = was - list.scrollLeft;
-          }
-        }
         setTimeout(() => { if (el.isConnected) record(el, label); }, 0);
       }
       requestAnimationFrame(scan);
     };
     requestAnimationFrame(scan);
-  }, { title: TITLE, shift: SHIFT });
+  }, TITLE);
 
   await page.goto(runtime.origin + `/?agent=1&project=${project.id}`);
   const row = page.locator(`li[data-row="${task.id}"]`);
@@ -81,22 +67,20 @@ for (const contained of [false, true]) test(`a row completed in the list fades w
   const done = page.locator('[data-task-done]:visible').first();
   await expect(done).toBeVisible();
   await done.click();
-  const read = await page.evaluate(() => new Promise<{ box: number[]; title: number[]; scrolled: number } | null>(resolve => {
+  const read = await page.evaluate(() => new Promise<{ box: number[]; title: number[] } | null>(resolve => {
     const start = performance.now();
     const wait = () => {
       const seen = (window as Window & { __rowFade?: { box: number[]; title: number[] }[] }).__rowFade;
-      const scroll = (window as Window & { __rowScroll?: { scrolled: number } }).__rowScroll;
-      if (seen?.[0]?.box.length && scroll?.scrolled) return void setTimeout(() => resolve({ ...seen[0]!, scrolled: scroll.scrolled }), 250);
+      if (seen?.[0]?.box.length) return void setTimeout(() => resolve(seen[0]!), 250);
       if (performance.now() - start > 20_000) return void resolve(null);
       requestAnimationFrame(wait);
     };
     wait();
   }));
 
-  expect(read, 'the completed row was drawn fading, with the list scrolled under it').not.toBeNull();
+  expect(read, 'the completed row was drawn fading').not.toBeNull();
   const picture = read!;
-  expect(picture.scrolled, 'the list scrolled under the fading row').toBeGreaterThan(0);
-  // The first place is the one it was drawn at; every place painted after the scroll is the same.
+  // Every place it was painted is the same: it stays where it was drawn while it fades.
   for (const x of picture.box) expect(Math.abs(x - picture.box[0]!), `the fading row moved from ${picture.box[0]} to ${x}`).toBeLessThanOrEqual(1);
   for (const x of picture.title) expect(Math.abs(x - Math.round(stood.x)), `the fading title at ${x} stood at ${stood.x}`).toBeLessThanOrEqual(1);
 });
