@@ -223,6 +223,32 @@ test("rows going together are all put where they stood before any is measured, s
   expect(standing).toEqual([2, 2]);
 });
 
+test("a row that goes is put back where it stood when the list scrolls under its picture", () => {
+  const { at } = stubMotion();
+  const layout = vi.mocked(Element.prototype.getBoundingClientRect), measure = layout.getMockImplementation()!;
+  // A box that holds its fixed pictures (some browsers do): scrolling carries them, and a place read off it is off by that.
+  let carried = 0;
+  layout.mockImplementation(function (this: Element) {
+    const box = measure.call(this);
+    if (this.getAttribute("aria-hidden") === "true" && (this as HTMLElement).style.position === "fixed") {
+      const left = (Number.parseFloat((this as HTMLElement).style.left) || 0) + carried;
+      return { ...box, left, x: left, right: left, width: 0 } as DOMRect;
+    }
+    return box;
+  });
+  const { container, rerender } = render(<List rows={["a", "b", "c"]} />);
+  at(2000);
+  rerender(<List rows={["a", "c"]} />);
+  const [picture] = pictures(container);
+  expect(picture).toBeDefined();
+  // The list scrolls under it: put it back before the next frame, across only.
+  const { top } = picture!.style;
+  carried = 200;
+  picture!.parentElement!.dispatchEvent(new Event("scroll"));
+  expect(picture!.style.left).toBe("-200px");
+  expect(picture!.style.top).toBe(top);
+});
+
 test("a row that goes fades in the list's box, over its own ground", () => {
   const { at } = stubMotion();
   const { container, rerender } = render(<List rows={["a", "b", "c"]} />);
