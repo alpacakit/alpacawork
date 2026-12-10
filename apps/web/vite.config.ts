@@ -47,6 +47,14 @@ export function webConfig(optimized = true): UserConfig {
       author: 'opencode',
       repository: 'https://github.com/anomalyco/opencode',
       texts: [{ file: 'LICENSE', text: readFileSync(new URL('./licenses/opencode.txt', import.meta.url), 'utf8').trim() }],
+    }, {
+      // The npm package declares MIT but ships neither a license file nor an author; the text is the repository's LICENSE at v5.22.0.
+      name: '@event-calendar/core',
+      version: '5.22.0',
+      license: 'MIT',
+      author: 'vkurko',
+      repository: 'https://github.com/vkurko/calendar',
+      texts: [{ file: 'LICENSE', text: readFileSync(new URL('./licenses/event-calendar.txt', import.meta.url), 'utf8').trim() }],
     }],
   });
   return {
