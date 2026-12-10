@@ -31,7 +31,7 @@ export type AutomationMessageChange = z.infer<typeof automationMessageChangeSche
 export const automationTargetInput = z.strictObject({ automation: automationIdSchema });
 export const automationRunInput = automationTargetInput.extend({ number: z.coerce.number().int().positive() });
 export const automationRunStopInput = automationRunInput.extend({ expectedRunVersion: z.coerce.number().int().positive() });
-const automationReference = z.strictObject({ id: automationIdSchema, project: automationProjectSchema });
+const automationReference = z.strictObject({ id: automationIdSchema, project: automationProjectSchema.nullable() });
 export const automationSignalResultSchema = z.strictObject({
   automation: automationReference,
   receipt: z.strictObject({

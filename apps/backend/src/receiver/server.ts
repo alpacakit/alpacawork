@@ -403,7 +403,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   let pushNoticesError = false, automationPushDirty = true;
   let publishedPresence: PresenceStatus = { state: 'away', until: null };
   context.presenceSettings = () => latestSettings;
-  if (options.installBuiltinAutomations) context.installBuiltins = projects => installBuiltins(root, projects);
+  if (options.installBuiltinAutomations) context.installBuiltins = () => installBuiltins(root);
   context.automationLanguage = () => uiLocaleOrDefault(latestSettings.language);
   let pushSettingsError = false;
   const personRevisions: import('@alpacawork/contract/control').ControlIndexDTO['person'] = { settings: personSettings.revision(), notices: noticeState.revision(), snippets: snippets.revision(), coordinator: null };

@@ -112,10 +112,10 @@ export function toRunDetail(automationId: string, run: ServerRun, event: Program
 }
 
 /** What asks for a look, with the run that failed and why when it is a failure (the server names it). */
-function attentionOf(attention: AutomationProgramView["attention"], lastRun: { number: number; httpStatus: number | null } | null = null): Automation["attention"] {
-  // What a destination answered is read from the run that failed, when it is the last one.
+function attentionOf(attention: AutomationProgramView["attention"], lastRun: ListItem["lastRun"],
+  failure: AutomationProgramView["failureDetails"] = null): Automation["attention"] {
   return attention.map(item => item.kind === "failed" ? { kind: item.kind, at: item.at, run: item.run, reasonKind: item.reasonKind, reasonText: item.reason,
-    httpStatus: lastRun?.number === item.run ? lastRun.httpStatus : null }
+    httpStatus: lastRun?.number === item.run ? lastRun.httpStatus : null, ...failure }
     : { kind: item.kind, at: item.at, run: null, reasonKind: null, reasonText: null });
 }
 
@@ -124,11 +124,11 @@ const toWeek = (week: AutomationProgramView["week"]): NonNullable<Automation["we
 
 /** One automation in full (`automation get`). */
 export function toAutomation(view: AutomationProgramView): Automation {
-  const lastRun = view.lastRun ? toRun(view.id, view.lastRun) : null;
+  const lastRun = view.lastRun;
   return { id: view.id, project: view.project, name: view.name, builtin: view.builtin, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
     latest: toVersion(view.latest), live: view.live ? toVersion(view.live) : null, awaitingEnable: view.awaitingEnable,
     everEnabled: view.everEnabled, hook: view.hook, pendingSignal: view.pendingSignal,
-    lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun && { number: lastRun.number, httpStatus: lastRun.httpStatus ?? null }), day: view.day, week: toWeek(view.week), stats: view.stats };
+    lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun, view.failureDetails), day: view.day, week: toWeek(view.week), stats: view.stats };
 }
 
 /** A directory row holds its own small set of facts, independent of the version shown in its window. */

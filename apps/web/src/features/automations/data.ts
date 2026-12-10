@@ -135,6 +135,7 @@ export function useAutomationCalendar(start: string | undefined, end: string | u
   return useQuery({
     queryKey: ["automation-calendar", root, project, version, start, end],
     enabled: !!root && !!start && !!end,
+    staleTime: Infinity,
     queryFn: ({ signal }) => {
       const params = new URLSearchParams({ start: start!, end: end! });
       if (project) params.set("under", project);
@@ -176,12 +177,11 @@ export function useAllRuns(project: string | null, ids: readonly string[] | null
 }
 
 /** One run in full (what arrived, its operations, its report, the end of its output), read when a person opens it. */
-export function useRunDetail(automation: string, run: (Pick<Run, "number"> & Partial<Pick<Run, "version">>) | null, open: boolean) {
+export function useRunDetail(automation: string, run: Pick<Run, "number" | "version">) {
   const root = useWorkspaceInfo(info => info.root);
-  const version = useWorkspaceInfo(info => info.automationsVersion);
   // Keyed by the run's version, which moves with every write to it.
-  return useQuery({ queryKey: ["automation-run", root, automation, run?.number, run?.version ?? version], enabled: !!root && !!run && open, staleTime: Infinity,
-    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/get")}?automation=${encodeURIComponent(automation)}&number=${run!.number}`,
+  return useQuery({ queryKey: ["automation-run", root, automation, run.number, run.version], enabled: !!root, staleTime: Infinity,
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/get")}?automation=${encodeURIComponent(automation)}&number=${run.number}`,
       automationProgramRunViewSchema, signal).then(answer => toRunDetail(automation, answer.run, answer.event)) });
 }
 

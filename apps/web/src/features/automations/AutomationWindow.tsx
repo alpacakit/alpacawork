@@ -33,7 +33,7 @@ import { automationAttention, failureRecovery } from "./attention";
 import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reader/TaskSheet";
 import { COLUMN } from "@/features/reader/reading-column";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
-import { useAutomationAct, useAutomationRuns, useAutomationVersions, useMadeTasksByAutomation, useRunDetail, useShownAutomation, useVersionFiles } from "./data";
+import { useAutomationAct, useAutomationRuns, useAutomationVersions, useMadeTasksByAutomation, useShownAutomation, useVersionFiles } from "./data";
 import { clearFocusedRun, useFocusedRun } from "./open";
 import { followTask } from "@/features/coordinator/follow-task";
 import { usePrefetch } from "@/data/prefetch";
@@ -57,7 +57,7 @@ import { SourceCode } from "@/features/reader/CodeBlock";
 import { SheetClose } from "@/features/reader/TaskActions";
 import { wordChanges } from "@/features/reader/diff/word-changes";
 import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/task-action-slot";
-import { AutomationMark, BuiltinMark } from "./AutomationMark";
+import { AutomationMark, AutomationScopeTile, BuiltinMark } from "./AutomationMark";
 import { RunDays } from "./RunDays";
 
 export function AutomationWindow({ id, mode, canDock }: { id: string; mode: ReaderMode; canDock: boolean }) {
@@ -79,11 +79,13 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
     <header {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader border-transparent`}>
       <div className={`-mr-3 flex min-w-0 items-center overflow-x-clip pr-3 text-xs text-muted ${HEAD_MARK_GAP}`}>
         <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-2 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
+          {automation && <AutomationScopeTile project={automation.project} />}
           <div className={`flex flex-none items-center gap-0.5 narrow:gap-0 ${HEAD_ROW}`}>
             <TaskId id={id} />
             <InsertButton id={id} disabled={!automation}
               onInsert={() => automation ? automationInDraft({ id, name: automation.name }, { pressed: true }) : false} />
           </div>
+          {automation?.project === null && <Tag data-automation-mark="global">{t("scope.global")}</Tag>}
           {automation?.builtin && <BuiltinMark />}
           {automation && (automation.enabled && !automation.awaitingEnable
             ? <Tag data-automation-status="on">{t("group.on")}</Tag>
@@ -245,20 +247,15 @@ function FailedBand({ automation, attention }: {
   const { t, i18n } = useTranslation("automations");
   const setPane = useViewStore(state => state.setAutomationPane);
   const run = attention.run;
-  const last = run && automation.lastRun?.number === run.run ? automation.lastRun : null;
-  const detail = useRunDetail(automation.id, run?.run != null ? { number: run.run, version: last?.version } : null, true).data;
-  const failedOperation = detail?.operations.filter(operation => operation.failed &&
-    (run?.reasonKind === "ai_unavailable" ? operation.code === "ai_unavailable" : operation.name === "send" || operation.name === "fetch")).at(-1);
   const band = attention.band;
   if (!band) return null;
-  const recovery = run ? failureRecovery({ ...run, httpStatus: detail?.httpStatus ?? run.httpStatus,
-    destinationFailed: failedOperation?.name === "send" || failedOperation?.name === "fetch" }) : band;
-  const choices = (automation.live ?? automation.latest).facts.ai;
-  const alias = (failedOperation?.input as { ai?: unknown } | null | undefined)?.ai;
-  const ai = detail && detail.digest !== (automation.live ?? automation.latest).digest ? null
-    : choices.find(choice => choice.name === alias) ?? (choices.length === 1 ? choices[0] : null);
+  const version = automation.live ?? automation.latest;
+  const choices = version.facts.ai;
+  const ai = run?.digest === version.digest
+    ? choices.find(choice => choice.name === run.aiAlias) ?? (choices.length === 1 ? choices[0] : null) : null;
   const why = run && (ai && run.reasonKind === "ai_unavailable" ? t("band.aiUnavailable", { ai: aiName(ai) })
-    : reasonText(t, detail ?? last ?? run));
+    : reasonText(t, run));
+  const recovery = run ? failureRecovery(run) : band;
   const reason = "reason" in band ? t(band.reason) : null;
   const detailSentence = why ? failureSentence(why, t("sentenceEnd")) : null;
   const description = reason && detailSentence ? t("reason.withDetail", { reason, detail: detailSentence }) : reason ?? detailSentence;

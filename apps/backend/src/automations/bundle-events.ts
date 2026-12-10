@@ -51,7 +51,7 @@ export function bundleTaskMatch(db: DatabaseSync, config: AutomationConfig, even
 export const signalFilterMiss = { kind: 'event_not_matched', reason: 'The signal did not match the event filter' } as const;
 
 type EventSource = { event?: string; syntheticEvent?: unknown };
-export function bundleEventChoice(db: DatabaseSync, root: string, config: AutomationConfig, project: string,
+export function bundleEventChoice(db: DatabaseSync, root: string, config: AutomationConfig, project: string | null,
   automation: BundleAutomation | null, choice: EventSource, now: Date): ProgramAutomationEvent | null {
   const { on } = config;
   if (choice.syntheticEvent !== undefined) {
@@ -61,7 +61,7 @@ export function bundleEventChoice(db: DatabaseSync, root: string, config: Automa
     if (parsed.kind !== on.event) throw new Problem(PROBLEM_CODE.invalidInput, 'Use the event kind declared in config');
     if ('task' in parsed) {
       const task = db.prepare(`SELECT p.external_id AS project FROM tasks t JOIN tasks p ON p.id=t.project_task_id WHERE t.external_id=?`).get(parsed.task.id);
-      if (task?.project !== project) throw new Problem(PROBLEM_CODE.notFound, 'The event task does not exist in this project');
+      if (!task || (project !== null && task.project !== project)) throw new Problem(PROBLEM_CODE.notFound, 'The event task does not exist in this project');
     }
     return parsed;
   }
@@ -76,7 +76,7 @@ export function bundleScheduleTimes(config: AutomationConfig, after: Date, count
   return nextAutomationTimes(where.cron, config.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, after, count, before);
 }
 
-function* candidateEvents(db: DatabaseSync, root: string, config: AutomationConfig, project: string,
+function* candidateEvents(db: DatabaseSync, root: string, config: AutomationConfig, project: string | null,
   automation: BundleAutomation | null, now: Date, ref?: string): Iterable<ProgramAutomationEvent> {
   const { on } = config, row = automationEvents[on.event];
   const since = new Date(now.getTime() - WEEK_MS).toISOString();
@@ -112,7 +112,7 @@ function* candidateEvents(db: DatabaseSync, root: string, config: AutomationConf
   }
 }
 
-export function bundleEventCandidates(db: DatabaseSync, root: string, config: AutomationConfig, project: string,
+export function bundleEventCandidates(db: DatabaseSync, root: string, config: AutomationConfig, project: string | null,
   automation: BundleAutomation | null, now: Date): ProgramAutomationEvent[] {
   const events: ProgramAutomationEvent[] = [];
   const refs = new Set<string>();

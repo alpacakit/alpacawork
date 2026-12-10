@@ -397,6 +397,8 @@ const runListExtras = { tasks: z.array(automationRunTaskSchema), httpStatus: z.n
 export const automationRunSummarySchema = automationProgramRunSchema.omit({ report: true, output: true, operations: true })
   .extend(runListExtras);
 export type AutomationRunSummary = z.infer<typeof automationRunSummarySchema>;
+const lastRunSchema = automationRunSummarySchema.pick({ number: true, state: true, at: true, lastAt: true, httpStatus: true })
+  .extend({ tasks: z.array(automationRunTaskSchema.omit({ state: true })) });
 export const automationAttentionSchema = z.array(z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('failed'), at: date, run: positive, reason: z.string().nullable(), reasonKind: z.string().nullable() }),
   z.strictObject({ kind: z.enum(['disabled','awaiting_enable','stopping']), at: date }),
@@ -414,11 +416,13 @@ export const automationStatsSchema = z.strictObject({
 });
 export const automationProgramViewSchema = z.strictObject({
   builtin: name.nullable(),
-  id: automationIdSchema, project: taskIdSchema, name, hash: digestSchema, enabled: z.boolean(), disabledReason: z.string().nullable(),
+  id: automationIdSchema, project: taskIdSchema.nullable(), name, hash: digestSchema, enabled: z.boolean(), disabledReason: z.string().nullable(),
   latest: automationVersionSchema, live: automationVersionSchema.nullable(), awaitingEnable: z.boolean(),
   everEnabled: z.boolean(), nextAt: date.nullable(), day: automationDaySchema, week: automationWeekSchema, stats: automationStatsSchema,
   hook: z.strictObject({ exists: z.boolean() }), pendingSignal: z.strictObject({ count: positive, firstAt: date, lastAt: date }).nullable(),
-  lastRun: automationProgramRunSchema.nullable(), attention: automationAttentionSchema,
+  lastRun: lastRunSchema.extend({ event: automationEventReferenceSchema }).nullable(), attention: automationAttentionSchema,
+  failureDetails: z.strictObject({ digest: digestSchema, error: automationProgramErrorSchema.nullable(),
+    httpStatus: z.number().nullable(), destinationFailed: z.boolean(), aiAlias: z.string().nullable() }).nullable(),
 });
 export type AutomationProgramView = z.infer<typeof automationProgramViewSchema>;
 export const automationProgramViewResultSchema = z.strictObject({ automation: automationProgramViewSchema });
@@ -432,9 +436,7 @@ export const automationListEntrySchema = automationProgramViewSchema.pick({
   awaitingEnable: true, everEnabled: true, nextAt: true, day: true, stats: true, hook: true, pendingSignal: true, attention: true,
 }).extend({
   latest: listedVersion, live: listedVersion.nullable(),
-  lastRun: automationProgramRunSchema.pick({ number: true, state: true, at: true, lastAt: true }).extend({
-    tasks: z.array(automationRunTaskSchema.omit({ state: true })), httpStatus: z.number().nullable(),
-  }).nullable(),
+  lastRun: lastRunSchema.nullable(),
   week: automationWeekSchema.pick({ operations: true }),
 });
 export type AutomationListEntry = z.infer<typeof automationListEntrySchema>;
@@ -477,7 +479,7 @@ export const automationProgramInputs = {
     .refine(input => input.before === undefined || input.automation !== undefined && input.cursor === undefined,
       'Use before only with one automation and without a cursor'),
   operate: z.strictObject({ operation: z.enum(Object.keys(automationOperations) as [keyof typeof automationOperations, ...Array<keyof typeof automationOperations>]), input: automationJson }),
-  new: z.strictObject({ under: project, name, files: automationBundleSchema, sourceRequest }),
+  new: z.strictObject({ under: project.optional(), name, files: automationBundleSchema, sourceRequest }),
   save: expected.extend({ files: automationBundleSchema, sourceRequest }),
   pull: selection.extend({ version: digestSchema.optional() }),
   review: versionReference,
@@ -486,8 +488,8 @@ export const automationProgramInputs = {
   restore: expected.extend({ version: digestSchema }),
   version: expected,
   preview: eventChoice({ automation: automationIdSchema.optional(), under: project.optional(), files: automationBundleSchema.optional(),
-    run: z.boolean().optional(), trial: z.literal(true).optional() }).refine(value => value.automation ? value.under === undefined : !!value.under && !!value.files && !value.trial,
-    'Choose an automation or provide a project and files'),
+    run: z.boolean().optional(), trial: z.literal(true).optional() }).refine(value => value.automation ? value.under === undefined : !!value.files && !value.trial,
+    'Choose an automation or provide files'),
   try: eventChoice({ ...selection.shape, previewHash: digestSchema }),
   runNow: eventChoice(selection.shape),
   destination: z.strictObject({ under: project, name,
@@ -501,7 +503,7 @@ export const automationProgramRunsViewSchema = z.strictObject({
   runs: z.array(automationRunSummarySchema.extend({ automationId: automationIdSchema })),
   nextCursor: runCursor.nullable(),
 });
-export const automationProgramRunReceiptSchema = z.strictObject({ automation: z.strictObject({ id: automationIdSchema, project }),
+export const automationProgramRunReceiptSchema = z.strictObject({ automation: z.strictObject({ id: automationIdSchema, project: project.nullable() }),
   run: automationProgramRunSchema });
 export const automationDestinationListSchema = z.strictObject({
   destinations: z.array(z.strictObject({ name, host: z.string(), ready: z.boolean(), usedBy: z.array(z.strictObject({ id: automationIdSchema, name })) })),

@@ -13,16 +13,18 @@ export function bundleCalendar(db: DatabaseSync, input: CommandInput<'automation
   const { under = null } = input;
   if (scope !== null && under !== null && scope !== under) return { entries: [], truncated: false };
 
-  const schedules = db.prepare(`WITH RECURSIVE branch(id) AS (
-      SELECT id FROM tasks WHERE external_id=?
-      UNION SELECT t.id FROM tasks t JOIN branch ON t.parent_id=branch.id WHERE t.kind='project'
-    )
-    SELECT a.id, a.external_id, a.name, v.config FROM automations a
-    JOIN tasks p ON p.id=a.project_task_id
+  const project = scope ?? under;
+  const live = `SELECT a.id,a.external_id,a.name,a.number,v.config FROM automations a
     JOIN automation_versions v ON v.automation_id=a.id AND v.digest=a.live_digest
-    WHERE a.enabled=1 AND a.deleted=0 AND json_extract(v.config,'$.on.event')='schedule'
-      AND (? IS NULL OR p.external_id=?) AND (? IS NULL OR p.id IN branch)
-    ORDER BY a.number`).all(under, scope, scope, under);
+    WHERE a.enabled=1 AND a.deleted=0 AND json_extract(v.config,'$.on.event')='schedule'`;
+  const branch = `WITH RECURSIVE branch(id) AS (
+    SELECT id FROM tasks WHERE external_id=?
+    UNION SELECT t.id FROM tasks t JOIN branch ON t.parent_id=branch.id WHERE t.kind='project'
+  )`;
+  const schedules = project === null ? db.prepare(live + ' ORDER BY a.number').all()
+    : db.prepare(`${scope === null ? branch : ''} ${live}
+      AND a.project_task_id IN (${scope === null ? 'SELECT id FROM branch' : 'SELECT id FROM tasks WHERE external_id=?'})
+      UNION ALL ${live} AND a.project_task_id IS NULL ORDER BY number`).all(project);
   if (!schedules.length) return { entries: [], truncated: false };
 
   const start = new Date(input.start), end = new Date(input.end);

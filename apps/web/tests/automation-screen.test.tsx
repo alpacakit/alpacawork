@@ -12,7 +12,7 @@ import { AutomationAttentionRows } from "../src/features/automations/AttentionRo
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
 import { dayCounts } from "../src/features/automations/words";
 import { automation, listOf, run, seedAutomations, seedOne, serverPreview, serverRun, serverSignal, version } from "./automation-fixture";
-import { screenData, TestWorkspace, tree } from "./fixtures";
+import { project, screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); });
@@ -56,6 +56,29 @@ const unread = { state: "fix" as const, findings: [{ level: "must" as const, fil
 const opened = (id: string) => { useViewStore.setState({ automation: { id, pane: "about" } }); };
 const windowOn = (data: ReturnType<typeof screenData>, id: string) =>
   render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="docked" canDock={false} /></TestWorkspace>);
+
+test("a failed run keeps its explanation in the overview and fetches its content once when expanded", async () => {
+  const data = screenData();
+  const failed = run(4, { automationId: failing.id, state: "failed", httpStatus: 503, reasonKind: "program_failed" });
+  const one = { ...failing, attention: [{ kind: "failed" as const, at: failed.at, run: failed.number, reasonKind: "program_failed",
+    reasonText: null, httpStatus: 503, destinationFailed: true }] };
+  seedAutomations(data, listOf([one]), { [one.id]: [failed] });
+  const read = vi.spyOn(api, "request").mockResolvedValue({ run: { ...serverRun(4, "live"), state: "failed", report: "Synthetic delivery report" }, event: null });
+  opened(one.id);
+  windowOn(data, one.id);
+  expect(text("[data-automation-failure-reason]")).toContain("503");
+  const reads = () => read.mock.calls.filter(([path]) => path.includes("automation/run/get"));
+  expect(reads()).toHaveLength(0);
+  fireEvent.click(document.querySelector('[data-automation-pane="log"]')!);
+  expect(reads()).toHaveLength(0);
+  const expand = document.querySelector("[data-automation-run-open]")!;
+  fireEvent.click(expand);
+  await waitFor(() => expect(text("[data-automation-run-detail]")).toContain("Synthetic delivery report"));
+  fireEvent.click(expand);
+  fireEvent.click(expand);
+  expect(text("[data-automation-run-detail]")).toContain("Synthetic delivery report");
+  expect(reads()).toHaveLength(1);
+});
 
 test("the description orders the relevant stages and opens input and output details on request", () => {
   const data = screenData();
@@ -417,6 +440,26 @@ test("empty or builtin-only automation list offers direct create and example pro
   expect(text("[data-automation-empty]")).not.toContain("No automations yet");
   expect(document.querySelector("[data-automation-empty-create]")).not.toBeNull();
   expect(document.querySelectorAll("[data-warm-example]")).toHaveLength(3);
+});
+
+test("both scope tiles remain visible after selecting a project, including in its automation window", () => {
+  const data = screenData(tree({ tasks: [project({ id: "P1", title: "Operations" }), project({ id: "P2", title: "Planning" })] }));
+  const globalAuto = automation({ id: "A1", project: null, builtin: "instruction-lessons", name: "Pick up reusable guidance" });
+  const projAuto = automation({ id: "A2", project: "P1", builtin: null, name: "Nightly check" });
+  seedAutomations(data, listOf([globalAuto, projAuto]));
+  useViewStore.getState().showAutomations({ tab: "list" });
+  const { unmount } = render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+  expect(text("[data-automation-row='A1']")).toContain("Built-in");
+  expect(document.querySelector("[data-automation-row='A1'] [aria-label='Global']")).not.toBeNull();
+  const projectTile = () => document.querySelector("[data-automation-row='A2'] [aria-label='Operations']");
+  expect(projectTile()).not.toBeNull();
+  act(() => useViewStore.getState().setProject("P1"));
+  expect(projectTile()).not.toBeNull();
+  expect(document.querySelector("[data-automation-row='A1'] [aria-label='Global']")).not.toBeNull();
+  unmount();
+  opened(projAuto.id);
+  windowOn(data, projAuto.id);
+  expect(document.querySelector("[data-project-tile][aria-label='Operations']")).not.toBeNull();
 });
 
 test("automation list and detail window display cumulative calls, execution time, and tokens", () => {

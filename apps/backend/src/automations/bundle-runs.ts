@@ -279,32 +279,42 @@ function bundleRunView(db: DatabaseSync, key: RunKey, row: DbRow): AutomationPro
     operations: operationViews(db, key), output: json(data?.output, []) });
 }
 
-type RunListDetails = Pick<AutomationRunSummary, 'tasks' | 'httpStatus'>;
+type RunListDetails = Pick<AutomationRunSummary, 'tasks' | 'httpStatus'> & {
+  destinationFailed: boolean;
+  aiAlias: string | null;
+};
 
 /** Read only the evidence used by list rows, for the whole page. */
-function runListDetails(db: DatabaseSync, page: DbRow[], withTaskState: boolean): Map<string, RunListDetails> {
+function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutputValue, SQLOutputValue]>, forView: 'history' | 'list' | 'overview'): Map<string, RunListDetails> {
   const details = new Map<string, RunListDetails>();
   if (!page.length) return details;
-  const keys = JSON.stringify(page.map(row => [row.automation_id, row.number]));
   const rows = db.prepare(`WITH page(automation_id,number) AS (
       SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)
     )
-    SELECT o.automation_id,o.run_number,o.name,o.requested_task_id AS task_id,
-      json_extract(d.data,'$.input.title') AS title,json_extract(d.data,'$.result.status') AS status,
-      ${withTaskState ? 't.base_state,t.hold' : 'NULL AS base_state,NULL AS hold'}
+    SELECT o.automation_id,o.run_number,o.name,o.code,o.requested_task_id AS task_id,
+      CASE WHEN o.name='tasks.create' THEN json_extract(d.data,'$.input.title') END AS title,
+      CASE WHEN o.name IN ('send','fetch') THEN json_extract(d.data,'$.result.status') END AS status,
+      ${forView === 'overview' ? "CASE WHEN o.code='ai_unavailable' THEN json_extract(d.data,'$.input.ai') END AS ai_alias," : ''}
+      ${forView === 'history' ? 't.base_state,t.hold' : 'NULL AS base_state,NULL AS hold'}
     FROM page JOIN automation_operations o ON o.automation_id=page.automation_id AND o.run_number=page.number
     LEFT JOIN automation_operation_data d ON d.operation_id=o.id
-    ${withTaskState ? "LEFT JOIN tasks t ON o.name='tasks.create' AND t.external_id=o.requested_task_id AND t.lifecycle<>'deleted'" : ''}
+    ${forView === 'history' ? "LEFT JOIN tasks t ON o.name='tasks.create' AND t.external_id=o.requested_task_id AND t.lifecycle<>'deleted'" : ''}
     WHERE (o.name='tasks.create' AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
-      (o.name IN ('send','fetch') AND o.outcome='failed')
-    ORDER BY o.automation_id,o.run_number,o.ordinal,o.id`).all(keys);
+      (o.outcome='failed' AND (o.name IN ('send','fetch')
+        ${forView === 'overview' ? "OR (o.name IN ('ai.ask','tasks.create') AND o.code='ai_unavailable')" : ''}))
+    ORDER BY o.automation_id,o.run_number,o.ordinal,o.id`).all(JSON.stringify(page));
   for (const row of rows) {
     const key = runKey(row.automation_id, row.run_number);
-    const item = details.get(key) ?? { tasks: [], httpStatus: null };
-    if (row.name === 'tasks.create') {
+    const item = details.get(key) ?? { tasks: [], httpStatus: null, destinationFailed: false, aiAlias: null };
+    if (row.name === 'tasks.create' && row.task_id !== null) {
       item.tasks.push({ id: String(row.task_id), title: text(row.title) ?? '', state: row.base_state === null ? null
         : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }) });
-    } else item.httpStatus = typeof row.status === 'number' ? row.status : null;
+    } else if (row.name === 'send' || row.name === 'fetch') {
+      item.destinationFailed = true;
+      item.httpStatus = typeof row.status === 'number' ? row.status : null;
+    }
+    if (forView === 'overview' && row.code === 'ai_unavailable')
+      item.aiAlias = text(row.ai_alias);
     details.set(key, item);
   }
   return details;
@@ -327,13 +337,13 @@ function decodeRunCursor(cursor: string | undefined) {
 export function bundleRunsPage(db: DatabaseSync, { automation, task, scope, under, ids, limit, before, cursor }: RunsPage) {
   const after = decodeRunCursor(cursor);
   const owners: [string, ...string[]][] = [];
-  if (scope !== null) owners.push(['a.project_task_id=(SELECT id FROM tasks WHERE external_id=?)', scope]);
-  if (under !== undefined) owners.push([`a.project_task_id IN (
+  if (scope !== null) owners.push(['(a.project_task_id=(SELECT id FROM tasks WHERE external_id=?) OR a.project_task_id IS NULL)', scope]);
+  if (under !== undefined) owners.push([`(a.project_task_id IS NULL OR a.project_task_id IN (
     WITH RECURSIVE branch(id) AS (
       SELECT id FROM tasks WHERE external_id=?
       UNION SELECT t.id FROM tasks t JOIN branch ON t.parent_id=branch.id WHERE t.kind='project'
     ) SELECT id FROM branch
-  )`, under]);
+  ))`, under]);
   if (ids) owners.push(['a.external_id IN (SELECT value FROM json_each(?))', JSON.stringify(ids)]);
   const ownerConditions = owners.map(([sql]) => sql);
   const ownerArgs = owners.flatMap(([, ...values]) => values);
@@ -371,11 +381,13 @@ export function bundleRunsPage(db: DatabaseSync, { automation, task, scope, unde
     r.trigger_result,r.summary,r.notify,r.error,a.external_id AS automation_external_id,a.number AS automation_number
     FROM ${from} ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''} ORDER BY ${order} LIMIT ?`).all(...args);
   const page = rows.slice(0, limit), last = page.at(-1);
-  const details = runListDetails(db, page, true);
+  const details = runListDetails(db, page.map(row => [row.automation_id!, row.number!]), 'history');
   return {
-    runs: page.map(row => ({ ...automationRunSummarySchema.parse({ ...runFields(row),
-      ...details.get(runKey(row.automation_id, row.number)) ?? { tasks: [], httpStatus: null } }),
-      automationId: String(row.automation_external_id) })),
+    runs: page.map(row => {
+      const evidence = details.get(runKey(row.automation_id, row.number));
+      return { ...automationRunSummarySchema.parse({ ...runFields(row), tasks: evidence?.tasks ?? [],
+        httpStatus: evidence?.httpStatus ?? null }), automationId: String(row.automation_external_id) };
+    }),
     nextCursor: rows.length > limit && last
       ? Buffer.from(JSON.stringify([last.at, last.automation_number, last.number])).toString('base64url') : null,
   };
@@ -418,9 +430,16 @@ function weekOperations(row: DbRow | undefined, inWeek: ReturnType<typeof weekDa
 function recentBundleWeek(db: DatabaseSync, automation: BundleAutomation, timezone: string, now: Date): AutomationProgramView['week'] {
   const { since } = weekRange(now);
   const inWeek = weekDay(timezone, now);
-  const rows = db.prepare(`SELECT at,run_started_at,finished_at,state,reason_kind,folded_matches FROM automation_runs
-    WHERE automation_id=? AND mode='live' AND (last_at>=? OR run_started_at>=? OR finished_at>=?)`)
-    .iterate(automation.uuid, since, since, since);
+  const rows = db.prepare(`SELECT at,run_started_at,finished_at,state,reason_kind,folded_matches FROM (
+    SELECT number,at,run_started_at,finished_at,state,reason_kind,folded_matches FROM automation_runs
+      WHERE automation_id=? AND mode='live' AND last_at>=?
+    UNION
+    SELECT number,at,run_started_at,finished_at,state,reason_kind,folded_matches FROM automation_runs
+      WHERE automation_id=? AND mode='live' AND run_started_at>=?
+    UNION
+    SELECT number,at,run_started_at,finished_at,state,reason_kind,folded_matches FROM automation_runs
+      WHERE automation_id=? AND mode='live' AND finished_at>=?
+  )`).iterate(automation.uuid, since, automation.uuid, since, automation.uuid, since);
   let matched = 0, started = 0, done = 0, skipped = 0, failed = 0, stopped = 0, busiestDay = 0;
   const startsByDay = new Map<string, number>(), skippedBy = new Map<string, number>();
   const operations = weekOperations(recentBundleActions(db, JSON.stringify([automation.uuid]), now).get(automation.uuid), inWeek);
@@ -494,9 +513,11 @@ function bundleReadStates(db: DatabaseSync, uuids: string) {
   return new Map(rows.map(row => [String(row.id), row]));
 }
 
+type Failure = Extract<AutomationProgramView['attention'][number], { kind: 'failed' }>;
+
 function bundleBaseView(a: BundleAutomation, row: DbRow, savedAt: string) {
   const attention: AutomationProgramView['attention'] = [];
-  const failure = json<AutomationProgramView['attention'][number] | null>(row.failure, null);
+  const failure = json<Failure | null>(row.failure, null);
   if (failure) attention.push(failure);
   if ((a.disabledReason === 'consecutive_failures' || a.disabledReason === 'program_contract_changed') && row.changed)
     attention.push({ kind: 'disabled', at: String(row.changed) });
@@ -516,15 +537,34 @@ const rowStats = (row: DbRow) => ({
   tokens: Number(row.total_tokens ?? 0),
 });
 
-export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAutomation, now: Date, includeSource = false): AutomationProgramView {
-  const latest = bundleVersionView(db, root, a, a.latest, now, includeSource);
-  const live = a.live ? a.latest === a.live ? latest : bundleVersionView(db, root, a, a.live, now, includeSource) : null;
+function lastRunSummary(run: DbRow, details: Map<string, RunListDetails>): NonNullable<AutomationListEntry['lastRun']> {
+  const evidence = details.get(runKey(run.automation_id, run.number));
+  return { number: Number(run.number), state: run.state as AutomationRunSummary['state'], at: String(run.at), lastAt: String(run.last_at),
+    tasks: evidence?.tasks.map(({ id, title }) => ({ id, title })) ?? [], httpStatus: evidence?.httpStatus ?? null };
+}
+
+export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAutomation, now: Date,
+  includeSource = false, readScope: string | null = null): AutomationProgramView {
+  const latest = bundleVersionView(db, root, a, a.latest, now, includeSource, readScope);
+  const live = a.live ? a.latest === a.live ? latest : bundleVersionView(db, root, a, a.live, now, includeSource, readScope) : null;
   const { when, limits } = (live ?? latest).facts;
   const ids = JSON.stringify([a.uuid]), state = bundleReadStates(db, ids).get(a.uuid)!;
   const day = recentBundleDays(db, ids, now).get(a.uuid)!;
+  const base = bundleBaseView(a, state, latest.savedAt);
+  const failedNumber = base.attention.find(item => item.kind === 'failed')?.run ?? null;
+  const rows = db.prepare(`SELECT automation_id,number,state,at,last_at,trigger_kind,trigger_ref,manual,digest,error
+    FROM automation_runs WHERE automation_id=? AND number IN (?,?)`).all(a.uuid, state.last_run_number ?? null, failedNumber);
+  const details = runListDetails(db, rows.map(row => [a.uuid, row.number!]), 'overview');
+  const run = rows.find(row => row.number === state.last_run_number);
+  const failedRun = rows.find(row => row.number === failedNumber);
+  const failure = details.get(runKey(a.uuid, failedNumber));
   return {
-    ...bundleBaseView(a, state, latest.savedAt), latest, live, day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 }, stats: rowStats(state),
-    lastRun: state.last_run_number === null ? null : readBundleRun(db, a, Number(state.last_run_number)),
+    ...base, latest, live, stats: rowStats(state),
+    day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
+    lastRun: run ? { ...lastRunSummary(run, details), event: { kind: run.trigger_kind as AutomationRunSummary['event']['kind'],
+      ref: String(run.trigger_ref), manual: Boolean(run.manual) } } : null,
+    failureDetails: failedRun ? { digest: String(failedRun.digest), error: json(failedRun.error, null),
+      httpStatus: failure?.httpStatus ?? null, destinationFailed: failure?.destinationFailed ?? false, aiAlias: failure?.aiAlias ?? null } : null,
     week: recentBundleWeek(db, a, limits.timezone, now),
   };
 }
@@ -534,10 +574,10 @@ export function bundleListEntries(db: DatabaseSync, automations: BundleAutomatio
   const ids = JSON.stringify(automations.map(a => a.uuid));
   const versions = listedBundleVersions(db, ids), states = bundleReadStates(db, ids);
   const days = recentBundleDays(db, ids, now), actions = recentBundleActions(db, ids, now);
-  const keys = JSON.stringify([...states.values()].filter(row => row.last_run_number !== null).map(row => [row.id, row.last_run_number]));
+  const keys = [...states.values()].filter(row => row.last_run_number !== null).map(row => [row.id!, row.last_run_number!] as const);
   const lastRuns = db.prepare(`SELECT r.automation_id,r.number,r.state,r.at,r.last_at
-    FROM json_each(?) i JOIN automation_runs r ON r.automation_id=json_extract(i.value,'$[0]') AND r.number=json_extract(i.value,'$[1]')`).all(keys);
-  const details = runListDetails(db, lastRuns, false);
+    FROM json_each(?) i JOIN automation_runs r ON r.automation_id=json_extract(i.value,'$[0]') AND r.number=json_extract(i.value,'$[1]')`).all(JSON.stringify(keys));
+  const details = runListDetails(db, keys, 'list');
   const byOwner = new Map(lastRuns.map(row => [row.automation_id, row]));
   return automations.map(a => {
     const saved = versions.get(a.uuid)!;
@@ -546,15 +586,11 @@ export function bundleListEntries(db: DatabaseSync, automations: BundleAutomatio
     const day = days.get(a.uuid)!;
     const state = states.get(a.uuid)!;
     const run = byOwner.get(a.uuid);
-    const evidence = run && details.get(runKey(run.automation_id, run.number));
     return { ...bundleBaseView(a, state, latest.savedAt), latest: latest.view, live,
       day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
       stats: rowStats(state),
       week: { operations: weekOperations(actions.get(a.uuid), weekDay(timezone, now)) },
-      lastRun: run ? {
-        number: Number(run.number), state: run.state as AutomationRunSummary['state'], at: String(run.at), lastAt: String(run.last_at),
-        tasks: evidence ? evidence.tasks.map(({ id, title }) => ({ id, title })) : [], httpStatus: evidence?.httpStatus ?? null,
-      } : null,
+      lastRun: run ? lastRunSummary(run, details) : null,
     };
   });
 }

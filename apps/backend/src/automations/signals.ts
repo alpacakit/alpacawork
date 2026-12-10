@@ -97,7 +97,7 @@ export function canonicalTriggerJson(value: AutomationSignalData[string]): strin
   return JSON.stringify(value);
 }
 
-export function signalTarget(db: DatabaseSync, id: string, caller: Caller): string {
+export function signalTarget(db: DatabaseSync, id: string, caller: Caller): string | null {
   const { project } = readBundleAutomation(db, id);
   if (caller.kind === 'run' && taskOrigin(readTask(db, caller.taskId, 'none').meta.log))
     throw new Problem(PROBLEM_CODE.forbidden, 'A Run of an automation-created task cannot send a signal',

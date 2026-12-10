@@ -139,7 +139,7 @@ function decodeRunEvent(row: Record<string, unknown>): TaskEvent {
       'event.title': title, 'event.description': description } };
 }
 
-function readRunEvent(db: DatabaseSync, where: string, ...values: (number | string)[]): TaskEvent[] {
+function readRunEvent(db: DatabaseSync, where: string, ...values: (number | string | null)[]): TaskEvent[] {
   const row = db.prepare(`SELECT e.id,e.event_sequence,e."to" AS state,e.at AS run_at,
     t.external_id,t.title AS task_title,p.external_id AS project,${runFacts} ${runRows} WHERE ${where}`).get(...values);
   return row ? [decodeRunEvent(row)] : [];
@@ -151,18 +151,20 @@ export function readTaskEvents(db: DatabaseSync, sequence: number): TaskEvent[] 
   return row ? decodeEvent(row) : readRunEvent(db, 'e.event_sequence=?', sequence);
 }
 
-export function readTaskEventReference(db: DatabaseSync, project: string, ref: string): TaskEvent[] {
-  if (/^R[0-9]+\.(running|succeeded|failed|stopped)$/.test(ref)) return readRunEvent(db, 'p.external_id=? AND e.id=?', project, ref);
-  const row = db.prepare(`SELECT ${eventColumns} ${eventRows} WHERE p.external_id=? AND l.id=? AND ${relevantRecords}`).get(project, ref);
+export function readTaskEventReference(db: DatabaseSync, project: string | null, ref: string): TaskEvent[] {
+  if (/^R[0-9]+\.(running|succeeded|failed|stopped)$/.test(ref))
+    return readRunEvent(db, '(? IS NULL OR p.external_id=?) AND e.id=?', project, project, ref);
+  const row = db.prepare(`SELECT ${eventColumns} ${eventRows} WHERE (? IS NULL OR p.external_id=?) AND l.id=? AND ${relevantRecords}`)
+    .get(project, project, ref);
   return row ? decodeEvent(row) : [];
 }
 
-export function* recentTaskEvents(db: DatabaseSync, project: string, since: string, until: string): Iterable<TaskEvent> {
+export function* recentTaskEvents(db: DatabaseSync, project: string | null, since: string, until: string): Iterable<TaskEvent> {
   const rows = db.prepare(`SELECT ${eventColumns},NULL AS run_record,NULL AS run_words,NULL AS instruction_title,
     NULL AS run_origin,NULL AS run_requested,NULL AS run_task_state,NULL AS run_at,${recordedAt} AS sort_time ${eventRows}
-    WHERE p.external_id=? AND ${recordedAt} BETWEEN julianday(?) AND julianday(?) AND ${relevantRecords}
+    WHERE (? IS NULL OR p.external_id=?) AND ${recordedAt} BETWEEN julianday(?) AND julianday(?) AND ${relevantRecords}
     UNION ALL SELECT ${runColumns},e.at,julianday(e.at) ${runRows}
-    WHERE p.external_id=? AND julianday(e.at) BETWEEN julianday(?) AND julianday(?)
-    ORDER BY sort_time DESC,event_sequence DESC`).iterate(project, since, until, project, since, until);
+    WHERE (? IS NULL OR p.external_id=?) AND julianday(e.at) BETWEEN julianday(?) AND julianday(?)
+    ORDER BY sort_time DESC,event_sequence DESC`).iterate(project, project, since, until, project, project, since, until);
   for (const row of rows) yield* row.run_record === null ? decodeEvent(row) : [decodeRunEvent(row)];
 }

@@ -95,7 +95,7 @@ function StopRun({ automation, run }: { automation: string; run: Run }) {
  */
 function RunOpened({ automation, run, facts }: { automation: string; run: Run; facts: Facts }) {
   const { t } = useTranslation("automations");
-  const detail = useRunDetail(automation, run, true);
+  const detail = useRunDetail(automation, run);
   return <div data-automation-run-detail className="mb-2.5 rounded-md border border-line bg-well/40 p-3 text-sm narrow:mb-3">
     {detail.error ? <ReadFailure what={t("runs.detailFailed")} error={detail.error} retry={() => detail.refetch()} />
       : !detail.data ? <PendingRegion pending shape="rows" />

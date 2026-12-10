@@ -1,5 +1,12 @@
 [
   {
+    "file": "packages/db/src/automation-stats.ts",
+    "sql": "UPDATE automations SET total_calls = total_calls + ?, total_duration_ms = total_duration_ms + ?, total_tokens = total_tokens + ? WHERE {{}} = ?",
+    "table": "automations",
+    "line": 21,
+    "status": "touch"
+  },
+  {
     "file": "packages/db/src/control-migration-snapshot.ts",
     "sql": "INSERT INTO control_migration_evidence(source_id,table_name,source_rowid,cells) VALUES (?,?,?,?)",
     "table": "control_migration_evidence",
@@ -323,9 +330,9 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "UPDATE automation_runs SET state=CASE WHEN run_started_at IS NULL THEN 'skipped' ELSE 'stopped' END, phase=NULL,attempt=NULL,finished_at=?,version=version+1,reason_kind='off',reason='Preserved from the stopped workspace' WHERE state='running' RETURNING automation_id,number",
+    "sql": "UPDATE automation_runs SET state=CASE WHEN run_started_at IS NULL THEN 'skipped' ELSE 'stopped' END, phase=NULL,attempt=NULL,finished_at=?,version=version+1,reason_kind='off',reason='Preserved from the stopped workspace' WHERE state='running' RETURNING automation_id,number,mode,count,started_at",
     "table": "automation_runs",
-    "line": 209,
+    "line": 219,
     "status": "touch"
   },
   {
@@ -505,14 +512,20 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
-    "sql": "INSERT INTO automation_versions(automation_id,digest,contract_version,saved_at,saved_by,files,config,docs,parts,ai_uses,direct_fetch,review) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(automation_id,digest) DO NOTHING",
+    "sql": "INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,?,?) ON CONFLICT(digest) DO NOTHING",
+    "table": "automation_bundles",
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/automations/bundle-store.ts",
+    "sql": "INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,review) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(automation_id,digest) DO NOTHING",
     "table": "automation_versions",
     "line": 141,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
-    "sql": "INSERT INTO automation_changes(automation_id,revision,previous_revision,kind,actor,digest,acknowledgement,message_id,badge_match,at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+    "sql": "INSERT INTO automation_changes(automation_id,revision,kind,actor,digest,acknowledgement,message_id,badge_match,at) VALUES (?,?,?,?,?,?,?,?,?)",
     "table": "automation_changes",
     "line": 161,
     "status": "touch"
@@ -526,7 +539,7 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
-    "sql": "UPDATE automation_previews SET automation_id=? WHERE project_task_id=? AND automation_id IS NULL AND digest=?",
+    "sql": "UPDATE automation_previews SET automation_id=? WHERE project_task_id IS ? AND automation_id IS NULL AND digest=?",
     "table": "automation_previews",
     "line": 176,
     "status": "touch"

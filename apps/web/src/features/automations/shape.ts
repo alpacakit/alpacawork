@@ -124,7 +124,9 @@ export type RunDetail = z.infer<typeof runDetailSchema>;
  * failure names the run that failed and why (later runs may have been skipped since, for other reasons).
  */
 export const attentionSchema = z.object({ kind: z.enum(["failed", "disabled", "awaiting_enable", "stopping"]), at,
-  run: z.number().nullable(), reasonKind: z.string().nullable(), reasonText: z.string().nullable(), httpStatus: z.number().nullable().optional() });
+  run: z.number().nullable(), reasonKind: z.string().nullable(), reasonText: z.string().nullable(), httpStatus: z.number().nullable().optional(),
+  digest: z.string().optional(), error: automationProgramErrorSchema.nullable().optional(),
+  destinationFailed: z.boolean().optional(), aiAlias: z.string().nullable().optional() });
 export type Attention = z.infer<typeof attentionSchema>;
 
 /** The last 24 hours of live runs: completed, failed, skipped, and tasks created. */
@@ -139,7 +141,7 @@ export const weekSchema = z.object({ matched: z.number(), started: z.number(), d
   skippedBy: z.array(z.object({ reason: z.string(), count: z.number() })), busiestDay: z.number(), operations: z.array(z.enum(["notify", "tasks.comment"])) });
 
 export const automationSchema = z.object({
-  id: z.string(), project: z.string(), name: z.string(), enabled: z.boolean(), deleted: z.boolean().optional(),
+  id: z.string(), project: z.string().nullable(), name: z.string(), enabled: z.boolean(), deleted: z.boolean().optional(),
   /** Why it is off when it went off by itself (failures one after another, the SDK changed…): a kind with words. */
   disabledReason: z.string().nullable(),
   builtin: z.string().nullable(),
@@ -152,7 +154,8 @@ export const automationSchema = z.object({
   everEnabled: z.boolean(),
   hook: z.object({ exists: z.boolean() }),
   pendingSignal: z.object({ count: z.number(), firstAt: at, lastAt: at }).nullable(),
-  lastRun: runSchema.nullable(),
+  lastRun: runSchema.pick({ number: true, state: true, at: true, lastAt: true, event: true, httpStatus: true })
+    .extend({ tasks: z.array(z.object({ id: z.string(), title: z.string() })) }).nullable(),
   /** The next times it runs by the clock (on), or would (off). */
   next: z.array(at),
   attention: z.array(attentionSchema),

@@ -276,12 +276,23 @@ export class BundleRuntime {
     return null;
   }
 
+  private resolveRunProject(project: { id: string; uuid: string } | null, event: ProgramAutomationEvent): { id: string; uuid: string } | null {
+    if (project) return project;
+    if (!('task' in event)) return null;
+    return bundleNowRead(this.root, db => {
+      const row = db.prepare('SELECT p.id, p.external_id FROM tasks t JOIN tasks p ON p.id=t.project_task_id WHERE t.external_id=?').get(event.task.id);
+      return row ? { id: String(row.external_id), uuid: String(row.id) } : null;
+    });
+  }
+
   private async execute(run: ClaimedRun, stop: AbortSignal) {
     let result: BundleCompletion;
     let cwd: string | undefined;
     let refusal: { kind: string; reason: string } | null = null;
+    const baseProject = run.automation.project !== null && run.automation.projectUuid !== null
+      ? { id: run.automation.project, uuid: run.automation.projectUuid } : null;
     const operate = createBundleOperator(this.root, {
-      project: { id: run.automation.project, uuid: run.automation.projectUuid }, automation: run.automation, config: run.version.config,
+      project: this.resolveRunProject(baseProject, run.event), automation: run.automation, config: run.version.config,
       event: run.event, target: { runNumber: run.key.number, revision: run.revision, digest: run.version.digest, trial: run.trial },
       permit: (db, phase) => this.isCurrent(db, run, phase),
     }, this.operations);
@@ -378,7 +389,7 @@ export class BundleRuntime {
     return result;
   }
 
-  async preview(project: string, automation: BundleAutomation | null, version: PreparedAutomationVersion, event: ProgramAutomationEvent,
+  async preview(project: string | null, automation: BundleAutomation | null, version: PreparedAutomationVersion, event: ProgramAutomationEvent,
     by: TaskActor, executeRun: boolean, trial = false) {
     const deadline = Date.now() + START_MS;
     const hasSlot = () => bundleNowRead(this.root, db => {
@@ -404,7 +415,7 @@ export class BundleRuntime {
     try {
       const at = new Date().toISOString();
       const projectUuid = await this.write(db => {
-        const projectUuid = bundleProject(db, project);
+        const projectUuid = project === null ? null : bundleProject(db, project);
         db.prepare('INSERT INTO automation_previews(id,project_task_id,automation_id,digest,event,attempt,at) VALUES (?,?,?,?,?,?,?)')
           .run(uuid, projectUuid, automation?.uuid ?? null, version.digest, JSON.stringify(event), JSON.stringify(attempt), at);
         return projectUuid;
@@ -414,8 +425,9 @@ export class BundleRuntime {
       const permit: BundleOperationContext['permit'] = (db, phase) => !stop.signal.aborted && generation === restoreId(this.root) &&
         !!db.prepare("SELECT 1 FROM automation_previews WHERE id=? AND result IS NULL AND json_extract(attempt,'$.phase')=?").get(uuid, phase)
         && (!automation || !readBundleAutomation(db, automation.id).deleted);
+      const baseProject = project !== null && projectUuid !== null ? { id: project, uuid: projectUuid } : null;
       const operate = createBundleOperator(this.root, {
-        project: { id: project, uuid: projectUuid }, automation, config: version.config, event, target: { previewId: uuid }, permit,
+        project: this.resolveRunProject(baseProject, event), automation, config: version.config, event, target: { previewId: uuid }, permit,
       }, this.operations);
       this.openGrant(uuid, operate, stop.signal);
       const result = await runAutomationBundle({ entry, cwd, event, preview: true, previewRun: executeRun,

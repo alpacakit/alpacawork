@@ -49,8 +49,8 @@ function reviewed(context: Context) {
   return context.bundleReviews;
 }
 const includeSource = (context: Context) => caller(context).kind === 'human';
-const view = (db: DatabaseSync, root: string, a: BundleAutomation, context: Context) =>
-  ({ automation: bundleAutomationView(db, root, a, new Date(), includeSource(context)) });
+const view = (db: DatabaseSync, root: string, a: BundleAutomation, context: Context, scope: string | null = null) =>
+  ({ automation: bundleAutomationView(db, root, a, new Date(), includeSource(context), scope) });
 
 function bundleTriggerWrite<T>(root: string, id: string, context: Context,
   run: (db: DatabaseSync, automation: BundleAutomation, now: Date, opId: string) => T): T {
@@ -81,7 +81,8 @@ async function saved(root: string, input: CommandInput<'automation/new'> | Comma
   const opId = context.opId;
   if (!opId) throw new Error('Automation save must have an operation ID');
   const by = actor(context);
-  const operation = 'under' in input ? 'automation/new' : 'automation/save';
+  const isNew = 'name' in input;
+  const operation = isNew ? 'automation/new' : 'automation/save';
   const fingerprint = createHash('sha256').update(JSON.stringify([input, by])).digest('hex');
   const request = bundleNowWrite(root, db => {
     const previous = db.prepare(`SELECT r.*,a.external_id FROM automation_save_requests r JOIN automations a
@@ -93,8 +94,8 @@ async function saved(root: string, input: CommandInput<'automation/new'> | Comma
     if (db.prepare('SELECT 1 FROM cli_operations WHERE op_id=? UNION ALL SELECT 1 FROM file_operations WHERE op_id=?').get(opId, opId))
       throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to a different save');
     const bundle = prepareAutomationVersion(root, input.files), at = new Date().toISOString();
-    const result = 'under' in input
-      ? createBundleAutomation(db, input.under, input.name, bundle, by, at, messageFor(db, context, input.sourceRequest, 'new'))
+    const result = isNew
+      ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, messageFor(db, context, input.sourceRequest, 'new'))
       : saveBundleAutomation(db, editableBundleAutomation(db, input.automation, input.expectedHash), bundle, by, at,
         messageFor(db, context, input.sourceRequest, input.automation));
     db.prepare('INSERT INTO automation_save_requests VALUES (?,?,?,?)').run(opId, fingerprint, result.automation.uuid, bundle.digest);
@@ -153,10 +154,10 @@ function destinationHeader(input: string | undefined) {
 }
 
 function automationRead(root: string, context: Context, act: 'automation.get' | 'automation.run.get' | 'automation.pull' | 'automation.versions',
-  id: string, work: (db: DatabaseSync, a: BundleAutomation) => unknown) {
+  id: string, work: (db: DatabaseSync, a: BundleAutomation, scope: string | null) => unknown) {
   return bundleNowRead(root, db => {
     const { readScope } = authorize(db, caller(context), { name: act }, { task: null, quote: null });
-    return work(db, readBundleAutomation(db, id, readScope));
+    return work(db, readBundleAutomation(db, id, readScope), readScope);
   });
 }
 
@@ -199,7 +200,7 @@ export const bundleCommands = {
     act: () => ({ action: { name: 'automation.save' }, task: null }), journaled: true, limit: bodyLimit, run: saved,
   },
   'automation/get': {
-    run: (root, input, context) => automationRead(root, context, 'automation.get', input.automation, (db, a) => view(db, root, a, context)),
+    run: (root, input, context) => automationRead(root, context, 'automation.get', input.automation, (db, a, scope) => view(db, root, a, context, scope)),
   },
   'automation/pull': {
     run: (root, input, context) => automationRead(root, context, 'automation.pull', input.automation, (db, a) => {
@@ -227,7 +228,7 @@ export const bundleCommands = {
         count(*) FILTER(WHERE o.name IN ('fetch','send') AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done') AS outside
         FROM automation_operations o
         WHERE o.workspace_day=? AND o.name IN ('ai.ask','fetch','send')
-        ${project === null ? '' : 'AND o.project_task_id=(SELECT id FROM tasks WHERE external_id=?)'}`)
+        ${project === null ? '' : 'AND (o.project_task_id=(SELECT id FROM tasks WHERE external_id=?) OR o.project_task_id IS NULL)'}`)
         .get(day, ...(project === null ? [] : [project])) : undefined;
       const counts = ids === undefined ? {
         enabled: entries.filter(v => v.enabled).length,
@@ -277,9 +278,9 @@ export const bundleCommands = {
       const { automation, project, version, event, events, trial } = bundleNowRead(root, db => {
         const { readScope } = authorize(db, caller(context), { name: 'automation.preview' }, { task: null, quote: null });
         const automation = input.automation ? readBundleAutomation(db, input.automation, readScope) : null;
-        const project = automation?.project ?? input.under!;
-        if (readScope !== null && readScope !== project || automation?.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation project does not exist');
-        bundleProject(db, project);
+        const project = automation ? automation.project : (input.under ?? null);
+        if (readScope !== null && project !== null && readScope !== project || automation?.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation project does not exist');
+        if (project !== null) bundleProject(db, project);
         const saved = prepared ? null : bundleVersion(db, automation!.uuid, automation!.latest);
         const version = prepared || saved!;
         const now = new Date();
@@ -303,7 +304,9 @@ export const bundleCommands = {
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
       if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted');
       const version = bundleVersion(db, automation.uuid, automation.latest);
-      const { missingDestinations } = bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.send ?? []);
+      const { missingDestinations } = automation.projectUuid === null
+        ? { missingDestinations: [...(version.config.uses?.send ?? [])] }
+        : bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.send ?? []);
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, 'The destination is not configured', undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });
       const selected = db.prepare(`SELECT event,result FROM automation_previews WHERE automation_id=? AND digest=? AND at>=?

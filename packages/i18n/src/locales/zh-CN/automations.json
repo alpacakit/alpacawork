@@ -496,6 +496,9 @@
     "previous": "上一个自动化"
   },
   "sentenceEnd": "。",
+  "scope": {
+    "global": "全局"
+  },
   "builtin": {
     "savedBy": "由 alpacawork 保存",
     "badge": "内置",

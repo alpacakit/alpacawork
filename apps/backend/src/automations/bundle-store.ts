@@ -28,8 +28,8 @@ export type BundleChange = 'created' | 'saved' | 'enabled' | 'disabled' | 'resto
 export type BundleAutomation = {
   uuid: string;
   id: string;
-  projectUuid: string;
-  project: string;
+  projectUuid: string | null;
+  project: string | null;
   name: string;
   revision: number;
   hash: string;
@@ -120,7 +120,7 @@ type SavedVersion = PreparedAutomationVersion & { savedAt: string; savedBy: Bund
 function decodeAutomation(row: Row): BundleAutomation {
   const id = String(row.external_id), revision = Number(row.revision);
   return {
-    uuid: String(row.id), id, projectUuid: String(row.project_task_id), project: String(row.project), name: String(row.name), revision,
+    uuid: String(row.id), id, projectUuid: row.project_task_id as string | null, project: row.project as string | null, name: String(row.name), revision,
     hash: createHash('sha256').update(JSON.stringify([row.id, revision])).digest('hex'),
     latest: String(row.latest_digest), live: row.live_digest as string | null, enabled: Boolean(row.enabled),
     deleted: Boolean(row.deleted), builtin: row.builtin as string | null, activationRevision: row.activation_revision as number | null, disabledReason: row.disabled_reason as string | null,
@@ -129,27 +129,42 @@ function decodeAutomation(row: Row): BundleAutomation {
   };
 }
 
-const automationRows = 'SELECT a.*,p.external_id AS project FROM automations a JOIN tasks p ON p.id=a.project_task_id';
+const automationFrom = 'FROM automations a LEFT JOIN tasks p ON p.id=a.project_task_id';
+const automationRows = `SELECT a.*,p.external_id AS project ${automationFrom}`;
 export function readBundleAutomation(db: DatabaseSync, id: string, scope: string | null = null): BundleAutomation {
-  const row = db.prepare(automationRows + ' WHERE a.external_id=? AND (? IS NULL OR p.external_id=?)').get(id, scope, scope);
+  const row = db.prepare(automationRows + ' WHERE a.external_id=? AND (? IS NULL OR p.external_id=? OR a.project_task_id IS NULL)').get(id, scope, scope);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist');
   return decodeAutomation(row);
 }
 
 export function listBundleAutomations(db: DatabaseSync, project: string | null, ids?: readonly string[]): BundleAutomation[] {
-  return db.prepare(automationRows + ' WHERE a.deleted=0'
-    + (project === null ? '' : ' AND p.external_id=?')
-    + (ids === undefined ? '' : ' AND a.external_id IN (SELECT value FROM json_each(?))')
-    + ' ORDER BY a.number').all(...(project === null ? [] : [project]),
-      ...(ids === undefined ? [] : [JSON.stringify(ids)])).map(decodeAutomation);
+  const rows = automationRows + ' WHERE a.deleted=0'
+    + (ids === undefined ? '' : ' AND a.external_id IN (SELECT value FROM json_each($ids))');
+  const args: Record<string, string> = {};
+  if (ids !== undefined) args.$ids = JSON.stringify(ids);
+  if (project !== null) args.$project = project;
+  const sql = project === null ? rows : `${rows} AND a.project_task_id=(SELECT id FROM tasks WHERE external_id=$project)
+    UNION ALL ${rows} AND a.project_task_id IS NULL`;
+  return db.prepare(sql + ' ORDER BY number').all(args).map(decodeAutomation);
 }
 
-export function readBuiltinAutomation(db: DatabaseSync, project: string, builtin: string) {
+export function readBuiltinAutomation(db: DatabaseSync, project: string | null, builtin: string) {
   const row = db.prepare(`SELECT a.*,p.external_id AS project,json_extract(v.saved_by,'$.kind')='system' AS system_version
-    FROM automations a JOIN tasks p ON p.id=a.project_task_id
+    FROM automations a LEFT JOIN tasks p ON p.id=a.project_task_id
     JOIN automation_versions v ON v.automation_id=a.id AND v.digest=a.latest_digest
-    WHERE p.external_id=? AND a.builtin=? AND a.deleted=0`).get(project, builtin);
+    WHERE (? IS NULL AND a.project_task_id IS NULL OR p.external_id=?) AND a.builtin=? AND a.deleted=0`).get(project, project, builtin);
   return row ? { ...decodeAutomation(row), systemVersion: row.system_version === 1 } : null;
+}
+
+export function activeBundlePrograms(db: DatabaseSync) {
+  return db.prepare(`SELECT a.*,p.external_id AS project,v.config,b.contract_version ${automationFrom}
+    JOIN automation_versions v ON v.automation_id=a.id AND v.digest=a.live_digest
+    JOIN automation_bundles b ON b.digest=v.digest
+    WHERE a.enabled=1 AND a.deleted=0 ORDER BY a.number`).all().map(row => ({
+    automation: decodeAutomation(row),
+    version: { digest: String(row.live_digest), contractVersion: Number(row.contract_version),
+      config: JSON.parse(String(row.config)) as PreparedAutomationVersion['config'] },
+  }));
 }
 
 export function bundleProject(db: DatabaseSync, project: string): string {
@@ -171,14 +186,17 @@ export function editableBundleAutomation(db: DatabaseSync, id: string, hash: str
 
 function insertVersion(db: DatabaseSync, uuid: string, bundle: PreparedAutomationVersion, now: string, actor: BundleReviewer): boolean {
   const review: AutomationVersion['review'] = { state: actor.kind === 'system' ? 'ok' : 'running', findings: [], summary: actor.kind === 'system' ? bundle.docs.run.summary : '', reasonKind: null, model: null, at: now, acknowledged: null };
-  return !!db.prepare(`INSERT INTO automation_versions(automation_id,digest,contract_version,saved_at,saved_by,files,config,docs,parts,ai_uses,direct_fetch,review)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(automation_id,digest) DO NOTHING`)
-    .run(uuid, bundle.digest, bundle.contractVersion, now, JSON.stringify(actor), JSON.stringify(bundle.files), JSON.stringify(bundle.config),
+  db.prepare('INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,?,?) ON CONFLICT(digest) DO NOTHING')
+    .run(bundle.digest, bundle.contractVersion, JSON.stringify(bundle.files));
+  return !!db.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,review)
+    VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(automation_id,digest) DO NOTHING`)
+    .run(uuid, bundle.digest, now, JSON.stringify(actor), JSON.stringify(bundle.config),
       JSON.stringify(bundle.docs), JSON.stringify(bundle.parts), JSON.stringify(bundle.aiUses), +bundle.directFetch, JSON.stringify(review)).changes;
 }
 
 export function bundleVersion(db: DatabaseSync, uuid: string, digest: string): SavedVersion {
-  const row = db.prepare('SELECT * FROM automation_versions WHERE automation_id=? AND digest=?').get(uuid, digest);
+  const row = db.prepare(`SELECT v.*,b.files,b.contract_version FROM automation_versions v
+    JOIN automation_bundles b USING(digest) WHERE v.automation_id=? AND v.digest=?`).get(uuid, digest);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
   return { digest, contractVersion: Number(row.contract_version), savedAt: String(row.saved_at), savedBy: JSON.parse(String(row.saved_by)),
     files: automationBundleSchema.parse(JSON.parse(String(row.files))),
@@ -191,22 +209,22 @@ export function bundleVersion(db: DatabaseSync, uuid: string, digest: string): S
 function recordChange(db: DatabaseSync, automation: BundleAutomation, kind: BundleChange, actor: BundleReviewer, at: string,
   message?: { id: string; badge: 'match' | 'mismatch' | 'no_badge' }, acknowledgement?: unknown) {
   const actors = { main: 'coordinator', placement: 'coordinator', human: 'human', automation: 'automation', system: 'system' } as const;
-  db.prepare(`INSERT INTO automation_changes(automation_id,revision,previous_revision,kind,actor,digest,acknowledgement,message_id,badge_match,at)
-    VALUES (?,?,?,?,?,?,?,?,?,?)`)
-    .run(automation.uuid, automation.revision, kind === 'created' ? null : automation.revision - 1, kind,
+  db.prepare(`INSERT INTO automation_changes(automation_id,revision,kind,actor,digest,acknowledgement,message_id,badge_match,at)
+    VALUES (?,?,?,?,?,?,?,?,?)`)
+    .run(automation.uuid, automation.revision, kind,
       actors[actor.kind], automation.latest, acknowledgement === undefined ? null : JSON.stringify(acknowledgement), message?.id ?? null, message?.badge ?? null, at);
   touch(db, { kind: 'automation', id: automation.id });
 }
 
-export function createBundleAutomation(db: DatabaseSync, project: string, name: string, bundle: PreparedAutomationVersion,
+export function createBundleAutomation(db: DatabaseSync, project: string | null, name: string, bundle: PreparedAutomationVersion,
   actor: BundleReviewer, at: string, message?: Parameters<typeof recordChange>[5], builtin: string | null = null) {
-  const uuid = randomUUID(), projectUuid = bundleProject(db, project);
+  const uuid = randomUUID(), projectUuid = project === null ? null : bundleProject(db, project);
   const row = db.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,builtin,revision)
     VALUES (?, (SELECT coalesce(max(number),0)+1 FROM automations),?,?,?,?,1) RETURNING external_id`)
     .get(uuid, projectUuid, name, bundle.digest, builtin)!;
   insertVersion(db, uuid, bundle, at, actor);
   const automation = readBundleAutomation(db, String(row.external_id));
-  db.prepare('UPDATE automation_previews SET automation_id=? WHERE project_task_id=? AND automation_id IS NULL AND digest=?')
+  db.prepare('UPDATE automation_previews SET automation_id=? WHERE project_task_id IS ? AND automation_id IS NULL AND digest=?')
     .run(uuid, projectUuid, bundle.digest);
   recordChange(db, automation, 'created', actor, at, message);
   return { automation, inserted: true };
@@ -266,13 +284,12 @@ function versionSourceRequest(db: DatabaseSync, automation: string, digest: stri
 
 export function bundleDestinationReadiness(db: DatabaseSync, root: string, project: string, names: readonly string[]) {
   if (!names.length) return { outside: [], missingDestinations: [] };
-  const destination = db.prepare(`SELECT d.host,s.restore_id,s.version AS secret_version,d.version FROM automation_destinations d
-    LEFT JOIN automation_destination_secrets s USING(project_task_id,name) WHERE d.project_task_id=? AND d.name=?`);
   const generation = restoreId(root);
-  const outside = names.map(name => {
-    const row = destination.get(project, name);
-    return { name, host: row ? String(row.host) : null, ready: row?.restore_id === generation && row.secret_version === row.version };
-  });
+  const outside = db.prepare(`SELECT i.value AS name,d.host,(s.restore_id=? AND s.version=d.version) AS ready
+    FROM json_each(?) i LEFT JOIN automation_destinations d ON d.project_task_id=? AND d.name=i.value
+    LEFT JOIN automation_destination_secrets s ON s.project_task_id=d.project_task_id AND s.name=d.name
+    ORDER BY i.key`).all(generation, JSON.stringify(names), project)
+    .map(row => ({ name: String(row.name), host: row.host as string | null, ready: row.ready === 1 }));
   return { outside, missingDestinations: outside.filter(row => !row.ready).map(row => row.name) };
 }
 
@@ -310,17 +327,32 @@ export function listedBundleVersions(db: DatabaseSync, uuids: string) {
   return versions;
 }
 
-export function bundleVersionView(db: DatabaseSync, root: string, automation: BundleAutomation, digest: string, now: Date, includeSource = false): AutomationVersion {
+export function bundleVersionView(db: DatabaseSync, root: string, automation: BundleAutomation, digest: string, now: Date,
+  includeSource = false, readScope: string | null = null): AutomationVersion {
   const saved = bundleVersion(db, automation.uuid, digest), { config } = saved;
   const project = automation.projectUuid;
-  const latestPreview = db.prepare(`SELECT result FROM automation_previews WHERE project_task_id=? AND
-    (automation_id=? OR automation_id IS NULL) AND digest=? AND result IS NOT NULL AND json_extract(result,'$.trial') IS NOT 1
-    ORDER BY at DESC,id LIMIT 1`).get(project, automation.uuid, digest);
+  // Attached previews follow the automation across a scope change. Their recorded project still limits who can read them.
+  const completed = "digest=$digest AND result IS NOT NULL AND json_extract(result,'$.trial') IS NOT 1";
+  const latestPreview = db.prepare(`SELECT result,at,id FROM automation_previews WHERE automation_id=$automation AND ${completed}
+      AND ($scope IS NULL OR project_task_id IS NULL OR project_task_id=(SELECT id FROM tasks WHERE external_id=$scope))
+    UNION ALL
+    SELECT result,at,id FROM automation_previews WHERE automation_id IS NULL AND project_task_id IS $project AND ${completed}
+    ORDER BY at DESC,id LIMIT 1`).get({ $automation: automation.uuid, $digest: digest, $scope: readScope, $project: project });
   const recent = new Date(now.getTime() - 7 * 86_400_000).toISOString();
-  const cost = db.prepare(`SELECT sum(cost_usd)/count(DISTINCT call_id) AS mean
-    FROM automation_operations WHERE name='ai.ask' AND at>=? AND cost_usd IS NOT NULL AND project_task_id=?
-    AND json_extract(target,'$.name')=? AND json_extract(target,'$.agent')=? AND json_extract(target,'$.model')=? AND json_extract(target,'$.effort')=?`);
-  const { outside, missingDestinations } = bundleDestinationReadiness(db, root, project, config.uses?.send ?? []);
+  const ai = config.uses?.ai ?? {};
+  const choices = Object.entries(ai);
+  const costs = choices.length ? db.prepare(`SELECT json_extract(o.target,'$.name') AS alias,sum(o.cost_usd)/count(DISTINCT o.call_id) AS mean
+    FROM automation_operations o JOIN json_each(?) i ON json_extract(o.target,'$.name')=i.key
+      AND json_extract(o.target,'$.agent')=json_extract(i.value,'$.agent')
+      AND json_extract(o.target,'$.model')=coalesce(json_extract(i.value,'$.model'),'')
+      AND json_extract(o.target,'$.effort')=coalesce(json_extract(i.value,'$.effort'),'')
+    WHERE o.name='ai.ask' AND o.at>=? AND o.cost_usd IS NOT NULL
+      ${project === null ? '' : 'AND o.project_task_id=?'} GROUP BY alias`)
+    .all(JSON.stringify(ai), recent, ...(project === null ? [] : [project])) : [];
+  const meanByAlias = new Map(costs.map(row => [row.alias, row.mean]));
+  const { outside, missingDestinations } = project === null
+    ? { outside: [], missingDestinations: [...(config.uses?.send ?? [])] }
+    : bundleDestinationReadiness(db, root, project, config.uses?.send ?? []);
   const effects = bundleOutsideEffects(saved);
   const findings = saved.review.findings;
   return {
@@ -334,8 +366,8 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
       limits: { perDay: config.limits.perDay, cooldownMinutes: config.limits.cooldownMinutes ?? 0, waitForPrevious: config.limits.waitForPrevious ?? true,
         until: config.limits.until ?? null, timeoutMinutes: config.limits.timeoutMinutes ?? DEFAULT_TIMEOUT_MINUTES,
         aiCallsPerDay: config.limits.aiCallsPerDay ?? 20, tasksPerRun: config.limits.tasksPerRun ?? 0, timezone: config.timezone },
-      ai: Object.entries(config.uses?.ai ?? {}).map(([name, row]) => {
-        const { mean } = cost.get(recent, project, name, row.agent, row.model ?? '', row.effort ?? '')!;
+      ai: choices.map(([name, row]) => {
+        const mean = meanByAlias.get(name);
         const uses = Object.hasOwn(saved.aiUses, name) ? saved.aiUses[name]! : null;
         return { name, ...row, uses, costHint: typeof mean === 'number' ? { perCallUsd: mean } : null };
       }),
@@ -365,7 +397,9 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       } else {
         for (const selection of Object.values(version.config.uses?.ai ?? {})) frozenBundleAi(root, selection);
       }
-      const { missingDestinations } = bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.send ?? []);
+      const { missingDestinations } = automation.projectUuid === null
+        ? { missingDestinations: [...(version.config.uses?.send ?? [])] }
+        : bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.send ?? []);
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, `Enter the missing destinations before enabling: ${missingDestinations.join(', ')}`,
           undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });

@@ -12,7 +12,7 @@ type Position = {
   next: string | null; after: number | null;
 };
 type Scan = {
-  db: DatabaseSync; automation: BundleAutomation; version: PreparedAutomationVersion; now: Date;
+  db: DatabaseSync; automation: BundleAutomation; version: Pick<PreparedAutomationVersion, 'digest' | 'config'>; now: Date;
   start: number; tail: number; tallySince: number | null;
   read: (sequence: number) => TaskEvent[];
   admit: (event: ProgramAutomationEvent, refusal?: BundleRefusal | null) => void;
@@ -49,14 +49,14 @@ const readers: Record<(typeof automationEvents)[ProgramAutomationOn['event']]['s
       for (const sequence of new Set([...deferred, ...fresh])) {
         let pending = false;
         for (const row of read(sequence)) {
-          if (row.project !== automation.project) continue;
+          if (automation.project !== null && row.project !== automation.project) continue;
           const event = programTaskEvent(db, version.config.on, row);
           if (!event) continue;
           const match = bundleTaskMatch(db, version.config, event, row, tallySince, now);
           if (match === 'pending') {
             // Preserve this automation's ordering while the shared cursor and other readers move on.
             for (let later = sequence; later <= tail; later++)
-              if (read(later).some(event => event.project === automation.project))
+              if (read(later).some(event => automation.project === null || event.project === automation.project))
                 db.prepare('INSERT OR IGNORE INTO automation_pending_skill_events(automation_id,event_sequence) VALUES (?,?)').run(owner, later);
             pending = true;
             break;

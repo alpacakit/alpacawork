@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import {
-  automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramViewResultSchema, type ProgramAutomationEvent,
+  automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramRunViewSchema,
+  automationProgramViewResultSchema, type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 import { errorBody } from '@alpacawork/core';
 import { addAutomationStats, keepControlChanges, touch } from '@alpacawork/db';
@@ -67,6 +68,41 @@ test('enabling names the same missing destinations shown before enabling', async
       return true;
     },
   );
+});
+
+test('the overview summarizes an earlier failure and leaves its payload to the run detail', async t => {
+  const { root, write, create } = await fixture(t);
+  const error = { code: null, message: 'Synthetic failure', file: 'main.ts', line: 4 };
+  const report = 'Synthetic report';
+  const input = { name: 'alerts', body: 'Synthetic payload' };
+  const result = { status: 503, body: 'Synthetic response' };
+  const { id, number } = await write(db => {
+    const draft = create(db, 'Synthetic delivery');
+    updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
+      at: now.toISOString(), acknowledged: null });
+    const a = bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, human, now);
+    const failed = admit(db, a, 'failure', '2026-01-08T12:00:01Z');
+    db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
+      VALUES ('failed-send',?,?,?,1,'send',?,'2026-01-08','2026-01-08','failed')`).run(a.projectUuid, a.uuid, failed.number, failed.at);
+    db.prepare("INSERT INTO automation_operation_data(operation_id,data) VALUES ('failed-send',?)").run(JSON.stringify({ input, result }));
+    settleBundleRun(db, a, failed.number, when('2026-01-08T12:00:02Z'), { state: 'failed', kind: 'program_failed', error, report });
+    const later = admit(db, a, 'later', '2026-01-08T12:00:03Z');
+    settleBundleRun(db, a, later.number, when('2026-01-08T12:00:04Z'), { state: 'skipped', kind: 'daily_limit' });
+    return { id: a.id, number: failed.number };
+  });
+  const context = { actor: human, caller: () => human };
+  const raw = bundleCommands['automation/get'].run(root, { automation: id }, context);
+  const { automation } = automationProgramViewResultSchema.parse(raw);
+  assert.equal(automation.lastRun?.state, 'skipped');
+  assert.equal(automation.attention.find(item => item.kind === 'failed')?.run, number);
+  assert.deepEqual(automation.failureDetails, { digest: automation.latest.digest, error, httpStatus: 503, destinationFailed: true, aiAlias: null });
+  assert.doesNotMatch(JSON.stringify(raw), /Synthetic (report|payload|response)/);
+  const { runs } = automationProgramRunsViewSchema.parse(bundleCommands['automation/run/list'].run(root, { automation: id }, context));
+  assert.equal(runs.find(run => run.number === number)?.httpStatus, 503);
+  const { run, event } = automationProgramRunViewSchema.parse(bundleCommands['automation/run/get'].run(root, { automation: id, number }, context));
+  assert.equal(run.report, report);
+  assert.equal(event?.ref, 'failure');
+  assert.deepEqual(run.operations.map(item => [item.input, item.result]), [[input, result]]);
 });
 
 test('weekly counts use local days and count runs independently of trials and folded signals', async t => {
