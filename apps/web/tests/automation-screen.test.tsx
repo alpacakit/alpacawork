@@ -487,6 +487,38 @@ test("overview places run-only ai.ask under run and shows tasksPerRun=0 and loca
   expect(limits).toContain(localZone);
 });
 
+test("a message trigger names the senders the configuration allows, not only the person", () => {
+  const t = i18n.getFixedT("en", "automations");
+  const role = (name: string) => t(`trigger.role.${name}`);
+  const cases: { name: string; where: Record<string, unknown>; is: string | null; has: string[] }[] = [
+    { name: "every sender", where: { by: "human", type: "instruction" }, is: null, has: [role("user"), role("coordinator")] },
+    { name: "the person only", where: { by: "human", type: "instruction", role: "user" }, is: t("trigger.message.human.instruction"), has: [] },
+    { name: "the coordinator only", where: { by: "human", type: "instruction", role: "coordinator" }, is: t("trigger.coordinatorInstruction"), has: [] },
+    { name: "both named", where: { by: "human", type: "instruction", role: ["user", "coordinator"] }, is: null, has: [role("user"), role("coordinator")] },
+    { name: "several kinds from every sender", where: { by: "human", type: ["instruction", "answer"] }, is: null, has: [role("user"), role("coordinator")] },
+    { name: "every AI sender", where: { by: "ai", type: "instruction" }, is: t("trigger.message.ai.instruction"), has: [] },
+    { name: "a named AI sender", where: { by: "ai", type: "report", role: "owner" }, is: null, has: [role("owner")] },
+    { name: "both AI senders", where: { by: "ai", type: "report", role: ["owner", "member"] }, is: null, has: [role("owner"), role("member")] },
+  ];
+  for (const [index, one] of cases.entries()) {
+    const data = screenData();
+    const base = version();
+    const id = `M${index}`;
+    const item = automation({ id, builtin: null, latest: version({
+      facts: { ...base.facts, when: { event: "task.message", where: one.where, textKey: "trigger.message", filter: null } },
+      docs: { ...base.docs, trigger: null },
+    }) });
+    seedAutomations(data, listOf([item]));
+    useViewStore.setState({ automation: { id, pane: "about" } });
+    const { unmount } = render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="docked" canDock={false} /></TestWorkspace>);
+    const line = document.querySelector('[data-automation-stage="start"] p')?.textContent ?? "";
+    // One named sender keeps that sender's own words; every other case must name each sender it takes.
+    if (one.is === null) for (const word of one.has) expect(line, one.name).toContain(word);
+    else expect(line, one.name).toBe(one.is);
+    unmount();
+  }
+});
+
 test("automation list and detail window display cumulative calls, execution time, and tokens", () => {
   const active = automation({ id: "A1", name: "Daily digest", stats: { calls: 12, durationMs: 185_000, tokens: 124_500 } });
   const unused = automation({ id: "A2", name: "Unused", stats: { calls: 0, durationMs: 0, tokens: 0 } });

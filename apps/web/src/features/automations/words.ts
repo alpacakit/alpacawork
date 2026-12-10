@@ -1,4 +1,4 @@
-import { automationEventKindSchema, automationEventSource, automationEvents } from "@alpacawork/contract/automation-program";
+import { automationEventKindSchema, automationEventSource, automationEvents, automationMessageRoles } from "@alpacawork/contract/automation-program";
 import { stateWord } from "@/components/ui/tone";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import type { TFunction } from "i18next";
@@ -80,12 +80,16 @@ export function whenText(t: T, when: Facts["when"], timezone: string, compact = 
     case "message": {
       const by = where.by === "ai" ? "ai" : "human";
       const types = listOf(where.type);
+      // No role means every sender the contract allows for this side, not only the person: the person's own words
+      // ("you …") are right only when the configuration really names that one sender.
       const roles = listOf(where.role);
-      if (types.length === 1 && (!roles.length || (roles.length === 1 && roles[0] === "user")))
+      const senders = roles.length ? roles : [...automationMessageRoles[by]];
+      const only = senders.length === 1 ? senders[0] : null;
+      if (types.length === 1 && (only === "user" || by === "ai" && !roles.length))
         return say(t, `${textKey}.${by}.${types[0]}`);
-      if (types.length === 1 && roles.length === 1 && roles[0] === "coordinator" && types[0] === "instruction")
+      if (types.length === 1 && only === "coordinator" && types[0] === "instruction")
         return t("trigger.coordinatorInstruction");
-      const who = roles.length ? roles.map(role => say(t, `trigger.role.${role}`)).join(join) : say(t, `trigger.who.${by}`);
+      const who = senders.map(role => say(t, `trigger.role.${role}`)).join(join);
       return types.length ? say(t, `${textKey}.many`, { who, kinds: types.map(type => say(t, `trigger.kind.${type}`)).join(join) })
         : say(t, `${textKey}.any`, { who });
     }
