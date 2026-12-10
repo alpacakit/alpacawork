@@ -7,13 +7,20 @@ import { isCancelledError } from '@tanstack/react-query';
 import { createStore } from 'zustand/vanilla';
 import { createApi, retryOf } from './client';
 import { queryClient } from './query-client';
-import { resources, fetchAcceptedResource, acceptPersonalRead, captureResourceRead, confirmPersonalRead, readState, sameReadScope, indexKey } from './resources';
+import { resources, fetchAcceptedResource, acceptPersonalRead, beginPersonalWrite, captureResourceRead, confirmPersonalRead, readState, sameReadScope, indexKey } from './resources';
 
 import { canSendWrites, useConnection } from './connection';
 import { recordFailure } from '@/lib/notify';
 import { NOTICE_VERSION, taskBaseline, taskEvents, unseen, type FirstSeen, type NoticeCheckpoint, type NoticeSaved, type TaskBaseline } from './notice-model';
 
 const baselinesFor = (tasks: TaskRowDTO[]) => Object.fromEntries(tasks.map((task) => [task.id, taskBaseline(task)]));
+const sameBaseline = (a: TaskBaseline | undefined, b: TaskBaseline | undefined) =>
+  a === b || !!a && !!b && a.log === b.log && a.state === b.state && a.body === b.body && a.turnKey === b.turnKey;
+function sameReads(a: Record<string, TaskBaseline>, b: Record<string, TaskBaseline>) {
+  if (a === b) return true;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && sameBaseline(a[key], b[key]));
+}
 
 /** true: confirmed effect; false: confirmed missing effect. Cancellation and uncertainty are not failure. */
 export type NoticeReadResult = boolean | 'cancelled' | 'unconfirmed';
@@ -54,14 +61,15 @@ export function createNoticeStore() {
       return unseen(task, baselines) && !(latest && latest.version > task.version && !unseen(latest, baselines));
     });
   };
-  type PendingRead = { source: Pick<ProjectedIndexDTO, 'root' | 'generation'>; tasks: TaskRowDTO[] };
+  type PendingRead = { source: Pick<ProjectedIndexDTO, 'root' | 'generation'>; tasks: TaskRowDTO[]; promise?: Promise<NoticeReadResult> };
   type Control = Omit<NoticeStore, 'checkpoint' | 'reads' | 'revision' | 'fresh'> & { pendingReads?: PendingRead[] };
+  let pendingUndos = 0;
   const controls = createStore<Control>((set, getControl) => {
     // Persistence and conflict recovery always use confirmed Query data, never the optimistic projection.
     const get = () => snapshot(false);
     const accept = () => {
       // A revision names one saved state, so a reload that finds the same one changes nothing.
-      set({ status: 'ready' });
+      if (getControl().status !== 'ready') set({ status: 'ready' });
       updateSeen();
     };
     const updateSeen = () => {
@@ -89,13 +97,18 @@ export function createNoticeStore() {
       const key = resources.notices(root ?? '').queryKey;
       const started = captureResourceRead(queryClient, key);
       const basis = readWriteBasis(key, expectedRevision);
-      const saved = read
-        ? { state: target, ...await api.request('person/notices/save', noticeReadAckSchema, undefined, { state: read, expectedRevision }, undefined, basis) }
-        : await api.request('person/notices/save', noticeStateResponseSchema, undefined, { state: target, expectedRevision }, undefined, basis) as { state: NoticeSaved; revision: string };
-      // The server compares the exact base revision before applying a read. Its ack certifies the locally derived target.
-      const adopted = !!root && get().root === root && [expectedRevision, saved.revision].includes(get().revision)
-        && acceptPersonalRead(queryClient, key, saved, started);
-      return { saved, adopted };
+      const finishWrite = beginPersonalWrite(queryClient, key);
+      try {
+        const saved = read
+          ? { state: target, ...await api.request('person/notices/save', noticeReadAckSchema, undefined, { state: read, expectedRevision }, undefined, basis) }
+          : await api.request('person/notices/save', noticeStateResponseSchema, undefined, { state: target, expectedRevision }, undefined, basis) as { state: NoticeSaved; revision: string };
+        // The server compares the exact base revision before applying a read. Its ack certifies the locally derived target.
+        const adopted = !!root && get().root === root && [expectedRevision, saved.revision].includes(get().revision)
+          && acceptPersonalRead(queryClient, key, saved, started);
+        return { saved, adopted };
+      } finally {
+        finishWrite();
+      }
     };
     const refreshDirect = async (force: boolean) => {
       const root = get().root;
@@ -136,13 +149,24 @@ export function createNoticeStore() {
         return target !== undefined && JSON.stringify(state) === JSON.stringify(target);
       };
       // Admission precedes queue/pause: an offline action cannot turn into a future send.
-      if (!get().fresh) return Promise.resolve('cancelled');
+      const confirmed = get();
+      if (!confirmed.fresh) return Promise.resolve('cancelled');
       const source = readIndex(queryClient);
-      const pending = source && get().status === 'ready' && get().checkpoint && action.kind === 'read'
+      if (action.kind === 'read' && pendingUndos === 0 && confirmed.status === 'ready' && confirmed.checkpoint) {
+        const confirmedState: NoticeSaved = { version: NOTICE_VERSION, checkpoint: confirmed.checkpoint, reads: confirmed.reads };
+        if (satisfied(confirmedState)) return Promise.resolve(true);
+        if (source) {
+          for (const existing of getControl().pendingReads ?? []) {
+            if (existing.promise && existing.source.root === source.root && existing.source.generation === source.generation) {
+              const projected: NoticeSaved = { ...confirmedState, reads: { ...confirmedState.reads, ...baselinesFor(existing.tasks) } };
+              if (satisfied(projected)) return existing.promise;
+            }
+          }
+        }
+      }
+      const pending: PendingRead | undefined = source && confirmed.status === 'ready' && confirmed.checkpoint && action.kind === 'read'
         ? { source: { root: source.root, generation: source.generation }, tasks: [action.task] } : undefined;
-      // Opening is optimistic.
-      // Publish before the first queue microtask, so the click's render already has its read mark.
-      if (pending) set(state => ({ pendingReads: [...state.pendingReads ?? [], pending] }));
+      if (action.kind === 'undo') pendingUndos++;
       const work = async (): Promise<NoticeReadResult> => {
         const root = get().root;
         if (source && !sameReadScope(queryClient, source)) return 'cancelled';
@@ -203,9 +227,16 @@ export function createNoticeStore() {
         return satisfied(latest.state);
       };
       const result = queue.then(work).finally(() => {
+        if (action.kind === 'undo') pendingUndos--;
         // Retire only this intent: a failure must not undo another queued click or a remote confirmed read.
         if (pending) set(state => ({ pendingReads: state.pendingReads?.filter(each => each !== pending) }));
       });
+      if (pending) {
+        pending.promise = result;
+        // Opening is optimistic.
+        // Publish before the first queue microtask, so the click's render already has its read mark.
+        set(state => ({ pendingReads: [...state.pendingReads ?? [], pending] }));
+      }
       queue = result.then(() => undefined, () => undefined);
       return result;
     };
@@ -250,6 +281,7 @@ export function createNoticeStore() {
         if (unread.length) reads = { ...reads, ...baselinesFor(unread) };
       }
     }
+    if (previous && sameReads(reads, previous.view.reads)) reads = previous.view.reads;
     const view: NoticeStore = { ...display, revision: data?.revision ?? null, checkpoint: data?.state?.checkpoint ?? (data?.initialBaselines && query ? { at: new Date(getReadProof(query)?.acquiredAt ?? 0).toISOString(), tasks: data.initialBaselines } : undefined),
       reads, status: read.status === 'idle' && control.status !== 'ready' ? control.status : read.status,
       fresh: read.assessment.project && canSendWrites() && hasServerReadIndex(queryClient) };

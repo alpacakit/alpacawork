@@ -500,7 +500,9 @@ export function readState<T = unknown>(client: QueryClient, key: QueryKey) {
 /** Transport reception uses the existing Query and read-session identities, never a new durable identity. */
 export function captureResourceRead(client: QueryClient, key: QueryKey) {
   const query = readQuery(client, key);
-  return { key, query, index: readIndex(client), boundary: captureReadBoundary(client), serial: query ? readSerial(query) : 0, operation: query ? readStartedProof(query) : undefined };
+  const data = query?.state.data;
+  const revision = data && typeof data === 'object' && 'revision' in data ? (data as { revision?: string | null }).revision : undefined;
+  return { key, query, index: readIndex(client), boundary: captureReadBoundary(client), serial: query ? readSerial(query) : 0, operation: query ? readStartedProof(query) : undefined, revision };
 }
 /** One scope/Query/refusal gate for GET commits and receipt display. Domain acceptance stays with its caller. */
 export function admitResourceRead(client: QueryClient, started: ReturnType<typeof captureResourceRead>): boolean {
@@ -680,6 +682,28 @@ export function acceptCoordinatorSnapshot(client: QueryClient, value: Coordinato
   publishReadReceipt(client, ['coordinator', index.root], value, query => ({ ...started, acquiredAt: getReadProof(query)?.acquiredAt ?? started.acquiredAt, marker: value.revision,
     precedingMarker: started.precedingMarker, receiptAwaitingIndex: value.conversation.id !== index.person.coordinator?.id }));
 }
+// Active local personal writes per Query: live feed patches wait for the write's own receipt before requesting a GET.
+const personalWrites = new WeakMap<Query, number>();
+export function beginPersonalWrite(client: QueryClient, key: QueryKey): () => void {
+  const query = readQuery(client, key);
+  if (!query) return () => {};
+  personalWrites.set(query, (personalWrites.get(query) ?? 0) + 1);
+  let finished = false;
+  return () => {
+    if (finished) return;
+    finished = true;
+    const remaining = (personalWrites.get(query) ?? 1) - 1;
+    if (remaining > 0) { personalWrites.set(query, remaining); return; }
+    personalWrites.delete(query);
+    if (readQuery(client, key) !== query || !query.isActive() || !admitsReadDemand(client, key, query)) return;
+    if (!assessRead(client, query).needsRead) return;
+    const index = readIndex(client);
+    if (!index) return;
+    const marker = readMarker(index, key);
+    if (query.state.fetchStatus === 'idle' || readStartedProof(query)?.startedMarker !== marker) requestRead(query, requiredVersion(index, key));
+    void client.refetchQueries({ queryKey: key, exact: true, type: 'active' }, { cancelRefetch: false });
+  };
+}
 /** Manual POST responses carry their own opaque revision. A late GET cannot roll them back. */
 export function acceptPersonalRead<T extends { revision: string | null }>(client: QueryClient, key: QueryKey, value: T,
   started: ReturnType<typeof captureResourceRead>): boolean {
@@ -687,7 +711,10 @@ export function acceptPersonalRead<T extends { revision: string | null }>(client
     || !started.index || !admitResourceRead(client, started)) return false;
   // Admission above has just held the index this read started under.
   const index = readIndex(client)!;
-  publishReadReceipt(client, key, value, query => ({ ...captureReadProof(index, key), marker: value.revision, precedingMarker: readMarker(index, key),
+  const currentMarker = readMarker(index, key);
+  const startedMarker = readMarker(started.index, key);
+  const precedingMarker = currentMarker === started.revision ? started.revision : startedMarker;
+  publishReadReceipt(client, key, value, query => ({ ...captureReadProof(index, key), marker: value.revision, precedingMarker,
     acquiredAt: getReadProof(query)?.acquiredAt ?? Date.now() }));
   return true;
 }
@@ -771,6 +798,7 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
       void recoverReads(client, [read.queryKey]);
       continue;
     }
+    if (personalWrites.get(read)) continue;
     const previousMarker = before && readMarker(before, read.queryKey);
     const marker = readMarker(index, read.queryKey);
     if ((!before || previousMarker !== marker) && assessRead(client, read).needsRead) {

@@ -1,6 +1,8 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import { historyWindow, type HistoryData } from './history-window';
 import { admitsRead, captureReadBoundary, readIndex, readQuery, readRefused, subscribeReads } from './read-model';
 import { assessRead, heldReadIsCurrent, onReadEvent, recheckHeldRead, resources, taskShownOptions } from './resources';
+import { turnResources } from './turns';
 import { useConnection } from './connection';
 
 /** Read ahead on pointer intent or for the next card, in that order. */
@@ -10,10 +12,14 @@ type Wanted = { key: QueryKey; intent: Intent };
 // What is in view reads next as it draws (its checklist, a turn's work), from where the screen last read: reading ahead
 // goes only once the screen has read nothing for this long, and waits again from any read that starts first.
 const READ_AHEAD_PAUSE_MS = 650;
+// Bounded to one batched `task/turns` request (<= TURNS_READ_MAX) for the newest visible turns on an opened History pane.
+const OPENING_TURNS_PREFETCH_MAX = 8;
 
 export type ReadScheduler = {
   /** A Task was opened in the reader: its view and files, and its History on the reports pane, are read now, before anything ahead. */
   opened(id: string, history: boolean): void;
+  /** The reader closed (or left its task): late History responses no longer prefetch turn work for it. */
+  closed(): void;
   /** The cards that come next (the list's next row, the next questions): read ahead, after what is open. */
   next(ids: readonly string[]): void;
   /** A pointer rests on (or a key or finger chose) a Task's link: what opening it shows, its view, files and History, is read ahead first. */
@@ -39,6 +45,7 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
   let running = false, stopped = false;
   // The screen has read nothing since the pause began: only then does what is ahead go. `pauseTimer` runs the pause.
   let free = false, pauseTimer: number | undefined, ours: QueryKey | undefined;
+  let openedHistory: { root: string; id: string } | null = null;
   const hash = (key: QueryKey) => JSON.stringify(key);
   const root = () => readIndex(client)?.root;
   const viewKey = (id: string) => resources.taskView(root() ?? '', id).queryKey;
@@ -131,20 +138,57 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
     rest();
     return false;
   };
+  /**
+   * Prefetch the newest worked turns as soon as an opened task's History arrives, so `TurnWork` attaches to an
+   * in-flight or resolved batched `task/turns` read instead of waiting for feed mount and intersection observation.
+   */
+  const prefetchOpeningTurns = (id: string, expectedRoot: string) => {
+    if (stopped || useConnection.getState().offline) return;
+    if (!openedHistory || openedHistory.id !== id || openedHistory.root !== expectedRoot || root() !== expectedRoot) return;
+    const query = readQuery(client, resources.history(expectedRoot, id).queryKey);
+    if (!query || query.state.status === 'error') return;
+    const turns = historyWindow(query.state.data as HistoryData | undefined)?.turns;
+    if (!turns) return;
+    const top = Object.entries(turns)
+      .filter(([, head]) => head.seats > 0)
+      .sort(([, a], [, b]) => (Date.parse(b.from) - Date.parse(a.from)) || b.from.localeCompare(a.from))
+      .slice(0, OPENING_TURNS_PREFETCH_MAX);
+    for (const [turnKey, head] of top) {
+      const options = turnResources.work(expectedRoot, id, turnKey);
+      const existing = readQuery(client, options.queryKey);
+      if (existing?.state.fetchStatus === 'fetching') continue;
+      const held = existing?.state.data as { work?: { version?: string } | null } | undefined;
+      if (held !== undefined && (held.work?.version ?? '') === head.version) continue;
+      void client.prefetchQuery({
+        ...options,
+        ...(held !== undefined ? { staleTime: 0 } : {}),
+        retry: false,
+      }).catch(() => {});
+    }
+  };
   const scheduler: ReadScheduler = {
     opened(id, history) {
       const index = readIndex(client);
       if (stopped || !index) return;
+      openedHistory = history ? { root: index.root, id } : null;
       // Opening is the screen reading what it opens, even where that is all held already and asks for nothing: what is
       // ahead waits for the pause after it.
       hold();
       const keys = opens(id, history);
+      const historyReadKey = history ? keys[2] : undefined;
       for (const key of keys) wanted.delete(hash(key));
       // The screen's own opening goes now; what is ahead waits in `pump` for it to settle. All of it held already, the
       // pause starts here rather than at the next notification.
-      for (const key of keys) void read(key).catch(() => {});
+      for (const key of keys) {
+        const pending = read(key);
+        if (key === historyReadKey) void pending.then(() => prefetchOpeningTurns(id, index.root), () => {});
+        else void pending.catch(() => {});
+      }
       screenReads();
       void pump();
+    },
+    closed() {
+      openedHistory = null;
     },
     next(ids) {
       for (const [key, queued] of wanted) if (queued.intent === 'next') wanted.delete(key);
@@ -158,11 +202,11 @@ export function startReadScheduler(client: QueryClient, host: Window = window): 
       for (const key of opens(id)) want(key, 'pointed');
       void pump();
     },
-    stop() { stopped = true; hold(); wanted.clear(); },
+    stop() { stopped = true; openedHistory = null; hold(); wanted.clear(); },
   };
   const stopQuiet = subscribeReads(client, woken);
   const stopLive = onReadEvent(client, event => {
-    if (event.kind === 'clear') wanted.clear();
+    if (event.kind === 'clear') { openedHistory = null; wanted.clear(); }
     if (event.kind === 'live') void pump();
   });
   const resume = () => { if (host.document.visibilityState !== 'hidden') woken(); };

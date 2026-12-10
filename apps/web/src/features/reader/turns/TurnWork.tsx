@@ -11,7 +11,7 @@ import { assessStreamedTurn, pinHandoffTurn, reconcileStreamedTurn, resolveTurnW
 import { tokenText } from "@/domain/tokens";
 import { adopted, listedSeats, notUsed, workItems } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
-import { reducedMotion, useFadeIn } from "@/lib/motion";
+import { reducedMotion } from "@/lib/motion";
 import { Rising } from "@/components/ui/rising";
 import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow, noteExplicitScroll } from "../reading-position";
@@ -87,10 +87,15 @@ const verdictBy = (verdict: TurnVerdict, t: ReturnType<typeof useTurnWords>["t"]
 export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivElement | null>, inView = false, liveWork?: TurnWorkDTO | null) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  const [prefetched, setPrefetched] = useState(inView);
-  const [inViewport, setInViewport] = useState(inView);
   const { turnKey = "", head: propHead, historyHead, historyPv, records = NONE, open = null, explicitClosed = false, rowStates, openPeople, onRowOpenChange, named = null, setOpen, task, onFollow } = turn ?? {};
   const taskId = task?.id ?? "";
+  // Attach immediately when opening prefetch already started or populated this turn's query, avoiding an extra IO commit.
+  const [prefetched, setPrefetched] = useState(() => {
+    if (inView) return true;
+    const existing = root && taskId && turnKey ? readQuery(client, turnResources.work(root, taskId, turnKey).queryKey) : undefined;
+    return !!existing && (existing.state.data !== undefined || existing.state.fetchStatus === "fetching");
+  });
+  const [inViewport, setInViewport] = useState(inView);
   const hasExplicitOpenRow = useMemo(() => {
     if (!rowStates) return false;
     for (const on of rowStates.values()) if (on) return true;
@@ -118,14 +123,18 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
     seen.observe(el);
     return () => seen.disconnect();
   }, [prefetched, worked, box]);
+  // Viewport pinning only matters when a streamed or live turn may reside in StreamedTurnStore; finished historical
+  // turns skip the extra IntersectionObserver and its post-mount commit.
+  const needsViewportPin = !inView && (!!storedStreamed || !!propHead?.live);
   useEffect(() => {
     if (inView) { setInViewport(true); return; }
+    if (!needsViewportPin) { setInViewport(false); return; }
     const el = box.current;
     if (!el || typeof IntersectionObserver === "undefined") { setInViewport(false); return; }
     const visible = new IntersectionObserver(entries => { setInViewport(entries.some(entry => entry.isIntersecting)); }, { root: el.closest("[data-reader-content]"), rootMargin: "0px" });
     visible.observe(el);
     return () => visible.disconnect();
-  }, [inView, worked, box]);
+  }, [inView, needsViewportPin, worked, box]);
   const wanted = worked && (prefetched || reading);
   const read = useQuery({ ...turnResources.work(root, taskId, turnKey), enabled: wanted });
   const turnQuery = taskId && turnKey ? readQuery(client, turnResources.work(root, taskId, turnKey).queryKey) : undefined;
@@ -177,7 +186,6 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // Wherever it stands, it stays folded until opened explicitly or carried open by an expanded detail row in this turn.
   const shown = open !== null || (!explicitClosed && hasOpenDetail);
   const head = effectiveHead ?? props.head;
-  useFadeIn(box, worked && !work);
   const rows = useMemo(() => work ? rowsOf(work) : [], [work]);
   if (!worked) return null;
   // Its owner has just begun and nobody else is at work: who works and for how long is the working card's to say. Folded,

@@ -4,12 +4,12 @@ import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { indexPeople } from "@/domain/people";
 import { useWorkspace } from "./feed";
-import { useReadState } from "./queries";
+import { useReadError } from "./queries";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData, type WorkspaceStore } from "./workspace-store";
 import { mapWorkspace } from "./map";
 import { receiveServerFacts, useReadStore } from "../state/read-store";
 import { usePersonalSettings } from "./personal-settings";
-import { resources } from "./resources";
+import { readState, resources } from "./resources";
 import { useApplyTheme } from "@/state/theme";
 import { useServerReadFacts, useDisplayReadFacts } from "./use-read-facts";
 import { conversationHeldByRelease, useConversation } from "@/features/coordinator/coordinator";
@@ -41,7 +41,8 @@ export function Workspace({ children }: { children: ReactNode }) {
   const root = feed.data?.root ?? null;
   const personStatus = usePersonalSettings((state) => state.status);
   const personError = usePersonalSettings((state) => state.loadError);
-  const noticeRead = useReadState(resources.notices(root ?? "").queryKey);
+  const noticeKey = resources.notices(root ?? "").queryKey;
+  const noticeError = useReadError(noticeKey);
   const loadPerson = usePersonalSettings((state) => state.load);
   const update = useUpdateStatus();
   // The coordinator's conversation is read again when the index says it changed (a turn queued, started or answered,
@@ -80,11 +81,11 @@ export function Workspace({ children }: { children: ReactNode }) {
   const failed = personStatus === "error" || baseline.status === "error";
   // Refused because an update's switch holds the workspace: the page is that update's, whether or not its status has
   // been read yet (the serve may be restarting in the switch), and whether or not earlier reads are still shown.
-  const refused = { person: heldByRelease(personError), reads: heldByRelease(noticeRead.error) };
+  const refused = { person: heldByRelease(personError), reads: heldByRelease(noticeError) };
   const held = refused.person || refused.reads;
   // Why the page cannot be drawn, by its one way back: serve is another version (the page is opened again), serve does
   // not answer yet (it is asked again until it does), or a failure the person may retry.
-  const failures = [personStatus === "error" ? personError : undefined, baseline.status === "error" ? noticeRead.error : undefined]
+  const failures = [personStatus === "error" ? personError : undefined, baseline.status === "error" ? noticeError : undefined]
     .filter((error) => error !== undefined);
   const stop: Stop = failures.some(fromOtherVersion) ? "version" : failures.length && failures.every(unreachable) ? "unreachable" : "failed";
   const waiting = held || failed && stop === "unreachable";
@@ -93,7 +94,7 @@ export function Workspace({ children }: { children: ReactNode }) {
   const retryReads = () => {
     if (root && (personStatus === "error" || refused.person)) void loadPerson(root);
     if (baseline.status === "error") void useReadStore.getState().reload();
-    else if (refused.reads) noticeRead.retry();
+    else if (refused.reads) void readState(client, noticeKey).retry?.().catch(() => {});
   };
   // After a hold: once the switch ended with what it refused still failing, that is read again by itself, once; once
   // the page reads again (not while its reads are only being asked again), the conversation it refused is read again

@@ -69,8 +69,8 @@ export function SearchField({ className }: { className?: string }) {
 }
 
 /** The search row is behind the compact bar's button, so the list starts higher; a search keeps it shown. */
-export function NarrowSearchRow({ docked = false }: { docked?: boolean }) {
+export function NarrowSearchRow() {
   const shown = useViewStore(isSearchShown);
   if (!shown) return null;
-  return <div data-search-row data-docked={docked || undefined} className="hidden flex-none pb-2 compactbar:flex"><SearchField className="h-11 flex-1" /></div>;
+  return <div data-search-row className="hidden flex-none pb-2 compactbar:flex"><SearchField className="h-11 flex-1" /></div>;
 }

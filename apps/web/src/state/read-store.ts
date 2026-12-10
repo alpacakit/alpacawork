@@ -1,5 +1,5 @@
 import { rowWriteBasis } from '@/data/connection';
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { i18n } from "@alpacawork/i18n";
 import { notify } from "../lib/notify";
 import { createNoticeStore, type NoticeReadResult } from "../data/notice-store";
@@ -60,7 +60,7 @@ function readReady() {
   const notices = store.getState(), index = queryClient.getQueryData<ProjectedIndexDTO>(indexKey);
   // The first baseline is not a saved checkpoint until initialization returns its revision.
   return hasServerReadIndex(queryClient) && canSendWrites() && notices.status === 'ready' && notices.revision !== null && notices.fresh && notices.root === index?.root
-    && notices.serverRevision === index?.person.notices
+    && (notices.revision === index?.person.notices || notices.serverRevision === index?.person.notices)
     && document.visibilityState === 'visible';
 }
 const subscribeReady = (changed: () => void) => {
@@ -68,7 +68,20 @@ const subscribeReady = (changed: () => void) => {
   document.addEventListener('visibilitychange', changed);
   return () => { connection(); notices(); reads(); document.removeEventListener('visibilitychange', changed); };
 };
-export const useReadReady = () => useSyncExternalStore(subscribeReady, readReady);
+/** A currently visible, qualified reader acknowledges its task once reading becomes ready, without redrawing on readiness churn. */
+export function useObserveRead(id: string | undefined, active: boolean) {
+  useEffect(() => {
+    if (!id || !active) return;
+    let wasReady = false;
+    const check = () => {
+      const ready = readReady();
+      if (ready && !wasReady) void markRead(id);
+      wasReady = ready;
+    };
+    check();
+    return subscribeReady(check);
+  }, [id, active]);
+}
 
 /**
  * Navigation acknowledges current facts, never an unreadable retained task.
