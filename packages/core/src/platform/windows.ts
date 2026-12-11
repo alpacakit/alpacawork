@@ -11,8 +11,13 @@ const decode = `
   Add-Type -AssemblyName PresentationCore
   $stream = [IO.File]::OpenRead($env:ALPACAWORK_IMAGE_PATH)
   try {
-    $decoder = [Windows.Media.Imaging.BitmapDecoder]::Create($stream, 'PreservePixelFormat', 'OnLoad')
+    $decoder = [Windows.Media.Imaging.BitmapDecoder]::Create($stream, 'PreservePixelFormat', 'None')
     if ($decoder.Frames.Count -eq 0) { exit 1 }
+    foreach ($frame in $decoder.Frames) {
+      $stride = [int][Math]::Ceiling(([long]$frame.PixelWidth * $frame.Format.BitsPerPixel) / 8)
+      $pixels = [byte[]]::new($stride * $frame.PixelHeight)
+      $frame.CopyPixels($pixels, $stride, 0)
+    }
   } finally { $stream.Dispose() }
 `;
 
