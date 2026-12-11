@@ -60,30 +60,37 @@ const IsProcessInJob = kernel32.func('int32_t __stdcall IsProcessInJob(uintptr_t
 const GetCurrentProcess = kernel32.func('uintptr_t __stdcall GetCurrentProcess()');
 const GetLastError = kernel32.func('uint32_t __stdcall GetLastError()');
 
-// Before joining our own unit Job, check whether we are still trapped in the service's immediate Job.
+// Before joining our own unit Job, check whether we are still trapped in a terminating Job shared with serve.
+// Benign OS/session-wide outer Jobs do not set JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE (0x2000).
 let unitTrapped = false;
 if (payload.isUnit) {
   const svcPid = Number(process.env[${JSON.stringify(WIN_SERVICE_PID_ENV)}] || '0');
   if (svcPid > 0) {
     const inJobBuf = Buffer.alloc(4);
     if (IsProcessInJob(GetCurrentProcess(), 0n, inJobBuf) && inJobBuf.readInt32LE(0) !== 0) {
-      let cap = 64;
-      for (;;) {
-        const listBuf = Buffer.alloc(8 + cap * 8);
-        const retLen = Buffer.alloc(4);
-        if (QueryInformationJobObject(0n, 3, listBuf, listBuf.length, retLen)) {
-          const count = listBuf.readUInt32LE(4);
-          for (let i = 0; i < count; i++) {
-            const memberPid = Number(listBuf.readBigUInt64LE(8 + i * 8));
-            if (memberPid === svcPid || (payload.parentPid > 0 && memberPid === payload.parentPid)) {
-              unitTrapped = true;
-              break;
+      const extBuf = Buffer.alloc(144);
+      const extLen = Buffer.alloc(4);
+      const hasKillOnClose = QueryInformationJobObject(0n, 9, extBuf, extBuf.length, extLen) !== 0
+        && (extBuf.readUInt32LE(16) & 0x00002000) !== 0;
+      if (hasKillOnClose) {
+        let cap = 64;
+        for (;;) {
+          const listBuf = Buffer.alloc(8 + cap * 8);
+          const retLen = Buffer.alloc(4);
+          if (QueryInformationJobObject(0n, 3, listBuf, listBuf.length, retLen)) {
+            const count = listBuf.readUInt32LE(4);
+            for (let i = 0; i < count; i++) {
+              const memberPid = Number(listBuf.readBigUInt64LE(8 + i * 8));
+              if (memberPid === svcPid || (payload.parentPid > 0 && memberPid === payload.parentPid)) {
+                unitTrapped = true;
+                break;
+              }
             }
+            break;
           }
+          if (GetLastError() === 234 && cap < 65536) { cap *= 2; continue; }
           break;
         }
-        if (GetLastError() === 234 && cap < 65536) { cap *= 2; continue; }
-        break;
       }
     }
   }

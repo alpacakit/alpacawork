@@ -458,6 +458,7 @@ test('Windows interactive Task Scheduler: headless zero visible windows, gracefu
     writeFileSync(${JSON.stringify(detachedFile)}, JSON.stringify({
       pid: process.pid,
       scope: platform.run.scope(process.pid),
+      trapped: process.env.ALPACAWORK_WIN_UNIT_TRAPPED ?? null,
     }));
     setInterval(() => {}, 60_000);
   `);
@@ -525,7 +526,7 @@ test('Windows interactive Task Scheduler: headless zero visible windows, gracefu
   detachedScope = detachedInfo.scope;
 
   // Verify breakaway from service Job succeeded (Item G).
-  assert.ok(detachedInfo.scope, 'detached Run must break out of service Job and report a non-null scope');
+  assert.ok(detachedInfo.scope, `detached Run must break out of service Job and report a non-null scope: ${JSON.stringify(detachedInfo)}`);
   assert.equal(platform.run.unitFromScope(detachedInfo.scope), unitName);
 
   // Verify zero visible top-level windows belong to the service process or its parent conhost/launcher (Item A).
