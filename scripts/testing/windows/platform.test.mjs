@@ -78,7 +78,7 @@ test('a third process sees ownership on both sides of the manager handoff', asyn
   }
   try {
     assert(files.tryLock(fd));
-    const launching = run.spawnManager(process.execPath, [fixture, 'manager', ready], { stdio: ['ignore', 'ignore', 'inherit'] }, fd, 'fixture');
+    const launching = run.transferManagerLock(process.execPath, [fixture, 'manager', ready], { stdio: ['ignore', 'ignore', 'inherit'] }, fd, 'fixture');
     assert.equal(await probe(), false);
     manager = await launching;
     await until(() => existsSync(ready));
@@ -90,7 +90,7 @@ test('a third process sees ownership on both sides of the manager handoff', asyn
 
 test('a named Job contains detached children and grandchildren until the stop sequence ends', async t => {
   const marker = join(area(t), 'tree');
-  const agent = run.spawnDetached(process.execPath, [fixture, 'tree', marker], { stdio: ['ignore', 'ignore', 'inherit'] });
+  const agent = run.spawnGroup(process.execPath, [fixture, 'tree', marker], { stdio: ['ignore', 'ignore', 'inherit'] });
   try {
     const pids = [];
     for (const role of ['tree', 'child', 'grandchild']) {
@@ -98,19 +98,20 @@ test('a named Job contains detached children and grandchildren until the stop se
       const pid = await until(() => existsSync(path) && Number(readFileSync(path, 'utf8')));
       pids.push(pid);
     }
-    assert.equal(pids[0], agent.pid);
-    assert(run.scope(agent.pid));
-    assert.equal(run.started(agent.pid), run.started(agent.pid));
-    assert(run.bootId());
+    const group = { pid: agent.pid, started: run.started(agent.pid) };
+    assert(group.started && run.scope(agent.pid));
+    assert.equal(group.started, run.started(agent.pid));
+    assert.equal(run.bootId(), run.bootId());
+    pids.push(agent.pid);
     assert(run.processes().some(row => row.pid === agent.pid && row.command.includes(marker)));
     assert.deepEqual(new Set(run.groupMembers(agent.pid).map(row => row.pid)), new Set(pids));
-    assert(run.signalGroup(agent.pid, 'SIGTERM'));
+    assert(run.requestStop(group));
     assert(pids.every(pid => run.started(pid) !== null));
     const exited = once(agent, 'exit');
-    assert(run.signalGroup(agent.pid, 'SIGKILL'));
+    assert(run.forceStop(group));
     await exited;
     await until(() => pids.every(pid => run.started(pid) === null));
-    assert.equal(run.signalGroup(agent.pid, 0), false);
+    assert.equal(run.groupAlive(group), false);
   } finally { await stop(agent); }
 });
 
@@ -167,6 +168,10 @@ test('Windows PATH and PATHEXT locate npm and batch shims while preserving argum
   const actual = spawnSync(batchPlan.command, batchPlan.args, { ...batchPlan, encoding: 'utf8' });
   assert.equal(actual.status, 0, actual.stderr);
   assert.equal(actual.stdout.trim(), '"two words" "a&b"');
+  assert.throws(() => commands.plan(batch, ['line\nsecond'], env));
+  const script = join(prefix, 'plain.ps1');
+  writeFileSync(script, "echo 'fixture'");
+  assert.throws(() => commands.plan(script, [], env), { code: 'ENOEXEC' });
 });
 
 test('the host preserves the real path, rejects unsafe names and checks user ownership', t => {
@@ -189,7 +194,7 @@ test('a standard user can register, verify and delete a matching logon task', t 
   const directory = area(t);
   const definition = { name: 'aw-fixture-' + randomUUID(), executable: process.execPath,
     args: [fixture, 'service', join(directory, 'stopped')], workingDirectory: directory,
-    environment: { HOME: user.home(), PATH: kit } };
+    environment: { HOME: user.home(), PATH: kit, XDG_CONFIG_HOME: directory } };
   assert.equal(service.observe(definition).state, 'absent');
   try {
     assert(service.register(definition));
@@ -200,6 +205,32 @@ test('a standard user can register, verify and delete a matching logon task', t 
     assert.equal(service.observe(definition).state, 'absent');
   } finally {
     // A broken comparison still has to clean up the uniquely named fixture task.
-    if (service.known(definition.name)) spawnSync('schtasks.exe', ['/Delete', '/TN', definition.name, '/F'], { windowsHide: true });
+    if (service.known(definition.name)) spawnSync('schtasks.exe', ['/Delete', '/TN', definition.name + '-' + user.owner(), '/F'], { windowsHide: true });
+  }
+});
+
+test('a direct serve drains on request while its detached manager stays alive', async t => {
+  const dir = area(t), ready = join(dir, 'serve'), serviceName = 'aw-direct-' + randomUUID();
+  const serving = child('service', ready, serviceName);
+  const lock = join(dir, 'manager.lock'), managerReady = join(dir, 'manager');
+  writeFileSync(lock, '');
+  let manager;
+  try {
+    assert.equal((await once(serving, 'message'))[0], 'listening');
+    const fd = openSync(lock, 'r+');
+    try {
+      assert(files.tryLock(fd));
+      manager = await run.transferManagerLock(process.execPath, [fixture, 'manager', managerReady],
+        { stdio: ['ignore', 'ignore', 'inherit'] }, fd, 'fixture');
+    } finally { closeSync(fd); }
+    await until(() => existsSync(managerReady));
+    const request = service.requestStop(serviceName);
+    assert(request);
+    try { await until(() => request.drained()); } finally { request.close(); }
+    assert.equal(readFileSync(ready + '.drained', 'utf8'), 'drained');
+    assert(run.started(manager.pid));
+  } finally {
+    await stop(serving);
+    if (manager) await stop(manager);
   }
 });

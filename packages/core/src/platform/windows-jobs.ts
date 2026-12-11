@@ -20,6 +20,7 @@ export function joinJob(koffi: typeof import('koffi'), pid: number, name: (pid: 
     check(dll.func('int SetInformationJobObject(intptr_t, int, const void *, uint32_t)')(job, 9, limits, limits.length), 'SetInformationJobObject');
     check(dll.func('int AssignProcessToJobObject(intptr_t, intptr_t)')(job, self), 'AssignProcessToJobObject');
     // The bootstrap owns the only persistent handle. The OS closes it on exit, including a crash.
+    return name(pid, start.readBigUInt64LE());
   } catch (error) {
     dll.func('int CloseHandle(intptr_t)')(job);
     throw error;
@@ -36,6 +37,8 @@ function load() {
   return {
     open: dll.func('intptr_t OpenJobObjectW(uint32_t, int, str16)'),
     terminate: dll.func('int TerminateJobObject(intptr_t, uint32_t)'),
+    inJob: dll.func('int IsProcessInJob(intptr_t, intptr_t, _Out_ int *)'),
+    self: dll.func('intptr_t GetCurrentProcess()'),
     query: dll.func('int QueryInformationJobObject(intptr_t, int, void *, uint32_t, void *)'),
   };
 }
@@ -76,4 +79,10 @@ export function runningJob(pid: number): string | null {
     const name = jobName(pid, born);
     return jobMembers(name) === null ? null : name;
   });
+}
+
+export function inJob(): boolean {
+  const win = api ??= load(), result = [0];
+  if (!win.inJob(win.self(), 0, result)) throw windowsError('IsProcessInJob');
+  return result[0] !== 0;
 }

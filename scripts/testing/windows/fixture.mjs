@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { openSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, openSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { platform } from './dist/index.js';
 
@@ -12,7 +12,7 @@ if (action === 'lock') {
   process.send({ locked });
   setInterval(() => {}, 1000);
 } else if (action === 'manager') {
-  await platform.run.claimManagerLock();
+  await platform.run.receiveManagerLock();
   write('owned');
   setInterval(() => {}, 1000);
 } else if (action === 'tree' || action === 'child') {
@@ -35,12 +35,18 @@ if (action === 'lock') {
   process.once('disconnect', () => setTimeout(() => close(handle), 500));
 } else if (action === 'service') {
   const unsubscribe = platform.service.onStop(() => {
-    write('drained');
+    writeFileSync(path + '.drained', 'drained');
     unsubscribe(true);
     clearInterval(keepAlive);
-  });
+  }, extra);
   const keepAlive = setInterval(() => {}, 1000);
+  const failed = path + '.failed';
+  appendFileSync(path, String(process.pid) + '\n');
   if (process.send) process.send('listening');
+  if (process.env.FAIL_FIRST === 'true' && !existsSync(failed)) {
+    writeFileSync(failed, 'crashed');
+    setTimeout(() => process.exit(17), 1500);
+  }
 } else {
   throw new Error(`Unexpected fixture action: ${action}`);
 }

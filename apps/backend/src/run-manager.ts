@@ -1,4 +1,4 @@
-/** Internal observation entry. fd 3 is the manager lock. */
+/** Internal observation entry. The platform transfers the manager lock before observation. */
 import { runIdSchema } from '@alpacawork/contract/fields';
 import { manageRun } from './runs/manager.js';
 try {

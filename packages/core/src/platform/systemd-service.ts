@@ -42,6 +42,7 @@ export function createSystemdService(command: ServiceCommand = (file, args) => s
         remove: `systemctl --user disable --now ${quote(name)}\nrm -f ${quote(join(config, 'systemd/user', name))}\nsystemctl --user daemon-reload` };
     },
     onStop: () => () => {},
+    requestStop: () => null,
     observe,
     register(definition) {
       const state = observe(definition);

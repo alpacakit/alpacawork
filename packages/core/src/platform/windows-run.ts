@@ -1,15 +1,17 @@
+import { managerLockDescriptor, managerStdio } from './manager-lock.js';
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { hasCode } from '../errors.js';
-import { claimTransferredLock } from './windows-files.js';
+import { claimTransferredLock, releaseForTransfer } from './windows-files.js';
 import { windowsCommands } from './windows-commands.js';
-import { koffiEntry } from './windows-native.js';
+import { koffiEntry, windowless } from './windows-native.js';
 import { age, bootId, commandLine, creation, processSnapshot, QUERY_AND_WAIT, started, terminateProcess, withProcess } from './windows-processes.js';
-import { jobMembers, jobName, joinJob, runningJob, stopJob } from './windows-jobs.js';
+import { inJob, jobMembers, jobName, joinJob, runningJob, stopJob } from './windows-jobs.js';
 import { processDescendants } from './posix-process.js';
-import type { HostAdapter } from './types.js';
+import { listenForStop, requestWindowsStop, stopEventApi } from './windows-events.js';
+import type { HostAdapter, ProcessGroup } from './types.js';
 
-const settings = { detached: true, windowsHide: true } as const;
+const settings = { detached: true, windowsHide: windowless.windowsHide } as const;
 function plan(command: string, args: readonly string[], options: SpawnOptions) {
   return windowsCommands.plan(command, args, options.env);
 }
@@ -19,22 +21,44 @@ function detach(command: string, args: readonly string[], options: SpawnOptions)
     windowsVerbatimArguments: launch.windowsVerbatimArguments });
 }
 
-function inJob(command: string, args: readonly string[], options: SpawnOptions): ChildProcess {
+function spawnGroup(command: string, args: readonly string[], options: SpawnOptions): ChildProcess {
   const launch = plan(command, args, options);
   const module = `import { createRequire } from 'node:module';
     const koffi = createRequire(${JSON.stringify(pathToFileURL(koffiEntry()).href)})(${JSON.stringify(koffiEntry())});
-    (${joinJob.toString()})(koffi, process.pid, ${jobName.toString()});`;
-  if (launch.command.toUpperCase() === process.execPath.toUpperCase()) {
-    // Executing the main module directly preserves Node's argv and an optional IPC channel.
-    const preload = 'data:text/javascript;base64,' + Buffer.from(module).toString('base64');
+    const job = (${joinJob.toString()})(koffi, process.pid, ${jobName.toString()});
+    const api = (${stopEventApi.toString()})(koffi);
+    const listen = ${listenForStop.toString()};`;
+  if (Array.isArray(options.stdio) && options.stdio.includes('ipc')) {
+    if (launch.command.toUpperCase() !== process.execPath.toUpperCase())
+      throw new Error('Only a Node entry can receive a Run IPC channel');
+    // Node entries with IPC keep their original PID and channel. Relay only once the entry accepts SIGTERM.
+    const code = module + `
+      const watch = setInterval(() => {
+        if (!process.listenerCount('SIGTERM')) return;
+        clearInterval(watch);
+        const close = listen(api, job, () => process.emit('SIGTERM'));
+        process.once('exit', () => close(true));
+      }, 30).unref();`;
+    const preload = 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
     return spawn(launch.command, ['--import', preload, ...launch.args], { ...options, ...settings, env: launch.env });
   }
   const bootstrap = module + `
     const { spawn } = await import('node:child_process');
     const [command, verbatim, ...argv] = process.argv.slice(1);
-    const child = spawn(command, argv, { stdio: 'inherit', windowsHide: true, windowsVerbatimArguments: verbatim === '1' });
+    const child = spawn(command, argv, { stdio: 'pipe', windowsHide: ${windowless.windowsHide}, windowsVerbatimArguments: verbatim === '1' });
+    process.stdin.pipe(child.stdin);
+    child.stdin.on('error', error => {
+      if (!['EPIPE', 'ERR_STREAM_DESTROYED'].includes(error.code)) console.error(error);
+    });
+    child.stdout.pipe(process.stdout, { end: false });
+    child.stderr.pipe(process.stderr, { end: false });
+    const close = listen(api, job, () => { process.stdin.unpipe(child.stdin); child.stdin.end(); });
     child.once('error', error => { console.error(error); process.exitCode = 1; });
-    child.once('exit', code => { process.exitCode = code ?? 1; });`;
+    child.once('close', code => {
+      process.stdin.pause();
+      close(true);
+      process.exitCode = code ?? 1;
+    });`;
   return spawn(process.execPath, ['--input-type=module', '--eval', bootstrap, '--', launch.command,
     launch.windowsVerbatimArguments ? '1' : '0', ...launch.args], { ...options, ...settings, env: launch.env });
 }
@@ -60,37 +84,55 @@ function observable<T>(inspect: () => T): T | null {
   catch (error) { if (hasCode(error, 'EACCES')) return null; throw error; }
 }
 
+function groupName(group: ProcessGroup): string {
+  return jobName(group.pid, BigInt(group.started!));
+}
+
 export const windowsRun: HostAdapter['run'] = {
-  spawnDetached(command, args, options, unit) {
-    return unit === undefined ? inJob(command, args, options) : detach(command, args, options);
+  spawnDetached: detach,
+  spawnGroup,
+  inEnclosingJob: inJob,
+  groupAlive(group) {
+    if (group.started === null) return false;
+    return Boolean(jobMembers(groupName(group))?.length) || started(group.pid) === group.started;
   },
-  async spawnManager(command, args, options, lock) {
-    const stdio = Array.isArray(options.stdio) ? options.stdio : [options.stdio, options.stdio, options.stdio];
-    const child = detach(command, args, { ...options, stdio: [...stdio, lock, 'ipc'] });
+  requestStop(group) {
+    if (group.started === null) return false;
+    const request = requestWindowsStop(groupName(group));
+    request?.close();
+    return request !== null;
+  },
+  forceStop(group) {
+    if (group.started === null) return false;
+    if (stopJob(groupName(group))) return true;
+    return withProcess(group.pid, QUERY_AND_WAIT | 1, handle => {
+      if (creation(handle)?.toString() !== group.started) return false;
+      // If the bootstrap joined its Job during this call, closing the process also closes that Job.
+      terminateProcess(handle);
+      return true;
+    }) ?? false;
+  },
+  async transferManagerLock(command, args, options, lock) {
+    releaseForTransfer(lock);
+    const child = detach(command, args, { ...options, stdio: managerStdio(options, lock, true) });
     try {
       await handshake(child, CLAIMED, () => {});
       await new Promise<void>((resolve, reject) => child.send(ACCEPTED, error => error ? reject(error) : resolve()));
       return child;
     } catch (error) { child.kill(); throw error; }
   },
-  async claimManagerLock() {
+  async receiveManagerLock() {
     if (!process.connected || !process.send) throw new Error('A manager lock handoff channel is required');
-    claimTransferredLock(3);
+    claimTransferredLock(managerLockDescriptor);
     await handshake(process, ACCEPTED, () => process.send!(CLAIMED));
     process.disconnect!();
   },
   signalGroup(pid, signal) {
-    return withProcess(pid, QUERY_AND_WAIT | (signal === 'SIGKILL' ? 1 : 0), handle => {
-      const birth = creation(handle);
-      if (birth === null) return false;
-      // There is no portable graceful signal in Windows. The caller's grace interval still runs.
-      if (signal === 'SIGTERM' || signal === 0) return true;
-      if (signal !== 'SIGKILL') throw new Error(`Unsupported Windows group signal: ${signal}`);
-      // Also handles a stop before the bootstrap created its Job. If the Job was created in that
-      // interval, closing the bootstrap's process releases its kill-on-close handle.
-      if (!stopJob(jobName(pid, birth))) terminateProcess(handle);
-      return true;
-    }) ?? false;
+    const group = { pid, started: started(pid) };
+    if (signal === 0) return this.groupAlive(group);
+    if (signal === 'SIGTERM') return this.requestStop(group);
+    if (signal === 'SIGKILL') return this.forceStop(group);
+    throw new Error(`Unsupported Windows group signal: ${signal}`);
   },
   groupMembers(group) {
     const scope = runningJob(group);

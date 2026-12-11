@@ -18,7 +18,7 @@ export function sameProcess(identity: { pid: number; started: string | null; boo
  */
 export function processGroupState(identity: { pid: number; started: string | null; bootId: string; group: number }): 'gone' | 'owned' | 'unknown' {
   if (identity.bootId !== bootIdentity()) return 'gone';
-  if (!platform.run.signalGroup(identity.group, 0)) return 'gone';
+  if (!platform.run.groupAlive({ ...identity, pid: identity.group })) return 'gone';
   return identity.group === identity.pid && sameProcess(identity) ? 'owned' : 'unknown';
 }
 

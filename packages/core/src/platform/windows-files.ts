@@ -39,20 +39,21 @@ function unlockByte(fd: number, byte: 0 | 1): void {
   const win = api ??= load();
   check(win.unlock(check(win.handle(fd), 'uv_get_osfhandle'), 0, 1, 0, position(byte)), 'UnlockFileEx');
 }
+const reservation = 0, ownership = 1;
 function tryLock(fd: number, exclusive: boolean): boolean {
-  if (!lockByte(fd, 0, exclusive)) return false;
+  if (!lockByte(fd, reservation, exclusive)) return false;
   let acquired = false;
-  try {
-    if (!lockByte(fd, 1, exclusive)) return false;
-    unlockByte(fd, 1);
-    acquired = true;
-    return true;
-  } finally { if (!acquired) unlockByte(fd, 0); }
+  try { return acquired = lockByte(fd, ownership, exclusive); }
+  finally { if (!acquired) unlockByte(fd, reservation); }
+}
+function unlock(fd: number): void {
+  try { unlockByte(fd, ownership); } finally { unlockByte(fd, reservation); }
 }
 
-/** The child holds byte 1 while the parent still owns byte 0. A fresh observer needs access to both. */
+/** The caller retains the reservation until the new manager holds ownership. */
+export const releaseForTransfer = (fd: number) => unlockByte(fd, ownership);
 export function claimTransferredLock(fd: number): void {
-  if (!fstatSync(fd).isFile() || !lockByte(fd, 1, true)) throw new Error('Cannot claim the manager lock');
+  if (!fstatSync(fd).isFile() || !lockByte(fd, ownership, true)) throw new Error('Cannot claim the manager lock');
 }
 
 function openNoFollow(path: string, flags: number): number {
@@ -81,7 +82,7 @@ export const windowsFiles: HostAdapter['files'] = {
   ...fileOperations,
   tryLock: fd => tryLock(fd, true),
   trySharedLock: fd => tryLock(fd, false),
-  unlock: fd => unlockByte(fd, 0),
+  unlock,
   syncDirectory() {},
   replace(source, destination) {
     const deadline = performance.now() + 1500;

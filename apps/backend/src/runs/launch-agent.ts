@@ -137,7 +137,7 @@ export async function launchAgent<Id extends string>(input: {
   let stderr = -1;
   try {
     stderr = openRunFile(folder, RUN_FILES.stderr, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC);
-    const child = platform.run.spawnDetached(command, argv.slice(1), {
+    const child = platform.run.spawnGroup(command, argv.slice(1), {
       stdio: ['pipe', stdout, stderr], cwd,
       env: { ...env, ...autoCompactionEnvironment(invocation.launch.adapter, autoCompaction, env) },
     });

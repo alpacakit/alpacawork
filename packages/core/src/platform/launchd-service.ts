@@ -32,12 +32,12 @@ function jobFields(text: string): { path?: string; pid?: string } | null {
   return fields;
 }
 export function createLaunchdService(command: ServiceCommand = (file, args) => spawnSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })): HostAdapter['service'] {
-  const domain = `gui/${process.getuid!()}`, target = (name: string) => `${domain}/${name}`;
+  const domain = () => `gui/${process.getuid!()}`, target = (name: string) => `${domain()}/${name}`;
   const run = (...args: string[]) => command('launchctl', args);
   const missing = (out: ReturnType<ServiceCommand>) => out.status === 113 && /Could not find service/.test(out.stderr ?? '');
   const observe: HostAdapter['service']['observe'] = definition => {
     const native = launchdDefinition(definition);
-    if (run('print', domain).status !== 0) return { state: 'unavailable', running: false, registrationStarts: true };
+    if (run('print', domain()).status !== 0) return { state: 'unavailable', running: false, registrationStarts: true };
     const out = run('print', target(definition.name)), text = definitionText(native.path);
     if (out.status !== 0 && !missing(out)) return { state: 'unavailable', running: false, registrationStarts: true };
     const fields = out.status === 0 ? jobFields(out.stdout) : jobFields('');
@@ -48,7 +48,7 @@ export function createLaunchdService(command: ServiceCommand = (file, args) => s
   };
   const loadJob = (name: string, path: string) => {
     const current = run('print', target(name));
-    return current.status === 0 || missing(current) && run('bootstrap', domain, path).status === 0;
+    return current.status === 0 || missing(current) && run('bootstrap', domain(), path).status === 0;
   };
   const stop: HostAdapter['service']['stop'] = service => {
     // A name has no recoverable native definition: preserve the earlier unsupported stop boundary.
@@ -56,7 +56,7 @@ export function createLaunchdService(command: ServiceCommand = (file, args) => s
     const state = observe(service); if (state.state === 'absent') return true; if (state.state !== 'matching') return false;
     const name = service.name;
     const before = run('print', target(name));
-    if (before.status !== 0) return missing(before) && run('print', domain).status === 0;
+    if (before.status !== 0) return missing(before) && run('print', domain()).status === 0;
     const fields = jobFields(before.stdout); if (!fields || fields.path !== launchdDefinition(service).path) return false;
     const pid = fields.pid;
     const identity = () => {
@@ -73,7 +73,7 @@ export function createLaunchdService(command: ServiceCommand = (file, args) => s
       const state = run('print', target(name));
       if (state.status !== 0 && !missing(state)) return false;
       if (missing(state)) {
-        if (run('print', domain).status !== 0) return false;
+        if (run('print', domain()).status !== 0) return false;
         const afterProcess = pid ? identity() : null;
         if (afterProcess?.state === 'unavailable') return false;
         if (!afterProcess || afterProcess.state === 'absent' || beforeProcess?.state === 'running' && afterProcess.start !== beforeProcess.start) return true;
@@ -90,6 +90,7 @@ export function createLaunchdService(command: ServiceCommand = (file, args) => s
         remove: `launchctl bootout ${quote(target(name))}\nrm -f ${quote(join(posixUser.home(env), 'Library/LaunchAgents', name + '.plist'))}` };
     },
     onStop: () => () => {},
+    requestStop: () => null,
     observe,
     register(definition) {
       const state = observe(definition), native = launchdDefinition(definition);

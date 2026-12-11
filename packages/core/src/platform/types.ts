@@ -5,6 +5,7 @@ import type { HostTarget } from './targets.js';
 export type Environment = Readonly<NodeJS.ProcessEnv>;
 export type CommandPlan = { command: string; args: string[]; env: NodeJS.ProcessEnv; windowsVerbatimArguments?: boolean };
 export type FilePolicy = { directory?: boolean; private?: boolean };
+export type ProcessGroup = { pid: number; started: string | null; scope?: string | null };
 export type ProcessRow = { pid: number; pgid: number; state: string; command: string };
 
 /** One live process incarnation; age is measured by the host, never by wall-clock subtraction in the manager. */
@@ -73,10 +74,18 @@ export type HostAdapter = {
      * or restarting serve does not stop it; the host names it `unit` where it has such a name.
      */
     spawnDetached(command: string, args: readonly string[], options: SpawnOptions, unit?: string): ChildProcess;
+    /** Launch a command contained in its own group; all descendants belong to the same stop operation. */
+    spawnGroup(command: string, args: readonly string[], options: SpawnOptions): ChildProcess;
+    groupAlive(group: ProcessGroup): boolean;
+    /** Returns false when the target has no cooperative stop channel or has already ended. */
+    requestStop(group: ProcessGroup): boolean;
+    forceStop(group: ProcessGroup): boolean;
+    /** Whether the current process still belongs to an enclosing Job. */
+    inEnclosingJob(): boolean;
     /** Start a manager and confirm the child owns the borrowed lock before allowing the caller to close it. */
-    spawnManager(command: string, args: readonly string[], options: SpawnOptions, lock: number, unit: string): Promise<ChildProcess>;
+    transferManagerLock(command: string, args: readonly string[], options: SpawnOptions, lock: number, unit: string): Promise<ChildProcess>;
     /** Establish ownership of inherited fd 3 before publishing any manager evidence. */
-    claimManagerLock(): Promise<void>;
+    receiveManagerLock(): Promise<void>;
     /** One live process snapshot in the same group coordinates as signalGroup. */
     groupMembers(group: number): ProcessRow[];
     /** True on delivery (or a live probe), false when stopped; refused delivery throws with its cause. */
@@ -108,7 +117,8 @@ export type HostAdapter = {
     /** Shell commands for inspecting, starting and removing this host's native registration. */
     guidance(name: string, env?: Environment, quote?: (value: string) => string): { inspect: string; start: string; remove: string };
     /** Install the cooperative stop listener, if the service manager needs one. */
-    onStop(stop: () => void): (drained?: boolean) => void;
+    onStop(stop: () => void, name?: string): (drained?: boolean) => void;
+    requestStop(name: string): { drained(): boolean; close(): void } | null;
     observe(definition: ServiceDefinition): ServiceObservation;
     /** Called only when the switch has selected its target; registration may start it. */
     register(definition: ServiceDefinition): boolean;

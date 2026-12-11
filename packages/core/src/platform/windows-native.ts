@@ -2,6 +2,8 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
+export const windowless = { windowsHide: true, showWindow: 0 } as const;
+
 type Koffi = typeof import('koffi');
 const require = createRequire(import.meta.url);
 let ffi: Koffi | undefined;
@@ -45,7 +47,7 @@ export function powerShell(script: string, env: NodeJS.ProcessEnv = process.env)
   const encoded = Buffer.from("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ErrorActionPreference='Stop'; " + script, 'utf16le').toString('base64');
   const result = spawnSync(systemExecutable('WindowsPowerShell/v1.0/powershell.exe'),
     ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
-    { env, encoding: 'utf8', windowsHide: true, timeout: 8000 });
+    { env, encoding: 'utf8', windowsHide: windowless.windowsHide, timeout: 8000 });
   if (result.error) throw result.error;
   return result;
 }

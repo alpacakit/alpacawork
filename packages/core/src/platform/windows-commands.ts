@@ -26,7 +26,7 @@ function isFile(value: string): boolean {
 }
 function find(command: string, env: Environment, cwd = process.cwd()): string[] {
   const variables = normalized(env);
-  const extensions = (variables.PATHEXT ?? defaultExtensions).split(';').filter(ext => /^\.[a-z0-9]+$/i.test(ext));
+  const extensions = (variables.PATHEXT ?? defaultExtensions).split(';').filter(ext => /^\.(com|exe|cmd|bat)$/i.test(ext));
   const names = path.extname(command) ? [command] : extensions.map(ext => command + ext);
   const directories = /[/\\:]/.test(command) ? [cwd] : (variables.PATH ?? '').split(';')
     .map(value => value.replace(/^"(.*)"$/, '$1')).filter(Boolean);
@@ -58,13 +58,6 @@ export function windowsArgument(value: string, quote = '\\"'): string {
   return '"' + value.replace(/(\\*)("|$)/g, (_, preceding: string, end: string) =>
     preceding + preceding + (end ? quote : '')) + '"';
 }
-function batchArgument(value: string, executable = false): string {
-  if (/[\0\r\n]/.test(value) || (executable && /["\t]/.test(value))) throw new Error('Invalid command line for cmd.exe');
-  const quoted = executable ? '"' + value + '"' : windowsArgument(value, '""');
-  // Break percent-variable expansion while preserving each literal percent. Keep quoting balanced when
-  // the batch script forwards its argv (the technique used by cross-spawn's batch-argument escaping).
-  return quoted.replaceAll('%', '%%cd:~,%');
-}
 
 export const windowsCommands: HostAdapter['commands'] = {
   path: env => normalized(env).PATH ?? '',
@@ -82,14 +75,14 @@ export const windowsCommands: HostAdapter['commands'] = {
         const node = isFile(local) ? local : find('node.exe', env)[0] ?? process.execPath;
         return { command: node, args: [entry, ...args], env };
       }
-      // cmd's dynamic CD variable is needed for literal percent expansion, even if the caller exports CD.
-      delete env.CD;
-      const line = [batchArgument(file, true), ...args.map(arg => batchArgument(arg))].join(' ');
+      if (args.some(arg => /["%!\x00-\x1f]/.test(arg)) || file.includes('%'))
+        throw new Error('The batch command contains an argument cmd.exe cannot represent safely');
+      const line = [file, ...args].map(word => '"' + word + '"').join(' ');
       return { command: systemExecutable('cmd.exe'), args: ['/d', '/v:off', '/s', '/c', '"' + line + '"'],
         env, windowsVerbatimArguments: true };
     }
-    if (extension === '.ps1') return { command: systemExecutable('WindowsPowerShell/v1.0/powershell.exe'),
-      args: ['-NoProfile', '-NonInteractive', '-File', file, ...args], env };
+    if (extension !== '.exe' && extension !== '.com')
+      throw Object.assign(new Error(`Unsupported executable type: ${file}`), { code: 'ENOEXEC' });
     return { command: file, args: [...args], env };
   },
   npmDirectory: prefix => prefix,

@@ -1,3 +1,4 @@
+import { managerLockDescriptor, managerStdio } from './manager-lock.js';
 import { execFileSync, spawn, type SpawnOptions } from 'node:child_process';
 import { fstatSync } from 'node:fs';
 import { hasCode } from '../errors.js';
@@ -38,8 +39,7 @@ export function processDescendants<T extends { pid: number; parent: number }>(ro
 
 export async function spawnInheritedManager(run: Pick<HostAdapter['run'], 'spawnDetached'>, command: string,
   args: readonly string[], options: SpawnOptions, lock: number, unit: string) {
-  const stdio = Array.isArray(options.stdio) ? options.stdio : [options.stdio, options.stdio, options.stdio];
-  const child = run.spawnDetached(command, args, { ...options, stdio: [...stdio, lock] }, unit);
+  const child = run.spawnDetached(command, args, { ...options, stdio: managerStdio(options, lock) }, unit);
   await new Promise<void>((resolve, reject) => { child.once('error', reject); child.once('spawn', resolve); });
   return child;
 }
@@ -52,11 +52,16 @@ export const posixRun: HostAdapter['run'] = {
   spawnDetached(command: string, args: readonly string[], options: SpawnOptions) {
     return spawn(command, [...args], { ...options, detached: true });
   },
-  spawnManager(command, args, options, lock, unit) {
+  spawnGroup(command, args, options) { return this.spawnDetached(command, args, options); },
+  groupAlive: group => posixRun.signalGroup(group.pid, 0),
+  requestStop: group => posixRun.signalGroup(group.pid, 'SIGTERM'),
+  forceStop: group => posixRun.signalGroup(group.pid, 'SIGKILL'),
+  inEnclosingJob: () => false,
+  transferManagerLock(command, args, options, lock, unit) {
     return spawnInheritedManager(this, command, args, options, lock, unit);
   },
-  async claimManagerLock() {
-    if (!fstatSync(3).isFile()) throw new Error('Manager lock fd 3 is missing');
+  async receiveManagerLock() {
+    if (!fstatSync(managerLockDescriptor).isFile()) throw new Error('Manager lock fd 3 is missing');
   },
   groupMembers: group => processRows().filter(p => p.pgid === group && isLiveProcess(p)),
   signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {

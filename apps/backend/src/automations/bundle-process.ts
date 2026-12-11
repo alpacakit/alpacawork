@@ -114,7 +114,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
     stopped: true, abortedBySignal: true, completedAt: Date.now(), timedOut: false, phase: 'trigger', exitCode: null, signal: null, outputTail: [], outcome: null,
   };
 
-  const child = platform.run.spawnDetached(process.execPath, [runner], {
+  const child = platform.run.spawnGroup(process.execPath, [runner], {
     cwd: launch.cwd,
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     env: {

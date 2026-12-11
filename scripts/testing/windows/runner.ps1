@@ -32,12 +32,15 @@ try {
     $data = Join-Path $kit 'fixtures'
     New-Item -ItemType Directory -Path $data | Out-Null
     Grant-Access $data 'M'
-    $args = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $kit\user.ps1 -ExpectedSid $sid -Data $data"
+    $userArguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $kit\user.ps1 -ExpectedSid $sid -Data $data"
     $credential = [pscredential]::new("$env:COMPUTERNAME\$tag", $password)
-    $process = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $args -WorkingDirectory $kit `
+    $process = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $userArguments -WorkingDirectory $kit `
         -Credential $credential -LoadUserProfile -PassThru
     if (!$process.WaitForExit(120000)) { throw 'Standard-user tests timed out' }
-    if ($process.ExitCode -ne 0) { throw "Standard-user tests exited with $($process.ExitCode)" }
+    $standardPassed = Test-Path -LiteralPath "$data\passed"
+    $env:ALPACAWORK_WINDOWS_TEST_ROOT = $data
+    & "$kit\node.exe" --test --test-timeout=210000 "$kit\scheduled.test.mjs"
+    if ($LASTEXITCODE -ne 0 -or !$standardPassed) { throw 'Windows platform tests failed' }
 } finally {
     if ($process -and !$process.HasExited) { $process.Kill(); $null = $process.WaitForExit(5000) }
     if ($data -and (Test-Path -LiteralPath "$data\tests.log")) { Get-Content -Encoding UTF8 -LiteralPath "$data\tests.log" }

@@ -111,8 +111,13 @@ export const linuxRun: HostAdapter['run'] = {
     return spawn('systemd-run', ['--user', '--scope', '--quiet', '--collect', `--unit=${unit}`, '--',
       '/usr/bin/env', '-u', 'INVOCATION_ID', `${UNIT}=${unit}`, path, ...args], { ...options, detached: true });
   },
-  spawnManager: posixRun.spawnManager,
-  claimManagerLock: posixRun.claimManagerLock,
+  spawnGroup: posixRun.spawnGroup,
+  groupAlive: posixRun.groupAlive,
+  requestStop: posixRun.requestStop,
+  forceStop: posixRun.forceStop,
+  inEnclosingJob: posixRun.inEnclosingJob,
+  transferManagerLock: posixRun.transferManagerLock,
+  receiveManagerLock: posixRun.receiveManagerLock,
   groupMembers: posixRun.groupMembers,
   signalGroup: posixRun.signalGroup,
   commandProcesses(root, scope) {

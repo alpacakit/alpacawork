@@ -1,9 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { check, kernel32, native, pause, powerShell, systemExecutable, windowsError, type Handle } from './windows-native.js';
+import { dirname, join } from 'node:path';
+import { koffi, pause, powerShell, systemExecutable, windowless } from './windows-native.js';
+import { listenForStop, requestWindowsStop, stopEventApi } from './windows-events.js';
+import { hasCode } from '../errors.js';
+import { windowsFiles } from './windows-files.js';
 import { windowsArgument, windowsCommands } from './windows-commands.js';
 import { windowsPaths, windowsUser } from './windows-user.js';
 import { validateService, type ServiceDefinition, type ServiceObservation } from './service-definition.js';
@@ -12,7 +15,7 @@ import type { HostAdapter } from './types.js';
 const SERVICE = 'ALPACAWORK_SCHEDULED_SERVICE';
 const taskName = (name: string) => {
   if (!/^[a-z0-9][a-z0-9_.-]*$/i.test(name)) throw new Error('Invalid scheduled task name');
-  return name;
+  return name + '-' + windowsUser.owner();
 };
 const xml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const restart = '<RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure>';
@@ -20,7 +23,7 @@ const settings = {
   MultipleInstancesPolicy: 'IgnoreNew', DisallowStartIfOnBatteries: 'false', StopIfGoingOnBatteries: 'false',
   ExecutionTimeLimit: 'PT0S', AllowStartOnDemand: 'true', Enabled: 'true',
 };
-function action(definition: ServiceDefinition) {
+function launcherScript(definition: ServiceDefinition) {
   const environment = { ...definition.environment, [SERVICE]: definition.name };
   const payload = Buffer.from(JSON.stringify([environment, definition.args]), 'utf8').toString('base64');
   const code = `const [env, args] = JSON.parse(Buffer.from('${payload}', 'base64'));
@@ -30,27 +33,43 @@ function action(definition: ServiceDefinition) {
     process.argv = [process.execPath, entry, ...args];
     import(require('node:url').pathToFileURL(entry).href).catch(error => { console.error(error); process.exitCode = 1; });`;
   // Task Scheduler expands percent variables in actions. The payload is base64 and contains no percent signs.
-  return ['--eval', code.replaceAll('\n', ' ')].map(arg => windowsArgument(arg)).join(' ');
+  const command = [definition.executable, '--eval', code.replaceAll('\n', ' ')].map(arg => windowsArgument(arg)).join(' ');
+  // WScript is the task action for the entire lifetime of serve, and forwards its exact exit code.
+  // Keep the definition ASCII so JScript reads it consistently on non-English Windows.
+  const literal = JSON.stringify(command).replace(/[^\x00-\x7f]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
+  return `var shell = new ActiveXObject("WScript.Shell");\ntry { WScript.Quit(shell.Run(${literal}, ${windowless.showWindow}, true)); }\ncatch (error) { WScript.Quit(1); }\n`;
+}
+function definitionFile(definition: ServiceDefinition): string {
+  const config = definition.environment.XDG_CONFIG_HOME || join(windowsUser.home(), '.config');
+  return join(config, 'alpacawork', 'services', taskName(definition.name) + '.js');
+}
+function definitionText(definition: ServiceDefinition): string | null {
+  let fd;
+  try { fd = windowsFiles.openNoFollow(definitionFile(definition), 0); }
+  catch (error) { if (hasCode(error, 'ENOENT')) return null; throw error; }
+  try { return readFileSync(fd, 'utf8'); } finally { closeSync(fd); }
 }
 function taskXml(definition: ServiceDefinition) {
   validateService(definition, windowsPaths.isAbsolute);
-  if (/[%"\x00-\x1f]/.test(definition.executable + definition.workingDirectory))
+  if (/[%"\x00-\x1f]/.test(definition.executable + definition.workingDirectory + definitionFile(definition)))
     throw new Error('Task Scheduler paths cannot contain quotes, percent signs or control characters');
   const sid = windowsUser.owner();
+  const entry = systemExecutable('wscript.exe');
+  const args = '/b /e:JScript ' + windowsArgument(definitionFile(definition));
   const options = Object.entries(settings).map(([key, value]) => `<${key}>${value}</${key}>`).join('');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${sid}</UserId></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>${sid}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>${options}${restart}</Settings>
-  <Actions Context="Author"><Exec><Command>${xml(definition.executable)}</Command><Arguments>${xml(action(definition))}</Arguments>
+  <Actions Context="Author"><Exec><Command>${xml(entry)}</Command><Arguments>${xml(args)}</Arguments>
   <WorkingDirectory>${xml(definition.workingDirectory)}</WorkingDirectory></Exec></Actions>
 </Task>`;
 }
 
 function schtasks(operation: string, name: string, ...args: string[]) {
   const result = spawnSync(systemExecutable('schtasks.exe'), ['/' + operation, '/TN', taskName(name), ...args],
-    { windowsHide: true, timeout: 8000, encoding: 'buffer' });
+    { windowsHide: windowless.windowsHide, timeout: 8000, encoding: 'buffer' });
   if (result.error) throw result.error;
   return result;
 }
@@ -59,7 +78,7 @@ function taskXmlText(buffer: Buffer): string {
     ? buffer.toString('utf16le') : buffer.toString('utf8')).replace(/^\uFEFF/, '');
 }
 
-type RegisteredTask = { state: 'unavailable' | 'absent' } | { state: 'present'; running: boolean; enabled: boolean; xml: string };
+type RegisteredTask = { state: 'unavailable' } | { state: 'absent' } | { state: 'present'; running: boolean; enabled: boolean; xml: string };
 function readTask(name: string): RegisteredTask {
   const result = schtasks('Query', name, '/XML');
   // Numeric COM state avoids relying on the language of schtasks output.
@@ -72,7 +91,7 @@ function readTask(name: string): RegisteredTask {
       throw
     }
     @{ running=([int]$task.State -in 2,4); enabled=[bool]$task.Enabled } | ConvertTo-Json -Compress`,
-  { ...process.env, ALPACAWORK_TASK_NAME: name });
+  { ...process.env, ALPACAWORK_TASK_NAME: taskName(name) });
   if (probe.status === 2) return { state: 'absent' };
   if (probe.status !== 0 || result.status !== 0) return { state: 'unavailable' };
   return { state: 'present', ...JSON.parse(probe.stdout), xml: taskXmlText(result.stdout) };
@@ -94,7 +113,7 @@ function matches(definition: ServiceDefinition, observed: string): boolean {
     $actual=(Load $env:ALPACAWORK_TASK_XML).Task
     $expected=(Load $env:ALPACAWORK_EXPECTED_XML).Task
     if (@($actual.Actions.ChildNodes).Count -ne 1 -or @($actual.Triggers.ChildNodes).Count -ne 1 -or
-        @($actual.Principals.ChildNodes).Count -ne 1 -or !(\$actual.Actions.Exec) -or !($actual.Triggers.LogonTrigger)) { exit 2 }
+        @($actual.Principals.ChildNodes).Count -ne 1 -or !($actual.Actions.Exec) -or !($actual.Triggers.LogonTrigger)) { exit 2 }
     $principal=$actual.Principals.Principal
     $trigger=$actual.Triggers.LogonTrigger
     if ((Sid $principal.UserId) -ne $expected.Principals.Principal.UserId -or
@@ -123,52 +142,22 @@ function matches(definition: ServiceDefinition, observed: string): boolean {
   throw new Error(`Cannot compare scheduled service definition: ${result.stderr.trim()}`);
 }
 
-let events: ReturnType<typeof loadEvents> | undefined;
-function loadEvents() {
-  const dll = native('kernel32.dll');
-  return {
-    create: dll.func('intptr_t CreateEventW(void *, int, int, str16)'),
-    open: dll.func('intptr_t OpenEventW(uint32_t, int, str16)'),
-    set: dll.func('int SetEvent(intptr_t)'),
-  };
+function eventName(name: string): string {
+  const key = createHash('sha256').update(taskName(name).toLowerCase()).digest('hex');
+  return `Global\\alpacawork-service-${key}`;
 }
-function eventName(name: string, kind: 'stop' | 'drained') {
-  const key = createHash('sha256').update(windowsUser.owner()).update('/').update(name.toLowerCase()).digest('hex');
-  // The CLI may be running in a different interactive session from the scheduled task.
-  return `Global\\alpacawork-service-${key}-${kind}`;
-}
-function openEvent(name: string, kind: 'stop' | 'drained', access: number): Handle | null {
-  const handle = (events ??= loadEvents()).open(access, 0, eventName(name, kind));
-  if (handle) return handle;
-  const code = kernel32().error();
-  if (code === 2) return null;
-  throw windowsError('OpenEventW', code);
-}
-function signaled(event: Handle): boolean {
-  const result = kernel32().wait(event, 0);
-  if (result === 0 || result === 258) return result === 0;
-  throw windowsError('WaitForSingleObject');
-}
-function listenForStop(stop: () => void): (drained?: boolean) => void {
-  const name = process.env[SERVICE];
-  if (!name) return () => {};
-  const api = events ??= loadEvents();
-  const request = check(api.create(null, 1, 0, eventName(name, 'stop')), 'CreateEventW');
-  let drained: Handle;
-  try { drained = check(api.create(null, 1, 0, eventName(name, 'drained')), 'CreateEventW'); }
-  catch (error) { kernel32().close(request); throw error; }
-  let requested = false;
-  const timer = setInterval(() => {
-    if (!signaled(request)) return;
-    requested = true;
-    clearInterval(timer);
-    stop();
-  }, 50).unref();
-  return (finished = false) => {
-    clearInterval(timer);
-    try { if (requested && finished) check(api.set(drained), 'SetEvent'); }
-    finally { kernel32().close(drained); kernel32().close(request); }
-  };
+function publishDefinition(definition: ServiceDefinition): void {
+  const path = definitionFile(definition), script = launcherScript(definition);
+  const dir = dirname(path);
+  mkdirSync(dir, { recursive: true });
+  const stage = mkdtempSync(join(dir, 'definition-'));
+  try {
+    const temporary = join(stage, 'launcher.js');
+    const fd = openSync(temporary, 'wx', 0o600);
+    try { writeFileSync(fd, script); windowsFiles.syncFile(fd); } finally { closeSync(fd); }
+    try { windowsFiles.publish(temporary, path); }
+    catch (error) { if (!hasCode(error, 'EEXIST') || definitionText(definition) !== script) throw error; }
+  } finally { rmSync(stage, { recursive: true, force: true }); }
 }
 
 export const windowsService: HostAdapter['service'] = {
@@ -178,11 +167,17 @@ export const windowsService: HostAdapter['service'] = {
     return { inspect: `schtasks /Query /TN ${task} /XML`, start: `schtasks /Run /TN ${task}`,
       remove: `alpacawork stop\nschtasks /Delete /TN ${task} /F` };
   },
-  onStop: listenForStop,
+  onStop(stop, name = process.env[SERVICE]) {
+    return name ? listenForStop(stopEventApi(koffi()), eventName(name), stop) : () => {};
+  },
+  requestStop(name) { return requestWindowsStop(eventName(name)); },
   observe(definition): ServiceObservation {
     const task = readTask(definition.name);
-    if (task.state !== 'present') return { state: task.state, running: false, registrationStarts: false };
-    return { state: task.enabled && matches(definition, task.xml) ? 'matching' : 'conflict',
+    if (task.state === 'unavailable') return { state: task.state, running: false, registrationStarts: false };
+    const saved = definitionText(definition), sameDefinition = saved === launcherScript(definition);
+    if (task.state === 'absent') return { state: saved === null || sameDefinition ? 'absent' : 'conflict',
+      running: false, registrationStarts: false };
+    return { state: sameDefinition && task.enabled && matches(definition, task.xml) ? 'matching' : 'conflict',
       running: task.running, registrationStarts: false };
   },
   known(name) {
@@ -196,6 +191,7 @@ export const windowsService: HostAdapter['service'] = {
     try {
       const path = join(directory, 'task.xml');
       writeFileSync(path, taskXml(definition), { flag: 'wx' });
+      publishDefinition(definition);
       const result = schtasks('Create', definition.name, '/XML', path);
       if (result.status !== 0) {
         console.error(taskXmlText(result.stderr).trim());
@@ -206,7 +202,13 @@ export const windowsService: HostAdapter['service'] = {
   },
   unregister(definition) {
     const state = this.observe(definition);
-    return state.state === 'matching' && !state.running && schtasks('Delete', definition.name, '/F').status === 0;
+    if (state.state === 'absent') {
+      if (definitionText(definition) !== null) unlinkSync(definitionFile(definition));
+      return true;
+    }
+    if (state.state !== 'matching' || state.running || schtasks('Delete', definition.name, '/F').status !== 0) return false;
+    unlinkSync(definitionFile(definition));
+    return true;
   },
   start(definition) {
     const state = this.observe(definition);
@@ -221,25 +223,30 @@ export const windowsService: HostAdapter['service'] = {
       if (!state.running) return true;
     }
     const deadline = performance.now() + 15_000;
-    let request: Handle | null = null, drained: Handle | null = null;
+    let request: ReturnType<typeof requestWindowsStop> = null;
+    let drainedAt = 0;
     try {
       while (performance.now() < deadline) {
         const task = readTask(name);
         if (task.state === 'absent' || (task.state === 'present' && !task.running)) return true;
         if (task.state === 'unavailable') return false;
-        request ??= openEvent(name, 'stop', 2);
-        drained ??= openEvent(name, 'drained', 0x100000);
-        if (request !== null && drained !== null) {
-          check((events ??= loadEvents()).set(request), 'SetEvent');
-          // End only after serve has closed and confirmed the completion of its writes.
-          if (signaled(drained) && schtasks('End', name).status !== 0) return false;
+        request ??= this.requestStop(name);
+        // End only after serve has closed and confirmed the completion of its writes.
+        if (request?.drained()) {
+          drainedAt ||= performance.now();
+        }
+        if (drainedAt && performance.now() - drainedAt >= 2000) {
+          const ended = schtasks('End', name);
+          if (ended.status !== 0) {
+            const current = readTask(name);
+            if (current.state !== 'present' || current.running) return false;
+          }
         }
         pause(100);
       }
       return false;
     } finally {
-      if (drained !== null) kernel32().close(drained);
-      if (request !== null) kernel32().close(request);
+      request?.close();
     }
   },
   restart(service) {
