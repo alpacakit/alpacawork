@@ -237,9 +237,9 @@ function xmlTag(xml: string, tag: string): string | null {
 }
 
 export function parseTaskXml(xml: string): ParsedTaskXml {
-  const triggerBlock = /<LogonTrigger>([\s\S]*?)<\/LogonTrigger>/i.exec(xml)?.[1] ?? '';
+  const triggerBlock = /<LogonTrigger[^>]*>([\s\S]*?)<\/LogonTrigger>/i.exec(xml)?.[1] ?? '';
   const principalBlock = /<Principal[^>]*>([\s\S]*?)<\/Principal>/i.exec(xml)?.[1] ?? '';
-  const execBlock = /<Exec>([\s\S]*?)<\/Exec>/i.exec(xml)?.[1] ?? '';
+  const execBlock = /<Exec[^>]*>([\s\S]*?)<\/Exec>/i.exec(xml)?.[1] ?? '';
   return {
     command: xmlTag(execBlock, 'Command'),
     args: xmlTag(execBlock, 'Arguments'),
@@ -253,6 +253,10 @@ export function parseTaskXml(xml: string): ParsedTaskXml {
     disallowBatteries: xmlTag(xml, 'DisallowStartIfOnBatteries'),
     stopBatteries: xmlTag(xml, 'StopIfGoingOnBatteries'),
   };
+}
+
+function unquoteXmlPath(value: string): string {
+  return value.length >= 2 && value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : value;
 }
 
 function sameUserId(actual: string | null, expectedIds: readonly string[]): boolean {
@@ -271,21 +275,24 @@ function xmlMatchesDefinition(
 ): boolean {
   const parsed = parseTaskXml(queriedXml);
   const expectedExec = windowsTaskExecSpec(definition, launcherPath, definitionFile, nodeExecutable);
+  // Task Scheduler omits XML elements whose values equal the schema default (`LeastPrivilege`, `IgnoreNew`).
+  const runLevel = parsed.runLevel ?? 'LeastPrivilege';
+  const multipleInstances = parsed.multipleInstances ?? 'IgnoreNew';
   return (
     parsed.command !== null &&
-    normalizeWindowsPathPure(parsed.command).toLowerCase() === normalizeWindowsPathPure(expectedExec.command).toLowerCase() &&
+    normalizeWindowsPathPure(unquoteXmlPath(parsed.command)).toLowerCase() === normalizeWindowsPathPure(expectedExec.command).toLowerCase() &&
     parsed.args !== null &&
     parsed.args.toLowerCase() === expectedExec.args.toLowerCase() &&
     parsed.workingDirectory !== null &&
-    normalizeWindowsPathPure(parsed.workingDirectory).toLowerCase() === normalizeWindowsPathPure(definition.workingDirectory).toLowerCase() &&
+    normalizeWindowsPathPure(unquoteXmlPath(parsed.workingDirectory)).toLowerCase() === normalizeWindowsPathPure(definition.workingDirectory).toLowerCase() &&
     sameUserId(parsed.logonUserId, expectedUserIds) &&
     sameUserId(parsed.principalUserId, expectedUserIds) &&
-    parsed.logonType === 'InteractiveToken' &&
-    parsed.runLevel === 'LeastPrivilege' &&
-    parsed.multipleInstances === 'IgnoreNew' &&
-    parsed.executionTimeLimit === 'PT0S' &&
-    parsed.disallowBatteries === 'false' &&
-    parsed.stopBatteries === 'false'
+    parsed.logonType?.toLowerCase() === 'interactivetoken' &&
+    runLevel.toLowerCase() === 'leastprivilege' &&
+    multipleInstances.toLowerCase() === 'ignorenew' &&
+    parsed.executionTimeLimit?.toUpperCase() === 'PT0S' &&
+    parsed.disallowBatteries?.toLowerCase() === 'false' &&
+    parsed.stopBatteries?.toLowerCase() === 'false'
   );
 }
 
@@ -304,7 +311,8 @@ const defaultCommand: ServiceCommand = (file, args) =>
 const defaultUserIds = () => {
   const sid = currentUserSid();
   const account = currentUserAccount();
-  return { sid, primary: account, accepted: [...new Set([account, sid])] };
+  const shortName = account.includes('\\') ? account.slice(account.lastIndexOf('\\') + 1) : account;
+  return { sid, primary: account, accepted: [...new Set([account, sid, shortName])] };
 };
 
 const defaultKoffiPath = (): string | null => {

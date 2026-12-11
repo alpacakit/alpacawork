@@ -56,15 +56,15 @@ test('Windows user SID, home ignoring HOME, standard non-admin token, and DACL p
   const secret = join(dir, 'secret.json');
   writeFileSync(secret, '{"secret":true}\n');
   platform.user.restrictPrivateFile(secret);
-  assert.deepEqual(platform.user.checkPrivateFile(secret), { ok: true });
+  assert.equal(platform.user.checkPrivateFile(secret), 'ok');
 
   // Grant read access to Users (*S-1-5-32-545) and confirm DACL check rejects it.
   const grant = spawnSync('icacls.exe', [secret, '/grant', '*S-1-5-32-545:(R)'], { encoding: 'utf8', windowsHide: true });
   assert.equal(grant.status, 0, grant.stderr || grant.stdout);
-  assert.deepEqual(platform.user.checkPrivateFile(secret), { ok: false, reason: 'permissions' });
+  assert.equal(platform.user.checkPrivateFile(secret), 'permissions');
 
   platform.user.restrictPrivateFile(secret);
-  assert.deepEqual(platform.user.checkPrivateFile(secret), { ok: true });
+  assert.equal(platform.user.checkPrivateFile(secret), 'ok');
 });
 
 test('Windows real NTFS path normalization restores drive case and directory casing', { skip: !isWindows && 'Windows only' }, t => {
@@ -291,9 +291,9 @@ test('Windows commands: PATHEXT lookup, npm .cmd shim unwrap to node.exe with sp
   assert.equal(runShim.status, 0, runShim.stderr);
   assert.deepEqual(JSON.parse(runShim.stdout), trickyArgs);
 
-  // Generic .cmd script via cmd.exe /d /s /c.
+  // Generic .cmd script via cmd.exe /d /s /c (keep arguments quoted inside batch so `&` is not re-parsed by echo).
   const genericCmd = join(dir, 'echo-generic.cmd');
-  writeFileSync(genericCmd, '@echo off\r\necho [%~1] [%~2] [%~3]\r\n');
+  writeFileSync(genericCmd, '@echo off\r\necho %1 %2 %3\r\n');
   const cmdPlan = platform.commands.planLaunch(genericCmd, ['hello world', 'a&b', '日本語'], env);
   assert.ok(cmdPlan.executable.toLowerCase().endsWith('cmd.exe'));
   assert.equal(cmdPlan.verbatimArgs, true);
@@ -301,7 +301,7 @@ test('Windows commands: PATHEXT lookup, npm .cmd shim unwrap to node.exe with sp
     env, encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: cmdPlan.verbatimArgs,
   });
   assert.equal(runCmd.status, 0, runCmd.stderr);
-  assert.ok(runCmd.stdout.includes('[hello world] [a&b] [日本語]'), runCmd.stdout);
+  assert.ok(runCmd.stdout.includes('"hello world" "a&b" "日本語"'), runCmd.stdout);
 });
 
 test('Windows Job Objects: detached grandchildren stop with group/unit, graceful Named Event stop, and NtQueryInformationProcess', { skip: !isWindows && 'Windows only' }, async t => {
@@ -420,7 +420,12 @@ test('Windows Task Scheduler register, observe, conflict detection, and unregist
 
   assert.equal(platform.service.register(def), true, 'standard user must register own LogonTrigger task');
   assert.equal(platform.service.known(name), true);
-  assert.deepEqual(platform.service.observe(def), { state: 'matching', running: false, registrationStarts: false });
+  const obs = platform.service.observe(def);
+  if (obs.state !== 'matching') {
+    const raw = spawnSync('schtasks.exe', ['/Query', '/TN', `${name}-${platform.user.owner()}`, '/XML'], { encoding: 'utf8', windowsHide: true });
+    assert.deepEqual(obs, { state: 'matching', running: false, registrationStarts: false }, `Task XML:\n${raw.stdout}\n${raw.stderr}`);
+  }
+  assert.deepEqual(obs, { state: 'matching', running: false, registrationStarts: false });
 
   // Modified definition detects conflict.
   assert.equal(platform.service.observe({ ...def, args: ['-e', 'process.exit(0)'] }).state, 'conflict');

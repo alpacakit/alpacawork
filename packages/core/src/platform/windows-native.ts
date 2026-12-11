@@ -273,9 +273,21 @@ export function readHandleFileInfo(handle: bigint): HandleFileInfo {
   };
 }
 
+const FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;
+
 export function probeNoFollowFile(path: string): HandleFileInfo {
   const api = loadApi();
-  const handle = api.CreateFileW(path, FILE_READ_ATTRIBUTES, FILE_SHARE_ALL, null, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, 0n);
+  // FILE_FLAG_BACKUP_SEMANTICS is required by Win32 CreateFileW to open directories and NTFS junctions
+  // with FILE_READ_ATTRIBUTES so we can inspect FILE_ATTRIBUTE_REPARSE_POINT without following them.
+  const handle = api.CreateFileW(
+    path,
+    FILE_READ_ATTRIBUTES,
+    FILE_SHARE_ALL,
+    null,
+    OPEN_EXISTING,
+    FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+    0n,
+  );
   if (isInvalidHandle(handle)) {
     throw win32Error(`CreateFileW(${path})`, api.GetLastError());
   }
