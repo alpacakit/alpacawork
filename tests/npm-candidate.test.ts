@@ -514,17 +514,17 @@ test('schema metadata delegates control reader/history validation to DB without 
 test('managed npm cleanup uses the platform process-group Owner and reports signal faults', {timeout: 10000}, async t => fixture(t, async f => {
   const { platform } = await import('@alpacawork/core');
   const { runNpmProcess } = await import('../apps/backend/test-dist/release/npm-process.js');
-  const signal = platform.run.signalGroup, calls: number[] = [];
+  const forceStop = platform.run.forceStopGroup, calls: number[] = [];
   const script = join(f.root, 'exit.cjs'); writeFileSync(script, 'process.stdout.write("{}");');
   try {
-    platform.run.signalGroup = (pid, value) => { calls.push(pid); return signal(pid, value); };
+    platform.run.forceStopGroup = group => { calls.push(group.pid); return forceStop(group); };
     const request = { nodeExecutable: process.execPath, npmCli: script, args: [], cwd: f.root, environment: {}, maxStdoutBytes: 1024 };
     assert.equal((await runNpmProcess(request)).ok, true); assert(calls.length > 0);
-    platform.run.signalGroup = () => { throw Error('synthetic signal fault'); };
+    platform.run.forceStopGroup = () => { throw Error('synthetic signal fault'); };
     const result = await runNpmProcess(request); assert.equal(result.ok, false);
     if (!result.ok) assert.equal(result.kind, 'cleanup_failed');
     events.push({ platformSignalOwner: { calls, result } });
-  } finally { platform.run.signalGroup = signal; }
+  } finally { platform.run.forceStopGroup = forceStop; }
 }));
 
 test('managed npm accepts bytes below the file cap; restoring the wrong shell unit rejects the same download', {timeout: 15000}, async t => fixture(t, async f => {

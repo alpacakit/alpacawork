@@ -4,7 +4,7 @@ import { basename, delimiter, isAbsolute, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { hasCode } from '../errors.js';
 import type { RunProcess, HostAdapter } from './types.js';
-import { posixRun, processDescendants } from './posix-process.js';
+import { createPosixGroupControls, posixRun, processDescendants } from './posix-process.js';
 
 /**
  * systemd stops every process in a service's cgroup with the service. A process given a `unit` therefore starts
@@ -101,6 +101,13 @@ function groupMembers(mount: string, group: string): number[] {
 
 let clockTicks: number | undefined;
 
+function linuxStarted(pid: number): string | null {
+  try { return processStat(pid)?.started ?? null; }
+  catch { return null; }
+}
+
+const linuxGroupControls = createPosixGroupControls(linuxStarted);
+
 export const linuxRun: HostAdapter['run'] = {
   spawnDetached(command: string, args: readonly string[], options: SpawnOptions, unit?: string) {
     const env = options.env ?? process.env;
@@ -111,7 +118,7 @@ export const linuxRun: HostAdapter['run'] = {
     return spawn('systemd-run', ['--user', '--scope', '--quiet', '--collect', `--unit=${unit}`, '--',
       '/usr/bin/env', '-u', 'INVOCATION_ID', `${UNIT}=${unit}`, path, ...args], { ...options, detached: true });
   },
-  signalGroup: posixRun.signalGroup,
+  ...linuxGroupControls,
   commandProcesses(root, scope) {
     clockTicks ??= Number(execFileSync('getconf', ['CLK_TCK'], { encoding: 'utf8', timeout: 5000 }).trim());
     if (!(clockTicks > 0)) throw new Error('Invalid host clock tick rate');
@@ -173,8 +180,10 @@ export const linuxRun: HostAdapter['run'] = {
     try { return readFileSync(`/proc/${pid}/cgroup`, 'utf8').trim(); }
     catch { return null; /* PID ended. */ }
   },
-  started(pid: number) {
-    try { return processStat(pid)?.started ?? null; }
-    catch { return null; }
+  unitFromScope(scope) {
+    return scope ? /^0::.*\/([^/]+)\.scope$/m.exec(scope)?.[1] ?? null : null;
   },
+  started: linuxStarted,
+  groupMembers: posixRun.groupMembers,
+  onShutdownSignal: posixRun.onShutdownSignal,
 };

@@ -185,7 +185,7 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
     tick(); closeChannel(); takeReceipts();
     if (termination) await termination;
     // A process can leave children behind on natural exit; completion requires the entire group to end.
-    const groupLeft = platform.run.signalGroup(child.pid!, 0);
+    const groupLeft = platform.run.isGroupAlive(platform.run.groupHandle(child.pid!));
     if (groupLeft) {
       journal.append('termination_started', { pid: child.pid! }); await terminateAgent(child.pid!);
     }

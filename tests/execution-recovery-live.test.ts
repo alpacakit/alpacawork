@@ -12,10 +12,10 @@ const artifact=join(import.meta.dirname,'fixtures');
 // The manager's stop and timeout never read import health, and the blockage is the importer's alone: each value once.
 for(const [blockage,cause] of [['diagnostic','stop'],['pending','timeout']]) test(`importer ${blockage} with live manager, ${cause}, manager exit and repair retains original completion`,async t=>{
  const h=await setup(t,{run_minutes:1});h.pauseProjection();const clock=h.clock();let pids:any;
- t.after(async()=>{for(const pid of [pids?.agent,pids?.manager])if(pid){platform.run.signalGroup(pid,'SIGKILL');await until(()=>!platform.run.signalGroup(pid,0),'recorded review process group gone')}});
+ t.after(async()=>{for(const pid of [pids?.agent,pids?.manager])if(pid){const g=platform.run.groupHandle(pid,null);platform.run.forceStopGroup(g);await until(()=>!platform.run.isGroupAlive(g),'recorded review process group gone')}});
  const run=h.create('plain',{}, {launch:{ adapter: 'codex', env: [],argv:[process.execPath,join(artifact,'bounded-agent.mjs'),h.root,'hold'],path:h.path,values:{}}});
  await h.tick();await until(()=>{new RunEventImporter(h.store).pass();return h.store.get(run.id)!.pids.agent&&existsSync(join(h.root,'hold-pid.json'))},'manager and actual agent ready');
- pids=h.store.get(run.id)!.pids;assert.ok(platform.run.signalGroup(pids.manager,0));
+ pids=h.store.get(run.id)!.pids;assert.ok(platform.run.isGroupAlive(platform.run.groupHandle(pids.manager,null)));
  const snapshot=attemptOf(h.store,run.id)!,folder=executionFolder(h.root,run.id,snapshot.attemptId),lastImported=messageName(Number(h.store.connection.prepare('SELECT next_seq FROM run_attempts WHERE attempt_id=?').get(snapshot.attemptId)!.next_seq)-1),first=join(folder,'events',lastImported),saved=readFileSync(first);
  // The importer rechecks only its boundary, the last event it imported; breaking that one blocks the import.
  if(blockage==='diagnostic'){writeFileSync(first,'{broken');new RunEventImporter(h.store).pass();assert.equal(h.store.get(run.id)!.reason,null)}
@@ -23,7 +23,7 @@ for(const [blockage,cause] of [['diagnostic','stop'],['pending','timeout']]) tes
  if(cause==='stop'){requestStop(h.root,{run:run.id});new StopDeliveryOwner(h.store).gate()}
  else h.store.write(tx=>tx.update({...tx.get(run.id)!,started_at:'2020-01-01T00:00:00.000Z'}));
  await recoverExecution(h.store);
- assert.ok(platform.run.signalGroup(pids.agent,0),'live manager retains supervision authority');
+ assert.ok(platform.run.isGroupAlive(platform.run.groupHandle(pids.agent,null)),'live manager retains supervision authority');
  assert.equal(h.store.get(run.id)!.state,'needs_review','Importer retains the completion while manager owns the lock');
  if(cause==='timeout')await clock.advanceTo(60001);
  await until(()=>readdirSync(join(folder,'events')).filter(n=>/^\d{12}\.json$/.test(n)).filter(n=>n!==lastImported).some(n=>JSON.parse(readFileSync(join(folder,'events',n),'utf8')).type==='completed'),'live manager persists its own completion');

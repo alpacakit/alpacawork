@@ -1,6 +1,7 @@
 import { execFileSync, spawn, type SpawnOptions } from 'node:child_process';
 import { hasCode } from '../errors.js';
-import type { RunProcess, HostAdapter } from './types.js';
+import type { RunProcess, HostAdapter, ProcessGroupHandle } from './types.js';
+import { onPosixShutdownSignal } from './posix-common.js';
 
 /**
  * Zombies and exiting processes no longer execute. Darwin's ps marks an exiting process (P_WEXIT) with an `E`
@@ -35,6 +36,67 @@ export function processDescendants<T extends { pid: number; parent: number }>(ro
   return rows.filter(row => owned.has(row.pid));
 }
 
+export function posixSignalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error(`Invalid process group: ${pid}`);
+  try { process.kill(-pid, signal); return true; }
+  catch (error) {
+    if (hasCode(error, 'ESRCH')) return false;
+    if (!hasCode(error, 'EPERM')) throw error;
+    // XNU killpg1 skips zombies and exiting processes (no longer found by pid), returning EPERM when none is left.
+    // Permission refusal and a stopped group are different outcomes, also for probes.
+    let members;
+    try { members = processRows().filter(p => p.pgid === pid); }
+    catch (inspection) {
+      throw new Error(`Cannot inspect process group ${pid} after ${signal} EPERM`, {
+        cause: new AggregateError([error, inspection], 'Signal denied and process inspection failed'),
+      });
+    }
+    if (!members.some(isLiveProcess)) return false;
+    if (signal === 0) return true;
+    // Every member's ps state, so the next refusal shows why the kernel found no target.
+    const states = members.map(p => `${p.pid} ${p.state}`).join(', ');
+    throw new Error(`Cannot ${signal} process group ${pid}; live PID ${members.filter(isLiveProcess).map(p => p.pid).join(', ')}` +
+      ` (ps pid stat: ${states})`, { cause: error });
+  }
+}
+
+export function createPosixGroupControls(startedOf: (pid: number) => string | null): Pick<
+  HostAdapter['run'],
+  'groupHandle' | 'isGroupAlive' | 'requestGroupStop' | 'forceStopGroup'
+> {
+  const isReusedPid = (group: ProcessGroupHandle): boolean => {
+    if (group.started === null) return false;
+    const current = startedOf(group.pid);
+    return current !== null && current !== group.started;
+  };
+  return {
+    groupHandle(pid: number, started?: string | null): ProcessGroupHandle {
+      const resolved = started === undefined ? startedOf(pid) : started;
+      return { id: `posix:${pid}:${resolved ?? ''}`, pid, started: resolved };
+    },
+    isGroupAlive(group: ProcessGroupHandle): boolean {
+      if (isReusedPid(group)) return false;
+      return posixSignalGroup(group.pid, 0);
+    },
+    requestGroupStop(group: ProcessGroupHandle): boolean {
+      if (isReusedPid(group)) return false;
+      return posixSignalGroup(group.pid, 'SIGTERM');
+    },
+    forceStopGroup(group: ProcessGroupHandle): boolean {
+      if (isReusedPid(group)) return false;
+      return posixSignalGroup(group.pid, 'SIGKILL');
+    },
+  };
+}
+
+function darwinStarted(pid: number): string | null {
+  try {
+    return startIdentity(ps(['-o', 'lstart=', '-p', String(pid)])) || null;
+  } catch { return null; }
+}
+
+const darwinGroupControls = createPosixGroupControls(darwinStarted);
+
 /**
  * A detached POSIX child leads a process group, which can outlive its manager. launchd stops only a job's own
  * process group, so on macOS this also outlives serve's job; `unit` has nothing more to do.
@@ -43,29 +105,7 @@ export const posixRun: HostAdapter['run'] = {
   spawnDetached(command: string, args: readonly string[], options: SpawnOptions) {
     return spawn(command, [...args], { ...options, detached: true });
   },
-  signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
-    if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error(`Invalid process group: ${pid}`);
-    try { process.kill(-pid, signal); return true; }
-    catch (error) {
-      if (hasCode(error, 'ESRCH')) return false;
-      if (!hasCode(error, 'EPERM')) throw error;
-      // XNU killpg1 skips zombies and exiting processes (no longer found by pid), returning EPERM when none is left.
-      // Permission refusal and a stopped group are different outcomes, also for probes.
-      let members;
-      try { members = processRows().filter(p => p.pgid === pid); }
-      catch (inspection) {
-        throw new Error(`Cannot inspect process group ${pid} after ${signal} EPERM`, {
-          cause: new AggregateError([error, inspection], 'Signal denied and process inspection failed'),
-        });
-      }
-      if (!members.some(isLiveProcess)) return false;
-      if (signal === 0) return true;
-      // Every member's ps state, so the next refusal shows why the kernel found no target.
-      const states = members.map(p => `${p.pid} ${p.state}`).join(', ');
-      throw new Error(`Cannot ${signal} process group ${pid}; live PID ${members.filter(isLiveProcess).map(p => p.pid).join(', ')}` +
-        ` (ps pid stat: ${states})`, { cause: error });
-    }
-  },
+  ...darwinGroupControls,
   // Nothing places a process in a unit of its own here: it has only its group, which its starter stops.
   stopUnitOthers: () => Promise.resolve(false),
   environment: [],
@@ -94,9 +134,10 @@ export const posixRun: HostAdapter['run'] = {
   },
   bootId() { return execFileSync('/usr/sbin/sysctl', ['-n', 'kern.boottime'], { encoding: 'utf8' }).trim(); },
   scope: () => null,
-  started(pid: number): string | null {
-    try {
-      return startIdentity(ps(['-o', 'lstart=', '-p', String(pid)])) || null;
-    } catch { return null; }
+  unitFromScope: () => null,
+  started: darwinStarted,
+  groupMembers(group: number): number[] {
+    return processRows().filter(p => p.pgid === group && isLiveProcess(p)).map(p => p.pid);
   },
+  onShutdownSignal: onPosixShutdownSignal,
 };

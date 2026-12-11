@@ -73,7 +73,7 @@ const service={known:()=>true,observe:definition=>{
  writeFileSync(join(base,'serve.identity.json'),JSON.stringify(identity));record({operation:'restart',...identity,release});child.unref();return true;
  }finally{closeSync(fd);}
 }};
-platform.service=service;
+platform.service={...platform.service,...service};
 /** Fixture preparation owns the real startup notification within its caller's existing watchdog.
  * restart alone only means spawn succeeded; readiness must not race module loading.
  */

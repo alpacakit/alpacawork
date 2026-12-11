@@ -1,0 +1,43 @@
+name: Windows platform tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - windows-host-neon
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-platform:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install dependencies
+        shell: pwsh
+        run: pnpm install --frozen-lockfile
+
+      - name: Build core package
+        shell: pwsh
+        run: pnpm --filter @alpacawork/core build
+
+      - name: Run Windows platform tests as standard user and interactive session
+        shell: pwsh
+        run: ./scripts/windows/run-platform-tests.ps1

@@ -156,8 +156,9 @@ function supervise(): void {
     clearTimeout(deadline);
     worker?.postMessage({ type: 'abort' } satisfies BundleControl);
     if (finished) void worker?.terminate();
-    const kill = setTimeout(() => platform.run.signalGroup(process.pid, 'SIGKILL'), BUNDLE_STOP_GRACE_MS);
-    if (signalGroup) platform.run.signalGroup(process.pid, 'SIGTERM');
+    const selfGroup = platform.run.groupHandle(process.pid);
+    const kill = setTimeout(() => platform.run.forceStopGroup(selfGroup), BUNDLE_STOP_GRACE_MS);
+    if (signalGroup) platform.run.requestGroupStop(selfGroup);
     const poll = () => {
       try {
         // The snapshot's ps process shares this group but has exited by the time we inspect its rows.

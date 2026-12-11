@@ -4,15 +4,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HostAdapter } from './types.js';
 import { posixRun } from './posix-process.js';
+import { createPosixCommands, createPosixFiles, loadPosixLibc, posixPaths, posixUser } from './posix-common.js';
 import { launchdService } from './launchd-service.js';
 
+const DARWIN_LIBC = '/usr/lib/libSystem.B.dylib';
+
+let sandboxCheckFn: ((pid: number, operation: string | null, type: number) => number) | undefined;
 
 export const darwinAdapter: HostAdapter = {
-  posix: {
-    libc: '/usr/lib/libSystem.B.dylib',
-  },
-  isSandboxed(libc) {
-    const result = libc.func('int sandbox_check(int pid, const char *operation, int type)')(process.pid, null, 0);
+  target: 'darwin-arm64',
+  arch: 'arm64',
+  telemetryOs: () => 'darwin',
+  isSandboxed() {
+    sandboxCheckFn ??= loadPosixLibc(DARWIN_LIBC).libc.func('int sandbox_check(int pid, const char *operation, int type)') as
+      (pid: number, operation: string | null, type: number) => number;
+    const result = sandboxCheckFn(process.pid, null, 0);
     if (result === 1) return true;
     if (result === 0) return false;
     throw new Error('Cannot determine whether the caller is sandboxed');
@@ -34,6 +40,10 @@ export const darwinAdapter: HostAdapter = {
       '-e', 'end run', start, title],
     cancelled: (status, stderr) => status === 1 && stderr.includes('(-128)') };
   },
+  user: posixUser,
+  paths: posixPaths,
+  files: createPosixFiles(DARWIN_LIBC),
+  commands: createPosixCommands(url => ({ command: 'open', args: [url] })),
   run: posixRun,
   service: launchdService,
 };

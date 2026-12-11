@@ -1,13 +1,19 @@
 import { execFileSync } from 'node:child_process';
 import { accessSync, constants, readFileSync } from 'node:fs';
+import { release } from 'node:os';
 import { delimiter, join } from 'node:path';
 import type { HostAdapter } from './types.js';
 import { linuxRun } from './linux-process.js';
+import { createPosixCommands, createPosixFiles, posixPaths, posixUser } from './posix-common.js';
 import { systemdService } from './systemd-service.js';
 
+const LINUX_LIBC = 'libc.so.6';
+
 export const linuxAdapter: HostAdapter = {
-  posix: {
-    libc: 'libc.so.6',
+  target: 'linux-x64-glibc',
+  arch: 'x64',
+  telemetryOs() {
+    return /microsoft/i.test(release()) ? 'wsl' : 'linux';
   },
   isSandboxed() {
     try {
@@ -49,6 +55,13 @@ export const linuxAdapter: HostAdapter = {
     if (kdialog) return { command: kdialog, args: ['--title', title, '--getexistingdirectory', start], cancelled };
     return null;
   },
+  user: posixUser,
+  paths: posixPaths,
+  files: createPosixFiles(LINUX_LIBC),
+  commands: createPosixCommands((url, env) => {
+    if (env.WSL_DISTRO_NAME || env.WSL_INTEROP) return { command: 'rundll32.exe', args: ['url.dll,FileProtocolHandler', url] };
+    return env.DISPLAY || env.WAYLAND_DISPLAY ? { command: 'xdg-open', args: [url] } : null;
+  }),
   run: linuxRun,
   service: systemdService,
 };

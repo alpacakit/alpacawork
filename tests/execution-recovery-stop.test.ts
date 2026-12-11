@@ -15,7 +15,7 @@ import {recoverExecution} from '@alpacawork/backend/test-dist/runs/recovery.js';
 import {platform,processIdentity,sameProcess} from '@alpacawork/core';
 const artifact=join(import.meta.dirname,'fixtures');
 const alive=(pid:number)=>{try{process.kill(pid,0);return true}catch{return false}};
-async function stopRecorded(group:number){platform.run.signalGroup(group,'SIGKILL');await until(()=>!platform.run.signalGroup(group,0),'recorded group gone');}
+async function stopRecorded(group:number){const g=platform.run.groupHandle(group,null);platform.run.forceStopGroup(g);await until(()=>!platform.run.isGroupAlive(g),'recorded group gone');}
 
 test('bounded agent readiness never exposes a partially written PID receipt', async t => {
  const root=realpathSync(mkdtempSync(join(tmpdir(),'bounded-receipt-')));
@@ -74,13 +74,13 @@ test('recorded leader exiting does not prove its surviving process group stopped
  const run=h.create();const decision=await settleTransaction(h.store,readAgentsSettings(h.root));closeLaunches(decision.launches);const launchSnapshot=attemptOf(h.store,run.id)!;
  h.store.connection.prepare('UPDATE run_attempts SET started_json=? WHERE attempt_id=?').run(JSON.stringify(identity),launchSnapshot.attemptId);
  h.store.write(tx=>tx.update({...tx.get(run.id)!,state:'needs_review',reason:'manager_lost',stop_requested:true,pids:{manager:null,agent:group!}}));
- writeFileSync(join(h.root,'leader-exit'),'');await exited;assert.equal(sameProcess(identity),false);assert.equal(alive(descendant.pid),true);assert.equal(platform.run.signalGroup(group,0),true);
+ writeFileSync(join(h.root,'leader-exit'),'');await exited;assert.equal(sameProcess(identity),false);assert.equal(alive(descendant.pid),true);assert.equal(platform.run.isGroupAlive(platform.run.groupHandle(group,null)),true);
  await recoverExecution(h.store);
- const actual={scenario:'leader-gone-child-live',leader:identity,descendant,childAlive:alive(descendant.pid),groupAlive:platform.run.signalGroup(group,0),run:h.store.get(run.id)};
+ const actual={scenario:'leader-gone-child-live',leader:identity,descendant,childAlive:alive(descendant.pid),groupAlive:platform.run.isGroupAlive(platform.run.groupHandle(group,null)),run:h.store.get(run.id)};
  console.log(JSON.stringify(actual));writeFileSync(join(h.root,'leader-gone-child-live.json'),JSON.stringify(actual,null,2));
  assert.equal(h.store.get(run.id)!.state,'needs_review','leader loss with live children cannot release the Run');
  assert.equal(h.store.get(run.id)!.stop_requested,true);
- assert.equal(platform.run.signalGroup(group,0),true,'an unproven group must not be signalled');
+ assert.equal(platform.run.isGroupAlive(platform.run.groupHandle(group,null)),true,'an unproven group must not be signalled');
  await stopRecorded(group!); await recoverExecution(h.store);
  assert.equal(h.store.get(run.id)!.state,'cancelled','only confirmed group absence permits terminal stop');
 });
@@ -96,7 +96,7 @@ for(const reused of [false,true])test(`lost manager ${reused?'rejects a differen
  h.store.write(tx=>tx.update({...tx.get(run.id)!,state:'needs_review',reason:'manager_lost',stop_requested:true,pids:{manager:null,agent:group}}));
  await recoverExecution(h.store);
  assert.equal(h.store.get(run.id)!.state,reused?'needs_review':'cancelled');
- assert.equal(platform.run.signalGroup(group,0),reused,'a reused PID never authorizes a signal');
+ assert.equal(platform.run.isGroupAlive(platform.run.groupHandle(group,null)),reused,'a reused PID never authorizes a signal');
 });
 
 test('recovery keeps proven child witnesses after TERM kills the leader and KILLs its stubborn grandchild',async t=>{
@@ -105,7 +105,7 @@ test('recovery keeps proven child witnesses after TERM kills the leader and KILL
  const running=h.store.get(run.id)!;process.kill(running.pids.manager!,'SIGKILL');await until(()=>!alive(running.pids.manager!),'manager gone');
  await settle(h.store);requestStop(h.root,{run:run.id});new StopDeliveryOwner(h.store).gate();
  await recoverExecution(h.store);
- await until(()=>!platform.run.signalGroup(running.pids.agent!,0),'whole group gone after TERM then KILL');
+ await until(()=>!platform.run.isGroupAlive(platform.run.groupHandle(running.pids.agent!,null)),'whole group gone after TERM then KILL');
  assert.equal(h.store.get(run.id)!.state,'cancelled');assert.equal(h.store.get(run.id)!.reason,'stopped');
  console.log(JSON.stringify({proof:'recorded-group-witness',run:run.id,pids:running.pids,subjects:receipts(h.root).map(s=>({pid:s.pid,group:s.pgid,branch:s.branch}))}));
 });

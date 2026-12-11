@@ -1,5 +1,4 @@
 /** Evidence for recovery is bound to this boot and this incarnation of a PID. */
-import { processRows, isLiveProcess } from './posix-process.js';
 import { platform } from './index.js';
 let boot: string | undefined;
 export function bootIdentity(): string {
@@ -19,7 +18,7 @@ export function sameProcess(identity: { pid: number; started: string | null; boo
  */
 export function processGroupState(identity: { pid: number; started: string | null; bootId: string; group: number }): 'gone' | 'owned' | 'unknown' {
   if (identity.bootId !== bootIdentity()) return 'gone';
-  if (!platform.run.signalGroup(identity.group, 0)) return 'gone';
+  if (!platform.run.isGroupAlive(platform.run.groupHandle(identity.group, identity.group === identity.pid ? identity.started : null))) return 'gone';
   return identity.group === identity.pid && sameProcess(identity) ? 'owned' : 'unknown';
 }
 
@@ -30,14 +29,14 @@ export function processGroupState(identity: { pid: number; started: string | nul
 export function watchProcessGroup(identity: Parameters<typeof processGroupState>[0]): () => ReturnType<typeof processGroupState> {
   let witnesses: Array<{ pid: number; started: string | null; bootId: string }> = [];
   if (processGroupState(identity) === 'owned') {
-    witnesses = processRows().filter(p => p.pgid === identity.group && isLiveProcess(p))
-      .map(p => ({ pid: p.pid, started: platform.run.started(p.pid), bootId: identity.bootId }));
+    witnesses = platform.run.groupMembers(identity.group)
+      .map(pid => ({ pid, started: platform.run.started(pid), bootId: identity.bootId }));
     if (!sameProcess(identity)) witnesses = [];
   }
   return () => {
     const state = processGroupState(identity);
     if (state !== 'unknown' || !witnesses.length) return state;
-    const members = new Set(processRows().filter(p => p.pgid === identity.group && isLiveProcess(p)).map(p => p.pid));
+    const members = new Set(platform.run.groupMembers(identity.group));
     return witnesses.some(w => members.has(w.pid) && sameProcess(w)) ? 'owned' : 'unknown';
   };
 }

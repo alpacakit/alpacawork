@@ -108,7 +108,7 @@ for (const { role, ending } of cases) {
           process.kill(manager, 'SIGKILL');
           await until(() => gone(manager), 'lost manager exits');
           // Recovery sees a vanished agent group, but still must reclaim what escaped it.
-          platform.run.signalGroup(own.agent, 'SIGKILL');
+          platform.run.forceStopGroup(platform.run.groupHandle(own.agent, null));
           await until(() => gone(own.agent), 'agent group exits');
           if (ending === 'lost-refused') {
             const stop = t.mock.method(platform.run, 'stopUnitOthers', async recorded => {

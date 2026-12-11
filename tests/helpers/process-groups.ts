@@ -5,7 +5,7 @@ export { isLive, processRows };
 
 export function killGroup(pgid: number) {
   if (!Number.isSafeInteger(pgid) || pgid <= 1) throw new Error(`Invalid test process group: ${pgid}`);
-  posixRun.signalGroup(pgid, 'SIGKILL');
+  posixRun.forceStopGroup(posixRun.groupHandle(pgid, null));
 }
 
 /** A bridge owns its detached group; zombies/exiting members have stopped executing. */

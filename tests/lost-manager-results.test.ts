@@ -34,7 +34,7 @@ for (const cause of ['natural', 'stop', 'timeout'] as const) test(`lost manager 
   h.release('write-result');
   const result = join(h.store.folder(run.id), 'result.tmp');
   await until(() => existsSync(result) && readFileSync(result, 'utf8') === text, 'orphan writes late result');
-  if (cause === 'natural') await until(() => !platform.run.signalGroup(pids.agent!, 0), 'orphan exits naturally');
+  if (cause === 'natural') await until(() => !platform.run.isGroupAlive(platform.run.groupHandle(pids.agent!, null)), 'orphan exits naturally');
   else if (cause === 'stop') {
     requestStop(h.root, { run: run.id }); new StopDeliveryOwner(h.store).gate();
   } else h.store.write(tx => tx.update({ ...tx.get(run.id)!, started_at: '2020-01-01T00:00:00.000Z' }));
@@ -44,7 +44,7 @@ for (const cause of ['natural', 'stop', 'timeout'] as const) test(`lost manager 
   assert.equal(h.store.get(run.id)!.reason, cause === 'natural' ? 'exit' : cause === 'stop' ? 'stopped' : 'timeout');
   assert.equal(h.store.get(run.id)!.exit, null, 'unknown exit status is never invented');
   assert.equal(h.store.getText(run.id)!.result, text);
-  assert.equal(platform.run.signalGroup(pids.agent!, 0), false);
+  assert.equal(platform.run.isGroupAlive(platform.run.groupHandle(pids.agent!, null)), false);
   const attempt = attemptOf(h.store, run.id)!;
   assert.ok(h.store.connection.prepare('SELECT completed_digest FROM run_attempts WHERE attempt_id=?').get(attempt.attemptId)!.completed_digest);
   assert.equal(h.store.connection.prepare("SELECT count(*) n FROM run_inputs WHERE attempt_id=? AND state IN ('reserved','attempted','uncertain')").get(attempt.attemptId)!.n, 0);

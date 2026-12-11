@@ -29,7 +29,7 @@ test('a non-directory command spool reports its cause, exits and reclaims only i
   const failure = readFileSync(join(h.store.folder(run.id), 'manager.log'), 'utf8');
   assert.match(failure, /Run manager failed:.*ENOTDIR/s);
   assert(failure.includes(commands), 'the original failing path is reported');
-  assert.equal(platform.run.signalGroup(pids.agent!, 0), false, 'this agent group has no live member');
+  assert.equal(platform.run.isGroupAlive(platform.run.groupHandle(pids.agent!, null)), false, 'this agent group has no live member');
   await until(() => { const rows = processRows(); return ownedAgentPids.every(pid => !rows.some(row => row.pid === pid && isLive(row))); }, 'all recorded test agent PIDs ended');
   new RunEventImporter(h.store).pass();
   const events = readdirSync(join(spool, 'events')).filter(name => /^\d{12}\.json$/.test(name))

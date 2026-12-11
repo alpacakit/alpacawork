@@ -41,6 +41,7 @@ function fixture(t: TestContext, lang = 'en') {
     calls: [] as { call: string; definition?: ServiceDefinition | string }[] };
   const actual = platform.service;
   platform.service = {
+    ...actual,
     observe: definition => { service.calls.push({ call: 'observe', definition }); return { state: service.state, running: service.running, registrationStarts: true }; },
     register: () => { throw new Error('Uninstall must not register a service'); },
     start: () => { throw new Error('Uninstall must not start a service'); },

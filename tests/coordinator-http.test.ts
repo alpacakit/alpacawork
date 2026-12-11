@@ -252,7 +252,7 @@ test('messages wait in order; clear stops the active agent and drops its queued 
   assert.equal(successor?.deliveryState, 'aborted'); assert.equal(successor?.run?.state, 'cancelled');
   const next = (coordinatorSnapshotSchema.parse(await cleared.json()).conversation as View);
   assert.notEqual(next.id, conversation.id); assert.deepEqual(next.turns, []);
-  await eventually(() => !platform.run.signalGroup(pid, 0), 'the cleared agent stops');
+  await eventually(() => !platform.run.isGroupAlive(platform.run.groupHandle(pid, null)), 'the cleared agent stops');
   await eventually(() => h.records(conversation.id)[0]?.run?.state === 'cancelled', 'the stopped Run ends cancelled');
   assert.deepEqual((await h.get()).turns, []);
   const after = crypto.randomUUID();
@@ -269,7 +269,7 @@ test('a running turn outlives serve and the next serve records its answer', asyn
   const pid = await h.agentOf(conversation.id, id);
   t.after(() => stopGroup(pid));
   await h.restart();
-  assert.equal(platform.run.signalGroup(pid, 0), true, 'closing serve leaves the agent working');
+  assert.equal(platform.run.isGroupAlive(platform.run.groupHandle(pid, null)), true, 'closing serve leaves the agent working');
   assert.equal((await h.get()).turns[0]?.status, 'running');
   writeFileSync(gate, 'released');
   const turn = await h.done(id);
@@ -291,7 +291,7 @@ test('a coordinator turn ends with its agent and stops what it left in its proce
   writeFileSync(gate, 'released');
   const turn = await h.done(id);
   assert.equal(turn.status, 'succeeded');
-  assert.equal(platform.run.signalGroup(pid, 0), false, 'nothing the turn started outlives it');
+  assert.equal(platform.run.isGroupAlive(platform.run.groupHandle(pid, null)), false, 'nothing the turn started outlives it');
 });
 
 test('a process start identity tells a live process from a missing one', () => {
@@ -323,7 +323,7 @@ test('SIGTERM during a turn ends the serve process promptly and the next serve r
   serve.kill('SIGTERM');
   await once(serve, 'exit');
   assert.ok(performance.now() - started < 10_000, 'a running turn does not hold serve open');
-  assert.equal(platform.run.signalGroup(pid, 0), true, 'the agent keeps working');
+  assert.equal(platform.run.isGroupAlive(platform.run.groupHandle(pid, null)), true, 'the agent keeps working');
   await h.restart();
   writeFileSync(gate, 'released');
   const turn = await h.done(id);
@@ -343,7 +343,7 @@ test('a clear that answered before its stop was published still stops the agent,
   t.mock.restoreAll();
   await h.restart();
   assert.notEqual((await h.get()).id, conversation.id, 'the clear committed');
-  await eventually(() => !platform.run.signalGroup(pid, 0), 'the agent of the cleared conversation stops');
+  await eventually(() => !platform.run.isGroupAlive(platform.run.groupHandle(pid, null)), 'the agent of the cleared conversation stops');
   await eventually(() => h.records(conversation.id)[0]?.run?.state === 'cancelled', 'its Run ends cancelled');
 });
 

@@ -41,7 +41,7 @@ export function runNpmProcess(request: { nodeExecutable: string; npmCli: string;
       let closeDeadline: ReturnType<typeof setTimeout> | undefined;
       const kill = () => {
         if (child.pid !== undefined) {
-          try { platform.run.signalGroup(child.pid, 'SIGKILL'); }
+          try { platform.run.forceStopGroup(platform.run.groupHandle(child.pid)); }
           catch { failure = 'cleanup_failed'; }
         }
       };

@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { shellQuote } from '../shell.js';
 import type { HostAdapter } from './types.js';
@@ -6,7 +7,7 @@ import { createDefinition, definitionText, removeDefinition, validateService, ty
 // ExecStart and Environment parse quoted words. WorkingDirectory parses one raw path.
 const quoteWord = (value: string) => '"' + value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/%/g, '%%') + '"';
 export function systemdDefinition(definition: ServiceDefinition): { path: string; text: string } {
-  validateService(definition);
+  validateService(definition, 'posix');
   const home = definition.environment.HOME!;
   const path = join(definition.environment.XDG_CONFIG_HOME || join(home, '.config'), 'systemd/user', definition.name);
   // A final slash also keeps a literal final backslash from becoming a line continuation.
@@ -33,6 +34,14 @@ export function createSystemdService(command: ServiceCommand = (file, args) => s
     return { state, running, registrationStarts: false };
   };
   return {
+    managerName: 'systemd --user',
+    unavailableAdvice: 'User service manager is unavailable. Start your user service manager/session, then run setup again. On WSL2, enable systemd and restart WSL first.',
+    conflictAdvice: name => `User service definition conflicts with this installation. Inspect the existing ${name} definition and use its recorded HOME, workspace and releases before running setup again. If its definition file no longer exists, the manager still holds the removed one: reload it first (systemd: systemctl --user daemon-reload).`,
+    removalCommands(name, env) {
+      const home = env.HOME || homedir();
+      const configRoot = env.XDG_CONFIG_HOME || join(home, '.config');
+      return `systemctl --user disable --now ${shellQuote(name)}\nrm -f ${shellQuote(join(configRoot, 'systemd/user', name))}\nsystemctl --user daemon-reload`;
+    },
     observe,
     register(definition) {
       const state = observe(definition);
