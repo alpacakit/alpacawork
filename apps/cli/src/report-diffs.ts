@@ -1,6 +1,5 @@
 /** Takes a submission's immutable commit diffs before any file or report is sent. */
 import { createHash } from 'node:crypto';
-import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { appRoot } from '../../../scripts/app-root.mjs';
 import { realpath } from 'node:fs/promises';
@@ -18,18 +17,21 @@ export type PreparedDiffs = { description: string; files: { path: string; digest
 const refused = (command: string, reason: string) => new Problem(PROBLEM_CODE.invalidInput,
   `git diff cannot be attached: ${command}: ${reason}. Write an existing literal repository and base..head revisions; commit SHAs remain usable after branch deletion.`);
 
+// Git for Windows maps this spelling to NUL, and git diff recognizes -O/dev/null on every host.
+const gitNull = '/dev/null';
+
 /** Git has no inherited routing, execution, trace or configuration environment. In particular no lazy-fetch transport. */
 function gitEnvironment(): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !platform.commands.environmentKey(key).startsWith('GIT_')));
-  return { ...env, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_SYSTEM: devNull, GIT_ATTR_NOSYSTEM: '1',
+  return { ...env, GIT_CONFIG_GLOBAL: gitNull, GIT_CONFIG_SYSTEM: gitNull, GIT_ATTR_NOSYSTEM: '1',
     GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '',
     GIT_NO_REPLACE_OBJECTS: '1', LC_ALL: 'C' };
 }
-const gitPrefix = ['--no-pager', '-c', 'protocol.allow=never', '-c', 'core.fsmonitor=false', '-c', `core.hooksPath=${devNull}`,
-  '-c', `core.attributesFile=${devNull}`, '-c', 'core.quotePath=true', '-c', 'diff.noprefix=false',
+const gitPrefix = ['--no-pager', '-c', 'protocol.allow=never', '-c', 'core.fsmonitor=false', '-c', `core.hooksPath=${gitNull}`,
+  '-c', `core.attributesFile=${gitNull}`, '-c', 'core.quotePath=true', '-c', 'diff.noprefix=false',
   '-c', 'diff.mnemonicPrefix=false', '-c', 'diff.suppressBlankEmpty=false', '-c', 'color.ui=false'];
 const diffOptions = ['--no-ext-diff', '--no-textconv', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '--no-relative',
-  '--inter-hunk-context=0', `-O${devNull}`, '--find-renames', '--find-copies', '--submodule=short', '--ignore-submodules=dirty', '--histogram', '--no-indent-heuristic'];
+  '--inter-hunk-context=0', `-O${gitNull}`, '--find-renames', '--find-copies', '--submodule=short', '--ignore-submodules=dirty', '--histogram', '--no-indent-heuristic'];
 
 /** Bounded output and one deadline for all children. close (not exit) settles every killed child's pipes. */
 function git(cwd: string, args: string[], deadline: number, command: string, max: number, allowTruncation = false,
