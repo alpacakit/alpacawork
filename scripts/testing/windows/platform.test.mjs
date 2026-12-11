@@ -273,7 +273,10 @@ test('a direct serve drains on request while its detached manager stays alive', 
 
 test('file sync, read-only cleanup, open-fd realpath, junction unlink, and file-link fallback work for a standard user', t => {
   const dir = area(t);
-  const file = join(dir, 'sample.txt');
+  const nested = join(dir, 'a'.repeat(120), 'b'.repeat(120));
+  mkdirSync(nested, { recursive: true });
+  const file = join(nested, 'sample.txt');
+  assert(file.length > 260);
   writeFileSync(file, 'hello');
   files.syncFilePath(file);
   chmodSync(file, 0o444);

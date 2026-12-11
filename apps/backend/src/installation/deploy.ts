@@ -70,7 +70,8 @@ export async function runDeploy(input: DeployRequest, say: (line: string) => voi
     const candidate = observed.value;
     artifact = {facts:{name:candidate.packageName,version:candidate.exactVersion,...candidate.facts}, publish:async releases => {
       const acquired = await acquireNpmCandidate({releases,candidate,registry});
-      if (!acquired.ok) throw new Problem(PROBLEM_CODE.unavailable, `npm acquisition failed: ${acquired.error.kind}`, undefined, {cause:acquired.error.fault});
+      if (!acquired.ok) throw new Problem(PROBLEM_CODE.unavailable, `npm acquisition failed: ${acquired.error.kind}`,
+        acquired.error.cause ? { cause: acquired.error.cause } : undefined, { cause: acquired.error.fault });
       return acquired.value.release;
     }};
   }

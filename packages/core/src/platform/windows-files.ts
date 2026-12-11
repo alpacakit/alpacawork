@@ -1,5 +1,5 @@
 import { closeSync, fstatSync, constants, lstatSync, openSync, readFileSync, renameSync, rmdirSync, symlinkSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute, toNamespacedPath } from 'node:path';
 import { hasCode } from '../errors.js';
 import { fileOperations, releaseName, writePointer } from './files.js';
 import { realPathOfFdWin32 } from './windows-boundaries.js';
@@ -64,7 +64,7 @@ function openNoFollow(path: string, flags: number): number {
   const append = Boolean(flags & constants.O_APPEND);
   const access = ((read ? 0x80000000 : 0) | (write ? append ? 0x4 : 0x40000000 : 0)) >>> 0;
   const create = flags & constants.O_CREAT ? (flags & constants.O_EXCL ? 1 : 4) : 3;
-  const handle = check(win.open(resolve(path), access, 7, null, create, 0x02200000, 0), 'CreateFileW'); // OPEN_REPARSE_POINT | BACKUP_SEMANTICS
+  const handle = check(win.open(toNamespacedPath(path), access, 7, null, create, 0x02200000, 0), 'CreateFileW'); // OPEN_REPARSE_POINT | BACKUP_SEMANTICS
   let adopted = false;
   try {
     const attributes = Buffer.alloc(8);
@@ -81,6 +81,17 @@ function openNoFollow(path: string, flags: number): number {
   } finally { if (!adopted) kernel32().close(handle); }
 }
 
+function retrySharingViolation<T>(operation: () => T): T {
+  const deadline = performance.now() + 1500;
+  for (;;) {
+    try { return operation(); }
+    catch (error) {
+      if ((!hasCode(error, 'EPERM') && !hasCode(error, 'EBUSY')) || performance.now() >= deadline) throw error;
+      pause(25);
+    }
+  }
+}
+
 export const windowsFiles: HostAdapter['files'] = {
   ...fileOperations,
   tryLock: fd => tryLock(fd, true),
@@ -89,7 +100,7 @@ export const windowsFiles: HostAdapter['files'] = {
   syncFilePath(path) {
     // Windows FlushFileBuffers requires write access on the handle; skip only when the file itself is marked read-only.
     let fd: number;
-    try { fd = openNoFollow(path, constants.O_RDWR); }
+    try { fd = retrySharingViolation(() => openNoFollow(path, constants.O_RDWR)); }
     catch (error) {
       if ((hasCode(error, 'EACCES') || hasCode(error, 'EPERM'))) {
         try {
@@ -99,19 +110,10 @@ export const windowsFiles: HostAdapter['files'] = {
       }
       throw error;
     }
-    try { fileOperations.syncFile(fd); } finally { closeSync(fd); }
+    try { retrySharingViolation(() => fileOperations.syncFile(fd)); } finally { closeSync(fd); }
   },
   syncDirectory() {},
-  replace(source, destination) {
-    const deadline = performance.now() + 1500;
-    for (;;) {
-      try { renameSync(source, destination); return; }
-      catch (error) {
-        if ((!hasCode(error, 'EPERM') && !hasCode(error, 'EBUSY')) || performance.now() >= deadline) throw error;
-        pause(25);
-      }
-    }
-  },
+  replace: (source, destination) => retrySharingViolation(() => renameSync(source, destination)),
   openNoFollow,
   openReadOnly: path => openSync(path, constants.O_RDONLY),
   linkFile: () => false,
