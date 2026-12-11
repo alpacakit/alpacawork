@@ -29,33 +29,7 @@ for (const part of ['electron', 'src']) cpSync(join(desktop, part), join(electro
 writeFileSync(join(electronSource, 'package.json'), JSON.stringify({
   name: 'alpacawork-electron-comparison', type: 'module', main: 'entry.mjs',
 }));
-writeFileSync(join(electronSource, 'entry.mjs'), `import { app } from 'electron';
-app.setPath('userData', process.env.ALPACA_COMPARISON_PROFILE);
-app.setPath('sessionData', process.env.ALPACA_COMPARISON_PROFILE);
-// The comparison server is spawned locally on 127.0.0.1.
-app.commandLine.appendSwitch('no-proxy-server');
-if (process.env.ALPACA_COMPARISON_SMOKE === '1') {
-  app.on('web-contents-created', (_event, contents) => {
-    contents.on('did-start-navigation', (_navigation, url, _sameDocument, mainFrame) => {
-      if (mainFrame) console.log('Electron starting navigation:', url);
-    });
-    contents.on('render-process-gone', (_event, details) => console.error('Electron renderer exited:', details));
-    contents.on('did-navigate', (_navigation, url) => console.log('Electron navigated:', url));
-    contents.on('did-fail-load', (_navigation, code, description, url, mainFrame) => {
-      if (mainFrame) console.error('Electron navigation failed:', code, description, url);
-    });
-    contents.on('did-finish-load', () => console.log('Electron loaded:', contents.getURL()));
-    contents.once('did-start-navigation', (_navigation, address) => {
-      if (!address.startsWith('http://127.0.0.1:')) return;
-      const identity = new URL('/api/identity', address);
-      contents.session.fetch(identity.href, { signal: AbortSignal.timeout(8_000) })
-        .then(response => console.log('Electron browser session identity HTTP status:', response.status))
-        .catch(error => console.error('Electron browser session identity request failed:', error));
-    });
-  });
-}
-await import('./electron/main.js');
-`);
+cpSync(new URL('./electron-entry.mjs', import.meta.url), join(electronSource, 'entry.mjs'));
 
 for (const path of ['apps/backend/dist', 'apps/backend/public', 'LICENSE']) {
   cpSync(join(root, path), join(backend, path), { recursive: true });
