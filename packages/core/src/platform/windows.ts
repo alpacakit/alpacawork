@@ -5,7 +5,7 @@ import { windowsService } from './windows-service.js';
 import { windowsPaths, windowsUser } from './windows-user.js';
 import type { HostAdapter } from './types.js';
 import { spawnSync } from 'node:child_process';
-import { powerShellArgs, powerShellExecutable } from './windows-native.js';
+import { POWER_SHELL_TIMEOUT_MS, powerShellArgs, powerShellExecutable } from './windows-native.js';
 
 const decode = `
   Add-Type -AssemblyName PresentationCore
@@ -22,7 +22,7 @@ export const windowsAdapter: HostAdapter = {
   decodeImage(absolute) {
     const plan = windowsCommands.plan(powerShellExecutable(), powerShellArgs(decode),
       { ...process.env, ALPACAWORK_IMAGE_PATH: absolute });
-    return spawnSync(plan.command, plan.args, { ...plan, timeout: 5000, stdio: 'ignore' }).status === 0;
+    return spawnSync(plan.command, plan.args, { ...plan, timeout: POWER_SHELL_TIMEOUT_MS, stdio: 'ignore' }).status === 0;
   },
   folderDialog: () => null,
   run: windowsRun,

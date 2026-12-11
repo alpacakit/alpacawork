@@ -120,5 +120,5 @@ const complete: Record<string, (data: Buffer) => boolean> = {
 };
 
 export function validImageContent(format: string, absolute: string): boolean {
-  return complete[format]?.(readFileSync(absolute)) === true && platform.decodeImage?.(absolute) === true;
+  return complete[format]?.(readFileSync(absolute)) === true && platform.decodeImage(absolute) === true;
 }

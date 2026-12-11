@@ -63,6 +63,7 @@ export function pause(ms: number): void {
 }
 
 export const systemExecutable = (name: string) => join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', name);
+export const POWER_SHELL_TIMEOUT_MS = 8000;
 export const powerShellExecutable = () => systemExecutable('WindowsPowerShell/v1.0/powershell.exe');
 export function powerShellArgs(script: string): string[] {
   const encoded = Buffer.from("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; " + script, 'utf16le').toString('base64');
@@ -70,7 +71,7 @@ export function powerShellArgs(script: string): string[] {
 }
 export function powerShell(script: string, env: NodeJS.ProcessEnv = process.env) {
   const result = spawnSync(powerShellExecutable(), powerShellArgs(script),
-    { env, encoding: 'utf8', windowsHide: windowless.windowsHide, timeout: 8000 });
+    { env, encoding: 'utf8', windowsHide: windowless.windowsHide, timeout: POWER_SHELL_TIMEOUT_MS });
   if (result.error) throw result.error;
   return result;
 }

@@ -205,6 +205,7 @@ export function attachmentFileName(raw: string): string {
     const suffix = Buffer.byteLength(extension) < 100 ? extension : '';
     name = fitName(name.slice(0, suffix ? dot : undefined), suffix);
     name = platform.paths.safeName(name) || 'file';
+    // Truncation can expose a reserved name. The correction adds an underscore that may exceed the byte cap.
     if (Buffer.byteLength(name) > 100) name = fitName(name.slice(0, suffix ? -suffix.length : undefined), suffix);
   }
   if (!validAttachmentName(name) || !platform.paths.validName(name))

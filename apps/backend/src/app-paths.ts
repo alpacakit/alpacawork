@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { backendEntryPath, WINDOWS_RUN_ENTRY } from '../../../scripts/app-root.mjs';
 import { appRoot } from '../../../scripts/app-root.mjs';
 export { appRoot };
 export { externalGroupEntry } from '../../../scripts/app-root.mjs';
@@ -7,7 +7,7 @@ export const BACKEND_ENTRIES = {
   maintenance: 'maintenance-entry',
   'installation/skills-update': 'installation/skills-update',
   'installation/local-cli': 'installation/local-cli',
-  'windows-run': 'windows-run-entry',
+  [WINDOWS_RUN_ENTRY]: 'windows-run-entry',
   'run-manager': 'run-manager',
   'automation-bundle': 'automations/bundle-entry',
   'receiver/read-thread-worker': 'receiver/read-thread-worker',
@@ -24,4 +24,4 @@ export const BACKEND_ENTRIES = {
   'release/update-capabilities': 'release/update-capabilities-entry',
 } as const;
 export const backendEntry = (name: keyof typeof BACKEND_ENTRIES, root = appRoot(import.meta.url)) =>
-  join(root, 'apps/backend/dist', name + '.js');
+  backendEntryPath(root, name);

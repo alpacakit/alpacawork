@@ -1,4 +1,4 @@
-import { basename, dirname, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Find the installation root from any chunk below apps/<app>/{dist,test-dist}. */
@@ -10,4 +10,6 @@ export function appRoot(moduleUrl) {
   }
 }
 
-export const externalGroupEntry = moduleUrl => ({ kind: 'external', bootstrap: resolve(appRoot(moduleUrl), 'apps/backend/dist/windows-run.js') });
+export const WINDOWS_RUN_ENTRY = 'windows-run';
+export const backendEntryPath = (root, name) => join(root, 'apps/backend/dist', name + '.js');
+export const externalGroupEntry = moduleUrl => ({ kind: 'external', bootstrap: backendEntryPath(appRoot(moduleUrl), WINDOWS_RUN_ENTRY) });

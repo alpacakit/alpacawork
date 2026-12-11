@@ -115,8 +115,8 @@ export const linuxRun: HostAdapter['run'] = {
   supportsCommandTimeout: true,
   signalCommand: posixRun.signalCommand,
   spawnGroup(command, args, options, entry) {
-    if (entry?.withinParent) return posixRun.spawnGroup.call(this, command, args, options, entry);
-    return captureGroup(detachInUnit(command, args, options, entry?.unit), this.started);
+    if (entry.withinParent) return posixRun.spawnGroup.call(this, command, args, options, entry);
+    return captureGroup(detachInUnit(command, args, options, entry.unit), this.started);
   },
   groupAlive: posixRun.groupAlive,
   runExternalCommand: posixRun.runExternalCommand,

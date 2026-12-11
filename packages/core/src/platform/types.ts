@@ -109,7 +109,7 @@ export type HostAdapter = {
     containsPath(commandLine: string, path: string): boolean;
   };
   /** Native decode only; the caller owns format and container validation. */
-  decodeImage: ((absolute: string) => boolean) | null;
+  decodeImage(absolute: string): boolean;
   /**
    * The command that shows this OS's own window for choosing a folder, opened at `start` and titled `title`: it prints
    * the chosen folder's path and exits 0. Null when `env` has no desktop to show it on or the host has no such command.
@@ -119,6 +119,7 @@ export type HostAdapter = {
     readonly supportsCommandTimeout: boolean;
     /** Start an owned group. External commands use a host bootstrap when one is required. */
     spawnGroup(command: string, args: readonly string[], options: SpawnOptions, entry: GroupEntry): SpawnedGroup;
+    /** Run the bootstrap entry that joins its group before spawning the external command. POSIX spawns directly. */
     runExternalCommand(): void;
     groupAlive(group: ProcessGroup): boolean;
     requestStop(group: ProcessGroup): StopRequest;
