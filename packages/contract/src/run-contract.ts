@@ -7,6 +7,7 @@ import { agentLaunchSchema } from './agent-launch.js';
 import { coordinatorMessageSchema } from './coordinator-contract.js';
 import { runAvailabilitySchema } from './run-failure.js';
 import { answerFileSchema } from './coordinator-files.js';
+import { absolutePathSchema } from './paths.js';
 
 /** Run IDs are numbered in creation order; every list of runs sorts by this number. */
 export const runNumber = (id: RunId): number => Number(id.slice(1));
@@ -243,7 +244,7 @@ const taskRunObject = z.object({
   continues: z.literal(false),
   session: z.object({ provider: sessionProviderSchema.nullable(), id: z.string().min(1) }).strict().nullable(),
   caller: runCallerSchema,
-  cwd: z.string().startsWith('/'),
+  cwd: absolutePathSchema,
   launch: agentLaunchSchema,
   state: runStateSchema,
   reason: runReasonSchema.nullable(),

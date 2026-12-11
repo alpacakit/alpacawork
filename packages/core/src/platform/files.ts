@@ -4,7 +4,10 @@ import { dirname } from 'node:path';
 import { hasCode } from '../errors.js';
 import type { HostAdapter } from './types.js';
 
-export const fileOperations = { syncFile: fsyncSync, publish: linkSync };
+export const fileOperations = {
+  syncFile: (fd: number) => fsyncSync(fd),
+  publish: (source: string, destination: string) => linkSync(source, destination),
+};
 
 export function releaseName(value: string): string {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(value) || value.endsWith('.')) throw new Error('Invalid release name');

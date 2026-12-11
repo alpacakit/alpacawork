@@ -7,6 +7,7 @@ import { hasCode, strictJson, trySharedLock } from '@alpacawork/core';
 import { UNSETTLED_INPUTS_SQL, UNFINISHED_SQL, type RunStore } from '@alpacawork/runs';
 import { RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
 import { identitySchema } from '@alpacawork/contract/run-protocol';
+import { absolutePathSchema } from '@alpacawork/contract/paths';
 import { executionFolder, messageName, names } from './execution-files.js';
 import { openRunFile } from './files.js';
 
@@ -70,7 +71,7 @@ export function executionObligations(store: Store): Attempt[] {
 }
 
 /** A reference is a separate contract from a runnable launch. Validate its selected fields, never repair a body. */
-const referenceSchema = identitySchema.extend({ format: z.string().regex(/^[a-f0-9]{64}$/), release: z.string().startsWith('/').nullable() }).strict();
+const referenceSchema = identitySchema.extend({ format: z.string().regex(/^[a-f0-9]{64}$/), release: absolutePathSchema.nullable() }).strict();
 export function executionReference(store: Store, attempt: Attempt) {
   const row = store.connection.prepare('SELECT launch_json FROM run_attempts WHERE attempt_id=?').get(String(attempt.attempt_id));
   const raw = strictJson(Buffer.from(String(row?.launch_json))) as Record<string, unknown> | null;

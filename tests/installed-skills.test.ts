@@ -213,26 +213,20 @@ function assertFailureOrder(error: unknown, expected: readonly unknown[]) {
 function errno(message: string, code = 'EIO') { return Object.assign(new Error(message), { code }); }
 
 for (const api of ['read', 'session'] as const) for (const primaryFailure of [false, true]) {
-  test(`${api} retains ${primaryFailure ? 'operation and' : 'standalone'} cleanup failures and closes siblings`, async t => {
+  test(`${api} retains ${primaryFailure ? 'operation and' : 'standalone'} cleanup failures and closes open descriptors`, async t => {
     const f = fixture(t); await f.install(['alpacawork']);
-    const keys = new Map([
-      [inode(fs.statSync(join(f.skills, '.alpacawork'))), 'directory'],
-      [inode(fs.statSync(join(f.skills, '.alpacawork/install.lock'))), 'lock'],
-    ]);
     const receiptKey = inode(fs.statSync(join(f.skills, '.alpacawork/installed.json')));
-    const held = new Map<string, number>(), cleanup: Error[] = [], closed: number[] = [];
+    const lockKey = inode(fs.statSync(join(f.skills, '.alpacawork/install.lock')));
+    const targetKey = api === 'read' ? receiptKey : lockKey;
+    const targetLabel = api === 'read' ? 'receipt' : 'lock';
+    const cleanup: Error[] = [], closed: number[] = [];
     const original = errno('original operation', 'ENOSPC');
     const actualStat = fs.fstatSync, actualClose = fs.closeSync, actualRead = fs.readSync;
     let armed = api === 'read' && !primaryFailure, readFault = false, observed: unknown;
-    const statHook = t.mock.method(fs, 'fstatSync', (...args: Parameters<typeof fs.fstatSync>) => {
-      const info = Reflect.apply(actualStat, fs, args), label = keys.get(inode(info));
-      if (label && !held.has(label)) held.set(label, args[0]);
-      return info;
-    });
     const closeHook = t.mock.method(fs, 'closeSync', (fd: number) => {
-      const label = keys.get(inode(actualStat(fd))); actualClose(fd);
-      if (armed && label) {
-        closed.push(fd); const error = errno(`${label} cleanup`); cleanup.push(error); throw error;
+      const key = inode(actualStat(fd)); actualClose(fd);
+      if (armed && key === targetKey) {
+        closed.push(fd); const error = errno(`${targetLabel} cleanup`); cleanup.push(error); throw error;
       }
     });
     const readHook = t.mock.method(fs, 'readSync', (...args: Parameters<typeof fs.readSync>) => {
@@ -250,9 +244,9 @@ for (const api of ['read', 'session'] as const) for (const primaryFailure of [fa
         armed = true; if (primaryFailure) throw original;
       });
     } catch (error) { observed = error; }
-    finally { statHook.mock.restore(); closeHook.mock.restore(); readHook.mock.restore(); syncBuiltinESMExports(); }
-    assert.equal(cleanup.length, api === 'read' ? 1 : 2, 'every targeted close was reached');
-    assert.deepEqual(cleanup.map(error => error.message), api === 'read' ? ['directory cleanup'] : ['lock cleanup', 'directory cleanup']);
+    finally { closeHook.mock.restore(); readHook.mock.restore(); syncBuiltinESMExports(); }
+    assert.equal(cleanup.length, 1, 'targeted close was reached');
+    assert.deepEqual(cleanup.map(error => error.message), [`${targetLabel} cleanup`]);
     assert.equal(readFault, api === 'read' && primaryFailure);
     for (const fd of closed) assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' });
     assert.ok(observed instanceof AggregateError);
@@ -264,8 +258,8 @@ for (const api of ['read', 'session'] as const) for (const primaryFailure of [fa
   });
 }
 
-test('a failed publication retains its exact primary error plus both session close failures', async t => {
-  const f = fixture(t), syncFault = errno('published directory fsync'), closeFaults = [errno('lock close'), errno('directory close')];
+test('a failed publication retains its exact primary error plus directory and lock close failures', async t => {
+  const f = fixture(t), syncFault = errno('published directory fsync'), closeFaults = [errno('directory close'), errno('lock close')];
   const keys = new Map([
     [inode(fs.statSync(f.skills)), 'root'],
   ]);
@@ -274,10 +268,10 @@ test('a failed publication retains its exact primary error plus both session clo
   const injected: Error[] = [], closed: number[] = [];
   const closeHook = t.mock.method(fs, 'closeSync', (fd: number) => {
     const stat = fs.fstatSync(fd), key = inode(stat); actualClose(fd);
-    if (armed && keys.get(key) === 'lock' && !injected.includes(closeFaults[0]!)) {
+    if (armed && keys.get(key) === 'directory' && !injected.includes(closeFaults[0]!)) {
       closed.push(fd); injected.push(closeFaults[0]!); throw closeFaults[0];
     }
-    if (armed && keys.get(key) === 'directory' && !injected.includes(closeFaults[1]!)) {
+    if (armed && keys.get(key) === 'lock' && !injected.includes(closeFaults[1]!)) {
       closed.push(fd); injected.push(closeFaults[1]!); throw closeFaults[1];
     }
   });
@@ -300,7 +294,8 @@ test('a failed publication retains its exact primary error plus both session clo
   finally { closeHook.mock.restore(); syncHook.mock.restore(); syncBuiltinESMExports(); }
   assert.equal(syncReached, true); assert.deepEqual(injected, closeFaults);
   for (const fd of closed) assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' });
-  assert.equal(primary, syncFault);
+  assert.ok(primary instanceof AggregateError);
+  assertFailureOrder(primary, [syncFault, closeFaults[0]!]);
   assert.ok(observed instanceof AggregateError); assert.equal(observed.errors[0], primary);
   assertFailureOrder(observed, [syncFault, ...closeFaults]); assert.equal('code' in observed, false);
   assert.equal(f.store.read()!.receipt.state, 'complete');
@@ -316,31 +311,6 @@ test('a caller failure after commit propagates without restoring bytes', async t
   }); } catch (error) { observed = error; }
   assert.equal(observed, original);
   assertFailureOrder(observed, [original]); assert.equal(f.store.read()!.receipt.state, 'complete');
-});
-
-test('ordinary metadata read preserves the read fault and both file and directory close faults', async t => {
-  const f = fixture(t); await f.install(['alpacawork']);
-  const receipt = inode(fs.statSync(join(f.skills, '.alpacawork/installed.json'))), directory = inode(fs.statSync(join(f.skills, '.alpacawork')));
-  const original = errno('metadata read'), failures: Error[] = [], closed: number[] = [];
-  const actualRead = fs.readSync, actualClose = fs.closeSync;
-  let armed = false, observed: unknown;
-  const readHook = t.mock.method(fs, 'readSync', (...args: Parameters<typeof fs.readSync>) => {
-    if (inode(fs.fstatSync(args[0])) === receipt) { armed = true; throw original; }
-    return Reflect.apply(actualRead, fs, args);
-  });
-  const closeHook = t.mock.method(fs, 'closeSync', (fd: number) => {
-    const key = inode(fs.fstatSync(fd)); actualClose(fd);
-    if (armed && [receipt, directory].includes(key)) {
-      closed.push(fd); const failure = errno(`nested close ${failures.length}`); failures.push(failure); throw failure;
-    }
-  });
-  syncBuiltinESMExports();
-  try { f.store.read(); } catch (error) { observed = error; }
-  finally { readHook.mock.restore(); closeHook.mock.restore(); syncBuiltinESMExports(); }
-  assert.equal(armed, true); assert.equal(failures.length, 2);
-  assertFailureOrder(observed, [original, ...failures]);
-  for (const fd of closed) assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' });
-  assert.ok(observed instanceof AggregateError); assert.equal(f.store.read()!.receipt.state, 'complete');
 });
 
 

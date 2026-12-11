@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 /** Ordinary access to files inside an existing Run folder. Reads are bounded, except agent output whose size the agent decides. */
-import { closeSync, constants, fstatSync, fsyncSync, openSync, readFileSync, readSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, statSync, writeFileSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { hasCode, Problem } from '@alpacawork/core';
+import { hasCode, platform, Problem } from '@alpacawork/core';
 import { RUN_RESULT_LIMIT } from '@alpacawork/contract/run';
 
 export const RESULT_LIMIT = RUN_RESULT_LIMIT;
@@ -48,14 +48,15 @@ export function readRunFile(folder: string, name: string, limit: number, prefix 
   } finally { closeSync(fd); }
 }
 export function writeRunFile(folder: string, name: string, content: string | Buffer): void {
-  const dir = openSync(folder, constants.O_RDONLY | constants.O_DIRECTORY), temp = `${name}-${randomUUID()}.tmp`;
+  if (!statSync(folder).isDirectory()) throw Object.assign(new Error(`Not a directory: ${folder}`), { code: 'ENOTDIR' });
+  const temp = `${name}-${randomUUID()}.tmp`, tempPath = join(folder, temp);
   try {
-    const fd = openSync(join(folder, temp), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
-    try { writeFileSync(fd, content); fsyncSync(fd); } finally { closeSync(fd); }
-    renameSync(join(folder, temp), join(folder, name));
-    fsyncSync(dir);
+    const fd = openSync(tempPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+    try { writeFileSync(fd, content); platform.files.syncFile(fd); } finally { closeSync(fd); }
+    platform.user.restrictPrivate(tempPath);
+    platform.files.replace(tempPath, join(folder, name));
+    platform.files.syncDirectory(folder);
   } finally {
-    try { unlinkSync(join(folder, temp)); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
-    finally { closeSync(dir); }
+    try { unlinkSync(tempPath); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
   }
 }

@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useId, useRef, useState, type ComponentProps, type KeyboardEvent, type Ref } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { chosenFolderSchema, folderNameProblem, madeFolderSchema, type Folders } from "@alpacawork/contract";
+import { chosenFolderSchema, folderNameProblem, isAbsolutePath, isHomeRelativePath, madeFolderSchema, type Folders } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
@@ -23,21 +23,35 @@ const CHOOSER_MS = 11 * 60_000;
 /** A screen opened at a loopback name is on the server's own PC, which can show its own folder chooser. */
 const onThisPc = () => ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
+const pathSep = (value: string) => value.includes("\\") ? "\\" : "/";
+const isRootPath = (value: string) => value === "/" || /^[A-Za-z]:[/\\]?$/.test(value);
+const stripTrailingSep = (value: string) => isRootPath(value)
+  ? (/^[A-Za-z]:$/.test(value) ? `${value}\\` : value)
+  : value.replace(/[/\\]+$/, "");
+
 /** A typed path as the folder it is in and the start of the next name: `/a/b/we` is `/a/b/` and `we`. */
 export function typedFolder(value: string): { folder: string; start: string } | null {
-  if (!value.startsWith("/") && value !== "~" && !value.startsWith("~/")) return null;
-  const at = value.lastIndexOf("/") + 1;
+  if (!isAbsolutePath(value) && value !== "~" && !isHomeRelativePath(value)) return null;
+  const at = Math.max(value.lastIndexOf("/"), value.lastIndexOf("\\")) + 1;
   return at === 0 ? { folder: "~/", start: "" } : { folder: value.slice(0, at), start: value.slice(at) };
 }
-const inside = (folder: string, name: string) => `${folder.replace(/\/+$/, "")}/${name}`;
+const inside = (folder: string, name: string) => `${folder.replace(/[/\\]+$/, "")}${pathSep(folder)}${name}`;
 /** A path as a person reads it, and as the field holds it (the server reads `~` as home): under home as ~/…. */
-const fromHome = (path: string, home: string) => path === home ? "~" : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
+const fromHome = (path: string, home: string) => {
+  const separator = pathSep(home);
+  const cleanHome = home.replace(/[/\\]+$/, "");
+  const same = separator === "\\" ? path.toLowerCase() === cleanHome.toLowerCase() : path === cleanHome;
+  if (same) return "~";
+  const prefix = `${cleanHome}${separator}`;
+  const under = separator === "\\" ? path.toLowerCase().startsWith(prefix.toLowerCase()) : path.startsWith(prefix);
+  return under ? `~${path.slice(cleanHome.length)}` : path;
+};
 /** What the server said was wrong, in the reader's words. */
 
 /** Visible duplicates can be opened immediately; the disk checks names outside this list. */
 export function newNameProblem(name: string, taken: readonly string[]) {
   const trimmed = name.trim();
-  return folderNameProblem(trimmed) ?? (taken.includes(trimmed) ? "taken" : null);
+  return folderNameProblem(trimmed) ?? (taken.some(existing => existing.toLowerCase() === trimmed.toLowerCase()) ? "taken" : null);
 }
 
 /**
@@ -97,7 +111,7 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
   const offering = focused && walking === false && dismissed !== value && offered.length > 0;
   // A name taken goes after the folder as the server read it: `~/co` becomes the absolute path.
   const take = (name: string) => {
-    onChange(`${fromHome(inside(offer.data!.path, name), offer.data!.home)}/`);
+    onChange(`${fromHome(inside(offer.data!.path, name), offer.data!.home)}${pathSep(offer.data!.path)}`);
     setActive(-1);
     // The name just taken is at the end of the field: show it.
     requestAnimationFrame(() => { if (input.current) input.current.scrollLeft = input.current.scrollWidth; });
@@ -159,6 +173,7 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
   const problem = naming === null || !shown ? null : newNameProblem(naming, shown.folders);
   const nameProblems = {
     slash: t("folderInput.problem.slash"), dots: t("folderInput.problem.dots"),
+    invalid: t("folderInput.problem.invalid"),
     long: t("folderInput.problem.long"), taken: t("folderInput.problem.taken"),
   };
   // Made, the new folder is the field's: the list closes on it, as Use would.
@@ -185,7 +200,7 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
     } finally { makingNow.current = false; setMaking(false); }
   };
   // The list starts at the folder the field names (as does this PC's chooser).
-  const written = typed ? value.replace(/\/+$/, "") || "/" : null;
+  const written = typed ? stripTrailingSep(value) || "/" : null;
   const choose = async () => {
     if (!onThisPc()) return go(written);
     const ask = new AbortController();
@@ -208,7 +223,11 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
     if (!walk.isError || walking === false) return;
     const missing = walk.error instanceof ApiError
       && walk.error.issues.some(issue => issue.code === "missing_directory" || issue.code === "not_directory");
-    if (!shown && missing && walking && walking !== "/") { setWalking(walking.replace(/\/[^/]*\/?$/, "") || "/"); return; }
+    if (!shown && missing && walking && !isRootPath(walking)) {
+      const parent = walking.replace(/[/\\][^/\\]*[/\\]?$/, "");
+      setWalking(parent ? (/^[A-Za-z]:$/.test(parent) ? `${parent}\\` : parent) : "/");
+      return;
+    }
     setReason(problemText(walk.error));
     setFailedAt(walking || null);
     // A move that did not happen takes the focus nowhere; a first read that failed still does once Retry reads it.
@@ -280,18 +299,29 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
   // The path as steps back: from home as ~, else from /; deeper than two, the steps before the folder holding this
   // one are one "…" (to the nearest of them), so the folder you are in and the one above it can always be read.
   const crumbs = (path: string, home: string) => {
-    const base = path === home || path.startsWith(`${home}/`) ? home : "/";
-    const steps = path.slice(base.length).split("/").filter(Boolean);
-    const at = (count: number) => count ? inside(base, steps.slice(0, count).join("/")) : base;
+    const separator = pathSep(path);
+    const cleanHome = home.replace(/[/\\]+$/, "");
+    const isHome = separator === "\\"
+      ? path.toLowerCase() === cleanHome.toLowerCase() || path.toLowerCase().startsWith(`${cleanHome.toLowerCase()}${separator}`)
+      : path === cleanHome || path.startsWith(`${cleanHome}/`);
+    const rootBase = /^[A-Za-z]:[/\\]/.test(path) ? `${path.slice(0, 2)}${separator}` : "/";
+    const base = isHome ? cleanHome : rootBase;
+    const steps = path.slice(base.length).split(/[/\\]/).filter(Boolean);
+    const at = (count: number) => count ? inside(base, steps.slice(0, count).join(separator)) : base;
     const first = Math.max(0, steps.length - 3);
     const near = steps.slice(first).map((step, index) => ({ label: step, path: at(first + index + 1) }));
     // Home by its icon and its own name, as a file manager shows it.
-    return [{ label: base === home ? home.slice(home.lastIndexOf("/") + 1) || "~" : "/", path: base, home: base === home },
+    const homeLabel = cleanHome.slice(Math.max(cleanHome.lastIndexOf("/"), cleanHome.lastIndexOf("\\")) + 1) || "~";
+    return [{ label: isHome ? homeLabel : rootBase, path: base, home: isHome },
       ...steps.length > 3 ? [{ label: "…", path: at(steps.length - 3) }] : [], ...near];
   };
   // Back to a folder above, the focus goes to the row of the folder on the way to where you were.
   const back = (to: string) => {
-    if (shown) setCameFrom(shown.path.slice(to.replace(/\/+$/, "").length + 1).split("/")[0] || null);
+    if (shown) {
+      const cleanTo = to.replace(/[/\\]+$/, "");
+      const rest = shown.path.slice(cleanTo.length).replace(/^[/\\]+/, "");
+      setCameFrom(rest.split(/[/\\]/)[0] || null);
+    }
     go(to);
   };
   const row = "flex min-h-9 w-full items-center gap-2 rounded-xs px-2.5 text-left text-sm hover:bg-hover narrow:min-h-control-lg narrow:text-md";
@@ -300,8 +330,8 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
   return <div className={cn("flex flex-col gap-1.5", className)}
     onBlur={(event) => {
       if (event.currentTarget.contains(event.relatedTarget)) return;
-      // Left, a folder is written without the "/" a taken offer ends in.
-      if (value.length > 1 && value.endsWith("/")) onChange(value.replace(/\/+$/, ""));
+      // Left, a folder is written without the separator a taken offer ends in.
+      if (!isRootPath(value) && /[/\\]$/.test(value)) onChange(value.replace(/[/\\]+$/, ""));
       onBlur?.();
     }}>
     {/* The offers lie over what is below, so the dialog keeps its height when they come and go (a press elsewhere

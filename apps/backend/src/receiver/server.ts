@@ -42,9 +42,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   readFileSync,
   writeFileSync,
-  renameSync,
   openSync,
-  fsyncSync,
   closeSync,
   rmSync,
   statSync,
@@ -68,7 +66,7 @@ import { screenTree, serverCommandTree, serverCommands, PUBLIC_HOST_PATTERN, typ
 import { historyReads } from './task-read-entries.js';
 import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim } from './request-scope.js';
 import { startReadThread, type ReadThread } from './read-thread.js';
-import { errorBody, failure, faultReason, FILE_MODE, PROBLEM_CODE, Problem, RETRY } from '@alpacawork/core';
+import { errorBody, failure, faultReason, FILE_MODE, platform, PROBLEM_CODE, Problem, RETRY } from '@alpacawork/core';
 import { CONFIG_FILE } from '@alpacawork/raw';
 import { entryActFor, requestLimitFor, SCREEN } from '../entries.js';
 import { operationReadActions } from '@alpacawork/contract/access-boundaries';
@@ -233,17 +231,13 @@ function connectionFile(root: string, url: string, publicUrl: string | null, gen
     const fd = openSync(temporary, 'wx', FILE_MODE);
     try {
       writeFileSync(fd, JSON.stringify({ url, publicUrl, generation, runManager: managerScript }));
-      fsyncSync(fd);
+      platform.files.syncFile(fd);
     } finally {
       closeSync(fd);
     }
-    renameSync(temporary, filename);
-    const directory = openSync(directoryPath, 'r');
-    try {
-      fsyncSync(directory);
-    } finally {
-      closeSync(directory);
-    }
+    platform.user.restrictPrivate(temporary);
+    platform.files.replace(temporary, filename);
+    platform.files.syncDirectory(directoryPath);
     return filename;
   } finally {
     rmSync(temporary, { force: true });

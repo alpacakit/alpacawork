@@ -10,11 +10,12 @@ import { type ChildProcessByStdio } from 'node:child_process';
 import { spawn } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { join } from 'node:path';
+import { platform } from '@alpacawork/core';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import { unknownOption, withUsage } from './options.js';
 import { readJsonRpc } from './json-rpc.js';
-import { defaultCodexHome, originalCodexThread, prepareCodexHome } from './codex-home.js';
+import { defaultCodexHome, originalCodexThread, prepareCodexHome, syncCodexAuth, type CodexHome } from './codex-home.js';
 
 const INITIALIZE = { clientInfo: { name: 'alpacawork-agent', title: null, version: '0.1.15' },
   capabilities: { experimentalApi: false, requestAttestation: false } };
@@ -61,8 +62,8 @@ type Compaction = { settle(result: CompactionResult): void; error: string | null
 const snake = (name: string) => name.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
 const text = (value: string) => [{ type: 'text', text: value, text_elements: [] }];
 const imageInput = (value: string) => {
-  const images = [...value.matchAll(/^!\[[^\]\n]*\]\((\/[^)\n]+\.(?:png|jpe?g|webp))\)$/gim)]
-    .map(match => match[1]!).filter(path => isAbsolute(path) && existsSync(path));
+  const images = [...value.matchAll(/^!\[[^\]\n]*\]\(((?:\/|[A-Za-z]:[\\/])[^)\n]+\.(?:png|jpe?g|webp))\)$/gim)]
+    .map(match => match[1]!).filter(path => platform.paths.isAbsolute(path) && existsSync(path));
   return [...text(value), ...[...new Set(images)].map(path => ({ type: 'localImage', path }))];
 };
 
@@ -91,6 +92,7 @@ export class CodexRuntime implements Runtime {
   private lastFailed = false;
   private closing = false;
   private closed = false;
+  private isolatedHome: CodexHome | null = null;
 
   constructor(args: string[], private readonly io: RuntimeIO, private readonly command: string) {
     this.options = withUsage(USAGE, () => parseOptions(args));
@@ -105,7 +107,12 @@ export class CodexRuntime implements Runtime {
     this.closed = true;
     this.closing = true;
     this.server?.kill('SIGTERM');
+    this.syncAuth();
     this.rejectPending(new Error('codex app-server closed'));
+  }
+  private syncAuth(): void {
+    if (!this.isolatedHome) return;
+    try { syncCodexAuth(this.isolatedHome); } catch { /* next start recovers any refreshed copy */ }
   }
   /** Resolves when Codex's compaction turn ends. Only called between turns, so every turn notification meanwhile is its. */
   compact(): Promise<CompactionResult> {
@@ -142,9 +149,10 @@ export class CodexRuntime implements Runtime {
       await this.stopServer();
     }
     const isolated = home && !original;
+    this.isolatedHome = isolated ? home : null;
     await this.launch(isolated ? { ...process.env, CODEX_HOME: home.target, CODEX_SQLITE_HOME: home.target }
       : original ? { ...process.env, CODEX_HOME: home!.source } : process.env,
-      isolated ? ['-c', `sqlite_home=${JSON.stringify(home.target)}`, '-c', `log_dir=${JSON.stringify(`${home.target}/log`)}`] : []);
+      isolated ? ['-c', `sqlite_home=${JSON.stringify(home.target)}`, '-c', `log_dir=${JSON.stringify(join(home.target, 'log'))}`] : []);
     if (isolated) {
       const account = await this.request('account/read', { refreshToken: false });
       if (!account.account) throw new Error('Shared Codex file authentication did not load; configure a dedicated CODEX_HOME explicitly');
@@ -180,6 +188,7 @@ export class CodexRuntime implements Runtime {
     this.server = null;
     this.buffered = '';
     this.closing = false;
+    this.syncAuth();
   }
 
   private async launch(env: NodeJS.ProcessEnv, storageConfig: string[] = []): Promise<void> {
@@ -241,6 +250,10 @@ export class CodexRuntime implements Runtime {
   }
   private notify(message: Message): void {
     const params = message.params ?? {};
+    if (message.method === 'account/updated') {
+      this.syncAuth();
+      return;
+    }
     if (message.method === 'account/rateLimits/updated') {
       const limits = usageRecord(params.rateLimits);
       if (limits.limitId === DEFAULT_LIMIT_ID) this.defaultRateLimits = limits;
@@ -296,6 +309,7 @@ export class CodexRuntime implements Runtime {
       if (this.compactedFill) this.endCompaction(false);
       this.turnId = null;
       this.turnCount++;
+      this.syncAuth();
       if (turn.status === 'completed') {
         this.lastFailed = false;
         if (this.options.output) writeFileSync(this.options.output, this.lastMessage);

@@ -1,14 +1,14 @@
 /** One skill root owns its installation receipt and exclusive writer session. */
 import { withResources, withResourcesAsync } from './resource-scope.js';
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, fsyncSync, statSync, lstatSync, writeFileSync, readFileSync, mkdirSync, openSync, renameSync, unlinkSync } from 'node:fs';
+import { closeSync, constants, statSync, lstatSync, writeFileSync, readFileSync, mkdirSync, openSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { hasCode } from './errors.js';
 import { strictJson } from './json.js';
-import { tryLock } from './platform/index.js';
+import { platform } from './platform/index.js';
 
 /** Current distribution; retained installations may also contain private add-ons. */
 export const BUNDLED_SKILL_NAMES = ['alpacawork', 'alpacawork-betterquality', 'alpacawork-modelpickoptimizer'] as const;
@@ -87,34 +87,31 @@ export class InstalledSkillsStore {
   private checkRoot(): void {
     if (!statSync(this.root).isDirectory()) throw new Error('Managed skill root must be a directory.');
   }
-  private metadataDirectory(create = false): number | null {
+  private ensureMetadataDirectory(create = false): boolean {
     return checkedReceipt(() => {
-      try { if (create) mkdirSync(this.control, { recursive: true, mode: 0o700 });
-        return openSync(this.control, constants.O_RDONLY | constants.O_DIRECTORY); }
-      catch (error) { if (!create && hasCode(error, 'ENOENT')) return null; throw error; }
+      try {
+        if (create) mkdirSync(this.control, { recursive: true, mode: 0o700 });
+        if (!statSync(this.control).isDirectory()) throw Object.assign(new Error('Expected a directory'), { code: 'ENOTDIR' });
+        return true;
+      } catch (error) { if (!create && hasCode(error, 'ENOENT')) return false; throw error; }
     });
   }
   /** No lock and no creation: atomic publication makes one metadata read coherent. */
   read(): SkillsReceiptRead | null {
-    return withResources(resources => {
-      this.checkRoot();
-      const directory = this.metadataDirectory();
-      if (directory === null) return null;
-      resources.defer(() => closeSync(directory));
-      return this.readAt();
-    });
+    this.checkRoot();
+    if (!this.ensureMetadataDirectory()) return null;
+    return this.readAt();
   }
   /** Only the writer creates metadata. OS locks are root-scoped and are released if this process dies. */
   async session<T>(work: (session: SkillInstallSession) => Promise<T> | T, options: { signal?: AbortSignal } = {}): Promise<T> {
     return withResourcesAsync(async resources => {
       options.signal?.throwIfAborted();
-      this.checkRoot(); const directory = this.metadataDirectory(true)!;
-      resources.defer(() => closeSync(directory));
+      this.checkRoot(); this.ensureMetadataDirectory(true);
       const existing = this.readAt();
       const fd = openSync(join(this.control, LOCK), constants.O_RDWR | (existing ? 0 : constants.O_CREAT), 0o600);
       resources.defer(() => closeSync(fd));
-      fsyncSync(fd); fsyncSync(directory);
-      for (const deadline = performance.now() + 30_000; !tryLock(fd);) {
+      platform.files.syncFile(fd); platform.files.syncDirectory(this.control);
+      for (const deadline = performance.now() + 30_000; !platform.files.tryLock(fd);) {
         options.signal?.throwIfAborted();
         if (performance.now() >= deadline) throw new Error('A writer still holds the skill root after 30 seconds; inspect it before a bounded retry.');
         await delay(25, undefined, { signal: options.signal });
@@ -123,7 +120,7 @@ export class InstalledSkillsStore {
 
       let current = this.readAt();
       const publish = (receipt: SkillsReceipt) => {
-        this.publish(directory, receipt);
+        this.publish(receipt);
         current = { receipt: structuredClone(receipt) };
       };
       let active = true;
@@ -187,7 +184,7 @@ export class InstalledSkillsStore {
       return { receipt: skillsReceiptSchema.parse(strictJson(bytes)) };
     });
   }
-  private publish(directory: number, receipt: SkillsReceipt): void {
+  private publish(receipt: SkillsReceipt): void {
     const temporary = join(this.control, `receipt-${randomUUID()}.tmp`);
     withResources(resources => {
       const bytes = Buffer.from(JSON.stringify(skillsReceiptSchema.parse(receipt)) + '\n');
@@ -195,10 +192,10 @@ export class InstalledSkillsStore {
       const fd = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
       const cancelUnlink = resources.defer(() => unlinkSync(temporary));
       withResources(file => {
-        file.defer(() => closeSync(fd)); writeFileSync(fd, bytes); fsyncSync(fd);
+        file.defer(() => closeSync(fd)); writeFileSync(fd, bytes); platform.files.syncFile(fd);
       });
-      renameSync(temporary, join(this.control, RECEIPT)); cancelUnlink();
-      fsyncSync(directory);
+      platform.files.replace(temporary, join(this.control, RECEIPT)); cancelUnlink();
+      platform.files.syncDirectory(this.control);
     });
   }
 }

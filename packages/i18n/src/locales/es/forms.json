@@ -41,6 +41,7 @@
     "placeholder": "Nombre de la carpeta",
     "problem": {
       "dots": "El nombre no puede ser \".\" ni \"..\".",
+      "invalid": "Este nombre no se puede usar (contiene caracteres no permitidos, termina en punto o espacio, o es un nombre reservado).",
       "long": "El nombre es demasiado largo (255 bytes como máximo).",
       "slash": "El nombre no puede contener /.",
       "taken": "Ya existe una carpeta con este nombre."

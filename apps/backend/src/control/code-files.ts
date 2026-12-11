@@ -8,10 +8,9 @@
  * file is opened without waiting (a named pipe answers at once) and read only when it is a regular file, at most to the
  * attachment limit; one that is not text is refused.
  */
-import { closeSync, constants, fstatSync, openSync, readdirSync, readlinkSync, readSync, realpathSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
-import { Problem, PROBLEM_CODE, type ProblemReason } from '@alpacawork/core';
+import { closeSync, constants, fstatSync, readdirSync, readSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { platform, Problem, PROBLEM_CODE, type ProblemReason } from '@alpacawork/core';
 import { attachmentLimit, fileTooLarge } from '../agents-settings.js';
 import { chainLocations } from './project-settings.js';
 
@@ -23,8 +22,8 @@ const POINTER_BYTES = 4096;
 const real = (path: string): string | null => { try { return realpathSync(path); } catch { return null; } };
 const isDirectory = (path: string) => { try { return statSync(path).isDirectory(); } catch { return false; } };
 /** Whether `path` is `top` or lies under it. */
-const within = (path: string, top: string) => path === top || path.startsWith(top.endsWith(sep) ? top : top + sep);
-const inGitFolder = (path: string) => path.split(sep).includes('.git');
+const within = (path: string, top: string) => platform.paths.contains(top, path);
+const inGitFolder = (path: string) => path.split(/[/\\]/).some(part => platform.paths.sameName(part, '.git'));
 
 /**
  * A regular file opened for reading, without waiting on what is no regular file (a named pipe, a device) and without
@@ -32,7 +31,7 @@ const inGitFolder = (path: string) => path.split(sep).includes('.git');
  */
 function openRegular(path: string): number | null {
   let fd: number;
-  try { fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch { return null; }
+  try { fd = platform.files.openNoFollow(path, constants.O_RDONLY); } catch { return null; }
   try { if (fstatSync(fd).isFile()) return fd; } catch { /* closed below */ }
   closeSync(fd);
   return null;
@@ -75,10 +74,11 @@ function checkouts(common: string): string[] {
   for (const name of names) {
     const entry = real(join(common, 'worktrees', name));
     const named = entry && pointer(join(entry, 'gitdir'));
-    if (!entry || !named || !isAbsolute(named) || basename(named) !== '.git') continue;
+    if (!entry || !named || !platform.paths.isAbsolute(named) || !platform.paths.sameName(basename(named), '.git')) continue;
     const top = real(dirname(named));
     const back = top && gitdirOf(top);
-    if (top && back && real(isAbsolute(back) ? back : resolve(top, back)) === entry) found.push(top);
+    const resolvedBack = top && back ? real(platform.paths.isAbsolute(back) ? back : resolve(top, back)) : null;
+    if (top && resolvedBack && platform.paths.same(resolvedBack, entry)) found.push(top);
   }
   return found;
 }
@@ -90,18 +90,20 @@ function checkouts(common: string): string[] {
 function commonFolder(top: string): string | null {
   const dotGit = join(top, '.git');
   // A repository's own folder is the `.git` folder in it, not a link to one elsewhere.
-  if (isDirectory(dotGit)) return real(dotGit) === dotGit ? dotGit : null;
+  if (isDirectory(dotGit)) { const realGit = real(dotGit); return realGit && platform.paths.same(realGit, dotGit) ? dotGit : null; }
   const named = gitdirOf(top);
-  const entry = named ? real(isAbsolute(named) ? named : resolve(top, named)) : null;
-  if (!entry || basename(dirname(entry)) !== 'worktrees') return null;
+  const entry = named ? real(platform.paths.isAbsolute(named) ? named : resolve(top, named)) : null;
+  if (!entry || !platform.paths.sameName(basename(dirname(entry)), 'worktrees')) return null;
   const common = dirname(dirname(entry));
   const back = pointer(join(entry, 'gitdir'));
-  return basename(common) === '.git' && back && isAbsolute(back) && real(dirname(back)) === top ? common : null;
+  const backTop = back && platform.paths.isAbsolute(back) ? real(dirname(back)) : null;
+  return platform.paths.sameName(basename(common), '.git') && backTop && platform.paths.same(backTop, top) ? common : null;
 }
 
 /** The real places a Task's words may name files in: its projects' code locations and, for a git one, its checkouts. */
 export function codeRoots(root: string, taskId: string): string[] {
-  const data = real(root) ?? root, home = real(homedir()) ?? homedir();
+  const homeDir = platform.user.home();
+  const data = real(root) ?? root, home = real(homeDir) ?? homeDir;
   const roots = new Set<string>();
   for (const location of chainLocations(root, taskId)) {
     const top = real(location);
@@ -110,7 +112,7 @@ export function codeRoots(root: string, taskId: string): string[] {
     roots.add(top);
     const common = commonFolder(top);
     if (!common) continue;
-    for (const checkout of checkouts(common)) if (checkout === top || !refusedTop(checkout, [home, data, top])) roots.add(checkout);
+    for (const checkout of checkouts(common)) if (platform.paths.same(checkout, top) || !refusedTop(checkout, [home, data, top])) roots.add(checkout);
   }
   return [...roots];
 }
@@ -125,14 +127,15 @@ export const readCodeFile = (root: string, taskId: string, path: string): string
  * not be read as text (readCodeFile).
  */
 export function readCodeBytes(root: string, taskId: string, path: string): Buffer {
-  if (!isAbsolute(path) || path.includes('\0'))
+  if (!platform.paths.isAbsolute(path) || path.includes('\0'))
     throw refuse(PROBLEM_CODE.invalidInput, 'Write an absolute path', { kind: 'code_file_outside', path });
   const data = real(root) ?? root;
   const roots = codeRoots(root, taskId);
   const outside = () => refuse(PROBLEM_CODE.forbidden, `Outside the project's working folder: ${path}`, { kind: 'code_file_outside', path });
   /** Why a real place may not be read, or null: what every check before and after opening asks. */
   const refusal = (place: string): Problem | null => {
-    const top = roots.find(each => within(place, each) && place !== each);
+    if (!place) return outside();
+    const top = roots.find(each => within(place, each) && !platform.paths.same(place, each));
     if (!top || within(place, data)) return outside();
     if (inGitFolder(place.slice(top.length))) return refuse(PROBLEM_CODE.forbidden, `Files in git's own folder are not read: ${path}`, { kind: 'code_file_in_git_folder', path });
     return null;
@@ -172,11 +175,5 @@ export function readCodeBytes(root: string, taskId: string, path: string): Buffe
  * `target` when it is the very file opened (same device and inode); an empty answer, refused, when neither holds.
  */
 function openedPlace(fd: number, target: string): string {
-  try { return readlinkSync(`/proc/self/fd/${fd}`); } catch { /* no /proc */ }
-  const now = real(target);
-  if (!now) return '';
-  try {
-    const opened = fstatSync(fd), there = statSync(now);
-    return opened.dev === there.dev && opened.ino === there.ino ? now : '';
-  } catch { return ''; }
+  return platform.files.realPathOfFd(fd, target) ?? '';
 }

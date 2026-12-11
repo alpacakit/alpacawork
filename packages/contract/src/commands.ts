@@ -56,7 +56,7 @@ import {
   agentHandoverInput, agentReleaseInput, runGetInput, runListInput, runStepsInput, singleRunInput, runStopInput,
   fieldSetInput, configSetShape, emptyInput, personSettingsSetShape, fieldGetInput, fieldDeleteInput, fieldUseInput, coordinatorMessageSetInput, coordinatorMessageSetRules,
   fieldUseRules, taskGetIncludes, type InputRule,
-  ANSWER_DECISIONS, ruleHelp, taskListRules, taskCreateRules, taskUpdateRules, taskReportRules, taskRequestRules, agentAssignRules,
+  ANSWER_DECISIONS, ruleHelp, taskListRules, taskCreateRules, taskUpdateRules, taskReportRules, taskRequestRules, agentAssignRules, validTaskFileName,
 } from './inputs.js';
 
 /** How an input is entered on the CLI. Its key is also the REST parameter name. */
@@ -207,10 +207,7 @@ function command<Schema extends Input, Output extends z.ZodType>(kind: CommandKi
   options: CommandOption[], details: CommandDetails<Output>) {
   return { kind, description, schema, options, ...details };
 }
-const filePath = z.string().min(1).max(1024).refine(value =>
-  !value.startsWith('/') && !value.includes('\\') &&
-  value.split('/').every(segment => segment !== '' && segment !== '.' && segment !== '..'),
-  'Safe Task-relative path required');
+const filePath = z.string().min(1).max(1024).refine(validTaskFileName, 'Safe Task-relative path required');
 export const taskFileGetInput = z.object({ task: taskIdSchema, path: filePath });
 export const taskFilePutInput = taskFileGetInput.extend({ expectedDigest: digestSchema.optional() });
 export const attachmentInput = z.object({ task: taskIdSchema, requestId: z.string().min(1), name: z.string().min(1) });

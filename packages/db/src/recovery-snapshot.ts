@@ -1,6 +1,7 @@
 /** Stopped SQLite mechanics. Release owns the group, time point, phase and resumption policy. */
 import { DatabaseSync, backup } from 'node:sqlite';
-import { constants, closeSync, existsSync, fsyncSync, openSync, readSync, writeSync, renameSync, rmSync } from 'node:fs';
+import { constants, closeSync, existsSync, openSync, readSync, writeSync, rmSync } from 'node:fs';
+import { platform } from '@alpacawork/core';
 
 import { databaseState } from './database-evidence.js';
 import { dirname } from 'node:path';
@@ -76,9 +77,9 @@ export function replaceDatabase(path: string, backupPath: string | null, digest:
     fd=openMaintenanceStage(temporary);
     for(;;){const size=readSync(source,buffer,0,buffer.length,null);if(!size)break;
       let offset=0;while(offset<size){const written=writeSync(fd,buffer,offset,size-offset);if(!written)throw new Error('Restore copy made no progress');offset+=written;}}
-    fsyncSync(fd);
+    platform.files.syncFile(fd);
   } finally {closeSync(source);if(fd>=0)closeSync(fd);}
 
   if (fileHash(temporary) !== digest) throw new Error('Restoration staging differs');
-  renameSync(temporary, path); syncFile(dirname(path));
+  platform.files.replace(temporary, path); platform.files.syncDirectory(dirname(path));
 }

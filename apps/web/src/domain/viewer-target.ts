@@ -1,4 +1,4 @@
-import { fileKind } from "@alpacawork/contract";
+import { fileKind, isAbsolutePath } from "@alpacawork/contract";
 
 /**
  * What the viewer reads, as the URL's `view` names it: `<Task ID>/<path>`, a file of that Task's folder when the path is
@@ -15,7 +15,7 @@ export function viewerTarget(value: string): ViewerTarget | null {
   if (checklist) return { kind: "checklist", task: checklist[1]! };
   const at = /^(T\d+)\/(.+)$/.exec(value);
   if (!at || at[2]!.includes("\0")) return null;
-  const path = at[2]!, where = path.startsWith("/") ? "code" : "task";
+  const path = at[2]!, where = isAbsolutePath(path) ? "code" : "task";
   if (where === "task" && path.split("/").some(part => part === ".." || part === "")) return null;
   return { kind: "file", owner: at[1]!, path, where, reads: fileKind(path) === "diff" ? "diff" : "file" };
 }

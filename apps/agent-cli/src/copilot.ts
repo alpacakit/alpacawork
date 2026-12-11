@@ -1,7 +1,7 @@
 import { partialTokenCounters, usageTimestamp } from '@alpacawork/contract/usage-observations';
 /** GitHub Copilot SDK protocol and options. Admission is distinct from user.message delivery. */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { platform } from '@alpacawork/core';
 import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { CopilotClient, RuntimeConnection, approveAll, type CopilotSession, type SessionEvent } from '@github/copilot-sdk';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
@@ -88,7 +88,7 @@ export class CopilotRuntime implements Runtime {
     // The SDK finds no personal skills by itself: it is given the folder alpacawork installs them in for every kind that
     // reads it (and nothing else of the person's configuration). Without it a coordinator told to load its skill searches the disk for it.
     const config = { ...(this.options.model ? { model: this.options.model } : {}), onPermissionRequest: approveAll,
-      skillDirectories: [managedSkillsRoot(homedir())],
+      skillDirectories: [managedSkillsRoot(platform.user.home())],
       ...(this.options.instructions
         ? { systemMessage: { mode: 'append' as const, content: readFileSync(this.options.instructions, 'utf8') } } : {}),
       ...(this.options.autoCompactRatio === null ? {} : {

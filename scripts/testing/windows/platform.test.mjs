@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { platform } from './dist/index.js';
+import { publishImmutable, readImmutable } from './dist/immutable-files.js';
+import { InstalledSkillsStore } from './dist/installed-skills.js';
 
 const root = process.env.ALPACAWORK_WINDOWS_TEST_ROOT;
 assert(root && process.env.ALPACAWORK_WINDOWS_TEST_SID, 'Run this suite via the Windows workflow');
@@ -243,4 +245,96 @@ test('a direct serve drains on request while its detached manager stays alive', 
     await stop(serving);
     if (manager) await stop(manager);
   }
+});
+
+test('file sync, read-only cleanup, open-fd realpath, junction unlink, and file-link fallback work for a standard user', t => {
+  const dir = area(t);
+  const file = join(dir, 'sample.txt');
+  writeFileSync(file, 'hello');
+  files.syncFilePath(file);
+  chmodSync(file, 0o444);
+  files.syncFilePath(file);
+  const fd = files.openReadOnly(file);
+  try {
+    const resolved = files.realPathOfFd(fd, '');
+    assert(resolved && paths.same(resolved, file), `expected realPathOfFd to match ${file}, got ${resolved}`);
+  } finally { closeSync(fd); }
+  chmodSync(file, 0o600);
+  unlinkSync(file);
+  assert.equal(existsSync(file), false);
+
+  const src = join(dir, 'src.txt');
+  writeFileSync(src, 'data');
+  assert.equal(files.linkFile(src, join(dir, 'dst.txt')), false);
+
+  const target = join(dir, 'skill-target'), link = join(dir, 'skill-link');
+  mkdirSync(target);
+  writeFileSync(join(target, 'SKILL.md'), '# skill');
+  files.linkDirectory(target, link);
+  const viaLink = files.openReadOnly(join(link, 'SKILL.md'));
+  try { assert.equal(readFileSync(viaLink, 'utf8'), '# skill'); } finally { closeSync(viaLink); }
+  files.unlinkDirectoryLink(link);
+  assert.equal(existsSync(link), false);
+  assert.equal(existsSync(join(target, 'SKILL.md')), true);
+});
+
+test('private file DACLs, close-before-unlink publication, and workspace location rules work as a standard user', t => {
+  const dir = area(t);
+  const secret = join(dir, 'secret.env');
+  const temp = join(dir, 'secret.tmp');
+  const wfd = openSync(temp, 'wx', 0o600);
+  try { writeFileSync(wfd, 'TOKEN=fixture\n'); files.syncFile(wfd); } finally { closeSync(wfd); }
+  user.restrictPrivate(temp);
+  files.publish(temp, secret);
+  unlinkSync(temp);
+  assert.equal(existsSync(temp), false);
+
+  const checkAccess = path => {
+    const rfd = files.openNoFollow(path, constants.O_RDONLY);
+    try { return user.inspectPrivateFile(rfd); } finally { closeSync(rfd); }
+  };
+  assert.equal(checkAccess(secret), 'ok');
+
+  const grant = spawnSync('icacls.exe', [secret, '/grant', '*S-1-5-32-545:R'], { windowsHide: true, encoding: 'utf8' });
+  assert.equal(grant.status, 0, grant.stderr);
+  assert.equal(checkAccess(secret), 'permissions');
+
+  user.restrictPrivate(secret);
+  assert.equal(checkAccess(secret), 'ok');
+
+  // Files in the fixture kit are owned by the admin runner, not this standard user.
+  assert.equal(checkAccess(join(kit, 'package.json')), 'owner');
+
+  assert.equal(paths.workspaceLocationIssue('\\\\server\\share\\alpacawork', {}), 'unc');
+  assert.equal(paths.workspaceLocationIssue('//server/share/alpacawork', {}), 'unc');
+  const syncRoot = join(dir, 'OneDrive');
+  mkdirSync(syncRoot);
+  assert.equal(paths.workspaceLocationIssue(join(syncRoot, 'alpacawork'), { OneDrive: syncRoot }), 'synced_folder');
+  assert.equal(paths.workspaceLocationIssue(join(dir, 'local-workspace'), {}), null);
+  assert.deepEqual(paths.managedAgentConfigPaths('claude', { PROGRAMDATA: 'C:\\ProgramData' }), [
+    'C:\\ProgramData\\ClaudeCode\\managed-settings.json',
+    'C:\\ProgramData\\ClaudeCode\\managed-settings.d',
+  ]);
+});
+
+test('immutable files and installed skills store work natively on Windows', async t => {
+  const dir = area(t);
+  const storeDir = join(dir, 'pins');
+  publishImmutable(storeDir, 'op1.json', Buffer.from('{"ok":true}'));
+  assert.equal(readImmutable(storeDir, 'op1.json', 1024).toString('utf8'), '{"ok":true}');
+  assert.throws(() => publishImmutable(storeDir, 'op1.json', Buffer.from('{"ok":false}')), { code: 'EEXIST' });
+
+  const skillsDir = join(dir, 'skills');
+  mkdirSync(skillsDir);
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ version: '0.1.0' }));
+  const store = new InstalledSkillsStore(skillsDir);
+  const opId = randomUUID();
+  await store.session(session => {
+    assert.equal(session.begin({ operationId: opId, release: dir, place: ['alpacawork'], remove: [] }), null);
+    const receipt = session.commit();
+    assert.equal(receipt.state, 'complete');
+    assert.equal(receipt.operationId, opId);
+  });
+  const saved = store.read();
+  assert(saved && saved.receipt.state === 'complete' && saved.receipt.operationId === opId);
 });

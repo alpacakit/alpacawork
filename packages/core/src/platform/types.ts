@@ -5,6 +5,8 @@ import type { HostTarget } from './targets.js';
 export type Environment = Readonly<NodeJS.ProcessEnv>;
 export type CommandPlan = { command: string; args: string[]; env: NodeJS.ProcessEnv; windowsVerbatimArguments?: boolean; windowsHide?: boolean };
 export type FilePolicy = { directory?: boolean; private?: boolean };
+export type PrivateFileStatus = 'ok' | 'owner' | 'permissions' | 'not_regular_file';
+export type WorkspaceLocationIssue = 'unc' | 'synced_folder' | 'unsupported_filesystem';
 export type ProcessGroup = { pid: number; started: string | null; scope?: string | null };
 export type ProcessRow = { pid: number; pgid: number; state: string; command: string };
 
@@ -24,6 +26,10 @@ export type HostAdapter = {
     home(env?: Environment): string;
     owner(): string;
     owns(path: string, policy?: FilePolicy): boolean;
+    /** Restrict an existing regular file to the current user (owner-only mode/DACL). */
+    restrictPrivate(path: string): void;
+    /** Verify an already-open descriptor is a regular file owned by and accessible only to this user. */
+    inspectPrivateFile(fd: number): PrivateFileStatus;
     isSandboxed(): boolean;
   };
   paths: {
@@ -33,19 +39,33 @@ export type HostAdapter = {
     contains(directory: string, path: string): boolean;
     validName(name: string): boolean;
     sameName(a: string, b: string): boolean;
+    /** Reason a path cannot host an alpacawork workspace on this OS, or null when supported. */
+    workspaceLocationIssue(path: string, env?: Environment): WorkspaceLocationIssue | null;
+    /** OS-specific system-managed configuration paths for third-party agent CLIs. */
+    managedAgentConfigPaths(kind: 'claude' | 'codex', env?: Environment): string[];
   };
   files: {
     tryLock(fd: number): boolean;
     trySharedLock(fd: number): boolean;
     unlock(fd: number): void;
     syncFile(fd: number): void;
+    /** Flush a regular file by path (handles Windows' requirement for write access on FlushFileBuffers). */
+    syncFilePath(path: string): void;
     syncDirectory(path: string): void;
     replace(source: string, destination: string): void;
     /** Publish a completed file without replacing an existing destination. */
     publish(source: string, destination: string): void;
     /** Reject a link or reparse point in the final component. The caller owns the parent path. */
     openNoFollow(path: string, flags: number, mode?: number): number;
+    /** Open an existing file read-only without blocking on a named pipe or special file. */
+    openReadOnly(path: string): number;
+    /** Link a single file when the host allows unprivileged file links; returns false otherwise. */
+    linkFile(target: string, path: string): boolean;
     linkDirectory(target: string, path: string): void;
+    /** Remove a directory link (symlink on POSIX, junction on Windows) without touching its target. */
+    unlinkDirectoryLink(path: string): void;
+    /** Real path of an open file descriptor, or null when it cannot be verified. */
+    realPathOfFd(fd: number, fallbackPath: string): string | null;
     releasePointer: {
       read(path: string): string | null;
       write(path: string, release: string): void;

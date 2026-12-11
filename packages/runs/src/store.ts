@@ -1,11 +1,10 @@
 import { runUsageEvidenceSchema, type RunUsageEvidence } from '@alpacawork/contract/usage-observations';
-import { constants } from 'node:fs';
 import { resolve } from 'node:path';
 /** Owns the Run store's connections, transactions and writes; reads.ts owns what the tables say. Folders hold raw logs and live process exchange files only. */
-import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, statSync } from 'node:fs';
+import { lstatSync, mkdirSync, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync } from 'node:sqlite';
-import { hasCode, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { hasCode, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { addAutomationStats, controlDatabasePath, currentControlConnection, inTransaction, touch, type TransactionBegin, openControlDatabase,
   type DatabaseOptions } from '@alpacawork/db';
 import { RUN_ENDED_STATES, RUN_RESULT_LIMIT, RUN_ROLE, coordinatorRunRecordSchema, runFolder, runNumber, runRecordSchema,
@@ -136,8 +135,7 @@ export class RunStore {
       try { mkdirSync(path, { mode: 0o700 }); }
       catch (error) { if (!hasCode(error, 'EEXIST')) throw error; }
       statSync(path);
-      const fd = openSync(parent, constants.O_RDONLY | constants.O_DIRECTORY);
-      try { fsyncSync(fd); } finally { closeSync(fd); }
+      platform.files.syncDirectory(parent);
     });
     return path;
   }

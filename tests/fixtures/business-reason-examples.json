@@ -2236,6 +2236,27 @@
   },
   {
     "reason": {
+      "kind": "workspace_location_unc",
+      "path": "\\\\server\\share\\alpacawork"
+    },
+    "en": "\\\\server\\share\\alpacawork is on a network share (UNC path). Choose a local NTFS folder for the workspace"
+  },
+  {
+    "reason": {
+      "kind": "workspace_location_synced_folder",
+      "path": "C:\\Users\\demo\\OneDrive\\alpacawork"
+    },
+    "en": "C:\\Users\\demo\\OneDrive\\alpacawork is inside a cloud-synced folder. Choose a local unsynced folder for the workspace"
+  },
+  {
+    "reason": {
+      "kind": "workspace_location_unsupported_filesystem",
+      "path": "E:\\alpacawork"
+    },
+    "en": "E:\\alpacawork is not on an NTFS drive. Choose a local NTFS folder for the workspace"
+  },
+  {
+    "reason": {
       "kind": "installation_record_invalid"
     },
     "en": "The installation record is invalid. Check it before choosing a workspace. Stop serve before changing it. Fix: skills/alpacawork/references/troubleshoot.md#installation-record"

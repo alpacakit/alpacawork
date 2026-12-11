@@ -11,6 +11,7 @@ import { projectColorSchema, projectSettingsSchema } from '@alpacawork/raw/proje
 import { launchChoicesSchema } from './agent-selection.js';
 import { coordinatorMarkerSchema } from './coordinator-contract.js';
 import { coordinatorWorkSchema, latestStepOf, runStepPreviewSchema } from './work-contract.js';
+import { absolutePathSchema } from './paths.js';
 /** The idle screen stream cadence; clients allow two missed beats before reconnecting. */
 export const INDEX_HEARTBEAT_MS = 15_000;
 /** The packaged browser build, published in the page and on its live feed. */
@@ -270,7 +271,7 @@ export const controlRunSchema = z.object({
   launchValues: selectionSchema,
   requestId: z.string().min(1).nullable(), caller: runCallerSchema,
   /** The Run record's launch directory, when supplied by the backend. Never derive it from Task.path. */
-  cwd: z.string().startsWith('/'),
+  cwd: absolutePathSchema,
   resumes: runIdSchema.nullable(), continues: z.boolean(),
   session: z.object({ provider: agentNameSchema.nullable(), id: z.string().min(1) }).strict().nullable(),
   state: runStateSchema, reason: runReasonSchema.nullable(),

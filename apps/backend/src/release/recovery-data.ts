@@ -1,12 +1,13 @@
 import { recoveryOperationReceiptSchema } from '@alpacawork/contract/recovery';
 import { FileWriter } from '../raw/storage.js';
 /** Frozen DB groups and evidence. The switch journal owns when each operation is allowed. */
-import { closeSync, existsSync, fsyncSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, statSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
+import { platform } from '@alpacawork/core';
 
-import { DATABASES, checkDatabaseFiles, certifySnapshot, controlRecoveryEvidence, fileHash, holdControlWriter, assertControlQuiescent, snapshotDatabase, syncFile, openMaintenanceStage, replaceDatabase, raiseRecoverySequences, type RecoveryEvidence } from '@alpacawork/db';
+import { DATABASES, checkDatabaseFiles, certifySnapshot, controlRecoveryEvidence, fileHash, holdControlWriter, assertControlQuiescent, snapshotDatabase, openMaintenanceStage, replaceDatabase, raiseRecoverySequences, type RecoveryEvidence } from '@alpacawork/db';
 import { atomicJson } from './atomic-json.js';
 import { FileJournal } from '../control/file-journal.js';
 export { DATABASES } from '@alpacawork/db';
@@ -72,7 +73,7 @@ async function snapshotLockedGroup(root: string, folder: string, files: readonly
     assertControlQuiescent(root);
     if (existsSync(join(folder,'group.json'))) return readGroup(folder,root);
     mkdirSync(dirname(folder), { recursive: true, mode: 0o700 });
-    if (!existsSync(folder)) { mkdirSync(folder,{mode:0o700}); syncFile(dirname(folder)); }
+    if (!existsSync(folder)) { mkdirSync(folder,{mode:0o700}); platform.files.syncDirectory(dirname(folder)); }
     statSync(folder);
     // A killed acquisition has no group receipt; discard only its private snapshot stages, never source evidence.
     const stages=DATABASES.flatMap(({name})=>['.sqlite','.sqlite-wal','.sqlite-shm','.sqlite-journal'].map(suffix=>join(folder,name+suffix)));
@@ -100,9 +101,9 @@ async function snapshotLockedGroup(root: string, folder: string, files: readonly
     const bytes=Buffer.from(JSON.stringify(group));
     const staged=join(folder,'group.json.prepared');
     const fd=openMaintenanceStage(staged);
-    try{writeFileSync(fd,bytes);fsyncSync(fd);}finally{closeSync(fd);}
+    try{writeFileSync(fd,bytes);platform.files.syncFile(fd);}finally{closeSync(fd);}
     atomicJson(join(folder,'group.sha256'),{digest:fileHash(staged)});
-    renameSync(staged,join(folder,'group.json'));syncFile(folder);return readGroup(folder,root);
+    platform.files.replace(staged,join(folder,'group.json'));platform.files.syncDirectory(folder);return readGroup(folder,root);
   } finally { for(const guard of guards) {try {if(guard.isTransaction)guard.exec('ROLLBACK');} finally {guard.close();}} release(); }
 }
 export function restoreGroupMember(root: string, folder: string, name: string): void {
@@ -113,10 +114,10 @@ export function restoreGroupMember(root: string, folder: string, name: string): 
 export function restoreGroupFiles(root: string, folder: string): void {
   for (const {path,bytes} of readGroup(folder,root).fileState) {
     const destination = join(root,path);
-    if (bytes===null) { rmSync(destination,{force:true}); syncFile(root); continue; }
+    if (bytes===null) { rmSync(destination,{force:true}); platform.files.syncDirectory(root); continue; }
     const temporary = destination+'.release-restore',fd=openMaintenanceStage(temporary);
-    try { writeFileSync(fd,Buffer.from(bytes,'base64')); fsyncSync(fd); } finally { closeSync(fd); }
-     renameSync(temporary,destination); syncFile(root);
+    try { writeFileSync(fd,Buffer.from(bytes,'base64')); platform.files.syncFile(fd); } finally { closeSync(fd); }
+    platform.files.replace(temporary,destination); platform.files.syncDirectory(root);
   }
 }
 export function applyRecoveryFloor(root: string, backup: string, failure: string): RecoveryEvidence {
