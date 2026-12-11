@@ -1,9 +1,9 @@
 /**
  * The system instructions of an owner's or a member's agent: its role, the reply language, the project policy chain,
- * and what a compaction takes from it. Each launch gives them anew from the records as they are then (launch-agent),
- * so a compaction, which summarizes the requests (start-text), keeps them. A continued request carries the policy chain
- * again only when it changed, for an agent that keeps the instructions its conversation started with (Codex on resume)
- * or a request taken in by a working agent.
+ * and the rule to read skills again after a compaction. Each launch gives them anew from the records as they are
+ * then (launch-agent), so a compaction, which summarizes the requests (start-text), keeps them. A continued request
+ * carries the policy chain again only when it changed, for an agent that keeps the instructions its conversation
+ * started with (Codex on resume) or a request taken in by a working agent.
  */
 import type { TaskContexts } from './task-context.js';
 import { policyChain } from './project-settings.js';
@@ -42,7 +42,12 @@ export function launchInstructions(source: InstructionSource, taskId: string, re
     : `You are a member of task ${taskId} in alpacawork. Do not change the task's values, state, questions or placements. ` +
       'Put anything you need decided in your final reply, with your result and what you verified.\n';
   const head = role + (replyLanguage ? languageLine(replyLanguage) : '') +
-    'When this conversation is compacted, the text of skills you opened before may be gone from it. ' +
-    'Open a skill again before you use it after a compaction.\n\n';
+    'After every compaction of this conversation, before you continue the work, read again the skills you are ' +
+    'still using, as when you first opened them: each SKILL.md to the end, then each file it tells you to read ' +
+    'for your role and for what you are doing now, to the end. A compaction drops those files. A SKILL.md shown ' +
+    'to you afterwards does not include them, and is cut short when it is long: read the rest of every cut one, ' +
+    'from the last words it shows (search the file for them; do not guess a line number). Reading again is not ' +
+    'starting again: do not repeat one-time actions (setup, creating files, sending messages) that the skills ' +
+    'had you take.\n\n';
   return head + policySection(source, taskId, limit - Buffer.byteLength(head));
 }
