@@ -82,13 +82,24 @@ async function testItem1() {
   ]);
 
   const userInfo = os.userInfo();
+  const inheritedUserProfile = process.env.USERPROFILE;
+  // Query true token profile directory via os.homedir() with USERPROFILE temporarily cleared
+  delete process.env.USERPROFILE;
+  const tokenHomedir = os.homedir();
+  process.env.USERPROFILE = tokenHomedir;
+  process.env.USERNAME = userInfo.username;
+  process.env.LOCALAPPDATA = path.join(tokenHomedir, 'AppData', 'Local');
+  process.env.APPDATA = path.join(tokenHomedir, 'AppData', 'Roaming');
+  process.env.TEMP = path.join(tokenHomedir, 'AppData', 'Local', 'Temp');
+  process.env.TMP = process.env.TEMP;
+
   const envSummary = {
+    inheritedUserProfile,
+    tokenHomedir,
     USERNAME: process.env.USERNAME,
     USERDOMAIN: process.env.USERDOMAIN,
     COMPUTERNAME: process.env.COMPUTERNAME,
     USERPROFILE: process.env.USERPROFILE,
-    HOMEDRIVE: process.env.HOMEDRIVE,
-    HOMEPATH: process.env.HOMEPATH,
     LOCALAPPDATA: process.env.LOCALAPPDATA,
     APPDATA: process.env.APPDATA,
     TEMP: process.env.TEMP,

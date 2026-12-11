@@ -35,123 +35,13 @@ $bytes = New-Object byte[] 18
 $rng.GetBytes($bytes)
 $plainPass = "Sp!9" + [Convert]::ToBase64String($bytes).Replace('+', 'A').Replace('/', 'b').Replace('=', '9')
 Write-Host "::add-mask::$plainPass"
+$secPass = ConvertTo-SecureString $plainPass -AsPlainText -Force
 
 $userName = "stdtester"
+$cred = New-Object System.Management.Automation.PSCredential("$env:COMPUTERNAME\$userName", $secPass)
 
 # Clean any leftover user
 & net.exe user $userName /delete 2>$null | Out-Null
-
-Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-
-public static class UserLauncher {
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    public struct PROFILEINFO {
-        public int dwSize;
-        public int dwFlags;
-        public string lpUserName;
-        public string lpProfilePath;
-        public string lpDefaultPath;
-        public string lpServerName;
-        public string lpPolicyPath;
-        public IntPtr hProfile;
-    }
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    public struct STARTUPINFO {
-        public int cb;
-        public string lpReserved;
-        public string lpDesktop;
-        public string lpTitle;
-        public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
-        public short wShowWindow, cbReserved2;
-        public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct PROCESS_INFORMATION {
-        public IntPtr hProcess;
-        public IntPtr hThread;
-        public int dwProcessId;
-        public int dwThreadId;
-    }
-
-    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    static extern bool LogonUser(string lpszUsername, string lpszDomain, string lpszPassword, int dwLogonType, int dwLogonProvider, out IntPtr phToken);
-
-    [DllImport("userenv.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    static extern bool LoadUserProfile(IntPtr hToken, ref PROFILEINFO lpProfileInfo);
-
-    [DllImport("userenv.dll", SetLastError = true)]
-    static extern bool UnloadUserProfile(IntPtr hToken, IntPtr hProfile);
-
-    [DllImport("userenv.dll", SetLastError = true)]
-    static extern bool CreateEnvironmentBlock(out IntPtr lpEnvironment, IntPtr hToken, bool bInherit);
-
-    [DllImport("userenv.dll", SetLastError = true)]
-    static extern bool DestroyEnvironmentBlock(IntPtr lpEnvironment);
-
-    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    static extern bool CreateProcessWithTokenW(IntPtr hToken, int dwLogonFlags, string lpApplicationName, string lpCommandLine, int dwCreationFlags, IntPtr lpEnvironment, string lpCurrentDirectory, ref STARTUPINFO lpStartupInfo, out PROCESS_INFORMATION lpProcessInformation);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool GetExitCodeProcess(IntPtr hProcess, out uint lpExitCode);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool CloseHandle(IntPtr hObject);
-
-    public static int RunBatch(string user, string domain, string pass, string batchPath, string workDir, Action afterExitWhileProfileLoaded) {
-        IntPtr token;
-        if (!LogonUser(user, domain, pass, 2 /* LOGON32_LOGON_INTERACTIVE */, 0, out token)) {
-            throw new Exception("LogonUser failed: " + Marshal.GetLastWin32Error());
-        }
-        PROFILEINFO pi = new PROFILEINFO();
-        pi.dwSize = Marshal.SizeOf(pi);
-        pi.lpUserName = user;
-        bool profileLoaded = LoadUserProfile(token, ref pi);
-        if (!profileLoaded) {
-            int err = Marshal.GetLastWin32Error();
-            CloseHandle(token);
-            throw new Exception("LoadUserProfile failed: " + err);
-        }
-        IntPtr env = IntPtr.Zero;
-        if (!CreateEnvironmentBlock(out env, token, false)) {
-            int err = Marshal.GetLastWin32Error();
-            UnloadUserProfile(token, pi.hProfile);
-            CloseHandle(token);
-            throw new Exception("CreateEnvironmentBlock failed: " + err);
-        }
-        try {
-            string cmdLine = "cmd.exe /d /c \"" + batchPath + "\"";
-            STARTUPINFO si = new STARTUPINFO();
-            si.cb = Marshal.SizeOf(si);
-            PROCESS_INFORMATION procInfo;
-            int CREATE_UNICODE_ENVIRONMENT = 0x00000400;
-            int CREATE_NO_WINDOW = 0x08000000;
-            if (!CreateProcessWithTokenW(token, 1 /* LOGON_WITH_PROFILE */, null, cmdLine, CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW, env, workDir, ref si, out procInfo)) {
-                throw new Exception("CreateProcessWithTokenW failed: " + Marshal.GetLastWin32Error());
-            }
-            WaitForSingleObject(procInfo.hProcess, 300000);
-            uint code;
-            GetExitCodeProcess(procInfo.hProcess, out code);
-            CloseHandle(procInfo.hThread);
-            CloseHandle(procInfo.hProcess);
-            if (afterExitWhileProfileLoaded != null) {
-                afterExitWhileProfileLoaded();
-            }
-            return (int)code;
-        } finally {
-            if (env != IntPtr.Zero) DestroyEnvironmentBlock(env);
-            if (profileLoaded) UnloadUserProfile(token, pi.hProfile);
-            CloseHandle(token);
-        }
-    }
-}
-"@
 
 try {
   Write-Host "`n[DRIVER] Creating standard local user '$userName'..."
@@ -187,31 +77,19 @@ try {
   $stdOutFile = Join-Path $workDir "suite-stdout.log"
   $stdErrFile = Join-Path $workDir "suite-stderr.log"
   $stdJsonFile = Join-Path $workDir "results-std.json"
+  $argString = "`"$runDir\run-suite.mjs`" --work-dir `"$workDir`" --node-dir `"$nodeDir`" --out-json `"$stdJsonFile`""
 
-  $invokeBatch = Join-Path $runDir "invoke-suite.cmd"
-  $batchContent = @"
-@echo off
-"$nodePath" "$runDir\run-suite.mjs" --work-dir "$workDir" --node-dir "$nodeDir" --out-json "$stdJsonFile" > "$stdOutFile" 2> "$stdErrFile"
-exit /b %ERRORLEVEL%
-"@
-  Set-Content -Path $invokeBatch -Value $batchContent -Encoding ascii
-
-  Write-Host "`n[DRIVER] Launching Node suite as '$userName' via LogonUserW + LoadUserProfileW + CreateEnvironmentBlock + CreateProcessWithTokenW..."
-  $hiveVerifyResult = $null
-  $afterCallback = [System.Action]{
-    $hkuKey = "HKU\$stdSid\Software\Microsoft\Windows\CurrentVersion\Run"
-    $qOut = & reg.exe query $hkuKey /v AlpacaworkSpikeHiveCheck 2>&1
-    $qCode = $LASTEXITCODE
-    $script:hiveVerifyResult = "exit=$qCode`n" + ($qOut -join "`n")
-    if ($qCode -eq 0) {
-      & reg.exe delete $hkuKey /v AlpacaworkSpikeHiveCheck /f 2>&1 | Out-Null
-    }
-  }
-
-  $exitCode = [UserLauncher]::RunBatch($userName, $env:COMPUTERNAME, $plainPass, $invokeBatch, $runDir, $afterCallback)
-  Write-Host "[DRIVER] Standard user suite completed with exit code: $exitCode"
-  Write-Host "`n[DRIVER] Live HKU\<stdtester-SID>\...\Run\AlpacaworkSpikeHiveCheck verification (while profile loaded):"
-  Write-Host $hiveVerifyResult
+  Write-Host "`n[DRIVER] Launching Node suite as '$userName' via Start-Process -Credential -LoadUserProfile..."
+  $proc = Start-Process -FilePath $nodePath `
+    -ArgumentList $argString `
+    -Credential $cred `
+    -LoadUserProfile `
+    -WorkingDirectory $runDir `
+    -RedirectStandardOutput $stdOutFile `
+    -RedirectStandardError $stdErrFile `
+    -Wait `
+    -PassThru
+  Write-Host ("[DRIVER] Standard user suite completed with exit code: " + $proc.ExitCode)
 
   Write-Host "`n============================================================================"
   Write-Host "[DRIVER] STANDARD USER STDOUT ($stdOutFile)"
@@ -228,6 +106,32 @@ exit /b %ERRORLEVEL%
     Write-Host "(no stderr file)"
   }
 
+  # Verify Item 4 HKCU write actually landed in C:\Users\stdtester\NTUSER.DAT (or live HKU\<SID>)
+  Write-Host "`n============================================================================"
+  Write-Host "[DRIVER] ITEM 4 HIVE VERIFICATION (stdtester own hive vs runneradmin)"
+  Write-Host "============================================================================"
+  $stdNtUser = "C:\Users\$userName\NTUSER.DAT"
+  Write-Host ("Test-Path C:\Users\$userName\NTUSER.DAT: " + (Test-Path $stdNtUser))
+  $hkuDirect = & reg.exe query "HKU\$stdSid\Software\Microsoft\Windows\CurrentVersion\Run" /v AlpacaworkSpikeHiveCheck 2>&1
+  if ($LASTEXITCODE -eq 0) {
+    Write-Host "Found directly in loaded HKU\$stdSid :"
+    $hkuDirect | Out-Host
+    & reg.exe delete "HKU\$stdSid\Software\Microsoft\Windows\CurrentVersion\Run" /v AlpacaworkSpikeHiveCheck /f 2>&1 | Out-Null
+  } elseif (Test-Path $stdNtUser) {
+    Write-Host "HKU\$stdSid unloaded on process exit (expected); loading $stdNtUser to inspect..."
+    $loadOut = & reg.exe load "HKU\SpikeVerifyStd" $stdNtUser 2>&1
+    Write-Host ("reg load exit=$LASTEXITCODE : " + ($loadOut -join " "))
+    if ($LASTEXITCODE -eq 0) {
+      $qOut = & reg.exe query "HKU\SpikeVerifyStd\Software\Microsoft\Windows\CurrentVersion\Run" /v AlpacaworkSpikeHiveCheck 2>&1
+      Write-Host ("reg query inside C:\Users\$userName\NTUSER.DAT exit=$LASTEXITCODE :")
+      $qOut | Out-Host
+      & reg.exe delete "HKU\SpikeVerifyStd\Software\Microsoft\Windows\CurrentVersion\Run" /v AlpacaworkSpikeHiveCheck /f 2>&1 | Out-Null
+      & reg.exe unload "HKU\SpikeVerifyStd" 2>&1 | Out-Null
+    }
+  }
+  $adminLeakCheck = & reg.exe query "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v AlpacaworkSpikeHiveCheck 2>&1
+  Write-Host ("Check runneradmin HKCU for leak (expect exit=1 / not found): exit=$LASTEXITCODE " + ($adminLeakCheck -join " "))
+
   # Extra Item 7B check: temporarily disable Developer Mode (AllowDevelopmentWithoutDevLicense=0) to match normal Windows PC default
   Write-Host "`n============================================================================"
   Write-Host "[DRIVER] ITEM 7B EXTRA CHECK: Standard user junction vs dir/file symlink with Developer Mode OFF (0)"
@@ -237,12 +141,23 @@ exit /b %ERRORLEVEL%
   Write-Host "Original AllowDevelopmentWithoutDevLicense: $origDevMode"
   try {
     Set-ItemProperty -Path $unlockKey -Name "AllowDevelopmentWithoutDevLicense" -Value 0 -Type DWord
-    $devOffBatch = Join-Path $runDir "invoke-symlink-probe.cmd"
-    $devOffOut = Join-Path $workDir "symlink-devoff.log"
-    Set-Content -Path $devOffBatch -Value "@echo off`r`n`"$nodePath`" `"$runDir\workers\symlink-probe.mjs`" `"$workDir`" > `"$devOffOut`" 2>&1`r`nexit /b %ERRORLEVEL%" -Encoding ascii
-    $probeCode = [UserLauncher]::RunBatch($userName, $env:COMPUTERNAME, $plainPass, $devOffBatch, $runDir, $null)
-    Write-Host "symlink-probe exit code: $probeCode"
+    $devOffOut = Join-Path $workDir "symlink-devoff-stdout.log"
+    $devOffErr = Join-Path $workDir "symlink-devoff-stderr.log"
+    $probeProc = Start-Process -FilePath $nodePath `
+      -ArgumentList "`"$runDir\workers\symlink-probe.mjs`" `"$workDir`"" `
+      -Credential $cred `
+      -LoadUserProfile `
+      -WorkingDirectory $runDir `
+      -RedirectStandardOutput $devOffOut `
+      -RedirectStandardError $devOffErr `
+      -Wait `
+      -PassThru
+    Write-Host ("symlink-probe exit code: " + $probeProc.ExitCode)
     if (Test-Path $devOffOut) { Get-Content -Raw -Encoding utf8 $devOffOut | Out-Host }
+    if (Test-Path $devOffErr) {
+      $e = Get-Content -Raw -Encoding utf8 $devOffErr
+      if ($e) { Write-Host "stderr:"; $e | Out-Host }
+    }
   } finally {
     if ($null -ne $origDevMode) {
       Set-ItemProperty -Path $unlockKey -Name "AllowDevelopmentWithoutDevLicense" -Value $origDevMode -Type DWord
