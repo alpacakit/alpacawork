@@ -21,7 +21,7 @@ const en = {
   logFailed: 'The log couldn’t be opened.',
   back: 'Back',
   retry: 'Try again',
-  remoteHint: 'On the other PC, find the address in alpacawork under Settings → Apps & mobile.',
+  remoteHint: 'On the other PC, find the address in alpacawork under Settings → App & phone.',
   address: 'Address',
   connect: 'Connect',
   invalid: 'Enter the alpacawork address.',
@@ -68,14 +68,119 @@ const ja = {
   settingsFailed: '接続先の設定を開けませんでした。もう一度押してください。',
 };
 
-const messages = { en, ja, es: en, pt: en, zh: en };
+const es = {
+  welcome: 'Te damos la bienvenida a alpacawork',
+  chooseHint: 'Elige cómo quieres usarlo',
+  local: 'Usar en este PC',
+  localHint: 'Instalar alpacawork y empezar (unos minutos)',
+  remote: 'Usar alpacawork en otro PC',
+  remoteChoiceHint: 'Conectar con un alpacawork en marcha usando su dirección',
+  installing: 'Preparando todo',
+  installingHint: 'Esto tarda unos minutos. Por favor, espera.',
+  download: 'Descargando',
+  install: 'Instalando alpacawork',
+  setup: 'Configurando alpacawork',
+  cancel: 'Cancelar',
+  failed: 'No se pudo completar la preparación',
+  network: 'Comprueba tu conexión a internet e inténtalo de nuevo.',
+  disk: 'Libera espacio en este PC e inténtalo de nuevo.',
+  other: 'Inténtalo de nuevo. Puedes ver los detalles en el registro.',
+  unsupported: 'No se puede usar en este PC',
+  unsupportedHint: 'Con la configuración actual de este PC, alpacawork no puede funcionar. Puedes usar el alpacawork que esté en marcha en otro PC.',
+  log: 'Ver registro',
+  logFailed: 'No se pudo abrir el registro.',
+  back: 'Atrás',
+  retry: 'Reintentar',
+  remoteHint: 'La dirección está en el alpacawork de ese PC, en Configuración → App y teléfono.',
+  address: 'Dirección',
+  connect: 'Conectar',
+  invalid: 'Escribe la dirección de alpacawork.',
+  unreachable: 'No se pudo conectar. Comprueba la dirección y que ese PC esté encendido.',
+  notAlpacawork: 'Esta dirección no conecta con alpacawork. Comprueba la dirección.',
+  starting: 'Iniciando alpacawork',
+  startingHint: 'Se abrirá automáticamente cuando esté listo.',
+  changeAddress: 'Cambiar conexión',
+  settingsFailed: 'No se pudo abrir la configuración de conexión. Inténtalo de nuevo.',
+};
+
+const pt = {
+  welcome: 'Boas-vindas ao alpacawork',
+  chooseHint: 'Escolha como quer usar',
+  local: 'Usar neste PC',
+  localHint: 'Instalar o alpacawork e começar (alguns minutos)',
+  remote: 'Usar o alpacawork em outro PC',
+  remoteChoiceHint: 'Conectar pelo endereço a um alpacawork em execução',
+  installing: 'Preparando tudo',
+  installingHint: 'Isso leva alguns minutos. Aguarde.',
+  download: 'Baixando',
+  install: 'Instalando o alpacawork',
+  setup: 'Configurando o alpacawork',
+  cancel: 'Cancelar',
+  failed: 'Não foi possível concluir a preparação',
+  network: 'Verifique sua conexão com a internet e tente novamente.',
+  disk: 'Libere espaço neste PC e tente novamente.',
+  other: 'Tente novamente. Você pode ver os detalhes no registro.',
+  unsupported: 'Não é possível usar neste PC',
+  unsupportedHint: 'Com a configuração atual deste PC, o alpacawork não funciona aqui. Você pode usar o alpacawork que roda em outro PC.',
+  log: 'Ver registro',
+  logFailed: 'Não foi possível abrir o registro.',
+  back: 'Voltar',
+  retry: 'Tentar novamente',
+  remoteHint: 'O endereço fica no alpacawork desse PC, em Configurações → App e celular.',
+  address: 'Endereço',
+  connect: 'Conectar',
+  invalid: 'Digite o endereço do alpacawork.',
+  unreachable: 'Não foi possível conectar. Verifique o endereço e se esse PC está ligado.',
+  notAlpacawork: 'Este endereço não conecta ao alpacawork. Verifique o endereço.',
+  starting: 'Iniciando o alpacawork',
+  startingHint: 'Abrirá automaticamente quando estiver pronto.',
+  changeAddress: 'Alterar conexão',
+  settingsFailed: 'Não foi possível abrir as configurações de conexão. Tente novamente.',
+};
+
+const zh = {
+  welcome: '欢迎使用 alpacawork',
+  chooseHint: '请选择使用方式',
+  local: '在这台电脑上使用',
+  localHint: '安装 alpacawork 并开始使用（几分钟）',
+  remote: '使用另一台电脑上的 alpacawork',
+  remoteChoiceHint: '通过地址连接到正在运行的 alpacawork',
+  installing: '正在准备',
+  installingHint: '这需要几分钟，请稍候。',
+  download: '正在下载',
+  install: '正在安装 alpacawork',
+  setup: '正在设置 alpacawork',
+  cancel: '取消',
+  failed: '未能完成准备',
+  network: '请检查网络连接，然后重试。',
+  disk: '请在这台电脑上腾出一些空间，然后重试。',
+  other: '请重试。详情可在日志中查看。',
+  unsupported: '无法在这台电脑上使用',
+  unsupportedHint: '这台电脑当前的设置无法运行 alpacawork。你可以使用另一台电脑上运行的 alpacawork。',
+  log: '查看日志',
+  logFailed: '无法打开日志。',
+  back: '返回',
+  retry: '重试',
+  remoteHint: '地址可在那台电脑上 alpacawork 的“设置 → 应用和手机”中找到。',
+  address: '地址',
+  connect: '连接',
+  invalid: '请输入 alpacawork 的地址。',
+  unreachable: '无法连接。请检查地址，并确认那台电脑正在运行。',
+  notAlpacawork: '此地址无法连接到 alpacawork。请检查地址。',
+  starting: '正在启动 alpacawork',
+  startingHint: '准备就绪后会自动打开。',
+  changeAddress: '更改连接',
+  settingsFailed: '无法打开连接设置。请重试。',
+};
+
+const messages = { en, ja, es, pt, zh };
 const locales = { en: 'en', ja: 'ja', es: 'es', pt: 'pt-BR', zh: 'zh-CN' };
 
 /** Apply the opener's language and theme, falling back to the system settings. */
 export function pageSettings(params) {
   const requested = (params.get('lang') || navigator.language).split('-')[0].toLowerCase();
   const language = Object.prototype.hasOwnProperty.call(messages, requested) ? requested : 'en';
-  document.documentElement.lang = language === 'ja' ? 'ja' : 'en';
+  document.documentElement.lang = locales[language];
   const theme = params.get('theme');
   if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
   const text = messages[language];
