@@ -5,6 +5,7 @@ function load() {
   const dll = native('kernel32.dll'), nt = native('ntdll.dll');
   return {
     process: dll.func('intptr_t OpenProcess(uint32_t, int, uint32_t)'),
+    exitCode: dll.func('int GetExitCodeProcess(intptr_t, _Out_ uint32_t *)'),
     times: dll.func('int GetProcessTimes(intptr_t, void *, void *, void *, void *)'),
     snapshot: dll.func('intptr_t CreateToolhelp32Snapshot(uint32_t, uint32_t)'),
     first: dll.func('int Process32FirstW(intptr_t, void *)'),
@@ -94,6 +95,12 @@ export function bootId(): string {
   if (!boot.some(Boolean)) throw new Error('Windows returned an empty boot identity');
   return boot.toString('hex');
 }
+/** A held handle can outlive the process. An unknown exit status is not evidence of exit. */
+export function hasExited(handle: Handle): boolean {
+  const exitCode = [0];
+  return !!(api ??= load()).exitCode(handle, exitCode) && exitCode[0] !== 259; // STILL_ACTIVE
+}
+
 export function commandLine(handle: Handle): string | null {
   const win = api ??= load();
   const size = [0];

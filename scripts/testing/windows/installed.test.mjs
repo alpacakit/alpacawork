@@ -149,7 +149,15 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
     writeFileSync(join(retired, 'SOURCE'), 'e'.repeat(40) + '\n');
     writeFileSync(join(web, 'asset-manifest.json'), JSON.stringify({ 'index.html': { file: 'assets/retired.js' } }));
     writeFileSync(join(web, 'index.html'), '<script src="/assets/retired.js"></script>');
-    await command([...release, 'prune', '--releases', record.releases]);
+    const pruned = await command([...release, 'prune', '--releases', record.releases, '--keep', '0']);
+    if (existsSync(retired)) {
+      t.diagnostic(pruned.stdout + pruned.stderr);
+      t.diagnostic(JSON.stringify(await body(...release, 'status', '--releases', record.releases)));
+      for (const { pid } of platform.run.processes().filter(process => process.unreadable)) {
+        const image = await exec('tasklist.exe', ['/fi', `PID eq ${pid}`, '/fo', 'csv', '/nh']);
+        t.diagnostic(`Unreadable process ${pid}: ${image.stdout.trim()}`);
+      }
+    }
     assert(!existsSync(retired), 'Unused retired release still exists');
 
     assert(platform.service.known(record.service.name));
