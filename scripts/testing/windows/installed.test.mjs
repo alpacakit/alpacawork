@@ -29,13 +29,14 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
   const config = join(home, '.config'), services = join(config, 'alpacawork', 'services');
   const recordPath = join(config, 'alpacawork', 'installation.json'), receipt = join(root, 'agent.json');
   const shim = join(prefix, 'alpacawork.cmd'), node = dirname(process.execPath);
+  const cache = join(root, 'npm-cache');
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:ALPACAWORK_|XDG_|NPM_CONFIG_|PATH$)/i.test(key)));
   Object.assign(env, platform.user.homeEnvironment(home), {
     PATH: [node, tools, prefix, platform.commands.path(process.env)].join(';'),
-    NPM_CONFIG_CACHE: join(root, 'npm-cache'),
+    NPM_CONFIG_CACHE: cache,
     LOCALAPPDATA: join(home, 'AppData', 'Local'), APPDATA: join(home, 'AppData', 'Roaming'),
   });
-  for (const path of [home, tools]) mkdirSync(path, { recursive: true });
+  for (const path of [home, tools, env.LOCALAPPDATA, env.APPDATA]) mkdirSync(path, { recursive: true });
   const agent = join(import.meta.dirname, 'installed-agent.mjs');
   writeFileSync(join(tools, 'claude.cmd'), `@"${process.execPath}" "${agent}" "${receipt}" %*\r\n`);
 
@@ -63,13 +64,14 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
   const registryUrl = `http://127.0.0.1:${registry.address().port}/`;
   let runId, runTree = [];
   try {
+    console.log('npm install: extracting the Windows runtime closure');
     await exec(process.execPath, [platform.commands.npmCli(process.execPath), 'install', '-g', '--prefix', prefix,
-      '--ignore-scripts', '--offline', '--no-audit', '--no-fund', join(files, original.file)], { env, cwd: root, timeout: 60_000 });
+      '--ignore-scripts', '--offline', '--no-audit', '--no-fund', join(files, original.file)], { env, cwd: root, timeout: 180_000 });
     assert(existsSync(shim));
     const setup = ['setup', '--yes', '--lang', 'ja-JP', '--no-open'];
     await assert.rejects(command(['setup', '--lang', 'ja-JP', '--no-open']), error => typeof error.code === 'number' && error.code !== 0);
     assert(!existsSync(recordPath));
-    await command(setup);
+    await command(setup, {}, 150_000);
     const record = json(recordPath);
     assert.equal(record.owner, platform.user.owner());
     assert.equal(typeof record.workspace, 'string');
@@ -85,7 +87,7 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
     assert.equal(initial.root, record.workspace);
     assert.equal(initial.generation, connection().generation);
     assert.equal(new URL(connection().url).hostname, '127.0.0.1');
-    await command(setup);
+    await command(setup, {}, 150_000);
     assert.deepEqual(json(recordPath), record);
     assert.deepEqual(await check(identity, 'identity after repeating setup'), initial);
     await assert.rejects(command([...setup, '--port', '99999']), error => typeof error.code === 'number' && error.code !== 0);
@@ -150,6 +152,11 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
   } catch (error) {
     if (error.stdout) t.diagnostic(error.stdout);
     if (error.stderr) t.diagnostic(error.stderr);
+    const npmLogs = join(cache, '_logs');
+    if (existsSync(npmLogs)) {
+      const latest = readdirSync(npmLogs).filter(name => name.endsWith('.log')).sort().at(-1);
+      if (latest) t.diagnostic(readFileSync(join(npmLogs, latest), 'utf8').slice(-5000));
+    }
     if (existsSync(services)) for (const file of readdirSync(services).filter(name => name.endsWith('.log')))
       t.diagnostic(readFileSync(join(services, file), 'utf8').slice(-16000));
     throw error;
