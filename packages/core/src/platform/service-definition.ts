@@ -3,8 +3,9 @@ import { closeSync, constants, fsyncSync, openSync, readFileSync, unlinkSync, wr
 import { dirname, isAbsolute } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { hasCode } from '../errors.js';
-export type ServiceDefinition = { name: string; executable: string; args: string[]; environment: Record<string, string>; workingDirectory: string; launcher?: string };
-export type ServiceObservation = { state: 'unavailable' | 'absent' | 'matching' | 'conflict'; running: boolean; registrationStarts: boolean };
+export type ServiceDefinition = { name: string; executable: string; args: string[]; environment: Record<string, string>; workingDirectory: string };
+export type ServiceFailure = { restarts: number; exitCode: number; log: string };
+export type ServiceObservation = { state: 'unavailable' | 'absent' | 'matching' | 'conflict'; running: boolean; registrationStarts: boolean; failure?: ServiceFailure };
 export type ServiceCommand = (command: string, args: string[]) => { status: number | null; stdout: string; stderr?: string };
 export function validateService(definition: ServiceDefinition, absolute = isAbsolute): void {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(definition.name) || !absolute(definition.executable) || !absolute(definition.workingDirectory) ||

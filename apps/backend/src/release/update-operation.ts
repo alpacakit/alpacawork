@@ -1,10 +1,10 @@
 import { releasePath } from './edition.js';
 /** The sole Owner of update acceptance, authorization, acquisition and offer consumption. */
-import { readlinkSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { digestBytes, hasCode, Problem, PROBLEM_CODE, faultReason } from '@alpacawork/core';
+import { digestBytes, platform, Problem, PROBLEM_CODE, faultReason } from '@alpacawork/core';
 import { InstalledSkillsStore, bundledSkillSelection } from '@alpacawork/core/installed-skills';
 import { resolveUpdateRuntime } from './update-runtime.js';
 import { assertJournalUpdateHandoff } from './update-capabilities.js';
@@ -35,8 +35,8 @@ function refuseAdmission(releases: string, refusal: UpdateAdmissionRefusal): nev
   refused(refusal.reason, { pending }, undefined, `Update to ${pending.version} is pending (${stage}). ${next}`);
 }
 export function currentRelease(releases: string): string | null {
-  try { return resolve(releases, readlinkSync(join(releases, 'current'))); }
-  catch (error) { if (hasCode(error, 'ENOENT')) return null; throw error; }
+  const selected = platform.files.releasePointer.read(join(releases, 'current'));
+  return selected === null ? null : resolve(releases, selected);
 }
 export function managedScope(workspace: string) {
   const release = thisRelease();

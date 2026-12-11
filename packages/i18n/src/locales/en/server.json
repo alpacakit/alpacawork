@@ -99,6 +99,7 @@
     "setup": "Run alpacawork setup to install the local server.",
     "starting": "Starting alpacawork.",
     "stopped": "alpacawork is stopped.",
+    "restartLimit": "alpacawork stopped after {{restarts}} automatic restarts. Last exit code: {{exitCode}}. Log: {{log}}",
     "unavailable": "The user service manager is unavailable.",
     "workspace": "This command uses the installed server. Omit --workspace."
   },

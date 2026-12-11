@@ -2,13 +2,16 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-export const windowless = { windowsHide: true, showWindow: 0 } as const;
+export const windowless = { windowsHide: true } as const;
 
 type Koffi = typeof import('koffi');
 const require = createRequire(import.meta.url);
 let ffi: Koffi | undefined;
 export const koffi = () => ffi ??= require('koffi') as Koffi;
 export const koffiEntry = () => require.resolve('koffi');
+export function loadReleaseNativeRuntime(release: string): void {
+  ffi = createRequire(join(release, 'package.json'))('koffi') as Koffi;
+}
 const libraries = new Map<string, import('koffi').LibraryHandle>();
 export function native(library: string) {
   let handle = libraries.get(library);

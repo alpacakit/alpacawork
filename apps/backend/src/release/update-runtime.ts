@@ -12,6 +12,7 @@ import type { CandidateEnvironment } from './npm-records.js';
 import type { SwitchPlace } from './switch.js';
 import { readUpdateRecord } from './update-record.js';
 import { loadJournal } from './journal.js';
+import { linkTarget } from './layout.js';
 export type UpdateRuntime = { place: SwitchPlace; registry: NpmMetadataRequest; environment: CandidateEnvironment;
   writer: { root: string } };
 /** Null means an unmanaged source installation, never a damaged managed installation. Read-only. */
@@ -19,7 +20,7 @@ export function updateRuntime(workspace: string, env:NodeJS.ProcessEnv=process.e
  const running=thisRelease();
  const record=new InstallationStore(installationPath(env)).read();
  // Installation facts, not the location of a global launcher or target continuation, own the destination.
- const release=record?.releases ? join(record.releases, 'current') : running;
+ const release=record?.releases ? linkTarget(record.releases, 'current') : running;
  if(!release)return null;
  if(!record&&!env.ALPACAWORK_MANAGED_RELEASES&&!readUpdateRecord(dirname(release)).operation&&
    loadJournal({releases:dirname(release),workspace})===null)return null;

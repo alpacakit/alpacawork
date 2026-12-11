@@ -98,6 +98,7 @@
     "setup": "请运行 alpacawork setup 安装本地服务器。",
     "starting": "正在启动 alpacawork。",
     "stopped": "alpacawork 已停止。",
+    "restartLimit": "alpacawork 自动重启 {{restarts}} 次后已停止。最后的退出码为 {{exitCode}}。日志位于 {{log}}。",
     "unavailable": "用户服务管理器不可用。",
     "workspace": "此命令操作已安装的服务器，请去掉 --workspace。"
   },

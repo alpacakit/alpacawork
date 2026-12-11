@@ -133,6 +133,6 @@ export type HostAdapter = {
     /** Start `name` again, or start it when stopped; false when the manager refused. */
     restart(service: string | ServiceDefinition): boolean;
     /** How often the manager restarted `name` after it failed; 0 where the host does not count. */
-    restarts(name: string): number;
+    restarts(name: string, env?: Environment): number;
   };
 };

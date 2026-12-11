@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { platform } from './dist/index.js';
+import { serviceFixture } from './service-fixture.mjs';
 
 const root = process.env.ALPACAWORK_WINDOWS_TEST_ROOT;
 assert(root && process.env.ALPACAWORK_WINDOWS_TEST_SID, 'Run this suite via the Windows workflow');
@@ -201,10 +202,9 @@ test('the host preserves the real path, rejects unsafe names and checks user own
 
 test('a standard user can register, verify and delete a matching logon task', t => {
   const directory = area(t);
+  const structured = serviceFixture(directory, join(directory, 'stopped'));
   const definition = { name: 'aw-fixture-' + randomUUID(), executable: process.execPath,
-    launcher: join(kit, 'dist', 'platform', 'windows-service-entry.js'),
-    args: [fixture, 'service', join(directory, 'stopped')], workingDirectory: directory,
-    environment: { HOME: user.home(), PATH: kit, XDG_CONFIG_HOME: directory } };
+    args: structured.args, workingDirectory: directory, environment: structured.environment };
   assert.equal(service.observe(definition).state, 'absent');
   try {
     assert(service.register(definition));

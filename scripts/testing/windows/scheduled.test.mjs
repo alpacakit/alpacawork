@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { platform } from './dist/index.js';
+import { serviceFixture } from './service-fixture.mjs';
 
 const { service, user, run } = platform;
 const kit = dirname(fileURLToPath(import.meta.url));
@@ -25,13 +26,6 @@ async function until(read, timeout = 15_000) {
 function scheduler(operation, task, ...args) {
   return spawnSync('schtasks.exe', [operation, '/TN', task, ...args], { windowsHide: true, encoding: 'utf8' });
 }
-function result(task) {
-  const info = spawnSync('powershell.exe', ['-NoProfile', '-Command',
-    `(Get-ScheduledTaskInfo -TaskName '${task}').LastTaskResult`], { windowsHide: true, encoding: 'utf8', timeout: 5000 });
-  assert.equal(info.status, 0, info.stderr);
-  assert.match(info.stdout.trim(), /^\d+$/);
-  return Number(info.stdout.trim());
-}
 
 function remove(directory) {
   rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
@@ -47,15 +41,15 @@ async function withTask(failure, exercise, { detachedManager = false } = {}) {
     return existsSync(marker) ? JSON.parse(readFileSync(marker, 'utf8')) : null;
   };
   const name = 'aw-desktop-' + randomUUID(), task = name + '-' + user.owner();
-  const definition = { name, executable: process.execPath, launcher: join(kit, 'dist', 'platform', 'windows-service-entry.js'),
-    args: ['--', join(kit, 'fixture.mjs'), 'service', path], workingDirectory: directory,
-    environment: { HOME: user.home(), PATH: kit, XDG_CONFIG_HOME: directory, FAIL_SERVICE: failure,
+  const fixture = serviceFixture(directory, path);
+  const definition = { name, executable: process.execPath, args: fixture.args, workingDirectory: directory,
+    environment: { ...fixture.environment, FAIL_SERVICE: failure,
       ...(managerRoot ? { TEST_MANAGER_ROOT: managerRoot } : {}) } };
   const starts = () => existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(Number) : [];
   try {
     assert(service.register(definition));
     assert(service.start(definition));
-    await exercise({ definition, starts, path, task, manager });
+    await exercise({ definition, starts, path, task, manager, fixture });
     assert(service.unregister(definition));
     remove(directory);
     assert(!existsSync(directory));
@@ -110,7 +104,7 @@ test('the scheduled service stays windowless throughout recovery and shutdown', 
     assert(desktop.session > 0);
     console.log('Desktop before task:', desktop);
     await t.test('a failure relaunches in the same running task and a graceful stop ends it', () =>
-      withTask('once', async ({ definition, starts, path, task }) => {
+      withTask('once', async ({ definition, starts, path }) => {
         const first = await until(() => starts()[0]);
         await until(() => run.started(first) === null);
         const failedAt = performance.now();
@@ -123,28 +117,47 @@ test('the scheduled service stays windowless throughout recovery and shutdown', 
         assert(service.stop(definition));
         assert.equal(readFileSync(path + '.drained', 'utf8'), 'drained');
         assert.equal(service.observe(definition).running, false);
-        assert.equal(result(task), 0);
+        assert.equal(service.restarts(definition.name, definition.environment), 1);
         await delay(6000);
         assert.deepEqual(starts(), [first, restarted]);
       }));
     await t.test('a stop requested during the retry interval cancels the pending launch', () =>
-      withTask('always', async ({ definition, starts, task }) => {
+      withTask('always', async ({ definition, starts }) => {
         const first = await until(() => starts()[0]);
         await until(() => run.started(first) === null);
         assert(service.stop(definition));
-        assert.equal(result(task), 0);
+        assert.equal(service.restarts(definition.name, definition.environment), 0);
         await delay(6000);
         assert.deepEqual(starts(), [first]);
       }));
-    await t.test('the retry limit ends the task with the last failure', () =>
+    await t.test('the stopped service reports its last failure when automatic restarts are exhausted', () =>
       withTask('always', async ({ definition, starts, task }) => {
-        await until(() => starts()[3], 35_000);
-        await until(() => !service.observe(definition).running);
-        assert.equal(result(task), 17);
+        await until(() => starts()[5], 85_000);
+        const observation = await until(() => {
+          const state = service.observe(definition);
+          return state.running ? null : state;
+        });
+        assert.equal(observation.failure?.exitCode, 17);
+        assert.equal(observation.failure.restarts, 5);
+        const statePath = join(definition.environment.XDG_CONFIG_HOME, 'alpacawork', 'services', task + '.state.json');
+        assert.deepEqual(JSON.parse(readFileSync(statePath, 'utf8')), { phase: 'exhausted', restarts: 5, lastExitCode: 17 });
+        assert.match(readFileSync(observation.failure.log, 'utf8'), /Restart limit reached.*exit code 17/);
+        assert.equal(service.restarts(definition.name, definition.environment), 5);
         await delay(6000);
-        assert.equal(starts().length, 4);
-        assert.equal(new Set(starts()).size, 4);
-        console.log('Task stopped after', starts().length, 'attempts with exit code', result(task));
+        assert.equal(starts().length, 6);
+        assert.equal(new Set(starts()).size, 6);
+        console.log('Launcher recorded exhaustion after', starts().length, 'attempts');
+      }));
+    await t.test('the fixed launcher resolves the selected release again after a restart', () =>
+      withTask('', async ({ definition, starts, path, fixture }) => {
+        await until(() => starts()[0]);
+        assert.equal(readFileSync(path + '.entry', 'utf8'), fixture.initial);
+        assert(service.stop(definition));
+        const next = fixture.release('second');
+        assert(service.start(definition));
+        await until(() => starts()[1]);
+        assert.equal(readFileSync(path + '.entry', 'utf8'), next);
+        assert(service.stop(definition));
       }));
     const options = { detachedManager: true };
     await t.test('/End stops the launcher and serve while leaving the detached Run manager alive', () =>

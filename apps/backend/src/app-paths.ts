@@ -3,7 +3,6 @@ import { appRoot } from '../../../scripts/app-root.mjs';
 export { appRoot };
 export const BACKEND_ENTRIES = {
   backend: 'backend-entry',
-  'windows-service-launcher': 'windows-service-launcher-entry',
   maintenance: 'maintenance-entry',
   'installation/skills-update': 'installation/skills-update',
   'installation/local-cli': 'installation/local-cli',

@@ -89,5 +89,8 @@ export const windowsCommands: HostAdapter['commands'] = {
   npmDirectory: prefix => prefix,
   browser: url => ({ command: systemExecutable('rundll32.exe'), args: ['url.dll,FileProtocolHandler', url] }),
   childEnvironment,
-  quote: value => "'" + value.replaceAll("'", "''") + "'",
+  quote(value) {
+    if (/[%!"\x00-\x1f]/.test(value)) throw new Error('The argument cannot be displayed safely for cmd.exe');
+    return '"' + value + '"';
+  },
 };

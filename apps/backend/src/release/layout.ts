@@ -2,8 +2,7 @@
  * The releases directory: one folder per commit (`<sha>/` with SOURCE and FORMAT), and the links `current` (what
  * serve runs) and `previous` (where a rollback returns). The service and the CLI shims name only `current`.
  */
-import { closeSync, constants, lstatSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync,
-  rmSync, statSync, symlinkSync, fsyncSync } from 'node:fs';
+import { closeSync, constants, lstatSync, openSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { PROBLEM_CODE, Problem, hasCode, platform, tryLock, trySharedLock, withResources } from '@alpacawork/core';
 
@@ -13,9 +12,8 @@ export { releaseKind, releaseName, releasePath, validateRelease, type ReleaseKin
 export type Link = 'current' | 'previous';
 
 export function linkTarget(releases: string, link: Link): string | null {
-  let selected: string;
-  try { selected = readlinkSync(join(releases, link)); }
-  catch (error) { if (hasCode(error, 'ENOENT')) return null; throw error; }
+  const selected = platform.files.releasePointer.read(join(releases, link));
+  if (selected === null) return null;
   const target = resolve(releases, selected);
   if (dirname(target) !== resolve(releases)) throw new Error(`Invalid ${link} release link`);
   const info = lstatSync(target); // A dangling/foreign/non-directory target is not an absent link.
@@ -23,16 +21,14 @@ export function linkTarget(releases: string, link: Link): string | null {
   return target;
 }
 
-/** Replace `link` at once with a relative link to the release folder `target`. */
+/** Publish the selected release in the host's pointer format. */
 export function point(releases: string, link: Link, target: string | null): void {
   const path = join(releases, link);
-  if (target === null) { rmSync(path, { force: true }); const fd = openSync(releases, constants.O_RDONLY | constants.O_DIRECTORY); try { fsyncSync(fd); } finally { closeSync(fd); } return; }
-  const temporary = join(releases, `.${link}.${process.pid}`);
-  rmSync(temporary, { force: true });
-  symlinkSync(basename(target), temporary);
-  renameSync(temporary, path);
-  const fd = openSync(releases, constants.O_RDONLY | constants.O_DIRECTORY);
-  try { fsyncSync(fd); } finally { closeSync(fd); }
+  if (target !== null) platform.files.releasePointer.write(path, basename(target));
+  else {
+    rmSync(path, { force: true });
+    platform.files.syncDirectory(releases);
+  }
 }
 
 /** A missing file reads as null; any other failure stops the operation rather than hiding a release. */

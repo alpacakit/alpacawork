@@ -78,6 +78,7 @@ if (action === 'lock') {
     } finally { closeSync(fd); }
   }
   writeFileSync(path + '.launcher', String(process.ppid));
+  writeFileSync(path + '.entry', process.argv[1]);
   appendFileSync(path, String(process.pid) + '\n');
   if (process.send) process.send('listening');
   if (process.env.FAIL_SERVICE === 'always' || (process.env.FAIL_SERVICE === 'once' && !existsSync(failed))) {

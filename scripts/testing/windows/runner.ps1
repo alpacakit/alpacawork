@@ -15,12 +15,17 @@ try {
     # The system drive may grant all authenticated accounts write access below its root.
     & icacls.exe $kit /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Cannot create a private fixture directory' }
-    Copy-Item -Path packages/core/src, packages/core/tsconfig.json, packages/core/package.json -Destination $kit -Recurse
+    Copy-Item -Path packages/core/src, packages/core/tsconfig.json, packages/core/package.json, packages/core/vite.windows.config.ts -Destination $kit -Recurse
     Copy-Item -Path "$PSScriptRoot\*.mjs", "$PSScriptRoot\user.ps1" -Destination $kit
-    & npm.cmd install --prefix $kit --no-audit --no-fund --no-package-lock typescript@5.9.3 @types/node@24.10.0
+    & npm.cmd install --prefix $kit --no-audit --no-fund --no-package-lock typescript@5.9.3 @types/node@24.10.0 vite@8.3.3
     if ($LASTEXITCODE -ne 0) { throw 'Cannot install core build dependencies' }
     & $nodeSource "$kit\node_modules\typescript\bin\tsc" -p "$kit\tsconfig.json"
     if ($LASTEXITCODE -ne 0) { throw 'Cannot build core' }
+    Push-Location $kit
+    try {
+        & $nodeSource "$kit\node_modules\vite\bin\vite.js" build --config vite.windows.config.ts
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot build the service launcher' }
+    } finally { Pop-Location }
     Copy-Item -LiteralPath $nodeSource -Destination "$kit\node.exe"
     Copy-Item -LiteralPath "$(Split-Path -Parent $nodeSource)\node_modules\npm" -Destination "$kit\node_modules\npm" -Recurse
 

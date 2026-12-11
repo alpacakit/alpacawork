@@ -98,6 +98,7 @@
     "setup": "alpacawork setup でこの PC にサーバーを入れてください。",
     "starting": "alpacawork を起動します。",
     "stopped": "alpacawork は停止しています。",
+    "restartLimit": "alpacawork は自動再起動を {{restarts}} 回行った後に停止しました。最後の終了コードは {{exitCode}} です。ログは {{log}} にあります。",
     "unavailable": "ユーザーのサービス管理に接続できません。",
     "workspace": "このコマンドはインストール済みのサーバーを操作します。--workspace を外してください。"
   },
