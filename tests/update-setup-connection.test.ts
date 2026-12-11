@@ -125,7 +125,7 @@ test('public setup3 naturally discovers and updates changed skill bytes, retries
   const exit = await new Promise<number | null>((done, reject) => { child.once('error', reject); child.once('close', done); }); assert.equal(exit, 0, stderr + stdout);
   const setup = JSON.parse(stdout); assert.equal(setup.status, 0, setup.transcript); assert.equal(setup.confirmations, 1); assert.equal(setup.unchangedBeforeEnter, true);
   const installation = JSON.parse(readFileSync(join(home, '.config/alpacawork/installation.json'), 'utf8'));
-  assert.equal(installation.version, 4); assert.match(installation.workspaceIdentity, /^[a-f0-9-]{36}$/);
+  assert.equal(installation.version, 5); assert.equal(installation.owner, platform.user.owner()); assert.match(installation.workspaceIdentity, /^[a-f0-9-]{36}$/);
   const active = realpathSync(join(releases, 'current')); assert.equal(readFileSync(join(active, 'SOURCE'), 'utf8').trim(), source);
   const sourceSkills = readFileSync(join(active, 'skills/alpacawork/SKILL.md'), 'utf8'); assert.notEqual(sourceSkills, changes['skills/alpacawork/SKILL.md']);
   const skills = join(home, '.agents/skills'), basic = join(skills, 'alpacawork/SKILL.md'); assert.equal(readFileSync(basic, 'utf8'), sourceSkills);
