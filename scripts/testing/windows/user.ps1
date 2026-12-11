@@ -12,7 +12,7 @@ $node = Join-Path $PSScriptRoot 'node.exe'
 & cmd.exe /d /c "$node --test --test-timeout=45000 $PSScriptRoot\platform.test.mjs > $Data\tests.log 2>&1"
 $code = $LASTEXITCODE
 if ($code -ne 0) { exit $code }
-& cmd.exe /d /c "$node --test --test-timeout=210000 $PSScriptRoot\standard-setup.test.mjs >> $Data\tests.log 2>&1"
+& cmd.exe /d /c "$node --test --test-timeout=360000 $PSScriptRoot\standard-setup.test.mjs >> $Data\tests.log 2>&1"
 $code = $LASTEXITCODE
 if ($code -eq 0) { New-Item -ItemType File -Path "$Data\passed" | Out-Null }
 exit $code

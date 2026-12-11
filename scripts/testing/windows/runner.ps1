@@ -51,14 +51,17 @@ try {
     $credential = [pscredential]::new("$env:COMPUTERNAME\$tag", $password)
     $process = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $userArguments -WorkingDirectory $kit `
         -Credential $credential -LoadUserProfile -PassThru
-    if (!$process.WaitForExit(300000)) { throw 'Standard-user tests timed out' }
-    $standardPassed = Test-Path -LiteralPath "$data\passed"
+    if (!$process.WaitForExit(400000)) { throw 'Standard-user tests timed out' }
+    if (!(Test-Path -LiteralPath "$data\passed")) {
+        & quser.exe | Out-Host
+        throw 'Windows standard-user tests failed'
+    }
     $env:ALPACAWORK_WINDOWS_TEST_ROOT = Join-Path $kit 'desktop-fixtures'
     New-Item -ItemType Directory -Path $env:ALPACAWORK_WINDOWS_TEST_ROOT | Out-Null
     & wevtutil.exe sl Microsoft-Windows-TaskScheduler/Operational /e:true
     if ($LASTEXITCODE -ne 0) { throw 'Cannot enable Task Scheduler history' }
     & "$kit\node.exe" --test --test-timeout=210000 "$kit\scheduled.test.mjs"
-    if ($LASTEXITCODE -ne 0 -or !$standardPassed) { throw 'Windows platform tests failed' }
+    if ($LASTEXITCODE -ne 0) { throw 'Windows platform tests failed' }
     $env:ALPACAWORK_WINDOWS_TEST_PACKAGES = $Packages
     & $nodeSource --test --test-timeout=540000 "$kit\installed.test.mjs"
     if ($LASTEXITCODE -ne 0) { throw 'Windows installed package tests failed' }

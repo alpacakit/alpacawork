@@ -22,6 +22,11 @@ async function listenerPid(url) {
   return Number(listeners[0].at(-1));
 }
 
+function scheduler(operation, task, ...args) {
+  return exec(systemExecutable('schtasks.exe'), [`/${operation}`, '/TN', task, ...args],
+    { windowsHide: true, timeout: 8000 });
+}
+
 function processToken(pid) {
   const security = native('advapi32.dll');
   const openToken = security.func('int OpenProcessToken(intptr_t, uint32_t, void *)');
@@ -45,11 +50,20 @@ test('the npm-installed setup is windowless and idempotent for a standard user',
   const { install, command, recordPath, services } = installedFixture(root);
   let sampler;
   let taskName;
+  let installed = false;
   t.after(async () => {
     if (sampler && sampler.exitCode === null) sampler.kill();
-    if (taskName || existsSync(recordPath)) await command(['uninstall', '--yes']);
-    if (taskName) assert(!platform.service.known(taskName));
-    rmSync(root, { recursive: true, maxRetries: 10, retryDelay: 100 });
+    try {
+      if (installed) await command(['uninstall', '--yes']);
+    } finally {
+      // An incomplete setup deliberately keeps its recovery journal. Remove only this test user's task.
+      if (taskName && platform.service.known(taskName)) {
+        const task = `${taskName}-${owner}`;
+        await scheduler('End', task).catch(() => {});
+        await scheduler('Delete', task, '/F');
+      }
+      rmSync(root, { recursive: true, maxRetries: 20, retryDelay: 250 });
+    }
   });
   try {
     await install('0.0.1');
@@ -58,10 +72,11 @@ test('the npm-installed setup is windowless and idempotent for a standard user',
     const [desktop] = await once(sampler, 'message');
     t.diagnostic(`Standard-user desktop: ${JSON.stringify(desktop)}`);
     const setup = ['setup', '--yes', '--lang', 'ja-JP', '--no-open'];
-    await command(setup);
+    await command(setup, {}, 150_000);
     const record = json(recordPath);
     assert.equal(record.owner, owner);
     taskName = record.service.name;
+    installed = true;
     assert(platform.service.known(taskName));
 
     const { connection, identity } = installedConnection(record.workspace);
@@ -88,8 +103,18 @@ test('the npm-installed setup is windowless and idempotent for a standard user',
   } catch (error) {
     if (error.stdout) t.diagnostic(error.stdout);
     if (error.stderr) t.diagnostic(error.stderr);
+    const setupLog = join(root, 'home', '.local', 'state', 'alpacawork', 'setup.log');
+    if (existsSync(setupLog)) t.diagnostic(readFileSync(setupLog, 'utf8').slice(-16000));
     if (existsSync(services)) for (const file of readdirSync(services).filter(name => name.endsWith('.log')))
       t.diagnostic(readFileSync(join(services, file), 'utf8').slice(-16000));
+    if (existsSync(recordPath)) {
+      const record = json(recordPath);
+      if (record.owner === owner && record.service) {
+        taskName = record.service.name;
+        const detail = await scheduler('Query', `${taskName}-${owner}`, '/V', '/FO', 'LIST').catch(failure => failure);
+        t.diagnostic(detail.stdout || detail.stderr);
+      }
+    }
     throw error;
   }
 });
