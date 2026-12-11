@@ -321,8 +321,9 @@ test('immutable files and installed skills store work natively on Windows', asyn
   const dir = area(t);
   const storeDir = join(dir, 'pins');
   publishImmutable(storeDir, 'op1.json', Buffer.from('{"ok":true}'));
+  publishImmutable(storeDir, 'op1.json', Buffer.from('{"ok":true}'));
   assert.equal(readImmutable(storeDir, 'op1.json', 1024).toString('utf8'), '{"ok":true}');
-  assert.throws(() => publishImmutable(storeDir, 'op1.json', Buffer.from('{"ok":false}')), { code: 'EEXIST' });
+  assert.throws(() => publishImmutable(storeDir, 'op1.json', Buffer.from('{"ok":false}')), /Immutable message conflict/);
 
   const skillsDir = join(dir, 'skills');
   mkdirSync(skillsDir);
