@@ -119,6 +119,9 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
       process.command.includes(runId)), 'Run manager published');
     runTree = [...pids, manager.pid].map(pid => [pid, platform.run.started(pid)]);
     assert(runTree.every(([, birth]) => birth));
+    await assert.rejects(command(['uninstall', '--yes']), error => error.code === 1 &&
+      error.stderr.includes('"code":"conflict"'));
+    assert.deepEqual(await check(identity, 'serve still running after refusing uninstall'), initial);
     await command(['stop']);
     await check(async () => !(await identity()), 'serve stopped');
     assert(runTree.every(([pid, birth]) => platform.run.started(pid) === birth));

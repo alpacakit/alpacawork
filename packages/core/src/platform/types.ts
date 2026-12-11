@@ -144,6 +144,8 @@ export type HostAdapter = {
     /** Install the cooperative stop listener, if the service manager needs one. */
     onStop(stop: () => void): (drained?: boolean) => void;
     observe(definition: ServiceDefinition): ServiceObservation;
+    /** Identify the managed serve when its command line names a concrete release. */
+    activeProcess?(definition: ServiceDefinition): number | null;
     /** Called only when the switch has selected its target; registration may start it. */
     register(definition: ServiceDefinition): boolean;
     /** Remove this exact definition after its process stopped; retain all application data. */

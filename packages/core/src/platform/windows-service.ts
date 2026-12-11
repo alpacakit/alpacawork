@@ -15,6 +15,7 @@ import { readServiceFile, scheduledServeEvent, type ScheduledDefinition } from '
 import { writePointer } from './files.js';
 import { readServiceState, serviceArtifacts } from './windows-service-state.js';
 import { joinJob, serviceJobEnvironment } from './windows-jobs.js';
+import { started } from './windows-processes.js';
 const taskName = (name: string) => {
   if (!/^[a-z0-9][a-z0-9_.-]*$/i.test(name)) throw new Error('Invalid scheduled task name');
   return name + '-' + windowsUser.owner();
@@ -188,6 +189,14 @@ export const windowsService: HostAdapter['service'] = {
     const failure = outcome?.phase === 'exhausted' && outcome.lastExitCode !== null
       ? { restarts: outcome.restarts, exitCode: outcome.lastExitCode, log: artifacts.log } : undefined;
     return { state: matching ? 'matching' : 'conflict', running: task.running, registrationStarts: false, ...(failure && { failure }) };
+  },
+  activeProcess(definition) {
+    const { path, text } = serviceFiles(definition);
+    if (readSaved(path) !== text) return null;
+    const process = readServiceState(serviceArtifacts(path).state)?.serving;
+    if (!process) return null;
+    try { return started(process.pid) === process.started ? process.pid : null; }
+    catch (error) { if (hasCode(error, 'EACCES')) return null; throw error; }
   },
   known(name) {
     const task = readTask(name);

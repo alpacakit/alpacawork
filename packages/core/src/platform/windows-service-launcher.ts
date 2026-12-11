@@ -11,7 +11,7 @@ import { windowsCommands } from './windows-commands.js';
 import { listenForStop, requestWindowsStop } from './windows-events.js';
 import { windowsFiles } from './windows-files.js';
 import { loadReleaseNativeRuntime, windowless } from './windows-native.js';
-import { watchParentProcess } from './windows-processes.js';
+import { started, watchParentProcess } from './windows-processes.js';
 import { readLauncherInput, readServiceState, serviceArtifacts, writeServiceState, type ServiceState } from './windows-service-state.js';
 import { windowsPaths } from './windows-user.js';
 
@@ -92,7 +92,6 @@ async function supervise(definition: ScheduledDefinition, entry: string, statePa
     for (let first = true; !stopRequested(); first = false) {
       if (!first) status.restarts++;
       status.phase = 'running';
-      writeServiceState(statePath, status);
       const event = `${definition.stopEvent}-${randomUUID()}`;
       const env = windowsCommands.childEnvironment({ ...process.env, ...definition.environment,
         [scheduledServeEvent]: event });
@@ -101,14 +100,27 @@ async function supervise(definition: ScheduledDefinition, entry: string, statePa
         ...windowless, stdio: ['ignore', log, log] });
       attempt = { child, event, request: null };
 
+      const exited = once(child, 'exit');
       let code: number;
       try {
-        const [exitCode] = await once(child, 'exit');
-        code = exitCode ?? 1;
-      } catch (error) {
-        writeSync(log, String(error) + '\n');
-        code = 1;
+        try {
+          const birth = child.pid && started(child.pid);
+          if (child.pid && birth) status.serving = { pid: child.pid, started: birth };
+          writeServiceState(statePath, status);
+        } catch (error) {
+          child.kill();
+          await exited.catch(() => {});
+          throw error;
+        }
+        try {
+          const [exitCode] = await exited;
+          code = exitCode ?? 1;
+        } catch (error) {
+          writeSync(log, String(error) + '\n');
+          code = 1;
+        }
       } finally {
+        delete status.serving;
         // The acknowledgement may have arrived in the same tick as the exit.
         if (attempt.request?.drained()) listener.acknowledge();
         attempt.request?.close();

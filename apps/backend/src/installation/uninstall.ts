@@ -114,7 +114,8 @@ function inspectUninstall(env: Env, t: ServerText, refuse: (line: string) => nev
   // A data folder that is no longer there protects nothing, so a person who deleted it can still finish.
   const data = [...(record ? [record.workspace] : []), defaultWorkspace(home)].filter(exists);
   const keep: UninstallKept[] = record && data.includes(record.workspace) ? [{ kind: 'data', subject: record.workspace }] : [];
-  const steps = serviceStep(record?.service ? serviceDefinition(record, store.path) : null, env, t, refuse);
+  const service = record?.service ? serviceDefinition(record, store.path) : null;
+  const steps = serviceStep(service, env, t, refuse);
   let journal: { releases: string; workspace: string } | null = null;
   const aboveHome = selfAndAbove(home), aboveData = new Set(data.flatMap(folder => [...selfAndAbove(folder)]));
   const removable = (subject: string): boolean => {
@@ -176,15 +177,17 @@ function inspectUninstall(env: Env, t: ServerText, refuse: (line: string) => nev
       keep.push({ kind: 'record', subject: store.path });
     } else steps.push({ kind: 'config', subject: config, run: () => rmSync(config, { recursive: true, force: true }) });
   }
-  return { steps, keep, releases, journal, recorded: record !== null };
+  return { steps, keep, releases, journal, service, recorded: record !== null };
 }
 
 /**
- * Processes started from a release folder: agents (Run managers and what they run) and updates. Serve names only
- * `current`. A Run's command line carries the real path, which is not how a HOME reached through a link spells it.
+ * Agents and updates started from a release. The service adapter can identify a serve that names the real release
+ * in its arguments. A Run's real path may differ from how a HOME reached through a link spells it.
  */
-function runningFrom(releases: string): number[] {
-  const processes = platform.run.processes().filter(process_ => process_.pid !== process.pid);
+function runningFrom(releases: string, service: ServiceDefinition | null): number[] {
+  const snapshot = platform.run.processes();
+  const serve = service && platform.service.activeProcess?.(service);
+  const processes = snapshot.filter(row => row.pid !== process.pid && row.pid !== serve);
   return [...new Set([...new Set([releases, real(releases)])].filter(isFolder).flatMap(folder =>
     readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory())
       .flatMap(entry => users(join(folder, entry.name), processes, false)).map(user => user.pid)))];
@@ -212,7 +215,7 @@ export async function runUninstall(request: UninstallRequest, say: (line: string
   // Runs are detached from serve and outlive it. Removing the installation would leave them working with nothing
   // watching them, on code deleted under them; like a release switch, uninstall waits for them and never ends them.
   const assertIdle = () => {
-    const pids = runningFrom(plan.releases);
+    const pids = runningFrom(plan.releases, plan.service);
     if (pids.length) refuse(t('server:uninstall.running', { count: pids.length, releases: displayInstallationPath(plan.releases), pids: pids.join(', ') }));
   };
   assertIdle();

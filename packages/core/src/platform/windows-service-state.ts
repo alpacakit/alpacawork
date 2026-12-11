@@ -7,6 +7,7 @@ export type ServiceState = {
   phase: 'running' | 'retrying' | 'stopped' | 'exhausted';
   restarts: number;
   lastExitCode: number | null;
+  serving?: { pid: number; started: string };
 };
 
 // The fixed launcher must read its definition and locate the release before it can load native code.
@@ -36,7 +37,10 @@ export function readServiceState(path: string): ServiceState | null {
     const state: ServiceState = JSON.parse(readFileSync(fd, 'utf8'));
     if (!['running', 'retrying', 'stopped', 'exhausted'].includes(state.phase) ||
         !Number.isSafeInteger(state.restarts) || state.restarts < 0 ||
-        (state.lastExitCode !== null && !Number.isInteger(state.lastExitCode)))
+        (state.lastExitCode !== null && !Number.isInteger(state.lastExitCode)) ||
+        (state.serving !== undefined && (state.phase !== 'running' || !state.serving ||
+          !Number.isInteger(state.serving.pid) || state.serving.pid < 1 || state.serving.pid > 0xffffffff ||
+          typeof state.serving.started !== 'string' || !/^[1-9]\d*$/.test(state.serving.started))))
       throw new Error('Invalid Windows service state');
     return state;
   } finally { closeSync(fd); }
