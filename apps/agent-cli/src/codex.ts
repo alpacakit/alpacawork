@@ -1,3 +1,4 @@
+import { startProvider, stopProvider } from './provider-process.js';
 import { partialTokenCounters } from '@alpacawork/contract/usage-observations';
 import { CodexUsageObservations } from './codex-usage-observations.js';
 import { measuredUsage, ModelOutput, usageRecord } from './usage.js';
@@ -7,7 +8,6 @@ import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-conte
 import { usageLimitAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
 /** Codex-specific exec options and app-server protocol. */
 import { type ChildProcessByStdio } from 'node:child_process';
-import { spawn } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -106,7 +106,7 @@ export class CodexRuntime implements Runtime {
   close(): void {
     this.closed = true;
     this.closing = true;
-    this.server?.kill('SIGTERM');
+    if (this.server) stopProvider(this.server);
     this.syncAuth();
     this.rejectPending(new Error('codex app-server closed'));
   }
@@ -181,9 +181,8 @@ export class CodexRuntime implements Runtime {
     if (!server) return;
     this.closing = true;
     await new Promise<void>(resolve => {
-      const timeout = setTimeout(() => server.kill('SIGKILL'), 5000);
-      server.once('close', () => { clearTimeout(timeout); resolve(); });
-      server.kill('SIGTERM');
+      server.once('close', () => resolve());
+      stopProvider(server);
     });
     this.server = null;
     this.buffered = '';
@@ -194,8 +193,8 @@ export class CodexRuntime implements Runtime {
   private async launch(env: NodeJS.ProcessEnv, storageConfig: string[] = []): Promise<void> {
     // Input is read during start, so close can land between the two servers.
     if (this.closed) throw new Error('codex app-server closed');
-    const server = spawn(this.command, ['app-server', ...this.options.config, ...this.options.features, ...storageConfig],
-      { env, stdio: ['pipe', 'pipe', 'inherit'] }) as ChildProcessByStdio<Writable, Readable, null>;
+    const server = startProvider(this.command, ['app-server', ...this.options.config, ...this.options.features, ...storageConfig],
+      { env, stdio: ['pipe', 'pipe', 'inherit'] });
     this.server = server;
     server.once('error', error => this.io.fatal(new Error(`cannot start codex app-server: ${error.message}`)));
     server.once('exit', (code, signal) => {

@@ -1,10 +1,10 @@
+import { startProvider } from './provider-process.js';
 import { CallUsageReports, ModelOutput, nativeTokenCounters, outputSpan, tokenUsage, usageRecord, type OutputSpan } from './usage.js';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 /** Grok Build's native streaming-json is one prompt per process.
  * https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md
  */
 import { randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -123,7 +123,7 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
       // Grok's built-in /compact takes no words on what to keep. Unverified against a signed-in Grok: that a headless
       // prompt runs it like the interactive slash command, and how its streaming-json reports the result.
       writeFileSync(prompt, purpose.kind === 'instruction' ? purpose.input.text : '/compact', { mode: 0o600 });
-      child = spawn(this.command, ['--output-format', 'streaming-json', '--always-approve',
+      child = startProvider(this.command, ['--output-format', 'streaming-json', '--always-approve',
         ...(this.options.model ? ['--model', this.options.model] : []),
         ...(this.options.effort ? ['--reasoning-effort', this.options.effort] : []),
         ...(this.rules ? ['--rules', this.rules] : []),

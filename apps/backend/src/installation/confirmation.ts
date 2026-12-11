@@ -1,7 +1,7 @@
 /** One terminal confirmation. The caller supplies observed placement and service facts.
  * It runs before any setup or uninstall change; approval is not evidence that the change completed. */
 import { platform } from '@alpacawork/core';
-import { isAbsolute, normalize } from 'node:path';
+import { isAbsolute, normalize, relative, sep } from 'node:path';
 import { serverText, type ServerLocale, type ServerText } from '@alpacawork/i18n/server';
 import { uiLocaleFromEnvironment } from '@alpacawork/core/ui-language';
 import type { AgentSkillLink } from './agent-skill-links.js';
@@ -24,7 +24,9 @@ export type InstallationTerminal = {
 function setupPath(path: string, home: string | undefined): string {
   const shown = displayInstallationPath(path);
   if (shown !== path || !home) return shown;
-  return path === home ? '~' : path.startsWith(home.replace(/\/+$/, '') + '/') ? '~' + path.slice(home.replace(/\/+$/, '').length) : path;
+  if (!platform.paths.isAbsolute(path) || !platform.paths.contains(home, path)) return path;
+  const within = relative(home, path);
+  return within ? `~${sep}${within}` : '~';
 }
 /** Catalog labels use Latin or Japanese characters. Count full-width labels when aligning their values. */
 const labelWidth = (text: string) => Array.from(text).reduce((width, c) => width + (/[^\u0000-\u00ff]/u.test(c) ? 2 : 1), 0);
@@ -45,7 +47,7 @@ function installationRows(request: InstallationConfirmationRequest, t: ServerTex
       ? t('server:setup.value.linkConflict', { path: path(link.path) })
       : link.action === 'keep' ? t('server:setup.value.linkExisting', { path: path(link.path) }) : t('server:setup.value.link', { path: path(link.path) })] as [string, string]),
     ...(request.notes ?? []).map(line => ['', line] as [string, string]),
-    ...(request.overwrite ?? []).map(line => [labels.overwrite, home ? line.split(home + '/').join('~/') : line] as [string, string]),
+    ...(request.overwrite ?? []).map(line => [labels.overwrite, home ? line.split(home + sep).join('~' + sep) : line] as [string, string]),
     ...(request.resuming ? [[labels.resume, t('server:setup.value.resume')] as [string, string]] : []),
   ];
   const width = Math.max(...rows.map(([label]) => labelWidth(label)));
