@@ -1,50 +1,37 @@
-// The onboarding pages use this interface for native actions and notifications.
+// The onboarding pages use the same actions and notifications in both shells.
 function invoke(command, args) {
   return window.__TAURI__.core.invoke(command, args);
 }
 
-export function tryServerConnection() {
-  return invoke('try_server_connection');
-}
+const tauri = {
+  tryServerConnection: () => invoke('try_server_connection'),
+  localServerStatus: () => invoke('local_server_status'),
+  openConnectionSettings: options => invoke('open_waiting_connection_settings', options),
+  async installLocal(lang, onStep) {
+    const progress = new window.__TAURI__.core.Channel();
+    progress.onmessage = onStep;
+    return invoke('install_local_server', { lang, progress });
+  },
+  cancelInstall: () => invoke('cancel_local_install'),
+  openInstallLog: () => invoke('open_install_log'),
+  connectServerUrl: url => invoke('connect_server_url', { url }),
+  readServerUrl: () => invoke('read_server_url'),
+  closeSettings: () => invoke('close_connection_settings'),
+  onLocalServerConnected: listener => window.addEventListener('alpacawork:local-server-connected', listener),
+  onRetryConnection: listener => window.addEventListener('alpacawork:retry-connection', listener),
+};
 
-export function localServerStatus() {
-  return invoke('local_server_status');
-}
+const electron = window.alpacaworkOnboarding;
+const host = electron ? {
+  ...electron,
+  async connectServerUrl(url) {
+    const result = await electron.connectServerUrl(url);
+    if (result.issue) throw result.issue;
+    return result.connected;
+  },
+} : tauri;
 
-export function openConnectionSettings({ locale, dark, firstRun }) {
-  return invoke('open_waiting_connection_settings', { locale, dark, firstRun });
-}
-
-export async function installLocal(lang, onStep) {
-  const progress = new window.__TAURI__.core.Channel();
-  progress.onmessage = onStep;
-  return invoke('install_local_server', { lang, progress });
-}
-
-export function cancelInstall() {
-  return invoke('cancel_local_install');
-}
-
-export function openInstallLog() {
-  return invoke('open_install_log');
-}
-
-export function connectServerUrl(url) {
-  return invoke('connect_server_url', { url });
-}
-
-export function readServerUrl() {
-  return invoke('read_server_url');
-}
-
-export function closeSettings() {
-  return invoke('close_connection_settings');
-}
-
-export function onLocalServerConnected(listener) {
-  window.addEventListener('alpacawork:local-server-connected', listener);
-}
-
-export function onRetryConnection(listener) {
-  window.addEventListener('alpacawork:retry-connection', listener);
-}
+export const {
+  tryServerConnection, localServerStatus, openConnectionSettings, installLocal, cancelInstall,
+  openInstallLog, connectServerUrl, readServerUrl, closeSettings, onLocalServerConnected, onRetryConnection,
+} = host;
