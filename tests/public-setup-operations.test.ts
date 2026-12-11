@@ -114,7 +114,7 @@ test('public setup reports the running server\'s agent readiness', { skip: proce
 
 for (const answer of ['cancel', 'eof']) test(`public setup ${answer} before Enter preserves HOME and existing skill bytes`, { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)' }, async t => {
   const f = publicFixture(t), skill = join(f.home, '.agents/skills/alpacawork'); mkdirSync(skill, { recursive: true, mode: 0o700 }); writeFileSync(join(skill, 'SKILL.md'), 'my edited original', { mode: 0o600 });
-  const out = await f.run(answer, ['setup']); assert.notEqual(out.status, 0, out.transcript); assert.equal(out.payload?.installed, false, out.transcript);
+  const out = await f.run(answer, ['setup']); assert.notEqual(out.status, 0, out.transcript); assert.match(out.transcript, /Stopped\. Nothing was changed/);
   assert(out.transcript.includes(skill.replace(f.home, '~')));
   assert.equal(readFileSync(join(skill, 'SKILL.md'), 'utf8'), 'my edited original'); assert.equal(existsSync(f.releases), false);
   assert.equal(existsSync(join(f.home, '.config')), false); assert(!/"url"|"installed":\s*true/.test(out.transcript));
@@ -200,7 +200,7 @@ test('public setup on an installed PC re-approves a public host, PATH and port t
   const generation = async () => (await (await fetch(new URL('/api/runtime/readiness', url), { headers: { Connection: 'close' } })).json()).generation as string;
   const before = await generation();
   const declined = await f.run('cancel', ['setup', '--public-host', 'pc.tailnet.example']);
-  assert.notEqual(declined.status, 0, declined.transcript); assert.equal(declined.payload?.installed, false, declined.transcript);
+  assert.notEqual(declined.status, 0, declined.transcript); assert.match(declined.transcript, /Stopped\. Nothing was changed/);
   assert(declined.transcript.includes('pc.tailnet.example'));
   assert.equal(readFileSync(recordPath, 'utf8'), record); assert.equal(readFileSync(unit, 'utf8'), definition); assert.equal(await generation(), before);
   const hosted = await f.run('enter', ['setup', '--public-host', 'pc.tailnet.example']); await f.ready(hosted);
@@ -297,6 +297,6 @@ test('public setup confirms and creates the skills folder and link for a detecte
   const again = await f.run('enter', ['setup']); await f.ready(again); assert.equal(again.confirmations, 1); assert.equal(lstatSync(link).ino, inode);
   rmSync(link); mkdirSync(link); writeFileSync(join(link, 'keep'), 'existing Claude content');
   f.env.LANG = 'ja'; f.env.LC_ALL = 'ja_JP.UTF-8';
-  const conflictCancel = await f.run('cancel', ['setup']); assert.equal(conflictCancel.status, 0, conflictCancel.transcript); assert.equal(readFileSync(join(link, 'keep'), 'utf8'), 'existing Claude content');
+  const conflictCancel = await f.run('cancel', ['setup']); assert.notEqual(conflictCancel.status, 0, conflictCancel.transcript); assert.equal(readFileSync(join(link, 'keep'), 'utf8'), 'existing Claude content');
   const conflict = await f.run('enter', ['setup']); await f.ready(conflict); assert.equal(conflict.confirmations, 1); assert.equal(readFileSync(join(link, 'keep'), 'utf8'), 'existing Claude content');
 });

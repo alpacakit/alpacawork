@@ -214,7 +214,7 @@ test('startup diagnostics use the recorded service name and do not invent launch
     const stoppedLinux = s.owner.serviceStartupAdvice('selected.service', language, 'linux', new (requireSwitch.ServiceStartRequired)('selected.service'));
     assert(stoppedLinux.split('\n').includes('systemctl --user start selected.service'));
     assert(!stoppedLinux.includes('systemctl --user restart'));
-    assert.match(stoppedLinux, ja ? /起動後、同じ alpacawork setup を実行して確認/ : /Then run the same alpacawork setup to check/);
+    assert.match(stoppedLinux, ja ? /起動後、同じ alpacawork setup を実行して確認/ : /Then run the same alpacawork setup (?:command )?to check/);
     const mac = s.owner.serviceStartupAdvice('selected.service', language, 'darwin'); assert(mac.includes(`launchctl print gui/${process.getuid!()}/selected.service`)); assert(mac.includes('log show --last 10m')); assert.match(mac, ja ? /ログファイルが設定されていません/ : /does not configure stdout\/stderr log files/);
     assert(!mac.includes('backend.log')); const stopped = new (requireSwitch.ServiceStartRequired)('selected.service'); const stoppedMac = s.owner.serviceStartupAdvice('selected.service', language, 'darwin', stopped); assert(stoppedMac.split('\n').includes(`launchctl kickstart gui/${process.getuid!()}/selected.service`)); assert(stoppedMac.split('\n').includes(`launchctl print gui/${process.getuid!()}/selected.service`)); assert(stoppedMac.split('\n').some(line => line.startsWith('log show --last 10m --style compact --predicate ')));  assert(!stoppedMac.includes('kickstart -k')); assert(!mac.includes('kickstart')); assert(!linux.includes('systemctl --user start '));
   }

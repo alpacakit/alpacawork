@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { platform, type ServiceDefinition, type ServiceObservation } from '@alpacawork/core';
 import { runUninstall, serviceRemovalCommands, defaultServiceDefinition } from '@alpacawork/backend/test-dist/installation/uninstall.js';
 import { holdReleases } from '@alpacawork/backend/test-dist/release/layout.js';
@@ -508,7 +509,8 @@ test('the launcher keeps uninstall independent of current and preserves local wo
   cpSync(resolve('apps/launcher'), join(root, 'bin'), { recursive: true });
   put(join(root, 'package.json'), '{"type":"module"}');
   put(join(root, 'apps/backend/dist/package-version.js'), 'export function readPackageVersion() { return { version:"1.0.0", targets:["linux-x64-glibc","darwin-arm64"] }; }');
-  cpSync(resolve('apps/backend/dist/host-target.js'), join(root, 'apps/backend/dist/host-target.js'));
+  put(join(root, 'apps/backend/dist/host-target.js'),
+    `export { hostTarget } from ${JSON.stringify(pathToFileURL(resolve('apps/backend/dist/host-target.js')).href)};`);
   put(join(root, 'apps/backend/dist/backend.js'), 'export async function main(args) { console.log(JSON.stringify({ release: "bundled", args })); }');
   put(join(root, 'apps/cli/dist/cli.js'), 'throw new Error("Uninstall must not load the CLI");');
   put(join(root, 'apps/backend/dist/installation/local-cli.js'), 'throw new Error("Uninstall must not select current");');
