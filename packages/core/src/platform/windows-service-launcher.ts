@@ -8,9 +8,9 @@ import { hasCode } from '../errors.js';
 import { releaseName } from './files.js';
 import { validateService, type ServiceDefinition } from './service-definition.js';
 import { windowsCommands } from './windows-commands.js';
-import { listenForStop, requestWindowsStop, stopEventApi } from './windows-events.js';
+import { listenForStop, requestWindowsStop } from './windows-events.js';
 import { windowsFiles } from './windows-files.js';
-import { koffi, loadReleaseNativeRuntime, windowless } from './windows-native.js';
+import { loadReleaseNativeRuntime, windowless } from './windows-native.js';
 import { watchParentProcess } from './windows-processes.js';
 import { readLauncherInput, readServiceState, serviceArtifacts, writeServiceState, type ServiceState } from './windows-service-state.js';
 import { windowsPaths } from './windows-user.js';
@@ -54,11 +54,11 @@ export async function launchScheduledService(path: string): Promise<number> {
 
 async function supervise(definition: ScheduledDefinition, entry: string, statePath: string, log: number,
   wrapper: NonNullable<ReturnType<typeof watchParentProcess>>): Promise<number> {
-  if (!/^Global\\alpacawork-service-[a-f0-9]{64}$/.test(definition.stopEvent))
+  if (!/^alpacawork-service-[a-f0-9]{64}$/.test(definition.stopEvent))
     throw new Error('Invalid scheduled service stop event');
 
   const stopping = new AbortController();
-  const listener = listenForStop(stopEventApi(koffi()), definition.stopEvent, () => stopping.abort());
+  const listener = listenForStop(definition.stopEvent, () => stopping.abort());
   let attempt: { child: ChildProcess; event: string; request: ReturnType<typeof requestWindowsStop> } | undefined;
   let forceAt = Infinity;
   let monitorError: unknown;

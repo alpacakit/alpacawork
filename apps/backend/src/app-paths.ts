@@ -6,6 +6,7 @@ export const BACKEND_ENTRIES = {
   maintenance: 'maintenance-entry',
   'installation/skills-update': 'installation/skills-update',
   'installation/local-cli': 'installation/local-cli',
+  'windows-run': 'windows-run-entry',
   'run-manager': 'run-manager',
   'automation-bundle': 'automations/bundle-entry',
   'receiver/read-thread-worker': 'receiver/read-thread-worker',

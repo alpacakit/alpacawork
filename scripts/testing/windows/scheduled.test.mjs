@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -103,6 +103,64 @@ test('the scheduled service stays windowless throughout recovery and shutdown', 
     assert.equal(desktop.stationName, 'WinSta0');
     assert(desktop.session > 0);
     console.log('Desktop before task:', desktop);
+    assert.equal(user.isSandboxed(), false);
+    await t.test('a Job child starting a default console program creates no visible window', async () => {
+      const directory = mkdtempSync(join(process.env.ALPACAWORK_WINDOWS_TEST_ROOT, 'console-'));
+      const path = join(directory, 'console');
+      const { child, group } = run.spawnGroup(process.execPath, [join(kit, 'fixture.mjs'), 'tree', path, 'console'], {
+        stdio: ['ignore', 'ignore', 'inherit'],
+      });
+      const exited = once(child, 'exit');
+      try {
+        const pid = await until(() => existsSync(path + '.console') && Number(readFileSync(path + '.console', 'utf8')));
+        assert(group?.started && run.groupProcesses(group).includes(pid));
+        await delay(900);
+      } finally {
+        if (group) run.forceStop(group);
+        await exited;
+        remove(directory);
+      }
+    });
+    await t.test('the built detached automation can use IPC and starts no console window', async () => {
+      const cwd = mkdtempSync(join(process.env.ALPACAWORK_WINDOWS_TEST_ROOT, 'bundle-'));
+      const entry = join(cwd, 'entry.mjs'), marker = join(cwd, 'started');
+      writeFileSync(entry, `
+        import { spawn } from 'node:child_process';
+        import { once } from 'node:events';
+        import { writeFileSync } from 'node:fs';
+        export async function run({ signal }) {
+          const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 10000)'], { stdio: 'ignore' });
+          await once(child, 'spawn');
+          writeFileSync(${JSON.stringify(marker)}, String(child.pid));
+          await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+          child.kill();
+          return {};
+        }
+      `);
+      const { child, group } = run.spawnGroup(process.execPath, [join(kit, 'backend', 'automation-bundle.js')], {
+        cwd, stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+      });
+      const exited = once(child, 'exit');
+      try {
+        assert.deepEqual((await once(child, 'message'))[0], { type: 'ready' });
+        child.on('message', message => {
+          if (message.type === 'before-run') child.send({ type: 'run-permission', permission: { allowed: true } });
+        });
+        const at = new Date().toISOString();
+        child.send({ type: 'launch', launch: { entry, cwd, preview: false, timeoutMinutes: 1,
+          event: { kind: 'schedule', ref: at, at, scheduledAt: at, manual: true } } });
+        const pid = await until(() => existsSync(marker) && Number(readFileSync(marker, 'utf8')));
+        assert(group?.started && run.groupProcesses(group).includes(pid));
+        await delay(800);
+        assert.equal(run.requestStop(group), 'requested');
+        assert.deepEqual(await exited, [0, null]);
+        await until(() => run.started(pid) === null);
+      } finally {
+        if (group && run.groupAlive(group)) run.forceStop(group);
+        await exited;
+        remove(cwd);
+      }
+    });
     await t.test('a failure relaunches in the same running task and a graceful stop ends it', () =>
       withTask('once', async ({ definition, starts, path }) => {
         const first = await until(() => starts()[0]);

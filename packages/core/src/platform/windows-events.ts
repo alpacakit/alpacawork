@@ -1,37 +1,60 @@
-import { koffi } from './windows-native.js';
+import { check, kernel32, native, windowsError, type Handle } from './windows-native.js';
+import { withUserSecurity } from './windows-security.js';
 
-// These functions are also embedded in the Node bootstrap which owns a Run's Job.
-export function stopEventApi(ffi: typeof import('koffi')) {
-  const dll = ffi.load('kernel32.dll');
-  const create = dll.func('intptr_t CreateEventW(void *, int, int, str16)');
-  const open = dll.func('intptr_t OpenEventW(uint32_t, int, str16)');
-  const wait = dll.func('uint32_t WaitForSingleObject(intptr_t, uint32_t)');
-  const close = dll.func('int CloseHandle(intptr_t)');
-  const set = dll.func('int SetEvent(intptr_t)');
-  const error = dll.func('uint32_t GetLastError()');
-  return { create, open, wait, close, set, error };
-}
-export function listenForStop(api: ReturnType<typeof stopEventApi>, name: string, stop: () => void) {
-  const begin = (kind: string) => {
-    const handle = api.create(null, 1, 0, name + '-' + kind);
-    if (!handle) throw new Error(`CreateEventW: Windows error ${api.error()}`);
-    if (api.error() === 183) {
-      api.close(handle);
-      throw new Error('A stop listener already owns this identity');
-    }
-    return handle;
+let api: ReturnType<typeof load> | undefined;
+function load() {
+  const dll = native('kernel32.dll');
+  return {
+    boundary: dll.func('intptr_t CreateBoundaryDescriptorW(str16, uint32_t)'),
+    addSid: dll.func('int AddSIDToBoundaryDescriptor(void *, uintptr_t)'),
+    deleteBoundary: dll.func('void DeleteBoundaryDescriptor(intptr_t)'),
+    createNamespace: dll.func('intptr_t CreatePrivateNamespaceW(void *, intptr_t, str16)'),
+    openNamespace: dll.func('intptr_t OpenPrivateNamespaceW(intptr_t, str16)'),
+    closeNamespace: dll.func('int ClosePrivateNamespace(intptr_t, uint32_t)'),
+    create: dll.func('intptr_t CreateEventW(void *, int, int, str16)'),
+    open: dll.func('intptr_t OpenEventW(uint32_t, int, str16)'),
+    set: dll.func('int SetEvent(intptr_t)'),
   };
-  const request = begin('stop');
-  let drained: ReturnType<typeof begin>;
+}
+
+/** The listener owns its namespace. Another Windows account cannot reserve its stop events. */
+function namespace(name: string, create: boolean): Handle | null {
+  if (!/^[a-z0-9-]{1,120}$/.test(name)) throw new Error('Invalid Windows stop identity');
+  const win = api ??= load();
+  return withUserSecurity((sid, security) => {
+    const address = Buffer.alloc(8);
+    address.writeBigUInt64LE(BigInt(check(win.boundary(name, 0), 'CreateBoundaryDescriptorW')));
+    try {
+      check(win.addSid(address, sid), 'AddSIDToBoundaryDescriptor');
+      const descriptor = address.readBigUInt64LE();
+      const handle = create ? win.createNamespace(security, descriptor, name) : win.openNamespace(descriptor, name);
+      if (handle) return handle;
+      const code = kernel32().error();
+      if (!create && (code === 2 || code === 3 || code === 1168)) return null;
+      throw windowsError(create ? 'CreatePrivateNamespaceW' : 'OpenPrivateNamespaceW', code);
+    } finally { win.deleteBoundary(address.readBigUInt64LE()); }
+  });
+}
+function signaled(event: Handle): boolean {
+  const state = kernel32().wait(event, 0);
+  if (state === 0 || state === 258) return state === 0;
+  throw windowsError('WaitForSingleObject');
+}
+
+export function listenForStop(name: string, stop: () => void) {
+  const win = api ??= load(), owned = namespace(name, true)!;
+  const begin = (kind: string) => check(win.create(null, 1, 0, name + '\\' + kind), 'CreateEventW');
+  const stopHandle = begin('stop');
+  let drained: Handle;
   try { drained = begin('drained'); }
-  catch (error) { api.close(request); throw error; }
-  function requested() {
-    const state = api.wait(request, 0);
-    if (state === 0 || state === 258) return state === 0;
-    throw new Error(`WaitForSingleObject: Windows error ${api.error()}`);
+  catch (error) {
+    kernel32().close(stopHandle);
+    win.closeNamespace(owned, 1);
+    throw error;
   }
+  const requested = () => signaled(stopHandle);
   function acknowledge() {
-    if (requested() && !api.set(drained)) throw new Error(`SetEvent: Windows error ${api.error()}`);
+    if (requested()) check(win.set(drained), 'SetEvent');
   }
   const timer = setInterval(() => {
     if (!requested()) return;
@@ -43,45 +66,53 @@ export function listenForStop(api: ReturnType<typeof stopEventApi>, name: string
     close(finished = false) {
       clearInterval(timer);
       try { if (finished) acknowledge(); }
-      finally { api.close(drained); api.close(request); }
+      finally {
+        kernel32().close(drained);
+        kernel32().close(stopHandle);
+        win.closeNamespace(owned, 1);
+      }
     },
   };
 }
 
 export function requestWindowsStop(name: string) {
-  const api = stopEventApi(koffi());
+  const win = api ??= load(), opened = namespace(name, false);
+  if (!opened) return null;
   const open = (kind: string, access: number) => {
-    const handle = api.open(access, 0, name + '-' + kind);
+    const handle = win.open(access, 0, name + '\\' + kind);
     if (handle) return handle;
-    const code = api.error();
-    if (code === 2) return null;
-    throw new Error(`OpenEventW: Windows error ${code}`);
+    const code = kernel32().error();
+    if (code === 2 || code === 3) return null;
+    throw windowsError('OpenEventW', code);
   };
-  const request = open('stop', 2);
-  if (!request) return null;
-  let drained;
+  let request: Handle | null = null, drained: Handle | null = null;
+  let retain = false;
   try {
+    request = open('stop', 2);
+    if (!request) return null;
     drained = open('drained', 0x100000);
     if (!drained) return null;
-    if (!api.set(request)) {
-      api.close(drained);
-      throw new Error(`SetEvent: Windows error ${api.error()}`);
-    }
+    check(win.set(request), 'SetEvent');
+    retain = true;
     const acknowledgment = drained;
     return {
-      drained() {
-        const state = api.wait(acknowledgment, 0);
-        if (state === 0 || state === 258) return state === 0;
-        throw new Error(`WaitForSingleObject: Windows error ${api.error()}`);
-      },
+      drained: () => signaled(acknowledgment),
       listening() {
-        // Holding only the acknowledgement lets the listener's stop event disappear when it closes.
         const handle = open('stop', 0x100000);
         if (!handle) return false;
-        api.close(handle);
+        kernel32().close(handle);
         return true;
       },
-      close: () => api.close(acknowledgment),
+      close() {
+        kernel32().close(acknowledgment);
+        win.closeNamespace(opened, 0);
+      },
     };
-  } finally { api.close(request); }
+  } finally {
+    if (request) kernel32().close(request);
+    if (!retain) {
+      if (drained) kernel32().close(drained);
+      win.closeNamespace(opened, 0);
+    }
+  }
 }

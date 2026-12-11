@@ -29,14 +29,14 @@ export function processGroupState(identity: { pid: number; started: string | nul
 export function watchProcessGroup(identity: Parameters<typeof processGroupState>[0]): () => ReturnType<typeof processGroupState> {
   let witnesses: Array<{ pid: number; started: string | null; bootId: string }> = [];
   if (processGroupState(identity) === 'owned') {
-    witnesses = platform.run.groupMembers(identity.group)
-      .map(p => ({ pid: p.pid, started: platform.run.started(p.pid), bootId: identity.bootId }));
+    witnesses = platform.run.groupProcesses({ ...identity, pid: identity.group })
+      .map(pid => ({ pid, started: platform.run.started(pid), bootId: identity.bootId }));
     if (!sameProcess(identity)) witnesses = [];
   }
   return () => {
     const state = processGroupState(identity);
     if (state !== 'unknown' || !witnesses.length) return state;
-    const members = new Set(platform.run.groupMembers(identity.group).map(p => p.pid));
+    const members = new Set(platform.run.groupProcesses({ ...identity, pid: identity.group }));
     return witnesses.some(w => members.has(w.pid) && sameProcess(w)) ? 'owned' : 'unknown';
   };
 }

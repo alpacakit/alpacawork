@@ -90,7 +90,6 @@ export function createLaunchdService(command: ServiceCommand = (file, args) => s
         remove: `launchctl bootout ${quote(target(name))}\nrm -f ${quote(join(posixUser.home(env), 'Library/LaunchAgents', name + '.plist'))}` };
     },
     onStop: () => () => {},
-    requestStop: () => null,
     observe,
     register(definition) {
       const state = observe(definition), native = launchdDefinition(definition);

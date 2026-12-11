@@ -58,6 +58,11 @@ export const posixCommands: Omit<HostAdapter['commands'], 'browser'> = {
   pathDelimiter: delimiter,
   find: (command, env, cwd) => executableCandidates(command, env.PATH ?? '', cwd),
   plan: (command, args, env = process.env) => ({ command, args: [...args], env: { ...env } }),
+  fileLimit(command, args, bytes) {
+    // macOS /bin/sh counts 1024-byte blocks; dash counts 512-byte blocks on both hosts.
+    return { command: process.platform === 'darwin' ? '/bin/dash' : '/bin/sh',
+      args: ['-c', 'ulimit -f "$1" || exit 125; shift; exec "$@"', 'file-limit', String(Math.floor(bytes / 512)), command, ...args] };
+  },
   npmDirectory: prefix => join(prefix, 'bin'),
   childEnvironment: env => ({ ...env }),
   quote: shellQuote,

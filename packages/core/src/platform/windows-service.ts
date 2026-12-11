@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
-import { koffi, pause, powerShell, systemExecutable, windowless } from './windows-native.js';
-import { listenForStop, requestWindowsStop, stopEventApi } from './windows-events.js';
+import { pause, powerShell, systemExecutable, windowless } from './windows-native.js';
+import { listenForStop, requestWindowsStop } from './windows-events.js';
 import { hasCode } from '../errors.js';
 import { windowsFiles } from './windows-files.js';
 import { windowsArgument, windowsCommands } from './windows-commands.js';
@@ -40,7 +40,7 @@ function serviceFiles(definition: ServiceDefinition) {
     throw new Error('The scheduled service must name an entry under the current release');
   const entry = relative(join(releases, 'current'), executable);
   if (!entry.split(/[\\/]/).every(windowsPaths.validName)) throw new Error('Invalid scheduled service entry');
-  const data: ScheduledDefinition = { ...definition, args, entry, stopEvent: eventName(definition.name) };
+  const data: ScheduledDefinition = { ...definition, args, entry, stopEvent: serviceEventName(definition.name) };
   const actionArgs = '--headless ' + [definition.executable, launcher, path].map(arg => windowsArgument(arg)).join(' ');
   return { path, text: JSON.stringify(data) + '\n', data, actionArgs };
 }
@@ -144,9 +144,9 @@ function matches(definition: ServiceDefinition, observed: string): boolean {
   throw new Error(`Cannot compare scheduled service definition: ${result.stderr.trim()}`);
 }
 
-function eventName(name: string): string {
+export function serviceEventName(name: string): string {
   const key = createHash('sha256').update(taskName(name).toLowerCase()).digest('hex');
-  return `Global\\alpacawork-service-${key}`;
+  return `alpacawork-service-${key}`;
 }
 function publishDefinition({ path, text }: { path: string; text: string }): void {
   const dir = dirname(path);
@@ -169,12 +169,10 @@ export const windowsService: HostAdapter['service'] = {
     return { inspect: `schtasks /Query /TN ${task} /XML\nif exist ${log} type ${log}`, start: `schtasks /Run /TN ${task}`,
       remove: `alpacawork stop\nschtasks /Delete /TN ${task} /F` };
   },
-  onStop(stop, name) {
-    const event = name ? eventName(name) : process.env[scheduledServeEvent];
-    if (!event) return () => {};
-    return listenForStop(stopEventApi(koffi()), event, stop).close;
+  onStop(stop) {
+    const event = process.env[scheduledServeEvent];
+    return event ? listenForStop(event, stop).close : () => {};
   },
-  requestStop(name) { return requestWindowsStop(eventName(name)); },
   observe(definition): ServiceObservation {
     const task = readTask(definition.name);
     if (task.state === 'unavailable') return { state: task.state, running: false, registrationStarts: false };
@@ -234,7 +232,8 @@ export const windowsService: HostAdapter['service'] = {
       const state = this.observe(service);
       if (state.state !== 'matching' && state.state !== 'absent') return false;
     }
-    const deadline = performance.now() + 15_000;
+    const forceAt = performance.now() + 12_000;
+    const deadline = forceAt + 8_000;
     let request: ReturnType<typeof requestWindowsStop> = null;
     let drainedAt = 0;
     let endIssued = false;
@@ -242,14 +241,15 @@ export const windowsService: HostAdapter['service'] = {
       while (performance.now() < deadline) {
         const task = readTask(name);
         if (task.state === 'unavailable') return false;
-        request ??= requestWindowsStop(eventName(name));
+        request ??= requestWindowsStop(serviceEventName(name));
         const running = task.state === 'present' && task.running;
         if (!running && !request?.listening()) return true;
-        // End only after serve has closed and confirmed the completion of its writes.
+        // Prefer the acknowledgement. End also bounds a serve that never finishes draining.
         if (request?.drained()) {
           drainedAt ||= performance.now();
         }
-        if (running && !endIssued && drainedAt && performance.now() - drainedAt >= 2000) {
+        const now = performance.now();
+        if (running && !endIssued && (now >= forceAt || drainedAt && now - drainedAt >= 2000)) {
           endIssued = true;
           const ended = schtasks('End', name);
           if (ended.status !== 0) {

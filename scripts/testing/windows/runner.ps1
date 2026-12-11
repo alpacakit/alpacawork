@@ -26,6 +26,7 @@ try {
         & $nodeSource "$kit\node_modules\vite\bin\vite.js" build --config vite.windows.config.ts
         if ($LASTEXITCODE -ne 0) { throw 'Cannot build the service launcher' }
     } finally { Pop-Location }
+    Copy-Item -Path apps/backend/dist -Destination "$kit\backend" -Recurse
     Copy-Item -LiteralPath $nodeSource -Destination "$kit\node.exe"
     Copy-Item -LiteralPath "$(Split-Path -Parent $nodeSource)\node_modules\npm" -Destination "$kit\node_modules\npm" -Recurse
 

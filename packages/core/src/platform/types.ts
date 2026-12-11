@@ -6,7 +6,10 @@ export type Environment = Readonly<NodeJS.ProcessEnv>;
 export type CommandPlan = { command: string; args: string[]; env: NodeJS.ProcessEnv; windowsVerbatimArguments?: boolean; windowsHide?: boolean };
 export type FilePolicy = { directory?: boolean; private?: boolean };
 export type ProcessGroup = { pid: number; started: string | null; scope?: string | null };
-export type ProcessRow = { pid: number; pgid: number; state: string; command: string };
+export type SpawnedGroup = { child: ChildProcess; group: ProcessGroup | null };
+export type GroupEntry = { unit?: string; externalEntry?: string };
+export type StopRequest = 'requested' | 'unavailable' | 'gone';
+export type HostProcess = { pid: number; command: string; unreadable?: true };
 
 /** One live process incarnation; age is measured by the host, never by wall-clock subtraction in the manager. */
 export type RunProcess = { pid: number; parent: number; session: number; started: string; ageMs: number };
@@ -56,6 +59,8 @@ export type HostAdapter = {
     readonly pathDelimiter: string;
     find(command: string, env: Environment, cwd?: string): string[];
     plan(executable: string, args: readonly string[], env?: Environment): CommandPlan;
+    /** Apply a per-file size limit at exec time when the host has one. */
+    fileLimit(command: string, args: string[], bytes: number): { command: string; args: string[] };
     npmDirectory(prefix: string): string;
     browser(url: string): { command: string; args: string[] } | null;
     childEnvironment(env: Environment, inherited?: Environment): NodeJS.ProcessEnv;
@@ -69,38 +74,24 @@ export type HostAdapter = {
    */
   folderDialog(start: string, title: string, env: Readonly<Record<string, string | undefined>>): FolderDialog | null;
   run: {
-    /**
-     * Start a process that leads its own group. With `unit`, the process also leaves serve's service, so stopping
-     * or restarting serve does not stop it; the host names it `unit` where it has such a name.
-     */
-    spawnDetached(command: string, args: readonly string[], options: SpawnOptions, unit?: string): ChildProcess;
-    /** Launch a command contained in its own group; all descendants belong to the same stop operation. */
-    spawnGroup(command: string, args: readonly string[], options: SpawnOptions): ChildProcess;
+    /** Start an owned group. External commands use a host bootstrap when one is required. */
+    spawnGroup(command: string, args: readonly string[], options: SpawnOptions, entry?: GroupEntry): SpawnedGroup;
     groupAlive(group: ProcessGroup): boolean;
-    /** Returns false when the target has no cooperative stop channel or has already ended. */
-    requestStop(group: ProcessGroup): boolean;
+    requestStop(group: ProcessGroup): StopRequest;
     forceStop(group: ProcessGroup): boolean;
-    /** Whether the current process or the given PID belongs to the caller's enclosing Job. */
-    inEnclosingJob(pid?: number): boolean;
+    /** Join an owned group before running any code that can create children. */
+    enterGroup(stop?: () => void): ProcessGroup;
     /** Start a manager and confirm the child owns the borrowed lock before allowing the caller to close it. */
     transferManagerLock(command: string, args: readonly string[], options: SpawnOptions, lock: number, unit: string): Promise<ChildProcess>;
     /** Establish ownership of inherited fd 3 before publishing any manager evidence. */
     receiveManagerLock(): Promise<void>;
-    /** One live process snapshot in the same group coordinates as signalGroup. */
-    groupMembers(group: number): ProcessRow[];
-    /** True on delivery (or a live probe), false when stopped; refused delivery throws with its cause. */
-    signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean;
-    /**
-     * Stop every process but this one left in the unit `spawnDetached` placed this process in, also those that left
-     * its process group, and return once none is left; a process without a unit of its own has none to stop. With
-     * `recorded`, the unit is instead the one a process ran in: `scope` is what `scope(pid)` read of it, and only a
-     * unit `ours` names (by its name) and this process is not in is stopped, so a recovery stops a lost manager's unit
-     * and never its own. Reports whether any remaining processes needed termination.
-     */
-    stopUnitOthers(recorded?: { scope: string; ours: (unit: string) => boolean }): Promise<boolean>;
+    /** Live process IDs in the captured group, for supervision and recovery witnesses. */
+    groupProcesses(group: ProcessGroup): number[];
+    /** Sweep processes that left their group but remain inside a POSIX manager's service scope. */
+    cleanupManagerScope(recorded?: { scope: string; ours: (unit: string) => boolean }): Promise<boolean>;
     /** What names this boot of the host, as an opaque value: a recorded PID means nothing on another boot. */
     bootId(): string;
-    /** The unit process `pid` runs in, as an opaque value `stopUnitOthers` reads; null when it has ended or the host has none. */
+    /** The unit process `pid` runs in, as an opaque value; null when it has ended or the host has none. */
     scope(pid: number): string | null;
     /** When process `pid` started, as an opaque value; null when no such process. Tells a reused PID apart. */
     started(pid: number): string | null;
@@ -109,7 +100,7 @@ export type HostAdapter = {
     /** Environment names a detached process needs from its caller to place its own children (`unit`). */
     readonly environment: readonly string[];
     /** This user's processes and their command lines: which release a process runs shows in its paths. */
-    processes(): { pid: number; command: string }[];
+    processes(): HostProcess[];
   };
   /** The user's service manager that keeps serve running (systemd user units, launchd agents). */
   service: {
@@ -117,8 +108,7 @@ export type HostAdapter = {
     /** Shell commands for inspecting, starting and removing this host's native registration. */
     guidance(name: string, env?: Environment, quote?: (value: string) => string): { inspect: string; start: string; remove: string; startupNote?: 'launchdLogs' };
     /** Install the cooperative stop listener, if the service manager needs one. */
-    onStop(stop: () => void, name?: string): (drained?: boolean) => void;
-    requestStop(name: string): { drained(): boolean; close(): void } | null;
+    onStop(stop: () => void): (drained?: boolean) => void;
     observe(definition: ServiceDefinition): ServiceObservation;
     /** Called only when the switch has selected its target; registration may start it. */
     register(definition: ServiceDefinition): boolean;

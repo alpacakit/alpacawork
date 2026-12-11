@@ -112,9 +112,10 @@ else event({type:'result',session_id:session,is_error:false,result:'synthetic re
   const scheduler = await import(pathToFileURL(join(f.image, 'apps/backend/test-dist/runs/scheduler.js')).href);
   const core = await import(pathToFileURL(join(f.image, 'node_modules/@alpacawork/core/dist/index.js')).href);
   // Capture only the managers this scheduler starts; this fake spawn never creates a service or scope.
-  core.platform.run.spawnDetached = (command: string, args: string[], options: object) => {
-    assert.equal(command, process.execPath); assert.equal((options as any).stdio.length, 4, 'manager only inherits fd3');
-    const child = spawn(command, args, { ...options, detached: true }); children.push(child); return child;
+  core.platform.run.transferManagerLock = async (command: string, args: string[], options: object, lock: number) => {
+    assert.equal(command, process.execPath);
+    const child = spawn(command, args, { ...options, detached: true, stdio: [...(options as any).stdio, lock] });
+    children.push(child); await once(child, 'spawn'); return child;
   };
   const closeStore = () => { const index = stores.indexOf(store); if (index >= 0) { stores.splice(index, 1); store.close(); } };
   return { root, workspace, store, task, create, f, scheduler, children, gate, receipt, closeStore, servers };

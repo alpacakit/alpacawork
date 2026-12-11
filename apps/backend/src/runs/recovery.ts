@@ -24,7 +24,7 @@ import { isProcessUnit } from './launch-agent.js';
  */
 async function stopRunUnit(store: RunStore, run: RuntimeRunRecord, started: { scope: string | null }): Promise<boolean> {
   if (started.scope === null) return true;
-  try { await platform.run.stopUnitOthers({ scope: started.scope, ours: unit => isProcessUnit(store.root, run.id, unit) }); return true; }
+  try { await platform.run.cleanupManagerScope({ scope: started.scope, ours: unit => isProcessUnit(store.root, run.id, unit) }); return true; }
   catch (error) { console.error('Lost manager unit cleanup failed', { runId: run.id, error }); return false; }
 }
 /**

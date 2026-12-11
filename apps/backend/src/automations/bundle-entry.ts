@@ -2,7 +2,7 @@ import { dirname, isAbsolute, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { z } from 'zod';
-import { isLiveProcess, platform, processRows, redactSecrets } from '@alpacawork/core';
+import { platform, redactSecrets } from '@alpacawork/core';
 import {
   automationOperations, automationRunResultSchema, automationTriggerResultSchema,
   type AutomationOperation,
@@ -140,6 +140,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
 
 /** The IPC and deadline watchdog remains live while the worker executes the bundle, even in a synchronous loop. */
 function supervise(): void {
+  const group = platform.run.enterGroup(() => stop(false));
   if (!process.connected || !process.send) { process.exitCode = 1; return; }
   let worker: Worker | undefined;
   let phase: BundlePhase = 'trigger';
@@ -150,19 +151,18 @@ function supervise(): void {
   const send = (message: BundleMessage) => {
     if (process.connected) process.send!(message, undefined, {}, (error: Error | null) => { if (error) stop(true); });
   };
-  function stop(signalGroup: boolean): void {
+  function stop(requestGroup: boolean): void {
     if (stopping) return;
     stopping = true;
     clearTimeout(deadline);
     worker?.postMessage({ type: 'abort' } satisfies BundleControl);
     if (finished) void worker?.terminate();
-    const kill = setTimeout(() => platform.run.signalGroup(process.pid, 'SIGKILL'), BUNDLE_STOP_GRACE_MS);
-    if (signalGroup) platform.run.signalGroup(process.pid, 'SIGTERM');
+    const kill = setTimeout(() => platform.run.forceStop(group), BUNDLE_STOP_GRACE_MS);
+    if (requestGroup) platform.run.requestStop(group);
     const poll = () => {
       try {
         // The snapshot's ps process shares this group but has exited by the time we inspect its rows.
-        if (processRows().some(row => row.pgid === process.pid && row.pid !== process.pid &&
-          isLiveProcess(row) && platform.run.started(row.pid) !== null)) return;
+        if (platform.run.groupProcesses(group).some(pid => pid !== process.pid && platform.run.started(pid) !== null)) return;
       } catch { return; }
       if (worker && !finished) return;
       clearInterval(polling);

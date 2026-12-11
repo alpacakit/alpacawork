@@ -38,8 +38,8 @@ async function observe(env: NodeJS.ProcessEnv, name: string) {
       process.stdout.write(JSON.stringify({ pid: process.pid, cgroup: read('/proc/self/cgroup'),
         invocation: process.env.INVOCATION_ID ?? null }) + '\\n');
       process.stdin.resume(); process.stdin.on('end', () => process.exit(0));`;
-    const child = platform.run.spawnDetached(process.execPath, ['-e', script],
-      { env, stdio: ['pipe', 'pipe', 'inherit', held] }, name);
+    const { child } = platform.run.spawnGroup(process.execPath, ['-e', script],
+      { env, stdio: ['pipe', 'pipe', 'inherit', held] }, { unit: name });
     closeSync(held);
     const [line] = await once(child.stdout!, 'data') as [Buffer];
     const seen = JSON.parse(line.toString()) as { pid: number; cgroup: string | null; invocation: string | null };
@@ -85,7 +85,7 @@ test('scope path: a recorded unit stops with whatever left its group or moved to
       const away = idle(), inside = idle();
       process.stdout.write(JSON.stringify({ pid: process.pid, away: away.pid, inside: inside.pid, cgroup: require('node:fs').readFileSync('/proc/self/cgroup', 'utf8') }) + '\\n');
       setInterval(() => {}, 1000);`;
-    const child = platform.run.spawnDetached(process.execPath, ['-e', script], { env: scoped, stdio: ['ignore', 'pipe', 'inherit'] }, name);
+    const { child } = platform.run.spawnGroup(process.execPath, ['-e', script], { env: scoped, stdio: ['ignore', 'pipe', 'inherit'] }, { unit: name });
     // Listened for before anything stops it: the stop waits until its scope is empty, by when the exit has happened.
     const exited = once(child, 'exit') as Promise<[number | null, NodeJS.Signals | null]>;
     const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -96,9 +96,9 @@ test('scope path: a recorded unit stops with whatever left its group or moved to
       const mount = readFileSync('/proc/self/mounts', 'utf8').split('\n').map(row => row.split(' ')).find(row => row[2] === 'cgroup2')![1]!;
       nested = join(mount, /^0::(\/.*)$/m.exec(seen.cgroup)![1]!, 'nested');
       mkdirSync(nested); writeFileSync(join(nested, 'cgroup.procs'), String(seen.inside));
-      await platform.run.stopUnitOthers({ scope: seen.cgroup, ours: other => other !== name });
+      await platform.run.cleanupManagerScope({ scope: seen.cgroup, ours: other => other !== name });
       assert.ok(alive(seen.pid) && alive(seen.away) && alive(seen.inside), 'a unit not named as ours is left alone');
-      await platform.run.stopUnitOthers({ scope: seen.cgroup, ours: other => other === name });
+      await platform.run.cleanupManagerScope({ scope: seen.cgroup, ours: other => other === name });
       // Its parent killed too, the children that left are reaped by whoever adopted them.
       for (const until = performance.now() + 2000; (alive(seen.away) || alive(seen.inside)) && performance.now() < until;) await delay(50);
       assert.ok(!alive(seen.away), 'what left the group stops with the unit');
@@ -112,7 +112,7 @@ test('scope path: a recorded unit stops with whatever left its group or moved to
 
 /** How a launch of `command` ends at once: spawn's error code, or the exit status of what did start. */
 async function outcome(command: string, env: NodeJS.ProcessEnv) {
-  const child = platform.run.spawnDetached(command, [], { env, stdio: 'ignore' }, unit());
+  const { child } = platform.run.spawnGroup(command, [], { env, stdio: 'ignore' }, { unit: unit() });
   return Promise.race([once(child, 'error').then(([error]) => (error as NodeJS.ErrnoException).code),
     once(child, 'exit').then(([code]) => `exit ${code}`)]);
 }

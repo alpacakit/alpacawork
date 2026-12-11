@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { platform } from './dist/index.js';
+import { serviceEventName } from './dist/platform/windows-service.js';
+import { requestWindowsStop } from './dist/platform/windows-events.js';
 import { serviceFixture } from './service-fixture.mjs';
 
 const root = process.env.ALPACAWORK_WINDOWS_TEST_ROOT;
@@ -97,7 +99,7 @@ test('a third process sees ownership on both sides of the manager handoff', asyn
 
 test('a named Job contains detached children and grandchildren until the stop sequence ends', async t => {
   const marker = join(area(t), 'tree');
-  const agent = run.spawnGroup(process.execPath, [fixture, 'tree', marker], { stdio: ['pipe', 'ignore', 'inherit'] });
+  const { child: agent, group } = run.spawnGroup(process.execPath, [fixture, 'tree', marker], { stdio: ['pipe', 'ignore', 'inherit'] });
   try {
     const pids = [];
     for (const role of ['tree', 'child', 'grandchild']) {
@@ -105,16 +107,14 @@ test('a named Job contains detached children and grandchildren until the stop se
       const pid = await until(() => existsSync(path) && Number(readFileSync(path, 'utf8')));
       pids.push(pid);
     }
-    const group = { pid: agent.pid, started: run.started(agent.pid) };
     assert(group.started && run.scope(agent.pid));
     assert.equal(group.started, run.started(agent.pid));
     assert.equal(run.bootId(), run.bootId());
-    pids.push(agent.pid);
     assert(run.processes().some(row => row.pid === agent.pid && row.command.includes(marker)));
-    const members = run.groupMembers(agent.pid).map(row => row.pid);
+    const members = run.groupProcesses(group);
     assert(pids.every(pid => members.includes(pid)), 'every descendant belongs to the Job');
     assert.equal(run.forceStop({ ...group, started: String(BigInt(group.started) + 1n) }), false);
-    assert(run.requestStop(group));
+    assert.equal(run.requestStop(group), 'requested');
     await until(() => existsSync(marker + '.requested'));
     assert(pids.every(pid => run.started(pid) !== null));
     const exited = once(agent, 'exit');
@@ -123,6 +123,29 @@ test('a named Job contains detached children and grandchildren until the stop se
     await until(() => pids.every(pid => run.started(pid) === null));
     assert.equal(run.groupAlive(group), false);
   } finally { await stop(agent); }
+});
+
+test('an external command has no stop listener and inherits the original standard handles', async t => {
+  const marker = join(area(t), 'external');
+  const { child, group } = run.spawnGroup(process.execPath, [fixture, 'tree', marker, 'stdio'],
+    { stdio: ['pipe', 'pipe', 'inherit'] }, { externalEntry: join(kit, 'backend', 'windows-run.js') });
+  try {
+    assert(group?.started);
+    const pids = [];
+    for (const role of ['tree', 'child', 'grandchild']) {
+      const path = marker + '.' + role;
+      pids.push(await until(() => existsSync(path) && Number(readFileSync(path, 'utf8'))));
+    }
+    const reply = once(child.stdout, 'data');
+    child.stdin.write('inherited pipe');
+    assert.equal(String((await reply)[0]), 'inherited pipe');
+    assert.equal(run.requestStop(group), 'unavailable');
+    const exited = once(child, 'exit');
+    assert(run.forceStop(group));
+    await exited;
+    await until(() => pids.every(pid => run.started(pid) === null));
+    assert.equal(run.requestStop(group), 'gone');
+  } finally { await stop(child); }
 });
 
 test('replacing an open file retries and a release pointer switches in one publication', async t => {
@@ -196,6 +219,7 @@ test('the host preserves the real path, rejects unsafe names and checks user own
   assert(paths.validName('作業メモ.md'));
   assert.equal(user.owner(), process.env.ALPACAWORK_WINDOWS_TEST_SID);
   assert.equal(user.home({ HOME: dir }), homedir());
+  assert.equal(user.isSandboxed(), false);
   assert.equal(user.owns(join(dir, 'Mixed Case'), { directory: true }), true);
   assert.equal(user.owns(kit, { directory: true }), false);
 });
@@ -234,7 +258,7 @@ test('a direct serve drains on request while its detached manager stays alive', 
         { stdio: ['ignore', 'ignore', 'inherit'] }, fd, 'fixture');
     } finally { closeSync(fd); }
     await until(() => existsSync(managerReady));
-    const request = service.requestStop(serviceName);
+    const request = requestWindowsStop(serviceEventName(serviceName));
     assert(request);
     try { await until(() => request.drained()); } finally { request.close(); }
     assert.equal(readFileSync(ready + '.drained', 'utf8'), 'drained');

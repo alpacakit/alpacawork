@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { isLiveProcess, processRows } from '@alpacawork/core';
+import { isLiveProcess, processRows } from '../packages/core/dist/platform/posix-process.js';
 import {
   recoverAutomationBundle, runAutomationBundle, type BundleCallbacks, type BundleIdentity, type BundleLaunch,
 } from '@alpacawork/backend/test-dist/automations/bundle-process.js';

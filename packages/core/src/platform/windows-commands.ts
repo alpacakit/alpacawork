@@ -86,6 +86,7 @@ export const windowsCommands: HostAdapter['commands'] = {
       throw Object.assign(new Error(`Unsupported executable type: ${file}`), { code: 'ENOEXEC' });
     return { command: file, args: [...args], ...options };
   },
+  fileLimit() { throw new Error('Per-file size limits are unavailable for Windows commands'); },
   npmDirectory: prefix => prefix,
   browser: url => ({ command: systemExecutable('rundll32.exe'), args: ['url.dll,FileProtocolHandler', url] }),
   childEnvironment,

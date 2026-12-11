@@ -52,13 +52,13 @@ export function builtReleases(releases: string): string[] {
  * The processes running `release`, by its own path (Run managers, and CLI shims that resolve `current` before
  * they start) and, with `links`, by `current` or `previous` (serve's service names `current`).
  */
-type HostProcess = { pid: number; command: string };
+import type { HostProcess } from '@alpacawork/core';
 export function users(release: string, processes: HostProcess[] = platform.run.processes(), links = true): HostProcess[] {
   const releases = dirname(release);
   const named = links ? (['current', 'previous'] as const).filter(link => linkTarget(releases, link) === release)
     .map(link => join(releases, link)) : [];
   const prefixes = [release, ...named].map(path => path + sep);
-  return processes.filter(({ command }) => prefixes.some(prefix => command.includes(prefix)));
+  return processes.filter(({ command, unreadable }) => unreadable || prefixes.some(prefix => command.includes(prefix)));
 }
 
 /**

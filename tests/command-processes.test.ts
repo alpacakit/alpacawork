@@ -6,7 +6,7 @@ import { platform } from '@alpacawork/core';
 import { CommandWatch } from '@alpacawork/backend/test-dist/runs/command-watch.js';
 
 test('no-scope collector finds root descendants and their native PID incarnations; the watch signals only the command', { timeout: 10000 }, async () => {
-  const child = platform.run.spawnDetached(process.execPath, ['-e', `
+  const { child } = platform.run.spawnGroup(process.execPath, ['-e', `
     const {spawn}=require('node:child_process');
     const resident=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});
     const command=spawn('/bin/bash',['-c','sleep 30'],{detached:true,stdio:'ignore'});
@@ -41,7 +41,7 @@ test('no-scope collector finds root descendants and their native PID incarnation
 test('Linux fallback rechecks candidate ancestry and age with the PID incarnation', { skip: process.platform !== 'linux' }, async t => {
   const { linuxRun } = await import('../packages/core/dist/platform/linux-process.js');
   const { posixRun } = await import('../packages/core/dist/platform/posix-process.js');
-  const child = platform.run.spawnDetached(process.execPath, ['-e', 'setTimeout(()=>{},8000)'], { stdio: 'ignore' });
+  const { child } = platform.run.spawnGroup(process.execPath, ['-e', 'setTimeout(()=>{},8000)'], { stdio: 'ignore' });
   try {
     await once(child, 'spawn');
     // Simulate ps naming an old child whose PID now belongs outside the tree. The old age and

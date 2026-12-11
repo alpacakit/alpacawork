@@ -8,7 +8,6 @@ export class TerminationSequence {
   private killed: number | null = null;
   constructor(private readonly graceMs: number) {}
   get killedAt(): number | null { return this.killed; }
-  forced(now: number): void { this.killed = now; }
   next(now: number): 'SIGTERM' | 'SIGKILL' | null {
     if (this.termAt === null) { this.termAt = now; return 'SIGTERM'; }
     if (this.killed !== null || now - this.termAt < this.graceMs) return null;
@@ -18,23 +17,25 @@ export class TerminationSequence {
 
 /** Group authority and post-KILL confirmation belong to the group caller, not to the signal sequence. */
 async function terminateGroup(group: ProcessGroup, observe: () => ReturnType<typeof processGroupState>, graceMs = 10_000): Promise<boolean> {
-  const sequence = new TerminationSequence(graceMs);
-  for (;;) {
-    const state = observe();
-    if (state === 'gone') return true;
-    if (state === 'unknown') return false;
-    const now = performance.now(), signal = sequence.next(now);
-    if (signal === 'SIGTERM' && !platform.run.requestStop(group)) {
-      const current = observe();
-      if (current !== 'owned') return current === 'gone';
-      platform.run.forceStop(group);
-      sequence.forced(now);
+  const initial = observe();
+  if (initial !== 'owned') return initial === 'gone';
+  const requested = platform.run.requestStop(group);
+  if (requested === 'gone') return true;
+  const wait = async (duration: number) => {
+    const deadline = performance.now() + duration;
+    let state = observe();
+    while (state === 'owned' && performance.now() < deadline) {
+      await delay(100);
+      state = observe();
     }
-    if (signal === 'SIGKILL') platform.run.forceStop(group);
-    if (sequence.killedAt !== null && now - sequence.killedAt >= 10_000)
-      throw new Error(`Agent process group ${group.pid} remains after SIGKILL`);
-    await delay(100);
-  }
+    return state;
+  };
+  const beforeForce = requested === 'requested' ? await wait(graceMs) : observe();
+  if (beforeForce !== 'owned') return beforeForce === 'gone';
+  platform.run.forceStop(group);
+  const afterForce = await wait(10_000);
+  if (afterForce === 'owned') throw new Error(`Agent process group ${group.pid} remains after forced stop`);
+  return afterForce === 'gone';
 }
 
 /** The manager owns its child handle and observes its group throughout shutdown. */
@@ -48,6 +49,6 @@ export function terminateRecordedGroup(identity: Parameters<typeof processGroupS
   return terminateGroup({ ...identity, pid: identity.group }, () => {
     const state = observe();
     // POSIX may retain group IDs while an external reaper still holds zombies.
-    return state !== 'gone' && !platform.run.groupMembers(identity.group).length ? 'gone' : state;
+    return state !== 'gone' && !platform.run.groupProcesses({ ...identity, pid: identity.group }).length ? 'gone' : state;
   }, graceMs);
 }

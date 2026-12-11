@@ -1,8 +1,8 @@
 import { managerLockDescriptor, managerStdio } from './manager-lock.js';
-import { execFileSync, spawn, type SpawnOptions } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { fstatSync } from 'node:fs';
 import { hasCode } from '../errors.js';
-import type { RunProcess, HostAdapter } from './types.js';
+import type { RunProcess, HostAdapter, SpawnedGroup } from './types.js';
 
 /**
  * Zombies and exiting processes no longer execute. Darwin's ps marks an exiting process (P_WEXIT) with an `E`
@@ -37,34 +37,21 @@ export function processDescendants<T extends { pid: number; parent: number }>(ro
   return rows.filter(row => owned.has(row.pid));
 }
 
-export async function spawnInheritedManager(run: Pick<HostAdapter['run'], 'spawnDetached'>, command: string,
+export function spawnDetached(command: string, args: readonly string[], options: SpawnOptions): ChildProcess {
+  return spawn(command, [...args], { ...options, detached: true });
+}
+export function captureGroup(child: ChildProcess, started: HostAdapter['run']['started']): SpawnedGroup {
+  return { child, group: child.pid === undefined ? null : { pid: child.pid, started: started(child.pid) } };
+}
+
+export async function spawnInheritedManager(detach: (command: string, args: readonly string[], options: SpawnOptions, unit?: string) => ChildProcess, command: string,
   args: readonly string[], options: SpawnOptions, lock: number, unit: string) {
-  const child = run.spawnDetached(command, args, { ...options, stdio: managerStdio(options, lock) }, unit);
+  const child = detach(command, args, { ...options, stdio: managerStdio(options, lock) }, unit);
   await new Promise<void>((resolve, reject) => { child.once('error', reject); child.once('spawn', resolve); });
   return child;
 }
 
-/**
- * A detached POSIX child leads a process group, which can outlive its manager. launchd stops only a job's own
- * process group, so on macOS this also outlives serve's job; `unit` has nothing more to do.
- */
-export const posixRun: HostAdapter['run'] = {
-  spawnDetached(command: string, args: readonly string[], options: SpawnOptions) {
-    return spawn(command, [...args], { ...options, detached: true });
-  },
-  spawnGroup(command, args, options) { return this.spawnDetached(command, args, options); },
-  groupAlive: group => posixRun.signalGroup(group.pid, 0),
-  requestStop: group => posixRun.signalGroup(group.pid, 'SIGTERM'),
-  forceStop: group => posixRun.signalGroup(group.pid, 'SIGKILL'),
-  inEnclosingJob: () => false,
-  transferManagerLock(command, args, options, lock, unit) {
-    return spawnInheritedManager(this, command, args, options, lock, unit);
-  },
-  async receiveManagerLock() {
-    if (!fstatSync(managerLockDescriptor).isFile()) throw new Error('Manager lock fd 3 is missing');
-  },
-  groupMembers: group => processRows().filter(p => p.pgid === group && isLiveProcess(p)),
-  signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
+export function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
     if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error(`Invalid process group: ${pid}`);
     try { process.kill(-pid, signal); return true; }
     catch (error) {
@@ -86,9 +73,27 @@ export const posixRun: HostAdapter['run'] = {
       throw new Error(`Cannot ${signal} process group ${pid}; live PID ${members.filter(isLiveProcess).map(p => p.pid).join(', ')}` +
         ` (ps pid stat: ${states})`, { cause: error });
     }
+  }
+
+/**
+ * A detached POSIX child leads a process group, which can outlive its manager. launchd stops only a job's own
+ * process group, so on macOS this also outlives serve's job; `unit` has nothing more to do.
+ */
+export const posixRun: HostAdapter['run'] = {
+  spawnGroup(command, args, options) { return captureGroup(spawnDetached(command, args, options), this.started); },
+  groupAlive: group => signalGroup(group.pid, 0),
+  requestStop: group => signalGroup(group.pid, 'SIGTERM') ? 'requested' : 'gone',
+  forceStop: group => signalGroup(group.pid, 'SIGKILL'),
+  enterGroup() { return { pid: process.pid, started: this.started(process.pid) }; },
+  transferManagerLock(command, args, options, lock, unit) {
+    return spawnInheritedManager(spawnDetached, command, args, options, lock, unit);
   },
+  async receiveManagerLock() {
+    if (!fstatSync(managerLockDescriptor).isFile()) throw new Error('Manager lock fd 3 is missing');
+  },
+  groupProcesses: group => processRows().filter(p => p.pgid === group.pid && isLiveProcess(p)).map(p => p.pid),
   // Nothing places a process in a unit of its own here: it has only its group, which its starter stops.
-  stopUnitOthers: () => Promise.resolve(false),
+  cleanupManagerScope: () => Promise.resolve(false),
   environment: [],
   processes() {
     return execFileSync('ps', ['-xww', '-o', 'pid=,command='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
