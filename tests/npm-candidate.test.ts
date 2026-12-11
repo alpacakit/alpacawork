@@ -517,7 +517,7 @@ test('managed npm cleanup uses the platform process-group Owner and reports sign
   const signal = platform.run.forceStop, calls: number[] = [];
   const script = join(f.root, 'exit.cjs'); writeFileSync(script, 'process.stdout.write("{}");');
   try {
-    platform.run.forceStop = group => { calls.push(group.pid); return signal(group); };
+    platform.run.forceStop = group => { calls.push(group.pid); return signal.call(platform.run, group); };
     const request = { nodeExecutable: process.execPath, npmCli: script, args: [], cwd: f.root, environment: {}, maxStdoutBytes: 1024 };
     assert.equal((await runNpmProcess(request)).ok, true); assert(calls.length > 0);
     platform.run.forceStop = () => { throw Error('synthetic signal fault'); };
