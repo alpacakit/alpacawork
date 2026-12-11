@@ -1,0 +1,70 @@
+name: macOS desktop comparison
+
+on:
+  push:
+    branches: [desktop-electron-prototype]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-comparison-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  comparison:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      ELECTRON_SOURCE: 0abe371d2d39b79327b71b56315e12bc55e61397
+      TAURI_SOURCE: ef0c250e3453ce879f9d4407b9aa7b32266fe47c
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install dependencies and build the shared server
+        run: |
+          test "$(uname -m)" = arm64
+          git diff --exit-code "$ELECTRON_SOURCE" HEAD -- apps packages
+          git diff --exit-code "$TAURI_SOURCE" "$ELECTRON_SOURCE" -- apps/backend apps/web
+          corepack enable
+          pnpm install --frozen-lockfile --config.package-import-method=copy
+          pnpm build:packages
+          pnpm build:apps
+          pnpm build:web
+
+      - name: Build the Tauri comparison app
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/tauri-source" "$TAURI_SOURCE"
+          cd "$RUNNER_TEMP/tauri-source"
+          pnpm --filter @alpacawork/desktop install --frozen-lockfile
+          rustup toolchain install
+          # Preserve the ARM64 linker's Mach-O signature. Skip bundle signing.
+          pnpm --filter @alpacawork/desktop tauri build --ci --bundles app \
+            --no-sign --no-binary-patching \
+            --config '{"productName":"alpacawork Tauri Comparison","identifier":"io.github.alpacakit.alpacawork.compare","bundle":{"resources":null}}'
+
+      - name: Assemble and open both apps from the archive
+        run: |
+          kit="$RUNNER_TEMP/alpacawork-desktop-comparison"
+          tauri="$RUNNER_TEMP/tauri-source/target/release/bundle/macos/alpacawork Tauri Comparison.app"
+          node scripts/desktop-comparison/assemble.mjs "$kit" "$tauri"
+          ditto -c -k --keepParent "$kit" "$RUNNER_TEMP/alpacawork-desktop-comparison.zip"
+          ditto -x -k "$RUNNER_TEMP/alpacawork-desktop-comparison.zip" "$RUNNER_TEMP/extracted"
+          kit="$RUNNER_TEMP/extracted/alpacawork-desktop-comparison"
+          "$kit/Open Electron.command" --smoke
+          "$kit/Open Tauri.command" --smoke
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alpacawork-desktop-comparison-macos-arm64
+          path: ${{ runner.temp }}/alpacawork-desktop-comparison.zip
+          if-no-files-found: error
+          retention-days: 30
