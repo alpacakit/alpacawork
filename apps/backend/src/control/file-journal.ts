@@ -59,11 +59,11 @@ const pathParts = (path: string) => {
   if (!parts.every(structuralSegment)) throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid managed file path', undefined, { reason: { kind: 'invalid_managed_file_path' } });
   return parts;
 };
-const assertCreatablePath = (path: string) => {
+const assertCreatablePath = (path: string, display = path) => {
   if (!pathParts(path).every(part => platform.paths.validName(part)))
     throw new Problem(PROBLEM_CODE.unsafePath,
-      `${path} uses a name this PC does not allow (characters < > : " | ? *, a trailing dot or space, or a reserved name such as CON). Choose a different name`,
-      undefined, { reason: { kind: 'file_name_not_allowed_on_host', path } });
+      `${display} uses a name this PC does not allow (characters < > : " | ? *, a trailing dot or space, or a reserved name such as CON). Choose a different name`,
+      undefined, { reason: { kind: 'file_name_not_allowed_on_host', path: display } });
 };
 const overlaps = (a: string, b: string) => {
   const left = a.split('/'), right = b.split('/');
@@ -192,7 +192,10 @@ export class FileJournal {
     if (input.bytes.length > MAX_FILE_BYTES) throw new Problem(PROBLEM_CODE.tooLarge, 'File exceeds size limit', undefined, { reason: { kind: 'file_exceeds_size_limit' } });
     const existing = this.existing(input.opId, input.fingerprint, 'put');
     if (existing) return existing as FileOutcome<T>;
-    if (input.expectedDigest === null) assertCreatablePath(input.path);
+    if (input.expectedDigest === null) {
+      const display = input.task ? input.path.slice(taskFolder(input.task.id).length + 1) : input.path;
+      assertCreatablePath(input.path, display);
+    }
     const writer = new FileWriter(this.root);
     let stage: string;
     try {
@@ -547,10 +550,6 @@ export class FileJournal {
   putTaskFile<T>(input: { task: string; name: string; opId: string; bytes: Buffer;
     expectedDigest?: string; result: T; fingerprintKey?: unknown; grant: WriteGrant }): FileOutcome<T> {
     const path=this.taskPath(input.task,input.name,true), digest=fileDigest(input.bytes);
-    if (input.expectedDigest === undefined && input.name.split('/').some(part => !platform.paths.validName(part)))
-      throw new Problem(PROBLEM_CODE.unsafePath,
-        `${input.name} uses a name this PC does not allow (characters < > : " | ? *, a trailing dot or space, or a reserved name such as CON). Choose a different name`,
-        undefined, { reason: { kind: 'file_name_not_allowed_on_host', path: input.name } });
     const uuid=this.taskLocation(input.task,true).uuid;
     const fp=fingerprint(['file.put',uuid,input.fingerprintKey ?? input.name,
       input.fingerprintKey === undefined ? input.expectedDigest ?? null : null,digest]);

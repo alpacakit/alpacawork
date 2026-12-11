@@ -198,6 +198,7 @@ export class FileWriter {
     const file = join(parent, name);
     const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
     try {
+      platform.user.restrictPrivate(file);
       let position = 0;
       while (position < data.length) {
         const n = writeSync(fd, data, position, data.length - position, null);
@@ -208,7 +209,6 @@ export class FileWriter {
     } finally {
       closeSync(fd);
     }
-    platform.user.restrictPrivate(file);
   }
   /** Publish a completed new file in this workspace, with no replacement of any existing entry. */
   createFile(parent: string, name: string, data: Buffer): void {
