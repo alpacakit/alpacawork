@@ -4,7 +4,6 @@ import { cpSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join, relative } from 'node:path';
 import { createServer } from 'vite';
-import { createOriginal, copyWorkspace, profiles } from '../dev-fixtures/fixture.ts';
 
 const [, , output] = process.argv;
 const kit = join(realpathSync(dirname(output)), basename(output));
@@ -14,7 +13,6 @@ const backend = join(runtime, 'server');
 const desktop = join(root, 'apps/desktop');
 const electronBinary = createRequire(join(desktop, 'package.json'))('electron');
 const electronApp = dirname(dirname(dirname(electronBinary)));
-const seed = 'synthetic-v1';
 
 mkdirSync(runtime, { recursive: true });
 execFileSync('/usr/bin/ditto', [electronApp, join(runtime, 'Electron.app')]);
@@ -46,12 +44,6 @@ try {
   await vite.close();
 }
 
-const original = createOriginal({ ...profiles.perf, seed }, join(dirname(kit), 'comparison-fixture-cache'));
-const workspace = join(dirname(kit), 'comparison-fixture-copy');
-copyWorkspace(original.root, workspace);
-for (const path of ['.alpacawork/alpacawork.sqlite', 'config.yaml']) {
-  cpSync(join(workspace, path), join(runtime, 'fixture', path));
-}
 cpSync(new URL('./launch.mjs', import.meta.url), join(runtime, 'launch.mjs'));
 for (const [label, engine] of [['Electron', 'electron'], ['Tauri', 'tauri']]) {
   writeFileSync(join(kit, `Open ${label}.command`), `#!/bin/bash
@@ -64,6 +56,6 @@ writeFileSync(join(kit, 'Versions.txt'), [
   `Electron source: ${process.env.ELECTRON_SOURCE}`,
   `Tauri source: ${process.env.TAURI_SOURCE}`,
   `Kit source: ${execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()}`,
-  `Data: ${seed}, perf profile`,
+  'Data: synthetic-v1, perf profile',
 ].join('\n') + '\n');
 console.log(`Assembled ${relative(root, kit)}`);
