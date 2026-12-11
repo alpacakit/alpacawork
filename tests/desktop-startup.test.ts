@@ -3,12 +3,11 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
-import { connectionRequest, initialMethod } from '../apps/desktop/src/connection.js';
 import { pageSettings } from '../apps/desktop/src/messages.js';
 
 test('the bundled startup page can load its language on WebKit without Object.hasOwn', () => {
   const hasOwn = Object.getOwnPropertyDescriptor(Object, 'hasOwn');
-  const document = { documentElement: { lang: '' } };
+  const document = { documentElement: { lang: '' }, querySelectorAll: () => [] };
   Reflect.deleteProperty(Object, 'hasOwn');
   Object.defineProperty(globalThis, 'document', { configurable: true, value: document });
   try {
@@ -19,18 +18,6 @@ test('the bundled startup page can load its language on WebKit without Object.ha
     if (hasOwn) Object.defineProperty(Object, 'hasOwn', hasOwn);
     Reflect.deleteProperty(globalThis, 'document');
   }
-});
-
-test('connection settings start on the saved method and never save an empty URL', () => {
-  assert.equal(initialMethod({ current: null }, ''), 'auto');
-  assert.equal(initialMethod({ current: 'http://192.168.1.20:5499/' }, ''), 'manual');
-  assert.equal(initialMethod({ current: null }, 'notInstalled'), 'manual');
-
-  assert.deepEqual(connectionRequest('manual', '  '), { issue: 'required' });
-  assert.deepEqual(connectionRequest('manual', ' http://h:1/ '), {
-    command: 'connect_server_url', args: { url: 'http://h:1/' },
-  });
-  assert.deepEqual(connectionRequest('auto', 'http://h:1/'), { command: 'use_automatic_connection' });
 });
 
 test('the first-run screen retries discovery and opens settings while a server address is needed', async context => {
@@ -59,10 +46,6 @@ test('the first-run screen retries discovery and opens settings while a server a
     await import('../apps/desktop/src/waiting.js');
     await setImmediate();
     const settings = document.querySelector<HTMLButtonElement>('#settings')!;
-    const status = document.getElementById('status')!;
-    assert.equal(status.hidden, true);
-    assert.equal(document.getElementById('retry')!.hidden, true);
-
     assert.equal(commands.at(-1), 'open_waiting_connection_settings');
     settings.click();
     assert.equal(commands.at(-1), 'open_waiting_connection_settings');
@@ -70,13 +53,16 @@ test('the first-run screen retries discovery and opens settings while a server a
     localState = 'stopped';
     context.mock.timers.tick(3000);
     await setImmediate();
-    assert.equal(status.hidden, false);
-    assert.equal(status.dataset.state, 'waiting');
+    assert.equal(commands.at(-1), 'local_server_status');
+    assert.equal(commands.filter(command => command === 'open_waiting_connection_settings').length, 2);
 
     localState = 'serving';
     window.dispatchEvent(new window.Event('alpacawork:retry-connection'));
     await setImmediate();
-    assert.equal(status.dataset.state, 'connected');
+    const afterConnection = commands.length;
+    context.mock.timers.tick(15_000);
+    await setImmediate();
+    assert.equal(commands.length, afterConnection);
   } finally {
     for (const key of Object.keys(globals)) {
       if (original[key]) Object.defineProperty(globalThis, key, original[key]);

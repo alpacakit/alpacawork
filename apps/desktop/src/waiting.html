@@ -5,29 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>alpacawork</title>
     <link rel="stylesheet" href="style.css" />
-    <link rel="stylesheet" href="waiting.css" />
     <script type="module" src="waiting.js"></script>
   </head>
-  <body class="waiting">
-    <main class="connection-waiting">
-      <h1 id="waitingTitle" tabindex="-1">Waiting for the server</h1>
-      <p class="hint">
-        <span id="waitingHint">Opens automatically when the server responds.</span>
-        <span id="waitingSwitch">To use another server, change it in Connection settings.</span>
-      </p>
-      <div class="status" id="status" data-state="waiting">
-        <span class="indicator" aria-hidden="true"></span>
-        <!-- Every state's words share one cell, so the row keeps the size of the longest and nothing moves when it changes. -->
-        <span class="status-text" id="statusText">
-          <span id="state">Retrying automatically</span>
-        </span>
-      </div>
+  <body>
+    <main class="screen">
+      <img class="mark" src="icon.png" alt="" />
+      <h1 id="starting-title" tabindex="-1"><span class="spin" aria-hidden="true"></span><span data-text="starting"></span></h1>
+      <p class="sub" data-text="startingHint"></p>
+      <p id="message" class="msg" role="alert"></p>
       <div class="actions">
-        <button id="settings" type="button">Connection settings</button>
-        <button id="retry" type="button" class="primary">Try again now</button>
-        <p id="message" class="message" role="alert"></p>
+        <button id="settings" class="quiet left" type="button" data-text="changeAddress"></button>
       </div>
-      <p id="announce" class="visually-hidden" role="status"></p>
     </main>
   </body>
 </html>

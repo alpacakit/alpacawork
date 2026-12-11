@@ -1,139 +1,136 @@
-import { connectionRequest, initialMethod, savedMethod } from './connection.js';
 import { pageSettings } from './messages.js';
-
-const { invoke } = window.__TAURI__.core;
-const form = document.getElementById('connection-form');
-const methods = document.getElementById('methods');
-const address = document.getElementById('address');
-const notice = document.getElementById('notice');
-const message = document.getElementById('message');
-const addressMessage = document.getElementById('address-message');
-const save = document.getElementById('save');
-const cancel = document.getElementById('cancel');
+import * as shell from './shell.js';
 const params = new URLSearchParams(location.search);
-const { text } = pageSettings(params);
-const firstRun = params.get('issue') === 'notInstalled';
+const { text, locale } = pageSettings(params);
+const byId = (id) => document.getElementById(id);
+const address = byId('address');
+const form = byId('remote');
+const connect = byId('connect');
+const progress = byId('progress');
+const cancel = byId('cancel');
+const screens = document.querySelectorAll('.screen');
+let current;
+let firstRun = params.get('firstRun') === '1';
 
-for (const id of ['title', 'legend', 'auto', 'manual', 'cancel', 'save']) {
-  document.getElementById(id).textContent = text[id];
-}
-for (const id of ['auto', 'manual']) {
-  document.getElementById(`${id}-hint`).textContent = text[`${id}Hint`];
-}
-for (const badge of document.querySelectorAll('.in-use')) badge.textContent = text.inUse;
-
-let busy = false;
-let edited = false;
-
-function say(element, key) {
-  element.textContent = key && Object.prototype.hasOwnProperty.call(text, key) ? text[key] : '';
-}
-
-// Address problems sit under the field; everything else under the choices, next to the button that caused it.
-function showIssue(issue) {
-  const addressIssue = issue === 'invalid' || issue === 'required';
-  address.setAttribute('aria-invalid', String(addressIssue));
-  say(addressMessage, addressIssue ? issue : '');
-  say(message, addressIssue ? '' : issue);
+function show(id, focus = true) {
+  current = id;
+  for (const screen of screens) screen.hidden = screen.id !== id;
+  if (focus) byId(id).querySelector('h1').focus();
 }
 
-function chosen() {
-  return form.elements.method.value;
+function showAddressError(reason) {
+  const message = reason ? text[reason] : '';
+  if (message) address.setAttribute('aria-invalid', 'true');
+  else address.removeAttribute('aria-invalid');
+  byId('address-message').textContent = message;
 }
 
-function radio(method) {
-  return document.getElementById(`method-${method}`);
+function showRemote() {
+  firstRun = false;
+  showAddressError();
+  show('remote');
 }
 
-function showChoice() {
-  for (const option of methods.querySelectorAll('.method')) {
-    option.dataset.chosen = String(option.dataset.method === chosen());
-  }
-}
-
-function setEditable(enabled) {
-  methods.disabled = save.disabled = cancel.disabled = !enabled;
-}
-
-async function close() {
+async function closeSettings() {
   try {
-    await invoke('close_connection_settings');
+    await shell.closeSettings();
   } catch {
-    showIssue('close');
+    if (current === 'remote') showAddressError('unreachable');
+    else showFailure('other');
   }
 }
 
-cancel.addEventListener('click', close);
-window.addEventListener('alpacawork:local-server-connected', () => {
-  if (firstRun && !edited && !busy) void close();
-});
-document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !event.isComposing && !cancel.disabled) void close();
-});
-form.addEventListener('change', () => {
-  edited = true;
-  showChoice();
-});
-// Clicking or typing in the address chooses it; passing through it with Tab does not.
-for (const type of ['click', 'input']) {
-  address.addEventListener(type, () => {
-    edited = true;
-    radio('manual').checked = true;
-    showChoice();
-  });
+function showFailure(reason) {
+  const unsupported = reason === 'unsupported';
+  byId('failure-title').textContent = text[unsupported ? 'unsupported' : 'failed'];
+  byId('failure-hint').textContent = text[
+    unsupported ? 'unsupportedHint' : ['disk', 'network'].includes(reason) ? reason : 'other'
+  ];
+  byId('log-error').textContent = '';
+  byId('retry').hidden = unsupported;
+  byId('fallback').hidden = !unsupported;
+  show('failed');
 }
 
-try {
-  const settings = await invoke('read_server_url');
-  const issue = settings.readFailed ? 'read' : params.get('issue') ?? '';
-  const saved = savedMethod(settings);
-  if (saved && !firstRun) methods.querySelector(`[data-method="${saved}"] .in-use`).hidden = false;
-  address.value = settings.current ?? '';
-  radio(initialMethod(settings, issue)).checked = true;
-  showChoice();
-  setEditable(true);
-  // On first launch no server is a starting point, not a failure.
-  if (issue === 'notInstalled') {
-    say(notice, 'localUnavailable');
+const steps = { download: 42, install: 67, setup: 90 };
+
+async function install() {
+  firstRun = false;
+  progress.removeAttribute('value');
+  byId('step').textContent = '';
+  cancel.disabled = false;
+  show('installing');
+  const result = await shell.installLocal(locale, (step) => {
+    progress.value = steps[step];
+    byId('step').textContent = text[step];
+  }).catch(() => 'other');
+  if (result === 'done') {
+    await closeSettings();
+  } else if (result === 'cancelled') {
+    show('choose');
   } else {
-    showIssue(issue);
+    showFailure(result);
   }
-  document.getElementById('title').focus();
-} catch {
-  showIssue('read');
 }
 
-// What the desktop side may reject with; anything else, such as an IPC fault, gets the general message.
-const failures = new Set(['invalid', 'open', 'navigate']);
+for (const button of document.querySelectorAll('[data-back]')) {
+  button.addEventListener('click', () => show('choose'));
+}
+byId('local').addEventListener('click', install);
+byId('retry').addEventListener('click', install);
+byId('use-remote').addEventListener('click', showRemote);
+byId('fallback').addEventListener('click', showRemote);
+byId('log').addEventListener('click', async () => {
+  byId('log-error').textContent = '';
+  try {
+    await shell.openInstallLog();
+  } catch {
+    byId('log-error').textContent = text.logFailed;
+  }
+});
+cancel.addEventListener('click', async () => {
+  cancel.disabled = true;
+  try {
+    await shell.cancelInstall();
+  } catch {
+    cancel.disabled = false;
+  }
+});
 
-/** Runs one connection change at a time; the form stays open if the command fails. */
-async function connect() {
-  if (busy) return;
-  const method = chosen();
-  const request = connectionRequest(method, address.value);
-  say(notice, '');
-  if (request.issue) {
-    showIssue(request.issue);
+address.addEventListener('input', () => showAddressError());
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (connect.disabled) return;
+  const url = address.value.trim();
+  if (!url) {
+    showAddressError('invalid');
     address.focus();
     return;
   }
-  busy = true;
-  setEditable(false);
-  showIssue('');
+  showAddressError();
+  const controls = form.querySelectorAll('button, input');
+  for (const control of controls) control.disabled = true;
+  connect.querySelector('.spin').hidden = false;
   try {
-    const changed = await invoke(request.command, request.args);
-    if (changed) await close();
-    else showIssue('');
-  } catch (issue) {
-    showIssue(failures.has(issue) ? issue : 'saveFailed');
+    if (await shell.connectServerUrl(url)) await closeSettings();
+  } catch (error) {
+    const reasons = ['invalid', 'unreachable', 'notAlpacawork'];
+    showAddressError(reasons.includes(error) ? error : 'unreachable');
   } finally {
-    busy = false;
-    setEditable(true);
-    (method === 'manual' ? address : radio(method)).focus();
+    for (const control of controls) control.disabled = false;
+    connect.querySelector('.spin').hidden = true;
+    if (address.hasAttribute('aria-invalid')) address.focus();
   }
-}
+});
 
-form.addEventListener('submit', event => {
-  event.preventDefault();
-  void connect();
+shell.onLocalServerConnected(() => {
+  if (firstRun && current === 'choose') void closeSettings();
+});
+
+byId('use-remote').disabled = true;
+show('choose', false);
+shell.readServerUrl().then((url) => {
+  if (url) address.value = url;
+}).catch(() => {}).finally(() => {
+  byId('use-remote').disabled = false;
 });

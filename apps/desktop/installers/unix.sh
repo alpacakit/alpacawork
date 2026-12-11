@@ -1,0 +1,103 @@
+#!/bin/sh
+# The caller reads protocol lines on stdout. Keep child output in the private log.
+set -eu
+umask 077
+lang=$1
+log=$2
+exec 3>&1
+exec >>"$log" 2>&1
+
+fail() {
+    printf 'fail %s\n' "$1" >&3
+    exit 1
+}
+
+step() {
+    printf 'step %s\n' "$1" >&3
+    printf '\n%s\n' "$1"
+}
+
+check_space() {
+    # Allow room for the downloaded archive, extracted runtime and the npm install.
+    available=$(df -Pk "$1" | awk 'NR == 2 { print $4 }')
+    if [ -n "$available" ] && [ "$available" -lt 524288 ]; then
+        fail disk
+    fi
+}
+
+version=v24.16.0
+case "$(uname -s):$(uname -m)" in
+    Darwin:arm64)
+        platform=darwin-arm64
+        sha256=39189dab4eeb15706c424af0ac08a3044c9e48f7db12a7d77f6b7aafc7dd5df6
+        ;;
+    Linux:x86_64)
+        platform=linux-x64
+        sha256=2faf6a387e9b62b888e21c54f01249fb27537ffecf1842f29f4c919d0a59a0ff
+        ;;
+    *)
+        fail unsupported
+        ;;
+esac
+
+archive=node-${version}-${platform}
+data=${XDG_DATA_HOME:-$HOME/.local/share}/alpacawork/desktop-node
+node=$data/$archive
+config=${XDG_CONFIG_HOME:-$HOME/.config}/alpacawork/installation.json
+package=${ALPACAWORK_DESKTOP_PACKAGE:-alpacawork}
+
+printf '\nInstaller started: %s\nNode %s (%s) in %s\n' "$(date)" "$version" "$platform" "$node"
+mkdir -p "$data"
+# A cancelled download can leave staging behind. Publish only a verified extraction.
+staging=$data/.download
+if [ -d "$staging" ]; then
+    rm -r -- "$staging"
+fi
+if [ ! -x "$node/bin/node" ]; then
+    step download
+    check_space "$data"
+    mkdir "$staging"
+    trap 'rm -r -- "$staging"' EXIT
+    trap 'exit 1' HUP INT TERM
+    if curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 \
+        "https://nodejs.org/dist/$version/$archive.tar.gz" -o "$staging/$archive.tar.gz" 3>&-; then
+        :
+    else
+        case "$?" in
+            5|6|7|18|22|28|35|47|51|52|55|56|60) fail network ;;
+            *) exit 1 ;;
+        esac
+    fi
+    # shasum ships with macOS, sha256sum with Linux.
+    (
+        cd "$staging"
+        if [ "$platform" = darwin-arm64 ]; then
+            printf '%s  %s\n' "$sha256" "$archive.tar.gz" | shasum -a 256 -c
+        else
+            printf '%s  %s\n' "$sha256" "$archive.tar.gz" | sha256sum -c
+        fi
+        tar -xzf "$archive.tar.gz"
+        mv "$archive" "$node"
+    )
+    rm -r -- "$staging"
+    trap - EXIT HUP INT TERM
+fi
+
+if [ ! -x "$node/bin/alpacawork" ] || [ "$(cat "$node/.package" 2>/dev/null || :)" != "$package" ]; then
+    step install
+    check_space "$node"
+    rm -f -- "$node/.setup-complete"
+    PATH="$node/bin:$PATH" "$node/bin/npm" install -g --prefix "$node" -- "$package" 3>&-
+    printf '%s\n' "$package" > "$node/.package.pending"
+    mv "$node/.package.pending" "$node/.package"
+fi
+
+# Setup can publish installation.json before it finishes. Keep its success checkpoint separately.
+if [ ! -s "$config" ] || [ "$(cat "$node/.setup-complete" 2>/dev/null || :)" != "$config" ]; then
+    step setup
+    # Keep any output from shell startup files in the log. Only the final PATH is captured.
+    login_path=$("${SHELL:-/bin/sh}" -lc 'printf "%s\n" "$PATH" >&4' 4>&1 >&2 3>&-)
+    PATH="$node/bin:${login_path:-$PATH}" "$node/bin/alpacawork" setup --yes --lang "$lang" --no-open 3>&-
+    printf '%s\n' "$config" > "$node/.setup-complete.pending"
+    mv "$node/.setup-complete.pending" "$node/.setup-complete"
+fi
