@@ -36,12 +36,12 @@ function inJob(processHandle = api.currentProcess(), job = 0) {
   return Boolean(result[0]);
 }
 
-function joinNewJob(name) {
+function joinNewJob(name, killOnClose) {
   const job = check(api.createJob(null, name), 'CreateJobObjectW');
   try {
     // JOBOBJECT_EXTENDED_LIMIT_INFORMATION (x64): LimitFlags at offset 16.
     const limits = Buffer.alloc(144);
-    limits.writeUInt32LE(0x2000, 16); // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    limits.writeUInt32LE(killOnClose ? 0x2000 : 0, 16); // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
     check(api.setJob(job, 9, limits, limits.length), 'SetInformationJobObject');
     check(api.assignJob(job, api.currentProcess()), 'AssignProcessToJobObject');
     return job;

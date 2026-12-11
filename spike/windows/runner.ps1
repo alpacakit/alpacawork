@@ -16,6 +16,7 @@ $nodeHome = Split-Path -Parent $nodeSource
 $userScript = Join-Path $Kit 'user.ps1'
 $localUser = $null
 $secret = $null
+$grantedBatch = $false
 $eventLog = 'Microsoft-Windows-TaskScheduler/Operational'
 $eventStart = Get-Date
 $eventConfig = Get-WinEvent -ListLog $eventLog
@@ -115,7 +116,25 @@ try {
 
     if ($finished) {
         $tryPassword = $true
-        foreach ($mode in 'plain', 'detached', 'terminate', 'close') {
+        try {
+            # Only the disposable user's batch logon right changes. The unmodified
+            # account has already run the self-registration trials above.
+            . (Join-Path $PSScriptRoot 'batch-right.ps1')
+            [SpikeBatchRight]::Set($ExpectedSid, $true)
+            $grantedBatch = $true
+            Write-Host "BATCH SeBatchLogonRight granted by administrator to $ExpectedSid"
+        } catch {
+            Show-Exception $_
+        }
+        foreach ($mode in 'plain', 'detached', 'terminate', 'close', 'close-control') {
+            if ($mode -eq 'close-control') {
+                if (Test-Path -LiteralPath (Join-Path $Data 'measured-password-close')) {
+                    Measure-Tree $mode 'password' $secret
+                } elseif (Test-Path -LiteralPath (Join-Path $Data 'measured-system-close')) {
+                    Measure-Tree $mode 'system'
+                }
+                continue
+            }
             if (Test-Path -LiteralPath (Join-Path $Data "measured-s4u-$mode")) { continue }
             if ($tryPassword) {
                 Write-Host "FALLBACK mode=$mode controller=administrator payload=$Account"
@@ -145,6 +164,14 @@ try {
     Get-ScheduledTask | Where-Object { $_.TaskName -like "$Tag-*" } | ForEach-Object {
         Stop-ScheduledTask -InputObject $_ -ErrorAction SilentlyContinue
         Unregister-ScheduledTask -InputObject $_ -Confirm:$false -ErrorAction Continue
+    }
+    if ($grantedBatch) {
+        try {
+            [SpikeBatchRight]::Set($ExpectedSid, $false)
+            Write-Host "BATCH SeBatchLogonRight revoked for $ExpectedSid"
+        } catch {
+            Show-Exception $_
+        }
     }
     if ($localUser) {
         Get-CimInstance -ClassName Win32_UserProfile -Filter "SID='$($localUser.SID.Value)'" |

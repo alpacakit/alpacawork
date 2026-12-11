@@ -6,6 +6,9 @@ const { api, check, inJob, joinNewJob } = require('./win32.cjs');
 const [dir, mode, role = 'parent'] = process.argv.slice(2);
 const record = path.join(dir, `${role}.json`);
 const log = path.join(dir, 'tree.log');
+const namedJob = ['terminate', 'close', 'close-control'].includes(mode);
+const detached = mode !== 'plain';
+const killOnClose = mode !== 'close-control';
 const jobName = `AlpacaSpike-${path.basename(path.dirname(dir))}-${path.basename(dir)}`;
 
 function writeEvent(event) {
@@ -32,19 +35,18 @@ function presentInJob(name) {
 
 try {
   const before = inJob();
-  const ownJob = role === 'parent' && ['terminate', 'close'].includes(mode)
-    ? joinNewJob(jobName) : null;
-  const member = ['terminate', 'close'].includes(mode) ? presentInJob(jobName) : null;
-  const identity = role === 'parent'
-    ? execFileSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' }).trim()
-    : undefined;
-  const state = { role, pid: process.pid, before, after: inJob(), member, identity };
+  const ownJob = role === 'parent' && namedJob ? joinNewJob(jobName, killOnClose) : null;
+  const member = namedJob ? presentInJob(jobName) : null;
+  const whoami = category => execFileSync('whoami.exe', [category, '/fo', 'csv', '/nh'], { encoding: 'utf8' }).trim();
+  const identity = role === 'parent' ? whoami('/user') : undefined;
+  const adminGroup = role === 'parent' ? whoami('/groups').includes('S-1-5-32-544') : undefined;
+  const state = { role, pid: process.pid, before, after: inJob(), member, identity, adminGroup, detached };
   fs.writeFileSync(record, JSON.stringify(state));
   writeEvent(state);
 
   // Assign the root before creating either descendant.
-  if (role === 'parent') start('child', mode === 'detached');
-  if (role === 'child') start('grandchild', mode === 'detached');
+  if (role === 'parent') start('child', detached);
+  if (role === 'child') start('grandchild', detached);
 
   const timer = setInterval(() => {
     if (ownJob && mode === 'terminate' && fs.existsSync(path.join(dir, 'terminate'))) {

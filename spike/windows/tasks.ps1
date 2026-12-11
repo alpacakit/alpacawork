@@ -34,25 +34,6 @@ function New-NodeTaskAction([string]$Directory, [string]$Mode) {
     New-ScheduledTaskAction -Execute $NodeExe -Argument ('"{0}" "{1}" {2}' -f $TreeScript, $Directory, $Mode) -WorkingDirectory $Kit
 }
 
-function Write-LogonTaskXml([string]$File, $Action) {
-    @"
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <Triggers>
-    <LogonTrigger><Enabled>true</Enabled><UserId>$ExpectedSid</UserId></LogonTrigger>
-  </Triggers>
-  <Principals>
-    <Principal id="OwnUser">
-      <UserId>$ExpectedSid</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel>
-    </Principal>
-  </Principals>
-  <Settings><AllowStartOnDemand>true</AllowStartOnDemand></Settings>
-  <Actions Context="OwnUser">
-    <Exec><Command>$($Action.Execute)</Command><Arguments>$($Action.Arguments)</Arguments><WorkingDirectory>$Kit</WorkingDirectory></Exec>
-  </Actions>
-</Task>
-"@ | Set-Content -LiteralPath $File -Encoding UTF8
-}
-
 function Test-LogonTask([string]$Kind) {
     $name = "$Tag-logon-$Kind"
     $dir = Join-Path $Data "logon-$Kind"
@@ -69,7 +50,9 @@ function Test-LogonTask([string]$Kind) {
             if ($status -ne 0) { return }
         } elseif ($Kind -eq 'schtasks-xml') {
             $xml = Join-Path $dir 'task.xml'
-            Write-LogonTaskXml $xml $action
+            $source = Join-Path $Data 'logon-export.xml'
+            $definition = Get-Content -LiteralPath $source -Raw
+            $definition.Replace('logon-powershell', 'logon-schtasks-xml') | Set-Content -LiteralPath $xml -Encoding Unicode
             $status = Invoke-SchedulerCli @('/Create', '/TN', $name, '/XML', $xml)
             if ($status -ne 0) { return }
         } else {
@@ -78,6 +61,8 @@ function Test-LogonTask([string]$Kind) {
             Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Principal $principal |
                 Out-Null
             Write-Host "REGISTER successful $name"
+            Export-ScheduledTask -TaskName $name |
+                Set-Content -LiteralPath (Join-Path $Data 'logon-export.xml') -Encoding Unicode
         }
         Show-TaskState $name
         if ($usesCli) {
