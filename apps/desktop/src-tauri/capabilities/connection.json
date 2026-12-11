@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "connection-settings",
-  "description": "Only the bundled connection form can change the server address.",
+  "description": "Only the bundled connection window can install or change the server.",
   "local": true,
   "webviews": ["connection"],
-  "permissions": ["allow-read-server-url", "allow-use-automatic-connection", "allow-connect-server-url", "allow-close-connection-settings"]
+  "permissions": ["allow-read-server-url", "allow-install-local-server", "allow-cancel-local-install", "allow-open-install-log", "allow-connect-server-url", "allow-close-connection-settings"]
 }

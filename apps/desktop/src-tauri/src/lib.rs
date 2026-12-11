@@ -2,16 +2,20 @@
 
 mod address;
 mod connection;
+mod installer;
 mod local_discovery;
 #[cfg(target_os = "macos")]
 mod pinch_zoom;
 
 use std::error::Error;
+use std::io::Write;
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use connection::{Connection, Phase, ServerConnection, Target};
+use installer::{Adapter, Installer, Outcome, Step};
 use local_discovery::LocalDiscovery;
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_os = "macos"))]
@@ -28,6 +32,7 @@ const CONNECTION_WINDOW: &str = "connection";
 const CONNECTION_MENU: &str = "connection-settings";
 const RELOAD_MENU: &str = "reload";
 const WAITING_PAGE: &str = "waiting.html";
+const ONBOARDING_SIZE: tauri::LogicalSize<f64> = tauri::LogicalSize::new(540.0, 480.0);
 // Keep the webview's fallback error text readable before any server theme is known.
 const INITIAL_BACKGROUND: Color = Color(118, 118, 118, 255);
 
@@ -47,7 +52,9 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             set_window_background,
             set_window_theme,
             read_server_url,
-            use_automatic_connection,
+            install_local_server,
+            cancel_local_install,
+            open_install_log,
             connect_server_url,
             close_connection_settings
         ])
@@ -56,7 +63,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             if event.id() == CONNECTION_MENU {
                 let app = app.clone();
                 tauri::async_runtime::spawn_blocking(move || {
-                    if let Err(error) = show_connection_settings(&app, "", "", "") {
+                    if let Err(error) = show_connection_settings(&app, "", "", false) {
                         report_error("open connection settings", &error);
                     }
                 });
@@ -71,6 +78,9 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 && window.state::<ConnectionChange>().0.load(Ordering::Acquire)
             {
                 api.prevent_close();
+                if window.label() == CONNECTION_WINDOW {
+                    window.state::<Installer>().cancel();
+                }
                 return;
             }
             if window.label() == MAIN_WINDOW
@@ -89,10 +99,13 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             app.manage(connection);
             app.manage(Mutex::new(()));
             app.manage(ConnectionChange::default());
+            app.manage(Installer::default());
+            app.manage(StartupWindow::default());
             let main =
                 WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::App(WAITING_PAGE.into()))
                     .title("alpacawork")
-                    .inner_size(1280.0, 800.0)
+                    .inner_size(ONBOARDING_SIZE.width, ONBOARDING_SIZE.height)
+                    .center()
                     .min_inner_size(480.0, 360.0)
                     .background_color(INITIAL_BACKGROUND)
                     .initialization_script(include_str!("webview.js"))
@@ -127,7 +140,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             #[cfg(not(any(target_os = "linux", target_os = "macos")))]
             let _ = main;
             if !issue.is_empty() {
-                show_connection_settings(app.handle(), "", "", issue)?;
+                show_connection_settings(app.handle(), "", "", false)?;
             }
             Ok(())
         })
@@ -401,7 +414,7 @@ fn show_connection_settings(
     app: &AppHandle,
     locale: &str,
     theme: &str,
-    issue: &str,
+    first_run: bool,
 ) -> tauri::Result<()> {
     let creation = app.state::<Mutex<()>>();
     let _guard = creation.lock().expect("connection window creation lock");
@@ -411,7 +424,11 @@ fn show_connection_settings(
 
     let query = Url::parse_with_params(
         "app:/",
-        [("lang", locale), ("theme", theme), ("issue", issue)],
+        [
+            ("lang", locale),
+            ("theme", theme),
+            ("firstRun", if first_run { "1" } else { "" }),
+        ],
     )
     .expect("connection window query");
     let page = format!("index.html?{}", query.query().unwrap_or_default());
@@ -427,13 +444,13 @@ fn show_connection_settings(
     let color = if dark {
         Color(7, 9, 12, 255)
     } else {
-        Color(244, 246, 249, 255)
+        Color(235, 239, 247, 255)
     };
     let builder = WebviewWindowBuilder::new(app, CONNECTION_WINDOW, WebviewUrl::App(page.into()))
         .title("alpacawork")
         .parent(&parent)?
         .center()
-        .inner_size(540.0, 480.0)
+        .inner_size(ONBOARDING_SIZE.width, ONBOARDING_SIZE.height)
         .min_inner_size(480.0, 480.0)
         .background_color(color)
         // The settings document never navigates or opens other pages.
@@ -461,14 +478,14 @@ async fn open_connection_settings(
     locale: String,
     dark: bool,
 ) -> Result<(), &'static str> {
-    connection_settings(&app, &locale, dark, "")
+    connection_settings(&app, &locale, dark, false)
 }
 
 fn connection_settings(
     app: &AppHandle,
     locale: &str,
     dark: bool,
-    issue: &str,
+    first_run: bool,
 ) -> Result<(), &'static str> {
     // Window creation from an IPC callback must run off the UI thread on Windows.
     let locale = match locale {
@@ -476,7 +493,7 @@ fn connection_settings(
         _ => "",
     };
     let theme = if dark { "dark" } else { "light" };
-    show_connection_settings(app, locale, theme, issue).map_err(|error| {
+    show_connection_settings(app, locale, theme, first_run).map_err(|error| {
         report_error("open connection settings", &error);
         "open"
     })
@@ -492,12 +509,12 @@ async fn open_waiting_connection_settings(
     if !is_waiting(&window) {
         return Err("open");
     }
-    let issue = if first_run.unwrap_or(false) {
-        "notInstalled"
-    } else {
-        ""
-    };
-    connection_settings(window.app_handle(), &locale, dark, issue)
+    connection_settings(
+        window.app_handle(),
+        &locale,
+        dark,
+        first_run.unwrap_or(false),
+    )
 }
 
 #[tauri::command]
@@ -556,28 +573,21 @@ fn apply_window_background(window: &WebviewWindow, color: Color) -> tauri::Resul
     Ok(())
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ServerUrl {
-    current: Option<String>,
-    read_failed: bool,
-}
-
 #[tauri::command]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "Tauri injects the settings state"
 )]
-fn read_server_url(connection: State<'_, Connection>) -> ServerUrl {
+fn read_server_url(connection: State<'_, Connection>) -> Option<String> {
     let current = connection.load();
     if let Err(error) = &current {
         report_error("read saved server URL", error);
     }
-    ServerUrl {
-        read_failed: current.is_err(),
-        current: current.ok().flatten().map(String::from),
-    }
+    current.ok().flatten().map(String::from)
 }
+
+#[derive(Default)]
+struct StartupWindow(AtomicBool);
 
 #[derive(Default)]
 struct ConnectionChange(AtomicBool);
@@ -599,14 +609,96 @@ impl Drop for ConnectionChangeGuard<'_> {
     }
 }
 
+fn install_log(app: &AppHandle) -> tauri::Result<PathBuf> {
+    Ok(app.path().app_log_dir()?.join("install.log"))
+}
+
 #[tauri::command]
-async fn use_automatic_connection(
+async fn install_local_server(
     window: WebviewWindow,
     connection: State<'_, Connection>,
-) -> Result<bool, &'static str> {
-    let change = window.state::<ConnectionChange>();
+    lang: String,
+    progress: tauri::ipc::Channel<Step>,
+) -> Result<Outcome, &'static str> {
+    let app = window.app_handle();
+    let change = app.state::<ConnectionChange>();
     let guard = change.begin()?;
-    accept_connection(&window, &connection, None, guard).await
+    let installer = app.state::<Installer>();
+    let mut installation = installer.begin().ok_or("install")?;
+    let server = app.state::<ServerConnection>();
+    let already_serving = matches!(
+        local_discovery::discover(&server).await,
+        LocalDiscovery::Serving { .. }
+    );
+    if installation.is_cancelled() {
+        return Ok(Outcome::Cancelled);
+    }
+    if !already_serving {
+        let adapter = Adapter::for_os(std::env::consts::OS);
+        let log = install_log(app).map_err(|error| {
+            report_error("locate the installer log", &error);
+            "install"
+        })?;
+        let Some(script) = adapter.script() else {
+            let _ = installer::open_log(&log).and_then(|mut file| {
+                writeln!(file, "Desktop installation is unavailable on {adapter:?}")
+            });
+            return Ok(Outcome::Unsupported);
+        };
+        let script = app
+            .path()
+            .resolve(script, tauri::path::BaseDirectory::Resource)
+            .map_err(|error| {
+                report_error("locate the installer", &error);
+                "install"
+            })?;
+        let lang = match lang.as_str() {
+            "ja" | "es" | "pt-BR" | "zh-CN" => lang.as_str(),
+            _ => "en",
+        };
+        let outcome = installation
+            .run(adapter, &script, lang, &log, |step| {
+                let _ = progress.send(step);
+            })
+            .await
+            .unwrap_or_else(|error| {
+                report_error("run the installer", &error);
+                let _ = installer::open_log(&log).and_then(|mut file| writeln!(file, "{error}"));
+                Outcome::Other
+            });
+        if outcome != Outcome::Done {
+            return Ok(outcome);
+        }
+    }
+    drop(installation);
+    let accepted = accept_connection(&window, &connection, None, guard).await?;
+    Ok(if accepted {
+        Outcome::Done
+    } else {
+        Outcome::Cancelled
+    })
+}
+
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects installer state"
+)]
+fn cancel_local_install(installer: State<'_, Installer>) {
+    installer.cancel();
+}
+
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects the app handle"
+)]
+fn open_install_log(app: AppHandle) -> Result<(), &'static str> {
+    let path = install_log(&app).map_err(|_| "open")?;
+    open::that_detached(path).map_err(|error| {
+        report_error("open the installer log", &error);
+        "open"
+    })
 }
 
 #[tauri::command]
@@ -721,6 +813,14 @@ fn navigate_server(main: &WebviewWindow, url: Url) -> Result<(), &'static str> {
         report_error("reset window theme", &error);
     }
     let navigation = if is_waiting(main) {
+        if url != waiting_url()
+            && !main.state::<StartupWindow>().0.swap(true, Ordering::AcqRel)
+            && let Err(error) = main
+                .set_size(tauri::LogicalSize::new(1280.0, 800.0))
+                .and_then(|()| main.center())
+        {
+            report_error("size the workspace window", &error);
+        }
         // The waiting page is a launch surface and must not become a Back
         // destination in the workspace.
         let address = serde_json::to_string(url.as_str()).expect("URL serializes as a string");
