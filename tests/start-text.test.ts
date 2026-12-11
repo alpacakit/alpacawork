@@ -165,7 +165,7 @@ test('a continuation repeats the project policy only when a project of the chain
     assert.ok((await launch(w, work, { responsible, mode: 'continue', since })).includes(`${POLICY}\nNone since your previous request.`));
 });
 
-test('the system instructions name the role and the user\'s saved language, and say to open skills again after a compaction', async t => {
+test('the system instructions name the role and the user\'s saved language, and say to read skills again after a compaction', async t => {
   const w = await workspace(t);
   const work = await w.create('Work', w.project), line = languageLine('fr-CA');
   assert.match(line, /^Language: fr-CA \(French\)\./);
@@ -174,7 +174,7 @@ test('the system instructions name the role and the user\'s saved language, and 
   assert.match(member, new RegExp(`^You are a member of task ${work} .*Do not change the task's values`));
   for (const text of [owner, member]) {
     assert.ok(text.includes(line));
-    assert.match(text, /compacted.*skill.*again/);
+    assert.match(text, /After every compaction.*read again the skills/);
   }
   assert.equal((await instructionsOf(w, work)).includes('Language:'), false);
 });
