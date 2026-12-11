@@ -777,8 +777,10 @@ test('work a child went on with after an answer is asked by whoever sent the req
   // Asked by the parent's owner, not by the child's own earlier Run, so its report goes back to the parent.
   assert.deepEqual([seatOf(more.asker)?.role, seatOf(more.asker)?.task], ['owner', 'T1']);
   assert.equal(more.report?.at, at(19));
+  assert.equal(more.requests[0]?.askerRun, 'R1');
   // The child's line is drawn for each of its Runs, from when each started.
-  assert.deepEqual(work.working.filter(span => seatOf(span.seat)?.task === 'T2').map(span => [span.from, span.to]), [[at(2), at(5)], [at(7), at(20)]]);
+  assert.deepEqual(work.working.filter(span => seatOf(span.seat)?.task === 'T2').map(span => [span.from, span.to, span.request]),
+    [[at(2), at(5), 'ask'], [at(7), at(20), 'more']]);
 });
 
 test('an answer names the choices it was read as naming when it came, by their names as asked', () => {

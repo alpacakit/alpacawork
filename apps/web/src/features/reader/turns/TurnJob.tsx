@@ -70,7 +70,7 @@ export const WorkDetailRow = memo(function WorkDetailRow({ row, sender, receiver
 });
 
 function sameContent(a: WorkRow, b: WorkRow) {
-  if (a.kind === "request" && b.kind === "request") return a.job === b.job && a.request === b.request && a.starts === b.starts && a.previous === b.previous;
+  if (a.kind === "request" && b.kind === "request") return a.job === b.job && a.request === b.request && a.previous === b.previous && a.workingSince === b.workingSince;
   if (a.kind === "report" && b.kind === "report") return a.job === b.job && a.result?.verdict === b.result?.verdict
     && a.result?.judge === b.result?.judge && a.result?.next === b.result?.next;
   if (a.kind === "record" && b.kind === "record") return a.row === b.row && a.verdict === b.verdict && a.used === b.used;
@@ -96,7 +96,7 @@ function JobRow({ row, sender, receiver, home, reading, open, onOpenChange, emph
   const text = compact([failure, failure !== words && words].filter(Boolean).join(" · "));
   const more = !failed && !!(request?.more || report?.more);
   const used = !sending && (row.job.skills.length > 0 || row.job.mcp.length > 0);
-  const working = sending && row.starts?.to === null ? row.starts : null;
+  const workingSince = sending ? row.workingSince : undefined;
   const assignee = sending ? receiver : sender;
   const model = assignee && seatModelLabel(assignee);
   const events = sending && request?.id === row.job.request?.id ? row.job.conversation : [];
@@ -109,7 +109,7 @@ function JobRow({ row, sender, receiver, home, reading, open, onOpenChange, emph
     ? <span className="line-clamp-2 text-soft">{reason}{verdict?.next?.later && <>{reason && " · "}{t("turns.flow.nextTurn")}</>}</span> : null;
   const renderText = (words: string) => <ReportBody text={words} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />;
   const fields = <dl className="flow-detail-fields text-xs">
-    {working && <><dt>{t("turns.flow.status")}</dt><dd><WorkingTag since={working.from} /><span className="ml-1 text-soft">{clock(working.from)}</span></dd></>}
+    {workingSince && <><dt>{t("turns.flow.status")}</dt><dd><WorkingTag since={workingSince} /><span className="ml-1 text-soft">{clock(workingSince)}</span></dd></>}
     {assignee && <><dt>{t("turns.flow.assignee")}</dt><dd><SeatMark role={assignee.role} />{name(assignee)}{model && <AgentLabel label={model} agent={assignee.agent ?? undefined} mark />}</dd></>}
     {events.length > 0 && <><dt>{t("turns.flow.conversation")}</dt><dd><ConversationEvents events={events} /></dd></>}
     {request?.answers && <><dt>{t("reportFeed.row.kind.answer")}</dt><dd>{t("turns.requestAnswer", { title: request.answers.title })}</dd></>}
@@ -123,7 +123,7 @@ function JobRow({ row, sender, receiver, home, reading, open, onOpenChange, emph
   </dl>;
   return <DetailRow rowKey={row.key} at={row.at} kind={kind} sender={sender} receiver={receiver}
     firstRequest={firstRequest} initialAgent={request?.initialAgent} recipient={receiver ? name(receiver) : undefined}
-    text={text} afterRecipient={handoff} leading={result ? <ResultTag kind={result.kind} judge={judgeName} /> : working ? <WorkingTag since={working.from} /> : undefined}
+    text={text} afterRecipient={handoff} leading={result ? <ResultTag kind={result.kind} judge={judgeName} /> : workingSince ? <WorkingTag since={workingSince} /> : undefined}
     outcome={tail} tone={failed ? "var(--error)" : undefined} verdict={verdict?.code} emphasized={emphasized} summary={summary}
     addressed={{ job: request?.id ?? (row.job.requests.some(each => each.id === row.job.id) ? undefined : row.job.id), piece: row.job.id, run: report?.run, open: request ? "request" : "report" }}
     more={!!assignee || !!verdict || !!more} replacesPreview={!!text && (!!assignee || !!verdict || more)}
@@ -200,7 +200,7 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
         : agent && <AgentMark name={agent} model={seat?.modelId ?? undefined} />}
     </span>;
   };
-  const lead = <>
+  const lead = <span className="flex min-w-0 flex-1 flex-col">
     <span data-flow-first className="flex min-h-5 min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-soft">
       <time dateTime={at || undefined} className="flex-none tabular-nums">{at && clock(at)}</time>
       <span className="flex-none" style={{ color: tone }}>{kind}</span>
@@ -212,12 +212,11 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
           : labelOf(receiver, receiverName, recipient, firstRequest)}</span>}
       {afterRecipient && <span className="min-w-0 text-soft">{afterRecipient}</span>}
       {leading}
-      {canOpen && <span className="ml-auto flex flex-none items-center"><DisclosureChevron open={shown} /></span>}
     </span>
     {text && (!handsOver || leaving) && <span ref={preview} data-turn-preview className={`min-w-0 wrap-anywhere text-sm ${shown ? "text-ink" : "text-row-words"} line-clamp-2 narrow:line-clamp-1`}>{text}</span>}
     {summary && <span className="sr-only">{summary}</span>}
-  </>;
-  const trigger = "flex w-full min-w-0 flex-col items-stretch text-left";
+  </span>;
+  const trigger = "flex w-full min-w-0 items-start gap-x-1.5 text-left";
   // Only a closed row that a press opens is lit when pointed at; open, its words are being read and stay on their ground.
   // Closed, a press anywhere on what is lit opens it, as on History's own rows (ReportFeed's WorkRow), but on a button or
   // a link of its own; its button stays the way in from the keyboard. Its ∨ stands out past the words' room by as much
@@ -231,7 +230,8 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
     <div className="min-w-0 pt-2.5 pb-2">
       {canOpen
         ? <button ref={button} type="button" data-turn-open={addressed?.open} aria-expanded={shown} onClick={() => toggleOpen(!shown)}
-          className={`${trigger} rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink`}>{lead}</button>
+          className={`${trigger} rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink`}>{lead}
+          <span className="flex h-5 shrink-0 items-center"><DisclosureChevron open={shown} /></span></button>
         : <div className={trigger}>{lead}</div>}
       {outcome && <div className="mt-0.5 min-w-0 text-xs text-soft">{outcome}</div>}
       {action}

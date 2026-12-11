@@ -123,10 +123,10 @@ test("each instruction in the same job opens its own words, including a reply to
   const instructions = rows.map(row => row.querySelector<HTMLButtonElement>('[data-turn-open="request"]')!);
   expect(instructions[0]!.textContent).toContain("reportFeed.row.kind.answer");
   expect(instructions[1]!.textContent).toContain("reportFeed.row.kind.request");
-  const heading = instructions[0]!.firstElementChild!.textContent;
+  const heading = instructions[0]!.querySelector("[data-flow-first]")!.textContent;
   fireEvent.click(instructions[0]!);
   expect(await findByText("Whole instruction joined")).toBeTruthy();
-  expect(instructions[0]!.firstElementChild!.textContent).toBe(heading);
+  expect(instructions[0]!.querySelector("[data-flow-first]")!.textContent).toBe(heading);
   fireEvent.click(instructions[1]!);
   expect(await findByText("Whole instruction 1")).toBeTruthy();
 });

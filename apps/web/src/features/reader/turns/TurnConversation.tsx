@@ -8,6 +8,7 @@ import { useTurnWords } from "./turn-words";
 
 type Event = TurnJob["conversation"][number];
 type Words = ReturnType<typeof useTurnWords>;
+export type ConversationGroup = { label: string; model: string; events: Event[] };
 
 function eventWords({ at, change }: Event, { clock, t }: Words) {
   if (change.change === "new") return {
@@ -48,8 +49,14 @@ export function useConversationSummary(events: readonly Event[]) {
     compacted > 0 && t("turns.flow.compactionCount", { count: compacted })].filter(Boolean).join(" · ");
 }
 
-export function ConversationHit({ mark, x, narrow, label, model, hitHeight }: {
+export function ConversationSummary({ events = [] }: { events?: readonly Event[] }) {
+  const summary = useConversationSummary(events);
+  return summary && <span className="block text-soft">{summary}</span>;
+}
+
+export function ConversationHit({ mark, x, narrow, label, model, hitHeight, nearby }: {
   mark: PlacedMark; x: number; narrow: boolean; label: string; model: string; hitHeight: number;
+  nearby: readonly ConversationGroup[];
 }) {
   const id = useId(), target = useRef<HTMLButtonElement>(null), tip = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -73,7 +80,7 @@ export function ConversationHit({ mark, x, narrow, label, model, hitHeight }: {
     place();
     const outside = (event: PointerEvent) => { if (!button.contains(event.target as Node) && !tooltip.contains(event.target as Node)) close(); };
     const scroll = (event: globalThis.Event) => { if (!tooltip.contains(event.target as Node)) close(); };
-    page.addEventListener("pointerdown", outside);
+    if (!narrow) page.addEventListener("pointerdown", outside);
     view.addEventListener("scroll", scroll, true);
     view.addEventListener("resize", close);
     return () => {
@@ -100,9 +107,15 @@ export function ConversationHit({ mark, x, narrow, label, model, hitHeight }: {
       onFocus={() => { if (target.current?.matches(":focus-visible")) setMode("preview"); }}
       onBlur={close} onClick={() => { clearTimeout(timer.current); setMode(mode === "pressed" ? "closed" : "pressed"); }}
     />
-    {shown && target.current && createPortal(<div ref={tip} id={id} role="tooltip" className="flow-conversation-tip text-xs shadow-float" data-narrow={narrow || undefined}>
-      <div className="mb-1 font-semibold">{label}{model && <span className="font-normal text-soft"> · {model}</span>}</div>
-      <ConversationEvents events={mark.events} />
-    </div>, target.current.ownerDocument.body)}
+    {shown && target.current && createPortal(<>
+      {narrow && <div aria-hidden className="fixed inset-0 z-(--layer-popover)" onPointerDown={event => event.preventDefault()} onClick={close} />}
+      <div ref={tip} id={id} role="tooltip" className="flow-conversation-tip text-xs shadow-float" data-narrow={narrow || undefined}>
+        {[{ label, model, events: mark.events }, ...nearby].map(({ label, model, events }, index) =>
+          <div key={index} className="not-first:mt-1.5 not-first:border-t not-first:border-line not-first:pt-1.5">
+            <div className="mb-1 font-semibold">{label}{model && <span className="font-normal text-soft"> · {model}</span>}</div>
+            <ConversationEvents events={events} />
+          </div>)}
+      </div>
+    </>, target.current.ownerDocument.body)}
   </>;
 }

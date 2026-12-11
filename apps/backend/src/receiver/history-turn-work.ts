@@ -401,7 +401,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
       if (caller.job) dependencies.add(caller.job.id);
       if (caller.run) {
         addSeat(workerRole(index, id, caller.run.task, caller.run.role === 'worker'), caller.run.task, caller.run);
-        mark([caller.run.agent, launchModelAndEffort(caller.run.launch)]);
+        mark([caller.run.id, caller.run.agent, launchModelAndEffort(caller.run.launch)]);
       } else {
         const parent = placementTask(index, request);
         const role = parent && workerRole(index, id, parent, false);
@@ -441,11 +441,12 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   if (!turn) return undefined;
   const seats = new Map<string, Seat>(), jobs: TurnJob[] = [], jobRuns = new Map<string, readonly TurnRun[]>();
   const notes: TurnNote[] = [], working: TurnWork['working'] = [];
-  const recordWorking = (lane: Seat, run: TurnRun, back = false) => {
+  const recordWorking = (lane: Seat, run: TurnRun) => {
     if (!run.started_at || run.pids.agent === null) return;
     const placement = lane.row.role === 'owner' || lane.row.role === 'member' ? run.placementId : undefined;
-    working.push({ seat: lane.row.key, ...(placement && { placement }), run: run.id, from: run.started_at,
-      to: endedByPlacementAt(index, run) ?? run.ended_at, back });
+    const request = run.task !== null ? index.requestFor(run.id)?.id : undefined;
+    working.push({ seat: lane.row.key, ...(placement && { placement }), run: run.id, ...(request && { request }),
+      from: run.started_at, to: endedByPlacementAt(index, run) ?? run.ended_at });
   };
   const { boundary } = turn;
   const facts = turnFacts(index, id, turn);
@@ -527,9 +528,6 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     }
     const own = job.task === id && role === 'owner';
     const ending = run && runEnding(index, run);
-    const raw = request && requestHeading(request.body);
-    const heading = raw && excerpt(raw.words, historyRequestLength, raw.more);
-    if (role === 'member' && heading?.words && lane.row.aim === null) lane.row.aim = heading.words;
     if (request) lane.placements.add(request.placementId);
     const conversation: TurnJob['conversation'] = [];
     if (run) {
@@ -541,8 +539,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
         else conversation.push({ at, change });
       }
       // Every seat's line is drawn while one of its Runs works, whichever request that Run was on.
-      const verdict = recorded(index, run)?.taken;
-      recordWorking(lane, run, sentBack(verdict) || verdict?.code === 'dropped');
+      recordWorking(lane, run);
     }
     const placed = request?.reason?.placed;
     const placedValue = placed ? { code: placed.code, note: placed.note ?? null } : null;
@@ -560,7 +557,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
       const asker = author.kind === 'placement' ? caller ? forRun(caller)
         : parent && index.bundles.has(parent) ? ownerSeat(parent) : seat('parent', parent ?? null) : bareAsker(author.kind);
       const placement = author.kind === 'placement' ? author.placementId : undefined;
-      return { asker: asker?.row.key ?? null, ...(placement && { askerPlacement: placement }) };
+      return { asker: asker?.row.key ?? null, ...(placement && { askerPlacement: placement }), ...(caller && { askerRun: caller.id }) };
     };
     const inherited = !own && !job.requests.length && run ? index.requestFor(run.id) : undefined;
     const requests = own ? [] : job.requests.map((instruction): NonNullable<TurnJob['request']> => {

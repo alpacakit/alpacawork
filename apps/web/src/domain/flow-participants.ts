@@ -24,10 +24,14 @@ export function flowParticipants(work: TurnWork): TurnWork {
   // Insertion order follows actual starts. An unstarted participant is added by its first request.
   const working = work.working.map(span => ({ ...span, seat: participant(span.seat, span.placement) }));
   const askerOf = (key: string | null, placement: string | undefined) => key === null ? null : participant(key, placement);
+  const latest = new Map<string, NonNullable<TurnWork["jobs"][number]["request"]>>();
   const jobs = work.jobs.map(job => {
-    const seat = participant(job.seat, job.placement), member = job.placement && placements.get(job.placement);
-    if (member && member.role === "member" && !member.aim) member.aim = job.request?.words ?? null;
+    const seat = participant(job.seat, job.placement);
     const requests = job.requests.map(request => ({ ...request, asker: askerOf(request.asker, request.askerPlacement) }));
+    for (const request of requests) {
+      const previous = latest.get(seat);
+      if (request.words && (!previous || Date.parse(request.at) >= Date.parse(previous.at))) latest.set(seat, request);
+    }
     return { ...job, seat, requests, request: requests[0] ?? null, asker: askerOf(job.asker, job.askerPlacement) };
   });
   const notes = work.notes.map(note => note.kind === "conversation" ? { ...note, seat: participant(note.seat, note.placement) } : note);
@@ -43,5 +47,9 @@ export function flowParticipants(work: TurnWork): TurnWork {
       return { ...job, requests, request: requests[0] ?? null, asker: resolveAsker(job.asker) };
     }),
     seats: [...work.seats.filter(seat => !expanded.has(seat.key)), ...placements.values()]
+      .map(seat => {
+        const request = latest.get(seat.key);
+        return request ? { ...seat, aim: request.words } : seat;
+      })
       .sort((a, b) => flowRoles.indexOf(a.role) - flowRoles.indexOf(b.role)) };
 }

@@ -18,7 +18,7 @@ export type WorkRow = {
   /** Whose row it is (its dot stands on their lane), and whom it was handed to. */
   seat: string | null; to: string | null;
 } & (
-  | { kind: "request"; job: TurnJob; request: Request; previous: TurnJob | null; starts: TurnWork["working"][number] | null }
+  | { kind: "request"; job: TurnJob; request: Request; previous: TurnJob | null; starts: TurnWork["working"][number] | null; workingSince?: string }
   | { kind: "report"; job: TurnJob; result: FlowResult | null }
   | { kind: "verdict"; job: TurnJob; verdict: TurnVerdict }
   /** A record of the Task between. `verdict`: the answer it is says how a result was taken, so that is said here and on no row of its own.
@@ -79,6 +79,7 @@ const byTime = (a: WorkRow, b: WorkRow) => a.at < b.at ? -1 : a.at > b.at ? 1 : 
 export function workRows(items: readonly WorkItem[], work: TurnWork): WorkRow[] {
   const jobs = new Map(work.jobs.map(job => [job.id, job]));
   const working = new Map(work.working.map(span => [span.run, span]));
+  const liveRequests = new Map(work.working.flatMap(span => span.to === null && span.request ? [[span.request, span] as const] : []));
   const results = new Map(work.jobs.map(job => [job.id, resultOf(job, work, jobs)]));
   const judged = new Map<string, { job: TurnJob; verdict: TurnVerdict }>();
   for (const job of work.jobs) for (const verdict of job.verdicts) {
@@ -121,11 +122,15 @@ export function workRows(items: readonly WorkItem[], work: TurnWork): WorkRow[] 
     const { job } = item, { report, ending, requests } = job, note = (of: "ending" | "used" | "placed", at: string) =>
       rows.push({ key: `${of}:${job.id}`, at, seat: job.seat, to: null, kind: "note", note: { of, job } });
     if (job.placed && (job.placed.code === "lighter" || job.placed.code === "exception")) note("placed", requests[0]?.at ?? job.at ?? jobTime(job));
-    for (const [index, request] of requests.entries()) rows.push({
-      key: `request:${job.id}:${request.id}`, at: request.at, seat: request.asker, to: job.seat, kind: "request", job, request,
-      previous: request.again?.job ? jobs.get(request.again.job) ?? null : null,
-      starts: index === 0 ? working.get(job.runs[0]!) ?? null : null,
-    });
+    for (const [index, request] of requests.entries()) {
+      const live = liveRequests.get(request.id);
+      rows.push({
+        key: `request:${job.id}:${request.id}`, at: request.at, seat: request.asker, to: job.seat, kind: "request", job, request,
+        previous: request.again?.job ? jobs.get(request.again.job) ?? null : null,
+        starts: index === 0 ? working.get(job.runs[0]!) ?? null : null,
+        workingSince: !report && !ending && live?.seat === job.seat ? live.from : undefined,
+      });
+    }
     if (report) rows.push({ key: `report:${job.id}`, at: report.at, seat: job.seat, to: job.asker, kind: "report", job, result: results.get(job.id) ?? null });
     if (ending) note("ending", ending.at);
     // Work with none of these: its Runs used something, and said nothing of it here.

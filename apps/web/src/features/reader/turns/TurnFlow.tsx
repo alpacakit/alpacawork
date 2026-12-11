@@ -9,14 +9,15 @@ import { useNarrow } from "@/state/view-store";
 import { flowParticipants } from "@/domain/flow-participants";
 import { seatsOfWork, workItems } from "@/domain/history-turns";
 import type { HistoryRow } from "@/domain/history-rows";
-import { conversationBySeat, workRows, type WorkRow } from "@/domain/work-rows";
-import { flowSizes } from "@/domain/turn-flow-layout";
+import { conversationBySeat, workRows, type ConversationMark, type WorkRow } from "@/domain/work-rows";
+import { flowSizes, workingAmong } from "@/domain/turn-flow-layout";
 import { keepPressedRow, noteExplicitScroll } from "../reading-position";
 import { lightRow } from "../scroll-report";
 import { Narrowing } from "./Narrowing";
 import { SeatNames, WorkDetailRow, type SeatName, type WorkReading } from "./TurnJob";
 import { ResultTag, SeatMark, seatModel, useTurnWords, WorkingTag } from "./turn-words";
-import { TurnFlowGraph, type FlowColumn, type GraphFocus } from "./TurnFlowGraph";
+import { TurnFlowTrack, type FlowColumn, type GraphFocus } from "./TurnFlowGraph";
+import { ConversationSummary } from "./TurnConversation";
 
 type Attention = { row: string } | { seat: string };
 const touches = (row: WorkRow, seat: string) => row.seat === seat || row.to === seat;
@@ -33,7 +34,6 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
   const [attention, setAttention] = useState<Attention | null>(null);
   const [available, setAvailable] = useState(0);
   const root = useRef<HTMLDivElement>(null);
-  const [host, setHost] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     const node = root.current;
     if (!node || typeof ResizeObserver === "undefined") return;
@@ -75,6 +75,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
   const seatName = useCallback((seat: TurnSeat): SeatName | null => names.get(seat.key) ?? null, [names]);
 
   const rows = useMemo(() => allRows.filter(row => filter === "@jobs" ? row.kind === "request" || row.kind === "report" || jobOf(row) !== null : !filter || touches(row, filter)), [allRows, filter]);
+  const spans = useMemo(() => filter ? workingAmong(work.working, rows) : work.working, [filter, rows, work.working]);
   const visibleColumns = useMemo(() => {
     if (!filter) return columns;
     const here = new Set(rows.flatMap(row => [row.seat, row.to]));
@@ -86,8 +87,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
   const budget = (available || (narrow ? 320 : 550)) * (narrow ? .46 : .53);
   const pitch = Math.min(size.pitch, Math.max(1, (budget - 2 * size.inset) / Math.max(1, count - 1)));
   const width = count ? 2 * size.inset + (count - 1) * pitch : 0;
-  const live = visibleColumns.some(column => column.since);
-  const active = visibleColumns.filter(({ seat, since }) => since && (seat.role === "member" || seat.role === "child")).length;
+  const active = visibleColumns.filter(column => column.since).length;
   const tallies = { adopted: 0, sentBack: 0, dropped: 0 };
   for (const row of rows) if (row.kind === "report" && row.result && row.result.kind !== "held") tallies[row.result.kind]++;
   const orders = allRows.length > 3;
@@ -123,7 +123,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
     }));
   }, []);
 
-  const now = live && <li data-flow-now className="flow-now text-xs"><span>{t("turns.flow.now")}</span></li>;
+  const now = active > 0 && <li data-flow-now className="flow-now text-xs"><span>{t("turns.flow.now")}</span></li>;
   return <div ref={root} data-turn-flow className="turn-lines @container px-4 pb-3 narrow:px-3" style={{
     "--lane-pitch": `${pitch}px`, "--lane-inset": `${size.inset}px`, "--turn-track": `${width}px`, "--flow-bar": `${size.bar}px`,
   } as CSSProperties} onPointerLeave={() => setAttention(null)}>
@@ -133,7 +133,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
           {active > 0 && <span className="flow-working-label text-xs"><span aria-hidden className="flow-working-bar" />{t("turns.head.working")} {active}</span>}
           {Object.entries(tallies).map(([kind, total]) => total > 0 && <ResultTag key={kind} kind={kind as keyof typeof tallies} count={total} />)}
         </div>}
-        <Heads columns={visibleColumns} all={columns} {...{ narrow, filter, focus, choose }} setAttention={setAttention} />
+        <Heads columns={visibleColumns} all={columns} {...{ narrow, filter, focus, choose, marks }} setAttention={setAttention} />
         <span data-lane-controls className="col-start-2 flex max-w-full min-w-0 items-center justify-self-end gap-x-2">
           {orders && <button type="button" data-flow-order onClick={() => { hold(); setOldFirst(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
             className="flex min-h-8 flex-none items-center gap-1 rounded-sm whitespace-nowrap text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11">
@@ -147,38 +147,24 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
             </Narrowing>}
         </span>
       </div> : <div aria-hidden className="-mx-4 border-t border-line narrow:-mx-3" />}
-    {ordered.length || live ? <SeatNames.Provider value={seatName}>
-      <div ref={setHost} className="relative isolate">
-        <ol className="m-0 list-none p-0" onPointerOver={event => {
-          if (event.pointerType === "touch") return;
-          if ((event.target as Element).closest("[data-flow-conversation]")) return;
-          const row = (event.target as Element).closest<HTMLElement>("[data-flow-row]")?.dataset.flowRow;
-          setAttention(current => row ? current && "row" in current && current.row === row ? current : { row } : null);
-        }} onFocus={event => {
-          const row = (event.target as Element).closest<HTMLElement>("[data-flow-row]")?.dataset.flowRow;
-          if (row) setAttention({ row });
-        }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setAttention(null); }}>
-          {!oldFirst && now}
-          {ordered.map((row, index) => {
-            const before = ordered[index - 1];
-            const gap = before ? Math.abs(Date.parse(row.at) - Date.parse(before.at)) : 0;
-            const sender = bySeat.get(row.seat ?? ""), receiver = bySeat.get(row.to ?? "");
-            return <Fragment key={row.key}>
-              <li role="presentation" data-flow-hit-slot={row.key} />
-              {gap >= 600000 && <li className="flow-gap text-xs"><span>{t("turns.flow.gap", { duration: length(gap) })}</span></li>}
-              <WorkDetailRow row={row} sender={sender} receiver={receiver} home={row.kind === "report" ? sender?.task ?? taskId : taskId}
-                named={row.kind === "record" && named === row.row.key} reading={read} emphasized={focus?.rows.has(row.key)}
-                firstRequest={firstRequests.has(row.key)} prior={row.kind === "request" && row.previous ? bySeat.get(row.previous.seat) : undefined}
-                judge={row.kind === "report" ? bySeat.get(row.result?.judge ?? "") : undefined}
-                open={openRows ? openRows.has(row.key) : undefined} onOpenChange={onRowOpenChange} jump={jump}
-                canJump={row.kind === "request" ? !!row.previous?.report : row.kind === "report" ? !!row.result?.next : row.kind === "note" ? false : byJob.has(row.verdict?.next?.job ?? "")} />
-            </Fragment>;
-          })}
-          {oldFirst && now}
-          <li role="presentation" data-flow-hit-slot="" />
-        </ol>
-        <TurnFlowGraph {...{ host, marks, size, width, pitch, focus, narrow }} rows={ordered} columns={visibleColumns} spans={work.working} later={oldFirst ? 1 : -1} />
-      </div>
+    {ordered.length || active > 0 ? <SeatNames.Provider value={seatName}>
+      <TurnFlowTrack {...{ marks, size, width, pitch, focus, narrow, spans }} rows={ordered} columns={visibleColumns}
+        later={oldFirst ? 1 : -1} nowRow={now}
+        onAttention={row => setAttention(current => row ? current && "row" in current && current.row === row ? current : { row } : null)}
+        renderRow={(row, index) => {
+          const before = ordered[index - 1];
+          const gap = before ? Math.abs(Date.parse(row.at) - Date.parse(before.at)) : 0;
+          const sender = bySeat.get(row.seat ?? ""), receiver = bySeat.get(row.to ?? "");
+          return <Fragment>
+            {gap >= 600000 && <li className="flow-gap text-xs"><span>{t("turns.flow.gap", { duration: length(gap) })}</span></li>}
+            <WorkDetailRow row={row} sender={sender} receiver={receiver} home={row.kind === "report" ? sender?.task ?? taskId : taskId}
+              named={row.kind === "record" && named === row.row.key} reading={read} emphasized={focus?.rows.has(row.key)}
+              firstRequest={firstRequests.has(row.key)} prior={row.kind === "request" && row.previous ? bySeat.get(row.previous.seat) : undefined}
+              judge={row.kind === "report" ? bySeat.get(row.result?.judge ?? "") : undefined}
+              open={openRows ? openRows.has(row.key) : undefined} onOpenChange={onRowOpenChange} jump={jump}
+              canJump={row.kind === "request" ? !!row.previous?.report : row.kind === "report" ? !!row.result?.next : row.kind === "note" ? false : byJob.has(row.verdict?.next?.job ?? "")} />
+          </Fragment>;
+        }} />
     </SeatNames.Provider> : <p className="m-0 py-2 text-soft">{t("turns.nothing")}</p>}
   </div>;
 });
@@ -209,9 +195,10 @@ function focusOf(rows: readonly WorkRow[], attention: Attention | null): GraphFo
   return { rows: new Set(related.map(each => each.key)), seats: new Set(related.flatMap(each => [each.seat, each.to].filter(key => key !== null))) };
 }
 
-function Heads({ columns, all, narrow, filter, focus, choose, setAttention }: {
+function Heads({ columns, all, narrow, filter, focus, choose, setAttention, marks }: {
   columns: readonly FlowColumn[]; all: readonly FlowColumn[]; narrow: boolean; filter: string; focus: GraphFocus | null;
   choose: (key: string) => void; setAttention: (target: Attention | null) => void;
+  marks: ReadonlyMap<string, ConversationMark[]>;
 }) {
   const { t, clock } = useTurnWords();
   const [opened, setOpened] = useState(false);
@@ -246,6 +233,7 @@ function Heads({ columns, all, narrow, filter, focus, choose, setAttention }: {
             {label}<span className="min-w-0 wrap-anywhere font-normal text-soft">{seatModel(seat)}</span>
             {since ? <WorkingTag since={since} /> : last && <time dateTime={last} className="ml-auto text-soft">{clock(last)}</time>}</span>
           {seat.aim && <span className="block truncate text-soft">{seat.aim}</span>}
+          <ConversationSummary events={marks.get(seat.key)} />
         </button>;
       })}
     </PopoverContent>

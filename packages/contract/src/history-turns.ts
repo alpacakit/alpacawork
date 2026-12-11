@@ -100,6 +100,8 @@ const placed = z.object({ code: z.enum(PLACED_AS), note: z.string().nullable() }
 const turnJobRequestSchema = z.strictObject({
   id: z.string().min(1), at: instant, asker: seatKey.nullable(),
   askerPlacement: z.string().min(1).optional(),
+  /** The execution that sent the request, when recorded. */
+  askerRun: runIdSchema.optional(),
   words: z.string(), more: z.boolean(),
   /** The accepting Run's selection when another Run did the work. */
   initialAgent: z.strictObject({ agent: z.string().min(1), modelId: z.string().nullable(), effort: z.string().nullable() }).optional(),
@@ -149,9 +151,9 @@ export const turnWorkSchema = z.object({
   /** From the turn's start to its result, or to the last work while it has none or work went on after it. */
   ms: count, toResult: z.boolean(), tokens: count.nullable(),
   seats: z.array(turnSeatSchema), jobs: z.array(turnJobSchema), notes: z.array(turnNoteSchema),
-  /** When each seat's Runs of it ran, for that seat's line. `back`: that Run's result was sent back or set aside. */
+  /** When each seat's Runs worked. `request` names the instruction the execution was working on. */
   working: z.array(z.object({ seat: seatKey, placement: z.string().min(1).optional(), run: runIdSchema,
-    from: instant, to: instant.nullable(), back: z.boolean() }).strict()),
+    request: z.string().min(1).optional(), from: instant, to: instant.nullable() }).strict()),
   /** Judgments of the turn's result and answers to its questions, oldest first. */
   verdicts: z.array(turnVerdictSchema),
 }).strict();

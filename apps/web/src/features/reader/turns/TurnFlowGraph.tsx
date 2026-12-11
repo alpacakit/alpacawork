@@ -1,11 +1,10 @@
-import { createPortal, flushSync } from "react-dom";
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import type { ConversationMark, WorkRow } from "@/domain/work-rows";
 import { layoutTurnFlow, LIVE_DOT_RADIUS, LIVE_DOT_STROKE, PINCH_HALF, type FlowSize, type RowPosition } from "@/domain/turn-flow-layout";
 import { useClockValue } from "@/state/clock";
-import { ConversationHit } from "./TurnConversation";
+import { ConversationHit, type ConversationGroup } from "./TurnConversation";
 import { resultIcon, seatModel } from "./turn-words";
 
 export type FlowColumn = { seat: TurnSeat; label: string; number?: number; since?: string; last?: string };
@@ -15,15 +14,14 @@ type Measurement = { positions: ReadonlyMap<string, RowPosition>; now: number | 
 const equal = (a: RowPosition | undefined, b: RowPosition) => a && a.y === b.y && a.top === b.top && a.bottom === b.bottom
   && a.panel?.[0] === b.panel?.[0] && a.panel?.[1] === b.panel?.[1];
 
-function useMeasuredRows(host: HTMLDivElement | null, rows: readonly WorkRow[], direction: number) {
+function useMeasuredRows(list: HTMLOListElement | null, rows: readonly WorkRow[], direction: number, live: boolean) {
   const [measured, setMeasured] = useState<Measurement>({ positions: new Map(), now: null, height: 0 });
   const last = useRef(measured);
   useLayoutEffect(() => {
-    const list = host?.querySelector("ol");
     if (!list) return;
     const elements = [...list.querySelectorAll<HTMLElement>(":scope > [data-flow-row]")];
     const now = list.querySelector("[data-flow-now]");
-    const measure = (sync: boolean) => {
+    const measure = () => {
       const { top, height } = list.getBoundingClientRect();
       if (!height) return;
       const bounds = (el: Element) => {
@@ -48,49 +46,97 @@ function useMeasuredRows(host: HTMLDivElement | null, rows: readonly WorkRow[], 
         && [...positions].every(([key, p]) => equal(before.positions.get(key), p))) return;
       const next = { positions, height, now: current };
       last.current = next;
-      if (sync) flushSync(() => setMeasured(next));
-      else setMeasured(next);
+      setMeasured(next);
     };
-    measure(false);
+    measure();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => measure(true));
+    const observer = new ResizeObserver(measure);
     observer.observe(list);
     for (const el of elements) observer.observe(el);
     return () => observer.disconnect();
-  }, [host, rows, direction]);
+  }, [list, rows, direction, live]);
   return measured;
 }
 
-export const TurnFlowGraph = memo(function TurnFlowGraph({ host, rows, columns, spans, marks, size, later, focus, narrow, width, pitch }: {
-  host: HTMLDivElement | null; rows: readonly WorkRow[]; columns: readonly FlowColumn[];
+export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus, narrow, width, pitch, nowRow, renderRow, onAttention }: {
+  rows: readonly WorkRow[]; columns: readonly FlowColumn[];
   spans: TurnWork["working"]; marks: ReadonlyMap<string, ConversationMark[]>; size: FlowSize; later: 1 | -1;
   focus: GraphFocus | null; narrow: boolean; width: number; pitch: number;
+  nowRow: ReactNode; renderRow: (row: WorkRow, index: number) => ReactNode; onAttention: (row: string | null) => void;
 }) {
-  const { positions, height, now } = useMeasuredRows(host, rows, later);
-  const clip = useId();
+  const [list, setList] = useState<HTMLOListElement | null>(null);
+  const { positions, height, now } = useMeasuredRows(list, rows, later, !!nowRow);
   const minute = useClockValue(time => Math.floor(time / 60000));
   const geometry = useMemo(() => layoutTurnFlow(rows, positions, columns.map(({ seat }) => seat.key), spans, marks, later, size,
     now === null ? null : { at: Math.max(minute * 60000, ...rows.map(row => Date.parse(row.at) + 1),
-      ...spans.map(span => Date.parse(span.from))), y: now }, height), [rows, positions, columns, spans, marks, later, size, now, minute, height]);
-  const coords = new Map(columns.map(({ seat }, index) => [seat.key, size.inset + index * pitch]));
+      ...spans.map(span => Date.parse(span.to ?? span.from) + 1)), y: now }, height), [rows, positions, columns, spans, marks, later, size, now, minute, height]);
+  const coords = useMemo(() => new Map(columns.map(({ seat }, index) => [seat.key, size.inset + index * pitch])), [columns, size.inset, pitch]);
+  const hits = useMemo(() => {
+    const buttons = columns.flatMap(column => {
+      const lane = geometry.get(column.seat.key)!;
+      const placed = [...lane.caps, ...lane.bars.flatMap(bar => bar.pinches)].sort((a, b) => a.y - b.y);
+      return placed.map((mark, index) => ({
+        mark, column, x: coords.get(column.seat.key)!,
+        hitHeight: Math.min(24, mark.y - (placed[index - 1]?.y ?? -Infinity), (placed[index + 1]?.y ?? Infinity) - mark.y),
+      }));
+    }).sort((a, b) => a.mark.y - b.mark.y || a.x - b.x);
+    const intervals = new Map<string, ReactNode[]>();
+    let rowIndex = 0;
+    for (const hit of buttons) {
+      while (rowIndex < rows.length && (positions.get(rows[rowIndex]!.key)?.y ?? Infinity) <= hit.mark.y) rowIndex++;
+      const key = rows[rowIndex]?.key ?? "";
+      const items = intervals.get(key) ?? [];
+      const group = (column: FlowColumn): ConversationGroup => ({ label: column.label, model: seatModel(column.seat), events: [] });
+      const nearest = new Map<string, ConversationGroup>();
+      if (narrow) for (const other of buttons) {
+        const seat = other.column.seat.key;
+        if (seat === hit.column.seat.key || Math.hypot(other.x - hit.x, other.mark.y - hit.mark.y) > 22) continue;
+        const entry = nearest.get(seat) ?? group(other.column);
+        entry.events.push(...other.mark.events);
+        nearest.set(seat, entry);
+      }
+      const { column, ...markProps } = hit;
+      items.push(<ConversationHit key={hit.mark.events[0]?.id} {...markProps} label={column.label}
+        model={seatModel(column.seat)} narrow={narrow} nearby={[...nearest.values()]} />);
+      intervals.set(key, items);
+    }
+    return intervals;
+  }, [columns, coords, geometry, narrow, positions, rows]);
+  const marksBefore = (key: string) => {
+    const items = hits.get(key);
+    return items && <li role="presentation">{items}</li>;
+  };
+  const attention = (target: EventTarget) => (target as Element).closest<HTMLElement>("[data-flow-row]")?.dataset.flowRow ?? null;
+  return <div className="relative isolate">
+    <ol ref={setList} className="m-0 list-none p-0" onPointerOver={event => {
+      if (event.pointerType === "touch" || (event.target as Element).closest("[data-flow-conversation]")) return;
+      onAttention(attention(event.target));
+    }} onFocus={event => {
+      const row = attention(event.target);
+      if (row) onAttention(row);
+    }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) onAttention(null); }}>
+      {later === -1 && nowRow}
+      {/* Keep the conversation buttons in timeline order for keyboard navigation. */}
+      {rows.map((row, index) => <Fragment key={row.key}>{marksBefore(row.key)}{renderRow(row, index)}</Fragment>)}
+      {later === 1 && nowRow}
+      {marksBefore("")}
+    </ol>
+    {!!width && !!height && <TurnFlowGraph {...{ rows, columns, geometry, coords, positions, size, later, focus, width, pitch, height, now }} />}
+  </div>;
+}
+
+const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coords, positions, size, later, focus, width, pitch, height, now }: {
+  rows: readonly WorkRow[]; columns: readonly FlowColumn[]; geometry: ReturnType<typeof layoutTurnFlow>;
+  coords: ReadonlyMap<string, number>; positions: ReadonlyMap<string, RowPosition>; size: FlowSize; later: 1 | -1;
+  focus: GraphFocus | null; width: number; pitch: number; height: number; now: number | null;
+}) {
+  const clip = useId();
   const waits = new Map(columns.map(({ seat }) => [seat.key, seat.role === "user" ? [] : geometry.get(seat.key)!.waits]));
   const visibleY = focus ? [...focus.rows].flatMap(key => positions.get(key)?.y ?? []) : [];
   const from = visibleY.length ? Math.min(...visibleY) - size.roundGap : 0;
   const to = visibleY.length ? Math.max(...visibleY) + size.roundGap : height;
-  const hits = columns.flatMap(column => {
-    const lane = geometry.get(column.seat.key)!;
-    const marks = [...lane.caps, ...lane.bars.flatMap(bar => bar.pinches)].sort((a, b) => a.y - b.y);
-    return marks.map((mark, index) => {
-      const above = mark.y - (marks[index - 1]?.y ?? -Infinity);
-      const below = (marks[index + 1]?.y ?? Infinity) - mark.y;
-      return { mark, column, x: coords.get(column.seat.key)!, hitHeight: Math.min(24, above, below) };
-    });
-  }).sort((a, b) => a.mark.y - b.mark.y || a.x - b.x);
-  if (!width || !height) return null;
-  const slots = [...host?.querySelectorAll<HTMLElement>("[data-flow-hit-slot]") ?? []];
   const focusLane = (column: FlowColumn) => !focus || focus.seats.has(column.seat.key) || column.seat.role === "owner";
-  return <>
-    <svg aria-hidden data-flow-graph className="pointer-events-none absolute top-0 left-0 z-2" width={width} height={height}>
+  return <svg aria-hidden data-flow-graph className="pointer-events-none absolute top-0 left-0 z-2" width={width} height={height}>
       {focus && <defs>
         <clipPath id={clip}><rect x={0} y={from} width={width} height={Math.max(0, to - from)} /></clipPath>
       </defs>}
@@ -103,7 +149,7 @@ export const TurnFlowGraph = memo(function TurnFlowGraph({ host, rows, columns, 
           : stroke;
         return <g key={seat.key} data-flow-lane={seat.key} className={!lit ? "flow-dim" : undefined}>
           {paths(waits.get(seat.key)!.map(([a, b], index) => <line key={index} data-flow-wait x1={x} x2={x} y1={a} y2={b}
-            stroke="var(--flow-idle)" strokeDasharray={`0 ${size.pitch === 10 ? 5 : 6}`} strokeWidth={2} strokeLinecap="round" />))}
+            stroke="var(--flow-idle)" strokeDasharray={`0 ${size.dotStep}`} strokeWidth={2} strokeLinecap="round" />))}
           {lane.bars.map((bar, index) => {
             const pinches = [...bar.pinches].sort((a, b) => later * (a.y - b.y));
             const points = [bar.from, ...pinches.flatMap(mark => [mark.y - later * PINCH_HALF, mark.y + later * PINCH_HALF]), bar.to];
@@ -115,7 +161,7 @@ export const TurnFlowGraph = memo(function TurnFlowGraph({ host, rows, columns, 
                 <circle cx={x} cy={bar.to} r={size.bar / 2} fill="currentColor" />
               </>)}
               {pinches.map(({ y, events }) => {
-                const inner = size.bar / 2 + size.gutter, outer = inner + size.chevron, h = size.pitch === 16 ? 3 : 2.5;
+                const inner = size.bar / 2 + size.gutter, outer = inner + size.chevron, h = size.chevronHeight;
                 return <g data-flow-pinch key={events[0]?.id} className={limit && (y < from || y > to) ? "flow-dim" : undefined}>
                   <path d={`M${x} ${y - PINCH_HALF}v${2 * PINCH_HALF}`} stroke="currentColor" strokeWidth={size.pinch} />
                   <path d={`M${x - outer} ${y - h}L${x - inner} ${y}l${-size.chevron} ${h}M${x + outer} ${y - h}L${x + inner} ${y}l${size.chevron} ${h}`}
@@ -141,12 +187,7 @@ export const TurnFlowGraph = memo(function TurnFlowGraph({ host, rows, columns, 
           })} />
         </g>;
       })}
-    </svg>
-    {hits.map(({ mark, x, column, hitHeight }) => {
-      const slot = slots.find(el => (positions.get(el.dataset.flowHitSlot ?? "")?.y ?? Infinity) > mark.y);
-      return slot && createPortal(<ConversationHit {...{ mark, x, narrow, hitHeight }} label={column.label} model={seatModel(column.seat)} />, slot, mark.events[0]?.id);
-    })}
-  </>;
+  </svg>;
 });
 
 function Transfer({ row, sender, recipient, y, size, pitch, crossings }: {
@@ -159,7 +200,7 @@ function Transfer({ row, sender, recipient, y, size, pitch, crossings }: {
   const handover = sender !== undefined && recipient !== undefined && sender !== recipient;
   const x = handover ? recipient : sender ?? recipient;
   if (x === undefined) return null;
-  const radius = Math.min(pitch * 0.43, size.pitch === 16 ? 7 : size.pitch === 12 ? 5.5 : 4.5);
+  const radius = Math.min(pitch * 0.43, size.resultRadius);
   const head = report || question || failed;
   const sign = handover ? Math.sign(recipient - sender) : 0;
   const tail = Math.min(pitch * .21, 3.5), arrow = Math.min(pitch * .36, 6);

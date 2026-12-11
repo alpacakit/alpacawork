@@ -1,7 +1,7 @@
 import type { TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
 import { flowParticipants } from "../src/domain/flow-participants";
-import { capAt, flowSizes, layoutTurnFlow, placePinches, type RowPosition } from "../src/domain/turn-flow-layout";
+import { capAt, flowSizes, layoutTurnFlow, placePinches, workingAmong, type RowPosition } from "../src/domain/turn-flow-layout";
 import { workItems } from "../src/domain/history-turns";
 import { historyRows, type HistoryRow } from "../src/domain/history-rows";
 import type { ReportEvent } from "../src/domain/report-events";
@@ -67,9 +67,9 @@ test("two placements on one model keep their own intervals and conversation mark
   const other = job("b", 3, "o", { placement: "b", runs: ["R3"] });
   const source: TurnWork = { ...work([requested, other], [owner, member]),
     working: [
-      { seat: "o", placement: "owner", run: "R1", from: at(1), to: null, back: false },
-      { seat: "m", placement: "a", run: "R2", from: at(2), to: null, back: false },
-      { seat: "m", placement: "b", run: "R3", from: at(3), to: null, back: false },
+      { seat: "o", placement: "owner", run: "R1", from: at(1), to: null },
+      { seat: "m", placement: "a", run: "R2", from: at(2), to: null },
+      { seat: "m", placement: "b", run: "R3", from: at(3), to: null },
     ],
   };
   const value = flowParticipants(source), rows = rowsFor(value), marks = conversationBySeat(value);
@@ -116,8 +116,63 @@ test("a compaction leaves extra space for the live dot in either order", () => {
     const y = (value: number) => later === 1 ? value : 200 - value;
     const positions = new Map([[request!.key, { y: y(40), top: y(40) - 18, bottom: y(40) + 18 }]]);
     const now = { at: Date.parse(at(3)), y: y(180) };
-    const working = [{ seat: "m", run: "R1", from: at(1), to: null, back: false }];
+    const working = [{ seat: "m", run: "R1", from: at(1), to: null }];
     const lane = layoutTurnFlow([request!], positions, ["m"], working, marks, later, flowSizes.wide, now, 200).get("m");
     expect(lane?.bars[0]).toMatchObject({ to: now.y, pinches: [{ y: y(164) }] });
+  }
+});
+
+test("a placement shows its latest instruction and a resumed child still works on its request", () => {
+  const earlier = job("Outline the changes", 1, "o", { placement: "member", runs: ["R1"] });
+  const latest = job("Check the revised screen", 3, "o", { placement: "member", runs: ["R2"] });
+  const child = job("Check the keyboard", 4, "o", { seat: "c", runs: ["R3"] });
+  const source = work([earlier, child, latest], [seat("o", "owner"), seat("m", "member"), seat("c", "child")]);
+  source.working = [
+    { seat: "m", placement: "member", run: "R1", request: earlier.id, from: at(1), to: at(2) },
+    { seat: "m", placement: "member", run: "R2", request: latest.id, from: at(3), to: null },
+    { seat: "c", run: "R3", request: child.id, from: at(4), to: at(5) },
+    { seat: "c", run: "R4", request: child.id, from: at(7), to: null },
+  ];
+  const value = flowParticipants(source);
+  for (const projection of [value, flowParticipants({ ...source, jobs: [...source.jobs].reverse() })]) {
+    expect(projection.seats.find(seat => seat.key === "placement:member")?.aim).toBe(latest.id);
+  }
+  expect(rowsFor(value).flatMap(row => row.kind === "request" ? [[row.request.words, row.workingSince]] : [])).toEqual([
+    [earlier.id, undefined], [latest.id, at(3)], [child.id, at(7)],
+  ]);
+});
+
+test("filtered exchanges keep their sender's compaction, omit hidden work and keep a finished bar clear of now in either order", () => {
+  const jobs = [job("first", 2, "o", { runs: ["R3"] }), job("second", 2, "o"), job("third", 6, "o")];
+  for (const job of jobs) job.requests[0]!.askerRun = "R1";
+  const source = work(jobs, [seat("o", "owner"), seat("m", "child")]);
+  source.working = [
+    { seat: "o", run: "R1", from: at(1), to: at(8) },
+    { seat: "o", run: "R2", from: at(9), to: at(10) },
+    { seat: "m", run: "R3", from: at(2), to: at(20) },
+    { seat: "o", run: "R4", from: at(16), to: null },
+  ];
+  const rows = rowsFor(source);
+  const visible = workingAmong(source.working, rows);
+  expect(visible.map(span => span.run)).toEqual(["R1", "R3", "R4"]);
+  const marks = new Map([["o", [{
+    id: "compaction", run: "R1", at: at(3), change: {
+      change: "compacted" as const, beforeTokens: null, afterTokens: null, windowTokens: null,
+    },
+  }]]]);
+  for (const later of [1, -1] as const) {
+    const y = (value: number) => later === 1 ? value : 220 - value;
+    const positions = new Map(rows.map((row, index) => {
+      const middle = y(35 + index * 38);
+      return [row.key, { y: middle, top: middle - 10, bottom: middle + 10 }];
+    }));
+    const now = { at: Date.parse(at(20)), y: y(205) };
+    const graph = layoutTurnFlow(rows, positions, ["o", "m"], visible, marks, later, flowSizes.wide, now, 220);
+    const owner = graph.get("o")!, child = graph.get("m")!;
+    expect(owner.bars).toHaveLength(2);
+    expect(owner.bars[0]?.pinches.flatMap(mark => mark.events.map(event => event.id))).toEqual(["compaction"]);
+    expect(owner.bars.at(-1)?.to).toBe(now.y);
+    expect(child.live).toBe(false);
+    expect((now.y - child.bars[0]!.to) * later).toBeGreaterThanOrEqual(8);
   }
 });

@@ -6,9 +6,12 @@ export type RowPosition = { top: number; y: number; bottom: number; panel?: Rang
 type Span = TurnWork["working"][number];
 
 export const flowSizes = {
-  wide: { pitch: 16, bar: 4, inset: 12, clear: 14, cap: 10, roundGap: 14, arrowGap: 9, pinch: 1.5, chevron: 3, gutter: 1.5 },
-  dense: { pitch: 12, bar: 3, inset: 12, clear: 12, cap: 8, roundGap: 12, arrowGap: 8, pinch: 1.25, chevron: 2.5, gutter: 1 },
-  tight: { pitch: 10, bar: 3, inset: 12, clear: 12, cap: 7, roundGap: 11, arrowGap: 8, pinch: 1.25, chevron: 2, gutter: 0.5 },
+  wide: { pitch: 16, bar: 4, inset: 12, clear: 14, cap: 10, roundGap: 14, arrowGap: 9, pinch: 1.5,
+    chevron: 3, chevronHeight: 3, gutter: 1.5, dotStep: 6, resultRadius: 7 },
+  dense: { pitch: 12, bar: 3, inset: 12, clear: 12, cap: 8, roundGap: 12, arrowGap: 8, pinch: 1.25,
+    chevron: 2.5, chevronHeight: 2.5, gutter: 1, dotStep: 6, resultRadius: 5.5 },
+  tight: { pitch: 10, bar: 3, inset: 12, clear: 12, cap: 7, roundGap: 11, arrowGap: 8, pinch: 1.25,
+    chevron: 1.5, chevronHeight: 2.5, gutter: 0.25, dotStep: 5, resultRadius: 4.5 },
 } as const;
 export type FlowSize = typeof flowSizes[keyof typeof flowSizes];
 
@@ -28,6 +31,7 @@ export const PINCH_HALF = 4;
 export const LIVE_DOT_RADIUS = 3;
 export const LIVE_DOT_STROKE = 2;
 const LIVE_DOT_CLEARANCE = PINCH_END_CLEARANCE + LIVE_DOT_RADIUS + LIVE_DOT_STROKE / 2;
+const LIVE_END_GAP = LIVE_DOT_RADIUS + LIVE_DOT_STROKE / 2 + 4;
 
 /** Keep marks out of the row's ink and the expanded panel. The last mark in each available space holds any overflow. */
 export function placePinches(events: readonly ConversationMark[], from: number, to: number, later: 1 | -1,
@@ -90,13 +94,34 @@ function timelineTime(rows: readonly { at: number; position: RowPosition }[], la
 const rangeFrom = (range: Span) => Date.parse(range.from);
 const rangeTo = (range: Span) => range.to ? Date.parse(range.to) : Infinity;
 
+function rowRuns(row: WorkRow): (string | undefined)[] {
+  switch (row.kind) {
+    case "request": return [row.starts?.run, row.request.askerRun];
+    case "report": return [row.job.report?.run];
+    case "record": return [row.row.report.wroteIn];
+    case "note": return row.note.of === "ending" ? [row.note.job.ending?.run] : row.note.of === "used" ? row.note.job.runs : [];
+    default: return [];
+  }
+}
+
+const inSpan = (at: number, span: Span) => at >= rangeFrom(span) && at <= rangeTo(span);
+const touchesSeat = (row: WorkRow, seat: string) => row.seat === seat || row.to === seat;
+
+/** A filtered view keeps ongoing work and the executions that participated in the remaining rows. */
+export function workingAmong(working: TurnWork["working"], rows: readonly WorkRow[]): TurnWork["working"] {
+  const runs = new Set(rows.flatMap(rowRuns));
+  const exchanges = rows.map(row => ({ row, at: Date.parse(row.at) }));
+  return working.filter(span => span.to === null || runs.has(span.run)
+    || exchanges.some(({ row, at }) => touchesSeat(row, span.seat) && inSpan(at, span)));
+}
+
 export function layoutTurnFlow(rows: readonly WorkRow[], positions: ReadonlyMap<string, RowPosition>, columns: readonly string[],
   working: TurnWork["working"], marks: ReadonlyMap<string, ConversationMark[]>, later: 1 | -1, size: FlowSize,
   now: { at: number; y: number } | null, height: number): Map<string, ColumnGeometry> {
   const measured = rows.flatMap(row => {
     const position = positions.get(row.key);
     return position ? [{ row, at: Date.parse(row.at), position }] : [];
-  }).sort((a, b) => a.at - b.at);
+  }).sort((a, b) => a.at - b.at || later * (a.position.y - b.position.y));
   const yAt = timelineTime(measured, later, now);
   const blocks: Range[] = measured.flatMap(({ position: { y, panel } }) => [
     [y - size.clear, y + size.clear],
@@ -114,7 +139,7 @@ export function layoutTurnFlow(rows: readonly WorkRow[], positions: ReadonlyMap<
   }
 
   return new Map(columns.map(seat => {
-    const touches = measured.filter(({ row }) => row.seat === seat || row.to === seat);
+    const touches = measured.filter(({ row }) => touchesSeat(row, seat));
     const spans = working.filter(span => span.seat === seat).sort((a, b) => rangeFrom(a) - rangeFrom(b));
     const changes = new Map<string, ConversationMark[]>();
     for (const event of marks.get(seat) ?? []) {
@@ -126,10 +151,9 @@ export function layoutTurnFlow(rows: readonly WorkRow[], positions: ReadonlyMap<
     const strokes: { from: number; to: number; cap: boolean; events: ConversationMark[] }[] = [];
     const position = (y: number) => clamp(y, 1, height - 1);
     for (const span of spans) {
-      const fromTime = rangeFrom(span), toTime = rangeTo(span);
       const start = starts.get(span.run), end = ends.get(span.run);
       const startMarker = start && positions.get(start.key);
-      const inRun = touches.filter(touch => touch.at >= fromTime && touch.at <= toTime);
+      const inRun = touches.filter(({ at }) => inSpan(at, span));
       const earliest = inRun[0], latest = inRun.at(-1);
       const events = changes.get(span.run) ?? [];
       const fresh = events.find(event => event.change.change === "new");
@@ -138,8 +162,13 @@ export function layoutTurnFlow(rows: readonly WorkRow[], positions: ReadonlyMap<
       if (!startMarker && earliest && (earliest.position.y - from) * later < gap) from = capAt(earliest.position.y, later, gap);
       let to = span.to === null && now ? now.y : end?.y ?? yAt(span.to ?? span.from);
       if (span.to && !end && latest && (to - latest.position.y) * later < 6) to = latest.position.y + later * 6;
+      if (span.to !== null && now && (now.y - to) * later < LIVE_END_GAP) to = now.y - later * LIVE_END_GAP;
       from = position(from);
-      to = position((to - from) * later < 4 ? from + later * 4 : to);
+      to = position(to);
+      if ((to - from) * later < 4) {
+        if (span.to !== null) continue;
+        from = position(to - later * 4);
+      }
       const previous = strokes.at(-1);
       const overlaps = !!previous && (previous.to - from) * later >= 0;
       if (fresh) caps.push({ y: overlaps ? startMarker?.y ?? yAt(fresh.at) : from, events: [fresh], row: start?.key });
