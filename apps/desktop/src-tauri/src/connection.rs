@@ -1,13 +1,12 @@
-//! The desktop app's server preference and local discovery.
+//! The desktop app's server preference and HTTP connection.
 
+use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
-use std::{env, fs};
 
-use serde::Deserialize;
+use reqwest::StatusCode;
 use url::Url;
 
 use crate::address;
@@ -59,10 +58,10 @@ pub enum Target {
     Address(Url),
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalServer {
     pub url: Url,
-    workspace: PathBuf,
+    pub workspace: String,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -88,7 +87,7 @@ impl ServerConnection {
         let client = || {
             reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
-                .timeout(Duration::from_secs(3))
+                .timeout(Duration::from_secs(5))
         };
         Ok(Self {
             phase: Mutex::new(Phase::Waiting(target)),
@@ -105,39 +104,29 @@ impl ServerConnection {
         *self.phase.lock().expect("server connection lock") = phase;
     }
 
-    pub async fn identify_local(&self, url: Url) -> Option<LocalServer> {
-        #[derive(Deserialize)]
-        struct Identity {
-            root: PathBuf,
-        }
-        let url = loopback_origin(url.as_str())?;
-        let mut response = self
-            .loopback
-            .get(url.join("/api/identity").ok()?)
-            .send()
-            .await
-            .ok()?;
-        if !response.status().is_success() {
-            return None;
-        }
-        let mut body = Vec::new();
-        while let Some(chunk) = response.chunk().await.ok()? {
-            if body.len() + chunk.len() > 16_384 {
-                return None;
-            }
-            body.extend(chunk);
-        }
-        let identity: Identity = serde_json::from_slice(&body).ok()?;
-        identity.root.is_absolute().then_some(LocalServer {
-            url,
-            workspace: identity.root,
-        })
+    pub async fn local_identity(&self, url: &Url) -> Result<Identity, IdentityError> {
+        fetch_identity(&self.loopback, url, Duration::from_millis(1500)).await
     }
 
-    pub async fn still_serving(&self, server: &LocalServer) -> bool {
-        self.identify_local(server.url.clone())
-            .await
-            .is_some_and(|current| server.same_workspace(&current))
+    pub async fn verify_address(&self, input: &str) -> Result<Url, &'static str> {
+        let candidates = address::connection_candidates(input).map_err(|_| "invalid")?;
+        let mut failure = IdentityError::Unreachable;
+        for url in candidates {
+            match fetch_identity(self.client(&url), &url, Duration::from_secs(5)).await {
+                Ok(_) => return Ok(url),
+                Err(IdentityError::NotAlpacawork) => failure = IdentityError::NotAlpacawork,
+                Err(IdentityError::Unreachable) => {}
+            }
+        }
+        Err(failure.code())
+    }
+
+    fn client(&self, url: &Url) -> &reqwest::Client {
+        if is_loopback(url) {
+            &self.loopback
+        } else {
+            &self.http
+        }
     }
 
     pub async fn responds(&self, url: &Url) -> bool {
@@ -147,12 +136,7 @@ impl ServerConnection {
         // authentication, cookies, and rendering.
         // A server on this computer is reached directly, so a configured proxy
         // cannot decide whether the app waits forever.
-        let client = if is_loopback(url) {
-            &self.loopback
-        } else {
-            &self.http
-        };
-        client
+        self.client(url)
             .get(url.clone())
             .send()
             .await
@@ -180,84 +164,69 @@ impl LocalServer {
     }
 }
 
-/// The backend owns workspace selection and verifies the listener against the
-/// record it wrote when the process bound its actual port.
-pub fn discover_local() -> Option<Url> {
-    let output = local_cli()
-        .args(["backend", "workspace", "url"])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    local_url(&output.stdout)
+#[derive(Debug, PartialEq, Eq)]
+pub enum IdentityError {
+    Unreachable,
+    NotAlpacawork,
 }
 
-fn local_path() -> Option<std::ffi::OsString> {
-    let inherited = env::var_os("PATH").unwrap_or_default();
-    // Desktop launchers can omit the user's bin directory from PATH. Ignore
-    // relative entries so opening the app in a workspace cannot select its code.
-    let mut paths: Vec<_> = env::split_paths(&inherited)
-        .filter(|path| path.is_absolute())
-        .collect();
-    if let Some(home) = env::home_dir() {
-        paths.push(home.join(".local/bin"));
+impl IdentityError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Unreachable => "unreachable",
+            Self::NotAlpacawork => "notAlpacawork",
+        }
     }
-    #[cfg(target_os = "macos")]
-    paths.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
-    env::join_paths(paths).ok()
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-pub fn has_local_cli() -> bool {
-    use std::os::unix::fs::PermissionsExt;
+#[derive(Debug)]
+pub struct Identity {
+    pub generation: String,
+    pub root: Option<String>,
+}
 
-    local_path().is_some_and(|path| {
-        env::split_paths(&path).any(|directory| {
-            directory
-                .join("alpacawork")
-                .metadata()
-                .is_ok_and(|metadata| {
-                    metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
-                })
-        })
+async fn fetch_identity(
+    client: &reqwest::Client,
+    url: &Url,
+    timeout: Duration,
+) -> Result<Identity, IdentityError> {
+    let mut response = client
+        .get(
+            url.join("/api/identity")
+                .expect("an HTTP URL supports relative paths"),
+        )
+        .timeout(timeout)
+        .send()
+        .await
+        .map_err(|_| IdentityError::Unreachable)?;
+    if response.status() != StatusCode::OK {
+        return Err(IdentityError::NotAlpacawork);
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| IdentityError::Unreachable)?
+    {
+        if body.len() + chunk.len() > 16_384 {
+            return Err(IdentityError::NotAlpacawork);
+        }
+        body.extend(chunk);
+    }
+    let body: serde_json::Value =
+        serde_json::from_slice(&body).map_err(|_| IdentityError::NotAlpacawork)?;
+    let generation = body
+        .get("generation")
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.is_empty())
+        .ok_or(IdentityError::NotAlpacawork)?;
+    Ok(Identity {
+        generation: generation.to_owned(),
+        root: body
+            .get("root")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned),
     })
-}
-
-fn local_cli() -> Command {
-    let mut command = Command::new("alpacawork");
-    if let Some(path) = local_path() {
-        command.env("PATH", path);
-    } else {
-        // A malformed PATH must not restore relative entries.
-        command.env("PATH", "");
-    }
-    command
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct WorkspaceUrl {
-    status: String,
-    local_url: Option<String>,
-}
-
-pub fn local_url(output: &[u8]) -> Option<Url> {
-    let result: WorkspaceUrl = serde_json::from_slice(output).ok()?;
-    if result.status != "serving" {
-        return None;
-    }
-    loopback_origin(&result.local_url?)
-}
-
-pub fn loopback_origin(input: &str) -> Option<Url> {
-    let url = address::parse(input).ok()?;
-    (url.scheme() == "http"
-        && url.host_str() == Some("127.0.0.1")
-        && url.path() == "/"
-        && url.query().is_none()
-        && url.fragment().is_none())
-    .then_some(url)
 }
 
 /// Whether the address names this computer, which is reached without a proxy.
@@ -326,24 +295,68 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn accepts_only_the_live_loopback_origin_reported_by_the_backend() {
-        assert_eq!(
-            local_url(
-                br#"{"status":"serving","localUrl":"http://127.0.0.1:49152/","publicUrl":null}"#
-            )
-            .as_ref()
-            .map(Url::as_str),
-            Some("http://127.0.0.1:49152/")
-        );
-        for output in [
-            r#"{"status":"unavailable","localUrl":null}"#,
-            r#"{"status":"unverified","localUrl":"http://127.0.0.1:49152/"}"#,
-            r#"{"status":"serving","localUrl":"http://work.example:49152/"}"#,
-            r#"{"status":"serving","localUrl":"http://127.0.0.1:49152/other"}"#,
-            "unexpected output",
-        ] {
-            assert_eq!(local_url(output.as_bytes()), None);
+    fn reply(listener: &TcpListener, status: &str, body: &str) -> io::Result<()> {
+        let (mut socket, _) = listener.accept()?;
+        socket.set_read_timeout(Some(Duration::from_secs(3)))?;
+        let mut lines = BufReader::new(&mut socket).lines();
+        let request = lines.next().transpose()?.unwrap_or_default();
+        assert_eq!(request, "GET /api/identity HTTP/1.1");
+        for line in lines {
+            if line?.is_empty() {
+                break;
+            }
         }
+        write!(
+            socket,
+            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[test]
+    fn verifies_a_bare_address_with_http_fallback_and_keeps_the_page_path()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let address = listener.local_addr()?;
+        let server = std::thread::spawn(move || {
+            // The first connection tries HTTPS. This listener only speaks HTTP.
+            let (socket, _) = listener.accept()?;
+            drop(socket);
+            reply(&listener, "200 OK", r#"{"generation":"alive"}"#)
+        });
+        let connection = ServerConnection::new(Target::Local)?;
+        let url = tauri::async_runtime::block_on(
+            connection.verify_address(&format!("{address}/tasks?view=1")),
+        );
+        assert_eq!(
+            url.as_ref().map(Url::as_str),
+            Ok(format!("http://{address}/tasks?view=1").as_str())
+        );
+        server.join().expect("test server thread")?;
+        Ok(())
+    }
+
+    #[test]
+    fn distinguishes_invalid_unreachable_and_non_alpacawork_addresses()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let connection = ServerConnection::new(Target::Local)?;
+        let verify = |input: &str| tauri::async_runtime::block_on(connection.verify_address(input));
+        assert_eq!(verify("https://user:password@example.test"), Err("invalid"));
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let address = listener.local_addr()?;
+        drop(listener);
+        assert_eq!(verify(&format!("http://{address}/")), Err("unreachable"));
+        for (status, body) in [
+            ("404 Not Found", r#"{"generation":"alive"}"#),
+            ("200 OK", "hello"),
+            ("200 OK", "{}"),
+        ] {
+            let listener = TcpListener::bind("127.0.0.1:0")?;
+            let address = listener.local_addr()?;
+            let server = std::thread::spawn(move || reply(&listener, status, body));
+            assert_eq!(verify(&format!("http://{address}/")), Err("notAlpacawork"));
+            server.join().expect("test server thread")?;
+        }
+        Ok(())
     }
 }

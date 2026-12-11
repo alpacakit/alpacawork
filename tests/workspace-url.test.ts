@@ -36,18 +36,6 @@ test('workspace url reports only the currently identified local serve', async ()
   await stop(next);
 });
 
-test('the local command discovers the actual listener without a client server address', async () => {
-  const app = await start();
-  const result = await run(['--workspace', root, 'workspace', 'url'], { entry: 'apps/backend/dist/backend.js' });
-  assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), { status: 'serving', localUrl: app.url, publicUrl: null });
-  await stop(app);
-
-  const stopped = await run(['--workspace', root, 'workspace', 'url'], { entry: 'apps/backend/dist/backend.js' });
-  assert.equal(stopped.code, 0, stopped.stderr);
-  assert.deepEqual(JSON.parse(stopped.stdout), unavailable);
-});
-
 test('workspace url exposes the public host declared at serve startup', async () => {
   const app = await start({ ALPACAWORK_TEST_PUBLIC_HOST: 'alpacawork.example.test:8443' });
   assert.deepEqual(await cli('workspace', 'url'), {

@@ -2,6 +2,7 @@
 
 mod address;
 mod connection;
+mod local_discovery;
 #[cfg(target_os = "macos")]
 mod pinch_zoom;
 
@@ -11,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use connection::{Connection, Phase, ServerConnection, Target};
+use local_discovery::LocalDiscovery;
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_os = "macos"))]
 use tauri::menu::Submenu;
@@ -26,9 +28,6 @@ const CONNECTION_WINDOW: &str = "connection";
 const CONNECTION_MENU: &str = "connection-settings";
 const RELOAD_MENU: &str = "reload";
 const WAITING_PAGE: &str = "waiting.html";
-// The native app can discover a local server only on the platforms where the
-// backend runs natively. On Windows it runs inside WSL2.
-const LOCAL_DISCOVERY_SUPPORTED: bool = cfg!(any(target_os = "linux", target_os = "macos"));
 // Keep the webview's fallback error text readable before any server theme is known.
 const INITIAL_BACKGROUND: Color = Color(118, 118, 118, 255);
 
@@ -43,11 +42,13 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             open_connection_settings,
             open_waiting_connection_settings,
             try_server_connection,
+            local_server_status,
             probe_local_connection,
             set_window_background,
             set_window_theme,
             read_server_url,
-            save_server_url,
+            use_automatic_connection,
+            connect_server_url,
             close_connection_settings
         ])
         .menu(connection_menu)
@@ -84,7 +85,6 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             let connection = Connection::new(&app.path().app_config_dir()?);
             let args = address::from_args(std::env::args_os().skip(1));
             let (target, issue) = start_address(&connection, args);
-            let issue = launch_issue(issue, &target, local_cli_available());
             app.manage(ServerConnection::new(target)?);
             app.manage(connection);
             app.manage(Mutex::new(()));
@@ -153,32 +153,6 @@ fn start_address(
     }
 }
 
-/// Whether the app can find a running server on this computer without being told its URL.
-///
-/// Linux and macOS installs reach the server through their own `alpacawork` command.
-/// On Windows the server usually runs in WSL2, which the app cannot ask, so the
-/// connection form asks for its URL instead of waiting for a server it cannot find.
-fn local_cli_available() -> bool {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    {
-        connection::has_local_cli()
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    {
-        false
-    }
-}
-
-/// The launch problem to show: a computer with nothing to wait for still needs
-/// the connection form, because only the person can point the app at its server.
-fn launch_issue(issue: &'static str, target: &Target, available: bool) -> &'static str {
-    if issue.is_empty() && *target == Target::Local && !available {
-        "localUnavailable"
-    } else {
-        issue
-    }
-}
-
 fn waiting_url() -> Url {
     let base = if cfg!(target_os = "windows") {
         "http://tauri.localhost/"
@@ -215,7 +189,7 @@ fn reload_main(app: &AppHandle) -> tauri::Result<()> {
 enum ConnectionAttempt {
     Waiting,
     Connected,
-    NeedsAddress,
+    Automatic,
 }
 
 #[tauri::command]
@@ -231,42 +205,53 @@ async fn try_server_connection(window: WebviewWindow) -> Result<ConnectionAttemp
     if change.0.load(Ordering::Acquire) {
         return Ok(ConnectionAttempt::Waiting);
     }
-    let (url, phase) = match &target {
-        Target::Local if !LOCAL_DISCOVERY_SUPPORTED => {
-            return Ok(ConnectionAttempt::NeedsAddress);
-        }
-        Target::Local => {
-            let Some(url) = find_local().await else {
-                return Ok(ConnectionAttempt::Waiting);
-            };
-            let Some(server) = connection.identify_local(url.clone()).await else {
-                return Ok(ConnectionAttempt::Waiting);
-            };
-            (url, server.phase())
-        }
-        Target::Address(url) if connection.responds(url).await => (url.clone(), Phase::Manual),
-        Target::Address(_) => return Ok(ConnectionAttempt::Waiting),
+    let Target::Address(url) = &target else {
+        return Ok(ConnectionAttempt::Automatic);
     };
+    if !connection.responds(url).await {
+        return Ok(ConnectionAttempt::Waiting);
+    }
     // Give an explicit connection change priority over a background check.
     let Ok(_guard) = change.begin() else {
         return Ok(ConnectionAttempt::Waiting);
     };
-    if connection.phase() != Phase::Waiting(target) || !is_waiting(&window) {
+    if !is_waiting(&window) || connection.phase() != Phase::Waiting(target.clone()) {
         return Ok(ConnectionAttempt::Waiting);
     }
-    navigate_server(&window, url)?;
-    connection.set_phase(phase);
+    navigate_server(&window, url.clone())?;
+    connection.set_phase(Phase::Manual);
     Ok(ConnectionAttempt::Connected)
 }
 
-async fn find_local() -> Option<Url> {
-    if !LOCAL_DISCOVERY_SUPPORTED {
-        return None;
+#[tauri::command]
+async fn local_server_status(window: WebviewWindow) -> Result<LocalDiscovery, &'static str> {
+    if !is_waiting(&window) {
+        return Err("open");
     }
-    tauri::async_runtime::spawn_blocking(connection::discover_local)
-        .await
-        .ok()
-        .flatten()
+    let connection = window.state::<ServerConnection>();
+    let change = window.state::<ConnectionChange>();
+    // An explicit choice takes precedence over the automatic connection.
+    if change.0.load(Ordering::Acquire) || connection.phase() != Phase::Waiting(Target::Local) {
+        return Ok(LocalDiscovery::Stopped);
+    }
+    let discovery = local_discovery::discover(&connection).await;
+    let Ok(guard) = change.begin() else {
+        return Ok(LocalDiscovery::Stopped);
+    };
+    if !is_waiting(&window) || connection.phase() != Phase::Waiting(Target::Local) {
+        return Ok(LocalDiscovery::Stopped);
+    }
+    if let LocalDiscovery::Serving { server } = &discovery {
+        navigate_server(&window, server.url.clone())?;
+        connection.set_phase(server.clone().phase());
+        drop(guard);
+        if let Some(settings) = window.app_handle().get_webview_window(CONNECTION_WINDOW) {
+            // The first-run form can close itself without discarding an address in progress.
+            let _ = settings
+                .eval("window.dispatchEvent(new Event('alpacawork:local-server-connected'))");
+        }
+    }
+    Ok(discovery)
 }
 
 #[derive(Serialize)]
@@ -313,18 +298,14 @@ async fn probe_local_connection(window: WebviewWindow) -> LocalProbe {
     if !same_origin(&server.url) {
         return LocalProbe::Inactive;
     }
-    let serving = connection.still_serving(server).await;
-    let replacement = if serving {
-        None
-    } else if let Some(url) = find_local().await
-        && url != server.url
-        && let Some(found) = connection.identify_local(url).await
-        && server.same_workspace(&found)
-    {
-        Some(found.url)
-    } else {
-        None
+    let discovered = match local_discovery::discover(&connection).await {
+        LocalDiscovery::Serving { server: found } if server.same_workspace(&found) => {
+            Some(found.url)
+        }
+        _ => None,
     };
+    let serving = discovered.as_ref() == Some(&server.url);
+    let replacement = discovered.filter(|url| url != &server.url);
     let Ok(_guard) = change.begin() else {
         return LocalProbe::Pending;
     };
@@ -480,13 +461,22 @@ async fn open_connection_settings(
     locale: String,
     dark: bool,
 ) -> Result<(), &'static str> {
+    connection_settings(&app, &locale, dark, "")
+}
+
+fn connection_settings(
+    app: &AppHandle,
+    locale: &str,
+    dark: bool,
+    issue: &str,
+) -> Result<(), &'static str> {
     // Window creation from an IPC callback must run off the UI thread on Windows.
-    let locale = match locale.as_str() {
-        "en" | "ja" | "es" | "pt-BR" | "zh-CN" => &locale,
+    let locale = match locale {
+        "en" | "ja" | "es" | "pt-BR" | "zh-CN" => locale,
         _ => "",
     };
     let theme = if dark { "dark" } else { "light" };
-    show_connection_settings(&app, locale, theme, "").map_err(|error| {
+    show_connection_settings(app, locale, theme, issue).map_err(|error| {
         report_error("open connection settings", &error);
         "open"
     })
@@ -497,11 +487,17 @@ async fn open_waiting_connection_settings(
     window: WebviewWindow,
     locale: String,
     dark: bool,
+    first_run: Option<bool>,
 ) -> Result<(), &'static str> {
     if !is_waiting(&window) {
         return Err("open");
     }
-    open_connection_settings(window.app_handle().clone(), locale, dark).await
+    let issue = if first_run.unwrap_or(false) {
+        "notInstalled"
+    } else {
+        ""
+    };
+    connection_settings(window.app_handle(), &locale, dark, issue)
 }
 
 #[tauri::command]
@@ -565,7 +561,6 @@ fn apply_window_background(window: &WebviewWindow, color: Color) -> tauri::Resul
 struct ServerUrl {
     current: Option<String>,
     read_failed: bool,
-    local_discovery_supported: bool,
 }
 
 #[tauri::command]
@@ -581,7 +576,6 @@ fn read_server_url(connection: State<'_, Connection>) -> ServerUrl {
     ServerUrl {
         read_failed: current.is_err(),
         current: current.ok().flatten().map(String::from),
-        local_discovery_supported: LOCAL_DISCOVERY_SUPPORTED,
     }
 }
 
@@ -606,27 +600,49 @@ impl Drop for ConnectionChangeGuard<'_> {
 }
 
 #[tauri::command]
-async fn save_server_url(
+async fn use_automatic_connection(
     window: WebviewWindow,
     connection: State<'_, Connection>,
-    url: Option<String>,
 ) -> Result<bool, &'static str> {
     let change = window.state::<ConnectionChange>();
     let guard = change.begin()?;
-    let preference = url
-        .as_deref()
-        .map(address::parse)
-        .transpose()
-        .map_err(|_| "invalid")?;
-    let app = window.app_handle();
+    accept_connection(&window, &connection, None, guard).await
+}
+
+#[tauri::command]
+async fn connect_server_url(
+    window: WebviewWindow,
+    connection: State<'_, Connection>,
+    url: String,
+) -> Result<bool, &'static str> {
+    let change = window.state::<ConnectionChange>();
+    let guard = change.begin()?;
+    let preference = window
+        .state::<ServerConnection>()
+        .verify_address(&url)
+        .await?;
+    accept_connection(&window, &connection, Some(preference), guard).await
+}
+
+async fn accept_connection(
+    settings: &WebviewWindow,
+    connection: &Connection,
+    preference: Option<Url>,
+    guard: ConnectionChangeGuard<'_>,
+) -> Result<bool, &'static str> {
+    let app = settings.app_handle();
     let main = app.get_webview_window(MAIN_WINDOW).ok_or("open")?;
-    if !confirm_connection_change(&main, &window).await? {
+    if !confirm_connection_change(&main, settings).await? {
         return Ok(false);
     }
-    persist_server(&connection, preference.as_ref())?;
-    let target = preference.map_or(Target::Local, Target::Address);
-    app.state::<ServerConnection>()
-        .set_phase(Phase::Waiting(target));
+    persist_server(connection, preference.as_ref())?;
+    let server = app.state::<ServerConnection>();
+    if let Some(url) = preference {
+        navigate_server(&main, url)?;
+        server.set_phase(Phase::Manual);
+        return Ok(true);
+    }
+    server.set_phase(Phase::Waiting(Target::Local));
     if !is_waiting(&main) {
         return navigate_server(&main, waiting_url()).map(|()| true);
     }
@@ -733,18 +749,4 @@ fn close_connection_settings(window: WebviewWindow) -> Result<(), &'static str> 
 #[expect(clippy::print_stderr, reason = "report faults to the app launcher")]
 fn report_error(action: &str, error: &dyn Error) {
     eprintln!("alpacawork desktop: could not {action}: {error}");
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_computer_without_a_local_server_opens_the_connection_form() {
-        let remote = Target::Address(Url::parse("http://127.0.0.1:5499/").expect("test URL"));
-        assert_eq!(launch_issue("", &Target::Local, false), "localUnavailable");
-        assert_eq!(launch_issue("", &Target::Local, true), "");
-        assert_eq!(launch_issue("invalid", &Target::Local, false), "invalid");
-        assert_eq!(launch_issue("", &remote, false), "");
-    }
 }

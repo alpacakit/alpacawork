@@ -22,24 +22,18 @@ test('the bundled startup page can load its language on WebKit without Object.ha
 });
 
 test('connection settings start on the saved method and never save an empty URL', () => {
-  const start = (current: string | null) =>
-    initialMethod({ current, localDiscoverySupported: true });
-  assert.equal(start(null), 'auto');
-  assert.equal(start('http://192.168.1.20:5499/'), 'manual');
+  assert.equal(initialMethod({ current: null }, ''), 'auto');
+  assert.equal(initialMethod({ current: 'http://192.168.1.20:5499/' }, ''), 'manual');
+  assert.equal(initialMethod({ current: null }, 'notInstalled'), 'manual');
 
   assert.deepEqual(connectionRequest('manual', '  '), { issue: 'required' });
-  assert.deepEqual(connectionRequest('manual', ' http://h:1/ '), { url: 'http://h:1/' });
-  assert.deepEqual(connectionRequest('auto', 'http://h:1/'), { url: null });
+  assert.deepEqual(connectionRequest('manual', ' http://h:1/ '), {
+    command: 'connect_server_url', args: { url: 'http://h:1/' },
+  });
+  assert.deepEqual(connectionRequest('auto', 'http://h:1/'), { command: 'use_automatic_connection' });
 });
 
-test('a computer the app cannot search for a server starts on the URL it is given', () => {
-  const start = (current: string | null) =>
-    initialMethod({ current, localDiscoverySupported: false });
-  assert.equal(start(null), 'manual');
-  assert.equal(start('http://127.0.0.1:5499/'), 'manual');
-});
-
-test('a desktop that needs an address can connect after the person reopens Settings', async context => {
+test('the first-run screen retries discovery and opens settings while a server address is needed', async context => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const html = readFileSync(new URL('../apps/desktop/src/waiting.html', import.meta.url), 'utf8');
   const { window } = new JSDOM(html, { url: 'http://tauri.localhost/waiting.html?lang=ja' });
@@ -47,12 +41,13 @@ test('a desktop that needs an address can connect after the person reopens Setti
   const globals = { window, document, location: window.location, matchMedia: () => ({ matches: false }) };
   const original = Object.getOwnPropertyDescriptors(globalThis);
   const commands: string[] = [];
-  let response = 'needsAddress';
+  let localState = 'notInstalled';
   window.__TAURI__ = {
     core: {
       async invoke(command: string) {
         commands.push(command);
-        if (command === 'try_server_connection') return response;
+        if (command === 'try_server_connection') return 'automatic';
+        if (command === 'local_server_status') return { state: localState };
       },
     },
   };
@@ -68,15 +63,17 @@ test('a desktop that needs an address can connect after the person reopens Setti
     assert.equal(status.hidden, true);
     assert.equal(document.getElementById('retry')!.hidden, true);
 
+    assert.equal(commands.at(-1), 'open_waiting_connection_settings');
     settings.click();
     assert.equal(commands.at(-1), 'open_waiting_connection_settings');
-    response = 'waiting';
-    window.dispatchEvent(new window.Event('alpacawork:retry-connection'));
+
+    localState = 'stopped';
+    context.mock.timers.tick(3000);
     await setImmediate();
     assert.equal(status.hidden, false);
     assert.equal(status.dataset.state, 'waiting');
 
-    response = 'connected';
+    localState = 'serving';
     window.dispatchEvent(new window.Event('alpacawork:retry-connection'));
     await setImmediate();
     assert.equal(status.dataset.state, 'connected');

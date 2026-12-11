@@ -373,15 +373,10 @@ const sharedNodes = [updateNode, ...firstRunNodes,
 const maintenanceEntry = defineEntry({ name: 'maintenance', parameters: [
   defineParameter({ name: 'mode', description: 'inspect, migrate or compact', codec: codecs.string(), requirement: required() }),
 ], project: ({ values }) => values });
-const localUrl = empty('url');
-/** Local commands run without an HTTP connection to the workspace. */
+/** The backend executable is only for local, stopped-server administration. */
 export const adminNodes = [defineEntryNode({ name: 'workspace', description: 'Local server administration',
   children: [initNode,
     defineEntryNode({ name: 'serve', description: 'Serve the local task UI and API', endpoints: [serve] }),
-    defineEntryNode({ name: 'url', description: 'Read the verified URL of the running local workspace', endpoints: [defineEntryEndpoint(localUrl, {
-      handler: (_input: unknown, context: Context) => workspaceUrl(requireRoot(context)),
-      channels: [bindCliOptions(localUrl.parameters)],
-    })] }),
     defineEntryNode({ name: 'maintenance', description: 'Inspect, migrate or compact with serve stopped', endpoints: [defineEntryEndpoint(
       maintenanceEntry,
       { handler: (input: { mode?: string }, context: Context) => { const root = requireRoot(context);

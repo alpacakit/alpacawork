@@ -44,10 +44,18 @@ let timer;
 let trying = false;
 let connected = false;
 let retryRequested = false;
+let firstRunShown = false;
 
 function scheduleNext() {
-  timer = setTimeout(attempt, wait);
+  timer = setTimeout(attempt, status.hidden ? 3000 : wait);
   wait = Math.min(wait * 2, longestWait);
+}
+
+async function checkConnection() {
+  const result = await invoke('try_server_connection');
+  if (result !== 'automatic') return result;
+  const { state } = await invoke('local_server_status');
+  return state === 'serving' ? 'connected' : state;
 }
 
 async function attempt() {
@@ -56,9 +64,8 @@ async function attempt() {
   trying = true;
   show('trying');
   // When connected, the desktop side has already sent the window to the server.
-  const result = await invoke('try_server_connection').catch(() => 'waiting');
-  trying = false;
-  const needsAddress = result === 'needsAddress';
+  const result = await checkConnection().catch(() => 'waiting');
+  const needsAddress = result === 'notInstalled';
   if (needsAddress !== status.hidden) {
     document.getElementById('waitingTitle').textContent = text[needsAddress ? 'title' : 'waitingTitle'];
     document.getElementById('waitingHint').textContent = text[needsAddress ? 'required' : 'waitingHint'];
@@ -68,6 +75,11 @@ async function attempt() {
     settings.classList.toggle('primary', needsAddress);
     if (needsAddress) settings.focus();
   }
+  if (needsAddress && !firstRunShown) {
+    firstRunShown = true;
+    await openSettings(true);
+  }
+  trying = false;
   connected = result === 'connected';
   if (connected) {
     show('connected');
@@ -77,7 +89,7 @@ async function attempt() {
   if (retryRequested) {
     retryRequested = false;
     void attempt();
-  } else if (!needsAddress) {
+  } else {
     scheduleNext();
   }
 }
@@ -99,14 +111,16 @@ retry.addEventListener('click', retryFromUser);
 window.addEventListener('alpacawork:retry-connection', retryFromUser);
 window.addEventListener('online', retryNow);
 
-settings.addEventListener('click', async () => {
+async function openSettings(firstRun) {
   message.textContent = '';
   const dark = theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   try {
-    await invoke('open_waiting_connection_settings', { locale, dark });
+    await invoke('open_waiting_connection_settings', { locale, dark, firstRun });
   } catch {
     message.textContent = text.settingsFailed;
   }
-});
+}
+
+settings.addEventListener('click', () => void openSettings(status.hidden));
 
 void attempt();

@@ -62,6 +62,24 @@ pub fn parse(input: &str) -> Result<Url, AddressError> {
     }
 }
 
+/// Explicit schemes are authoritative. A bare address tries HTTPS first.
+pub fn connection_candidates(input: &str) -> Result<Vec<Url>, AddressError> {
+    let input = input.trim();
+    if input.is_empty() {
+        return Err(AddressError::Empty);
+    }
+    if input
+        .split_once("://")
+        .is_some_and(|(prefix, _)| !prefix.contains(['/', '?', '#']))
+    {
+        return parse(input).map(|url| vec![url]);
+    }
+    ["https", "http"]
+        .into_iter()
+        .map(|scheme| parse(&format!("{scheme}://{input}")))
+        .collect()
+}
+
 /// Reads the optional start address from the command-line arguments after the program name.
 ///
 /// Arguments starting with `-` are options, not addresses, and are skipped: the app takes no
@@ -128,6 +146,35 @@ mod tests {
                 "javascript:alert(1)".into()
             ))
         );
+    }
+
+    #[test]
+    fn connection_candidates_prefer_https_only_for_bare_addresses() -> Result<(), AddressError> {
+        let candidates = |input| {
+            connection_candidates(input)
+                .map(|urls| urls.into_iter().map(String::from).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            candidates(" example.test:5499/tasks ")?,
+            [
+                "https://example.test:5499/tasks",
+                "http://example.test:5499/tasks"
+            ]
+        );
+        assert_eq!(
+            candidates("http://example.test:5499/")?,
+            ["http://example.test:5499/"]
+        );
+        for input in [
+            "",
+            "not a host",
+            "u:p@example.test",
+            "https://u:p@example.test",
+            "file:///tmp/x",
+        ] {
+            assert!(connection_candidates(input).is_err(), "{input}");
+        }
+        Ok(())
     }
 
     #[test]

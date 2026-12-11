@@ -6,14 +6,14 @@ export function savedMethod({ current, readFailed }) {
   return typeof current === 'string' ? 'manual' : 'auto';
 }
 
-/** Prefer automatic discovery where available until a server URL is saved. */
-export function initialMethod({ current, localDiscoverySupported }) {
-  return typeof current === 'string' || !localDiscoverySupported ? 'manual' : 'auto';
+/** Prefer automatic discovery unless the person needs to choose an address. */
+export function initialMethod({ current }, issue) {
+  return typeof current === 'string' || issue === 'notInstalled' ? 'manual' : 'auto';
 }
 
-/** A null address selects automatic discovery. */
+/** The command for the chosen connection method. */
 export function connectionRequest(method, url) {
-  if (method === 'auto') return { url: null };
+  if (method === 'auto') return { command: 'use_automatic_connection' };
   const address = url.trim();
-  return address ? { url: address } : { issue: 'required' };
+  return address ? { command: 'connect_server_url', args: { url: address } } : { issue: 'required' };
 }

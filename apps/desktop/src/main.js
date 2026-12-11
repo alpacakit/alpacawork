@@ -12,6 +12,7 @@ const save = document.getElementById('save');
 const cancel = document.getElementById('cancel');
 const params = new URLSearchParams(location.search);
 const { text } = pageSettings(params);
+const firstRun = params.get('issue') === 'notInstalled';
 
 for (const id of ['title', 'legend', 'auto', 'manual', 'cancel', 'save']) {
   document.getElementById(id).textContent = text[id];
@@ -22,6 +23,7 @@ for (const id of ['auto', 'manual']) {
 for (const badge of document.querySelectorAll('.in-use')) badge.textContent = text.inUse;
 
 let busy = false;
+let edited = false;
 
 function say(element, key) {
   element.textContent = key && Object.prototype.hasOwnProperty.call(text, key) ? text[key] : '';
@@ -62,13 +64,20 @@ async function close() {
 }
 
 cancel.addEventListener('click', close);
+window.addEventListener('alpacawork:local-server-connected', () => {
+  if (firstRun && !edited && !busy) void close();
+});
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !event.isComposing && !cancel.disabled) void close();
 });
-form.addEventListener('change', showChoice);
+form.addEventListener('change', () => {
+  edited = true;
+  showChoice();
+});
 // Clicking or typing in the address chooses it; passing through it with Tab does not.
 for (const type of ['click', 'input']) {
   address.addEventListener(type, () => {
+    edited = true;
     radio('manual').checked = true;
     showChoice();
   });
@@ -76,19 +85,16 @@ for (const type of ['click', 'input']) {
 
 try {
   const settings = await invoke('read_server_url');
-  const { localDiscoverySupported } = settings;
   const issue = settings.readFailed ? 'read' : params.get('issue') ?? '';
-  // Without a way to find a server on this computer, the form asks for its URL.
-  methods.querySelector('[data-method="auto"]').hidden = !localDiscoverySupported;
   const saved = savedMethod(settings);
-  if (saved && issue !== 'localUnavailable') methods.querySelector(`[data-method="${saved}"] .in-use`).hidden = false;
+  if (saved && !firstRun) methods.querySelector(`[data-method="${saved}"] .in-use`).hidden = false;
   address.value = settings.current ?? '';
-  radio(initialMethod(settings)).checked = true;
+  radio(initialMethod(settings, issue)).checked = true;
   showChoice();
   setEditable(true);
   // On first launch no server is a starting point, not a failure.
-  if (issue === 'localUnavailable') {
-    say(notice, localDiscoverySupported ? 'localUnavailable' : 'firstRunWsl');
+  if (issue === 'notInstalled') {
+    say(notice, 'localUnavailable');
   } else {
     showIssue(issue);
   }
@@ -115,7 +121,7 @@ async function connect() {
   setEditable(false);
   showIssue('');
   try {
-    const changed = await invoke('save_server_url', { url: request.url });
+    const changed = await invoke(request.command, request.args);
     if (changed) await close();
     else showIssue('');
   } catch (issue) {

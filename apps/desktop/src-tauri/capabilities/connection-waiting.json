@@ -4,5 +4,5 @@
   "description": "The bundled start page can check the selected server and open Connection Settings.",
   "local": true,
   "webviews": ["main"],
-  "permissions": ["allow-try-server-connection", "allow-open-waiting-connection-settings"]
+  "permissions": ["allow-try-server-connection", "allow-local-server-status", "allow-open-waiting-connection-settings"]
 }
