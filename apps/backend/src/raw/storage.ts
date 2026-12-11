@@ -1,6 +1,6 @@
 /** The RAW write Owner: OS lock, request comparison and atomic file publication. */
 import { openSync, closeSync, fstatSync, readSync, writeSync, constants, type Stats, type BigIntStats, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PROBLEM_CODE, Problem, hasCode, platform, tryLock, unlock } from '@alpacawork/core';
@@ -94,6 +94,7 @@ export class FileWriter {
     if (readdirSync(absolute).length !== 0)
       throw new Problem(PROBLEM_CODE.invalidRoot, 'Workspace initialization requires an empty directory; existing bytes are preserved', undefined,
         { reason: { kind: 'workspace_initialization_requires_empty_directory' } });
+    platform.user.restrictPrivate(absolute, { directory: true });
     mkdirSync(join(absolute, META_DIRECTORY), { mode: 0o700 });
     platform.files.syncDirectory(absolute);
     return new FileWriter(absolute);
@@ -104,7 +105,7 @@ export class FileWriter {
       { reason: { kind: 'expected_regular_file' } });
   }
   directory(relative: string): string {
-    if (relative && relative.split('/').some(part => !part || part === '.' || part === '..' || part.includes('\\') || part.includes('\0')))
+    if (relative && relative.split('/').some(part => !part || part === '.' || part === '..' || part.includes(sep) || part.includes('\0')))
       throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid managed directory', undefined, { reason: { kind: 'invalid_managed_directory' } });
     const directory = join(this.root, relative);
     if (!statSync(directory).isDirectory()) throw Object.assign(new Error('Expected a directory'), { code: 'ENOTDIR' });
@@ -185,7 +186,8 @@ export class FileWriter {
     }
   }
   private writeExclusive(parent: string, name: string, data: Buffer) {
-    const fd = openSync(join(parent, name), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+    const file = join(parent, name);
+    const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
     try {
       let position = 0;
       while (position < data.length) {
@@ -197,6 +199,7 @@ export class FileWriter {
     } finally {
       closeSync(fd);
     }
+    platform.user.restrictPrivate(file);
   }
   /** Publish a completed new file in this workspace, with no replacement of any existing entry. */
   createFile(parent: string, name: string, data: Buffer): void {
@@ -210,7 +213,7 @@ export class FileWriter {
       this.checkpoint('before_replace');
       platform.files.publish(join(this.meta, temporary), join(parent, name));
       published = true;
-      try { unlinkSync(join(this.meta, temporary)); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
+      unlinkSync(join(this.meta, temporary));
       this.checkpoint('after_replace');
       platform.files.syncDirectory(parent); platform.files.syncDirectory(this.meta);
       if (!this.readAt(parent, name, data.length)?.equals(data)) throw new Error('New workspace file verification failed');
@@ -233,10 +236,7 @@ export class FileWriter {
   savePlacementIntent(id: string, data: Buffer): void {
     if (!/^[0-9a-f]{32}$/.test(id) || data.length > 16 * 1024)
       throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid placement intent', undefined, { reason: { kind: 'invalid_placement_intent' } });
-    const draft = `placement-${id}-draft`;
-    this.writeExclusive(this.meta, draft, data);
-    platform.files.replace(join(this.meta, draft), join(this.meta, `placement-${id}-journal`));
-    platform.files.syncDirectory(this.meta);
+    platform.files.writePrivate(join(this.meta, `placement-${id}-journal`), data);
   }
   removePlacementIntent(id: string): void {
     if (!/^[0-9a-f]{32}$/.test(id)) throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid placement intent ID', undefined, { reason: { kind: 'invalid_placement_intent_id' } });
@@ -265,7 +265,7 @@ export class FileWriter {
       if (before === null) {
         platform.files.publish(join(this.root, temp), join(this.root, path));
         published = true;
-        try { unlinkSync(join(this.root, temp)); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
+        unlinkSync(join(this.root, temp));
       } else {
         platform.files.replace(join(this.root, temp), join(this.root, path));
         published = true;

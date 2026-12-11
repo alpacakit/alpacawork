@@ -6,7 +6,7 @@ import { hasCode } from '../errors.js';
 import { executableCandidates } from '../executable.js';
 import { withResources } from '../resource-scope.js';
 import { shellQuote } from '../shell.js';
-import { fileOperations, releaseName } from './files.js';
+import { fileOperations, releaseName, writePrivateFile } from './files.js';
 import { tryLock, trySharedLock, unlock } from './posix-locks.js';
 import type { HostAdapter, PrivateFileStatus } from './types.js';
 
@@ -41,6 +41,7 @@ export function posixRealPathOfFd(fd: number, fallbackPath: string, checkProc: b
 export const posixFiles: HostAdapter['files'] = {
   ...fileOperations, tryLock, trySharedLock, unlock, syncFilePath, syncDirectory,
   replace: (source, destination) => renameSync(source, destination),
+  writePrivate: (path, data) => writePrivateFile(path, data, posixFiles, posixUser),
   openNoFollow: (path, flags, mode) => openSync(path, flags | constants.O_NOFOLLOW | constants.O_NONBLOCK, mode),
   openReadOnly: path => openSync(path, constants.O_RDONLY | constants.O_NONBLOCK),
   linkFile: (target, path) => { symlinkSync(target, path); return true; },
@@ -70,9 +71,9 @@ export const posixPaths: HostAdapter['paths'] = {
   },
   validName: name => name !== '' && name !== '.' && name !== '..' && !/[\/\0]/.test(name),
   sameName: (a, b) => a === b,
-  workspaceLocationIssue: path => (/^[/\\]{2}/.test(path) ? 'unc' : null),
+  workspaceLocationIssue: () => null,
   managedAgentConfigPaths: kind => kind === 'claude'
-    ? ['/etc/claude-code/managed-settings.json', '/etc/claude-code/managed-settings.d']
+    ? ['/etc/claude-code']
     : ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'],
 };
 
@@ -92,7 +93,7 @@ export const posixUser: Omit<HostAdapter['user'], 'isSandboxed'> = {
     return !st.isSymbolicLink() && (!policy.directory || st.isDirectory()) && st.uid === process.getuid!() &&
       (st.mode & (policy.private ? 0o077 : 0o022)) === 0;
   },
-  restrictPrivate: path => chmodSync(path, 0o600),
+  restrictPrivate: (path, policy) => chmodSync(path, policy?.directory ? 0o700 : 0o600),
   inspectPrivateFile,
 };
 

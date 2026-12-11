@@ -41,13 +41,9 @@ import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'nod
 import { createHash, randomUUID } from 'node:crypto';
 import {
   readFileSync,
-  writeFileSync,
-  openSync,
-  closeSync,
-  rmSync,
   statSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { constants as zlib, createGzip, type Gzip } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -66,7 +62,7 @@ import { screenTree, serverCommandTree, serverCommands, PUBLIC_HOST_PATTERN, typ
 import { historyReads } from './task-read-entries.js';
 import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim } from './request-scope.js';
 import { startReadThread, type ReadThread } from './read-thread.js';
-import { errorBody, failure, faultReason, FILE_MODE, platform, PROBLEM_CODE, Problem, RETRY } from '@alpacawork/core';
+import { errorBody, failure, faultReason, platform, PROBLEM_CODE, Problem, RETRY } from '@alpacawork/core';
 import { CONFIG_FILE } from '@alpacawork/raw';
 import { entryActFor, requestLimitFor, SCREEN } from '../entries.js';
 import { operationReadActions } from '@alpacawork/contract/access-boundaries';
@@ -225,23 +221,9 @@ function send(res: ServerResponse, status: number, value: unknown) {
   res.end(JSON.stringify(value));
 }
 function connectionFile(root: string, url: string, publicUrl: string | null, generation: string) {
-  const filename = connectionPath(root), directoryPath = dirname(filename),
-    temporary = filename + '.' + randomUUID() + '.tmp';
-  try {
-    const fd = openSync(temporary, 'wx', FILE_MODE);
-    try {
-      writeFileSync(fd, JSON.stringify({ url, publicUrl, generation, runManager: managerScript }));
-      platform.files.syncFile(fd);
-    } finally {
-      closeSync(fd);
-    }
-    platform.user.restrictPrivate(temporary);
-    platform.files.replace(temporary, filename);
-    platform.files.syncDirectory(directoryPath);
-    return filename;
-  } finally {
-    rmSync(temporary, { force: true });
-  }
+  const filename = connectionPath(root);
+  platform.files.writePrivate(filename, JSON.stringify({ url, publicUrl, generation, runManager: managerScript }));
+  return filename;
 }
 /** An SSE response, gzip-compressed when the client accepts it; every write is flushed as one event. */
 type Subscriber = { open(): void; write(text: string): void; end(): void; destroyed(): boolean; backlog(): number };

@@ -40,7 +40,7 @@ function key(root: string, create: boolean): Buffer {
       platform.user.restrictPrivate(temporaryPath);
       try {
         platform.files.publish(temporaryPath, path);
-        try { unlinkSync(temporaryPath); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
+        unlinkSync(temporaryPath);
         ownsTemporary = false;
         platform.files.syncDirectory(folder);
       } catch (cause) {

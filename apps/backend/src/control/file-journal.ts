@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 /** Durable publication of files outside the control database. The database owns intent and receipts. */
 import { randomUUID, createHash } from 'node:crypto';
 import { closeSync, constants, readFileSync, writeSync, openSync, statSync, mkdirSync, unlinkSync, copyFileSync } from 'node:fs';
@@ -11,7 +11,6 @@ import { reportMediaReferences, reportEmbed } from '@alpacawork/contract/report-
 import { Problem, PROBLEM_CODE, hasCode, platform } from '@alpacawork/core';
 import { MAX_FILE_BYTES, problemSchema, valuesText } from '@alpacawork/contract';
 import { validTaskFileName } from '@alpacawork/contract/inputs';
-import { isValidPortableSegment } from '@alpacawork/contract/paths';
 import { CONFIG_FILE, MAX_DOCUMENT, type FieldValue, type TaskActor } from '@alpacawork/raw';
 import { FileWriter, readOpenedFile, type OpenedFile } from '../raw/storage.js';
 import type { AuthorizedWriter } from './authorize.js';
@@ -53,15 +52,22 @@ type TaskWrite = { id: string; uuid: string; grant: WriteGrant };
 type Prepare = { opId: string; fingerprint: string; kind: Kind; task?: TaskWrite;
   source?: string; destination?: string; oldDigest?: string | null;
   newDigest?: string; stage?: string; tombstone?: string; receipt: Receipt<unknown> };
-const safeSegment = (part: string) => isValidPortableSegment(part);
+const structuralSegment = (part: string) =>
+  !!part && part !== '.' && part !== '..' && !part.includes('\0') && !part.includes('/') && !part.includes(sep);
 const pathParts = (path: string) => {
   const parts = path.split('/');
-  if (!parts.every(safeSegment)) throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid managed file path', undefined, { reason: { kind: 'invalid_managed_file_path' } });
+  if (!parts.every(structuralSegment)) throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid managed file path', undefined, { reason: { kind: 'invalid_managed_file_path' } });
   return parts;
 };
+const assertCreatablePath = (path: string) => {
+  if (!pathParts(path).every(part => platform.paths.validName(part)))
+    throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid managed file path', undefined, { reason: { kind: 'invalid_managed_file_path' } });
+};
 const overlaps = (a: string, b: string) => {
-  const x = a.toLowerCase(), y = b.toLowerCase();
-  return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
+  const left = a.split('/'), right = b.split('/');
+  const length = Math.min(left.length, right.length);
+  for (let i = 0; i < length; i++) if (!platform.paths.sameName(left[i]!, right[i]!)) return false;
+  return true;
 };
 /** The read isReserved takes, prepared once so a loop over many files reuses it. */
 export const reservedPaths = (db: DatabaseSync) => db.prepare('SELECT path FROM file_path_reservations');
@@ -109,7 +115,7 @@ export class FileJournal {
     finally { store.close(); }
   }
   taskPath(id: string, name: string, write = false) {
-    if (!validTaskFileName(name) || name.split('/').some(part => !safeSegment(part)))
+    if (!validTaskFileName(name) || name.split('/').some(part => !structuralSegment(part)))
       throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid Task file path', undefined, { reason: { kind: 'invalid_task_file_path_2' } });
     const store = this.store();
     try { return store.read(db => `${this.task(db, id, write).folder}/${name}`); }
@@ -184,11 +190,14 @@ export class FileJournal {
     if (input.bytes.length > MAX_FILE_BYTES) throw new Problem(PROBLEM_CODE.tooLarge, 'File exceeds size limit', undefined, { reason: { kind: 'file_exceeds_size_limit' } });
     const existing = this.existing(input.opId, input.fingerprint, 'put');
     if (existing) return existing as FileOutcome<T>;
+    if (input.expectedDigest === null) assertCreatablePath(input.path);
     const writer = new FileWriter(this.root);
     let stage: string;
     try {
-      if (this.digestAt(writer, input.path) !== input.expectedDigest ||
-          (input.expectedDigest === null && this.hasCaseCollision(writer, input.path)))
+      if (input.expectedDigest === null && this.hasCaseCollision(writer, input.path))
+        throw new Problem(PROBLEM_CODE.conflict, 'A file or folder with a name differing only in letter case already exists', undefined,
+          { reason: { kind: 'file_name_case_collision', path: input.path } });
+      if (this.digestAt(writer, input.path) !== input.expectedDigest)
         throw input.staleDigest?.() ?? new Problem(PROBLEM_CODE.conflict, 'Expected file digest differs', undefined, { reason: { kind: 'expected_file_digest_differs' } });
       stage = this.stage(writer, randomUUID(), input.bytes);
       this.checkpoint('staged');
@@ -216,6 +225,7 @@ export class FileJournal {
     fingerprint: string; result: T; task?: TaskWrite }): FileOutcome<T> {
     const existing = this.existing(input.opId, input.fingerprint, 'move');
     if (existing) return existing as FileOutcome<T>;
+    assertCreatablePath(input.destination);
     const writer = new FileWriter(this.root);
     let manifest: string | null;
     try {
@@ -297,13 +307,13 @@ export class FileJournal {
       let entries: { name: string }[];
       try { entries = writer.entries(directory); }
       catch (error) { if (hasCode(error, 'ENOENT')) return false; throw error; }
-      const match = entries.find(entry => entry.name.toLowerCase() === part.toLowerCase());
+      const match = entries.find(entry => platform.paths.sameName(entry.name, part));
       if (!match) return false;
       if (match.name !== part) return true;
       directory = join(directory, match.name);
     }
     try {
-      return writer.entries(directory).some(entry => entry.name !== name && entry.name.toLowerCase() === name.toLowerCase());
+      return writer.entries(directory).some(entry => entry.name !== name && platform.paths.sameName(entry.name, name));
     } catch (error) { if (hasCode(error, 'ENOENT')) return false; throw error; }
   }
   private digestAt(writer: FileWriter, path: string): string | null {
@@ -341,7 +351,10 @@ export class FileJournal {
       throw new Problem(PROBLEM_CODE.conflict, 'File path is reserved by another operation', undefined, { reason: { kind: 'file_path_reserved_by_another_operation' } });
     const writer=new FileWriter(this.root);
     try {
-      if (p.kind==='put' && (this.digestAt(writer,p.destination!)!==p.oldDigest || p.oldDigest===null && this.hasCaseCollision(writer,p.destination!)) ||
+      if (p.kind==='put' && p.oldDigest===null && this.hasCaseCollision(writer,p.destination!))
+        throw new Problem(PROBLEM_CODE.conflict, 'A file or folder with a name differing only in letter case already exists', undefined,
+          { reason: { kind: 'file_name_case_collision', path: p.destination! } });
+      if (p.kind==='put' && this.digestAt(writer,p.destination!)!==p.oldDigest ||
           p.kind==='delete' && this.digestAt(writer,p.source!)!==p.oldDigest ||
           p.kind==='move' && (this.manifest(writer,p.source!)!==p.oldDigest || this.exists(writer,p.destination!)))
         throw new Problem(PROBLEM_CODE.conflict, 'File changed before reservation', undefined, { reason: { kind: 'file_changed_before_reservation' } });
@@ -376,7 +389,7 @@ export class FileJournal {
       if (row.old_digest === null) {
         platform.files.publish(stage, destination);
         this.checkpoint('linked');
-        try { unlinkSync(stage); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
+        unlinkSync(stage);
       } else {
         const temporary = join(dest.directory, `.file-${row.id}.tmp`);
         try {
@@ -392,7 +405,7 @@ export class FileJournal {
       if (this.digestAt(writer,row.source_path!) !== row.old_digest)
         throw new Problem(PROBLEM_CODE.conflict, 'File changed during deletion', undefined, { reason: { kind: 'file_changed_during_deletion' } });
       platform.files.publish(source, tombstone); this.checkpoint('linked');
-      try { unlinkSync(source); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
+      unlinkSync(source);
       platform.files.syncDirectory(dirname(source)); platform.files.syncDirectory(dirname(tombstone));
     } else {
       const source = join(writer.root, row.source_path!), destination = this.parent(writer,row.destination_path!,true);
@@ -410,7 +423,7 @@ export class FileJournal {
     const directory = join(writer.root, ...pathParts(path));
     try {
       const files=writer.entries(directory).map(entry => {
-        if (!safeSegment(entry.name) || entry.type !== 8) throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid attachment folder', undefined,
+        if (!structuralSegment(entry.name) || entry.type !== 8) throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid attachment folder', undefined,
           { reason: { kind: 'unsafe_attachment_folder' } });
         return [entry.name,fileDigest(readFileSync(join(directory, entry.name)))] as const;
       }).sort((a,b)=>a[0].localeCompare(b[0]));
@@ -531,6 +544,8 @@ export class FileJournal {
   putTaskFile<T>(input: { task: string; name: string; opId: string; bytes: Buffer;
     expectedDigest?: string; result: T; fingerprintKey?: unknown; grant: WriteGrant }): FileOutcome<T> {
     const path=this.taskPath(input.task,input.name,true), digest=fileDigest(input.bytes);
+    if (input.expectedDigest === undefined && input.name.split('/').some(part => !platform.paths.validName(part)))
+      throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid Task file path', undefined, { reason: { kind: 'invalid_task_file_path_2' } });
     const uuid=this.taskLocation(input.task,true).uuid;
     const fp=fingerprint(['file.put',uuid,input.fingerprintKey ?? input.name,
       input.fingerprintKey === undefined ? input.expectedDigest ?? null : null,digest]);

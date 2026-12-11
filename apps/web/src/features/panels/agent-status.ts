@@ -1,5 +1,5 @@
 import { AGENT_ADAPTERS, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
-import { isAbsolutePath, type AgentAvailability, type ServerSettings } from '@alpacawork/contract';
+import { pathRoot, type AgentAvailability, type ServerSettings } from '@alpacawork/contract';
 import { draftAdapter, type AgentDraft } from './agent-settings-draft';
 
 export type AgentObservations = Pick<ServerSettings, 'availability' | 'detected'>;
@@ -59,4 +59,7 @@ export function withCommand(agent: AgentDraft, command: string | undefined): Age
 }
 
 /** Whether a typed path is worth asking the server about: only an absolute one can be run. */
-export const inspectablePath = (text: string) => isAbsolutePath(text) && text.trim() === text && text.length > 1 && !/^[A-Za-z]:[/\\]$/.test(text);
+export const inspectablePath = (text: string) => {
+  const root = pathRoot(text);
+  return root !== null && text.trim() === text && text.length > root.length;
+};

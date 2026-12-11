@@ -41,17 +41,17 @@ export const windowsPaths: HostAdapter['paths'] = {
   sameName,
   workspaceLocationIssue: (value, env = process.env) => workspaceLocationIssueWin32(value, env, windowsPaths.contains),
   managedAgentConfigPaths(kind, env = process.env) {
+    if (kind === 'claude') {
+      const programFiles = env.ProgramFiles || env.PROGRAMFILES || 'C:\\Program Files';
+      return [path.join(programFiles, 'ClaudeCode')];
+    }
     const programData = env.ProgramData || env.PROGRAMDATA || 'C:\\ProgramData';
-    return kind === 'claude'
-      ? [path.join(programData, 'ClaudeCode', 'managed-settings.json'), path.join(programData, 'ClaudeCode', 'managed-settings.d')]
-      : [path.join(programData, 'codex', 'managed_config.toml'), path.join(programData, 'codex', 'requirements.toml'), path.join(programData, 'codex', 'skills')];
+    return [path.join(programData, 'OpenAI', 'Codex', 'requirements.toml')];
   },
 };
 
 export const windowsUser: HostAdapter['user'] = {
-  home: (env = process.env) => env === process.env
-    ? homedir()
-    : env.USERPROFILE || (env.HOMEDRIVE && env.HOMEPATH ? `${env.HOMEDRIVE}${env.HOMEPATH}` : '') || homedir(),
+  home: (env = process.env) => env.USERPROFILE || homedir(),
   owner: currentUserSid,
   isSandboxed() {
     const { appContainer, integrity } = currentToken();

@@ -1,0 +1,95 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { isAbsolutePath, isHomeRelativePath, pathRoot } from '@alpacawork/contract/paths';
+import { folderNameProblem } from '@alpacawork/contract';
+import { validTaskFileName } from '@alpacawork/contract/inputs';
+import { platform } from '@alpacawork/core';
+import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
+import { saveTaskAttachment } from '@alpacawork/backend/test-dist/control/task-files.js';
+import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
+import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
+import { fileReference } from '@alpacawork/backend/test-dist/analysis/deliverables.js';
+import { validateSetupLocations, workspaceArgument } from '@alpacawork/backend/test-dist/workspace.js';
+import { initializeControlFixture } from './helpers/control-fixture.ts';
+
+test('contract path helpers recognize POSIX and Windows drive roots and keep naming checks structural', () => {
+  assert.equal(pathRoot('/tmp/work'), '/');
+  assert.equal(pathRoot('C:\\Users\\demo\\work'), 'C:\\');
+  assert.equal(pathRoot('D:/projects/app'), 'D:/');
+  assert.equal(pathRoot('z:\\a'), 'z:\\');
+  for (const ok of ['/tmp/work', 'C:\\Users\\demo\\work', 'D:/projects/app', 'z:\\a']) {
+    assert.equal(isAbsolutePath(ok), true, ok);
+  }
+  for (const bad of ['', 'relative/path', '~/work', '\\\\server\\share\\ws', '//server/share/ws', 'C:relative', 'C:', '/a\0b']) {
+    assert.equal(pathRoot(bad), null, bad);
+    assert.equal(isAbsolutePath(bad), false, bad);
+  }
+  assert.equal(isHomeRelativePath('~/code'), true);
+  assert.equal(isHomeRelativePath('~\\code'), true);
+  assert.equal(isHomeRelativePath('~'), true);
+  assert.equal(isHomeRelativePath('/home/a'), false);
+
+  // Structural checks only in contract; host-specific naming rules live in platform.paths.validName.
+  assert.equal(folderNameProblem('CON'), null);
+  assert.equal(folderNameProblem('note: 2'), null);
+  assert.equal(folderNameProblem('a/b'), 'slash');
+  assert.equal(folderNameProblem('..'), 'dots');
+  assert.equal(validTaskFileName('notes/CON.md'), true);
+  assert.equal(validTaskFileName('notes/2026-12-11T09:44:37.log'), true);
+  assert.equal(validTaskFileName('notes/作業メモ.md'), true);
+  assert.equal(validTaskFileName('notes/../secret.md'), false);
+  assert.equal(validTaskFileName('/abs/file.md'), false);
+  assert.equal(validTaskFileName('C:\\abs\\file.md'), false);
+});
+
+test('POSIX hosts preserve existing POSIX filenames, case sensitivity, and attachment reads/deletes', async t => {
+  if (process.platform === 'win32') return;
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-posix-names-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const writer = new FileWriter(root);
+  writeFileSync(join(root, 'config.yaml'), 'agents: {}\n');
+  let project: string;
+  try { project = initializeControlFixture(root); } finally { writer.close(); }
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({
+    parentId: project, userRequested: null, tasks: [{ title: 'Naming' }],
+  })).tasks[0]!;
+  const journal = new FileJournal(root);
+  const grant = () => ({ task: task.id, actor: { kind: 'human' as const } });
+
+  for (const name of ['CON.md', '2026-12-11T09:44:37.log', 'Report.md', 'report.md']) {
+    journal.putTaskFile({
+      opId: globalThis.crypto.randomUUID(),
+      task: task.id,
+      name,
+      bytes: Buffer.from(`content:${name}`),
+      result: { ok: true },
+      grant,
+    });
+    assert.equal(journal.readTaskFile(task.id, name).toString('utf8'), `content:${name}`);
+  }
+
+  const req = globalThis.crypto.randomUUID();
+  const saved = await saveTaskAttachment(root, task.id, req, 'report:v2.txt', Buffer.from('one'), globalThis.crypto.randomUUID(), grant);
+  assert.equal(existsSync(join(root, 'tasks', task.id, saved.path)), true);
+
+  assert.equal(platform.paths.workspaceLocationIssue('//server/share/alpacawork'), null);
+});
+
+test('workspace argument, setup containment, and deliverable references enforce host path boundaries', t => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-ws-loc-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const home = join(dir, 'home');
+  mkdirSync(home);
+  assert.equal(workspaceArgument('~/data', dir, home), join(home, 'data'));
+  assert.throws(() => validateSetupLocations(join(dir, 'ws'), join(dir, 'ws', 'releases'), false));
+  assert.doesNotThrow(() => validateSetupLocations(join(dir, 'ws'), join(dir, 'ws-releases'), false));
+
+  assert.equal(fileReference(dir, 'T1', 'notes/report.md'), join(dir, 'tasks', 'T1', 'notes', 'report.md'));
+  assert.equal(fileReference(dir, 'T1', '../T2/secret.md'), null);
+  assert.equal(fileReference(dir, 'T1', '.'), null);
+  assert.equal(fileReference(dir, 'T1', 'https://example.com/report.md'), null);
+  assert.equal(fileReference(dir, 'T1', join(dir, 'outside.md')), join(dir, 'outside.md'));
+});

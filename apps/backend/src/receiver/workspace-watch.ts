@@ -3,6 +3,7 @@ import { watch, type FSWatcher } from 'node:fs';
 import { lstat, opendir, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
+import { platform } from '@alpacawork/core';
 
 type DirectoryWatch = Pick<FSWatcher, 'on' | 'close'>;
 type Listener = (event: string, filename: string | null) => void;
@@ -107,7 +108,7 @@ export class WorkspaceWatch {
     // Skip stable symlinks. Path replacement can race these checks and opendir;
     // the post-check discards that traversal before descendants are registered.
     // Authoritative file access remains with its separate no-follow Owner.
-    if (!stat.isDirectory() || await realpath(absolute) !== absolute) {
+    if (!stat.isDirectory() || !platform.paths.same(await realpath(absolute), absolute)) {
       if (!path) throw new Error('Workspace watch root must be a real directory');
       this.remove(path); return;
     }
@@ -143,7 +144,7 @@ export class WorkspaceWatch {
     if (epoch !== this.epoch || this.stopped) return;
     // The parent may have been replaced while its old inode was being enumerated.
     const current = await lstat(absolute, { bigint: true });
-    if (`${current.dev}:${current.ino}` !== identity || !current.isDirectory() || await realpath(absolute) !== absolute) {
+    if (`${current.dev}:${current.ino}` !== identity || !current.isDirectory() || !platform.paths.same(await realpath(absolute), absolute)) {
       this.remove(path); this.enqueue(path); return;
     }
     if (epoch !== this.epoch || this.stopped) return;

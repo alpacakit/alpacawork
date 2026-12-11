@@ -1,5 +1,6 @@
-import { isAbsolute, relative, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { platform } from '@alpacawork/core';
 import { inlineLinks } from '@alpacawork/contract/report-media';
 import type { AnalysisDeliverable } from '@alpacawork/contract/analysis';
 import { taskFolder } from '../control/task-store.js';
@@ -41,11 +42,11 @@ export function deliverableRefs(db: DatabaseSync, tasks: readonly string[]): Val
 const commitFrom = (ref: string) => /^(?:(?:[^@\s]+)@|https?:\/\/[^\s]+\/commit\/)?([a-f0-9]{7,64})$/i.exec(ref)?.[1]?.toLowerCase();
 
 export function fileReference(root: string, task: string, ref: string): string | null {
-  if (/^[a-z][a-z\d+.-]*:/i.test(ref)) return null;
+  if (!platform.paths.isAbsolute(ref) && /^[a-z][a-z\d+.-]*:/i.test(ref)) return null;
   const folder = resolve(root, taskFolder(task));
   try {
-    const decoded = decodeURIComponent(ref), candidate = resolve(folder, decoded), within = relative(folder, candidate);
-    return isAbsolute(decoded) || within && within !== '..' && !within.startsWith('../') ? candidate : null;
+    const decoded = decodeURIComponent(ref), candidate = resolve(folder, decoded);
+    return platform.paths.isAbsolute(decoded) || (!platform.paths.same(folder, candidate) && platform.paths.contains(folder, candidate)) ? candidate : null;
   } catch { return null; }
 }
 
@@ -68,7 +69,7 @@ export function joinDeliverables(root: string, refs: readonly Value[], tasks: re
       const { produced } = summary!;
       if (pr) return produced.prs.some(item => item.url === pr);
       if (commit) return produced.commits.some(item => item.sha.startsWith(commit) || commit.startsWith(item.sha));
-      return path !== null && produced.files.some(item => item.path === path);
+      return path !== null && produced.files.some(item => platform.paths.same(item.path, path));
     }).map(run => run.id);
     const match = !matching.length ? 'none' : pr ? 'pr' : commit ? 'commit' : 'file';
     return { ...value, runs: matching, match };

@@ -125,11 +125,15 @@ export function ownsWindowsFile(path: string, policy: FilePolicy = {}): boolean 
   } finally { kernel32().close(file); }
 }
 
-/** Apply a protected owner-only DACL (current user + SYSTEM) to an existing regular file. */
-export function restrictPrivateFile(path: string): void {
+/** Apply a protected owner-only DACL (current user + SYSTEM) to an existing regular file or directory. */
+export function restrictPrivateFile(path: string, policy: Pick<FilePolicy, 'directory'> = {}): void {
   const win = api ??= load(), sid = currentUserSid();
+  const directory = policy.directory === true;
+  const sddl = directory
+    ? `D:P(A;OICI;FA;;;${sid})(A;OICI;FA;;;SY)`
+    : `D:P(A;;FA;;;${sid})(A;;FA;;;SY)`;
   const descriptorOut = Buffer.alloc(8);
-  check(win.descriptor(`D:P(A;;FA;;;${sid})(A;;FA;;;SY)`, 1, descriptorOut, null),
+  check(win.descriptor(sddl, 1, descriptorOut, null),
     'ConvertStringSecurityDescriptorToSecurityDescriptorW');
   const descriptor = descriptorOut.readBigUInt64LE();
   try {
@@ -143,7 +147,9 @@ export function restrictPrivateFile(path: string): void {
       check(win.fileInfo(file, 9, info, info.length), 'GetFileInformationByHandleEx');
       const attributes = info.readUInt32LE();
       if (attributes & 0x400) throw Object.assign(new Error(`Refusing to modify DACL on reparse point: ${path}`), { code: 'ELOOP' });
-      if (attributes & 0x10) throw Object.assign(new Error(`Refusing to modify file DACL on directory: ${path}`), { code: 'EISDIR' });
+      const isDir = (attributes & 0x10) !== 0;
+      if (directory && !isDir) throw Object.assign(new Error(`Expected a directory for directory DACL: ${path}`), { code: 'ENOTDIR' });
+      if (!directory && isDir) throw Object.assign(new Error(`Refusing to modify file DACL on directory: ${path}`), { code: 'EISDIR' });
       const error = win.setFileSecurity(file, 1, 0x80000004, 0n, 0n, daclOut.readBigUInt64LE(), 0n);
       if (error) throw windowsError('SetSecurityInfo', error);
     } finally { kernel32().close(file); }

@@ -448,6 +448,7 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('invalid_task_file_path_2') }).strict(),
   z.object({ kind: z.literal('file_publication_pending') }).strict(),
   z.object({ kind: z.literal('file_does_not_exist') }).strict(),
+  z.object({ kind: z.literal('file_name_case_collision'), path: z.string() }).strict(),
   z.object({ kind: z.literal('expected_file_digest_differs') }).strict(),
   z.object({ kind: z.literal('attachment_folder_does_not_exist') }).strict(),
   z.object({ kind: z.literal('destination_attachment_folder_exists') }).strict(),

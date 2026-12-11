@@ -329,15 +329,46 @@ test('private file DACLs, close-before-unlink publication, and workspace locatio
   // Files in the fixture kit are owned by the admin runner, not this standard user.
   assert.equal(checkAccess(join(kit, 'package.json')), 'owner');
 
+  // writePrivate writes atomically with owner+SYSTEM-only DACL and replaces existing files.
+  const written = join(dir, 'private-write.json');
+  files.writePrivate(written, '{"step":1}\n');
+  assert.equal(readFileSync(written, 'utf8'), '{"step":1}\n');
+  assert.equal(checkAccess(written), 'ok');
+  files.writePrivate(written, '{"step":2}\n');
+  assert.equal(readFileSync(written, 'utf8'), '{"step":2}\n');
+  assert.equal(checkAccess(written), 'ok');
+
+  // restrictPrivate(dir, { directory: true }) applies inheritable owner+SYSTEM-only DACL so children stay private.
+  const privateDir = join(dir, 'private-ws');
+  mkdirSync(privateDir);
+  user.restrictPrivate(privateDir, { directory: true });
+  const inheritedChild = join(privateDir, 'child.txt');
+  writeFileSync(inheritedChild, 'secret');
+  assert.equal(checkAccess(inheritedChild), 'ok');
+
+  // user.home returns the same value for cloned env objects as for process.env.
+  assert.equal(user.home({ ...process.env }), user.home());
+
+  // Windows host naming rules reject reserved names, forbidden chars, and trailing dots/spaces, and fold case.
+  for (const bad of ['CON', 'con', 'prn.txt', 'AUX.tar.gz', 'NUL ', 'COM1', 'COM¹', 'LPT²', 'CONIN$', 'CONOUT$.md', 'tail.', 'tail ', 'a:b', 'a*b', 'a\\b']) {
+    assert.equal(paths.validName(bad), false, bad);
+  }
+  assert.equal(paths.validName('notes.md'), true);
+  assert.equal(paths.validName('作業メモ.md'), true);
+  assert.equal(paths.sameName('Report.md', 'report.md'), true);
+  assert.equal(paths.sameName('Report.md', 'other.md'), false);
+
   assert.equal(paths.workspaceLocationIssue('\\\\server\\share\\alpacawork', {}), 'unc');
   assert.equal(paths.workspaceLocationIssue('//server/share/alpacawork', {}), 'unc');
   const syncRoot = join(dir, 'OneDrive');
   mkdirSync(syncRoot);
   assert.equal(paths.workspaceLocationIssue(join(syncRoot, 'alpacawork'), { OneDrive: syncRoot }), 'synced_folder');
   assert.equal(paths.workspaceLocationIssue(join(dir, 'local-workspace'), {}), null);
-  assert.deepEqual(paths.managedAgentConfigPaths('claude', { PROGRAMDATA: 'C:\\ProgramData' }), [
-    'C:\\ProgramData\\ClaudeCode\\managed-settings.json',
-    'C:\\ProgramData\\ClaudeCode\\managed-settings.d',
+  assert.deepEqual(paths.managedAgentConfigPaths('claude', { ProgramFiles: 'C:\\Program Files' }), [
+    'C:\\Program Files\\ClaudeCode',
+  ]);
+  assert.deepEqual(paths.managedAgentConfigPaths('codex', { ProgramData: 'C:\\ProgramData' }), [
+    'C:\\ProgramData\\OpenAI\\Codex\\requirements.toml',
   ]);
 });
 

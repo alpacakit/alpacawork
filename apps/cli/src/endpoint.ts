@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, open, unlink } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { mkdir, unlink } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { platform, PROBLEM_CODE, Problem } from '@alpacawork/core';
 
 import { clientConfigPath, validateServer } from '@alpacawork/cli-kit';
@@ -33,20 +32,8 @@ export async function saveServer(value: string, env: NodeJS.ProcessEnv): Promise
   const server = validateServer(value);
   await verifyServer(server);
   const path = clientConfigPath(env);
-  const directory = dirname(path);
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  const temporary = join(directory, `.client-${randomUUID()}.tmp`);
-  try {
-    const file = await open(temporary, 'wx', 0o600);
-    try { await file.writeFile(JSON.stringify({ server }) + '\n'); await file.sync(); }
-    finally { await file.close(); }
-    platform.user.restrictPrivate(temporary);
-    platform.files.replace(temporary, path);
-    platform.files.syncDirectory(directory);
-  } catch (error) {
-    await unlink(temporary).catch(() => {});
-    throw error;
-  }
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  platform.files.writePrivate(path, JSON.stringify({ server }) + '\n');
   return { server, path };
 }
 

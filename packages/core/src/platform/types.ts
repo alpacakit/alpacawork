@@ -29,8 +29,8 @@ export type HostAdapter = {
     home(env?: Environment): string;
     owner(): string;
     owns(path: string, policy?: FilePolicy): boolean;
-    /** Restrict an existing regular file to the current user (owner-only mode/DACL). */
-    restrictPrivate(path: string): void;
+    /** Restrict an existing regular file or directory to the current user (owner-only mode/DACL). */
+    restrictPrivate(path: string, policy?: Pick<FilePolicy, 'directory'>): void;
     /** Verify an already-open descriptor is a regular file owned by and accessible only to this user. */
     inspectPrivateFile(fd: number): PrivateFileStatus;
     isSandboxed(): boolean;
@@ -56,6 +56,8 @@ export type HostAdapter = {
     syncFilePath(path: string): void;
     syncDirectory(path: string): void;
     replace(source: string, destination: string): void;
+    /** Atomically create or replace a file restricted to the current user and flush both file and parent directory. */
+    writePrivate(path: string, data: string | Uint8Array): void;
     /** Publish a completed file without replacing an existing destination. */
     publish(source: string, destination: string): void;
     /** Reject a link or reparse point in the final component. The caller owns the parent path. */

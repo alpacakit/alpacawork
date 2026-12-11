@@ -1,9 +1,8 @@
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { closeSync, fstatSync, readFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, hasCode, platform } from '@alpacawork/core';
 import { validTaskFileName } from '@alpacawork/contract/inputs';
-import { isWindowsReservedName } from '@alpacawork/contract/paths';
 import { taskFileRoute } from '@alpacawork/contract/task-file-route';
 import { FileWriter, fileRevision, type OpenedFile } from '../raw/storage.js';
 import { requirePublished, FileJournal, fileDigest, isReserved, reservedPaths, type WriteGrant } from './file-journal.js';
@@ -11,7 +10,7 @@ import { attachmentLimit, fileTooLarge } from '../agents-settings.js';
 
 function parts(name: string): string[] {
   const segments = name.split('/');
-  if (!validTaskFileName(name))
+  if (!validTaskFileName(name) || segments.some(part => part.includes(sep)))
     throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid task file path', undefined, { reason: { kind: 'invalid_task_file_path' } });
   return segments;
 }
@@ -199,16 +198,19 @@ function fitName(stem: string, suffix: string): string {
 
 /** A display name becomes one safe component; its extension survives the 100-byte cap. */
 export function attachmentFileName(raw: string): string {
-  let name = raw.split(/[\\/]/).at(-1)!.replace(/[\x00-\x1f\x7f/\\<>:"|?*]/g, '_').replace(/^\./, '_').replace(/[ .]+$/g, '') || 'file';
-  if (isWindowsReservedName(name)) name = `_${name}`;
+  let name = raw.split(/[\\/]/).at(-1)!.replace(/[\x00-\x1f\x7f/\\]/g, '_').replace(/^\./, '_') || 'file';
+  if (!platform.paths.validName(name)) name = name.replace(/[<>:"|?*]/g, '_').replace(/[ .]+$/g, '') || 'file';
+  if (!platform.paths.validName(name)) name = `_${name}`;
   if (Buffer.byteLength(name) > 100) {
     const dot = name.lastIndexOf('.');
     const extension = dot > 0 ? name.slice(dot) : '';
     const suffix = Buffer.byteLength(extension) < 100 ? extension : '';
-    name = fitName(name.slice(0, suffix ? dot : undefined), suffix).replace(/[ .]+$/g, '') || 'file';
-    if (isWindowsReservedName(name)) name = fitName(`_${name}`, '');
+    name = fitName(name.slice(0, suffix ? dot : undefined), suffix);
+    if (!platform.paths.validName(name)) name = name.replace(/[ .]+$/g, '') || 'file';
+    if (!platform.paths.validName(name)) name = fitName(`_${name}`, '');
   }
-  if (!validAttachmentName(name)) throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid attachment name', undefined, { reason: { kind: 'invalid_attachment_name' } });
+  if (!validAttachmentName(name) || !platform.paths.validName(name))
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid attachment name', undefined, { reason: { kind: 'invalid_attachment_name' } });
   return name;
 }
 
@@ -305,8 +307,8 @@ export async function saveTaskAttachment(root: string, id: string,
   const files = attachmentFiles(root, id, requestId, bytes);
   let chosen = files.find(file => file.same)?.name ?? name;
   let collision = 2;
-  while (files.some(file => file.name.toLowerCase() === chosen.toLowerCase() && !file.same)) chosen = collisionName(name, collision++);
-  const existing = files.find(file => file.name.toLowerCase() === chosen.toLowerCase());
+  while (files.some(file => platform.paths.sameName(file.name, chosen) && !file.same)) chosen = collisionName(name, collision++);
+  const existing = files.find(file => platform.paths.sameName(file.name, chosen));
   const result = { path: `attachments/${requestId}/${chosen}`,
     absolutePath: taskFileRoute(id, `attachments/${requestId}/${chosen}`), size: bytes.length };
   const outcome = journal.putTaskFile({ task: id, name: result.path, opId, bytes,

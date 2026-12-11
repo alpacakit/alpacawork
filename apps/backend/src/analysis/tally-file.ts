@@ -1,6 +1,7 @@
-import { type Stats, closeSync, constants, fstatSync, lstatSync, read, readFileSync } from 'node:fs';
+import { type Stats, closeSync, constants, fstat, fstatSync, lstatSync, readFile, readFileSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
 import { hasCode, platform } from '@alpacawork/core';
 import { RUN_FILES } from '@alpacawork/contract/run';
 import { RunFileRejected } from '../runs/files.js';
@@ -43,24 +44,8 @@ export function readRunTallyObservation(folder: string): TallyObservation | null
   }
 }
 
-function readFdBoundedAsync(fd: number, limit: number): Promise<string | null> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let total = 0;
-    const next = () => {
-      const chunk = Buffer.allocUnsafe(Math.min(65536, limit + 1 - total));
-      read(fd, chunk, 0, chunk.length, null, (error, bytesRead) => {
-        if (error) { reject(error); return; }
-        if (bytesRead === 0) { resolve(Buffer.concat(chunks, total).toString('utf8')); return; }
-        total += bytesRead;
-        if (total > limit) { resolve(null); return; }
-        chunks.push(bytesRead === chunk.length ? chunk : chunk.subarray(0, bytesRead));
-        next();
-      });
-    };
-    next();
-  });
-}
+const fstatAsync = promisify(fstat);
+const readFileAsync = promisify(readFile);
 
 /** The same cache format and regular-file checks, without blocking the HTTP listener on the filesystem. */
 async function readRunTallyAsync(folder: string): Promise<Tally | null> {
@@ -68,11 +53,10 @@ async function readRunTallyAsync(folder: string): Promise<Tally | null> {
     if (!(await lstat(dirname(folder))).isDirectory() || !(await lstat(folder)).isDirectory()) return null;
     const fd = platform.files.openNoFollow(join(folder, RUN_FILES.tally), constants.O_RDONLY);
     try {
-      const stat = fstatSync(fd);
+      const stat = await fstatAsync(fd);
       if (!stat.isFile()) throw new RunFileRejected('Expected a regular Run file');
       if (stat.size > MAX_TALLY) return null;
-      const text = await readFdBoundedAsync(fd, MAX_TALLY);
-      return text === null ? null : parseTally(text);
+      return parseTally(await readFileAsync(fd, 'utf8'));
     } finally { closeSync(fd); }
   } catch (error) {
     if (expectedMissing(error)) return null;

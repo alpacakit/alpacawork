@@ -1,9 +1,10 @@
 import { closeSync, fstatSync, constants, lstatSync, openSync, readFileSync, renameSync, rmdirSync, symlinkSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { hasCode } from '../errors.js';
-import { fileOperations, releaseName, writePointer } from './files.js';
+import { fileOperations, releaseName, writePointer, writePrivateFile } from './files.js';
 import { realPathOfFdWin32 } from './windows-boundaries.js';
 import { check, kernel32, native, pause, windowsError } from './windows-native.js';
+import { restrictPrivateFile } from './windows-security.js';
 import type { HostAdapter } from './types.js';
 
 let api: ReturnType<typeof load> | undefined;
@@ -112,6 +113,7 @@ export const windowsFiles: HostAdapter['files'] = {
       }
     }
   },
+  writePrivate: (path, data) => writePrivateFile(path, data, windowsFiles, { restrictPrivate: restrictPrivateFile }),
   openNoFollow,
   openReadOnly: path => openSync(path, constants.O_RDONLY),
   linkFile: () => false,

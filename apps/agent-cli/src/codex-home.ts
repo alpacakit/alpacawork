@@ -1,6 +1,6 @@
 /** Owns the default Codex storage boundary. Explicit CODEX_HOME belongs to the caller. */
-import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, unlinkSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { hasCode, platform } from '@alpacawork/core';
 
@@ -9,30 +9,11 @@ const guidance = 'Set CODEX_HOME to an independently configured dedicated Codex 
 const stateEntry = (name: string) => /^(?:sessions|archived_sessions|history\.jsonl|session_index\.jsonl|shell_snapshots|log|cache|memories|\.tmp|app-server-.*)$/.test(name)
   || /\.sqlite(?:-|$)/.test(name);
 const DIRECTORY_INPUTS = new Set(['skills', 'rules', 'agents', 'plugins']);
-const PRIVATE_INPUTS = new Set(['auth.json', '.env']);
 const MANIFEST_NAME = '.alpacawork-managed.json';
 
 type ManagedManifest = { version: 1; files: Record<string, { sha256: string }> };
 
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
-
-function writeAtomicFile(path: string, bytes: Buffer | string, restrict: boolean): void {
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  try {
-    const fd = openSync(temporary, 'wx', 0o600);
-    try {
-      writeFileSync(fd, bytes);
-      platform.files.syncFile(fd);
-    } finally {
-      closeSync(fd);
-    }
-    if (restrict) platform.user.restrictPrivate(temporary);
-    platform.files.replace(temporary, path);
-    platform.files.syncDirectory(dirname(path));
-  } finally {
-    rmSync(temporary, { force: true });
-  }
-}
 
 function readManifest(target: string): ManagedManifest {
   const path = join(target, MANIFEST_NAME);
@@ -53,7 +34,7 @@ function readManifest(target: string): ManagedManifest {
 }
 
 function writeManifest(target: string, manifest: ManagedManifest): void {
-  writeAtomicFile(join(target, MANIFEST_NAME), JSON.stringify(manifest), false);
+  platform.files.writePrivate(join(target, MANIFEST_NAME), JSON.stringify(manifest));
 }
 
 function linkMatches(target: string, source: string): boolean {
@@ -169,12 +150,11 @@ export function prepareCodexHome(home: CodexHome, config: any): void {
     }
 
     const sourceBytes = readFileSync(source), sourceDigest = sha256(sourceBytes);
-    const restrict = PRIVATE_INPUTS.has(name);
     if (name === 'auth.json' && existing && managed) {
       const targetBytes = readFileSync(target), targetDigest = sha256(targetBytes);
       if (sourceDigest === managed.sha256 && targetDigest !== managed.sha256) {
         // Prior run refreshed auth.json in the isolated home before exiting; propagate back to shared source.
-        writeAtomicFile(source, targetBytes, true);
+        platform.files.writePrivate(source, targetBytes);
         state.files[name] = { sha256: targetDigest };
         manifestDirty = true;
         continue;
@@ -185,7 +165,7 @@ export function prepareCodexHome(home: CodexHome, config: any): void {
       }
     }
     if (!existing || !managed || managed.sha256 !== sourceDigest || sha256(readFileSync(target)) !== sourceDigest) {
-      writeAtomicFile(target, sourceBytes, restrict);
+      platform.files.writePrivate(target, sourceBytes);
     }
     if (managed?.sha256 !== sourceDigest) {
       state.files[name] = { sha256: sourceDigest };
@@ -212,7 +192,7 @@ export function syncCodexAuth(home: CodexHome): void {
   if (!sourceStat || !sourceStat.isFile()) return;
   const sourceDigest = sha256(readFileSync(source));
   if (sourceDigest !== managed.sha256) return;
-  writeAtomicFile(source, targetBytes, true);
+  platform.files.writePrivate(source, targetBytes);
   manifest.files['auth.json'] = { sha256: targetDigest };
   writeManifest(home.target, manifest);
 }

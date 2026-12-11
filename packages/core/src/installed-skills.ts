@@ -1,7 +1,6 @@
 /** One skill root owns its installation receipt and exclusive writer session. */
 import { withResources, withResourcesAsync } from './resource-scope.js';
-import { randomUUID } from 'node:crypto';
-import { closeSync, constants, statSync, lstatSync, writeFileSync, readFileSync, mkdirSync, openSync, unlinkSync } from 'node:fs';
+import { closeSync, constants, statSync, lstatSync, readFileSync, mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -185,17 +184,8 @@ export class InstalledSkillsStore {
     });
   }
   private publish(receipt: SkillsReceipt): void {
-    const temporary = join(this.control, `receipt-${randomUUID()}.tmp`);
-    withResources(resources => {
-      const bytes = Buffer.from(JSON.stringify(skillsReceiptSchema.parse(receipt)) + '\n');
-      if (bytes.length > LIMIT) throw new Error('Skill receipt exceeds its size limit');
-      const fd = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
-      const cancelUnlink = resources.defer(() => unlinkSync(temporary));
-      withResources(file => {
-        file.defer(() => closeSync(fd)); writeFileSync(fd, bytes); platform.files.syncFile(fd);
-      });
-      platform.files.replace(temporary, join(this.control, RECEIPT)); cancelUnlink();
-      platform.files.syncDirectory(this.control);
-    });
+    const bytes = Buffer.from(JSON.stringify(skillsReceiptSchema.parse(receipt)) + '\n');
+    if (bytes.length > LIMIT) throw new Error('Skill receipt exceeds its size limit');
+    platform.files.writePrivate(join(this.control, RECEIPT), bytes);
   }
 }

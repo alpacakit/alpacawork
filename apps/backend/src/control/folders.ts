@@ -31,6 +31,7 @@ export async function makeFolder(root: string, input: { path: string; name: stri
     const message = `Cannot make folder ${name} in ${parent}: ${code}`;
     return invalid(code, message, undefined, field);
   };
+  if (!platform.paths.validName(name)) reject('folder_name', 'name');
   if (!platform.paths.isAbsolute(parent)) reject('absolute_path');
   try {
     const destination = join(await realpath(parent), name);

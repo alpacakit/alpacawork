@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useId, useRef, useState, type ComponentProps, type KeyboardEvent, type Ref } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { chosenFolderSchema, folderNameProblem, isAbsolutePath, isHomeRelativePath, madeFolderSchema, type Folders } from "@alpacawork/contract";
+import { chosenFolderSchema, folderNameProblem, isAbsolutePath, isHomeRelativePath, madeFolderSchema, pathRoot, type Folders } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
@@ -24,10 +24,15 @@ const CHOOSER_MS = 11 * 60_000;
 const onThisPc = () => ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
 const pathSep = (value: string) => value.includes("\\") ? "\\" : "/";
-const isRootPath = (value: string) => value === "/" || /^[A-Za-z]:[/\\]?$/.test(value);
-const stripTrailingSep = (value: string) => isRootPath(value)
-  ? (/^[A-Za-z]:$/.test(value) ? `${value}\\` : value)
-  : value.replace(/[/\\]+$/, "");
+const isRootPath = (value: string) => {
+  const root = pathRoot(value);
+  return root !== null && value.length === root.length;
+};
+const stripTrailingSep = (value: string) => {
+  const root = pathRoot(value);
+  const trimmed = value.replace(/[/\\]+$/, "");
+  return root && trimmed.length < root.length ? root : trimmed;
+};
 
 /** A typed path as the folder it is in and the start of the next name: `/a/b/we` is `/a/b/` and `we`. */
 export function typedFolder(value: string): { folder: string; start: string } | null {
@@ -51,7 +56,7 @@ const fromHome = (path: string, home: string) => {
 /** Visible duplicates can be opened immediately; the disk checks names outside this list. */
 export function newNameProblem(name: string, taken: readonly string[]) {
   const trimmed = name.trim();
-  return folderNameProblem(trimmed) ?? (taken.some(existing => existing.toLowerCase() === trimmed.toLowerCase()) ? "taken" : null);
+  return folderNameProblem(trimmed) ?? (taken.includes(trimmed) ? "taken" : null);
 }
 
 /**
@@ -173,7 +178,6 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
   const problem = naming === null || !shown ? null : newNameProblem(naming, shown.folders);
   const nameProblems = {
     slash: t("folderInput.problem.slash"), dots: t("folderInput.problem.dots"),
-    invalid: t("folderInput.problem.invalid"),
     long: t("folderInput.problem.long"), taken: t("folderInput.problem.taken"),
   };
   // Made, the new folder is the field's: the list closes on it, as Use would.
@@ -224,8 +228,9 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
     const missing = walk.error instanceof ApiError
       && walk.error.issues.some(issue => issue.code === "missing_directory" || issue.code === "not_directory");
     if (!shown && missing && walking && !isRootPath(walking)) {
+      const root = pathRoot(walking);
       const parent = walking.replace(/[/\\][^/\\]*[/\\]?$/, "");
-      setWalking(parent ? (/^[A-Za-z]:$/.test(parent) ? `${parent}\\` : parent) : "/");
+      setWalking(root && parent.length < root.length ? root : parent || "/");
       return;
     }
     setReason(problemText(walk.error));
@@ -304,7 +309,7 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
     const isHome = separator === "\\"
       ? path.toLowerCase() === cleanHome.toLowerCase() || path.toLowerCase().startsWith(`${cleanHome.toLowerCase()}${separator}`)
       : path === cleanHome || path.startsWith(`${cleanHome}/`);
-    const rootBase = /^[A-Za-z]:[/\\]/.test(path) ? `${path.slice(0, 2)}${separator}` : "/";
+    const rootBase = pathRoot(path) ?? "/";
     const base = isHome ? cleanHome : rootBase;
     const steps = path.slice(base.length).split(/[/\\]/).filter(Boolean);
     const at = (count: number) => count ? inside(base, steps.slice(0, count).join(separator)) : base;

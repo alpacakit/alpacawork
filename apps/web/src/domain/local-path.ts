@@ -1,4 +1,4 @@
-import { isAbsolutePath, isHomeRelativePath, parseTaskId } from "@alpacawork/contract";
+import { isAbsolutePath, isHomeRelativePath, parseTaskId, pathRoot } from "@alpacawork/contract";
 import type { TaskDetail } from "@/data/types";
 
 import type { TaskFile } from "./task-files";
@@ -52,13 +52,14 @@ export function localTarget(written: string, task: PathTask | null, root: string
   let path = written.trim().replace(/[.:]$/, "");
   if (/^file:\/\//i.test(path)) {
     path = safeDecode(path.slice("file://".length));
-    if (/^\/[A-Za-z]:[/\\]/.test(path)) path = path.slice(1);
+    if (path.startsWith("/") && pathRoot(path.slice(1))) path = path.slice(1);
   }
   else if (!path || path.startsWith("#") || (!isAbsolutePath(path) && /^[a-z][a-z\d+.-]*:/i.test(path))) return null;
   if (isAbsolutePath(path) || isHomeRelativePath(path)) {
     const top = root?.replace(/\\/g, "/").replace(/\/+$/, "");
     const normalized = path.replace(/\\/g, "/");
-    const windows = /^[A-Za-z]:\//.test(top ?? "") || /^[A-Za-z]:\//.test(normalized);
+    const isWindowsPath = (p: string) => { const r = pathRoot(p); return r !== null && r !== "/"; };
+    const windows = isWindowsPath(top ?? "") || isWindowsPath(normalized);
     if (top && (windows ? normalized.toLowerCase().startsWith(`${top.toLowerCase()}/`) : normalized.startsWith(`${top}/`))) {
       const inRoot = normalized.slice(top.length + 1);
       // Each Task's canonical path is its folder, `tasks/T42`.

@@ -57,7 +57,7 @@ const unsafeProfiles = new Set<string>();
 
 function executableIdentity(path: string, env: NodeJS.ProcessEnv) {
   const file = statSync(path);
-  return JSON.stringify([path, file.ino, file.size, file.mtimeMs, env.CLAUDE_CONFIG_DIR ?? env.HOME]);
+  return JSON.stringify([path, file.ino, file.size, file.mtimeMs, env.CLAUDE_CONFIG_DIR ?? platform.user.home(env)]);
 }
 
 export function judgeClaudeExecutable(): string | null {

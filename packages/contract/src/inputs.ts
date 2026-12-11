@@ -5,7 +5,7 @@ import { selectionSchema } from './agent-settings.js';
 import { z } from 'zod';
 import { projectColorSchema } from '@alpacawork/raw/project-settings';
 import { coordinatorMessageSetShape } from './coordinator-contract.js';
-import { isAbsolutePath, isHomeRelativePath, isValidPortableSegment } from './paths.js';
+import { isAbsolutePath, isHomeRelativePath } from './paths.js';
 import { folderNameProblem } from './workspace-contract.js';
 import { parseDocument } from 'yaml';
 import { MAX_DOCUMENT } from '@alpacawork/raw/values';
@@ -339,7 +339,8 @@ export const configSetInput = configSetShape.transform((value, context) => {
 });
 export type ConfigSetValues = z.output<typeof configSetInput>;
 export const validTaskFileName = (name: string): boolean =>
-  !!name && !isAbsolutePath(name) && !name.includes('\\') && name.split('/').every(isValidPortableSegment);
+  !!name && !isAbsolutePath(name) && name.split('/').every(part =>
+    !!part && part !== '.' && part !== '..' && !part.includes('\0'));
 export const taskFileInput = z.object({ task: taskIdSchema,
   name: nonempty.refine(validTaskFileName, 'Invalid task file path') });
 /** Browser-facing host[:port], without a scheme or path. */
