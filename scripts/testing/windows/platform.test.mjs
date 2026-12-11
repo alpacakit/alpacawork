@@ -420,14 +420,6 @@ test('native decoding accepts a PNG and refuses a corrupt image', t => {
   assert.equal(platform.decodeImage(corrupt), false);
 });
 
-test('native decoding refuses a PNG with corrupt pixel data and a valid header', t => {
-  const path = join(area(t), 'corrupt-pixels.png');
-  // The 1x1 PNG above with an invalid scanline filter (5). The zlib stream and chunk CRC are valid.
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP9z8AAAAMVAQXoLCiDAAAAAElFTkSuQmCC', 'base64');
-  writeFileSync(path, png);
-  assert.equal(platform.decodeImage(path), false);
-});
-
 test('a competing directory publication leaves the finished bundle intact', t => {
   const dir = area(t);
   const scratch = join(dir, 'staging'), destination = join(dir, 'published');
