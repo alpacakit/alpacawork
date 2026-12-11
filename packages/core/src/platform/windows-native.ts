@@ -51,6 +51,7 @@ const SE_FILE_OBJECT = 1;
 const OWNER_SECURITY_INFORMATION = 0x00000001;
 const DACL_SECURITY_INFORMATION = 0x00000004;
 const PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000;
+const READ_CONTROL = 0x00020000;
 const WRITE_DAC = 0x00040000;
 const SDDL_REVISION_1 = 1;
 const AclSizeInformation = 2;
@@ -416,7 +417,7 @@ export function isCurrentTokenSandboxed(): boolean {
 
 export function checkPrivateFileWin32(path: string): PrivateFileStatus {
   const api = loadApi();
-  const handle = api.CreateFileW(path, FILE_READ_ATTRIBUTES | 0x00020000 /* READ_CONTROL */,
+  const handle = api.CreateFileW(path, FILE_READ_ATTRIBUTES | READ_CONTROL,
     FILE_SHARE_ALL, null, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, 0n);
   if (isInvalidHandle(handle)) {
     const code = api.GetLastError();
@@ -496,7 +497,7 @@ export function restrictPrivateFileWin32(path: string): void {
     const daclPtr = daclOut.readBigUInt64LE(0);
     const handle = api.CreateFileW(
       path,
-      FILE_READ_ATTRIBUTES | WRITE_DAC,
+      FILE_READ_ATTRIBUTES | READ_CONTROL | WRITE_DAC,
       FILE_SHARE_ALL,
       null,
       OPEN_EXISTING,
