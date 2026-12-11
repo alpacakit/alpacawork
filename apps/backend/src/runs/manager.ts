@@ -124,9 +124,9 @@ async function observeRun(root: string, id: string, attempt: string, externalSto
     attemptInput(inputId, instructionRunId, text);
     if (!open.write(instructionRunId, text, inputId, compaction)) notSent(inputId);
   };
-  const group = { ...launched.group, bootId: own.bootId, group: launched.group.pid, scope: platform.run.scope(launched.group.pid) };
+  const { group } = launched;
   try {
-    journal.append('started', group);
+    journal.append('started', { ...group, bootId: own.bootId, group: group.pid, scope: platform.run.scope(group.pid) });
     // The compaction the launch carries goes with the initial input, the only one no turn can be running before.
     transfer(channel, snapshot.initialInputId, id, snapshot.prompt, snapshot.compaction ?? null);
     let session = snapshot.invocation.session?.id ?? null, finished = false;

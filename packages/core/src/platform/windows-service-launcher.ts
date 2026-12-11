@@ -86,7 +86,8 @@ async function supervise(definition: ScheduledDefinition, entry: string, statePa
   }, 30).unref();
   const stopRequested = () => stopping.signal.aborted || listener.requested() || wrapper.exited();
   try {
-    const status: ServiceState = { phase: 'running', restarts: readServiceState(statePath)?.restarts ?? 0, lastExitCode: null };
+    const previous = readServiceState(statePath);
+    const status: ServiceState = { phase: 'running', restarts: previous?.restarts ?? 0, lastExitCode: previous?.lastExitCode ?? null };
     let failures = 0;
     for (let first = true; !stopRequested(); first = false) {
       if (!first) status.restarts++;

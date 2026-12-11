@@ -7,7 +7,7 @@ export type CommandPlan = { command: string; args: string[]; env: NodeJS.Process
 export type FilePolicy = { directory?: boolean; private?: boolean };
 export type ProcessGroup = { pid: number; started: string | null; scope?: string | null };
 export type SpawnedGroup = { child: ChildProcess; group: ProcessGroup | null };
-export type GroupEntry = { unit?: string; externalEntry?: string };
+export type GroupEntry = { unit?: string; externalEntry?: string; nodeEntry?: string };
 export type StopRequest = 'requested' | 'unavailable' | 'gone';
 export type HostProcess = { pid: number; command: string; unreadable?: true };
 
@@ -58,7 +58,7 @@ export type HostAdapter = {
     path(env: Environment): string;
     readonly pathDelimiter: string;
     find(command: string, env: Environment, cwd?: string): string[];
-    plan(executable: string, args: readonly string[], env?: Environment): CommandPlan;
+    plan(executable: string, args: readonly string[], env?: Environment, cwd?: string): CommandPlan;
     /** Apply a per-file size limit at exec time when the host has one. */
     fileLimit(command: string, args: string[], bytes: number): { command: string; args: string[] };
     npmDirectory(prefix: string): string;

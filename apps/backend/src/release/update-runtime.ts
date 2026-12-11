@@ -20,17 +20,19 @@ export function updateRuntime(workspace: string, env:NodeJS.ProcessEnv=process.e
  const running=thisRelease();
  const record=new InstallationStore(installationPath(env)).read();
  // Installation facts, not the location of a global launcher or target continuation, own the destination.
- const release=record?.releases ? linkTarget(record.releases, 'current') : running;
- if(!release)return null;
- if(!record&&!env.ALPACAWORK_MANAGED_RELEASES&&!readUpdateRecord(dirname(release)).operation&&
-   loadJournal({releases:dirname(release),workspace})===null)return null;
+ const releases=record?.releases??(running&&dirname(running));
+ if(!releases)return null;
+ if(!record&&!env.ALPACAWORK_MANAGED_RELEASES&&!readUpdateRecord(releases).operation&&
+   loadJournal({releases,workspace})===null)return null;
  if(!record||!record.releases||!record.service)throw new Problem(PROBLEM_CODE.conflict,'The managed update does not match the installation record. Leave the records as they are and check the state of the installation.',
   {reason:'installation_record_missing'},{reason:{kind:'update_refused',reason:'installation_record_missing'}});
  let selected:ReturnType<typeof readInstallationService>;
- try{selected=readInstallationService({workspace,releases:dirname(release),env});}
+ try{selected=readInstallationService({workspace,releases,env});}
  catch(cause){if(cause instanceof Problem)throw cause;const io=!!cause&&typeof cause==='object'&&'code'in cause,reason=io?'installation_service_unavailable':'installation_service_mismatch';
   throw new Problem(io?PROBLEM_CODE.unavailable:PROBLEM_CODE.conflict,'The installation record cannot be verified. Leave the records as they are and follow the guidance of setup.',{reason},{cause,reason:{kind:'update_refused',reason}});}
  const {installation,definition}=selected;
+ const release=linkTarget(installation.releases,'current');
+ if(!release)throw new Problem(PROBLEM_CODE.conflict,'The managed installation has no current release.');
  return {place:{workspace:installation.workspace,releases:installation.releases,service:definition.name,say:line=>console.error(line)},
   get registry() { return npmAcquisitionRuntime(env, readManifest(release).name); },
   environment:candidateEnvironment(releaseKind(release)),writer:{root:installationSkillsRoot(env)}};

@@ -97,6 +97,7 @@ for(const reused of [false,true])test(`lost manager ${reused?'rejects a differen
  h.store.write(tx=>tx.update({...tx.get(run.id)!,state:'needs_review',reason:'manager_lost',stop_requested:true,pids:{manager:null,agent:group}}));
  await recoverExecution(h.store);
  assert.equal(h.store.get(run.id)!.state,reused?'needs_review':'cancelled');
+ if(!reused)await exited;
  assert.equal(signalGroup(group,0),reused,'a reused PID never authorizes a signal');
 });
 

@@ -91,6 +91,19 @@ for (const manager of ['systemd', 'launchd'] as const) test(`local service comma
     : [['bootstrap', domain, native.path], ['kickstart', '-k', target]]);
   assert(run('status').message.includes(`http://127.0.0.1:${port}`));
 
+  if (manager === 'systemd') {
+    const failure = { restarts: 5, exitCode: 17, log: join(home, 'serve.log') };
+    const observation = t.mock.method(service, 'observe', () => ({
+      state: 'matching', running: false, registrationStarts: false, failure,
+    } as const));
+    const exhausted = run('status');
+    assert.equal(exhausted.ok, false);
+    for (const detail of [failure.restarts, failure.exitCode, failure.log])
+      assert(exhausted.message.includes(String(detail)));
+    observation.mock.restore();
+    assert.deepEqual(mutations, []);
+  }
+
   unavailable = true;
   assert.equal(run('status').ok, false);
   assert.equal(run('stop').ok, false);

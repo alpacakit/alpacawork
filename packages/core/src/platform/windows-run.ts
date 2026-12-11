@@ -1,5 +1,6 @@
 import { managerLockDescriptor, managerStdio } from './manager-lock.js';
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { hasCode } from '../errors.js';
 import { claimTransferredLock, releaseForTransfer } from './windows-files.js';
 import { windowsCommands } from './windows-commands.js';
@@ -15,7 +16,8 @@ const groupEntry = 'ALPACAWORK_GROUP_ENTRY';
 const servingParent = 'ALPACAWORK_GROUP_SERVE_PID';
 
 function detach(command: string, args: readonly string[], options: SpawnOptions, launchExternal?: string, serve?: number): ChildProcess {
-  const launch = windowsCommands.plan(command, args, options.env);
+  const launch = windowsCommands.plan(command, args, options.env,
+    options.cwd instanceof URL ? fileURLToPath(options.cwd) : options.cwd);
   const env = windowsCommands.childEnvironment({ ...launch.env, [groupEntry]: '1',
     [servingParent]: serve?.toString() }, {});
   const argv = launchExternal
@@ -63,7 +65,10 @@ function groupName(group: ProcessGroup): string {
 
 export const windowsRun: HostAdapter['run'] = {
   spawnGroup(command, args, options, entry) {
-    return captureGroup(detach(command, args, options, entry?.externalEntry), this.started);
+    const child = entry?.nodeEntry
+      ? detach(process.execPath, [entry.nodeEntry, ...args], options)
+      : detach(command, args, options, entry?.externalEntry);
+    return captureGroup(child, this.started);
   },
   enterGroup(stop) {
     const group = { pid: process.pid, started: started(process.pid) };
@@ -141,10 +146,11 @@ export const windowsRun: HostAdapter['run'] = {
       try {
         return withProcess(pid, QUERY_AND_WAIT, handle => {
           if (creation(handle) === null) return [];
-          try { if (processOwner(handle) !== own) return []; }
-          catch { return unreadable; }
-          const command = commandLine(handle);
-          return command === null ? unreadable : [{ pid, command }];
+          try {
+            if (processOwner(handle) !== own) return [];
+            const command = commandLine(handle);
+            return command === null ? unreadable : [{ pid, command }];
+          } catch { return unreadable; }
         }) ?? [];
       } catch (error) {
         if (hasCode(error, 'EACCES')) return unreadable;

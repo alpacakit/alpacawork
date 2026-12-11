@@ -117,12 +117,12 @@ export async function launchAgent<Id extends string>(input: {
   const entry = fileURLToPath(import.meta.url);
   const release = input.release === undefined ? releaseForEntry(entry) : input.release;
   const entries: Record<string, string> = release ? {
-    alpacawork: join(release, 'apps/cli/dist/cli.js'), 'alpacawork-agent': join(release, 'apps/agent-cli/dist/cli.js'),
+    alpacawork: join(release, 'apps/cli/dist/cli.js'), 'alpacawork-agent': join(release, 'bin/agent.mjs'),
   } : {};
-  const entryPath = entries[argv[0]!];
-  const command = entryPath ? process.execPath : argv[0]!;
-  const args = entryPath ? [entryPath, ...argv.slice(1)] : argv.slice(1);
-  const ownEntry = entryPath || argv[0] === 'alpacawork-agent' || argv[0] === 'alpacawork';
+  const command = entries[argv[0]!] ?? argv[0]!;
+  const ownEntry = argv[0] === 'alpacawork-agent' || argv[0] === 'alpacawork';
+  const nodeEntry = ownEntry && release ? argv[0] === 'alpacawork-agent'
+    ? join(release, 'apps/agent-cli/dist/cli.js') : entries.alpacawork : undefined;
   const effectivePath = release ? join(release, 'bin') + platform.commands.pathDelimiter + invocation.launch.path : invocation.launch.path;
   // Check a bridge's provider command before sending anything to the bridge itself.
   const external = externalBridgeCommand(invocation.launch);
@@ -142,10 +142,10 @@ export async function launchAgent<Id extends string>(input: {
   let stderr = -1;
   try {
     stderr = openRunFile(folder, RUN_FILES.stderr, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC);
-    const { child, group } = platform.run.spawnGroup(command, args, {
+    const { child, group } = platform.run.spawnGroup(command, argv.slice(1), {
       stdio: ['pipe', stdout, stderr], cwd,
       env: { ...env, ...autoCompactionEnvironment(invocation.launch.adapter, autoCompaction, env) },
-    }, ownEntry ? undefined : { externalEntry: backendEntry('windows-run') });
+    }, ownEntry ? { nodeEntry } : { externalEntry: backendEntry('windows-run') });
     const exited = new Promise<AgentExit>(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
     try {
       await new Promise<void>((resolve, reject) => { child.once('error', reject); child.once('spawn', resolve); });

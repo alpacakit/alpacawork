@@ -1,4 +1,5 @@
 /** Read the existing installation facts for the public local command. No second record or saved endpoint. */
+import { hasCode } from '@alpacawork/core';
 import { realpathSync } from 'node:fs';
 import { appRoot } from '../app-paths.js';
 import { loadJournal, stoppedContinuationTarget } from '../release/journal.js';
@@ -9,8 +10,10 @@ export function localCli(env: Readonly<Record<string, string | undefined>> = pro
   const record = new InstallationStore(installationPath(env)).read();
   let release = appRoot(import.meta.url);
   if (record?.releases) {
-    const selected = linkTarget(record.releases, 'current');
-    if (selected) release = realpathSync(selected);
+    try {
+      const selected = linkTarget(record.releases, 'current');
+      if (selected) release = realpathSync(selected);
+    } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
   }
   if (intent==='deploy' && record && record.releases) {
     const continuation=stoppedContinuationTarget(loadJournal({releases:record.releases,workspace:record.workspace}));

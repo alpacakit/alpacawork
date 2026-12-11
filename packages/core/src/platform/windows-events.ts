@@ -44,14 +44,16 @@ function signaled(event: Handle): boolean {
 export function listenForStop(name: string, stop: () => void) {
   const win = api ??= load(), owned = namespace(name, true)!;
   const begin = (kind: string) => check(win.create(null, 1, 0, name + '\\' + kind), 'CreateEventW');
-  const stopHandle = begin('stop');
-  let drained: Handle;
-  try { drained = begin('drained'); }
-  catch (error) {
-    kernel32().close(stopHandle);
-    win.closeNamespace(owned, 1);
-    throw error;
-  }
+  const [stopHandle, drained] = (() => {
+    try {
+      const request = begin('stop');
+      try { return [request, begin('drained')] as const; }
+      catch (error) { kernel32().close(request); throw error; }
+    } catch (error) {
+      win.closeNamespace(owned, 1);
+      throw error;
+    }
+  })();
   const requested = () => signaled(stopHandle);
   function acknowledge() {
     if (requested()) check(win.set(drained), 'SetEvent');

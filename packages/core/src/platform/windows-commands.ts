@@ -63,17 +63,17 @@ export const windowsCommands: HostAdapter['commands'] = {
   path: env => normalized(env).PATH ?? '',
   pathDelimiter: ';',
   find,
-  plan(executable, args, source = process.env) {
+  plan(executable, args, source = process.env, cwd = process.cwd()) {
     const env = childEnvironment(source);
     const options = { env, windowsHide: windowless.windowsHide };
-    const file = windowsPaths.isAbsolute(executable) ? executable : find(executable, env)[0];
+    const file = windowsPaths.isAbsolute(executable) ? executable : find(executable, env, cwd)[0];
     if (!file || !isFile(file)) throw Object.assign(new Error(`Executable not found: ${executable}`), { code: 'ENOENT' });
     const extension = path.extname(file).toLowerCase();
     if (extension === '.cmd' || extension === '.bat') {
       const entry = extension === '.cmd' ? npmNodeEntry(file) : null;
       if (entry) {
         const local = path.join(path.dirname(file), 'node.exe');
-        const node = isFile(local) ? local : find('node.exe', env)[0] ?? process.execPath;
+        const node = isFile(local) ? local : find('node.exe', env, cwd)[0] ?? process.execPath;
         return { command: node, args: [entry, ...args], ...options };
       }
       if (args.some(arg => /["%!\x00-\x1f]/.test(arg)) || file.includes('%'))

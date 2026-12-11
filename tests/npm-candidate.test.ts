@@ -528,22 +528,20 @@ test('managed npm cleanup uses the platform process-group Owner and reports sign
 }));
 
 test('managed npm accepts bytes below the file cap; restoring the wrong shell unit rejects the same download', {timeout: 15000}, async t => fixture(t, async f => {
-  const candidate = success(await f.observe()), folder = resolve('apps/backend/test-dist/release');
-  const processSource = readFileSync(join(folder, 'npm-process.js'), 'utf8');
-  const marker = 'Math.floor(request.maxFileBytes / 512)'; assert(processSource.includes(marker));
-  const processFile = join(folder, `npm-process-units-${process.pid}.js`), downloadFile = join(folder, `npm-download-units-${process.pid}.js`);
+  const { platform } = await import('@alpacawork/core');
+  const candidate = success(await f.observe());
+  const normal = join(f.root, 'normal-units'), wrong = join(f.root, 'wrong-units');
+  mkdirSync(normal); mkdirSync(wrong);
+  const signal = new AbortController().signal;
+  const accepted = await downloadNpmTarball(f.registry, candidate, normal, signal, 1024 * 1024);
+  const limit = platform.commands.fileLimit;
+  const wrongUnits = t.mock.method(platform.commands, 'fileLimit',
+    (command, args, bytes) => limit(command, args, Math.floor(bytes / 2)));
   try {
-    writeFileSync(processFile, processSource.replace(marker, 'Math.floor(request.maxFileBytes / 1024)'));
-    writeFileSync(downloadFile, readFileSync(join(folder, 'npm-download.js'), 'utf8')
-      .replace("'./npm-process.js'", JSON.stringify('./' + processFile.split('/').at(-1))));
-    const mutated = await import(pathToFileURL(downloadFile).href);
-    const normal = join(f.root, 'normal-units'), wrong = join(f.root, 'wrong-units'); mkdirSync(normal); mkdirSync(wrong);
-    const signal = new AbortController().signal;
-    const accepted = await downloadNpmTarball(f.registry, candidate, normal, signal, 1024 * 1024);
-    const refused = await mutated.downloadNpmTarball(f.registry, candidate, wrong, signal, 1024 * 1024);
+    const refused = await downloadNpmTarball(f.registry, candidate, wrong, signal, 1024 * 1024);
     events.push({fileLimitUnits: {bytes: 768 * 1024, maxBytes: 1024 * 1024, accepted, wrongUnits: refused}}); saveEvidence();
     assert.equal(accepted.ok, true, JSON.stringify(accepted));
     if (accepted.ok) assert.equal(accepted.bytes, 768 * 1024);
     assert.equal(refused.ok, false, JSON.stringify(refused));
-  } finally { rmSync(processFile, {force: true}); rmSync(downloadFile, {force: true}); }
+  } finally { wrongUnits.mock.restore(); }
 }, Buffer.alloc(768 * 1024, 120)));
