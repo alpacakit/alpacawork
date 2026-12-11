@@ -39,7 +39,7 @@ function Wait-ForUserSuite([System.Diagnostics.Process]$Process, [string]$Task, 
     if ($Process -and -not $Process.HasExited) {
         Write-Host "USER suite timeout pid=$($Process.Id)"
         $Process.Kill()
-        $null = $Process.WaitForExit(5_000)
+        $null = $Process.WaitForExit(5000)
     }
     if ($Task -and (Get-ScheduledTask -TaskName $Task).State -eq 'Running') {
         Stop-ScheduledTask -TaskName $Task
