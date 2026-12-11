@@ -97,7 +97,6 @@ interface Win32Api {
   OpenEventW(access: number, inherit: number, name: string): Handle;
   SetEvent(hEvent: Handle): number;
   WaitForSingleObject(hHandle: Handle, timeoutMs: number): number;
-  IsProcessInJob(hProc: Handle, hJob: Handle, result: Buffer): number;
   uv_get_osfhandle(fd: number): Handle;
   OpenProcessToken(hProc: Handle, access: number, out: Buffer): number;
   GetTokenInformation(hToken: Handle, cls: number, buf: Buffer | null, len: number, retLen: Buffer): number;
@@ -168,7 +167,6 @@ function loadApi(): Win32Api {
     OpenEventW: kernel32.func('uintptr_t __stdcall OpenEventW(uint32_t access, int32_t inherit, str16 name)'),
     SetEvent: kernel32.func('int32_t __stdcall SetEvent(uintptr_t hEvent)'),
     WaitForSingleObject: kernel32.func('uint32_t __stdcall WaitForSingleObject(uintptr_t hHandle, uint32_t timeoutMs)'),
-    IsProcessInJob: kernel32.func('int32_t __stdcall IsProcessInJob(uintptr_t hProc, uintptr_t hJob, void *result)'),
     uv_get_osfhandle: self.func('intptr_t uv_get_osfhandle(int fd)'),
     OpenProcessToken: advapi32.func('int32_t __stdcall OpenProcessToken(uintptr_t hProc, uint32_t access, void *out)'),
     GetTokenInformation: advapi32.func('int32_t __stdcall GetTokenInformation(uintptr_t hToken, uint32_t cls, void *buf, uint32_t len, void *retLen)'),
@@ -613,25 +611,6 @@ export function signalNamedEventWin32(name: string): boolean {
     return api.SetEvent(handle) !== 0;
   } finally {
     api.CloseHandle(handle);
-  }
-}
-
-export function isCurrentProcessInNamedJobWin32(jobName: string): boolean {
-  const api = loadApi();
-  const hJob = api.OpenJobObjectW(JOB_OBJECT_QUERY, 0, jobName);
-  if (isInvalidHandle(hJob)) {
-    const code = api.GetLastError();
-    if (code === ERROR_FILE_NOT_FOUND || code === ERROR_PATH_NOT_FOUND) return false;
-    throw win32Error(`OpenJobObjectW(${jobName})`, code);
-  }
-  try {
-    const out = Buffer.alloc(4);
-    if (!api.IsProcessInJob(api.GetCurrentProcess(), hJob, out)) {
-      throw win32Error(`IsProcessInJob(${jobName})`, api.GetLastError());
-    }
-    return out.readInt32LE(0) !== 0;
-  } finally {
-    api.CloseHandle(hJob);
   }
 }
 

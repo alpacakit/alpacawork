@@ -206,9 +206,12 @@ export function planWindowsLaunch(
     executable: resolved,
     args: [...args],
     resolvedPath: resolved,
-    windowsHide: true,
+    ...WINDOWS_HIDDEN_SPAWN_OPTIONS,
   };
 }
+
+/** Single Windows window-suppression rule applied to every child process spawned by the adapter. */
+export const WINDOWS_HIDDEN_SPAWN_OPTIONS = { windowsHide: true } as const;
 
 export function quoteForWindowsDisplay(value: string): string {
   return `"${value.replace(/"/g, '""')}"`;

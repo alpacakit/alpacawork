@@ -16,7 +16,7 @@ import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { HostAdapter, HostProcess, ProcessGroupHandle, RunProcess } from './types.js';
 import { processDescendants } from './posix-process.js';
-import { planWindowsLaunch, winEnvGet, winNormalizeEnv } from './windows-commands.js';
+import { planWindowsLaunch, WINDOWS_HIDDEN_SPAWN_OPTIONS, winEnvGet, winNormalizeEnv } from './windows-commands.js';
 import {
   closeHandleWin32, createNamedEventWin32, isEventSignaledWin32,
   isProcessAliveWin32, listOwnProcessCommandLinesWin32, listProcessParentsWin32,
@@ -205,7 +205,7 @@ export const windowsRun: HostAdapter['run'] = {
     const plan = planWindowsLaunch(command, args, rawEnv, cwd);
     // Preserve native spawn ENOENT errors when the target executable does not exist.
     if (!existsSync(plan.executable)) {
-      return spawn(command, [...args], { ...options, detached: true, windowsHide: true });
+      return spawn(command, [...args], { ...options, detached: true, ...WINDOWS_HIDDEN_SPAWN_OPTIONS });
     }
     const env = winNormalizeEnv(rawEnv);
     const isUnit = unit !== undefined;
@@ -226,7 +226,7 @@ export const windowsRun: HostAdapter['run'] = {
       cwd,
       env,
       detached: true,
-      windowsHide: true,
+      ...WINDOWS_HIDDEN_SPAWN_OPTIONS,
       shell: false,
     });
     const childScope = isUnit

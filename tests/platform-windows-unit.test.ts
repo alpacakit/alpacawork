@@ -165,6 +165,7 @@ test('Windows Task Scheduler XML generation, parsing, and service state machine'
         definitionFile: join(root, `${name}.definition.json`),
         launcher: join(root, `${name}.launcher.mjs`),
         xml: join(root, `${name}.xml`),
+        stopMarker: join(root, `${name}.stop-requested`),
       }),
       signalStopEvent: () => {
         gracefulStops++;

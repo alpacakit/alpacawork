@@ -438,13 +438,14 @@ test('Windows Task Scheduler register, observe, conflict detection, and unregist
   assert.equal(platform.service.observe(def).state, 'absent');
 });
 
-test('Windows interactive Task Scheduler: headless zero visible windows, graceful stop, and detached Run survives service stop', {
+test('Windows interactive Task Scheduler: headless zero visible windows, crash restart, graceful stop without restart, and detached Run survives', {
   skip: !isInteractiveTaskTest && 'requires interactive Windows session (ALPACAWORK_WIN_INTERACTIVE_TASK_TEST=1)',
   timeout: 60_000,
 }, async t => {
   const dir = makeWorkDir(t, 'aw-win-svc-live-');
   const name = `alpacawork-live-${randomUUID().slice(0, 8)}`;
   const unitName = `aw-survive-${randomUUID().slice(0, 8)}`;
+  const bootCountFile = join(dir, 'boot-count.txt');
   const stateFile = join(dir, 'serve-state.json');
   const cleanExitFile = join(dir, 'serve-clean-exit');
   const detachedFile = join(dir, 'detached-run.json');
@@ -464,12 +465,18 @@ test('Windows interactive Task Scheduler: headless zero visible windows, gracefu
   `);
 
   writeFileSync(fakeServe, `
-    import { writeFileSync } from 'node:fs';
+    import { existsSync, readFileSync, writeFileSync } from 'node:fs';
     import { platform } from ${JSON.stringify(coreEntryUrl)};
     process.on('uncaughtException', err => {
       writeFileSync(${JSON.stringify(errorFile)}, String(err?.stack ?? err));
       process.exit(1);
     });
+    const prev = existsSync(${JSON.stringify(bootCountFile)}) ? Number(readFileSync(${JSON.stringify(bootCountFile)}, 'utf8').trim()) : 0;
+    const bootCount = prev + 1;
+    writeFileSync(${JSON.stringify(bootCountFile)}, String(bootCount));
+    // Exit non-zero on first launch to verify automatic restart on crash (Item I).
+    if (bootCount === 1) process.exit(42);
+
     const runChild = platform.run.spawnDetached(
       process.execPath,
       [${JSON.stringify(fakeRun)}],
@@ -481,7 +488,12 @@ test('Windows interactive Task Scheduler: headless zero visible windows, gracefu
       writeFileSync(${JSON.stringify(cleanExitFile)}, 'graceful');
       process.exit(0);
     });
-    writeFileSync(${JSON.stringify(stateFile)}, JSON.stringify({ pid: process.pid, runPid: runChild.pid }));
+    writeFileSync(${JSON.stringify(stateFile)}, JSON.stringify({
+      pid: process.pid,
+      launcherPid: process.ppid,
+      runPid: runChild.pid,
+      bootCount,
+    }));
     setInterval(() => {}, 60_000);
   `);
 
@@ -509,9 +521,10 @@ test('Windows interactive Task Scheduler: headless zero visible windows, gracefu
   assert.equal(platform.service.start(def), true);
 
   try {
-    await until(() => existsSync(stateFile) && existsSync(detachedFile), 'interactive task and detached run started', 20_000);
+    await until(() => existsSync(stateFile) && existsSync(detachedFile), 'interactive task restarted after crash and started detached run', 20_000);
   } catch (err) {
     const diag = {
+      bootCount: existsSync(bootCountFile) ? readFileSync(bootCountFile, 'utf8') : null,
       stateExists: existsSync(stateFile),
       detachedExists: existsSync(detachedFile),
       errorText: existsSync(errorFile) ? readFileSync(errorFile, 'utf8') : null,
@@ -521,26 +534,32 @@ test('Windows interactive Task Scheduler: headless zero visible windows, gracefu
   }
   await until(() => platform.service.observe(def).running, 'Task Scheduler reports State === Running', 10_000);
 
-  const serveInfo = JSON.parse(readFileSync(stateFile, 'utf8')) as { pid: number; runPid: number };
+  const serveInfo = JSON.parse(readFileSync(stateFile, 'utf8')) as { pid: number; launcherPid: number; runPid: number; bootCount: number };
   const detachedInfo = JSON.parse(readFileSync(detachedFile, 'utf8')) as { pid: number; scope: string | null };
   detachedScope = detachedInfo.scope;
+
+  // Verify non-zero crash (exit 42) restarted automatically (Item I).
+  assert.equal(serveInfo.bootCount, 2, 'service launcher must restart automatically after non-zero exit');
 
   // Verify breakaway from service Job succeeded (Item G).
   assert.ok(detachedInfo.scope, `detached Run must break out of service Job and report a non-null scope: ${JSON.stringify(detachedInfo)}`);
   assert.equal(platform.run.unitFromScope(detachedInfo.scope), unitName);
 
-  // Verify zero visible top-level windows belong to the service process or its parent conhost/launcher (Item A).
+  // Verify zero visible top-level windows belong to either the service process or its launcher (Item A).
   const winCountOut = spawnSync('powershell.exe', [
     '-NoProfile', '-NonInteractive', '-Command',
-    `Add-Type -TypeDefinition 'using System; using System.Collections.Generic; using System.Runtime.InteropServices; public class WinEnum { public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam); [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid); public static int CountVisible(uint targetPid) { int count = 0; EnumWindows((h, l) => { if (IsWindowVisible(h)) { uint p; GetWindowThreadProcessId(h, out p); if (p == targetPid) count++; } return true; }, IntPtr.Zero); return count; } }'; [WinEnum]::CountVisible(${serveInfo.pid})`,
+    `Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class WinEnum { public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam); [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid); public static int CountVisible(uint[] pids) { int count = 0; EnumWindows((h, l) => { if (IsWindowVisible(h)) { uint p; GetWindowThreadProcessId(h, out p); foreach (var target in pids) { if (p == target) { count++; break; } } } return true; }, IntPtr.Zero); return count; } }'; [WinEnum]::CountVisible(@([uint32]${serveInfo.pid}, [uint32]${serveInfo.launcherPid}))`,
   ], { encoding: 'utf8', windowsHide: true });
   assert.equal(winCountOut.status, 0, winCountOut.stderr);
-  assert.equal(Number(winCountOut.stdout.trim()), 0, 'headless service must have zero visible top-level windows');
+  assert.equal(Number(winCountOut.stdout.trim()), 0, 'headless service and launcher must have zero visible top-level windows');
 
-  // Stop service gracefully via shared Named Event; detached Run MUST stay alive.
+  // Stop service gracefully via shared Named Event; it must NOT restart, and detached Run MUST stay alive.
   assert.equal(platform.service.stop(def), true);
   assert.equal(platform.service.observe(def).running, false);
   assert.equal(readFileSync(cleanExitFile, 'utf8'), 'graceful', 'service stopped via graceful Named Event before /End');
+  await delay(1_800);
+  assert.equal(platform.service.observe(def).running, false, 'service must not restart after a requested stop');
+  assert.equal(Number(readFileSync(bootCountFile, 'utf8').trim()), 2, 'boot count must not increment after requested stop');
   assert.equal(isPidAlive(detachedInfo.pid), true, 'detached Run must survive service stop');
 
   // Stop detached Run via unit scope and unregister task cleanly.

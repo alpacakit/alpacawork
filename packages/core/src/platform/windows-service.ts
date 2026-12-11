@@ -17,7 +17,7 @@ import { dirname, win32 } from 'node:path';
 import { hasCode } from '../errors.js';
 import type { HostAdapter } from './types.js';
 import { definitionText, validateService, type ServiceCommand, type ServiceDefinition } from './service-definition.js';
-import { quoteForWindowsDisplay, winEnvGet } from './windows-commands.js';
+import { quoteForWindowsDisplay, WINDOWS_HIDDEN_SPAWN_OPTIONS, winEnvGet } from './windows-commands.js';
 import { currentUserAccount, currentUserSid, signalNamedEventWin32 } from './windows-native.js';
 import { normalizeWindowsPathPure } from './windows-paths.js';
 import { WIN_SERVICE_PID_ENV, WIN_STOP_EVENT_ENV } from './windows-process.js';
@@ -39,7 +39,7 @@ export function windowsScopedTaskName(name: string, sid: string): string {
 export function windowsServicePaths(
   name: string,
   env: Readonly<Record<string, string | undefined>>,
-): { dir: string; definitionFile: string; launcher: string; xml: string } {
+): { dir: string; definitionFile: string; launcher: string; xml: string; stopMarker: string } {
   const userProfile = winEnvGet(env, 'USERPROFILE') || winEnvGet(env, 'HOME') || homedir();
   const xdgConfig = winEnvGet(env, 'XDG_CONFIG_HOME');
   const configRoot = xdgConfig || win32.join(userProfile, '.config');
@@ -49,6 +49,7 @@ export function windowsServicePaths(
     definitionFile: win32.join(dir, `${name}.definition.json`),
     launcher: win32.join(dir, `${name}.launcher.mjs`),
     xml: win32.join(dir, `${name}.xml`),
+    stopMarker: win32.join(dir, `${name}.stop-requested`),
   };
 }
 
@@ -65,11 +66,12 @@ export type WindowsServiceDefinitionFile = {
   workingDirectory: string;
   environment: Record<string, string>;
   stopEvent: string;
+  stopMarker: string;
 };
 
 export function windowsDefinitionFileContent(
   definition: ServiceDefinition,
-  channels: { stopEvent: string },
+  channels: { stopEvent: string; stopMarker: string },
 ): string {
   validateService(definition, 'windows');
   const sortedEnv = Object.fromEntries(Object.entries(definition.environment).sort(([a], [b]) => a.localeCompare(b)));
@@ -79,22 +81,29 @@ export function windowsDefinitionFileContent(
     workingDirectory: definition.workingDirectory,
     environment: sortedEnv,
     stopEvent: channels.stopEvent,
+    stopMarker: channels.stopMarker,
   };
   return JSON.stringify(data, null, 2) + '\n';
 }
 
 /**
  * Fixed launcher script executed by Task Scheduler (`conhost.exe --headless <node> <launcher> <definition.json>`).
- * Stays alive for the lifetime of the child so Task Scheduler tracks running state and `/End`.
+ * Stays alive for the lifetime of the child so Task Scheduler tracks running state and `/End`,
+ * and restarts the child with bounded exponential backoff on non-zero exits (Task Scheduler's
+ * RestartOnFailure does not fire on normal non-zero exits), while never restarting after a requested stop.
  */
 export function windowsLauncherScript(): string {
   return [
     '// Managed by alpacawork Windows service adapter. Do not edit manually.',
     "import { spawn } from 'node:child_process';",
-    "import { readFileSync } from 'node:fs';",
+    "import { existsSync, readFileSync, unlinkSync } from 'node:fs';",
     'const defPath = process.argv[2];',
     "if (!defPath) { console.error('Missing service definition path'); process.exit(2); }",
     "const config = JSON.parse(readFileSync(defPath, 'utf8'));",
+    'const stopMarker = config.stopMarker || null;',
+    'const clearStopMarker = () => { if (!stopMarker) return; try { unlinkSync(stopMarker); } catch {} };',
+    'const isStopRequested = () => Boolean(stopMarker && existsSync(stopMarker));',
+    'clearStopMarker();',
     'const env = { ...process.env };',
     'for (const [k, v] of Object.entries(config.environment ?? {})) {',
     '  for (const existing of Object.keys(env)) { if (existing.toLowerCase() === k.toLowerCase()) delete env[existing]; }',
@@ -102,16 +111,49 @@ export function windowsLauncherScript(): string {
     '}',
     `if (config.stopEvent) env[${JSON.stringify(WIN_STOP_EVENT_ENV)}] = config.stopEvent;`,
     `env[${JSON.stringify(WIN_SERVICE_PID_ENV)}] = String(process.pid);`,
-    'const child = spawn(config.executable, config.args ?? [], {',
-    '  cwd: config.workingDirectory,',
-    '  env,',
-    "  stdio: 'inherit',",
-    '  shell: false,',
-    '  detached: false,',
-    '  windowsHide: true,',
+    'const MAX_CONSECUTIVE_RESTARTS = 5;',
+    'const STABLE_RUN_MS = 60_000;',
+    'const BASE_BACKOFF_MS = 1_000;',
+    'const MAX_BACKOFF_MS = 30_000;',
+    'let consecutiveFailures = 0;',
+    'const runOnce = () => new Promise(resolve => {',
+    '  const startedAt = Date.now();',
+    '  const child = spawn(config.executable, config.args ?? [], {',
+    '    cwd: config.workingDirectory,',
+    '    env,',
+    "    stdio: 'inherit',",
+    '    shell: false,',
+    '    detached: false,',
+    '    windowsHide: true,',
+    '  });',
+    "  child.on('error', err => { console.error(err); resolve({ code: 1, signal: null, elapsed: Date.now() - startedAt }); });",
+    "  child.on('exit', (code, signal) => { resolve({ code, signal, elapsed: Date.now() - startedAt }); });",
     '});',
-    "child.on('error', err => { console.error(err); process.exit(1); });",
-    "child.on('exit', (code, signal) => { process.exit(typeof code === 'number' ? code : signal ? 1 : 0); });",
+    'const sleepCheckingStop = async ms => {',
+    '  const deadline = Date.now() + ms;',
+    '  while (Date.now() < deadline) {',
+    '    if (isStopRequested()) return true;',
+    '    await new Promise(r => setTimeout(r, Math.min(100, deadline - Date.now())));',
+    '  }',
+    '  return isStopRequested();',
+    '};',
+    'for (;;) {',
+    '  const { code, signal, elapsed } = await runOnce();',
+    '  if (code === 0 || isStopRequested()) {',
+    '    clearStopMarker();',
+    '    process.exit(0);',
+    '  }',
+    '  if (elapsed >= STABLE_RUN_MS) consecutiveFailures = 0;',
+    '  consecutiveFailures += 1;',
+    '  if (consecutiveFailures > MAX_CONSECUTIVE_RESTARTS) {',
+    "    process.exit(typeof code === 'number' && code !== 0 ? code : signal ? 1 : 1);",
+    '  }',
+    '  const waitMs = Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * (2 ** (consecutiveFailures - 1)));',
+    '  if (await sleepCheckingStop(waitMs)) {',
+    '    clearStopMarker();',
+    '    process.exit(0);',
+    '  }',
+    '}',
     '',
   ].join('\n');
 }
@@ -281,7 +323,7 @@ export type WindowsServiceOptions = {
 };
 
 const defaultCommand: ServiceCommand = (file, args) =>
-  spawnSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  spawnSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...WINDOWS_HIDDEN_SPAWN_OPTIONS });
 
 const defaultUserIds = () => {
   const sid = currentUserSid();
@@ -334,7 +376,7 @@ export function createWindowsService(options: WindowsServiceOptions = {}): HostA
     const ids = getUserIds();
     const taskName = windowsScopedTaskName(definition.name, ids.sid);
     const paths = getPaths(definition.name, definition.environment);
-    const channels = windowsServiceChannelNames(taskName, paths.definitionFile);
+    const channels = { ...windowsServiceChannelNames(taskName, paths.definitionFile), stopMarker: paths.stopMarker };
     const definitionContent = windowsDefinitionFileContent(definition, channels);
     const launcherText = windowsLauncherScript();
     const nodeExe = getNodeExecutable(definition);
@@ -370,38 +412,48 @@ export function createWindowsService(options: WindowsServiceOptions = {}): HostA
   const stop: HostAdapter['service']['stop'] = service => {
     const logicalName = typeof service === 'string' ? service : service.name;
     const taskName = taskNameFor(logicalName);
-    let definitionFile: string;
+    let paths: ReturnType<typeof windowsServicePaths>;
     if (typeof service !== 'string') {
       const state = observe(service);
       if (state.state === 'absent') return true;
       if (state.state !== 'matching') return false;
-      definitionFile = getPaths(service.name, service.environment).definitionFile;
+      paths = getPaths(service.name, service.environment);
     } else {
-      definitionFile = getPaths(logicalName, process.env).definitionFile;
+      paths = getPaths(logicalName, process.env);
     }
+    const { definitionFile } = paths;
 
     // Attempt graceful shutdown via the shared Win32 Named Event before falling back to `/End`.
     let stopEvent = windowsServiceChannelNames(taskName, definitionFile).stopEvent;
+    let stopMarker = paths.stopMarker;
     if (existsSync(definitionFile)) {
       try {
         const parsed = JSON.parse(readFileSync(definitionFile, 'utf8')) as Partial<WindowsServiceDefinitionFile>;
         if (parsed.stopEvent) stopEvent = parsed.stopEvent;
-      } catch { /* Fall back to computed event name. */ }
+        if (parsed.stopMarker) stopMarker = parsed.stopMarker;
+      } catch { /* Fall back to computed channel names. */ }
     }
+    const clearMarker = () => {
+      try { unlinkSync(stopMarker); } catch { /* Best-effort cleanup. */ }
+    };
+    try {
+      mkdirSync(dirname(stopMarker), { recursive: true });
+      writeFileSync(stopMarker, 'stop\n', 'utf8');
+    } catch { /* Proceed to event / /End even if marker cannot be written. */ }
     try {
       if (sendStopEvent(stopEvent)) {
         for (let i = 0; i < 60; i++) {
-          if (!isTaskRunning(taskName)) return true;
+          if (!isTaskRunning(taskName)) { clearMarker(); return true; }
           Atomics.wait(sleepBuf, 0, 0, 100);
         }
       }
     } catch { /* Fall through to Task Scheduler /End. */ }
 
-    if (!isTaskRunning(taskName)) return true;
+    if (!isTaskRunning(taskName)) { clearMarker(); return true; }
     const ended = schtasks('/End', '/TN', taskName);
     if (ended.status !== 0 && !isMissingTask(ended)) return false;
     for (let i = 0; i < 100; i++) {
-      if (!isTaskRunning(taskName)) return true;
+      if (!isTaskRunning(taskName)) { clearMarker(); return true; }
       Atomics.wait(sleepBuf, 0, 0, 100);
     }
     return false;
@@ -460,6 +512,7 @@ export function createWindowsService(options: WindowsServiceOptions = {}): HostA
       }
       try { unlinkSync(paths.definitionFile); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
       try { unlinkSync(paths.launcher); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
+      try { unlinkSync(paths.stopMarker); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
       return true;
     },
     known(name) {
@@ -468,12 +521,17 @@ export function createWindowsService(options: WindowsServiceOptions = {}): HostA
     stop,
     start(definition) {
       if (observe(definition).state !== 'matching') return false;
+      try { unlinkSync(getPaths(definition.name, definition.environment).stopMarker); } catch { /* Best-effort. */ }
       return schtasks('/Run', '/TN', taskNameFor(definition.name)).status === 0;
     },
     restart(service) {
       if (typeof service !== 'string' && observe(service).state !== 'matching') return false;
       if (!stop(service)) return false;
       const logicalName = typeof service === 'string' ? service : service.name;
+      const marker = typeof service === 'string'
+        ? getPaths(logicalName, process.env).stopMarker
+        : getPaths(service.name, service.environment).stopMarker;
+      try { unlinkSync(marker); } catch { /* Best-effort. */ }
       return schtasks('/Run', '/TN', taskNameFor(logicalName)).status === 0;
     },
     // Task Scheduler does not expose a direct restart count for RestartOnFailure; contract returns 0.
