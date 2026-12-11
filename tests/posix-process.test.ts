@@ -72,17 +72,17 @@ for (const pid of [0, -2, NaN, 1.5]) test(`POSIX rejects invalid group ${pid}`, 
 });
 test('agent stop finishes when its EPERM group has only zombies', async t => {
   const { kill } = intercept(t, `${pgid} ${pgid} Z zombie\n`);
-  await terminateAgent(pgid);
+  await terminateAgent({ pid: pgid, started: null });
   assert.equal(kill.mock.callCount(), 1);
 });
 test('agent stop finishes when its EPERM group leader is exiting', async t => {
   const { kill } = intercept(t, `${pgid} ${pgid} UEs exiting-leader\n`);
-  await terminateAgent(pgid);
+  await terminateAgent({ pid: pgid, started: null });
   assert.equal(kill.mock.callCount(), 1);
 });
 test('agent stop rejects a denied TERM with the live child and cause', async t => {
   intercept(t, `${pgid + 1} ${pgid} S live-child\n`);
-  await assert.rejects(terminateAgent(pgid), error => {
+  await assert.rejects(terminateAgent({ pid: pgid, started: null }), error => {
     assert.match((error as Error).message, new RegExp(`SIGTERM.*live PID ${pgid + 1} \\(ps pid stat: ${pgid + 1} S\\)$`));
     assert.equal((error as Error).cause, denied);
     return true;
