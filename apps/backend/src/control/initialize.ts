@@ -12,16 +12,7 @@ import { TaskRepository } from './task-store.js';
 import { FIRST_RUN_FILE } from '../receiver/person-state.js';
 
 export const SAMPLE_PROJECT_NAME = 'Sample Project';
-type InitializationOptions = { firstRun?: boolean; language?: string };
-
-export function initializeStagedWorkspace(root: string, detected: readonly DetectedSetupAgent[], options: InitializationOptions) {
-  return FileWriter.publishFresh(root, async (stage, destination) => ({
-    ...await initializeWorkspace(stage, detected, options),
-    root: destination,
-  }));
-}
-
-export async function initializeWorkspace(root: string, detected: readonly DetectedSetupAgent[] = [], options: InitializationOptions = {}) {
+export async function initializeWorkspace(root: string, detected: readonly DetectedSetupAgent[] = [], options: { firstRun?: boolean; language?: string } = {}) {
   const language = options.language === undefined ? null : canonicalLanguageTag(options.language);
   if (options.language !== undefined && !language) throw new Problem(PROBLEM_CODE.invalidInput, '--lang must be a BCP 47 language tag');
   const writer = FileWriter.createFresh(root);

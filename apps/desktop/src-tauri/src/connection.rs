@@ -193,7 +193,7 @@ pub fn discover_local() -> Option<Url> {
     local_url(&output.stdout)
 }
 
-pub fn local_path() -> Option<std::ffi::OsString> {
+fn local_path() -> Option<std::ffi::OsString> {
     let inherited = env::var_os("PATH").unwrap_or_default();
     // Desktop launchers can omit the user's bin directory from PATH. Ignore
     // relative entries so opening the app in a workspace cannot select its code.

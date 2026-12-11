@@ -2,8 +2,6 @@
 
 mod address;
 mod connection;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-mod local_setup;
 #[cfg(target_os = "macos")]
 mod pinch_zoom;
 
@@ -50,7 +48,6 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             set_window_theme,
             read_server_url,
             save_server_url,
-            use_local_server,
             close_connection_settings
         ])
         .menu(connection_menu)
@@ -85,13 +82,9 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         })
         .setup(|app| {
             let connection = Connection::new(&app.path().app_config_dir()?);
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
-            app.manage(local_setup::LocalSetup::new(
-                app.path().resource_dir().ok().as_deref(),
-            ));
             let args = address::from_args(std::env::args_os().skip(1));
             let (target, issue) = start_address(&connection, args);
-            let issue = launch_issue(issue, &target, local_server_available(app.handle()));
+            let issue = launch_issue(issue, &target, local_cli_available());
             app.manage(ServerConnection::new(target)?);
             app.manage(connection);
             app.manage(Mutex::new(()));
@@ -165,17 +158,13 @@ fn start_address(
 /// Linux and macOS installs reach the server through their own `alpacawork` command.
 /// On Windows the server usually runs in WSL2, which the app cannot ask, so the
 /// connection form asks for its URL instead of waiting for a server it cannot find.
-fn local_server_available(app: &AppHandle) -> bool {
+fn local_cli_available() -> bool {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
-        app.state::<Option<local_setup::LocalSetup>>()
-            .as_ref()
-            .is_some_and(local_setup::LocalSetup::has_installation_attempt)
-            || connection::has_local_cli()
+        connection::has_local_cli()
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
-        let _ = app;
         false
     }
 }
@@ -247,7 +236,7 @@ async fn try_server_connection(window: WebviewWindow) -> Result<ConnectionAttemp
             return Ok(ConnectionAttempt::NeedsAddress);
         }
         Target::Local => {
-            let Some(url) = find_local(window.app_handle()).await else {
+            let Some(url) = find_local().await else {
                 return Ok(ConnectionAttempt::Waiting);
             };
             let Some(server) = connection.identify_local(url.clone()).await else {
@@ -270,12 +259,11 @@ async fn try_server_connection(window: WebviewWindow) -> Result<ConnectionAttemp
     Ok(ConnectionAttempt::Connected)
 }
 
-async fn find_local(app: &AppHandle) -> Option<Url> {
+async fn find_local() -> Option<Url> {
     if !LOCAL_DISCOVERY_SUPPORTED {
         return None;
     }
-    let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || discover_local(&app))
+    tauri::async_runtime::spawn_blocking(connection::discover_local)
         .await
         .ok()
         .flatten()
@@ -328,7 +316,7 @@ async fn probe_local_connection(window: WebviewWindow) -> LocalProbe {
     let serving = connection.still_serving(server).await;
     let replacement = if serving {
         None
-    } else if let Some(url) = find_local(window.app_handle()).await
+    } else if let Some(url) = find_local().await
         && url != server.url
         && let Some(found) = connection.identify_local(url).await
         && server.same_workspace(&found)
@@ -354,16 +342,6 @@ async fn probe_local_connection(window: WebviewWindow) -> LocalProbe {
         None if serving => LocalProbe::Serving,
         None => LocalProbe::Pending,
     }
-}
-
-fn discover_local(app: &AppHandle) -> Option<Url> {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    if let Some(setup) = app.state::<Option<local_setup::LocalSetup>>().inner() {
-        return setup.discover();
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    let _ = app;
-    connection::discover_local()
 }
 
 fn connection_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
@@ -587,7 +565,6 @@ fn apply_window_background(window: &WebviewWindow, color: Color) -> tauri::Resul
 struct ServerUrl {
     current: Option<String>,
     read_failed: bool,
-    local_setup_supported: bool,
     local_discovery_supported: bool,
 }
 
@@ -596,26 +573,14 @@ struct ServerUrl {
     clippy::needless_pass_by_value,
     reason = "Tauri injects the settings state"
 )]
-fn read_server_url(app: AppHandle, connection: State<'_, Connection>) -> ServerUrl {
+fn read_server_url(connection: State<'_, Connection>) -> ServerUrl {
     let current = connection.load();
     if let Err(error) = &current {
         report_error("read saved server URL", error);
     }
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    let local_setup_supported = app
-        .state::<Option<local_setup::LocalSetup>>()
-        .inner()
-        .as_ref()
-        .is_some_and(local_setup::LocalSetup::supported);
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    let local_setup_supported = {
-        let _ = app;
-        false
-    };
     ServerUrl {
         read_failed: current.is_err(),
         current: current.ok().flatten().map(String::from),
-        local_setup_supported,
         local_discovery_supported: LOCAL_DISCOVERY_SUPPORTED,
     }
 }
@@ -628,7 +593,7 @@ impl ConnectionChange {
         self.0
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .map(|_| ConnectionChangeGuard(&self.0))
-            .map_err(|_| "setupBusy")
+            .map_err(|_| "save")
     }
 }
 
@@ -672,62 +637,6 @@ async fn save_server_url(
             report_error("retry the selected connection", &error);
             "navigate"
         })
-}
-
-#[tauri::command]
-async fn use_local_server(
-    window: WebviewWindow,
-    connection: State<'_, Connection>,
-    language: String,
-) -> Result<bool, &'static str> {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    {
-        let app = window.app_handle();
-        let change = app.state::<ConnectionChange>();
-        let _guard = change.begin()?;
-        let setup = app
-            .state::<Option<local_setup::LocalSetup>>()
-            .inner()
-            .clone()
-            .ok_or("localUnavailable")?;
-        let url = tauri::async_runtime::spawn_blocking(move || {
-            let language = match language.as_str() {
-                "ja" | "es" | "pt-BR" | "zh-CN" => &language,
-                _ => "en",
-            };
-            setup.connect(language)
-        })
-        .await
-        .map_err(|_| "setupInstall")??;
-        open_prepared_server(&window, &connection, url).await
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    {
-        let _ = (window, connection, language);
-        Err("localUnavailable")
-    }
-}
-
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-async fn open_prepared_server(
-    window: &WebviewWindow,
-    connection: &Connection,
-    url: Url,
-) -> Result<bool, &'static str> {
-    let app = window.app_handle();
-    let main = app.get_webview_window(MAIN_WINDOW).ok_or("open")?;
-    let active = app.state::<ServerConnection>();
-    let server = active
-        .identify_local(url.clone())
-        .await
-        .ok_or("localUnavailable")?;
-    if !confirm_connection_change(&main, window).await? {
-        return Ok(false);
-    }
-    persist_server(connection, None)?;
-    navigate_server(&main, url)?;
-    active.set_phase(server.phase());
-    Ok(true)
 }
 
 async fn confirm_connection_change(

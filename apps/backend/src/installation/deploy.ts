@@ -26,7 +26,7 @@ import { installationSkillsRoot } from './setup.js';
 import { confirmInstallation, type InstallationTerminal } from './confirmation.js';
 import { readSetupSkills } from './setup-skills.js';
 import { inspectAgentSkillLinks } from './agent-skill-links.js';
-import { inspectSetup, installSetup, requestedInstallationService, retireCommittedInitialSetup, serviceDescription, type SetupRequest, type SetupArtifact, type InstallationResult } from './public-setup.js';
+import { inspectSetup, installSetup, requestedInstallationService, serviceDescription, type SetupRequest, type SetupArtifact, type InstallationResult } from './public-setup.js';
 
 type DeployRequest = SetupRequest & { source: string; confirm?: string; server?: string; kind?: ReleaseKind };
 /** A confirmation binds the destination and both versions, never just a blanket yes. */
@@ -79,7 +79,6 @@ export async function runDeploy(input: DeployRequest, say: (line: string) => voi
 export async function applyDeployArtifact(request: SetupRequest & {source?:string;confirm?:string}, artifact:SetupArtifact, say:(line:string)=>void, terminal?:InstallationTerminal): Promise<InstallationResult> {
   const kind=artifact.facts.edition;
   const selection = {...request,artifact}, plan = inspectSetup(selection);
-  retireCommittedInitialSetup(plan, selection);
   if (!plan.installation?.service || readSetupSkills(plan.releases)) return installSetup(selection, say, terminal);
   const managed = requestedInstallationService(plan,request);
   const current = linkTarget(plan.releases,'current');

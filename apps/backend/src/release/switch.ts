@@ -24,7 +24,7 @@ import { distributionCommand } from './distribution-driver.js';
 import { parseTargets, readManifest } from './package-closure.js';
 import { runMaintenance } from './maintenance-process.js';
 
-import { loadJournal as load, saveJournal as save, terminal, recovering, RECOVERY_PROTOCOL, publishRestoreIdentity, canRestorePreviousApplication, type SwitchJournal, type RecoveryGrant, workspaceJournal, workspaceReleaseLocation, releaseAdmission, newJournalVersion } from './journal.js';
+import { loadJournal as load, saveJournal as save, terminal, recovering, RECOVERY_PROTOCOL, publishRestoreIdentity, canRestorePreviousApplication, type SwitchJournal, type RecoveryGrant, workspaceJournal, releaseAdmission, newJournalVersion } from './journal.js';
 import { readUpdateRecord, controllerAlive } from './update-record.js';
 const updateFor = (releases: string, opId: string) => { const op=readUpdateRecord(releases).operation; return op?.opId===opId?op:null; };
 import { DATABASES, readGroup, readGroupReceipt, restoreGroupMember, restoreGroupFiles, applyRecoveryFloor, type inspectRecoveryFiles } from './recovery-data.js';
@@ -278,7 +278,7 @@ export async function replaceService(place: SwitchPlace, replaces: ServiceDefini
     (platform.service.observe(definition).state !== 'matching' || platform.service.unregister(definition)));
 }
 type SwitchTarget = string | { link: 'previous' } | { release: string; prepare: () => Promise<string> };
-type SwitchOptions = { opId?: string; resumeInitialLocator?: true; reservePrepared?: (journal: SwitchJournal) => Promise<void>; afterStopped?: (journal: SwitchJournal) => Promise<Serving> };
+type SwitchOptions = { opId?: string; reservePrepared?: (journal: SwitchJournal) => Promise<void>; afterStopped?: (journal: SwitchJournal) => Promise<Serving> };
 export async function switchTo(place: SwitchPlace, selection: SwitchTarget, requested?: ReleaseKind, options: SwitchOptions = {}): Promise<Serving> {
   const { releases, service, say } = place;
   const prior = load(place);
@@ -334,11 +334,7 @@ export async function switchTo(place: SwitchPlace, selection: SwitchTarget, requ
     // Live preflight is target-workspace-only. It includes unimported completion and uncertain input.
     let state: Inspection;
     if (initial) {
-      // Setup can prove ownership of a locator left by the first journal write while holding the release lock.
-      const unexpectedLocation = options.resumeInitialLocator
-        ? workspaceReleaseLocation(place.workspace)?.releases !== releases : workspaceJournal(place.workspace) !== null;
-      if (prior || unexpectedLocation || linkTarget(releases, 'previous') !== null || observed?.running)
-        throw new Error('Initial switch is not stopped and unselected');
+      if (prior || workspaceJournal(place.workspace) || linkTarget(releases, 'previous') !== null || observed?.running) throw new Error('Initial switch is not stopped and unselected');
       // The workspace writer and version-matched reader certify stopped DB state, independently of HTTP.
       await assertWorkspaceStopped(place.workspace);
       state = await inspect(place, target);
@@ -412,16 +408,7 @@ export async function continueStoppedSwitch(place: SwitchPlace, journal: SwitchJ
   }
   const operation = updateFor(releases, journal.opId);
   if (operation) await completeUpdateSkills(place, journal, operation);
-  const before = journal.drained?.generation ?? null;
-  let ready = await serving(place, target, before, 5);
-  if (!ready && journal.old === null && journal.phase === 'target_ready') {
-    // An interrupted first setup can lose its listener before it commits. Start only its recorded, stopped service.
-    const observed = platform.service.observe(definition);
-    if (observed.state === 'matching' && !observed.running) {
-      if (!platform.service.start(definition)) throw new ServiceStartRequired(service);
-      ready = await serving(place, target, before);
-    }
-  }
+  const ready = await serving(place, target, journal.drained?.generation ?? null, 5);
   if (!ready) throw new Problem(PROBLEM_CODE.unavailable, 'Target readiness was lost before commit');
   journal.phase = 'committed'; journal.ready=ready; save(place, journal);
   return ready;

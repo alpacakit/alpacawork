@@ -8,7 +8,7 @@ import { realpathSync, statfsSync, mkdirSync, existsSync, statSync } from 'node:
 import { release as osRelease } from 'node:os';
 import { isDeepStrictEqual } from 'node:util';
 import { Problem, PROBLEM_CODE, validateService, type ServiceDefinition } from '@alpacawork/core';
-import { initializeStagedWorkspace, initializeWorkspace } from '../control/initialize.js';
+import { initializeWorkspace } from '../control/initialize.js';
 import { selectWorkspace, userHome, type WorkspaceRequest } from '../workspace.js';
 import { dirname, join } from 'node:path';
 import { PUBLIC_HOST_PATTERN } from '@alpacawork/contract/inputs';
@@ -60,9 +60,7 @@ function facts(request: Pick<WorkspaceRequest, 'env'>): InstallationFacts {
 }
 
 /** Shared with future complete setup. Success means a workspace, never a registered service. */
-export async function initializeInstallation(request: Omit<WorkspaceRequest, 'record' | 'intent'> & {
-  language?: string; workspacePublication?: 'staged'; agentEnvironment?: InspectionEnvironment; detectedAgents?: readonly DetectedSetupAgent[];
-},
+export async function initializeInstallation(request: Omit<WorkspaceRequest, 'record' | 'intent'> & { language?: string; agentEnvironment?: InspectionEnvironment; detectedAgents?: readonly DetectedSetupAgent[] },
   store = new InstallationStore(installationPath(request.env)), host = installationHost(request.env)) {
   // Check the user/config filesystem before the installation lock creates any directories.
   validateNewWorkspace(userHome(request.env), request.env, host);
@@ -75,9 +73,7 @@ export async function initializeInstallation(request: Omit<WorkspaceRequest, 're
     if (record) throw new Problem(PROBLEM_CODE.alreadyInitialized, `Workspace already initialized: ${selected.root}; use workspace serve to start it`, undefined,
       { reason: { kind: 'workspace_already_initialized', path: selected.root } });
     validateNewWorkspace(selected.root, request.env, host);
-    const initialize = request.workspacePublication === 'staged' ? initializeStagedWorkspace : initializeWorkspace;
-    const detected = request.detectedAgents ?? await inspectSetupAgents(request.agentEnvironment ?? request);
-    const { workspaceIdentity, ...initialized } = await initialize(selected.root, detected, { language: request.language });
+    const { workspaceIdentity, ...initialized } = await initializeWorkspace(selected.root, request.detectedAgents ?? await inspectSetupAgents(request.agentEnvironment ?? request), { language: request.language });
     const installation: Installation = { version: installationVersion, ...environment,
       workspace: selected.root, workspaceIdentity, service: null };
     publish(installation);

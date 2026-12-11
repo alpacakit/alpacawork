@@ -25,7 +25,6 @@ import { initializeInstallation, registerInstallation, validateNewWorkspace, ins
 import { skillLinkConflicts, confirmInstallation, displayInstallationPath, type InstallationChange, type InstallationConfirmationRequest, type InstallationTerminal } from './confirmation.js';
 import { ManagedSkillsWriter, SkillWriteFailure, equal, type SkillWriteRequest } from './skills.js';
 import { completeSetup, finishSetupSkills, newSetupSkills, readSetupSkills, saveSetupSkills } from './setup-skills.js';
-import { initialSetupState } from './initial-setup-state.js';
 import { detectSetupAgents } from './setup-ai.js';
 import { inspectAgentSkillLinks } from './agent-skill-links.js';
 import { canonicalLanguageTag } from '@alpacawork/contract';
@@ -37,8 +36,6 @@ import { readUpdateRecord, completedUpdate } from '../release/update-record.js';
 
 export type InstallationResult = {installed:false;reason:string;plan?:unknown;confirm?:string} |
   {installed:true;operation?:'change'|'update';url?:string;port?:number;version:string;opId?:string;workspace?:string;release?:string;generation?:string};
-type InstallSetupResult = Extract<InstallationResult, { installed: false }> |
-  (Extract<InstallationResult, { installed: true }> & { url: string });
 export type SetupArtifact = {facts: {name: string; version: string; source: string; edition: import('../release/layout.js').ReleaseKind; targets: string[]};
   publish: (releases: string, say: (line: string) => void) => Promise<string>};
 export type SetupRequest = Omit<WorkspaceRequest, 'record' | 'intent'> & { releases?: string; service?: string; port?: number; publicHost?: string; artifact?: SetupArtifact;
@@ -202,12 +199,9 @@ function assertTerminal(terminal?: InstallationTerminal, yes = false): void {
   if (!yes && (!(terminal?.input ?? process.stdin).isTTY || !(terminal?.output ?? process.stdout).isTTY))
     throw new Problem(PROBLEM_CODE.invalidInput, 'Run setup from a terminal, or add --yes to go ahead without asking. No setup changes were made.');
 }
-function assertSetupCaller(env: SetupRequest['env']): void {
-  if (localCaller.claimsRun(env)) throw new Problem(PROBLEM_CODE.forbidden, 'Run setup as the intended user, not from an agent Run. No setup changes were made.');
-}
 /** Only switchTo's actual HTTP readiness can produce a successful setup URL. */
 export async function runSetup(request: SetupRequest, say: (line: string) => void, terminal?: InstallationTerminal): Promise<InstallationResult> {
-  assertSetupCaller(request.env);
+  if (localCaller.claimsRun(request.env)) throw new Problem(PROBLEM_CODE.forbidden, 'Run setup as the intended user, not from an agent Run. No setup changes were made.');
   assertTerminal(terminal, request.yes);
   let plan: SetupPlan;
   try { plan = inspectSetup(request); }
@@ -220,7 +214,6 @@ export async function runSetup(request: SetupRequest, say: (line: string) => voi
     if (reason) (terminal?.output ?? process.stdout).write(`${reason}\n${t('server:setup.wslFilesystem.retry')}\n`);
     throw cause;
   }
-  retireCommittedInitialSetup(plan, request);
   const changed = await reapproveService(plan, request, say, terminal);
   if (changed) return changed;
   const current=plan.installation?.releases ? linkTarget(plan.releases,'current') : null;
@@ -238,39 +231,7 @@ export async function installSetup(request: SetupRequest, say: (line: string) =>
   assertTerminal(terminal, request.yes);
   return performSetup(inspectSetup(request), request, say, terminal);
 }
-
-/** Finalize bookkeeping for the already approved initial setup before routing a subsequent request. */
-export function retireCommittedInitialSetup(plan: SetupPlan, request: SetupRequest): void {
-  if (!plan.installation?.service || !readSetupSkills(plan.releases)) return;
-  const state = initialSetupState(plan, request.env);
-  if (state.status !== 'installed' || !state.completed) return;
-  assertSetupCaller(request.env);
-  const unlock = holdReleases(plan.releases);
-  try {
-    const current = inspectSetup(request);
-    if (current.workspace !== plan.workspace || current.releases !== plan.releases)
-      throw new Problem(PROBLEM_CODE.conflict, 'Setup selection changed; inspect the installation and retry');
-    const confirmed = initialSetupState(current, request.env);
-    if (confirmed.status === 'installed' && confirmed.completed &&
-        equal(confirmed.completed, state.completed)) completeSetup(current.releases, confirmed.completed);
-  } finally { unlock(); }
-}
-
-/** The desktop action supplies approval for first installation only. */
-export async function runInitialSetup({ cwd, env, language }: Pick<SetupRequest, 'cwd' | 'env' | 'language'>,
-  say: (line: string) => void, terminal: InstallationTerminal): Promise<InstallSetupResult> {
-  assertSetupCaller(env);
-  const request = { cwd, env, language, yes: true };
-  const plan = inspectSetup(request);
-  if (initialSetupState(plan, env).status === 'installed') {
-    retireCommittedInitialSetup(plan, request);
-    return { installed: false, reason: 'already_installed' };
-  }
-  return performSetup(plan, request, say, terminal, 'initial');
-}
-
-async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: string) => void,
-  terminal?: InstallationTerminal, mode: 'initial' | 'normal' = 'normal'): Promise<InstallSetupResult> {
+async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: string) => void, terminal?: InstallationTerminal): Promise<InstallationResult> {
   const root = installationSkillsRoot(request.env);
   const prior = readSetupSkills(plan.releases), target = releasePath(plan.releases, plan.facts);
   if (prior && (prior.workspace !== plan.workspace || prior.root !== root || prior.request.release !== target))
@@ -285,35 +246,22 @@ async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: 
   const receipt = statSync(root, { throwIfNoEntry: false }) ? new InstalledSkillsStore(root).read()?.receipt : null;
   const alreadyComplete = receipt?.state === 'complete' && receipt.operationId === writeRequest.operationId;
   const language = uiLocaleFromEnvironment(request.env), t = serverText(language);
-  const overwrite = alreadyComplete ? [] : overwriteLines(writeRequest, root, t);
-  if (mode === 'initial' && !prior && overwrite.length) {
-    for (const line of overwrite) say(line);
-    return { installed: false, reason: 'existing_skills' };
-  }
   const notes = serviceMcp(service.definition) && !plan.installation?.service
     ? await mcpSetupNotes(servicePort(service.definition), request, t) : [];
   const approval = await confirmSetup(plan, { notes, service: service.description, agents: agents.map(setupAgentName), links: inspectAgentSkillLinks(root, writeRequest.intent.place, agents),
     skills: [
       { name: 'alpacawork', destination: join(root, 'alpacawork'), action: alreadyComplete ? 'keep' : statSync(join(root, 'alpacawork'), { throwIfNoEntry: false }) ? 'replace' : 'install' },
       ...(receipt?.state === 'complete' ? receipt.skills : []).filter(s => s.name !== 'alpacawork').map(s => ({ name: s.name, destination: join(root, s.name), action: 'keep' as const })),
-    ], overwrite, resuming: !!prior }, terminal, { yes: request.yes, showReleases: request.releases !== undefined });
+    ], overwrite: alreadyComplete ? [] : overwriteLines(writeRequest, root, t), resuming: !!prior }, terminal, { yes: request.yes, showReleases: request.releases !== undefined });
   if (!approval.approved) return { installed: false, reason: approval.reason };
   if (!plan.existing) applyEnvironmentFile(agentEnvironment.env);
-  let resumeInitialLocator: true | undefined;
-  const prepared = await prepareSetup(request, plan, say, agentEnvironment, current => {
-    if (!equal(readSetupSkills(current.releases), prior)) throw new Error('Setup journal changed after confirmation. Run setup again.');
-    const state = mode === 'initial' || prior ? initialSetupState(current, request.env) : null;
-    if (mode === 'initial' && state?.status === 'installed')
-      throw new Problem(PROBLEM_CODE.conflict, 'A server installation already exists. Use the existing installation.');
-    if (state?.status === 'resume') resumeInitialLocator = state.locatorOnly;
-    if (mode === 'initial' && !prior && overwriteLines(writeRequest, root, t).length)
-      throw new Problem(PROBLEM_CODE.conflict, 'Managed skills appeared during setup. Inspect them in a terminal.');
-  }, mode === 'initial' ? 'staged' : undefined);
+  const prepared = await prepareSetup(request, plan, say, agentEnvironment);
   let starting = false;
   try {
     const settings = readAgentsSettings(plan.workspace);
     if (settings.ok) say(t('server:setup.agents.enabled', { names: Object.entries(settings.config.agents)
       .filter(([, setting]) => setting.enabled !== false).map(([name]) => name).join(', ') || t('server:setup.agents.none') }));
+    if (!equal(readSetupSkills(plan.releases), prior)) throw new Error('Setup journal changed after confirmation. Run setup again.');
     if (prepared.release !== writeRequest.release) throw new Error('Prepared release differs from the approved skill request.');
     const saved = prior ?? newSetupSkills(plan.workspace, root, writeRequest);
     if (!prior) saveSetupSkills(plan.releases, saved);
@@ -324,11 +272,9 @@ async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: 
     starting = true;
     const ready = await switchTo({ releases: installedService.installation.releases, workspace: installedService.installation.workspace,
       service: installedService.definition.name, say }, prepared.release, plan.facts.edition, {
-      resumeInitialLocator,
       reservePrepared: async journal => {
-        // Bind first-switch recovery to the completed skill request before publishing its locator.
-        if (journal.old === null) journal.opId = saved.request.operationId;
-        journal.skillsWriteStarted = true;
+        // Initial setup has already completed its managed skill request. The switch journal owns irreversibility.
+        journal.skillsWriteStarted=true;
         saveJournal({releases:plan.releases,workspace:plan.workspace},journal);
       }, afterStopped: async journal => {
         const result = JSON.parse(await runMaintenance(process.execPath,[backendEntry('release/update-controller',prepared.release), 'setup',plan.workspace,journal.opId],{...request.env},say,'Setup target continuation'));
@@ -361,32 +307,30 @@ export function serviceStartupAdvice(name: string, language: ServerLocale, host:
     (start ? t('server:setup.startup.startSaved', { command: start }) : t('server:setup.startup.rerun'));
 }
 
-export async function prepareSetup(request: SetupRequest, approved: SetupPlan, say: (line: string) => void,
-  agentEnvironment?: InspectionEnvironment, revalidate?: (plan: SetupPlan) => void, workspacePublication?: 'staged') {
-  const inspectApproved = () => {
-    const plan = inspectSetup(request);
-    if (plan.workspace !== approved.workspace || plan.releases !== approved.releases || plan.existing !== approved.existing ||
-        plan.facts.version !== approved.facts.version || plan.facts.source !== approved.facts.source || !equal(plan.installation, approved.installation))
-      throw new Problem(PROBLEM_CODE.conflict, 'Setup selection changed after confirmation; inspect and confirm it again');
-    return plan;
-  };
-  const plan = inspectApproved();
+export async function prepareSetup(request: SetupRequest, approved: SetupPlan, say: (line: string) => void, agentEnvironment?: InspectionEnvironment) {
+  const plan = inspectSetup(request);
+  if (plan.workspace !== approved.workspace || plan.releases !== approved.releases || plan.existing !== approved.existing ||
+      plan.facts.version !== approved.facts.version || plan.facts.source !== approved.facts.source || !equal(plan.installation, approved.installation))
+    throw new Problem(PROBLEM_CODE.conflict, 'Setup selection changed after confirmation; inspect and confirm it again');
   if ((!plan.installation?.service) && !readSetupSkills(plan.releases) && plan.existing) await assertWorkspaceStopped(plan.workspace);
   let releases = plan.releases, unlock: (() => void) | undefined;
   try {
     // Public setup reaches write preparation only after its one confirmation.
     assertProductDirectory(releases, userHome(request.env)); mkdirSync(releases, { recursive: true, mode: 0o700 });
     releases = realpathSync(releases);
-    // An external artifact owns its publication lock. Self-publication stays under the setup lock.
-    const artifactRelease = await request.artifact?.publish(releases, say);
-    unlock = holdReleases(releases);
-    revalidate?.(inspectApproved());
-    const release = artifactRelease ?? await publishSelfRelease(releases, { source: plan.facts.source,
-      edition: plan.facts.edition, targets: parseTargets(plan.facts.targets.join(',')) }, say);
+    let release: string;
+    if (request.artifact) {
+      release = await request.artifact.publish(releases, say);
+      unlock = holdReleases(releases);
+    } else {
+      unlock = holdReleases(releases);
+      release = await publishSelfRelease(releases, { source: plan.facts.source,
+        edition: plan.facts.edition, targets: parseTargets(plan.facts.targets.join(',')) }, say);
+    }
     assertUpdateHandoff(release,{releases,workspace:plan.workspace});
     new InstallationStore(installationPath(request.env)).prepareDirectory(userHome(request.env), approved.installation);
     const workspaceRequest = { ...request, explicit: plan.workspace };
-    if (!plan.existing) await initializeInstallation({ ...workspaceRequest, language: request.language, agentEnvironment, workspacePublication });
+    if (!plan.existing) await initializeInstallation({ ...workspaceRequest, language: request.language, agentEnvironment });
     const installation = await registerInstallation(workspaceRequest, releases);
     return { release, installation, unlock };
   } catch (cause) {

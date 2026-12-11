@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
-import { connectionRequest, firstRunNotice, initialMethod } from '../apps/desktop/src/connection.js';
+import { connectionRequest, initialMethod } from '../apps/desktop/src/connection.js';
 import { pageSettings } from '../apps/desktop/src/messages.js';
 
 test('the bundled startup page can load its language on WebKit without Object.hasOwn', () => {
@@ -22,31 +22,21 @@ test('the bundled startup page can load its language on WebKit without Object.ha
 });
 
 test('connection settings start on the saved method and never save an empty URL', () => {
-  const start = (current: string | null, extra = {}) =>
-    initialMethod({ current, readFailed: false, localSetup: true, issue: '', ...extra });
+  const start = (current: string | null) =>
+    initialMethod({ current, localDiscoverySupported: true });
   assert.equal(start(null), 'auto');
   assert.equal(start('http://192.168.1.20:5499/'), 'manual');
-  assert.equal(start(null, { issue: 'localUnavailable' }), 'setup');
-  assert.equal(start(null, { issue: 'localUnavailable', localSetup: false }), 'auto');
-  assert.equal(start(null, { readFailed: true, issue: 'localUnavailable' }), 'auto');
 
-  assert.deepEqual(connectionRequest('manual', '  ', 'ja'), { issue: 'required' });
-  assert.deepEqual(connectionRequest('manual', ' http://h:1/ ', 'ja'), { command: 'save_server_url', args: { url: 'http://h:1/' } });
-  assert.deepEqual(connectionRequest('auto', 'http://h:1/', 'ja'), { command: 'save_server_url', args: { url: null } });
-  assert.deepEqual(connectionRequest('setup', '', 'ja'), { command: 'use_local_server', args: { language: 'ja' } });
+  assert.deepEqual(connectionRequest('manual', '  '), { issue: 'required' });
+  assert.deepEqual(connectionRequest('manual', ' http://h:1/ '), { url: 'http://h:1/' });
+  assert.deepEqual(connectionRequest('auto', 'http://h:1/'), { url: null });
 });
 
 test('a computer the app cannot search for a server starts on the URL it is given', () => {
-  const start = (current: string | null, extra = {}) =>
-    initialMethod({ current, readFailed: false, localSetup: false, localDiscovery: false, issue: '', ...extra });
+  const start = (current: string | null) =>
+    initialMethod({ current, localDiscoverySupported: false });
   assert.equal(start(null), 'manual');
-  assert.equal(start(null, { issue: 'localUnavailable' }), 'manual');
   assert.equal(start('http://127.0.0.1:5499/'), 'manual');
-  assert.equal(start(null, { readFailed: true }), 'manual');
-
-  assert.equal(firstRunNotice({ localSetup: true, localDiscovery: false }), 'firstRun');
-  assert.equal(firstRunNotice({ localSetup: false, localDiscovery: true }), 'localUnavailable');
-  assert.equal(firstRunNotice({ localSetup: false, localDiscovery: false }), 'firstRunWsl');
 });
 
 test('a desktop that needs an address can connect after the person reopens Settings', async context => {

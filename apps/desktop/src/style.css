@@ -122,14 +122,11 @@ legend {
 .message {
   font-size: 0.875rem;
   overflow-wrap: anywhere;
+  color: light-dark(#a12825, #ffa49d);
 }
 
 .message:empty {
   display: none;
-}
-
-.message[data-tone='error'] {
-  color: light-dark(#a12825, #ffa49d);
 }
 
 #address-message {
