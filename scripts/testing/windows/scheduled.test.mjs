@@ -21,7 +21,7 @@ async function until(read, timeout) {
   assert.fail('Timed out waiting for Task Scheduler');
 }
 
-test('the interactive task stays windowless, restarts a failure and stays stopped after draining', async () => {
+test('the interactive task stays windowless, restarts a failure and stays stopped after draining', async t => {
   const dir = mkdtempSync(join(process.env.ALPACAWORK_WINDOWS_TEST_ROOT, 'desktop-'));
   const path = join(dir, 'starts');
   const fixture = join(kit, 'fixture.mjs');
@@ -42,27 +42,35 @@ test('the interactive task stays windowless, restarts a failure and stays stoppe
     const first = await until(() => starts()[0], 15_000);
     const firstAt = performance.now();
     await until(() => run.started(first) === null, 15_000);
-    const restarts = await until(() => starts().length === 2 && starts(), 100_000);
-    const elapsed = Math.round(performance.now() - firstAt);
-    assert(elapsed >= 55_000, `Retry occurred after ${elapsed} ms`);
-    assert.notEqual(restarts[0], restarts[1]);
-    console.log('Task relaunched after failure in', elapsed, 'ms');
-    assert(service.observe(definition).running);
-    assert(service.stop(definition));
-    assert.equal(readFileSync(path + '.drained', 'utf8'), 'drained');
-    assert.equal(service.observe(definition).running, false);
-    // One full restart interval: a graceful stop must not be accounted as failure.
-    await delay(65_000);
-    assert.deepEqual(starts(), restarts);
-    assert(service.unregister(definition));
-  } catch (error) {
-    const detail = spawnSync('powershell.exe', ['-NoProfile', '-Command', `
-      Get-ScheduledTaskInfo -TaskName '${task}' | Format-List
-      Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-TaskScheduler/Operational';StartTime=(Get-Date).AddMinutes(-5)} |
-        Where-Object { $_.Message -like '*${task}*' } | Format-List Id,TimeCreated,Message
-    `], { windowsHide: true, encoding: 'utf8', timeout: 5_000 });
-    console.log(detail.stdout, detail.stderr);
-    throw error;
+    await t.test('the scheduler restarts a nonzero exit after its retry interval', async () => {
+      try {
+        const restarts = await until(() => starts()[1] && starts(), 100_000);
+        const elapsed = Math.round(performance.now() - firstAt);
+        assert(elapsed >= 55_000, `Retry occurred after ${elapsed} ms`);
+        assert.notEqual(restarts[0], restarts[1]);
+        console.log('Task relaunched after failure in', elapsed, 'ms');
+      } catch (error) {
+        const detail = spawnSync('powershell.exe', ['-NoProfile', '-Command', `
+          Get-ScheduledTaskInfo -TaskName '${task}' | Format-List
+          Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-TaskScheduler/Operational';StartTime=(Get-Date).AddMinutes(-5)} |
+            Where-Object { $_.Message -like '*${task}*' } | Format-List Id,TimeCreated,Message
+        `], { windowsHide: true, encoding: 'utf8', timeout: 5_000 });
+        console.log(detail.stdout, detail.stderr);
+        throw error;
+      }
+    });
+    await t.test('a graceful stop drains and leaves the task stopped', async () => {
+      if (!service.observe(definition).running) assert(service.start(definition));
+      const beforeStop = await until(() => starts()[1] && starts(), 15_000);
+      assert(service.observe(definition).running);
+      assert(service.stop(definition));
+      assert.equal(readFileSync(path + '.drained', 'utf8'), 'drained');
+      assert.equal(service.observe(definition).running, false);
+      // One full restart interval: a graceful stop must not be accounted as failure.
+      await delay(65_000);
+      assert.deepEqual(starts(), beforeStop);
+      assert(service.unregister(definition));
+    });
   } finally {
     let windows;
     if (sampler.connected) {
