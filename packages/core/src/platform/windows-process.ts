@@ -18,7 +18,7 @@ import type { HostAdapter, HostProcess, ProcessGroupHandle, RunProcess } from '.
 import { processDescendants } from './posix-process.js';
 import { planWindowsLaunch, winEnvGet, winNormalizeEnv } from './windows-commands.js';
 import {
-  closeHandleWin32, createNamedEventWin32, isCurrentProcessInNamedJobWin32, isEventSignaledWin32,
+  closeHandleWin32, createNamedEventWin32, isEventSignaledWin32,
   isProcessAliveWin32, listOwnProcessCommandLinesWin32, listProcessParentsWin32,
   processCreationFiletime, processSessionIdWin32, queryJobPids, readBootIdWin32,
   signalNamedEventWin32, terminateNamedJob, terminateProcessWin32,
@@ -27,7 +27,8 @@ import {
 const JOB_LAUNCH_ENV = 'ALPACAWORK_WIN_JOB_LAUNCH';
 export const WIN_UNIT_JOB_ENV = 'ALPACAWORK_WIN_UNIT_JOB';
 export const WIN_UNIT_HOLDER_ENV = 'ALPACAWORK_WIN_UNIT_HOLDER_PID';
-export const WIN_SERVICE_JOB_ENV = 'ALPACAWORK_WIN_SERVICE_JOB';
+export const WIN_UNIT_TRAPPED_ENV = 'ALPACAWORK_WIN_UNIT_TRAPPED';
+export const WIN_SERVICE_PID_ENV = 'ALPACAWORK_WIN_SERVICE_PID';
 export const WIN_STOP_EVENT_ENV = 'ALPACAWORK_STOP_EVENT';
 
 const UNIT_JOB_PREFIX = 'Local\\alpacawork-unit-';
@@ -53,9 +54,40 @@ const koffi = require(payload.koffiPath);
 const kernel32 = koffi.load('kernel32.dll');
 const CreateJobObjectW = kernel32.func('uintptr_t __stdcall CreateJobObjectW(void *sec, str16 name)');
 const SetInformationJobObject = kernel32.func('int32_t __stdcall SetInformationJobObject(uintptr_t hJob, int32_t cls, void *info, uint32_t len)');
+const QueryInformationJobObject = kernel32.func('int32_t __stdcall QueryInformationJobObject(uintptr_t hJob, int32_t cls, void *info, uint32_t len, void *retLen)');
 const AssignProcessToJobObject = kernel32.func('int32_t __stdcall AssignProcessToJobObject(uintptr_t hJob, uintptr_t hProc)');
+const IsProcessInJob = kernel32.func('int32_t __stdcall IsProcessInJob(uintptr_t hProc, uintptr_t hJob, void *result)');
 const GetCurrentProcess = kernel32.func('uintptr_t __stdcall GetCurrentProcess()');
 const GetLastError = kernel32.func('uint32_t __stdcall GetLastError()');
+
+// Before joining our own unit Job, check whether we are still trapped in the service's immediate Job.
+let unitTrapped = false;
+if (payload.isUnit) {
+  const svcPid = Number(process.env[${JSON.stringify(WIN_SERVICE_PID_ENV)}] || '0');
+  if (svcPid > 0) {
+    const inJobBuf = Buffer.alloc(4);
+    if (IsProcessInJob(GetCurrentProcess(), 0n, inJobBuf) && inJobBuf.readInt32LE(0) !== 0) {
+      let cap = 64;
+      for (;;) {
+        const listBuf = Buffer.alloc(8 + cap * 8);
+        const retLen = Buffer.alloc(4);
+        if (QueryInformationJobObject(0n, 3, listBuf, listBuf.length, retLen)) {
+          const count = listBuf.readUInt32LE(4);
+          for (let i = 0; i < count; i++) {
+            const memberPid = Number(listBuf.readBigUInt64LE(8 + i * 8));
+            if (memberPid === svcPid || (payload.parentPid > 0 && memberPid === payload.parentPid)) {
+              unitTrapped = true;
+              break;
+            }
+          }
+          break;
+        }
+        if (GetLastError() === 234 && cap < 65536) { cap *= 2; continue; }
+        break;
+      }
+    }
+  }
+}
 
 const jobName = payload.jobName || (${JSON.stringify(GROUP_JOB_PREFIX)} + process.pid);
 const hJob = CreateJobObjectW(null, jobName);
@@ -81,6 +113,8 @@ childEnv[${JSON.stringify(WIN_STOP_EVENT_ENV)}] = ${JSON.stringify(GROUP_STOP_EV
 if (payload.isUnit) {
   childEnv[${JSON.stringify(WIN_UNIT_JOB_ENV)}] = jobName;
   childEnv[${JSON.stringify(WIN_UNIT_HOLDER_ENV)}] = String(process.pid);
+  if (unitTrapped) childEnv[${JSON.stringify(WIN_UNIT_TRAPPED_ENV)}] = '1';
+  else delete childEnv[${JSON.stringify(WIN_UNIT_TRAPPED_ENV)}];
 }
 const child = spawn(payload.executable, payload.args, {
   cwd: payload.cwd,
@@ -173,6 +207,7 @@ export const windowsRun: HostAdapter['run'] = {
       koffiPath: resolveKoffiPath(),
       jobName,
       isUnit,
+      parentPid: process.pid,
       killOnClose: true,
       executable: plan.executable,
       args: plan.args,
@@ -277,9 +312,8 @@ export const windowsRun: HostAdapter['run'] = {
     if (pid === process.pid) {
       const ownJob = process.env[WIN_UNIT_JOB_ENV];
       if (!ownJob) return null;
-      // Verify the process actually broke out of serve's service Job; if still trapped inside, report null.
-      const svcJob = process.env[WIN_SERVICE_JOB_ENV];
-      if (svcJob && isCurrentProcessInNamedJobWin32(svcJob)) return null;
+      // If the unit remained trapped inside serve's immediate Job at startup, report null.
+      if (process.env[WIN_UNIT_TRAPPED_ENV] === '1') return null;
       return SCOPE_PREFIX + ownJob;
     }
     if (!isProcessAliveWin32(pid)) {
@@ -333,7 +367,7 @@ export const windowsRun: HostAdapter['run'] = {
     return descendants;
   },
 
-  environment: [WIN_UNIT_JOB_ENV, WIN_UNIT_HOLDER_ENV, WIN_SERVICE_JOB_ENV],
+  environment: [WIN_UNIT_JOB_ENV, WIN_UNIT_HOLDER_ENV, WIN_UNIT_TRAPPED_ENV, WIN_SERVICE_PID_ENV],
 
   processes(): HostProcess[] {
     return listOwnProcessCommandLinesWin32();

@@ -12,7 +12,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, win32 } from 'node:path';
 import { hasCode } from '../errors.js';
@@ -21,7 +20,7 @@ import { definitionText, validateService, type ServiceCommand, type ServiceDefin
 import { quoteForWindowsDisplay, winEnvGet } from './windows-commands.js';
 import { currentUserAccount, currentUserSid, signalNamedEventWin32 } from './windows-native.js';
 import { normalizeWindowsPathPure } from './windows-paths.js';
-import { WIN_SERVICE_JOB_ENV, WIN_STOP_EVENT_ENV } from './windows-process.js';
+import { WIN_SERVICE_PID_ENV, WIN_STOP_EVENT_ENV } from './windows-process.js';
 
 const sleepBuf = new Int32Array(new SharedArrayBuffer(4));
 
@@ -53,11 +52,10 @@ export function windowsServicePaths(
   };
 }
 
-export function windowsServiceChannelNames(taskName: string, definitionFile: string): { stopEvent: string; serviceJob: string } {
+export function windowsServiceChannelNames(taskName: string, definitionFile: string): { stopEvent: string } {
   const hash = createHash('sha256').update(`${taskName}\0${definitionFile.toLowerCase()}`).digest('hex').slice(0, 16);
   return {
     stopEvent: `Local\\alpacawork-stop-svc-${hash}`,
-    serviceJob: `Local\\alpacawork-svc-${hash}`,
   };
 }
 
@@ -67,12 +65,11 @@ export type WindowsServiceDefinitionFile = {
   workingDirectory: string;
   environment: Record<string, string>;
   stopEvent: string;
-  serviceJob: string;
 };
 
 export function windowsDefinitionFileContent(
   definition: ServiceDefinition,
-  channels: { stopEvent: string; serviceJob: string },
+  channels: { stopEvent: string },
 ): string {
   validateService(definition, 'windows');
   const sortedEnv = Object.fromEntries(Object.entries(definition.environment).sort(([a], [b]) => a.localeCompare(b)));
@@ -82,50 +79,29 @@ export function windowsDefinitionFileContent(
     workingDirectory: definition.workingDirectory,
     environment: sortedEnv,
     stopEvent: channels.stopEvent,
-    serviceJob: channels.serviceJob,
   };
   return JSON.stringify(data, null, 2) + '\n';
 }
 
 /**
  * Fixed launcher script executed by Task Scheduler (`conhost.exe --headless <node> <launcher> <definition.json>`).
- * Stays alive for the lifetime of the child so Task Scheduler tracks running state, `/End`, and `RestartOnFailure`.
+ * Stays alive for the lifetime of the child so Task Scheduler tracks running state and `/End`.
  */
-export function windowsLauncherScript(koffiPath: string | null): string {
+export function windowsLauncherScript(): string {
   return [
     '// Managed by alpacawork Windows service adapter. Do not edit manually.',
     "import { spawn } from 'node:child_process';",
     "import { readFileSync } from 'node:fs';",
-    "import { createRequire } from 'node:module';",
     'const defPath = process.argv[2];',
     "if (!defPath) { console.error('Missing service definition path'); process.exit(2); }",
     "const config = JSON.parse(readFileSync(defPath, 'utf8'));",
-    `const koffiPath = ${JSON.stringify(koffiPath)};`,
-    'let serviceJobHandle = null;',
-    'if (koffiPath && config.serviceJob) {',
-    '  try {',
-    '    const koffi = createRequire(import.meta.url)(koffiPath);',
-    "    const k32 = koffi.load('kernel32.dll');",
-    "    const CreateJobObjectW = k32.func('uintptr_t __stdcall CreateJobObjectW(void *sec, str16 name)');",
-    "    const SetInformationJobObject = k32.func('int32_t __stdcall SetInformationJobObject(uintptr_t hJob, int32_t cls, void *info, uint32_t len)');",
-    "    const AssignProcessToJobObject = k32.func('int32_t __stdcall AssignProcessToJobObject(uintptr_t hJob, uintptr_t hProc)');",
-    "    const GetCurrentProcess = k32.func('uintptr_t __stdcall GetCurrentProcess()');",
-    '    const hJob = CreateJobObjectW(null, config.serviceJob);',
-    '    if (BigInt(hJob) !== 0n && BigInt(hJob) !== 0xffffffffffffffffn) {',
-    '      const info = Buffer.alloc(144);',
-    '      info.writeUInt32LE(0x00000800, 16); // JOB_OBJECT_LIMIT_BREAKAWAY_OK',
-    '      SetInformationJobObject(hJob, 9, info, info.length);',
-    '      if (AssignProcessToJobObject(hJob, GetCurrentProcess())) serviceJobHandle = hJob;',
-    '    }',
-    '  } catch { /* Proceed without service job witness when koffi is unreachable. */ }',
-    '}',
     'const env = { ...process.env };',
     'for (const [k, v] of Object.entries(config.environment ?? {})) {',
     '  for (const existing of Object.keys(env)) { if (existing.toLowerCase() === k.toLowerCase()) delete env[existing]; }',
     '  env[k] = v;',
     '}',
     `if (config.stopEvent) env[${JSON.stringify(WIN_STOP_EVENT_ENV)}] = config.stopEvent;`,
-    `if (serviceJobHandle !== null && config.serviceJob) env[${JSON.stringify(WIN_SERVICE_JOB_ENV)}] = config.serviceJob;`,
+    `env[${JSON.stringify(WIN_SERVICE_PID_ENV)}] = String(process.pid);`,
     'const child = spawn(config.executable, config.args ?? [], {',
     '  cwd: config.workingDirectory,',
     '  env,',
@@ -134,8 +110,8 @@ export function windowsLauncherScript(koffiPath: string | null): string {
     '  detached: false,',
     '  windowsHide: true,',
     '});',
-    "child.on('error', err => { void serviceJobHandle; console.error(err); process.exit(1); });",
-    "child.on('exit', (code, signal) => { void serviceJobHandle; process.exit(typeof code === 'number' ? code : signal ? 1 : 0); });",
+    "child.on('error', err => { console.error(err); process.exit(1); });",
+    "child.on('exit', (code, signal) => { process.exit(typeof code === 'number' ? code : signal ? 1 : 0); });",
     '',
   ].join('\n');
 }
@@ -300,7 +276,6 @@ export type WindowsServiceOptions = {
   command?: ServiceCommand;
   userIds?: () => { sid: string; primary: string; accepted: string[] };
   signalStopEvent?: (eventName: string) => boolean;
-  koffiPath?: () => string | null;
   nodeExecutable?: (definition: ServiceDefinition) => string;
   resolvePaths?: typeof windowsServicePaths;
 };
@@ -315,11 +290,6 @@ const defaultUserIds = () => {
   return { sid, primary: account, accepted: [...new Set([account, sid, shortName])] };
 };
 
-const defaultKoffiPath = (): string | null => {
-  try { return createRequire(import.meta.url).resolve('koffi'); }
-  catch { return null; }
-};
-
 const defaultNodeExecutable = (definition: ServiceDefinition): string =>
   definition.executable.toLowerCase().endsWith('node.exe') ? definition.executable : process.execPath;
 
@@ -327,7 +297,6 @@ export function createWindowsService(options: WindowsServiceOptions = {}): HostA
   const command = options.command ?? defaultCommand;
   const getUserIds = options.userIds ?? defaultUserIds;
   const sendStopEvent = options.signalStopEvent ?? signalNamedEventWin32;
-  const getKoffiPath = options.koffiPath ?? defaultKoffiPath;
   const getNodeExecutable = options.nodeExecutable ?? defaultNodeExecutable;
   const getPaths = options.resolvePaths ?? windowsServicePaths;
 
@@ -367,7 +336,7 @@ export function createWindowsService(options: WindowsServiceOptions = {}): HostA
     const paths = getPaths(definition.name, definition.environment);
     const channels = windowsServiceChannelNames(taskName, paths.definitionFile);
     const definitionContent = windowsDefinitionFileContent(definition, channels);
-    const launcherText = windowsLauncherScript(getKoffiPath());
+    const launcherText = windowsLauncherScript();
     const nodeExe = getNodeExecutable(definition);
     const xmlText = windowsTaskXml(definition, ids.primary, paths.launcher, paths.definitionFile, nodeExe);
     return { taskName, paths, channels, definitionContent, launcherText, nodeExe, xmlText, ids };

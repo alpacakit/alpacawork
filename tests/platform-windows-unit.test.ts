@@ -159,7 +159,6 @@ test('Windows Task Scheduler XML generation, parsing, and service state machine'
     let schtasksEnds = 0;
     const service = createWindowsService({
       userIds: () => ({ sid, primary: 'HOST\\alice', accepted: ['HOST\\alice', sid] }),
-      koffiPath: () => null,
       nodeExecutable: d => d.executable,
       resolvePaths: name => ({
         dir: root,
