@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import koffi from 'koffi';
 import {
   tryGetOsfHandle,
   GetFileType,
@@ -10,16 +11,35 @@ import {
   LOCKFILE_FAIL_IMMEDIATELY,
 } from '../win32.mjs';
 
-// Usage: node osfhandle-probe.mjs <dllNameOrNull> <filePath> [holdMs]
-const [dllArg, filePath, holdMsArg] = process.argv.slice(2);
-const dllName = dllArg === 'NULL' ? null : dllArg;
+// Usage: node osfhandle-probe.mjs <dllNameOrNull> <symbolName> <filePath> [holdMs]
+const [dllArg, symArg, filePath, holdMsArg] = process.argv.slice(2);
+const dllName = dllArg === 'NULL' ? null : dllArg === 'NODE_EXE' ? process.execPath : dllArg;
+const symbolName = symArg || '_get_osfhandle';
 const holdMs = Number(holdMsArg || 0);
 
 const fd = fs.openSync(filePath, 'r+');
-const probe = tryGetOsfHandle(dllName, fd);
+
+let probe;
+if (symbolName === '_get_osfhandle') {
+  probe = tryGetOsfHandle(dllName, fd);
+} else {
+  try {
+    const lib = koffi.load(dllName);
+    const fn = lib.func(`intptr_t ${symbolName}(int fd)`);
+    const raw = fn(fd);
+    const bigintVal = typeof raw === 'bigint' ? raw : BigInt(raw);
+    const isInvalid = bigintVal === -1n || bigintVal === 0xffffffffffffffffn || bigintVal === 0n;
+    const fnPtr = lib.func(`void *${symbolName}(int fd)`);
+    const handle = fnPtr(fd);
+    probe = { loaded: true, dllName: dllArg, raw: bigintVal.toString(), isInvalid, handle };
+  } catch (err) {
+    probe = { loaded: false, dllName: dllArg, error: String(err?.message || err), isInvalid: true };
+  }
+}
 
 const result = {
   dllArg,
+  symbolName,
   fd,
   loaded: probe.loaded,
   error: probe.error || null,

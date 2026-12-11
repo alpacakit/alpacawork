@@ -123,8 +123,10 @@ async function testItem1() {
 async function testItem2() {
   logSection('[ITEM 2] Task Scheduler ONLOGON register / run / end / delete (schtasks & Register-ScheduledTask)');
   const pingPath = path.join(workersDir, 'ping.mjs');
-  const fullUser = `${process.env.COMPUTERNAME}\\${process.env.USERNAME}`;
-  const out = { fullUser, schtasks: {}, powershell: {}, canRunAnyTaskAsCurrentUser: false };
+  const realUser = os.userInfo().username;
+  const fullUser = `${process.env.COMPUTERNAME}\\${realUser}`;
+  const out = { realUser, envUsername: process.env.USERNAME, fullUser, schtasks: {}, powershell: {}, canRunAnyTaskAsCurrentUser: false };
+  console.log('Item 2 target principal:', JSON.stringify({ realUser, envUsername: process.env.USERNAME, fullUser }));
 
   // Helper to run lifecycle after creation succeeded
   async function testSchtasksLifecycle(label, taskName, markerPath) {
@@ -237,26 +239,38 @@ async function testItem2() {
   const psCases = [
     {
       key: 'atLogonAny',
-      label: '2E PS Register-ScheduledTask -AtLogOn (no -User)',
+      label: '2E PS Register-ScheduledTask -AtLogOn (no -User, default principal)',
       taskName: `SpikeNeonPsLogonAny_${Date.now()}`,
       triggerCode: 'New-ScheduledTaskTrigger -AtLogOn',
       principalCode: null,
     },
     {
+      key: 'atLogonUserDefaultPrincipal',
+      label: '2F-1 PS Register-ScheduledTask -AtLogOn -User <self> (default principal)',
+      taskName: `SpikeNeonPsLogonUserDef_${Date.now()}`,
+      triggerCode: `New-ScheduledTaskTrigger -AtLogOn -User '${fullUser.replace(/'/g, "''")}'`,
+      principalCode: null,
+    },
+    {
       key: 'atLogonUser',
-      label: '2F PS Register-ScheduledTask -AtLogOn -User <self> (Interactive, Limited)',
+      label: '2F-2 PS Register-ScheduledTask -AtLogOn -User <self> (Interactive, Limited)',
       taskName: `SpikeNeonPsLogonUser_${Date.now()}`,
-      triggerCode: 'New-ScheduledTaskTrigger -AtLogOn -User "$env:COMPUTERNAME\\$env:USERNAME"',
-      principalCode:
-        'New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\\$env:USERNAME" -LogonType Interactive -RunLevel Limited',
+      triggerCode: `New-ScheduledTaskTrigger -AtLogOn -User '${fullUser.replace(/'/g, "''")}'`,
+      principalCode: `New-ScheduledTaskPrincipal -UserId '${fullUser.replace(/'/g, "''")}' -LogonType Interactive -RunLevel Limited`,
+    },
+    {
+      key: 'onceBaselineDefaultPrincipal',
+      label: '2G-1 PS Register-ScheduledTask -Once (baseline, default principal)',
+      taskName: `SpikeNeonPsOnceBaseDef_${Date.now()}`,
+      triggerCode: 'New-ScheduledTaskTrigger -Once -At (Get-Date).AddHours(1)',
+      principalCode: null,
     },
     {
       key: 'onceBaseline',
-      label: '2G PS Register-ScheduledTask -Once (baseline, Interactive, Limited)',
+      label: '2G-2 PS Register-ScheduledTask -Once (baseline, Interactive, Limited)',
       taskName: `SpikeNeonPsOnceBase_${Date.now()}`,
       triggerCode: 'New-ScheduledTaskTrigger -Once -At (Get-Date).AddHours(1)',
-      principalCode:
-        'New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\\$env:USERNAME" -LogonType Interactive -RunLevel Limited',
+      principalCode: `New-ScheduledTaskPrincipal -UserId '${fullUser.replace(/'/g, "''")}' -LogonType Interactive -RunLevel Limited`,
     },
   ];
 
@@ -529,32 +543,40 @@ async function testItem6() {
   await rec('p2_lock_ex_after_p1_killed (expect ok=true)', () => p2.send('lock-ex'));
   await rec('p2_exit', () => p2.send('exit'));
 
-  // 6C: _get_osfhandle probes (each in an isolated child process to survive CRT fastfail!)
+  // 6C: _get_osfhandle & uv_get_osfhandle probes (each in an isolated child process to survive CRT fastfail!)
   const osfFile = path.join(workRoot, `item6-osf-${Date.now()}.txt`);
   fs.writeFileSync(osfFile, 'osfhandle-test');
-  const dlls = ['ucrtbase.dll', 'api-ms-win-crt-stdio-l1-1-0.dll', 'msvcrt.dll', 'NULL'];
+  const probeTargets = [
+    ['ucrtbase.dll', '_get_osfhandle'],
+    ['api-ms-win-crt-stdio-l1-1-0.dll', '_get_osfhandle'],
+    ['msvcrt.dll', '_get_osfhandle'],
+    ['NULL', '_get_osfhandle'],
+    ['NODE_EXE', '_get_osfhandle'],
+    ['NODE_EXE', 'uv_get_osfhandle'],
+    ['NULL', 'uv_get_osfhandle'],
+  ];
   const osfProbes = [];
-  let workingDll = null;
+  let workingTarget = null;
 
-  for (const dll of dlls) {
-    const res = runCmd(process.execPath, [osfProbePath, dll, osfFile, '0']);
+  for (const [dll, sym] of probeTargets) {
+    const res = runCmd(process.execPath, [osfProbePath, dll, sym, osfFile, '0']);
     let parsed = null;
     try {
       parsed = JSON.parse(res.stdout.trim());
     } catch {
       parsed = null;
     }
-    console.log(`6C _get_osfhandle(${dll}):`, JSON.stringify({ status: res.status, signal: res.signal, parsed, stderr: res.stderr }));
-    osfProbes.push({ dll, status: res.status, signal: res.signal, parsed, stderr: res.stderr });
-    if (!workingDll && parsed?.lockOk) {
-      workingDll = dll;
+    console.log(`6C ${dll}!${sym}:`, JSON.stringify({ status: res.status, signal: res.signal, parsed, stderr: res.stderr }));
+    osfProbes.push({ dll, sym, status: res.status, signal: res.signal, parsed, stderr: res.stderr });
+    if (!workingTarget && parsed?.lockOk) {
+      workingTarget = { dll, sym };
     }
   }
 
-  // Cross-process lock verification using the working _get_osfhandle DLL (if any)
+  // Cross-process lock verification using the working handle lookup (if any)
   let osfCrossProcessCheck = null;
-  if (workingDll) {
-    const holder = spawn(process.execPath, [osfProbePath, workingDll, osfFile, '3000'], {
+  if (workingTarget) {
+    const holder = spawn(process.execPath, [osfProbePath, workingTarget.dll, workingTarget.sym, osfFile, '3000'], {
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -576,13 +598,13 @@ async function testItem6() {
     const lockAttemptAfterRelease = await readLine2();
     pCheck.stdin.write('exit\n');
     osfCrossProcessCheck = {
-      workingDll,
+      workingTarget,
       holderInfo: JSON.parse(firstLine),
       opened,
       lockAttemptWhileHeld,
       lockAttemptAfterRelease,
     };
-    console.log('6C cross-process lock verification via _get_osfhandle:', JSON.stringify(osfCrossProcessCheck, null, 2));
+    console.log('6C cross-process lock verification:', JSON.stringify(osfCrossProcessCheck, null, 2));
   }
 
   return { open1, open2, steps, killP1, p1Exit, osfProbes, osfCrossProcessCheck };
@@ -756,14 +778,16 @@ async function testItem9() {
   logSection('[ITEM 9] npm install -g --prefix .cmd shim contents & direct node.exe <JS>');
   const prefixDir = path.join(workRoot, `item9-prefix-${Date.now()}`);
   fs.mkdirSync(prefixDir, { recursive: true });
+  const npmCacheDir = path.join(workRoot, `item9-npm-cache-${Date.now()}`);
+  fs.mkdirSync(npmCacheDir, { recursive: true });
 
-  const npmVer = runCmd('cmd.exe', ['/d', '/s', '/c', 'npm --version']);
+  const npmVer = runCmd('npm.cmd', ['--version'], { shell: true });
   logCmdResult('9A npm --version', npmVer);
 
   const installRes = runCmd(
-    'cmd.exe',
-    ['/d', '/s', '/c', `npm install -g --prefix "${prefixDir}" "${fixturesDir}" --no-audit --no-fund`],
-    { timeout: 60_000 },
+    'npm.cmd',
+    ['install', '-g', '--prefix', prefixDir, '--cache', npmCacheDir, fixturesDir, '--no-audit', '--no-fund'],
+    { shell: true, timeout: 60_000 },
   );
   logCmdResult('9B npm install -g --prefix', installRes);
 
@@ -808,21 +832,18 @@ async function testItem9() {
   const whereSh = runCmd('where.exe', ['sh']);
   logCmdResult('9D-0 where sh (on current PATH)', whereSh);
 
-  const polyglotCmdRun = runCmd('cmd.exe', ['/d', '/s', '/c', `"${path.join(prefixDir, 'spike-polyglot-bin.cmd')}" hello`]);
-  logCmdResult('9D running spike-polyglot-bin.cmd via cmd.exe (current PATH)', polyglotCmdRun);
+  const polyglotShim = path.join(prefixDir, 'spike-polyglot-bin.cmd');
+  const shShim = path.join(prefixDir, 'spike-sh-bin.cmd');
+
+  const polyglotCmdRun = runCmd(polyglotShim, ['hello'], { shell: true });
+  logCmdResult('9D running spike-polyglot-bin.cmd (current PATH)', polyglotCmdRun);
 
   const cleanEnv = { ...process.env, PATH: `${path.dirname(process.execPath)};C:\\Windows\\System32;C:\\Windows` };
-  const polyglotCleanRun = runCmd(
-    'cmd.exe',
-    ['/d', '/s', '/c', `"${path.join(prefixDir, 'spike-polyglot-bin.cmd')}" hello`],
-    { env: cleanEnv },
-  );
-  logCmdResult('9D-2 running spike-polyglot-bin.cmd via cmd.exe (minimal PATH without Git/sh)', polyglotCleanRun);
+  const polyglotCleanRun = runCmd(polyglotShim, ['hello'], { shell: true, env: cleanEnv });
+  logCmdResult('9D-2 running spike-polyglot-bin.cmd (minimal PATH without Git/sh)', polyglotCleanRun);
 
-  const shCmdRun = runCmd('cmd.exe', ['/d', '/s', '/c', `"${path.join(prefixDir, 'spike-sh-bin.cmd')}" hello`], {
-    env: cleanEnv,
-  });
-  logCmdResult('9E running spike-sh-bin.cmd via cmd.exe (minimal PATH without Git/sh)', shCmdRun);
+  const shCmdRun = runCmd(shShim, ['hello'], { shell: true, env: cleanEnv });
+  logCmdResult('9E running spike-sh-bin.cmd (minimal PATH without Git/sh)', shCmdRun);
 
   return {
     npmVersion: npmVer.stdout,
