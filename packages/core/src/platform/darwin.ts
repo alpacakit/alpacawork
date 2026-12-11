@@ -26,7 +26,7 @@ export const darwinAdapter: HostAdapter = {
       : ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'],
   },
   files: posixFiles,
-  commands: { ...posixCommands, browser: (url, env) => posixCommands.plan('open', [url], env) },
+  commands: { ...posixCommands, browser: (url, env) => posixCommands.plan('/usr/bin/open', [url], env) },
   user: { ...posixUser, isSandboxed },
   decodeImage(absolute) {
     const scratch = mkdtempSync(join(tmpdir(), 'alpacawork-report-image-'));

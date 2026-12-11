@@ -32,8 +32,9 @@ export type HostAdapter = {
     owner(): string;
     underSudo(env: Environment): boolean;
     installationIssue(path: string, env: Environment): InstallationIssue | null;
-    restrictReleaseDirectory(path: string): void;
     owns(path: string, policy?: FilePolicy): boolean;
+    /** Create a private directory if missing. Existing entries are left for the caller to validate. */
+    createPrivateDirectory(path: string): void;
     /** Restrict an existing regular file or directory to the current user (owner-only mode/DACL). */
     restrictPrivate(path: string, policy?: Pick<FilePolicy, 'directory'>): void;
     /** Verify an already-open descriptor is a regular file owned by and accessible only to this user. */
@@ -46,6 +47,7 @@ export type HostAdapter = {
     same(a: string, b: string): boolean;
     contains(directory: string, path: string): boolean;
     validName(name: string): boolean;
+    compareNames(a: string, b: string): number;
     sameName(a: string, b: string): boolean;
     /** True when `sameName` treats letter-case differences as the same name. */
     readonly caseInsensitiveNames: boolean;
@@ -53,8 +55,8 @@ export type HostAdapter = {
     isValidAbsolute(value: string): boolean;
     /** Reason a path cannot host an alpacawork workspace on this OS, or null when supported. */
     workspaceLocationIssue(path: string, env?: Environment): WorkspaceLocationIssue | null;
-    /** System-managed files. With requireComplete, null means the files cannot rule out other policy sources. */
-    managedAgentConfigPaths(kind: 'claude' | 'codex', env?: Environment, requireComplete?: boolean): string[] | null;
+    /** Paths to system-managed agent configuration files and directories. */
+    managedAgentConfigPaths(kind: 'claude' | 'codex', env?: Environment): string[];
   };
   files: {
     tryLock(fd: number): boolean;
@@ -86,6 +88,7 @@ export type HostAdapter = {
     };
   };
   commands: {
+    readonly supportsRepositoryBuild: boolean;
     path(env: Environment): string;
     runPath(path: string, node: string, releaseBin?: string): string;
     readonly pathDelimiter: string;

@@ -399,8 +399,8 @@ function LimitFields() {
           : "settings.server.attachmentHint", range)}
         error={issue ? range.max === null ? t("settings.server.problem.minimum", { value: range.min })
           : t("settings.server.problem.range", range) : undefined}>
-        <Input id={id} type="number" inputMode="numeric" aria-invalid={!!issue} readOnly={unavailable} className="w-20 text-right tabular-nums"
-          {...register(`limits.${limitName}`, { valueAsNumber: true })} />
+        <Input id={id} type="number" inputMode="numeric" aria-invalid={!!issue} className="w-20 text-right tabular-nums"
+          {...register(`limits.${limitName}`, { valueAsNumber: true })} disabled={unavailable} />
       </SettingRow>;
     })}
   </fieldset></SettingSection>;

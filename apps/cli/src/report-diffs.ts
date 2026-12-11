@@ -20,7 +20,7 @@ const refused = (command: string, reason: string) => new Problem(PROBLEM_CODE.in
 
 /** Git has no inherited routing, execution, trace or configuration environment. In particular no lazy-fetch transport. */
 function gitEnvironment(): NodeJS.ProcessEnv {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !platform.commands.environmentKey(key).startsWith('GIT_')));
   return { ...env, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_SYSTEM: devNull, GIT_ATTR_NOSYSTEM: '1',
     GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '',
     GIT_NO_REPLACE_OBJECTS: '1', LC_ALL: 'C' };

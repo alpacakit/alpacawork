@@ -256,6 +256,7 @@
       "installation_record_invalid": "The installation record is invalid. Check it before choosing a workspace. Stop serve before changing it. Fix: skills/alpacawork/references/troubleshoot.md#installation-record",
       "installation_record_unavailable": "Installation record {{path}}: {{cause}}",
       "installation_release_target_unsupported": "No release is available for this installation environment",
+      "repository_build_unsupported": "Building from a local repository is unavailable on this host. Deploy a packaged release with deploy npm:<name>[@version].",
       "installation_save_unconfirmed": "Installation record {{path}} may have been saved. Check it and try again",
       "installation_sticky_child_unsafe": "The owner of {{path}} does not meet the safety requirements under the sticky parent of the installation record",
       "installation_sudo_refused": "Initialize as the intended user without sudo",

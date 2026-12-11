@@ -61,6 +61,7 @@ export function windowsArgument(value: string, quote = '\\"'): string {
 }
 
 export const windowsCommands: HostAdapter['commands'] = {
+  supportsRepositoryBuild: false,
   path: env => normalized(env).PATH ?? '',
   runPath(value, node, releaseBin) {
     const directories: string[] = [];
@@ -93,7 +94,7 @@ export const windowsCommands: HostAdapter['commands'] = {
       }
       if (args.some(arg => /["%!\x00-\x1f]/.test(arg)) || file.includes('%'))
         throw new Error('The batch command contains an argument cmd.exe cannot represent safely');
-      const line = [file, ...args].map(word => '"' + word + '"').join(' ');
+      const line = [file, ...args].map(word => windowsArgument(word)).join(' ');
       return { command: systemExecutable('cmd.exe'), args: ['/d', '/v:off', '/s', '/c', '"' + line + '"'],
         ...options, windowsVerbatimArguments: true };
     }
@@ -107,8 +108,6 @@ export const windowsCommands: HostAdapter['commands'] = {
   environmentKey,
   containsPath: (command, folder) => command.replaceAll('/', '\\').toUpperCase().includes(folder.toUpperCase()),
   childEnvironment,
-  quote(value) {
-    if (/[%!"\x00-\x1f]/.test(value)) throw new Error('The argument cannot be displayed safely for cmd.exe');
-    return '"' + value + '"';
-  },
+  // Display argv as text. Task Scheduler and batch execution validate their own inputs.
+  quote: value => windowsArgument(value),
 };

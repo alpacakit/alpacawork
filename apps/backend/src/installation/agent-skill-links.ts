@@ -2,7 +2,7 @@
  * link from the folder it does read: the writer links each skill it places, and unlinks each one it removes. A HOME uses
  * a kind when the folder holding that kind's skills folder exists, or setup found the kind's command; no other HOME
  * gets that folder. */
-import { lstatSync, mkdirSync, realpathSync, readlinkSync, statSync } from 'node:fs';
+import { lstatSync, mkdirSync, readlinkSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { hasCode, platform } from '@alpacawork/core';
 import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
@@ -33,7 +33,7 @@ const ours = (path: string, target: string) =>
   !!lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() && platform.paths.same(resolve(dirname(path), readlinkSync(path)), target);
 
 const sameFiles = (path: string, target: string) => {
-  try { return platform.paths.same(realpathSync(path), realpathSync(target)); } catch (error) { if (hasCode(error, 'ENOENT') || hasCode(error, 'ELOOP') || hasCode(error, 'ENOTDIR')) return false; throw error; }
+  try { return platform.paths.same(platform.paths.normalize(path)(target)); } catch (error) { if (hasCode(error, 'ENOENT') || hasCode(error, 'ELOOP') || hasCode(error, 'ENOTDIR')) return false; throw error; }
 };
 
 /** Read-only. Before placement this is the plan; after it, every entry is keep or conflict. */

@@ -5,7 +5,7 @@ import { readAgentsSettings } from '../agents-settings.js';
 import { applyDeployArtifact } from './deploy.js';
 import { randomUUID } from 'node:crypto';
 import { InstalledSkillsStore } from '@alpacawork/core/installed-skills';
-import { realpathSync, statSync, lstatSync, mkdirSync, existsSync } from 'node:fs';
+import { statSync, lstatSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { runMaintenance } from '../release/maintenance-process.js';
 import { backendEntry, appRoot } from '../app-paths.js';
@@ -56,7 +56,7 @@ export function inspectSetup(request: SetupRequest) {
   if (existsSync(releases) && !statSync(releases).isDirectory()) throw new Error('Releases path must be a directory');
   if (record && record.releases !== null && record.releases !== releases)
     throw new Problem(PROBLEM_CODE.conflict, `Requested releases ${releases} differs from recorded releases ${record.releases}; use the recorded releases path ${record.releases}, then run setup again`);
-  const source = absolutePath(realpathSync(appRoot(import.meta.url)));
+  const source = absolutePath(platform.paths.normalize(appRoot(import.meta.url)));
   const facts = request.artifact?.facts ?? readPackageVersion(source);
   return { workspace: selected.root, releases, existing, facts, installation: record };
 }
@@ -317,9 +317,12 @@ export async function prepareSetup(request: SetupRequest, approved: SetupPlan, s
   let releases = plan.releases, unlock: (() => void) | undefined;
   try {
     // Public setup reaches write preparation only after its one confirmation.
-    assertProductDirectory(releases, userHome(request.env)); mkdirSync(releases, { recursive: true, mode: 0o700 });
-    platform.user.restrictReleaseDirectory(releases);
+    assertProductDirectory(releases, userHome(request.env));
+    platform.user.createPrivateDirectory(releases);
     releases = platform.paths.normalize(releases);
+    if (!platform.paths.same(plan.releases, releases))
+      throw new Problem(PROBLEM_CODE.conflict, 'Releases path changed after confirmation; inspect and confirm it again');
+    platform.user.restrictPrivate(releases, { directory: true });
     let release: string;
     if (request.artifact) {
       release = await request.artifact.publish(releases, say);

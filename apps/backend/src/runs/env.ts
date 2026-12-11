@@ -13,5 +13,6 @@ export function agentEnvironment(source: Readonly<Record<string, string | undefi
   }
   env.PATH = path;
   if (serverOrigin !== undefined) env.ALPACAWORK_SERVER = serverOrigin;
-  return env;
+  return Object.fromEntries(Object.entries(platform.commands.childEnvironment(env, source))
+    .filter((entry): entry is [string, string] => entry[1] !== undefined));
 }

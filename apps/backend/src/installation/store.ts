@@ -93,7 +93,11 @@ export class InstallationStore {
         let published = false;
         try {
           const file = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
-          try { writeFileSync(file, JSON.stringify(record) + '\n'); platform.files.syncFile(file); } finally { closeSync(file); }
+          try {
+            platform.user.restrictPrivate(temporary);
+            writeFileSync(file, JSON.stringify(record) + '\n');
+            platform.files.syncFile(file);
+          } finally { closeSync(file); }
           this.checkpoint('before_publish'); check();
           platform.files.replace(temporary, this.path); published = true;
           this.checkpoint('after_publish');

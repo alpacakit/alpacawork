@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+import { hasCode } from '../errors.js';
 import { win32 as winPath } from 'node:path';
 import { check, kernel32, native, windowsError, type Handle } from './windows-native.js';
 import type { FilePolicy, PrivateFileStatus } from './types.js';
@@ -17,6 +19,7 @@ function load() {
     length: kernel.func('int lstrlenW(uintptr_t)'),
     free: kernel.func('intptr_t LocalFree(uintptr_t)'),
     copy: native('ntdll.dll').func('void RtlMoveMemory(void *, uintptr_t, size_t)'),
+    createDirectory: kernel.func('int CreateDirectoryW(str16, void *)'),
     openFile: kernel.func('intptr_t CreateFileW(str16, uint32_t, uint32_t, void *, uint32_t, uint32_t, intptr_t)'),
     fileType: kernel.func('uint32_t GetFileType(intptr_t)'),
     fileInfo: kernel.func('int GetFileInformationByHandleEx(intptr_t, int, void *, uint32_t)'),
@@ -125,18 +128,38 @@ export function ownsWindowsFile(path: string, policy: FilePolicy = {}): boolean 
   } finally { kernel32().close(file); }
 }
 
+function privateDacl(sid: string, directory: boolean): string {
+  const inherit = directory ? 'OICI' : '';
+  return `D:P(A;${inherit};FA;;;${sid})(A;${inherit};FA;;;SY)`;
+}
+
+function withDescriptor<T>(sddl: string, use: (descriptor: bigint) => T): T {
+  const win = api ??= load(), result = Buffer.alloc(8);
+  check(win.descriptor(sddl, 1, result, null), 'ConvertStringSecurityDescriptorToSecurityDescriptorW');
+  const descriptor = result.readBigUInt64LE();
+  try { return use(descriptor); } finally { win.free(descriptor); }
+}
+
+export function createPrivateDirectory(path: string): void {
+  mkdirSync(winPath.dirname(path), { recursive: true });
+  const win = api ??= load(), sid = currentUserSid();
+  // Elevated accounts can have Administrators as their default owner.
+  withDescriptor(`O:${sid}${privateDacl(sid, true)}`, descriptor => {
+    const attributes = Buffer.alloc(24);
+    attributes.writeUInt32LE(attributes.length);
+    attributes.writeBigUInt64LE(descriptor, 8);
+    if (!win.createDirectory(winPath.toNamespacedPath(path), attributes)) {
+      const error = windowsError('CreateDirectoryW');
+      if (!hasCode(error, 'EEXIST')) throw error;
+    }
+  });
+}
+
 /** Apply a protected owner-only DACL (current user + SYSTEM) to an existing regular file or directory. */
 export function restrictPrivateFile(path: string, policy: Pick<FilePolicy, 'directory'> = {}): void {
   const win = api ??= load(), sid = currentUserSid();
   const directory = policy.directory === true;
-  const sddl = directory
-    ? `D:P(A;OICI;FA;;;${sid})(A;OICI;FA;;;SY)`
-    : `D:P(A;;FA;;;${sid})(A;;FA;;;SY)`;
-  const descriptorOut = Buffer.alloc(8);
-  check(win.descriptor(sddl, 1, descriptorOut, null),
-    'ConvertStringSecurityDescriptorToSecurityDescriptorW');
-  const descriptor = descriptorOut.readBigUInt64LE();
-  try {
+  withDescriptor(privateDacl(sid, directory), descriptor => {
     const present = Buffer.alloc(4), daclOut = Buffer.alloc(8), defaulted = Buffer.alloc(4);
     if (!win.sdDacl(descriptor, present, daclOut, defaulted) || present.readUInt32LE() === 0) {
       throw windowsError('GetSecurityDescriptorDacl');
@@ -155,7 +178,7 @@ export function restrictPrivateFile(path: string, policy: Pick<FilePolicy, 'dire
       const error = win.setFileSecurity(file, 1, 0x80000004, 0n, 0n, daclOut.readBigUInt64LE(), 0n);
       if (error) throw windowsError('SetSecurityInfo', error);
     } finally { kernel32().close(file); }
-  } finally { win.free(descriptor); }
+  });
 }
 
 /** Verify an already-open file descriptor is a regular disk file owned by and accessible only to this user. */

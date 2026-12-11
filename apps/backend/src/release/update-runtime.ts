@@ -3,7 +3,7 @@ import { environmentWithPath, platform, Problem, PROBLEM_CODE } from '@alpacawor
 import { InstallationStore, installationPath } from '../installation/store.js';
 import { readInstallationService, installationSkillsRoot } from '../installation/setup.js';
 import { dirname } from 'node:path';
-import { accessSync, constants, realpathSync, statSync } from 'node:fs';
+import { accessSync, constants, statSync } from 'node:fs';
 import { thisRelease } from './location.js';
 import { readManifest } from './package-closure.js';
 import { hostTarget } from '@alpacawork/core/host-target';
@@ -46,13 +46,13 @@ export function candidateEnvironment(edition: import('./edition.js').ReleaseKind
  return {managedNodeVersion:process.version,target,edition};
 }
 export function npmAcquisitionRuntime(env: NodeJS.ProcessEnv, packageName: string, selector = 'latest'): NpmMetadataRequest {
- const nodeExecutable=realpathSync(process.execPath), home=platform.user.home(env);
+ const nodeExecutable=platform.paths.normalize(process.execPath), home=platform.user.home(env);
  let npmCli:string;
- try{npmCli=realpathSync(platform.commands.npmCli(nodeExecutable));if(!statSync(npmCli).isFile())throw new Error('The Node installation has no regular npm launcher');accessSync(npmCli,constants.R_OK);}
+ try{npmCli=platform.paths.normalize(platform.commands.npmCli(nodeExecutable));if(!statSync(npmCli).isFile())throw new Error('The Node installation has no regular npm launcher');accessSync(npmCli,constants.R_OK);}
  catch(cause){throw new Problem(PROBLEM_CODE.unavailable,'The Node installation has no readable npm launcher',{reason:'installation_npm_unavailable'},{cause,reason:{kind:'update_refused',reason:'installation_npm_unavailable'}});}
  return {nodeExecutable,npmCli,packageName,selector,
   ...platform.commands.npmConfig(env, nodeExecutable, home),
-  homeDirectory:home,environment:environmentWithPath({...env, HOME:home}, dirname(nodeExecutable), platform.commands.defaultPath())};
+  homeDirectory:home,environment:environmentWithPath({...env, ...platform.user.homeEnvironment(home)}, dirname(nodeExecutable), platform.commands.defaultPath())};
 }
 /** Explicit update commands require management; ordinary startup/discovery/status may have none. */
 export function resolveUpdateRuntime(workspace: string, env:NodeJS.ProcessEnv=process.env): UpdateRuntime {

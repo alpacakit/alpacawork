@@ -4,7 +4,7 @@ import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { backendEntry } from '../app-paths.js';
 /** Installation sequence: resolve once, initialize, then publish facts. No service operations. */
 import { createServer } from 'node:net';
-import { realpathSync, mkdirSync, existsSync, statSync } from 'node:fs';
+import { mkdirSync, existsSync, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { environmentWithPath, platform, Problem, PROBLEM_CODE, validateService, type ServiceDefinition } from '@alpacawork/core';
 import { initializeWorkspace } from '../control/initialize.js';
@@ -220,7 +220,7 @@ export function servicePublicHost(definition: ServiceDefinition): string | undef
   return host;
 }
 export function servicePath(env: Readonly<Record<string, string | undefined>>): string {
-  return environmentWithPath(env, dirname(realpathSync(process.execPath)), platform.commands.defaultPath()).PATH!;
+  return environmentWithPath(env, dirname(platform.paths.normalize(process.execPath)), platform.commands.defaultPath()).PATH!;
 }
 
 export function servicePort(definition: ServiceDefinition): number {

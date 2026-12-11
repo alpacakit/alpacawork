@@ -11,6 +11,7 @@ import { candidateEnvironment } from '../apps/backend/test-dist/release/update-r
 test('one source argument separates repository refs from literal npm versions and rejects URLs and missing npm prefix', () => {
   assert.deepEqual(parseDeploySource('.', '/work', '/home/test'), {kind:'repository',repo:'/work',ref:'HEAD'});
   assert.deepEqual(parseDeploySource('~/repo#origin/feature/x','/work','/home/test'),{kind:'repository',repo:'/home/test/repo',ref:'origin/feature/x'});
+  assert.deepEqual(parseDeploySource('~\\repo#main', '/work', '/home/test'), {kind:'repository',repo:'/home/test/repo',ref:'main'});
   assert.deepEqual(parseDeploySource('npm:@scope/app@1.2.3','/work','/home/test'),{kind:'npm',packageName:'@scope/app',selector:'1.2.3'});
   assert.deepEqual(parseDeploySource('npm:alpacawork','/work','/home/test'),{kind:'npm',packageName:'alpacawork',selector:'latest'});
   for(const bad of ['https://example.test/repo','git@example.test:repo','./build.tgz','app@1.2.3','.#','.#-flag','.#main#other','npm:app@^1.0.0'])

@@ -204,6 +204,12 @@ test('Windows PATH and PATHEXT locate npm and batch shims while preserving argum
   assert.equal(actual.status, 0, actual.stderr);
   assert.equal(actual.stdout.trim(), '"two words" "a&b"');
   assert.throws(() => commands.plan(batch, ['line\nsecond'], env));
+  writeFileSync(batch, `@"${process.execPath}" "${join(pkg, 'cli.cjs')}" %*\r\n`);
+  const trailing = ['C:\\path with spaces\\'];
+  const forwards = commands.plan(batch, trailing, env);
+  const forwarded = spawnSync(forwards.command, forwards.args, { ...forwards, encoding: 'utf8' });
+  assert.equal(forwarded.status, 0, forwarded.stderr);
+  assert.deepEqual(JSON.parse(forwarded.stdout), trailing);
   const script = join(prefix, 'plain.ps1');
   writeFileSync(script, "echo 'fixture'");
   assert.throws(() => commands.plan(script, [], env), { code: 'ENOEXEC' });
@@ -219,6 +225,14 @@ test('the host preserves the real path, rejects unsafe names and checks user own
   assert(paths.sameName('Report.md', 'report.MD'));
   for (const name of ['NUL.txt', 'con .txt', 'COM¹', 'tail.', 'tail ', 'a:b', 'a/b']) assert.equal(paths.validName(name), false, name);
   assert(paths.validName('作業メモ.md'));
+  const shown = join(dir, '100%!complete');
+  assert(paths.validName('100%!complete'));
+  assert(commands.quote(shown).includes(shown));
+  const source = { USERPROFILE: dir, TEMP: dir, ignored: 'not inherited' };
+  const filtered = commands.childEnvironment({ PATH: kit }, source);
+  assert.equal(filtered.USERPROFILE, dir);
+  assert.equal(filtered.TEMP, dir);
+  assert.equal(filtered.IGNORED, undefined);
   assert.equal(user.owner(), process.env.ALPACAWORK_WINDOWS_TEST_SID);
   assert.equal(user.home({ HOME: dir }), homedir());
   assert.equal(user.isSandboxed(), false);
@@ -387,7 +401,6 @@ test('private file DACLs, close-before-unlink publication, and workspace locatio
     'C:\\Program Files\\ClaudeCode\\managed-settings.json',
     'C:\\Program Files\\ClaudeCode\\managed-settings.d',
   ]);
-  assert.equal(paths.managedAgentConfigPaths('claude', {}, true), null);
   assert.deepEqual(paths.managedAgentConfigPaths('codex', { ProgramData: 'C:\\ProgramData' }), [
     'C:\\ProgramData\\OpenAI\\Codex\\requirements.toml',
   ]);

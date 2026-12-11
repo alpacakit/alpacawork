@@ -256,6 +256,7 @@
       "installation_record_invalid": "安装记录无效。请先检查该记录，再选择工作区。更改前请先停止 serve。解决方法：skills/alpacawork/references/troubleshoot.md#installation-record",
       "installation_record_unavailable": "安装记录 {{path}}：{{cause}}",
       "installation_release_target_unsupported": "没有适用于此安装环境的版本",
+      "repository_build_unsupported": "此主机不支持从本地仓库构建。请使用 deploy npm:<名称>[@版本] 部署打包的版本。",
       "installation_save_unconfirmed": "安装记录 {{path}} 可能已保存。请检查后重试",
       "installation_sticky_child_unsafe": "在安装记录带 sticky 位的父目录下，{{path}} 的所有者不满足安全要求",
       "installation_sudo_refused": "请以实际使用者的身份初始化，不要使用 sudo",

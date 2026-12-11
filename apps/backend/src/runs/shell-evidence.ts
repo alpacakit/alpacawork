@@ -140,10 +140,13 @@ export function checkoutAt(cwd: string, shell: NonNullable<ReturnType<typeof she
   if (!location) return null;
   const { dir } = location;
   const started = performance.now();
-  const git = (...args: string[]) => execFileSync('git', ['--no-optional-locks', '--no-pager', '-c', 'core.fsmonitor=false', '-C', dir, ...args], {
-    timeout: Math.max(1, Math.floor(5000 - (performance.now() - started))), killSignal: 'SIGKILL',
-    maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'],
-  });
+  const git = (...args: string[]) => {
+    const plan = platform.commands.plan('git', ['--no-optional-locks', '--no-pager', '-c', 'core.fsmonitor=false', '-C', dir, ...args]);
+    return execFileSync(plan.command, plan.args, {
+      ...plan, timeout: Math.max(1, Math.floor(5000 - (performance.now() - started))), killSignal: 'SIGKILL',
+      maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  };
   // Use the same commit for the digest even if another process moves HEAD.
   try {
     const [inside, commit] = git('rev-parse', '--is-inside-work-tree', 'HEAD').toString('utf8').trim().split(/\r?\n/);

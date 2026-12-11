@@ -13,7 +13,7 @@ const s = publicSetupSuite();
 const { fixture, publicFixture, hash, evidence } = s;
 
 // Each HOME mode and each workspace state is covered once; the setup flow does not depend on their combination.
-for (const [existing, mode] of [[false, 0o775], [true, 0o750]] as const) test(`${existing ? 'existing' : 'new'} setup uses ordinary permissions with HOME ${mode.toString(8)} and preserves failed-start resume`, { skip: process.platform !== 'linux' && '/proc port range and a linux-x64-glibc fixture image' }, async t => {
+for (const [existing, mode] of [[false, 0o775], [true, 0o750]] as const) test(`${existing ? 'existing' : 'new'} setup makes releases private while preserving HOME permissions at ${mode.toString(8)} and preserves failed-start resume`, { skip: process.platform !== 'linux' && '/proc port range and a linux-x64-glibc fixture image' }, async t => {
   const f = publicFixture(t); chmodSync(f.home, mode);
   const port = await f.reserveServicePort();
   if (existing) s.copySetupWorkspace(join(f.home, 'alpacawork'));
@@ -28,10 +28,10 @@ for (const [existing, mode] of [[false, 0o775], [true, 0o750]] as const) test(`$
   if (acl) assert.equal(aclText(), beforeAcl, 'cancellation preserves actual ACL too');
   assert.doesNotMatch(cancelled.transcript, /chmod|remove group\/other write/);
   writeFileSync(join(f.home, 'fail-start'), ''); const failed = await f.run('enter', ['setup']); assert.notEqual(failed.status, 0);
-  assert.equal(lstatSync(f.releases).mode & 0o777, 0o775); assert.equal(lstatSync(f.home).mode & 0o777, mode);
+  assert.equal(lstatSync(f.releases).mode & 0o777, 0o700); assert.equal(lstatSync(f.home).mode & 0o777, mode);
   assert.equal(lstatSync(config).mode & 0o777, 0o775);
   const afterAcl = acl ? aclText() : null;
-  if (acl) assert.equal(afterAcl, beforeAcl);
+  if (afterAcl !== null) assert.match(afterAcl, /^mask::---$/m);
   evidence({ kind: 'permission-acl-mask', homeMode: mode.toString(8), beforeAcl, afterAcl });
   const recordPath = join(f.home, '.config/alpacawork/installation.json'), record = JSON.parse(readFileSync(recordPath, 'utf8'));
   assert.equal(record.service.port, port);

@@ -34,8 +34,7 @@ export async function coordinatorSkills(input: CatalogInput & { adapter: string 
     if (kind === 'claude') {
       const config = resolve(cwd, env.CLAUDE_CONFIG_DIR || join(home, '.claude'));
       const managed = platform.paths.managedAgentConfigPaths('claude', env);
-      if (!managed) throw new CatalogUnavailable('managed_settings_unavailable');
-      for (const path of [...managed, join(config, 'managed-settings.json')]) if (await files.kind(path)) throw new CatalogUnavailable('managed');
+      for (const path of [...managed, join(config, 'managed-settings.json'), join(config, 'managed-settings.d')]) if (await files.kind(path)) throw new CatalogUnavailable('managed');
       for (const folder of [config, ...roots.chain.map(path => join(path, '.claude')), ...(roots.main ? [join(roots.main, '.claude')] : [])])
         for (const name of ['settings.json', 'settings.local.json']) claudeSettings(await jsonSettings(files, join(folder, name)));
       const add = async (folder: string, source: string) => {
@@ -63,7 +62,6 @@ export async function coordinatorSkills(input: CatalogInput & { adapter: string 
       const isolated = owner.defaultCodexHome(env, home);
       const config = isolated ? session && owner.originalCodexThread(isolated, session) ? isolated.source : isolated.target : resolve(cwd, env.CODEX_HOME!);
       const managed = platform.paths.managedAgentConfigPaths('codex', env);
-      if (!managed) throw new CatalogUnavailable('managed_settings_unavailable');
       for (const path of managed) if (await files.kind(path)) throw new CatalogUnavailable('managed');
       const globalConfig = join(config, 'config.toml');
       const canonicalConfig = await files.kind(globalConfig) ? await files.canonical(globalConfig) : null;

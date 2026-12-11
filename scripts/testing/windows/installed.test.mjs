@@ -31,6 +31,10 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
   const recordPath = join(config, 'alpacawork', 'installation.json'), receipt = join(root, 'agent.json');
   const shim = join(prefix, 'alpacawork.cmd'), node = dirname(process.execPath);
   const cache = join(root, 'npm-cache');
+  const releasesDirectory = join(root, 'releases');
+  const releasesLink = join(root, 'linked releases');
+  platform.user.createPrivateDirectory(releasesDirectory);
+  platform.files.linkDirectory(releasesDirectory, releasesLink);
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:ALPACAWORK_|XDG_|NPM_CONFIG_|PATH$)/i.test(key)));
   Object.assign(env, platform.user.homeEnvironment(home), {
     PATH: [node, tools, prefix, platform.commands.path(process.env)].join(';'),
@@ -76,12 +80,19 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
     await exec(process.execPath, [platform.commands.npmCli(process.execPath), 'install', '-g', '--prefix', prefix,
       '--ignore-scripts', '--offline', '--no-audit', '--no-fund', join(files, original.file)], { env, cwd: root, timeout: 180_000 });
     assert(existsSync(shim));
-    const setup = ['setup', '--yes', '--lang', 'ja-JP', '--no-open'];
+    const setup = ['setup', '--yes', '--lang', 'ja-JP', '--no-open', '--releases', releasesLink];
     await assert.rejects(command(['setup', '--lang', 'ja-JP', '--no-open']), error => typeof error.code === 'number' && error.code !== 0);
     assert(!existsSync(recordPath));
     await command(setup, {}, 150_000);
     const record = json(recordPath);
     assert.equal(record.owner, platform.user.owner());
+    assert.equal(record.releases, platform.paths.normalize(releasesDirectory));
+    for (const directory of [record.releases, record.workspace])
+      assert(platform.user.owns(directory, { directory: true, private: true }));
+    for (const path of [join(root, 'dev@corp', 'repository'), root.replaceAll('\\', '/') + '#main', '~\\repo']) {
+      await assert.rejects(command(['deploy', path]), error =>
+        error.stderr.includes('"kind":"repository_build_unsupported"'));
+    }
     assert.equal(typeof record.workspace, 'string');
     assert(platform.paths.isAbsolute(record.workspace));
     const connection = () => json(join(record.workspace, '.alpacawork', 'connection.json'));
@@ -103,6 +114,24 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
 
     const project = (await body('task', 'new', '--kind', 'project', '--parent', 'none', '--title', 'Windows fixture',
       '--op-id', randomUUID())).task;
+    const git = async (...args) => {
+      const plan = platform.commands.plan('git', args, env, root);
+      await exec(plan.command, plan.args, { ...plan, cwd: root, timeout: 5000 });
+    };
+    await git('init', '-q');
+    const diffFixture = join(root, 'synthetic.txt');
+    for (const version of ['before', 'after']) {
+      writeFileSync(diffFixture, version + '\n');
+      await git('add', 'synthetic.txt');
+      await git('-c', 'user.name=Synthetic', '-c', 'user.email=synthetic@example.invalid', 'commit', '-qm', version);
+    }
+    const report = join(root, 'diff-report.md');
+    writeFileSync(report, '`git diff HEAD~1..HEAD`\n');
+    const comment = JSON.parse((await command(['task', 'comment', '--task', project.id, '--title', 'Synthetic diff',
+      '--description-file', report, '--expected-task-hash', project.hash, '--op-id', randomUUID()],
+    { git_dir: join(root, 'wrong-directory') })).stdout);
+    assert.equal(comment.diffs?.length, 1);
+    assert.equal(comment.diffs[0].files, 1);
     const task = (await body('task', 'new', '--parent', project.id, '--title', 'Hold a synthetic Run',
       '--op-id', randomUUID())).task;
     const assigned = await body('agent', 'assign', '--task', task.id, '--role', 'responsible', '--profile', 'claude',

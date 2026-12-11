@@ -1,7 +1,7 @@
 import { environmentWithPath, platform } from '@alpacawork/core';
 import { backendEntry } from '../app-paths.js';
 /** Observe and acquire pinned npm releases; publication identity belongs to publishRelease. */
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fetchNpmMetadata, type NpmMetadataIdentity, type NpmMetadataRequest } from './npm-registry.js';
@@ -25,7 +25,7 @@ function directory(path: string): void {
 }
 function rootPath(releases: string): string {
   if (!isAbsolute(releases)) reject('invalid_input');
-  return realpathSync(releases);
+  return platform.paths.normalize(releases);
 }
 function active(root: string, expected: string | null): void {
   if (linkTarget(root, 'current') !== expected) reject('expected_active_changed');
@@ -151,7 +151,8 @@ export async function acquireNpmCandidate(input: { releases: string; candidate: 
       return { ok: true, value: { candidate, release, sha256: null, bytes: null } };
     }
     stage = mkdtempSync(join(root, '.npm-stage-'));
-    const downloaded = await downloadNpmTarball(input.registry, candidate, stage, controller.signal, maxBytes);
+    const downloaded = await downloadNpmTarball(input.registry, candidate, stage, controller.signal, maxBytes)
+      .catch(cause => reject('download_failed', cause));
     if (downloaded.ok === false) {
       if (downloaded.kind === 'cleanup_failed') reject('cleanup_failed');
       if (stop) reject(stop);
@@ -197,7 +198,7 @@ export async function acquireNpmCandidate(input: { releases: string; candidate: 
     syncTree(unpacked); check();
     await publish(async (_publicationStage, image) => {
       // The common publication Owner validates and renames this private image.
-      renameSync(unpacked, image);
+      platform.files.replace(unpacked, image);
       publishProvenance(root, releaseName(candidate.facts.source, candidate.edition), provenance);
     });
     return { ok: true, value: { candidate, release: target, sha256: downloaded.sha256, bytes: downloaded.bytes } };

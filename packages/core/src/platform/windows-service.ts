@@ -26,7 +26,7 @@ const settings = {
   ExecutionTimeLimit: 'PT0S', AllowStartOnDemand: 'true', Enabled: 'true',
 };
 const definitionPath = (name: string, env: Environment) =>
-  join(env.XDG_CONFIG_HOME || join(windowsUser.home(), '.config'), 'alpacawork', 'services', taskName(name) + '.json');
+  join(env.XDG_CONFIG_HOME || join(windowsUser.home(env), '.config'), 'alpacawork', 'services', taskName(name) + '.json');
 
 function serviceFiles(definition: ServiceDefinition) {
   validateService(definition, windowsPaths.isAbsolute);
@@ -34,7 +34,7 @@ function serviceFiles(definition: ServiceDefinition) {
   const { launcher } = serviceArtifacts(path);
   if (!windowsPaths.isAbsolute(path) ||
       /[%!"\x00-\x1f]/.test(definition.executable + launcher + definition.workingDirectory + path))
-    throw new Error('Task Scheduler needs absolute launcher paths without quotes, percent signs or control characters');
+    throw new Error('Task Scheduler needs absolute launcher paths without quotes, percent signs, exclamation marks or control characters');
   const releases = definition.environment.ALPACAWORK_MANAGED_RELEASES;
   const [separator, executable, ...args] = definition.args;
   if (!releases || !windowsPaths.isAbsolute(releases) || separator !== '--' || !executable ||

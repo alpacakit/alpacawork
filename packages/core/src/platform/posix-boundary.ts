@@ -1,4 +1,4 @@
-import { chmodSync, closeSync, constants, fstatSync, lstatSync, openSync, readlinkSync, realpathSync, renameSync, statSync, symlinkSync, unlinkSync } from 'node:fs';
+import { mkdirSync, chmodSync, closeSync, constants, fstatSync, lstatSync, openSync, readlinkSync, realpathSync, renameSync, statSync, symlinkSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
@@ -71,6 +71,7 @@ export const posixPaths: HostAdapter['paths'] = {
     return child !== '..' && !child.startsWith('..' + sep) && !isAbsolute(child);
   },
   validName: name => name !== '' && name !== '.' && name !== '..' && !/[\/\\\0]/.test(name),
+  compareNames: (a, b) => a < b ? -1 : a > b ? 1 : 0,
   sameName: (a, b) => a === b,
   caseInsensitiveNames: false,
   isValidAbsolute: value =>
@@ -96,13 +97,13 @@ export const posixUser: Omit<HostAdapter['user'], 'isSandboxed'> = {
   home: (env = process.env) => env.HOME || homedir(),
   underSudo,
   installationIssue: (_path, env) => underSudo(env) ? 'sudo' : null,
-  restrictReleaseDirectory: () => {},
   owner: () => String(process.getuid!()),
   owns(path, policy = {}) {
     const st = lstatSync(path);
     return !st.isSymbolicLink() && (!policy.directory || st.isDirectory()) && st.uid === process.getuid!() &&
       (st.mode & (policy.private ? 0o077 : 0o022)) === 0;
   },
+  createPrivateDirectory: path => { mkdirSync(path, { recursive: true, mode: 0o700 }); },
   restrictPrivate(path, policy) {
     const st = lstatSync(path);
     if (st.isSymbolicLink()) throw Object.assign(new Error(`Refusing to change permissions on symbolic link: ${path}`), { code: 'ELOOP' });
@@ -115,6 +116,7 @@ export const posixUser: Omit<HostAdapter['user'], 'isSandboxed'> = {
 };
 
 export const posixCommands: Omit<HostAdapter['commands'], 'browser'> = {
+  supportsRepositoryBuild: true,
   path: env => env.PATH ?? '',
   runPath: (value, _node, releaseBin) => releaseBin ? releaseBin + delimiter + value : value,
   pathDelimiter: delimiter,

@@ -25,6 +25,11 @@ function resolvedRoot(root: string): string {
     { reason: { kind: 'filesystem_root_cannot_task_root' } });
   return absolute;
 }
+function workspacePermissionsFailed(path: string, cause: unknown): Problem {
+  return new Problem(PROBLEM_CODE.unsafePath,
+    `Cannot set owner-only permissions on workspace folder ${path}. Make sure it is a folder you own and can change permissions on, or choose a new empty folder you own`,
+    undefined, { reason: { kind: 'workspace_root_permissions_failed', path }, cause });
+}
 /** The same file attributes name the version in a Task listing and in a byte response. */
 export function fileRevision(stat: Pick<Stats, 'size' | 'mtimeMs' | 'ctimeMs'>): string {
   return `${stat.size.toString(16)}-${Math.round(stat.mtimeMs * 1000).toString(16)}-${Math.round(stat.ctimeMs * 1000).toString(16)}`;
@@ -90,7 +95,8 @@ export class FileWriter {
   static createFresh(root: string): FileWriter {
     const absolute = resolvedRoot(root);
     assertSupportedWorkspaceLocation(absolute);
-    mkdirSync(absolute, { recursive: true, mode: 0o700 });
+    try { platform.user.createPrivateDirectory(absolute); }
+    catch (error) { throw workspacePermissionsFailed(absolute, error); }
     const target = platform.paths.normalize(absolute);
     if (dirname(target) === target) throw new Problem(PROBLEM_CODE.unsafePath, 'Filesystem root cannot be a task root', undefined,
       { reason: { kind: 'filesystem_root_cannot_task_root' } });
@@ -99,11 +105,7 @@ export class FileWriter {
         { reason: { kind: 'workspace_initialization_requires_empty_directory' } });
     try {
       platform.user.restrictPrivate(target, { directory: true });
-    } catch (error) {
-      throw new Problem(PROBLEM_CODE.unsafePath,
-        `Cannot set owner-only permissions on workspace folder ${absolute}. Make sure it is a folder you own and can change permissions on, or choose a new empty folder you own`,
-        undefined, { reason: { kind: 'workspace_root_permissions_failed', path: absolute }, cause: error });
-    }
+    } catch (error) { throw workspacePermissionsFailed(absolute, error); }
     mkdirSync(join(target, META_DIRECTORY), { mode: 0o700 });
     platform.files.syncDirectory(target);
     return new FileWriter(target);

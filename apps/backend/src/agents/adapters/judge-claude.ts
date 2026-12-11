@@ -15,15 +15,17 @@ const baseNames = new Set(['HOME', 'USER', 'LOGNAME', 'PATH', 'LANG', 'TZ', 'TMP
   'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_DATA_HOME', ...authNames]);
 
 function environment() {
-  const env = Object.fromEntries(Object.entries(platform.commands.childEnvironment(process.env)).filter(([name]) => baseNames.has(name) || name.startsWith('LC_')));
+  const source = platform.commands.childEnvironment(process.env);
+  const filtered = Object.fromEntries(Object.entries(source).filter(([name]) => baseNames.has(name) || name.startsWith('LC_')));
+  const env = platform.commands.childEnvironment(filtered, source);
   if (env.CLAUDE_CONFIG_DIR) env.CLAUDE_CONFIG_DIR = resolve(env.CLAUDE_CONFIG_DIR);
   return env;
 }
 
 function supportsUnmanagedJudge(env: NodeJS.ProcessEnv) {
   const personal = env.CLAUDE_CONFIG_DIR ?? join(platform.user.home(env), '.claude');
-  const managed = platform.paths.managedAgentConfigPaths('claude', env, true);
-  return managed !== null && [...managed, join(personal, 'managed-settings.json'), join(personal, 'managed-settings.d')].every(absent);
+  const managed = platform.paths.managedAgentConfigPaths('claude', env);
+  return [...managed, join(personal, 'managed-settings.json'), join(personal, 'managed-settings.d')].every(absent);
 }
 
 function absent(path: string) {

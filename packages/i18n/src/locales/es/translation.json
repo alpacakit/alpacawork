@@ -256,6 +256,7 @@
       "installation_record_invalid": "El registro de instalación no es válido. Revísalo antes de elegir un espacio de trabajo. Detén serve antes de cambiarlo. Solución: skills/alpacawork/references/troubleshoot.md#installation-record",
       "installation_record_unavailable": "Registro de instalación {{path}}: {{cause}}",
       "installation_release_target_unsupported": "No hay ninguna versión disponible para este entorno de instalación",
+      "repository_build_unsupported": "No se puede compilar desde un repositorio local en este equipo. Implementa un paquete con deploy npm:<nombre>[@versión].",
       "installation_save_unconfirmed": "Puede que el registro de instalación {{path}} se haya guardado. Revísalo y vuelve a intentarlo",
       "installation_sticky_child_unsafe": "El propietario de {{path}} no cumple los requisitos de seguridad bajo el directorio superior con sticky bit del registro de instalación",
       "installation_sudo_refused": "Inicializa con el usuario previsto, sin sudo",

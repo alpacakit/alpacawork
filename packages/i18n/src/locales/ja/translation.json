@@ -256,6 +256,7 @@
       "installation_record_invalid": "設置記録が不正です。workspaceを選ぶ前に記録を確認してください。変更する前にserveを停止してください。対処: skills/alpacawork/references/troubleshoot.md#installation-record",
       "installation_record_unavailable": "設置記録{{path}}: {{cause}}",
       "installation_release_target_unsupported": "この設置環境に対応する配布版はありません",
+      "repository_build_unsupported": "この環境ではローカルリポジトリからビルドできません。deploy npm:<名前>[@バージョン] で配布版を指定してください。",
       "installation_save_unconfirmed": "設置記録{{path}}は保存済みの可能性があります。確認してからやり直してください",
       "installation_sticky_child_unsafe": "sticky属性のある設置記録の親の下で、{{path}}の所有者が安全条件を満たしません",
       "installation_sudo_refused": "利用する本人としてsudoを使わずに初期化してください",

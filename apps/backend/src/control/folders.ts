@@ -113,9 +113,10 @@ export async function chooseFolder(root: string, input: { path?: string; title: 
   const command = dialog(start, title);
   if (!command) throw new Problem(PROBLEM_CODE.unavailable, 'This PC has no folder chooser to show', undefined,
     { reason: { kind: 'folder_chooser_unavailable' } });
+  const plan = platform.commands.plan(command.command, command.args);
   shown?.kill();
   return new Promise((done, fail) => {
-    const child = execFile(command.command, command.args, { timeout: DIALOG_MS, signal: at.signal, encoding: 'utf8' }, (error, stdout, stderr) => {
+    const child = execFile(plan.command, plan.args, { ...plan, timeout: DIALOG_MS, signal: at.signal, encoding: 'utf8' }, (error, stdout, stderr) => {
       if (shown === child) shown = null;
       const chosen = stdout.replace(/\r?\n$/, '');
       if (!error && chosen) return done({ path: dirname(chosen) === chosen ? chosen : chosen.replace(/[/\\]+$/, '') });

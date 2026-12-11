@@ -336,7 +336,6 @@
     "remove": "外す",
     "shrink": "欄を低くする",
     "skillReasons": {
-      "managed_settings_unavailable": "このサーバーでは Claude Code の管理設定を確認できません",
       "launch": "この起動設定のスキル一覧には対応していません",
       "limit": "スキル一覧の読み取り上限を超えました",
       "managed": "組織のスキル設定を確かめられません",

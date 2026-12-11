@@ -43,7 +43,8 @@ export function skillDigest(folder: string): string | null {
 
 function commitAt(cwd: string): string | null {
   try {
-    const out = execFileSync('git', ['-C', cwd, 'rev-parse', 'HEAD'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const plan = platform.commands.plan('git', ['-C', cwd, 'rev-parse', 'HEAD']);
+    const out = execFileSync(plan.command, plan.args, { ...plan, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     return /^[0-9a-f]{40,64}$/.test(out) ? out : null;
   } catch { return null; }
 }

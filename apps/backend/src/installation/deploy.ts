@@ -12,7 +12,7 @@ import { connectionPath, readConnection } from '@alpacawork/contract/connection'
 import { serverText } from '@alpacawork/i18n/server';
 import { userHome, workspaceArgument } from '../workspace.js';
 import { parseDeploySource, pinDeployRepository, commitPackage } from '../release/deploy-source.js';
-import { buildRelease } from '../release/build.js';
+import { assertRepositoryBuild, buildRelease } from '../release/build.js';
 import { holdReleases, linkTarget, type ReleaseKind } from '../release/layout.js';
 import { PACKAGE_TARGETS } from '../release/package-closure.js';
 import { acquireNpmCandidate, observeNpmCandidate } from '../release/npm-candidate.js';
@@ -53,8 +53,9 @@ async function destination(request: DeployRequest): Promise<SetupRequest> {
   }
 }
 export async function runDeploy(input: DeployRequest, say: (line: string) => void, terminal?: InstallationTerminal) {
-  const request = {...input,...await destination(input)}, home = userHome(request.env);
-  const source = parseDeploySource(request.source, request.cwd, home), kind = request.kind ?? 'production';
+  const source = parseDeploySource(input.source, input.cwd, userHome(input.env)), kind = input.kind ?? 'production';
+  if (source.kind === 'repository') assertRepositoryBuild();
+  const request = {...input,...await destination(input)};
   let artifact: SetupArtifact;
   // Selection does not write the destination. The initial setup confirmation must precede acquisition there.
   if (source.kind === 'repository') {

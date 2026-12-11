@@ -31,6 +31,7 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('installation_file_too_large'), name: z.string(), limit: z.string() }).strict(),
   z.object({ kind: z.literal('installation_platform_unsupported') }).strict(),
   z.object({ kind: z.literal('installation_release_target_unsupported') }).strict(),
+  z.object({ kind: z.literal('repository_build_unsupported') }).strict(),
   z.object({ kind: z.literal('installation_sudo_refused') }).strict(),
   z.object({ kind: z.literal('installation_wsl_filesystem_refused') }).strict(),
   z.object({ kind: z.literal('installation_wsl_filesystem_unknown') }).strict(),
