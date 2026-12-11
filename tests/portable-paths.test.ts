@@ -43,6 +43,7 @@ test('contract path helpers recognize POSIX and Windows drive roots and keep nam
   assert.equal(validTaskFileName('notes/2026-12-11T09:44:37.log'), true);
   assert.equal(validTaskFileName('notes/作業メモ.md'), true);
   assert.equal(validTaskFileName('notes/../secret.md'), false);
+  assert.equal(validTaskFileName('notes\\bad.md'), false);
   assert.equal(validTaskFileName('/abs/file.md'), false);
   assert.equal(validTaskFileName('C:\\abs\\file.md'), false);
 });

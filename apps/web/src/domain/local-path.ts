@@ -41,6 +41,11 @@ export function managedFileTarget(href: string, origin: string, task: PathTask |
  */
 export const BARE_PATH = /(?<![\w/.~:-])((?:(?:~|\/(?:Users|home|private|tmp|var|Volumes|opt))\/|[A-Za-z]:[\\/])(?:(?![`(),;])[!-~]|[^\s\p{Po}\uff08\uff09\u300c-\u300f\x00-\x7f])+)/gu;
 
+const isWindowsPath = (path: string) => {
+  const root = pathRoot(path);
+  return root !== null && root !== "/";
+};
+
 /**
  * `base` is the Task-folder path of the file the text is written in (a run's file); relative paths
  * start from its folder, otherwise from the Task folder. The opened task's files are known; a path
@@ -52,13 +57,12 @@ export function localTarget(written: string, task: PathTask | null, root: string
   let path = written.trim().replace(/[.:]$/, "");
   if (/^file:\/\//i.test(path)) {
     path = safeDecode(path.slice("file://".length));
-    if (path.startsWith("/") && pathRoot(path.slice(1))) path = path.slice(1);
+    if (path.startsWith("/") && isWindowsPath(path.slice(1))) path = path.slice(1);
   }
   else if (!path || path.startsWith("#") || (!isAbsolutePath(path) && /^[a-z][a-z\d+.-]*:/i.test(path))) return null;
   if (isAbsolutePath(path) || isHomeRelativePath(path)) {
     const top = root?.replace(/\\/g, "/").replace(/\/+$/, "");
     const normalized = path.replace(/\\/g, "/");
-    const isWindowsPath = (p: string) => { const r = pathRoot(p); return r !== null && r !== "/"; };
     const windows = isWindowsPath(top ?? "") || isWindowsPath(normalized);
     if (top && (windows ? normalized.toLowerCase().startsWith(`${top.toLowerCase()}/`) : normalized.startsWith(`${top}/`))) {
       const inRoot = normalized.slice(top.length + 1);

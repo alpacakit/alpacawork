@@ -339,7 +339,7 @@ export const configSetInput = configSetShape.transform((value, context) => {
 });
 export type ConfigSetValues = z.output<typeof configSetInput>;
 export const validTaskFileName = (name: string): boolean =>
-  !!name && !isAbsolutePath(name) && name.split('/').every(part =>
+  !!name && !name.includes('\\') && !isAbsolutePath(name) && name.split('/').every(part =>
     !!part && part !== '.' && part !== '..' && !part.includes('\0'));
 export const taskFileInput = z.object({ task: taskIdSchema,
   name: nonempty.refine(validTaskFileName, 'Invalid task file path') });

@@ -9,10 +9,9 @@ import { requirePublished, FileJournal, fileDigest, isReserved, reservedPaths, t
 import { attachmentLimit, fileTooLarge } from '../agents-settings.js';
 
 function parts(name: string): string[] {
-  const segments = name.split('/');
-  if (!validTaskFileName(name) || segments.some(part => part.includes('\\')))
+  if (!validTaskFileName(name))
     throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid task file path', undefined, { reason: { kind: 'invalid_task_file_path' } });
-  return segments;
+  return name.split('/');
 }
 
 type File = { name: string; size: number; revision: string; at: string; readable?: false };

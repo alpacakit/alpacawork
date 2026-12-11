@@ -117,7 +117,7 @@ export class FileJournal {
     finally { store.close(); }
   }
   taskPath(id: string, name: string, write = false) {
-    if (!validTaskFileName(name) || name.split('/').some(part => !structuralSegment(part)))
+    if (!validTaskFileName(name))
       throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid Task file path', undefined, { reason: { kind: 'invalid_task_file_path_2' } });
     const store = this.store();
     try { return store.read(db => `${this.task(db, id, write).folder}/${name}`); }
