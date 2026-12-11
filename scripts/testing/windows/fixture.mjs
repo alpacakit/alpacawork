@@ -87,7 +87,7 @@ if (action === 'lock') {
       if (!platform.files.tryLock(fd)) throw new Error('Cannot acquire the fixture manager lock');
       const manager = await platform.run.transferManagerLock(process.execPath,
         [fileURLToPath(import.meta.url), 'manager', join(managerRoot, 'owned')],
-        { cwd: managerRoot, stdio: 'ignore' }, fd, 'fixture');
+        { cwd: managerRoot, stdio: ['ignore', 'ignore', 'inherit'] }, fd, 'fixture');
       writeFileSync(join(managerRoot, 'process'), JSON.stringify({ pid: manager.pid, birth: platform.run.started(manager.pid) }));
       manager.unref();
     } finally { closeSync(fd); }
