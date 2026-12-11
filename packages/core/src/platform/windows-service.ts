@@ -26,17 +26,14 @@ function serviceFiles(definition: ServiceDefinition) {
   validateService(definition, windowsPaths.isAbsolute);
   const config = definition.environment.XDG_CONFIG_HOME || join(windowsUser.home(), '.config');
   const base = join(config, 'alpacawork', 'services', taskName(definition.name));
-  const launcher = definition.launcher, dataPath = base + '.json', scriptPath = base + '.js';
+  const launcher = definition.launcher, dataPath = base + '.json';
   if (!launcher || !windowsPaths.isAbsolute(launcher) ||
       /[%"\x00-\x1f]/.test(definition.executable + launcher + definition.workingDirectory + dataPath))
     throw new Error('Task Scheduler needs absolute launcher paths without quotes, percent signs or control characters');
 
   const data: ScheduledDefinition = { ...definition, stopEvent: eventName(definition.name) };
-  const command = [definition.executable, launcher, dataPath].map(arg => windowsArgument(arg)).join(' ');
-  // Keep the wrapper ASCII and keep its exit status tied to the hidden process it starts.
-  const literal = JSON.stringify(command).replace(/[^\x00-\x7f]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
-  const script = `var shell = new ActiveXObject("WScript.Shell");\ntry { WScript.Quit(shell.Run(${literal}, ${windowless.showWindow}, true)); }\ncatch (error) { WScript.Quit(1); }\n`;
-  return { scriptPath, files: [{ path: dataPath, text: JSON.stringify(data) + '\n' }, { path: scriptPath, text: script }] };
+  const args = ['--headless', definition.executable, launcher, dataPath].map(arg => windowsArgument(arg)).join(' ');
+  return { args, files: [{ path: dataPath, text: JSON.stringify(data) + '\n' }] };
 }
 function readSaved(path: string): string | null {
   try { return readServiceFile(path); }
@@ -44,8 +41,8 @@ function readSaved(path: string): string | null {
 }
 function taskXml(definition: ServiceDefinition) {
   const sid = windowsUser.owner();
-  const entry = systemExecutable('wscript.exe');
-  const args = '/b /e:JScript ' + windowsArgument(serviceFiles(definition).scriptPath);
+  const entry = systemExecutable('conhost.exe');
+  const { args } = serviceFiles(definition);
   const options = Object.entries(settings).map(([key, value]) => `<${key}>${value}</${key}>`).join('');
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
