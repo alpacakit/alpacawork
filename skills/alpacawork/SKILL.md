@@ -1,6 +1,6 @@
 ---
 name: alpacawork
-description: Read before operating alpacawork, a tool for handing tasks to AI agents and managing their progress and the acceptance of results. Use it when asking for a task, checking status, or answering a question or accepting a result in alpacawork; when installing, updating, configuring or repairing alpacawork; and when you receive a request that begins with "[alpacawork] Request for task T…". Read it again after the conversation is compacted.
+description: Read before operating alpacawork, a tool for handing tasks to AI agents and managing their progress and the acceptance of results. Use it when asking for a task, checking status, or answering a question or accepting a result in alpacawork; when installing, updating, configuring or repairing alpacawork; and when you receive a request that begins with "[alpacawork] Request for task T…". After the conversation is compacted, read it again to the end, together with the file for your role.
 ---
 
 # alpacawork
@@ -17,7 +17,7 @@ When you are the owner of a new request for a result, load the planning and repo
 - **Decide what to ask the user or make a consequential choice:** load the available skill for deciding which judgments belong to the user.
 - **Draft a question or report for the user, including a progress estimate:** load the available skill for writing questions and reports.
 
-Apply this check again when another row becomes relevant. Reuse a skill already read in this conversation, unless the conversation has been compacted since: compaction keeps only a summary, so open the skill again. If policy excludes the skill or the chosen skill is unavailable, continue using alpacawork and the request.
+Apply this check again when another row becomes relevant. Reuse a skill already read in this conversation, unless the conversation has been compacted since: a compaction drops the files a skill points to and may cut its SKILL.md short, so read the skill again to the end, then the files it tells you to read for your role and for what you are doing. If policy excludes the skill or the chosen skill is unavailable, continue using alpacawork and the request.
 
 ## Decide your role
 
@@ -35,9 +35,9 @@ Read the file for your role, and the others according to the situation.
 
 | Reader | Situation | What to read |
 |---|---|---|
-| Owner | Always, when the system instructions name you the owner | [Owner](references/owner.md) |
-| Member | Always, when the system instructions name you a member | [Member](references/member.md) |
-| Coordinator | Always, when you have no Run mark | [Coordinator](references/coordinator.md) |
+| Owner | Always, when the system instructions name you the owner; again after every compaction | [Owner](references/owner.md) |
+| Member | Always, when the system instructions name you a member; again after every compaction | [Member](references/member.md) |
+| Coordinator | Always, when you have no Run mark; again after every compaction | [Coordinator](references/coordinator.md) |
 | Coordinator and owner | Before creating a task or sending a request or an answer | [Tasks and requests: the common procedure](references/request.md) |
 | Coordinator and owner | When woken; when asking or answering a question; when reporting the end or accepting; when handling a hold or a failure; when stopping a Run or stopping a task | The relevant section of [Delivery and completion](references/lifecycle.md) |
 | Coordinator | When installing or updating alpacawork itself, or connecting from another device or conversation; when preparing a project for the first time | [Setup](references/setup.md) |
