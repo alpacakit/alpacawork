@@ -165,12 +165,14 @@ test("on a computer the actions stand in the conversation's row with their words
   const row = () => [...document.querySelectorAll("[data-task-action-slot] button")].map(shown);
   // Auto-swipe stands first while the task waits on you.
   expect(row()).toEqual(["Auto-swipe", "Change state", "Done"]);
-  // At work: Change state alone. Finished: Continue alone, the state form still mounted unseen (R opens it).
+  // At work: Change state alone. Finished: Continue alone; R still opens the state form, which stands unseen at the reader's foot.
   const working = screenData(tree({ tasks: [taskFixture({ state: "doing", ball: null })] }));
   view.rerender(<TestWorkspace data={working}><TaskActionSlot /><TaskActions task={working.tasks[0]!} phone={false} /></TestWorkspace>);
   expect(row()).toEqual(["Change state"]);
   view.rerender(<TestWorkspace data={data}><TaskActionSlot /><TaskActions task={{ ...child(data), state: "done" }} phone={false} /></TestWorkspace>);
   expect(row()).toEqual(["Ask for more"]);
+  onTestFinished(() => { closeInput(); });
+  act(() => openInput({ form: "report", taskId: child(data).id, answerCard: null }));
   expect(document.querySelector("[data-state-host] [data-state-anchor]")).not.toBeNull();
 });
 
@@ -221,7 +223,7 @@ test("a ✔ the coordinator did not carry out (refused for an older version) bri
   const ahead = () => upNext(useSitting.getState().order, ["T1", "T2"].filter(id => !data.tasks.some(task => task.id === id && submittedReaderTurn(useDraftStore.getState().entries, useWriteIntentStore.getState().entries, data.info.root, readerTurn(task)))), "T2");
   expect(ahead()).toEqual([]);
   // The server refused the approval: it carried an older version of T1.
-  await finish({ writes: [], refused: [{ task: "T1", code: 'conflict', message: 'Task changed', retry: 'reread' }] });
+  await finish({ writes: [], refused: [{ task: "T1", code: 'conflict', message: 'Task changed', retry: 'reread' }], automations: [] });
   await screen.findByRole("button", { name: "Open" });
   expect(useSitting.getState().departures["T1"]?.status()).toBe("conflict");
   // T1 waits again behind the question on screen.
@@ -429,7 +431,7 @@ function RowTitle({ task }: { task: Task }) {
 test("title keys respect active responsible runs and offline sends; C makes no Task anywhere", async () => {
   vi.spyOn(globalThis, "fetch");
   const runtime: PlacementDTO["runtime"] = { displayState: "idle", reason: null, sourceRunIds: [], runningCount: 0,
-    queuedCount: 0, since: null, lastOutputAt: null, activityKind: null, toolName: null };
+    queuedCount: 0, since: null };
   const placement = (id: string, taskId: string, headRunId: string | null, running: boolean): PlacementDTO => ({ id, taskId, agentId: `A-${id}`,
     profileKey: "codex", responsible: true, active: true, revision: 1, startedAt: at, endedAt: null, headRunId,
     runtime: running ? { ...runtime, displayState: "running", sourceRunIds: [headRunId!], runningCount: 1, since: at } : runtime });
@@ -459,12 +461,14 @@ test('report openers stay available while reconnecting, but sending and unavaila
   const data = reportData(), task = data.tasks[0]!;
   const { reports } = withInput(data, <TaskActions task={task} phone={false} />);
   const opener = screen.getByRole('button', { name: 'Change state' }) as HTMLButtonElement;
-  const anchor = document.querySelector<HTMLButtonElement>('[data-state-anchor]')!;
-  expect(opener.disabled).toBe(false); expect(anchor.disabled).toBe(false);
+  expect(opener.disabled).toBe(false);
   await act(async () => { useConnection.setState({ state: 'connecting', offline: true }); });
   expect(screen.getByRole('button', { name: 'Change state' })).toBe(opener);
-  expect(opener.disabled).toBe(false); expect(anchor.disabled).toBe(false);
+  expect(opener.disabled).toBe(false);
   fireEvent.click(opener);
+  // The state form stands at the reader's foot once opened; its own opener stays available too.
+  const anchor = document.querySelector<HTMLButtonElement>('[data-state-anchor]')!;
+  expect(anchor.disabled).toBe(false);
   fireEvent.change(reportTitleField(), { target: { value: 'Prepared while reconnecting' } });
   expect(submit('Update').disabled).toBe(true);
   await act(async () => { fireEvent.submit(reportTitleField().closest('form')!); });

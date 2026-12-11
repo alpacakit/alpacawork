@@ -1,4 +1,5 @@
 /** Request relationships and projections for coordinator messages. No clock, admission token or turn state lives here. */
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import type { DatabaseSync } from 'node:sqlite';
 import { touch } from '@alpacawork/db';
 import { TaskRepository } from '../control/task-store.js';
@@ -10,6 +11,7 @@ import { answerFilesSchema, type AnswerFiles } from '@alpacawork/contract';
 import { problemErrorSchema, recordedProblemSchema } from '@alpacawork/contract/problem';
 import { replyAccess } from '@alpacawork/contract/access-boundaries';
 import { currentRequestRun, UNSETTLED_INPUTS_SQL } from '@alpacawork/runs';
+import { automationMessageChanges } from '../automations/bundle-store.js';
 
 type Screen = { source: string; conversation: string; runId?: string };
 
@@ -69,10 +71,11 @@ export function refuse(db: DatabaseSync, request: string, taskId: string, proble
 }
 
 type Write = CoordinatorResult['writes'][number];
-/** Successes come solely from effect logs; refuses from complete immutable Problem snapshots. */
+/** Successes come solely from effect logs (automations' from their change records); refuses from complete immutable Problem snapshots. */
 export function resultsOf(db: DatabaseSync, requestIds: readonly string[]): Map<string, CoordinatorResult> {
-  const results = new Map(requestIds.map(id => [id, { writes: [], refused: [] } as CoordinatorResult]));
+  const results = new Map(requestIds.map(id => [id, { writes: [], refused: [], automations: [] } as CoordinatorResult]));
   if (!requestIds.length) return results;
+  for (const [request, changes] of automationMessageChanges(db, requestIds)) results.get(request)!.automations.push(...changes);
   const ids = JSON.stringify(requestIds);
   // The two disjoint Task record forms both use their author's message index. A cross-table coalesce scans all history.
   // What the Task was told comes with the record: a Request's body, an answer's words (log_texts); none for the rest.
@@ -113,7 +116,7 @@ export function saidAt(db: DatabaseSync, requestIds: readonly string[]): Map<str
 }
 function userMark(log: readonly TaskLog[]): { at: string; message: string | null } | null {
   const mark = [...log].reverse().find(entry => entry.userRequested !== undefined);
-  if (mark?.userRequested !== true) return null;
+  if (mark?.userRequested !== true || mark.actor.kind === 'automation') return null;
   return { at: mark.at, message: mark.actor.kind === 'main' ? mark.actor.message ?? null : null };
 }
 export const markMessages = (logs: readonly (readonly TaskLog[])[]) => logs.flatMap(log => userMark(log)?.message ?? []);
@@ -162,12 +165,16 @@ export function dialoguesOf(db: DatabaseSync, tasks: readonly Pick<ControlTask, 
 export function coordinatorRunsOf(db: DatabaseSync, requestIds: readonly string[]): Record<string, { agent: string; modelId: string | null; effort: string | null }> {
   if (!requestIds.length) return {};
   const rows = db.prepare(`SELECT r.id AS message,json_extract(a.record,'$.agent') AS agent,
-      json_extract(a.record,'$.launch.values.model') AS model,json_extract(a.record,'$.launch.values.effort') AS effort
+      json_extract(a.record,'$.launch.adapter') AS adapter,json_extract(a.record,'$.launch.values') AS launch_values
     FROM requests r JOIN runs a ON a.id=(${messageCarrier('r.id')})
     WHERE r.id IN (SELECT value FROM json_each(?)) AND r.conversation_id IS NOT NULL`).all(JSON.stringify([...new Set(requestIds)]));
-  const text = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : null;
-  return Object.fromEntries(rows.flatMap(row => text(row.agent) === null ? []
-    : [[String(row.message), { agent: text(row.agent)!, modelId: text(row.model), effort: text(row.effort) }]]));
+  return Object.fromEntries(rows.flatMap(row => {
+    const agent = typeof row.agent === 'string' ? row.agent.trim() : '';
+    if (!agent) return [];
+    const values = typeof row.launch_values === 'string' ? JSON.parse(row.launch_values) : {};
+    const model = launchModelAndEffort({ adapter: typeof row.adapter === 'string' ? row.adapter : agent, values });
+    return [[String(row.message), { agent, ...model }]];
+  }));
 }
 /** A reply is readable only when an actual delivered message in this Run references it. */
 export function mayReadReply(db: DatabaseSync, speaker: Screen, id: string): boolean {

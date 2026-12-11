@@ -1,9 +1,10 @@
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { questionApplicable, questionSnapshot } from '../control/question-rules.js';
 
 import { answerPicks, type FiguresVersions, type ReadRunRecord, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
-import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTreeDTO, type HistoryCrewDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
-import { carrierOf, compareRunIds, isRunEnded, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
-import { runErrorCause } from '@alpacawork/contract/agent-diagnostics';
+import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedFilesDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTreeDTO, type HistoryCrewDTO, type LiveWorkingTurnDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
+import { carrierOf, isRunEnded, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
+import { runErrorCause } from '../runs/error-cause.js';
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { closureOf, openQuestions, questionsOf, type TaskActor } from '@alpacawork/raw';
 import { createHash } from 'node:crypto';
@@ -12,26 +13,28 @@ import { errorRunReason, historyRunKind, historyRunReason } from './row-facts.js
 import { controlTaskView } from '../control/task-dto.js';
 import { PROJECT_VALUES } from '../control/task-values-store.js';
 import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
-import { replyOf, withoutActivity } from './screen-derive.js';
+import { replyOf, taskViewRun } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
 import { nameConversationReports, recordedRequests, recordedRun } from './projected-records.js';
 import { historyTurnBoundaries } from './history-turn-boundaries.js';
 import { turnCauses, turnRunChanges, type TurnCauses } from './history-turn-causes.js';
 import { advanceTurnRuns, historyTurnRecords } from './history-turn-records.js';
+import { rememberRequestRun, requestRecipient } from './history-request-run.js';
 import { runStatsVersions } from './history-run-stats.js';
-import { readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
+import { isLiveTurnJobRun, isWorkingTurnJobRun, liveTurnWork, readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
 import { finishRecords, type RecordWork } from './record-work.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
 import { requestHeading, TURNS_READ_MAX, type TaskTurns, type TurnWork } from '@alpacawork/contract';
 import { checklistVersion } from '../control/checklist-events.js';
 
-/** Keep each head/latest moving representative and every running execution, without queued or ended history. */
+/** Keep each head and its live executions. */
 export function currentPlacementRunIds(placements: readonly PlacementDTO[], runs: readonly ControlRunDTO[]): Set<string | null> {
   const ids = new Set(placements.map(placement => placement.headRunId));
   const placementIds = new Set(placements.map(placement => placement.id));
   const latestMoving = new Map<string, ControlRunDTO>();
   const running = new Set<string>();
-  for (const run of runs) if (placementIds.has(run.placementId) && isRunMoving(run.state)) {
+  for (const run of runs) {
+    if (!placementIds.has(run.placementId) || !isRunMoving(run.state)) continue;
     if (run.state === 'running') { ids.add(run.id); running.add(run.id); }
     const prior = latestMoving.get(run.placementId);
     if (!prior || run.createdAt.localeCompare(prior.createdAt) > 0) latestMoving.set(run.placementId, run);
@@ -73,10 +76,7 @@ function prepareHistory(tree: HistoryTree, questions: ReadonlyMap<string, TaskVi
   const logs = new Map(tree.tasks.flatMap(task => task.log.map(entry => [entry.id, { taskId: task.id, entry }] as const)));
   const runsByTask = new Map<string, Map<string, ControlRunDTO>>();
   for (const run of tree.runs) {
-    if (run.requestId) {
-      const earlier = firstByRequest.get(run.requestId);
-      if (!earlier || compareRunIds(run, earlier) < 0) firstByRequest.set(run.requestId, run);
-    }
+    if (run.requestId) rememberRequestRun(firstByRequest, run.requestId, run);
     const group = runsByTask.get(run.taskId) ?? new Map();
     group.set(run.id, run); runsByTask.set(run.taskId, group);
   }
@@ -153,6 +153,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
   const consumers = context.consumers.get(viewId);
   const authorOf = (actor: TaskActor | null, runId?: string): NonNullable<HistoryEvent['author']> => {
     if (actor?.kind === 'human' || actor?.kind === 'main') return { kind: actor.kind };
+    if (actor?.kind === 'automation') return actor;
     const placement = actor?.kind === 'placement' ? placements.get(actor.placementId) : undefined;
     if (!placement) return { kind: 'unknown' };
     const run = runId ? allRuns.get(runId) : undefined;
@@ -176,7 +177,8 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
       by: actor === null || actor.kind === 'placement' ? null : actor.kind, ...(actor ? { author: authorOf(actor, runId) } : {}), title, summary,
       ...(actor && actor.kind !== 'placement' && 'message' in actor && actor.message ? { message: actor.message } : {}),
       ...(actor?.kind === 'main' ? { quote: actor.quote, ...coordinatorOf(actor.message) } : {}),
-      ...(received ? { recipient: { role: roleOf(received), profileKey: received.agent, ...choices(received) } }
+      ...(received ? { recipient: { role: roleOf(received), profileKey: received.agent, ...choices(received),
+        ...(kind === 'answer' && !fromChild ? { runId: received.id } : {}) } }
         : kind === 'answer' ? { recipient: null } : {}),
       ...(runId ? { runId } : {}), ...(fromChild && consumedBy.length ? { consumedBy } : {}), ...(fromChild && causes.length ? { causes } : {}) };
   };
@@ -205,7 +207,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: Con
     const recipient = placements.get(request.placementId);
     const accepted = context.firstRun(request);
     // The request row shows the original recipient. The handoff row shows the replacement.
-    const receiving = accepted?.state === 'joined' && accepted.into ? allRuns.get(accepted.into) ?? accepted : accepted;
+    const receiving = requestRecipient(accepted, id => allRuns.get(id));
     const role = context.requestRole(request);
     events.push({ ...event(request.id, 'request', request.submittedAt, requestHeading(request.body).words, request.body, null,
       request.author),
@@ -269,8 +271,7 @@ function historyCrew(bundle: TaskBundle, oldest: string, newest: string): Histor
     for (const run of bundle.runs) {
       let list = byPlacement.get(run.placementId);
       if (!list) { list = []; byPlacement.set(run.placementId, list); }
-      list.push({ id: run.id, placementId: run.placementId, agent: run.agent, modelId: run.launch.values.model?.trim() || null,
-        effort: run.launch.values.effort?.trim() || null, at: run.started_at ?? run.created_at });
+      list.push({ id: run.id, placementId: run.placementId, agent: run.agent, ...launchModelAndEffort(run.launch), at: run.started_at ?? run.created_at });
     }
     for (const list of byPlacement.values()) list.sort((a, b) => a.at.localeCompare(b.at));
     index = byPlacement;
@@ -360,7 +361,7 @@ function questionNodes(records: RecordsReader, id: string) {
 export function projectedView(frame: PublishedFrame, id: string): TaskProjectedViewDTO {
   const records = frame.records, bundle = requireBundle(records, id), derived = frame.derived(id);
   if (!derived) throw new Error(`Published Task has no derived row: ${id}`);
-  const task = { ...controlTaskView(bundle.task), files: [...bundle.files ?? []] };
+  const task = controlTaskView(bundle.task);
   const questions = questionNodes(records, id);
   const ownQuestions = questionViews(task, questionsOf(task.log), questions);
   const decisionsAvailable = records.environment().errors.length === 0;
@@ -379,7 +380,7 @@ export function projectedView(frame: PublishedFrame, id: string): TaskProjectedV
       return ancestor ? [{ id: ancestor.id, title: ancestor.meta.title, parentId: ancestor.meta.parentId,
         kind: ancestor.meta.kind, lifecycle: ancestor.meta.lifecycle }] : [];
     }),
-    ...withoutActivity({ placements, runs: derived.runs.filter(run => ids.has(run.id)) }),
+    placements, runs: derived.runs.filter(run => ids.has(run.id)).map(taskViewRun),
     requestHeads: recordedRequests(records, id).map(({ body, ...request }) => ({ ...request,
       headline: requestHeading(body).words, bodyBytes: Buffer.byteLength(body, 'utf8') })),
     values: { values: task.values, fields: [...schema.fields], from: schema.from,
@@ -392,6 +393,11 @@ export function projectedView(frame: PublishedFrame, id: string): TaskProjectedV
       title: mark.title ?? task.title, summary: mark.description ?? null, submittedAt: mark.at }] : [] : null,
     requestedByUser: bundle.requestedByUser,
     conversations: conversationsOf(task.log, bundle.runs) };
+}
+
+/** An opened Task's folder's files, apart from its view: a working Task's folder changes far more often than its records. */
+export function projectedFiles(frame: PublishedFrame, id: string): TaskProjectedFilesDTO {
+  return { generation: frame.generation, sourcePv: frame.pv, files: [...requireBundle(frame.records, id).files ?? []] };
 }
 
 /**
@@ -570,6 +576,8 @@ type TurnOrder = {
   summaries: Map<string, NonNullable<ReturnType<typeof turnSummary>>>;
   /** Of this version of the records. */
   figures?: FiguresVersions;
+  /** The active turn for the live working card as of this History version; null when none. */
+  live?: LiveWorkingTurnDTO | null;
 };
 type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[]; turns?: TurnOrder; checkedPv?: number; /** The words said on the Task, as its children's parts were read with. */ words?: string };
 
@@ -651,7 +659,7 @@ export class ProjectedHistory {
       for (const [key, input] of prior.summaries) if (changed.turns.has(key) ||
         [...input.dependencies].some(job => changed.jobs.has(job)) ||
         [...input.readiness].some(([run, ready]) => ready !== (frame.records.tallyReady?.(run) ?? false))) prior.summaries.delete(key);
-      const value: TurnOrder = { ...prior, events, pv, boundaries, figures: undefined };
+      const value: TurnOrder = { ...prior, events, pv, boundaries, figures: undefined, live: undefined };
       order.turns = value;
       return value;
     }
@@ -664,6 +672,50 @@ export class ProjectedHistory {
 
   turnRecords(frame: PublishedFrame, id: string) {
     return this.turnOrder(frame, id).records;
+  }
+
+  /**
+   * The active turn of a working Task for the live working card, cached per History version so stdout-only activity
+   * updates return without recomputing History or turn work.
+   */
+  liveTurn(frame: PublishedFrame, id: string): LiveWorkingTurnDTO | undefined {
+    if (this.generation !== frame.generation) { this.orders.clear(); this.workAnswers.clear(); this.generation = frame.generation; }
+    if (isProject(frame, id)) return undefined;
+    const pv = frame.requiredPv.history[id] ?? 0;
+    const held = this.orders.get(id)?.turns;
+    if (held && held.pv === pv && held.live !== undefined) return held.live ?? undefined;
+    const order = this.turnOrder(frame, id);
+    if (!order.events.length) { order.live = null; return undefined; }
+    const pick = (match: (run: NonNullable<TurnOrder['records']['turns'] extends Map<string, infer T> ? T : never>['jobs'][number]['run']) => boolean) => {
+      for (let i = order.boundaries.boundaries.length - 1; i >= 0; i--) {
+        const key = order.boundaries.boundaries[i]!.key;
+        const turn = order.records.turns.get(key);
+        if (!turn || !turn.jobs.some(job => job.run && match(job.run))) continue;
+        const summary = this.turn(order, id, key);
+        if (!summary?.head.live) continue;
+        const work = liveTurnWork(order.records, id, key, summary.head.version);
+        if (work) return { key, head: summary.head, work };
+      }
+      return null;
+    };
+    const found = pick(run => !!run && isWorkingTurnJobRun(order.records, run))
+      ?? pick(run => !!run && isLiveTurnJobRun(order.records, run));
+    order.live = found;
+    return found ?? undefined;
+  }
+
+  /**
+   * Synchronous snapshot of one turn's head and work, used once when a turn leaves workingTurns so history rows can
+   * display its final version immediately while /api/task/turns catches up.
+   */
+  turnSnapshot(frame: PublishedFrame, id: string, key: string): LiveWorkingTurnDTO | undefined {
+    if (this.generation !== frame.generation) { this.orders.clear(); this.workAnswers.clear(); this.generation = frame.generation; }
+    if (isProject(frame, id)) return undefined;
+    const order = this.turnOrder(frame, id);
+    const summary = this.turn(order, id, key);
+    if (!summary) return undefined;
+    const work = liveTurnWork(order.records, id, key, summary.head.version);
+    return work ? { key, head: summary.head, work } : undefined;
   }
 
   private turn(order: TurnOrder, id: string, key: string) {

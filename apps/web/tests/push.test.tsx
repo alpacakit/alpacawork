@@ -1,5 +1,5 @@
 import { test, beforeAll, afterEach, expect, vi } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { PushSection } from "../src/features/panels/PushSection";
 import { SettingsDialog } from "../src/features/panels/SettingsDialog";
@@ -106,16 +106,12 @@ test("the device label names the browser and the platform", () => {
 });
 
 
-test("the notifications tab shows the existing subscription without disturbing the AI tab's draft", async () => {
+test("the notifications tab shows the existing subscription without writing or changing permission", async () => {
   const browser = pushBrowser({ permission: "granted", subscribed: true });
   render(<TestWorkspace><SettingsDialog /></TestWorkspace>);
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "AI" }), { button: 0, ctrlKey: false });
-  fireEvent.change(await screen.findByLabelText("Max concurrent runs"), { target: { value: "5" } });
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
   expect(await screen.findByRole("button", { name: "Stop receiving on this device" })).toBeTruthy();
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "AI" }), { button: 0, ctrlKey: false });
-  expect(within(document.querySelector<HTMLElement>("[data-settings-foot]")!).getByRole("button", { name: "Save" })).toBeTruthy();
-  expect((screen.getByLabelText("Max concurrent runs") as HTMLInputElement).value).toBe("5");
+  expect(screen.queryByRole("button", { name: /^Save$/ })).toBeNull();
   expect(browser.requestPermission).not.toHaveBeenCalled();
   expect(browser.pushManager.subscribe).not.toHaveBeenCalled();
   expect(browser.own.unsubscribe).not.toHaveBeenCalled();

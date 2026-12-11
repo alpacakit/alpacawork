@@ -93,15 +93,6 @@ test('a child’s consultation of its parent stays in the parent’s column, rea
   expect(card('log:T2:Qconsult').textContent).toContain('Child asks its parent');
   expect(document.querySelector('[data-waiting-report-actions]')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull();
-  expect(document.querySelector('[data-questions-bar]')).toBeNull();
-});
-
-test('the questions bar counts only what the server gives as the Task’s own questions', () => {
-  render(feed().node);
-  expect(document.querySelector('[data-questions-bar]')?.textContent).toContain('Question for you · 1');
-  cleanup();
-  render(feed(fixture({ open: false })).node);
-  expect(document.querySelector('[data-questions-bar]')).toBeNull();
 });
 
 test('a closed question loses its choices when the Task refreshes, including stale History', async () => {
@@ -115,7 +106,7 @@ test('unreadable questions show a read failure rather than an empty success', ()
   const value = fixture({ open: false });
   value.userQuestions.T1 = null;
   render(feed(value).node);
-  expect(screen.getByRole('alert').textContent).toContain('Could not read the questions');
+  expect(screen.getByRole('alert').textContent).toContain('Could not load questions');
 });
 
 test('question projection keeps original keys when History is absent', () => {

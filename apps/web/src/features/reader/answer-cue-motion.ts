@@ -77,17 +77,22 @@ export function retarget(leg: Leg, to: Box, progress: number, drawn: Box, veloci
 }
 
 
-type Surface = { radius: number; background: string; ground: string; border: string };
-/** The same unscaled, opaque surface changes size, corners and colours from card to chip. */
-export function shapeStyle(card: Surface, chip: Surface, { box, look }: Sample) {
-  const blend = (from: string, to: string) => `color-mix(in oklab, ${to} ${look * 100}%, ${from})`;
-  const tint = blend(card.background, chip.background), ground = blend(card.ground, chip.ground);
+type Size = { width: number; height: number };
+/**
+ * Where each part of the shape is at one moment, in transforms and opacities only. A surface or the words' clip
+ * scales from its own size to the drawn box; the words inside are scaled back, so they keep their size.
+ */
+export function poseOf(sizes: { card: Size; chip: Size; shadow: Size }, { box, look, lift, cardWords, chipWords, opacity }: Sample) {
+  const fit = (base: Size) => `translate(${-box.width / 2}px, ${-box.height / 2}px) scale(${box.width / base.width}, ${box.height / base.height})`;
   return {
-    width: `${box.width}px`, height: `${box.height}px`,
-    transform: `translate3d(${box.x - box.width / 2}px, ${box.y - box.height / 2}px, 0)`,
-    borderRadius: `${mix(card.radius, Math.min(chip.radius, box.height / 2), look)}px`,
-    backgroundColor: 'var(--lit)',
-    backgroundImage: `linear-gradient(${tint}, ${tint}), linear-gradient(${ground}, ${ground})`,
-    borderColor: blend(card.border, chip.border),
+    shape: { transform: `translate(${box.x}px, ${box.y}px)`, opacity },
+    shadow: { transform: fit(sizes.shadow), opacity: lift },
+    chip: { transform: fit(sizes.chip) },
+    card: { transform: fit(sizes.card), opacity: 1 - look },
+    clip: { transform: fit(sizes.card) },
+    words: { transform: `scale(${sizes.card.width / box.width}, ${sizes.card.height / box.height})` },
+    cardWords: { opacity: cardWords },
+    // The chip's words stay at the left, centred on the drawn height.
+    chipWords: { transform: `translate(0px, ${(box.height - sizes.chip.height) / 2}px)`, opacity: chipWords },
   };
 }

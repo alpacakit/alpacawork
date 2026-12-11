@@ -3,11 +3,11 @@
     "menu": "菜单",
     "settings": "设置",
     "settingsUpdate": {
-      "attention": "设置 — 更新需要处理",
-      "available": "设置 — 可更新到 {{version}}",
-      "busy": "设置 — 正在更新",
-      "done": "设置 — 重新加载即可使用新版本",
-      "failed": "设置 — 更新失败"
+      "attention": "设置（更新需要处理）",
+      "available": "设置（可更新到 {{version}}）",
+      "busy": "设置（正在更新）",
+      "done": "设置（重新加载即可使用新版本）",
+      "failed": "设置（更新失败）"
     }
   },
   "documentTitle": {
@@ -15,8 +15,25 @@
     "waiting_other": "$t(tree:home.turn)：{{count}}",
     "withCounts": "({{counts}}) {{page}}"
   },
+  "face": {
+    "analysis": "分析",
+    "automations": "自动化",
+    "automationsAttention_other": "{{count}} 个自动化需要处理",
+    "label": "画面",
+    "use": "使用"
+  },
   "gathered": {
     "markAllRead": "全部标为已读"
+  },
+  "howItWorks": {
+    "button": "工作方式",
+    "child": "子任务的负责人把结果交给父任务的负责人，而不是交给你。",
+    "coordinator": "与你聊天的 AI。把你的请求变成任务，交给负责人。",
+    "hide": "隐藏此按钮",
+    "hideHint": "可在{{settings}} → {{tab}}的“{{name}}”中重新显示。",
+    "member": "负责人在需要时叫来帮忙的 AI。结果交回给负责人。",
+    "owner": "每个任务一个 AI。负责推进工作，并向你发送问题和报告。大的工作会拆成子任务。",
+    "title": "谁做什么"
   },
   "limits": {
     "barLabel": "AI 用量上限：{{agent}}，{{window}} 已用 {{percent}}",
@@ -24,24 +41,29 @@
     "barStopped": "AI 用量上限：{{agent}}：{{state}}",
     "barUnknown": "AI 用量上限：无法读取 {{agent}} 的上限",
     "barUnlimited": "AI 用量上限：{{agent}} 目前没有上限",
-    "none": "当前没有上限",
-    "openStack": "在设置中打开「{{title}}」",
-    "place": {
-      "model": "{{role}}（{{model}}）",
-      "notListed": "不在「{{title}}」中"
+    "columns": {
+      "reset": "重置时间",
+      "usage": "用量",
+      "window": "周期"
     },
+    "none": "当前没有上限",
+    "openStack": "在设置中打开“{{title}}”",
     "readAgo_other": "{{count}} 分钟前更新",
     "readNow": "刚刚更新",
-    "refresh": "立即重新读取",
-    "refreshFailed": "无法重新读取 AI 用量上限",
-    "refreshing": "正在读取…",
+    "refresh": "立即刷新",
+    "refreshFailed": "无法刷新 AI 用量上限",
+    "refreshing": "正在刷新…",
     "reset": {
       "at": "{{when}} 重置",
-      "done": "已重置 · 尚未读取新的用量",
+      "compactHours": "{{hours}} 小时 {{minutes}} 分后",
+      "compactMinutes_other": "{{count}} 分钟后",
+      "compactWholeHours": "{{hours}} 小时后",
+      "done": "已重置（尚未读取新的用量）",
       "inHours": "{{hours}} 小时 {{minutes}} 分后重置",
       "inMinutes_other": "{{count}} 分钟后重置",
       "inWholeHours": "{{hours}} 小时后重置"
     },
+    "stale": "无法刷新，以下是 {{time}} 时的数值",
     "stopped": "已停止",
     "stoppedUntil": "停止至 {{when}}",
     "stoppedUntilShort": "至 {{when}}",
@@ -67,7 +89,7 @@
     "hostMemory": "内存可用 {{value}}",
     "hostMinutes_other": "{{count}} 分钟",
     "hostOpen": "查看",
-    "hostTight": "这台主机处于高负载",
+    "hostTight": "主机负载过高",
     "previousBoth": "正在使用之前的设置和状态。",
     "previousReads": "正在显示之前的状态。",
     "previousSettings": "正在使用之前的设置。",

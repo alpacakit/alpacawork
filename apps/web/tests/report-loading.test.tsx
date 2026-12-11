@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { historyCursor } from "@alpacawork/contract";
 import { Reader } from "../src/features/reader/Reader";
@@ -53,7 +53,7 @@ test("the real Reader starts history while view is outstanding, reuses it and re
 });
 
 test("a History still on its way shows only its placeholder, however long the view's read again takes", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
   try {
     const { value, data, index } = prepare();
     queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
@@ -61,6 +61,7 @@ test("a History still on its way shows only its placeholder, however long the vi
     const flush = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
     act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
     render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+    act(() => { vi.advanceTimersToNextFrame(); });
     await flush(0);
     await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer(viewsOf(value)[0]));
     // The view is read again while History has not come: the placeholder says the wait, not the line over it.
@@ -79,10 +80,9 @@ test("a Task opened with nothing held is drawn once, when its view and its Histo
   render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
   await waitFor(() => expect(calls.filter(c => /task\/(view|history)\?/.test(c.url))).toHaveLength(2));
   await act(async () => calls.find(c => c.url.includes("task/history?"))!.answer(page));
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
   // History came first: drawn now, what the view adds would move it.
+  await waitFor(() => expect(document.querySelectorAll("[data-reading-column] [data-skeleton]")).toHaveLength(1));
   expect(document.querySelector("[data-report-key]")).toBeNull();
-  expect(document.querySelectorAll("[data-reading-column] [data-skeleton]")).toHaveLength(1);
   await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer(viewsOf(value)[0]));
   await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:known"]')).not.toBeNull());
 });
@@ -99,12 +99,40 @@ test("a Task whose view cannot be read still shows its History", async () => {
   await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:known"]')).not.toBeNull());
 });
 
-test("the about pane does not start a report history read", async () => {
+test("Retry stays busy until the first Context read finishes", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    const { value, data, index } = prepare();
+    queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
+    const calls = transport();
+    const viewCalls = () => calls.filter(call => call.url.includes("task/view?"));
+    const flush = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "about" }));
+    const { getByRole, queryByRole } = within(render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>).container);
+    await flush(25);
+    expect(viewCalls()).toHaveLength(1);
+    await act(async () => viewCalls()[0]!.answer({ error: { code: "operation_failed", message: "Read failed" } }, 400));
+    await flush(25);
+    const retry = getByRole("button", { name: "Retry" });
+    fireEvent.click(retry);
+    await flush(1_200);
+    expect(viewCalls()).toHaveLength(2);
+    expect(getByRole("button", { name: "Retry" }).getAttribute("aria-disabled")).toBe("true");
+    expect(document.querySelector("[data-task-about]")).toBeNull();
+
+    await act(async () => viewCalls()[1]!.answer(viewsOf(value)[0]));
+    await flush(25);
+    expect(queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(document.querySelector("[data-task-about]")).not.toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
+test("Context does not load History or its checklist", async () => {
   const { data } = prepare(), calls = transport();
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "about" }));
   render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-  expect(calls.filter(c => c.url.includes("task/history?"))).toHaveLength(0);
+  expect(calls.filter(c => /task\/(history|checklist)\?/.test(c.url))).toHaveLength(0);
 });
 
 test("only the missing history range waits, and a failed revalidation preserves the known report DOM", async () => {

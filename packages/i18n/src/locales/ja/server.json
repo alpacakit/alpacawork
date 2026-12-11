@@ -1,7 +1,22 @@
 {
   "checklistHistory": {
-    "catalogAdded": "使い回すチェックを登録（{{entry}}）",
+    "catalogAdded": "チェック一覧に登録（{{entry}}）",
+    "catalogChanged": "チェック一覧のチェックを変更（{{entry}}）",
+    "changedField": "{{field}}: {{before}} → {{after}}",
+    "fields": {
+      "command": "コマンド",
+      "how": "確認方法",
+      "pass": "合格条件",
+      "path": "フォルダ",
+      "text": "チェック",
+      "when": "適用場面"
+    },
     "globalLinked": "グローバルのチェックに関連付け（{{entry}}）",
+    "how": {
+      "review": "別の AI のレビュー",
+      "self": "作業した AI の自己確認",
+      "test": "試験の実行"
+    },
     "itemExcluded": "チェックリストの項目を対象外に変更（{{item}}）"
   },
   "confirmation": {
@@ -30,22 +45,27 @@
     "title": "PC の負荷が高い"
   },
   "push": {
+    "automationConsecutiveFailures": "続けて3回失敗したため無効にしました。",
+    "automationDefinitionChanged": "alpacawork の更新で実行できなくなったため無効にしました。",
+    "automationFailed": "{{automation}} が失敗しました",
+    "automationFailureAction": "自動化を開いて理由を確認してください。",
+    "automationOff": "{{automation}} が無効になりました",
     "groupTitle": "{{updateCount}}件の知らせ",
     "reason": {
       "blocked": {
-        "body": "起動できず・理由を確かめてください",
-        "short": "起動できず"
+        "body": "起動できませんでした。理由を確認してください",
+        "short": "起動失敗"
       },
       "done": {
         "body": "完了",
         "short": "完了"
       },
       "failed": {
-        "body": "エラーで停止・続けるか止めるか決めてください",
+        "body": "エラーで止まりました。続けるか止めるか決めてください",
         "short": "エラー"
       },
       "limit": {
-        "body": "上限で停止・続けるか決めてください",
+        "body": "上限で止まりました。続けるか決めてください",
         "short": "上限で停止"
       },
       "question": {
@@ -61,7 +81,7 @@
         "short": "中止"
       },
       "unconfirmed": {
-        "body": "届いたか不明・確かめてください",
+        "body": "届いたか分かりません。確かめてください",
         "short": "届いたか不明"
       }
     },

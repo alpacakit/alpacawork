@@ -2,7 +2,7 @@
 // skills it overwrites, three kinds of stopped work, and the setting changed only from the dialog.
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { activateLocale, startI18n } from "@alpacawork/i18n";
+import { activateLocale, i18n, startI18n } from "@alpacawork/i18n";
 
 const state = vi.hoisted(() => ({ status: { kind: "none" } as import("../src/features/update/update-state").UpdateStatus }));
 vi.mock("../src/features/update/update-state", async (original) => {
@@ -40,7 +40,7 @@ test("a version to start: the ↓ mark, a line naming it beside the running one 
   state.status = available({ runs: 2 });
   const { container } = render(<><Places /><Gear /></>);
   expect(container.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("available");
-  expect(container.querySelector("[data-gear]")?.textContent).toBe("設定 — 0.10.0 があります");
+  expect(container.querySelector("[data-gear]")?.textContent).toBe(i18n.t("chrome:appBar.settingsUpdate.available", { version: "0.10.0" }));
   expect(container.querySelector("[data-update-state]")?.textContent).toContain("新しい版があります");
   expect(container.querySelector("[data-update-state]")?.textContent).toContain(`alpacawork ${APP_VERSION}0.10.0`);
   expect(container.querySelector("[data-update-notes]")?.getAttribute("href")).toBe("https://github.com/alpacakit/alpacawork/releases/tag/v0.10.0");
@@ -56,7 +56,7 @@ test("a version refused while agents work says so before any press, offers the c
   expect(first.container.querySelector("[data-update-state]")?.textContent).toContain("作業中のエージェント（2件）");
   expect(first.container.querySelector("[data-update-action]")).toBeNull();
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "止める指示をコピー" })); });
-  expect(copied).toMatch(/0\.10\.0 に更新します.*保留にして.*今の作業を終えるまで待つ/);
+  expect(copied).toMatch(/0\.10\.0 に更新します.*保留にして.*切りの良いところで止まるよう/);
   first.unmount();
   state.status = available({ runs: 0, requiresNoRuns: true });
   render(<Places />);
@@ -195,7 +195,7 @@ test("needing attention: the ! mark, one phrase (the version, or the new version
   state.status = { kind: "attention", opId, version: "0.10.0" };
   const first = render(<><Places /><Gear /></>);
   expect(first.container.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("attention");
-  expect(first.container.querySelector("[data-gear]")?.textContent).toBe("設定 — アップデートで対応が必要です");
+  expect(first.container.querySelector("[data-gear]")?.textContent).toBe(i18n.t("chrome:appBar.settingsUpdate.attention"));
   expect(first.container.querySelector("[data-update-state]")?.textContent).toContain("切り替えが途中で止まっています");
   fireEvent.click(screen.getByRole("button", { name: "続ける" }));
   expect(continueUpdate).toHaveBeenCalledWith(state.status);

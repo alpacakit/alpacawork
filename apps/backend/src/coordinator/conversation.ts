@@ -38,7 +38,7 @@ import { replySource, replyPrompt } from './reply.js';
 import { coordinatorAttachmentFile, coordinatorFolders, coordinatorRequestId, discardCoordinatorFiles } from './files.js';
 import { readRecentWork } from '../runs/recent-work.js';
 import { conversationBoundaryPolicy, readRunActivityView } from '../agents/context-limits.js';
-import { runFolder, tookSteps } from '@alpacawork/contract/run';
+import { latestStepOf, runFolder, tookSteps } from '@alpacawork/contract/run';
 import type { ControlIndexDTO } from '@alpacawork/contract/control';
 
 type Message = z.output<typeof coordinatorMessageInputSchema>;
@@ -79,11 +79,14 @@ function shown(db: DatabaseSync, tx: RunTransaction, conversation: Conversation,
   return run;
 }
 /**
- * What the coordinator is given for a message: its words, what a press meant, the questions
- * the words answer, the files.
+ * What the coordinator is given for a message: its words, the automation its badge names, what a press meant, the
+ * questions the words answer, the files.
  */
 function launchText(id: string, message: CoordinatorMessage, body: string, files: readonly (readonly [string, string])[]) {
-  return [`Request ID of this input: ${id}. Add --source-request ${id} to the records of what you do for this input.`, body,
+  return [`Request ID of this input: ${id}. Add --source-request ${id} to the records of what you do for this input, and if this exchange is about any tasks, link it to all of them with \`alpacawork coordinator message set --message ${id} --tasks <IDs>\` before you end the reply.`, body,
+    message.automation === undefined ? '' : message.automation === 'new'
+      ? 'Automation badge: new (the person asks for a new automation).'
+      : `Automation badge: ${message.automation} (the person's words are about this automation).`,
     message.intent === null ? '' : `Screen action: ${JSON.stringify(message.intent)}`,
     message.answers === undefined ? '' : `Questions being answered: ${JSON.stringify(message.answers)}`,
     ...files.map(([name, file]) => `![${name}](${file})`)].filter(Boolean).join('\n');
@@ -108,7 +111,8 @@ export class CoordinatorConversation {
       AND r.state IN ('succeeded','failed','cancelled') ORDER BY q.coordinator_turn_no DESC LIMIT 1`)
       .get(conversation.id, coordinatorBoundary(db, conversation.id));
     const run = ended ? coordinatorRunRecordSchema.parse(JSON.parse(String(ended.record))) : null;
-    return { ...history, nextLaunch: next?.row ? { agent: next.row.agent, values: next.appliedValues } : null,
+    return { ...history, nextLaunch: next?.row ? { agent: next.row.agent, values: next.appliedValues,
+      ...(next.row.agent !== next.launch.adapter && { adapter: next.launch.adapter }) } : null,
       context: run ? readRunActivityView(this.root, run, settings)?.context ?? null : null,
       autoReset: conversationBoundaryPolicy(settings) };
   }
@@ -117,10 +121,10 @@ export class CoordinatorConversation {
     const run = this.running;
     if (!run) return null;
     const label = readRecentWork(runFolder(this.root, run.id)), activity = readRunActivityView(this.root, run);
-    const steps = activity?.steps ?? [], words = activity?.note?.text ?? null, context = activity?.context ?? null;
-    return label || steps.length || words || context || tookSteps(activity) ? {
-      conversation: run.conversationId, turn: run.requestId, run: run.id, context,
-      name: label?.name ?? null, count: label?.count ?? 0, steps, stepEvents: activity?.stepEvents ?? 0,
+    const latestStep = activity ? latestStepOf(activity.steps) : null, words = activity?.note?.text ?? null;
+    return label || latestStep || words || tookSteps(activity) ? {
+      conversation: run.conversationId, turn: run.requestId, run: run.id,
+      name: label?.name ?? null, latestStep, stepEvents: activity?.stepEvents ?? 0,
       stepsStarted: activity?.stepsStarted ?? 0, words } : null;
   }
   private seen(conversationId: string): ReadonlySet<string> {

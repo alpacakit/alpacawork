@@ -3,6 +3,7 @@
  * failed Run, or a dialogue with the coordinator). The server projects the rows; none is made up to fill a gap.
  */
 import { z } from 'zod';
+import { automationActorSchema } from '@alpacawork/raw/automation';
 import { dependencyChangeSchema, TASK_LOG_KINDS, type TaskLog } from '@alpacawork/raw/task-log-schema';
 import { TASK_ID_PATTERN } from '@alpacawork/raw/task-id';
 import { runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
@@ -22,6 +23,7 @@ const historyAgentFields = {
 /** Authorship is historical; current placement activity never changes who wrote a record. */
 export const historyAuthorSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.enum(['human', 'main', 'unknown']) }).strict(),
+  automationActorSchema,
   z.object({ kind: z.enum(['owner', 'member']), ...historyAgentFields }).strict(),
   z.object({ kind: z.literal('parent'), taskId: taskIdSchema, ...historyAgentFields }).strict(),
 ]);
@@ -32,7 +34,10 @@ export const historyLinksSchema = z.object({
    * Who received the record: a Request's recipient by the Run that accepted it, or for a log entry the Run that took it
    * in (a return delivered to it). An answer with no recorded receiving Run uses null.
    */
-  recipient: z.object({ role: z.enum(['owner', 'member']), ...historyAgentFields }).strict().nullable().optional(),
+  recipient: z.object({ role: z.enum(['owner', 'member']), ...historyAgentFields,
+    /** The Run that received an answer. A work Request has its own ID on the Run. */
+    runId: runIdSchema.optional(),
+  }).strict().nullable().optional(),
   /** The Coordinator's Run at the record's Coordinator end (what answered a screen message); omitted when none is linked. */
   coordinator: z.object(historyAgentFields).strict().optional(),
   /** Equal dialogue words have the same key; lets the text-free time line use the same grouping rule. */
@@ -66,10 +71,10 @@ export const historyEventSchema = z.object({
   /** The state the record set; null when it kept the state, and on a record that is not a log entry. */
   state: taskStateSchema.nullable(),
   /**
-   * Who wrote the record when that was the user or the coordinator (a log entry's or a Request's author); null for a
+   * Who wrote the record when that was the user, coordinator or an automation (a log entry's or a Request's author); null for a
    * placement's record, a failed Run and a dialogue.
    */
-  by: z.enum(['human', 'main']).nullable(),
+  by: z.enum(['human', 'main', 'automation']).nullable(),
   /** Empty when absent. The full text of a work Request is read on demand. */
   title: z.string(), summary: z.string(),
   /** Execution-order IDs, projected by the server for both current and historical records. */

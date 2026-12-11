@@ -44,7 +44,7 @@ const settle = () => act(async () => { await new Promise(resolve => setTimeout(r
 const person = (id: string, taskId: string) => ({ id, taskId, agentId: `A-${id}`, profileKey: 'codex', responsible: true, active: true,
   revision: 1, startedAt: '2026-09-24T09:00:00Z', endedAt: null, headRunId: null,
   runtime: { displayState: 'idle' as const, reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-    since: null, lastOutputAt: null, activityKind: null, toolName: null } });
+    since: null } });
 const waiting = (id: string, title: string, body: string, turn: string, extra: string[] = []) => taskFixture({ id, title, values: { notes: body }, state: 'waiting',
   log: [logEntry({ id: `${id}-L0` }), ...[turn, ...extra].map((each, n) => logEntry({ id: each, kind: 'reported', toState: n === 0 ? 'waiting' : null,
     at: `2026-09-24T1${n}:00:00Z`, title: `Report ${each}` }))], ball: userBall('review', [turn, ...extra].at(-1)!, at) });

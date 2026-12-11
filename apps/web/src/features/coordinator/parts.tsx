@@ -1,3 +1,4 @@
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { useTranslation } from "react-i18next";
 import { i18n } from "@alpacawork/i18n";
 import type { CoordinatorTurn } from "@/data/coordinator";
@@ -131,7 +132,7 @@ export function TurnWork({ turn }: { turn: Pick<CoordinatorTurn, 'id' | 'at' | '
     <div ref={block} data-answer-steps={running ? undefined : ''} className={cn("scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))] text-xs", !running && ANSWERED_PLACE)}>
     {!worked ? <WorkLine data-ask-thinking step={undefined} idle={t('coordinatorCard.thinking')} end={<WorkSeconds at={turn.at} />} />
       : <button type="button" data-turn-work-line data-working-steps={running ? '' : undefined} aria-expanded={open} onClick={toggle} className={running ? STEPS_BUTTON : ANSWERED_LINE}>
-        {running ? <WorkLine data-ask-thinking step={mine?.steps.at(-1)} idle={t('coordinatorCard.thinking')} label={count === undefined ? undefined : p('now.step.count', { count })}
+        {running ? <WorkLine data-ask-thinking step={mine?.latestStep ?? undefined} idle={t('coordinatorCard.thinking')} label={count === undefined ? undefined : p('now.step.count', { count })}
           className="min-w-0 flex-1 group-hover/steps:text-ink" end={<><WorkSeconds at={turn.at} /><Chevron open={open} /></>} />
         : <><span className="min-w-0 cap-truncate">{count === undefined ? p('now.step.answered') : p('now.step.answeredCount', { count })}</span>
           <Icon name="right" className={cn("size-3 flex-none text-muted transition-transform duration-(--motion-base) group-hover/steps:text-ink", open && "rotate-90")} /></>}</button>}
@@ -191,12 +192,10 @@ function useListedInSight(read: unknown, block: RefObject<HTMLElement | null>) {
 }
 
 /**
- * Why a turn failed: its Run's known cause (the words shared with a Run's failure), else the limit its last AI of the
- * stack stopped on, else what serve recorded.
+ * Why a turn failed: its last Run's recognized cause, or the general failure reason when the cause is unknown.
  */
-export function coordinatorErrorReason({ error, failure, attempts }: Pick<CoordinatorTurn, "error" | "failure" | "attempts">): string {
-  const cause = failure?.cause ?? attempts?.at(-1)?.availability?.cause;
-  if (cause) return causeReason(cause, i18n.getFixedT(null, "ui"));
+export function coordinatorErrorReason({ error, errorCause }: Pick<CoordinatorTurn, "error" | "errorCause">): string {
+  if (errorCause) return causeReason(errorCause.cause, i18n.getFixedT(null, "ui"));
   switch (error) {
     case "attachment_save": return i18n.t("ui:coordinatorCard.error.attachmentSave");
     case "attachment": return i18n.t("ui:coordinatorCard.error.attachment");
@@ -235,7 +234,8 @@ export function Attempts({ turn }: { turn: Pick<CoordinatorTurn, "attempts"> }) 
   if (!attempts.some(attempt => attempt.availability)) return null;
   return <ol data-coordinator-attempts aria-label={t("coordinatorCard.attempts.title")} className="m-0 mt-type-close list-none p-0 text-xs text-muted">
     {attempts.map((attempt, at) => {
-      const label = `${attempt.agent} ${agentLabel(attempt.values.model, attempt.values.effort, attempt.agent)}`;
+      const { modelId, effort } = launchModelAndEffort({ adapter: attempt.adapter ?? attempt.agent, values: attempt.values });
+      const label = `${attempt.agent} ${agentLabel(modelId, effort, attempt.agent)}`;
       return <li key={at} data-attempt={attempt.availability ? "stopped" : "took-over"} className="flex gap-1.5">
         <span className="tabular-nums">{at + 1}.</span>
         <span>{attempt.availability ? t("coordinatorCard.attempts.stopped", { agent: label, reason: limitName(attempt.availability.cause, t) })

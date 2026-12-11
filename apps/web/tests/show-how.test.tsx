@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { useRef, useState } from "react";
-import { useSheetMotion } from "../src/features/reader/TaskSheet";
+import { useTaskSheet } from "../src/features/reader/TaskSheet";
 import { useSwipeAnswer } from "../src/features/reader/swipe-answer";
 import { sheetShowWay, useShowHow } from "../src/lib/show-how";
 import { sheetShare, setSheetShare } from "../src/state/sheets";
 
 /** The guide's motions (show-how), played by the sheet and the card themselves: they change nothing, and a finger ends them. */
 let frames: FrameRequestCallback[] = [], now = 0;
-/** Runs the frames due after `ms` more. */
-const pass = (ms: number) => act(() => { now += ms; const due = frames; frames = []; due.forEach(frame => frame(now)); });
+/** Runs the frames due over `ms` more, a 60 Hz frame apart (a motion's clock steps by frames, not by one long gap). */
+const pass = (ms: number) => act(() => {
+  for (let left = ms; left > 0; left -= 1000 / 60) { now += Math.min(left, 1000 / 60); const due = frames; frames = []; due.forEach(frame => frame(now)); }
+});
 beforeEach(() => {
   frames = []; now = 0;
   vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
@@ -20,7 +22,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function Sheet() {
   const [whole, onWhole] = useState(false);
-  const control = useSheetMotion({ whole, onWhole, onAway() {}, rising: false });
+  const control = useTaskSheet({ whole, onWhole, onAway() {}, rising: false });
   return <div ref={control.frame} data-frame><div data-task-sheet-grip /></div>;
 }
 

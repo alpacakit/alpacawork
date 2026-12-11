@@ -2,7 +2,7 @@ import { projectRows } from './fixture/list-rows.ts';
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Response } from "@playwright/test";
-import { taskViewSchema } from "@alpacawork/contract/control";
+import { taskProjectedFilesSchema } from "@alpacawork/contract/control";
 import { test, expect, open } from "./fixtures.ts";
 import { seedReview, taskFolder } from "./fixture/task-state.ts";
 
@@ -15,18 +15,18 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
   test(`task-folder files and a concise report on ${viewport.name}`, async ({ page, runtime }) => {
     test.setTimeout(60_000);
     const id = "T111";
-    const isTaskView = (response: Response) => {
+    const isTaskFiles = (response: Response) => {
       const url = new URL(response.url());
-      return response.ok() && url.pathname === "/api/task/view" && url.searchParams.get("task") === id;
+      return response.ok() && url.pathname === "/api/task/files" && url.searchParams.get("task") === id;
     };
     await page.setViewportSize(viewport);
-    const initial = page.waitForResponse(isTaskView);
+    const initial = page.waitForResponse(isTaskFiles);
     await open(page, runtime, `?task=${id}`);
-    expect(taskViewSchema.parse(await (await initial).json()).task.files).toEqual([]);
+    expect(taskProjectedFilesSchema.parse(await (await initial).json()).files).toEqual([]);
     // Keep the real screen subscribed before the external write. Observe its
     // refetch after the filesystem watch makes SSE publish the files.
-    const observed = page.waitForResponse(async response => isTaskView(response) &&
-      taskViewSchema.parse(await response.json()).task.files?.length === 7, { timeout: 10_000 });
+    const observed = page.waitForResponse(async response => isTaskFiles(response) &&
+      taskProjectedFilesSchema.parse(await response.json()).files.length === 7, { timeout: 10_000 });
     void observed.catch(() => {});
     const folder = taskFolder(runtime.root, id);
     mkdirSync(join(folder, "images"));
@@ -41,8 +41,8 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     writeFileSync(join(folder, "images", "screen-desktop-dark.png"), image);
     mkdirSync(join(folder, "work"));
     writeFileSync(join(folder, "work", "log.txt"), "Work log");
-    const before = taskViewSchema.parse(await (await observed).json());
-    expect(before.task.files?.map(file => file.name)).toEqual(
+    const before = taskProjectedFilesSchema.parse(await (await observed).json());
+    expect(before.files.map(file => file.name)).toEqual(
       ["files/old.txt", "images/chart.png", "images/screen-desktop-dark.png", "images/screen-desktop-light.png",
         "notes/plan.md", "report.md", "work/log.txt"]);
     const reader = page.getByRole("complementary", { name: "Full text of the task" });

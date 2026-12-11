@@ -3,11 +3,10 @@ import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
-import { useAttachmentBytes } from "@/data/queries";
 import { taskFileUrl, taskFilesLink } from "@/data/task-file-url";
 import type { TaskDetail } from "@/data/types";
 import {
-  WORK_FOLDER, baseName, folderOf, folderSheet, isMedia, listFolder, mediaKind, showable, visibleFileMedia,
+  WORK_FOLDER, baseName, folderOf, folderSheet, isMedia, listFolder, mediaKind, visibleFileMedia,
   type ListedFile, type MediaSet, type TaskFile,
 } from "@/domain/task-files";
 import { viewerAddress } from "@/domain/viewer-target";
@@ -19,8 +18,9 @@ import { useViewStore } from "@/state/view-store";
 import { openView } from "../viewer/Viewer";
 import { SummaryCounts, useDiffNaming } from "../diff/DiffPages";
 import { DiffTitle } from "../diff/commits";
-import { UrlImageSlider, useOpenUrlImage, type SliderImage } from "../ImageSlider";
+import { UrlImageSlider, useOpenUrlImage } from "../ImageSlider";
 import { AudioTile, VideoPoster } from "../TaskMedia";
+import { fileMediaSlide, taskMediaSource } from "./file-media";
 import { useFileShelves } from "./file-shelves";
 
 /**
@@ -45,7 +45,6 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   const { t } = useTranslation("reader");
   const [shown, setShown] = useState(100);
   const openImage = useOpenUrlImage();
-  const maxBytes = useAttachmentBytes();
   const shelves = useFileShelves(task)!;
   const top = useMemo(() => listFolder("", shelves.deliverables).folders.filter(item => item.path !== WORK_FOLDER), [shelves]);
   const sheet = useMemo(() => folderSheet(shelves, folder), [shelves, folder]);
@@ -58,19 +57,13 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   const documents = useMemo(() => rest.filter(file => !isMedia(file.name)), [rest]);
   const sets = useMemo(() => visibleFileMedia(rest), [rest]);
   const slides = useMemo(() => {
-    const images: SliderImage[] = [];
-    for (const { file, label } of listed) if (isMedia(file.name)) images.push({
-      id: file.name, path: file.name, alt: label, src: taskFileUrl(task.id, file.name, file.revision), showable: showable(file, maxBytes),
-    });
-    for (const set of sets) for (const item of set.items) images.push({
-      id: item.file.name,
-      path: item.file.name,
-      alt: set.single ? baseName(item.file.name) : [set.label, versionOf(item, set, t)].filter(Boolean).join(" "),
-      src: taskFileUrl(task.id, item.file.name, item.file.revision),
-      showable: showable(item.file, maxBytes),
-    });
-    return images;
-  }, [listed, sets, t, task.id, maxBytes]);
+    const slide = (file: TaskFile, alt: string) => fileMediaSlide(file.name, alt, taskMediaSource(task.id, file.name, file));
+    return [
+      ...listed.filter(({ file }) => isMedia(file.name)).map(({ file, label }) => slide(file, label)),
+      ...sets.flatMap(set => set.items.map(item => slide(item.file, set.single ? baseName(item.file.name)
+        : [set.label, versionOf(item, set, t)].filter(Boolean).join(" ")))),
+    ].filter(item => item !== null);
+  }, [listed, sets, t, task.id]);
   // The work files' list holds files outside work/ too: those keep their whole path.
   const relative = (name: string) => name.startsWith(folder) ? name.slice(folder.length) : name;
   return <section aria-label={task.title} className="flex flex-col gap-5 pt-2">
@@ -208,8 +201,7 @@ function WrittenAt({ at }: { at: string }) {
 
 /** A picture of a file, or a quiet placeholder when it cannot be shown here. */
 function Thumb({ task, file, className }: { task: TaskDetail; file: TaskFile; className?: string }) {
-  const maxBytes = useAttachmentBytes();
-  if (!showable(file, maxBytes))
+  if (file.readable === false)
     return <span className={cn("grid place-items-center text-muted", className)}><Icon name="image" className="size-5" /></span>;
   const kind = mediaKind(file.name);
   if (kind === "audio") return <AudioTile className={cn(className, "aspect-square")} />;

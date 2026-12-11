@@ -22,7 +22,7 @@ export const FaceSkeleton = memo(function FaceSkeleton({ look, span, bucket }: {
   const { tasks, usage, days, series } = standIn(span, bucket);
   const none = () => {};
   return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton="analysis" data-face-skeleton>
-    <div inert>{look === "tasks" ? <TasksLook view={tasks} span={span} root={null} days={days} open={none} zone="" live={false} />
+    <div inert>{look === "tasks" ? <TasksLook view={tasks} current={false} span={span} root={null} days={days} open={none} zone="" live={false} />
       : <UsageLook view={usage} span={span} root={null} tasks={tasks} days={days} open={none} zone="" series={series} live={false} />}</div>
   </div>;
 }, (before, next) => before.look === next.look && before.bucket === next.bucket && sameSpan(before.span, next.span));
@@ -39,16 +39,23 @@ function standIn(span: Span, bucket: Bucket) {
   const previous = whole ? null : { from: addDays(days.from, -length), to: addDays(days.from, -1) };
   const head = { timeZone: "UTC", today: last, firstDay, project: null, period: days, previous };
   const counts = { passed: 8, reworked: 2, stopped: 1, doneUnaccepted: 0, accepted: 10, finished: 11, share: 0.8 };
+  const waitingForUser = { review: 8, answer: 5 };
+  const waitAges = { under1Day: 5, from1To3Days: 4, from3To7Days: 3, atLeast7Days: 1 };
+  const judgments = { answers: 6, accepts: 10, sendBacks: 3, stops: 2 };
   const accepted = { leadMedianMs: 3_600_000, submits: 12, questions: 3, prs: 4, time: { review: 3_600_000, answer: 600_000, ai: 7_200_000, other: 1_800_000 },
     waits: { away: 0, otherTasks: 0, thisTask: 0 }, answerItems: { total: 0, choice: 0, recommended: 0, recommendable: 0, other: 0, stop: 0, unmatched: 0 }, decisions: { total: 0, unclassifiedInstructions: 0, taken: [], causes: [], aspects: [], by: { user: { taken: [], causes: [], aspects: [] }, ai: { taken: [], causes: [], aspects: [] } } }, questionsReplaced: 0, noQuestions: 0, passedNoQuestions: 0,
     rounds: { first: { ms: 0, tokens: 0 }, later: { ms: 0, tokens: 0 } } };
   const used: AnalysisUsageCounts = { launches: 120, runMs: 36_000_000, live: 0, newConversations: 12,
-    tokens: { output: 1_000_000, input: 2_000_000, cache: 40_000_000 }, tokensUnknown: 0, tasks: 11 };
+    tokens: { output: 1_000_000, input: 2_000_000, cache: 40_000_000 }, tokensUnknown: 0, tasks: 11, wasted: { stopped: 0, stalled: 0 } };
   const points: { from: string; to: string; complete: boolean }[] = [];
   for (let day = firstDay; day <= last; day = addDays(day, bucket === "day" ? 1 : bucket === "week" ? 7 : 30))
     points.push({ from: day, to: day, complete: true });
   const tasks: TasksView = { head, counts: { value: counts, previous: previous && counts }, accepted: { value: accepted, previous: previous && accepted },
-    ever: whole ? null : { counts, accepted }, series: { bucket, points: points.map(point => ({ ...point, counts, accepted })) },
+    judgments: { value: judgments, previous: previous && judgments },
+    waitingForUser: { value: waitingForUser, previous: previous && waitingForUser },
+    waitAges: { value: waitAges, previous: previous && waitAges },
+    ever: whole ? null : { counts, accepted, judgments, waitingForUser, waitAges },
+    series: { bucket, points: points.map(point => ({ ...point, counts, accepted, judgments, waitingForUser, waitAges })) },
     grass: { from: firstDay, finished: Array.from({ length: daysBetween(addDays(firstDay, -6), last) }, () => 1) }, breakdown: null, activeWork: [],
     unfinished: { tasks: 0, time: { review: 0, answer: 0 }, waits: { away: 0, otherTasks: 0, thisTask: 0 } } };
   const usage: UsageView = { head, counts: { value: used, previous: previous && used }, ever: whole ? null : used,

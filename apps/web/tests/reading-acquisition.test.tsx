@@ -16,7 +16,7 @@ import { createWorkspaceStore, WorkspaceContext } from '../src/data/workspace-st
 import { useReaderRestoration } from '../src/features/reader/reading-restoration';
 import { noteReaderPosition, noteReaderScroll, readerHistoryPosition } from '../src/state/reader-position';
 import { useViewStore, type ReaderPane } from '../src/state/view-store';
-import { dto, indexOf, tree, viewsOf } from './fixtures';
+import { dto, filesOf, indexOf, tree, viewsOf } from './fixtures';
 
 // Position capture is an input from reader-position, exactly as in reading-restoration.test.tsx. No read-model,
 // query, resource, retry or restoration result is mocked. jsdom is not evidence of PWA/layout/180px repair.
@@ -44,13 +44,15 @@ async function fixture() {
   const index = indexOf(value), view = viewsOf(value).find(view => view.task.id === 'T1')!;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, networkMode: 'always' } } });
   clients.push(client); receiveFullIndex(client, index);
-  const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(response(view));
+  const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(response(filesOf(value.tasks[0]!)));
+  await client.fetchQuery(resources.taskFiles(index.root, 'T1'));
+  fetch.mockResolvedValue(response(view));
   const options = resources.taskView(index.root, 'T1');
-  await client.fetchQuery(options); // The held value and its proof came through the real resource GET.
+  await client.fetchQuery(options); // The held values and their proofs came through the real resource GETs.
   const query = readQuery(client, options.queryKey)!;
   const mapped = mapWorkspace(index, { checkpoint: { at: new Date(0).toISOString(), tasks: {} }, reads: {}, firstSeen: new Map() });
-  const store = createWorkspaceStore({ ...mapped, people: indexPeople(index), drawing: { root: index.root, restoredAt: null }, info: {
-    root: index.root, rev: index.rev, checkpointAt: new Date(0).toISOString(), writable: index.writable,
+  const store = createWorkspaceStore({ ...mapped, people: indexPeople(index), workingTurns: index.workingTurns, finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null }, info: {
+    root: index.root, rev: index.rev, checkpointAt: new Date(0).toISOString(), automationsVersion: index.automationsVersion, writable: index.writable,
     errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles,
     attachmentBytes: value.attachmentBytes, projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
     counts: index.counts, home: index.home,

@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type * as React from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -12,17 +11,17 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { filesOfRead, useAttachmentBytes, useWorkspaceInfo } from "@/data/queries";
+import { useAttachmentBytes, useListedFiles, useWorkspaceInfo } from "@/data/queries";
 import { ApiError } from "@/data/client";
 import { FILE_READ_BYTES, resources } from "@/data/resources";
 import { showable } from "@/domain/task-files";
-import { viewerAddress, viewerCopy, viewerTarget, type ViewerTarget } from "@/domain/viewer-target";
+import { viewerAddress, viewerCopy, viewerTarget, type FileViewerTarget } from "@/domain/viewer-target";
 import { textClip } from "@/lib/clipboard";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { listenSheetPress, pullsFrom } from "@/lib/sheet-press";
 import { leaveSheet, sheetHand, sheetMotion } from "@/lib/sheet-motion";
-import { arise, duration } from "@/lib/motion";
-import { usePanelGoing } from "../panel-going";
+import { giveFocusBackLater, openerChain } from "@/lib/focus-return";
+import { useSurfaceDocument } from "@/lib/surface";
 import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
 import { closeView } from "@/state/history-step";
@@ -35,6 +34,8 @@ import { FileLinkAnchor } from "../FileLinkAnchor";
 import { groupFiles } from "../diff/diff-files";
 import { readsSideBySide, viewerLayout } from "./viewer-layout";
 import { chooseLook, useLookChoice } from "./viewer-look";
+import { ViewerDesktopBack, ViewerDesktopClose, ViewerPanel, type ViewerPlace } from "./ViewerPanel";
+import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "./reading";
 
 /**
  * What the viewer shows of what it read, a diff and a file alike: its pages (a diff's files; a file is one), read open
@@ -69,34 +70,41 @@ export type ViewerDocument =
 /** Opens a file in the viewer over the reader: a Task's file (relative path) or one of its code locations (absolute). */
 export const openView = (owner: string, path: string) => useViewStore.getState().setView(viewerAddress(owner, path));
 
-/**
- * Where a computer reads it: in the list's place beside the docked reader (`page`), which stays where it was read, or
- * over the reader's reports under its head while the reader takes the whole screen (`reader`: Workbench decides).
- */
-export type ViewerPlace = "page" | "reader";
-
-/**
- * The file the URL names (`view`). On a phone it is read over the page, the whole screen; on a computer where `place`
- * says. It is a surface the URL holds, as a picture is: opening it is a step of its own, so Back closes it; its × and
- * Escape close it (closeView). What it reads is read when it opens (and once a reload opens it again): a Task's saved
- * diff or file, or a file of the Task's code locations now.
- */
-export function UrlViewer({ renderProse, onFollow, place }: { renderProse: (text: string) => ReactNode; onFollow: (id: string) => void; place: ViewerPlace }) {
+/** The URL names the viewer's content, and its current browser entry keeps the place being read. */
+export function UrlViewer({ task, renderProse, onFollow, place }: Reading & { task: { id: string }; place: ViewerPlace }) {
   const address = useViewStore(state => state.view);
-  const narrow = useNarrow();
   const target = address ? viewerTarget(address) : null;
-  if (!target) return null;
+  if (!address || target?.kind !== "file") return null;
+  return <OpenViewer key={task.id} target={target} address={address} place={place} renderProse={renderProse} onFollow={onFollow} />;
+}
+
+function OpenViewer({ target, address, place, renderProse, onFollow }: Reading & {
+  target: FileViewerTarget; address: string; place: ViewerPlace;
+}) {
+  const at = useSurfaceDocument();
+  const { t } = useTranslation("reader");
+  const entry = useViewerEntry();
+  const sheet = useNarrow() && at === document;
+  const [opener] = useState(() => openerChain(at.activeElement));
+  // An opener belongs to the frame, through content and responsive changes. A new surface can take focus first.
+  useLayoutEffect(() => () => giveFocusBackLater(opener, at.defaultView), [at, opener]);
   const reading = { renderProse, onFollow };
-  // A computer's stays one surface while one file follows another in it (the Files tab's rows beside it): only what it reads changes.
-  return narrow ? <ViewerDialog key={address} target={target} reading={reading} />
-    : <ViewerPanel address={address!} target={target} place={place} reading={reading} />;
+  const key = entry ?? address;
+  if (sheet) return <ViewerEntryId key={key} value={entry}>
+    <ViewerDialog target={target} reading={reading} address={address} />
+  </ViewerEntryId>;
+  return <ViewerPanel kind={target.reads} label={t("viewer.label")} place={place}>
+    <ViewerEntryId key={key} value={entry}>
+      <FileViewer target={target} reading={reading} desktop={place} address={address} />
+    </ViewerEntryId>
+  </ViewerPanel>;
 }
 
 /** What the viewer draws what it read with: a diff's prose, and where a task reference in a drawn file goes. */
 type Reading = { renderProse: (text: string) => ReactNode; onFollow: (id: string) => void };
 
 /** What the viewer read, as it is laid out: its document once read, why it cannot be, a report diff's versions. */
-function useViewerRead(target: ViewerTarget, { renderProse, onFollow }: Reading) {
+function useViewerRead(target: FileViewerTarget, { renderProse, onFollow }: Reading) {
   // Where it is read from is the only difference before the pages: a Task's file, or a file of its code locations.
   const fromTask = useTaskFile(target, target.where === "task"), fromCode = useCodeFile(target, target.where === "code");
   const { text, failure, range, file, letters, original } = target.where === "task" ? fromTask : fromCode;
@@ -127,13 +135,15 @@ type Read = { text: string | null | undefined; failure: ReactNode | null; range:
   /** Its letters as read, however it is drawn (null: none read); and its address where it is there to save (null: it is not). */
   letters: string | null; original: string | null };
 
-function useTaskFile(target: ViewerTarget, enabled: boolean): Read {
+function useTaskFile(target: FileViewerTarget, enabled: boolean): Read {
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
   const maxBytes = useAttachmentBytes();
   const view = useQuery({ ...resources.taskView(root, target.owner), enabled });
-  const task = view.data?.task, files = view.data && filesOfRead(view.data);
-  const file = files?.find(each => each.name === target.path);
+  const listed = useQuery({ ...resources.taskFiles(root, target.owner), enabled });
+  const [listing] = useListedFiles(root, [{ owner: target.owner, path: target.path, enabled }]);
+  const task = view.data?.task, files = listed.data?.files;
+  const file = listing?.state === "found" ? listing.file : undefined;
   const readable = enabled && !!file && file.readable !== false && showable(file, maxBytes) && file.size <= FILE_READ_BYTES;
   const range = useDiffNaming(target.owner, target.reads === "diff" ? file : undefined);
   const fromText = target.reads === "diff" || drawnFromText(fileReading(target.path));
@@ -150,8 +160,9 @@ function useTaskFile(target: ViewerTarget, enabled: boolean): Read {
   // Why it cannot be shown, in the body's place: no such file, one that cannot be read, one too large to show or not
   // text (these two with the file itself to open).
   const original = file && <FileLinkAnchor link={taskFileLink(target.owner, file, maxBytes)} />;
-  // Missing by the list read, whatever a later read of it did; with none read, by its failure.
-  const failure = (view.data ? !file : view.isError) ? <Message tone="caution" icon="file" title={t("viewer.missing")} />
+  // Missing as the list read says (listedFile); a list that could not be read says so and is read again.
+  const failure = listing?.state === "missing" ? <Message tone="caution" icon="file" title={t("viewer.missing")} />
+    : listing?.state === "failed" ? <ReadFailure what={t("viewer.cannotOpen")} error={listing.error} retry={listing.retry} />
     : file?.readable === false ? <ReadFailure what={t("ruleTab.readFailed")} note={t("ruleTab.readFailedHelp")} />
     : file && !readable ? <Message tone="caution" icon="file" title={t("viewer.tooLarge")} description={original} />
     : fromText && text.data === null && file ? <NotText link={savedFileLink(taskFileUrl(target.owner, file.name, file.revision))} />
@@ -162,7 +173,7 @@ function useTaskFile(target: ViewerTarget, enabled: boolean): Read {
     original: file && file.readable !== false ? taskFileUrl(target.owner, file.name, file.revision) : null };
 }
 
-function useCodeFile(target: ViewerTarget, enabled: boolean): Read {
+function useCodeFile(target: FileViewerTarget, enabled: boolean): Read {
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
   const text = useQuery({ ...resources.codeFile(root, target.owner, target.path), enabled });
@@ -180,9 +191,8 @@ function useCodeFile(target: ViewerTarget, enabled: boolean): Read {
  * A phone's viewer: the whole screen over the page. A finger takes it down as it takes a phone's sheet down
  * (useSlideAway), and closed by any way, it goes down as a sheet goes.
  */
-function ViewerDialog({ target, reading }: { target: ViewerTarget; reading: Reading }) {
+function ViewerDialog({ target, reading, address }: { target: FileViewerTarget; reading: Reading; address: string }) {
   useEscapeLayer(true, ESCAPE_LAYER.image, () => closeView());
-  const { doc, failure, range, takes } = useViewerRead(target, reading);
   const inside = useSlideAway();
   return <DialogPrimitive.Root open onOpenChange={next => { if (!next) closeView(); }}>
     <DialogContent aria-describedby={undefined} data-viewer={target.reads} data-diff-viewer={target.reads === "diff" ? "" : undefined}
@@ -190,9 +200,9 @@ function ViewerDialog({ target, reading }: { target: ViewerTarget; reading: Read
         // Held by a finger, it has a sheet's top edge and shadow (SHEET_SURFACE), so it parts from what it uncovers; the
         // edge's room is kept unseen at rest, so what it shows does not move as it is taken. What it uncovers is not
         // dimmed (a sheet dims nothing): over a phone it hides the dialog's dimming, which only showed as it was taken.
-        className="flex animate-none! flex-col overflow-hidden narrow:h-dvh narrow:max-h-none narrow:w-screen narrow:max-w-none narrow:rounded-none narrow:border-x-0 narrow:border-b-0 narrow:border-t-hairline narrow:border-t-transparent narrow:data-sheet-held:border-t-lit-line narrow:data-sheet-held:shadow-float narrow:[[data-slot=dialog-overlay]:has(+&)]:bg-transparent">
+        className="flex animate-none! flex-col overflow-hidden narrow:inset-y-0 narrow:m-0 narrow:h-dvh narrow:pt-(--screen-top) narrow:max-h-none narrow:pb-(--screen-foot) narrow:w-screen narrow:max-w-none narrow:rounded-none narrow:border-x-0 narrow:border-b-0 narrow:border-t-hairline narrow:border-t-transparent narrow:data-sheet-held:border-t-lit-line narrow:data-sheet-held:shadow-float narrow:[[data-slot=dialog-overlay]:has(+&)]:bg-transparent">
       <div ref={inside} className="contents" />
-      <ViewerBody doc={doc} failure={failure} range={range} takes={takes} target={target} desktop={null} address={null} />
+      <FileViewer target={target} reading={reading} desktop={null} address={address} />
     </DialogContent>
   </DialogPrimitive.Root>;
 }
@@ -210,12 +220,12 @@ function useSlideAway() {
   const surface = inside?.closest<HTMLElement>('[data-slot="dialog-content"]') ?? null;
   useLayoutEffect(() => {
     if (!surface) return;
-    const motion = sheetMotion(surface, { most: () => innerHeight, bottom: () => innerHeight, stand: () => innerHeight });
+    const motion = sheetMotion(surface);
     // Back at rest it takes the screen's height again as it changes (h-dvh), not the height it was let go at.
     const whole = () => { surface.style.height = ""; };
     const hand = sheetHand(motion, { pull: true, stand: () => innerHeight, rests: () => null, rested: whole,
       land: (landing, speed) => { if (landing.to === "away") { sent.current = speed; closeView(); } else motion.settle(innerHeight, whole, () => innerHeight, speed); } });
-    const stop = listenSheetPress(surface, (event, target) => pullsFrom(event, target, surface) ? { press: hand, capture: surface } : null);
+    const stop = listenSheetPress(surface, (event, target) => pullsFrom(event, target, surface) ? hand : null);
     return () => {
       // It goes down from where it is drawn now (a finger's hand still holding it there), before it is put back.
       if (!useViewStore.getState().view && matchMedia(NARROW_QUERY).matches) leaveSheet(surface, sent.current);
@@ -225,62 +235,21 @@ function useSlideAway() {
   return setInside;
 }
 
-/**
- * A computer's viewer. Beside the docked reader (`page`) it stands right of it, in the room the reader leaves as it
- * moves to the screen's left (Reader), a surface of the page as the reader is: the same edges, corners, top and shadow,
- * the reader's gap between them (the list and its bar go out of sight once the reader is over them: Workbench). It
- * rises into that room as the reader leaves it, and sinks as it closes, the reader moving back (styles.css, Panel).
- * In either place it runs to the screen's foot, as the list does. Beside the reader it stands at the window's right edge,
- * which the coordinator stays left of (frame.ts besidePanel); over the reader, what stands over that foot (the
- * coordinator's input, the task's actions) only adds room at the end of what scrolls (data-viewer-scroll), so its last
- * line comes clear of them.
- * As it opens, the keys go to what it reads (Pages), so j, k and the arrows work at once; closed, they go back to what
- * opened it (a report's "Open the diff") when that is still there.
- */
-function ViewerPanel({ address, target, place, reading }: { address: string; target: ViewerTarget; place: ViewerPlace; reading: Reading }) {
-  const { t } = useTranslation("reader");
-  // A surface of the page, not over it: a menu opened over it closes first on Escape.
-  useEscapeLayer(true, ESCAPE_LAYER.dialog, () => closeView());
+function FileViewer({ target, reading, desktop, address }: {
+  target: FileViewerTarget; reading: Reading; desktop: ViewerPlace | null; address: string;
+}) {
   const { doc, failure, range, takes } = useViewerRead(target, reading);
-  const panel = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-    panel.current?.focus({ preventScroll: true });
-    // Beside the reader, it rises into the room the reader leaves, the reader leading (styles.css, Panel).
-    if (place === "page") arise(panel.current, { step: "slow", delay: duration("fast") / 2 });
-    // Closed, the keys go back to what opened it, unless they were already taken elsewhere (⌘K's search).
-    const box = panel.current;
-    return () => {
-      const at = document.activeElement;
-      if (opener?.isConnected && (!at || at === document.body || box?.contains(at))) opener.focus({ preventScroll: true });
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- as it opens
-  }, []);
-  // Closed (its ×, Escape, Back alike), beside the reader it sinks the way it rose.
-  usePanelGoing(panel, place === "page" ? (now, before) => !!before.view && !now.view : null, "sink", [place]);
-  const section = <section ref={panel} tabIndex={-1} aria-label={t("viewer.label")} data-viewer={target.reads} data-viewer-place={place}
-    data-diff-viewer={target.reads === "diff" ? "" : undefined}
-    className={cn("flex flex-col overflow-hidden bg-lit outline-none", place === "page"
-      ? "fixed inset-y-window right-window left-[calc(var(--window-fit)+var(--spacing-window)*2)] z-(--layer-view) rounded-pane border-hairline border-lit-line shadow-float"
-      : "absolute inset-0 z-3")}>
-    <ViewerBody key={address} doc={doc} failure={failure} range={range} takes={takes} target={target} desktop={place} address={address} />
-  </section>;
-  // Out of the reader's box, under the page's own frame, where the reader's width is known (--window-fit).
-  return place === "page" ? createPortal(section, document.querySelector("[data-page]") ?? document.body) : section;
-}
-
-function ViewerBody({ doc, failure, range, takes, target, desktop, address }: { doc: ViewerDocument | null; failure: ReactNode | null; range: Read["range"];
-  takes: Takes; target: ViewerTarget; desktop: ViewerPlace | null; address: string | null }) {
-  if (doc?.kind === "pages") return <Pages doc={doc} range={range} takes={takes} desktop={desktop} address={address} copy={viewerCopy(target)} />;
+  const attach = useViewerScroll(useViewerReading());
+  if (doc?.kind === "pages") return <Pages doc={doc} range={range} takes={takes} desktop={desktop} address={desktop ? address : null} copy={viewerCopy(target)} />;
   // A diff being read is named by its counts once read: until then its head keeps its height with no title, rather
   // than its file's name for a moment (a diff file's name says nothing to its reader).
-  const reading = target.reads === "diff" && !doc && !failure;
+  const pendingDiff = target.reads === "diff" && !doc && !failure;
   return <div data-viewer-pages="" className="flex h-full min-h-0 flex-col">
-    <ViewerHead desktop={desktop} takes={takes} title={reading ? <span aria-hidden="true" className="invisible">0</span> : <FileTitle path={target.path} />}
+    <ViewerHead desktop={desktop} takes={takes} title={pendingDiff ? <span aria-hidden="true" className="invisible">0</span> : <FileTitle path={target.path} />}
       // A computer's head keeps the row its diff's reading and looks will stand on, so its rule does not move as they come.
-      nav={reading && desktop ? <span aria-hidden="true" className="h-6" /> : undefined}
-      below={<HeadLine path={reading ? null : target.path} copy={viewerCopy(target)} range={range} desktop={!!desktop} />} />
-    <div data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto p-4 narrow:p-3">{doc?.content ?? failure ?? <RegionSkeleton shape="text" />}</div>
+      nav={pendingDiff && desktop ? <span aria-hidden="true" className="h-6" /> : undefined}
+      below={<HeadLine path={pendingDiff ? null : target.path} copy={viewerCopy(target)} range={range} desktop={!!desktop} />} />
+    <div ref={attach} data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto p-4 narrow:p-3">{doc?.content ?? failure ?? <RegionSkeleton shape="text" />}</div>
   </div>;
 }
 
@@ -307,19 +276,17 @@ const HEAD_ENTRY = "flex h-6 min-h-0 flex-none items-center gap-1 rounded-sm px-
 function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }: { title: ReactNode; actions?: ReactNode; below: ReactNode; nav?: ReactNode;
   takes: Takes; desktop: ViewerPlace | null; named?: boolean; under?: ReactNode }) {
   const { t } = useTranslation();
-  const { t: tr } = useTranslation("reader");
   const Title = desktop ? "h2" : DialogTitle;
   const taken = (takes.text !== null || takes.save) && <HeadTakes takes={takes} words={!!desktop} />;
   if (desktop) {
     const tools = (nav || actions || taken) && <div data-viewer-tools="" className="-ms-2 flex min-h-9 items-center gap-1 py-1.5">
       {nav}<span className="flex min-w-0 flex-1 items-center justify-end gap-2">{taken}{actions}</span></div>;
-    const close = tr("viewer.close");
     // A diff named by its commits leads with that name beside its ×, then how much it changes (`below`), then its tools.
     if (named) return <div data-viewer-head="" className="sticky top-0 z-1 flex-none border-b border-rule bg-lit px-4 pt-head-room pb-1">
       <div className="flex min-h-head min-w-0 items-start gap-1">
+        <ViewerDesktopBack />
         <Title className="m-0 min-w-0 flex-1 pt-1 text-ink">{title}</Title>
-        <Button variant="ghost" size="icon" data-viewer-close="" aria-label={close} title={close} className={HEAD_MARK}
-          onClick={() => closeView()}><Icon name="close" /></Button>
+        <ViewerDesktopClose />
       </div>
       <div data-viewer-source="" className="flex min-h-7 min-w-0 items-center gap-1 text-xs text-muted">{below}</div>
       {tools}
@@ -327,9 +294,9 @@ function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }
     </div>;
     return <div data-viewer-head="" className="sticky top-0 z-1 flex-none border-b border-rule bg-lit px-4 pt-head-room pb-1">
       <div className="flex min-h-head min-w-0 items-center gap-1 text-xs text-muted">
+        <ViewerDesktopBack />
         <div data-viewer-source="" className="flex min-w-0 flex-1 items-center gap-1">{below}</div>
-        <Button variant="ghost" size="icon" data-viewer-close="" aria-label={close} title={close} className={HEAD_MARK}
-          onClick={() => closeView()}><Icon name="close" /></Button>
+        <ViewerDesktopClose />
       </div>
       <Title className="m-0 mt-[7px] mb-1 flex min-w-0 items-baseline gap-x-2 text-xl text-ink [overflow-wrap:anywhere]">{title}</Title>
       {tools}
@@ -442,14 +409,21 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
   const layout = viewerLayout(pages.length, doc.lines);
   const ordered = useMemo(() => groupFiles(pages).flatMap(group => group.files), [pages]);
   const [viewed, setViewed] = useViewed(address);
-  const [commitsOpen, setCommitsOpen] = useState(false);
+  const position = useViewerReading();
+  const attach = useViewerScroll(position);
+  const [commitsOpen, setCommitsOpen] = useState(position.initial?.commits ?? false);
+  const toggleCommits = () => {
+    setCommitsOpen(!commitsOpen);
+    position.note({ commits: !commitsOpen });
+  };
   // On a computer it starts where the reading was left: the pages marked read closed, the first not yet read open (and
   // brought to the top below), even where the others start on their closed headings, for what is read first is a
   // change, not a list of names. A phone's screen is a list of names first (its headings are its list).
   const firstUnread = desktop ? ordered.find(page => !viewed.has(page.key)) : undefined;
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(layout.open ? pages.filter(page => !desktop || !viewed.has(page.key)).map(page => page.key)
-    : firstUnread ? [firstUnread.key] : []));
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(position.initial?.pages ?? (layout.open ? pages.filter(page => !desktop || !viewed.has(page.key)).map(page => page.key)
+    : firstUnread ? [firstUnread.key] : [])));
   const body = useRef<HTMLDivElement>(null);
+  const scrollport = useCallback((node: HTMLDivElement | null) => { body.current = node; attach(node); }, [attach]);
   // How it is read on a computer: as chosen, else side by side once the frame is wide enough (readsSideBySide).
   const choice = useLookChoice();
   const width = useWidth(body, !!desktop);
@@ -466,7 +440,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
   const settled = useRef(() => {});
   useLayoutEffect(() => {
     const frame = body.current;
-    if (!frame || !firstUnread || firstUnread === ordered[0]) return;
+    if (position.initial?.scroll !== undefined || position.initial?.pages || !frame || !firstUnread || firstUnread === ordered[0]) return;
     const align = () => {
       const card = frame.querySelector<HTMLElement>(`[data-page-key="${CSS.escape(firstUnread.key)}"]`);
       if (card) frame.scrollTop += card.getBoundingClientRect().top - frame.getBoundingClientRect().top;
@@ -499,9 +473,11 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
     if (head && frame) keepHeading({ key: page.key, top: head.getBoundingClientRect().top - frame.getBoundingClientRect().top, focus });
   };
   const toggle = (page: ViewerPage, card: HTMLElement) => {
-    const closing = open.has(page.key);
+    const next = new Set(open);
+    if (next.has(page.key)) next.delete(page.key); else next.add(page.key);
     keep(page, card);
-    setOpen(now => { const next = new Set(now); if (closing) next.delete(page.key); else next.add(page.key); return next; });
+    setOpen(next);
+    position.note({ pages: [...next] });
   };
   // Read: it closes, as a page done with, and the next one not yet read opens where it stands, so reading goes on there
   // (a computer's way through a long diff); the last one read closes. Unmarked, it stays open.
@@ -510,7 +486,11 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
     const next = read && desktop ? ordered.slice(ordered.findIndex(each => each.key === page.key) + 1).find(each => !viewed.has(each.key)) : undefined;
     if (next) {
       keep(page, card, next.key);
-      setOpen(now => { const after = new Set(now); after.delete(page.key); after.add(next.key); return after; });
+      const after = new Set(open);
+      after.delete(page.key);
+      after.add(next.key);
+      setOpen(after);
+      position.note({ pages: [...after] });
     } else if (read === open.has(page.key)) toggle(page, card);
   };
   const only = layout.heads ? null : pages[0]!;
@@ -527,7 +507,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
     {source}
   </>;
   const phoneLooks = !desktop && source && <span className="ms-auto">{source}</span>;
-  const list = <div ref={body} tabIndex={desktop ? -1 : undefined} data-viewer-body="" data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto outline-none">
+  const list = <div ref={scrollport} tabIndex={desktop ? -1 : undefined} data-viewer-body="" data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto outline-none">
     {only ? <section data-page={only.path} data-page-key={only.key} className="py-3">{only.body(look)}</section>
       : <div>{ordered.map(page => {
         const shown = open.has(page.key);
@@ -577,7 +557,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
       below={<>
         <span className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-2", !desktop && "text-sm text-muted")}>
           {only ? <>{only.name(false)}<PathCopy path={only.path} className={desktop ? HEAD_MARK : "-me-2"} /></> : doc.counts}
-          <CommitsToggle commits={range.commits} open={commitsOpen} onToggle={() => setCommitsOpen(open => !open)} className={desktop ? undefined : "-ms-1.5"} /></span>
+          <CommitsToggle commits={range.commits} open={commitsOpen} onToggle={toggleCommits} className={desktop ? undefined : "-ms-1.5"} /></span>
         {desktop && <CommandCopy command={range.command} />}{phoneLooks}</>}
       under={commitsOpen && range.commits && <CommitList commits={range.commits} />} />
     {list}

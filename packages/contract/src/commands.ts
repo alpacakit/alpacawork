@@ -3,13 +3,14 @@ import { checkListInput, checkGetInput, checkFolderInput, checkSetInput, checkDe
   checklistTestInput, checkListResultSchema, checkGetResultSchema, checkWriteResultSchema,
   checklistReadResultSchema, checklistAddResultSchema, checklistPreviewSchema, checklistSubmissionSchema } from './checklists.js';
 import { verdictQuestionSchema } from './history-turns.js';
+import { automationOriginSchema } from '@alpacawork/raw/automation';
 import { runSummarySchema } from './run-summary.js';
 import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTaskInput, analysisTasksBreakdownViewSchema, analysisUsageBreakdownViewSchema,
   analysisTraceInput, analysisTraceViewSchema, analysisFindingsInput, analysisFindingsViewSchema, analysisAtInput, analysisAtViewSchema,
   analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
   analysisTasksViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
-  analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues } from './analysis.js';
+  analysisJudgmentValues, analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues, analysisWaitingValues } from './analysis.js';
 import { analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { AGENT_CHECK_MS, agentInspectionInput } from './server-settings.js';
@@ -30,13 +31,24 @@ import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from
 import { attachmentResultSchema, taskGetPlacementSchema, startOrderSchema, taskLifecycleSchema, projectShelfInfoSchema, projectShelfSchema, taskPlanResultSchema, taskWriteResultSchema, taskReportResultSchema,
   taskRequestResultSchema, taskPlacementResultSchema, taskGetRunSchema, controlRunFilesSchema, workspaceUrlSchema } from './control-contract.js';
 import { serverSettingsSchema } from './server-settings.js';
+import {
+  automationIdSchema, automationListInput,
+  AUTOMATION_SIGNAL_DATA_BYTES, automationHookResultSchema, automationInputInput, automationInputResultSchema, automationRunStopInput,
+  automationSignalResultSchema, automationRunInput, automationTargetInput,
+} from './automation.js';
+import {
+  automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationJson, automationProgramInputs, automationProgramListResultSchema,
+  automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
+  automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationReviewResultSchema, automationVersionsResultSchema,
+  AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema,
+} from './automation-program.js';
 import { z } from 'zod';
 import { COORDINATOR_MEMO_LIMIT, coordinatorMemoSchema, coordinatorMemoSetInputSchema, coordinatorMessageSetResultSchema, coordinatorReplyGetInput } from './coordinator-contract.js';
 import { taskValuesAtSchema, taskValuesChangeSchema, fieldGetResultSchema, fieldListResultSchema, fieldSetResultSchema,
   fieldDeleteResultSchema, PROJECT_SCHEMA, PROJECT_SUMMARY, DEFAULT_DIRECTION_FIELDS } from './task-schema.js';
 import { ESTIMATE_MINUTES, MAX_CONTROL_BODY, MAX_DETAIL_LENGTH, MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
 import { ASPECTS, CAUSES, PLACED_AS, REQUEST_DECISIONS, TAKEN, TRIGGERS, REASON_MEANINGS, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
-import { digestSchema, REPORT_TITLE_GUIDE_WIDTH, REPORT_TITLE_MAX_WIDTH, reportStateSchema, runIdSchema, taskIdSchema,
+import { digestSchema, REPORT_TITLE_GUIDE_WIDTH, REPORT_TITLE_MAX_WIDTH, reportStateSchema, runIdSchema, taskIdSchema, titleSchema, instructionSchema,
   taskKindSchema, taskStateSchema } from './fields.js';
 import {
   dependencySetInput, dependencyClearInput, taskReturnsInput, taskValuesInput, taskListInput, taskGetInput, taskCreateInput, taskUpdateInput, taskReportInput,
@@ -52,9 +64,13 @@ export type CommandOption = {
   key: string;
   description: string;
   cliDetail?: string;
+  cliKey?: string;
   kind: 'text' | 'boolean' | 'number' | 'list' | 'file' | 'json';
   max?: number;
+  /** Read the same parameter from a file or stdin, bounded by this many bytes. */
+  fileAlternative?: number;
   jsonFile?: true;
+  relativePath?: true;
   nullable?: true;
   jsonScalar?: true;
   queryCount?: true;
@@ -63,8 +79,8 @@ export type CommandOption = {
   allowZero?: true;
   literalList?: true;
 };
-export function commandFlag(option: Pick<CommandOption, 'key' | 'kind'>): string {
-  return '--' + option.key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()) +
+export function commandFlag(option: Pick<CommandOption, 'key' | 'kind' | 'cliKey'>): string {
+  return '--' + (option.cliKey ?? option.key).replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()) +
     (option.kind === 'file' ? '-file' : '');
 }
 
@@ -77,6 +93,10 @@ export function commandRuleHelp(command: Command, showFlags = false): string[] {
 
 const groups: Readonly<Record<string, string>> = {
   dependency: 'Task execution order',
+  automation: 'Manage work that starts on a schedule or trigger',
+  'automation run': 'Automation runs: list, read, stop, or run once now',
+  'automation destination': 'Named private HTTPS destinations for automations',
+  'automation hook': 'Private HTTP hooks for signal automations',
   project: 'Project management',
   analysis: 'Counted values of finished tasks and AI use, and one task\'s timeline',
   task: 'Tasks: read, plan, request work, report and record',
@@ -103,13 +123,22 @@ const groups: Readonly<Record<string, string>> = {
 export const cliWriteHelp = 'Writes use a fresh operation ID unless you supply --op-id. After an unknown result the CLI tries the same request up to 3 times total within 65 seconds. Specify --op-id to check after process loss. Automatic IDs are not saved. An unknown-result error includes the ID and check command.';
 
 const option = (kind: CommandOption['kind']) =>
-  (key: string, description: string, extra: Pick<CommandOption, 'nullable' | 'local' | 'jsonScalar' | 'queryCount' | 'cliDetail' | 'allowZero'> = {}): CommandOption =>
+  (key: string, description: string, extra: Pick<CommandOption, 'nullable' | 'local' | 'jsonScalar' | 'queryCount' | 'cliDetail' | 'allowZero' | 'fileAlternative'> = {}): CommandOption =>
     ({ key, description, kind, ...extra });
 const text = option('text'), number = option('number'), boolean = option('boolean'), json = option('json');
 const list = (key: string, description: string) =>
   option('list')(key, description, { cliDetail: 'Repeatable or comma-separated.' });
-const file = (key: string, max: number, description: string, jsonFile?: true): CommandOption =>
-  ({ key, description, cliDetail: 'Use an absolute path to a regular UTF-8 file (a pipe such as /dev/fd/N is refused), or - for stdin (one option per command).', kind: 'file', max, jsonFile });
+const file = (key: string, max: number, description: string,
+  options: Pick<CommandOption, 'jsonFile' | 'relativePath'> = {}): CommandOption => ({
+  key, description, kind: 'file', max, ...options,
+  cliDetail: 'Use ' + (options.relativePath ? 'a relative or absolute path' : 'an absolute path') +
+    ' to a regular UTF-8 file (a pipe such as /dev/fd/N is refused), or - for stdin (one option per command).',
+});
+export function commandCliOptions(command: Pick<Command, 'options'>): CommandOption[] {
+  return command.options.filter(option => !option.apiOnly).flatMap(option => option.fileAlternative === undefined ? [option] : [
+    option, { ...file(option.key, option.fileAlternative, option.description), cliKey: option.cliKey },
+  ]);
+}
 const checkProject = text('project', 'Project ID (default: the Run’s project or the project for the current directory)');
 const checklistTask = text('task', 'Task ID (default: the Run’s Task)');
 const checkItem = text('item', 'Checklist item ID');
@@ -149,7 +178,8 @@ const settingsHelp = `language: the screen's language (${uiLocales.join(', ')}).
 /** The snippets, as the screen's Settings and the input's ; list show them. */
 const snippetHelp = `A snippet is a text the user calls in the input by typing ${SNIPPET_MARK} and its key, or the start of its text when it has no key; the text goes into the input as it is. ` +
   `${SNIPPET_PLACEHOLDER} in the text is a part the user fills in each time: Tab, or pressing the part, selects it for the user to type over. ` +
-  'category sorts snippets for the list; one exists while a snippet names it. Keys that differ only in letter case or width are the same key.';
+  'category sorts snippets for the list; one exists while a snippet names it. Keys that differ only in letter case or width are the same key. ' +
+  'uses counts how often the user put a snippet into the input; unseen marks one an AI added that the user has not seen in a list yet; auto marks for good one an AI added on its own judgment (without --source instruction), and the user\'s lists show it so. The lists show unseen ones first, then by uses, then the latest added first.';
 
 type CommandKind = 'read' | 'write' | 'run';
 export type FileBinding = {
@@ -162,19 +192,19 @@ export type FileBinding = {
   body?: 'bytes';
   response?: 'bytes';
 };
-type CommandDetails = {
+type CommandDetails<Output extends z.ZodType = z.ZodType> = {
   cli?: false;
   help?: string;
   cliHelp?: string;
   attachesDiffs?: 'description';
   rules?: readonly InputRule<never>[];
-  output: z.ZodType;
+  output: Output;
   file?: FileBinding;
 };
 type Input = z.ZodObject;
 
-function command<Schema extends Input>(kind: CommandKind, description: string, schema: Schema,
-  options: CommandOption[], details: CommandDetails) {
+function command<Schema extends Input, Output extends z.ZodType>(kind: CommandKind, description: string, schema: Schema,
+  options: CommandOption[], details: CommandDetails<Output>) {
   return { kind, description, schema, options, ...details };
 }
 const filePath = z.string().min(1).max(1024).refine(value =>
@@ -231,12 +261,21 @@ const TASK_VALUES_GUIDE = 'field get';
 const PROJECT_VALUES_GUIDE = `${TASK_VALUES_GUIDE}; a project's own values, ${PROJECT_SCHEMA.join(' and ')}: field list`;
 /** A write's values: only the fields it changes, as `guide` describes them. */
 const valuesFile = (description: string, guide = TASK_VALUES_GUIDE) => file('values', MAX_CONTROL_BODY, `${description}: JSON from field IDs to values. ` +
-  `Omit to keep or use null to clear. Lists replace (${guide})`, true);
+  `Omit to keep or use null to clear. Lists replace (${guide})`, { jsonFile: true });
 const subjectOption = 'Analysis or improvement subject as JSON: {"kind":"cause","key":"long-wait"}, ' +
   '{"kind":"task","task":"T12"}, or {"kind":"period","from":"2026-11-01","to":"2026-11-07"}';
 const urgent = (what: string) => text('urgent', `Why the requester must read ${what} now (one line)`);
 const schemaTask = text('task', 'Task ID. Omit for the Run’s own Task, the resolved project or the default schema.',
   { cliDetail: 'See the cwd rule in alpacawork -h.' });
+
+const automationEventFile = {
+  ...file('syntheticEvent', 2 * 1024 * 1024, 'Synthetic event JSON file', { jsonFile: true, relativePath: true }), cliKey: 'event',
+};
+const automationId = text('automation', 'Automation ID (A<number>)');
+const automationUnder = text('under', 'Project ID (P<number>)');
+const automationName = text('name', 'Automation name');
+const destinationSecret = (key: 'url' | 'header', description: string) =>
+  text(key, description, { fileAlternative: AUTOMATION_DESTINATION_MAX_CHARS * 4 });
 
 const taskReasonViewSchema = z.strictObject({
   log: z.string(), at: z.string(), by: z.enum(['human', 'main', 'placement']),
@@ -252,7 +291,7 @@ const taskGetResultSchema = z.looseObject({
     id: taskIdSchema, kind: taskKindSchema, parentId: taskIdSchema.nullable(), projectId: taskIdSchema,
     title: z.string(), state: taskStateSchema, baseState: taskStateSchema, hold: z.boolean(),
     lifecycle: taskLifecycleSchema, hash: digestSchema, folder: z.string(),
-    values: z.record(z.string(), z.json()).optional(), analysisSubject: analysisSubjectSchema.optional(),
+    values: z.record(z.string(), z.json()).optional(), origin: automationOriginSchema.optional(), analysisSubject: analysisSubjectSchema.optional(),
   }),
   shelf: projectShelfInfoSchema,
   agents: z.array(taskGetPlacementSchema),
@@ -340,7 +379,7 @@ const definitions = {
   'guide': command('read', 'Read a bundled alpacawork skill document',
     z.object({ name: mcpGuideName }).strict(), [text('name', 'Skill file name; start with SKILL.md')],
     { cli: false, output: z.object({ name: mcpGuideName, text: z.string() }).strict() }),
-  'analysis/tasks': command('read', 'Count finished tasks and acceptance totals by period and trend bucket, with lifetime totals, unfinished waits and active analysis work', analysisTasksInput, [
+  'analysis/tasks': command('read', 'Count finished tasks, acceptance totals and user judgments by period and trend bucket, with counts by wait kind and age at the end of each bucket and period (now for today), lifetime totals, unfinished waits and active analysis work', analysisTasksInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),
     text('view', 'breakdown: return the --by breakdown alone'),
   ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema]) }),
@@ -350,10 +389,10 @@ const definitions = {
   ], { output: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema]) }),
   'analysis/list': command('read', 'List the tasks counted in a selected value', analysisListInput, [
     ...analysisScope, ...analysisPeriodOptions, ...analysisUsageFilters,
-    text('set', 'Task set (passed, reworked, stopped, doneUnaccepted: done by its owner without the user accepting, accepted, finished, unfinished: not ended as of now whatever the period, used)'),
+    text('set', 'Task set (passed, reworked, stopped, doneUnaccepted: done by its owner without the user accepting, accepted, finished, unfinished: not ended as of now whatever the period, judged: tasks with user judgments in the selected days, waitingForUser: awaiting your review or answer at the end of the last selected day (now for today), excluding held tasks, used)'),
     text('by', `Breakdown (used: ${analysisUsageGroups}. Other sets: ${analysisTaskGroups})`),
     text('key', 'Key from the selected row. Omit for skill, tool or MCP totals since collection began. Tool and MCP keys are JSON arrays [provider, name]'),
-    text('value', `Per-task value (used: ${analysisUsageValues.join(', ')}. Other sets: ${analysisTaskValues.join(', ')}). Tokens sum output, input and cache. Use calls to sum tool or MCP calls (a skill counts once for each Run that used it) and launches to count each matching Run once`),
+    text('value', `Per-task value (used: ${analysisUsageValues.join(', ')}. Judged: ${analysisJudgmentValues.join(', ')}; stops include holds; omit for all judgments. WaitingForUser: filter by ${analysisWaitingValues.join(', ')}; omit for all waiting tasks. Value is elapsed wait in milliseconds. Other sets: ${analysisTaskValues.join(', ')}). Tokens sum output, input and cache. Wasted tokens reflect the current state of each Run's task and its ancestors in the analysis unit: wastedStopped for stopped tasks, wastedStalled for tasks on hold or awaiting review, and wasted for both. Use calls to sum tool or MCP calls (a skill counts once for each Run that used it) and launches to count each matching Run once`),
     text('cursor', 'Cursor from the preceding page'), number('limit', 'Maximum rows per page (up to 100)'),
   ], { output: analysisUnitListSchema }),
   'analysis/task': command('read', 'Read the analysis values behind one task', analysisTaskInput, [
@@ -403,7 +442,7 @@ const definitions = {
     'time and waits follow the rule of analysis task (an open question to the user counts even while an AI works); for a top-level task they are the same numbers.',
     'Step-level values (toolMs, thinkingMs, stepWorkMs) and thinking spans need every Run\'s step times; coverage.steps.unknown names the Runs without them: ' +
     Object.entries(ANALYSIS_STEPS_MISSING_MEANINGS).map(([reason, meaning]) => `${reason}, ${meaning}`).join('; ') + '.',
-    'url is the screen\'s address of the same scene, relative to the screen. Read a span\'s records with run get, run steps --step, task get --question.') }),
+    'Read a span\'s records with run get, run steps --step, task get --question.') }),
   'analysis/findings': command('read', 'Find places in one task\'s timeline worth a look, each by a fixed rule with its threshold and the ' +
     'records it stands on, the longest first; always over the task and every task under it', analysisFindingsInput, [
     ...analysisTimelineScope, list('rules', `Rules to apply (${analysisFindingRules.join(', ')}; default: all)`),
@@ -435,6 +474,89 @@ const definitions = {
     'files/work: md, txt, json, csv, html up to 1 MiB each; node_modules is excluded.',
     'Each match shows one excerpt (about 80 characters), its source and other match count; ancestors have none.',
     'Unreadable sources appear in errors; extension/size exclusions are not errors.') }),
+  'automation/operate': command('write', 'Use this run’s automation SDK grant', automationProgramInputs.operate,
+    [text('operation', 'SDK operation name'), json('input', 'Operation input as JSON')], { cli: false, output: automationJson }),
+  'automation/types': command('read', 'Write SDK types and complete examples to a directory', emptyInput,
+    [text('dir', 'Local destination directory', { local: true })], { output: z.strictObject({ declarations: automationDeclarationsSchema,
+      examples: z.array(z.strictObject({ name: z.string(), files: automationBundleSchema })) }) }),
+  'automation/get': command('read', 'Read an automation with its latest and running versions', automationTargetInput, [automationId],
+    { output: automationProgramViewResultSchema }),
+  'automation/list': command('read', 'List automations, optionally in one project', automationListInput, [automationUnder, { ...text('cursor', 'Automation list checkpoint'), apiOnly: true }],
+    { output: automationProgramListResultSchema }),
+  'automation/calendar': command('read', 'Read scheduled times and completed runs in a calendar range', automationProgramInputs.calendar,
+    [automationUnder, text('start', 'Inclusive UTC timestamp'), text('end', 'Exclusive UTC timestamp')], { output: automationCalendarSchema }),
+  'automation/versions': command('read', 'Read the saved versions', automationTargetInput, [automationId],
+    { output: automationVersionsResultSchema }),
+  'automation/run/list': command('read', 'Read runs newest first, optionally by project, automation or task', automationProgramInputs.runs,
+    [automationId, taskId, automationUnder, { ...text('ids', 'Comma-separated automation IDs'), apiOnly: true },
+      number('limit', 'Maximum runs (default 50, maximum 200)'), number('before', 'Run numbers below this number in one automation'),
+      text('cursor', 'Cursor from the previous page')],
+    { output: automationProgramRunsViewSchema }),
+  'automation/run/get': command('read', 'Read an automation run and its retained reference data', automationRunInput,
+    [automationId, number('number', 'Run number within the automation')], { output: automationProgramRunViewSchema }),
+  'automation/trial-candidates': command('read', 'Read recent event choices and one input example for an automation trial',
+    automationProgramInputs.trialCandidates, [automationId, text('version', 'Saved version digest')], { output: automationTrialCandidatesResultSchema, cli: false }),
+  'automation/trial-candidate-detail': command('read', 'Read display fields for one retained signal', automationProgramInputs.trialCandidateDetail,
+    [automationId, text('version', 'Saved version digest'), text('event', 'Retained signal reference')],
+    { output: automationTrialCandidateDisplaySchema, cli: false }),
+  'automation/preview': command('write', 'Preview the trigger and optionally preview execution', automationProgramInputs.preview,
+    [automationId, automationUnder, json('files', 'Source files in the bundle'), text('dir', 'Local source directory', { local: true }), boolean('run', 'Preview execution as well as the trigger'),
+      text('event', 'Choose a recent event'), automationEventFile, { ...boolean('trial', 'Prepare a trial without publishing the preview'), apiOnly: true },
+      { ...text('version', 'Saved version digest for a trial'), apiOnly: true }],
+    { output: automationProgramPreviewResultSchema.or(automationTrialPreviewResultSchema) }),
+  'automation/try': command('write', 'Try an automation with a confirmed preview', automationProgramInputs.try,
+    [automationId, text('previewHash', 'Hash returned by preview'), text('event', 'Choose a recent event'),
+      automationEventFile, { ...text('receipt', 'Return only the accepted run number'), apiOnly: true }],
+    { output: automationProgramRunReceiptSchema.or(automationTrialReceiptSchema) }),
+  'automation/new': command('write', 'Save a new automation as a draft', automationProgramInputs.new,
+    [automationName, automationUnder, json('files', 'Source files in the bundle'), text('dir', 'Local source directory', { local: true }), sourceRequest], { output: automationProgramSaveResultSchema }),
+  'automation/save': command('write', 'Save a new version of an automation', automationProgramInputs.save,
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), json('files', 'Source files in the bundle'), text('dir', 'Local source directory', { local: true }), sourceRequest],
+    { output: automationProgramSaveResultSchema }),
+  'automation/pull': command('read', 'Read source files of an automation version', automationProgramInputs.pull,
+    [automationId, text('version', 'Version digest, or latest when omitted'), text('dir', 'Local destination directory', { local: true })],
+    { output: automationPullResultSchema }),
+  'automation/review': command('write', 'Review one saved automation version', automationProgramInputs.review,
+    [automationId, text('version', 'Version digest')], { output: z.strictObject({ review: automationReviewResultSchema }) }),
+  'automation/enable': command('write', 'Enable the latest version of an automation', automationProgramInputs.enable,
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), boolean('acknowledgeReview', 'Acknowledge the review')],
+    { output: automationProgramViewResultSchema }),
+  'automation/disable': command('write', 'Disable an automation', automationTargetInput, [automationId],
+    { output: automationProgramViewResultSchema }),
+  'automation/rename': command('write', 'Change the automation display name', automationProgramInputs.rename,
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationName], { output: automationProgramViewResultSchema }),
+  'automation/restore': command('write', 'Restore a saved version as the latest version', automationProgramInputs.restore,
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), text('version', 'Version digest')], { output: automationProgramViewResultSchema }),
+  'automation/delete': command('write', 'Delete an automation', automationProgramInputs.version,
+    [automationId, text('expectedHash', 'Current hash returned by automation get')], { output: automationProgramViewResultSchema }),
+  'automation/destination/set': command('write', 'Set a named private HTTPS destination in one project', automationProgramInputs.destination,
+    [automationUnder, text('name', 'Destination name'), destinationSecret('url', 'Private HTTPS URL (person only)'),
+      destinationSecret('header', 'Optional private authentication header'),
+      text('signingKey', 'Optional Standard Webhooks signing key'), sourceRequest], { output: automationDestinationListSchema }),
+  'automation/destination/list': command('read', 'Read named destinations and their public hosts', automationProgramInputs.destinations,
+    [automationUnder], { output: automationDestinationListSchema }),
+  'automation/hook/get': command('read', 'Read the private HTTP hook URL', automationTargetInput,
+    [automationId], { output: automationHookResultSchema }),
+  'automation/hook/new': command('write', 'Create an HTTP hook for a signal automation', automationProgramInputs.version,
+    [automationId, text('expectedHash', 'Current hash returned by automation get')], { output: automationProgramViewResultSchema }),
+  'automation/hook/rotate': command('write', 'Replace an automation’s HTTP hook key', automationProgramInputs.version,
+    [automationId, text('expectedHash', 'Current hash returned by automation get')], { output: automationProgramViewResultSchema }),
+  'automation/hook/delete': command('write', 'Remove an automation’s HTTP hook', automationProgramInputs.version,
+    [automationId, text('expectedHash', 'Current hash returned by automation get')], { output: automationProgramViewResultSchema }),
+  'automation/signal': command('write', 'Send a signal to an enabled automation', automationTargetInput.extend({
+    data: automationJson.optional(), key: z.string().min(1).max(512).optional(),
+  }),
+    [automationId, text('key', 'Retry key for this occurrence (up to 128 characters)'),
+      json('data', 'JSON reference data (up to 64 KiB, depth 8)')],
+    { output: automationSignalResultSchema }),
+  'automation/input': command('read', 'Read reference data for the automation run that created this task', automationInputInput,
+    [taskId], { output: automationInputResultSchema }),
+  'automation/run/stop': command('write', 'Stop an automation while its condition is pending or running', automationRunStopInput,
+    [automationId, number('number', 'Run number within the automation'), number('expectedRunVersion', 'Current run version')],
+    { output: automationProgramRunReceiptSchema }),
+  'automation/run/now': command('write', 'Run an enabled automation once within its limits', automationProgramInputs.runNow,
+    [automationId, text('event', 'Choose a recent event'), automationEventFile],
+    { output: automationProgramRunReceiptSchema }),
   'task/get': command('read', 'Read one Task with its values, placements, open questions and the Run under review; ' +
     'more only when asked', taskGetInput, [
     taskId,
@@ -457,7 +579,7 @@ const definitions = {
       text('expectedParentHash', 'Current parent Task SHA-256 hash'),
       valuesFile('Field values', PROJECT_VALUES_GUIDE),
       file('plan', MAX_CONTROL_BODY, 'Sibling Tasks made at once under the parent, with one mark: ' +
-        'a JSON array of {"title", "values"?, "analysisSubject"?}', true),
+        'a JSON array of {"title", "values"?, "analysisSubject"?}', { jsonFile: true }),
       json('analysisSubject', subjectOption),
       fromUser, quote, sourceRequest,
     ], { rules: taskCreateRules, output: z.union([taskWriteResultSchema, taskPlanResultSchema]), help: help(
@@ -714,12 +836,14 @@ const definitions = {
   'checklist/get': command('read', 'Read one check', checkGetInput, [checkProject, checkKey], { output: checkGetResultSchema }),
   'checklist/folder/set': command('write', 'Create or update a folder of checks', checkFolderInput, [checkProject, checkPath, checkWhen, checkRevision], { output: checkWriteResultSchema }),
   'checklist/set': command('write', 'Register a check in the project, or change one', checkSetInput,
-    [checkProject, text('check', 'Check ID; left out, a new check is registered'), ...checkCatalogOptions, checkRevision], { output: checkWriteResultSchema,
+    [checkProject, text('check', 'Check ID; left out, a new check is registered'), ...checkCatalogOptions,
+      text('source', 'instruction when the user asked for the new check; left out, the user\'s check list shows an AI\'s check as registered on its own judgment'), checkRevision], { output: checkWriteResultSchema,
       help: help('With --check, an option left out keeps its current value. A registered check is answered with similar checks and promotion candidates.') }),
   'checklist/delete': command('write', 'Delete a check', checkDeleteInput, [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
   'checklist/promote': command('write', 'Make one global check from project checks that say the same', checkPromoteInput,
     [checkProject, list('checks', 'Source check IDs'), checkFit, checkPath, checkWhen,
-      text('text', 'What to verify'), text('pass', 'Pass condition'), text('how', 'How to verify: review, self or test'), checkRevision],
+      text('text', 'What to verify'), text('pass', 'Pass condition'), text('how', 'How to verify: review, self or test'),
+      text('source', 'instruction when the user asked for the global check; left out, the user\'s check list shows an AI\'s global check as made on its own judgment'), checkRevision],
     { output: checkWriteResultSchema, help: help('Supply the global revision from checklist list.',
       'Choose a folder of the global checks or of a source project. Read other projects’ source revisions in the promotion candidates checklist set answers.') }),
   'checklist/follow': command('write', 'Make this project follow a global check, or change how it verifies one it follows', checkFollowInput,
@@ -757,9 +881,10 @@ const definitions = {
     text('key', `Key without the ${SNIPPET_MARK} (no spaces, up to ${SNIPPET_LIMITS.key} characters), or null for none`, { nullable: true }),
     file('text', SNIPPET_LIMITS.text * 4, `Text put into the input (up to ${SNIPPET_LIMITS.text} characters)`),
     text('category', 'Category, or null for none', { nullable: true }),
+    text('source', 'instruction when the user asked for the new snippet; left out, the user\'s lists show an AI\'s snippet as added on its own judgment'),
     text('expectedRevision', 'Current revision (snippet list)'),
   ], { output: snippetsResponseSchema, help: help(snippetHelp,
-    'With --snippet, an option left out keeps its current value; a new snippet needs --text-file and is the last of the list. Answers every snippet and the new revision.') }),
+    'With --snippet, an option left out keeps its current value; a new snippet needs --text-file. Snippets added by a task Run are always marked as AI additions. Answers every snippet and the new revision.') }),
   'snippet/delete': command('write', 'Delete a snippet', snippetDeleteInput, [
     text('snippet', 'Snippet ID (snippet list)'), text('expectedRevision', 'Current revision (snippet list)'),
   ], { output: snippetsResponseSchema, help: help('Answers the snippets left and the new revision.') }),
@@ -787,6 +912,7 @@ export function byteBinding(id: ByteCommand): FileBinding {
   return binding;
 }
 export type CommandInput<Name extends CommandName> = z.output<(typeof definitions)[Name]['schema']>;
+export type CommandOutput<Name extends CommandName> = z.output<(typeof definitions)[Name]['output']>;
 export type CommandHandler<Context> = (input: Record<string, unknown>, context: Context) => unknown;
 export type Command = ReturnType<typeof command> & {
   id: CommandName;

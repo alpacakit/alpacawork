@@ -35,10 +35,21 @@ export const isAnalysisTallyBy = (by: AnalysisUsageBy | undefined): by is Analys
   analysisTallyBySchema.options.some(option => option === by);
 export type AnalysisAxisBy = z.infer<typeof analysisAxisBySchema>;
 export const isAnalysisAxisBy = (by: AnalysisUsageBy): by is AnalysisAxisBy => analysisAxisBySchema.options.some(option => option === by);
-export const analysisSetSchema = z.enum(['passed', 'reworked', 'stopped', 'doneUnaccepted', 'accepted', 'finished', 'unfinished', 'used']);
+export const analysisSetSchema = z.enum(['passed', 'reworked', 'stopped', 'doneUnaccepted', 'accepted', 'finished', 'unfinished', 'judged', 'waitingForUser', 'used']);
 export const analysisTaskValues = ['lead', 'submits', 'questions', 'prs', 'you', 'ai', 'other'] as const;
-export const analysisUsageValues = ['launches', 'runMs', 'newConversations', 'tokens', 'output', 'input', 'cache', 'calls'] as const;
-export const analysisValueSchema = z.enum([...analysisTaskValues, ...analysisUsageValues]);
+export const analysisUsageValues = ['launches', 'runMs', 'newConversations', 'tokens', 'output', 'input', 'cache', 'wasted', 'wastedStopped', 'wastedStalled', 'calls'] as const;
+/** Values for the judged set. Stops include holds. */
+export const analysisJudgmentValues = ['answers', 'accepts', 'sendBacks', 'stops'] as const;
+export type AnalysisJudgment = typeof analysisJudgmentValues[number];
+export const analysisWaitKinds = ['review', 'answer'] as const;
+export type AnalysisWaitKind = typeof analysisWaitKinds[number];
+export const analysisWaitAges = ['under1Day', 'from1To3Days', 'from3To7Days', 'atLeast7Days'] as const;
+export type AnalysisWaitAge = typeof analysisWaitAges[number];
+export const analysisWaitingValues = [...analysisWaitKinds, ...analysisWaitAges] as const;
+export const analysisValueSchema = z.enum([...analysisTaskValues, ...analysisUsageValues, ...analysisJudgmentValues, ...analysisWaitingValues]);
+export const analysisValuesForSet = (set: z.infer<typeof analysisSetSchema>) =>
+  set === 'used' ? analysisUsageValues : set === 'judged' ? analysisJudgmentValues
+    : set === 'waitingForUser' ? analysisWaitingValues : analysisTaskValues;
 
 const scope = {
   project: projectIdSchema.optional(),
@@ -92,7 +103,7 @@ export const analysisListInput = z.strictObject({
   if (input.set !== 'used' && input.by && !analysisTaskBySchema.safeParse(input.by).success)
     issue('by', 'This breakdown applies to AI usage');
   if (input.set !== 'used' && hasAnalysisUsageFilters(input)) issue('model', 'Model and effort filters apply to AI usage');
-  if (input.value && !(input.set === 'used' ? analysisUsageValues : analysisTaskValues).some(value => value === input.value))
+  if (input.value && !analysisValuesForSet(input.set).some(value => value === input.value))
     issue('value', 'Choose a value for this set');
   if (input.value === 'calls' && !isAnalysisTallyBy(input.by)) issue('value', 'Calls require a skill, tool or MCP breakdown');
 });
@@ -282,7 +293,14 @@ export const analysisAcceptedTotalsSchema = z.strictObject({
    */
   rounds: z.strictObject({ first: roundSum, later: roundSum }),
 });
-const taskTotals = { counts: analysisTaskCountsSchema, accepted: analysisAcceptedTotalsSchema };
+export const analysisJudgmentCountsSchema = z.strictObject({ answers: count, accepts: count, sendBacks: count, stops: count });
+export type AnalysisJudgmentCounts = z.infer<typeof analysisJudgmentCountsSchema>;
+const waitingForUser = z.strictObject({ review: count, answer: count });
+const waitAges = z.strictObject({ under1Day: count, from1To3Days: count, from3To7Days: count, atLeast7Days: count });
+export type AnalysisWaitingCounts = z.infer<typeof waitingForUser>;
+export type AnalysisWaitAgeCounts = z.infer<typeof waitAges>;
+const waitingSnapshot = { waitingForUser, waitAges };
+const taskTotals = { counts: analysisTaskCountsSchema, accepted: analysisAcceptedTotalsSchema, judgments: analysisJudgmentCountsSchema, ...waitingSnapshot };
 const tasksBreakdown = z.strictObject({
   by: analysisTaskBySchema,
   rows: z.array(z.strictObject({ ...breakdownRow, noOwnerRun: z.literal(true).optional(), finished: count, accepted: count, passed: count, share,
@@ -296,6 +314,9 @@ export type AnalysisWork = z.infer<typeof analysisWorkSchema>;
 
 export const analysisTasksViewSchema = z.strictObject({
   head: analysisHeadSchema, counts: pair(analysisTaskCountsSchema), accepted: pair(analysisAcceptedTotalsSchema),
+  judgments: pair(analysisJudgmentCountsSchema),
+  /** Counts at the end of each span or bucket (as of now for today), by wait kind and by elapsed wait. */
+  waitingForUser: pair(waitingForUser), waitAges: pair(waitAges),
   ever: z.strictObject(taskTotals).nullable(),
   series: series(point.extend(taskTotals)).optional(), grass: z.strictObject({ from: analysisDaySchema, finished: z.array(count) }).optional(),
   breakdown: tasksBreakdown.nullable(),
@@ -311,6 +332,7 @@ export const analysisTasksViewSchema = z.strictObject({
 export const analysisUsageCountsSchema = z.strictObject({
   launches: count, runMs: count, live: count, newConversations: count,
   tokens: z.strictObject({ output: count, input: count, cache: count }), tokensUnknown: count, tasks: count,
+  wasted: z.strictObject({ stopped: count, stalled: count }),
 });
 /** Present Run counters in the analysis categories, which combine cache reads and writes. */
 export function analysisTokenParts(counters: TokenCounters | null): AnalysisUsageCounts['tokens'] {
@@ -398,8 +420,7 @@ export type AnalysisUnitValues = z.infer<typeof analysisUnitValuesSchema>;
 
 /*
  * The timeline of one task (`analysis trace`), the findings read from it (`analysis findings`) and the situation at one
- * instant (`analysis at`). The screen draws its timeline from these same answers, so a person and an AI name the same
- * spans, findings and instants; `url` (a path relative to the screen) opens the same scene there.
+ * instant (`analysis at`).
  */
 const instant = z.iso.datetime({ offset: true });
 const runId = z.string().regex(/^R[1-9]\d*$/);
@@ -558,7 +579,7 @@ export const analysisTraceViewSchema = z.strictObject({
    * `waits` of `analysis task` (an open question counts even while an AI works); for a top-level task, the same numbers.
    */
   time: z.strictObject({ review: count, answer: count }), waits,
-  total: count, cursor: z.string().nullable(), url: z.string(),
+  total: count, cursor: z.string().nullable(),
 });
 const thresholdSchema = z.strictObject({ value: measurement, unit: z.enum(['minutes', 'count', 'chars']) }).nullable();
 export const analysisFindingSchema = z.strictObject({
@@ -567,7 +588,7 @@ export const analysisFindingSchema = z.strictObject({
   evidence: z.array(analysisEvidenceSchema).min(1),
   taken: takenReasonSchema.optional(),
   /** What its first record says in one line: the step's command, the question's title, or the record's first line. */
-  line: z.string().nullable(), url: z.string(),
+  line: z.string().nullable(),
 });
 export const analysisFindingsViewSchema = z.strictObject({
   head: timelineHead.extend({ from: instant, to: instant }),
@@ -577,7 +598,7 @@ export const analysisFindingsViewSchema = z.strictObject({
     /** A rule that reads step times, when no Run of the task has them. */
     skipped: z.array(z.strictObject({ rule: z.enum(analysisFindingRules), reason: z.literal('no-step-times') })),
   }),
-  findings: z.array(analysisFindingSchema), total: count, url: z.string(),
+  findings: z.array(analysisFindingSchema), total: count,
 });
 const stepAt = z.strictObject({ step: count, tool: z.string(), line: z.string(), from: instant.nullable(), to: instant.nullable() });
 export const analysisAtViewSchema = z.strictObject({
@@ -597,7 +618,7 @@ export const analysisAtViewSchema = z.strictObject({
     ...questionKindShape })),
   history: z.array(z.strictObject({ log: z.string(), task: taskIdSchema, kind: z.string(), at: instant, title: z.string().nullable() })),
   /** The task's values as they were at the instant (as `task values --at` reads them); null with the reason when not known then. */
-  values: z.record(z.string(), z.unknown()).nullable(), valuesReason: z.enum(['not-created', 'not-recorded']).nullable(), url: z.string(),
+  values: z.record(z.string(), z.unknown()).nullable(), valuesReason: z.enum(['not-created', 'not-recorded']).nullable(),
 });
 
 /** `analysis changes`: when what Runs ran under changed, over the same scope and days as `analysis tasks`. */

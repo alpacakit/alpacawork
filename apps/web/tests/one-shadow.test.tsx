@@ -2,8 +2,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
-import { draw, shapeOf, type Look } from "../src/features/reader/answer-cue-view";
-import { resting } from "../src/features/reader/answer-cue-motion";
+import { shapeOf, type Look } from "../src/features/reader/answer-cue-view";
+import { poseOf, resting } from "../src/features/reader/answer-cue-motion";
 import { stylesheet } from "./stylesheet";
 
 // The site has one shadow (styles.css): one theme name, Tailwind's own named steps removed, and no shadow
@@ -34,17 +34,15 @@ test("no part writes a shadow of its own", () => {
   expect(scripts).toEqual(["features/reader/departure.ts", "lib/motion.ts"]);
 });
 
-test("the answered card's flying shape takes the one shadow, as much as it has lifted", () => {
-  const look: Look = { tokens: [], ground: "white", background: "white", border: "red", radius: 8, content: [], padding: "0", gap: "0", weight: "400", color: "black", layout: {} };
+test("the answered card's flying shape takes the one shadow, shown as much as it has lifted", () => {
+  const look: Look = { size: { width: 100, height: 40 }, tokens: [], ground: "white", background: "white", border: "red", radius: 8, content: [], layout: {} };
   const shape = shapeOf("k", look, look);
   try {
-    expect(shape.shape.classList.contains("shadow-float")).toBe(true);
-    const box = { x: 50, y: 50, width: 100, height: 40 };
-    draw(shape, resting(box, 0));
-    expect(shape.shape.style.getPropertyValue("--lift")).toBe("0");
-    expect(shape.shape.style.boxShadow).toBe("");
-    draw(shape, { ...resting(box, 0), lift: 0.5 });
-    expect(shape.shape.style.getPropertyValue("--lift")).toBe("0.5");
+    expect(shape.parts.shadow.classList.contains("shadow-float")).toBe(true);
+    expect(shape.parts.shadow.style.boxShadow).toBe("");
+    const box = { x: 50, y: 50, width: 100, height: 40 }, sizes = { card: look.size, chip: look.size, shadow: look.size };
+    expect(poseOf(sizes, resting(box, 0)).shadow.opacity).toBe(0);
+    expect(poseOf(sizes, { ...resting(box, 0), lift: 0.5 }).shadow.opacity).toBe(0.5);
   } finally {
     shape.shape.remove();
   }

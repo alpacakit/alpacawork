@@ -43,10 +43,10 @@ test('working words share Markdown, bounded display and file actions at PC and p
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${runtime.origin}/?agent=1&task=${scene.single}`);
-    const row = page.locator('[data-working-here]');
+    const row = page.locator('[data-working-here]'), head = row.locator('[data-working-head]');
     const note = row.locator('[data-working-note]').first();
     await expect(note).toContainText('claude-fable-5-1');
-    await expect(row).toHaveAttribute('aria-expanded', 'false');
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
     const shot = async (state: string) => {
       const path = info.outputPath(`${width}-${state}.png`);
       await page.screenshot({ path, animations: 'disabled' });
@@ -59,18 +59,17 @@ test('working words share Markdown, bounded display and file actions at PC and p
     expect(dimensions.height).toBeLessThanOrEqual(dimensions.line * 2.5 + 1);
     await note.getByRole('link', { name: '計画' }).focus();
     await page.keyboard.press(' ');
-    await expect(row).toHaveAttribute('aria-expanded', 'false');
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
     await row.locator('[data-working-model]').first().click();
-    await expect(row).toHaveAttribute('aria-expanded', 'true');
+    await expect(head).toHaveAttribute('aria-expanded', 'true');
     await shot('open');
     await expect(note.locator('ul > li')).toHaveCount(2);
     await note.getByRole('button', { name: /synthetic-notes.md/ }).click();
-    await expect(row).toHaveAttribute('aria-expanded', 'true');
+    await expect(head).toHaveAttribute('aria-expanded', 'true');
     await note.getByRole('link', { name: '計画' }).click();
     await expect(page).toHaveURL(/view=T\d+%2Fplan\.md/);
     await page.goto(`${runtime.origin}/?agent=1&task=${scene.busy}`);
     await page.locator("[data-working-here] [data-working-model]").click();
-    await page.locator("[data-working-person]:not([data-working-here]) > button").first().click();
     await expect(page.locator('[data-working-note]')).toHaveCount(2);
     for (const words of await page.locator('[data-working-note]').all()) {
       const sizes = await words.evaluate(element => [getComputedStyle(element).fontSize, getComputedStyle(element.firstElementChild!).fontSize]);
@@ -78,9 +77,8 @@ test('working words share Markdown, bounded display and file actions at PC and p
     }
     for (const { name, text, id } of shapes) {
       await page.goto(`${runtime.origin}/?agent=1&task=${id}`);
-      await expect(row).toHaveAttribute('aria-expanded', 'false');
       await expect(note).toContainText(text.includes('```') ? 'const a' : text.split('\n')[0]!.replace(/^# /, ''));
-      const geometry = await note.evaluate(element => {
+      const measure = () => note.evaluate(element => {
         const box = element.getBoundingClientRect();
         const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
         const partial: string[] = [], visible: number[] = [];
@@ -96,12 +94,19 @@ test('working words share Markdown, bounded display and file actions at PC and p
         }
         return { height: box.height, line: parseFloat(getComputedStyle(element).lineHeight), partial, visible };
       });
+      // Its fold is measured once the words are laid out: read it after they are drawn.
+      await expect.poll(async () => (await measure()).visible.length).toBeGreaterThan(0);
+      const geometry = await measure();
       expect(geometry.partial, `${width}px ${name}: no partial letters`).toEqual([]);
       expect(geometry.visible.length).toBeGreaterThan(0);
       expect(geometry.height).toBeLessThanOrEqual(Math.ceil(geometry.line * 2.5 + 1));
       await page.screenshot({ path: info.outputPath(`${width}-${name}-folded.png`), animations: 'disabled' });
+      // A row opens only where it hides some of its words; one that hides none is not pressable.
+      const hides = await note.evaluate(element => element.scrollHeight > element.clientHeight + 1);
+      if (!hides) { await expect(head).toHaveCount(0); continue; }
+      await expect(head).toHaveAttribute('aria-expanded', 'false');
       await row.locator('[data-working-model]').first().click();
-      await expect(row).toHaveAttribute('aria-expanded', 'true');
+      await expect(head).toHaveAttribute('aria-expanded', 'true');
     }
   }
 });

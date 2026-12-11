@@ -1,4 +1,4 @@
-import { fenceKind, galleryFenceKinds, inGallery, type GalleryFenceKind } from "./markdown-embeds.js";
+import { fenceKind, fileKind, galleryFenceKinds, inGallery, type GalleryFenceKind } from "./markdown-embeds.js";
 import { inlineLinks } from "./report-media.js";
 import { isDrawnTag } from "./markdown-html.js";
 import { LIST_ITEM, THEMATIC_BREAK, fenceLines } from "./markdown-fences.js";
@@ -207,8 +207,9 @@ function parseBlocks<T>(text: string, inline: (value: string, at: number) => T,
 }
 
 /** Each occurrence keeps its own identity, including invalid file references and repeated diagrams. */
+type FileMedium<Kind extends "file" | "link"> = { kind: Kind; occurrence: number; path: string; alt: string };
 export type MarkdownMedium =
-  | { kind: "file"; occurrence: number; path: string; alt: string }
+  | FileMedium<"file"> | FileMedium<"link">
   | { kind: GalleryFenceKind; occurrence: number; source: string };
 /** A fenced block in the media list (EMBEDS: a diagram), numbered per kind. */
 export type FenceMedium = Extract<MarkdownMedium, { source: string }>;
@@ -217,22 +218,22 @@ type MarkdownBlock = Block<InlineContent> & { medium?: FenceMedium };
 export const markdownMediumId = (key: string, medium: MarkdownMedium) => JSON.stringify(
   medium.kind === "file" ? [key, medium.occurrence] : [key, medium.kind, medium.occurrence]);
 
-/** The URL accepts the existing file identity and a fenced medium's (a diagram's) identity owned here. */
+/** The URL accepts embedded file, media link, and fenced gallery media identities. */
 export function isMarkdownMediumId(value: string): boolean {
   try {
     const parsed: unknown = JSON.parse(value);
     if (!Array.isArray(parsed) || typeof parsed[0] !== "string" || !parsed[0]) return false;
     const occurrence: unknown = parsed.length === 2 ? parsed[1]
-      : parsed.length === 3 && (galleryFenceKinds as unknown[]).includes(parsed[1]) ? parsed[2] : null;
+      : parsed.length === 3 && (parsed[1] === "link" || (galleryFenceKinds as unknown[]).includes(parsed[1])) ? parsed[2] : null;
     return typeof occurrence === "number" && Number.isSafeInteger(occurrence) && occurrence >= 0;
   } catch { return false; }
 }
 
-/** The sole inventory for both the renderer and galleries. File numbering is the existing image-only URL numbering.
+/** The sole inventory for both the renderer and galleries. Link and embed occurrences have independent URL identities.
  * Inline offsets survive emphasis/code splitting, so duplicate links never depend on a DOM search or their labels. */
 export function markdownDocument(text: string): { blocks: MarkdownBlock[]; media: MarkdownMedium[] } {
   const media: MarkdownMedium[] = [];
-  let files = 0;
+  let files = 0, links = 0;
   let lineMedia: InlineContent["media"] = [];
   const fenced: FenceMedium[] = [];
   const counts = new Map<GalleryFenceKind, number>();
@@ -240,10 +241,15 @@ export function markdownDocument(text: string): { blocks: MarkdownBlock[]; media
     // Count the original line before headings/lists/tables strip their marks. This keeps the writer's
     // existing image-only numbering even for a malformed table or an invalid/unrendered reference.
     lineMedia = [];
-    if (!text.includes("![")) return;
     inlineLinks(text).forEach(({ at, image, label, href }) => {
-      if (!image) return;
-      const medium: MarkdownMedium = { kind: "file", occurrence: files++, alt: label, path: href };
+      if (!image) {
+        const kind = fileKind(href);
+        // The inline scanner can stop at the inner image of a linked thumbnail.
+        if (label.startsWith("![") || !kind || !inGallery(kind)) return;
+      }
+      const medium: MarkdownMedium = {
+        kind: image ? "file" : "link", occurrence: image ? files++ : links++, alt: label, path: href,
+      };
       media.push(medium);
       lineMedia.push({ at, medium });
     });

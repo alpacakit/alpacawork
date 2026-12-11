@@ -1,6 +1,8 @@
 import { checklistIdSchema, checklistSubmissionSchema } from './checklists.js';
+import { automationOriginSchema } from '@alpacawork/raw/automation';
 import { aiStackPrefixSchema } from './ai-stack.js';
-import { contextViewSchema } from './agent-context.js';
+import { contextUsageSchema, contextViewSchema } from './agent-context.js';
+import { selectFields } from './project-fields.js';
 import { agentSettingShapeSchema, selectionSchema } from './agent-settings.js';
 import { runAvailabilitySchema, runErrorCauseSchema, runFailureSchema } from './run-failure.js';
 import { restoreIdSchema } from './recovery.js';
@@ -8,7 +10,7 @@ import { answerFilesSchema } from './coordinator-files.js';
 import { projectColorSchema, projectSettingsSchema } from '@alpacawork/raw/project-settings';
 import { launchChoicesSchema } from './agent-selection.js';
 import { coordinatorMarkerSchema } from './coordinator-contract.js';
-import { coordinatorWorkSchema } from './work-contract.js';
+import { coordinatorWorkSchema, latestStepOf, runStepPreviewSchema } from './work-contract.js';
 /** The idle screen stream cadence; clients allow two missed beats before reconnecting. */
 export const INDEX_HEARTBEAT_MS = 15_000;
 /** The packaged browser build, published in the page and on its live feed. */
@@ -30,7 +32,7 @@ import { ballSchema, userTurn, type Ball } from './ball.js';
 import { HOME_SECTIONS, homeCountsSchema, homeRowSchema, taskActionSchema } from './home.js';
 import { historyCursorSchema, historyEventSchema, NOTICED_LOG_KINDS, STATE_LOG_KINDS } from './history-events.js';
 import { datedConversationChangeSchema } from './history-conversation.js';
-import { figuresVersionsSchema, turnHeadSchema, turnKeySchema } from './history-turns.js';
+import { figuresVersionsSchema, turnHeadSchema, turnKeySchema, turnWorkSchema } from './history-turns.js';
 import { isFinished } from './finished-branch.js';
 import { RETURN_OUTCOMES } from './return-outcomes.js';
 import { questionSchema } from './questions.js';
@@ -78,6 +80,10 @@ const taskStateFields = {
 };
 const TASK_ROW_COPIED = [...Object.keys(taskPlaceFields), ...Object.keys(taskStateFields)] as
   readonly (keyof typeof taskPlaceFields | keyof typeof taskStateFields)[];
+/** One file of a Task's folder, as its list names it. */
+export const taskFileSchema = z.object({ name: z.string(), size: z.number().int().nonnegative(),
+  revision: z.string().min(1), at: z.iso.datetime({ offset: true }), readable: z.literal(false).optional() }).strict();
+export type TaskFileDTO = z.infer<typeof taskFileSchema>;
 const controlTaskHeadFields = {
   ...taskPlaceFields,
   /** Whether the person asked for this Task (a project Task never is). */
@@ -87,8 +93,7 @@ const controlTaskHeadFields = {
   analysisSubject: analysisSubjectSchema.optional(),
   values: z.record(fieldIdSchema, z.unknown()), settings: projectSettingsSchema.optional(),
   folder: z.string().min(1).optional(),
-  files: z.array(z.object({ name: z.string(), size: z.number().int().nonnegative(),
-    revision: z.string().min(1), at: z.iso.datetime({ offset: true }), readable: z.literal(false).optional() }).strict()).optional(),
+  files: z.array(taskFileSchema).optional(),
 };
 const projectSettingsRule = (task: { kind: string; settings?: unknown }, context: z.RefinementCtx) => {
   if ((task.kind === 'project') !== (task.settings !== undefined))
@@ -97,7 +102,10 @@ const projectSettingsRule = (task: { kind: string; settings?: unknown }, context
 /** A Task as a write leaves it: everything but its History, which only the Task's reads carry. */
 export const controlTaskHeadSchema = z.object(controlTaskHeadFields).strict().superRefine(projectSettingsRule);
 /** A read Task: its head and its History. */
-export const controlTaskSchema = z.object({ ...controlTaskHeadFields, log: z.array(taskLogSchema) }).strict().superRefine(projectSettingsRule);
+export const controlTaskSchema = z.object({ ...controlTaskHeadFields, log: z.array(taskLogSchema), origin: automationOriginSchema.optional() }).strict().superRefine(projectSettingsRule);
+/** An opened Task's document: its folder's files are their own read (`GET /api/task/files`), which moves on its own. */
+const { files: _files, ...viewedTaskFields } = controlTaskHeadFields;
+export const viewedTaskSchema = z.object({ ...viewedTaskFields, log: z.array(taskLogSchema), origin: automationOriginSchema.optional() }).strict().superRefine(projectSettingsRule);
 
 /** A person's hold and its restoration pause one wait rather than begin another: the state changes with
  * each restored pause left out, so the wait reads as begun by the report that asked for it. */
@@ -181,9 +189,12 @@ export const placementRuntimeSchema = z.object({
   reason: z.string().nullable(),
   sourceRunIds: z.array(runIdSchema), runningCount: z.number().int().nonnegative(),
   queuedCount: z.number().int().nonnegative(), since: z.iso.datetime({ offset: true }).nullable(),
+}).strict();
+/** The activity summary included in command reads of a placement. */
+const placementActivityFields = {
   lastOutputAt: z.iso.datetime({ offset: true }).nullable(),
   activityKind: runActivityKindSchema.nullable(), toolName: z.string().nullable(),
-}).strict();
+};
 /**
  * Compacting a conversation before the instruction of `run` (task request --compact, task report --next-conversation
  * compact). pending: the Run waits to start; sent: went with its first input; compacted / failed: what the agent said;
@@ -218,12 +229,30 @@ const placementFields = {
   compaction: compactionSchema.nullable().optional(),
   runtime: placementRuntimeSchema,
 };
-export const placementSchema = z.strictObject({
+export const placementSchema = z.strictObject(placementFields).superRefine(checkPlacement);
+/** A placement in the workspace feed: identity, current ownership and the status the screen draws. */
+const livePlacementHead = z.object(placementFields).pick({
+  id: true, taskId: true, profileKey: true, responsible: true, active: true, revision: true,
+  startedAt: true, endedAt: true, headRunId: true,
+});
+const livePlacementRuntime = placementRuntimeSchema.pick({ displayState: true });
+export const livePlacementSchema = livePlacementHead.extend({ runtime: livePlacementRuntime }).strict().superRefine(checkPlacement);
+export type LivePlacementDTO = z.infer<typeof livePlacementSchema>;
+const selectPlacementHead = selectFields(livePlacementHead.shape);
+const selectPlacementRuntime = selectFields(livePlacementRuntime.shape);
+export function livePlacementOf(placement: PlacementDTO): LivePlacementDTO {
+  return { ...selectPlacementHead(placement), runtime: selectPlacementRuntime(placement.runtime) };
+}
+const controlPlacementFields = {
   ...placementFields,
+  runtime: placementRuntimeSchema.extend(placementActivityFields),
+};
+const controlTreePlacementSchema = z.strictObject({
+  ...controlPlacementFields,
   context: contextViewSchema.nullable().optional(),
 }).superRefine(checkPlacement);
 export const taskGetPlacementSchema = z.strictObject({
-  ...placementFields,
+  ...controlPlacementFields,
   context: contextViewSchema.extend({
     /** Null until this model has reported its first reading. */
     observedAt: contextViewSchema.shape.observedAt.nullable(),
@@ -264,6 +293,41 @@ export const controlRunSchema = z.object({
   processStarted: z.boolean(),
   usage: z.object({ run: tokenCountersSchema.nullable(), includesEarlier: z.boolean() }).strict().nullable(),
 }).strict();
+/** The work line uses the latest step. Opening the list reads its steps separately. */
+const liveRunActivityHead = runActivityViewSchema.pick({
+  at: true, kind: true, toolName: true, note: true, output: true, stepEvents: true, stepsStarted: true,
+});
+const liveRunDoing = runActivityViewSchema.shape.doing.unwrap().pick({ command: true });
+const liveRunActivitySchema = liveRunActivityHead.extend({
+  doing: liveRunDoing.nullable(), context: contextUsageSchema.nullable(), latestStep: runStepPreviewSchema.nullable(),
+});
+export type LiveRunActivityDTO = z.infer<typeof liveRunActivitySchema>;
+
+/** Run information used by the workspace, leaving launch and conversation details to their own reads. */
+const liveRunHead = controlRunSchema.pick({
+  id: true, taskId: true, placementId: true, agent: true, modelId: true, effort: true,
+  requestId: true, resumes: true, state: true, reason: true, errorCause: true, availability: true, supersededBy: true,
+  createdAt: true, startedAt: true, endedAt: true, processStarted: true,
+});
+const liveRunUsage = controlRunSchema.shape.usage.unwrap().pick({ run: true });
+export const liveRunSchema = liveRunHead.extend({ usage: liveRunUsage.nullable(), activity: liveRunActivitySchema.nullable() });
+export type LiveRunDTO = z.infer<typeof liveRunSchema>;
+
+const selectRunHead = selectFields(liveRunHead.shape);
+const selectRunUsage = selectFields(liveRunUsage.shape);
+const selectActivityHead = selectFields(liveRunActivityHead.shape);
+const selectDoing = selectFields(liveRunDoing.shape);
+const selectContextUsage = selectFields(contextUsageSchema.shape);
+export function liveRunOf(run: Omit<ControlRunDTO, 'activity'> & { activity?: ControlRunDTO['activity'] }): LiveRunDTO {
+  const { usage, activity } = run;
+  return {
+    ...selectRunHead(run), usage: usage && selectRunUsage(usage),
+    activity: activity ? {
+      ...selectActivityHead(activity), doing: activity.doing && selectDoing(activity.doing),
+      context: activity.context && selectContextUsage(activity.context), latestStep: latestStepOf(activity.steps),
+    } : null,
+  };
+}
 /** The command read gives the activity summary; full tool previews belong to the screen. */
 export const taskGetRunSchema = controlRunSchema.extend({ activity: runActivityViewSchema.omit({ steps: true }).nullable() });
 export type TaskGetRunDTO = z.infer<typeof taskGetRunSchema>;
@@ -305,7 +369,7 @@ export const startOrderSchema = z.object({
 }).strict();
 export type StartOrderDTO = z.infer<typeof startOrderSchema>;
 export const controlTreeSchema = z.object({
-  root: z.string(), tasks: z.array(controlTaskSchema), placements: z.array(placementSchema),
+  root: z.string(), tasks: z.array(controlTaskSchema), placements: z.array(controlTreePlacementSchema),
   runs: z.array(controlRunSchema), requests: z.array(controlRequestSchema),
   replies: z.record(taskIdSchema, controlReplySchema),
   /** Each Task's ball as the server derives it; absent when nobody's move is awaited. */
@@ -387,7 +451,7 @@ const isoSchema = z.iso.datetime({ offset: true });
 /** List facts for state, estimates and progress; full report text belongs to detail. */
 export const stateLogEntrySchema = z.object({
   id: z.string().min(1), kind: taskLogSchema.shape.kind, at: isoSchema,
-  actor: z.object({ kind: z.enum(['human', 'main', 'placement']) }).strict(),
+  actor: z.object({ kind: z.enum(['human', 'main', 'placement', 'automation']) }).strict(),
   causeAt: isoSchema.optional(),
   stage: taskLogSchema.shape.stage,
   startsEstimateRound: z.boolean().optional(),
@@ -455,6 +519,11 @@ export const taskRowSchema = z.object({
       title: z.string().nullable(), at: isoSchema }).strict().nullable() }).strict(),
   /** The title of the Task's oldest open question (its `asked` record's), so a list shows what it asks; "" when none. */
   question: z.string(),
+  /**
+   * The automation that created it, as it was named then, when one created it itself: the list marks its row. A Task
+   * an agent created below one carries its origin in its History, not here.
+   */
+  madeBy: automationOriginSchema.optional(),
 }).strict();
 /** A closed Task's list row. Chronology is fetched for the visible time range. */
 export const taskPageRowSchema = taskRowSchema.omit({ stateLog: true, ball: true, question: true, startOrder: true }).extend({
@@ -525,6 +594,8 @@ const indexFields = {
    * above it), with its subtree's menu numbers.
    */
   projectShelfVersion: digestSchema,
+  /** Moves whenever an automation or one of its runs is written: a screen rereads the automations it shows. */
+  automationsVersion: z.string(),
   projects: z.array(z.object({ id: projectIdSchema, title: z.string().min(1), parentId: projectIdSchema.nullable(),
     color: projectColorSchema, cwd: z.string().nullable(), depth: z.number().int().nonnegative(), counts: menuCountsSchema }).strict()),
   profiles: controlTreeSchema.shape.profiles,
@@ -543,7 +614,7 @@ const indexFields = {
 /** The bounded live workspace read and SSE `index` event. `rev` counts published changes within one server `generation`. */
 export const controlIndexSchema = z.object({
   restoreId: restoreIdSchema, generation: z.string().min(1), rev: z.number().int().nonnegative(),
-  tasks: z.array(taskRowSchema), placements: z.array(placementSchema), runs: z.array(controlRunSchema),
+  tasks: z.array(taskRowSchema), placements: z.array(livePlacementSchema), runs: z.array(liveRunSchema),
   /** The home list's rows of the listed Tasks, one per Task it lists, in the list's order (index-feed's homeRows). */
   home: z.array(homeRowSchema), ...indexFields,
   counts: z.object({
@@ -682,6 +753,8 @@ export function taskRowFields(task: ControlTaskDTO) {
   return {
     ...(Object.fromEntries(TASK_ROW_COPIED.map(key => [key, task[key]])) as Pick<ControlTaskDTO, typeof TASK_ROW_COPIED[number]>),
     createdAt: task.log[0]?.at ?? null, updatedAt: task.log.at(-1)?.at ?? null,
+    ...(() => { const created = task.log.find(entry => entry.kind === 'created');
+      return created?.actor.kind === 'automation' && created.origin ? { madeBy: created.origin } : {}; })(),
     stateLog: task.log.filter(entry => entry.toState !== null || entry.estimateMinutes !== undefined ||
       STATE_LOG_KINDS.has(entry.kind) || entry.startsEstimateRound === true).map(entry => ({
       id: entry.id, kind: entry.kind, at: entry.at, actor: { kind: entry.actor.kind }, fromState: entry.fromState, toState: entry.toState,
@@ -860,6 +933,7 @@ export const projectionScopeSchema = z.union([taskIdSchema, z.literal('root')]);
  */
 export const requiredPvSchema = z.object({
   view: z.record(taskIdSchema, projectionVersionSchema),
+  files: z.record(taskIdSchema, projectionVersionSchema),
   history: z.record(taskIdSchema, projectionVersionSchema),
   page: z.record(z.string().min(1), projectionVersionSchema),
   timeline: z.record(taskIdSchema, projectionVersionSchema),
@@ -880,21 +954,21 @@ export type TaskAncestorHeadDTO = z.infer<typeof taskAncestorHeadSchema>;
 export const taskViewRowSchema = taskRowSchema.omit({ movedAt: true, usageBelow: true, runsBelow: true, rowFacts: true }).strict();
 export type TaskViewRowDTO = z.infer<typeof taskViewRowSchema>;
 /** Activity files reach the screen through the live index alone, independently of opened Task freshness. */
-export const taskViewPlacementSchema = z.object({ ...placementSchema.shape,
-  runtime: placementRuntimeSchema.omit({ lastOutputAt: true, activityKind: true, toolName: true }),
-}).strict().superRefine(checkPlacement);
-export type TaskViewPlacementDTO = z.infer<typeof taskViewPlacementSchema>;
 export const taskViewRunSchema = controlRunSchema.omit({ activity: true, errorCause: true }).strict();
 export type TaskViewRunDTO = z.infer<typeof taskViewRunSchema>;
 /** `GET /api/task/view` as the projection answers it: its own row, its ancestors' heads, and no home section. */
 export const taskProjectedViewSchema = taskViewSchema.extend({
   ...projectionSourceFields,
+  task: viewedTaskSchema,
   row: taskViewRowSchema,
-  placements: z.array(taskViewPlacementSchema), runs: z.array(taskViewRunSchema),
+  runs: z.array(taskViewRunSchema),
   /** From the top project down to the parent. */
   ancestors: z.array(taskAncestorHeadSchema),
 }).strict();
 export type TaskProjectedViewDTO = z.infer<typeof taskProjectedViewSchema>;
+/** `GET /api/task/files`: an opened Task's folder's files, current while `sourcePv` reaches `requiredPv.files[task]`. */
+export const taskProjectedFilesSchema = z.object({ ...projectionSourceFields, files: z.array(taskFileSchema) }).strict();
+export type TaskProjectedFilesDTO = z.infer<typeof taskProjectedFilesSchema>;
 
 /** How many History events a window starts with, and how many the server returns at most while a position is protected. */
 export const HISTORY_WINDOW_SIZE = 80;
@@ -929,18 +1003,35 @@ export const taskHistoryWindowSchema = z.object({
 }).strict();
 export type TaskHistoryWindowDTO = z.infer<typeof taskHistoryWindowSchema>;
 
+/** A working Task's active turn, derived from History causality and published atomically with its Run states. */
+export const liveWorkingTurnSchema = z.object({
+  key: turnKeySchema,
+  head: turnHeadSchema,
+  work: turnWorkSchema,
+}).strict();
+export type LiveWorkingTurnDTO = z.infer<typeof liveWorkingTurnSchema>;
+
 /** Changed entries of a keyed record, and the keys that left it. */
 const keyedPatch = <K extends z.ZodType<string>, V extends z.ZodType>(key: K, value: V) =>
   z.object({ upsert: z.record(key, value), remove: z.array(key) }).strict();
+const projectedIndexFields = {
+  /** Advances when the plain marks for today’s finished tasks change or the server’s day turns. */
+  finishedMarksPv: projectionVersionSchema,
+};
+
 /**
  * The SSE `patch` event: what changed since `rev - 1`, key by key. Rows, placements and Runs as the delta sends them;
  * the home list's changed rows with the row each now follows (`after`: null for the first), not its whole order; the
- * counts and `requiredPv` entries that changed; the index's small fields only when they changed.
+ * counts, active working turns and `requiredPv` entries that changed; the index's small fields only when they changed.
  */
 export const indexPatchSchema = z.object({
   rev: z.number().int().positive(),
   ...projectionSourceFields,
-  tasks: upserts(taskRowSchema).extend({ remove: z.array(taskIdSchema) }), placements: upserts(placementSchema), runs: upserts(controlRunSchema),
+  tasks: upserts(taskRowSchema).extend({ remove: z.array(taskIdSchema) }), placements: upserts(livePlacementSchema),
+  runs: upserts(liveRunSchema).extend({
+    /** Activity for existing Runs whose other fields stayed the same. */
+    activity: z.record(runIdSchema, liveRunSchema.shape.activity).optional(),
+  }),
   home: z.object({ upsert: z.array(z.object({ row: homeRowSchema, after: taskIdSchema.nullable() }).strict()),
     remove: z.array(taskIdSchema) }).strict(),
   counts: z.object({
@@ -950,21 +1041,48 @@ export const indexPatchSchema = z.object({
     children: keyedPatch(taskIdSchema, controlIndexSchema.shape.counts.shape.children.valueType),
     all: menuCountsSchema.optional(),
   }).strict(),
+  workingTurns: keyedPatch(taskIdSchema, liveWorkingTurnSchema),
+  /** Final snapshots of turns leaving workingTurns in this patch, for handoff to history rows without retaining finished turns in the index. */
+  settledTurns: z.record(taskIdSchema, liveWorkingTurnSchema).optional(),
   requiredPv: z.object({
-    view: keyedPatch(taskIdSchema, projectionVersionSchema), history: keyedPatch(taskIdSchema, projectionVersionSchema),
+    view: keyedPatch(taskIdSchema, projectionVersionSchema), files: keyedPatch(taskIdSchema, projectionVersionSchema),
+    history: keyedPatch(taskIdSchema, projectionVersionSchema),
     page: keyedPatch(z.string().min(1), projectionVersionSchema), timeline: keyedPatch(taskIdSchema, projectionVersionSchema),
     search: keyedPatch(projectionScopeSchema, projectionVersionSchema),
   }).strict(),
-  meta: z.object(indexFields).partial().strict(),
+  meta: z.object({ ...indexFields, ...projectedIndexFields }).partial().strict(),
 }).strict();
 export type IndexPatchDTO = z.infer<typeof indexPatchSchema>;
+
+/** Apply Run changes in index order. An activity update needs the Run record from the preceding index. */
+export function applyIndexRunPatch(runs: LiveRunDTO[], change: IndexPatchDTO['runs']): LiveRunDTO[] | null {
+  const activity = Object.entries(change.activity ?? {});
+  if (!change.upsert.length && !change.remove.length && !activity.length) return runs;
+  const byId = new Map(runs.map(run => [run.id, run]));
+  for (const run of change.upsert) byId.set(run.id, run);
+  for (const id of change.remove) byId.delete(id);
+  for (const [id, value] of activity) {
+    const run = byId.get(id);
+    if (!run) return null;
+    byId.set(id, { ...run, activity: value });
+  }
+  return [...byId.values()];
+}
+
 /** The whole index of the projection: the current one with its generation's versions and every resource's requiredPv. */
 export const projectedIndexSchema = controlIndexSchema.omit({ counts: true }).extend({
+  ...projectedIndexFields,
   sourcePv: projectionVersionSchema,
   counts: controlIndexSchema.shape.counts,
+  workingTurns: z.record(taskIdSchema, liveWorkingTurnSchema),
   requiredPv: requiredPvSchema,
 }).strict();
 export type ProjectedIndexDTO = z.infer<typeof projectedIndexSchema>;
+/** Wire-only SSE `index` payload: may attach settled turn snapshots for turns that finished after a reconnecting client's cursor. */
+export const streamedIndexSchema = projectedIndexSchema.extend({
+  settledTurns: z.record(taskIdSchema, z.array(liveWorkingTurnSchema)).optional(),
+}).strict();
+export type StreamedIndexDTO = z.infer<typeof streamedIndexSchema>;
 
 /** Read resources use the same projection proof as an opened Task; cursors stay opaque pagination positions. */
 export const taskProjectedPageSchema = taskPageSchema.omit({ scopeVersion: true }).extend(projectionSourceFields).strict();
@@ -975,8 +1093,7 @@ export type TaskProjectedSearchDTO = z.infer<typeof taskProjectedSearchSchema>;
  * One row's time strip over the visible range, whole: its own row without what descendants decide (for a Task the list
  * does not hold), the facts its work line is drawn from (its log entries and Runs), its notes (its History events, one
  * record each; a note made from a log entry comes with that entry), the state it was in when the range starts
- * (`anchor`), and the ended Runs of the Tasks under it ([Run, from, to]; a row's line counts them as its running count
- * does, while those running now are on the row itself, runsBelow). Its own `sourcePv` is checked against
+ * (`anchor`), and the Runs of the Tasks under it ([Run, from, to], with a null end while running). Its own `sourcePv` is checked against
  * `requiredPv.timeline[lane]`, which moves whenever any of these changes.
  */
 export const taskTimelineLaneSchema = z.object({
@@ -988,7 +1105,7 @@ export const taskTimelineLaneSchema = z.object({
     z.object({ kind: z.literal('run'), taskId: taskIdSchema, run: timelineRunSchema }).strict(),
     z.object({ kind: z.literal('note'), taskId: taskIdSchema, event: timelineNoteSchema }).strict(),
   ])),
-  belowRuns: z.array(z.tuple([runIdSchema, z.number().int(), z.number().int()])),
+  belowRuns: z.array(z.tuple([runIdSchema, z.number().int(), z.number().int().nullable()])),
   placements: z.array(timelinePlacementSchema),
   /** The server's name for this strip, which a later read gives back as its `base` to receive only what changed. */
   token: z.string().min(1).max(128),

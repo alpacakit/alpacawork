@@ -17,9 +17,15 @@ export type InputProtocol = {
   receipt(value: unknown, session: string | null): { id: string; outcome: 'taken' | 'not_sent' | 'uncertain' } | null;
   turnEnded(value: unknown, session: string | null): boolean;
 };
-/** `compaction`: what the agent said of the compaction its invocation asked for; null when it said nothing. */
+/**
+ * `compaction`: what the agent said of the compaction its invocation asked for; null when it said nothing.
+ * `toolsSettled`: every tool call the agent started also ended; absent when its tool calls are not followed.
+ * `turnCompleted`: some turn of this Run finished its work, so its request must not go to another AI.
+ */
 export type AdapterObservation = { outcome: ReaderResult; session: string | null; usage: AgentUsage | null; failure?: RunFailure;
-  toolsSettled?: boolean; usageEvidence?: RunUsageEvidence; compaction: CompactionOutcome | null };
+  /** A failure the Run itself reported, whatever its conversation: read when no conversation owns a failure. */
+  runFailure?: RunFailure;
+  toolsSettled?: boolean; turnCompleted?: boolean; usageEvidence?: RunUsageEvidence; compaction: CompactionOutcome | null };
 export type SkillCatalogContext = Pick<CatalogInput, 'env' | 'session'> & { kind: 'claude' | 'codex' };
 /**
  * How an agent reports its account's plan limits and who it is signed in as, without a conversation or a model call: the
@@ -27,11 +33,16 @@ export type SkillCatalogContext = Pick<CatalogInput, 'env' | 'session'> & { kind
  * it gave no answer; the limits monitor checks every answer against the contract). An adapter without one reports none.
  */
 export type LimitsProbe = { args: readonly string[]; input: string | null; read(stdout: string): LimitsReport | null };
-/** A cumulative model update can revise a previous count for the same call. Bridges send new calls. */
+/**
+ * A cumulative model update can revise a previous count for the same call. Bridges send new calls.
+ * `followsTools`: this agent says a call's count only after the tools that call asked for have run.
+ * `startedSecond`/`endedSecond`: the call's own span when the agent said it; without a span the ledger infers the start
+ * and takes the read second as the end.
+ */
 export type ModelOutputEvent =
   | { kind: 'turn_started' }
   | { kind: 'turn_ended' }
-  | { kind: 'call'; tokens: number; id?: string; startedSecond?: number };
+  | { kind: 'call'; tokens: number; id?: string; startedSecond?: number; endedSecond?: number; followsTools?: boolean };
 export type AgentAdapter = {
   input: InputProtocol;
   read(invocation: AdapterInvocation, folder: string, exit: AgentExit, usage?: { cwd: string; startedAt: string }): AdapterObservation;

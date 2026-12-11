@@ -6,7 +6,7 @@
  * cells follow the clock: each reads the workspace once a second and re-renders only when what it shows has changed,
  * so a tick neither re-renders the rows nor changes any layout (every number sits in a fixed-width slot).
  */
-import { useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useSyncExternalStore, type HTMLAttributes, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { OUTPUT_BARS, runOutputSpeed, type RunOutputSpeed } from "@alpacawork/contract/run";
 import { AgentMark } from "@/components/ui/agent-mark";
@@ -14,7 +14,7 @@ import { useServerSettings } from "@/data/queries";
 import { agentKind } from "@/domain/agent-mark";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred } from "@/components/ui/text-mark";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { HelpTip } from "@/components/ui/tip";
 import type { Task } from "@/data/types";
 import { useWorkspaceSelector, useWorkspaceStore, type WorkspaceData } from "@/data/workspace-store";
 import { runningRunsSaid } from "@/domain/row-status";
@@ -45,10 +45,10 @@ function rowRunIds(task: Task, data: WorkspaceData): string[] {
 }
 
 /**
- * The agents running on rows and under them, by agent name, most first (then by name). The server counts them, so a
- * Run no read has brought yet still counts: the count its Runs do not name stands under null.
+ * The agents running on rows and under them, grouped by the kind of logo they use. Profiles without a known logo
+ * keep their names. Runs the server counts but the client has not read yet stand under null.
  */
-export function runningAgents(tasks: readonly Task[], data: WorkspaceData): [string | null, number][] {
+export function runningAgents(tasks: readonly Task[], data: WorkspaceData, settings?: Readonly<Record<string, { adapter?: string }>>): [string | null, number][] {
   const counts = new Map<string | null, number>();
   for (const task of tasks) {
     let named = 0;
@@ -56,7 +56,8 @@ export function runningAgents(tasks: readonly Task[], data: WorkspaceData): [str
       const agent = data.people.runs.get(id)?.agent;
       if (!agent) continue;
       named++;
-      counts.set(agent, (counts.get(agent) ?? 0) + 1);
+      const kind = agentKind(agent, settings?.[agent]?.adapter) ?? agent;
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
     }
     const unnamed = runningRunsSaid(task) - named;
     if (unnamed > 0) counts.set(null, (counts.get(null) ?? 0) + unnamed);
@@ -118,8 +119,9 @@ const rowKey = (task: Task) => (data: WorkspaceData, now: number) => {
   return JSON.stringify({ rate: shown(speed.rate), live: speed.live, bars, scale: sharedScale(data, now) } satisfies RowShown);
 };
 
-/** A number in ink while output is counted now, the same ink faded while the latest rate is held, and quiet at 0. */
-const rateInk = ({ rate, live }: { rate: number; live: boolean }) => !rate ? "text-muted/50" : live ? "text-ink" : "text-ink/55";
+/** A number in ink while output is counted now, and a step quieter while the latest rate is held or at 0: on the light
+ * ground the soft grey, which keeps 7:1, as a faded ink there falls under it. */
+const rateInk = ({ rate, live }: { rate: number; live: boolean }) => !rate ? "text-soft dark:text-muted/50" : live ? "text-ink" : "text-soft dark:text-ink/55";
 /** A number in its fixed slot, right-aligned. */
 function RateNumber({ rate, live, className }: { rate: number; live: boolean; className?: string }) {
   return <span className={cn("inline-block w-7 flex-none text-right tabular-nums", rateInk({ rate, live }), className)}>{formatRate(rate)}</span>;
@@ -191,16 +193,11 @@ const totalKey = (tops: readonly Task[]) => (data: WorkspaceData, now: number) =
 function SpeedHelp({ bars }: { bars: boolean }) {
   const { t } = useTranslation("tree");
   // Centred on the capitals of the words before it (CapCentred), in a row that lines its words up on their baseline.
-  return <CapCentred><Popover>
-    <PopoverTrigger data-speed-help aria-label={t("speed.help")} onClick={event => event.stopPropagation()}
-      className={cn("relative inline-flex size-4 flex-none cursor-pointer items-center justify-center rounded-full text-muted outline-none before:absolute before:-inset-3 before:content-[''] pointer-fine:hover:bg-hover pointer-fine:hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/40")}>
-      <Icon name="help" className="size-3.5" /></PopoverTrigger>
-    <PopoverContent align="end" className="w-64 p-3 text-xs font-normal" onClick={event => event.stopPropagation()}>
-      <p className="m-0">{t("speed.helpSpeed")}</p>
-      {bars && <p className="m-0 mt-1">{t("speed.helpBars")}</p>}
-      <p className="m-0 mt-2 border-t border-rule pt-2">{t("speed.helpZero")}</p>
-    </PopoverContent>
-  </Popover></CapCentred>;
+  return <CapCentred><HelpTip label={t("speed.help")} trigger={{ "data-speed-help": true }}>
+    <p className="m-0">{t("speed.helpSpeed")}</p>
+    {bars && <p className="m-0 mt-1">{t("speed.helpBars")}</p>}
+    <p className="m-0 mt-2 border-t border-rule pt-2">{t("speed.helpZero")}</p>
+  </HelpTip></CapCentred>;
 }
 
 /**
@@ -239,8 +236,24 @@ export function HeadingSpeedUnit({ tops }: { tops: readonly Task[] }) {
   </span>;
 }
 
-/** The time's slot after it on In progress rows: a fixed width so the squares line up whatever the time says. */
-export const TIME_SLOT = "inline-block min-w-[3.75em] text-right narrow:min-w-[3.5em]";
+/**
+ * The time column of In progress rows and their heading: as wide as the widest working time it says in the reader's
+ * language and font (hours of three figures, minutes of two; it never turns into days), so the agents and the speed
+ * before it stand in one column whatever each row's time says. The time stands at its end; `start` puts what the
+ * heading holds there (the speed's help) at its start; with nothing in it, it only keeps the room.
+ */
+export function TimeRoom({ align = "end", className, children, ...rest }: { align?: "end" | "start"; className?: string; children?: ReactNode }
+  & Pick<HTMLAttributes<HTMLSpanElement>, "id"> & Record<`data-${string}`, string | boolean>) {
+  const { t } = useTranslation("tree");
+  // The widest times hold the room as the slot's own ::before and ::after, so they are no words of the row's; in the
+  // rows' weight, so the heading's bold line measures them as the rows do.
+  return <span {...rest} data-room-hours={t("status.length.hours", { count: 999 })} data-room-minutes={t("status.length.minutes", { count: 59 })}
+    className={cn("inline-grid whitespace-nowrap font-normal tabular-nums", align === "end" ? "justify-items-end" : "justify-items-start",
+      "before:invisible before:col-start-1 before:row-start-1 before:content-[attr(data-room-hours)]",
+      "after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-room-minutes)]", className)}>
+    {children && <span className="col-start-1 row-start-1 flex items-baseline">{children}</span>}
+  </span>;
+}
 /** The speed's slot on a phone, held while agents run so the columns stay put before a count arrives. */
 const NARROW_SPEED_SLOT = "inline-block min-w-[5ch] text-right tabular-nums";
 
@@ -259,14 +272,14 @@ const KIND_ORDER: readonly string[] = ["claude", "codex", "grok", "agy", "copilo
 export function AgentCounts({ tasks }: { tasks: readonly Task[] }) {
   const { t } = useTranslation("tree");
   const settings = useServerSettings().data?.agents;
-  const key = useWorkspaceSelector((data) => JSON.stringify(runningAgents(tasks, data)));
+  const key = useWorkspaceSelector((data) => JSON.stringify(runningAgents(tasks, data, settings)));
   const agents = JSON.parse(key) as [string | null, number][];
   if (!agents.length) return null;
   const total = agents.reduce((sum, [, count]) => sum + count, 0);
   const words = agents.map(([agent, count]) => `${agent ?? "?"} ${count}`).join(", ");
   const place = (agent: string | null) => {
     if (agent === null) return KIND_ORDER.length + 1;
-    const at = KIND_ORDER.indexOf(agentKind(agent, settings?.[agent]?.adapter) ?? "");
+    const at = KIND_ORDER.indexOf(agent);
     return at < 0 ? KIND_ORDER.length : at;
   };
   const ordered = [...agents].sort(([a], [b]) => place(a) - place(b));
@@ -276,8 +289,8 @@ export function AgentCounts({ tasks }: { tasks: readonly Task[] }) {
     <span className="sr-only">{`${t("status.runningRuns", { count: total })}: ${words}`}</span>
     {/* A logo and its count share one middle: the count's box is trimmed to its figures, so their middle is the logo's. */}
     {shown.map(([agent, count]) => <span key={agent ?? ""} data-agent aria-hidden="true" className="flex flex-none items-center gap-1">
-      {agent === null ? <Icon name="runningRuns" className="size-[0.7em] text-muted" /> : <AgentMark name={agent} className="size-[1.05em]" />}
-      {(count > 1 || agent === null) && <span className="font-medium text-ink/70 cap-box">{count}</span>}
+      {agent === null ? <Icon name="runningRuns" className="size-[0.7em] text-muted" /> : <AgentMark name={agent} kind={agent} className="size-[1.05em]" />}
+      {(count > 1 || agent === null) && <span className="font-medium text-muted dark:text-ink/70 cap-box">{count}</span>}
     </span>)}
     {rest > 0 && <span aria-hidden="true" className="text-muted cap-box">+{rest}</span>}
   </span></CapCentred>;
@@ -292,8 +305,7 @@ export function HeadingAgents({ tops, narrow, timeApart }: { tops: readonly Task
   return <span data-heading-agents className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap text-xs font-normal tabular-nums text-muted">
     <AgentCounts tasks={tops} />
     {narrow && <NarrowTotal tops={tops} />}
-    {narrow ? <span className={cn(TIME_SLOT, "text-left")}><SpeedHelp bars={false} /></span>
-      : !timeApart && <span aria-hidden="true" className={cn(TIME_SLOT, "invisible")}>0</span>}
+    {narrow ? <TimeRoom align="start"><SpeedHelp bars={false} /></TimeRoom> : !timeApart && <TimeRoom />}
   </span>;
 }
 

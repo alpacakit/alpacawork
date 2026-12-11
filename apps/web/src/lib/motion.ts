@@ -40,6 +40,45 @@ export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)"
 /** How a jump scrolls: glides, or goes at once under reduced motion (a script's smooth scroll ignores the CSS rule). */
 export const scrollMotion = (): ScrollBehavior => reducedMotion() ? "auto" : "smooth";
 
+/**
+ * The page's frames as the motions drawn on them have seen them: the last frame's stamp, the last three gaps, and the
+ * usual gap (their middle one, eased; a 60 Hz display until a motion has run). It learns once per frame, however many
+ * motions share that frame and in whatever order they are called.
+ */
+const frames = { stamp: Number.NEGATIVE_INFINITY, gaps: [1000 / 60, 1000 / 60, 1000 / 60], usual: 1000 / 60 };
+/**
+ * Learns from the gap before the frame at `stamp`, measured from the page's last frame or the motion's own (`since`),
+ * whichever is later. A gap under 4 ms (a frame with no time before it) teaches nothing, and one counts no longer than
+ * 1.5 usual gaps: a page held up for a few frames is not a slower display, while a display that is slower is learnt within frames.
+ */
+function seeFrame(stamp: number, since: number) {
+  if (stamp === frames.stamp) return;
+  const gap = stamp - Math.max(frames.stamp, since);
+  frames.stamp = stamp;
+  if (gap < 4) return;
+  frames.gaps = [...frames.gaps.slice(1), Math.min(gap, 1.5 * frames.usual)];
+  frames.usual += ([...frames.gaps].sort((a, b) => a - b)[1]! - frames.usual) * 0.2;
+}
+/**
+ * A motion's own time, for one drawn frame by frame from requestAnimationFrame's stamps. WebKit (Safari) stamps a frame
+ * with when its rendering update ran, rounded to the millisecond and later while the page is busy, rather than with the
+ * display's even beat, so a position taken straight from its stamps steps unevenly on screen. This clock steps by the
+ * page's usual gap between frames, and closes a tenth of its distance to the stamps each frame, counting no more than two
+ * usual gaps of it: a page held up longer pauses the motion instead of jumping it. Every frame so moves 0.8 to 1.2 usual
+ * gaps. Call it with each frame's stamp after the one it starts from.
+ */
+export function frameClock(start: number) {
+  let at = start, last = start, dropped = 0;
+  return (stamp: number) => {
+    seeFrame(stamp, last);
+    last = stamp;
+    const usual = frames.usual, off = stamp - dropped - (at + usual), kept = Math.max(-2 * usual, Math.min(2 * usual, off));
+    dropped += off - kept;
+    at += usual + kept * 0.1;
+    return at;
+  };
+}
+
 /** The settling spring (styles/motion.css, Swipe): its stiffness as an angular frequency per ms, and its damping ratio. */
 const SPRING = { frequency: 0.03, damping: 0.8 };
 const FRAME = 1000 / 60;
@@ -92,8 +131,9 @@ export function riseNumber(element: Element, from: number, to: number, say: (now
 }
 
 /**
- * A short list's rows (`data-moving-row`) when what it lists changes (`keys`): a new one fades in where it lands, and the rest
- * glide from where they were. Where they were is read as the change is drawn, so a row opened or folded since moves nothing.
+ * A short list's rows (`data-moving-row`) when what it lists changes (`keys`): a new one fades in where it lands, coming
+ * down the shift into it as a History row does (useListMotion), and the rest glide from where they were. Where they
+ * were is read as the change is drawn, so a row opened or folded since moves nothing.
  */
 export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
   const drawn = useRef<string | null>(null), before = useRef<Map<string, number> | null>(null);
@@ -104,11 +144,11 @@ export function useRowsMove(list: RefObject<HTMLElement | null>, keys: string) {
     drawn.current = root ? keys : null;
     before.current = null;
     if (!was?.size || !root || !canAnimate(root)) return;
-    const timing = { duration: duration("base"), easing: easing("out") }, still = reducedMotion();
+    const timing = { duration: duration("base"), easing: easing("out") }, still = reducedMotion(), rise = distance("shift");
     const now = tops();
     for (const row of root.querySelectorAll<HTMLElement>(":scope > [data-moving-row]")) {
       const from = was.get(row.dataset.movingRow!), by = from === undefined ? 0 : from - now.get(row.dataset.movingRow!)!;
-      if (from === undefined) row.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+      if (from === undefined) row.animate(rise ? [{ opacity: 0, transform: `translateY(${-rise}px)` }, { opacity: 1, transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }], timing);
       else if (Math.abs(by) >= 1 && !still) row.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], timing);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -231,14 +271,14 @@ const CARRIED_PX = 28;
  * while a long history is not styled and laid out a second time for one screen of it.
  */
 export function stillCopy(element: HTMLElement) {
-  // Only what is drawn can be scrolled or scroll: what has no box, or is skipped off the screen (content-visibility, a
-  // long History's rows), is left unasked, since asking it where it is scrolled would lay all of it out first.
-  const all = [...element.querySelectorAll<HTMLElement>("*")].filter(drawnNow);
+  // Only rendered container elements can scroll or hold offscreen rows; walk top-down so skipped
+  // (display: none / content-visibility: auto) subtrees and leaf/SVG nodes are never inspected.
+  const all = drawnContainers(element);
   const scrolled = all.filter((each) => each.scrollTop > 0).map((each) => [pathIn(element, each), each.scrollTop] as const);
   const moving = [...new Set((element.getAnimations?.({ subtree: true }) ?? []).map((each) => (each.effect as KeyframeEffect | null)?.target)
     .filter((each): each is Element => each instanceof Element))].map((each) => {
     const drawn = getComputedStyle(each);
-    return [pathIn(element, each), { opacity: drawn.opacity, transform: drawn.transform, translate: drawn.translate, scale: drawn.scale }] as const;
+    return [pathIn(element, each), { opacity: drawn.opacity, transform: drawn.transform, translate: drawn.translate, rotate: drawn.rotate, scale: drawn.scale }] as const;
   });
   const copy = document.createElement("div");
   for (const { name, value } of element.attributes) copy.setAttribute(name, value);
@@ -250,8 +290,7 @@ export function stillCopy(element: HTMLElement) {
   const scrolls = scrolled.map(([path, top]) => [at(path), top] as const);
   for (const [path, drawn] of moving) { const each = at(path); if (each instanceof HTMLElement || each instanceof SVGElement) Object.assign(each.style, drawn); }
   const drawing = styledAttributes();
-  for (const each of [copy, ...copy.querySelectorAll("*")]) for (const { name } of [...each.attributes])
-    if (name === "id" || name.startsWith("data-") && !drawing.has(name)) each.removeAttribute(name);
+  stripCopyAttributes(copy, drawing);
   // What moves inside it by the sheet's rules (a placeholder's pulse) stands still, rather than start again (styles.css).
   copy.setAttribute("data-still-copy", "");
   copy.setAttribute("aria-hidden", "true");
@@ -264,6 +303,37 @@ export function stillCopy(element: HTMLElement) {
 }
 /** Drawn now: it has a box, and no content-visibility skips it. A browser that cannot tell counts it drawn. */
 const drawnNow = (element: Element) => element.checkVisibility?.({ contentVisibilityAuto: true }) ?? true;
+/** Collect rendered container elements top-down, skipping hidden subtrees and non-scrollable leaves. */
+function drawnContainers(root: HTMLElement) {
+  const containers: HTMLElement[] = [];
+  const visit = (parent: Element) => {
+    for (let child = parent.firstElementChild; child; child = child.nextElementSibling) {
+      if (!(child instanceof HTMLElement)) continue;
+      const canScrollLeaf = child.tagName === "TEXTAREA" || child.tagName === "PRE";
+      if (child.childElementCount === 0 && !canScrollLeaf) continue;
+      if (!drawnNow(child)) {
+        // A display: contents wrapper has no CSS box of its own, yet its children remain rendered.
+        if (child.childElementCount > 0 && getComputedStyle(child).display === "contents") visit(child);
+        continue;
+      }
+      containers.push(child);
+      if (child.childElementCount > 0) visit(child);
+    }
+  };
+  visit(root);
+  return containers;
+}
+function stripCopyAttributes(root: Element, drawing: ReadonlySet<string>) {
+  const strip = (node: Element) => {
+    const attrs = node.attributes;
+    for (let i = attrs.length - 1; i >= 0; i--) {
+      const name = attrs[i]!.name;
+      if (name === "id" || name.startsWith("data-") && !drawing.has(name)) node.removeAttribute(name);
+    }
+    for (let child = node.firstElementChild; child; child = child.nextElementSibling) strip(child);
+  };
+  strip(root);
+}
 /**
  * What the scrollers among `elements` hold wholly a screen or more past where they are scrolled to, outermost first, each
  * with its laid-out height: a copy never scrolls, so none of it shows. Measured in layout (offsets), not as drawn, so a
@@ -281,20 +351,20 @@ function unseenPast(root: HTMLElement, elements: readonly HTMLElement[]) {
     if (style.overflowY === "visible" || !stacks(style) || !fillsUpTo(root, scroller)) continue;
     const end = scroller.scrollTop + 2 * scroller.clientHeight;
     const top = topIn(scroller);
-    // `box` lays out what `parent` holds (itself, or the box around a parent that draws no box of its own).
-    const visit = (parent: Element, box: HTMLElement) => {
+    // A parent that draws no box of its own still lays its children out in the same containing box.
+    const visit = (parent: Element, boxStyle: CSSStyleDeclaration) => {
       for (const child of parent.children) {
         if (!(child instanceof HTMLElement) || unseen.has(child)) continue;
         const drawn = getComputedStyle(child);
-        if (drawn.display === "contents") { visit(child, box); continue; }
-        if (!stacked(drawn, getComputedStyle(box))) continue;
+        if (drawn.display === "contents") { visit(child, boxStyle); continue; }
+        if (!stacked(drawn, boxStyle)) continue;
         const at = top(child);
         if (at === null) continue;
         if (at >= end) unseen.set(child, drawn.height);
-        else if (at + child.offsetHeight > end && stacks(drawn) && fills(child, getComputedStyle(box))) visit(child, child);
+        else if (at + child.offsetHeight > end && stacks(drawn) && fills(child, boxStyle)) visit(child, drawn);
       }
     };
-    visit(scroller, scroller);
+    visit(scroller, style);
   }
   return unseen;
 }
@@ -418,98 +488,25 @@ function styledAttributes() {
   return names;
 }
 
-/** The still copies fading over each surface, newest first; and the move under way on each part that settles. */
-const fading = new WeakMap<Element, HTMLElement[]>();
-const settling = new WeakMap<Element, Animation>();
-/** The copy standing still over each surface until what it turned to is drawn (crossfade's `drawn`). */
-const holding = new WeakMap<Element, { done: () => boolean; until: number }>();
-/**
- * A surface turning to show something else in the same place (the reader on another task): a still copy of what it
- * showed lies over it and fades away over --motion-base (in-out), so the one dissolves into the other, while what it
- * shows now is there, live and pressable, under it at once. Its `content` (what it holds, under its own head) moves in
- * the same turn, on the same time: the copy's sinks by --motion-shift as it fades, and the live one rises the same way
- * into place as it shows, so the one hands over to the other halfway. Turned again while a copy fades, the new
- * copy goes under the older one, so what is seen never jumps; past two, the oldest (all but gone) goes at once, and the
- * live content starts its move again.
- * Reduced motion: nothing moves; it only fades, at --motion-fast.
- * The copy takes the surface's place among its siblings, so it stands where and as the surface stands; `ready` takes
- * from it what makes it the surface (what finds it, what names it), keeping its look, and what of it should not be
- * seen; `find` gives the copy's own of what a selector finds in the surface (the copy keeps few of the attributes that
- * find things).
- * `drawn` (when given) says whether the surface shows what it turned to yet, its reads perhaps still on the way: until
- * it does, for at most `within` ms from the turn, the copy stands still over it, so what was shown hands over to what is
- * shown, not to a surface still filling in; past that wait it hands over to the surface as it stands. Turned again while
- * a copy stands still, no copy is taken of what was never seen: the one standing waits for the newest turn instead, on
- * the time of the first.
- */
-export function crossfade(surface: HTMLElement | null, { content, ready, drawn }: { content: string;
-  ready: (copy: HTMLElement, find: (selector: string) => HTMLElement | null) => void; drawn?: { done: () => boolean; within: number } }) {
-  if (!canAnimate(surface)) return;
-  const standing = holding.get(surface);
-  if (standing && drawn) { standing.done = drawn.done; return; }
-  const timing = { duration: duration("base"), easing: easing("in-out"), fill: "forwards" } as const;
-  const opacity = getComputedStyle(surface).opacity || 1, shift = distance("shift");
-  const copy = pinnedCopy(surface, (copy) => surface.after(copy));
-  const find = (selector: string) => {
-    const live = surface.querySelector(selector);
-    const found = live && pathIn(surface, live).reduce<Element | undefined>((node, index) => node?.children[index], copy);
-    return found instanceof HTMLElement ? found : null;
-  };
-  ready(copy, find);
-  // The surface's own shadow stays drawn under it: doubled, it would darken and fade back.
-  copy.style.boxShadow = "none";
-  const copies = [copy, ...fading.get(surface) ?? []];
-  for (const old of copies.splice(2)) old.remove();
-  fading.set(surface, copies);
-  // From as much of it as shows (a reader still coming in shows less).
-  const fade = copy.animate([{ opacity }, { opacity: 0 }], timing);
-  const moves = [fade];
-  const left = find(content), live = surface.querySelector<HTMLElement>(content);
-  if (shift && left && live) {
-    // The copy's from where it was seen (a move it was still making is held in it), the live one afresh: one move each.
-    moves.push(left.animate([{ translate: left.style.translate || "0 0" }, { translate: `0 ${shift}px` }], timing));
-    settling.get(live)?.cancel();
-    const settle = live.animate([{ translate: `0 ${shift}px` }, { translate: "0 0" }], { ...timing, fill: "none" });
-    moves.push(settle);
-    settling.set(live, settle);
-    void settle.finished.then(() => { if (settling.get(live) === settle) settling.delete(live); }, () => {});
-  }
-  const gone = () => {
-    copy.remove();
-    const left = fading.get(surface)?.filter((each) => each !== copy) ?? [];
-    if (left.length) fading.set(surface, left); else fading.delete(surface);
-  };
-  void fade.finished.then(gone, gone);
-  if (!drawn || drawn.done()) return;
-  // The hand-over waits as one: the copy's fade and both moves start on the same frame. A move another turn has
-  // since taken over (cancelled) is not started again.
-  for (const each of moves) each.pause();
-  const hold = { done: drawn.done, until: performance.now() + drawn.within };
-  holding.set(surface, hold);
-  const look = () => {
-    if (holding.get(surface) !== hold) return;
-    if (copy.isConnected && !hold.done() && performance.now() < hold.until) { requestAnimationFrame(look); return; }
-    holding.delete(surface);
-    for (const each of moves) if (each.playState === "paused") each.play();
-  };
-  requestAnimationFrame(look);
-}
-
 type PanelEdge = "left" | "right" | "below";
 
 /**
  * A panel coming in from its side of the screen or up from below: it travels
- * --motion-shift-far over --motion-slow, ease-out, solid by the first half of the way, so it is seen arriving rather than
- * fading (styles.css, Panel).
+ * --motion-shift-far over --motion-base, ease-out, solid by the first half of the way, using only transform and
+ * opacity so it stays compositor-only and completes before typical fetches arrive (styles/motion.css, Panel).
  */
 export function appear(element: HTMLElement | null, from: PanelEdge) {
   if (!canAnimate(element)) return;
-  element.animate([{ opacity: 0, translate: panelOffset(from) }, { opacity: 1, offset: distance("shift-far") ? 0.5 : 1 }, { opacity: 1, translate: "0 0" }],
-    { duration: duration("slow"), easing: easing("out") });
+  const offset = panelTransform(from);
+  element.animate(
+    offset ? [{ opacity: 0, transform: offset }, { opacity: 1, offset: 0.5 }, { opacity: 1, transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }],
+    { duration: duration("base"), easing: easing("out") },
+  );
 }
-function panelOffset(edge: PanelEdge) {
+function panelTransform(edge: PanelEdge) {
   const far = distance("shift-far");
-  return edge === "below" ? `0 ${far}px` : `${edge === "left" ? -far : far}px 0`;
+  if (!far) return "";
+  return edge === "below" ? `translate3d(0, ${far}px, 0)` : `translate3d(${edge === "left" ? -far : far}px, 0, 0)`;
 }
 /**
  * A still copy of `element` (stillCopy) that, where the element is fixed on the screen, is pinned at the box it is drawn
@@ -536,11 +533,12 @@ export function leave(element: HTMLElement | null, to: "side" | "below" | "sink"
   if (!canAnimate(element) || !element.isConnected) return;
   const box = to === "side" ? element.getBoundingClientRect() : null;
   const edge = box ? (box.left + box.width / 2 < innerWidth / 2 ? "left" : "right") : "below";
-  const away = to === "sink" ? "" : panelOffset(edge);
+  const away = to === "sink" ? "" : panelTransform(edge);
   // In the page's frame: what held it (the reader's own frame) may be taken off the page with it.
   const copy = pinnedCopy(element, (copy) => (element.closest("[data-page]") ?? document.body).append(copy));
   const going = to === "sink" ? sink(copy)
-    : copy.animate([{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: away }], { duration: duration("base"), easing: easing("in"), fill: "forwards" });
+    : copy.animate(away ? [{ opacity: 1, transform: "none" }, { opacity: 0, transform: away }] : [{ opacity: 1 }, { opacity: 0 }],
+      { duration: duration("base"), easing: easing("in"), fill: "forwards" });
   if (!going) return copy.remove();
   void going.finished.then(() => copy.remove(), () => copy.remove());
 }
@@ -694,31 +692,40 @@ export function arise(element: HTMLElement | null, { step = "base", delay = 0 }:
   // Called back while it sinks, it rises from where it is drawn, not from nothing again.
   const moving = element.getAnimations?.() ?? [], drawn = getComputedStyle(element), going = moving.length > 0;
   // From a height something was drawing it at (a phone sheet settling), it comes back to its own as it rises.
-  const sized = going && far && sizing(moving);
+  const sized = going && far && moving.some(animatesHeight);
   const from: Keyframe = going ? { opacity: drawn.opacity, ...far && { translate: drawn.translate, scale: drawn.scale }, ...sized && { height: drawn.height } }
     : far ? { opacity: 0, translate: `0 ${far}px`, scale: "0.98" } : { opacity: 0 };
   moving.forEach(move => move.cancel());
   const to: Keyframe = far ? { opacity: 1, translate: "0 0", scale: "1", ...sized && { height: getComputedStyle(element).height } } : { opacity: 1 };
   element.animate([from, to], { duration: duration(step), delay, easing: easing("out"), fill: "backwards" });
 }
-/** Whether any of these moves draws a height: only then does what takes over from them hold one (a size is otherwise set
- * once, by layout, and what moves is what the compositor draws alone). */
-const sizing = (moves: Animation[]) => moves.some(move => move.effect instanceof KeyframeEffect && move.effect.getKeyframes().some(frame => "height" in frame));
+const heightEffects = new WeakMap<KeyframeEffect, boolean>();
+/** Only the property names are stable for an effect. Read drawn heights and transition endpoints when needed. */
+function animatesHeight(move: Animation) {
+  if ("transitionProperty" in move) return move.transitionProperty === "height";
+  const effect = move.effect;
+  if (!(effect instanceof KeyframeEffect)) return false;
+  let height = heightEffects.get(effect);
+  if (height === undefined) {
+    // The app replaces effects when their properties change. Avoid resolving the same keyframes on every layout read.
+    height = effect.getKeyframes().some(frame => "height" in frame);
+    heightEffects.set(effect, height);
+  }
+  return height;
+}
 export function sink(element: HTMLElement | null): Animation | null {
   if (!canAnimate(element)) return null;
   const far = distance("shift-far");
   const drawn = getComputedStyle(element), moving = element.getAnimations();
   // Taken from a height something else was drawing it at (a phone sheet settling), it keeps that height as it goes.
   // Otherwise it moves only what the compositor draws, so it goes smoothly whatever script runs meanwhile.
-  const held = sizing(moving) ? { height: drawn.height } : {};
+  const held = moving.some(animatesHeight) ? { height: drawn.height } : {};
   const from = { opacity: drawn.opacity, translate: drawn.translate, scale: drawn.scale, ...held };
   moving.forEach(move => move.cancel());
   return element.animate(far ? [from, { opacity: 0, translate: `0 ${far}px`, scale: "0.98", ...held }] : [{ opacity: from.opacity }, { opacity: 0 }],
     { duration: duration("base"), easing: easing("in-out"), fill: "forwards" });
 }
 
-/** More items than this appearing at once is the view being redrawn (a filter, a group opened), not news. */
-const MOST_ARRIVING = 8;
 /** A list still filling in after it is first drawn (its later pages, its notices) is settling, not changing. */
 const SETTLING_MS = 1000;
 /** The keys an item answers to: one, or several for an item standing for several (a group of rows). */
@@ -781,31 +788,160 @@ const endInside = (items: HTMLElement[]) => {
   return ended;
 };
 
-/** The id of a reveal: an item's new part shown from its foot down as the item under it makes room. */
+/**
+ * The id of a reveal: an item's foot drawn where it stood as the item under it moves, from there to where it now stands.
+ * Grown, its new part shows from its foot down as the item under it makes room; shrunk, its ground (below) is drawn on
+ * past its foot until the item under it has closed up. Neither moves a height, so nothing is laid out again on the way.
+ * A clip is drawn on the main thread, not by the compositor: a frame the main thread is late with shows the glides (on
+ * the compositor) ahead of the foot, and the room they made drawn empty for that frame. Opening the clip a frame early
+ * instead draws the new rows over the old ones' words. A shrunk ground's foot moves as the glides do (a transform).
+ */
 const REVEAL = "list-reveal";
-/** How much of an item's foot its reveal hides now, as drawn (its clip is `inset(top sides foot)`). */
-const clipped = (item: HTMLElement) => {
-  const inset = /inset\(([^)]*)\)/.exec(getComputedStyle(item).clipPath)?.[1]?.split(/\s+/);
+/**
+ * What an item's height is drawn in: the ground it stands on (`data-motion-ground`, a box with a background of its own
+ * inside the item's room), or the item itself. A ground's foot is what is seen moving, so it is that foot which keeps
+ * its distance from the item under it, rather than the item's room under the ground (which would let the ground's new
+ * part show at once over that room, and its old foot go at once when it shrinks). A ground draws nothing past its sides.
+ */
+const groundOf = (item: HTMLElement) => item.querySelector<HTMLElement>(":scope > [data-motion-ground]");
+/** How far an item's drawn foot stands above where it is (its clip `inset(top sides foot …)`), or below it (a ground drawn on past it, `footUnder`), now. */
+const footOff = (box: HTMLElement) => {
+  const style = getComputedStyle(box);
+  if (box.dataset.motionFoot) return -(Number(box.dataset.motionFoot) + (Number(/matrix\(([^)]*)\)/.exec(style.transform)?.[1]?.split(",")[5]) || 0));
+  const inset = /inset\(([^)]*)\)/.exec(style.clipPath)?.[1]?.split(" round")[0]?.trim().split(/\s+/);
   return inset ? Number.parseFloat(inset[inset.length >= 3 ? 2 : 0]!) || 0 : 0;
 };
 /**
- * A reveal's frames, or none when nothing is hidden. Over a move's progress p (the glides' step and curve), the item's
- * foot is drawn `closing * (1 - p) - gap` past the top of the item under it: `closing` is how much further the item is
- * drawn down than that one at the start, and `gap` how far apart the two stand once still. That much of its new part
- * (`grown`, at most) is hidden, and the rest shows.
+ * How far past an item's top and sides its reveal still draws it: what a row draws past its edges (a rail above it, a
+ * ring, a shadow; History's rows clip at 1rem). The clip is drawn as large as it reaches on every frame: reaching a
+ * screen past the item, twelve rows arriving at once missed 16 frames instead of 3 at 4× CPU.
  */
-function revealFrames(closing: number, gap: number, grown: number): Keyframe[] | null {
-  const hidden = (p: number) => Math.min(grown, Math.max(0, closing * (1 - p) - gap));
-  if (hidden(0) < 1) return null;
-  // Where the hidden part stops being all of the new part and where it reaches none, between which it shrinks evenly.
-  const turns = closing > 0 ? [1 - (gap + grown) / closing, 1 - gap / closing] : [];
+const REVEAL_ROOM = 24;
+/**
+ * A reveal's frames, or none when the foot is drawn where it stands. Over a move's progress p (the glides' step and
+ * curve), the item under it is drawn `closing * (1 - p)` further from where it stands than the item is, and `gap` is how
+ * far apart the two stand once still (items arriving between them). The foot is drawn as far off where it stands, the
+ * same way, less that gap and at most by what the item `changed` (grew, or shrank when negative), so a grown one's new
+ * part shows only past what arrived under it. A shrunk one with anything arrived under it is drawn where it stands at
+ * once: what arrived shows there at once, so there is no room for its old foot. `draw` makes the frame for a foot
+ * drawn that far off.
+ */
+function revealFrames(closing: number, gap: number, changed: number, draw: (off: number) => Keyframe): Keyframe[] | null {
+  if (changed < 0 && gap >= 1) return null;
+  const way = Math.sign(changed) * closing, most = Math.abs(changed);
+  const off = (p: number) => Math.min(most, Math.max(0, way * (1 - p) - gap));
+  if (off(0) < 1) return null;
+  // Where the foot stops being off by all it changed and where it reaches none, between which it closes evenly.
+  const turns = way > 0 ? [1 - (gap + most) / way, 1 - gap / way] : [];
   const offsets = [...new Set([0, ...turns.filter(at => at > 0 && at < 1), 1])].sort((a, b) => a - b);
-  return offsets.map(offset => ({ offset, clipPath: `inset(-100vh -100vw ${hidden(offset)}px -100vw)` }));
+  return offsets.map(offset => ({ offset, ...draw(off(offset)) }));
 }
-/** The boxes whose height moves by itself inside `at` now: a height transition, or an animation that draws one. */
-const heightMoving = (at: Element) => new Set((at.getAnimations?.({ subtree: true }) ?? []).filter(each => each.playState === "running"
-  && ("transitionProperty" in each ? each.transitionProperty === "height" : sizing([each])))
-  .map(each => (each.effect as KeyframeEffect | null)?.target).filter((box): box is Element => !!box));
+/**
+ * How a foot drawn `off` from where it stands is drawn. Grown, the new part under it is clipped: an item's past where
+ * it reaches (REVEAL_ROOM), a ground's at its sides, its corners rounded as its own are. Shrunk, a ground is drawn on
+ * past its foot by a block of its colour under it (`footUnder`), moved that much lower.
+ */
+function footDrawn(box: HTMLElement, ground: boolean, changed: number): (off: number) => Keyframe {
+  if (changed < 0) return off => ({ transform: `translateY(${off + changed}px)` });
+  if (!ground) return off => ({ clipPath: `inset(-${REVEAL_ROOM}px -${REVEAL_ROOM}px ${off}px -${REVEAL_ROOM}px)` });
+  const style = getComputedStyle(box);
+  return off => ({ clipPath: `inset(-${REVEAL_ROOM}px 0px ${off}px 0px round 0px 0px ${style.borderBottomRightRadius} ${style.borderBottomLeftRadius})` });
+}
+/**
+ * A ground drawn on past its foot as it shrinks: a block of its colour, under it and behind it in the item, reaching
+ * `by` px past its foot, its foot's corners rounded as the ground's are. It moves up behind the ground (a transform,
+ * as the items under it do) inside a still room cut to the ground and the `by` px under it, so however far the ground
+ * shrank it never shows above the ground. Both are taken away when its move ends or is taken over. Returns the block
+ * that moves; none in an item it cannot stand in (one not positioned).
+ */
+function footUnder(item: HTMLElement, ground: HTMLElement, by: number) {
+  if (getComputedStyle(item).position === "static") return null;
+  const style = getComputedStyle(ground), at = ground.getBoundingClientRect(), from = item.getBoundingClientRect();
+  // It starts inside the ground's rounded foot, so no corner of the ground shows a notch over it.
+  const round = Math.max(Number.parseFloat(style.borderBottomLeftRadius) || 0, Number.parseFloat(style.borderBottomRightRadius) || 0);
+  const room = document.createElement("div"), foot = document.createElement("div");
+  room.setAttribute("aria-hidden", "true");
+  room.dataset.motionFootRoom = "";
+  Object.assign(room.style, { position: "absolute", left: `${at.left - from.left}px`, top: `${at.top - from.top}px`, width: `${at.width}px`,
+    height: `${at.height + by}px`, overflow: "clip", borderRadius: `${style.borderTopLeftRadius} ${style.borderTopRightRadius} ${style.borderBottomRightRadius} ${style.borderBottomLeftRadius}`, pointerEvents: "none" });
+  foot.dataset.motionFoot = String(by);
+  Object.assign(foot.style, { position: "absolute", left: "0px", right: "0px", top: `${at.height - round}px`, height: `${by + round}px`,
+    background: style.backgroundColor, borderRadius: `0 0 ${style.borderBottomRightRadius} ${style.borderBottomLeftRadius}` });
+  room.append(foot);
+  item.insertBefore(room, ground);
+  return foot;
+}
+const CONTENT_SIZE = "list-content-size";
+const contentStarts = new WeakMap<Element, number>();
+
+/** The boxes whose height moves by itself inside `at` now, including the room around content moving by its margin. */
+const heightMoving = (at: Element) => new Set((at.getAnimations?.({ subtree: true }) ?? []).flatMap(each => {
+  const box = (each.effect as KeyframeEffect | null)?.target;
+  if (!box) return [];
+  if (each.id === CONTENT_SIZE) return box.parentElement && at.contains(box.parentElement) ? [box.parentElement] : [];
+  return each.playState === "running" && animatesHeight(each) ? [box] : [];
+}));
+
+/** The height a box's move of its height started from, in px, if it is moving so. */
+const movedFrom = (box: Element) => {
+  if (contentStarts.has(box)) return contentStarts.get(box);
+  for (const move of box.getAnimations()) {
+    if (move.playState !== "running" || !animatesHeight(move)) continue;
+    const from = (move.effect as KeyframeEffect | null)?.getKeyframes?.()[0]?.height;
+    if (typeof from === "string" && from.endsWith("px")) return Number.parseFloat(from);
+  }
+  return undefined;
+};
+
+const movingHeights = (scope: Element) => new Map([...heightMoving(scope)].map(box => [box, box.getBoundingClientRect().height]));
+
+/** A box moving inside another is counted in that one. Include both moves that began and moves that ended. */
+function ownHeightChange(at: Element, before: Map<Element, number>, after = movingHeights(at)) {
+  const inside = new Set([...after.keys(), ...[...before.keys()].filter(box => at.contains(box))]);
+  let own = 0;
+  for (const box of inside) if (![...inside].some(other => other !== box && other.contains(box)) && box.isConnected) {
+    const now = after.get(box) ?? box.getBoundingClientRect().height;
+    own += now - (before.get(box) ?? movedFrom(box) ?? now);
+  }
+  return own;
+}
+
+type ContentSpot = { height: number; width: number; moving: Map<Element, number> };
+const contentSpot = (body: Element): ContentSpot => {
+  const { height, width } = body.getBoundingClientRect();
+  return { height, width, moving: movingHeights(body) };
+};
+
+/**
+ * A list item can mark a room whose content grows above controls already drawn. Move that room in layout so its
+ * controls and the rows below it follow together. The content's margin offsets only its abrupt change in size:
+ * disclosures moving inside it still lay it out on every frame, and a later update keeps the current offset.
+ * Traces show layout on those frames. The margin keeps the clipping edge, the controls and subsequent rows on the same
+ * moving boundary. A transform alone would move the pixels while leaving the scroll range and that boundary behind.
+ */
+function moveContent(room: Element, body: HTMLElement, before: ContentSpot, after: ContentSpot): { restored: number; started: boolean } {
+  if (before.width !== after.width || reducedMotion()) return { restored: 0, started: false };
+  const own = ownHeightChange(body, before.moving, after.moving);
+  const change = after.height - before.height - own;
+  if (Math.abs(change) < 0.5) return { restored: 0, started: false };
+  const active = body.getAnimations().find(each => each.id === CONTENT_SIZE);
+  const margin = Number.parseFloat(getComputedStyle(body).marginBottom) || 0;
+  const from = margin - change;
+  if (!active) contentStarts.set(room, before.height + margin);
+  active?.cancel();
+  const move = body.animate([{ marginBottom: `${from}px` }, { marginBottom: "0px" }],
+    { id: CONTENT_SIZE, duration: duration("base"), easing: easing("move"), fill: "backwards" });
+  // Keep the starting size until the first paint. A busy frame's rAF timestamp can predate the redraw, so use the
+  // current time on the default document timeline's clock when handing this offset to the animation.
+  move.pause();
+  const frame = requestAnimationFrame(() => { move.startTime = performance.now(); });
+  const forget = () => {
+    cancelAnimationFrame(frame);
+    if (!body.getAnimations().some(each => each.id === CONTENT_SIZE)) contentStarts.delete(room);
+  };
+  void move.finished.then(forget, forget);
+  return { restored: change < 0 ? -change : 0, started: true };
+}
 
 /** Where a moving item is drawn off its place by now (`by`); a move that goes on runs as it was (`on`), from where it first started. */
 type Start = { by: number; on: UnderWay | null };
@@ -823,28 +959,115 @@ export function arrivalStarts<Item extends { contains(other: Item): boolean }>(i
   return starts;
 }
 
-/** Where an item stands, from the list's top, and how tall it is; stuck when it is held to the top (sticky). */
-type Spot = { top: number; height: number; stuck: boolean; item: HTMLElement; left: number; width: number };
 /**
- * An item that has gone from the list, drawn where it stood and fading out as the items under it close up, so they do
- * not glide up through an empty place. It is a picture only: no key, no pointer, unseen by assistive technology.
+ * The item a column keeps where it stands on the screen, and by how much it has still to move the list to keep it.
+ * `key` names the row it was held as, where that row has since been taken into another (a reply taking in the request
+ * it passed on): the item taking it in stands where that row stood.
  */
-function fadeOut(root: HTMLElement, item: HTMLElement, spot: Spot, base: number, timing: KeyframeAnimationOptions) {
-  for (const each of [item, ...item.querySelectorAll("[data-motion-key]")]) each.removeAttribute("data-motion-key");
-  item.inert = true;
-  item.setAttribute("aria-hidden", "true");
-  Object.assign(item.style, { position: "fixed", top: `${spot.top + base}px`, left: `${spot.left}px`, width: `${spot.width}px`,
-    height: `${spot.height}px`, margin: "0", pointerEvents: "none", transform: "none" });
-  root.append(item);
-  // Fixed is from the window unless a box around it is transformed or contained: then put back by what it is off by.
-  const at = item.getBoundingClientRect();
-  item.style.top = `${2 * (spot.top + base) - at.top}px`;
-  item.style.left = `${2 * spot.left - at.left}px`;
-  // Gone in the first half of the move, so its words and those coming into its place are seldom drawn over each other.
-  item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" }).finished.then(() => item.remove(), () => item.remove());
+export type Held = { row: Element; shift: number; key?: string; scrollDelta?: number };
+/** Where an item stands, from the list's top, and how tall it is; stuck when it is held to the top (sticky). */
+type Spot = { top: number; height: number; stuck: boolean; item: HTMLElement; left: number; width: number; /** The sideways scroll the box stood at, so a place read earlier can be put where it is drawn now. */ scrollLeft: number };
+/**
+ * The items that have gone from the list, each drawn where it stood and fading out as the items under it close up, so
+ * they do not glide up through an empty place. Each is a picture only: no key, no pointer, unseen by assistive technology.
+ * It stays in the list's box (its title, stuck to the list's left, keeps its place) and is held where it stood on the
+ * screen for as long as it fades: a list whose time re-lays out as an item goes (a task completed in it) scrolls under
+ * the picture, and a box around the list holding fixed pictures would carry it sideways.
+ */
+function fadeOut(root: HTMLElement, gone: Map<HTMLElement, Spot>, base: number, timing: KeyframeAnimationOptions,
+  scroller: HTMLElement, scrollSeen: number, justFinished: (key: string) => boolean) {
+  // A row that leaves because its task finished is drawn in the list's own box: the list's time re-lays out at that
+  // moment and moves under it, so that one is held where it was seen. A row that leaves for another reason (a fold) is
+  // drawn as it always was. Neither draws over the page beside the list.
+  const held: { item: HTMLElement; moved: boolean; left: number; top: number; animation: Animation | null }[] = [];
+  for (const [item, spot] of gone) {
+    const moved = justFinished(item.dataset.motionKey ?? "");
+    for (const each of [item, ...item.querySelectorAll("[data-motion-key]")]) each.removeAttribute("data-motion-key");
+    item.inert = true;
+    item.setAttribute("aria-hidden", "true");
+    Object.assign(item.style, { position: "fixed", top: "0px", left: "0px", width: `${spot.width}px`,
+      height: `${spot.height}px`, margin: "0", pointerEvents: "none", transform: "none" });
+    (moved ? scroller : root).append(item);
+    // Its place read earlier, moved by the list's own sideways scroll since (the row goes where it is drawn now), and its
+    // top on the screen then; a fold's row stands at the place it was read at.
+    held.push({ item, moved, left: moved ? spot.left - (scrollSeen - spot.scrollLeft) : spot.left, top: spot.top + base, animation: null });
+  }
+  const settle = (acrossOnly: boolean, subset = held) => {
+    const places = subset.filter(({ item }) => item.isConnected).map(({ item }) => ({ item, at: item.getBoundingClientRect() }));
+    for (const { item, at } of places) {
+      const place = subset.find(each => each.item === item)!;
+      const dx = place.left - at.left, dy = place.top - at.top;
+      if (Math.abs(dx) >= 0.5) item.style.left = `${(Number.parseFloat(item.style.left) || 0) + dx}px`;
+      if (!acrossOnly && Math.abs(dy) >= 0.5) item.style.top = `${(Number.parseFloat(item.style.top) || 0) + dy}px`;
+    }
+  };
+  settle(false);
+  // The title stood at the list's left once the time scrolled under it; in a finished row's picture its own sticky column
+  // no longer has the list to stick to, so it is put at that place by hand (the strip keeps the place the content had).
+  const listLeft = scroller.getBoundingClientRect().left;
+  const visible = scroller.getBoundingClientRect();
+  for (const { item, moved, left } of held) {
+    if (moved) {
+      const label = item.querySelector<HTMLElement>("[data-row-label]");
+      if (label) {
+        label.style.position = "static";
+        label.style.transform = `translateX(${Math.max(left, listLeft) - left}px)`;
+      }
+      // Nothing the picture carries is drawn beside the list: it is clipped to the list's visible box.
+      const at = item.getBoundingClientRect();
+      item.style.clipPath = `inset(${Math.max(0, visible.top - at.top)}px ${Math.max(0, at.right - visible.right)}px `
+        + `${Math.max(0, at.bottom - visible.bottom)}px ${Math.max(0, visible.left - at.left)}px)`;
+    }
+    // Gone in the first half of the move, so its words and those coming into its place are seldom drawn over each other.
+    item.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: Number(timing.duration) / 2, fill: "forwards" })
+      .finished.then(() => item.remove(), () => item.remove());
+  }
+  const moving = held.filter(({ moved }) => moved);
+  if (!moving.length) return;
+  for (const place of moving) place.animation = place.item.getAnimations().at(-1) ?? null;
+  // Across only, and only while the picture fades: the list closes up under it (up and down) as it should, and a reader's
+  // reading position moving the list is the list's own. Across, either of the two above would carry it away; put it back.
+  // Only a finished row's picture is held: a fold's pictures are drawn as they always were.
+  const keep = () => settle(true, moving);
+  const stop = () => scroller.removeEventListener("scroll", keep);
+  const live = () => moving.some(({ item, animation }) => item.isConnected && !!animation && animation.playState !== "finished" && animation.playState !== "idle");
+  // Until the fades end (they may wait for a surface to rest), and no longer: a fade taken away ends the loop with it.
+  const until = performance.now() + (Number(timing.delay ?? 0) || 0) + Number(timing.duration) + 100;
+  const frame = () => {
+    if (performance.now() >= until || !live()) return stop();
+    keep();
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  // The list's own sideways scroll (the scroller, not the box the pictures stand in: a scroll does not bubble).
+  scroller.addEventListener("scroll", keep, { passive: true });
 }
+/** A picture of an item that stays in the list, to be drawn where it was: a copy, without the ids the item keeps. */
+function pictureOf(item: HTMLElement): HTMLElement {
+  const copy = item.cloneNode(true) as HTMLElement;
+  for (const each of [copy, ...copy.querySelectorAll("[id]")]) each.removeAttribute("id");
+  // A ground's foot drawn on past it is no part of the item (its move does not come with the copy).
+  for (const each of copy.querySelectorAll(":scope > [data-motion-foot-room]")) each.remove();
+  return copy;
+}
+/** A list as one frame showed it: where its items stood and at what width, how far each was drawn off its place, the
+ * moves under way, how much of each item's foot was hidden and the reveals running. */
+type Painted = { frame: number; was: Map<string, Spot> | null; width: number; offsets: Map<string, number>; underWay: Map<string, UnderWay>;
+  hidden: Map<string, number>; revealing: Map<string, Reveal & { started: Animation["startTime"] }> };
 /** An item still showing its new part: the key of the item under it, and the clip's frames, as it runs. */
-type Reveal = { item: HTMLElement; under: string; frames: Keyframe[]; timing: KeyframeAnimationOptions; animation: Animation };
+type Reveal = { item: HTMLElement; box: HTMLElement; /** How far a ground shrunk (its foot, `footUnder`), or 0. */ shrunk: number; under: string; frames: Keyframe[]; timing: KeyframeAnimationOptions; animation: Animation };
+/** Quiet window after passive resize or settling mutations before re-measuring spots once. */
+const RESIZE_SETTLE_MS = 120;
+/** Reads an observed box's border height and width without forcing synchronous layout. */
+const entrySize = (entry: ResizeObserverEntry): { height: number; width: number } | null => {
+  const box = Array.isArray(entry.borderBoxSize) ? entry.borderBoxSize[0] : entry.borderBoxSize;
+  if (box && typeof box.blockSize === "number" && typeof box.inlineSize === "number")
+    return { height: box.blockSize, width: box.inlineSize };
+  if (entry.contentRect && typeof entry.contentRect.height === "number" && typeof entry.contentRect.width === "number")
+    return { height: entry.contentRect.height, width: entry.contentRect.width };
+  return null;
+};
+
 /** A list's change, as its `news` reads it: whether the list has settled, and the items that were there before it. */
 type ListChange = { settled: boolean; stayed: HTMLElement[] };
 
@@ -855,10 +1078,14 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * list's foot as the rows above close up), so it neither covers that one nor moves against it; with nothing moving
  * before it, it settles from a little above into where it lands. A later change takes over a move where it is drawn when
  * it changes where that item lands; a move to the same place goes on as it was, and what arrives after it comes in on its
- * clock, so one move is seen when another change comes while it goes. The fade runs to its end. An item that is
- * taller than it was drawn (one arriving grew from nothing) shows its new part
- * only where the first item under it that was there has gone by, on the glides' step and curve, so no new words are
- * drawn over old ones however many items arrive or grow at once. A change is each change of `deps`, and each change
+ * clock, so one move is seen when another change comes while it goes. Every change starts from what the last painted
+ * frame showed: changes drawn before a frame is painted all start from the frame before, so none starts from places no
+ * frame showed. A move starts from rest and settles long (ease-move); a fade runs on ease-out, to its end. An item that is
+ * taller than it was drawn (one arriving grew from nothing) shows its new part as the first item under it that was
+ * there moves, on the glides' step and curve, its foot keeping the distance it stood from that item, so no new words are
+ * drawn over old ones however many items arrive or grow at once. An item standing on a ground of its own
+ * (`data-motion-ground`) moves that ground's foot so: grown or shrunk, the ground's edge and the item under it move as
+ * one. A change is each change of `deps`, and each change
  * drawn into the list that adds or takes away an item or redraws one at another height than a box inside it moved it
  * by itself (a row appearing at its top, a row's words growing): either is measured and moves alike. A height moving
  * by itself (a disclosure opening) or the window resizing is taken quietly, as no move. Only a list that asks for it
@@ -869,8 +1096,16 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * wider than it is read in, its width changing with what it holds (the time strip), is read `within` its column.
  * A change is shown moving when it brings news, or once the list has settled; `news` says which arriving items are
  * news (by default any, once settled), and one that is not still appears at once. Nothing moves while the list first
- * fills in, for items out of sight, when many arrive at once, or under reduced motion (arrivals only fade); while the
- * surface the list stands in is still moving, the change waits for it to end.
+ * fills in, or for items out of sight. Under reduced motion a change shows at once: what stayed does not glide and what
+ * went does not fade where it stood, so an arrival fading in would leave its place drawn empty. However many arrive at
+ * once, only what is in sight moves. An item moved a screen or more from where it was seen (pushed out of sight by many
+ * arriving above it) is not seen crossing the screen: a picture of it fades where it stood, as one gone does, while what
+ * arrives fades in, so the old rows go on being drawn as the new ones come in. While the surface the list stands in is
+ * still moving, the change waits for it to end.
+ * A list read in a column that keeps one of its items where it stands on the screen as the list changes (a reader read
+ * below its top) names that item (`holds`) and how far the column has still to move to keep it there: the column moves
+ * the list by as much as that item moves in it, so every item moves from where it was seen, around that one, and what
+ * arrives comes in as it does at the top.
  * An item may name several keys, space-separated: one standing for several rows (a group of them) is the item that was
  * there under any of them, so rows joining into a group, or a group taking in another row, move rather than arrive.
  * An item marked `data-motion-sticky` (an opened parent's head, first in its row) is placed by its row, and does not
@@ -878,14 +1113,32 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
-  reflows: (root: HTMLElement) => boolean = () => true, { watchesDrawing = false, within = box }: { watchesDrawing?: boolean; within?: RefObject<HTMLElement | null> } = {}) {
+  holds: (root: HTMLElement) => Held | null = () => null, { watchesDrawing = false, within = box, onContentRestored, justFinished = () => false }: {
+    watchesDrawing?: boolean; within?: RefObject<HTMLElement | null>; onContentRestored?: (root: HTMLElement, restored: number) => void;
+    /** Whether an item whose key leaves left because its task finished (a completion): only those are held across. */
+    justFinished?: (key: string) => boolean;
+  } = {}) {
   const spots = useRef<Map<string, Spot> | null>(null);
-  const width = useRef(0), tall = useRef(0);
+  const width = useRef(0);
+  // The list as its frame shows it, read at the frame's first change: every change until the frame is painted starts
+  // from it (React drawing twice, a change that moved nothing in between), never from places no frame showed.
+  const painted = useRef<Painted | null>(null);
   const drawnAt = useRef(0);
   const decide = useRef(news);
   decide.current = news;
-  const reflow = useRef(reflows);
-  reflow.current = reflows;
+  const held = useRef(holds);
+  held.current = holds;
+  const contentRestored = useRef(onContentRestored);
+  contentRestored.current = onContentRestored;
+  const watchesRef = useRef(watchesDrawing);
+  watchesRef.current = watchesDrawing;
+  const withinRef = useRef(within);
+  withinRef.current = within;
+  // The sideways scroll the list was last seen (painted) at: a change may scroll it as it re-lays out the time, and the
+  // place a row is put at is where it was seen, not where that change has just moved the list to.
+  const lastScroll = useRef(0);
+  const justFinishedRef = useRef(justFinished);
+  justFinishedRef.current = justFinished;
   const moves = useRef<Moves>(new Map()).current;
   // The items still showing their new part, by each item's first key: their foot is clipped until the item under them passes.
   const reveals = useRef(new Map<string, Reveal>()).current;
@@ -893,125 +1146,303 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   // The heights of the boxes whose height moved by itself when the list was last measured: what such a box has moved
   // since is its own motion, not a change drawn into the list.
   const boxes = useRef(new Map<Element, number>());
+  const contents = useRef(new WeakMap<Element, ContentSpot>()).current;
+  const observedHeights = useRef(new WeakMap<Element, number>()).current;
+  const dirty = useRef<{ height: boolean; width: boolean; timer: ReturnType<typeof setTimeout> | null; frame: number; waiting: boolean }>({
+    height: false, width: false, timer: null, frame: 0, waiting: false,
+  }).current;
+  const mutationObserver = useRef<{ root: HTMLElement; observer: MutationObserver } | null>(null);
+  const resizeObserver = useRef<{
+    root: HTMLElement;
+    first: Element | null;
+    observer: ResizeObserver;
+    onEnd: (event: TransitionEvent) => void;
+  } | null>(null);
+  const readContents = (root: HTMLElement, move: boolean) => {
+    const rooms = root.querySelectorAll("[data-motion-content]");
+    if (!rooms.length) return;
+    let restored = 0;
+    for (const room of rooms) {
+      const body = room.firstElementChild;
+      if (!(body instanceof HTMLElement)) continue;
+      const before = contents.get(body), after = contentSpot(body);
+      if (move && before) {
+        const moved = moveContent(room, body, before, after);
+        if (moved.started) after.moving = movingHeights(body);
+        restored += moved.restored;
+      }
+      contents.set(body, after);
+    }
+    if (restored > 0) contentRestored.current?.(root, restored);
+  };
+  const clearPendingSettle = () => {
+    if (dirty.timer !== null) { clearTimeout(dirty.timer); dirty.timer = null; }
+    if (dirty.frame) { cancelAnimationFrame(dirty.frame); dirty.frame = 0; }
+  };
+  const cancelSettle = () => {
+    clearPendingSettle();
+    dirty.height = false;
+    dirty.width = false;
+    dirty.waiting = false;
+  };
   // What the list holds and where, without moving anything: so a change of size between changes is not read as a move.
   // Places are from the list's top (scrolling moves none), without the part of a move still being drawn.
-  const measure = (root: HTMLElement, stop: boolean) => {
-    const place = root.getBoundingClientRect(), base = place.top - root.scrollTop;
-    tall.current = place.height;
+  const measure = (root: HTMLElement, stop: boolean, syncContents = false) => {
     const items = [...root.querySelectorAll<HTMLElement>("[data-motion-key]")];
     const { offs: offsets, underWay } = drawnOffs(moves, stop);
     const now = new Map<string, Spot>();
+    // Initial empty list (e.g. while history is still loading): avoid forcing layout until items exist.
+    if (!items.length && !spots.current) {
+      return { items, offsets, underWay, now, base: 0 };
+    }
+    const place = root.getBoundingClientRect(), base = place.top - root.scrollTop;
+    const scroller = withinRef.current.current ?? root;
+    const scrolled = scroller.scrollLeft;
+    observedHeights.set(root, place.height);
+    const first = root.firstElementChild;
     for (const item of items) {
       const keys = keysOf(item);
       if (now.has(keys[0]!)) continue;
       // A move under way is under each of its item's keys alike.
       const { top, height, left, width } = item.getBoundingClientRect();
+      if (item === first) observedHeights.set(item, height);
       const drawn = top - (stop ? 0 : offsets.get(keys[0]!) ?? 0);
       const flow = item.hasAttribute("data-motion-sticky") ? item.parentElement!.getBoundingClientRect().top : drawn;
-      for (const key of keys) now.set(key, { top: flow - base, height, stuck: Math.abs(drawn - flow) >= 1, item, left, width });
+      for (const key of keys) now.set(key, { top: flow - base, height, stuck: Math.abs(drawn - flow) >= 1, item, left, width, scrollLeft: scrolled });
     }
-    if (watchesDrawing) boxes.current = new Map([...heightMoving(root)].map(box => [box, box.getBoundingClientRect().height]));
+    if (watchesRef.current) {
+      boxes.current = movingHeights(root);
+      if (syncContents) readContents(root, false);
+    }
     return { items, offsets, underWay, now, base };
+  };
+  // Single owner for deferred re-measurement after passive height transitions, window resizes, or settling mutations.
+  const settle = (root: HTMLElement) => {
+    clearPendingSettle();
+    if (!root.isConnected || !spots.current) { cancelSettle(); return; }
+    if (dirty.height) {
+      const running = (root.getAnimations?.({ subtree: true }) ?? []).filter(
+        each => each.playState === "running" && (each.id === CONTENT_SIZE || animatesHeight(each)),
+      );
+      if (running.length) {
+        if (!dirty.waiting) {
+          dirty.waiting = true;
+          void Promise.allSettled(running.map(each => each.finished)).then(() => {
+            dirty.waiting = false;
+            if (dirty.height && root.isConnected) scheduleSettle(root, 0);
+          });
+        }
+        return;
+      }
+      dirty.height = false;
+      dirty.width = false;
+      spots.current = measure(root, false, true).now;
+      width.current = (withinRef.current.current ?? root).clientWidth;
+      return;
+    }
+    if (dirty.width) {
+      dirty.width = false;
+      width.current = (withinRef.current.current ?? root).clientWidth;
+    }
+  };
+  const scheduleSettle = (root: HTMLElement, delay: number) => {
+    clearPendingSettle();
+    if (delay === 0) dirty.frame = requestAnimationFrame(() => { dirty.frame = 0; settle(root); });
+    else dirty.timer = setTimeout(() => { dirty.timer = null; settle(root); }, delay);
+  };
+  const markDirty = (root: HTMLElement, kind: "height" | "width") => {
+    if (kind === "height") dirty.height = true;
+    else dirty.width = true;
+    scheduleSettle(root, RESIZE_SETTLE_MS);
   };
   // One change of what the list holds, from any cause: measured, planned, and shown moving or taken quietly.
   const changed = (root: HTMLElement) => {
+    const hadDirtyHeight = dirty.height;
+    cancelSettle();
     // What has been drawn into the list until now is measured here: the mutations it made are this change, not another.
     watcher.current?.takeRecords();
     // How much of each item still showing its new part is hidden now. Every reveal ends here and is planned again from
     // what is drawn, so none outlives the change: an item that shrank, or a change that moves nothing, keeps no clip.
     // One whose item and the item under it land where they did goes on with their moves.
-    const hidden = new Map<string, number>(), revealing = new Map<string, Reveal & { started: Animation["startTime"] }>();
+    const hiding = new Map<string, number>(), revealsOn = new Map<string, Reveal & { started: Animation["startTime"] }>();
     for (const [key, reveal] of reveals) {
-      for (const each of [key, ...keysOf(reveal.item)]) hidden.set(each, clipped(reveal.item));
-      if (reveal.animation.playState !== "finished") revealing.set(key, { ...reveal, started: reveal.animation.startTime });
+      const off = reveal.animation.playState === "finished" ? 0 : footOff(reveal.box);
+      for (const each of [key, ...keysOf(reveal.item)]) hiding.set(each, off);
+      if (reveal.animation.playState !== "finished") revealsOn.set(key, { ...reveal, started: reveal.animation.startTime });
     }
     for (const { animation } of reveals.values()) animation.cancel();
     reveals.clear();
-    // A list that does not reflow by motion now (read below its top) moves nothing, so where its items stand is not
-    // read: a long list would read every item on every change. Its next change starts afresh, as a first draw does.
-    if (!reflow.current(root)) { spots.current = null; return; }
-    let { items, offsets, underWay, now, base } = measure(root, true);
-    const was = spots.current;
-    const room = (within.current ?? root).clientWidth, sameWidth = width.current === room;
+    let { items, offsets: drawnNow, underWay: goingNow, now, base } = measure(root, true);
+    if (!spots.current && !items.length) return;
+    const room = (withinRef.current.current ?? root).clientWidth;
+    // A frame is told by the page's timeline time, which moves on as each frame starts (before its animation callbacks)
+    // and holds until the next. Changes in tasks before a frame is painted share it; a change made inside a frame's
+    // callbacks shares it with tasks after that frame is painted too, so a later change there may plan from that frame's start.
+    const frame = Number(document.timeline?.currentTime ?? performance.now());
+    const snap = hadDirtyHeight
+      ? { frame, was: spots.current, width: width.current, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn }
+      : painted.current?.frame === frame
+        ? painted.current
+        : (painted.current = { frame, was: spots.current, width: width.current, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn });
+    // Do not retain stale pre-height-change coordinates in painted.current for a subsequent change in the same frame.
+    if (hadDirtyHeight) painted.current = null;
+    const { offsets, underWay, hidden, revealing } = snap;
+    const painting = snap.was;
+    const sameWidth = snap.width === room;
     spots.current = now;
     width.current = room;
     // The page's own clock, not the wall clock: it runs on whatever the date says.
-    if (!was) drawnAt.current = performance.now();
-    if (!was || !sameWidth || !canAnimate(root)) return;
-    const change = { settled: performance.now() - drawnAt.current >= SETTLING_MS, stayed: items.filter(item => keysOf(item).some(key => was.has(key))) };
-    const seen = (top: number) => top + base > -120 && top + base < window.innerHeight + 120;
+    if (!painting) { drawnAt.current = performance.now(); return; }
+    // The item the column keeps where it stands on the screen (`holds`), if any, stands still: the column moves the
+    // list by as much as that item moves in it, so every item is drawn from where it was seen, by that much.
+    const holding = held.current(root), still = holding?.row.closest<HTMLElement>("[data-motion-key]") ?? null;
+    const internalHold = !!holding && !!still && holding.row !== still;
+    const stillKey = still && root.contains(still)
+      ? [holding!.key, ...keysOf(still)].find(key => key !== undefined && keysOf(still).includes(key) && painting.has(key)) : undefined;
+    // Where the list's top will be on the screen once the column has moved it (whether or not it has yet).
+    let screen = base;
+    const seenFrom = (now: Map<string, Spot>) => {
+      if (stillKey === undefined) return painting;
+      screen = base - (held.current(root)?.shift ?? 0);
+      const off = internalHold && holding?.scrollDelta !== undefined
+        ? holding.scrollDelta
+        : now.get(keysOf(still!)[0]!)!.top - painting.get(stillKey)!.top;
+      return off ? new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top + off }])) : painting;
+    };
+    let was = seenFrom(now);
+    if (!sameWidth || !canAnimate(root) || reducedMotion()) return;
+    // An item standing for several comes from where the first of them that was there was drawn (keys go top down): a
+    // group's first row, the first of what a reply takes in, an item React drew anew. The others it took in have gone.
+    // The item the column holds comes from the row it was held as, which is where the column keeps it.
+    const cameFrom = (item: HTMLElement) => item === still && stillKey !== undefined ? stillKey : keysOf(item).find(key => was.has(key));
+    const change = { settled: performance.now() - drawnAt.current >= SETTLING_MS, stayed: items.filter(item => cameFrom(item) !== undefined) };
+    // Avoid forcing content-visibility layout and a second measure when nothing will animate during initial settling.
+    if (!change.settled && !items.some(item => cameFrom(item) === undefined && decide.current(item, change))) return;
+    const seen = (top: number, height = 0) => top + height + screen > -120 && top + screen < window.innerHeight + 120;
+    // An item laid out only once in sight (content-visibility) stands at a stand-in height in the frame it is drawn and
+    // takes its own a frame later, which no change tells: one drawn anew in sight (arriving, or taking another's place) is
+    // laid out now, so the items under it make room for what it is. It is left to the browser again once it has been drawn.
+    const unseen = items.filter(item => {
+      if (keysOf(item).some(key => was.get(key)?.item === item)) return false;
+      const spot = now.get(keysOf(item)[0]!)!;
+      return seen(spot.top, spot.height) && (getComputedStyle(item).contentVisibility === "auto" || item.hasAttribute("data-open-work"));
+    });
+    if (unseen.length) {
+      for (const item of unseen) {
+        item.style.contentVisibility = "visible";
+        item.setAttribute("data-placing-row", "");
+      }
+      ({ now, base } = measure(root, true));
+      spots.current = now;
+      was = seenFrom(now);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        for (const item of unseen) {
+          item.style.removeProperty("content-visibility");
+          item.removeAttribute("data-placing-row");
+        }
+      }));
+    }
     const plan = () => {
       const arriving: HTMLElement[] = [], glides: [HTMLElement, number, UnderWay | null][] = [], grows: [HTMLElement, number, string][] = [];
-      const grow = (item: HTMLElement, by: number) => { if (by >= 1 && by < window.innerHeight) grows.push([item, by, keysOf(item)[0]!]); };
+      const leaving: [HTMLElement, Spot][] = [];
+      // Grown, it shows its new part as the items under it make room; shrunk, its ground (if any) closes up with them.
+      const grow = (item: HTMLElement, by: number) => { if ((by >= 1 || (by <= -1 && groundOf(item))) && Math.abs(by) < window.innerHeight) grows.push([item, by, keysOf(item)[0]!]); };
       for (const item of items) {
-        // An item standing for several comes from where the first of them that was there was drawn (keys go top down):
-        // its place and the part of a move it was drawn off by, both under that one key.
-        const keys = keysOf(item), to = now.get(keys[0]!)!, { stuck } = to;
-        const key = keys.find(each => was.has(each));
+        // Its place and the part of a move it was drawn off by, both under the key it came from.
+        const to = now.get(keysOf(item)[0]!)!, { stuck } = to, key = cameFrom(item);
         // Arriving, it grew from nothing: all of it is new, and shows as the items under it make room.
         if (key === undefined) { if (seen(to.top) && decide.current(item, change)) { arriving.push(item); grow(item, to.height); } continue; }
+        // Spots for existing items were stale due to an unsettled passive height change: take their new places quietly
+        // while still allowing genuinely new arriving items above to animate in.
+        if (hadDirtyHeight) continue;
+        // When the column holds an opened reading target inside this row (e.g. WorkingCard -> WorkRow handoff), keep the
+        // container itself completely still so neither a glide nor a foot clip disturbs the text being read.
+        if (item === still && internalHold) continue;
         const from = was.get(key)!;
         const by = from.top + (offsets.get(key) ?? 0) - to.top;
-        if (!stuck && !from.stuck && Math.abs(by) >= 1 && Math.abs(by) < window.innerHeight && (seen(from.top) || seen(to.top)))
-          glides.push([item, by, Math.abs(from.top - to.top) < 1 ? underWay.get(key) ?? null : null]);
-        // Taller than it is drawn, it shows its new part as the items under it make room, so neither covers the other.
+        // Within a screen it glides; moved further, it fades where it was seen, and appears where it lands.
+        if (!stuck && !from.stuck && Math.abs(by) >= 1) {
+          if (Math.abs(by) < window.innerHeight && (seen(from.top) || seen(to.top)))
+            glides.push([item, by, Math.abs(from.top - to.top) < 1 ? underWay.get(key) ?? null : null]);
+          else if (seen(from.top)) leaving.push([item, { ...from, top: from.top + (offsets.get(key) ?? 0) }]);
+        }
+        // Taller than it is drawn, it shows its new part as the items under it make room, so neither covers the other;
+        // shorter, its ground's foot goes up with them.
         if (!stuck && seen(to.top)) grow(item, to.height - (from.height - (hidden.get(key) ?? 0)));
       }
-      return { arriving, glides, grows };
+      return { arriving, glides, grows, leaving };
     };
-    let { arriving, glides, grows } = plan();
-    if (!change.settled && !arriving.length || arriving.length > MOST_ARRIVING) return;
-    // A caller retaining its reading position already compensates reflow through its scrollport.
-    const glide = reflow.current(root) && !reducedMotion();
-    if (glide && endInside(glides.map(([item]) => item))) {
+    let { arriving, glides, grows, leaving } = plan();
+    if (!change.settled && !arriving.length) return;
+    if (endInside(glides.map(([item]) => item))) {
       // Measured again where the ended changes left them; a move already under way keeps where it was drawn from.
       ({ now, base } = measure(root, true));
       spots.current = now;
-      ({ arriving, glides, grows } = plan());
+      was = seenFrom(now);
+      ({ arriving, glides, grows, leaving } = plan());
     }
     const wait = surfaceMoving(root);
     // Read the shared tokens before starting any moves: reading style between row writes flushes it for each row.
     const rise = distance("shift");
-    const timing: KeyframeAnimationOptions = { duration: duration("base"), delay: wait, easing: easing("out"), fill: "backwards" };
-    if (glide) for (const [item, by, on] of glides) move(moves, item, { by, on }, timing);
-    const shift = glide ? arrivalStarts(items, arriving, new Map(glides.map(([item, by, on]) => [item, { by, on }])), rise)
-      : new Map(arriving.map(item => [item, { by: -rise, on: null }]));
+    // Moving, an item starts from rest and settles long, so no frame jumps; appearing and going, it fades on ease-out.
+    const timing: KeyframeAnimationOptions = { duration: duration("base"), delay: wait, easing: easing("move"), fill: "backwards" };
+    const fade: KeyframeAnimationOptions = { ...timing, easing: easing("out") };
+    for (const [item, by, on] of glides) move(moves, item, { by, on }, timing);
+    const shift = arrivalStarts(items, arriving, new Map(glides.map(([item, by, on]) => [item, { by, on }])), rise);
     // A new part shows only where the item under it has gone by: the first item below it that was there before (what
     // could be drawn over it) is where its foot is cut, on the glides' own step and curve. With nothing below that was
     // there, nothing can be drawn over it. Only its foot is clipped: what stands out of its sides or top (a mark on the
     // rail) stays drawn.
-    if (glide) {
-      const stayed = new Set(change.stayed);
-      for (const [item, grown, key] of grows) {
-        const under = items.slice(items.indexOf(item) + 1).find(each => stayed.has(each) && !item.contains(each));
-        if (!under) continue;
-        const spot = now.get(key)!, underKey = keysOf(under)[0]!, gap = now.get(underKey)!.top - (spot.top + spot.height);
-        const same = (each: string) => Math.abs((was.get(each)?.top ?? Infinity) - now.get(each)!.top) < 1
-          && Math.abs(was.get(each)!.height - now.get(each)!.height) < 1;
-        const on = revealing.get(key), goesOn = on?.under === underKey && same(key) && same(underKey) ? on : null;
-        // On one clock with the move it comes in with, unless the item under it moves on another.
-        const own = shift.get(item), below = shift.get(under), clock = own?.on && (!below || below.on?.started === own.on.started) ? own.on : null;
-        const start = (each: Start | undefined) => (clock && each?.on ? each.on.by : each?.by) ?? 0;
-        const frames = goesOn ? goesOn.frames : revealFrames(start(own) - start(below), gap, grown);
-        if (!frames) continue;
-        const pace = (goesOn ?? clock)?.timing ?? timing, started = (goesOn ?? clock)?.started ?? null;
-        const animation = item.animate(frames, { ...pace, id: REVEAL });
-        if (started !== null) animation.startTime = started;
-        reveals.set(key, { item, under: underKey, frames, timing: pace, animation });
-      }
+    const stayed = new Set(change.stayed);
+    for (const [item, grown, key] of grows) {
+      const under = items.slice(items.indexOf(item) + 1).find(each => stayed.has(each) && !item.contains(each));
+      if (!under) continue;
+      const spot = now.get(key)!, underKey = keysOf(under)[0]!, gap = now.get(underKey)!.top - (spot.top + spot.height);
+      const same = (each: string) => Math.abs((was.get(each)?.top ?? Infinity) - now.get(each)!.top) < 1
+        && Math.abs(was.get(each)!.height - now.get(each)!.height) < 1;
+      const on = revealing.get(key), goesOn = on?.under === underKey && same(key) && same(underKey) ? on : null;
+      // On one clock with the move it comes in with, unless the item under it moves on another.
+      const own = shift.get(item), below = shift.get(under), clock = own?.on && (!below || below.on?.started === own.on.started) ? own.on : null;
+      const start = (each: Start | undefined) => (clock && each?.on ? each.on.by : each?.by) ?? 0;
+      // Shrunk, what moves is the ground's foot drawn on past it; one going on keeps the foot it had.
+      const ground = groundOf(item), shrunk = goesOn ? goesOn.shrunk : Math.max(0, -grown);
+      const frames = goesOn ? goesOn.frames : revealFrames(start(own) - start(below), gap, grown, footDrawn(ground ?? item, ground !== null, grown));
+      const box = !frames ? null : !shrunk ? ground ?? item : ground ? footUnder(item, ground, shrunk) : null;
+      if (!frames || !box) continue;
+      const pace = (goesOn ?? clock)?.timing ?? timing, started = (goesOn ?? clock)?.started ?? null;
+      const animation = box.animate(frames, { ...pace, id: REVEAL });
+      if (started !== null) animation.startTime = started;
+      if (shrunk) { const gone = () => box.parentElement?.remove(); void animation.finished.then(gone, gone); }
+      reveals.set(key, { item, box, shrunk, under: underKey, frames, timing: pace, animation });
     }
-    // What has gone stays drawn where it stood, fading as the items under it close up into its place.
-    if (glide && glides.length) {
+    // A ground's foot put in its item is no change to plan for.
+    watcher.current?.takeRecords();
+    // What has gone stays drawn where it stood, fading as the items under it close up into its place; so does a picture
+    // of what moved too far to be seen going.
+    if (glides.length || leaving.length) {
+      // The item another now moves from has not gone; the others it took in fade where they stood, as gone.
+      const taken = new Set(items.flatMap(item => { const key = cameFrom(item); return key === undefined ? [] : [was.get(key)!.item]; }));
       const gone = new Map<HTMLElement, Spot>();
-      for (const spot of was.values()) if (!spot.item.isConnected && !spot.stuck && seen(spot.top) && !gone.has(spot.item)) gone.set(spot.item, spot);
+      for (const spot of was.values()) if (!spot.item.isConnected && !taken.has(spot.item) && !spot.stuck && seen(spot.top) && !gone.has(spot.item)) gone.set(spot.item, spot);
       // An item gone inside another that has gone goes with it.
       for (const item of gone.keys()) if ([...gone.keys()].some(other => other !== item && other.contains(item))) gone.delete(item);
-      if (gone.size <= MOST_ARRIVING) for (const [item, spot] of gone) fadeOut(root, item, spot, base, timing);
+      for (const [item, spot] of leaving) gone.set(pictureOf(item), spot);
+      if (gone.size) {
+        fadeOut(root, gone, screen, fade, withinRef.current.current ?? root, lastScroll.current, justFinishedRef.current);
+        // Putting them back in the list is no change to plan for.
+        watcher.current?.takeRecords();
+        // Drawn fixed on the screen where the list will be, it follows the list if the column moved it by another amount.
+        if (screen !== base) queueMicrotask(() => {
+          const moved = root.getBoundingClientRect().top - screen;
+          if (Math.abs(moved) >= 0.5) for (const item of gone.keys()) item.style.top = `${Number.parseFloat(item.style.top) + moved}px`;
+        });
+      }
     }
     // Arriving is two facts: it appears, which runs to its end whatever comes next, and it comes into its place, a move
-    // like the glides that a later change takes over from where it is drawn.
+    // like the glides that a later change takes over from where it is drawn. It appears at once, also where something
+    // went (a reply where the Coordinator's work stood): the two cross, so that place is never drawn empty.
     for (const item of arriving) {
-      item.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+      item.animate([{ opacity: 0 }, { opacity: 1 }], fade);
       const start = shift.get(item)!;
       if (start.by) move(moves, item, start, timing);
     }
@@ -1019,10 +1450,26 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   useLayoutEffect(() => {
     const root = box.current;
     // A list not drawn now (an editor in its place) starts afresh when it is drawn again.
-    if (!root) { spots.current = null; return; }
+    if (!root) { cancelSettle(); spots.current = null; painted.current = null; return; }
+    if (watchesDrawing) readContents(root, canAnimate(root));
     changed(root);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
+  const disconnectMutation = () => {
+    const current = mutationObserver.current;
+    if (!current) return;
+    current.observer.disconnect();
+    if (watcher.current === current.observer) watcher.current = null;
+    mutationObserver.current = null;
+  };
+  const disconnectResize = () => {
+    const current = resizeObserver.current;
+    if (!current) return;
+    current.observer.disconnect();
+    current.root.removeEventListener("transitionend", current.onEnd);
+    current.root.removeEventListener("transitioncancel", current.onEnd);
+    resizeObserver.current = null;
+  };
   // In a list that watches what is drawn (`watchesDrawing`), what the list holds changes without a change of `deps` too (a row standing at its top appears, a report's words grow
   // with new facts): a change drawn into the list that moves its items is one change like any other. It moves them when
   // it adds or takes away an item, or changes what holds the items (the list, a day), or leaves an item it redraws
@@ -1035,60 +1482,105 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   // taken quietly below. Watched again with `deps`, so a list drawn anew is the one watched.
   useEffect(() => {
     const root = box.current;
-    if (!watchesDrawing || !root || typeof MutationObserver === "undefined") return;
+    if (!watchesDrawing || !root || typeof MutationObserver === "undefined") { disconnectMutation(); return; }
+    if (mutationObserver.current?.root === root) return;
+    disconnectMutation();
     const holdsItems = (node: Node) => node instanceof Element && (node.matches("[data-motion-key]") || !!node.querySelector("[data-motion-key]"));
     // What a box inside it moved by itself since it was measured (a disclosure's transition, words folding) is that
-    // motion's; the rest of its change of height is the redraw's. A box moving inside another is counted in that one.
+    // motion's; the rest of its change of height is the redraw's. A box moving inside another is counted in that one. A
+    // box that started moving after the measurement (a disclosure just pressed open) has moved from where its move started.
     const resized = (item: HTMLElement) => {
       const spot = spots.current?.get(keysOf(item)[0]!);
       if (!spot) return true;
       const height = item.getBoundingClientRect().height;
-      // Only a box present at the last measurement can contribute a height difference.
-      if (!boxes.current.size) return Math.abs(height - spot.height) >= 0.5;
-      const inside = new Set([...heightMoving(item), ...[...boxes.current.keys()].filter(box => item.contains(box))]);
-      let own = 0;
-      for (const box of inside) if (![...inside].some(other => other !== box && other.contains(box)) && box.isConnected)
-        own += box.getBoundingClientRect().height - (boxes.current.get(box) ?? box.getBoundingClientRect().height);
-      return Math.abs(height - spot.height - own) >= 0.5;
+      return Math.abs(height - spot.height - ownHeightChange(item, boxes.current)) >= 0.5;
     };
     const observer = new MutationObserver((records) => {
+      readContents(root, canAnimate(root));
+      let addedItems = false, removedItems = false, outsideItem = false;
       const redrawn = new Set<HTMLElement>();
       for (const record of records) {
+        if ([...record.addedNodes].some(holdsItems)) { addedItems = true; break; }
+        if ([...record.removedNodes].some(holdsItems)) removedItems = true;
         const at = record.target instanceof Element ? record.target : record.target.parentElement;
         const item = at?.closest<HTMLElement>("[data-motion-key]");
-        if (!item || !root.contains(item) || [...record.addedNodes, ...record.removedNodes].some(holdsItems)) { changed(root); return; }
-        redrawn.add(item);
+        if (!item || !root.contains(item)) outsideItem = true;
+        else redrawn.add(item);
       }
+      if (addedItems) { changed(root); return; }
+      if (!spots.current) return;
+      // During initial settling, mutations without newly added items cannot animate: defer re-measurement to settle.
+      if (performance.now() - drawnAt.current < SETTLING_MS) { markDirty(root, "height"); return; }
+      if (removedItems || outsideItem) { changed(root); return; }
+      // Spots are already awaiting post-transition settle: avoid forced layout against stale heights.
+      if (dirty.height) { markDirty(root, "height"); return; }
       for (const item of redrawn) if (resized(item)) { changed(root); return; }
     });
     observer.observe(root, { childList: true, subtree: true, characterData: true });
     watcher.current = observer;
-    return () => { observer.disconnect(); if (watcher.current === observer) watcher.current = null; };
+    mutationObserver.current = { root, observer };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   // A height moving by itself or the window resizing moves items with nothing changed in the list: take their new
-  // places quietly. Only a change of height moves them; a wider list (the time strip zoomed) is not measured again.
+  // places quietly once the size settles, rather than re-measuring every item on every transition frame.
   useEffect(() => {
     const root = box.current;
-    if (!root || typeof ResizeObserver === "undefined") return;
-    // A size's first report is of the list as painted: where the layout effect measured it at another (an item settling
-    // its own height as it is first drawn), its places are taken again.
-    const heights = new WeakMap<Element, number>();
-    const observer = new ResizeObserver((entries) => {
-      let taller = false;
-      for (const entry of entries) {
-        const { height } = entry.target.getBoundingClientRect(), was = heights.get(entry.target) ?? (entry.target === root ? tall.current : height);
-        if (was !== height) taller = true;
-        heights.set(entry.target, height);
+    if (!root || typeof ResizeObserver === "undefined") { disconnectResize(); return; }
+    const first = root.firstElementChild;
+    if (resizeObserver.current?.root === root) {
+      if (resizeObserver.current.first !== first) {
+        if (resizeObserver.current.first) resizeObserver.current.observer.unobserve(resizeObserver.current.first);
+        if (first) resizeObserver.current.observer.observe(first);
+        resizeObserver.current.first = first;
       }
-      if (taller && spots.current) spots.current = measure(root, false).now;
-      width.current = (within.current ?? root).clientWidth;
+      return;
+    }
+    disconnectResize();
+    const widths = new WeakMap<Element, number>();
+    const observer = new ResizeObserver((entries) => {
+      let heightChanged = false, widthChanged = false;
+      for (const entry of entries) {
+        const size = entrySize(entry);
+        if (!size) continue;
+        const wasHeight = observedHeights.get(entry.target);
+        if (wasHeight !== undefined && Math.abs(wasHeight - size.height) >= 0.5) heightChanged = true;
+        observedHeights.set(entry.target, size.height);
+        const wasWidth = widths.get(entry.target);
+        if (wasWidth !== undefined && Math.abs(wasWidth - size.width) >= 0.5) widthChanged = true;
+        widths.set(entry.target, size.width);
+      }
+      if (!spots.current) return;
+      if (heightChanged) markDirty(root, "height");
+      else if (widthChanged) markDirty(root, "width");
     });
+    const onEnd = (event: TransitionEvent) => {
+      if (event.propertyName === "height" && dirty.height) settle(root);
+    };
+    root.addEventListener("transitionend", onEnd);
+    root.addEventListener("transitioncancel", onEnd);
     observer.observe(root);
-    if (root.firstElementChild) observer.observe(root.firstElementChild);
-    return () => observer.disconnect();
+    if (first) observer.observe(first);
+    resizeObserver.current = { root, first, observer, onEnd };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
+  // The list's sideways scroll as last painted: a change that re-lays out the time also scrolls the list, and a row that
+  // goes is put where it was last seen, not where that change has just scrolled it to.
+  useEffect(() => {
+    const root = box.current;
+    if (!root) return;
+    const scroller = withinRef.current.current ?? root;
+    lastScroll.current = scroller.scrollLeft;
+    const track = () => { lastScroll.current = scroller.scrollLeft; };
+    scroller.addEventListener("scroll", track, { passive: true });
+    return () => scroller.removeEventListener("scroll", track);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [box]);
+  useEffect(() => () => {
+    cancelSettle();
+    disconnectMutation();
+    disconnectResize();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 }
 
 /**

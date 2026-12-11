@@ -22,7 +22,12 @@ import { TestWorkspace, dto, logEntry, run, screenData, serveTimeline, tree, hom
  */
 // Keep both the six-hour overrun and the 150-minute estimate on the same day in UTC and Japan.
 const now = Date.parse("2026-10-01T12:00:00Z");
-vi.mock("../src/state/clock", () => ({ useNow: () => Date.parse("2026-10-01T12:00:00Z"), advanceNow: () => {} }));
+vi.mock("../src/state/clock", () => ({
+  useNow: () => now,
+  useToday: () => new Date(now).setHours(0, 0, 0, 0),
+  useClockValue: (read: (now: number) => unknown) => read(now),
+  advanceNow: () => {},
+}));
 const minute = 60_000;
 const iso = (at: number) => new Date(at).toISOString();
 const clock = (minutes: number) => formatClock(iso(now + minutes * minute));
@@ -174,7 +179,7 @@ test("an overrun says how far past the estimate it is, no finer than the estimat
 test("an estimate an instruction or send-back made void says it waits for a new one, not that it was passed", async () => {
   await i18n.changeLanguage("ja");
   const said = () => finishWords({ kind: "pending" }, now, i18n.getFixedT(null, "people"), i18n.language).short;
-  expect(said()).toBe("見込みの出し直し待ち");
+  expect(said()).toBe("見込みの更新待ち");
   await i18n.changeLanguage("en");
   expect(said()).toBe("Awaiting a new estimate");
 });
@@ -262,6 +267,12 @@ test("the position alone says whether a task's end is its agents': a Run needing
   expect(stopped("error")).toEqual({ kind: "stopped" });
   const own = new Map<string, OwnFinish | null>([["T1", { kind: "estimate", estimate: { ...estimate, remainingMinutes: 60 } }], ["T11", stopped("doing")], ["T12", stopped("error")]]);
   expect(finishOf("T1", { index, now, factsOf: id => own.get(id) ?? null })).toEqual({ kind: "subtree", at: now + 60 * minute, count: 2, open: 1 });
+});
+
+test("a report says its review while the Run that reported still runs, not the estimate", () => {
+  const estimate = { minutes: 40, usedMinutes: 0, remainingMinutes: 40, pending: false };
+  expect(finishFacts({ state: "waiting", position: "doing", interrupted: false, working: true, estimate, since: now - minute }))
+    .toEqual({ kind: "reported", at: now - minute, turn: false });
 });
 
 test("a row not started says what the tasks under it say, and nothing of its own", () => {

@@ -8,7 +8,7 @@ import { minimumTaskVersion, readGetTicket, readAcquisition, readGetCoveredByBas
   readIndex, readScope, restoreReadScope, cutReadScope, readEntry, losesReadProtection, configureReadRetention, evaluateRead, reuseReadPayload, readCheckpointIndex,
   getReadProof, READ_BUNDLE_AGE, READ_DAY, READ_MAX_BYTES, readCodec, readOrigin, readProofSchema, readUsedAt,
   recordReadProof, requiredReadKeys, readLifetime, type Acquisition } from './read-model';
-import { coversTimelineWindow, protectReadRefusals, readDataSize, readSize, selectGroups } from './read-retention';
+import { protectReadRefusals, readDataSize, readSize, selectGroups, windowCover } from './read-retention';
 import { later } from '@/lib/later';
 
 export const useReadPersistence = create<{
@@ -37,13 +37,15 @@ const slotSchema = z.object({ key: z.array(z.unknown()), hash: z.string(), slotI
 const rawSlotSchema = slotSchema.extend({ payload: z.string(), query: serializableQuery.extend({ state: serializableQuery.shape.state.omit({ data: true }) }) }).strict();
 type Control = z.infer<typeof controlSchema>;
 type Slot = z.infer<typeof slotSchema>;
+// For the index, unchanged fields and their rows share their JSON across publications.
+const shareDepth = (slot: Slot) => slot.key[0] === 'index' ? 2 : undefined;
 function encodeSlot(slot: Slot): z.infer<typeof rawSlotSchema> {
   const { data, ...metadata } = slot.query.state;
-  return { ...slot, payload: readPayload(data).text, query: { ...slot.query, state: metadata } };
+  return { ...slot, payload: readPayload(data, shareDepth(slot)).text, query: { ...slot.query, state: metadata } };
 }
 type Checkpoint = { control: Control; slots: Slot[] };
-/** This session's last commit, as stored rows. Data is weak: a collected row parses its payload again. */
-type Written = { epoch: string; revision: number; rows: Map<string, { slot: Slot; data: unknown }> };
+/** This session's last commit, as stored rows and their logical sizes. Data is weak: a collected row parses its payload again. */
+type Written = { epoch: string; revision: number; rows: Map<string, { slot: Slot; data: unknown; bytes: number }> };
 // Rows this session writes get the schema check a decode would give them, once, when written.
 const decodable = (record: unknown) => rawSlotSchema.safeParse(record).success;
 // Trust: every writer advances control.revision, so while epoch and revision are still those of our last commit,
@@ -51,7 +53,11 @@ const decodable = (record: unknown) => rawSlotSchema.safeParse(record).success;
 function remember(control: Control, slots: Slot[], undecodable: ReadonlySet<string>): Written {
   return { epoch: control.epoch, revision: control.revision, rows: new Map(slots.filter(slot => !undecodable.has(slot.hash)).map(slot => {
     const data = slot.query.state.data;
-    return [slot.hash, { slot: slotRecord(slot, null) as Slot, data: data !== null && typeof data === 'object' ? new WeakRef(data) : data }];
+    return [slot.hash, {
+      slot: slotRecord(slot, null),
+      data: data !== null && typeof data === 'object' ? new WeakRef(data) : data,
+      bytes: slotBytes(slot),
+    }];
   })) };
 }
 function recall(written: Written | undefined, control: Control, raw: unknown): Slot | undefined {
@@ -60,8 +66,9 @@ function recall(written: Written | undefined, control: Control, raw: unknown): S
   if (!known || known.slot.slotId !== row.slotId || known.slot.acquisitionId !== row.acquisitionId) return;
   const data = known.data instanceof WeakRef ? known.data.deref() : known.data;
   if (data === undefined) return;
-  const { slot } = known;
-  return { ...slot, query: { ...slot.query, state: { ...slot.query.state, data } } };
+  const slot = slotRecord(known.slot, data);
+  slotSizes.set(slot, known.bytes);
+  return slot;
 }
 type Binding = { slotId?: string; acquisitionId?: string; target?: WeakRef<object>; initialPresent?: boolean; committedRefusalSerial: number };
 const bindings = new WeakMap<Query, Binding>();
@@ -131,13 +138,24 @@ function transact<T>(db: IDBDatabase, change: (held: { control: unknown; slots: 
   });
 }
 const slotRecord = (slot: Slot, data: unknown) => ({ ...slot, query: { ...slot.query, state: { ...slot.query.state, data } } });
-// Size the index fields and their entries separately so unchanged rows share their size between updates.
-const slotBytes = (slot: Slot) => readDataSize(slot.query.state.data, data => slotRecord(slot, data), slot.key[0] === 'index' ? 2 : undefined);
+// Each Slot is one snapshot. Decode and selection can budget it without encoding its metadata twice.
+const slotSizes = new WeakMap<Slot, number>();
+function slotBytes(slot: Slot): number {
+  const known = slotSizes.get(slot);
+  if (known !== undefined) return known;
+  const bytes = readDataSize(slot.query.state.data, data => slotRecord(slot, data), shareDepth(slot));
+  slotSizes.set(slot, bytes);
+  return bytes;
+}
 /** Compare every metadata field independent of property order; proven shared payloads need no serialization. */
-const sameSlot = (before: Slot | undefined, after: Slot) => before === after || !!before
-  && hashKey([slotRecord(before, null)]) === hashKey([slotRecord(after, null)])
-  && (before.query.state.data === after.query.state.data
-    || sameReadPayload(before.query.state.data, after.query.state.data));
+function sameSlot(before: Slot, after: Slot) {
+  if (before === after) return true;
+  if (before.slotId !== after.slotId || before.acquisitionId !== after.acquisitionId || before.usedAt !== after.usedAt) return false;
+  const was = slotRecord(before, null), next = slotRecord(after, null);
+  // Rows published by this session usually have the same field order. Only sort keys when that fast comparison differs.
+  return (JSON.stringify(was) === JSON.stringify(next) || hashKey([was]) === hashKey([next]))
+    && (before.query.state.data === after.query.state.data || sameReadPayload(before.query.state.data, after.query.state.data));
+}
 const checkpointBytes = (control: Control, slots: Slot[]) => readSize({ control, slots: [] })
   + slots.reduce((bytes, slot) => bytes + slotBytes(slot), 0) + Math.max(0, slots.length - 1);
 function decode(held: { control: unknown; slots: unknown[] }, client: QueryClient, written?: Written): Checkpoint | undefined {
@@ -186,7 +204,8 @@ function checkpointIndex(checkpoint: Checkpoint): ProjectedIndexDTO | undefined 
 function selection(control: Control, slots: Slot[], index: ProjectedIndexDTO, now: number, active: ReadonlySet<string>) {
   const required = new Set(requiredReadKeys(index).map(hashKey));
   const window = (slot: Slot) => ({ key: slot.key, data: slot.query.state.data, acquiredAt: slot.acquiredAt });
-  const kept = slots.filter(slot => active.has(slot.hash) || !slots.some(later => coversTimelineWindow(window(later), window(slot))));
+  const covered = windowCover(slots, window);
+  const kept = slots.filter(slot => active.has(slot.hash) || !covered(slot));
   const selected = selectGroups(kept.map(slot => ({ value: slot, key: slot.key, hash: slot.hash, data: slot.query.state.data, usedAt: slot.usedAt,
     bytes: slotBytes(slot), required: required.has(slot.hash), protected: active.has(slot.hash) })), now, checkpointBytes(control, []), true);
   const values = selected.selected.map(item => item.value), present = new Set(values.map(slot => slot.hash));
@@ -297,10 +316,20 @@ function composeCheckpoint(client: QueryClient, state: Session, held: Checkpoint
   const scope = { origin: readOrigin(), root: index.root, generation: index.generation };
   const sameScope = held.control.scope && JSON.stringify(held.control.scope) === JSON.stringify(scope);
   if (sameScope && previousIndex && previousIndex.rev > index.rev) return;
-  const rows = new Map((sameScope ? held.slots : []).filter(slot => !negative(slot.key) && validSlot(slot, index, now)).map(slot => [slot.hash, slot]));
+  // This selection uses one index, refusal set and clock. A held row kept as-is needs its eligibility checked once.
+  const eligibility = new Map<Slot, boolean>();
+  const accepts = (slot: Slot) => {
+    let valid = eligibility.get(slot);
+    if (valid === undefined) {
+      valid = !negative(slot.key) && validSlot(slot, index, now);
+      eligibility.set(slot, valid);
+    }
+    return valid;
+  };
+  const rows = new Map((sameScope ? held.slots : []).filter(accepts).map(slot => [slot.hash, slot]));
   for (const candidate of current) {
     const { slot, acquisition, binding } = candidate;
-    if (negative(slot.key) || !validSlot(slot, index, now)) continue;
+    if (!accepts(slot)) continue;
     const floor = Math.max(0, ...revocations.filter(source => readRefusalCovers(source.queryKey, slot.key)).map(readRefusalSequence));
     if (acquisition.issued <= floor && floor > 0 || acquisition.source !== 'index-publication' && binding.initialPresent === false && acquisition.issued <= state.basisFloor) continue;
     const old = rows.get(slot.hash), inherited = binding.slotId !== undefined && binding.acquisitionId === slot.acquisitionId;
@@ -328,7 +357,7 @@ function composeCheckpoint(client: QueryClient, state: Session, held: Checkpoint
       query: { ...next.query, dehydratedAt: old.query.dehydratedAt } };
     rows.set(slot.hash, sameSlot(old, snapshot) ? old : next);
   }
-  const eligible = [...rows.values()].filter(slot => !negative(slot.key) && validSlot(slot, index, now));
+  const eligible = [...rows.values()].filter(accepts);
   const indexSlot = eligible.find(slot => slot.key[0] === 'index');
   if (!indexSlot) return;
   // Only actual index reception can renew this checkpoint's 14-day envelope.
@@ -378,7 +407,11 @@ export function startReadPersistence(client: QueryClient, subscribe: ReadEvents)
   }
   function reserve(delay: number) {
     if (state.stopped || state.terminal) return;
-    dueAt = Math.min(dueAt ?? Infinity, performance.now() + delay);
+    const due = performance.now() + delay;
+    // A save already waited for, no later than this one, stands: replacing its timer for every cache event is all the
+    // work a busy screen would otherwise do here. Leaving, erasing and revoking still write at once.
+    if (dueAt !== undefined && dueAt <= due && (timer !== undefined || idle !== undefined) && !leaving && !state.erase && !state.revoke) return;
+    dueAt = Math.min(dueAt ?? Infinity, due);
     service();
   }
   const checkPins = () => {
@@ -418,7 +451,8 @@ export function startReadPersistence(client: QueryClient, subscribe: ReadEvents)
           if (next.unavailable) { useReadPersistence.setState({ status: 'over-budget', error: undefined }); return; }
           const previous = new Map(held.slots.map(slot => [slot.hash, slot]));
           const undecodable = new Set<string>();
-          for (const slot of next.slots) if (!sameSlot(previous.get(slot.hash), slot)) {
+          // composeCheckpoint keeps the held object's identity when it selects the same stored snapshot.
+          for (const slot of next.slots) if (previous.get(slot.hash) !== slot) {
             const record = encodeSlot(slot); slots.put(record);
             if (!decodable(record)) undecodable.add(slot.hash);
           }

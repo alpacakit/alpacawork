@@ -1,9 +1,28 @@
-import { createContext, useContext, useState, type CSSProperties } from "react";
+import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
 export function Bar({ className }: { className?: string }) {
-  return <span className={cn("block animate-placeholder rounded-sm bg-placeholder", className)} />;
+  // Placeholder containers own the single fade-in animation; individual bars stay static to avoid per-bar animation work.
+  return <span className={cn("block rounded-sm bg-placeholder", className)} />;
+}
+
+/** A placeholder that fits the text's own width and follows its line breaks. */
+export function PlaceholderText({ children, className }: { children: ReactNode; className?: string }) {
+  return <span aria-hidden className={cn("rounded-sm bg-placeholder text-transparent select-none box-decoration-clone", className)}>{children}</span>;
+}
+
+/**
+ * The room of words still being read, among words already drawn: as wide as `words` (a stand-in of the same kind and
+ * font), so the words that come take the room kept for them and nothing beside or under them moves. `shown`: a pale
+ * block in the placeholder's motion, on the wait under way (WaitFrom); otherwise unseen, for words that may stay unread.
+ */
+export function HeldWords({ words, shown = false }: { words: string; shown?: boolean }) {
+  const inside = useWaitFrom();
+  const [at] = useState(() => shown && inside !== undefined
+    ? { "--placeholder-at": `${Math.round(inside + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties : undefined);
+  return <span aria-hidden data-held-words data-placeholder-at={at ? "" : undefined} style={at} className={cn("select-none whitespace-nowrap text-transparent", shown && "animate-placeholder")}>
+    {shown ? <PlaceholderText>{words}</PlaceholderText> : <span>{words}</span>}</span>;
 }
 
 /** Lengths the bars take row by row, fixed, so the blocks read as different lines without reading any data. */
@@ -40,31 +59,53 @@ function SettingLine({ row }: { row: number }) {
   </div>;
 }
 
-/** A quiet line of the report feed: when, and what happened, in one line. */
-function FeedLine({ row }: { row: number }) {
-  return <li className="flex min-h-11 items-center gap-2 border-b border-rule pl-4"><Bar className="h-2.5 w-7.5 flex-none" /><Bar className={cn("h-3.5", length(row))} /></li>;
+/**
+ * A History row as ReportFeed draws it: its mark on the rail, its head (when, what and who) in a small line, then what
+ * it holds (`children`), its words inset from the rail as the row's are. Rows stand one under another with no rule between.
+ */
+function HistoryRow({ children, words = true }: { children: ReactNode; /** Whether what it holds is inset as words are (a work's box is not). */ words?: boolean }) {
+  return <li className="relative pb-1 pl-4">
+    <Bar className="absolute top-3.75 -left-1.5 size-2.5 rounded-full" />
+    <div className="mt-2.75 flex h-4.5 items-center gap-2 px-4 narrow:px-3"><Bar className="h-3 w-7.5" /><Bar className="h-3 w-6" /><Bar className="h-3 w-20" /></div>
+    {words ? <div className="px-4 narrow:px-3">{children}</div> : children}
+  </li>;
 }
 
+/** The latest report, open: its title (two lines on a phone), how long it took, then its words. */
+const ReportRow = () => <HistoryRow>
+  <Bar className="mt-1.5 h-4 w-11/12" /><Bar className="mt-1.5 hidden h-4 w-2/5 narrow:block" />
+  <Bar className="mt-2.5 h-3 w-20" />
+  <div className="mt-4 space-y-2.5 pb-5"><Bar className="h-4 w-full" /><Bar className="h-4 w-full" /><Bar className="h-4 w-3/5" /></div>
+</HistoryRow>;
+
+/** A quiet row (a request, an error, a folded report): its head over a line of its words. */
+const QuietRow = ({ row }: { row: number }) => <HistoryRow><div className="mt-1 pb-2.5"><Bar className={cn("h-4", length(row))} /></div></HistoryRow>;
+
+/** A turn's work, folded: its head over the one line of its box (WorkRow). */
+const WorkRow = () => <HistoryRow words={false}>
+  <div className="mt-2.25 flex h-10 items-center rounded-md bg-work-frame px-4 narrow:px-3"><Bar className="h-3 w-16" /><Bar className="ml-auto size-3" /></div>
+</HistoryRow>;
+
 /**
- * A turn's work as it stands (TurnWork): its heading over its columns, a line for its owner, then two for each of its other agents
- * (`rows` in all; `folded`: the head of the next under them). Its heights are TurnWork's own, and turnWorkRoom's sum.
+ * A turn's work as it stands (TurnWork): its heading over its columns, a line for each of its agents (`rows`), then the
+ * first line of the work under them. Its heights are TurnWork's own, and turnWorkRoom's sum.
  */
-function TurnWorkFace({ rows = 2, folded = false }: { rows?: number; folded?: boolean }) {
+function TurnWorkFace({ rows = 2 }: { rows?: number }) {
   return <div className="flex flex-col">
     <div className="flex h-14.5 items-end gap-3 px-4 pb-3 narrow:px-3 @xl:h-10"><div className="flex flex-1 flex-col items-start gap-2 @xl:flex-row @xl:items-center @xl:gap-3"><Bar className="h-3 w-16" /><Bar className="h-3 w-36" /></div><Bar className="h-3 w-24 flex-none" /></div>
-    {Array.from({ length: rows + (folded ? 1 : 0) }, (_, row) => <div key={row} className={cn("flex flex-col gap-2.5 overflow-clip border-t border-rule px-4 pt-3.5 narrow:px-3",
-      row === 0 ? "h-9.75 narrow:h-11.25" : row < rows ? "h-15.75" : "h-9 opacity-50")}>
-      <div className="flex items-center gap-2"><Bar className="size-2.5 flex-none rounded-full" /><Bar className="h-3 w-32" /><Bar className="ml-auto h-3 w-20" /></div>
-      {row > 0 && row < rows && <Bar className={cn("ml-4.5 h-3", length(row + 1))} />}</div>)}
+    {Array.from({ length: rows }, (_, row) => <div key={row} className="flex h-9.25 items-center gap-2 border-t border-rule px-4 narrow:px-3">
+      <Bar className="size-2.5 flex-none rounded-full" /><Bar className="h-3 w-32" /><Bar className="ml-auto h-3 w-20" /></div>)}
     <div className="flex h-10 items-center border-t border-rule px-4 narrow:h-11 narrow:px-3"><Bar className="h-3 w-40" /></div>
   </div>;
 }
 /** The same room with nothing drawn in it, inside an @container as wide. */
-export const turnWorkRoom = (rows: number, folded: boolean) => ({ className: "h-[calc(var(--room)+137px)] @xl:h-[calc(var(--room)+119px)] narrow:h-[calc(var(--room)+147px)]",
-  style: { "--room": `${(rows - 1) * 63 + (folded ? 36 : 0)}px` } as CSSProperties });
+export const turnWorkRoom = (rows: number) => ({ className: "h-[calc(var(--room)+135px)] @xl:h-[calc(var(--room)+117px)] narrow:h-[calc(var(--room)+139px)]",
+  style: { "--room": `${(rows - 1) * 37}px` } as CSSProperties });
 
+/** How tall a turn's work stands while it is one line: under its result it says only what it is, on one line at any width. */
+export const workLineRoom = (hung: boolean) => hung ? "h-10" : "h-10 narrow:h-11";
 /** A turn's work that is one line until it is opened. */
-const TurnWorkLine = () => <div className="flex h-10 items-center px-4 narrow:h-11 narrow:px-3"><Bar className="h-3 w-20" /><Bar className="ml-auto size-2.5" /></div>;
+const TurnWorkLine = ({ hung = false }: { hung?: boolean }) => <div className={cn("flex items-center px-4 narrow:px-3", workLineRoom(hung))}><Bar className="h-3 w-20" /><Bar className="ml-auto size-2.5" /></div>;
 
 /**
  * The analysis as it stands: its four numbers across the top (two by two on a phone), then under a rule how it is
@@ -113,12 +154,6 @@ const SHAPES = {
   </div>,
   // More rows of such a list coming (its next page).
   analysisRows: () => <div>{[0, 1].map(row => <AnalysisListRow key={row} row={row} />)}</div>,
-  // One task's values: its title, its time drawn as a band, then its values in lines.
-  analysisTask: () => <div className="mt-1 space-y-2.5">
-    <Bar className="h-5.5 w-11/12" /><Bar className="h-5.5 w-1/2" />
-    <Bar className="mt-5 h-3 w-full rounded-xs" />
-    <div className="space-y-3 pt-4">{[0, 1, 2, 3, 4, 5].map(row => <div key={row} className="flex items-center justify-between"><Bar className={cn("h-3.5", length(row))} /><Bar className="h-3.5 w-12" /></div>)}</div>
-  </div>,
   // The share card: its date, lead number and smaller values, within the preview's aspect ratio.
   analysisCard: () => <div className="flex h-full flex-col justify-between p-1">
     <Bar className="h-2.5 w-2/5" />
@@ -151,26 +186,31 @@ const SHAPES = {
     </div>
     <div className="px-4 py-2 narrow:px-3">{SHAPES.reports()}</div>
   </>,
-  // A task's reports along their rail, under its figures' line: the latest report open (its mark on the rail, when, its title, its
-  // body), then folded reports.
-  reports: (figures = true) => <>{figures && <div className="mb-3 -mt-2 border-b border-rule">{SHAPES.figures()}</div>}<ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
-    <li className="relative border-b border-rule pt-3 pb-5 pl-4">
-      <Bar className="absolute top-4.5 -left-1.5 size-2.5 rounded-xs" />
-      <div className="flex gap-2"><Bar className="mt-1.5 h-2.5 w-7.5 flex-none" /><div className="flex-1 space-y-2"><Bar className="h-4.5 w-11/12" /><Bar className="h-4.5 w-2/5" /></div></div>
-      <div className="mt-4 space-y-2.5"><Bar className="h-4 w-full" /><Bar className="h-4 w-full" /><Bar className="h-4 w-11/12" /><Bar className="h-4 w-3/5" /></div>
-    </li>
-    <li className="my-2 ml-4 rounded-md bg-well"><TurnWorkFace rows={1} /></li>
-    {[1, 2, 3].map((row) => <FeedLine key={row} row={row} />)}
-  </ol></>,
+  // A task's History along its rail: the latest report open, a turn's work folded, then quiet rows.
+  reports: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4">
+    <ReportRow /><WorkRow /><QuietRow row={1} /><QuietRow row={3} />
+  </ol>,
   // Only the unread History range, below the latest report or at the end of the pages already read: a turn's end, its work and what was asked.
   reportLines: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0">
-    <FeedLine row={0} /><li className="my-2 ml-4 rounded-md bg-well"><TurnWorkFace rows={1} /></li><FeedLine row={1} /><FeedLine row={2} />
+    <QuietRow row={0} /><WorkRow /><QuietRow row={1} /><QuietRow row={2} />
   </ol>,
   // A turn's work being read, with as many rows as it lists; and one that is a line until it is opened.
-  turnWork: (rows = 2, folded = false) => <TurnWorkFace rows={rows} folded={folded} />,
+  turnWork: (rows = 2) => <TurnWorkFace rows={rows} />,
   turnWorkLine: () => <TurnWorkLine />,
-  // The Task's figures at the head of its History.
-  figures: () => <div className="flex h-10.75 items-center gap-3"><Bar className="h-3 w-7" /><Bar className="h-3 w-12" /><Bar className="h-3 w-24" /><Bar className="ml-auto h-3 w-20" /></div>,
+  hungWorkLine: () => <TurnWorkLine hung />,
+  // The Task's figures on its Stats page: the choice of what they count, its two totals, then its models a row each.
+  stats: () => <div className="pt-1"><Bar className="h-8 w-56 rounded-md" />
+    <div className="mt-4 flex gap-x-10">{[0, 1].map(each => <div key={each}><Bar className="h-3 w-14" /><Bar className="mt-2 h-8 w-36" /></div>)}</div>
+    <Bar className="mt-2.5 h-3 w-16" /><Bar className="mt-9 mb-2 h-4 w-28" />
+    {[0, 1, 2].map(row => <div key={row} className={cn("py-3 pe-6", row && "border-t border-rule")}><div className="flex h-5 items-center gap-3"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3.5 w-14 flex-none" /></div>
+      <div className="mt-1.5 flex h-4 items-center"><Bar className="h-3 w-24" /><Bar className="ms-auto h-3 w-12" /></div><Bar className="mt-2.5 h-0.5 w-full rounded-full" /></div>)}</div>,
+  // The Task's checklist on its Context page: a line for each check, its mark then its words.
+  // Its folder's line, then its checks' lines at their own heights.
+  checklist: () => <div className="border-y border-rule py-1"><div className="flex h-9 items-center narrow:h-11"><Bar className="h-3.5 w-28" /></div>
+    {[0, 1, 2].map(row => <div key={row} className="flex h-8 items-center gap-2 pl-3 narrow:h-11"><Bar className="size-4 flex-none rounded-full" /><Bar className={cn("h-3.5", length(row))} /></div>)}</div>,
+  // A branch's rows coming in the task tree's panel (FamilyTree's FamilyRow): its state icon, ID and title, past where a fold mark stands.
+  familyRows: (rows = 1) => <div>{Array.from({ length: rows }, (_, row) => <div key={row} className="my-0.5 flex h-7.5 items-center gap-2 pl-7.5 narrow:h-10 narrow:pl-10.5">
+    <Bar className="size-4 flex-none" /><Bar className="h-3 w-9 flex-none" /><Bar className={cn("h-3.5", length(row))} /></div>)}</div>,
   // More rows of the list coming (a page scrolled to), in the title column.
   rows: (rows = 2) => <div className="flex flex-col">{Array.from({ length: rows }, (_, row) => <ListRow key={row} row={row} />)}</div>,
   // A Run's steps in their box: a line each, its mark then what it ran (RunSteps' StepList).
@@ -197,6 +237,19 @@ const SHAPES = {
     <div className="space-y-2.5"><Bar className={cn("h-4.5", ["w-56", "w-48", "w-64"][row])} /><Bar className="h-3.5 w-full" /><Bar className={cn("h-3.5", length(row))} /><Bar className="h-3 w-32" /></div>
     <Bar className="h-9 w-24 rounded-md narrow:hidden" />
   </div>)}</div>,
+  // Settings' Resources (HostTab): whether the PC keeps up and what it is, its numbers in small frames (three across, two
+  // where the page is narrow; the last widens over what its row leaves), then what is heavy now and when it was tight before.
+  host: () => <div>
+    <Bar className="mt-1 h-5 w-24" /><Bar className="mt-2.5 mb-3 h-3 w-64 max-w-full" />
+    <div className="@container/host-tiles"><div className="grid grid-cols-3 gap-2 @max-[36rem]/host-tiles:grid-cols-2">
+      {[0, 1, 2, 3].map(tile => <div key={tile} className={cn("h-32 space-y-2.5 rounded-lg border border-line px-3 pt-3", tile === 3 && "col-span-3 @max-[36rem]/host-tiles:col-span-1")}>
+        <Bar className="h-3 w-12" /><Bar className="h-6 w-20" /><Bar className="h-1.5 w-full" /></div>)}
+    </div></div>
+    <Bar className="mt-8 mb-3 h-4 w-28" />
+    {[0, 1].map(row => <div key={row} className="flex h-13 items-center gap-6 border-t border-line"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3.5 w-10" /></div>)}
+    <Bar className="mt-8 mb-3 h-4 w-28" />
+    <div className="flex h-13 items-center border-t border-line"><Bar className="h-3.5 w-3/4" /></div>
+  </div>,
   // A written body (a request's text).
   text: () => <div className="space-y-2.5"><Bar className="h-4 w-full" /><Bar className="h-4 w-11/12" /><Bar className="h-4 w-4/6" /></div>,
 };
@@ -221,12 +274,12 @@ export function useWaitFrom() {
  * way: its blocks then come in on that wait's time (unseen for its first PLACEHOLDER_WAIT_MS, then slowly), not on their
  * own, so one placeholder taking over from another as the read moves on goes on as the same one.
  */
-export function RegionSkeleton({ shape, rows, folded, figures, className, waitFrom }: { shape: SkeletonShape; rows?: number; /** `reports`: its Task has figures over them. */ figures?: boolean; /** `turnWork`: its list shows its first rows alone. */ folded?: boolean; className?: string; waitFrom?: number }) {
+export function RegionSkeleton({ shape, rows, className, waitFrom }: { shape: SkeletonShape; rows?: number; className?: string; waitFrom?: number }) {
   const { t } = useTranslation("ui"), inside = useWaitFrom(), began = waitFrom ?? inside;
   // Taken once, as the blocks are put on the page: their animations start then, so a later redraw must not move it.
   const [at] = useState(() => began === undefined ? undefined
     : { "--placeholder-at": `${Math.round(began + PLACEHOLDER_WAIT_MS - performance.now())}ms` } as CSSProperties);
-  return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={className}>
-    {shape === "rows" ? SHAPES.rows(rows) : shape === "turnWork" ? SHAPES.turnWork(rows, folded) : shape === "reports" ? SHAPES.reports(figures) : shape === "settingRows" ? SHAPES.settingRows(rows) : SHAPES[shape]()}
+  return <div role="status" aria-label={t("loading")} aria-busy="true" data-skeleton={shape} data-placeholder-at={at ? "" : undefined} style={at} className={cn("animate-placeholder", className)}>
+    {(SHAPES[shape] as (rows?: number) => ReactNode)(rows)}
   </div>;
 }

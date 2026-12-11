@@ -3,8 +3,8 @@ import { commandFetch as fetch } from './helpers/command-fetch.ts';
  * Who may do what, through the public HTTP entries: every HTTP act of authorize's table (ACTIONS, its only source)
  * tried by every caller over HTTP, as the server identifies them: a Run by its credential, the coordinator by its
  * conversation, with or without the user's words quoted, and a person. An act the table lets a caller do gets past
- * authorize and is refused, if at all, for the Task's own facts: each write here names a version that is no longer
- * current, so no allowed write changes the fixture. The pure decision is authorize.test.ts's.
+ * authorize and is refused, if at all, for facts the command checks after authorization. Versioned writes use a
+ * stale version wherever possible. The pure decision is authorize.test.ts's.
  */
 import { currentTaskLog } from './helpers/control-fixture.ts';
 import { taskFlow, type Responsible, type Seat } from './task-flow.fixture.ts';
@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { stringify } from 'yaml';
 import { problemSchema } from '@alpacawork/contract';
+import { automationProgramListResultSchema, automationProgramSaveResultSchema } from '@alpacawork/contract/automation-program';
 import { ACTIONS } from '@alpacawork/backend/test-dist/control/authorize.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
@@ -105,7 +106,9 @@ async function actors(t: TestContext) {
   globalThis.setInterval = ((callback: Parameters<typeof setInterval>[0], ms?: number, ...args: unknown[]) =>
     interval(callback, ms === POLL_INTERVAL_MS ? 3_600_000 : ms, ...args)) as typeof setInterval;
   let server: Awaited<ReturnType<typeof startServer>>;
-  try { server = await startServer(f.root, 0); } finally { globalThis.setInterval = interval; }
+  try { server = await startServer(f.root, 0, {
+    verifyAutomationHttp: async url => url.hostname === 'example.invalid' ? null : 'http_destination_unreachable',
+  }); } finally { globalThis.setInterval = interval; }
   close = () => server.close();
   const runs: Record<(typeof RUNS)[number], Seat> = { A: a, C: c, W: w, S: s, H: h, R: r, F: runF };
   /** Who calls: a Run by its credential, the coordinator by its conversation, or a person. */
@@ -152,7 +155,64 @@ test('every HTTP act of the table lets exactly its callers through the public en
     { ...task(id), instruction: 'Do the work', opId: randomUUID(), expectedPlacementRevision: 1, ...fields }, true);
   const settings = await (await fetch(new URL('/api/commands/config/get', h.server.url))).json() as
     { limits: Record<string, unknown>; agentsText: string };
-  const rows: { act: string; call: Call; allow: readonly Who[]; note?: string; proxyAct?: string; runAct?: string }[] = [
+  const files = [{ path: 'main.ts', source: `
+export const config = { on: { event: 'signal' }, limits: { perDay: 1 } };
+/** Review the result. */
+export function run() { return { summary: 'Reviewed' }; }
+` }];
+  const draft = { under: f.project, name: 'Review completed tasks', files };
+  const create = async (under: string) => {
+    const result = await h.call('human', post('/api/commands/automation/new', { ...draft, under }));
+    assert.equal(result.status, 200, result.text);
+    return automationProgramSaveResultSchema.parse(JSON.parse(result.text)).automation;
+  };
+  const { id: automation, latest } = await create(f.project);
+  const { id: foreignAutomation } = await create(h.other);
+  const automationVersion = { automation, expectedHash: STALE };
+  const getAutomation = get(`/api/commands/automation/get?automation=${automation}`);
+  const automationRuns = get(`/api/commands/automation/run/list?automation=${automation}`);
+  const automationList = get('/api/commands/automation/list');
+  const scoped = await h.call('F', automationList);
+  assert.equal(scoped.status, 200, scoped.text);
+  assert.deepEqual(automationProgramListResultSchema.parse(JSON.parse(scoped.text)).automations.map(item => item.id), [foreignAutomation]);
+  const rows: { act: string; call: Call; allow: readonly Who[]; notFound?: Who; note?: string; proxyAct?: string; runAct?: string }[] = [
+    { act: 'automation.signal', call: post('/api/commands/automation/signal', { automation }), allow: ['A', 'C', 'W', 'S', 'R', ...proxies] },
+    { act: 'automation.input', call: { ...get(`/api/commands/automation/input?task=${C.id}`), allowed: [404] },
+      allow: everyone.filter(who => who !== 'F') },
+    { act: 'automation.destination.set', call: { ...post('/api/commands/automation/destination/set', {
+      under: f.project, name: 'Synthetic', url: 'https://example.invalid/fixture',
+    }), allowed: [200] }, allow: ['human'] },
+    { act: 'automation.destination.set.from_request', call: post('/api/commands/automation/destination/set', {
+      under: f.project, name: 'Synthetic', sourceRequest: randomUUID(),
+    }), allow: [], note: 'only the running screen coordinator, requires a delivered message' },
+    { act: 'automation.hook.new', call: post('/api/commands/automation/hook/new', automationVersion), allow: proxies },
+    { act: 'automation.hook.rotate', call: post('/api/commands/automation/hook/rotate', automationVersion), allow: ['human'] },
+    { act: 'automation.hook.delete', call: post('/api/commands/automation/hook/delete', automationVersion), allow: ['human'] },
+    { act: 'automation.hook.get', call: { ...get(`/api/automations/${automation}/hook`), allowed: [404] }, allow: ['human'] },
+    { act: 'automation.operate', call: post('/api/commands/automation/operate', { operation: 'disable', input: {} }), allow: [] },
+    { act: 'automation.run.stop', call: { ...post('/api/commands/automation/run/stop', {
+      automation, number: 1, expectedRunVersion: 1,
+    }), allowed: [404] }, allow: proxies },
+    { act: 'automation.run.now', call: post('/api/commands/automation/run/now', { automation }), allow: ['human'] },
+    { act: 'automation.types', call: get('/api/commands/automation/types'), allow: everyone },
+    { act: 'automation.get', call: getAutomation, allow: everyone, notFound: 'F' },
+    { act: 'automation.list', call: automationList, allow: everyone },
+    { act: 'automation.calendar', call: get('/api/commands/automation/calendar?start=2026-12-01T00:00:00Z&end=2026-12-08T00:00:00Z'), allow: everyone },
+    { act: 'automation.run.list', call: automationRuns, allow: everyone, notFound: 'F' },
+    { act: 'automation.preview', call: { ...post('/api/commands/automation/preview', { automation }), allowed: [200] }, allow: everyone, notFound: 'F' },
+    { act: 'automation.run.get', call: { ...get(`/api/commands/automation/run/get?automation=${automation}&number=1`), allowed: [404] }, allow: everyone, notFound: 'F' },
+    { act: 'automation.try', call: post('/api/commands/automation/try', { automation, previewHash: STALE }), allow: ['human'] },
+    { act: 'automation.new', call: { ...post('/api/commands/automation/new', draft), allowed: [200] }, allow: proxies },
+    { act: 'automation.save', call: post('/api/commands/automation/save', { ...automationVersion, files }), allow: proxies },
+    { act: 'automation.rename', call: post('/api/commands/automation/rename', { ...automationVersion, name: 'New name' }), allow: proxies },
+    { act: 'automation.versions', call: get(`/api/commands/automation/versions?automation=${automation}`), allow: everyone, notFound: 'F' },
+    { act: 'automation.pull', call: get(`/api/commands/automation/pull?automation=${automation}`), allow: everyone, notFound: 'F' },
+    { act: 'automation.review', call: { ...post('/api/commands/automation/review', { automation, version: latest.digest }), allowed: [200] }, allow: proxies },
+    { act: 'automation.destination.list', call: get(`/api/commands/automation/destination/list?under=${f.project}`), allow: everyone.filter(who => who !== 'F') },
+    { act: 'automation.enable', call: post('/api/commands/automation/enable', automationVersion), allow: ['human'] },
+    { act: 'automation.disable', call: { ...post('/api/commands/automation/disable', { automation }), allowed: [200] }, allow: proxies },
+    { act: 'automation.restore', call: post('/api/commands/automation/restore', { ...automationVersion, version: latest.digest }), allow: proxies },
+    { act: 'automation.delete', call: post('/api/commands/automation/delete', automationVersion), allow: proxies },
     { act: 'task.read', call: get(`/api/commands/task/get?task=${C.id}`), allow: everyone.filter(who => who !== 'F'),
       note: 'a Run reads its own project only' },
     { act: 'task.list', call: get('/api/commands/task/list'), allow: everyone },
@@ -165,6 +225,14 @@ test('every HTTP act of the table lets exactly its callers through the public en
       allow: ['A', 'C', 'S', 'R', ...proxies], note: 'its own project\'s, by a responsible Run not held' },
     { act: 'field.use', call: post('/api/commands/field/use', { task: h.other, inherit: true, expectedTaskHash: STALE }, true),
       allow: ['F', ...proxies], note: 'another project\'s' },
+    { act: 'check.register', call: post('/api/commands/checklist/folder/set', { project: f.project, path: 'ui', when: 'UI changes', expectedRevision: 999 }),
+      allow: ['A', 'C', 'S', 'R', ...proxies] },
+    { act: 'check.manage', call: post('/api/commands/checklist/delete', { project: f.project, check: 'K1', expectedRevision: 999 }),
+      allow: proxies },
+    { act: 'checklist.manage', call: { ...post('/api/commands/task/checklist/add', { task: C.id, checks: ['K1'] }), allowed: [404] },
+      allow: ['C'] },
+    { act: 'checklist.result', call: { ...post('/api/commands/task/checklist/ok', { task: C.id, item: 'C1', version: 1, generation: 0, note: 'Checked' }), allowed: [404] },
+      allow: ['C', 'W'] },
     { act: 'task.new.child', call: post('/api/commands/task/new', { title: 'New', parent: C.id, fromUser: false,
       expectedParentHash: STALE }, true), allow: ['C'], note: 'below the Run\'s own Task, internal' },
     { act: 'task.new.child', call: post('/api/commands/task/new', { title: 'New', parent: H.id, fromUser: false,
@@ -301,10 +369,15 @@ test('every HTTP act of the table lets exactly its callers through the public en
     { act: 'settings.read', call: get('/api/commands/settings/get'), allow: proxies, note: 'the person\'s own settings' },
     { act: 'settings.set', call: post('/api/commands/settings/set', { key: 'theme', value: 'dark', expectedRevision: STALE }),
       allow: proxies },
-    { act: 'snippet.read', call: get('/api/commands/snippet/list'), allow: proxies, note: 'the person\'s own snippets' },
+    { act: 'snippet.list', call: get('/api/commands/snippet/list'), allow: everyone.filter(who => who !== 'H'), note: 'the person\'s own snippets' },
     { act: 'snippet.read', call: get('/api/commands/snippet/get'), allow: proxies, note: 'full snippet text' },
-    { act: 'snippet.set', call: post('/api/commands/snippet/set', { key: 'k', text: 'x', expectedRevision: STALE }), allow: proxies },
+    { act: 'snippet.add', call: post('/api/commands/snippet/set', { key: 'k', text: 'x', expectedRevision: STALE }),
+      allow: everyone.filter(who => who !== 'H') },
+    { act: 'snippet.set', call: post('/api/commands/snippet/set', { snippet: 's1', key: 'k', text: 'x', expectedRevision: STALE }),
+      allow: proxies },
     { act: 'snippet.set', call: post('/api/commands/snippet/delete', { snippet: 's1', expectedRevision: STALE }), allow: proxies },
+    { act: 'screen', call: { ...post('/api/person/snippets/mark', { seen: [] }), allowed: [200] }, allow: ['human'],
+      note: 'what the screen\'s lists counted and showed' },
     { act: 'coordinator.message', call: { ...post('/api/commands/coordinator/message/set', { message: 'missing', none: true }), allowed: [404] }, allow: proxies },
     { act: 'coordinator.memo', call: post('/api/commands/coordinator/memo/set', { text: 'Context' }), allow: [] },
     { act: 'runtime', call: get('/api/runtime/preflight'), allow: ['human'] },
@@ -314,15 +387,20 @@ test('every HTTP act of the table lets exactly its callers through the public en
     { act: 'admin', call: { ...post('/api/commands/workspace/returns', {}), allowed: [200] }, allow: ['human'] },
     { act: 'runtime', call: { ...post('/api/runtime/quiesce', {}), allowed: [200] }, allow: ['human'] },
   ];
-  for (const { act, call, allow, note, proxyAct, runAct } of rows) {
+  for (const { act, call, allow, notFound, note, proxyAct, runAct } of rows) {
     // The allowed go last, so that a stop or the quiesce does not change what the refused are tried on.
     for (const who of [...everyone.filter(who => !allow.includes(who)), ...allow]) {
       const label = `${act}${note ? ` (${note})` : ''} as ${who}`;
       const result = await h.call(who, call);
-      if (allow.includes(who)) assert.ok((call.allowed ?? [409]).includes(result.status), `${label}: ${result.status} ${result.text}`);
-      else assert.deepEqual([result.status, result.refused?.code, result.refused?.detail], [403, 'forbidden',
-        { action: RUNS.includes(who as typeof RUNS[number]) ? runAct ?? act : proxyAct ?? act }],
-        `${label}: ${result.text}`);
+      if (who === notFound) assert.equal(result.status, 404, `${label}: ${result.text}`);
+      else if (allow.includes(who)) assert.ok((call.allowed ?? [409]).includes(result.status), `${label}: ${result.status} ${result.text}`);
+      else {
+        const expectedAct = (RUNS.includes(who as typeof RUNS[number]) ? runAct ?? act : proxyAct ?? act) as keyof typeof ACTIONS;
+        const heldRefusal = who === 'H' && expectedAct !== 'automation.operate' && !('whileHeld' in ACTIONS[expectedAct]);
+        assert.deepEqual([result.status, result.refused?.code, result.refused?.detail], [403, 'forbidden',
+          { action: expectedAct, ...(heldRefusal ? { task: H.id } : {}) }],
+          `${label}: ${result.text}`);
+      }
     }
   }
   // Every HTTP act was tried. `release` is a local-backend-only entry and its grants are exercised through
@@ -388,6 +466,75 @@ test('what a Run, the coordinator and a person write, and what a Run reads', asy
   assert.ok(everything.includes(C.id) && everything.includes(F.id));
   assert.equal((await h.call('F', get(`/api/commands/task/get?task=${C.id}`))).status, 403);
   assert.equal((await h.call('F', get(`/api/commands/task/get?task=${F.id}`))).status, 200);
+});
+
+test('a snippet or check an AI adds on its own judgment is marked for good; one the user asked for, or a person adds, is not', async t => {
+  const h = await actors(t);
+  const send = async (who: Who, path: string, body: Record<string, unknown>) => {
+    const result = await h.call(who, post(path, body));
+    assert.equal(result.status, 200, result.text);
+    return JSON.parse(result.text);
+  };
+  const snippet = (body: Record<string, unknown>) => async (who: Who) => {
+    const { revision } = JSON.parse((await h.call('human', get('/api/commands/snippet/get'))).text);
+    return send(who, '/api/commands/snippet/set', { ...body, expectedRevision: revision });
+  };
+  await snippet({ text: 'AI own' })('coordinator');
+  await snippet({ text: 'Asked for', source: 'instruction' })('coordinator');
+  const added = await snippet({ text: 'Mine' })('human');
+  const own = added.snippets[0].id;
+  assert.equal((await h.call('human', post('/api/commands/snippet/set', { snippet: own, source: 'instruction', expectedRevision: added.revision }))).status, 400);
+  await h.call('human', post('/api/person/snippets/mark', { seen: [own] }));
+  const edited = await snippet({ snippet: own, text: 'AI own, edited' })('human');
+  assert.deepEqual(edited.snippets.map(({ text, auto }: { text: string; auto?: true }) => [text, auto]),
+    [['AI own, edited', true], ['Asked for', undefined], ['Mine', undefined]]);
+
+  const project = h.f.project;
+  const listed = async () => JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${project}&under=Code`))).text);
+  const check = (text: string, extra: Record<string, unknown> = {}) => async (who: Who) => send(who, '/api/commands/checklist/set', {
+    project, path: 'Code', text, pass: 'Holds', how: 'self', when: 'Code changes', sourceTasks: [h.C.id], ...extra,
+    expectedRevision: (await listed()).projects.at(-1).revision });
+  await send('human', '/api/commands/checklist/folder/set', { project, path: 'Code', when: 'Code changes', expectedRevision: 0 });
+  const auto = await check('Run on its own')('C');
+  await check('Run asked', { source: 'instruction' })('C');
+  await check('Person')('human');
+  await send('human', '/api/commands/checklist/set', { project, check: auto.entry, text: 'Run on its own, edited',
+    expectedRevision: (await listed()).projects.at(-1).revision });
+  assert.deepEqual((await listed()).checks.map(({ text, auto }: { text: string; auto?: true }) => [text, auto]),
+    [['Run on its own, edited', true], ['Run asked', undefined], ['Person', undefined]]);
+
+  // A global check an AI makes on its own from checks the user asked for is the AI's, as every project sees it.
+  const revisions = async (scope: string) => JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${scope}`))).text).projects;
+  await send('human', '/api/commands/checklist/folder/set', { project: h.other, path: 'Code', when: 'Code changes', expectedRevision: 0 });
+  const sources: { entry: string; revision: number }[] = [];
+  for (const [scope, task] of [[project, h.C.id], [h.other, h.F.id]]) sources.push(await send('coordinator', '/api/commands/checklist/set', {
+    project: scope, path: 'Code', text: `Shared ${scope}`, pass: 'Holds', how: 'self', when: 'Code changes', sourceTasks: [task],
+    source: 'instruction', expectedRevision: (await revisions(scope)).at(-1).revision }));
+  const global = await send('coordinator', '/api/commands/checklist/promote', { project, checks: sources.map(each => each.entry),
+    fit: sources.map(each => `${each.entry}@${each.revision}=Same here`), text: 'Shared', when: 'Code changes', pass: 'Holds',
+    expectedRevision: (await revisions(project))[0].revision });
+  for (const scope of [project, h.other]) {
+    const { checks } = JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${scope}&under=Code`))).text);
+    assert.equal(checks.find((each: { global?: { check: string } }) => each.global?.check === global.entry)?.auto, true, scope);
+  }
+
+  // The owner's Run fixes a check of its own project, and History shows what it replaced so that a person can put it back.
+  // A member's Run, and a global check, stay out of its reach.
+  const fix = async (who: Who, check: string, scope: number) => h.call(who, post('/api/commands/checklist/set',
+    { project, check, pass: 'Holds everywhere', how: 'review', expectedRevision: (await revisions(project)).at(scope).revision }));
+  assert.equal((await fix('W', auto.entry, -1)).status, 403);
+  assert.equal((await fix('C', global.entry, 0)).status, 403);
+  assert.equal((await fix('C', auto.entry, -1)).status, 200);
+  assert.match((await h.f.get(h.C.id)).meta.log.at(-1)!.description ?? '',
+    /^[^\n]+: Holds → Holds everywhere\n[^\n]+: The working AI checks it itself → Another AI reviews it$/);
+  // Long wording is cut to fit the record, and the check keeps the full wording it replaced.
+  const long = (mark: string) => 'x'.repeat(700) + mark.repeat(200);
+  for (const pass of [long('a'), long('b')]) assert.equal((await h.call('C', post('/api/commands/checklist/set', { project, check: auto.entry,
+    pass, expectedRevision: (await revisions(project)).at(-1).revision }))).status, 200);
+  const cut = (await h.f.get(h.C.id)).meta.log.at(-1)!.description!;
+  assert.ok(cut.length <= 1000 && cut.includes('xaaa') && cut.includes('xbbb'), cut);
+  const { history } = JSON.parse((await h.call('human', get(`/api/commands/checklist/get?project=${project}&check=${auto.entry}`))).text);
+  assert.equal(history.at(-1).previous.pass, long('a'));
 });
 
 test('the services write as the actor authorize decided: who may act is decided there alone', async t => {

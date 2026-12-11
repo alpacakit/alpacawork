@@ -23,7 +23,8 @@ import { TaskAbout } from "../src/features/reader/TaskAbout";
 import { at, decideItem, dto, historyFixture, indexOf, logEntry, questionFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall , valuesView } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
 import { receivePatch, resources } from "../src/data/resources";
-import { turnResources } from "../src/data/turns";
+import { moveHistoryToLatest } from "../src/data/history-resource";
+import { turnResources, recordStreamedTurns, useStreamedTurn, useTaskStreamedTurns } from "../src/data/turns";
 import { historyCursor } from "@alpacawork/contract";
 /** Where a jump in the column goes: the row it brings into view (the glide itself is scroll-report's). */
 const jump = vi.hoisted(() => ({ to: (_target: HTMLElement, _block?: string) => {} }));
@@ -45,7 +46,7 @@ afterEach(cleanup);
 const idle = (id = "P1", taskId = "T1") => ({ id, taskId, agentId: `A${id}`, profileKey: "codex", responsible: true,
   active: true, revision: 1, startedAt: at, endedAt: null, headRunId: null,
   runtime: { displayState: "idle" as const, reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-    since: null, lastOutputAt: null, activityKind: null, toolName: null } });
+    since: null } });
 
 /** What a row says of who it was between, as a screen reader hears it, and its kind. */
 const said = (row: Element | null) => `${row?.querySelector("[data-row-said]")?.textContent ?? ""} · ${row?.querySelector("[data-row-kind]")?.textContent ?? ""}`;
@@ -72,8 +73,8 @@ test("live updates keep an older report mounted while History refreshes", async 
   const keyed = { upsert: {}, remove: [] };
   act(() => receivePatch(queryClient, { rev: index.rev + 1, generation: index.generation, sourcePv: 1 as never,
     tasks: { upsert: [{ ...index.tasks[0]!, hash: "b".repeat(64) }], remove: [] }, placements: { upsert: [], remove: [] },
-    runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] }, counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
-    requiredPv: { view: keyed, history: { upsert: { T1: 1 as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {} }));
+    runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] }, workingTurns: keyed, counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
+    requiredPv: { view: keyed, files: keyed, history: { upsert: { T1: 1 as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {} }));
   expect(row.isConnected).toBe(true);
   expect(document.querySelector('[data-report-key="log:T1:Lolder"]')).toBe(row);
   expect(phases.filter(phase => phase === "mount")).toHaveLength(1);
@@ -123,11 +124,10 @@ test("a dialogue with the Coordinator is two rows: your words, and right above t
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const words = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:turn-1"]')!;
   const reply = document.querySelector<HTMLElement>('[data-reply-of="dialogue:T1:turn-1"]')!;
-  // The reply is the Coordinator's row right above your words, and your words hand up to it.
+  // The reply is the Coordinator's row right above your words, and took them up.
   expect(reply.nextElementSibling).toBe(words);
   expect(said(reply)).toBe("From Coordinator to You · Reply");
   expect(said(words)).toBe("From You to Coordinator · Request");
-  expect(words.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
   // Your words go to the Coordinator, its reply to you: neither head names who it went to, and the rail says it.
   expect([...words.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["you"]);
   // Each row's line is its own party's, your words' all the way down.
@@ -163,26 +163,102 @@ test("what the Coordinator asked for your words is a row above them that reads i
       summary: "> An empty search shows everything\n\nShow nothing for an empty search." },
     { id: "D1", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked both Tasks.", turn: turn("ask") }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={id => followed.push(id)} /></TestWorkspace>);
-  const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
-  await waitFor(() => expect(row("R2")).not.toBeNull());
-  // Each instruction stands above the words it came from, the newest first.
-  const keys = [...document.querySelectorAll("li[data-report-key]")].map(li => li.getAttribute("data-report-key")!.split(":").at(-1));
-  expect(keys.indexOf("R2")).toBeLessThan(keys.indexOf("R1"));
-  expect(keys.indexOf("R1")).toBeLessThan(keys.indexOf("D1"));
-  // Folded, it reads what the Coordinator asked, not your words it quotes.
-  expect(row("R1").textContent).toContain("Show nothing for an empty search.");
-  expect(row("R1").querySelector("button[aria-expanded]")?.textContent).not.toContain("An empty search shows everything");
-  // Opened, it reads all it asked and leads to the other Task; one asked of this Task has no way there.
-  fireEvent.click(row("R2").querySelector("button[aria-expanded]")!);
-  await waitFor(() => expect(row("R2").querySelector("[data-disclosure-body]")?.textContent).toContain("Keep the count at 0."));
-  fireEvent.click(row("R2").querySelector("[data-row-open]")!);
+  const reply = await waitFor(() => document.querySelector<HTMLElement>('li[data-reply-of$=":D1"]')!);
+  // No row of its own: the reply to your words tells each request on a slip, the newest first, as the conversation does.
+  expect(document.querySelector('[data-report-key$=":R1"], [data-report-key$=":R2"]')).toBeNull();
+  const slip = (id: string) => reply.querySelector<HTMLElement>(`[data-row-slips] [data-slip-records$=":${id}"]`)!;
+  expect([...reply.querySelectorAll("[data-row-slips] [data-slip-records]")].map(each => each.getAttribute("data-slip-records")!.split(":").at(-1))).toEqual(["R2", "R1"]);
+  // The room under the slips is the reply's own, inside its ground, as deep as under a row's words (RECORD_HEAD's 10px
+  // and the line's own 2px): as a margin it left the ground, which ended on the slip's edge.
+  expect(reply.querySelector("[data-row-slips]")!.className).toContain("pb-3");
+  expect(reply.querySelector("[data-row-slips]")!.className).not.toContain("mb-");
+  // One to the Task being read names its owner, as its rows do; one to another Task names that Task.
+  expect(slip("R1").querySelector("button[aria-expanded]")?.textContent).toBe("Request passed to the owner");
+  expect(slip("R2").querySelector("button[aria-expanded]")?.textContent).toBe("Request passed to T2");
+  // The slip stands with the reply closed, and opens under itself all that was asked; the reply stays as it was.
+  const replyOpen = reply.querySelector(":scope > article > [data-record] button[aria-expanded]")?.getAttribute("aria-expanded");
+  fireEvent.click(slip("R2").querySelector("button[aria-expanded]")!);
+  await waitFor(() => expect(slip("R2").querySelector("[data-disclosure-body]")?.textContent).toContain("Keep the count at 0."));
+  expect(reply.querySelector(":scope > article > [data-record] button[aria-expanded]")?.getAttribute("aria-expanded")).toBe(replyOpen);
+  // A request to another Task leads there; one asked of this Task has no way there.
+  fireEvent.click(slip("R2").querySelector("[data-handoff-open-task]")!);
   expect(followed).toEqual(["T2"]);
-  fireEvent.click(row("R1").querySelector("button[aria-expanded]")!);
-  await waitFor(() => expect(row("R1").querySelector("[data-disclosure-body]")).not.toBeNull());
-  expect(row("R1").querySelector("[data-row-open]")).toBeNull();
+  fireEvent.click(slip("R1").querySelector("button[aria-expanded]")!);
+  await waitFor(() => expect(slip("R1").querySelector("[data-disclosure-body]")?.textContent).toContain("Show nothing for an empty search."));
+  expect(slip("R1").querySelector("[data-handoff-open-task]")).toBeNull();
+  // Nothing in History leads to "the work that followed" any more.
+  expect(document.querySelector("[data-instruction-work]")).toBeNull();
 });
 
-test("a turn's work is the owner's row under its report, folded; it opens for the way to it from an instruction, and for an address into it", async () => {
+test("what the Coordinator passed on with no reply to tell it yet stands on the reply's slip, whose line names the owner of the Task being read", async () => {
+  await inEnglish();
+  onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
+  const turn = (part: "ask" | "covered") => ({ key: "D4", part });
+  const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
+    { id: "R4", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D4", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
+    { id: "D4", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", turn: turn("ask") }]) } }));
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  // The reply's row stands before the reply is written: what was passed on is its slip, so nothing moves when it arrives.
+  const reply = await waitFor(() => document.querySelector<HTMLElement>('[data-reply-of$=":D4"]')!);
+  expect(document.querySelector('[data-report-key$=":R4"]')).toBeNull();
+  expect(reply.querySelector("[data-row-slips] [data-slip-records$=':R4'] button[aria-expanded]")?.textContent).toBe("Request passed to the owner");
+});
+
+test("an address naming what the Coordinator passed on lands on its reply's slip, opened", async () => {
+  await inEnglish();
+  onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
+  const turn = (part: "ask" | "covered") => ({ key: "D9", part });
+  const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
+    { id: "R9", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D9", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
+    { id: "D9", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", turn: turn("ask") }]) } }));
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const slip = await waitFor(() => document.querySelector<HTMLElement>('li[data-reply-of$=":D9"] [data-slip-records$=":R9"]')!);
+  expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
+  const address = slip.getAttribute("data-slip-records");
+  // Closed, it is no place of its own; the address of what it tells lands on it all the same.
+  expect(slip.getAttribute("data-folded-report")).toBeNull();
+  act(() => useViewStore.getState().setEvent(address));
+  await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
+  expect([slip.getAttribute("data-history-keep"), slip.getAttribute("data-folded-report")]).toEqual([address, address]);
+  // What was told can be copied, as its row could be.
+  expect(slip.querySelector("[data-disclosure-body] button[aria-label]")).not.toBeNull();
+  // Closed by hand, the same address named again opens it again.
+  fireEvent.click(slip.querySelector("button[aria-expanded]")!);
+  await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false"));
+  expect(useViewStore.getState().event).toBeNull();
+  act(() => useViewStore.getState().setEvent(address));
+  await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
+});
+
+test("the same request passed on of two of your messages is told on each reply; a repeat's address opens its slip, and closing it leaves the address", async () => {
+  await inEnglish();
+  onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
+  const turn = (key: string, part: "ask" | "covered") => ({ key, part });
+  const ask = { title: "Show nothing for an empty search", summary: "Show nothing for an empty search." };
+  const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
+    // The requests stand one after another, both messages said before them: only what they were passed on of tells them apart.
+    { id: "R7", kind: "request", at: "2026-09-24T15:00:40Z", by: "main", message: "D7", turn: turn("D7", "covered"), ...ask },
+    { id: "R6", kind: "request", at: "2026-09-24T15:00:30Z", by: "main", message: "D7", turn: turn("D7", "covered"), ...ask },
+    { id: "R5", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D5", turn: turn("D5", "covered"), ...ask },
+    { id: "D7", kind: "dialogue", at: "2026-09-24T15:00:10Z", title: "Still everything", summary: "I asked again.", turn: turn("D7", "ask") },
+    { id: "D5", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", turn: turn("D5", "ask") }]) } }));
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const slip = (id: string) => document.querySelector<HTMLElement>(`li[data-reply-of$=":${id}"] [data-slip-records]`);
+  await waitFor(() => expect(slip("D5")).not.toBeNull());
+  // Each reply tells what it passed on; a repeat within one message is told on the same slip.
+  const records = (id: string) => slip(id)!.dataset.slipRecords!.split(" ").map(key => key.replace(/^.*:/, ""));
+  expect(records("D5")).toEqual(["R5"]);
+  expect(records("D7")).toEqual(["R7", "R6"]);
+  const press = () => slip("D7")!.querySelector<HTMLElement>("button[aria-expanded]")!;
+  const address = slip("D7")!.dataset.slipRecords!.split(" ")[1]!;
+  act(() => useViewStore.getState().setEvent(address));
+  await waitFor(() => expect(press().getAttribute("aria-expanded")).toBe("true"));
+  fireEvent.click(press());
+  await waitFor(() => expect(press().getAttribute("aria-expanded")).toBe("false"));
+  expect(useViewStore.getState().event).toBeNull();
+});
+
+test("a turn's work is the owner's row under its report, folded; it opens for an address into it", async () => {
   await inEnglish();
   onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
   const turn = (part: "ask" | "covered" | "work" | "result") => ({ key: "D1", part });
@@ -197,48 +273,63 @@ test("a turn's work is the owner's row under its report, folded; it opens for th
   const show = (event: string | null) => {
     cleanup();
     act(() => useViewStore.getState().setEvent(event));
-    const base = screenData(tree({ tasks: [dto()] }));
+    const base = screenData(tree({ tasks: [dto()], placements: [idle()], runs: [run("R9", { modelId: "opus", effort: "high" })] }));
     const data = { ...base, seed: () => { base.seed();
       queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, turns: { D1: head } }], pageParams: [null] });
       queryClient.setQueryData(turnResources.work(base.info.root, "T1", "D1").queryKey, { work } as never); } };
     render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
     return () => document.querySelector<HTMLElement>('[data-turn-work="D1"]');
   };
-  // The owner's row between the instruction and the report it produced, folded.
+  // The owner's row between the reply that passed your words on and the report it produced, folded.
   let box = show(null);
   await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("false"));
   const row = box()!.closest<HTMLElement>("li[data-work-row]")!;
   expect(box()!.closest("[data-report-key]")).toBeNull();
   expect(row.previousElementSibling?.getAttribute("data-report-key")).toBe("log:T1:E1");
-  expect(row.nextElementSibling?.getAttribute("data-report-key")).toBe("request:R1");
-  expect(said(row)).toBe("Owner: · Work");
+  expect(row.nextElementSibling?.getAttribute("data-reply-of")).toBe("dialogue:T1:D1");
+  expect(said(row)).toBe("Owner opus(high): · Work");
   expect(row.querySelector("[data-rail-time] time")?.getAttribute("dateTime")).toBe("2026-09-24T15:00:20Z");
-  // Pointed at anywhere, the work's row takes the ground a record takes, on itself: no part of its own for it, no layer.
+  // Its head names the owner's model folded and open alike: what it opens names each seat's model too, but the head
+  // never drops it.
+  const headModel = () => box()?.closest("li[data-work-row]")?.querySelector("[data-row-name] [data-row-end] [data-row-agent]")?.textContent ?? null;
+  expect(headModel()).toBe("opus(high)");
+  // Folded, a press anywhere on the work's row opens it, so pointed at anywhere its box's head lights, as it does
+  // pointed at open: no ground of the row's own half behind the box, no layer. Its box keeps its own ground.
   const workRecord = row.querySelector<HTMLElement>("[data-record]")!;
-  expect(workRecord.className).toContain("hover:bg-hover");
+  expect(workRecord.dataset.opens).toBe("true");
+  expect(workRecord.className).toContain("group/work");
+  expect(row.querySelector("[data-turn-work-head]")?.className).toContain("group-data-opens/work:group-hover/work:bg-(--card-hover)");
+  expect(workRecord.className).not.toContain("bg-row-pointed");
+  expect(box()!.className).not.toContain("bg-transparent");
   expect(workRecord.className).not.toMatch(/isolate|z-1|\[&_/);
   expect(document.querySelector("[data-row-ground]")).toBeNull();
-  // Its work's box ends where the ground does (no margin of its own at the sides or under it), on a ground that is not see-through.
+  // Its work's box ends where the ground does (no margin of its own at the sides or under it), on a ground that is not
+  // see-through (--work-frame, opaque in either theme).
   expect(box()!.className).not.toMatch(/(^| )m[bx]-/);
-  expect(box()!.className).toContain("var(--lit)");
-  // The instruction hands up to the work, and the work to its report; the instruction, to this Task's owner, does not name them.
+  expect(box()!.className).toContain("bg-work-frame");
+  // The work took up the reply, as the request it passed on, and the report the work; the reply does not name them.
   const instruction = row.nextElementSibling!;
-  for (const each of [instruction, row]) expect(each.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
   expect([...instruction.querySelectorAll("[data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["coordinator"]);
   // The report, standing open, goes to you as a report does: its head names only the owner, as it does closed.
   const report = row.previousElementSibling!;
   expect(report.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true");
   expect([...report.querySelectorAll("button[aria-expanded] [data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["self"]);
-  // The instruction's way to the work opens it. Open, its head still names who it came from, where it did closed, and
-  // nothing under the head says it a second time.
+  // Open, the reply's head still names who it came from, where it did closed, nothing under the head says it a second
+  // time, and no way leads to the work from it.
   fireEvent.click(instruction.querySelector("button[aria-expanded]")!);
-  fireEvent.click(await waitFor(() => instruction.querySelector<HTMLElement>("[data-instruction-work]")!));
   expect([...instruction.querySelectorAll("button[aria-expanded] [data-row-ends] [data-row-end]")].map(end => end.getAttribute("data-row-end"))).toEqual(["coordinator"]);
   expect(instruction.querySelectorAll("[data-row-end]")).toHaveLength(1);
-  expect(document.querySelector("[data-row-parties]")).toBeNull();
-  await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
+  expect(document.querySelector("[data-row-parties], [data-instruction-work]")).toBeNull();
   // An address of a record of the work opens it too.
   box = show("log:T1:W1");
+  await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
+  expect(headModel()).toBe("opus(high)");
+  // Open, the row keeps its ground when pointed at: what is in it is read, not pressed.
+  expect(box()!.closest("[data-record]")!.hasAttribute("data-opens")).toBe(false);
+  // A press on the row's head words, not only on the box's head line, opens it.
+  box = show(null);
+  await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("false"));
+  fireEvent.click(box()!.closest("li[data-work-row]")!.querySelector("[data-row-kind]")!);
   await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
 });
 
@@ -443,11 +534,13 @@ test("each instruction opens its complete Markdown in the report column without 
     await waitFor(() => expect(row.querySelector("[data-row-said-lines]")).toBeNull());
     expect(said(row)).toBe("From You to Owner · Request");
   }
-  // The dialogue is the newest thing written and no report has come, so its reply stands open; your words under it are quiet, up to two lines.
+  // The dialogue is the newest thing written and no report has come, so its reply stands open; your words under it are up to two lines.
   const dialogue = document.querySelector<HTMLElement>('[data-report-key="dialogue:T1:D1"]')!;
   expect(document.querySelector('[data-reply-of="dialogue:T1:D1"] button[aria-expanded]')?.getAttribute("aria-expanded")).toBe("true");
   expect(dialogue.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
   expect(dialogue.querySelector("[data-row-words]")?.className).toContain("line-clamp-2");
+  // Your words stand in ink at rest already, so a glance down the column follows what you said.
+  expect(dialogue.querySelector("[data-row-words]")?.className).toMatch(/(^| )text-ink( |$)/);
   expect(document.querySelector("[data-report-start]")).toBeNull();
   expect(document.querySelector("[data-all-records]")).toBeNull();
 });
@@ -470,11 +563,11 @@ test("the same report in a row is one row that counts them and reads the older o
   fireEvent.click(other.querySelector("button[aria-expanded]")!);
   expect(within(other).getByText("Progress so far")).toBeTruthy();
   expect(within(other).getByText("Another body")).toBeTruthy();
-  // Every word of a row darkens on the same hover: its time, whose it is, what it says, the way it opens. Opening
-  // another row leaves this one open, so it is folded first.
+  // A row's words keep their ink while the pointer passes over it or it is lit: its time, whose it is, what it says.
+  // Opening another row leaves this one open, so it is folded first.
   fireEvent.click(row.querySelector("button[aria-expanded]")!);
   for (const part of ["[data-rail-time]", "[data-row-name]", "[data-row-words]"])
-    expect(document.querySelector<HTMLElement>(`[data-report-key="log:T1:L4"] ${part}`)?.className ?? "group-hover/row:text-ink").toContain("group-hover/row:text-ink");
+    expect(document.querySelector<HTMLElement>(`[data-report-key="log:T1:L4"] ${part}`)!.className).not.toMatch(/group-(hover|data-lit)\/row:text-/);
 });
 
 test("the same words to someone else or with another note keep a row each, each opening its own note", async () => {
@@ -648,7 +741,7 @@ test("the failed run's row opens close for that run only", () => {
 const workingPlacement = (id: string) => ({ id, taskId: "T1", agentId: `A${id}`, profileKey: "codex", responsible: id === "P1",
   active: true, revision: 1, startedAt: at, endedAt: null, headRunId: id === "P1" ? "R1" : `R${id.slice(1)}`,
   runtime: { displayState: "running" as const, reason: null, sourceRunIds: [], runningCount: 1, queuedCount: 0,
-    since: at, lastOutputAt: at, activityKind: null, toolName: null } });
+    since: at } });
 const note = (text: string) => ({ at, kind: "tool_start" as const, toolName: "Bash", doing: null, note: { at, text }, context: null, steps: [] });
 
 test("the working row heads the report column with the responsible person's time, words and model, each other person a row", async () => {
@@ -656,12 +749,14 @@ test("the working row heads the report column with the responsible person's time
   const long = "Fixed the parser so a long note is read in full when the row is opened. ".repeat(4).trim();
   const data = screenData(tree({ placements: [workingPlacement("P1"), workingPlacement("P2"), workingPlacement("P3")], runs: [
     run("R9", { state: "succeeded", usage: { run: { input: 1000, cacheRead: 0, cacheWrite: 0, output: 200 }, includesEarlier: false } }),
-    run("R1", { state: "running", endedAt: null, modelId: "opus", effort: "high", activity: note(long) }),
-    run("R2", { placementId: "P2", state: "running", endedAt: null, modelId: "gpt-6.1-sol", effort: "high", activity: note("member words") }),
+    // It has taken steps to list, so its row has more to open whatever the words measure here.
+    run("R1", { state: "running", endedAt: null, modelId: "opus", effort: "high", activity: { ...note(long), stepsStarted: 2 } }),
+    run("R2", { placementId: "P2", state: "running", endedAt: null, agent: "opencode", modelId: "gpt-6.1-sol", effort: "high", activity: note("member words") }),
     run("R3", { placementId: "P3", state: "running", endedAt: null })] }));
   useViewStore.getState().openTask("T1", { reader: true });
   useDialogStore.setState({ dialog: null });
   render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  await waitFor(() => expect(document.querySelector("[data-working-row]")).not.toBeNull());
   const row = document.querySelector<HTMLElement>("[data-working-row]")!;
   // The top of the column, above every report; the input's line no longer repeats it.
   expect(row.parentElement!.firstElementChild).toBe(row);
@@ -673,50 +768,52 @@ test("the working row heads the report column with the responsible person's time
   expect(words.textContent).toBe(long);
   expect(words.className).toContain("line-clamp-2");
   expect(people()[0]!.querySelector("[data-working-model]")?.textContent).toBe("opus(high)");
-  expect(people()[1]!.querySelector("[data-working-said]")?.textContent).toBe("member words");
+  expect(people()[1]!.querySelector("[data-working-note]")?.textContent).toBe("member words");
   // Under the words, one work line says what the lead is at; tokens and stop are left to other places.
   expect(people()[0]!.querySelectorAll("[data-work-line]")).toHaveLength(1);
   expect(row.textContent).not.toMatch(/tokens|1\.2k/);
   expect(within(row).queryByRole("button", { name: /Stop/ })).toBeNull();
-  const toggle = row.querySelector<HTMLElement>("[data-working-here]")!;
+  // Its head is the press; a pointer's press on its words opens it too.
+  const toggle = row.querySelector<HTMLElement>("[data-working-here] button[aria-expanded]")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(toggle);
+  fireEvent.click(words);
   // Open: the words whole; nobody else's open with them.
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(words.className).not.toContain("line-clamp-2");
-  expect(people()[1]!.querySelector("[data-working-note]")).toBeNull();
   expect(people()[1]!.querySelector("[data-working-model]")?.textContent).toBe("gpt-6.1-sol(high)");
-  fireEvent.click(people()[1]!.querySelector<HTMLElement>("button[aria-expanded]")!);
-  expect(people()[1]!.querySelector("[data-working-note]")?.textContent).toBe("member words");
-  expect(people()[1]!.querySelector("[data-working-said]")).toBeNull();
-  fireEvent.keyDown(toggle, { key: "Enter" });
+  // Each person's model wears the mark of the agent that runs it, not one guessed from the model's name.
+  expect(people()[1]!.querySelector("[data-working-model] [data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("opencode");
+  // A person whose words are whole and who has run nothing has nothing more to open: their row is not pressable.
+  expect(people()[1]!.querySelector("button[aria-expanded]")).toBeNull();
+  expect(people()[1]!.className).not.toContain("cursor-pointer");
+  fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
 });
 
-test("the working row keeps a selection of its words, opens on Space, and lists the others by person", async () => {
+test("the working row keeps a selection of its words and lists the others by person", async () => {
   await inEnglish();
   const data = screenData(tree({ placements: [workingPlacement("P1"), workingPlacement("P2")], runs: [
-    run("R1", { state: "running", endedAt: null, activity: note("lead words") }),
+    run("R1", { state: "running", endedAt: null, activity: { ...note("lead words"), stepsStarted: 2 } }),
     // Two moving Runs of one member are one person.
     run("R2", { placementId: "P2", state: "running", endedAt: null }),
     run("R3", { placementId: "P2", state: "queued", endedAt: null })] }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = document.querySelector<HTMLElement>("[data-working-row]")!;
   expect([...row.querySelectorAll<HTMLElement>("[data-working-person]")].map(person => person.dataset.workingPerson)).toEqual(["P1", "P2"]);
-  const toggle = row.querySelector<HTMLElement>("[data-working-here]")!;
+  const toggle = row.querySelector<HTMLElement>("[data-working-here] button[aria-expanded]")!;
   const words = row.querySelector<HTMLElement>("[data-working-note]")!;
   const range = document.createRange();
   range.selectNodeContents(words);
   window.getSelection()!.removeAllRanges();
   window.getSelection()!.addRange(range);
-  fireEvent.click(toggle);
+  fireEvent.click(words);
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   window.getSelection()!.removeAllRanges();
-  fireEvent.keyDown(toggle, { key: " " });
+  fireEvent.click(words);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
 });
 
-test("the work going on stands at the top of its turn, as the owner's row the instruction hands up to", async () => {
+test("the work going on stands at the top of its turn, as the owner's row the reply hands up to", async () => {
   await inEnglish();
   const turn = (part: "ask" | "covered") => ({ key: "D1", part });
   const events = historyFixture([
@@ -728,20 +825,20 @@ test("the work going on stands at the top of its turn, as the owner's row the in
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, turns: { D1: head } }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const card = await waitFor(() => document.querySelector<HTMLElement>("li[data-turn] li[data-working-row]")!);
-  // Nothing of it stands over the turns: it is the top of its turn, and the instruction under it hands up to it.
+  // Nothing of it stands over the turns: it is the top of its turn, and the reply under it, which passed your words on, was taken up by it.
   expect(document.querySelectorAll("[data-working-row]")).toHaveLength(1);
   expect(card.parentElement!.firstElementChild).toBe(card);
-  expect(card.nextElementSibling?.getAttribute("data-report-key")).toBe("request:R1");
-  expect(card.nextElementSibling!.querySelector(":scope > [data-rail-hand]")).not.toBeNull();
-  // Its line starts at its mark, in the colour of work going on as the mark is, and stops short of the head under it.
+  expect(card.nextElementSibling?.getAttribute("data-reply-of")).toBe("dialogue:T1:D1");
+  expect(card.nextElementSibling!.querySelector("[data-row-toward]")).toBeNull();
+  // Its line runs the whole card, in the colour of work going on as the mark is, with the row's room after it.
   expect(card.className).toContain("[--tint:var(--working)]");
   // Its mark is the dot every row has on the rail, in that colour, with nothing cut out round it.
   const mark = card.querySelector<HTMLElement>("[data-live-mark]")!;
-  expect(mark.getAttribute("data-icon")).toBe("dot");
+  expect(mark.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("dot");
   expect(mark.getAttribute("class")).toContain("text-(--tint)");
   expect(mark.getAttribute("class")).toContain("bg-transparent");
-  expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("top-(--dot)");
-  expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("bottom-2");
+  expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("inset-y-0");
+  expect(card.className).toMatch(/(^| )pb-1( |$)/);
   // That it is at work and for how long, the card says; nothing over the turn says it again.
   expect(card.closest("li[data-turn]")!.querySelector("[data-turn-head]")).toBeNull();
   expect(card.querySelector("[data-working-person]")).not.toBeNull();
@@ -770,21 +867,19 @@ test("the working row goes on with the children at work, a grandchild's work on 
   expect(row.querySelector("[data-working-person]")).not.toBeNull();
   expect(lines()).toEqual(["T4"]);
   const more = row.querySelector<HTMLElement>("[data-working-more]")!;
-  expect(more.textContent).toBe("1 more below");
+  expect(more.textContent).toBe("Show 1 more subtask");
   fireEvent.click(more);
   expect(lines()).toEqual(["T4", "T2"]);
   expect(row.querySelector('[data-child-work="T2"] [data-child-work-others]')).not.toBeNull();
   expect(row.querySelector('[data-child-work="T4"] [data-child-work-model]')?.textContent).toBe("opus(high)");
-  // A press opens the line in place, as every other row of the card; only the way to the Task inside it leaves.
+  // A Task has nothing to open in the card: its line is the way to it, and a press goes there.
   const line = row.querySelector<HTMLElement>('[data-child-work="T2"] > button')!;
+  expect(line.hasAttribute("aria-expanded")).toBe(false);
   fireEvent.click(line);
-  expect(line.getAttribute("aria-expanded")).toBe("true");
-  expect(followed).toEqual([]);
-  fireEvent.click(row.querySelector<HTMLElement>('[data-child-work="T2"] [data-open-task="T2"]')!);
   await waitFor(() => expect(followed).toEqual(["T2"]));
 });
 
-test("each working person's steps open from their own work line, read only then; the others stay on their latest one's line", async () => {
+test("each working person's steps open with their own row, read only then; the others stay on their latest one's line", async () => {
   await inEnglish();
   const steps = (who: string) => [1, 2].map(n => ({ id: `${who}${n}`, at, tool: "Bash", kind: "command" as const, text: `${who} step ${n}`,
     more: 0, about: null, state: n === 2 ? "running" as const : "done" as const, result: null }));
@@ -794,20 +889,17 @@ test("each working person's steps open from their own work line, read only then;
     run("R1", { state: "running", endedAt: null, activity: { ...note("lead words"), steps: steps("lead"), stepsStarted: 2 } }),
     run("R2", { placementId: "P2", state: "running", endedAt: null, activity: { ...note("member words"), steps: steps("member"), stepsStarted: 2 } })] }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const lead = document.querySelector('[data-working-person="P1"]')!;
+  const lead = document.querySelector<HTMLElement>('[data-working-person="P1"]')!, member = document.querySelector<HTMLElement>('[data-working-person="P2"]')!;
+  // Folded, each says their latest step; no one's steps are read until their own row is opened.
   expect(lead.querySelector("[data-work-line]")?.textContent).toContain("lead step 2");
-  // A person's row opens to their latest step; no one's steps are read until their own work line is pressed.
-  const member = document.querySelector('[data-working-person="P2"]')!;
-  fireEvent.click(member.querySelector<HTMLElement>("button[aria-expanded]")!);
   expect(member.querySelector("[data-work-line]")?.textContent).toContain("member step 2");
   expect(asked).toEqual([]);
-  fireEvent.click(lead.querySelector<HTMLElement>("[data-working-steps]")!);
+  fireEvent.click(lead);
   await waitFor(() => expect(lead.querySelector("[data-run-steps=open]")?.textContent).toContain("lead step 1"));
   expect(lead.querySelector("[data-work-line]")?.textContent).toContain("2 steps so far");
   expect(asked).toEqual(["R1"]);
   expect(member.querySelector("[data-run-steps=open]")).toBeNull();
-  expect(member.textContent).not.toContain("member step 1");
-  fireEvent.click(member.querySelector<HTMLElement>("[data-working-steps]")!);
+  fireEvent.click(member);
   await waitFor(() => expect(member.querySelector("[data-run-steps=open]")?.textContent).toContain("member step 1"));
   expect(asked).toEqual(["R1", "R2"]);
   // Each person's steps open on their own: the lead's stay open beside the member's.
@@ -817,13 +909,13 @@ test("each working person's steps open from their own work line, read only then;
 test("an opened list stays while the latest steps the activity carries are none, as long as the Run has taken steps", async () => {
   await inEnglish();
   runSteps.of = async () => listedSteps([{ id: "a", tool: "Bash", kind: "command", text: "pnpm test", state: "running" }]);
-  const activity = (steps: number) => ({ ...note("lead words"), stepEvents: 1, stepsStarted: 1, steps: steps ? [{ id: "a", at, tool: "Bash", kind: "command" as const,
+  const activity = (steps: number) => ({ ...note("lead words"), stepEvents: 1, stepsStarted: 2, steps: steps ? [{ id: "a", at, tool: "Bash", kind: "command" as const,
     text: "pnpm test", more: 0, about: null, state: "running" as const, result: null }] : [] });
   const data = (steps: number) => screenData(tree({ placements: [workingPlacement("P1")], runs: [
     run("R1", { state: "running", endedAt: null, activity: activity(steps) })] }));
   const first = data(1);
   const { rerender } = render(<TestWorkspace data={first}><ReportFeed task={first.tasks[0]!} people={first.people} onFollow={() => {}} /></TestWorkspace>);
-  fireEvent.click(document.querySelector<HTMLElement>("[data-working-steps]")!);
+  fireEvent.click(document.querySelector<HTMLElement>("[data-working-person]")!);
   await waitFor(() => expect(document.querySelector("[data-run-steps=open]")?.textContent).toContain("pnpm test"));
   // An unreadable line left the activity's latest steps empty; the Run's steps are still there to read.
   const after = data(0);
@@ -884,7 +976,7 @@ test("an opened report aligns its description under its complete title and keeps
   expect(button.className).toContain("focus-visible:outline-2");
   expect(button.closest("article")?.contains(screen.getByText("The body starts under the headline."))).toBe(true);
   fireEvent.click(button);
-  expect(button.closest("article")?.querySelector("[data-disclosure-body]")?.getAttribute("inert")).toBe("");
+  expect(button.closest("article")?.querySelector("[data-disclosure-body][data-open='false']")?.getAttribute("inert")).toBe("");
   expect(button.querySelector("img")?.getAttribute("src")).toContain("my%20image.png");
 });
 
@@ -1055,7 +1147,7 @@ test("a waiting report with an estimate uses its saved title, description and lo
   const placement = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true,
     active: true, revision: 1, startedAt: at, endedAt: null, headRunId: "R1", runtime: {
       displayState: "idle" as const, reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-      since: null, lastOutputAt: null, activityKind: null, toolName: null } };
+      since: null } };
   const data = screenData(tree({ tasks: [task], placements: [placement],
     balls: { T1: userBall("review", saved.id, saved.at, { aboutRunId: "R1" }) }, runs: [run("R1")],
     history: { T1: historyFixture([{ id: "Lestimate", kind: "review", at: saved.at, state: "waiting", title: "Ready for review",
@@ -1094,7 +1186,7 @@ test("the title and its tabs stay on every pane: History, Context and Files, the
   expect(content.querySelectorAll("[data-task-row], [data-files-row]")).toHaveLength(0);
   const entries = await waitFor(() => {
     const found = [...content.querySelectorAll<HTMLElement>("[data-head-title] [data-reader-entries] button")];
-    expect(found.map(button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["History", "Context", "Files 2", "Analysis Beta"]);
+    expect(found.map(button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["History", "Context", "Files 2", "Figures"]);
     return found;
   });
   expect(entries[0]!.getAttribute("aria-current")).toBe("page");
@@ -1121,7 +1213,7 @@ test("the reading column owns the title; the working row shows progress without 
   const placement = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true,
     active: true, revision: 1, startedAt: at, endedAt: null, headRunId: "R1",
     runtime: { displayState: "running" as const, reason: null, sourceRunIds: ["R1"], runningCount: 1, queuedCount: 0,
-      since: at, lastOutputAt: at, activityKind: null, toolName: null } };
+      since: at } };
   const data = screenData(tree({ tasks: [task], placements: [placement], runs: [run("R1", { state: "running", endedAt: null })] }));
   useViewStore.setState(useViewStore.getInitialState());
   useViewStore.getState().openTask("T1", { reader: true });
@@ -1131,8 +1223,8 @@ test("the reading column owns the title; the working row shows progress without 
   expect(within(content).getByText(task.title)).toBeTruthy();
   expect(header.textContent).not.toContain(task.title);
   expect(within(header).queryByRole("button", { name: "Context" })).toBeNull();
+  await waitFor(() => expect(content.querySelector("[data-working-row]")).not.toBeNull());
   const row = content.querySelector<HTMLElement>("[data-working-row]")!;
-  fireEvent.click(within(row).getByRole("button"));
   expect(within(row).queryByRole("button", { name: "Stop…" })).toBeNull();
   // Nor anywhere else on the reader (its corner of moves shows only while a review is awaited).
   expect(within(header).queryByRole("button", { name: "Stop…" })).toBeNull();
@@ -1424,7 +1516,7 @@ test("the context meter lists the task's conversation changes newest first, with
     { at: "2026-11-26T02:00:00.000Z", change: "compacted", beforeTokens: 500_000, afterTokens: 100_000, windowTokens: 1_000_000 },
   ] as const;
   render(<ContextMeter press conversations={{ anew: 1, compacted: 23, cutTokens: 9_870_000, changes: [...changes] }}
-    context={{ usedTokens: 140_000, windowTokens: 1_000_000, windowFrom: "reported", compacted: false, observedAt: "2026-11-26T00:00:00.000Z" }} />);
+    context={{ usedTokens: 140_000, windowTokens: 1_000_000 }} />);
   fireEvent.click(document.querySelector<HTMLElement>("[data-context-meter]")!);
   const list = await waitFor(() => document.querySelector<HTMLElement>("[data-conversation-list]")!);
   // The total is the task's whole, from the server, and what the list leaves out is said.
@@ -1435,10 +1527,10 @@ test("the context meter lists the task's conversation changes newest first, with
   expect(rows[0]!.textContent).toContain("50%");
   expect(rows[0]!.textContent).toContain("10%");
   expect(rows[0]!.textContent).toContain("−400k");
-  expect(rows[2]!.textContent).toContain("owner's break");
+  expect(rows[2]!.textContent).toContain("work breakpoint");
   // What a compaction and a new conversation are is a press on the ? away.
   fireEvent.click(list.querySelector<HTMLElement>('[aria-label="About compactions and fresh starts"]')!);
-  await waitFor(() => expect(document.querySelector("[data-conversation-help]")!.textContent).toContain("the conversation starts again from the task's records (what its Context tab shows)"));
+  await waitFor(() => expect(document.querySelector("[data-conversation-help]")!.textContent).toContain("the conversation restarts from the task's records (what the Context tab shows)"));
 });
 
 test("a row's head says who sent it and on which model, in the same place closed and open; you have no model", async () => {
@@ -1463,21 +1555,31 @@ test("a row's head says who sent it and on which model, in the same place closed
     // It is said once, on the head: no line under it says who again.
     expect(row.querySelectorAll("[data-row-end]")).toHaveLength(1);
   }
-  // Pointed at anywhere (its head or its body), or jumped to, the record takes the ground on itself: one rule for every
-  // kind, with no part of its own for it and no layer over the rail.
+  // Closed with more to open, pointed at, or lit from elsewhere (a jump, its mark on the list's line), the record takes
+  // the ground on itself, lit also a ring: one rule for every kind, with no part of its own for it and no layer over the rail. Open, it
+  // keeps its ground; the pointer on it alone does not light it.
   const record = report.querySelector<HTMLElement>("[data-record]")!;
-  for (const rule of ["hover:bg-hover", "data-lit:bg-hover", "px-1.5", "[--gutter:--spacing(5.5)]"]) expect(record.className).toContain(rule);
+  // Its words stand in as the work's box's do (16px, 12px on a phone), its mark still on the rail.
+  for (const rule of ["data-opens:hover:bg-row-pointed", "[&[data-lit]:not(:hover)]:bg-row-pointed", "data-flash:outline-2", "px-4", "narrow:px-3", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
+  for (const _ of [0, 1]) {
+    expect(record.hasAttribute("data-opens")).toBe(head(report).getAttribute("aria-expanded") === "false");
+    fireEvent.click(head(report));
+  }
   expect(record.className).not.toMatch(/isolate|z-1/);
   expect(report.querySelector("[data-row-ground]")).toBeNull();
-  expect(head(report).className).not.toMatch(/hover:bg-hover|peer\/head|-mx-/);
-  expect(report.querySelector("[data-record] [data-rail-time] svg")?.getAttribute("class")).toContain("z-1");
+  expect(head(report).className).not.toMatch(/hover:bg-(row-)?hover|peer\/head|-mx-/);
+  expect(report.querySelector("[data-record] [data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("z-1");
   // The head is one size of text at every width: who said it is never set smaller than its time and kind.
   for (const part of report.querySelectorAll("[data-row-name], [data-row-ends], [data-row-end]")) expect(part.className).not.toMatch(/text-micro/);
-  // Open, its copy stands left of its chevron, and the head keeps that room free of its words.
+  // Open, its copy stands left of its chevron, and the head keeps that room free of its words: the room is taken in the
+  // name's own column, so the third column's width never changes with the open state.
   const room = () => head(report).querySelector(":scope > .col-start-3")!.className;
+  const named = () => head(report).querySelector<HTMLElement>(":scope > [data-row-name]")!.className;
   expect(room()).not.toContain("pl-7");
+  expect(named()).not.toContain("pr-7");
   fireEvent.click(head(report));
-  await waitFor(() => expect(room()).toContain("pl-7 narrow:pl-6"));
+  await waitFor(() => expect(named()).toContain("pr-7 narrow:pr-6"));
+  expect(room()).not.toContain("pl-7");
   // An agent's name is never cut to less than its first letters; one end alone keeps its agent at any width.
   const agent = tag(report).querySelector<HTMLElement>("[data-row-agent]")!;
   expect(agent.className).toContain("minmax(3ch,1fr)");
@@ -1502,9 +1604,248 @@ test("a stop the AI stack carried on goes to the AI that took over; with nothing
     recipient: { role: "owner", profileKey: "codex", modelId: "gpt-6.2-sol", effort: "high" } }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row-words]')!.closest<HTMLElement>("li")!);
-  expect(row.querySelector("[data-row-ends]")?.textContent).toContain("gpt-6.2-sol");
+  const ends = row.querySelector("[data-row-ends]");
+  expect(ends?.textContent).toContain("gpt-6.2-sol");
+  expect([...ends!.querySelectorAll("[data-agent-mark]")].map(mark => mark.getAttribute("data-agent-mark"))).toEqual(["claude", "codex"]);
   expect(row.querySelector("[data-row-ends]")?.textContent).not.toContain("You");
+  expect(row.querySelector("[data-row-words]")?.textContent).toContain("the 5-hour usage limit");
   // Its reason is said whole on the closed row (never cut) and it has no body: no toggle, whatever its width.
   expect(row.querySelector("button[aria-expanded]")).toBeNull();
   expect(row.querySelector("[data-row-whole] [data-row-words]")?.className).not.toContain("line-clamp");
+});
+
+test("while the next AI works, the report feed explains its takeover with the preceding Run's recorded cause", async () => {
+  await inEnglish();
+  const data = screenData(tree({ placements: [workingPlacement("P1")], runs: [
+    run("R1", { state: "running", endedAt: null, activity: note("Continuing the request") }),
+    run("R2", { state: "failed", reason: "exit", agent: "claude", supersededBy: "R1",
+      availability: { cause: "model_limit" } }),
+  ] }));
+  useViewStore.getState().openTask("T1", { reader: true });
+  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  expect(document.querySelector("[data-working-took-over]")?.textContent).toContain("the model's usage limit");
+});
+
+test("a settled report stays open when turn detail arrives before the first History page", async () => {
+  queryClient.clear();
+  const value = tree({ tasks: [dto()] });
+  const data = screenData(value), index = indexOf(value);
+  const historyKey = resources.history(index.root, "T1").queryKey;
+  const turn = "D1", detailKey = turnResources.work(index.root, "T1", turn).queryKey;
+  const earlier = historyFixture([{ id: "L1", kind: "comment", title: "Existing history" }]);
+  const events = [...historyFixture([{ id: "D1", kind: "dialogue", title: "Check the catalog", turn: { key: turn, part: "ask" } }]), ...earlier];
+  const head = { from: events[0]!.at, to: null, seats: 1, version: "v11", live: false, reasons: [] };
+  const words = "The sample catalog is ready.";
+  const work = {
+    version: head.version, ms: 1000, toResult: true, tokens: null,
+    seats: [{ key: "o", role: "owner" as const, task: "T1", title: null, agent: "codex", modelId: null, effort: null, agents: 1, ms: 1000, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null }],
+    jobs: [{ id: "j11", seat: "o", asker: null, request: null, requests: [], runs: [], verdicts: [], conversation: [], placed: null,
+      report: { run: "R11", at: head.from, receivedAt: head.from, words, more: false, failure: null },
+      ending: null, skills: [], mcp: [] }],
+    notes: [], working: [], verdicts: [],
+  };
+  let latest = false;
+  let deliverHistory: (response: Response) => void = () => { throw new Error("History was not requested"); };
+  const initialHistory = new Promise<Response>(resolve => { deliverHistory = resolve; });
+  let deliverDetail: (response: Response) => void = () => { throw new Error("Turn detail was not requested"); };
+  vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+    const url = String(input);
+    if (url.includes("/api/task/history")) return latest ? new Response(snapshotJson({
+      generation: index.generation, sourcePv: 11, events, turns: { [turn]: head },
+      hasOlder: false, oldestKey: historyCursor(earlier[0]!),
+    })) : initialHistory;
+    if (url.includes("/api/task/turns")) return new Promise(resolve => { deliverDetail = resolve; });
+    return new Promise(() => {});
+  });
+  function StreamedReport() {
+    const streamed = useStreamedTurn(index.root, "T1", turn, false);
+    return <output>{streamed ? "Holding report" : "Released report"}</output>;
+  }
+  const pendingHistory = { ...data, seed: () => { data.seed(); queryClient.removeQueries({ queryKey: historyKey }); } };
+  const { container } = render(<TestWorkspace data={pendingHistory}>
+    <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
+    <StreamedReport />
+  </TestWorkspace>);
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/task/history"), expect.anything()));
+  expect(queryClient.getQueryData(historyKey)).toBeUndefined();
+
+  act(() => recordStreamedTurns(queryClient, index.root, 11, [["T1", { key: turn, head, work }]]));
+  const heading = container.querySelector<HTMLButtonElement>("[data-turn-work-head]");
+  expect(heading).not.toBeNull();
+  fireEvent.click(heading!);
+  expect(screen.getByText(words)).toBeTruthy();
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/task/turns"), expect.anything()));
+
+  await act(async () => { deliverDetail(new Response(snapshotJson({ turns: { [turn]: work } }))); });
+  await waitFor(() => expect(queryClient.getQueryState(detailKey)?.status).toBe("success"));
+  expect(screen.getByText(words)).toBeTruthy();
+  expect(screen.getByText("Holding report")).toBeTruthy();
+
+  deliverHistory(new Response(snapshotJson({
+    generation: index.generation, sourcePv: 10, events: earlier, turns: {},
+    hasOlder: false, oldestKey: historyCursor(earlier[0]!),
+  })));
+  await screen.findByText("Existing history");
+  expect(screen.getByText(words)).toBeTruthy();
+  expect(screen.getByText("Holding report")).toBeTruthy();
+
+  latest = true;
+  act(() => moveHistoryToLatest(queryClient, index.root, "T1"));
+  await screen.findByText("Released report");
+  expect(screen.getByText(words)).toBeTruthy();
+  expect(container.querySelector("[data-turn-work-head]")).toBe(heading);
+  expect(heading?.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByText("Check the catalog")).toBeTruthy();
+});
+
+test("deep link to the oldest of 65 turns hands off initial protection to the linked turn before evicting, and later History refetches do not re-enable whole-task protection", async () => {
+  queryClient.clear();
+  const value = tree({ tasks: [dto()] });
+  const data = screenData(value);
+  const index = indexOf(value);
+  const key = resources.history(index.root, "T1").queryKey;
+  const makeWork = (v: string, words: string) => ({
+    version: v, ms: 1000, toResult: true, tokens: 10,
+    seats: [{ key: "o", role: "owner" as const, task: "T1", title: null, agent: "codex", modelId: "m", effort: null, agents: 1, ms: 1000, tokens: 10, skills: [], mcp: [], anew: 0, compacted: 0, aim: null }],
+    jobs: [{ id: `j-${v}`, seat: "o", asker: null, request: null, requests: [], runs: [], verdicts: [], conversation: [], placed: null,
+      report: { run: `R-${v}` as never, at: "2026-01-01T00:01:00.000Z", receivedAt: "2026-01-01T00:01:00.000Z", words, more: false, failure: null },
+      ending: null, skills: [], mcp: [] }],
+    notes: [], working: [], verdicts: [],
+  });
+  const makeHead = (v: string, i: number) => ({
+    from: `2026-01-01T00:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`,
+    to: null, seats: 1, version: v, live: false, reasons: [],
+  });
+
+  // Build 65 turns where t-1 is the oldest turn and has a told deep-link address.
+  const turns: Record<string, ReturnType<typeof makeHead>> = {};
+  const events: ReturnType<typeof historyFixture> = [];
+  for (let i = 1; i <= 65; i++) {
+    const tKey = `log:T1:L${i}`;
+    turns[tKey] = makeHead(`v-${i}`, i);
+    const ev = historyFixture([{
+      id: `L${i}`, kind: "comment", title: `Turn ${i}`,
+      at: `2026-01-01T00:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`,
+    }])[0]!;
+    events.push({ ...ev, turn: { key: tKey, part: i === 1 ? "work" : "ask" } } as typeof ev);
+  }
+  // Oldest turn t-1 sits on page 2 (paginated History), matching the deep-link target.
+  const targetEvent = "log:T1:L1";
+  const newestFirst = [...events].reverse();
+  const page1Events = newestFirst.slice(0, 50);
+  const page2Events = newestFirst.slice(50);
+  const page1Turns = Object.fromEntries(page1Events.map(ev => [ev.turn!.key, turns[ev.turn!.key]!]));
+  const page2Turns = Object.fromEntries(page2Events.map(ev => [ev.turn!.key, turns[ev.turn!.key]!]));
+  const page1 = {
+    generation: index.generation, sourcePv: 65,
+    events: page1Events, turns: page1Turns, oldestKey: historyCursor(page1Events.at(-1)!), hasOlder: true, tasks: {},
+  };
+  const page2 = {
+    generation: index.generation, sourcePv: 65,
+    events: page2Events, turns: page2Turns, oldestKey: null, hasOlder: false, tasks: {},
+  };
+
+  const prevView = useViewStore.getState();
+  let releasePage1: ((response: Response) => void) | undefined;
+  let releasePage2: ((response: Response) => void) | undefined;
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.includes("/api/task/history") && url.includes("mode=latest") && !releasePage1) {
+      return new Promise(resolve => { releasePage1 = resolve; });
+    }
+    if (url.includes("/api/task/history") && url.includes("mode=older") && !releasePage2) {
+      return new Promise(resolve => { releasePage2 = resolve; });
+    }
+    return new Promise(() => {});
+  });
+  // Use a controllable IntersectionObserver so closed rows are not automatically treated as visible in viewport.
+  const origIO = globalThis.IntersectionObserver;
+  class IdleIO implements IntersectionObserver {
+    readonly root = null; readonly rootMargin = "0px"; readonly thresholds = [0];
+    observe() {} unobserve() {} disconnect() {} takeRecords() { return []; }
+  }
+  globalThis.IntersectionObserver = IdleIO as unknown as typeof IntersectionObserver;
+
+  const pendingHistoryData = { ...data, seed: () => { data.seed(); queryClient.removeQueries({ queryKey: key }); } };
+
+  try {
+    useViewStore.setState({ selected: "T1", event: targetEvent, reader: { ...prevView.reader, open: true, pane: "task", address: null } });
+
+    function Probe() {
+      const oldest = useStreamedTurn(index.root, "T1", "log:T1:L1", false);
+      const allT1 = useTaskStreamedTurns(index.root, "T1");
+      return <span data-probe>{`${oldest?.work.version ?? "evicted"}:${allT1.size}`}</span>;
+    }
+
+    const view = render(<TestWorkspace data={pendingHistoryData}>
+      <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
+      <Probe />
+    </TestWorkspace>);
+
+    // Populate 65 streamed turns for T1 while History is still loading (t-1 is oldest -> first eviction victim if unprotected).
+    act(() => {
+      for (let i = 1; i <= 65; i++) {
+        recordStreamedTurns(queryClient, index.root, i, [[
+          "T1", { key: `log:T1:L${i}`, head: turns[`log:T1:L${i}`]!, work: makeWork(`v-${i}`, `streamed body ${i}`) },
+        ]]);
+      }
+    });
+    expect(document.querySelector("[data-probe]")!.textContent).toBe("v-1:65");
+
+    // Deliver History page 1 (newest 50 turns; oldest linked turn L1 is still on page 2).
+    await waitFor(() => expect(releasePage1).toBeDefined());
+    await act(async () => {
+      releasePage1!(new Response(JSON.stringify(page1), {
+        status: 200, headers: { "Content-Type": "application/json" },
+      }));
+    });
+
+    // While ReportFeed fetches page 2 for the deep-linked turn, initial whole-task protection MUST stay on
+    // so the oldest linked turn L1 is NOT evicted before it can mount and claim its active pin.
+    await waitFor(() => expect(releasePage2).toBeDefined());
+    expect(document.querySelector("[data-probe]")!.textContent).toBe("v-1:65");
+
+    // Deliver History page 2 containing the oldest linked turn L1.
+    await act(async () => {
+      releasePage2!(new Response(JSON.stringify(page2), {
+        status: 200, headers: { "Content-Type": "application/json" },
+      }));
+    });
+
+    // Wait for ReportFeed to finish initial render + open the addressed turn.
+    await waitFor(() => {
+      const workRow = document.querySelector('[data-turn-work="log:T1:L1"]');
+      expect(workRow?.getAttribute("data-turn-work-shown")).toBe("true");
+    });
+
+    // The linked oldest turn L1 MUST have survived the handoff from initial whole-task protection to its active TurnWork pin,
+    // while unpinned turns were evicted down to 64.
+    expect(document.querySelector("[data-probe]")!.textContent).toBe("v-1:64");
+
+    // Trigger a later History refetch (history.isFetching becomes true while pending).
+    // Whole-task initial protection must NOT turn back on during this refetch!
+    const keyed = { upsert: {}, remove: [] };
+    act(() => receivePatch(queryClient, {
+      rev: index.rev + 1, generation: index.generation, sourcePv: 66 as never,
+      tasks: { upsert: [{ ...index.tasks[0]!, hash: "c".repeat(64) }], remove: [] },
+      placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
+      workingTurns: keyed, counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
+      requiredPv: { view: keyed, files: keyed, history: { upsert: { T1: 66 as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {},
+    }));
+    await waitFor(() => expect(queryClient.getQueryState(key)?.fetchStatus).toBe("fetching"));
+
+    // Record another task's turn (pv 67) while T1's History refetch is in flight:
+    // T1's unpinned turns must still be evictable so total stays bounded at 64 (T1 drops to 63, T2 keeps its turn).
+    act(() => {
+      recordStreamedTurns(queryClient, index.root, 67, [[
+        "T2", { key: "log:T2:L1", head: makeHead("v-t2", 1), work: makeWork("v-t2", "other task report") },
+      ]]);
+    });
+    expect(document.querySelector("[data-probe]")!.textContent).toBe("v-1:63");
+    view.unmount();
+  } finally {
+    globalThis.IntersectionObserver = origIO;
+    fetcher.mockRestore();
+    useViewStore.setState({ selected: prevView.selected, event: prevView.event, reader: prevView.reader });
+  }
 });

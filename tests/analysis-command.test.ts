@@ -13,11 +13,13 @@ import { commandPath } from '@alpacawork/contract/command-path';
 import { mcpReadTool } from '@alpacawork/contract/mcp';
 import { analysisTasksViewSchema, analysisTurnDetailSchema, analysisTurnsListSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
   type AnalysisTasksView, type AnalysisUnitList, type AnalysisUnitValues, type AnalysisUsageView } from '@alpacawork/contract/analysis';
+import { projectedIndexSchema } from '@alpacawork/contract/control';
+import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { AnalysisReader, analysisKept } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { openTallyScope } from '@alpacawork/backend/test-dist/analysis/tally-scope.js';
 import { setAnalysisSlice } from '@alpacawork/backend/test-dist/analysis/slices.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
+import { decideTask } from '@alpacawork/backend/test-dist/control/task-decide.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { noOutputs, noProduced } from '@alpacawork/backend/test-dist/runs/step-evidence.js';
 import { TALLY_VERSION } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
@@ -73,6 +75,27 @@ function setup(root: string) {
         actor, fromState: 'waiting', toState: 'done' }), row.id);
       db.prepare("UPDATE task_values SET value=? WHERE task_id=? AND field_id='notes'").run(JSON.stringify(link), row.id);
     }
+    // The first unit waits continuously from review into a child's question; the other starts its own review later.
+    const transition = (id: string, at: string, fromState: string, toState: string) =>
+      ({ id, at, kind: 'linked', actor, fromState, toState });
+    const waitLogs = [
+      ['T2', transition('wait-review', '2026-09-27T18:00:00Z', 'done', 'waiting')],
+      ['T2', transition('wait-resume', '2026-09-28T15:00:00Z', 'waiting', 'doing')],
+      ['T2', transition('wait-end', '2026-09-29T12:00:00Z', 'doing', 'done')],
+      ['T3', transition('wait-other-review', '2026-09-28T21:00:00Z', 'done', 'waiting')],
+      ['T3', transition('wait-other-end', '2026-09-29T12:00:00Z', 'waiting', 'done')],
+      ['T4', { id: 'wait-question', at: '2026-09-28T15:00:00Z', kind: 'asked', title: 'Synthetic follow-up',
+        description: 'Choose the default format.', actor: { kind: 'placement', placementId: 'fixture-placement-4' },
+        fromState: null, toState: null, askedTo: null,
+        decide: [{ decide_question: 'Which receipt format should we use?', decide_kind: 'choose' }] }],
+      ['T4', { id: 'wait-withdraw', at: '2026-09-29T12:00:00Z', kind: 'question_withdrawn',
+        actor, fromState: null, toState: null, questionId: 'wait-question' }],
+    ] as const;
+    for (const [task, event] of waitLogs) {
+      const row = db.prepare('SELECT id FROM tasks WHERE external_id=?').get(task)!;
+      insert.run(event.id, row.id, JSON.stringify({ title: null, description: null, ...event }), row.id);
+    }
+    db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES(?,?)').run('wait-withdraw', 'wait-question');
     const deletedChild = db.prepare("UPDATE tasks SET lifecycle='deleted' WHERE external_id=? RETURNING id").get(rowId(5))!;
     const deletedQuestion = { id: 'deleted-question', kind: 'asked', at: instant(24), askedTo: null,
       decide: [{ title: 'Choose a synthetic option' }], actor: { kind: 'placement', placementId: 'fixture-placement-5' },
@@ -167,6 +190,15 @@ test('analysis commands share selection, contribution and tally rules over a sma
       const daily = await read<AnalysisTasksView>('tasks', acceptanceRange);
       const points = daily.series!.points.filter(point => point.from >= acceptanceRange.from && point.to <= acceptanceRange.to);
       assert.deepEqual(points.map(point => point.counts.accepted), [1, 1]);
+      assert.deepEqual(daily.judgments.value, { answers: 1, accepts: 2, sendBacks: 0, stops: 0 });
+      assert.deepEqual(points.map(point => point.judgments), [
+        { answers: 1, accepts: 1, sendBacks: 0, stops: 0 }, { answers: 0, accepts: 1, sendBacks: 0, stops: 0 },
+      ]);
+      const judgments = await read<AnalysisUnitList>('list', { ...base, set: 'judged' });
+      assert.deepEqual(judgments.rows.map(({ id, value }) => [id, value]), [['T2', 2], ['T3', 1]]);
+      const localDay = { from: '2026-09-24', to: '2026-09-24', timeZone: 'America/New_York' };
+      const answers = await read<AnalysisUnitList>('list', { ...localDay, set: 'judged', value: 'answers' });
+      assert.deepEqual(answers.rows.map(({ id, value }) => [id, value]), [['T2', 1]]);
       const accepted = points.map(point => point.accepted);
       for (const key of ['submits', 'questions'] as const)
         assert.equal(accepted.reduce((sum, point) => sum + point[key], 0), daily.accepted.value[key]);
@@ -323,7 +355,8 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(withoutBucket.breakdown?.series, null);
         assert.equal(withoutBucket.series, undefined);
       });
-      assert.deepEqual(customTasks.ever, { counts: tasks.counts.value, accepted: tasks.accepted.value });
+      assert.deepEqual(customTasks.ever, { counts: tasks.counts.value, accepted: tasks.accepted.value, judgments: tasks.judgments.value,
+        waitingForUser: tasks.waitingForUser.value, waitAges: tasks.waitAges.value });
       assert.deepEqual(customUsage.ever, counts);
       assert.deepEqual(usage.breakdown && { since: usage.breakdown.since, counted: usage.breakdown.counted }, { since: null, counted: null });
       assert.equal((await read<AnalysisUnitList>('list', { ...base, set: 'used' })).total, counts.tasks);
@@ -531,6 +564,28 @@ test('analysis commands share selection, contribution and tally rules over a sma
         ['apps/cli/dist/cli.js', 'analysis', 'tasks', '--period', 'all', '--bucket', 'week', '--by', 'project', '--time-zone', 'UTC'],
         { env: { ...env, ALPACAWORK_SERVER: app.url } });
       assert.deepEqual(JSON.parse(stdout), tasks);
+      await t.test('waiting counts, ages and drill-down use the same local period and bucket ends', async () => {
+        const to = '2026-09-28', previousEnd = '2026-09-27', timeZone = 'America/New_York';
+        const range = { from: to, to, timeZone };
+        const result = await read<AnalysisTasksView>('tasks', { ...range, bucket: 'day' });
+        const current = { review: 1, answer: 1 }, previous = { review: 1, answer: 0 };
+        const age = (under1Day: number, from1To3Days = 0) => ({ under1Day, from1To3Days, from3To7Days: 0, atLeast7Days: 0 });
+        assert.deepEqual(result.waitingForUser, { value: current, previous });
+        assert.deepEqual(result.waitAges, { value: age(1, 1), previous: age(1) });
+        assert.deepEqual(result.ever?.waitingForUser, { review: 0, answer: 0 });
+        const byEnd = new Map(result.series!.points.map(point => [point.to, [point.waitingForUser, point.waitAges]]));
+        assert.deepEqual(byEnd.get(previousEnd), [previous, age(1)]);
+        assert.deepEqual(byEnd.get(to), [current, age(1, 1)]);
+        assert.deepEqual(byEnd.get('2026-09-29'), [{ review: 0, answer: 0 }, age(0)]);
+        const hour = 3_600_000;
+        const list = async (from: string, to: string, value?: string) => (await read<AnalysisUnitList>('list', {
+          from, to, timeZone, set: 'waitingForUser', ...(value && { value }),
+        })).rows.map(({ id, value }) => [id, value]);
+        assert.deepEqual(await list(previousEnd, to), [['T2', 34 * hour - 1], ['T3', 7 * hour - 1]]);
+        assert.deepEqual(await list(to, to, 'answer'), [['T2', 34 * hour - 1]]);
+        assert.deepEqual(await list(to, to, 'from1To3Days'), [['T2', 34 * hour - 1]]);
+        assert.deepEqual(await list(previousEnd, previousEnd, 'review'), [['T2', 10 * hour - 1]]);
+      });
     } finally { await app.close(); }
 
     const { tasks: [task] } = await new ControlTaskCommands(root, actor).create({
@@ -539,8 +594,6 @@ test('analysis commands share selection, contribution and tally rules over a sma
     const id = task!.id;
     patchTask(root, id, { state: 'waiting', logs: [{ id: randomUUID(), kind: 'reported', at: new Date().toISOString(),
       actor, fromState: 'doing', toState: 'waiting', title: 'Ready for review', description: null }] });
-    const shown = await new ControlTaskStore(root).get(id);
-
     const journal = new ChangeLog(), changes = keepControlChanges(root, journal), tables = keepControlTables(root);
     const reader = new AnalysisReader(root, Date.parse(tallySince), journal);
     const store = new ControlStore(root, { busyTimeoutMs: 1000 });
@@ -549,6 +602,43 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 2);
       assert.deepEqual((await reader.usage({ ...params, by: 'tool' }, actor)).breakdown,
         { by: 'tool', since: null, filters: { model: null, effort: null, effortMissing: false }, counted: null, groups: null, series: null, rows: [] });
+      await t.test('daily waste and its task lists share Run attribution and refresh on task changes', async () => {
+        const day = '2026-09-25', prev = '2026-09-24';
+        const range = { from: day, to: day, bucket: 'day', timeZone: 'UTC', view: 'history' } as const;
+        const setStates = (changed: Array<[number, string, number]>) => store.write(() => {
+          for (const [number, state, hold] of changed) {
+            const id = rowId(number);
+            store.connection.prepare('UPDATE tasks SET base_state=?,hold=? WHERE external_id=?').run(state, hold, id);
+            touch(store.connection, { kind: 'task', id });
+          }
+        });
+        const usage = () => reader.usage(range, actor);
+        await usage(); // Prime both facts and daily totals before changing the tasks.
+        try {
+          setStates([[2, 'done', 1], [3, 'waiting', 0], [4, 'stopped', 0]]);
+          const { counts, ever, series } = await usage();
+          assert.deepEqual(counts.value.wasted, { stopped: 18, stalled: 19 });
+          assert.deepEqual(counts.previous?.wasted, { stopped: 0, stalled: 33 });
+          assert.deepEqual(ever?.wasted, { stopped: 18, stalled: 52 });
+          assert.deepEqual(series?.points.find(point => point.from === day)?.counts.wasted, counts.value.wasted);
+          assert.deepEqual(series?.points.find(point => point.from === prev)?.counts.wasted, counts.previous?.wasted);
+          const listed = async (value: 'wasted' | 'wastedStopped' | 'wastedStalled', date: string) =>
+            (await reader.list({ set: 'used', value, from: date, to: date, timeZone: 'UTC' }, actor)).rows.map(row => [row.id, row.value]);
+          assert.deepEqual(await listed('wasted', day), [[rowId(2), 37]]);
+          assert.deepEqual(await listed('wastedStopped', day), [[rowId(2), 18]]);
+          assert.deepEqual(await listed('wastedStalled', prev), [[rowId(3), 17], [rowId(2), 16]]);
+          const task = await reader.task({ task: rowId(2), timeZone: 'UTC' }, actor);
+          assert.deepEqual(task.usage.wasted, { stopped: 18, stalled: 35 });
+          setStates([[2, 'done', 0], [3, 'done', 0]]);
+          const accepted = await usage();
+          assert.deepEqual(accepted.counts.value.wasted, { stopped: 18, stalled: 0 });
+          assert.deepEqual(accepted.counts.previous?.wasted, { stopped: 0, stalled: 0 });
+          assert.deepEqual(await listed('wastedStalled', prev), []);
+          assert.deepEqual(accepted.counts.value.tokens, counts.value.tokens);
+        } finally {
+          setStates([[2, 'done', 0], [3, 'done', 0], [4, 'waiting', 0]]);
+        }
+      });
       await t.test('a late tally updates the first owner model without a change to cached Run facts', async t => {
         store.write(() => {
           store.connection.prepare("UPDATE runs SET record=json_set(record,'$.started_at',?) WHERE id=2").run(tallySince);
@@ -587,12 +677,45 @@ test('analysis commands share selection, contribution and tally rules over a sma
       });
       assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 1);
       assert.equal((await reader.usage(params, actor)).counts.value.launches, 4);
-      await t.test('the next analysis read sees a committed acceptance without an owner Run in its own row', async () => {
+      await t.test('the finished marks ignore Run boundaries and advance on acceptance or calendar rollover', async t => {
+        const projection = new ProjectionOwner({ root, generation: 'finished-marks-test', log: journal, locations: () => ({}),
+          personal: async () => ({ person: { settings: null, notices: null, snippets: null, coordinator: null },
+            presence: { state: 'away', until: null }, host: null, coordinatorWork: null }), published: () => {} });
+        t.after(() => projection.close());
+        await projection.start();
+        const index = () => projectedIndexSchema.parse(JSON.parse(projection.index()));
+        const initial = index();
+        const logId = randomUUID(), at = new Date().toISOString();
+        patchTask(root, id, { logs: [{ id: logId, kind: 'linked', at, actor, fromState: 'waiting', toState: null,
+          title: null, description: null, stage: { version: 1, baseState: 'waiting', hold: false, action: 'link',
+            policyVersion: 'synthetic', ruleId: 'synthetic-run-ended', boundary: 'settled_end' } }] });
+        journal.append([{ kind: 'task', id }, { kind: 'log', id: logId }]);
+        await projection.catchUp();
+        assert.ok(index().rev > initial.rev);
+        assert.equal(index().finishedMarksPv, initial.finishedMarksPv);
+        const shown = await new ControlTaskStore(root).get(id);
         assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 1);
-        const committed = await new TaskReportService(root).report({ task: id, state: 'done', opId: randomUUID(),
-          expectedTaskHash: shown.hash, title: 'Accepted', description: 'Accepted synthetic work.' }, actor, actor);
-        assert.equal(committed.task.state, 'done');
+        const finished = { period: 'all', set: 'finished', limit: 1 } as const;
+        assert.equal((await reader.list(finished, actor)).total, 1);
+        const committed = await decideTask(root, { task: id, decision: 'adopted',
+          result: shown.meta.log.findLast(entry => entry.kind === 'reported')!.id, expectedTaskHash: shown.hash }, randomUUID(), actor, actor);
+        assert.equal(committed.outcome.kind, 'accepted');
+        await projection.catchUp();
+        const accepted = index();
+        assert.ok(accepted.finishedMarksPv > initial.finishedMarksPv);
+        const savedNow = Date.now();
+        t.mock.timers.enable({ apis: ['Date'], now: savedNow + 26 * 60 * 60 * 1_000 });
+        try {
+          await projection.catchUp();
+          assert.ok(index().finishedMarksPv > accepted.finishedMarksPv);
+        } finally { t.mock.timers.reset(); }
         assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 2);
+        const first = await reader.list(finished, actor);
+        assert.equal(first.total, 2);
+        assert.ok(first.cursor);
+        const second = await reader.list({ ...finished, cursor: first.cursor }, actor);
+        assert.equal(second.cursor, null);
+        assert.deepEqual([...first.rows, ...second.rows].map(row => row.id).sort(), [rowId(3), id].sort());
         for (const by of ['model', 'agent'] as const) {
           const rows = analysisTasksViewSchema.parse((await reader.tasks({ ...params, by }, actor))).breakdown!.rows;
           assert.equal(rows.length, 2);

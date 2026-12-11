@@ -2,29 +2,30 @@ import { commandRoute } from '@alpacawork/contract/command-path';
 import { type WriteBasis } from './connection';
 import type { QueryClient } from '@tanstack/react-query';
 import { stopResponseSchema, serverSettingsSchema, personalSettingsResponseSchema } from '@alpacawork/contract';
+import { automationTrialReceiptSchema } from '@alpacawork/contract/automation-program';
 import { taskWriteResultSchema, taskPlacementResultSchema } from '@alpacawork/contract/control';
-import { createApi, ApiError, requireWriteAccess } from './client';
+import { ApiError, requireWriteAccess } from './client';
+import { api } from './resources';
 import { writeTask } from './task-write';
 import { checkWriteIntent, sendWriteIntent, submitWriteIntent, bindIntentTransport, intentKeyParts, reloadedWrites, reloadedWaiting, useWriteIntentStore, type WriteIntent, type WriteOptions } from './write-intent';
 
-const api = createApi();
 type DirectRecovery = NonNullable<WriteIntent['recovery']>;
+const responseSchemas = { stop: stopResponseSchema, settings: serverSettingsSchema,
+  personal: personalSettingsResponseSchema, automationTrial: automationTrialReceiptSchema };
 type Results = {
   task: ReturnType<typeof taskWriteResultSchema.parse> & { local: 'applied' | 'scope-changed' | 'failed' };
   placement: ReturnType<typeof taskPlacementResultSchema.parse>;
-  settings: ReturnType<typeof serverSettingsSchema.parse>;
-  personal: ReturnType<typeof personalSettingsResponseSchema.parse>;
-  stop: ReturnType<typeof stopResponseSchema.parse>;
-};
+} & { [K in keyof typeof responseSchemas]: ReturnType<(typeof responseSchemas)[K]['parse']> };
 
 /** The fixed route and response contract travel with the fixed input, including after reload. */
 async function deliver<K extends keyof Results>(client: QueryClient, recovery: DirectRecovery & { response: K }, input: Record<string, unknown>, opId: string, basis: WriteBasis, keepalive = false): Promise<Results[K]> {
   const original = input; input = recovery.body ?? input;
   basis = bindIntentTransport(basis, original, input, opId);
-  const result = recovery.response === 'task'
+  const response: keyof Results = recovery.response;
+  const result = response === 'task'
     ? await writeTask(client, recovery.path, input, taskWriteResultSchema, opId, basis, keepalive)
-    : recovery.response === 'placement' ? await writeTask(client, recovery.path, input, taskPlacementResultSchema, opId, basis, keepalive)
-    : await api.request(commandRoute(recovery.path), recovery.response === 'settings' ? serverSettingsSchema as import('zod').z.ZodType<unknown> : recovery.response === 'personal' ? personalSettingsResponseSchema as import('zod').z.ZodType<unknown> : stopResponseSchema as import('zod').z.ZodType<unknown>, undefined, input, opId, basis, keepalive);
+    : response === 'placement' ? await writeTask(client, recovery.path, input, taskPlacementResultSchema, opId, basis, keepalive)
+    : await api.request(commandRoute(recovery.path), responseSchemas[response] as import('zod').z.ZodType<unknown>, undefined, input, opId, basis, keepalive);
   return result as Results[K];
 }
 

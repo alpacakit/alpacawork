@@ -44,6 +44,7 @@ function literalWords(text: string): string[] | null {
       if (end < 0 || rest.slice(end + 1).some(line => line.trim())) return null;
       return words;
     }
+    if (c === '~' && !started && text[i + 1] === '/') { word += c; started = true; continue; }
     if (';&|(){}<>$`#*?[]~'.includes(c)) return null;
     word += c; started = true;
   }

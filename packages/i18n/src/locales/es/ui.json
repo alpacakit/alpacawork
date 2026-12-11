@@ -1,11 +1,13 @@
 {
+  "aiAdded": {
+    "title": "Una IA añadió esto por iniciativa propia"
+  },
   "allRead": {
     "done": "Todo marcado como leído",
     "failed": "No se pudo marcar como leído. Recarga para comprobarlo.",
     "undo": "Deshacer"
   },
   "beta": "Beta",
-  "betaLetter": "β",
   "coordinatorCard": {
     "ai": {
       "label": "IA con la que hablas en el cuadro de texto: {{ai}}.",
@@ -15,9 +17,15 @@
     },
     "attached": "Solo archivos adjuntos",
     "attempts": {
-      "stopped": "{{agent}} — se detuvo por {{reason}}",
+      "stopped": "{{agent}} se detuvo por {{reason}}",
       "title": "IA probadas",
       "tookOver": "{{agent}} tomó el relevo"
+    },
+    "automationResult": {
+      "created": "Se creó <open>{{id}}</open>",
+      "edited": "Se actualizó <open>{{id}}</open>",
+      "notBadge": " (distinta de {{id}}, que estaba seleccionada)",
+      "notNew": " (se actualizó una existente en lugar de crear una nueva)"
     },
     "clear": "Borrar conversación",
     "clearAbout": "Borra los mensajes y la nota. No se puede deshacer",
@@ -46,6 +54,8 @@
     "earlierCount_other": "{{count}} mensajes anteriores",
     "earlierFailed": "No se pudo cargar.",
     "earlierLimit": "No se puede cargar más atrás (máx. {{limit}} mensajes)",
+    "earlierLimitHelp": "Sobre el límite de mensajes",
+    "earlierLimitNote": "Solo se conservan los {{limit}} mensajes más recientes del coordinador. Los anteriores no se pueden ver.",
     "earlierMore": "Cargar anteriores",
     "earlierReading": "Cargando…",
     "error": {
@@ -54,7 +64,7 @@
       "config": "No se pudo leer la configuración de los agentes",
       "conversationBusy": "La conversación está en uso",
       "exit": "El agente se cerró antes de terminar",
-      "internal": "Algo salió mal durante el procesamiento",
+      "internal": "Hubo un problema durante el procesamiento",
       "interrupted": "Interrumpido",
       "launch": "No se pudo iniciar el agente",
       "output": "No se pudo leer la respuesta",
@@ -77,6 +87,13 @@
     "foldExchange": "Contraer el intercambio ({{time}})",
     "foldHint": "Cerrar la conversación (Esc)",
     "goToReply": "Ir a la respuesta original",
+    "handoff": {
+      "none": "Sin instrucción a una tarea",
+      "openTask": "Abrir tarea",
+      "openTaskNamed": "Abrir tarea {{task}}",
+      "refused": "{{task}} no aceptó la instrucción",
+      "resend": "envíala de nuevo"
+    },
     "height": "Altura de la tarjeta",
     "heightHint": "Arrastra hacia arriba o hacia abajo para cambiar el tamaño (desliza rápido hacia arriba para pantalla completa, hacia abajo para cerrar)",
     "interrupted": "Interrumpido antes de enviar",
@@ -100,7 +117,6 @@
     "notReached": "la comprobación no pudo conectar con el servidor",
     "open": "Hablar con el coordinador",
     "openExchange": "Expandir el intercambio ({{time}})",
-    "popIn": "Volver a la app",
     "popOut": "Abrir en una ventana aparte",
     "popOutFailed": "No se pudo abrir una ventana aparte",
     "popOutHint": "Abrir en una ventana aparte (queda por encima de las demás apps)",
@@ -154,7 +170,6 @@
     "restore": "Restaurar el tamaño de la conversación",
     "retry": "Reenviar",
     "returnFromReply": "Volver al mensaje ({{time}})",
-    "toLatest": "Ir a lo más reciente",
     "seconds_one": "{{count}} segundo",
     "seconds_many": "{{count}} segundos",
     "seconds_other": "{{count}} segundos",
@@ -190,16 +205,16 @@
           "words": "Dime qué está esperando mi respuesta o mi revisión ahora mismo."
         }
       },
-      "greeting": "Hola. ¿En qué puedo ayudarte?"
+      "greeting": "¿En qué puedo ayudarte?"
     },
     "takeBack": "Volver a editar",
     "takeBackHint": "Vacía el cuadro de texto para devolverlo",
     "takeBackParked": "Volver a editar · {{task}}",
     "thinking": "Trabajando en ello…",
     "title": "Coordinador",
+    "toLatest": "Ir a lo más reciente",
     "unconfirmed": "No se pudo confirmar si llegó.",
     "unconfirmedToast": "No se pudo confirmar si llegó. Reenvíalo o cancélalo en la conversación.",
-    "undoSend": "Deshacer envío",
     "unknown": "Causa desconocida",
     "viewImage": "Ampliar {{name}}",
     "waitingCount_one": "{{count}} en espera",
@@ -218,14 +233,7 @@
     "withdrawStarted": "Ya había empezado, así que no se pudo cancelar.",
     "withdrawUnknown": "No se pudo confirmar si se canceló.",
     "working": "{{words}} {{seconds}} s",
-    "you": "Tú",
-    "handoff": {
-      "none": "Sin instrucción a una tarea",
-      "openTask": "Abrir tarea",
-      "openTaskNamed": "Abrir tarea {{task}}",
-      "refused": "{{task}} no aceptó la instrucción",
-      "resend": "envíala de nuevo"
-    }
+    "you": "Tú"
   },
   "copied": "Copiado",
   "copyFailed": "No se pudo copiar. Selecciona el texto que se muestra y cópialo.",
@@ -246,7 +254,7 @@
       "title": "Nombre"
     },
     "decide_choice_detail": {
-      "hint": "En 3 líneas: qué cambia si se elige y cuál es su punto débil. Las imágenes como `![sujeto o acción](ruta relativa dentro de la tarea)`, una por línea. El historial de revisiones y los pasos posteriores a la elección van en las notas.",
+      "hint": "En 3 líneas: qué cambia si se elige y cuál es su punto débil. Las imágenes como `![sujeto o acción](ruta relativa dentro de la tarea)`, una por línea.",
       "title": "Descripción"
     },
     "decide_choice_recommended": {
@@ -261,11 +269,11 @@
       "title": "Tipo de pregunta"
     },
     "decide_note": {
-      "hint": "Supuestos comunes, enlaces a ejemplos y cuándo se detienen las cosas. No repitas las descripciones de las opciones ni las notas de revisión.",
+      "hint": "Dónde está un ejemplo en marcha y cuándo se detiene. No repitas las descripciones de las opciones ni las notas de revisión.",
       "title": "Nota"
     },
     "decide_question": {
-      "hint": "Una frase sobre qué hay que elegir. El contexto va en la nota.",
+      "hint": "Una frase sobre qué hay que elegir.",
       "title": "Qué decidir"
     },
     "decide_stop": {
@@ -332,12 +340,16 @@
     "copyProject": "Copiar {{id}}",
     "enterHint": "Enter para enviar · Shift+Enter para una línea nueva (⌘/Ctrl+Enter también envía)",
     "expand": "Agrandar el cuadro de texto",
+    "newAutomation": "Nueva automatización",
     "noMatches": "Ningún elemento coincide",
     "openProject": "Ver en la lista",
     "openTask": "Abrir",
     "placeholder": "Gestiona tareas y pide trabajo, todo desde aquí",
+    "placeholderAutomation": "Instrucciones o preguntas sobre {{id}} (p. ej., que sea a las 8:30)",
+    "placeholderAutomations": "Crea o edita automatizaciones con palabras (p. ej., cada mañana a las 9, informa sobre las tareas por revisar)",
     "placeholderContinue": "Envía más para continuar desde donde quedó",
     "placeholderFolded": "Pide aquí lo que necesites",
+    "placeholderNewAutomation": "Indica qué ejecutar y cuándo (p. ej., cada mañana a las 9, informa sobre las tareas por revisar)",
     "placeholderProject": "Instrucciones o preguntas sobre este proyecto",
     "placeholderTask": "Instrucciones o preguntas sobre {{id}}",
     "placeholderTasks": "Instrucciones o preguntas sobre {{id}} y otras",
@@ -363,9 +375,11 @@
     "snippetCategories": "Categorías",
     "snippetExample": "Cuando termines, haz que lo revise una IA distinta de la que lo hizo y luego infórmame.",
     "snippetExampleMark": "Ejemplo",
+    "snippetNew": "Nuevo",
     "snippets": "Insertar un fragmento",
     "snippetsAll": "Todos",
     "snippetsManage": "Gestionar",
+    "snippetsNew": "Insertar un fragmento (hay nuevos)",
     "snippetsUnread": "No se pudieron leer los fragmentos",
     "storageUnavailable": "No se pudo guardar el borrador. El envío está en pausa para evitar duplicados. Copia tu texto antes de cerrar.",
     "tasks": "Insertar una tarea o un proyecto",
@@ -384,6 +398,7 @@
       "modelCapacity": "El modelo estaba al límite de su capacidad, así que la ejecución falló. Sigue con la misma IA más tarde, sigue con otra IA, o detén la tarea",
       "modelLimit": "El agente alcanzó el límite de uso de su modelo, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
       "sessionLimit": "El agente alcanzó su límite de uso de 5 horas, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
+      "usageLimit": "El agente alcanzó su límite de uso, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
       "weeklyLimit": "El agente alcanzó su límite de uso semanal, así que la ejecución falló. Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea"
     },
     "causeReason": {
@@ -391,6 +406,7 @@
       "modelCapacity": "El modelo está al límite de su capacidad",
       "modelLimit": "Se alcanzó el límite de uso del modelo",
       "sessionLimit": "Se alcanzó el límite de uso de 5 horas",
+      "usageLimit": "Se alcanzó el límite de uso",
       "weeklyLimit": "Se alcanzó el límite de uso semanal"
     },
     "causeWithReset": "{{reason}} ({{reset}}). Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
@@ -399,6 +415,7 @@
       "modelCapacity": "la capacidad del modelo",
       "modelLimit": "el límite de uso del modelo",
       "sessionLimit": "el límite de uso de 5 horas",
+      "usageLimit": "el límite de uso",
       "weeklyLimit": "el límite de uso semanal"
     }
   },

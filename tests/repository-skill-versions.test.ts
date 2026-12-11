@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { skillsLatestResponseSchema, skillsResponseSchema } from '@alpacawork/contract';
+import { REPOSITORY_SKILL_OFFERS, skillsLatestResponseSchema, skillsResponseSchema } from '@alpacawork/contract';
 import { InstalledSkillsStore } from '@alpacawork/core/installed-skills';
 import { FirstRunSkills } from '@alpacawork/backend/test-dist/installation/first-run-skills.js';
 
@@ -34,9 +34,10 @@ test('latest checks GitHub skill paths only and caches readable and unavailable 
   const paths: string[] = [];
   const service = new FirstRunSkills({ ...f, fetchCommit: async input => {
     const url = new URL(String(input));
-    assert.equal(url.origin + url.pathname, 'https://api.github.com/repos/alpacakit/pocket-skills/commits');
-    assert.equal(url.searchParams.get('per_page'), '1');
     const path = url.searchParams.get('path')!;
+    const offer = REPOSITORY_SKILL_OFFERS.find(offer => `skills/${offer.name}` === path)!;
+    assert.equal(url.origin + url.pathname, `https://api.github.com/repos/${offer.from.repo}/commits`);
+    assert.equal(url.searchParams.get('per_page'), '1');
     paths.push(path);
     return path === 'skills/askmeclearly' ? commits(first) : new Response(null, { status: 403 });
   } });
@@ -45,14 +46,13 @@ test('latest checks GitHub skill paths only and caches readable and unavailable 
   assert.ok((await service.status()).skills.every(skill => skill.installedAt === null));
   assert.deepEqual(paths, []);
   const reads = await Promise.all([service.latest(), service.latest()]);
-  assert.deepEqual(reads.map(read => skillsLatestResponseSchema.parse(read).skills), Array.from({ length: 2 }, () => [
-    { name: 'askmeclearly', latestAt: first.date }, { name: 'doyourjob', latestAt: null },
-  ]));
-  assert.deepEqual(paths.sort(), ['skills/askmeclearly', 'skills/doyourjob']);
+  assert.deepEqual(reads.map(read => skillsLatestResponseSchema.parse(read).skills), Array.from({ length: 2 }, () =>
+    REPOSITORY_SKILL_OFFERS.map(({ name }) => ({ name, latestAt: name === 'askmeclearly' ? first.date : null }))));
+  assert.deepEqual(paths.sort(), REPOSITORY_SKILL_OFFERS.map(offer => `skills/${offer.name}`).sort());
   const later = Date.now() + 10 * 60_000 + 1;
   t.mock.method(Date, 'now', () => later);
   await service.latest();
-  assert.equal(paths.length, 4);
+  assert.equal(paths.length, 2 * REPOSITORY_SKILL_OFFERS.length);
 });
 
 test('reinstall records the freshly installed GitHub revision without changing the bundled receipt', async t => {

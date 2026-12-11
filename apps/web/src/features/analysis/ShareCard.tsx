@@ -18,7 +18,7 @@ import { drawCard, type CardLook, type CardPalette } from "./card-draw";
 import { CardPreview, CardSkeleton } from "./CardPreview";
 import { CARD_H, CARD_W } from "./card-size";
 import { answerOf, type useCardReads } from "./data";
-import { Seg } from "./parts";
+import { Seg } from "@/components/ui/tabs";
 import { CARD_PERIODS, type AnalysisPlace } from "./place";
 
 type Theme = "dark" | "light";

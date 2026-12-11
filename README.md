@@ -41,7 +41,7 @@ to README.md#install): keep those headings, or change the links with them.
   </picture>
 </h1>
 
-<h3 align="center">Run all your AI agents from one chat.</h3>
+<h3 align="center">Run Claude Code, Codex and other supported agents from one chat.</h3>
 
 <p align="center">
   Write a request. AI agents on your machine, such as Claude Code and Codex, split it into tasks and run them in parallel.<br/>
@@ -81,6 +81,7 @@ Ask the AI in that chat, called the coordinator. It checks how the work is going
 - Use one chat box for requests and changes, even across [multiple projects](https://github.com/alpacakit/alpacawork/blob/main/docs/projects.md#add-projects).
 - [Say how the work should run](https://github.com/alpacakit/alpacawork/blob/main/docs/concept.md#say-how-to-work-in-words), for example, “Make three proposals with different models.”
 - Use your existing login, `CLAUDE.md`, skills, and MCP. [Copilot and pi work too](https://github.com/alpacakit/alpacawork/blob/main/docs/projects.md#ais-to-use).
+- With two more skills, the AI can [use a browser and desktop apps](https://github.com/alpacakit/alpacawork/blob/main/docs/browser-and-desktop.md), for example to check the screens it built.
 
 ### Progress
 
@@ -103,7 +104,7 @@ Download the guide below, read all of it, and follow it to install alpacawork on
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-To install with commands, run these two lines in a terminal (on Windows, inside Ubuntu), in order. Setup lists what it will set up and starts when you press Enter.
+To install with commands, install Node.js 24.16 or later, then run these two lines in a terminal (on Windows, inside Ubuntu), in order. Setup lists what it will set up and starts when you press Enter.
 
 ```sh
 npm install -g alpacawork

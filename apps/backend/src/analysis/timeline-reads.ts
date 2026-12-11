@@ -2,6 +2,7 @@
  * analysis trace | findings | at | changes: one load of a task's records (its whole subtree) at one read point, then the
  * answer counted from that load alone (timeline.ts, findings.ts). The caller has authorized reading the task.
  */
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,7 +31,7 @@ import { inDays } from './calendar.js';
 import { scopeChangeEvents, type ChangeRun } from './changes.js';
 import type { FactLaunch } from './facts.js';
 import { allRules, findFindings, STEP_RULES, thresholdsOf } from './findings.js';
-import { breakdown, iso, isOpen, lanes, marks, sceneUrl, segments, situationAt, spans, timedSteps, waited, wholePeriod,
+import { breakdown, iso, isOpen, lanes, marks, segments, situationAt, spans, timedSteps, waited, wholePeriod,
   type Interval, type TraceRecords, type TraceRequest, type TraceRun, type TraceStep, type TraceTask, type TraceValueChange } from './timeline.js';
 
 import { directionChanged } from '../control/action-reasons.js';
@@ -133,13 +134,13 @@ async function traceSteps(root: string, run: RunRecord, canReadStepEvidence: boo
 }
 
 async function traceRun(root: string, record: RunRecord, tallySince: number | null): Promise<TraceRun> {
-  const values = record.launch.values as Record<string, unknown>, text = (key: string) => typeof values[key] === 'string' ? values[key] as string : null;
+  const { modelId: model, effort } = launchModelAndEffort(record.launch);
   const time = (value: string | null) => value === null ? null : Date.parse(value);
   const folder = runFolder(root, record.id);
   const { summary, canReadStepEvidence } = readRunSummaryFacts(root, record, tallySince);
   const { steps, missing, tests } = await traceSteps(root, record, canReadStepEvidence);
   return { id: record.id, task: record.task, placement: record.placementId, role: record.role === 'owner' ? 'owner' : 'member',
-    agent: record.agent, model: text('model'), effort: text('effort'), state: record.state, reason: record.reason,
+    agent: record.agent, model, effort, state: record.state, reason: record.reason,
     request: record.requestId, supersededBy: record.supersededBy ?? null,
     created: Date.parse(record.created_at), started: time(record.started_at), ended: time(record.ended_at),
     compactions: (record.compactions ?? []).map(({ at, windowTokens: _window, ...kept }) => ({ ...kept, at: Date.parse(at) })),
@@ -303,7 +304,6 @@ export async function readTrace(root: string, input: AnalysisTraceInput, activit
     spans: page.flatMap(item => 'span' in item ? [item.span] : []), marks: page.flatMap(item => 'mark' in item ? [item.mark] : []),
     breakdown: breakdown(records, window, segments(records, window)), time, waits,
     total: items.length, cursor: end < items.length ? `${selector}.${records.version}.${end}` : null,
-    url: sceneUrl(records.root, scope, input.from ? { at: input.from } : {}),
   };
 }
 
@@ -323,14 +323,13 @@ export async function readFindings(root: string, input: AnalysisFindingsInput): 
   const findings = found.slice(0, input.limit ?? FINDINGS).map(item => {
     const id = `${item.rule}:${item.anchor}`;
     return { id, rule: item.rule, at: iso(item.at), durationMs: item.durationMs, lane: item.lane, count: item.count,
-      threshold: thresholds[item.rule], source: item.source, evidence: item.evidence, ...(item.taken && { taken: item.taken }), line: evidenceLine(records, item.evidence[0]!),
-      url: sceneUrl(records.root, scope, { at: item.at, finding: id }) };
+      threshold: thresholds[item.rule], source: item.source, evidence: item.evidence, ...(item.taken && { taken: item.taken }), line: evidenceLine(records, item.evidence[0]!) };
   });
   return {
     head: { ...headOf(records, input.timeZone), from: iso(window.from), to: iso(window.to) },
     rules: { set: 'experimental', used: chosen.map(rule => ({ rule, threshold: thresholds[rule] })),
       skipped: stepless ? chosen.filter(rule => STEP_RULES.has(rule)).map(rule => ({ rule, reason: 'no-step-times' as const })) : [] },
-    findings, total: found.length, url: sceneUrl(records.root, scope),
+    findings, total: found.length,
   };
 }
 
@@ -346,7 +345,7 @@ export async function readAt(root: string, input: AnalysisAtInput): Promise<Anal
   try { then = store.read(db => readValuesAt(db, input.task, iso(at))); }
   finally { store.close(); }
   return { head: { ...headOf(records, input.timeZone), at: iso(at) }, part, ...situationAt(records, at),
-    values: then.values, valuesReason: then.reason ?? null, url: sceneUrl(records.root, scope, { at }) };
+    values: then.values, valuesReason: then.reason ?? null };
 }
 
 /** Ended Runs that kept no conditions (from before they were kept): they never will, so their folders are not read again. */

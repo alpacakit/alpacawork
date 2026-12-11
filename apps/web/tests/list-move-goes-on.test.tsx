@@ -1,14 +1,25 @@
 import { useRef } from "react";
 import { render } from "@testing-library/react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
-import { useListMotion } from "../src/lib/motion";
+import { useListMotion, useRowsMove } from "../src/lib/motion";
 
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+/** A gone row's picture is left behind when the stubbed fade never ends: take it away with the test. */
+afterEach(() => {
+  vi.restoreAllMocks(); vi.unstubAllGlobals();
+  for (const picture of document.querySelectorAll<HTMLElement>('[aria-hidden="true"]')) if (picture.style.position === "fixed") picture.remove();
+});
 
+/** The home list: a row that goes because its task finished is drawn in the list and held across. */
 function List({ rows }: { rows: string[] }) {
   const box = useRef<HTMLDivElement>(null);
-  useListMotion(box, [rows.join()]);
+  useListMotion(box, [rows.join()], undefined, undefined, { justFinished: () => true });
   return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
+}
+/** A list in a column whose width is drawn as told (a scrollbar coming and going). */
+function Column({ rows, wide }: { rows: string[]; wide: number }) {
+  const column = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows.join(), wide], undefined, undefined, { within: column });
+  return <div ref={column} data-wide={wide}><div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div></div>;
 }
 /** A list read in a column, itself wider than it by what it holds (the time strip). */
 function WideList({ rows }: { rows: string[] }) {
@@ -46,6 +57,7 @@ test("a row on its way keeps its one move when another change leaves where it la
   const first = moves.splice(0);
   expect(first.map(({ key, from }) => [key, from])).toEqual([["b", "translateY(30px)"], ["c", "translateY(30px)"], ["d", "translateY(30px)"]]);
   for (const move of first) move.startTime = 2000;
+  at(2100);
   // Halfway, a row arrives at the end and "c" leaves: "b" lands where it did, "d" a row higher.
   rerender(<List rows={["b", "d", "e"]} />);
   expect(moves.find(({ key }) => key === "b")).toMatchObject({ from: "translateY(30px)", startTime: 2000 });
@@ -61,4 +73,476 @@ test("rows glide though the list's own width changed with what it holds", () => 
   at(2000);
   rerender(<WideList rows={["b", "c"]} />);
   expect(moves.map(({ key }) => key)).toEqual(["b", "c"]);
+});
+
+test("changes drawn before a frame is painted move the rows from where the painted frame showed them", () => {
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) {
+    return 800 + Number((this as HTMLElement).dataset.wide ?? 0);
+  });
+  const { moves, at } = stubMotion();
+  const { rerender } = render(<Column rows={["a", "b", "c", "d"]} wide={0} />);
+  at(2000);
+  // In one frame, "a" leaves while the column is briefly wider, which moves nothing, then the column is as it was.
+  rerender(<Column rows={["b", "c", "d"]} wide={1} />);
+  rerender(<Column rows={["b", "c", "d"]} wide={0} />);
+  expect(moves.map(({ key, from }) => [key, from])).toEqual([["b", "translateY(30px)"], ["c", "translateY(30px)"], ["d", "translateY(30px)"]]);
+});
+
+/** A list read below its top, in a column that keeps row "b" where it stands on the screen. */
+function ReadBelow({ rows }: { rows: string[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows.join()], () => true, root => ({ row: root.querySelector('[data-motion-key="b"]')!, shift: 0 }));
+  return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
+}
+
+test("read below its top, rows move from where they were seen around the row the column keeps still", () => {
+  const { moves, at } = stubMotion();
+  const fades: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.opacity === 0) fades.push(this.dataset.motionKey!);
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<ReadBelow rows={["a", "b", "c", "d"]} />);
+  at(2000);
+  // Under the row kept still, a row arrives: the rows under it glide down from where they were seen.
+  rerender(<ReadBelow rows={["a", "b", "y", "c", "d"]} />);
+  expect(fades).toEqual(["y"]);
+  expect(moves.filter(({ from }) => from !== "translateY(-6px)").map(({ key, from }) => [key, from]))
+    .toEqual([["c", "translateY(-30px)"], ["d", "translateY(-30px)"]]);
+  moves.splice(0); fades.splice(0);
+  // Above it, one arrives: the column moves the list by as much, so none of the rows seen moves.
+  const above = render(<ReadBelow rows={["a", "b", "c", "d"]} />);
+  at(4000);
+  above.rerender(<ReadBelow rows={["x", "a", "b", "c", "d"]} />);
+  expect(fades).toEqual(["x"]);
+  expect(moves.filter(({ from }) => from !== "translateY(-6px)")).toEqual([]);
+});
+
+test("a row arriving where a row went appears as that fades, so the place is never drawn empty", () => {
+  const { at } = stubMotion();
+  const fades: [string, number][] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.opacity !== undefined) fades.push([this.dataset.motionKey ?? "gone", Number(timing.delay ?? 0)]);
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<List rows={["a", "request", "c"]} />);
+  at(2000);
+  // The request goes and its reply comes where it stood, under a new row at the top.
+  rerender(<List rows={["new", "a", "reply", "c"]} />);
+  // The request fades out where it stood as the reply fades in there, both at once.
+  expect(fades.sort()).toEqual([["gone", 0], ["new", 0], ["reply", 0]]);
+});
+
+test("a row taking in the row that stood for it moves from where that stood: nothing fades out over it", () => {
+  const { moves, at } = stubMotion();
+  const fades: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.opacity !== undefined) fades.push(this.dataset.motionKey ?? "gone");
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<List rows={["a", "request", "c"]} />);
+  at(2000);
+  // The reply comes and holds the request it passed on, under a new row at the top.
+  rerender(<List rows={["new", "a", "reply request", "c"]} />);
+  expect(fades).toEqual(["new"]);
+  expect(moves.filter(({ key }) => key === "reply request").map(({ from }) => from)).toEqual(["translateY(-30px)"]);
+});
+
+test("a row taking in two rows moves from the first, and the second fades where it stood", () => {
+  const { at } = stubMotion();
+  const fades: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.opacity !== undefined) fades.push(this.dataset.motionKey ?? "gone");
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<List rows={["a", "first", "second", "c"]} />);
+  at(2000);
+  rerender(<List rows={["new", "a", "reply first second", "c"]} />);
+  expect(fades.sort()).toEqual(["gone", "new"]);
+});
+
+/** A list read below its top, its column holding the row that stood for `key` (by then perhaps taken into another). */
+function ReadAs({ rows, held }: { rows: string[]; held: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows.join()], () => true, root => ({
+    row: [...root.querySelectorAll<HTMLElement>("[data-motion-key]")].find(row => row.dataset.motionKey!.split(" ").includes(held))!, shift: 0, key: held }));
+  return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>;
+}
+
+test("a row taking in two, held as the second it took in, stands where that one stood: the rows under it do not move", () => {
+  const { moves, at } = stubMotion();
+  const fades: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.opacity !== undefined) fades.push(this.dataset.motionKey ?? "gone");
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<ReadAs rows={["a", "first", "second", "c", "d"]} held="second" />);
+  at(2000);
+  rerender(<ReadAs rows={["a", "reply first second", "c", "d"]} held="second" />);
+  expect(moves.filter(({ key }) => key !== "a")).toEqual([]);
+  expect(fades).toEqual(["gone"]);
+});
+
+test("an arriving row's reveal reaches only a little past its top and sides: a clip as large as a screen is drawn so", () => {
+  const { at } = stubMotion();
+  const clips: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    for (const frame of frames) if (frame.clipPath) clips.push(String(frame.clipPath));
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<List rows={["a", "b"]} />);
+  at(2000);
+  rerender(<List rows={["new", "a", "b"]} />);
+  expect(clips.length).toBeGreaterThan(0);
+  for (const clip of clips) {
+    const [top, right, , left] = /inset\(([^)]*)\)/.exec(clip)![1]!.split(/\s+/).map(Number.parseFloat);
+    expect(Math.max(-top!, -right!, -left!)).toBeLessThanOrEqual(24);
+  }
+});
+
+/** The pictures of rows that have gone, as drawn for the fade. */
+const pictures = (scope: ParentNode = document) => [...scope.querySelectorAll<HTMLElement>('[aria-hidden="true"]')].filter(el => el.style.position === "fixed");
+
+test("rows going together are all put where they stood before any is measured, so the page is laid out once", () => {
+  const { at } = stubMotion();
+  const layout = vi.mocked(Element.prototype.getBoundingClientRect), measure = layout.getMockImplementation()!;
+  // How many gone rows stood where they stood each time one of them was measured.
+  const standing: number[] = [];
+  layout.mockImplementation(function (this: Element) {
+    if (this.getAttribute("aria-hidden") === "true") standing.push(pictures().length);
+    return measure.call(this);
+  });
+  const { rerender } = render(<List rows={["a", "b", "c", "d"]} />);
+  at(2000);
+  rerender(<List rows={["a", "d"]} />);
+  expect(standing.length).toBeGreaterThan(1);
+  for (const standingThen of standing) expect(standingThen).toBe(2);
+});
+
+test("a row that goes is put back where it stood when the list scrolls under its picture", () => {
+  const { at } = stubMotion();
+  const layout = vi.mocked(Element.prototype.getBoundingClientRect), measure = layout.getMockImplementation()!;
+  // A box that holds its fixed pictures (some browsers do): scrolling carries them, and a place read off it is off by that.
+  let carried = 0;
+  layout.mockImplementation(function (this: Element) {
+    const box = measure.call(this);
+    if (this.getAttribute("aria-hidden") === "true" && (this as HTMLElement).style.position === "fixed") {
+      const left = (Number.parseFloat((this as HTMLElement).style.left) || 0) + carried;
+      return { ...box, left, x: left, right: left, width: 0 } as DOMRect;
+    }
+    return box;
+  });
+  const { container, rerender } = render(<List rows={["a", "b", "c"]} />);
+  at(2000);
+  rerender(<List rows={["a", "c"]} />);
+  const [picture] = pictures(container);
+  expect(picture).toBeDefined();
+  // The list scrolls under it: put it back before the next frame, across only.
+  const { top } = picture!.style;
+  carried = 200;
+  picture!.parentElement!.dispatchEvent(new Event("scroll"));
+  expect(picture!.style.left).toBe("-200px");
+  expect(picture!.style.top).toBe(top);
+});
+
+test("a row that goes fades in the list's box, over its own ground", () => {
+  const { at } = stubMotion();
+  const { container, rerender } = render(<List rows={["a", "b", "c"]} />);
+  at(2000);
+  rerender(<List rows={["a", "c"]} />);
+  const [picture] = pictures(container);
+  expect(picture).toBeDefined();
+  expect(picture!.parentElement).toBe(container.firstElementChild);
+});
+
+test("rows pushed a screen away by many arriving above fade where they were seen as the new ones fade in", () => {
+  const { moves, at } = stubMotion();
+  const fades: string[] = [], going: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    if (frames[0]!.opacity === 0) fades.push(this.dataset.motionKey!);
+    // A picture going is drawn where it stood, keyed no more, and named by what it shows.
+    if (frames[0]!.opacity === 1) going.push(this.dataset.row!);
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  function Named({ rows }: { rows: string[] }) {
+    const box = useRef<HTMLDivElement>(null);
+    useListMotion(box, [rows.join()]);
+    return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row} data-row={row} />)}</div>;
+  }
+  const { rerender, container } = render(<Named rows={["a", "b"]} />);
+  at(2000);
+  // More than a window's height of rows (30px each) comes in above the two that were seen.
+  const many = Array.from({ length: Math.ceil(window.innerHeight / 30) + 1 }, (_, at) => `n${at}`);
+  rerender(<Named rows={[...many, "a", "b"]} />);
+  const seen = many.filter((_, at) => at * 30 < window.innerHeight + 120);
+  expect(fades).toEqual(seen);
+  // They do not cross the screen: pictures of them fade where they stood, and they stay in the list where they land.
+  expect(moves.filter(({ key }) => key === "a" || key === "b")).toEqual([]);
+  expect(going).toEqual(["a", "b"]);
+  expect([...container.querySelectorAll("[data-motion-key=a], [data-motion-key=b]")].map(each => (each as HTMLElement).dataset.row)).toEqual(["a", "b"]);
+});
+
+test("under reduced motion a change shows at once: no row fades in where nothing else stays drawn", () => {
+  const { at } = stubMotion();
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  const drawn: string[] = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    drawn.push(this.dataset.motionKey ?? "gone");
+    return animate.call(this, frames, timing);
+  } as Element["animate"];
+  const { rerender } = render(<List rows={["a", "request", "b"]} />);
+  at(2000);
+  // Rows filling the window come in above, and a reply comes where the request stood.
+  const many = Array.from({ length: Math.ceil(window.innerHeight / 30) + 1 }, (_, at) => `n${at}`);
+  rerender(<List rows={[...many, "a", "reply", "b"]} />);
+  expect(drawn).toEqual([]);
+});
+
+/** A short list of a work's rows (the work going on, its seats). */
+function Rows({ rows }: { rows: string[] }) {
+  const list = useRef<HTMLDivElement>(null);
+  useRowsMove(list, rows.join());
+  return <div ref={list}>{rows.map(row => <div key={row} data-moving-row={row} />)}</div>;
+}
+
+test("a work's new row comes in as a History row does: fading in, down the shift into its place", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.spyOn(window, "getComputedStyle").mockImplementation(() => ({ getPropertyValue: (name: string) => name === "--motion-shift" ? "6px" : "200ms" }) as CSSStyleDeclaration);
+  const entries: [string, Keyframe[]][] = [];
+  const animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[]) {
+    entries.push([this.dataset.movingRow!, frames]);
+    return { cancel() {}, finished: new Promise(() => {}) } as unknown as Animation;
+  } as unknown as Element["animate"];
+  const { rerender } = render(<Rows rows={["a"]} />);
+  rerender(<Rows rows={["a", "b"]} />);
+  expect(entries).toEqual([["b", [{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }]]]);
+});
+
+/** A list that watches what is drawn into it, its first row holding a disclosure. */
+function Watched({ rows, words }: { rows: string[]; words: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows.join()], undefined, undefined, { watchesDrawing: true });
+  return <div ref={box}>{rows.map(row => <div key={row} data-motion-key={row}>{row === "a" && <div data-disclosure-body>{words}</div>}</div>)}</div>;
+}
+
+test("a row redrawn as the disclosure in it starts to open moves none of the rows: the height is the disclosure's own", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  let now = 0, body = 0, opening = false;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  // Rows of 30px, the first taller by its disclosure's height, one under the other.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const height = this.hasAttribute("data-disclosure-body") ? body : this.hasAttribute("data-motion-key") ? 30 + (this.querySelector("[data-disclosure-body]") ? body : 0) : 0;
+    const at = this.hasAttribute("data-motion-key") ? [...this.parentElement!.children].slice(0, [...this.parentElement!.children].indexOf(this))
+      .reduce((sum, each) => sum + each.getBoundingClientRect().height, 0) : 0;
+    return { top: at, bottom: at + height, height, left: 0, right: 0, width: 0, x: 0, y: at, toJSON() {} } as DOMRect;
+  });
+  // The disclosure's height moves from nothing once it is pressed.
+  const unfolding = { playState: "running", transitionProperty: "height", effect: { target: null as Element | null, getKeyframes: () => [{ height: "0px" }, { height: "100px" }], getComputedTiming: () => ({ endTime: 200, localTime: 16 }) } };
+  vi.spyOn(Element.prototype, "getAnimations").mockImplementation(function (this: Element) {
+    // Asked of the list, its rows and the disclosure itself; what is around the list moves nothing.
+    const inList = this.matches("[data-motion-key], [data-disclosure-body]") || !!this.querySelector(":scope > [data-motion-key]");
+    const disclosure = this.matches("[data-disclosure-body]") ? this : this.querySelector("[data-disclosure-body]");
+    if (!opening || !disclosure || !inList) return [];
+    unfolding.effect.target = disclosure;
+    return [unfolding as unknown as Animation];
+  });
+  const moves: string[] = [];
+  const animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[]) {
+    if (frames[0]!.transform) moves.push(this.dataset.motionKey!);
+    return { playState: "running", cancel() {}, finished: new Promise(() => {}), effect: { getTiming: () => ({}), getComputedTiming: () => ({ progress: 0 }) } } as unknown as Animation;
+  } as unknown as Element["animate"];
+  const { rerender } = render(<Watched rows={["a", "b", "c"]} words="closed" />);
+  now = 2000;
+  // Pressed open, it is a frame on its way when what it holds is drawn again.
+  opening = true; body = 21;
+  rerender(<Watched rows={["a", "b", "c"]} words="open" />);
+  // What is drawn into the list is told after the change (a mutation record).
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(moves).toEqual([]);
+});
+
+/** A card standing on a ground of its own, `tall` px high, over a row; with `news`, a 40px row arrived between them. */
+function Grounded({ tall, news = false }: { tall: number; news?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [tall, news]);
+  return <div ref={box} data-news={news}>
+    <div data-motion-key="card" data-tall={tall} style={{ position: "relative" }}><div data-motion-ground /></div>
+    {news && <div data-motion-key="new" />}
+    <div data-motion-key="row" />
+  </div>;
+}
+
+/** Renders `Grounded`, with each element's place read from its marks, and the moves started on each element. */
+function watchGrounded() {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const list = this.closest("[data-news]"), tall = Number(list?.querySelector("[data-tall]")?.getAttribute("data-tall") ?? 0);
+    const news = list?.getAttribute("data-news") === "true" ? 40 : 0;
+    const [top, height] = this.matches("[data-motion-key=row]") ? [tall + news, 30] : this.matches("[data-motion-key=new]") ? [tall, 40]
+      : this.matches("[data-tall], [data-motion-ground]") ? [0, tall] : [0, 0];
+    return { top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+  });
+  const drawn: { on: string; frames: Keyframe[] }[] = [], runs: { playState: string }[] = [];
+  const animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+    drawn.push({ on: this.dataset.motionKey ?? (this.hasAttribute("data-motion-ground") ? "ground" : this.dataset.motionFoot ? "foot" : "?"), frames });
+    const run = { playState: "running", startTime: null, cancel() {}, finished: new Promise(() => {}), effect: { getTiming: () => timing, getComputedTiming: () => ({ progress: 0 }) } };
+    runs.push(run);
+    return run as unknown as Animation;
+  } as Element["animate"];
+  const view = render(<Grounded tall={30} />);
+  const next = (props: { tall: number; news?: boolean }) => {
+    for (const run of runs) run.playState = "finished";
+    drawn.splice(0);
+    now += 2000;
+    view.rerender(<Grounded {...props} />);
+  };
+  /** The first move on `on` that draws `what`. */
+  const move = (on: string, what: "transform" | "clipPath") => drawn.find(each => each.on === on && each.frames[0]![what] !== undefined)?.frames;
+  return { next, move };
+}
+/** How much of a box's foot a clip `inset(top sides foot …)` hides. */
+const hides = (frame: Keyframe) => Number.parseFloat(String(frame.clipPath).replace(/^inset\(/, "").split(/\s+/)[2]!);
+const moved = (frame: Keyframe) => Number.parseFloat(String(frame.transform).replace(/^translateY\(/, ""));
+
+test("a ground's foot moves with the row under it as the card grows or shrinks, rather than at once", () => {
+  const { next, move } = watchGrounded();
+  // Grown by 20px: the row starts where it stood, and the ground's new 20px are hidden until the row has moved.
+  next({ tall: 50 });
+  expect(moved(move("row", "transform")![0]!)).toBe(-20);
+  expect([hides(move("ground", "clipPath")![0]!), hides(move("ground", "clipPath")!.at(-1)!)]).toEqual([20, 0]);
+  // Shrunk by 20px: the ground is drawn on to where its foot stood (a foot under it), closing up with the row.
+  next({ tall: 30 });
+  expect(moved(move("row", "transform")![0]!)).toBe(20);
+  expect(move("foot", "transform")!.map(moved)).toEqual([0, -20]);
+  // Grown again once that has ended: the foot it had is no part of what is drawn now.
+  next({ tall: 50 });
+  expect(hides(move("ground", "clipPath")![0]!)).toBe(20);
+});
+
+test("a row arriving under a card at the same time is neither held behind an empty gap nor drawn over by the card", () => {
+  const { next, move } = watchGrounded();
+  // Grown by 20px as a 40px row arrives under it: the row under both comes down 60px.
+  next({ tall: 50, news: true });
+  const ground = move("ground", "clipPath")!;
+  expect(hides(ground[0]!)).toBe(20);
+  // All of it shows once the row under has come the arriving row's 40px of its 60px, not only as that row lands.
+  expect(ground.find(frame => hides(frame) === 0)!.offset).toBeCloseTo(1 - 40 / 60);
+  // Shrunk by 100px as that row arrives anew: the row shows at once under the card, so no foot is drawn behind it.
+  next({ tall: 130 });
+  next({ tall: 30, news: true });
+  expect(move("foot", "transform")).toBeUndefined();
+});
+
+test("continuous ResizeObserver ticks during a height transition skip per-frame measurement and settle once on transitionend", () => {
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { moves, at } = stubMotion();
+  const callbacks: ResizeObserverCallback[] = [];
+  const Resize = globalThis.ResizeObserver;
+  onTestFinished(() => { globalThis.ResizeObserver = Resize; });
+  globalThis.ResizeObserver = class {
+    constructor(cb: ResizeObserverCallback) { callbacks.push(cb); }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  let body = 0;
+  const layout = vi.mocked(Element.prototype.getBoundingClientRect);
+  layout.mockImplementation(function (this: Element) {
+    if (this.hasAttribute("data-motion-key")) {
+      const siblings = [...this.parentElement!.children];
+      const index = siblings.indexOf(this);
+      const height = 30 + (index === 0 ? body : 0);
+      const top = index === 0 ? 0 : 30 + body + (index - 1) * 30;
+      return { top, bottom: top + height, height, left: 0, right: 300, width: 300, x: 0, y: top, toJSON() {} } as DOMRect;
+    }
+    const total = 90 + body;
+    return { top: 0, bottom: total, height: total, left: 0, right: 300, width: 300, x: 0, y: 0, toJSON() {} } as DOMRect;
+  });
+
+  const { container, rerender } = render(<Watched rows={["a", "b", "c"]} words="closed" />);
+  const root = container.firstElementChild as HTMLElement;
+  const disclosure = container.querySelector<HTMLElement>("[data-disclosure-body]")!;
+  layout.mockClear();
+
+  // Simulate 10 animation frames of a height transition resizing the list without calling getBoundingClientRect.
+  for (let step = 1; step <= 10; step++) {
+    body = step * 10;
+    for (const cb of callbacks) {
+      cb([{
+        target: root,
+        borderBoxSize: [{ blockSize: 90 + body, inlineSize: 300 }],
+        contentRect: { height: 90 + body, width: 300 },
+      } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+    }
+  }
+  expect(layout).not.toHaveBeenCalled();
+
+  // Once the height transition ends, spots settle in a single measure pass (root + 3 items).
+  const end = new Event("transitionend", { bubbles: true });
+  Object.defineProperty(end, "propertyName", { value: "height" });
+  disclosure.dispatchEvent(end);
+  expect(layout).toHaveBeenCalledTimes(4);
+
+  // Subsequent list changes animate cleanly from the settled post-transition positions.
+  at(2000);
+  rerender(<Watched rows={["a", "new", "b", "c"]} words="closed" />);
+  expect(moves.filter(({ key }) => key === "b" || key === "c").map(({ key, from }) => [key, from])).toEqual([
+    ["b", "translateY(-30px)"],
+    ["c", "translateY(-30px)"],
+  ]);
+
+  // A new row arriving while another row's height transition is still dirty keeps its own arrival animation,
+  // and a second arrival in the same frame does not reuse stale pre-height-change coordinates for existing rows.
+  moves.length = 0;
+  body = 140;
+  for (const cb of callbacks) {
+    cb([{
+      target: root,
+      borderBoxSize: [{ blockSize: 120 + body, inlineSize: 300 }],
+      contentRect: { height: 120 + body, width: 300 },
+    } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+  }
+  at(2500);
+  rerender(<Watched rows={["arrived", "a", "new", "b", "c"]} words="closed" />);
+  expect(moves.some(({ key }) => key === "arrived")).toBe(true);
+  moves.length = 0;
+  rerender(<Watched rows={["arrived2", "arrived", "a", "new", "b", "c"]} words="closed" />);
+  expect(moves.find(({ key }) => key === "b")?.from).toBe("translateY(-30px)");
+});
+
+test("mutations inside existing rows during initial settling defer re-measurement instead of forcing layout per mutation", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { at } = stubMotion();
+  const layout = vi.mocked(Element.prototype.getBoundingClientRect);
+
+  const { rerender } = render(<Watched rows={["a", "b", "c"]} words="v0" />);
+  layout.mockClear();
+
+  at(50);
+  for (const words of ["v1", "v2", "v3"]) {
+    rerender(<Watched rows={["a", "b", "c"]} words={words} />);
+    await Promise.resolve();
+  }
+  expect(layout).not.toHaveBeenCalled();
+
+  vi.advanceTimersByTime(150);
+  expect(layout).toHaveBeenCalledTimes(4);
 });

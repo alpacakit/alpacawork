@@ -236,14 +236,41 @@ function TaskVideoSource({ src, className, frameClassName, controls = true, view
   </>;
 }
 
+type VideoPosterProps = { src: string; className?: string; badge?: boolean; onError?: () => void };
+
 /** A still first frame for the file sheet, attachment card, and neighbouring slide. */
-export function VideoPoster({ src, className, badge = true, onError }: { src: string; className?: string; badge?: boolean; onError?: () => void }) {
+export function VideoPoster(props: VideoPosterProps) {
+  return <VideoPosterSource key={props.src} {...props} />;
+}
+
+function VideoPosterSource({ src, className, badge = true, onError }: VideoPosterProps) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [captured, setCaptured] = useState(false);
   const [duration, setDuration] = useState<number>();
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const frameClassName = "size-full object-contain pointer-events-none";
+  const capture = (event: { currentTarget: HTMLVideoElement }) => {
+    const video = event.currentTarget;
+    const frame = canvas.current;
+    if (!frame || video.seeking || video.readyState < video.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight)
+      return;
+    const context = frame.getContext("2d");
+    if (!context) return;
+    frame.width = video.videoWidth;
+    frame.height = video.videoHeight;
+    try { context.drawImage(video, 0, 0); }
+    catch { return; } // Keep the native preview if the frame cannot be copied.
+    setCaptured(true);
+    // This player exists only for the still. Opening the file mounts a separate player.
+    video.removeAttribute("src");
+    video.load();
+  };
   return <span className={cn("relative block overflow-hidden bg-black", className)}>
-    <TaskVideo src={src} controls={false} tabIndex={-1} aria-hidden="true" className="size-full object-contain pointer-events-none"
-      onLoadedMetadata={event => setDuration(event.currentTarget.duration)} onError={() => { setFailedSrc(src); onError?.(); }} />
-    {badge && failedSrc !== src && <span aria-hidden="true" className="absolute bottom-1 left-1 flex items-center gap-1 rounded bg-scrim/70 px-1 py-0.5 text-xs leading-none tabular-nums text-white">
+    {!captured && <TaskVideo src={src} controls={false} tabIndex={-1} aria-hidden="true" className={frameClassName}
+      onLoadedMetadata={event => setDuration(event.currentTarget.duration)} onLoadedData={capture} onSeeked={capture}
+      onError={() => { setFailed(true); onError?.(); }} />}
+    <canvas ref={canvas} hidden={!captured} aria-hidden="true" className={frameClassName} />
+    {badge && !failed && <span aria-hidden="true" className="absolute bottom-1 left-1 flex items-center gap-1 rounded bg-scrim/70 px-1 py-0.5 text-xs leading-none tabular-nums text-white">
       <span>▶</span>{duration !== undefined && Number.isFinite(duration) ? durationText(duration) : null}
     </span>}
   </span>;

@@ -35,10 +35,10 @@ const subscription = (endpoint = FCM) => ({ endpoint, expirationTime: null, keys
 const noticeCases = [
   { reason: 'review', ja: '要確認', en: 'Please review', shortJa: '確認待ち', shortEn: 'Review' },
   { reason: 'question', ja: '要回答', en: 'Please answer', shortJa: '回答待ち', shortEn: 'Question' },
-  { reason: 'limit', ja: '上限で停止・続けるか決めてください', en: 'Stopped at the wake limit. Decide whether to continue', shortJa: '上限で停止', shortEn: 'At limit' },
-  { reason: 'unconfirmed', ja: '届いたか不明・確かめてください', en: 'A request may not have arrived. Please check', shortJa: '届いたか不明', shortEn: 'Unconfirmed' },
-  { reason: 'blocked', ja: '起動できず・理由を確かめてください', en: "Couldn't wake the agent. Please check why", shortJa: '起動できず', shortEn: "Couldn't wake" },
-  { reason: 'failed', ja: 'エラーで停止・やり直すか決めてください', en: 'Stopped by an error. Decide whether to retry', shortJa: 'エラー', shortEn: 'Error' },
+  { reason: 'limit', ja: '上限で止まりました。続けるか決めてください', en: 'Stopped at the limit. Decide whether to continue', shortJa: '上限で停止', shortEn: 'At limit' },
+  { reason: 'unconfirmed', ja: '届いたか分かりません。確かめてください', en: 'A request may not have arrived. Please check', shortJa: '届いたか不明', shortEn: 'Unconfirmed' },
+  { reason: 'blocked', ja: '起動できませんでした。理由を確認してください', en: 'Could not start the agent. Check why', shortJa: '起動失敗', shortEn: 'Launch failed' },
+  { reason: 'failed', ja: 'エラーで止まりました。続けるか止めるか決めてください', en: 'Stopped by an error. Decide whether to continue or stop', shortJa: 'エラー', shortEn: 'Error' },
   { reason: 'done', ja: '完了', en: 'Completed', shortJa: '完了', shortEn: 'Completed' },
   { reason: 'stopped', ja: '中止', en: 'Stopped', shortJa: '中止', shortEn: 'Stopped' },
 ] as const;
@@ -59,10 +59,10 @@ describe('Task notices', () => {
       { ...record('LQ', at, null, 'Which one?'), kind: 'asked', actor: { kind: 'placement', placementId: 'P1' },
         description: 'Pick one', askedTo: null, decide: [{ decide_kind: 'choose', decide_question: 'Which one?' }] }]);
     const cases: [UserBall, string][] = [[userBall('review', 'L2', at), 'Please review: Please review'], [userBall('question', 'LQ', at), 'Please answer: Which one?'],
-      [userBall('limit', 'limit:RET1', at), 'Stopped at the wake limit. Decide whether to continue'],
+      [userBall('limit', 'limit:RET1', at), 'Stopped at the limit. Decide whether to continue'],
       [userBall('unconfirmed', 'uncertain:RET2', at), 'A request may not have arrived. Please check'],
-      [userBall('blocked', 'too_deep:RET3', at), "Couldn't wake the agent. Please check why"],
-      [userBall('failed', 'L2', at), 'Stopped by an error. Decide whether to retry: Please review']];
+      [userBall('blocked', 'too_deep:RET3', at), 'Could not start the agent. Check why'],
+      [userBall('failed', 'L2', at), 'Stopped by an error. Decide whether to continue or stop: Please review']];
     for (const [ball, body] of cases) {
       const balls = { T2: ball };
       assert.deepEqual([...holdingKeys([waiting], balls).keys()], [`T2:${ball.key}`]);
@@ -506,14 +506,14 @@ describe('serve', () => {
     await assert.rejects(startServer(root, 0, { publicHost: 'Bad Host', pushSender: sender }), /public-host/);
   });
 
-  test('the installed app name and launch colors come from workspace settings, the saved theme and CSS', async () => {
+  test('the installed app name is the product name and launch colors come from the saved theme and CSS', async () => {
     const app = await server();
     const base = new URL(app.url).origin;
     const colors = JSON.parse(readFileSync(join(import.meta.dirname, '../apps/backend/public/pwa-colors.json'), 'utf8')) as { light: string; dark: string };
     const initial = await (await fetch(base + '/manifest.webmanifest')).json() as Record<string, unknown>;
-    // The app takes the title of a workspace's only project: setup names it Sample Project.
-    assert.equal(initial.name, 'Sample Project');
-    assert.equal(initial.short_name, initial.name);
+    // The installed app is always alpacawork: a workspace's project title never becomes its name.
+    assert.equal(initial.name, 'alpacawork');
+    assert.equal(initial.short_name, 'alpacawork');
     assert.equal(initial.theme_color, colors.light);
     assert.equal(initial.background_color, colors.light);
     assert.equal(initial.display, 'standalone');
@@ -524,14 +524,14 @@ describe('serve', () => {
     finally { control.close(); }
     const html = await (await fetch(base + '/')).text();
     assert.match(html, /<title>alpacawork<\/title>/);
-    assert.match(html, /name="apple-mobile-web-app-title" content="North &amp; South &lt;Work&gt;"/);
+    assert.match(html, /name="apple-mobile-web-app-title" content="alpacawork"/);
     assert.match(html, new RegExp(`name="theme-color" media="\\(prefers-color-scheme: dark\\)" content="${colors.dark}"`));
     // The installed app keeps the manifest's colours, so they follow the saved theme, not one visit's choice.
     const settings = createPersonSettings(root);
     await settings.set('theme', 'dark', (await settings.get()).revision);
     const dark = await (await fetch(base + '/manifest.webmanifest')).json() as Record<string, unknown>;
-    assert.equal(dark.name, 'North & South <Work>');
-    assert.equal(dark.short_name, dark.name);
+    assert.equal(dark.name, 'alpacawork');
+    assert.equal(dark.short_name, 'alpacawork');
     assert.equal(dark.theme_color, colors.dark);
     assert.equal(dark.background_color, colors.dark);
     // A reload starts in the saved theme, so the page and the window's bar do not show the OS's theme first.
@@ -541,13 +541,6 @@ describe('serve', () => {
     // An old page's per-visit address no longer picks the colour.
     const stale = await (await fetch(base + '/manifest.webmanifest?theme=light')).json() as Record<string, unknown>;
     assert.equal(stale.theme_color, colors.dark);
-
-    const renamed = new ControlStore(root);
-    try { renamed.write(db => db.prepare("UPDATE tasks SET title=? WHERE kind='project' AND parent_id IS NULL").run('Team __PWA_LIGHT__')); }
-    finally { renamed.close(); }
-    const literal = await (await fetch(base + '/')).text();
-    assert.match(literal, /<title>alpacawork<\/title>/);
-    assert.match(literal, /name="apple-mobile-web-app-title" content="Team __PWA_LIGHT__"/);
     // Settings that cannot be read still open the page, which shows that failure itself.
     writeFileSync(join(root, '.alpacawork', 'personal-settings.json'), '{broken');
     const unreadable = await fetch(base + '/');

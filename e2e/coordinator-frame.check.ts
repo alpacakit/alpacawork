@@ -67,6 +67,32 @@ test('by the keys alone: the grip moves it, Alt sizes it and opens the conversat
   expect(await kept(page)).toBeNull();
 });
 
+// A double press on an edge gives its first size back: pressed without dragging, the edge is still what is pressed.
+test('a double press on the far edge gives the conversation its first height back', async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  await open(page, runtime, '?agent=1');
+  await openCoordinator(page); await settleMotion(page);
+  const first = (await panel(page).boundingBox())!.height;
+  await page.locator('[data-coordinator-panel] [data-frame-grip]').focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(async () => Math.round((await panel(page).boundingBox())!.height)).toBe(Math.round(first + 24));
+  await page.locator('[data-frame-edge="far"]').dblclick();
+  await expect.poll(async () => (await kept(page))?.height).toBeNull();
+  await expect.poll(async () => Math.round((await panel(page).boundingBox())!.height)).toBe(Math.round(first));
+});
+
+// A press on the folded line that wavers less than a move is still a press on it: it opens the input.
+test('pressed with a little waver, the folded line still opens the input', async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  await open(page, runtime, '?agent=1');
+  const write = page.locator('[data-coordinator-write]');
+  await expect(write).toBeVisible();
+  const at = (await write.boundingBox())!, x = at.x + at.width / 2, y = at.y + at.height / 2;
+  await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x + 3, y); await page.mouse.up();
+  await expect(page.locator('[data-one-input]')).toBeVisible();
+});
+
 // Following the end of a conversation of short exchanges, a hand sizing it (its height, or its width, which wraps the
 // words anew) keeps the latest words where the pane draws them: each frame's new size is followed at once. A glide
 // started on every frame drew the words where they had been, and they shook under the edge.
@@ -121,6 +147,12 @@ for (const phone of [false, true]) test.describe(phone ? 'a phone sheet' : 'a co
   if (phone) test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test(`held by the hand, the conversation's height moves no room behind it; let go, the room is the height it rests at${phone ? ' (phone)' : ''}`, async ({ page, runtime }) => {
     configureCoordinator(runtime.root);
+    // What the app renders (React's commits), counted while the hand moves a computer's frame.
+    if (!phone) await page.addInitScript(() => {
+      (window as any).commits = 0;
+      Object.defineProperty(window, '__REACT_DEVTOOLS_GLOBAL_HOOK__', { value: { renderers: new Map(), supportsFiber: true, isDisabled: false,
+        checkDCE() {}, inject() { return 1; }, onCommitFiberRoot() { (window as any).commits++; }, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {}, onScheduleFiberRoot() {} } });
+    });
     await open(page, runtime, '?agent=1');
     // Opening it starts the background warm-up, whose "Starting the coordinator" pulse lasts as long as that runs: what
     // is measured here is the frame's own finite motion, so the wait is for that (finiteOnly), the pulse ambient.
@@ -134,10 +166,20 @@ for (const phone of [false, true]) test.describe(phone ? 'a phone sheet' : 'a co
       ? cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: to }] })
       : type === 'touchStart' ? (await page.mouse.move(x, to), page.mouse.down()) : type === 'touchEnd' ? page.mouse.up() : page.mouse.move(x, to);
     await press('touchStart', y);
-    for (let by = 20; by <= 100; by += 20) await press('touchMove', y + by);
+    await press('touchMove', y + 20);
+    // Held, each move of a computer's frame is drawn where it is asked, with nothing rendered for it: a render of the
+    // whole card on every move came late and uneven under the hand.
+    if (!phone) {
+      expect(await page.evaluate(() => (window as any).commits)).toBeGreaterThan(0);
+      await page.evaluate(() => { (window as any).commits = 0; });
+    }
+    for (let by = 40; by <= 100; by += 20) await press('touchMove', y + by);
     // Held: it is drawn shorter, and the room behind it is still the one it rested at.
     await expect.poll(async () => Math.round(tall - (await panel(page).boundingBox())!.height)).toBe(100);
     expect(await dock(page)).toBe(rested);
+    if (!phone) expect(await page.evaluate(() => (window as any).commits)).toBe(0);
+    // Held, nothing under the pointer is pointed at (the hand's cover alone is), so its moves across the frame's edges restyle nothing.
+    if (!phone) expect(await page.evaluate(() => document.querySelectorAll('body :hover:not([data-hand-cover])').length)).toBe(0);
     // Let go where it is held (still, so no flick): it rests at that height, and the room follows it once.
     await page.waitForTimeout(200);
     await press('touchEnd', y + 100);
@@ -203,9 +245,15 @@ test('against the details window, the edge between them sizes both', async ({ pa
   const gap = (await edge.boundingBox())!;
   const y = gap.y + gap.height / 2;
   expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-window-width]'), { x: gap.x + gap.width / 2, y })).toBe(true);
+  const keptWidth = () => page.evaluate(() => JSON.parse(localStorage.getItem('alpacawork.coordinatorFrame')!).width);
   await page.mouse.move(gap.x + gap.width / 2, y); await page.mouse.down();
-  await page.mouse.move(gap.x + gap.width / 2 + 120, y, { steps: 6 }); await page.mouse.up();
+  await page.mouse.move(gap.x + gap.width / 2 + 120, y, { steps: 6 });
+  // Held, the edge sizes the conversation as it is drawn; what is kept (which the card renders) waits for the let go.
+  await expect.poll(async () => (await across()).right).toBe(start.right + 120);
+  expect(await keptWidth()).toBe(560);
+  await page.mouse.up();
   await expect.poll(across).toEqual({ reader: start.reader + 120, left: start.left, right: start.right + 120 });
+  await expect.poll(keptWidth).toBe(680);
   // Widened past the conversation's least, the reader pushes it to the window's left; brought back in the same drag,
   // the conversation is as it was, as wide as it was.
   const sized = await across(), x = gap.x + gap.width / 2 + 120;
@@ -214,4 +262,32 @@ test('against the details window, the edge between them sizes both', async ({ pa
   await expect.poll(async () => (await across()).left).toBe(16);
   await page.mouse.move(x, y, { steps: 10 }); await page.mouse.up();
   await expect.poll(across).toEqual(sized);
+});
+
+// Held, the frame is the hand's: another tab keeping it elsewhere does not change the end it is drawn by, and the window
+// left (its let go may never come) gives up what was held, leaving nothing over the page.
+test('held, the frame stays the hand\'s until it is let go or the window is left', async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  await open(page, runtime, '?agent=1');
+  const frame = { side: 'right', x: 16, edge: 'top', y: 12, width: 560, height: 400 };
+  await page.evaluate(value => localStorage.setItem('alpacawork.coordinatorFrame', JSON.stringify(value)), frame);
+  await open(page, runtime, '?agent=1');
+  await openCoordinator(page); await settleMotion(page);
+  const end = () => page.locator('[data-frame-edge-end]').getAttribute('data-frame-edge-end');
+  expect(await end()).toBe('top');
+  const at = await box(page, '[data-frame-edge="far"]'), x = at.x + at.width / 2, y = at.y + at.height / 2;
+  await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x, y - 20, { steps: 4 });
+  await expect(page.locator('[data-hand-cover]')).toHaveCount(1);
+  await page.evaluate(value => {
+    localStorage.setItem('alpacawork.coordinatorFrame', JSON.stringify(value));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'alpacawork.coordinatorFrame', storageArea: localStorage }));
+  }, { ...frame, edge: 'bottom' });
+  // Rendered for the other tab's frame (with no move of the hand since), it is still drawn by the end the hand holds.
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await end()).toBe('top');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(page.locator('[data-hand-cover]')).toHaveCount(0);
+  expect(await end()).toBe('bottom');
+  await page.mouse.up();
 });

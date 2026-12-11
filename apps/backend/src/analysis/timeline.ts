@@ -1,3 +1,4 @@
+import { placedLaunchModel } from '../control/placement-launch-values.js';
 import type { AnalysisDeliverable } from '@alpacawork/contract/analysis';
 import type { RunCompaction } from '@alpacawork/contract/run';
 import type { RunSummary } from '@alpacawork/contract/run-summary';
@@ -394,11 +395,11 @@ export function marks(records: TraceRecords): AnalysisMark[] {
         result.push({ ...base, kind: 'question-withdrawn', question: entry.questionId, log: entry.id });
       else if (entry.kind === 'reported')
         result.push({ ...base, kind: 'report', log: entry.id, state: stateAfter(entry), title: entry.title, taken: decisionAt(entry)?.taken ?? null });
-      else if (entry.kind === 'responsible_changed' || entry.kind === 'placement_changed')
+      else if (entry.kind === 'responsible_changed' || entry.kind === 'placement_changed') {
+        const { modelId: model, effort } = placedLaunchModel(entry);
         result.push({ ...base, kind: 'assigned', log: entry.id, role: entry.placementEffect === 'responsible' ? 'owner' : entry.placementEffect ?? null,
-          model: entry.launchValues?.model ?? null, effort: entry.launchValues?.effort ?? null,
-          placed: entry.reason?.placed ?? null, taken: decisionAt(entry)?.taken ?? null });
-      else if (entry.kind === 'moved') result.push({ ...base, kind: 'moved', log: entry.id });
+          model, effort, placed: entry.reason?.placed ?? null, taken: decisionAt(entry)?.taken ?? null });
+      } else if (entry.kind === 'moved') result.push({ ...base, kind: 'moved', log: entry.id });
       const trigger = entry.reason?.trigger ?? null;
       const { fields, direction } = records.valueChanges.get(entry.id) ?? { fields: [], direction: false };
       if (fields.length || entry.kind === 'body_updated' && entry.changedFields?.some(field => field === 'values' || field === 'body'))
@@ -433,15 +434,6 @@ export function marks(records: TraceRecords): AnalysisMark[] {
       at: iso(stop.at), run: run.id, seconds: stop.seconds, signal: stop.signal }));
   }
   return [...result, ...changeMarks(records).filter(mark => mark.kind !== 'change' || shown.has(records.runs.find(run => run.id === mark.run)!.task))];
-}
-
-/** The screen's address of a scene: the task's timeline, at an instant or on a finding. */
-export function sceneUrl(task: string, scope: AnalysisTraceScope, scene: { at?: number | string; finding?: string } = {}) {
-  const params = new URLSearchParams({ task, tab: 'analysis' });
-  if (scope === 'subtree') params.set('scope', 'subtree');
-  if (scene.at !== undefined) params.set('at', typeof scene.at === 'number' ? iso(scene.at) : scene.at);
-  if (scene.finding) params.set('finding', scene.finding);
-  return `/?${params}`;
 }
 
 const HISTORY_LINES = 5;

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
 import { compileAgentSetting, defaultAgentSetting, prepareAgentLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract';
-import { RUN_FILES } from '@alpacawork/contract/run';
+import { RUN_FILES, runOutputSpeed } from '@alpacawork/contract/run';
+import { OutputActivityReader, readRunActivity } from '@alpacawork/backend/test-dist/runs/activity.js';
 import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
 import { spawnBridge } from './helpers/bridge-process.ts';
 
@@ -13,7 +15,7 @@ const entry = join(import.meta.dirname, '../apps/agent-cli/dist/cli.js');
 const peer = new URL('./fixtures/fake-opencode.mjs', import.meta.url).href;
 const sessionId = 'ses_alpacawork_fixture';
 
-function launch(t: TestContext, session?: string) {
+function launch(t: TestContext, session?: string, instructions?: string) {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-opencode-'));
   const binary = join(root, 'opencode');
   const result = join(root, RUN_FILES.resultTemp);
@@ -26,10 +28,22 @@ function launch(t: TestContext, session?: string) {
     previous: { adapter: 'opencode', values: { model: 'local/model#review' } } }
     : { mode: 'start', path: process.env.PATH! });
   const [, kind, ...args] = resolveAgentLaunchArgv(planned.launch, { result, ...(session ? { session } : {}) });
-  const bridge = spawnBridge(t, [entry, kind!, '--command', binary, ...args], { cwd: root });
+  const bridge = spawnBridge(t, [entry, kind!, '--command', binary, ...args, ...instructions ? ['--instructions', instructions] : []], { cwd: root,
+    // OpenCode reads its inline configuration as JSONC.
+    ...instructions ? { env: { ...process.env, OPENCODE_CONFIG_CONTENT: '{ // the user\'s own\n "instructions": ["CONTRIBUTING.md"],\n}' } } : {} });
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return { ...bridge, root, result, log };
 }
+
+test('OpenCode reads alpacawork\'s system instructions file after the instructions it already has', { timeout: 15_000 }, async t => {
+  const h = launch(t, undefined, '/run/instructions/AGENTS.md');
+  h.send('first', 'first');
+  await h.until(rows => rows.some(row => row.type === 'turn.completed'));
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  const [call] = readFileSync(h.log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(call.instructions, ['CONTRIBUTING.md', '/run/instructions/AGENTS.md']);
+});
 
 test('OpenCode takes queued instructions in order and records the final answer and tool result', { timeout: 15_000 }, async t => {
   const h = launch(t);
@@ -55,6 +69,21 @@ test('OpenCode takes queued instructions in order and records the final answer a
   assert.match(activity.find(event => event.kind === 'tool_end')?.outcome?.output?.text ?? '', /Review the tool permission in OpenCode/);
 });
 
+test('OpenCode keeps the times of steps printed together at the end, so their counts are not squeezed', { timeout: 15_000 }, async t => {
+  const h = launch(t);
+  h.send('one', 'batched');
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  writeFileSync(join(h.root, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
+  new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.opencode).poll(h.root);
+  const speed = runOutputSpeed([readRunActivity(h.root)?.output], Math.floor(Date.now() / 1000) + 1);
+  assert.equal(speed?.rate, 91);
+  const rows = h.events().filter(event => event.type === 'model.output');
+  assert.deepEqual(rows.map(row => row.tokens), [1000, 1000]);
+  // Each count covers its own ten seconds, not the single read that printed both at the end.
+  assert.equal(rows[0]!.span.endedAt, rows[1]!.span.startedAt);
+});
+
 test('OpenCode saves the response after background work ends', { timeout: 15_000 }, async t => {
   const h = launch(t, sessionId);
   h.send('one', 'first');
@@ -75,5 +104,31 @@ test('OpenCode stops before transfer for a missing session and records failures 
     assert.equal(existsSync(h.log), session === sessionId);
     assert.equal(existsSync(h.result), false);
     assert.equal(h.events().some(event => event.type === 'turn.completed'), false);
+  }
+});
+
+test('OpenCode reports the Go allowance of the signed-in workspace, and no figures for any other answer', { timeout: 30_000 }, t => {
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-opencode-limits-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const binary = join(root, 'opencode'), answer = join(root, 'usage.json');
+  writeFileSync(binary, `#!${process.execPath}\nawait import(${JSON.stringify(peer)});\n`, { mode: 0o700 });
+  const read = (data?: unknown) => {
+    if (data === undefined) rmSync(answer, { force: true });
+    else writeFileSync(answer, JSON.stringify({ location: { directory: root }, data }));
+    return spawnSync(process.execPath, [entry, 'opencode', '--command', binary, '--limits'], { cwd: root, encoding: 'utf8', timeout: 10_000 });
+  };
+  const workspace = { id: 'wrk_fixture', name: 'Synthetic workspace', usageURL: 'https://example.invalid/usage' };
+  const meter = (percent: number, limited = false) => ({ percent, limited, resetsAt: Date.parse('2026-12-08T10:00:00Z') });
+  const go = { rolling: meter(0), weekly: meter(42.5), monthly: meter(99, true) };
+  const known = read({ workspace, go, budgets: [] });
+  assert.equal(known.status, 0, known.stderr);
+  const window = (kind: string, usedPercent: number) => ({ kind, minutes: null, model: null, usedPercent, resetsAt: '2026-12-08T10:00:00.000Z' });
+  assert.deepEqual(JSON.parse(known.stdout), { account: null, windows: [window('session', 0), window('weekly', 42.5), window('monthly', 100)] });
+  // Signed out, without Go, a damaged meter, and a CLI without the endpoint.
+  for (const data of [null, { workspace, budgets: [] }, { workspace, go: { ...go, weekly: meter(-1) }, budgets: [] }, undefined]) {
+    const unknown = read(data);
+    assert.equal(unknown.status, 2);
+    assert.equal(unknown.stdout, '');
+    assert.doesNotMatch(unknown.stderr, /wrk_fixture|Synthetic workspace/);
   }
 });

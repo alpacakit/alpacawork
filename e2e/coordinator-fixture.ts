@@ -36,9 +36,9 @@ export const fakeCoordinatorArgv = [process.execPath, new URL('./fixture/fake-co
  * real coordinator is, it uses the profile's start/resume. The agents already
  * configured stay, for the Tasks' Runs. Before serve starts it is a `start` preparation; after, serve writes it.
  */
-export function startFakeCoordinator(root: string): void {
+export function startFakeCoordinator(root: string, { showTaskWork = false } = {}): void {
   const config: { agents?: Record<string, unknown> } = parse(readFileSync(join(root, 'config.yaml'), 'utf8'));
-  installAgentStub(root, 'claude', fakeCoordinatorArgv);
+  installAgentStub(root, 'claude', showTaskWork ? [...fakeCoordinatorArgv, '--show-task-work'] : fakeCoordinatorArgv);
   writeFixtureConfig(root, stringify({ ...config, agents: {
     'fake-coordinator': fixtureAgentSetting('claude'), ...config.agents,
   } }, { lineWidth: 0 }));
@@ -151,7 +151,7 @@ export async function revealReplies(page: Page) {
   await expect(panel.locator('[data-coordinator-turn]').last()).toBeVisible();
   const row = panel.locator('[data-earlier=folded]');
   if (await row.count()) {
-    await row.locator('button[aria-expanded]').click();
+    await row.locator('[data-earlier-open]').click();
     await expect(panel.locator('[data-earlier]')).toHaveCount(0);
   }
 }

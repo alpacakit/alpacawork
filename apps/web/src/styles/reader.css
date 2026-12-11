@@ -24,55 +24,104 @@
  * still be pressed, and what is brought into view keeps clear of it (--day-over). The reader's content is its
  * own stack, so a divider pushed out goes under the phone's reading header, not over it; a day's rows are their own
  * stack too (isolate), so what stands raised inside a row (a video's controls) passes under the divider, not over it. */
-[data-report-feed] { --day-head: 1.5rem; --day-over: 0px; }
-/* The room above a headed day is outside it, so its divider stands where its day starts (the list motion places it so). */
-[data-day]:has(> .day-head) { --day-over: var(--day-head); margin-top: 0.75rem; }
-/* First in the column, it stands under the column's own room at the top, with none of its own. */
-[data-day]:first-child:has(> .day-head) { margin-top: 0; }
+[data-report-feed] {
+  --day-head: 1.5rem;
+  --day-over: 0px;
+  --day-clear: 0px;
+  --history-sticky-edge: -0.5rem;
+}
+.reader-reading:has([data-reader-header="hidden"]) [data-report-feed] {
+  @variant narrow {
+    --history-sticky-edge: calc(-0.5rem - var(--reader-header-h, 0px));
+  }
+}
+/* Keep the divider nearer the rows it heads, and let its rail reach back through the gap to the previous day. */
+[data-day]:has(> .day-head) {
+  --day-gap: 0.75rem;
+  --day-over: var(--day-head);
+  --day-clear: calc(var(--day-head) + 0.5rem);
+  margin-top: var(--day-gap);
+}
+/* The first day starts under the column's own padding. */
+[data-day]:first-child { --day-gap: 0px; }
 /* A History record out of sight is not drawn: a disclosure moving above it moves it, and drawing every record of a long
  * History again on each frame of that move held the frame up. Seen, a record is drawn as ever; its rail mark stands
- * over its left edge, so what it draws may reach a little past it. Never drawn yet, it holds a two-line record's room,
- * so while a read position is put back by its pixel (data-placing, reading-restoration) every record is drawn: once
- * drawn, each keeps its own height out of sight. Where the clip margin is not supported (Safari), skipping would cut off
- * the rail line and hand-over head standing just outside a row, so rows are drawn whole there. */
+ * over its left edge, so what it draws may reach a little past it. One in the column or within a screen of it is marked
+ * near (near-rows.ts) and drawn: skipped, its words take no pointer, so a link or button in it could not be pressed, and
+ * its first layout would come a frame late. Drawn, it keeps the containment an in-sight auto record has: without it,
+ * every record crossing the near edge changes the paint structure and is painted again with what stands around it. The
+ * clip margin above keeps the rail mark under that paint containment too. Never drawn yet, it holds a two-line record's
+ * room, so while a read position is put back by its pixel (data-placing, reading-restoration) every record is drawn:
+ * once drawn, each keeps its own height out of sight. Where the clip margin is not supported (Safari), skipping would
+ * cut off the rail mark standing just outside a row, so rows are drawn whole there, without containment. */
 @supports (overflow-clip-margin: 1rem) {
   [data-report-feed] li.history-row { content-visibility: auto; contain-intrinsic-size: auto 4rem; overflow-clip-margin: 1rem; }
+  [data-report-feed] li.history-row[data-near] { content-visibility: visible; contain: layout style paint; }
 }
-[data-placing] [data-report-feed] li.history-row { content-visibility: visible; }
-/* Every timeline destination clears only the bands actually shown over its scrollport: its own day's divider, if any. */
-[data-report-feed] :is([data-report-key], [data-folded-report], button[aria-expanded]) { scroll-margin-top: var(--day-over); }
-.reader-reading:has([data-reader-header="shown"]) [data-report-feed] :is([data-report-key], [data-folded-report], button[aria-expanded]) {
-  @variant narrow { scroll-margin-top: calc(var(--reader-header-h, 0px) + var(--day-over)); }
+/* A record drawn for another reason (a read position being put back, an open work row) is drawn as it was before the
+ * near mark, with no containment: the near rule has the same specificity and stands above, so contain: none wins. */
+[data-placing] [data-report-feed] li.history-row, [data-report-feed] li.history-row[data-open-work] { content-visibility: visible; contain: none; }
+/* Every timeline destination clears only the bands actually shown over its scrollport: the reader header,
+ * its own day's divider (if any), and the fade under it (--day-clear). */
+.reader-reading:has([data-reader-header="shown"]) [data-reader-content] {
+  @variant narrow { --reader-head-over: var(--reader-header-h, 0px); }
 }
+[data-reader-divider] { scroll-margin-top: var(--reader-head-over, 0px); }
+[data-report-feed] :is([data-report-key], [data-folded-report], [data-working-run], button[aria-expanded]) {
+  scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-clear, 0px));
+}
+.checklist-destination { scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-clear, 0px) + 0.5rem); }
 /* A row of a turn's work clears the names over its lines as well (.lane-head). */
-[data-report-feed] li.turn-row { scroll-margin-top: calc(var(--day-over) + 4.5rem); }
-.reader-reading:has([data-reader-header="shown"]) [data-report-feed] li.turn-row {
-  @variant narrow { scroll-margin-top: calc(var(--reader-header-h, 0px) + var(--day-over) + 4.5rem); }
+[data-report-feed] li.turn-row { scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-over) + 4.5rem); }
+/* The reader holds the pressed row in script. Keep the browser's anchoring out of that decision and leave
+ * enough scroll range for the script to position the row even when the content shrinks. The property is registered as
+ * not inherited so updating it never restyles the column; the hidden ::after takes it via inherit to reserve the
+ * scroll range without painting or registering layout shifts. Giving the scroller an opaque background lets the
+ * browser promote it to a composited scroller instead of layerizing every contained row inside it. */
+@property --reader-scroll-floor {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
-[data-reader-content] { isolation: isolate; }
+[data-reader-content] {
+  isolation: isolate;
+  position: relative;
+  overflow-anchor: none;
+  background: var(--color-lit);
+}
+[data-reader-content]::after {
+  --reader-scroll-floor: inherit;
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: calc(100% + var(--reader-scroll-floor, 0px) - 1px);
+  width: 1px;
+  height: 1px;
+  visibility: hidden;
+  pointer-events: none;
+}
 .day-head {
   position: sticky;
-  top: -0.5rem;
+  top: var(--history-sticky-edge);
   z-index: 2;
   height: var(--day-head);
   container-type: scroll-state;
   pointer-events: none;
 }
-/* The column's rule (the timeline's left border) runs on beside the divider, over the ground that covers the rail beside
- * it: stuck or not, and in engines with no scroll-state queries (WebKit, so the desktop app), where that ground is always
- * drawn. It is laid on the column's ground, so over the border itself it is the same colour, not a darker one. */
-.day-head::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto -1px -1px;
-  width: 1px;
-  background: linear-gradient(var(--color-rule), var(--color-rule)) var(--color-lit);
+/* The neutral rail joins the colored rows across the gap and stays visible over the divider's ground when stuck. */
+.day-rail {
+  top: calc(-1 * var(--day-gap));
+  bottom: 0;
+  z-index: 1;
+  background: color-mix(in srgb, var(--color-muted) 40%, var(--color-lit));
 }
 .day-words {
   position: relative;
   height: 100%;
-  /* Its words start where the rows' do, 6px in from the column's edge (ReportFeed's RECORD). */
-  padding-left: calc(var(--gutter) + 0.375rem);
+  /* Its words start where the rows' do, 16px in from the column's edge (12px on a phone; HISTORY_INSET). */
+  padding-left: calc(var(--gutter) + 1rem);
+  padding-right: 1rem;
+  @variant narrow { padding-left: calc(var(--gutter) + 0.75rem); padding-right: 0.75rem; }
   background: var(--color-lit);
   border-bottom: 1px solid var(--color-rule);
 }
@@ -84,7 +133,8 @@
   transition: opacity var(--motion-base) var(--ease-out);
 }
 .day-words::before { inset: 0 100% -1px auto; z-index: -1; width: 0.75rem; background: var(--color-lit); }
-.day-words::after { inset: calc(100% + 1px) 0 auto; height: 0.5rem; background: linear-gradient(var(--color-lit), transparent); }
+/* The rail straddles the column edge. Start the fade inside the border so the next row's stroke stays whole. */
+.day-words::after { inset: calc(100% + 1px) 0 auto 1px; height: 0.5rem; background: linear-gradient(var(--color-lit), transparent); }
 /* Stuck, its ground also reaches up under the phone's reading header. The header is a layer of its own, so the
  * two edges never meet exactly: a measured room is off by a fraction, a fractional pixel ratio splits the shared pixel
  * row, and while the header slides away each moves on its own. Whatever is between them is the divider's ground,
@@ -94,18 +144,21 @@
   .day-words::before, .day-words::after { opacity: 1; }
   .day-words::before { inset: calc(-1 * var(--reader-header-h, 0px)) 0 -1px -0.75rem; width: auto; }
 }
-/* Where a stuck divider cannot be told apart, the rail stays covered beside every one. */
+/* Without scroll-state queries, cover the row marks beside every divider. */
 @supports not (container-type: scroll-state) { .day-words::before { opacity: 1; } }
+/* Automation history has no rail outside its column. */
+[data-automation-run-days] .day-words::before { display: none; }
+/* The face's scroller has half a rem of top padding before the tabs. A stuck history heading covers that edge. */
+[data-automation-runs-all] [data-automation-run-days] { --history-sticky-edge: -0.5rem; }
 /* On a phone it stays under the reading header, and rises with it when the header goes, as the list's sticky heads
  * follow its bar (TimeTree): only then does its place change. */
-.reader-reading .day-head { @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
+.reader-reading :is(.day-head, .lane-head) { @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
+.reader-reading:has([data-reader-header="hidden"]) :is(.day-head, .lane-head) {
+  @variant narrow { transition-timing-function: var(--ease-in-out); }
+}
 /* The names over a turn's lines stay while its rows pass under them: below the day's divider where there is one, and on
  * a phone with the reading header, as the divider does. */
-.lane-head { position: sticky; top: calc(var(--day-over) - 0.5rem - 1px); z-index: 1; @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
-.reader-reading:has([data-reader-header="hidden"]) .lane-head { @variant narrow { top: calc(var(--day-over) - var(--reader-header-h, 0px) - 0.5rem - 1px); transition-timing-function: var(--ease-in-out); } }
-/* The part of a turn's long list that is folded: the head of its first row fades out, and comes whole as it unfolds. */
-.turn-rest > * > * > ul > li:first-child > [data-turn-seat] { mask: linear-gradient(to bottom, black 8%, transparent 58%) top / 100% 100% no-repeat; transition: mask-size var(--motion-base) var(--ease-in-out); }
-.turn-rest[data-turn-rest="true"] > * > * > ul > li:first-child > [data-turn-seat] { mask-size: 100% 1250%; }
+.lane-head { position: sticky; top: calc(var(--history-sticky-edge) + var(--day-over) - 1px); z-index: 1; }
 /* The work box and its sticky header share the same lane centers. */
 .turn-lines {
   --lane-inset: 8px;
@@ -114,14 +167,20 @@
   --turn-track: calc(var(--lane-pitch) * max(0, var(--lane-count)));
   --turn-words: calc(var(--turn-track) + 4px);
 }
+/* A turn's work row out of sight is not drawn either, as a History record is not (see the record's rule above); the
+ * rows in sight and a screen of it are marked near and drawn, nested in a record that carries the mark or not. Drawn,
+ * it keeps the containment an in-sight auto row has: without it, every row crossing the near edge changes the paint
+ * structure and is painted again with what stands around it. */
 .turn-row {
   contain-intrinsic-size: auto 3.75rem;
   content-visibility: auto;
 }
 .turn-row[data-turn-note] { contain-intrinsic-size: auto 1.5rem; }
 .turn-row:not([data-turn-note]) { min-height: 40px; }
-[data-placing] .turn-row { content-visibility: visible; }
-.reader-reading:has([data-reader-header="hidden"]) .day-head { @variant narrow { top: calc(-1 * var(--reader-header-h, 0px) - 0.5rem); transition-timing-function: var(--ease-in-out); } }
+.turn-row[data-near] { content-visibility: visible; contain: layout style paint; }
+/* Open or being placed, it is drawn as it was before the near mark, with no containment: the near rule has the same
+ * specificity and stands above, so contain: none wins. */
+[data-placing] .turn-row, [data-placing-row] .turn-row, .turn-row[data-row-open] { content-visibility: visible; contain: none; }
 
 /* A right swipe that waits on a question (askChoice): its choices are ringed in the turn's ink for a moment, fading
  * out; under reduced motion the ring stands still until it goes. */
@@ -132,8 +191,8 @@
  * read, 2.4s (CoordinatorThread). */
 [data-reply-flash] { border-radius: var(--radius-sm); outline: 2px solid var(--color-muted); outline-offset: 6px; }
 
-/* Who a History row was between (ReportFeed's PartyTag): its kind's mark, and its words in the row's grey that darken
- * with it. You and the Coordinator take a colour of their own; a member and a Task take the words' grey, their mark too,
+/* Who a History row was between (ReportFeed's PartyTag): its kind's mark, and its words in the row's grey.
+ * You and the Coordinator take a colour of their own; a member and a Task take the words' grey, their mark too,
  * told apart by its shape (a member's green mark stood out on nearly every row). No ground or frame of its own:
  * on every row they stood before the words a row is read for. */
 .party-tag { --party: currentColor; }

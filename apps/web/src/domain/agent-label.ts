@@ -1,4 +1,5 @@
-import type { ControlRunDTO, PlacementDTO } from "@alpacawork/contract/control";
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
+import type { LiveRunDTO, LivePlacementDTO } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import type { PeopleIndex } from "./people";
 
@@ -72,10 +73,10 @@ export function visibleAgentNames(fullNames: readonly string[], known: readonly 
   return [...new Set(fullNames)].map(full => byFull.get(full) ?? full);
 }
 
-export const runAgentLabel = (run: Pick<ControlRunDTO, "agent" | "modelId" | "effort">): string =>
+export const runAgentLabel = (run: Pick<LiveRunDTO, "agent" | "modelId" | "effort">): string =>
   agentLabel(run.modelId, run.effort, run.agent);
 
-export function placementAgentLabel(placement: PlacementDTO, people: PeopleIndex): string {
+export function placementAgentLabel(placement: LivePlacementDTO, people: PeopleIndex): string {
   const latest = people.runsByPlacement.get(placement.id)?.at(-1);
   return latest ? runAgentLabel(latest) : agentLabel(null, null, placement.profileKey, false);
 }
@@ -117,8 +118,8 @@ export function samePeopleAgentNames(a: PeopleIndex, b: PeopleIndex): boolean {
 }
 
 /** Only selectable labels that would look identical get a shortest unique placement suffix. */
-export function selectionAgentLabels(placements: readonly PlacementDTO[], people: PeopleIndex,
-  detail: (placement: PlacementDTO) => string = () => ""): ReadonlyMap<string, ModelLabel> {
+export function selectionAgentLabels(placements: readonly LivePlacementDTO[], people: PeopleIndex,
+  detail: (placement: LivePlacementDTO) => string = () => ""): ReadonlyMap<string, ModelLabel> {
   const peers = visibleAgentNames(placements.map(placement => placementAgentLabel(placement, people)), peopleAgentNames(people));
   const labels = placements.map((placement) => {
     const agent = modelLabel(placementAgentLabel(placement, people), peers);
@@ -150,7 +151,10 @@ export function selectionAgentLabels(placements: readonly PlacementDTO[], people
  * left out (`-`) is not asked for, so it is left out with its brackets, never said "unknown" as a Run record says of an
  * effort nobody knows.
  */
-export function launchName(agent: string, values: Readonly<Record<string, string | null>>): Exclude<ModelName, string> {
-  const model = values.model ?? agent;
-  return values.effort == null ? { model, full: model } : agentModelName(values.model, values.effort, agent);
+export function launchName({ agent, values, adapter = agent }: {
+  agent: string; values: Readonly<Record<string, string | null>>; adapter?: string;
+}): Exclude<ModelName, string> {
+  const { modelId, effort } = launchModelAndEffort({ adapter, values });
+  const model = modelId ?? agent;
+  return effort === null ? { model, full: model } : agentModelName(modelId, effort, agent);
 }

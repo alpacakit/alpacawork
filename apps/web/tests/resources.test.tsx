@@ -1,3 +1,4 @@
+import { livePlacementOf, liveRunOf } from '@alpacawork/contract/control';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { serverView, serverPatch, jsonAnswer } from './receipt-fixture';
 import { fixtureReceipt } from './read-fixtures';
@@ -7,7 +8,7 @@ import { InfiniteQueryObserver, QueryObserver, type InfiniteData } from "@tansta
 import type { ControlTaskDTO, IndexPatchDTO, ProjectedIndexDTO, TaskProjectedPageDTO, TaskPageRowDTO, TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { queryClient } from "../src/data/query-client";
 import { applyIndexPatch, indexKey, receivePatch, resources, showWrittenTask } from "../src/data/resources";
-import { headOf, at, dto, homeFixture, indexOf, logEntry, decideItem, questionFixture, rowOf, run, searchAnswer, served0, taskFixture, timelineLaneAnswer, tree, userBall, viewsOf, PROJECT_TASK } from "./fixtures";
+import { headOf, at, dto, homeFixture, indexOf, logEntry, decideItem, questionFixture, rowOf, run, searchAnswer, served0, taskFixture, timelineAxisAnswer, timelineLaneAnswer, tree, userBall, viewsOf, PROJECT_TASK } from "./fixtures";
 import { taskDetail } from "../src/data/queries";
 import { displayReadFacts, readerPresentation } from '../src/data/read-model';
 import { serverReadFacts } from '../src/data/read-model';
@@ -119,27 +120,26 @@ test("a receipt retains canonical page membership; only server reads move it", a
 });
 
 test("opening a finished task supplies its responsible placement without enlarging the live index", () => {
-  const person: ProjectedIndexDTO["placements"][number] = {
+  const person: TaskProjectedViewDTO["placements"][number] = {
     id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true, active: true,
     revision: 1, startedAt: "2026-09-24T09:00:00Z", endedAt: null, headRunId: null,
     runtime: { displayState: "idle", reason: null, sourceRunIds: [], runningCount: 0,
-      queuedCount: 0, since: null, lastOutputAt: null, activityKind: null, toolName: null },
+      queuedCount: 0, since: null },
   };
   const value = tree({ tasks: [dto({ state: "done" })], placements: [person] });
   const index = { ...indexOf(value), tasks: [], placements: [] };
   expect(index.placements).toEqual([]);
   fixtureReceipt(indexKey, index);
   fixtureReceipt(resources.taskView(index.root, "T1").queryKey, viewsOf(value)[0]);
-  expect(serverReadFacts(queryClient)!.placements).toEqual([person]);
+  expect(serverReadFacts(queryClient)!.placements).toEqual([livePlacementOf(person)]);
 });
 
-test("a receipt displays its document and held files while the server index and question remain canonical", async () => {
+test("a receipt displays its document while the server index and question remain canonical", async () => {
   const value = tree();
   const index = indexOf(value);
   fixtureReceipt(indexKey, { ...index, tasks: index.tasks.map((row) => row.id === "T1" ? { ...row, question: "Which option?" } : row) });
   const file = { name: "a.md", size: 1, revision: "f".repeat(64), at: "2026-09-24T09:00:00Z" };
-  const view: TaskProjectedViewDTO = { ...viewsOf(value)[0]!, task: { ...value.tasks[0]!, files: [file] } };
-  fixtureReceipt(resources.taskView(value.root, "T1").queryKey, view);
+  fixtureReceipt(resources.taskView(value.root, "T1").queryKey, viewsOf(value)[0]!);
   const written = dto({ hash: "e".repeat(64), state: "waiting", body: "Edited",
     log: [logEntry(), logEntry({ id: "L2", kind: "reported", toState: "waiting", title: "Done" })] });
   showWrittenTask(queryClient, headOf(written));
@@ -151,8 +151,9 @@ test("a receipt displays its document and held files while the server index and 
   expect(displayed).toMatchObject({ hash: written.hash, title: written.title, state: row.state,
     question: 'Which option?', notice: row.notice, stateLog: row.stateLog });
   const presentation = readerPresentation(queryClient, value.root, 'T1');
-  expect(presentation).toMatchObject({ kind: 'written', document: { hash: written.hash, values: { notes: 'Edited' } }, earlier: { task: { files: [file] } } });
-  expect(taskDetail(mapWorkspace(canonical, baselines(value.tasks)).tasks[0]!, queryClient.getQueryData(resources.taskView(value.root, 'T1').queryKey)!))
+  expect(presentation).toMatchObject({ kind: 'written', document: { hash: written.hash, values: { notes: 'Edited' } }, earlier: { task: { id: 'T1' } } });
+  // A write answers the document alone: the folder's files are their own read, kept as they were.
+  expect(taskDetail(mapWorkspace(canonical, baselines(value.tasks)).tasks[0]!, queryClient.getQueryData(resources.taskView(value.root, 'T1').queryKey)!, [file]))
     .toMatchObject({ hash: written.hash, files: [file] });
   const created = dto({ id: "T9", path: "tasks/T9", title: "Created", version: 2, body: "Written document" });
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonAnswer(serverView(tree({ tasks: [created] }), created.id)));
@@ -193,7 +194,7 @@ test("an older write answer cannot replace a newer opened view", () => {
 test("an opened task carries the hash and version of the document it shows, so an edit is based on what is read", () => {
   const shownValue = tree({ tasks: [dto({ hash: "a".repeat(64), version: 3, body: "Read body" })] });
   const newerRow = mapWorkspace(indexOf(tree({ tasks: [dto({ hash: "b".repeat(64), version: 4 })] })), baselines()).tasks[0]!;
-  const opened = taskDetail(newerRow, viewsOf(shownValue)[0]!);
+  const opened = taskDetail(newerRow, viewsOf(shownValue)[0]!, [])!;
   expect([opened.hash, opened.version, opened.values.values.notes]).toEqual(["a".repeat(64), 3, "Read body"]);
 });
 
@@ -297,7 +298,7 @@ test("a patch replaces and removes rows, placements and Runs by ID, keeps the re
   const three = indexOf(tree({ tasks: [dto({ id: "T3", path: "tasks/T3" })] })).tasks[0]!;
   const patch = serverPatch(index, [two, three]);
   const next = applyIndexPatch(index, { ...patch, tasks: { upsert: [two, three], remove: ["T1"] },
-    runs: { upsert: [run("R2")], remove: ["R1"] }, meta: { staleIds: ["T2"], writable: false } })!;
+    runs: { upsert: [liveRunOf(run("R2"))], remove: ["R1"] }, meta: { staleIds: ["T2"], writable: false } })!;
   expect(next.tasks.map((row) => [row.id, row.title])).toEqual([["T2", "Two again"], [PROJECT_TASK, "default"], ["T3", "Task one"]]);
   expect(next.runs.map((item) => item.id)).toEqual(["R2"]);
   expect(next).toMatchObject({ rev: index.rev + 1, generation: index.generation, sourcePv: patch.sourcePv, staleIds: ["T2"], writable: false });
@@ -382,6 +383,26 @@ test("reopening a detail uses its cached response until its required version ris
   fetcher.mockImplementation(async () => jsonAnswer(viewsOf(value, 1)[0]));
   await queryClient.fetchQuery(options);
   expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+test('returning to the same timeline axis joins the read already sent', async () => {
+  const value = tree({ tasks: [dto()], runs: [run('R1')] });
+  const index = indexOf(value), options = resources.timelineAxis(index.root, ['T1']);
+  fixtureReceipt(indexKey, index);
+  const answer = timelineAxisAnswer(value, ['T1']);
+  let reply!: (response: Response) => void;
+  const waiting = new Promise<Response>(resolve => { reply = resolve; });
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() => waiting).mockImplementation(async () => jsonAnswer(answer));
+  const leave = new QueryObserver(queryClient, options).subscribe(() => {});
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  leave();
+  const returned = new QueryObserver(queryClient, options);
+  const stop = returned.subscribe(() => {});
+  try {
+    reply(jsonAnswer(answer));
+    await vi.waitFor(() => expect(returned.getCurrentResult().data).toEqual(answer));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  } finally { stop(); }
 });
 
 test("a closed row removed by another writer cannot return from a held search or page", () => {

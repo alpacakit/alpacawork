@@ -3,7 +3,7 @@ import { queryOptions, type QueryClient, type QueryKey, type Query as QueryRecor
 import { ApiError, createApi, readWithReason } from "./client";
 import { freshHistoryRequest, historyProtection, historyWindow, olderHistoryRequest, replaceHistory, trimHistory, widenHistory, widenedSource, type HistoryData } from './history-window';
 import { readDemandPending, readExecution, requestRead } from './read-demand';
-import { getReadProof, readQuery, recordHistorySource } from './read-model';
+import { getHistorySource, getReadProof, readQuery, recordHistorySource } from './read-model';
 
 type Query = QueryRecord<any, any, any, any>;
 
@@ -61,7 +61,11 @@ export function trimClosedHistory(query: Query) {
   const data = query.state.data as HistoryData | undefined;
   if (query.queryKey[0] !== 'task-history' || query.getObserversCount() > 0 || !data) return;
   const trimmed = trimHistory(data);
-  if (trimmed !== data) query.setState({ data: trimmed });
+  if (trimmed !== data) {
+    const source = getHistorySource(data);
+    if (source) recordHistorySource(trimmed, source);
+    query.setState({ data: trimmed });
+  }
   toLatest.delete(query);
 }
 

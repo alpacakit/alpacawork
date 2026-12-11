@@ -98,5 +98,5 @@ export function frame(records: FakeRecords, options: Partial<PublishedFrame> = {
         hold: bundle.task.meta.hold, ball: null, running: false, working: false, homeWorking: false, usage: null, openRuns: [], movedAt: 0 } });
   }
   return { generation: 'g', pv: records.pv, applied: 0 as PublishedFrame['applied'], records, derived: id => derived.get(id),
-    aggregate: emptyAggregate, requiredPv: { view: {}, history: {}, page: {}, search: {}, timeline: {} }, patch: null, ...options };
+    aggregate: emptyAggregate, requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {}, timeline: {} }, patch: null, ...options };
 }

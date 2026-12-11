@@ -12,13 +12,20 @@ export const READER_MIN_WIDTH = 420;
 const MIN_WORKSPACE_WIDTH = 480;
 export const MIN_DOCK_VIEWPORT_WIDTH = READER_MIN_WIDTH + MIN_WORKSPACE_WIDTH;
 const MIN_VISIBLE_LIST_WIDTH = 144;
-/** The docked window's margin from the screen's edges (styles.css, Head line: `--spacing-window`), read where it is drawn. */
-export const windowMargin = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--spacing-window"));
+/** How far in from the screen's edge at `side` the strip a phone keeps there reaches (surfaces.css `--screen-*`), in pixels. */
+export const screenEdge = (side: "top" | "right" | "foot" | "left") =>
+  parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--screen-${side}`)) || 0;
+/** The windows' margin (styles.css, Head line: `--spacing-window`), read where it is drawn. */
+const windowGap = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--spacing-window"));
+/** A docked window's margin from the screen's edge at `side`: the windows' margin inside that edge's strip (surfaces.css `--window-*`). */
+export const windowMargin = (side: "left" | "right") => windowGap() + screenEdge(side);
+/** What the margins take from the screen's width with a file or diff beside the reader: both edges and the gap between them. */
+export const besideMargins = () => windowMargin("left") + windowGap() + windowMargin("right");
 /** Keep one tenth of a wide screen visible; a small desktop still needs a usable list edge. */
 export const maxDockedReaderWidth = (viewport: number) =>
-  Math.max(READER_MIN_WIDTH, Math.round(viewport - windowMargin() - Math.max(viewport * 0.1, MIN_VISIBLE_LIST_WIDTH)));
+  Math.max(READER_MIN_WIDTH, Math.round(viewport - windowMargin("right") - Math.max(viewport * 0.1, MIN_VISIBLE_LIST_WIDTH)));
 /** The widest the docked reader goes while a diff or a file stands beside it: what leaves that place `least` (Workbench). */
-export const readerWidthBeside = (viewport: number, least: number) => Math.max(READER_MIN_WIDTH, viewport - 3 * windowMargin() - least);
+export const readerWidthBeside = (viewport: number, least: number) => Math.max(READER_MIN_WIDTH, viewport - besideMargins() - least);
 export function fitReaderWidth(width: number | null, viewport: number): number {
   return Math.max(READER_MIN_WIDTH, Math.min(width ?? Math.min(viewport * 0.38, 720), maxDockedReaderWidth(viewport)));
 }
@@ -63,7 +70,7 @@ export const stripHidden = (width: number, viewport: number) =>
   readerListReservation(width, viewport) - Math.min(width, Math.max(MIN_WORKSPACE_WIDTH, viewport * 0.5));
 /** Crossing the docked limit with the handle uses the same full-width state as the header button. */
 export function draggedReaderWidth(clientX: number, viewport: number): number | "full" {
-  const requested = Math.round(viewport - windowMargin() - clientX);
+  const requested = Math.round(viewport - windowMargin("right") - clientX);
   return requested > maxDockedReaderWidth(viewport) ? "full" : fitReaderWidth(requested, viewport);
 }
 
@@ -95,11 +102,12 @@ const SCREEN_KEYS = {
   project: { storage: false }, task: { storage: false }, tab: { storage: false }, path: { storage: false },
   q: { storage: false }, set: { storage: false }, event: { storage: false }, image: { storage: false },
   view: { storage: false },
-  // The scene of a task's Analysis tab (its timeline): an instant and the finding it was entered from.
-  at: { storage: false }, finding: { storage: false },
   theme: { storage: false }, settings: { storage: false },
-  // The analysis face and what is open on it (features/analysis/place.ts).
-  face: { storage: false }, look: { storage: false }, span: { storage: false }, list: { storage: false },
+  // The face shown and what is open on it (features/automations/place.ts, features/analysis/place.ts).
+  trigger: { storage: false }, from: { storage: false }, to: { storage: false }, by: { storage: false },
+  hook: { storage: false }, condition: { storage: false }, action: { storage: false }, result: { storage: false },
+  face: { storage: false }, automation: { storage: false }, automationTab: { storage: false }, automations: { storage: false },
+  look: { storage: false }, span: { storage: false }, list: { storage: false },
   measure: { storage: false }, group: { storage: false }, member: { storage: false }, bin: { storage: false },
   model: { storage: false }, effort: { storage: false },
   card: { storage: false },

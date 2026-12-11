@@ -1,23 +1,31 @@
 {
+  "aiAdded": {
+    "title": "An AI added this on its own"
+  },
   "allRead": {
     "done": "Marked all as read",
     "failed": "Could not mark as read. Reload to check.",
     "undo": "Undo"
   },
   "beta": "Beta",
-  "betaLetter": "β",
   "coordinatorCard": {
     "ai": {
-      "label": "AI you talk to in the input: {{ai}}.",
-      "none": "There is no AI to talk to in the input, so nothing can be sent.",
+      "label": "AI for the input box: {{ai}}.",
+      "none": "No AI is set for the input box, so nothing can be sent.",
       "settings": "Open the AI settings",
       "setUp": "Set up AI"
     },
     "attached": "Attachments only",
     "attempts": {
-      "stopped": "{{agent}} — stopped on {{reason}}",
+      "stopped": "{{agent}}: stopped due to {{reason}}",
       "title": "AIs tried",
       "tookOver": "{{agent}} took over"
+    },
+    "automationResult": {
+      "created": "Created <open>{{id}}</open>",
+      "edited": "Updated <open>{{id}}</open>",
+      "notBadge": " (different from the selected {{id}})",
+      "notNew": " (updated an existing automation instead of creating a new one)"
     },
     "clear": "Clear conversation",
     "clearAbout": "Removes messages and memo. Cannot be undone",
@@ -33,10 +41,10 @@
       "noWindow": "Window unknown",
       "title": "Context usage",
       "tokens": "{{used}} / {{window}} tokens",
-      "waiting": "Shows after the next answer"
+      "waiting": "Shows after the next reply"
     },
     "conversationChanged": "The conversation changed",
-    "coordinatorAiChanged": "Not sent: the AI you talk to in the input has changed. Check the skills, then send again.",
+    "coordinatorAiChanged": "Not sent: the AI for the input box has changed. Check the skills, then send again.",
     "copyAnswer": "Copy reply",
     "deliveryRefused": "The agent could not take the message. It remains queued.",
     "done": "Done",
@@ -45,6 +53,8 @@
     "earlierCount_other": "{{count}} earlier messages",
     "earlierFailed": "Could not load.",
     "earlierLimit": "Can't load further back ({{limit}} messages max)",
+    "earlierLimitHelp": "About the message limit",
+    "earlierLimitNote": "Only the latest {{limit}} coordinator messages are kept. Earlier messages can't be viewed.",
     "earlierMore": "Load earlier",
     "earlierReading": "Loading…",
     "error": {
@@ -53,11 +63,11 @@
       "config": "Could not read the agent settings",
       "conversationBusy": "The conversation is in use",
       "exit": "The agent exited before finishing",
-      "internal": "Something went wrong while processing",
+      "internal": "An internal error occurred while processing",
       "interrupted": "Interrupted",
       "launch": "Could not start the agent",
       "output": "Could not read the reply",
-      "server": "Could not read the server connection",
+      "server": "Could not read the server connection details",
       "timeout": "Stopped after the time limit",
       "tooLarge": "The reply is too large",
       "unreadable": "The reply is corrupted"
@@ -65,7 +75,7 @@
     "exchangeFold": "Collapse",
     "exchangeOpen": "Expand",
     "expand": "Open the conversation",
-    "failed": "Could not receive a reply: {{reason}}",
+    "failed": "Did not receive a reply: {{reason}}",
     "filesCount_one": "{{count}} attachment",
     "filesCount_other": "{{count}} attachments",
     "filesExpired_one": "{{count}} file removed",
@@ -74,6 +84,13 @@
     "foldExchange": "Collapse the exchange at {{time}}",
     "foldHint": "Close the conversation (Esc)",
     "goToReply": "Go to the original reply",
+    "handoff": {
+      "none": "No instruction to a task",
+      "openTask": "Open task",
+      "openTaskNamed": "Open task {{task}}",
+      "refused": "{{task}} did not accept the instruction",
+      "resend": "send it again"
+    },
     "height": "Card height",
     "heightHint": "Drag up or down to resize (flick up for full screen, down to close)",
     "interrupted": "Interrupted before sending",
@@ -94,7 +111,6 @@
     "notReached": "the check could not reach the server",
     "open": "Talk to the coordinator",
     "openExchange": "Expand the exchange at {{time}}",
-    "popIn": "Back into the app",
     "popOut": "Open in a separate window",
     "popOutFailed": "Could not open a separate window",
     "popOutHint": "Open in a separate window (stays on top of other apps)",
@@ -120,7 +136,7 @@
     "reset": {
       "about": "Messages stay; the AI restarts from its memo",
       "action": "Reset",
-      "busy": "You can reset after the answer",
+      "busy": "You can reset after the reply",
       "done": "Coordinator reset",
       "failed": "Could not reset the coordinator.",
       "memo": "View memo handed over",
@@ -132,14 +148,14 @@
       "reason": {
         "anotherAi": "the AI was changed",
         "anotherAiNamed": "the AI changed from {{from}} to {{to}}",
-        "context": "usage passed the limit set",
+        "context": "usage passed the threshold",
         "contextPercent": "usage passed {{percent}}%",
         "contextTokens": "usage passed {{tokens}} tokens",
-        "fallback": "moved to the backup AI",
-        "recovered": "back to the main AI",
+        "fallback": "switched to the fallback AI",
+        "recovered": "returned to the primary AI",
         "unresumable": "the previous conversation could not continue"
       },
-      "unknown": "Not sure whether the coordinator was reset."
+      "unknown": "Couldn't confirm whether the coordinator was reset."
     },
     "resizeBoth": "Drag to resize",
     "resizeHeight": "Drag to resize the conversation",
@@ -147,7 +163,6 @@
     "restore": "Restore the conversation size",
     "retry": "Send again",
     "returnFromReply": "Back to message at {{time}}",
-    "toLatest": "Go to latest",
     "seconds_one": "{{count}} second",
     "seconds_other": "{{count}} seconds",
     "send": "Send",
@@ -170,7 +185,7 @@
           "words": "Add this rule to the project policy: \"Reports start with the conclusion, in 3 lines.\""
         },
         "research": {
-          "label": "Have options researched and compared",
+          "label": "Research and compare options",
           "words": "Research (your topic), compare 3 options, and ask me before deciding."
         },
         "steer": {
@@ -182,16 +197,16 @@
           "words": "Tell me what is waiting for my answer or review right now."
         }
       },
-      "greeting": "Hello. How can I help?"
+      "greeting": "How can I help?"
     },
     "takeBack": "Return to input",
     "takeBackHint": "Clear the input box to move it back",
     "takeBackParked": "Return to input · {{task}}",
     "thinking": "Working on it…",
     "title": "Coordinator",
+    "toLatest": "Go to latest",
     "unconfirmed": "Couldn't confirm whether it arrived.",
     "unconfirmedToast": "Couldn't confirm whether it arrived. Resend or cancel it in the conversation.",
-    "undoSend": "Undo send",
     "unknown": "Unknown cause",
     "viewImage": "Enlarge {{name}}",
     "waitingCount_one": "{{count}} waiting",
@@ -209,14 +224,7 @@
     "withdrawStarted": "It had already started, so it could not be cancelled.",
     "withdrawUnknown": "Couldn't confirm whether it was cancelled.",
     "working": "{{words}} {{seconds}}s",
-    "you": "You",
-    "handoff": {
-      "none": "No instruction to a task",
-      "openTask": "Open task",
-      "openTaskNamed": "Open task {{task}}",
-      "refused": "{{task}} did not accept the instruction",
-      "resend": "send it again"
-    }
+    "you": "You"
   },
   "copied": "Copied",
   "copyFailed": "Could not copy. Select the text shown and copy it.",
@@ -237,7 +245,7 @@
       "title": "Name"
     },
     "decide_choice_detail": {
-      "hint": "In 3 lines: what changes if chosen and what is weak. Images as `![subject or action](relative path in the task)`, one per line. Review history and the steps after choosing go in the notes.",
+      "hint": "In 3 lines: what changes if chosen and what is weak. Images as `![subject or action](relative path in the task)`, one per line.",
       "title": "Description"
     },
     "decide_choice_recommended": {
@@ -252,11 +260,11 @@
       "title": "Question kind"
     },
     "decide_note": {
-      "hint": "Shared assumptions, links to samples and when things stop. Do not repeat the choices’ descriptions or review notes.",
+      "hint": "Where a running sample is and when it stops. Do not repeat the choices’ descriptions or review notes.",
       "title": "Note"
     },
     "decide_question": {
-      "hint": "One sentence on what to choose. Background goes in the note.",
+      "hint": "One sentence on what to choose.",
       "title": "What to decide"
     },
     "decide_stop": {
@@ -320,12 +328,16 @@
     "copyProject": "Copy {{id}}",
     "enterHint": "Enter to send · Shift+Enter for a new line (⌘/Ctrl+Enter also sends)",
     "expand": "Make input taller",
+    "newAutomation": "New automation",
     "noMatches": "No matching items",
     "openProject": "View in list",
     "openTask": "Open",
     "placeholder": "Manage tasks and request work, all from here",
-    "placeholderContinue": "Send more to continue from where it left off",
+    "placeholderAutomation": "Instructions or questions about {{id}} (e.g. make it 8:30)",
+    "placeholderAutomations": "Create or edit automations in words (e.g., every morning at 9, report tasks awaiting review)",
+    "placeholderContinue": "Send instructions to continue from where it left off",
     "placeholderFolded": "Ask for anything here",
+    "placeholderNewAutomation": "Describe what to run and when (e.g., every morning at 9, report tasks awaiting review)",
     "placeholderProject": "Instructions or questions about this project",
     "placeholderTask": "Instructions or questions about {{id}}",
     "placeholderTasks": "Instructions or questions about {{id}} and others",
@@ -349,12 +361,14 @@
     "skillsUnavailable": "Available skills could not be verified",
     "skipAnswer": "Leave this question unanswered",
     "snippetCategories": "Categories",
-    "snippetExample": "When it is done, have an AI other than the one that made it check it, then report to me.",
+    "snippetExample": "When finished, have a different AI review the work before reporting back to me.",
     "snippetExampleMark": "Example",
+    "snippetNew": "New",
     "snippets": "Insert a snippet",
     "snippetsAll": "All",
     "snippetsManage": "Manage",
-    "snippetsUnread": "Could not read the snippets",
+    "snippetsNew": "Insert a snippet (new ones added)",
+    "snippetsUnread": "Could not load snippets",
     "storageUnavailable": "Couldn't save the draft. Sending is paused to prevent duplicates. Copy your text before closing.",
     "tasks": "Insert a task or project",
     "touchEnterHint": "Enter for a new line · Use the button to send (⌘/Ctrl+Enter also sends)",
@@ -372,6 +386,7 @@
       "modelCapacity": "The model was at capacity, so the run failed. Continue with the same AI later, continue with another AI, or stop",
       "modelLimit": "The agent hit its model's usage limit, so the run failed. Continue with the same AI after the limit resets, continue with another AI, or stop",
       "sessionLimit": "The agent hit its 5-hour usage limit, so the run failed. Continue with the same AI after the limit resets, continue with another AI, or stop",
+      "usageLimit": "The agent hit its usage limit, so the run failed. Continue with the same AI after the limit resets, continue with another AI, or stop",
       "weeklyLimit": "The agent hit its weekly usage limit, so the run failed. Continue with the same AI after the limit resets, continue with another AI, or stop"
     },
     "causeReason": {
@@ -379,6 +394,7 @@
       "modelCapacity": "The model is at capacity",
       "modelLimit": "Model usage limit reached",
       "sessionLimit": "5-hour usage limit reached",
+      "usageLimit": "Usage limit reached",
       "weeklyLimit": "Weekly usage limit reached"
     },
     "causeWithReset": "{{reason}} ({{reset}}). Continue with the same AI after the limit resets, continue with another AI, or stop",
@@ -387,6 +403,7 @@
       "modelCapacity": "model capacity",
       "modelLimit": "the model's usage limit",
       "sessionLimit": "the 5-hour usage limit",
+      "usageLimit": "the usage limit",
       "weeklyLimit": "the weekly usage limit"
     }
   },

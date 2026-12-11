@@ -1,7 +1,40 @@
 /* Keep the compact search field in front of an overlapping reader without narrowing the list underneath it.
    The list's right inset has 36px beyond its reservation; the reader's right gap is 12px. */
-[data-search-row][data-docked] {
+[data-page][data-docked] [data-search-row] {
   padding-inline-end: max(0px, calc(var(--window-fit) - var(--window-reserve) - 24px));
+}
+
+/* The screen's edges: how far in from each edge of the screen the strips a phone keeps for itself reach (an iPhone's
+ * home indicator, a notch or island in landscape, Android's gesture bar; the page covers them, index.html). This is the
+ * one place that reads them: what stands against an edge of the screen keeps its content that far in, and its ground
+ * goes on under the strip (registered as lengths, so a script reads them in pixels: the coordinator's room on a computer,
+ * use-frame-placement.ts). With the keyboard up (keyboard-up.ts) the keyboard is the screen's foot, and what stands on
+ * it keeps no room under it (Safari would keep the home indicator's). */
+@property --screen-top { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --screen-right { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --screen-foot { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --screen-left { syntax: "<length>"; inherits: true; initial-value: 0px; }
+:root {
+  --screen-top: env(safe-area-inset-top, 0px);
+  --screen-right: env(safe-area-inset-right, 0px);
+  --screen-foot: env(safe-area-inset-bottom, 0px);
+  --screen-left: env(safe-area-inset-left, 0px);
+}
+:root[data-keyboard-up] { --screen-foot: 0px; }
+/* What is sized or placed against the whole screen takes these: the room inside its edges (a dialog's most), and a
+ * window's margin from each edge (the windows at the page's right, the file beside the reader, the reader's edge). */
+:root {
+  --screen-width: calc(100vw - var(--screen-left) - var(--screen-right));
+  --screen-height: calc(100dvh - var(--screen-top) - var(--screen-foot));
+  --window-top: calc(var(--spacing-window) + var(--screen-top));
+  --window-right: calc(var(--spacing-window) + var(--screen-right));
+  --window-foot: calc(var(--spacing-window) + var(--screen-foot));
+  --window-left: calc(var(--spacing-window) + var(--screen-left));
+}
+/* What covers the whole screen keeps its content inside the edges, its ground under them (a window over the page,
+ * an image at full size). */
+.screen-cover {
+  padding: var(--screen-top) var(--screen-right) var(--screen-foot) var(--screen-left);
 }
 
 /* The coordinator at the screen's foot (CoordinatorCard), as one line or brought up: --coordinator-dock is how
@@ -9,8 +42,12 @@
  * (--list-foot); every reader box goes on under it to the screen's foot (readerBox), and toasts stand over it. The
  * task's Done is in the input's button row. */
 html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main { padding-bottom: 0; }
-/* While the hand moves or sizes the coordinator (frame-hand.tsx), its pointer is the page's whatever it passes over. */
-:root[data-coordinator-cursor] * { cursor: inherit !important; }
+/* Once the hand drags the coordinator (frame-hand.tsx), one cover over the whole page takes the pointer, with the
+ * hand's cursor: nothing under it is pointed at, nor shows a cursor of its own. The frame drawn a frame behind the
+ * pointer, each move would otherwise cross its edge and turn hover on and off under it (the :hover and :has(:hover)
+ * rules). One element of its own, so it restyles nothing else as it comes and goes. The hand's moves are followed on
+ * the window, which still gets them. */
+[data-hand-cover] { position: fixed; inset: 0; z-index: var(--layer-hand-cover); }
 /* On a screen lower than the list's least height it stays within the screen, so its end can still come clear of the input. */
 html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main .min-h-75 { min-height: 0; }
 /* What scrolls behind what stands over the screen's foot ends clear of it by one gap (--foot-gap): a list (the
@@ -20,18 +57,20 @@ html:has([data-coordinator-card]:not([data-coordinator-own-window])) main#main .
  * takes the whole screen; a phone's file covers the whole screen, over the coordinator. Each keeps that room inside its end, as padding and as
  * scroll padding for what is brought into view, so its last row or control comes clear of it. */
 @property --coordinator-dock { syntax: "<length>"; inherits: true; initial-value: 0px; }
-@property --sheet-cover { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --sheet-cover { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --list-foot { syntax: "<length>"; inherits: false; initial-value: 8px; }
-:root { --foot-gap: 0.5rem; --sheet-close-room: 3.25rem; --foot-ground: var(--bg); }
+:root { --foot-gap: 0.5rem; --sheet-close-room: 3.25rem; }
 /* A phone's input stands on the ground of what it stands over at the screen's foot (CoordinatorCard): an open task's
  * sheet, or else the list. */
-html:has([data-reader-mode="sheet"]) { --foot-ground: var(--lit); }
+[data-coordinator-card] { --foot-ground: var(--bg); }
+html:has([data-reader-mode="sheet"]) [data-coordinator-card] { --foot-ground: var(--lit); }
 [data-list-scroll] {
   --list-foot: calc(max(var(--sheet-cover, 0px), var(--coordinator-dock, 0px)) + var(--foot-gap));
 }
-[data-reader-mode]:not([data-reader-mode="docked"]) [data-reader-content],
-[data-view-beside] [data-reader-mode="docked"] [data-reader-content],
-[data-viewer-place="reader"] [data-viewer-scroll] {
+/* The list of checks standing over a task (CheckCatalog) ends as the task's page under it does. */
+[data-reader-mode]:not([data-reader-mode="docked"]) :is([data-reader-content], [data-check-catalog-scroll]),
+[data-view-beside] [data-reader-mode="docked"] :is([data-reader-content], [data-check-catalog-scroll]),
+[data-viewer-place="reader"] :is([data-viewer-scroll], [data-check-catalog-scroll]) {
   padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap));
   scroll-padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap));
 }
@@ -45,15 +84,17 @@ html:has([data-reader-mode="sheet"]) { --foot-ground: var(--lit); }
   padding-bottom: 1.5rem;
 }
 /* A phone's task sheet closes from over the input's row (TaskActions SheetClose): its end comes clear of that too. */
-html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] [data-reader-content] {
+html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] :is([data-reader-content], [data-check-catalog-scroll]) {
   padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap) + var(--sheet-close-room));
   scroll-padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap) + var(--sheet-close-room));
 }
-/* Only the scroll containers consume these reservations. Stop their changing inherited values at
-   content boundaries so moving the coordinator does not restyle every report and task row. */
+/* The workbench and its scroll containers consume these reservations. Stop their changing inherited values
+   at content boundaries so resizing the window or moving the coordinator does not restyle every report and task row. */
 [data-list-scroll] > *, [data-reader-content] > *, [data-viewer-scroll] > *, [data-coordinator-card] {
   --coordinator-dock: initial;
-  --sheet-cover: initial;
+  --window-fit: initial;
+  --window-reserve: initial;
+  --strip-hidden: initial;
 }
 /* The workbench sizes the reader, the list scroller and the adjacent viewer.
    Their contents lay out against those boxes, without inheriting the window geometry. */
@@ -75,6 +116,16 @@ html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] [data-reader-cont
 /* A hand moves a sheet directly. Reserve its transform layer only while it is held/settling; Web Animations
  * manage their own layers for ordinary entrances and departures. */
 [data-sheet-held] { will-change: transform; }
+
+/* The compositor moves a full-height frame. Keep a scrolled port from clamping while that temporary frame is taller. */
+[data-sheet-scroll-held] {
+  overflow-anchor: none;
+}
+[data-sheet-scroll-room] { display: none; }
+[data-sheet-scroll-held] > [data-sheet-scroll-room] {
+  display: block;
+  height: var(--sheet-scroll-room, 0px);
+}
 
 /* A surface reshaping (lib/motion.ts `reshape`): its own look (ground, edge, corners) drawn as tall as the taller of the
  * two shapes from the edge it keeps (its foot, or its top: the attribute's value), behind what it holds; the clip that moves shows as much of it as the shape is now. Its sizes
@@ -102,11 +153,11 @@ html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] [data-reader-cont
 
 /* The analysis's place while it reads (FaceSkeleton): the look drawn from a stand-in answer, each word a pale block and
    each mark the placeholder's colour, in the app's placeholder motion. What stands where stays where the answer's will. */
+[data-face-skeleton] { animation: var(--animate-placeholder); }
 [data-face-skeleton] * { color: transparent !important; text-decoration-color: transparent !important; }
 [data-face-skeleton] :where(b, span, p, dt, dd, h2, h3, a, button):not(:has(*)):not(:empty),
 [data-face-skeleton] [class*="bg-"]:empty, [data-face-skeleton] [data-chart-row] [class*="bg-"], [data-face-skeleton] [data-chart-row] i[style] {
   background: var(--color-placeholder) !important;
   border-radius: 0.25rem;
-  animation: var(--animate-placeholder);
 }
 [data-face-skeleton] svg { visibility: hidden; }

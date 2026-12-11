@@ -4,6 +4,7 @@ import { i18n } from "@alpacawork/i18n";
 import { useConnection } from "../src/data/connection";
 import { OFFLINE_SHOWN_AFTER_MS } from "../src/data/reach";
 import { TimeTree } from "../src/features/tree/TimeTree";
+import { advanceNow } from "../src/state/clock";
 import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace, dto, homeFixture, logEntry, narrowScreen, decideItem, questionFixture, run, taskFixture, tree, userBall } from "./fixtures";
 import { canonical, created, fixture, iso, minute, now, report, served, setupTimeView } from "./time-view-fixture";
@@ -105,7 +106,6 @@ test("a stopped turn says its elapsed time, and a running Run with no start time
   const data = served(tree({ tasks: [taskFixture({ id: "T1", state: "doing", ball:userBall("limit","Llimit",iso(now-3*minute),{count:1}) }), dto({ id: "T2", state: "doing" })],
     // T1 is listed for a stop its parent cannot mend while its state is still Working: it says it is not running.
     placements: [placement], home: homeFixture([{ taskId: "T1", section: "error" }, { taskId: "T2", section: "doing" }]) }));
-  data.info.counts.home.root!.error = 1;
   render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
   const still = row("T1").querySelector<HTMLElement>("[data-row-status]")!;
   const running = row("T2").querySelector<HTMLElement>("[data-row-status]")!;
@@ -115,6 +115,11 @@ test("a stopped turn says its elapsed time, and a running Run with no start time
   expect(running.textContent).toBe("Running");
   expect(running.classList.contains("text-muted")).toBe(true);
   expect(running.classList.contains("text-working")).toBe(false);
+  fireEvent.click(still);
+  expect(document.querySelector("[data-time-tip]")?.textContent).toContain("3m");
+  act(() => { vi.setSystemTime(now + minute); advanceNow(); });
+  expect(still.textContent).toBe("4m");
+  expect(document.querySelector("[data-time-tip]")?.textContent).toContain("4m");
 });
 
 test.each([
@@ -218,7 +223,7 @@ test.each([false, true])('a queued child keeps its grouped parent working, with 
       log: [created(now - 30 * minute), report('Lqueued', now - 20 * minute, 'doing', 60)] })];
     const placement = { ...canonical.placements[0]!, id: 'P2', taskId: 'T2',
       runtime: { ...canonical.placements[0]!.runtime, displayState: 'idle' as const, runningCount: 0, queuedCount: 1,
-        sourceRunIds: ['R22'], since: null, lastOutputAt: null } };
+        sourceRunIds: ['R22'], since: null } };
     const data = served(tree({ tasks, placements: [placement],
       runs: [run('R22', { taskId: 'T2', placementId: 'P2', state: 'queued', startedAt: null, endedAt: null })],
       home: homeFixture([{ taskId: 'T1', section: 'doing' }]) }));
@@ -299,7 +304,7 @@ test.each([false, true])('no row counts the children at work under it; each keep
   const phone = narrowScreen(narrow);
   try {
     const at = (id: string, taskId: string, displayState: 'running' | 'attention') => ({ ...canonical.placements[0]!, id, taskId,
-      runtime: { ...canonical.placements[0]!.runtime, displayState, since: iso(now - 5 * minute), lastOutputAt: iso(now) } });
+      runtime: { ...canonical.placements[0]!.runtime, displayState, since: iso(now - 5 * minute) } });
     const tasks = [dto({ id: 'T1', state: 'doing' }), dto({ id: 'T2', state: 'doing' }), taskFixture({ id: 'T3', state: 'todo' }),
       taskFixture({ id: 'T4', state: 'doing', ball: userBall('limit', 'L2', iso(now - minute), { count: 1 }) })];
     const placements = [at('P1', 'T1', 'running'), at('P2', 'T2', 'attention')];

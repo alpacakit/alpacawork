@@ -7,7 +7,9 @@ import { compactionObservationSchema } from './agent-context.js';
 import { CLI_CONTRACT } from './client-contract.js';
 
 export const PROTOCOL = 1;
-export const PROTOCOL_LIMITS = { launch: 512 * 1024, command: 512 * 1024, event: 64 * 1024, result: 1024 * 1024, usageEvidence: 4 * 1024 * 1024, prompt: 256 * 1024 } as const;
+export const PROTOCOL_LIMITS = { launch: 512 * 1024, command: 512 * 1024, event: 64 * 1024, result: 1024 * 1024, usageEvidence: 4 * 1024 * 1024, prompt: 256 * 1024,
+  /** Within one argument word (Linux `MAX_ARG_STRLEN`), for an agent that takes its instructions as text (Grok `--rules`). */
+  instructions: 64 * 1024 } as const;
 const runId = z.string().regex(/^R[1-9][0-9]*$/), uuid = z.uuid(), digest = z.string().regex(/^[a-f0-9]{64}$/);
 export const identitySchema = z.object({ protocol: z.literal(PROTOCOL), workspaceId: uuid, runId, attemptId: uuid }).strict();
 export type ExecutionIdentity = z.infer<typeof identitySchema>;
@@ -31,6 +33,8 @@ export const launchSchema = identitySchema.extend({ cwd: z.string().startsWith('
   compaction: compactionLaunchSchema.nullable().optional(),
   /** The boundary resolved when this attempt was reserved, before the agent process starts. */
   autoCompaction: z.strictObject({ tokens: z.number().int().positive(), windowTokens: z.number().int().positive().nullable() }).optional(),
+  /** The agent's system instructions for this attempt (start-text `launchInstructions`). Absent: none, as for a coordinator. */
+  instructions: z.string().refine(v => Buffer.byteLength(v) <= PROTOCOL_LIMITS.instructions).optional(),
 }).strict().refine(value => value.commandSeconds === undefined || (value.credential === null) === (value.commandSeconds !== null),
   'Only a coordinator launch has command seconds');
 export type LaunchSnapshot = z.infer<typeof launchSchema>;

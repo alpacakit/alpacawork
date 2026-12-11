@@ -3,8 +3,8 @@ import { defaultUiLocale } from '@alpacawork/core/ui-language';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, type SkillJob, type SkillName, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
-import { Problem, PROBLEM_CODE, parseInput, redactSecrets, hasCode } from '@alpacawork/core';
+import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, skillTool, type RepositorySkillOffer, type SkillJob, type SkillName, type SkillTool, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
+import { Problem, PROBLEM_CODE, parseInput, redactSecrets, hasCode, executableCandidates } from '@alpacawork/core';
 import { serverText, type ServerLocale } from '@alpacawork/i18n/server';
 import { BUNDLED_SKILL_NAMES, REQUIRED_MANAGED_SKILL, InstalledSkillsStore } from '@alpacawork/core/installed-skills';
 import { appRoot } from '../app-paths.js';
@@ -16,6 +16,7 @@ import { FirstRunCommandFailure, runFirstRunCommand, type FirstRunCommand } from
 import { InstalledRepositorySkillVersions, RepositorySkillVersions } from './repository-skill-versions.js';
 
 const SKILLS_PACKAGE = 'skills@1.8.1';
+class ToolStepFailure extends Error {}
 const sourceUrl = (repo: string) => `https://github.com/${repo}.git`;
 export function skillInstallCommand(raw: unknown, sha?: string): string[] {
   const { names } = parseInput(skillInstallRequestSchema, { names: [raw] });
@@ -40,12 +41,17 @@ export class FirstRunSkills {
     this.repositoryVersions = new RepositorySkillVersions(input.fetchCommit);
     this.installedVersions = new InstalledRepositorySkillVersions(this.root);
   }
-  private installed(name: string) {
+  private placed(name: string) {
     try { return !!statSync(join(this.root, name, 'SKILL.md'), { throwIfNoEntry: false })?.isFile(); }
     catch (error) { if (hasCode(error, 'ELOOP') || hasCode(error, 'ENOTDIR')) return false; throw error; }
   }
+  /** A skill that drives a command is of no use without it, so both have to be there. */
+  private installed(name: SkillName) {
+    const tool = skillTool(name);
+    return this.placed(name) && (!tool || executableCandidates(tool.command, this.env.PATH ?? '', this.env.HOME!).length > 0);
+  }
   isInstalledAddon(name: string): boolean {
-    return name !== REQUIRED_MANAGED_SKILL && BUNDLED_SKILL_NAMES.some(bundled => bundled === name) && this.installed(name);
+    return name !== REQUIRED_MANAGED_SKILL && BUNDLED_SKILL_NAMES.some(bundled => bundled === name) && this.placed(name);
   }
   private links(name: SkillName) { return inspectAgentSkillLinks(this.root, [name], detectSetupAgents(this.env.HOME!, this.env)); }
   private linkStatus(name: SkillName): SkillStatus['claudeLink'] {
@@ -88,8 +94,10 @@ export class FirstRunSkills {
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
     await new InstalledSkillsStore(this.root).session(async session => {
       for (let at = 0; at < job.items.length; at++) {
-        const name = job.items[at]!.name;
+        const name = job.items[at]!.name, tool = skillTool(name);
         job.items[at] = { name, state: 'installing' };
+        // A fetched skill's date is recorded only once it is usable, its links included, so a failure is offered again.
+        let installedAt: [RepositorySkillOffer['name'], string | null] | undefined;
         try {
           if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
           if (this.linkStatus(name) === 'conflict') {
@@ -97,12 +105,14 @@ export class FirstRunSkills {
           }
           const repository = REPOSITORY_SKILL_OFFERS.find(offer => offer.name === name);
           if (repository) {
+            // A stopped or failed step may have replaced some files. Do not publish the old date for those files,
+            // so Settings offers the update again.
+            if (this.installedVersions.read()[repository.name]) this.installedVersions.record(repository.name, null);
+            if (tool) await this.prepareTool(tool);
             const revision = await this.repositoryVersions.refresh(repository);
             if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
-            // A stopped installer may have replaced some files. Do not publish the old date for those files.
-            if (this.installedVersions.read()[repository.name]) this.installedVersions.record(repository.name, null);
             await (this.input.run ?? runFirstRunCommand)('npx', skillInstallCommand(name, revision?.sha), { env: this.env, signal: this.abort.signal, timeout: 90_000 });
-            if (this.installed(name)) this.installedVersions.record(repository.name, revision?.date ?? null);
+            installedAt = [repository.name, revision?.date ?? null];
           } else if (!this.installed(name)) {
             // An offer this release carries is copied from it, after the alpacawork skill it adds to.
             const bundled = BUNDLED_SKILL_NAMES.find(each => each === name);
@@ -114,12 +124,16 @@ export class FirstRunSkills {
             if (bundled) await new ManagedSkillsWriter({ root: this.root }).install({ version: 2,
               operationId: randomUUID(), release: this.input.release ?? appRoot(import.meta.url), intent: { place: [bundled], remove: [] } }, session);
           }
-          if (!this.installed(name)) throw new Error('The installer did not place the selected skill files. Try again or deselect this skill.');
+          if (!this.placed(name)) throw new Error('The installer did not place the selected skill files. Try again or deselect this skill.');
           syncAgentSkillLinks(this.root, { place: [name], remove: [] }, detectSetupAgents(this.env.HOME!, this.env));
           if (this.linkStatus(name) === 'conflict' || this.linkStatus(name) === 'missing')
             job.items[at] = { name, state: 'failed', reason: 'link_conflict', detail: 'The Claude Code skill link could not be created.' };
-          else job.items[at] = { name, state: 'done' };
+          else {
+            if (installedAt) this.installedVersions.record(...installedAt);
+            job.items[at] = { name, state: 'done' };
+          }
         } catch (error) {
+          if (error instanceof ToolStepFailure) { job.items[at] = { name, state: 'failed', reason: 'other', detail: error.message }; continue; }
           const detail = error instanceof FirstRunCommandFailure ? error.kind === 'missing' ? 'npx is not installed or is not on the server PATH.'
             : error.kind === 'timeout' ? 'The installer exceeded its deadline or the server stopped.' : 'The installer exited unsuccessfully. Check npm and authenticated access to the skill source.'
             : redactSecrets(error instanceof Error ? `${error.message}${error.cause instanceof Error ? ': ' + error.cause.message : ''}` : String(error));
@@ -129,6 +143,21 @@ export class FirstRunSkills {
       }
     }, { signal: this.abort.signal });
     job.finished = true;
+  }
+  /**
+   * The command first, installed or brought up to date by its own package, so the skill is never placed without what
+   * it drives. A failure names the step, since the screen's words for npm and GitHub do not fit it.
+   */
+  private async prepareTool(tool: SkillTool) {
+    const step = `npm install --global ${tool.npm}`;
+    try { await (this.input.run ?? runFirstRunCommand)('npm', ['install', '--global', tool.npm], { env: this.env, signal: this.abort.signal, timeout: 300_000 }); }
+    catch (error) {
+      if (!(error instanceof FirstRunCommandFailure)) throw error;
+      throw new ToolStepFailure(error.kind === 'missing' ? `${step}: npm is not installed or is not on the server PATH.`
+        : error.kind === 'timeout' ? `${step}: exceeded its deadline or the server stopped.` : `${step}: exited unsuccessfully.`);
+    }
+    if (executableCandidates(tool.command, this.env.PATH ?? '', this.env.HOME!).length === 0)
+      throw new ToolStepFailure(`${step}: the ${tool.command} command is not on the server PATH afterwards. Check where npm installs global commands.`);
   }
   async close() { this.abort.abort(); await this.work; }
 }

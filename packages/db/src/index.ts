@@ -6,6 +6,7 @@ export { checkDatabaseFiles, openDatabase, openDatabaseReadOnly, migrateExisting
 export type { Database, DatabaseOptions } from './sqlite.js';
 export * from './migrate.js';
 export * from './control.js';
+export * from './automation-stats.js';
 export * from './change-key.js';
 export * from './change-log.js';
 export * from './change-scope.js';

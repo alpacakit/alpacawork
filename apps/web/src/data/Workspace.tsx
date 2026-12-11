@@ -4,12 +4,12 @@ import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { indexPeople } from "@/domain/people";
 import { useWorkspace } from "./feed";
-import { useReadState } from "./queries";
+import { useReadError } from "./queries";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData, type WorkspaceStore } from "./workspace-store";
 import { mapWorkspace } from "./map";
 import { receiveServerFacts, useReadStore } from "../state/read-store";
 import { usePersonalSettings } from "./personal-settings";
-import { resources } from "./resources";
+import { readState, resources } from "./resources";
 import { useApplyTheme } from "@/state/theme";
 import { desktopShell } from "@/lib/desktop-shell";
 import { useServerReadFacts, useDisplayReadFacts } from "./use-read-facts";
@@ -58,7 +58,8 @@ export function Workspace({ children }: { children: ReactNode }) {
   const root = feed.data?.root ?? null;
   const personStatus = usePersonalSettings((state) => state.status);
   const personError = usePersonalSettings((state) => state.loadError);
-  const noticeRead = useReadState(resources.notices(root ?? "").queryKey);
+  const noticeKey = resources.notices(root ?? "").queryKey;
+  const noticeError = useReadError(noticeKey);
   const loadPerson = usePersonalSettings((state) => state.load);
   const update = useUpdateStatus();
   // The coordinator's conversation is read again when the index says it changed (a turn queued, started or answered,
@@ -68,33 +69,40 @@ export function Workspace({ children }: { children: ReactNode }) {
   useEffect(() => { if (root) useConversation.setState({ root, wanted: false }); }, [root]);
   useEffect(() => { if (root) useConversation.getState().follow(); }, [root, feed.data?.generation, coordinator?.id, coordinator?.revision]);
   const previousPeople = useRef<ReturnType<typeof indexPeople> | null>(null);
+  const rows = index?.tasks, placements = index?.placements, runs = index?.runs;
   const people = useMemo(() => {
-    if (!index) return null;
-    return previousPeople.current = indexPeople(index, previousPeople.current ?? undefined);
-  }, [index]);
+    if (!rows || !placements || !runs) return null;
+    return previousPeople.current = indexPeople({ tasks: rows, placements, runs }, previousPeople.current ?? undefined);
+  }, [rows, placements, runs]);
   const news = useRef<Pick<WorkspaceData, 'events' | 'readIds'> | null>(null);
+  const staleIds = index?.staleIds, indexRoot = index?.root, serverRows = server?.tasks;
+  const { checkpoint, reads, firstSeen } = baseline;
+  const mapped = useMemo(() => {
+    if (!rows || !staleIds || !checkpoint || baseline.root !== indexRoot || personStatus !== "ready") return null;
+    const mapped = mapWorkspace({ tasks: rows, staleIds }, { checkpoint, reads, firstSeen }, serverRows && { tasks: serverRows }, news.current ?? undefined);
+    if (serverRows || !news.current) news.current = { events: mapped.events, readIds: mapped.readIds };
+    return { ...mapped, ...news.current };
+  }, [rows, staleIds, indexRoot, serverRows, baseline.root, checkpoint, reads, firstSeen, personStatus]);
   const data = useMemo(() => {
-    if (!index || !people || !baseline.checkpoint || baseline.root !== index.root
-      || personStatus !== "ready") return null;
-    const mapped = mapWorkspace(index, { checkpoint: baseline.checkpoint, reads: baseline.reads, firstSeen: baseline.firstSeen }, server, news.current ?? undefined);
-    if (server || !news.current) news.current = { events: mapped.events, readIds: mapped.readIds };
-    return { ...mapped, ...news.current,
-      people, drawing: { root: index.root, restoredAt },
+    if (!index || !people || !mapped || !checkpoint) return null;
+    return { ...mapped,
+      people, workingTurns: index.workingTurns, drawing: { root: index.root, restoredAt },
+      finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
       info: { root: index.root, rev: index.rev, writable: index.writable, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles, attachmentBytes: index.attachmentBytes,
         projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
-        counts: index.counts, home: index.home, checkpointAt: baseline.checkpoint.at } };
-  }, [index, restoredAt, server, baseline, people, personStatus]);
+        counts: index.counts, home: index.home, checkpointAt: checkpoint.at, automationsVersion: index.automationsVersion } };
+  }, [index, restoredAt, mapped, checkpoint, people]);
   // What the screen cannot be drawn without, not read at first: the whole screen says so.
   // An update whose switch has not ended holds the workspace: nothing else is read until it goes on, so its line (and
   // the one press it offers) is shown here, the only place left; with no update under way the line is empty.
   const failed = personStatus === "error" || baseline.status === "error";
   // Refused because an update's switch holds the workspace: the page is that update's, whether or not its status has
   // been read yet (the serve may be restarting in the switch), and whether or not earlier reads are still shown.
-  const refused = { person: heldByRelease(personError), reads: heldByRelease(noticeRead.error) };
+  const refused = { person: heldByRelease(personError), reads: heldByRelease(noticeError) };
   const held = refused.person || refused.reads;
   // Why the page cannot be drawn, by its one way back: serve is another version (the page is opened again), serve does
   // not answer yet (it is asked again until it does), or a failure the person may retry.
-  const failures = [personStatus === "error" ? personError : undefined, baseline.status === "error" ? noticeRead.error : undefined]
+  const failures = [personStatus === "error" ? personError : undefined, baseline.status === "error" ? noticeError : undefined]
     .filter((error) => error !== undefined);
   const stop: Stop = failures.some(fromOtherVersion) ? "version" : failures.length && failures.every(unreachable) ? "unreachable" : "failed";
   const waiting = held || failed && stop === "unreachable";
@@ -103,7 +111,7 @@ export function Workspace({ children }: { children: ReactNode }) {
   const retryReads = () => {
     if (root && (personStatus === "error" || refused.person)) void loadPerson(root);
     if (baseline.status === "error") void useReadStore.getState().reload();
-    else if (refused.reads) noticeRead.retry();
+    else if (refused.reads) void readState(client, noticeKey).retry?.().catch(() => {});
   };
   // After a hold: once the switch ended with what it refused still failing, that is read again by itself, once; once
   // the page reads again (not while its reads are only being asked again), the conversation it refused is read again

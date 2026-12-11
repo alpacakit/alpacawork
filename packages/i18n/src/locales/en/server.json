@@ -1,7 +1,22 @@
 {
   "checklistHistory": {
-    "catalogAdded": "Check registered for reuse: {{entry}}",
+    "catalogAdded": "Check added to the list of checks: {{entry}}",
+    "catalogChanged": "Check edited in the list of checks: {{entry}}",
+    "changedField": "{{field}}: {{before}} → {{after}}",
+    "fields": {
+      "command": "Command",
+      "how": "Check method",
+      "pass": "Pass criteria",
+      "path": "Folder",
+      "text": "Check",
+      "when": "Applies when"
+    },
     "globalLinked": "Global check linked: {{entry}}",
+    "how": {
+      "review": "Another AI reviews it",
+      "self": "The working AI checks it itself",
+      "test": "Runs a test"
+    },
     "itemExcluded": "Checklist item excluded: {{item}}"
   },
   "confirmation": {
@@ -31,11 +46,16 @@
     "title": "This machine is under heavy load"
   },
   "push": {
+    "automationConsecutiveFailures": "Turned off after failing 3 times in a row.",
+    "automationDefinitionChanged": "Turned off because an alpacawork update broke compatibility.",
+    "automationFailed": "{{automation}} failed",
+    "automationFailureAction": "Open the automation to see why it failed.",
+    "automationOff": "{{automation}} turned off",
     "groupTitle": "{{updateCount}} updates",
     "reason": {
       "blocked": {
-        "body": "Couldn't wake the agent. Please check why",
-        "short": "Couldn't wake"
+        "body": "Could not start the agent. Check why",
+        "short": "Launch failed"
       },
       "done": {
         "body": "Completed",
@@ -46,7 +66,7 @@
         "short": "Error"
       },
       "limit": {
-        "body": "Stopped at the wake limit. Decide whether to continue",
+        "body": "Stopped at the limit. Decide whether to continue",
         "short": "At limit"
       },
       "question": {
@@ -69,16 +89,16 @@
     "withReport": "{{label}}: {{reportTitle}}"
   },
   "serviceCommands": {
-    "alreadyRunning": "Alpacawork is already running.",
+    "alreadyRunning": "alpacawork is already running.",
     "conflict": "The saved server definition has changed. Run alpacawork setup to repair it.",
     "failed": "The service manager could not complete this action. Check alpacawork status.",
     "localOnly": "Run this command from a terminal outside an alpacawork Run.",
     "repair": "The alpacawork service is missing. Run alpacawork setup to repair it.",
     "restarting": "Restarting alpacawork.",
-    "running": "Alpacawork is running at {{url}}",
+    "running": "alpacawork is running at {{url}}",
     "setup": "Run alpacawork setup to install the local server.",
     "starting": "Starting alpacawork.",
-    "stopped": "Alpacawork is stopped.",
+    "stopped": "alpacawork is stopped.",
     "unavailable": "The user service manager is unavailable.",
     "workspace": "This command uses the installed server. Omit --workspace."
   },
@@ -156,7 +176,7 @@
       "check": "The service could not start. Check its status and logs with:",
       "launchdLogs": "This launchd definition does not configure stdout/stderr log files. The log command shows launchd events.",
       "rerun": "After fixing the problem, run the same alpacawork setup again. It resumes with the saved port and definition.",
-      "startSaved": "After resolving any other process using the port, start the saved service with:\n{{command}}\nThen run the same alpacawork setup to check it."
+      "startSaved": "Stop any other process using the port, then start the saved service with:\n{{command}}\nThen run the same alpacawork setup command to check it."
     },
     "title": {
       "change": "alpacawork {{version}} will be reconfigured",
@@ -176,7 +196,7 @@
     "wslFilesystem": {
       "refused": "WSL2 needs data, releases and settings on the Linux filesystem. Windows folders such as /mnt/c are not supported.",
       "retry": "Open your WSL terminal in your Linux home (/home/<user>). Use Linux folders for HOME, XDG_CONFIG_HOME, --workspace and --releases. To use the default folders, omit --workspace and --releases and run:\ncd ~\nalpacawork setup",
-      "unknown": "The Linux filesystem for this WSL2 installation could not be determined."
+      "unknown": "Could not verify whether this WSL2 installation is on the Linux filesystem."
     }
   },
   "skillLinks": {
@@ -213,8 +233,8 @@
       "stage": "Remove  Skill staging     {{subject}}",
       "state": "Remove  State             {{subject}}"
     },
-    "running_one": "Agents or an update are still at work ({{count}} process started from {{releases}}: pid {{pids}}). Uninstalling now would leave them running with nothing watching them. Stop them on the screen (or with alpacawork run stop --run <Run ID>), or wait until they finish, then run alpacawork uninstall again.",
-    "running_other": "Agents or an update are still at work ({{count}} processes started from {{releases}}: pid {{pids}}). Uninstalling now would leave them running with nothing watching them. Stop them on the screen (or with alpacawork run stop --run <Run ID>), or wait until they finish, then run alpacawork uninstall again.",
+    "running_one": "Agents or an update are still running ({{count}} process started from {{releases}}: pid {{pids}}). Uninstalling now would leave them running with nothing watching them. Stop them in the app (or with alpacawork run stop --run <Run ID>), or wait until they finish, then run alpacawork uninstall again.",
+    "running_other": "Agents or an update are still running ({{count}} processes started from {{releases}}: pid {{pids}}). Uninstalling now would leave them running with nothing watching them. Stop them in the app (or with alpacawork run stop --run <Run ID>), or wait until they finish, then run alpacawork uninstall again.",
     "service": {
       "blocked": "{{why}} Nothing was changed.\nTo remove the registration by hand, run these ({{alreadyGone}}):\n{{commands}}\nThen run alpacawork uninstall again.",
       "conflict": "The auto-start registration {{name}} differs from what alpacawork registered, so uninstall will not touch it.",

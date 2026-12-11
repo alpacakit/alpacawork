@@ -19,6 +19,7 @@ import { useDialogBack, useDialogStore } from "@/state/dialog-store";
 import { CreateProject } from "./CreateProject";
 import { ProjectOptions } from "./ProjectOptions";
 import { ProjectSettings } from "./ProjectSettings";
+import { SettingsDraftNavigation } from "./settings-leave";
 import type { Project } from "./use-project-save";
 
 /**
@@ -30,7 +31,9 @@ export function ProjectDialog({ project }: { project?: string | null }) {
   const [lifetime, setLifetime] = useState({ opening, serial: 0 });
   // openProject can replace the opening without changing DialogHost's project key.
   if (lifetime.opening !== opening) setLifetime({ opening, serial: lifetime.serial + 1 });
-  return project === undefined ? <CreateProject /> : <EditProject key={`${lifetime.serial}:${project ?? 'all'}`} initial={project} />;
+  return project === undefined ? <CreateProject /> : <SettingsDraftNavigation kind="project">
+    <EditProject key={`${lifetime.serial}:${project ?? 'all'}`} initial={project} />
+  </SettingsDraftNavigation>;
 }
 
 /**
@@ -45,6 +48,7 @@ function EditProject({ initial }: { initial: string | null }) {
   const root = useWorkspaceInfo(info => info.root);
   const [chosen, setChosen] = useState(() => initial ?? projects[0]?.id ?? null);
   const [unsaved, setUnsaved] = useState(false);
+  const [actions, setActions] = useState<HTMLDivElement | null>(null);
   // Choose once when the first list arrives; losing that ID never selects another project's draft.
   if (chosen === null && projects[0]) setChosen(projects[0].id);
   const project = projects.find(({ id }) => id === chosen);
@@ -74,9 +78,10 @@ function EditProject({ initial }: { initial: string | null }) {
             <ProjectOptions projects={projects} />
           </NativeSelect>
         </SettingRow>}
-        {project ? <ProjectSettings key={project.id} project={project} projects={projects} onUnsaved={setUnsaved} onArchived={onArchived} />
+        {project ? <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} onUnsaved={setUnsaved} onArchived={onArchived} />
           : <FieldHint role="status">{t("project.gone")}</FieldHint>}
       </DialogBody>
+      <div ref={setActions} className="flex-none" />
     </DialogContent>
   </Dialog>;
 }

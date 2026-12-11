@@ -7,7 +7,7 @@ import { MarkdownBody } from "../src/features/reader/MarkdownBody";
 import { indexTasks, resolveReference } from "../src/domain/tasks";
 import { useGlobalShortcuts } from "../src/features/chrome/use-shortcuts";
 import { useViewStore } from "../src/state/view-store";
-import { useUrlBootstrap } from "../src/state/bootstrap";
+import { openTaskLink, useUrlBootstrap } from "../src/state/bootstrap";
 import { useEveryTaskIndex } from "../src/data/queries";
 import { TestWorkspace, screenData, dto, tree, openReference, pointerCanHover } from "./fixtures";
 
@@ -17,7 +17,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); useViewStore.setState(useView
 function Bootstrap() { useUrlBootstrap(useEveryTaskIndex()); return null; }
 function show(text: string, { urlOwner = false } = {}) {
   const data = screenData(tree({ tasks: [dto(), dto({ id: "T2", parentId: "T1", title: "Child" }), dto({ id: "T3", title: "Other" })] }));
-  const follow = vi.fn();
+  const follow = vi.fn(urlOwner ? openTaskLink : undefined);
   const view = render(<TestWorkspace data={data}>{urlOwner && <Bootstrap />}<MarkdownBody task={data.tasks[0]!} text={text} onFollow={follow} /></TestWorkspace>);
   return { ...view, follow, data };
 }
@@ -119,7 +119,7 @@ test("arrow keys on the video's seek stay with playback instead of moving the sl
   const gallery = files.map((file, index) => ({ id: JSON.stringify(["report", index]), reportKey: "report", path: file.name,
     alt: file.name, src: `/api/tasks/T1/file?path=${encodeURIComponent(file.name)}` }));
   render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text="![one.webm](one.webm)" report
-    gallery={gallery} galleryReportKey="report" onFollow={() => {}} /></TestWorkspace>);
+    gallery={() => gallery} galleryReportKey="report" onFollow={() => {}} /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Open video in viewer" }));
   const dialog = screen.getByRole("dialog", { name: "one.webm" });
   const seek = dialog.querySelector<HTMLInputElement>("[data-video-seek]")!;
@@ -144,7 +144,7 @@ test("the viewer's portal owns control clicks and keys instead of toggling the r
   fireEvent.keyDown(screen.getByRole("slider", { name: "Playback position" }), { key: "ArrowRight" });
   expect(click).not.toHaveBeenCalled(); expect(key).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Close viewer" }));
-  expect(screen.queryByRole("dialog", { name: "clip" })).toBeNull();
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "clip" })).toBeNull());
   expect(click).not.toHaveBeenCalled();
 });
 
@@ -250,15 +250,15 @@ test("a report image traps focus in its modal and restores focus on Escape or th
   fireEvent.keyDown(document.activeElement!, { key: "Tab" });
   expect(close).toBe(document.activeElement);
   fireEvent.keyDown(close, { key: "Escape" });
-  expect(document.querySelector("[data-image-slider-modal]")).toBeNull();
   await waitFor(() => expect(trigger).toBe(document.activeElement));
+  expect(document.querySelector("[data-image-slider-modal]")).toBeNull();
   expect(useViewStore.getState().reader.open).toBe(true);
   fireEvent.keyDown(trigger, { key: "Escape" });
   expect(useViewStore.getState().reader.open).toBe(false);
   fireEvent.click(trigger);
   fireEvent.click(document.querySelector("[data-image-slider-modal]")!);
-  expect(document.querySelector("[data-image-slider-modal]")).toBeNull();
   await waitFor(() => expect(trigger).toBe(document.activeElement));
+  expect(document.querySelector("[data-image-slider-modal]")).toBeNull();
   useViewStore.setState(useViewStore.getInitialState());
 });
 
@@ -269,7 +269,7 @@ test("report carousel keeps a caption below the image and moves by buttons, arro
   const gallery = files.map((file, index) => ({ id: JSON.stringify([`report-${index}`, 0]), reportKey: `report-${index}`, path: file.name,
     alt: ["Landscape", "Portrait", "Small image"][index]!, src: `/api/task/file?task=T1&path=${file.name}` }));
   render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text="![Portrait](tall.png)" report
-    gallery={gallery} galleryReportKey="report-1" onFollow={() => {}} /></TestWorkspace>);
+    gallery={() => gallery} galleryReportKey="report-1" onFollow={() => {}} /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Portrait" }));
   const dialog = screen.getByRole("dialog", { name: "Portrait" });
   expect(dialog.querySelector("[data-image-slider-current] [data-image-slider-large]")?.nextElementSibling?.hasAttribute("data-image-slider-details")).toBe(true);
@@ -302,7 +302,7 @@ test("an open gallery keeps the image selected when a new report arrives", () =>
   const first = { id: '["old",0]', reportKey: "old", path: "first.png", alt: "First", src: "/first.png" };
   const second = { id: '["current",0]', reportKey: "current", path: "second.png", alt: "Shown", src: "/second.png" };
   const body = (gallery: typeof first[]) => <TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!}
-    text="![Shown](second.png)" report gallery={gallery} galleryReportKey="current" onFollow={() => {}} /></TestWorkspace>;
+    text="![Shown](second.png)" report gallery={() => gallery} galleryReportKey="current" onFollow={() => {}} /></TestWorkspace>;
   const view = render(body([first, second]));
   fireEvent.click(screen.getByRole("button", { name: "Shown" }));
   expect(screen.getByText("2 of 2")).toBeTruthy();
@@ -329,7 +329,7 @@ test("the second use of the same image opens at its own gallery position", () =>
   const data = screenData(tree({ tasks: [dto({ files: [{ name: "same.png", size: 1, revision: "rev1", at: "2026-10-10T10:00:00Z" }] })] }));
   const gallery = [0, 1].map(index => ({ id: JSON.stringify(["R1", index]), reportKey: "R1", path: "same.png", alt: "Same image", src: "/same.png" }));
   render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!}
-    text="![Same image](same.png) ![Same image](same.png)" report gallery={gallery} galleryReportKey="R1" onFollow={() => {}} /></TestWorkspace>);
+    text="![Same image](same.png) ![Same image](same.png)" report gallery={() => gallery} galleryReportKey="R1" onFollow={() => {}} /></TestWorkspace>);
   fireEvent.click(screen.getAllByRole("button", { name: "Same image" })[1]!);
   expect(screen.getByText("2 of 2")).toBeTruthy();
 });
@@ -373,7 +373,11 @@ test("bare web addresses of another origin open in a new tab, this screen's in t
   openReference(screen.getByRole("button", { name: "T2" }));
   openReference(screen.getByRole("button", { name: "Child" }));
   openReference(screen.getByRole("button", { name: "T3" }));
-  expect(follow.mock.calls).toEqual([["T2"], ["T2"], ["T3"]]);
+  expect(follow.mock.calls).toEqual([
+    ["T2", `${origin}/?task=T2`], ["T2", `${origin}/?task=T2`], ["T3", `${origin}/?task=T3&tab=about`],
+  ]);
+  expect(new URL(location.href).searchParams.get("task")).toBe("T3");
+  expect(new URL(location.href).searchParams.get("tab")).toBe("about");
   fireEvent.click(screen.getByRole("link", { name: "bare-url.png" }));
   expect(useViewStore.getState()).toMatchObject({ selected: "T1" });
   expect(new URL(location.href).searchParams.get("agent")).toBe("1");
@@ -607,6 +611,22 @@ test('published answer files use the reports media renderer while ordinary links
   expect(screen.getByText(i18n.t('reader:image.unavailable', { name: 'Broken image' }))).toBeTruthy();
   expect(container.querySelector('figure [data-report-image-trigger]')).toBeTruthy();
   expect(container.querySelectorAll('[title="/tmp/preview.png"]')).toHaveLength(0);
+});
+
+test("a missing relative image stays out of the gallery while an unreadable file keeps its slide", () => {
+  const at = "2026-09-24T09:00:00Z";
+  const data = screenData(tree({ tasks: [dto({ files: [
+    { name: "images/first.png", size: 8, revision: "r1", at },
+    { name: "images/unreadable.png", size: 0, revision: "r2", at, readable: false },
+  ] })] }));
+  render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} sourceFile="notes/review.md" onFollow={() => {}}
+    text={"![First](../images/first.png)\n\n![Missing](../images/missing.png)\n\n![Unreadable](../images/unreadable.png)"} /></TestWorkspace>);
+  fireEvent.click(screen.getByRole("img", { name: "First" }));
+  expect(screen.getByText("1 of 2")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Next image" }));
+  const slide = screen.getByRole("dialog", { name: "Unreadable" });
+  expect(slide.querySelector("[data-image-slider-large]")).toBeNull();
+  expect(slide.querySelector("a[download]")?.getAttribute("href")).toMatch(/path=images%2Funreadable\.png&v=r2&download=1$/);
 });
 
 test('a replaced Task file gets a fresh media lifetime after its prior revision failed', () => {

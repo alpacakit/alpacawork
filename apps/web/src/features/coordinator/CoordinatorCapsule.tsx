@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
@@ -67,7 +67,8 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
   const reply = replyIn(draft.doc);
   // Shown is what the preview draws (labels, a reply, words), not what may be sent: a draft of Task labels alone is
   // nothing to send, yet says whom the input is for.
-  const preview = previewContent(draft.doc), populated = preview.labels.length > 0 || !!preview.text;
+  const preview = useMemo(() => previewContent(draft.doc), [draft.doc]);
+  const populated = preview.labels.length > 0 || !!preview.text;
   const replyName = reply ? t('coordinatorCard.replyLabel', { time: messageTime(reply.answeredAt, i18n.language) }) : '';
   const draftName = populated || attached.length > 0 ? [replyName, serialize(own).replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ') || t('coordinatorCard.attached') : '';
   // Its words and moves stand in the column the conversation is read in (reading-column.ts), as the input's do, so
@@ -84,7 +85,7 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
       // Reached by the keyboard, the line itself says so (its edge darkens, its ground as pointed at), not a ring inside it.
       className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full pr-2 pl-3 text-left outline-none narrow:pl-4.5 pointer-coarse:pl-4.5 hover:bg-hover disabled:opacity-38 keys:focus-visible:bg-hover">
       {waiting ? <span className="min-w-0 flex-1 truncate text-muted motion-safe:animate-pulse">{said}</span>
-        : populated ? <DraftPreview doc={draft.doc} preview={preview} />
+        : populated ? <DraftPreview preview={preview} placeholder={placeholder} />
         : draftName ? <span className="min-w-0 flex-1 truncate text-ink">{draftName}</span>
         : <span className="min-w-0 flex-1 truncate text-muted">{placeholder}</span>}
     </button>

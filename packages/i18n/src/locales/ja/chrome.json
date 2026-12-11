@@ -3,11 +3,11 @@
     "menu": "メニュー",
     "settings": "設定",
     "settingsUpdate": {
-      "attention": "設定 — アップデートで対応が必要です",
-      "available": "設定 — {{version}} があります",
-      "busy": "設定 — アップデート中",
-      "done": "設定 — 再読み込みすると新しい版になります",
-      "failed": "設定 — アップデートに失敗しました"
+      "attention": "設定（アップデートで対応が必要です）",
+      "available": "設定（{{version}} があります）",
+      "busy": "設定（アップデート中）",
+      "done": "設定（再読み込みすると新しい版になります）",
+      "failed": "設定（アップデートに失敗しました）"
     }
   },
   "documentTitle": {
@@ -15,8 +15,25 @@
     "waiting_other": "$t(tree:home.turn) {{count}}件",
     "withCounts": "({{counts}}) {{page}}"
   },
+  "face": {
+    "analysis": "分析",
+    "automations": "自動化",
+    "automationsAttention_other": "対応待ちの自動化 {{count}}件",
+    "label": "画面",
+    "use": "使う"
+  },
   "gathered": {
     "markAllRead": "すべて既読に"
+  },
+  "howItWorks": {
+    "button": "仕組み",
+    "child": "子タスクの責任者は、結果をあなたではなく親のタスクの責任者に返します。",
+    "coordinator": "あなたがチャットで話す AI。頼まれた仕事をタスクにして、責任者に渡します。",
+    "hide": "このボタンを隠す",
+    "hideHint": "{{settings}} → {{tab}}の「{{name}}」で戻せます。",
+    "member": "責任者が要るときに呼ぶ手伝いの AI。結果は責任者に返します。",
+    "owner": "タスクに1人付く AI。仕事を進め、質問や報告をあなたに送ります。大きな仕事は子タスクに分けます。",
+    "title": "だれが何をするか"
   },
   "limits": {
     "barLabel": "AI の利用上限: {{agent}} の{{window}}は {{percent}} 使用",
@@ -24,24 +41,29 @@
     "barStopped": "AI の利用上限: {{agent}} は{{state}}",
     "barUnknown": "AI の利用上限: {{agent}} の上限は読めていません",
     "barUnlimited": "AI の利用上限: {{agent}} にいまかかっている上限はありません",
+    "columns": {
+      "reset": "リセット",
+      "usage": "使用率",
+      "window": "期間"
+    },
     "none": "いまかかっている上限はありません",
     "openStack": "設定の「{{title}}」を開く",
-    "place": {
-      "model": "{{role}}（{{model}}）",
-      "notListed": "「{{title}}」に含まれません"
-    },
     "readAgo_other": "{{count}}分前に更新",
     "readNow": "たった今更新",
-    "refresh": "今すぐ読み直す",
-    "refreshFailed": "利用上限を読み直せませんでした",
-    "refreshing": "読み直しています…",
+    "refresh": "今すぐ更新",
+    "refreshFailed": "利用上限の表示を更新できませんでした",
+    "refreshing": "更新中…",
     "reset": {
       "at": "{{when}} にリセット",
-      "done": "リセット済み・新しい使用量はまだ読んでいません",
+      "compactHours": "あと{{hours}}時間{{minutes}}分",
+      "compactMinutes_other": "あと{{count}}分",
+      "compactWholeHours": "あと{{hours}}時間",
+      "done": "リセット済み（新しい使用量はまだ読んでいません）",
       "inHours": "あと{{hours}}時間{{minutes}}分でリセット",
       "inMinutes_other": "あと{{count}}分でリセット",
       "inWholeHours": "あと{{hours}}時間でリセット"
     },
+    "stale": "読み直せませんでした。{{time}} 時点の値です",
     "stopped": "停止中",
     "stoppedUntil": "{{when}} まで停止",
     "stoppedUntilShort": "{{when}} まで",

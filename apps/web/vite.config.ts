@@ -47,6 +47,14 @@ export function webConfig(optimized = true): UserConfig {
       author: 'opencode',
       repository: 'https://github.com/anomalyco/opencode',
       texts: [{ file: 'LICENSE', text: readFileSync(new URL('./licenses/opencode.txt', import.meta.url), 'utf8').trim() }],
+    }, {
+      // The npm package declares MIT but ships neither a license file nor an author; the text is the repository's LICENSE at v5.22.0.
+      name: '@event-calendar/core',
+      version: '5.22.0',
+      license: 'MIT',
+      author: 'vkurko',
+      repository: 'https://github.com/vkurko/calendar',
+      texts: [{ file: 'LICENSE', text: readFileSync(new URL('./licenses/event-calendar.txt', import.meta.url), 'utf8').trim() }],
     }],
   });
   return {
@@ -58,7 +66,9 @@ export function webConfig(optimized = true): UserConfig {
     { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
   ] },
   worker: { format: "es", plugins: () => [thirdParty.worker] },
-  build: { rolldownOptions: { output: { entryFileNames: 'assets/[name]-[hash].js' }, input: { app: fileURLToPath(new URL("./index.html", import.meta.url)), mermaidFrame: fileURLToPath(new URL("./mermaid-frame.html", import.meta.url)) } }, manifest: "asset-manifest.json", outDir: "../backend/public", emptyOutDir: true,
+  build: { rolldownOptions: { output: { entryFileNames: 'assets/[name]-[hash].js',
+    // zod with its setting (src/zod-jitless.ts) in one chunk, which runs before every chunk importing zod.
+    codeSplitting: { groups: [{ name: 'zod', test: /[\\/]node_modules[\\/]zod[\\/]|[\\/]src[\\/]zod-jitless\.ts$/ }] } }, input: { app: fileURLToPath(new URL("./index.html", import.meta.url)), mermaidFrame: fileURLToPath(new URL("./mermaid-frame.html", import.meta.url)) } }, manifest: "asset-manifest.json", outDir: "../backend/public", emptyOutDir: true,
   },
 }; }
 export default defineConfig(({ command, mode }) => {

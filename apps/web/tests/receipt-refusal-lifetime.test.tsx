@@ -8,7 +8,7 @@ import { serverReadFacts, READ_TASK_AGE, taskReadState } from '../src/data/read-
 import { observeReadRefusals, receiveFullIndex, resources } from '../src/data/resources';
 import { useViewStore } from '../src/state/view-store';
 import { Reader } from '../src/features/reader/Reader';
-import { dto, historyFixture, screenData, TestWorkspace, tree } from './fixtures';
+import { dto, filesOf, historyFixture, screenData, TestWorkspace, tree } from './fixtures';
 import { setupForms } from './forms-fixture';
 import { historyWindowAnswer, jsonAnswer, serverPage, serverPageRow, serverView } from './receipt-fixture';
 
@@ -21,7 +21,7 @@ test(`403 A → ${loss} → old page/GET cannot revive actual Reader details; B 
   const person = { id: 'P1', taskId: 'T1', agentId: 'A1', profileKey: 'codex', responsible: true, active: true,
     revision: 1, startedAt: '2026-09-24T09:00:00Z', endedAt: null, headRunId: null,
     runtime: { displayState: 'idle' as const, reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-      since: null, lastOutputAt: null, activityKind: null, toolName: null } };
+      since: null } };
   const a = dto({ state: 'done', title: 'Closed A', body: 'A SECRET BODY' });
   const b = dto({ id: 'T2', title: 'Known B', body: 'B ACQUIRED BODY' });
   const value = tree({ tasks: [a, b], placements: [person], history: {
@@ -45,6 +45,8 @@ test(`403 A → ${loss} → old page/GET cannot revive actual Reader details; B 
     if (path.startsWith('/api/workspace/live')) return jsonAnswer({ ...index, rev: index.rev + 1 });
     if (path.startsWith('/api/task/finished')) return jsonAnswer(page);
     if (path.startsWith('/api/task/history')) return jsonAnswer(historyWindowAnswer(path.includes('T1') ? value.history.T1 : []));
+    if (path.startsWith('/api/task/files')) return path.includes('T2') ? jsonAnswer(filesOf(b))
+      : stage === 'refused' ? new Response('', { status: 403 }) : jsonAnswer(filesOf(a));
     if (path.startsWith('/api/task/view')) return path.includes('T2') ? jsonAnswer(bv)
       : stage === 'refused' ? new Response('', { status: 403 }) : jsonAnswer(stage === 'old' ? av : recovered);
     throw Error(`Unexpected request ${path}`);
@@ -107,7 +109,9 @@ test(`403 A → ${loss} → old page/GET cannot revive actual Reader details; B 
   const start = traffic.length;
   await act(async () => {
     await client.fetchQuery({ ...resources.index(), staleTime: 0 });
+    // As the Reader's Retry reads the Task's group again: its view and its folder's files.
     await client.fetchQuery({ ...resources.taskView(root, a.id), staleTime: 0 });
+    await client.fetchQuery({ ...resources.taskFiles(root, a.id), staleTime: 0 });
   });
   await settle();
   expect.soft(document.body.textContent).toContain('A REAUTHORIZED BODY');

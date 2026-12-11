@@ -9,7 +9,7 @@
   </picture>
 </h1>
 
-<h3 align="center">ひとつのチャットで、すべての AI エージェントを操作しよう。</h3>
+<h3 align="center">Claude Code や Codex など、対応する AI をひとつのチャットから使えます。</h3>
 
 <p align="center">
   頼みごとを書くと、PC の Claude Code や Codex などの AI エージェントが仕事を分けて同時に進めます。<br/>
@@ -36,9 +36,9 @@
 
 ## alpacawork とは
 
-alpacawork は、AI を連携させて仕事を進めるツール（タスクベースの AI オーケストレーションツール）です。いつもの Claude Code や Codex を「1つのチャット欄」からすべて操作できます。
+alpacawork は、AI を連携させて仕事を進めるツール（タスクベースの AI オーケストレーションツール）です。いつもの Claude Code や Codex を1つのチャット欄から使えます。
 
-チャット欄に常駐する窓口の AI（コーディネーター）に頼むだけで、作業の状況を確かめ、作業する AI への指示まで進めてくれます。これにより、自分でタスクを分けたり、AI に細かく指示を出したりする苦痛から解放されます。
+チャット欄で窓口の AI（コーディネーター）に頼むと、進み具合を確認し、担当の AI に指示を送ります。タスク分けや担当への指示も任せられます。
 
 <p align="center">
   <img src="docs/images/demo-dark-ja.gif" alt="左に流れの図、右に本物の画面。入力欄に書いた依頼を窓口の AI がタスクにし、3つの案に別々の AI（Claude と Codex）を付けて同時に進める。途中の変更も同じ入力欄から担当の AI に届く。利用上限で止まった AI は別の AI に替わって記録から続け、会話が長くなると自動で圧縮し、さらに伸びたら新しい会話で続ける。質問には案を選んで答え、スマートフォンで右へスワイプして完了にする" width="800">
@@ -49,6 +49,7 @@ alpacawork は、AI を連携させて仕事を進めるツール（タスクベ
 - 頼みごとも途中の変更も、1つの入力欄に書くだけ。[複数のプロジェクト](docs/ja/projects.md#プロジェクトを増やす)にまたがって頼めます。
 - 「案を3つ、別々のモデルで」のように、[進め方も言葉で](docs/ja/concept.md#進め方は言葉で伝える)伝えられます。
 - いまのログインと `CLAUDE.md`・スキル・MCP のまま使えます。[Copilot や pi にも対応](docs/ja/projects.md#使う-ai)。
+- スキルを2つ足すと、AI が[ブラウザやアプリを操作](docs/ja/browser-and-desktop.md)できます。たとえば作った画面を自分で確かめます。
 
 ### 進む
 
@@ -71,7 +72,7 @@ PC の Claude Code や Codex に、次の文を貼り付けます。AI が alpac
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-コマンドで入れるときは、ターミナル（Windows では Ubuntu の中）で次の2行を順に実行します。セットアップは、設定する内容を表示し、Enter を押すと始まります。
+コマンドで入れるときは、Node.js 24.16 以降を入れてから、ターミナル（Windows では Ubuntu の中）で次の2行を順に実行します。セットアップは、設定する内容を表示し、Enter を押すと始まります。
 
 ```sh
 npm install -g alpacawork

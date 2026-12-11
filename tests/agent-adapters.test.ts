@@ -13,13 +13,34 @@ import { MAX_LINE } from '@alpacawork/backend/test-dist/runs/readers/jsonl.js';
 import { RUN_FILES, RUN_RESULT_LIMIT } from '@alpacawork/contract/run';
 import { compileAgentSetting, defaultAgentSetting, prepareAgentLaunch } from '@alpacawork/contract';
 import { BUILTIN_ADAPTER_IDS } from '@alpacawork/contract/agent-adapters';
-import { codexUsage } from '../apps/agent-cli/test-dist/codex.js';
+import { claudeLimit } from '@alpacawork/backend/test-dist/agents/adapters/claude.js';
+import { copilotFailure } from '../apps/agent-cli/test-dist/copilot.js';
+import { codexFailure, codexUsage } from '../apps/agent-cli/test-dist/codex.js';
 import { tokenUsage } from '../apps/agent-cli/test-dist/usage.js';
+import { recordedRun } from '@alpacawork/backend/test-dist/runs/run-view.js';
+import { inertFixtureLaunch } from './helpers/agent-stub.ts';
+import { record } from './runs-fixtures.ts';
 
 const start = { mode: 'start', session: null } as const;
 const resume = { mode: 'resume', session: 'session' } as const;
 const exit = { code: 0, signal: null };
 const counters = { input: 10, cacheRead: 4, cacheWrite: 1, output: 2 };
+
+test('Run views expose each adapter’s model and effort while keeping its frozen launch choices', () => {
+  const examples = [
+    ['opencode', 'open-code-go', { model: 'opencode-go/deepseek-v4.1-flash#high' }, 'opencode-go/deepseek-v4.1-flash', 'high'],
+    ['opencode', 'open-code-go', { model: 'opencode-go/deepseek-v4.1-flash' }, 'opencode-go/deepseek-v4.1-flash', null],
+    ['claude', 'claude-chrome', { model: 'sonnet', effort: 'high' }, 'sonnet', 'high'],
+    ['codex', 'codex', { model: 'gpt-6.2-sol', effort: 'xhigh' }, 'gpt-6.2-sol', 'xhigh'],
+    ['pi', 'pi', { model: 'provider/model', effort: 'off' }, 'provider/model', 'off'],
+  ] as const;
+  for (const [adapter, agent, values, modelId, effort] of examples) {
+    const view = recordedRun(record('R1', { agent, launch: inertFixtureLaunch(adapter, values) }));
+    assert.deepEqual({ agent: view.agent, modelId: view.modelId, effort: view.effort, launchValues: view.launchValues },
+      { agent, modelId, effort, launchValues: values });
+  }
+});
+
 function fixture(t: TestContext) {
   const folder = mkdtempSync(join(tmpdir(), 'adapter-unit-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
@@ -98,6 +119,85 @@ test('Codex overload cannot hand off an unfinished tool', t => {
   }
 });
 
+test('any error the AI ends with goes to the next AI, unless a tool was cut off or alpacawork ended the Run', () => {
+  const failed = { code: 1, signal: null }, error = { message: 'Something broke' };
+  const observed = (fields: object) => ({ session: 'session', usage: null, compaction: null, toolsSettled: true, turnCompleted: false,
+    outcome: { state: 'failed' as const, reason: 'exit' as const }, ...fields });
+  const cases = [
+    { name: 'an error without a known cause', observed: observed({ failure: error }), handoff: true },
+    { name: 'an exit code without an error message', observed: observed({}), handoff: true },
+    { name: 'a known limit', observed: observed({ failure: { ...error, cause: 'session_limit' } }), handoff: true, cause: 'session_limit' },
+    { name: 'a tool cut off', observed: observed({ failure: error, toolsSettled: false }), handoff: false },
+    { name: 'a crash by a signal', observed: observed({}), exit: { code: null, signal: 'SIGSEGV' }, handoff: true },
+    { name: 'a signal alpacawork sent', observed: observed({ failure: error }), exit: { code: null, signal: 'SIGKILL' }, interrupted: true,
+      handoff: false },
+    { name: 'a turn that finished its work', observed: observed({ failure: error, turnCompleted: true }), handoff: false },
+    { name: 'an adapter that cannot tell its tools', observed: observed({ failure: error, toolsSettled: undefined }), handoff: false },
+    { name: 'a lost manager', observed: observed({ failure: error }), exit: null, handoff: false },
+    { name: 'a launch failure', observed: observed({ failure: error }), outcome: { state: 'failed', reason: 'launch' }, handoff: false },
+    { name: 'the time limit', observed: observed({ failure: error }), outcome: { state: 'failed', reason: 'timeout' }, handoff: false },
+    { name: 'a clean exit without a reply or an error', observed: observed({ outcome: { state: 'failed', reason: 'output' } }),
+      exit: { code: 0, signal: null }, handoff: false },
+  ] as const;
+  for (const { name, observed, handoff, ...rest } of cases) {
+    const outcome = 'outcome' in rest ? rest.outcome : observed.outcome;
+    const end = readEnd({ observed, outcome, exit: 'exit' in rest ? rest.exit : failed, measured: true,
+      interrupted: 'interrupted' in rest });
+    assert.equal(end.handoffSafe, handoff ? true : undefined, name);
+    assert.equal(end.availability?.cause, 'cause' in rest ? rest.cause : undefined, name);
+  }
+});
+
+test('a request whose turn completed is never handed over, even when the bridge then exits with an error', t => {
+  const f = fixture(t), failed = { code: 1, signal: null }, tool = { type: 'command_execution', id: 'tool' };
+  f.stream({ type: 'thread.started', thread_id: 'session' }, { type: 'turn.started' },
+    { type: 'item.started', item: tool }, { type: 'item.completed', item: tool }, { type: 'turn.completed', usage: null });
+  f.reply('done');
+  const observed = adapters.codex.read(resume, f.folder, failed);
+  const end = readEnd({ observed, outcome: observed.outcome, exit: failed, measured: true });
+  assert.equal(end.outcome.state, 'failed');
+  assert.equal(end.handoffSafe, undefined);
+});
+
+test('a turn a bridge reports as answered before its failure is never handed over', t => {
+  const f = fixture(t), failed = { code: 1, signal: null };
+  for (const id of ['agy', 'grok'] as const) {
+    f.stream({ type: 'thread.started', thread_id: 'session' }, { type: 'turn.started' },
+      { type: 'turn.failed', error: { message: 'exited after its reply' }, answered: true });
+    const observed = adapters[id].read(resume, f.folder, failed);
+    assert.equal(readEnd({ observed, outcome: observed.outcome, exit: failed, measured: true }).handoffSafe, undefined, id);
+  }
+});
+
+test('bridges that report tool events tell a failed turn without tools from one with a tool cut off', t => {
+  const f = fixture(t), failed = { code: 1, signal: null };
+  for (const id of ['copilot', 'pi', 'grok', 'codex', 'agy', 'opencode'] as const) {
+    for (const running of [false, true]) {
+      f.stream({ type: 'thread.started', thread_id: 'session' }, { type: 'turn.started' },
+        ...running ? [id === 'codex' || id === 'agy' || id === 'opencode'
+          ? { type: 'item.started', item: { type: 'command_execution', id: 'tool' } }
+          : { type: 'tool.started', id: 'tool', tool: 'mcp_tool_call', name: 'shell' }] : [],
+        { type: 'turn.failed', error: { message: 'Internal server error' } });
+      const observed = adapters[id].read(resume, f.folder, failed);
+      const end = readEnd({ observed, outcome: observed.outcome, exit: failed, measured: true });
+      // OpenCode reports a tool only once it is done, so a failed turn cannot show that none was running.
+      assert.equal(end.handoffSafe, !running && id !== 'opencode' ? true : undefined, `${id} ${running}`);
+    }
+  }
+});
+
+test('a Claude API error without text is still the AI\'s own failure', t => {
+  const f = fixture(t);
+  f.stream({ type: 'system', subtype: 'init', session_id: 'session' },
+    { type: 'assistant', session_id: 'session', is_api_error_message: true, api_error: 'overloaded_error', message: { content: [] } },
+    { type: 'result', session_id: 'session', is_error: true });
+  const observed = adapters.claude.read(resume, f.folder, exit);
+  assert.match(observed.failure?.message ?? '', /overloaded_error/);
+  const end = readEnd({ observed, outcome: observed.outcome, exit, measured: true });
+  assert.equal(end.outcome.state, 'failed');
+  assert.equal(end.handoffSafe, true);
+});
+
 test('adapter receipts preserve uncertainty, delayed taken and the existing single-attempt owner', t => {
   const f = fixture(t), stdin = new PassThrough();
   const channel = new AgentInputChannel<string>(stdin, adapters.codex.input), sent: string[] = [];
@@ -143,14 +243,53 @@ test('missing, oversized, invalid UTF-8 and non-file replies fail at the actual 
 test('diagnostics require the selected session and structured failure, reset after success, and redact credentials', t => {
   const f = fixture(t), capacity = 'Selected model is at capacity. Please try a different model.';
   f.stream({ type: 'thread.started', thread_id: 'session' }, { type: 'item.completed', item: { type: 'agent_message', text: capacity } },
-    { type: 'turn.failed', error: { message: capacity } });
+    { type: 'turn.failed', error: { message: capacity, cause: 'model_capacity' } });
   assert.equal(adapters.codex.read(resume, f.folder, { code: 1, signal: null }).failure?.cause, 'model_capacity');
   f.append({ type: 'turn.completed', usage: null }); f.reply('done');
   assert.equal(adapters.codex.read(resume, f.folder, exit).failure, undefined);
-  f.stream({ type: 'result', session_id: 'other', is_error: true, result: capacity });
+  f.stream({ type: 'result', session_id: 'other', is_error: true, result: capacity, api_error: 'usage_limit_reached' });
   assert.equal(adapters.claude.read(resume, f.folder, exit).failure, undefined);
   f.stream({ type: 'result', session_id: 'session', is_error: true, result: 'Authorization: Bearer synthetic-secret-value' });
   assert.doesNotMatch(adapters.claude.read(resume, f.folder, exit).failure?.message ?? '', /synthetic-secret-value/);
+});
+
+test('Claude distinguishes usage windows from other API errors using the provider fields', () => {
+  const resetsAt = '2001-02-04T00:00:00.000Z';
+  const resetSeconds = 981244800;
+  for (const [rateLimitType, cause] of [
+    ['five_hour', 'session_limit'], ['seven_day', 'weekly_limit'], ['seven_day_opus', 'model_limit'],
+    ['seven_day_sonnet', 'model_limit'], ['seven_day_overage_included', 'model_limit'], ['other', 'usage_limit'],
+  ]) assert.deepEqual(claudeLimit('usage_limit_reached', { rateLimitType, resetsAt: resetSeconds }), { cause, resetsAt });
+  assert.deepEqual(claudeLimit('usage_limit_reached', {}), { cause: 'usage_limit' });
+  assert.deepEqual(claudeLimit('usage_limit_reached', { rateLimitType: 'five_hour', resetsAt: 1e300 }), { cause: 'session_limit' });
+  assert.deepEqual(claudeLimit('model_requires_usage_credits', { resetsAt: resetSeconds }), { cause: 'model_limit', resetsAt });
+  assert.deepEqual(claudeLimit('model_requires_usage_credits', {}), { cause: 'model_limit' });
+  assert.equal(claudeLimit('rate_limit', { rateLimitType: 'seven_day', resetsAt: resetSeconds }), undefined);
+});
+
+test('Codex classifies an exhausted window only after a usageLimitExceeded error', () => {
+  const quota = { message: 'Rejected', codexErrorInfo: 'usageLimitExceeded' };
+  const now = 981244799000, resetsAt = '2001-02-04T00:00:00.000Z';
+  const session = { usedPercent: 100, windowDurationMins: 300, resetsAt: 981244800 };
+  const weekly = { usedPercent: 100, windowDurationMins: 10_080, resetsAt: 981244800 };
+  const read = (error: unknown, windows: unknown) => codexFailure(error, windows, 'Unknown', now);
+  assert.deepEqual(read(quota, { secondary: session }), { message: quota.message, cause: 'session_limit', resetsAt });
+  assert.deepEqual(read(quota, { primary: weekly }), { message: quota.message, cause: 'weekly_limit', resetsAt });
+  assert.deepEqual(read(quota, { primary: { ...weekly, windowDurationMins: 30 * 1440 } }), { message: quota.message, cause: 'usage_limit', resetsAt });
+  for (const windows of [{}, { primary: session, secondary: weekly }, { primary: { ...session, usedPercent: 99.99 } },
+    { primary: { ...session, resetsAt: 981244799 } }, { primary: session, rateLimitReachedType: 'workspace_member_credits_depleted' }])
+    assert.deepEqual(read(quota, windows), { message: quota.message, cause: 'usage_limit' });
+  const capacity = 'Selected model is at capacity. Please try a different model.';
+  assert.deepEqual(read({ message: capacity }, { primary: session }), { message: capacity });
+  assert.equal(read({ ...quota, codexErrorInfo: 'rateLimitExceeded' }, { primary: weekly }).cause, undefined);
+  assert.equal(read({ ...quota, codexErrorInfo: 'serverOverloaded' }, {}).cause, 'model_capacity');
+});
+
+test('Copilot distinguishes quota and weekly limits from general rate limits', () => {
+  const message = 'Request refused';
+  assert.deepEqual(copilotFailure({ message, errorType: 'quota', errorCode: 'additional_spend_limit_reached' }), { message, cause: 'usage_limit' });
+  assert.deepEqual(copilotFailure({ message, errorType: 'rate_limit', errorCode: 'user_weekly_rate_limited' }), { message, cause: 'weekly_limit' });
+  assert.deepEqual(copilotFailure({ message, errorType: 'rate_limit', errorCode: 'user_model_rate_limited' }), { message });
 });
 
 test('provider usage preserves cumulative versus turn counts and never fills missing cache counts with zero', () => {
@@ -210,12 +349,12 @@ test('only a verified later completion supersedes a damaged JSONL line for outco
   assert.equal(adapters.codex.read(resume, f.folder, exit).outcome.state, 'failed', 'a foreign completion cannot repair the selected session');
   writeFileSync(stdout, nativeEnd + '{broken\n' + json({ type: 'result', session_id: 'other', is_error: false, result: 'child' }));
   assert.equal(adapters.claude.read(resume, f.folder, exit).outcome.state, 'failed', 'a foreign native result cannot repair the selected session');
-  writeFileSync(stdout, bridgeStart + '{broken\n' + json({ type: 'turn.failed', error: { message: capacity } }));
+  writeFileSync(stdout, bridgeStart + '{broken\n' + json({ type: 'turn.failed', error: { message: capacity, cause: 'model_capacity' } }));
   assert.equal(adapters.codex.read(resume, f.folder, exit).outcome.state, 'failed');
   assert.equal(adapters.codex.read(resume, f.folder, exit).failure, undefined, 'damaged output cannot prove a diagnostic');
-  writeFileSync(stdout, bridgeStart + '{broken\n' + bridgeEnd + json({ type: 'turn.started' }) + json({ type: 'turn.failed', error: { message: capacity } }));
+  writeFileSync(stdout, bridgeStart + '{broken\n' + bridgeEnd + json({ type: 'turn.started' }) + json({ type: 'turn.failed', error: { message: capacity, cause: 'model_capacity' } }));
   assert.equal(adapters.codex.read(resume, f.folder, exit).failure, undefined, 'a later failure cannot recover damaged diagnostic evidence');
-  writeFileSync(stdout, '{broken\n' + json({ type: 'result', session_id: 'session', is_error: true, result: capacity }));
+  writeFileSync(stdout, '{broken\n' + json({ type: 'result', session_id: 'session', is_error: true, result: capacity, api_error: 'usage_limit_reached' }));
   assert.equal(adapters.claude.read(resume, f.folder, exit).outcome.state, 'failed');
   assert.equal(adapters.claude.read(resume, f.folder, exit).failure, undefined);
 });

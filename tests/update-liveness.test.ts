@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { platform } from '@alpacawork/core';
-import { controllerAlive, observeUpdate, completedUpdate, type UpdateOperation } from '../apps/backend/test-dist/release/update-record.js';
+import { admitUpdate, controllerAlive, observeUpdate, completedUpdate, replaceableUpdate, UpdateAdmissionRefusal,
+ type UpdateOperation, type UpdateRecord } from '../apps/backend/test-dist/release/update-record.js';
 import { saveJournal, type SwitchJournal } from '../apps/backend/test-dist/release/journal.js';
 test('a real unreaped controller stops being live even while its recorded incarnation still exists', {skip:process.platform!=='linux'}, async()=>{
  const child=spawn(process.execPath,['-e','setTimeout(()=>{},60000)'],{stdio:'ignore'});
@@ -62,4 +63,59 @@ test('stage belongs to the journal, progress requires a live executor, and termi
   assert.equal(completedUpdate(releases,withdrawn),'withdrawn');
   assert.equal(observeUpdate(releases,withdrawn,journal),'withdrawn');
  }finally{processes.mock.restore();open.mock.restore();syncBuiltinESMExports();}
+});
+
+test('replacement follows the reserved journal and keeps same-update retries', () => {
+ const releases = join(tmpdir(), 'releases'), workspace = join(tmpdir(), 'data');
+ const target = join(releases, 'a'.repeat(40));
+ const op: UpdateOperation = {
+  opId: 'pending', workspace, candidate: { exactVersion: '1.2.3', facts: { source: 'a'.repeat(40) }, edition: 'production' } as UpdateOperation['candidate'],
+  reviewDigest: 'b'.repeat(64), skills: { root: join(tmpdir(), 'skills'), place: ['alpacawork'] },
+  phase: 'failed', controller: null, failure: { kind: 'application_failed', category: 'other' },
+ };
+ const state: UpdateRecord = { version: 3, offer: null, operation: op, lastResult: null };
+ const base: SwitchJournal = { version: 4, skillsWriteStarted: false, opId: op.opId, workspace, old: null,
+  target, previous: null, phase: 'prepared', schema: null };
+ const recovery = { id: randomUUID(), backup: '/backup', target: '/old', source: target, reader: target, replaced: [], failure: '/failure' };
+ const assertBlocked = (request: () => unknown, stage: SwitchJournal['phase'], running: boolean) => {
+  assert.throws(request, error => {
+   assert(error instanceof UpdateAdmissionRefusal);
+   const refusal = error as import('../apps/backend/src/release/update-record.ts').UpdateAdmissionRefusal;
+   assert.equal(refusal.reason, 'pending_operations');
+   assert.deepEqual(refusal.pendingUpdate(releases), { opId: op.opId, version: '1.2.3', stage, running });
+   return true;
+  });
+ };
+ const cases: { journal: SwitchJournal | null; replaceable: boolean }[] = [
+  { journal: null, replaceable: true },
+  { journal: { ...base, phase: 'committed', opId: 'prior' }, replaceable: true },
+  { journal: { ...base, phase: 'aborted' }, replaceable: true },
+  { journal: base, replaceable: false },
+  { journal: { ...base, phase: 'old_stopped' }, replaceable: false },
+  { journal: { ...base, phase: 'waiting_runs', recovery }, replaceable: false },
+ ];
+ for (const { journal, replaceable } of cases) {
+  const label = journal?.phase ?? 'no journal';
+  assert.equal(replaceableUpdate(releases, op, journal), replaceable, label);
+  const deploy = { target, workspace, skills: op.skills };
+  assert.deepEqual(admitUpdate(releases, state, journal, deploy), { kind: 'resume', op }, label);
+  assert.deepEqual(admitUpdate(releases, state, journal, { opId: op.opId }), { kind: 'resume', op }, label);
+  for (const request of [{ ...deploy, target: join(releases, 'b'.repeat(40)) }, { opId: 'new-screen-update' }]) {
+   if (replaceable) {
+    assert.deepEqual(admitUpdate(releases, state, journal, request), { kind: 'replace', old: op }, label);
+   } else {
+    assert(journal);
+    assertBlocked(() => admitUpdate(releases, state, journal, request), journal.phase, false);
+   }
+  }
+ }
+ const started = platform.run.started(process.pid);assert(started);
+ const live = { ...op, controller: { pid: process.pid, started } };
+ assert.equal(replaceableUpdate(releases, live, null), true);
+ assertBlocked(() => admitUpdate(releases, { ...state, operation: live }, base, { opId: 'new-screen-update' }),
+  'prepared', true);
+ assert.equal(replaceableUpdate(releases, op, { ...base, phase: 'committed' }), false);
+ assert.equal(replaceableUpdate(releases, { ...op, failure: { kind: 'candidate_withdrawn', category: 'other' } }, null), false);
+ assert.equal(state.operation, op);
+ assert.equal(state.lastResult, null);
 });

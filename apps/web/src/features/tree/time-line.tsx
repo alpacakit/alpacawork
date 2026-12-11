@@ -1,5 +1,5 @@
 import { axisPad, axisMinGap, logKey, userTurn, type Ball, type Busy } from "@alpacawork/contract";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { startTransition, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 import { cn } from "@/lib/utils";
@@ -11,7 +11,7 @@ import { MarkShape, type MarkKind, type MarkTone } from "@/components/ui/timelin
 import { TONE } from "@/components/ui/tone";
 import { FINISH_MARK, STOP_MARK } from "@/domain/report-events";
 import { useTimeView } from "@/state/time-view";
-import { TimeTipPopover } from "./time-tip";
+import { Tip } from "@/components/ui/tip";
 import type { FinishWords } from "@/domain/finish-words";
 import { isHand, type Segment, type TaskHistory, type TimeEvent } from "@/domain/time-history";
 import { formatCalendarDate, formatClock, sameCalendarDay } from "@/domain/time";
@@ -19,8 +19,7 @@ import { arrive, distance, duration, easing, justHappened, reducedMotion, scroll
 import { continuesDrawing, liveDrawing, sameDrawingSource, type DrawingSource } from "@/lib/drawing";
 
 /**
- * A task's time as one line, the one part both the list's time view and the reader's History
- * band draw with. The line's height says how many Runs work on the task and under it, as the row's running count does; on the base its colour says whose turn it
+ * A task's time as one line on the list. The line's height says how many Runs work on the task and under it, as the row's running count does; on the base its colour says whose turn it
  * is; the future band names a running estimate with a dashed way on to it, and past its estimate the line is inked; marks sit
  * where the turn changed. The axis folds stretches in which nothing happened into a narrow cut. The clock says only clock
  * times, the line is evened to the zoom (shapeOf), and pointing at a line shows its clock time (useStripProbe).
@@ -446,11 +445,6 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
     [start, to, now, busy, viewMs, futureWidth, screen, layout, all]);
   const length = axisPieces.at(-1)?.x1 ?? screen;
   const width = Math.min(length, STRIP_MAX);
-  const [origin, setOrigin] = useState(0);
-  const pieces = useMemo(() => drawnStrip(axisPieces, origin, width), [axisPieces, origin, width]);
-  const clampLeft = (left: number) => Math.max(0, Math.min(length - screen, left));
-  const latest = useRef({ axisPieces, origin, width, length });
-  latest.current = { axisPieces, origin, width, length };
   const hold = useRef<Hold | null>(null);
   /** The list's widths the strip last moved for once the reader's edge was let go: it moves once for each. */
   const settledFor = useRef<ListWidth | null>(null);
@@ -460,6 +454,25 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
   const laidOut = useRef<{
     axis: Piece[]; drawing: Piece[]; origin: number; left: number;
   } | null>(null);
+  const [origin, setOrigin] = useState(0);
+  const clampLeft = (left: number) => Math.max(0, Math.min(length - screen, left));
+  // Without a previous layout, the end or hold sets the position without reading the scroller.
+  const before = laidOut.current;
+  const previousLeft = before ? before.origin + before.left : origin;
+  let anchor = hold.current;
+  if (!anchor && !atEnd.current && before && before.axis !== axisPieces) {
+    const offset = xOf(before.axis, now) - previousLeft;
+    anchor = offset >= 0 && offset <= screen ? { at: now, offset }
+      : { at: atOf(before.axis, previousLeft), offset: 0 };
+  }
+  const logicalLeft = clampLeft(settleScroll(axisPieces, anchor, atEnd.current, length, previousLeft));
+  // Choose the drawing window before rendering its contents. The layout effect
+  // then puts the browser's scroll position in the same window before paint.
+  const nextOrigin = shown ? stripOrigin(length, screen, logicalLeft, origin) : origin;
+  if (nextOrigin !== origin) setOrigin(nextOrigin);
+  const pieces = useMemo(() => drawnStrip(axisPieces, origin, width), [axisPieces, origin, width]);
+  const latest = useRef({ axisPieces, origin, width, length });
+  latest.current = { axisPieces, origin, width, length };
   const zoomedAt = useRef(Number.NEGATIVE_INFINITY);
   const [seen, setSeen] = useState<{ from: number; to: number } | null>(null);
   const look = () => {
@@ -468,7 +481,7 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
     const { axisPieces, origin } = latest.current;
     const left = origin + element.scrollLeft;
     const next = { from: atOf(axisPieces, left), to: atOf(axisPieces, left + screen) };
-    setSeen((was) => was && Math.abs(was.from - next.from) < 1000 && Math.abs(was.to - next.to) < 1000 ? was : next);
+    startTransition(() => setSeen((was) => was && Math.abs(was.from - next.from) < 1000 && Math.abs(was.to - next.to) < 1000 ? was : next));
   };
   useLayoutEffect(() => {
     const element = scroller.current;
@@ -476,20 +489,6 @@ export function useStrip(scroller: RefObject<HTMLElement | null>, list: ListWidt
     if (!shown) {
       atEnd.current = true; seeking.current = false; hold.current = null; laidOut.current = null;
       setSeen(null);
-      return;
-    }
-    const before = laidOut.current;
-    const previousLeft = before ? before.origin + before.left : origin + element.scrollLeft;
-    let anchor = hold.current;
-    if (!anchor && !atEnd.current && before && before.axis !== axisPieces) {
-      const offset = xOf(before.axis, now) - previousLeft;
-      anchor = offset >= 0 && offset <= screen ? { at: now, offset }
-        : { at: atOf(before.axis, previousLeft), offset: 0 };
-    }
-    const logicalLeft = clampLeft(settleScroll(axisPieces, anchor, atEnd.current, length, previousLeft));
-    const nextOrigin = stripOrigin(length, screen, logicalLeft, origin);
-    if (nextOrigin !== origin) {
-      setOrigin(nextOrigin);
       return;
     }
     if (list.letGo && settledFor.current !== list && before && before.axis !== axisPieces)
@@ -617,8 +616,6 @@ export function compactMark({ source }: TimeEvent): { kind: MarkKind; tone: Mark
  * into it, so a merged stretch can say so in its note.
  */
 type Stretch = { from: number; to: number; count: number; wait: Wait | null; peak: number; merged: number };
-/** A run, with the task it belongs to. */
-export type Hand = Segment & { task: string };
 /** A stretch narrower than this on screen is merged into a neighbour: under it a step reads as a crumb, not as a step. */
 const GRAIN = 6;
 
@@ -724,12 +721,12 @@ export function shapeOf(start: number, end: number, hands: Segment[], waits: Seg
 
 /** A row's own runs and waits. */
 export function lineOf(own: TaskHistory | null, now: number, scale: Scale) {
-  const hands: Hand[] = [];
+  const hands: Segment[] = [];
   const waits: (Segment & { kind: Wait })[] = [];
   if (!own) return { stretches: [] as Stretch[], hands, waits, drops: false };
   for (const segment of own.segments) {
     if (isWait(segment)) waits.push(segment);
-    else hands.push({ ...segment, task: own.taskId });
+    else hands.push(segment);
   }
   const end = own.end ?? now;
   return { stretches: shapeOf(own.start, end, hands, waits, scale, own.end == null),
@@ -794,66 +791,47 @@ function Wave({ stretches, scale, level, drops, turnFrom, late }: { stretches: S
   return <g strokeLinecap="round" strokeLinejoin="round">{out}</g>;
 }
 
-export type MarkAt = { id?: string; event: TimeEvent; display?: "pin" | "mark" };
+export type MarkAt = { event: TimeEvent; shape: NonNullable<ReturnType<typeof compactMark>>; display: "pin" | "mark" };
 
 /** A task's own marks. */
-export const laneMarks = (history: TaskHistory | null): MarkAt[] => {
+export function laneMarks(history: TaskHistory | null): MarkAt[] {
   const marks: MarkAt[] = [];
-  history?.events.forEach(event => {
-    if (compactMark(event) !== null) marks.push({ id: history.taskId, event, display: event.source.yours ? "pin" : "mark" });
-  });
+  for (const event of history?.events ?? []) {
+    const shape = compactMark(event);
+    if (shape) marks.push({ event, shape, display: event.source.yours ? "pin" : "mark" });
+  }
   return marks;
-};
+}
 
 /** What a press on the line can open: what was reported, by the same display rule as the task's History. */
-export const lineReports = (history: TaskHistory | null): MarkAt[] => {
-  const reports: MarkAt[] = [];
-  history?.events.forEach(event => {
-    if (event.source.log && event.source.note?.mark?.kind === "report" && event.source.note.displayed !== false)
-      reports.push({ id: history.taskId, event });
-  });
-  return reports;
-};
-
-function latest(items: MarkAt[], eligible: (item: MarkAt) => boolean): MarkAt | undefined {
-  let best: MarkAt | undefined;
-  for (const item of items) {
-    if (!eligible(item)) continue;
-    if (!best || (best.event.at - item.event.at || best.event.key.localeCompare(item.event.key)) < 0) best = item;
-  }
-  return best;
-}
+export const lineReports = (history: TaskHistory | null): TimeEvent[] => history?.events.filter(({ source }) =>
+  source.log && source.note?.mark?.kind === "report" && source.note.displayed !== false) ?? [];
 
 /**
  * The report opened by a press on the pointed stretch: the task's last report inside it. A stretch in which only the work
  * under the task went on has none, and opens the task as a quiet stretch does, not at a report hours before.
  */
-export function stretchReport(stretches: Stretch[], reports: MarkAt[], pointed: number, now: number): MarkAt | undefined {
+export function stretchReport(stretches: Stretch[], reports: TimeEvent[], pointed: number, now: number): TimeEvent | undefined {
   const stretch = stretches.find(each => pointed >= each.from && pointed <= each.to);
   if (!stretch || !stretch.count && stretch.wait !== "review") return undefined;
   const end = Math.min(stretch.to, now);
-  return latest(reports, mark => mark.event.at >= stretch.from && mark.event.at <= end);
+  let latest: TimeEvent | undefined;
+  for (const report of reports) {
+    if (!(report.at >= stretch.from && report.at <= end)) continue;
+    if (!latest || (latest.at - report.at || latest.key.localeCompare(report.key)) < 0) latest = report;
+  }
+  return latest;
 }
 
-/** The marks on a line. A task stands on few records (standingRecord), so each has room for its own. */
-function Marks({ marks, scale, y, onPick, probe }: {
-  marks: MarkAt[]; scale: Scale; y: number; onPick: (key: string, id?: string) => void; probe?: MarkProbe;
-}) {
-  const shown: ReactNode[] = [];
-  marks.forEach(({ id, event, display }) => {
-    if (event.at >= scale.from && event.at <= scale.to) shown.push(
-      <Mark key={`${id ?? ""}:${event.key}`} event={event} shape={compactMark(event)!} pin={display === "pin"} x={scale.x(event.at)} y={y}
-        onPick={() => onPick(event.key, id)} probe={probe} />);
-  });
-  return <>{shown}</>;
-}
-
-/** A mark names what it stands for, as History does; generated record details stay out of its note and label. */
-function useMarkWords() {
-  const { t } = useTranslation("reader");
-  return (kind: MarkKind) => kind === "error" ? t("history.runError") : t("history.approved");
-}
-
+/**
+ * Row surface classes for SVG halos and masks, matching the row's solid ground without mutating an inherited
+ * CSS custom property on hover (which invalidates every descendant in the row).
+ */
+export const ROW_GROUND = {
+  fill: "fill-bg group-hover/strip-hover:fill-row-hover-solid group-data-picked/strip-row:fill-row-picked-solid",
+  stroke: "stroke-bg group-hover/strip-hover:stroke-row-hover-solid group-data-picked/strip-row:stroke-row-picked-solid",
+  text: "text-bg group-hover/strip-hover:text-row-hover-solid group-data-picked/strip-row:text-row-picked-solid",
+} as const;
 /** An edge note's ground around its text: wide enough to meet across the gaps between its characters, so the line stops at the note. */
 export const EDGE_HALO = 8;
 /**
@@ -861,7 +839,7 @@ export const EDGE_HALO = 8;
  * words' middle, and stops clear of them rather than being nicked by each glyph's halo.
  */
 export const EdgeGround = ({ from, to, y }: { from: number; to: number; y: number }) =>
-  <rect x={from} y={y - 8} width={Math.max(0, to - from)} height={16} rx={8} className="fill-[var(--row-ground,var(--bg))]" />;
+  <rect x={from} y={y - 8} width={Math.max(0, to - from)} height={16} rx={8} className={ROW_GROUND.fill} />;
 
 /**
  * What every pressable glyph on a strip that opens History (a mark, an edge note) is: one button; the band's expected
@@ -894,7 +872,8 @@ export function StripPress({ onPress, point, probe, ring, glyph, style, classNam
 /** The shared mark (components/ui/timeline-mark), made pickable: it opens History at that event. Pointing at it or focusing it shows its clock time. */
 function Mark({ event, shape: { kind, tone }, pin, x, y, onPick, probe }: { event: TimeEvent; shape: { kind: MarkKind; tone: MarkTone }; pin: boolean; x: number; y: number; onPick: () => void; probe?: MarkProbe }) {
   const { t } = useTranslation("tree");
-  const words = useMarkWords()(kind);
+  const { t: reader } = useTranslation("reader");
+  const words = kind === "error" ? reader("history.runError") : reader("history.approved");
   const icon = event.source.note?.kind === "question" ? "question" : "review";
   const label = pin ? t("timeView.yourTurn") : words;
   // A report that lands while the screen is open grows from its point on the line, once.
@@ -919,9 +898,9 @@ function Mark({ event, shape: { kind, tone }, pin, x, y, onPick, probe }: { even
   const glyph = <StripPress glyph={own} style={{ transformBox: "fill-box", transformOrigin: "center" }} onPress={onPick}
     point={event} probe={probe} ring={{ x, y, tone, pointed: pin ? 8 : 8.5 }} attributes={{ "aria-label": label, "data-mark": event.key, "data-pin": pin || undefined }}>
     {pin ? <g className={TONE.turn}>
-      <rect x={x - 9} y={y - 8} width={18} height={16} rx={8} fill="currentColor" className="stroke-[var(--row-ground,var(--bg))]" strokeWidth={2} paintOrder="stroke" />
+      <rect x={x - 9} y={y - 8} width={18} height={16} rx={8} fill="currentColor" className={ROW_GROUND.stroke} strokeWidth={2} paintOrder="stroke" />
       <Icon name={icon} x={x - 6} y={y - 6} width={12} height={12} strokeWidth={2.2} className="size-3 text-bg" />
-    </g> : <MarkShape kind={kind} tone={tone} x={x} y={y} surface="text-[var(--row-ground,var(--bg))]" />}
+    </g> : <MarkShape kind={kind} tone={tone} x={x} y={y} surface={ROW_GROUND.text} />}
   </StripPress>;
   return layered ? <EdgeLayer layer={layer}>{glyph}</EdgeLayer> : glyph;
 }
@@ -953,7 +932,7 @@ export function TurnEdge({ turn, x, y, words, heard, onPick, probe }: { turn: Ro
     <EdgeGround from={x - 16} to={x + 8 + (words ? 2 + wordsW(words, textScale()) + 4 : 0)} y={y} />
     <Icon name={turn.why} x={x - 6} y={y - 6} width={12} height={12} className={cn("size-3", TONE.turn)} />
     {words && <text x={x + 10} y={y + 4} strokeWidth={EDGE_HALO} paintOrder="stroke" strokeLinejoin="round"
-      className="fill-trail stroke-[var(--row-ground,var(--bg))] text-xs tabular-nums group-hover/edge:fill-ink group-focus-visible/edge:fill-ink">{words}</text>}
+      className={cn("fill-trail text-xs tabular-nums group-hover/edge:fill-ink group-focus-visible/edge:fill-ink", ROW_GROUND.stroke)}>{words}</text>}
   </StripPress></EdgeLayer>;
 }
 
@@ -964,7 +943,7 @@ export function Lane({ line, marks, scale, level, now, finish, turnFrom, onPick,
   line: ReturnType<typeof lineOf>; marks: MarkAt[]; scale: Scale; level: Level; now: number;
   finish: FinishWords | null;
   /** When the reader's turn on this row began (the row's ball), or null when it is not theirs. */
-  turnFrom: number | null; onPick: (key: string, id?: string) => void; probe?: MarkProbe;
+  turnFrom: number | null; onPick: (key: string) => void; probe?: MarkProbe;
 }) {
   const { x } = scale;
   // The future band owns the estimate's visible words and the way on to them; the past shows only the work past the
@@ -983,14 +962,16 @@ export function Lane({ line, marks, scale, level, now, finish, turnFrom, onPick,
       <clipPath id={overId}><rect x={overFrom} y={0} width={Math.max(0, overTo - overFrom)} height={level.base + 4} /></clipPath>
       <g clipPath={`url(#${overId})`}><Wave stretches={line.stretches} scale={scale} level={level} drops={line.drops} turnFrom={null} late /></g>
     </g>}
-    <Marks marks={marks} scale={scale} y={level.height / 2} onPick={onPick} probe={probe} />
+    {marks.filter(({ event }) => event.at >= scale.from && event.at <= scale.to).map(({ event, shape, display }) =>
+      <Mark key={event.key} event={event} shape={shape} pin={display === "pin"} x={x(event.at)} y={level.height / 2}
+        onPick={() => onPick(event.key)} probe={probe} />)}
     {label && <FutureLabel words={label} long={finish!.long} x={labelX} y={level.height / 2} height={level.height} over={passed !== null} />}
   </g>;
 }
 
 /**
  * The band's words for one row, pressed (a click, Enter or Space) to open what they mean in the reader's words, as the
- * row's other times are (TimeTipPopover); never the strip's own press under it. Its hit area is the row's height over
+ * row's other times are (Tip); never the strip's own press under it. Its hit area is the row's height over
  * its words, so a press need not land on a glyph, and its focus ring stays inside a phone's short strip. It keeps the
  * page's pointer rule: while another tip is open, a press on it only closes that tip, as on the row's other times.
  */
@@ -998,8 +979,8 @@ function FutureLabel({ words, long, x, y, height, over }: { words: FutureWords; 
   const { t } = useTranslation("tree");
   const heading = t("status.tip.report");
   const k = textScale();
-  const width = wordsW(words.text, k) + (words.days === 0 ? 0 : dayMarkW(words.days, k));
-  return <TimeTipPopover heading={heading} body={<p>{long}</p>}>
+  const width = futureLabelWidth(words, k);
+  return <Tip data-time-tip heading={heading} body={<p>{long}</p>}>
     <g data-future-tip role="button" tabIndex={0} aria-label={`${heading}: ${long}`}
       className="group/future cursor-pointer outline-none"
       onClick={(event) => event.stopPropagation()}
@@ -1015,7 +996,7 @@ function FutureLabel({ words, long, x, y, height, over }: { words: FutureWords; 
           over ? "fill-ink font-medium" : "fill-muted")}>
         <FutureText words={words} /></text>
     </g>
-  </TimeTipPopover>;
+  </Tip>;
 }
 
 /** The visible words and width of the shared future band; only drawn rows contribute to its width. */
@@ -1037,12 +1018,13 @@ function FutureText({ words }: { words: FutureWords }) {
 /** A day other than today, as the small mark after a band's clock: "+1", "+3", "-1". It reads the same in every language. */
 const dayMark = (days: number) => `${days > 0 ? "+" : "−"}${Math.abs(days)}`;
 /** The small mark's width: about 6px a figure at text-micro, and 1px of air. */
-const dayMarkW = (days: number, k: number) => (1 + 6 * dayMark(days).length) * k;
+const futureLabelWidth = ({ text, days }: FutureWords, k: number) =>
+  wordsW(text, k) + (days === 0 ? 0 : (1 + 6 * dayMark(days).length) * k);
 /** The band is as wide as its widest words, a day mark included, and never narrower than a clock. */
 export function futureBandWidth(labels: readonly FutureWords[]): number {
   const k = textScale();
   let width = wordsW("00:00", k);
-  for (const label of labels) width = Math.max(width, wordsW(label.text, k) + (label.days === 0 ? 0 : dayMarkW(label.days, k)));
+  for (const label of labels) width = Math.max(width, futureLabelWidth(label, k));
   return FUTURE_LABEL_PAD + width + FUTURE_END_PAD;
 }
 
@@ -1058,31 +1040,99 @@ export const wordsW = (text: string, k: number) => {
 export type Probe = { place: string; row: string; at: number;
   /** How many Runs are at work on the row at that time, as its line and its running count say. */
   runs?: number };
-export const useProbe = create<{ probe: Probe | null; set: (probe: Probe | null) => void }>((set) => ({ probe: null, set: (probe) => set({ probe }) }));
+export const useProbe = create<{ probe: Probe | null; set: (probe: Probe | null) => void }>((set) => ({
+  probe: null,
+  set: (probe) => set((state) => {
+    const prev = state.probe;
+    if (prev === probe) return state;
+    if (prev && probe && prev.place === probe.place && prev.row === probe.row && prev.at === probe.at && prev.runs === probe.runs) return state;
+    return { probe };
+  }),
+}));
 if (typeof window !== "undefined") onReaderMove(() => useProbe.getState().set(null));
+// A Run counts from its start up to, not at, its end: pointing at where one ended (a stop's mark) counts it no more.
+// One still going counts at now and after it too, as the row's ■ does.
+const runsAtTime = (hands: Segment[], now: number, at: number) => {
+  const t = Math.min(at, now);
+  return hands.reduce((count, hand) => hand.from <= t && (t < hand.to || hand.open) ? count + 1 : count, 0);
+};
+const sameDrawnProbe = (prev: Probe | null, next: Probe, pieces: Piece[]) => {
+  if (!prev || prev.place !== next.place || prev.row !== next.row || prev.runs !== next.runs) return false;
+  if (prev.at === next.at) return true;
+  return Math.abs(xOf(pieces, prev.at) - xOf(pieces, next.at)) < 0.5
+    && Math.floor(prev.at / 60_000) === Math.floor(next.at / 60_000);
+};
 type MarkProbe = { show: (key: string, at: number) => void; hide: () => void };
 export function useStripProbe({ place, row, pieces, stretches, hands, now, back }: {
   place: string; row: string; pieces: Piece[]; stretches: Stretch[]; hands: Segment[]; now: number; back?: () => void;
 }) {
   const set = useProbe((state) => state.set);
-  // A Run counts from its start up to, not at, its end: pointing at where one ended (a stop's mark) counts it no more.
-  // One still going counts at now and after it too, as the row's ■ does.
-  const runsAt = (at: number) => { const t = Math.min(at, now); return hands.reduce((count, hand) => hand.from <= t && (t < hand.to || hand.open) ? count + 1 : count, 0); };
-  const show = (at: number) => set({ place, row, at, runs: runsAt(at) });
-  const hide = () => set(null);
+  const latest = useRef({ place, row, pieces, hands, now });
+  latest.current = { place, row, pieces, hands, now };
+  const left = useRef<number | null>(null);
+  const detachInvalidate = useRef<(() => void) | null>(null);
+  const frame = useRef(0);
+  const pendingX = useRef<number | null>(null);
+  const clearLeft = () => {
+    left.current = null;
+    detachInvalidate.current?.();
+    detachInvalidate.current = null;
+  };
+  const readLeft = (target: SVGSVGElement) => {
+    if (left.current !== null) return left.current;
+    const value = target.getBoundingClientRect().left;
+    left.current = value;
+    const view = target.ownerDocument.defaultView;
+    if (view && !detachInvalidate.current) {
+      view.addEventListener("scroll", clearLeft, { capture: true, passive: true });
+      view.addEventListener("resize", clearLeft, { passive: true });
+      detachInvalidate.current = () => {
+        view.removeEventListener("scroll", clearLeft, true);
+        view.removeEventListener("resize", clearLeft);
+      };
+    }
+    return value;
+  };
+  const cancelPending = () => {
+    if (frame.current) { cancelAnimationFrame(frame.current); frame.current = 0; }
+    pendingX.current = null;
+  };
+  const commit = (at: number, dedupeDrawn = false) => {
+    const current = latest.current;
+    const next: Probe = { place: current.place, row: current.row, at, runs: runsAtTime(current.hands, current.now, at) };
+    if (!dedupeDrawn || !sameDrawnProbe(useProbe.getState().probe, next, current.pieces)) set(next);
+  };
+  const show = (at: number) => { cancelPending(); commit(at, false); };
+  const hide = () => { cancelPending(); set(null); };
+  useEffect(() => { clearLeft(); }, [pieces]);
+  useEffect(() => () => { cancelPending(); clearLeft(); }, []);
   const steps = useMemo(() => stretches.filter(each => each.count || each.wait), [stretches]);
   return {
     mark: { show: (_key: string, at: number) => show(at), hide },
     enter: (svg: SVGSVGElement) => { svg.focus({ preventScroll: true }); const step = steps.at(-1); if (step) show((step.from + step.to) / 2); },
     strip: {
       "data-probe": place + ":" + row,
+      onPointerEnter: (event: ReactPointerEvent<SVGSVGElement>) => {
+        if (event.pointerType !== "mouse") return;
+        clearLeft();
+        readLeft(event.currentTarget);
+      },
       onPointerMove: (event: ReactPointerEvent<SVGSVGElement>) => {
         if (event.pointerType !== "mouse") return;
         if (event.buttons) { hide(); return; }
         if ((event.target as Element).closest("[data-mark]")) return;
-        show(atOf(pieces, event.clientX - event.currentTarget.getBoundingClientRect().left));
+        pendingX.current = event.clientX - readLeft(event.currentTarget);
+        if (!frame.current) {
+          frame.current = requestAnimationFrame(() => {
+            frame.current = 0;
+            const px = pendingX.current;
+            pendingX.current = null;
+            if (px !== null) commit(atOf(latest.current.pieces, px), true);
+          });
+        }
       },
-      onPointerLeave: hide, onBlur: hide,
+      onPointerLeave: () => { clearLeft(); hide(); },
+      onBlur: hide,
       onKeyDown: (event: ReactKeyboardEvent<SVGSVGElement>) => {
         if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" || !steps.length) return;
         event.preventDefault(); event.stopPropagation();
@@ -1099,11 +1149,11 @@ export function useStripProbe({ place, row, pieces, stretches, hands, now, back 
 
 /** The rule down the sheet at the pointed time; hidden where the frozen title column lies over the strip. */
 export function ProbeRule({ place, pieces, lead, scroller }: { place: string; pieces: Piece[]; lead: number; scroller: RefObject<HTMLElement | null> }) {
-  const probe = useProbe((state) => state.probe);
-  if (!probe || probe.place !== place) return null;
+  const probe = useProbe((state) => state.probe?.place === place ? state.probe : null);
+  if (!probe) return null;
   const x = xOf(pieces, probe.at);
   if (x < (scroller.current?.scrollLeft ?? 0)) return null;
-  return <div aria-hidden="true" data-probe-rule style={{ left: lead + x }} className="pointer-events-none absolute inset-y-0 z-4 w-px bg-clock-rule" />;
+  return <div aria-hidden="true" data-probe-rule style={{ transform: `translateX(${lead + x}px)` }} className="pointer-events-none absolute inset-y-0 left-0 z-4 w-px bg-clock-rule" />;
 }
 
 /**
@@ -1180,9 +1230,9 @@ function Cut({ piece, k }: { piece: Piece; k: number }) {
 }
 
 /** A clock time as the clock says it: "14:12" on the day of `today`, "10/3 14:12" on another. */
-function clockText(at: number, today: number, locale: string) {
+function clockText(at: number, today: number, locale: string, base = today) {
   const clock = formatClock(new Date(at).toISOString());
-  return sameCalendarDay(at, today) ? clock : `${formatCalendarDate(at, today, locale)} ${clock}`;
+  return sameCalendarDay(at, base) ? clock : `${formatCalendarDate(at, today, locale)} ${clock}`;
 }
 
 /**
@@ -1420,8 +1470,7 @@ export function clockLabels(pieces: Piece[], width: number, now: number, keep: [
     placed.sort((a, b) => a.x - b.x);
     // Candidates belong to this call; only the previous label's time is read while rewriting their text.
     placed.forEach((label, i) => {
-      const changes = !sameCalendarDay(label.at, i === 0 ? now : placed[i - 1]!.at);
-      label.text = label.day ? label.text : changes ? `${formatCalendarDate(label.at, now, locale)} ${formatClock(new Date(label.at).toISOString())}` : formatClock(new Date(label.at).toISOString());
+      if (!label.day) label.text = clockText(label.at, now, locale, placed[i - 1]?.at);
     });
     const kept: ClockLabel[] = [];
     for (const label of [...placed].sort((a, b) => Number(a.anchor === "middle") - Number(b.anchor === "middle"))) if (fits(kept, label)) kept.push(label);

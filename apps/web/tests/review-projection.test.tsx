@@ -44,7 +44,7 @@ test('the review and History share one key; questions remain separate', () => {
 test('unreadable reviews are a failure', () => {
   const value = fixture(); value.userReviews.T1 = null;
   render(feed(value).node);
-  expect(screen.getByRole('alert').textContent).toContain('Could not read the items awaiting review');
+  expect(screen.getByRole('alert').textContent).toContain('Could not load items awaiting review');
 });
 
 for (const state of ['waiting', 'held'] as const) test(`the ${state} current Task review has exactly one confirmation in its existing slot and no projected inline controls`, async () => {
@@ -103,7 +103,7 @@ test('the detail review stays in the state colour when the list snapshot lacks i
     <ReportFeed task={data.tasks[0]!} people={people} onFollow={vi.fn()} />
   </ReaderCardContext></TestWorkspace>);
   const review = document.querySelector('[data-report-key="log:T1:ownReview"]')!;
-  expect(review.querySelector('[data-rail-time] svg')?.classList.contains('text-turn')).toBe(true);
+  expect(review.querySelector('[data-rail-time] [data-timeline-mark]')?.classList.contains('text-turn')).toBe(true);
   // Its own line on the rail says it, in the colour its mark has: no line is laid over the record.
   expect(review.querySelector(':scope > [data-rail-line]')?.classList.contains('text-turn')).toBe(true);
   expect(review.querySelector('[data-report-line]')).toBeNull();

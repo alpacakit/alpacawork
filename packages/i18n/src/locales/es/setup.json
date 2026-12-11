@@ -8,8 +8,8 @@
       "check": "No se pudieron comprobar los agentes de este PC.",
       "save": "No se pudo guardar la configuración de los agentes."
     },
-    "first": "Primera IA que se usa",
-    "firstHint": "Esta IA se usa tanto cuando hablas en el cuadro de entrada como cuando se trabaja en las tareas. Puedes cambiarla más tarde en la configuración.",
+    "first": "IA inicial",
+    "firstHint": "Esta IA se usa tanto cuando hablas en el cuadro de texto como cuando se trabaja en las tareas. Puedes cambiarla más tarde en la configuración.",
     "found": "Instalado. Funciona con sesión o clave de API",
     "how": "Ejecuta este comando en una terminal y sigue las indicaciones para iniciar sesión.",
     "lead": "alpacawork encarga el trabajo a los agentes de IA que ya hay en este PC, como Claude Code y Codex. Los que actives serán las opciones al elegir a quién pedírselo.",
@@ -68,7 +68,7 @@
     "failed": "No se pudo finalizar la configuración. Vuelve a intentarlo.",
     "finish": "Finalizar configuración",
     "gone": "El proyecto creado durante la configuración ya no existe. Finaliza la configuración y luego crea un proyecto desde el menú de proyectos.",
-    "lead": "Un proyecto reúne la carpeta en la que trabaja la IA y las reglas para trabajar ahí (la política del proyecto).",
+    "lead": "Un proyecto agrupa tus tareas. Puedes filtrar las tareas por proyecto y escribir instrucciones solo para él en la política del proyecto. Puedes cambiarlo o eliminarlo más adelante.",
     "policyNote": "Escribe aquí las reglas de este proyecto. Puedes dejarlo vacío.",
     "reread": "Cargar lo más reciente",
     "title": "Primer proyecto"
@@ -81,21 +81,31 @@
     "failed": "No se pudo instalar. {{reason}}",
     "failedRequest": "No se pudo iniciar la instalación.",
     "from": {
-      "repo": "De GitHub (<repo>{{repo}}</repo>)"
+      "repo": "De GitHub (<repo>{{repo}}</repo>)",
+      "tool": "También instala en tu PC la herramienta que usa la IA"
     },
+    "guide": "Precauciones y cómo quitarla",
     "install_one": "Instalar {{count}} skill",
     "install_many": "Instalar {{count}} skills",
     "install_other": "Instalar {{count}} skills",
     "installed": "Instalada",
     "installing": "Instalando…",
     "items": {
+      "agent-browser": {
+        "title": "Dejar que la IA maneje el navegador",
+        "what": "Para cuando quieras encargar a la IA abrir sitios, buscar información o escribir datos. Requiere Chrome. No usa tus sesiones habituales."
+      },
+      "agent-desktop": {
+        "title": "Dejar que la IA maneje apps del PC",
+        "what": "Para cuando quieras encargar a la IA ver la pantalla de una app, hacer clic y escribir. En un Mac, requiere dar permiso antes de usarla."
+      },
       "alpacawork-betterquality": {
         "title": "Mejores resultados, del plan al acabado",
         "what": "Antes de construir, la IA fija el propósito y qué cuenta como terminado, y en las decisiones grandes compara versiones preliminares antes de pulir. Después otra IA, que solo recibe tus palabras, revisa el resultado y se corrige lo que encuentre. Esto lleva más tiempo y más tokens (el trabajo ligero solo lo revisa la propia IA)."
       },
       "alpacawork-modelpickoptimizer": {
         "title": "Elección de modelo optimizada",
-        "what": "El trabajo que pasa por revisión puede probarse primero con un modelo más ligero o con menos esfuerzo. Cuando lo pides, también revisa turnos pasados en busca de trabajo con un ajuste inadecuado, repite algunos en una copia aislada para comprobarlo y guarda lo encontrado en el proyecto para la próxima vez. Si el lado más ligero basta, la IA propone la regla que conviene cambiar en la política del proyecto."
+        "what": "El trabajo que pasa por revisión puede probarse primero con un modelo más ligero o con menos esfuerzo. Cuando lo pides, también revisa turnos pasados en busca de trabajo con un ajuste inadecuado, repite algunos en una copia aislada para comprobarlo y guarda lo encontrado en el proyecto para la próxima vez. Si la opción más ligera basta, la IA propone la regla que conviene cambiar en la política del proyecto."
       },
       "askmeclearly": {
         "title": "Preguntas e informes más breves y fáciles de leer",
@@ -106,17 +116,18 @@
         "what": "La IA solo te pregunta lo que únicamente tú puedes decidir, y averigua el resto por su cuenta."
       }
     },
-    "lead": "Las skills cambian cómo trabaja la IA.",
+    "lead": "Las skills cambian cómo trabaja la IA y lo que puede hacer.",
+    "maker": "De {{maker}}",
     "reason": {
       "link_conflict": "Ya hay otro elemento con el mismo nombre en la carpeta de skills de Claude Code (~/.claude/skills). No se modificó.",
       "npm": "El instalador falló. Comprueba que npm funciona y que se puede acceder a GitHub, y vuelve a intentarlo.",
-      "other": "Vuelve a intentarlo o continúa sin ella.",
+      "other": "Vuelve a intentarlo o continúa sin instalar.",
       "timeout": "La instalación superó el tiempo de espera. Vuelve a intentarlo.",
       "unreachable": "No se pudo acceder al origen de la descarga. Comprueba tu conexión de red y vuelve a intentarlo."
     },
     "skip": "Continuar sin instalar",
-    "title": "Skills que instalar",
-    "where": "Se instalan en {{place}}. También se aplican cuando usas Claude Code fuera de alpacawork."
+    "title": "Skills para instalar",
+    "where": "Se instalan en {{place}} y también se aplican cuando usas Claude Code, Codex u otros agentes fuera de alpacawork."
   },
   "steps": {
     "agents": "Agentes",

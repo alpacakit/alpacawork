@@ -68,3 +68,36 @@ test('closing before the editor commits cannot resurrect a pending flight or hid
   await clean(page);
   await expect(chip(page, '1')).toBeVisible();
 });
+
+test('an answer chip lands at the size of its visible face and above the folded controls', async ({ page, runtime }) => {
+  await begin(page, runtime);
+  await choice(page, 1, 1).click();
+
+  const flight = page.locator('[data-cue-copy]');
+  const landing = await flight.evaluate(copy => {
+    // Inspect the exact last pose, independent of the refresh rate or driver timing.
+    for (const animation of copy.getAnimations({ subtree: true })) animation.finish();
+    const face = document.querySelector('[data-answer-n="1"] button')!.parentElement!;
+    const bounds = (element: Element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    };
+    const outlines = [...copy.querySelectorAll('*')].filter(part => {
+      const style = getComputedStyle(part);
+      return style.borderTopStyle === 'solid' && parseFloat(style.borderTopWidth) > 0 && style.opacity === '1';
+    });
+    const controls = document.querySelector('[data-coordinator-fold-area]')!;
+    return { target: bounds(face), outlines: outlines.map(bounds), flightLayer: Number(getComputedStyle(copy).zIndex),
+      controlsLayer: Number(getComputedStyle(controls).zIndex) };
+  });
+
+  expect.soft(landing.outlines).toHaveLength(1);
+  for (const outline of landing.outlines) {
+    for (const edge of ['x', 'y', 'width', 'height'] as const) {
+      expect.soft(Math.abs(outline[edge] - landing.target[edge]), edge).toBeLessThan(0.5);
+    }
+  }
+  expect.soft(landing.flightLayer).toBeGreaterThan(landing.controlsLayer);
+  await clean(page);
+  await expect(chip(page, '1')).toBeVisible();
+});

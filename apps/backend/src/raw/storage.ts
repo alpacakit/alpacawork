@@ -44,6 +44,18 @@ export function checkFileSize(size: number, max: number): void {
   if (size > max) throw new Problem(PROBLEM_CODE.tooLarge, 'File exceeds size limit', undefined, { reason: { kind: 'file_exceeds_size_limit' } });
 }
 
+/** Read up to an already validated byte range without moving the opened descriptor's cursor. */
+export function readFileRange(fd: number, offset: number, length: number): Buffer {
+  const bytes = Buffer.allocUnsafe(length);
+  let filled = 0;
+  while (filled < length) {
+    const count = readSync(fd, bytes, filled, length - filled, offset + filled);
+    if (!count) break;
+    filled += count;
+  }
+  return bytes.subarray(0, filled);
+}
+
 /** Read at most the limit, even if the opened file grows after its stat. */
 export function readOpenedFile(fd: number, size: number, max: number): Buffer {
   checkFileSize(size, max);

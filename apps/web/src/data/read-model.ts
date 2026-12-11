@@ -6,12 +6,11 @@ import type { CoordinatorSnapshot } from './coordinator';
 import { z } from 'zod';
 import { startReadRetention } from './read-retention';
 import { hashKey, notifyManager, replaceEqualDeep, type Query as QueryRecord, type QueryClient, type QueryKey } from '@tanstack/react-query';
-import { projectShelfSchema, type ProjectShelfDTO, controlTaskHeadSchema, projectedIndexSchema, taskHistorySchema, taskProjectedPageSchema, taskProjectedViewSchema, taskTimelineLaneSchema, taskProjectedTimelineAxisSchema, taskProjectedSearchSchema, closedPageScope,
-  type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewPlacementDTO, type TaskViewRunDTO, type PlacementDTO, type ControlRunDTO } from '@alpacawork/contract/control';
+import { projectShelfSchema, type ProjectShelfDTO, controlTaskHeadSchema, projectedIndexSchema, taskHistorySchema, taskProjectedPageSchema, taskProjectedFilesSchema, taskProjectedViewSchema, taskTimelineLaneSchema, taskProjectedTimelineAxisSchema, taskProjectedSearchSchema, closedPageScope,
+  livePlacementOf, liveRunOf, type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewRunDTO, type LiveRunDTO } from '@alpacawork/contract/control';
 import { noticeStateResponseSchema, personalSettingsResponseSchema, taskChecklistViewSchema, taskRunStatsSchema, turnWorkSchema } from '@alpacawork/contract';
-import { analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
-  analysisUsageViewSchema, analysisTraceViewSchema, analysisFindingsViewSchema, analysisAtViewSchema,
-  analysisChangesViewSchema } from '@alpacawork/contract/analysis';
+import { analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema,
+  analysisUsageViewSchema, analysisChangesViewSchema } from '@alpacawork/contract/analysis';
 import type { QueryCacheNotifyEvent } from '@tanstack/react-query';
 
 type Query = QueryRecord<any, any, any, any>;
@@ -46,15 +45,16 @@ function changesReads(event: QueryCacheNotifyEvent) {
   }
   return known;
 }
-const indexReadKey = ['index'] as const;
-export const readIndex = (client: QueryClient) => readQuery(client, indexReadKey)?.state.data as ProjectedIndexDTO | undefined;
+const indexReadKey = ['index'] as const, indexReadHash = hashKey(indexReadKey);
+const indexRead = (client: QueryClient) => client.getQueryCache().get(indexReadHash);
+export const readIndex = (client: QueryClient) => indexRead(client)?.state.data as ProjectedIndexDTO | undefined;
 
 export const READ_DAY = 86_400_000;
 export const READ_TASK_AGE = 7 * READ_DAY;
 export const READ_BUNDLE_AGE = 14 * READ_DAY;
 export const READ_MAX_BYTES = 8 * 1024 * 1024;
 export const READ_MAX_TASKS = 100;
-const taskKinds = ['task', 'task-history', 'history-turn', 'history-run-stats', 'history-checklist'];
+const taskKinds = ['task', 'task-files', 'task-history', 'history-turn', 'history-run-stats', 'history-checklist'];
 const bundleKinds = ['coordinator', 'person-settings', 'person-notices', 'task-finished', 'task-shelved', 'task-search', 'task-timeline', 'project-shelf', 'analysis-view'];
 /** Each says what it was read for, and its reader alone reads it again when that is another (data/turns.ts useKeptUp). */
 export const readSelfVersioned = (key: QueryKey) => key[0] === 'history-turn' || key[0] === 'history-run-stats' || key[0] === 'history-checklist';
@@ -99,13 +99,19 @@ const historyPages = pages(taskHistorySchema).refine(value => value.pages.length
 const taskPages = pages(taskProjectedPageSchema), searchPages = pages(taskProjectedSearchSchema);
 /** The analysis's reads kept as the list's are, by the command each reads. */
 const analysisViews = { tasks: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema]), usage: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema]),
-  list: pages(analysisUnitListSchema), task: analysisUnitValuesSchema,
-  trace: analysisTraceViewSchema, findings: analysisFindingsViewSchema, at: analysisAtViewSchema, changes: analysisChangesViewSchema };
+  list: pages(analysisUnitListSchema), changes: analysisChangesViewSchema };
 /** A turn's work as held (null: the turn is gone), and a Task's figures with the version of what its Runs used they were read for. */
 export const heldTurnSchema = z.object({ work: turnWorkSchema.nullable() }).strict();
 export const heldRunStatsSchema = z.object({ of: z.string(), stats: taskRunStatsSchema }).strict();
 /** A Task's checklist with the version History said it had when it was read. */
 export const heldChecklistSchema = z.object({ of: z.string(), checklist: taskChecklistViewSchema }).strict();
+/** A codec that names its key's identity, made once per identity: checking whether a read has one is asked often. */
+const keyedCodecs = new Map<string, z.ZodType>();
+const keyedCodec = (name: string, make: () => z.ZodType) => {
+  let codec = keyedCodecs.get(name);
+  if (!codec) { codec = make(); keyedCodecs.set(name, codec); }
+  return codec;
+};
 export function readCodec(key: QueryKey): z.ZodType | undefined {
   const [kind, root, id, scope] = key;
   if (kind === 'index' && key.length === 1) return projectedIndexSchema;
@@ -115,8 +121,9 @@ export function readCodec(key: QueryKey): z.ZodType | undefined {
   if (kind === 'project-shelf' && key.length === 2) return projectShelfSchema;
   // The analysis as its face draws it: what its tasks and the AI's use count for one choice of days and steps.
   if (kind === 'analysis-view' && key.length === 4 && typeof id === 'string' && Object.hasOwn(analysisViews, id)) return analysisViews[id as keyof typeof analysisViews];
-  if (kind === 'coordinator' && key.length === 2) return coordinatorSnapshotSchema.refine(value => value.root === root);
-  if (kind === 'task' && key.length === 3 && typeof id === 'string') return taskReadSchema.refine(view => view.task.id === id);
+  if (kind === 'coordinator' && key.length === 2) return keyedCodec(`coordinator\0${root}`, () => coordinatorSnapshotSchema.refine(value => value.root === root));
+  if (kind === 'task' && key.length === 3 && typeof id === 'string') return keyedCodec(`task\0${id}`, () => taskReadSchema.refine(view => view.task.id === id));
+  if (kind === 'task-files' && key.length === 3 && typeof id === 'string') return taskProjectedFilesSchema;
   if (kind === 'task-history' && key.length === 3 && typeof id === 'string') return historyPages;
   if (kind === 'history-turn' && key.length === 4 && typeof id === 'string') return heldTurnSchema;
   if (kind === 'history-run-stats' && key.length === 4 && typeof id === 'string') return heldRunStatsSchema;
@@ -125,7 +132,7 @@ export function readCodec(key: QueryKey): z.ZodType | undefined {
   if (kind === 'task-search' && key.length === 4 && typeof id === 'string' && (scope === null || typeof scope === 'string')) return searchPages;
   if (kind === 'task-timeline' && key.length === 4 && id === 'axis' && typeof scope === 'string') return taskProjectedTimelineAxisSchema;
   if (kind === 'task-timeline' && key.length === 6 && id === 'lane' && key.slice(3).every(value => typeof value === 'string'))
-    return taskTimelineLaneSchema.refine(lane => lane.lane === scope);
+    return keyedCodec(`lane\0${scope}`, () => taskTimelineLaneSchema.refine(lane => lane.lane === scope));
   if (kind === 'task-shelved' && key.length === 3 && (id === null || typeof id === 'string')) return taskPages;
 }
 /** Data identity only. Current raw metadata, qualification and acquisition are always evaluated separately. */
@@ -209,15 +216,18 @@ export function readCheckpointIndex(data: unknown): ProjectedIndexDTO | undefine
   return proof.checkpoint.data;
 }
 /**
- * Data made here from parts already read through their codec (an index and a delta, feed.ts) has the structure the codec
- * would prove: reading all of it again for each update held a phone's main thread. Its parts are still frozen.
+ * A decoded publication or one assembled from parts already read through their codec has the structure the codec
+ * would prove. Freeze the stored instance so drawing and checkpoint selection can reuse this proof.
  */
-export function recordReadStructure(key: QueryKey, data: object) {
-  if (!freezeReadJson(data) || shapes.has(data)) return;
-  shapes.set(data, { keys: [{ key: Object.freeze([...key]), pending: { data }, pendingParser: readCodec(key)?.safeParse }], queries: new WeakMap<Query, QueryKey>() });
+export function recordIndexStructure(index: ProjectedIndexDTO) {
+  if (!freezeReadJson(index) || shapes.has(index)) return;
+  shapes.set(index, {
+    keys: [{ key: indexReadKey, checkpoint: { data: index, parse: projectedIndexSchema.safeParse } }],
+    queries: new WeakMap<Query, QueryKey>(),
+  });
 }
 /** The reads whose answer the transport checks with the very schema their codec holds (resources' requests). */
-const checkedKinds = new Set(['task', 'task-history', 'task-finished', 'task-shelved', 'task-search', 'task-timeline']);
+const checkedKinds = new Set(['task', 'task-files', 'task-history', 'task-finished', 'task-shelved', 'task-search', 'task-timeline']);
 /**
  * A read whose answer was already checked with its schema on arrival (resources.readResource): its structure is recorded
  * then, and it is frozen once, so neither drawing it nor a page made of it is checked again. A page of a paged read is
@@ -314,6 +324,7 @@ function indexTask(index: ProjectedIndexDTO, id: string | undefined) {
 export function projectionResource(key: QueryKey): { kind: ProjectionResourceKind; ids: string[] } | undefined {
   const [kind, , id, scope] = key;
   if (kind === 'task' && typeof id === 'string') return { kind: 'view', ids: [id] };
+  if (kind === 'task-files' && typeof id === 'string') return { kind: 'files', ids: [id] };
   if (kind === 'task-history' && typeof id === 'string') return { kind: 'history', ids: [id] };
   if (kind === 'task-finished') return { kind: 'page', ids: [closedPageScope('finished', id === 'root' ? null : String(id), scope as string | null)] };
   if (kind === 'task-shelved') return { kind: 'page', ids: [closedPageScope('shelved', null, id as string | null)] };
@@ -351,7 +362,7 @@ type Scope = { root: string; generation: string; era: number; anchored: boolean;
 const scopes = new WeakMap<QueryClient, { query: Query; scope: Scope }>();
 const indexScopes = new WeakMap<ProjectedIndexDTO, Scope>();
 export function readScope(client: QueryClient): Scope | undefined {
-  const query = readQuery(client, ['index']), index = readIndex(client);
+  const query = indexRead(client), index = query?.state.data as ProjectedIndexDTO | undefined;
   if (!query || !index) return;
   let held = scopes.get(client);
   if (!held || held.query !== query || held.scope.root !== index.root || held.scope.generation !== index.generation) {
@@ -374,13 +385,13 @@ export function cutReadScope(client: QueryClient) {
   const scope = readScope(client);
   if (!scope || !scope.anchored) return;
   scope.era++; scope.anchored = false;
-  readQuery(client, ['index'])?.setState({});
+  indexRead(client)?.setState({});
 }
 export function anchorReadScope(client: QueryClient, started: ReturnType<typeof captureReadBoundary>) {
   const scope = readScope(client);
   if (!scope || !started || scope.session !== started.session || scope.era !== started.era) return;
   scope.anchored = true;
-  const query = readQuery(client, ['index'])!;
+  const query = indexRead(client)!;
   recordReadProof(query, captureReadProof(readIndex(client)!, query.queryKey));
 }
 export function admitsRead(client: QueryClient, key: QueryKey, started: ReturnType<typeof captureReadBoundary>) {
@@ -407,7 +418,7 @@ export function recordReadProof(query: Query, proof: ReadProof, usedAt = Date.no
 }
 /** Index publication records transport evidence in the same proof Owner. It never certifies a written union as a GET. */
 export function recordIndexProof(client: QueryClient, index: ProjectedIndexDTO) {
-  const indexQuery = readQuery(client, ['index'])!;
+  const indexQuery = indexRead(client)!;
   recordReadProof(indexQuery, captureReadProof(index, ['index']));
   if (object(indexQuery.state.data)) stateFor(indexQuery).acquisition = { source: 'index-publication', id: crypto.randomUUID(),
     issued: ++issuedSequence, target: new WeakRef(indexQuery.state.data), canStartCheckpointSlot: true };
@@ -462,7 +473,7 @@ export function beginResourceGet(client: QueryClient, query: Query) {
 }
 /** Index reception is a publication of an actual full GET, not a competing manual receipt. */
 export function recordIndexGetResult(client: QueryClient, query: Query, ticket: GetTicket | undefined, raw: ProjectedIndexDTO): boolean {
-  if (!ticket?.started || ticket.settled || stateFor(query).pending !== ticket || readQuery(client, ['index']) !== query) return false;
+  if (!ticket?.started || ticket.settled || stateFor(query).pending !== ticket || indexRead(client) !== query) return false;
   ticket.serial = readSerial(query); ticket.boundary = captureReadBoundary(client);
   ticket.proof = captureReadProof(raw, ['index']); ticket.receivedAt = getReadProof(query)?.acquiredAt ?? Date.now();
   results.set(raw, ticket); return true;
@@ -569,7 +580,7 @@ function acceptGet(client: QueryClient, raw: unknown, query: Query) {
   // Completion is deliberately later than the reducer's synchronous success listener window.
   queueMicrotask(() => {
     if (!acceptedGetTarget(ticket)) { failReadDemand(query, ticket.execution); return; }
-    completeReadDemand(query, ticket.execution);
+    completeReadDemand(query, ticket.execution, source?.sourcePv);
     query.setState({});
   });
 }
@@ -579,18 +590,24 @@ function acceptGet(client: QueryClient, raw: unknown, query: Query) {
  */
 const sourceOfHistory = new WeakMap<object, { generation: string; sourcePv: number }>();
 export function recordHistorySource(window: object, source: { generation: string; sourcePv: number }) { sourceOfHistory.set(window, source); }
+export function getHistorySource(window: object): { generation: string; sourcePv: number } | undefined { return sourceOfHistory.get(window); }
 type Source = { generation: string; sourcePv: number };
 const ownSource = (value: unknown): Source | undefined => object(value) && typeof (value as Source).generation === 'string'
   && typeof (value as Source).sourcePv === 'number' ? { generation: (value as Source).generation, sourcePv: (value as Source).sourcePv } : undefined;
-function projectionSource(query: Query, value: object): Source | undefined {
-  if (query.queryKey[0] === 'task-history') return sourceOfHistory.get(value);
-  if (!projectionResource(query.queryKey)) return;
+/**
+ * The projection a response says it was made from: a History window's recorded source, or the response's own generation
+ * and sourcePv (a page set's lowest). Undefined where the answer names no source.
+ */
+export function responseSource(key: QueryKey, value: object): Source | undefined {
+  if (key[0] === 'task-history') return sourceOfHistory.get(value);
+  if (!projectionResource(key)) return;
   const pages = (value as { pages?: unknown[] }).pages;
   if (!Array.isArray(pages)) return ownSource(value);
   const sources = pages.map(ownSource);
   if (!sources.length || sources.some(source => !source || source.generation !== sources[0]!.generation)) return;
   return { generation: sources[0]!.generation, sourcePv: Math.min(...sources.map(source => source!.sourcePv)) };
 }
+const projectionSource = (query: Query, value: object) => responseSource(query.queryKey, value);
 /** Closes one execution's reducer window, for the Query whose notification closed it. */
 function settleTicket(query: Query, ticket: GetTicket) {
   ticket.settled = true; ticket.cancelled = undefined;
@@ -729,7 +746,7 @@ export function observeReadProofs(client: QueryClient) {
   configureReadRetention(client);
   if (observed.has(client)) return;
   observed.add(client);
-  for (const prefix of ['task', 'person-settings', 'person-notices', 'coordinator', 'task-history', 'task-finished', 'task-shelved', 'task-search', 'task-timeline', 'project-shelf', 'analysis-view', 'history-turn', 'history-run-stats', 'history-checklist'])
+  for (const prefix of ['task', 'task-files', 'person-settings', 'person-notices', 'coordinator', 'task-history', 'task-finished', 'task-shelved', 'task-search', 'task-timeline', 'project-shelf', 'analysis-view', 'history-turn', 'history-run-stats', 'history-checklist'])
     client.setQueryDefaults([prefix], { ...client.getQueryDefaults([prefix]), structuralSharing: resolveReadData });
   const cache = client.getQueryCache(), success = cache.config.onSuccess, settled = cache.config.onSettled, failure = cache.config.onError;
   cache.config.onError = (error, query) => { if (failedGetAccepted(query, error)) failure?.(error, query); };
@@ -827,27 +844,29 @@ export function losesReadProtection(index: ProjectedIndexDTO, before: ReadEntry[
   const a = readProtections(index, before), b = readProtections(index, remaining);
   return [...a.refusals].some(id => !b.refusals.has(id)) || [...a.versions].some(([id, version]) => (b.versions.get(id) ?? 0) < version);
 }
-/**
- * A view's placement or Run in the list's shape. What activity files say (a placement's last output and tool, a Run's
- * activity) reaches the screen through the list alone: a view carries none, so one the list does not hold has none yet,
- * and the list's own entry is always the one kept (folds put the list first).
- */
-const listedPlacements = new WeakMap<TaskViewPlacementDTO, PlacementDTO>(), listedRuns = new WeakMap<TaskViewRunDTO, ControlRunDTO>();
-export function listedPlacement(placement: TaskViewPlacementDTO): PlacementDTO {
+// An opened Task can supply people beyond the live list. Keep their screen rows stable between reads.
+const listedPlacements = new WeakMap<TaskProjectedViewDTO['placements'][number], ProjectedIndexDTO['placements'][number]>();
+function listedPlacement(placement: TaskProjectedViewDTO['placements'][number]): ProjectedIndexDTO['placements'][number] {
   let listed = listedPlacements.get(placement);
-  if (!listed) { listed = { ...placement, runtime: { ...placement.runtime, lastOutputAt: null, activityKind: null, toolName: null } }; listedPlacements.set(placement, listed); }
+  if (!listed) { listed = livePlacementOf(placement); listedPlacements.set(placement, listed); }
   return listed;
 }
-export function listedRun(run: TaskViewRunDTO): ControlRunDTO {
+// A Task view supplies Run records independently of live activity.
+const listedRuns = new WeakMap<TaskViewRunDTO, LiveRunDTO>();
+export function listedRun(run: TaskViewRunDTO): LiveRunDTO {
   let listed = listedRuns.get(run);
-  if (!listed) { listed = { ...run, activity: null }; listedRuns.set(run, listed); }
+  if (!listed) { listed = liveRunOf(run); listedRuns.set(run, listed); }
   return listed;
 }
 /** The versions this screen's writes reached, by Task: no row older than one of them is a current fact (the version floor). */
 export function writtenFloors(client: QueryClient, root: string): Map<string, number> {
   const floor = new Map<string, number>();
-  for (const query of client.getQueryCache().findAll({ queryKey: ['task', root] }))
-    if (query.queryKey.length === 3 && minimumTaskVersion(query)) floor.set(String(query.queryKey[2]), minimumTaskVersion(query));
+  for (const query of client.getQueryCache().getAll()) {
+    const [kind, workspace, task] = query.queryKey;
+    if (kind !== 'task' || workspace !== root || query.queryKey.length !== 3) continue;
+    const version = minimumTaskVersion(query);
+    if (version) floor.set(String(task), version);
+  }
   return floor;
 }
 /** The list's numbers a view does not carry, for a Task the list does not hold (a closed one opened directly). */
@@ -869,10 +888,18 @@ export function viewRow(view: TaskProjectedViewDTO, listed: TaskRowDTO | undefin
 }
 const serverFacts = new WeakMap<QueryClient, { inputs: unknown[]; facts: ProjectedIndexDTO }>();
 const displayFacts = new WeakMap<QueryClient, { inputs: unknown[]; facts: ProjectedIndexDTO }>();
-function foldReadFacts(client: QueryClient, display: boolean): ProjectedIndexDTO | undefined {
+function qualifiedIndex(client: QueryClient, use: 'display' | 'project'): ProjectedIndexDTO | undefined {
   readScope(client);
-  const indexQuery = readQuery(client, ['index']), index = readIndex(client);
-  if (!index || !evaluateRead(index, readEntry(indexQuery!))[display ? 'display' : 'project']) return;
+  const query = indexRead(client), index = query?.state.data as ProjectedIndexDTO | undefined;
+  if (query && index && evaluateRead(index, readEntry(query))[use]) return index;
+}
+
+/** Readiness needs the index's own evidence, without projecting every row, placement and run. */
+export const hasServerReadIndex = (client: QueryClient) => qualifiedIndex(client, 'project') !== undefined;
+
+function foldReadFacts(client: QueryClient, display: boolean): ProjectedIndexDTO | undefined {
+  const index = qualifiedIndex(client, display ? 'display' : 'project');
+  if (!index) return;
   const reads = client.getQueryCache().getAll().filter(query => query.queryKey[0] === 'task' || holdsRowPages(query.queryKey));
   const refused = new Set(reads.filter(query => readRefused(query) && query.queryKey[0] === 'task' && query.queryKey[1] === index.root).map(query => String(query.queryKey[2])));
   const values = reads.filter(query => {
@@ -884,14 +911,16 @@ function foldReadFacts(client: QueryClient, display: boolean): ProjectedIndexDTO
     // Obsolete lists are shown only by their own dated rows, never as current workspace facts.
     return display ? assessment.display && (assessment.state !== 'obsolete' || query.queryKey[0] === 'task') : assessment.project;
   }).map(query => query.state.data as object);
-  const inputs = [index, ...values, ...refused, ...reads.flatMap(query => [query, query.state.data, minimumTaskVersion(query)])];
+  const floor = writtenFloors(client, index.root);
+  // Only admitted data, refusals and write floors can affect the projection. An unqualified read becoming
+  // pending or acquiring another payload is not a change to any of these inputs.
+  const inputs = [index, ...values, null, ...refused, null, ...[...floor].flat()];
   const cache = display ? displayFacts : serverFacts, previous = cache.get(client);
   if (previous && inputs.length === previous.inputs.length && inputs.every((input, i) => input === previous.inputs[i])) return previous.facts;
   const listed = new Set(index.projects.map(project => project.id));
   // A view newer than the list does not take the Task's row out of the facts: a write's last word is the server's
   // hash and revision, and the list catches up by its own patch. A write's receipt does: a row older than what this
   // screen wrote never comes back (the version floor).
-  const floor = writtenFloors(client, index.root);
   const blocked = (row: TaskRowDTO) => !listed.has(row.projectId) || refused.has(row.id) || index.staleIds.includes(row.id)
     || row.version < (floor.get(row.id) ?? 0);
   const rows = new Map(index.tasks.filter(row => listed.has(row.projectId) && (display || !blocked(row))).map(row => [row.id, row]));
@@ -931,8 +960,14 @@ function foldReadFacts(client: QueryClient, display: boolean): ProjectedIndexDTO
   for (const data of values) if ('task' in data && !isWrittenRead(data as TaskRead)) ids.add((data as TaskProjectedViewDTO).task.id);
   const people = folded(index.placements, placements).filter(each => display || ids.has(each.taskId)), activity = folded(index.runs, runs).filter(each => display || ids.has(each.taskId));
   const same = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((value, i) => value === b[i]);
-  const facts = previous?.inputs[0] === index && same(previous.facts.tasks, tasks) && same(previous.facts.placements, people) && same(previous.facts.runs, activity)
-    ? previous.facts : { ...index, tasks, placements: people, runs: activity };
+  // A publication can advance the revision with only Run activity changed. Keep
+  // each unchanged list so its consumers can keep their own projections.
+  const prior = previous?.facts;
+  const taskRows = prior && same(prior.tasks, tasks) ? prior.tasks : tasks;
+  const placementRows = prior && same(prior.placements, people) ? prior.placements : people;
+  const runRows = prior && same(prior.runs, activity) ? prior.runs : activity;
+  const facts = prior && previous?.inputs[0] === index && prior.tasks === taskRows && prior.placements === placementRows && prior.runs === runRows
+    ? prior : { ...index, tasks: taskRows, placements: placementRows, runs: runRows };
   cache.set(client, { inputs, facts }); return facts;
 }
 export const serverReadFacts = (client: QueryClient) => foldReadFacts(client, false);

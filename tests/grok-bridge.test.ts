@@ -5,9 +5,10 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { spawnBridge } from './helpers/bridge-process.ts';
 import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
+import { readEnd } from '@alpacawork/backend/test-dist/runs/result-observation.js';
 
 const entry = join(import.meta.dirname, '../apps/agent-cli/dist/cli.js');
 function setup(t: TestContext, session?: string, options: string[] = [], env: NodeJS.ProcessEnv = {}) {
@@ -16,8 +17,8 @@ function setup(t: TestContext, session?: string, options: string[] = [], env: No
   copyFileSync(join(import.meta.dirname, 'fixtures/fake-grok.mjs'), binary);
   chmodSync(binary, 0o755);
   const log = join(area, 'invocations'), release = join(area, 'release'), ready = join(area, 'ready');
-  const bridge = spawnBridge(t, [entry, 'grok', '-o', join(area, 'result'), '--model', 'test-model',
-    ...(session ? ['--session', session] : []), ...options], {
+  const bridge = spawnBridge(t, [entry, 'grok', ...options, '-o', join(area, 'result'), '--model', 'test-model',
+    ...(session ? ['--session', session] : [])], {
     cwd: area, env: { ...process.env, PATH: `${area}${delimiter}${process.env.PATH}`,
       FAKE_GROK_LOG: log, FAKE_GROK_RELEASE: release, FAKE_GROK_READY: ready, ...env },
   });
@@ -77,6 +78,19 @@ test('Grok forwards reasoning effort with the model on new and resumed native tu
   assert.ok(h.invocations()[1].args.includes('--resume'));
 });
 
+test('Grok gives alpacawork\'s system instructions as rules on every native turn', async t => {
+  const file = join(realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-grok-rules-'))), 'AGENTS.md');
+  t.after(() => rmSync(dirname(file), { recursive: true, force: true }));
+  writeFileSync(file, 'Synthetic system instructions.\n');
+  const h = setup(t, undefined, ['--instructions', file]);
+  h.send('one', 'first');
+  h.send('two', 'second');
+  await h.until(rows => rows.filter(row => row.type === 'turn.completed').length === 2);
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  for (const call of h.invocations()) assert.equal(call.args[call.args.indexOf('--rules') + 1], 'Synthetic system instructions.\n');
+});
+
 test('Grok resumes a supplied conversation without starting a replacement', async t => {
   const session = '12345678-1234-1234-1234-123456789abc';
   const h = setup(t, session);
@@ -94,6 +108,24 @@ test('Grok live output counts each response once without recounting the terminal
   assert.deepEqual(h.events().filter(event => event.type === 'model.output').map(event => event.tokens), [4, 4, 0, 5]);
   assert.deepEqual(h.events().filter(event => event.type === 'usage.observed').at(-1)!.observation.counters,
     { input: 1, cacheRead: 0, cacheWrite: 0, output: 5 });
+});
+
+test('Grok spreads counts from side-by-side subagents over their open spawns', async t => {
+  const h = setup(t);
+  h.send('one', 'parallel-spawn');
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  const outputs = h.events().filter(event => event.type === 'model.output');
+  assert.deepEqual(outputs.map(event => event.tokens), [300, 200, 150, 100, 50]);
+  const [alone, beside, lastLeft, aloneAgain, after] = outputs;
+  // Two spawns open, then the first count after one left: that call may have started before the count read last.
+  for (const event of [beside, lastLeft]) {
+    assert.ok(event.span, 'a reply from side-by-side spawns carries its interval');
+    assert.ok(Date.parse(event.span.startedAt) < Date.parse(event.span.endedAt));
+  }
+  assert.ok(Date.parse(lastLeft.span.startedAt) > Date.parse(beside.span.startedAt), 'it starts at the spawn still open');
+  // A spawn running alone reports its calls in turn, and nothing is open at the end: placed as any other count.
+  for (const event of [alone, aloneAgain, after]) assert.equal(event.span, undefined);
 });
 
 test('Grok records a successful automatic compaction with the readings around it', async t => {
@@ -147,4 +179,17 @@ for (const outcome of ['ok', 'fail']) test(`Grok ${outcome === 'ok' ? 'compacts 
     .map(event => [event.observation.counters.output, event.observation.reason]), outcome === 'ok' ? [[1, 'outside_turn']] : []);
   assertInputOutcomes(h.events(), { one: 'taken' });
   assert.equal(readFileSync(join(h.area, 'result'), 'utf8'), 'answer hello');
+});
+
+test('Grok output that breaks after its finished turn does not send the request to another AI', async t => {
+  const h = setup(t);
+  h.send('one', 'after-end');
+  h.child.stdin.end();
+  const exit = { code: await h.exited, signal: null };
+  assert.notEqual(exit.code, 0);
+  writeFileSync(join(h.area, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
+  const observed = AGENT_RUNTIME_ADAPTERS.grok.read({ mode: 'start', session: null, compaction: null }, h.area, exit);
+  const end = readEnd({ observed, outcome: observed.outcome, exit, measured: true });
+  assert.equal(end.outcome.state, 'failed');
+  assert.equal(end.handoffSafe, undefined);
 });

@@ -1,5 +1,7 @@
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import type { DatabaseSync } from 'node:sqlite';
 import { touch } from '@alpacawork/db';
+import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { checklistId, type checklistEventSchema, type ChecklistItem, type ChecklistSummary } from '@alpacawork/contract';
 import type { z } from 'zod';
 import type { ReadRunRecord } from '@alpacawork/contract/run';
@@ -82,7 +84,7 @@ export function checklistView(events: readonly ChecklistEvent[], runs: readonly 
     return { ...item, ngs: own.filter(event => event.kind === 'ng' && !event.uncounted).length, events: own };
   }));
   const senders = Object.fromEntries(sendersOf(events, runs).map(run => [run.id, { role: run.role, agent: run.agent,
-    modelId: run.launch.values.model?.trim() || null, effort: run.launch.values.effort?.trim() || null }]));
+    ...launchModelAndEffort(run.launch) }]));
   return { summary: checklistSummary(items), groups, senders };
 }
 
@@ -100,6 +102,19 @@ const sendersOf = (events: readonly ChecklistEvent[], runs: readonly SenderRun[]
 export function checklistVersion(events: readonly ChecklistEvent[], runs: readonly SenderRun[]): string | undefined {
   const last = events.at(-1);
   return last && `${last.seq}:${sendersOf(events, runs).map(run => run.id).sort().join(',')}`;
+}
+
+/**
+ * A done report waits for its checklist: every item passed or set aside. One that cannot be fixed or checked before then
+ * is the user's to decide, asked as a question; the report is refused with the items still open.
+ */
+export function assertChecklistSettled(db: DatabaseSync, task: string): void {
+  const open = checklistItems(taskChecklistEvents(db, task)).filter(item => item.status === 'unchecked' || item.status === 'ng');
+  if (!open.length) return;
+  const items = open.map(item => item.id).join(', ');
+  throw new Problem(PROBLEM_CODE.invalidInput, `${task} cannot be reported done while ${items} ${open.length === 1 ? 'is' : 'are'} ` +
+    'unchecked or NG. Check them, or ask the user how to proceed when one cannot be fixed or checked', { task, items: open.map(item => item.id) },
+    { reason: { kind: 'checklist_unsettled', task, items } });
 }
 
 export function checklistSummary(items: readonly ChecklistItem[]): ChecklistSummary {

@@ -96,12 +96,20 @@ function encode(data: unknown, knownBytes?: number, preserveZero = true): Payloa
   return { text, bytes: knownBytes ?? utf8.encode(text).byteLength - negativeZeros };
 }
 /** Validate before encoding so JSON cannot silently drop accessors, holes, undefined or nonfinite numbers. */
-export function readPayload(data: unknown): Payload {
+export function readPayload(data: unknown, shareDepth = 0): Payload {
   if (!freezeReadJson(data)) throw new TypeError('Read payload must be deep JSON');
   const object = data !== null && typeof data === 'object' ? data : undefined;
   const memo = object ? jsonMemo.get(object) : undefined, known = memo?.payload?.deref();
   if (known) return known;
-  const payload = encode(data, memo?.bytes);
+  let payload: Payload;
+  if (object && shareDepth > 0) {
+    const part = (value: unknown) => readPayload(value, shareDepth - 1).text;
+    const text = Array.isArray(data) ? '[' + data.map(part).join(',') + ']'
+      : '{' + Object.entries(object).map(([key, value]) => JSON.stringify(key) + ':' + part(value)).join(',') + '}';
+    payload = { text, bytes: memo?.bytes ?? utf8.encode(text).byteLength - negativeZerosIn(data) };
+  } else {
+    payload = encode(data, memo?.bytes);
+  }
   if (object) jsonMemo.set(object, { bytes: payload.bytes, payload: new WeakRef(payload) });
   return payload;
 }

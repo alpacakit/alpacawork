@@ -1,5 +1,5 @@
 import { analysisTurnTextSchema } from '@alpacawork/contract/analysis';
-import { TURNS_READ_MAX, taskChecklistViewSchema, taskRunStatsSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
+import { TURNS_READ_MAX, taskChecklistTimelineSchema, taskChecklistViewSchema, taskRunStatsSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
 import { useEffect, useRef } from 'react';
 import { queryOptions, type UseQueryResult } from '@tanstack/react-query';
 import { ApiError } from './client';
@@ -7,6 +7,7 @@ import { useConnection } from './connection';
 import type { z } from 'zod';
 import type { heldChecklistSchema, heldRunStatsSchema, heldTurnSchema } from './read-model';
 import { api, readResource } from './resources';
+export { assessStreamedTurn, clearStreamedTurns, pinHandoffTurn, reconcileStreamedTurn, recordStreamedTurns, resolveTurnWork, useHistoryRendered, useStreamedTurn, useTaskStreamedTurns, type StreamedTurn } from './streamed-turns';
 
 type Waiter = { turn: string; signal: AbortSignal; resolve: (work: TurnWork | null) => void; reject: (error: unknown) => void };
 /** Transport only: the turns asked for in the same turn of the loop go out as one read (the feed brings several into view at once). */
@@ -66,6 +67,12 @@ export const turnResources = {
     queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, async (): Promise<z.infer<typeof heldChecklistSchema>> =>
       ({ of: last, checklist: await api.request(`task/checklist?${new URLSearchParams({ task })}`, taskChecklistViewSchema, signal) })),
     ...HELD, retry: false,
+  }),
+  /** On-demand recorded timeline around one opened checklist item; refetches when reopened or when checklist updates. */
+  checklistTimeline: (root: string, task: string, item: string, seq: number) => queryOptions({
+    queryKey: ['history-checklist-timeline', root, task, item, seq] as const,
+    queryFn: ({ signal }) => api.request(`task/checklist/timeline?${new URLSearchParams({ task, item })}`, taskChecklistTimelineSchema, signal),
+    staleTime: 0, refetchOnMount: 'always', retry: false,
   }),
 };
 

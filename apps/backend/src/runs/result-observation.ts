@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { digestBytes, publishImmutable } from '@alpacawork/core';
 import { type TokenCounters } from '@alpacawork/contract/run';
 import type { RunAvailability } from '@alpacawork/contract/run-failure';
-import { failureAvailability } from '@alpacawork/contract/agent-diagnostics';
+import { failureAvailability } from './error-cause.js';
 import type { CompactionOutcome, ResultObservation } from '@alpacawork/contract/run-protocol';
 import type { EventJournal } from './execution-files.js';
 import type { InputReceipt } from './input.js';
@@ -15,7 +15,9 @@ export type Outcome = ReaderResult | { state: 'cancelled'; reason: 'stopped' } |
 type FinalResult = { state: 'present'; text: string } | { state: 'missing' | 'too_large' | 'unreadable'; text: null };
 /** How an agent ended, as `readEnd` read it and as a completed event carries it. */
 export type EndObservation = { outcome: Outcome; finalResult: FinalResult; session: string | null;
+  /** The recognized cause of the agent's failure, when it gave one. */
   availability?: RunAvailability;
+  /** The agent failed with no tool call cut off: the request may go to the next AI. */
   handoffSafe?: true;
   usageEvidence?: RunUsageEvidence;
   measuredUsage: { scope: 'conversation' | 'run'; counters: TokenCounters } | null; exit: AgentExit | null;
@@ -79,11 +81,18 @@ export function readEnd(ended: { outcome: Outcome;
   if (outcome.state !== 'needs_review' && 'result' in observed && typeof observed.result === 'string')
     finalResult = { state: 'present', text: observed.result };
   if (outcome.state === 'succeeded' && finalResult.state !== 'present') outcome = { state: 'failed', reason: 'output' };
-  const known = failureAvailability(ended.observed.failure);
-  const availability = ended.measured && known && outcome.state === 'failed' &&
-    (outcome.reason === 'exit' || outcome.reason === 'output') ? known : undefined;
+  // The agent itself failed: it reported an error, or its process exited with an error code or a signal. A launch, a stop or a time
+  // limit is alpacawork's own end, not the AI's.
+  const agentFailed = ended.measured && outcome.state === 'failed' && (outcome.reason === 'exit' || outcome.reason === 'output') &&
+    (ended.observed.failure !== undefined || ended.exit !== null && (ended.exit.code !== 0 || ended.exit.signal !== null));
+  const availability = agentFailed ? failureAvailability(ended.observed.failure) : undefined;
+  // Another AI can take the request over only when nothing could be done twice: no tool call was cut off and no turn of
+  // the Run finished its work. A process killed by a signal alpacawork did not send is still the AI's own end; a Run whose
+  // manager was lost (no exit seen) is not handed over.
+  const handoffSafe = agentFailed && !ended.interrupted && ended.exit !== null &&
+    ended.observed.toolsSettled === true && ended.observed.turnCompleted === false;
   return { outcome, finalResult, session: ended.observed.session, availability, usageEvidence: ended.observed.usageEvidence,
-    ...(availability && !ended.interrupted && ended.observed.toolsSettled && ended.exit?.signal === null ? { handoffSafe: true as const } : {}),
+    ...(handoffSafe ? { handoffSafe: true as const } : {}),
     measuredUsage: ended.measured && outcome.state !== 'needs_review' ? ended.observed.usage : null, exit: ended.exit,
     compaction: ended.observed.compaction };
 }

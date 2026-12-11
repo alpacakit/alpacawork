@@ -26,17 +26,22 @@ const expectedRevision = revision;
 export const checkListInput = z.strictObject({ project, under: checkPathSchema.optional(), text: line.optional() });
 export const checkGetInput = z.strictObject({ project, check: checkIdSchema });
 export const checkFolderInput = z.strictObject({ project, path: checkPathSchema, when: line, expectedRevision });
-/** Without a check ID it registers a check, so the whole definition is needed; with one it changes what is given. */
+/**
+ * Without a check ID it registers a check, so the whole definition is needed; with one it changes what is given.
+ * `source: 'instruction'` says the person's words asked for the new check, so it is not marked as an AI's own (`auto`).
+ */
 export const checkSetInput = z.strictObject({ project, check: checkIdSchema.optional(),
-  ...z.object(catalog).partial().shape, expectedRevision }).superRefine((value, ctx) => {
+  ...z.object(catalog).partial().shape, source: z.enum(['instruction']).optional(), expectedRevision }).superRefine((value, ctx) => {
   if (value.check === undefined && Object.keys(catalog).some(key => key !== 'command' && value[key as keyof typeof catalog] === undefined))
     ctx.addIssue({ code: 'custom', message: 'Supply --path, --text, --pass, --how, --when and --source-tasks to register a check, or --check to change one' });
+  if (value.check !== undefined && value.source !== undefined) ctx.addIssue({ code: 'custom', message: 'Use --source only when registering a check' });
 });
 export const checkDeleteInput = z.strictObject({ project, check: checkIdSchema, expectedRevision });
 export const checkUnfollowInput = checkDeleteInput;
 export const checkPromoteInput = z.strictObject({ project, expectedRevision, checks: z.array(checkIdSchema).min(1).max(50),
   fit: z.array(z.string().trim().max(550).regex(/^K[1-9][0-9]*@[1-9][0-9]*=\S[^\r\n]*$/u)).min(1).max(50),
   path: checkPathSchema.optional(), text: line, when: line, pass: text, how: checkMethodSchema.optional(),
+  source: z.enum(['instruction']).optional(),
 }).refine(value => value.checks.length >= 2, 'Supply two or more project checks that say the same');
 /**
  * Following a global check: `to` starts it, with `check` the project's own check that comes to follow it; `check` alone
@@ -80,8 +85,9 @@ export const checklistTestInput = z.strictObject({ ...item, ...pinned, exitCode:
 const storedDefinition = { text: z.string(), pass: z.string(), how, command: z.string().optional() };
 const catalogScope = taskIdSchema.nullable();
 const globalCheck = z.strictObject({ check: checkIdSchema, revision: version });
+/** `auto`: an AI registered it on its own judgment, not because the person's words asked for it. */
 const catalogSummary = z.strictObject({ id: checkIdSchema, project: catalogScope, path: checkPathSchema, text: line, when: line,
-  global: globalCheck.optional(), howText: line.optional(), pass: text.optional() });
+  global: globalCheck.optional(), howText: line.optional(), pass: text.optional(), auto: z.literal(true).optional() });
 const catalogFolder = z.strictObject({ path: checkPathSchema, when: line, project: catalogScope, count: revision });
 export const checkListResultSchema = z.strictObject({
   projects: z.array(z.strictObject({ project: catalogScope, revision })), folders: z.array(catalogFolder),
@@ -90,9 +96,12 @@ export const checkListResultSchema = z.strictObject({
 export const catalogCheckSchema = catalogSummary.extend({ ...storedDefinition,
   sourceTasks: z.array(taskIdSchema), revision: version, catalogRevision: version });
 const confirmation = z.strictObject({ text: line, when: line, pass: text });
-const catalogHistory = z.strictObject({ kind: z.enum(['promoted', 'followed', 'overridden', 'unfollowed']),
+/** A link to a global check, or a change with the wording it replaced. */
+const catalogHistory = z.union([z.strictObject({ kind: z.enum(['promoted', 'followed', 'overridden', 'unfollowed']),
   revision: version, at: z.iso.datetime({ offset: true }), global: checkIdSchema,
-  original: confirmation.optional(), promoted: confirmation.optional() });
+  original: confirmation.optional(), promoted: confirmation.optional() }),
+z.strictObject({ kind: z.literal('changed'), revision: version, at: z.iso.datetime({ offset: true }),
+  previous: z.strictObject({ path: z.string(), ...confirmation.shape, ...storedDefinition }) })]);
 export const checkGetResultSchema = z.strictObject({ check: catalogCheckSchema, history: z.array(catalogHistory).optional() });
 const catalogSuggestion = catalogSummary.extend({ revision: version, pass: text, how });
 const promotionCandidate = z.strictObject({ id: checkIdSchema, project: taskIdSchema, projectName: z.string(),
@@ -166,3 +175,102 @@ export const taskChecklistViewSchema = z.strictObject({ summary: checklistSummar
   modelId: z.string().min(1).nullable(), effort: z.string().min(1).nullable() })) });
 export type TaskChecklistView = z.output<typeof taskChecklistViewSchema>;
 export const checklistPreviewSchema = z.strictObject({ summary: checklistSummarySchema, items: z.array(checklistItemSchema) });
+
+export const taskChecklistTimelineInput = z.strictObject({ task: taskIdSchema, item: checklistIdSchema });
+export type TaskChecklistTimelineInput = z.output<typeof taskChecklistTimelineInput>;
+
+/** Who acted in a checklist item's timeline, recorded from its Run, placement, or user/parent record. */
+export const checklistTimelineActorSchema = z.strictObject({
+  role: z.enum(['user', 'coordinator', 'parent', 'owner', 'member', 'child']),
+  task: taskIdSchema.nullable().optional(),
+  agent: agentNameSchema.nullable().optional(),
+  modelId: z.string().min(1).nullable().optional(),
+  effort: z.string().min(1).nullable().optional(),
+});
+export type ChecklistTimelineActor = z.output<typeof checklistTimelineActorSchema>;
+
+/**
+ * Run-wide skill tally as recorded in `tally.json`, kept distinct from timed step reads.
+ * `out_of_scope`: the adapter's output format is not covered by the run-wide skill tally.
+ * `empty`: the adapter is covered and tally completed with no recorded skill reads (carryover from prior runs is unknown).
+ */
+export const checklistRunTallySchema = z.strictObject({
+  status: z.enum(['recorded', 'empty', 'out_of_scope', 'pending', 'partial', 'unsupported']),
+  skills: z.array(z.string().min(1)),
+  resumedFrom: z.string().min(1).nullable(),
+  priorSkills: z.array(z.string().min(1)),
+  stepSkillsUntimed: z.array(z.string().min(1)),
+});
+export type ChecklistRunTally = z.output<typeof checklistRunTallySchema>;
+
+export const checklistRunContextSchema = z.strictObject({
+  id: z.string().min(1),
+  role: runRoleSchema.exclude(['coordinator']),
+  agent: agentNameSchema,
+  modelId: z.string().min(1).nullable(),
+  effort: z.string().min(1).nullable(),
+  startedAt: z.iso.datetime({ offset: true }).nullable(),
+  endedAt: z.iso.datetime({ offset: true }).nullable(),
+  resumes: z.string().min(1).nullable(),
+  tally: checklistRunTallySchema,
+});
+export type ChecklistRunContext = z.output<typeof checklistRunContextSchema>;
+
+const turnTextRefSchema = z.strictObject({ task: taskIdSchema, turn: z.string().min(1), job: z.string().min(1) });
+const timelineTime = z.iso.datetime({ offset: true });
+
+export const checklistTimelineEntrySchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('run_start'),
+    id: z.string().min(1),
+    at: timelineTime,
+    run: z.string().min(1),
+    actor: checklistTimelineActorSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('conversation'),
+    id: z.string().min(1),
+    at: timelineTime,
+    run: z.string().min(1),
+    actor: checklistTimelineActorSchema,
+    change: z.enum(['new', 'compacted']),
+    because: z.string().min(1).nullable().optional(),
+    beforeTokens: z.number().int().nonnegative().nullable().optional(),
+    afterTokens: z.number().int().nonnegative().nullable().optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('skill_read'),
+    id: z.string().min(1),
+    at: timelineTime,
+    run: z.string().min(1),
+    actor: checklistTimelineActorSchema,
+    skills: z.array(z.string().min(1)).min(1),
+    timeSource: z.enum(['reported', 'observed', 'transcript']),
+    state: z.enum(['done', 'failed', 'running', 'unknown']),
+  }),
+  z.strictObject({
+    kind: z.literal('instruction'),
+    sourceId: z.string().optional(),
+    id: z.string().min(1),
+    at: timelineTime,
+    relation: z.enum(['run_request', 'member_request', 'parent_request', 'answer']),
+    run: z.string().min(1).nullable(),
+    from: checklistTimelineActorSchema,
+    to: checklistTimelineActorSchema.nullable().optional(),
+    userQuote: z.string().optional(),
+    preview: z.string(),
+    body: z.string().nullable(),
+    more: z.boolean(),
+    turnRef: turnTextRefSchema.nullable(),
+  }),
+]);
+export type ChecklistTimelineEntry = z.output<typeof checklistTimelineEntrySchema>;
+
+/** On-demand recorded context around one checklist item: related Runs, run-wide tallies, timed skill reads, conversation boundaries, and linked instructions. */
+export const taskChecklistTimelineSchema = z.strictObject({
+  task: taskIdSchema,
+  item: checklistIdSchema,
+  runs: z.record(z.string(), checklistRunContextSchema),
+  entries: z.array(checklistTimelineEntrySchema),
+});
+export type TaskChecklistTimeline = z.output<typeof taskChecklistTimelineSchema>;

@@ -7,7 +7,7 @@
  * (counts, movedAt, the home list's order) are screen-aggregate's.
  */
 import { isDeepStrictEqual } from 'node:util';
-import { DELIVERY_STATE, controlReplySchema, taskViewRowSchema, type ControlRunDTO, type PlacementDTO, type TaskViewPlacementDTO, type TaskViewRunDTO, type TaskViewRowDTO } from '@alpacawork/contract/control';
+import { DELIVERY_STATE, controlReplySchema, taskViewRowSchema, type ControlRunDTO, type PlacementDTO, type TaskViewRunDTO, type TaskViewRowDTO } from '@alpacawork/contract/control';
 import { isRunEnded, runUsage, sumUsage, userTurn, PARENT_VISIBLE_EVENTS, eventOf, type Ball } from '@alpacawork/contract';
 import { taskRowFields } from '@alpacawork/contract/control';
 import { compareRunIds, hasContinuableSession, runFailureResolution, type ReadRunRecord } from '@alpacawork/contract/run';
@@ -196,13 +196,12 @@ export const deriveTask: DeriveTask = (records, id) => {
   const bundle = records.bundle(id);
   if (!bundle) throw new Error(`Task ${id} is not in the records`);
   const runsAvailable = runRecordsAvailable(records);
-  const view = { ...controlTaskView(bundle.task), files: bundle.files };
-  const runs = runsAvailable ? [...bundle.runs].sort(compareRunIds).map(run => runView(run, bundle.runFiles?.get(run.id))) : [];
+  const view = controlTaskView(bundle.task);
+  const ordered = runsAvailable ? [...bundle.runs].sort(compareRunIds) : [];
+  const runs = ordered.map(run => runView(run, bundle.runFiles?.get(run.id)));
   const runById = new Map(bundle.runs.map(run => [run.id, run]));
-  const activity = new Map(runs.map(run => [run.id, run.activity]));
   const runtimes = projectPlacementRuntimes(bundle.placements, new Map([[id, { state: view.state,
-    stateLog: view.log.map(entry => ({ at: entry.at, toState: entry.toState ?? null })) }]]), runsAvailable ? runs : null,
-    run => activity.get(run) ?? null);
+    stateLog: view.log.map(entry => ({ at: entry.at, toState: entry.toState ?? null })) }]]), runsAvailable ? runs : null);
   const placements: PlacementDTO[] = bundle.placements.map(placement => {
     const headRunId = bundle.headRunIds.get(placement.id) ?? null;
     const head = headRunId ? runById.get(headRunId) : null;
@@ -247,18 +246,9 @@ export const deriveTask: DeriveTask = (records, id) => {
     contribution, pushKeys };
 };
 
-/**
- * A Task's placements and Runs as its opened view carries them: without what a Run's activity shows (the latest output,
- * its kind and tool, the Run's activity), which only the list's patches carry, so activity alone never makes a view old.
- */
-export function withoutActivity(derived: Pick<TaskDerived, 'placements' | 'runs'>): { placements: TaskViewPlacementDTO[]; runs: TaskViewRunDTO[] } {
-  return { placements: derived.placements.map(placement => {
-    const { lastOutputAt: _lastOutputAt, activityKind: _activityKind, toolName: _toolName, ...runtime } = placement.runtime;
-    return { ...placement, runtime };
-  }), runs: derived.runs.map(run => {
-    const { activity: _activity, errorCause: _errorCause, ...durable } = run;
-    return durable;
-  }) };
+/** A Task's opened view omits Run activity and error causes, which reach the screen through the live index. */
+export function taskViewRun({ activity: _activity, errorCause: _errorCause, ...run }: ControlRunDTO): TaskViewRunDTO {
+  return run;
 }
 
 /** The Task's reply: its last owner Run that ended its own work, and that Run's result state. */
@@ -285,10 +275,13 @@ const same = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined) =>
 const sameMap = <K, V>(a: ReadonlyMap<K, V> | undefined, b: ReadonlyMap<K, V> | undefined) =>
   a === b || !!a && !!b && a.size === b.size && [...a].every(([key, value]) => b.get(key) === value);
 
-/** Run folder observations are not compared as records: activity marks the list, and a changed failure cause History too (keyRelations). */
+/**
+ * Folder observations are not compared as records: a Run folder's activity marks the list, and a changed failure cause
+ * History too (keyRelations); a Task folder's list is its own read (`files`).
+ */
 function durableRecords(bundle: TaskBundle | undefined) {
   if (!bundle) return undefined;
-  const { runFiles: _runFiles, ...records } = bundle;
+  const { runFiles: _runFiles, files: _files, ...records } = bundle;
   return records;
 }
 
@@ -412,11 +405,12 @@ export const affected = (change: RecordsChange, rows?: DerivedRows): AffectedSet
     const was = before.bundle(y), is = after.bundle(y);
     const c = changesOf(was, is);
     if (coordinator) gather.add(y, ['history']);
+    // The folder's list is its own read: a file written under a working Task moves nothing else.
+    if (c.files) gather.add(y, ['files']);
     if (!c.any) continue;
     // The owner itself: its row, ball, view and seat read its own records.
     gather.add(y, ALL_ROW);
     if (c.log || c.requests || c.runs || c.returns || c.dialogues || c.placements || c.checklist) gather.add(y, ['history']);
-    if (c.files) gather.add(y, ['files', 'view']);
     // The timeline also carries what no row does: the Task's History events, its Runs' spans and its placements.
     if (c.log || c.runs || c.placements) gather.add(y, ['timeline']);
 
@@ -532,11 +526,14 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
       gather.addAll(new Set([...before.taskIds(), ...after.taskIds()]), [...BALL, 'view', 'history']);
       gather.meta = true;
       return;
-    case 'person': case 'conversation':
+    case 'person': case 'conversation': case 'automation': case 'automation_run':
       gather.meta = true;
       return;
+    case 'automation_signal':
+      // The receipt wakes the engine. The automation and run keys already cover its screen changes.
+      return;
     case 'files':
-      gather.add(key.id, ['files', 'view']);
+      gather.add(key.id, ['files']);
       return;
     case 'tally': {
       const run = key.id as RunId;
@@ -553,7 +550,7 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
     }
     case 'activity': {
       const run = key.id as RunId;
-      // Only the list carries what activity shows (withoutActivity): an opened view or the timeline does not read it again.
+      // Only the list carries what activity shows: an opened view or the timeline does not read it again.
       const owners = gather.each(reader => [reader.runOwner(run)].filter((id): id is string => id !== null));
       gather.addAll(owners, ['row']);
       // History says a failed Run's cause from these folder facts, so a cause read later changes where that row is shown.
@@ -602,7 +599,7 @@ function listedRow(derived: TaskDerived | undefined): string {
 }
 
 /** What a Task's view shows of its derived facts: its row (its ball too), placements and Runs, without activity. */
-const viewFacts = (derived: TaskDerived | undefined) => JSON.stringify(derived ? [derived.row, withoutActivity(derived)] : null);
+const viewFacts = (derived: TaskDerived | undefined) => JSON.stringify(derived ? [derived.row, derived.placements, derived.runs.map(taskViewRun)] : null);
 /**
  * Whether rows' strips and axis read a Task: one that exists in a listed project and has derived facts. The strip reader
  * and the versions that say when a strip is old both ask here.
@@ -616,7 +613,7 @@ export function readsRow(reader: RecordsReader, task: TaskId, derived: TaskDeriv
  */
 const readAbove = (reader: RecordsReader, derived: TaskDerived | undefined, task: TaskId) =>
   !readsRow(reader, task, derived) ? null
-    : JSON.stringify([derived?.runs.map(run => [run.id, run.state, run.createdAt, run.startedAt, run.endedAt]) ?? [], reader.ancestors(task)]);
+    : JSON.stringify([derived?.runs.map(run => [run.id, run.state, run.createdAt, run.startedAt, run.endedAt, run.processStarted]) ?? [], reader.ancestors(task)]);
 
 /**
  * The scopes of the resources that changed. Closed pages and search return a Task's row as it is: when an affected

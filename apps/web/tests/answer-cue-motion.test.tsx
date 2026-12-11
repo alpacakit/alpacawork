@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endOf, lengthFor, resting, retarget, sampleAt, shapeStyle, transition, type Leg } from '../src/features/reader/answer-cue-motion';
+import { endOf, lengthFor, resting, retarget, poseOf, sampleAt, transition, type Leg } from '../src/features/reader/answer-cue-motion';
 
 const card = { x: 100, y: 100, width: 240, height: 44 };
 const chip = { x: 600, y: 700, width: 80, height: 24 };
@@ -97,18 +97,20 @@ describe('the answer shape', () => {
     }
   });
 
-  it('interpolates the whole surface over an opaque ground without scaling the words', () => {
-    const cardLook = { radius: 8, background: 'pink', ground: 'white', border: 'red' };
-    const chipLook = { radius: 999, background: 'white', ground: 'white', border: 'blue' };
-    const start = shapeStyle(cardLook, chipLook, incoming.from);
-    expect(start.borderRadius).toBe('8px');
-    const middle = shapeStyle(cardLook, chipLook, sampleAt(incoming, chip, 0.5));
-    expect(middle.backgroundColor).toBe('var(--lit)');
-    expect(middle.backgroundImage).not.toBe(start.backgroundImage);
-    expect(middle.transform).not.toContain('scale');
-    const end = shapeStyle(cardLook, chipLook, sampleAt(incoming, chip, 1));
-    expect(end.borderRadius).toBe('12px');
-    expect(end.borderColor).not.toBe(start.borderColor);
+  it('moves the surfaces only by transforms and opacity, exact at each end, without scaling the words', () => {
+    const sizes = { card: { width: 240, height: 44 }, chip: { width: 80, height: 24 }, shadow: { width: 160, height: 34 } };
+    const scales = (transform: string) => /scale\(([^,]+), ([^)]+)\)/.exec(transform)!.slice(1).map(Number);
+    for (const progress of [0, 0.3, 0.6, 1]) {
+      const sample = sampleAt(incoming, chip, progress), pose = poseOf(sizes, sample);
+      for (const part of Object.values(pose)) expect(Object.keys(part).every(name => name === 'opacity' || name === 'transform')).toBe(true);
+      expect(pose.card.opacity).toBeCloseTo(1 - sample.look);
+      // The clip scales as the card's surface does and the words inside are scaled back to their own size.
+      const [clipX, clipY] = scales(pose.clip.transform), [wordsX, wordsY] = scales(pose.words.transform);
+      expect(clipX! * wordsX!).toBeCloseTo(1);
+      expect(clipY! * wordsY!).toBeCloseTo(1);
+    }
+    expect(scales(poseOf(sizes, sampleAt(incoming, chip, 0)).card.transform)).toEqual([1, 1]);
+    expect(scales(poseOf(sizes, sampleAt(incoming, chip, 1)).chip.transform)).toEqual([1, 1]);
   });
 
   it('uses the same destination rule for addition, replacement, cancellation and repeated interruption', () => {

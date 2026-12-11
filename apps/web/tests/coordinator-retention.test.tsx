@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import { TestWorkspace, screenData } from './fixtures';
 import { readConversationThroughOwner, served, setConversationState, snapshotJson, SERVED } from './conversation-fixture';
 import { useInputDraft } from '../src/features/coordinator/editor/draft';
@@ -266,4 +266,26 @@ test('refusal of a repeated structural portion keeps the whole input without a s
   expect(refuse('/fixture', id, 'Refused')).toBe('restored');
   expect(draftText(useDraftStore.getState().entries[key])).toBe('Repeat.Repeat.');
   expect(useDraftStore.getState().entries[outgoingKey('/fixture', id)]).toBeUndefined();
+});
+
+// Every surface drawing the input reads the one draft; none writes it while it is drawn, as the conversation arrives
+// or as another surface mounts beside one already shown (React refuses an update of one while drawing another).
+test('the surfaces of the input open and move the draft without writing it while they are drawn', async () => {
+  cleanup(); seed();
+  const loading = draftKey('/fixture', 'coordinator', 'loading');
+  commitDrafts({ ...useDraftStore.getState().entries, [loading]: { status: 'editing', values: { doc: JSON.stringify(textDocument('Typed while loading')), phase: 'composing', requestId: crypto.randomUUID() } } });
+  useDraftStore.setState(readDrafts());
+  setConversationState({ root: '/fixture', conversation: null });
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const Surface = () => { useInputDraft(); return null; };
+  const wrapper = ({ children }: { children: React.ReactNode }) => <TestWorkspace data={screenData()}>{children}</TestWorkspace>;
+  const view = render(<Surface />, { wrapper });
+  view.rerender(<><Surface /><Surface /></>);
+  act(() => setConversationState({ root: '/fixture', conversation: { id: 'conversation', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }));
+  await waitFor(() => expect(readDrafts().entries[loading]).toBeUndefined());
+  view.rerender(<><Surface /><Surface /><Surface /></>);
+  const during = errors.mock.calls.filter(call => String(call[0]).includes('while rendering a different component'));
+  errors.mockRestore();
+  expect(during).toEqual([]);
+  expect(draftText(readDrafts().entries[key])).toBe('Coordinator body\nTyped while loading');
 });

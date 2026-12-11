@@ -1,0 +1,412 @@
+import assert from 'node:assert/strict';
+import type { DatabaseSync } from 'node:sqlite';
+import { test, type TestContext } from 'node:test';
+import {
+  automationCalendarSchema, automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramRunViewSchema,
+  automationProgramViewResultSchema, type ProgramAutomationEvent,
+} from '@alpacawork/contract/automation-program';
+import { errorBody } from '@alpacawork/core';
+import { addAutomationStats, keepControlChanges, touch } from '@alpacawork/db';
+import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
+import {
+  appendBundleSignal, bundleAutomationView, enqueueBundleRun, pruneBundleHistory, settleBundleRun,
+} from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
+import { bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
+import {
+  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, updateBundleReview, type BundleAutomation,
+} from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
+import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
+import { assignResponsible } from './helpers/control-fixture.ts';
+import { taskFlow } from './task-flow.fixture.ts';
+
+const human = { kind: 'human' } as const;
+const when = (at: string) => new Date(at);
+const now = when('2026-01-08T12:00:00Z');
+
+async function fixture(t: TestContext, options: { destinations?: string[] } = {}) {
+  const { root, project } = await taskFlow(t);
+  const prepared = prepareAutomationVersion(root, [{
+    path: 'main.ts', source: `
+      export const config = { on: { event: 'signal' }, timezone: 'Asia/Tokyo', limits: { perDay: 5 },
+        uses: { send: ${JSON.stringify(options.destinations ?? [])} } };
+      /** Record a synthetic result. */
+      export function run() { return { summary: 'Recorded' }; }
+    `,
+  }]);
+  const write = <T>(work: (db: DatabaseSync) => T) => bundleNowWrite(root, work);
+  const create = (db: DatabaseSync, name: string) =>
+    createBundleAutomation(db, project, name, prepared, human, '2025-12-31T00:00:00Z').automation;
+  return { root, project, write, create };
+}
+
+function admit(db: DatabaseSync, automation: BundleAutomation, ref: string, date: string, mode: 'live' | 'trial' = 'live') {
+  const at = when(date).toISOString();
+  const event: ProgramAutomationEvent = { kind: 'signal', ref, at, manual: true, count: 1, firstAt: at, lastAt: at, items: [] };
+  return enqueueBundleRun(db, automation, automation.latest, event, mode, when(date));
+}
+
+test('enabling names the same missing destinations shown before enabling', async t => {
+  const { root, write, create } = await fixture(t, { destinations: ['alerts', 'updates'] });
+  const draft = await write(db => create(db, 'Missing destinations'));
+  const context = { actor: human, caller: () => human };
+  const expected = ['alerts', 'updates'];
+  const { automation } = automationProgramViewResultSchema.parse(
+    bundleCommands['automation/get'].run(root, { automation: draft.id }, context));
+  assert.deepEqual(automation.latest.missingDestinations, expected);
+  const { automations } = automationProgramListResultSchema.parse(bundleCommands['automation/list'].run(root, {}, context));
+  assert.equal(automations.find(row => row.id === draft.id)?.latest.hasDestinations, true);
+  await assert.rejects(
+    async () => bundleCommands['automation/enable'].run(root, {
+      automation: draft.id, expectedHash: draft.hash, acknowledgeReview: true,
+    }, context),
+    error => {
+      const result = errorBody(error).error;
+      assert.equal(result.code, 'invalid_input');
+      assert.equal(result.retry, 'fix');
+      assert.deepEqual(result.reason, { kind: 'automation_destination_missing', names: expected });
+      return true;
+    },
+  );
+});
+
+test('the overview summarizes an earlier failure and leaves its payload to the run detail', async t => {
+  const { root, write, create } = await fixture(t);
+  const error = { code: null, message: 'Synthetic failure', file: 'main.ts', line: 4 };
+  const report = 'Synthetic report';
+  const input = { name: 'alerts', body: 'Synthetic payload' };
+  const result = { status: 503, body: 'Synthetic response' };
+  const { id, number } = await write(db => {
+    const draft = create(db, 'Synthetic delivery');
+    updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
+      at: now.toISOString(), acknowledged: null });
+    const a = bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, human, now);
+    const failedAt = '2026-01-08T12:00:01.000Z';
+    const failed = admit(db, a, 'failure', failedAt);
+    db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
+      VALUES ('failed-send',?,?,?,1,'send',?,'2026-01-08','2026-01-08','failed')`).run(a.projectUuid, a.uuid, failed.number, failedAt);
+    db.prepare("INSERT INTO automation_operation_data(operation_id,data) VALUES ('failed-send',?)").run(JSON.stringify({ input, result }));
+    settleBundleRun(db, a, failed.number, when('2026-01-08T12:00:02Z'), { state: 'failed', kind: 'program_failed', error, report });
+    const later = admit(db, a, 'later', '2026-01-08T12:00:03Z');
+    settleBundleRun(db, a, later.number, when('2026-01-08T12:00:04Z'), { state: 'skipped', kind: 'daily_limit' });
+    return { id: a.id, number: failed.number };
+  });
+  const context = { actor: human, caller: () => human };
+  const raw = bundleCommands['automation/get'].run(root, { automation: id }, context);
+  const { automation } = automationProgramViewResultSchema.parse(raw);
+  assert.equal(automation.lastRun?.state, 'skipped');
+  assert.equal(automation.attention.find(item => item.kind === 'failed')?.run, number);
+  assert.deepEqual(automation.failureDetails, { digest: automation.latest.digest, error, httpStatus: 503, destinationFailed: true, aiAlias: null });
+  assert.doesNotMatch(JSON.stringify(raw), /Synthetic (report|payload|response)/);
+  const { runs } = automationProgramRunsViewSchema.parse(bundleCommands['automation/run/list'].run(root, { automation: id }, context));
+  assert.equal(runs.find(run => run.number === number)?.httpStatus, 503);
+  const { run, event } = automationProgramRunViewSchema.parse(bundleCommands['automation/run/get'].run(root, { automation: id, number }, context));
+  assert.equal(run.report, report);
+  assert.equal(event?.ref, 'failure');
+  assert.deepEqual(run.operations.map(item => [item.input, item.result]), [[input, result]]);
+});
+
+test('shared automation reads show only execution evidence from the caller’s project', async t => {
+  const flow = await taskFlow(t);
+  const { root, project } = flow;
+  const other = (await flow.commands.create({ kind: 'project', color: '#39659b', parentId: project, userRequested: null,
+    tasks: [{ title: 'Nested project' }] })).tasks[0]!.id;
+  const own = await flow.work(await flow.task('Own task'));
+  const foreign = await flow.plan('Nested task', { parentId: other });
+  const end = new Date(), start = new Date(end.getTime() - 60_000), at = start.toISOString();
+  const { id, scheduledId, ownRun, foreignRun, unknownRun } = await bundleNowWrite(root, db => {
+    function create(owner: string | null, name: string, eventSpec: string) {
+      const version = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
+        export const config = { on: ${eventSpec}, timezone: 'UTC', limits: { perDay: 5 } };
+        /** Record a synthetic result. */
+        export function run() { return { summary: 'Recorded' }; }
+      ` }]);
+      const draft = createBundleAutomation(db, owner, name, version, { kind: 'system' }, at).automation;
+      return bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, { kind: 'system' }, start);
+    }
+    const a = create(null, 'Shared task automation', "{ event: 'task.state_changed', where: { to: 'done' } }");
+    const record = (taskId: string, number: number, state: 'done' | 'failed') => {
+      const time = new Date(start.getTime() + number * 1000), recordedAt = time.toISOString();
+      const run = enqueueBundleRun(db, a, a.latest, {
+        kind: 'task.state_changed', ref: String(number), at: recordedAt, manual: false, from: 'doing', to: 'done',
+        task: { id: taskId, title: '', state: 'done', userRequested: true, origin: null }, title: '', description: 'Event content',
+      }, 'live', time);
+      settleBundleRun(db, a, run.number, time, { state, report: `Report ${number}`,
+        ...(state === 'failed' ? { reason: 'Nested failure', error: { code: null, message: 'Nested failure', file: null, line: null } }
+          : { notify: true as const }) });
+      return run.number;
+    };
+    const ownRun = record(own.id, 1, 'done'), foreignRun = record(foreign, 2, 'failed');
+    const operation = db.prepare(`INSERT INTO automation_operations
+      (id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
+      VALUES (?,?,?,1,?,?,?,?,'done')`);
+    const day = at.slice(0, 10);
+    operation.run('own-create', a.uuid, ownRun, 'tasks.create', at, day, day);
+    operation.run('nested-create', a.uuid, foreignRun, 'tasks.create', at, day, day);
+    operation.run('nested-comment', a.uuid, foreignRun, 'tasks.comment', at, day, day);
+    const scheduled = create(null, 'Shared schedule', "{ event: 'schedule', where: { cron: '* * * * *' } }");
+    const unknown = enqueueBundleRun(db, scheduled, scheduled.latest, { kind: 'schedule', ref: at, at, manual: false, scheduledAt: at }, 'live', start);
+    settleBundleRun(db, scheduled, unknown.number, start, { state: 'done' });
+    return { id: a.id, scheduledId: scheduled.id, ownRun, foreignRun, unknownRun: unknown.number };
+  });
+  const person = { actor: human, caller: () => human };
+  const actor = { kind: 'placement', placementId: own.placementId } as const;
+  const scoped = { actor, caller: () => ({ ...own, kind: 'run', role: 'owner', responsible: true, taskId: own.id } as const) };
+  const overview = (context: typeof person | typeof scoped) => automationProgramViewResultSchema.parse(
+    bundleCommands['automation/get'].run(root, { automation: id }, context)).automation;
+  const ownView = overview(scoped);
+  assert.equal(ownView.project, null);
+  assert.equal(ownView.lastRun?.number, ownRun);
+  assert.equal(ownView.failureDetails, null);
+  assert.deepEqual(ownView.attention, []);
+  assert.equal(ownView.day.failed, 0);
+  assert.equal(ownView.day.tasks, 1);
+  assert.equal(ownView.week.matched, 1);
+  assert.equal(ownView.week.done, 1);
+  assert.deepEqual(ownView.week.operations, ['notify']);
+  assert.equal(ownView.stats, null);
+  assert.equal(overview(person).stats?.calls, 2);
+  assert.equal(overview(person).day.tasks, 2);
+  assert.equal(overview(person).failureDetails?.error?.message, 'Nested failure');
+  const directory = automationProgramListResultSchema.parse(bundleCommands['automation/list'].run(root, {}, scoped));
+  assert.equal(directory.automations.find(row => row.id === id)?.lastRun?.number, ownRun);
+  assert.equal(directory.automations.find(row => row.id === scheduledId)?.lastRun, null);
+  for (const automation of [id, undefined]) {
+    const page = automationProgramRunsViewSchema.parse(bundleCommands['automation/run/list'].run(root, { automation, limit: 1 }, scoped));
+    assert.deepEqual(page.runs.map(run => run.number), [ownRun]);
+    assert.equal(page.nextCursor, null);
+  }
+  const otherHistory = automationProgramRunsViewSchema.parse(
+    bundleCommands['automation/run/list'].run(root, { under: other }, scoped));
+  assert.deepEqual(otherHistory, { runs: [], nextCursor: null });
+  const runDetail = (automation: string, number: number, context: typeof person | typeof scoped) =>
+    automationProgramRunViewSchema.parse(bundleCommands['automation/run/get'].run(root, { automation, number }, context));
+  assert.equal(runDetail(id, ownRun, scoped).run.report, 'Report 1');
+  assert.equal(runDetail(id, foreignRun, person).run.report, 'Report 2');
+  assert.throws(() => runDetail(id, foreignRun, scoped), error => errorBody(error).error.code === 'not_found');
+  assert.throws(() => runDetail(scheduledId, unknownRun, scoped), error => errorBody(error).error.code === 'not_found');
+  const window = { start: at, end: new Date(end.getTime() + 120_000).toISOString() };
+  const entries = (context: typeof person | typeof scoped) => automationCalendarSchema.parse(
+    bundleCommands['automation/calendar'].run(root, window, context)).entries.filter(entry => entry.automationId === scheduledId);
+  assert.ok(entries(person).some(entry => entry.state === 'done'));
+  assert.ok(entries(scoped).length > 0);
+  assert.ok(entries(scoped).every(entry => entry.state === 'scheduled'));
+});
+
+test('weekly counts use local days and count runs independently of trials and folded signals', async t => {
+  const { root, write, create } = await fixture(t);
+  const week = await write(db => {
+    const draft = create(db, 'Weekly signal totals');
+    updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
+      at: '2025-12-31T00:00:00.000Z', acknowledged: null });
+    const a = bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, human, when('2025-12-31T00:00:00Z'));
+    const start = (number: number, date: string) =>
+      db.prepare('UPDATE automation_runs SET run_started_at=? WHERE automation_id=? AND number=?')
+        .run(when(date).toISOString(), a.uuid, number);
+    // This older match is outside the cohort, but its start still counts against the daily limit.
+    const older = admit(db, a, 'older', '2026-01-01T14:59:00Z');
+    start(older.number, '2026-01-01T15:00:00Z');
+    settleBundleRun(db, a, older.number, when('2026-01-01T15:01:00Z'), { state: 'done' });
+
+    const failed = admit(db, a, 'failed', '2026-01-01T15:02:00Z');
+    start(failed.number, '2026-01-01T17:02:00Z');
+    settleBundleRun(db, a, failed.number, when('2026-01-01T17:03:00Z'), { state: 'failed', reason: 'Synthetic failure' });
+
+    const rejected = appendBundleSignal(db, a, 'signal', 'folded-deliveries', {
+      at: '2026-01-08T01:00:00.000Z', by: human, key: 'first', data: null,
+    }, when('2026-01-08T01:00:00Z'));
+    appendBundleSignal(db, a, 'signal', 'coalesced-delivery', {
+      at: '2026-01-08T01:01:00.000Z', by: human, key: 'second', data: null,
+    }, when('2026-01-08T01:01:00Z'));
+    const skip = { state: 'skipped', kind: 'daily_limit', reason: 'Daily limit' } as const;
+    settleBundleRun(db, a, rejected.number, when('2026-01-08T01:01:00Z'), skip);
+    const next = admit(db, a, 'another-skip', '2026-01-08T02:00:00Z');
+    settleBundleRun(db, a, next.number, when('2026-01-08T02:00:01Z'), skip);
+    const oldSkip = admit(db, a, 'previous-week-skip', '2026-01-01T14:59:00Z');
+    settleBundleRun(db, a, oldSkip.number, when('2026-01-08T02:05:00Z'), skip);
+
+    const later = admit(db, a, 'later', '2026-01-08T03:00:00Z');
+    start(later.number, '2026-01-08T03:00:01Z');
+    settleBundleRun(db, a, later.number, when('2026-01-08T03:00:02Z'), { state: 'done' });
+    const stopped = admit(db, a, 'stopped', '2026-01-08T04:00:00Z');
+    start(stopped.number, '2026-01-08T04:00:01Z');
+    settleBundleRun(db, a, stopped.number, when('2026-01-08T04:00:02Z'), { state: 'stopped' });
+    const trial = admit(db, a, 'trial', '2026-01-08T05:00:00Z', 'trial');
+    start(trial.number, '2026-01-08T05:00:01Z');
+    settleBundleRun(db, a, trial.number, when('2026-01-08T05:00:02Z'), { state: 'failed' });
+    return bundleAutomationView(db, root, a, now).week;
+  });
+  assert.deepEqual(week, { matched: 5, started: 3, done: 1, skipped: 2, failed: 1, stopped: 1, busiestDay: 2,
+    skippedBy: [{ reason: 'daily_limit', count: 2 }], operations: [] });
+});
+
+test('the all-automation runs command pages by time with stable ties', async t => {
+  const { root, project, write, create } = await fixture(t);
+  const [first, second] = await write(db => {
+    const first = create(db, 'First automation'), second = create(db, 'Second automation');
+    admit(db, second, 'earliest', '2026-01-08T01:00:00Z');
+    admit(db, first, 'first tie', '2026-01-08T02:00:00Z');
+    admit(db, second, 'other tie', '2026-01-08T02:00:00Z');
+    admit(db, second, 'second tie', '2026-01-08T02:00:00Z');
+    admit(db, first, 'newest', '2026-01-08T03:00:00Z');
+    return [first, second];
+  });
+  const page = (cursor?: string, filters: { automation?: string; ids?: string; under?: string } = {}) => automationProgramRunsViewSchema.parse(
+    bundleCommands['automation/run/list'].run(root, { limit: 2, cursor, ...filters }, { actor: human, caller: () => human }));
+  const firstPage = page();
+  assert.ok(firstPage.nextCursor);
+  await write(db => admit(db, first, 'new arrival', '2026-01-08T04:00:00Z'));
+  const secondPage = page(firstPage.nextCursor);
+  assert.ok(secondPage.nextCursor);
+  const thirdPage = page(secondPage.nextCursor);
+  assert.equal(thirdPage.nextCursor, null);
+  assert.deepEqual([...firstPage.runs, ...secondPage.runs, ...thirdPage.runs].map(run => [run.automationId, run.number]),
+    [[first.id, 2], [second.id, 3], [second.id, 2], [first.id, 1], [second.id, 1]]);
+  const ownPage = page(undefined, { automation: first.id });
+  assert.deepEqual(ownPage.runs.map(run => [run.automationId, run.number]), [[first.id, 3], [first.id, 2]]);
+  assert.ok(ownPage.nextCursor);
+  assert.deepEqual(page(ownPage.nextCursor, { automation: first.id }).runs.map(run => run.number), [1]);
+  const filtered = page(undefined, { under: project, ids: second.id });
+  assert.deepEqual(filtered.runs.map(run => [run.automationId, run.number]), [[second.id, 3], [second.id, 2]]);
+  assert.ok(filtered.nextCursor);
+  assert.deepEqual(page(filtered.nextCursor, { under: project, ids: second.id }).runs.map(run => run.number), [1]);
+});
+
+test('the directory checkpoint returns changed rows and deletions, with a full read after an unknown write', async t => {
+  const { root, write, create } = await fixture(t);
+  const journal = keepControlChanges(root);
+  t.after(journal.close);
+  const [first, second] = await write(db => [create(db, 'First automation'), create(db, 'Second automation')]);
+  const read = (cursor?: string) => automationProgramListResultSchema.parse(
+    bundleCommands['automation/list'].run(root, { cursor }, { actor: human, caller: () => human }));
+  const original = read();
+  assert.ok(original.cursor);
+  assert.deepEqual(original.automations.map(automation => automation.id), [first.id, second.id]);
+  assert.deepEqual(read(original.cursor), { automations: [], removed: [], cursor: original.cursor });
+
+  await write(db => {
+    admit(db, first, 'recorded', '2026-01-08T03:00:00Z');
+    touch(db, { kind: 'task', id: 'T1' });
+    bundleLifecycle(db, root, second, { kind: 'deleted' }, human, now);
+  });
+  const changed = read(original.cursor);
+  assert.deepEqual(changed.automations.map(automation => [automation.id, automation.lastRun?.number]), [[first.id, 1]]);
+  assert.deepEqual(changed.removed, [second.id]);
+  assert.equal(changed.counts, undefined);
+  assert.equal(changed.today, undefined);
+  journal.log.appendUnknown();
+  const full = read(changed.cursor);
+  assert.equal(full.removed, undefined);
+  assert.equal(full.counts?.draft, 1);
+  assert.deepEqual(full.automations.map(automation => automation.id), [first.id]);
+});
+
+test('automation stats aggregate live runs, ai.ask tokens, and descendant task runs, and refresh when a descendant run finishes', async t => {
+  const flow = await taskFlow(t);
+  const { root, project, store, plan, task, request } = flow;
+  const journal = keepControlChanges(root);
+  t.after(journal.close);
+  const prepared = prepareAutomationVersion(root, [{
+    path: 'main.ts', source: `
+      export const config = { on: { event: 'signal' }, timezone: 'Asia/Tokyo', limits: { perDay: 5 } };
+      /** Record a synthetic result. */
+      export function run() { return { summary: 'Recorded' }; }
+    `,
+  }]);
+  const a = await bundleNowWrite(root, db => {
+    const draft = createBundleAutomation(db, project, 'Stats target', prepared, human, '2025-12-31T00:00:00Z').automation;
+    updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
+      at: '2025-12-31T00:00:00.000Z', acknowledged: null });
+    const live = bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, human, when('2025-12-31T00:00:00Z'));
+
+    // 1. Live done run (5s own duration) + live ai.ask (100 in + 50 out = 150 tokens) + trial/preview ai.ask (ignored)
+    const run1 = admit(db, live, 'live-1', '2026-01-08T01:00:00Z');
+    db.prepare('UPDATE automation_runs SET started_at=?,run_started_at=? WHERE automation_id=? AND number=?')
+      .run('2026-01-08T01:00:00.000Z', '2026-01-08T01:00:01.000Z', live.uuid, run1.number);
+    settleBundleRun(db, live, run1.number, when('2026-01-08T01:00:05Z'), { state: 'done' });
+    addAutomationStats(db, { uuid: live.uuid }, { tokens: 150 });
+
+    // 2. Folded skipped runs 8 hours apart (1s each -> 2s total, NOT 8h!) + trial run (ignored) + waiting signal (ignored)
+    const skip = { state: 'skipped', kind: 'daily_limit', reason: 'Daily limit' } as const;
+    const skip1 = admit(db, live, 'skip-1', '2026-01-08T02:00:00Z');
+    db.prepare('UPDATE automation_runs SET started_at=? WHERE automation_id=? AND number=?')
+      .run('2026-01-08T02:00:00.000Z', live.uuid, skip1.number);
+    settleBundleRun(db, live, skip1.number, when('2026-01-08T02:00:01Z'), skip);
+    const skip2 = admit(db, live, 'skip-2', '2026-01-08T10:00:00Z');
+    db.prepare('UPDATE automation_runs SET started_at=? WHERE automation_id=? AND number=?')
+      .run('2026-01-08T10:00:00.000Z', live.uuid, skip2.number);
+    settleBundleRun(db, live, skip2.number, when('2026-01-08T10:00:01Z'), skip);
+    const trial = admit(db, live, 'trial-1', '2026-01-08T02:02:00Z', 'trial');
+    db.prepare('UPDATE automation_runs SET started_at=? WHERE automation_id=? AND number=?')
+      .run('2026-01-08T02:02:00.000Z', live.uuid, trial.number);
+    settleBundleRun(db, live, trial.number, when('2026-01-08T02:02:30Z'), { state: 'done' });
+    appendBundleSignal(db, live, 'signal', 'waiting-sig', {
+      at: '2026-01-08T02:05:00.000Z', by: human, key: 'w', data: null,
+    }, when('2026-01-08T02:05:00Z'));
+    return live;
+  });
+
+  // 3. Automation-created live task (run with 10s & 1000 tokens) + trial task (ignored)
+  const makeOriginTask = async (title: string, runNumber: number, trial: boolean) => {
+    const created = withControlWrite(root, tx => ControlTaskCommands.createAutomationTask(tx, {
+      project, title, awaitReview: false,
+      origin: { automationId: a.id, revision: a.revision, runNumber, digest: a.latest, name: a.name, ...(trial ? { trial: true } : {}) },
+    }));
+    const placementId = (await assignResponsible(root, created, 'fake')).id;
+    return { id: created.id, placementId };
+  };
+  const liveCreated = await makeOriginTask('Live task', 1, false);
+  const trialCreated = await makeOriginTask('Trial task', 3, true);
+  const finishWithUsage = (runId: string, startedAt: string, endedAt: string, input: number, output: number, cacheRead: number, cacheWrite: number, withAgent = true) =>
+    store(runs => {
+      runs.write(tx => {
+        const current = tx.get(runId)!;
+        tx.update({ ...current, state: 'running', started_at: startedAt, pids: { ...current.pids, agent: withAgent ? 12345 : null } });
+      });
+      runs.write(tx => {
+        const current = tx.get(runId)!;
+        const counts = { input, output, cacheRead, cacheWrite };
+        tx.finish({
+          ...current,
+          state: 'succeeded',
+          ended_at: endedAt,
+          usage: { run: counts, conversation: counts, includesEarlier: false },
+        }, { state: 'present', text: 'done' });
+      });
+    });
+  const liveSeat = await request(liveCreated);
+  const trialSeat = await request(trialCreated);
+  finishWithUsage(liveSeat.runId, '2026-01-08T01:01:00.000Z', '2026-01-08T01:01:10.000Z', 400, 300, 200, 100);
+  finishWithUsage(trialSeat.runId, '2026-01-08T02:03:00.000Z', '2026-01-08T02:04:00.000Z', 5000, 5000, 0, 0);
+
+  // Also add a non-agent ended run on the live task's child (must be excluded)
+  const childTask = await task('Child task', { parentId: liveCreated.id });
+  const childNoAgent = await request(childTask);
+  finishWithUsage(childNoAgent.runId, '2026-01-08T01:02:00.000Z', '2026-01-08T01:02:20.000Z', 777, 0, 0, 0, false);
+
+  const readList = (cursor?: string) => automationProgramListResultSchema.parse(
+    bundleCommands['automation/list'].run(root, { cursor }, { actor: human, caller: () => human }));
+  const readOne = () => automationProgramViewResultSchema.parse(
+    bundleCommands['automation/get'].run(root, { automation: a.id }, { actor: human, caller: () => human })).automation;
+
+  const before = readList();
+  assert.deepEqual(before.automations.find(row => row.id === a.id)?.stats, {
+    calls: 3, durationMs: 17_000, tokens: 1_150,
+  });
+  assert.deepEqual(readOne().stats, { calls: 3, durationMs: 17_000, tokens: 1_150 });
+
+  // 4. Finishing an agent run on a child task touches the origin automation and updates incremental list cursor
+  const childAgent = await request(childTask);
+  finishWithUsage(childAgent.runId, '2026-01-08T01:03:00.000Z', '2026-01-08T01:03:07.000Z', 100, 50, 25, 25);
+
+  const delta = readList(before.cursor);
+  assert.equal(delta.automations.length, 1);
+  assert.equal(delta.automations[0]!.id, a.id);
+  assert.deepEqual(delta.automations[0]!.stats, {
+    calls: 3, durationMs: 24_000, tokens: 1_350,
+  });
+
+  // 5. Pruning old automation runs never shrinks canonical cumulative stats
+  await bundleNowWrite(root, db => pruneBundleHistory(db, when('2026-06-01T00:00:00Z')));
+  assert.deepEqual(readOne().stats, { calls: 3, durationMs: 24_000, tokens: 1_350 });
+});

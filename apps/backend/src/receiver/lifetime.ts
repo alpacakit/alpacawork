@@ -6,7 +6,7 @@ export async function serveUntilSignal(
   publish: (value: unknown) => void,
   options: ServerOptions = {},
 ): Promise<void> {
-  const app = await startServer(root, port, options);
+  const app = await startServer(root, port, { ...options, installBuiltinAutomations: true });
   let stop!: () => void;
   const stopped = new Promise<void>((resolve) => {
     stop = resolve;

@@ -11,7 +11,7 @@ const changed = (kind: string) => (error: unknown) => error instanceof Problem &
 test('closed pages slice aggregate order without enumerating records and reject changed resource cursors', () => {
   const records = new FakeRecords([bundle('P1'), bundle('T1'), bundle('T2')]);
   const counts = { live: 2, finished: 3, states: { todo: 2, doing: 0, error: 0, waiting: 0, held: 0, done: 3, stopped: 0 }, runningBelow: 0, below: 5 };
-  const first = frame(records, { requiredPv: { view: {}, history: {}, page: { 'finished:root': pv(1) }, search: {}, timeline: {} },
+  const first = frame(records, { requiredPv: { view: {}, files: {}, history: {}, page: { 'finished:root': pv(1) }, search: {}, timeline: {} },
     aggregate: { ...emptyAggregate, page: name => { assert.equal(name, 'finished:root'); return ['T2', 'T1']; },
       children: id => id === 'T2' ? counts : undefined, movedAt: id => id === 'T2' ? 20 : 10 } });
   records.taskIds = () => { throw new Error('A page must not enumerate Tasks'); };
@@ -36,7 +36,7 @@ test('search reads ID, title and values within scope and expires only with its r
   const nonmatching = bundle('T4', 'P2');
   const records = new FakeRecords([project, nested, titleMatch, valueMatch, unrelated, nonmatching]);
   const point = frame(records, { aggregate: { ...emptyAggregate, movedAt: id => id === 'T1' ? 20 : 10 },
-    requiredPv: { view: {}, history: {}, page: {}, search: { P2: pv(1) }, timeline: {} } });
+    requiredPv: { view: {}, files: {}, history: {}, page: {}, search: { P2: pv(1) }, timeline: {} } });
   const first = { ...point, derived: (id: string) => { assert.notEqual(id, 'T4', 'nonmatching rows are not assembled'); return point.derived(id); } };
   const reads = new ProjectedPages();
   const page = taskProjectedSearchSchema.parse(reads.search(first, 'needle', 'P2', undefined, 1));
@@ -60,7 +60,7 @@ test('search reads ID, title and values within scope and expires only with its r
 test('a strip and the axis expire with their rows\' versions and read only those rows\' subtrees; rows are answered whole', () => {
   const project = bundle('P1'), task = bundle('T1', 'P1', [entry('L1', 1), entry('L2', 2)]), other = bundle('T2', 'P1', [entry('L3', 3)]);
   const records = new FakeRecords([project, task, other, bundle('T99')]);
-  const first = frame(records, { requiredPv: { view: {}, history: {}, page: {}, search: {}, timeline: { T1: pv(1), T2: pv(1) } } });
+  const first = frame(records, { requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {}, timeline: { T1: pv(1), T2: pv(1) } } });
   records.taskIds = () => { throw new Error('A timeline must not enumerate unrelated Tasks'); };
   const lookup = records.bundle.bind(records);
   records.bundle = id => { assert.notEqual(id, 'T99', 'an unrelated branch is not a timeline input'); return lookup(id); };
@@ -110,7 +110,7 @@ test('a row read again with the strip it holds, of this range or another, is sen
   const log = [...Array.from({ length: 40 }, (_, index) => entry(`L${index + 1}`, index + 1)),
     entry('S1', 50, { causeAt: at(45) }), entry('S2', 50, { causeAt: at(30), toState: 'waiting' })];
   const project = bundle('P1'), task = bundle('T1', 'P1', log);
-  const first = frame(new FakeRecords([project, task]), { requiredPv: { view: {}, history: {}, page: {}, search: {}, timeline: { T1: pv(1) } } });
+  const first = frame(new FakeRecords([project, task]), { requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {}, timeline: { T1: pv(1) } } });
   const reads = new ProjectedPages(), query = { lanes: 'T1', from: at(0), to: at(100) };
   const [whole] = taskTimelineLanesSchema.parse(reads.timeline(first, query)).lanes;
   assert.equal(whole!.base, null);
@@ -138,7 +138,7 @@ test('screens holding one row over several ranges are each sent only what change
   let log = Array.from({ length: 30 }, (_, index) => entry(`L${index + 1}`, index + 1));
   const reads = new ProjectedPages(), ranges = [at(0), at(10), at(20)].map(from => ({ lanes: 'T1', from, to: at(100) }));
   const frameAt = (n: number) => frame(new FakeRecords([project, bundle('T1', 'P1', log)], pv(n)),
-    { requiredPv: { view: {}, history: {}, page: {}, search: {}, timeline: { T1: pv(n) } } });
+    { requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {}, timeline: { T1: pv(n) } } });
   const held = ranges.map(range => reads.timeline(frameAt(1), range).lanes[0]!.token);
   for (let n = 2; n <= 5; n++) {
     log = [...log, entry(`L${30 + n}`, 30 + n)];

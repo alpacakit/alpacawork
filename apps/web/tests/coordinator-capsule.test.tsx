@@ -3,10 +3,13 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { CoordinatorCapsule } from '../src/features/coordinator/CoordinatorCapsule';
 import { fittingLabels, previewContent } from '../src/features/coordinator/DraftPreview';
+import * as labelFaceModule from '../src/features/coordinator/LabelFace';
 import { emptyDocument, taskLabel, textDocument, type Document, type Inline } from '../src/features/coordinator/editor/document';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { focusCoordinator } from '../src/features/coordinator/editor/draft';
 import { useReaderSend } from '../src/features/coordinator/reader-send';
+import { createWorkspaceStore, WorkspaceContext, type WorkspaceData } from '../src/data/workspace-store';
+import type { ReactNode } from 'react';
 
 const source = vi.hoisted(() => ({ value: undefined as any, listeners: new Set<() => void>() }));
 vi.mock('../src/features/coordinator/editor/draft', async () => {
@@ -16,8 +19,12 @@ vi.mock('../src/features/coordinator/editor/draft', async () => {
   }, () => source.value), focusCoordinator: vi.fn() };
 });
 const index = { byId: new Map() };
-vi.mock('../src/data/queries', () => ({ useWorkspaceWritable: () => true, useWriteDisabled: () => false, useEveryTaskIndex: () => index, useReferenceRow: (id: string) => ({ task: index.byId.get(id), error: null, pending: false }), useProjects: () => [] }));
+const noProjects: never[] = [];
+vi.mock('../src/data/queries', () => ({ useWorkspaceWritable: () => true, useWriteDisabled: () => false, useEveryTaskIndex: () => index, taskIndex: () => index, useReferenceRow: (id: string) => ({ task: index.byId.get(id), error: null, pending: false }), useProjects: () => noProjects }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => ({ 'coordinatorCard.draft': 'Draft', 'coordinatorCard.attached': 'Attachments only', 'ui:input.placeholderFolded': 'Ask for anything here' })[key] ?? key }) }));
+// The preview reads task labels from the workspace shown; none of these tasks is in it, so labels keep their own titles.
+const workspace = createWorkspaceStore({ tasks: [], info: { counts: { children: {} } } } as unknown as WorkspaceData);
+const wrapper = ({ children }: { children: ReactNode }) => <WorkspaceContext value={workspace}>{children}</WorkspaceContext>;
 const answer: Inline = { type: 'answerLabel', attrs: { task: 'T111', question: 'Q1', n: '1', name: 'Continue with it', answer: '1-Continue' } };
 const doc = (...content: Inline[]): Document => ({ type: 'doc', content: [{ type: 'paragraph', content }] });
 function draft(document: Document, attachments = '[]') {
@@ -50,7 +57,7 @@ for (const [name, document] of [
   ['only words', textDocument('Only my words')],
 ] as const) test(`${name}: preview opens the unchanged draft, with no edit tools inside it`, () => {
   draft(document);
-  const before = JSON.stringify(document), view = render(<CoordinatorCapsule />);
+  const before = JSON.stringify(document), view = render(<CoordinatorCapsule />, { wrapper });
   const button = view.container.querySelector<HTMLButtonElement>('[data-coordinator-write]')!;
   expect(button.querySelector('button,[tabindex]')).toBeNull();
   expect(button.querySelector('[data-icon=edit],[data-icon=close]')).toBeNull();
@@ -62,7 +69,7 @@ for (const [name, document] of [
 
 test('empty and attachment-only drafts keep their respective guidance', () => {
   draft(emptyDocument());
-  const view = render(<CoordinatorCapsule />);
+  const view = render(<CoordinatorCapsule />, { wrapper });
   expect(view.getByRole('button').textContent).toBe('Ask for anything here');
   draft(emptyDocument(), JSON.stringify([{ name: 'note.txt', path: 'attachments/note.txt', absolutePath: '/note.txt', size: 1 }]));
   // Its own draft subscription updates the memoized line.
@@ -73,7 +80,7 @@ test('the folded action shares content meaning and the sender gate, including wh
   const meta = document.createElement('meta'); meta.name = 'alpacawork-voice'; document.head.append(meta);
   const task = taskLabel({ id: 'T112', title: 'Another task' });
   draft(doc(task));
-  const view = render(<CoordinatorCapsule />);
+  const view = render(<CoordinatorCapsule />, { wrapper });
   expect(view.container.querySelector('[data-coordinator-speak]')).toBeNull();
   const send = vi.fn().mockReturnValue('retained');
   act(() => { useReaderSend.setState({ sendDraft: send }); });
@@ -101,9 +108,53 @@ for (const admission of ['rejected', 'retained', 'retired'] as const) test(`fold
   draft(textDocument('Keep these words'));
   vi.mocked(focusCoordinator).mockClear();
   const send = vi.fn().mockReturnValue(admission); act(() => { useReaderSend.setState({ sendDraft: send }); });
-  const view = render(<CoordinatorCapsule />);
+  const view = render(<CoordinatorCapsule />, { wrapper });
   fireEvent.click(view.container.querySelector('[data-ask-send]')!);
   expect(send).toHaveBeenCalledOnce();
   expect(focusCoordinator).toHaveBeenCalledTimes(admission === 'rejected' ? 1 : 0);
   expect(source.value.doc).toEqual(textDocument('Keep these words'));
+});
+
+test('draft preview avoids extra LabelFace commits when ResizeObserver measures fitting or overflowing labels', () => {
+  const observers: ResizeObserverCallback[] = [];
+  const origRO = globalThis.ResizeObserver;
+  class FakeRO implements ResizeObserver {
+    constructor(cb: ResizeObserverCallback) { observers.push(cb); }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  globalThis.ResizeObserver = FakeRO as unknown as typeof ResizeObserver;
+  let containerWidth = 300;
+  const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    let width = 0;
+    if (this.hasAttribute('data-capsule-draft')) width = containerWidth;
+    else if (this.hasAttribute('data-preview-measure')) width = 80;
+    else if (this.hasAttribute('data-label-title')) width = 30;
+    else if (this.hasAttribute('data-preview-counter')) width = 20;
+    return { width, height: 20, top: 0, left: 0, right: width, bottom: 20, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+  });
+  const labelFace = vi.spyOn(labelFaceModule, 'LabelFace');
+  try {
+    draft(doc(taskLabel({ id: 'T111', title: 'One' }), taskLabel({ id: 'T112', title: 'Two' })));
+    const view = render(<CoordinatorCapsule />, { wrapper });
+    const initialCalls = labelFace.mock.calls.length;
+    expect(initialCalls).toBeGreaterThan(0);
+
+    // Firing ResizeObserver when all labels fit applies minWidth directly without redrawing LabelFace.
+    act(() => { for (const cb of observers) cb([], {} as ResizeObserver); });
+    expect(labelFace).toHaveBeenCalledTimes(initialCalls);
+    expect(view.container.querySelector<HTMLElement>('[data-capsule-label="taskLabel"]')?.style.minWidth).toBe('50px');
+    expect(view.container.querySelector('[data-capsule-more]')).toBeNull();
+
+    // Narrowing to fit only 1 label updates the overflow counter while reusing memoized LabelFace elements.
+    containerWidth = 90;
+    act(() => { for (const cb of observers) cb([], {} as ResizeObserver); });
+    expect(view.container.querySelector('[data-capsule-more]')?.textContent).toBe('+1');
+    expect(labelFace).toHaveBeenCalledTimes(initialCalls);
+  } finally {
+    rectSpy.mockRestore();
+    labelFace.mockRestore();
+    globalThis.ResizeObserver = origRO;
+  }
 });

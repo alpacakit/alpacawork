@@ -322,6 +322,30 @@ test('coordinator Runs start only while their conversation is open, and one at a
   assert.equal(h.store.runtimeGet(late.id)!.state, 'queued', 'a cleared conversation never starts');
 });
 
+test('a message sent now does not join a working coordinator whose AI hit a limit elsewhere while another AI is free', async t => {
+  const h = await setup(t); h.pauseProjection();
+  const { run: parent } = await workingCoordinator(h);
+  const path = join(h.root, 'config.yaml'), config = parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+  writeFileSync(path, stringify({ ...config, coordinatorAiStack: [{ agent: 'stdin', values: {} }, { agent: 'plain', values: {} }] }));
+  // Another conversation's turn on the same AI ended at its session limit.
+  h.store.write(tx => {
+    const conversationId = randomUUID(), requestId = randomUUID(), at = now();
+    h.store.connection.prepare('INSERT INTO coordinator_conversations(id,started_at,cleared_at) VALUES (?,?,?)').run(conversationId, at, at);
+    tx.insertConversationRequest({ id: requestId, conversationId, headRunId: null, mode: 'new', body: 'Synthetic message',
+      deliveryState: 'queued', submittedAt: at });
+    const limited = tx.createCoordinatorRun({ conversationId, requestId, agent: parent.agent, resumes: null, session: null,
+      cwd: coordinatorCwd(h.root), launch: parent.launch, message: { context: null, intent: null, attachments: [] } }, 'Synthetic message');
+    tx.update({ ...limited, state: 'running', started_at: at });
+    tx.finish({ ...limited, state: 'failed', reason: 'exit', started_at: at, ended_at: now(), availability: { cause: 'session_limit' } },
+      { state: 'missing', text: null });
+  });
+  const sent = continueAfter(h, parent, 'sent now');
+  h.store.write(tx => tx.setJoinRequested(sent.id));
+  planInputs(h.store);
+  assert.deepEqual(handedOver(h), []);
+  assert.equal(coordinatorRun(h, sent.id).state, 'queued');
+});
+
 test('a message going on from a first launch that failed without a session starts the conversation anew', async t => {
   const h = await setup(t);
   const failed = h.createCoordinator(); h.finish(failed, 'failed');

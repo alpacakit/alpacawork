@@ -1,11 +1,13 @@
 {
+  "aiAdded": {
+    "title": "AI 自行判断后添加"
+  },
   "allRead": {
     "done": "已全部标为已读",
     "failed": "无法标为已读。请重新加载后确认。",
     "undo": "撤销"
   },
   "beta": "测试版",
-  "betaLetter": "β",
   "coordinatorCard": {
     "ai": {
       "label": "在输入框对话的 AI：{{ai}}。",
@@ -15,9 +17,15 @@
     },
     "attached": "仅附件",
     "attempts": {
-      "stopped": "{{agent}} — 因{{reason}}而停止",
+      "stopped": "{{agent}} 因{{reason}}而停止",
       "title": "尝试过的 AI",
       "tookOver": "{{agent}} 接手了"
+    },
+    "automationResult": {
+      "created": "已创建 <open>{{id}}</open>",
+      "edited": "已更新 <open>{{id}}</open>",
+      "notBadge": "（与当前选中的 {{id}} 不同）",
+      "notNew": "（更新的是已有项，而非新建自动化）"
     },
     "clear": "清空对话",
     "clearAbout": "清除消息和备忘。无法撤销",
@@ -32,7 +40,7 @@
       "auto": "达到 {{tokens}} 时自动重置",
       "noWindow": "上限未知",
       "title": "对话用量",
-      "tokens": "{{used}} / {{window}} token",
+      "tokens": "{{used}} / {{window}} 令牌",
       "waiting": "下一次回复后显示"
     },
     "conversationChanged": "对话已切换",
@@ -44,6 +52,8 @@
     "earlierCount_other": "更早的 {{count}} 条消息",
     "earlierFailed": "无法加载。",
     "earlierLimit": "无法加载更早的内容（最多 {{limit}} 条）",
+    "earlierLimitHelp": "关于消息条数上限",
+    "earlierLimitNote": "协调员的消息只保留最新的 {{limit}} 条，更早的消息无法查看。",
     "earlierMore": "加载更早的内容",
     "earlierReading": "加载中…",
     "error": {
@@ -56,7 +66,7 @@
       "interrupted": "已中断",
       "launch": "无法启动智能体",
       "output": "无法读取回复",
-      "server": "无法读取服务器连接",
+      "server": "无法读取服务器连接信息",
       "timeout": "超过时限，已停止",
       "tooLarge": "回复过大",
       "unreadable": "回复已损坏"
@@ -71,6 +81,13 @@
     "foldExchange": "收起 {{time}} 的这轮对话",
     "foldHint": "关闭对话（Esc）",
     "goToReply": "前往原回复",
+    "handoff": {
+      "none": "未向任务发出指示",
+      "openTask": "打开任务",
+      "openTaskNamed": "打开任务 {{task}}",
+      "refused": "{{task}} 未接受这条指示",
+      "resend": "请重新发送"
+    },
     "height": "卡片高度",
     "heightHint": "上下拖动可调整高度（向上快速滑动为全屏，向下为关闭）",
     "interrupted": "发送前已中断",
@@ -88,7 +105,6 @@
     "notReached": "检查时无法连接服务器",
     "open": "与协调员对话",
     "openExchange": "展开 {{time}} 的这轮对话",
-    "popIn": "放回应用内",
     "popOut": "在独立窗口中打开",
     "popOutFailed": "无法打开独立窗口",
     "popOutHint": "在独立窗口中打开（始终显示在其他应用上方）",
@@ -127,7 +143,7 @@
         "anotherAiNamed": "AI 从 {{from}} 换成了 {{to}}",
         "context": "用量超过了设定值",
         "contextPercent": "用量超过了 {{percent}}%",
-        "contextTokens": "用量超过了 {{tokens}} token",
+        "contextTokens": "用量超过了 {{tokens}} 令牌",
         "fallback": "切换到了备用 AI",
         "recovered": "回到了主 AI",
         "unresumable": "无法继续之前的对话"
@@ -140,7 +156,6 @@
     "restore": "恢复对话大小",
     "retry": "重新发送",
     "returnFromReply": "返回 {{time}} 的消息",
-    "toLatest": "转到最新",
     "seconds_other": "{{count}} 秒",
     "send": "发送",
     "sendFailed": "发送失败，请重试。",
@@ -174,16 +189,16 @@
           "words": "请告诉我现在有哪些事在等我回答或验收。"
         }
       },
-      "greeting": "你好，有什么可以帮你？"
+      "greeting": "有什么可以帮你？"
     },
     "takeBack": "放回输入框",
     "takeBackHint": "清空输入框后可放回",
     "takeBackParked": "放回输入框 · {{task}}",
     "thinking": "正在处理…",
     "title": "协调员",
+    "toLatest": "转到最新",
     "unconfirmed": "无法确认是否送达。",
     "unconfirmedToast": "无法确认是否送达。请在对话中重新发送或撤回。",
-    "undoSend": "撤销发送",
     "unknown": "原因不明",
     "viewImage": "放大查看 {{name}}",
     "waitingCount_other": "{{count}} 条待发送",
@@ -200,14 +215,7 @@
     "withdrawStarted": "已经开始处理，无法撤回。",
     "withdrawUnknown": "无法确认是否已撤回。",
     "working": "{{words}} {{seconds}} 秒",
-    "you": "你",
-    "handoff": {
-      "none": "未向任务发出指示",
-      "openTask": "打开任务",
-      "openTaskNamed": "打开任务 {{task}}",
-      "refused": "{{task}} 未接受这条指示",
-      "resend": "请重新发送"
-    }
+    "you": "你"
   },
   "copied": "已复制",
   "copyFailed": "无法复制。请选中显示的文本后手动复制。",
@@ -228,7 +236,7 @@
       "title": "名称"
     },
     "decide_choice_detail": {
-      "hint": "用 3 行写：选了会有什么变化、弱点是什么。图片写成 `![对象或动作](任务内的相对路径)`，每行一张。检查的经过和选定后的步骤写在备注里。",
+      "hint": "用 3 行写：选了会有什么变化、弱点是什么。图片写成 `![对象或动作](任务内的相对路径)`，每行一张。",
       "title": "说明"
     },
     "decide_choice_recommended": {
@@ -243,11 +251,11 @@
       "title": "提问类型"
     },
     "decide_note": {
-      "hint": "写共同的前提、示例的链接和停止的时间。不要重复选项的说明或检查记录。",
+      "hint": "写运行中的示例在哪里、何时停止。不要重复选项的说明或检查记录。",
       "title": "补充"
     },
     "decide_question": {
-      "hint": "用一句话写出要选什么。背景写在补充里。",
+      "hint": "用一句话写出要选什么。",
       "title": "待决定的事"
     },
     "decide_stop": {
@@ -308,12 +316,16 @@
     "copyProject": "复制 {{id}}",
     "enterHint": "Enter 发送 · Shift+Enter 换行（⌘/Ctrl+Enter 也可发送）",
     "expand": "增加输入框高度",
+    "newAutomation": "新建自动化",
     "noMatches": "没有匹配的项",
     "openProject": "在列表中查看",
     "openTask": "打开",
     "placeholder": "管理任务、委托工作，都在这里",
+    "placeholderAutomation": "关于 {{id}} 的指示或问题（例如：改到 8:30）",
+    "placeholderAutomations": "用文字创建或修改自动化（例如：每天早上 9 点，汇总待验收的任务并报告）",
     "placeholderContinue": "补充指示后，会接着之前的进度继续",
     "placeholderFolded": "有什么需求都写在这里",
+    "placeholderNewAutomation": "写下何时做什么（例如：每天早上 9 点，汇总待验收的任务并报告）",
     "placeholderProject": "关于此项目的指示或问题",
     "placeholderTask": "关于 {{id}} 的指示或问题",
     "placeholderTasks": "关于 {{id}} 等任务的指示或问题",
@@ -339,9 +351,11 @@
     "snippetCategories": "分类",
     "snippetExample": "完成后，让另一个 AI（不是制作者）检查，再向我汇报。",
     "snippetExampleMark": "示例",
+    "snippetNew": "新",
     "snippets": "插入快捷短语",
     "snippetsAll": "全部",
     "snippetsManage": "管理",
+    "snippetsNew": "插入快捷短语（有新的）",
     "snippetsUnread": "无法读取快捷短语",
     "storageUnavailable": "无法保存草稿。为避免重复发送，已暂停发送。关闭前请先复制你的文字。",
     "tasks": "插入任务或项目",
@@ -357,24 +371,27 @@
   "run": {
     "cause": {
       "agentUnavailable": "无法启动 AI 的可执行文件。请选择换用其他 AI、重试或停止",
-      "modelCapacity": "模型容量已满，运行失败。请稍后用同一 AI 继续、换一个 AI 继续，或停止",
+      "modelCapacity": "模型繁忙，运行失败。请稍后用同一 AI 继续、换一个 AI 继续，或停止",
       "modelLimit": "智能体已达到所用模型的用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止",
       "sessionLimit": "智能体已达到 5 小时用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止",
+      "usageLimit": "智能体已达到用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止",
       "weeklyLimit": "智能体已达到每周用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止"
     },
     "causeReason": {
       "agentUnavailable": "无法启动 AI 的可执行文件",
-      "modelCapacity": "模型容量已满",
+      "modelCapacity": "模型繁忙",
       "modelLimit": "已达到模型用量上限",
       "sessionLimit": "已达到 5 小时用量上限",
+      "usageLimit": "已达到用量上限",
       "weeklyLimit": "已达到每周用量上限"
     },
     "causeWithReset": "{{reason}}（{{reset}}）。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止",
     "limitName": {
       "agentUnavailable": "启动失败",
-      "modelCapacity": "模型容量不足",
+      "modelCapacity": "模型繁忙",
       "modelLimit": "模型用量上限",
       "sessionLimit": "5 小时用量上限",
+      "usageLimit": "用量上限",
       "weeklyLimit": "每周用量上限"
     }
   },

@@ -52,20 +52,20 @@ Sigue en orden los cuatro pasos de la pantalla.
 
 1. Elige el idioma y el tema de la pantalla, y pulsa “Siguiente”.
 2. Comprueba que las IA que vas a usar estén en “Activado” y pulsa “Siguiente”. Aquí también puedes elegir si enviar datos de uso a los desarrolladores ([qué se envía](telemetry.md)).
-3. En el paso siguiente, deja la selección como está y pulsa “Instalar (número) skills”.
+3. En el paso siguiente, deja la selección como está y pulsa “Instalar (número) skills”. Para que la IA use un navegador o apps de escritorio, marca también “Dejar que la IA maneje el navegador” o “Dejar que la IA maneje apps del PC” antes de pulsarlo ([detalles](browser-and-desktop.md)).
 4. Ponle nombre al proyecto, elige la carpeta de tu repositorio como “Carpeta de trabajo” si usas uno existente (búscala con “Elegir” o escribe la ruta en el campo), y pulsa “Finalizar configuración”.
 
 Antes de activar Antigravity, sigue los pasos de [Las IA que usas](projects.md#las-ia-que-usas) para iniciar sesión y configurar las habilidades.
 
 <img src="../images/setup-project.png" alt="El último paso de la configuración, con los campos “Name” y “Working folder”, y el botón “Choose” junto a Working folder" width="480">
 
-Un proyecto es una carpeta en la que trabaja la IA, junto con las reglas para trabajar en ella (la política del proyecto). Para usarlo con un repositorio existente, elige la carpeta del repositorio como carpeta de trabajo. Si solo quieres probar, deja la carpeta de trabajo vacía (la IA trabaja en la carpeta de datos, `~/alpacawork`). Puedes empezar sin escribir una política del proyecto. Lo que no quieras que haga la IA, escríbelo en la política del proyecto ([cómo escribirla](projects.md#política-del-proyecto)).
+Un proyecto agrupa tus tareas. Puedes filtrar las tareas por proyecto y escribir instrucciones solo para él en la política del proyecto. Puedes cambiarlo o eliminarlo más adelante. Para usarlo con un repositorio existente, elige la carpeta del repositorio como carpeta de trabajo. Si solo quieres probar, deja la carpeta de trabajo vacía (la IA trabaja en la carpeta de datos, `~/alpacawork`). Puedes empezar sin escribir una política del proyecto. Lo que no quieras que haga la IA, escríbelo en la política del proyecto ([cómo escribirla](projects.md#política-del-proyecto)).
 
 Al pulsar “Finalizar configuración”, Chrome y Edge preguntan si quieres instalar alpacawork como app. Pulsa “Instalar y empezar” para poder volver a abrirla desde su icono en el Dock o la barra de tareas. Si eliges “Empezar en el navegador”, puedes instalarla más tarde con “Instalar” en “Configuración (el engranaje) → App y teléfono”. En Safari en un Mac, instálala con “Archivo → Añadir al Dock” en el menú (macOS Sonoma o posterior).
 
 ## 4. Enviar una solicitud
 
-Al terminar la configuración, aparece “Te damos la bienvenida a alpacawork” y un esquema de cómo una solicitud se convierte en tareas y avanza. Hasta que termines tu primera solicitud, aparecen globos de ayuda en los puntos clave de la pantalla.
+Al terminar la configuración, aparece “Te damos la bienvenida a alpacawork” y un esquema de cómo una solicitud se convierte en tareas y avanza. Hasta que termines tu primera solicitud, aparecen globos del tutorial en los puntos clave de la pantalla.
 
 <img src="../images/welcome.png" alt="La pantalla “Welcome to alpacawork”: un esquema de cuatro pasos de una solicitud que se convierte en tareas y se pone en la lista, y un globo que señala el cuadro de texto de abajo, “This is the only input box. All your instructions go here.”, con el botón “Insert a demo prompt”" width="560">
 
@@ -83,7 +83,7 @@ Al enviarla, el comienzo de la respuesta de la IA de recepción (el coordinador)
 
 <img src="../images/input-reply.png" alt="El cuadro de texto y, encima, el comienzo de la respuesta de la IA que es tu punto de contacto" width="560">
 
-Una solicitud que encargas como trabajo aparece al poco rato como tarea, en una fila de “En curso” en la lista. Una solicitud que se resuelve solo con una respuesta no se convierte en tarea. Si en el ejemplo del repositorio la respuesta trae propuestas, envía en el cuadro de texto la que quieras, por ejemplo “Haz la 1”, y se convierte en una tarea. Si envías primero la solicitud del repositorio, el botón de la demostración desaparece; para probar la demostración más tarde, vuelve a mostrar la guía (al final de “5. Revisar cuando es tu turno”).
+Una solicitud que encargas como trabajo aparece al poco rato como tarea, en una fila de “En curso” en la lista. Una solicitud que se resuelve solo con una respuesta no se convierte en tarea. Si en el ejemplo del repositorio la respuesta trae propuestas, envía en el cuadro de texto la que quieras, por ejemplo “Haz la 1”, y se convierte en una tarea. Si envías primero la solicitud del repositorio, el botón de la demostración desaparece; para probar la demostración más tarde, vuelve a mostrar el tutorial (al final de “5. Revisar cuando es tu turno”).
 
 Mientras la IA trabaja en la tarea, no hace falta que mires la pantalla.
 
@@ -100,7 +100,7 @@ Cuando la IA envía una pregunta o un informe, la tarea pasa a “Por revisar”
 
 Cuando la tarea pasa a “Completadas”, has terminado (“Completadas” empieza cerrada; pulsa el encabezado para abrirla). La siguiente solicitud también se envía desde el mismo cuadro de texto.
 
-Cuando completas tu primera tarea, los globos terminan indicándote, entre otras cosas, cómo borrar la conversación con la IA de recepción, qué hacer para usar otro repositorio y dónde están los pasos para usar alpacawork desde el teléfono. Para volver a ver la guía, pulsa “Mostrar de nuevo” en “Guía de primeros pasos”, dentro de “Configuración (el engranaje) → Personal”.
+Cuando completas tu primera tarea, el tutorial termina indicándote dónde están los pasos para usar alpacawork desde el teléfono. Para volver a ver el tutorial desde el principio, pulsa “Mostrar de nuevo” en “Tutorial”, dentro de “Configuración (el engranaje) → General”.
 
 ## Qué leer después
 

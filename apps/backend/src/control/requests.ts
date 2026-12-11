@@ -2,7 +2,6 @@ import { recordChecklistReview, requestReviewItems } from './checklist-commands.
 import { taskChecklistPreview } from './checklist-events.js';
 import { taskOutcome, userQuestions } from '../analysis/rules.js';
 import { assertRunReservation } from '../release/journal.js';
-import { savedReplyLanguage } from '../receiver/person-state.js';
 /**
  * A Request to a Task's placement (W0): its admission selects the placement, carries the returns waiting for a
  * responsible, and commits one Run.
@@ -189,7 +188,7 @@ export class RequestService {
           const serverRequest = context.purpose === 'return_continuation' &&
             isServerRequest(runSnapshot.returns.filter(row => context.returnIds.includes(row.id)));
           const settings = readAgentsSettings(this.root);
-          if (!settings.ok) throw settings.error;
+          if (settings.ok === false) throw settings.error;
           const limits = settings.config.limits;
           const placement = input.targetPlacementId
             ? tx.getPlacement(input.targetPlacementId) : tx.responsiblePlacement(input.taskId);
@@ -290,7 +289,7 @@ export class RequestService {
           if (limit) refuse(limit, 'This parent has reached its total child-run limit; completed children still count toward this limit.',
             { kind: 'parent_has_reached_total_child_run_limit_completed_children_still_count_toward_limit' });
           const launch = preparedResume ?? snapshotLaunch(mode);
-          if (!launch.ok) refuse(launch.code === 'not_resumable' ? PROBLEM_CODE.notResumable : PROBLEM_CODE.responsibleMissing, 'Responsible profile cannot launch this request', { kind: 'responsible_profile_cannot_launch_request' });
+          if (launch.ok === false) refuse(launch.code === 'not_resumable' ? PROBLEM_CODE.notResumable : PROBLEM_CODE.responsibleMissing, 'Responsible profile cannot launch this request', { kind: 'responsible_profile_cannot_launch_request' });
           const session = mode === 'continue' ? head!.session : assignedSession(launch.launch, profile);
           const deliveryState = admittedDelivery(mode === 'continue', session, runs);
           // A placement's Request waits in its sender's wait cycle: the calling Run's Task.
@@ -365,7 +364,7 @@ export class RequestService {
             review: input.review, source: { tasks: controlSnapshotView({ ...snapshot, tasks: admittedTasks }).tasks,
             tree: admittedTree, contexts: readTaskContexts(db, admittedTree), runRecords: allRuns, errors: [],
             estimates: () => estimateExamples }, taskId: task.id,
-          responsible: placement.responsible, mode, replyLanguage: savedReplyLanguage(this.root),
+          responsible: placement.responsible, mode,
           author: requestAuthor(context.purpose, author.kind, placement.responsible), at: request.submittedAt.replace(/\.\d{3}Z$/, 'Z'), body,
           condition: { agent: profile, values: launch.launch.values },
           voidsEstimate: startsEstimateRound(request, { role: placement.responsible ? 'owner' : 'worker' }), since,

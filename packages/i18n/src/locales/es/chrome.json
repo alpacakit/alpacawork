@@ -3,11 +3,11 @@
     "menu": "Menú",
     "settings": "Configuración",
     "settingsUpdate": {
-      "attention": "Configuración — la actualización requiere atención",
-      "available": "Configuración — {{version}} está disponible",
-      "busy": "Configuración — actualizando",
-      "done": "Configuración — recarga para usar la nueva versión",
-      "failed": "Configuración — la actualización falló"
+      "attention": "Configuración (la actualización requiere atención)",
+      "available": "Configuración ({{version}} disponible)",
+      "busy": "Configuración (actualizando)",
+      "done": "Configuración (recarga para usar la nueva versión)",
+      "failed": "Configuración (la actualización falló)"
     }
   },
   "documentTitle": {
@@ -17,8 +17,27 @@
     "waiting_other": "$t(tree:home.turn): {{count}}",
     "withCounts": "({{counts}}) {{page}}"
   },
+  "face": {
+    "analysis": "Análisis",
+    "automations": "Automatizaciones",
+    "automationsAttention_one": "{{count}} automatización requiere atención",
+    "automationsAttention_many": "{{count}} automatizaciones requieren atención",
+    "automationsAttention_other": "{{count}} automatizaciones requieren atención",
+    "label": "Pantalla",
+    "use": "Usar"
+  },
   "gathered": {
     "markAllRead": "Marcar todo como leído"
+  },
+  "howItWorks": {
+    "button": "Cómo funciona",
+    "child": "El responsable de una subtarea entrega su resultado al responsable de la tarea superior, no a ti.",
+    "coordinator": "La IA con la que chateas. Convierte lo que pides en tareas y se las pasa a un responsable.",
+    "hide": "Ocultar este botón",
+    "hideHint": "Vuelve a mostrarlo desde {{settings}} → {{tab}}, en «{{name}}».",
+    "member": "Una IA de apoyo que el responsable llama cuando hace falta. Devuelve sus resultados al responsable.",
+    "owner": "Una IA por tarea. Hace el trabajo y te envía preguntas e informes. Divide el trabajo grande en subtareas.",
+    "title": "Quién hace qué"
   },
   "limits": {
     "barLabel": "Límites de uso de la IA: {{agent}}, {{window}}: {{percent}} usado",
@@ -26,35 +45,42 @@
     "barStopped": "Límites de uso de la IA: {{agent}}: {{state}}",
     "barUnknown": "Límites de uso de la IA: no se pudieron leer los límites de {{agent}}",
     "barUnlimited": "Límites de uso de la IA: ningún límite afecta ahora a {{agent}}",
+    "columns": {
+      "reset": "Se restablece",
+      "usage": "Uso",
+      "window": "Período"
+    },
     "none": "Ahora no hay límites",
     "openStack": "Abrir «{{title}}» en la configuración",
-    "place": {
-      "model": "{{role}} ({{model}})",
-      "notListed": "No está en «{{title}}»"
-    },
     "readAgo_one": "Actualizado hace {{count}} min",
     "readAgo_many": "Actualizado hace {{count}} min",
     "readAgo_other": "Actualizado hace {{count}} min",
     "readNow": "Actualizado ahora",
-    "refresh": "Leer de nuevo ahora",
-    "refreshFailed": "No se pudieron leer de nuevo los límites de uso de la IA",
-    "refreshing": "Leyendo…",
+    "refresh": "Actualizar ahora",
+    "refreshFailed": "No se pudieron actualizar los límites de uso de la IA",
+    "refreshing": "Actualizando…",
     "reset": {
       "at": "Se restablece el {{when}}",
-      "done": "Restablecido · aún no se ha leído el nuevo uso",
+      "compactHours": "en {{hours}} h {{minutes}} min",
+      "compactMinutes_one": "en {{count}} min",
+      "compactMinutes_many": "en {{count}} min",
+      "compactMinutes_other": "en {{count}} min",
+      "compactWholeHours": "en {{hours}} h",
+      "done": "Restablecido (aún no se ha leído el nuevo uso)",
       "inHours": "Se restablece en {{hours}} h {{minutes}} min",
       "inMinutes_one": "Se restablece en {{count}} min",
       "inMinutes_many": "Se restablece en {{count}} min",
       "inMinutes_other": "Se restablece en {{count}} min",
       "inWholeHours": "Se restablece en {{hours}} h"
     },
+    "stale": "No se pudo volver a leer: valores de {{time}}",
     "stopped": "Detenido",
     "stoppedUntil": "Detenido hasta el {{when}}",
     "stoppedUntilShort": "Hasta el {{when}}",
     "stoppedUntilTimeShort": "Hasta las {{when}}",
     "title": "Límites de uso de la IA",
     "unavailable": "No se pudo leer. Comprueba el inicio de sesión",
-    "unsupported": "No da sus límites",
+    "unsupported": "No se pueden obtener los límites",
     "window": {
       "allModels": "{{period}} (todos)",
       "hours_one": "{{count}} hora",

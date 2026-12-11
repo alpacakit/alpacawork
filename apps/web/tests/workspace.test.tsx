@@ -16,7 +16,7 @@ import { notifyManager, QueryClientProvider } from "@tanstack/react-query";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { Workspace } from "../src/data/Workspace";
 import { queryClient } from "../src/data/query-client";
-import { useConnection } from "../src/data/connection";
+import { applyConnection, useConnection } from "../src/data/connection";
 import { useReadStore } from "../src/state/read-store";
 import { useViewStore } from "../src/state/view-store";
 import { useDialogStore } from "../src/state/dialog-store";
@@ -54,7 +54,7 @@ beforeEach(() => {
   useReadStore.setState(useReadStore.getInitialState(), true);
   usePersonalSettings.setState(usePersonalSettings.getInitialState(), true);
   useWriteIntentStore.setState({ entries: {}, unavailable: false });
-  useConnection.setState({ offline: false, lastReceivedAt: undefined });
+  applyConnection({ state: "connecting", fresh: false, writable: false, failures: 0, lastReceivedAt: undefined });
   useViewStore.setState(useViewStore.getInitialState());
   useDialogStore.setState({ dialog: null });
   history.replaceState(null, "", "/");
@@ -150,6 +150,20 @@ const addressRead = (url: unknown) => String(url).includes(`/api/task/view?task=
 const searchCalls = (fetcher: ReturnType<typeof serveSettings>) => fetcher.mock.calls
   .filter(([url]) => String(url).startsWith("/api/task/search?"))
   .map(([url]) => new URL(String(url), "http://screen").searchParams.get("text"));
+
+test("the update status read before the index still serves the ready screen", async () => {
+  const fetcher = serveSettings(), respond = fetcher.getMockImplementation()!;
+  const isStatus = (url: unknown) => String(url) === "/api/update/status";
+  fetcher.mockImplementation((url, init) => isStatus(url) ? Promise.resolve(Response.json({ kind: "none" })) : respond(url, init));
+  mount();
+  await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => isStatus(url))).toHaveLength(1));
+  await feed();
+  await listed();
+  expect(fetcher.mock.calls.filter(([url]) => isStatus(url))).toHaveLength(1);
+
+  await send(listing(), "b:1");
+  await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => isStatus(url))).toHaveLength(2));
+});
 
 test("search entered before the first snapshot survives navigation startup", async () => {
   const fetcher = serveSettings();
@@ -387,7 +401,8 @@ const configReads = (fetcher: ReturnType<typeof serveSettings>) =>
   fetcher.mock.calls.filter(([url]) => new URL(String(url), "http://screen").pathname === "/api/commands/config/get").length;
 
 // The bar does not read config.yaml for its name: it names the project the index lists. A config.yaml that
-// cannot be read is no concern of the bar's: no retry beside the name, and the name is the index's.
+// cannot be read is no concern of the bar's: no retry beside the name, and the name is the index's. (The agents'
+// marks elsewhere on the screen read the settings once, for each agent's kind: that read is not repeated.)
 test("settings that cannot be read leave the bar the index's project name, with no retry of its own", async () => {
   const fetcher = serveSettings();
   const respond = fetcher.getMockImplementation()!;
@@ -762,7 +777,7 @@ for (const hidden of [false, true]) test(`an unsaved server failure ends with it
   act(() => useConversation.setState({ root: '/other' }));
   expect(useConversation.getState().error).toBeNull();
   expect(readFailures()).toHaveLength(0);
-  act(() => useConnection.setState({ offline: true })); act(() => useConnection.setState({ offline: false }));
+  act(() => useConnection.setState({ state: 'reconnecting', offline: true })); act(() => useConnection.setState({ state: 'live', offline: false }));
   expect(readFailures()).toHaveLength(0);
 });
 
@@ -801,9 +816,9 @@ test('unsaved server failures keep backoff, Retry pending, hiding and successful
   expect(readFailures()).toHaveLength(0);
   await rejectRead(first);
   await waitFor(() => expect(readFailures()).toHaveLength(1));
-  act(() => useConnection.setState({ offline: true }));
+  act(() => useConnection.setState({ state: 'reconnecting', offline: true }));
   expect(readFailures()).toHaveLength(0);
-  first = reads(); act(() => useConnection.setState({ offline: false }));
+  first = reads(); act(() => useConnection.setState({ state: 'live', offline: false }));
   await rejectRead(first);
   await waitFor(() => expect(readFailures()).toHaveLength(1));
   act(() => notify.hide('coordinator-read'));
@@ -844,8 +859,8 @@ test('a conversation transport failure stays with the offline surface and reread
   await settledConversationFailure(false);
   expect(readFailures()).toHaveLength(0);
   const first = reads();
-  act(() => useConnection.setState({ offline: true }));
-  act(() => useConnection.setState({ offline: false }));
+  act(() => useConnection.setState({ state: 'reconnecting', offline: true }));
+  act(() => useConnection.setState({ state: 'live', offline: false }));
   await waitFor(() => expect(reads()).toBeGreaterThan(first));
   await act(async () => { held[first]!.resolve(savedTurns); });
   await waitFor(() => expect(useConversation.getState().error).toBeNull());
@@ -926,7 +941,8 @@ test('one actual native recovery joins required settings/notices reads and conve
   const before = Object.fromEntries(paths.map(path => [path, fetcher.mock.calls.filter(([url]) => String(url) === path).length]));
   act(() => window.dispatchEvent(new Event('online')));
   await waitFor(() => expect(stream).not.toBe(old));
-  expect(useConnection.getState().offline).toBe(true);
+  // Reads resume with the network, before the new stream opens; writes wait for it.
+  expect(useConnection.getState().offline).toBe(false);
   await act(async () => stream.onopen(new Response('', { headers: { 'content-type': 'text/event-stream' } })));
   await waitFor(() => expect(useConnection.getState().offline).toBe(false));
   await waitFor(() => expect(useConversation.getState().error).toBeNull());
@@ -952,7 +968,7 @@ test("a workspace held by an update comes back by itself once it can be read aga
   // Put back, the release may still say it needs the person (no reason told): the page asks again by itself.
   maintenance=false;
   status={kind:"attention",opId:status.opId,version:"0.10.0"};
-  await act(async()=>{queryClient.setQueryData(["update-status",""],status);queryClient.setQueryData(["update-status","/fixture"],status);});
+  await act(async()=>{queryClient.setQueryData(["update-status"],status);});
   await new Promise(resolve=>setTimeout(resolve,10_500));
   const after=fetcher.mock.calls.filter(([url])=>["/api/commands/settings/get","/api/person/notices"].includes(String(url))).length;
   expect(after).toBeGreaterThan(before);
@@ -985,7 +1001,7 @@ const heldConversationR3 = async () => {
   return {...conversation, finish:async()=>{
     maintenance=false;
     status={kind:"failed",candidateId:"c1",version:"0.10.0"};
-    await act(async()=>{queryClient.setQueryData(["update-status",""],status);queryClient.setQueryData(["update-status","/fixture"],status);});
+    await act(async()=>{queryClient.setQueryData(["update-status"],status);});
   }};
 };
 test("the conversation refused while an update holds the workspace puts no retry notice over the held page",async()=>{
@@ -1058,4 +1074,68 @@ test("a held page that showed earlier values reads the refused settings again an
   expect(fetcher.mock.calls.filter(([url]) => String(url) === "/api/commands/settings/get").length, "10-second retry must reach the server despite retained settings data").toBeGreaterThan(before);
   await listed();
   expect(document.querySelector("[data-version-line]")).toBeNull();
+});
+
+test("notices fetch churn and read-receipt confirmation do not commit Workspace, while release holds still show", async () => {
+  const fetcher = serveSettings();
+  const respond = fetcher.getMockImplementation()!;
+  let releaseSave: (() => void) | undefined;
+  let holdNoticeGet = false;
+  fetcher.mockImplementation(async (url, init) => {
+    const path = String(url);
+    if (path === "/api/person/notices/save" && releaseSave === undefined && init?.method === "POST") {
+      const result = await respond(url, init);
+      const body = await result.text();
+      if (JSON.parse(String(init.body)).expectedRevision !== null) {
+        return await new Promise<Response>((resolve) => { releaseSave = () => resolve(new Response(body)); });
+      }
+      return new Response(body);
+    }
+    if (holdNoticeGet && path === "/api/person/notices") {
+      return Response.json({ error: { code: "unavailable", message: "maintenance", retry: "later", reason: { kind: "release_maintenance_incomplete" } } }, { status: 503 });
+    }
+    return respond(url, init);
+  });
+
+  let workspaceCommits = 0;
+  function ReadProbe() {
+    const read = useReadStore((state) => !!(state.reads["T1"] && state.reads["T1"].state === "waiting"));
+    return <span data-probe-read={String(read)} />;
+  }
+  render(
+    <QueryClientProvider client={queryClient}>
+      <Profiler id="workspace" onRender={() => { workspaceCommits++; }}>
+        <Workspace><ReadProbe /></Workspace>
+      </Profiler>
+    </QueryClientProvider>,
+  );
+  await feed();
+  await waitFor(() => expect(useReadStore.getState().status).toBe("ready"));
+  const changed = dto({ state: "waiting", hash: "c".repeat(64) });
+  await send(listing({ tasks: [changed] }), "a:2");
+  await waitFor(() => expect(document.querySelector('[data-probe-read="false"]')).not.toBeNull());
+
+  // Optimistic read updates the probe immediately; confirming the same receipt must not commit Workspace again.
+  act(() => { useViewStore.getState().openTask("T1", { reader: true }); });
+  await waitFor(() => expect(releaseSave).toBeTypeOf("function"));
+  await waitFor(() => expect(document.querySelector('[data-probe-read="true"]')).not.toBeNull());
+  workspaceCommits = 0;
+  await act(async () => { releaseSave!(); });
+  await waitFor(() => expect(useReadStore.getState().revision).toBe("2"));
+  expect(workspaceCommits).toBe(0);
+
+  // A notices fetch status transition with no error change must not commit Workspace either.
+  const noticesKey = ["person-notices", "/fixture"] as const;
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: noticesKey, exact: true });
+  });
+  expect(workspaceCommits).toBe(0);
+
+  // Release-hold errors on notices still transition Workspace into the held page.
+  holdNoticeGet = true;
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: noticesKey, exact: true });
+  });
+  await waitFor(() => expect(document.querySelector("[data-version-line]")).not.toBeNull());
+  expect(document.querySelector("[data-probe-read]")).toBeNull();
 });

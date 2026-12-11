@@ -59,7 +59,7 @@
     "later": "Você também pode instalar depois em {{settings}} → {{apps}}.",
     "menuBody": "Instale com <ui>Arquivo</ui> → <ui>Adicionar ao Dock</ui> no menu (macOS Sonoma ou posterior) e você poderá abri-lo de novo pelo ícone no Dock.",
     "start": "Começar",
-    "title": "A configuração terminou"
+    "title": "Configuração concluída"
   },
   "language": "Idioma de exibição",
   "next": "Avançar",
@@ -68,7 +68,7 @@
     "failed": "Não foi possível concluir a configuração inicial. Tente novamente.",
     "finish": "Concluir configuração",
     "gone": "O projeto criado durante a configuração inicial não existe mais. Conclua a configuração e depois crie um projeto pelo menu de projetos.",
-    "lead": "Um projeto reúne a pasta em que a IA trabalha e as regras para trabalhar nela (a política do projeto).",
+    "lead": "Um projeto reúne suas tarefas. Você pode filtrar as tarefas por projeto e escrever instruções só para ele na política do projeto. Você pode alterar ou excluir o projeto depois.",
     "policyNote": "Escreva aqui as regras deste projeto. Pode deixar em branco.",
     "reread": "Carregar dados atuais",
     "title": "Primeiro projeto"
@@ -81,21 +81,31 @@
     "failed": "Não foi possível instalar. {{reason}}",
     "failedRequest": "Não foi possível iniciar a instalação.",
     "from": {
-      "repo": "Do GitHub (<repo>{{repo}}</repo>)"
+      "repo": "Do GitHub (<repo>{{repo}}</repo>)",
+      "tool": "Também instala no PC a ferramenta que a IA usa"
     },
+    "guide": "Cuidados e como remover",
     "install_one": "Instalar {{count}} skill",
     "install_many": "Instalar {{count}} skills",
     "install_other": "Instalar {{count}} skills",
     "installed": "Instalada",
     "installing": "Instalando…",
     "items": {
+      "agent-browser": {
+        "title": "Deixar a IA operar o navegador",
+        "what": "Para quando você quiser que a IA abra sites, pesquise ou digite informações por você. Precisa do Chrome. Seus logins habituais não são usados."
+      },
+      "agent-desktop": {
+        "title": "Deixar a IA operar apps do PC",
+        "what": "Para quando você quiser que a IA veja a tela dos apps, clique e digite por você. No Mac, é preciso dar permissão antes de usar."
+      },
       "alpacawork-betterquality": {
         "title": "Resultados melhores, do planejamento ao acabamento",
         "what": "Antes de construir, a IA define o propósito e o que conta como pronto, e nas decisões grandes compara versões preliminares antes de refinar. Depois, outra IA, que recebe só as suas palavras, verifica o resultado, e o que ela encontra é corrigido. Isso leva mais tempo e mais tokens (o trabalho leve é só conferido pela própria IA)."
       },
       "alpacawork-modelpickoptimizer": {
         "title": "Escolha de modelo otimizada",
-        "what": "O trabalho que passa por revisão pode ser testado antes com um modelo mais leve ou com menos esforço. Quando você pede, ele também procura em turnos passados trabalhos com ajuste inadequado, refaz alguns em uma cópia isolada para verificar e guarda o que encontrou no projeto para a próxima vez. Se o lado mais leve der conta, a IA propõe a regra a mudar na política do projeto."
+        "what": "Testa antes, com um modelo mais leve ou menos esforço, trabalhos que passam por revisão. Quando você pede, a IA também busca em turnos passados trabalhos em que a configuração pareça desajustada, refaz alguns em uma cópia isolada para confirmar e guarda o resultado no projeto para continuar de onde parou na próxima vez. Se a opção mais leve der conta, ela propõe ajustar a regra na política do projeto."
       },
       "askmeclearly": {
         "title": "Perguntas e relatórios mais curtos e fáceis de ler",
@@ -106,7 +116,8 @@
         "what": "A IA pergunta a você só o que apenas você pode decidir, e descobre o resto sozinha."
       }
     },
-    "lead": "As skills mudam o jeito de a IA trabalhar.",
+    "lead": "As skills mudam o jeito de a IA trabalhar e o que ela consegue fazer.",
+    "maker": "Por {{maker}}",
     "reason": {
       "link_conflict": "Já existe outro item com o mesmo nome na pasta de skills do Claude Code (~/.claude/skills). Ele foi mantido como estava.",
       "npm": "O instalador falhou. Verifique se o npm funciona e se o GitHub está acessível e tente novamente.",
@@ -116,7 +127,7 @@
     },
     "skip": "Continuar sem instalar",
     "title": "Skills para instalar",
-    "where": "Local de instalação: {{place}}. Elas também valem quando você usa o Claude Code fora do alpacawork."
+    "where": "As skills são instaladas em {{place}} e também valem quando você usa o Claude Code, o Codex ou outros agentes fora do alpacawork."
   },
   "steps": {
     "agents": "Agentes",

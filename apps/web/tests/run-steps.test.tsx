@@ -4,11 +4,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { createStore } from 'zustand';
 import { WorkspaceContext, type WorkspaceStore } from '../src/data/workspace-store';
 import { startI18n, i18n } from '@alpacawork/i18n';
+import type { ProjectedIndexDTO } from '@alpacawork/contract/control';
 import type { RunStep, RunStepDetail, RunStepEntry } from '@alpacawork/contract/run';
 import { StepList, WorkLine, WorkMark, takeIn, useRunSteps } from '../src/features/people/RunSteps';
 import { stylesheet } from './stylesheet';
 import { ApiError } from '../src/data/client';
 import { TurnWork } from '../src/features/coordinator/parts';
+import { applyConnection } from '../src/data/connection';
 /** An answered turn whose Run took steps: its work opens from the line above its answer. */
 const AnswerSteps = ({ run }: { run: string }) => <TurnWork turn={{ id: 'turn', at: '2026-11-01T00:00:00.000Z', status: 'succeeded', workedBy: run }} />;
 
@@ -37,7 +39,9 @@ vi.mock('../src/data/run-steps', () => ({
 }));
 
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
-beforeEach(() => { server.steps = []; server.version = 0; server.generation = 1; server.details = new Map(); server.refuse = false; server.asked = []; server.missing = 0; });
+beforeEach(() => { server.steps = []; server.version = 0; server.generation = 1; server.details = new Map(); server.refuse = false; server.asked = []; server.missing = 0;
+  // A turn's steps stand on a page that already has its index, not one still opening.
+  applyConnection({ state: 'live', fresh: true, writable: true }); });
 afterEach(cleanup);
 
 const entry = (n: number, text: string, rest: Partial<RunStepEntry> = {}): Omit<RunStepEntry, 'changed'> => ({ n, id: `s${n}`, tool: 'Bash',
@@ -89,7 +93,7 @@ test('a step opens to all it ran and got back, read then, a failed one marked an
   await waitFor(() => expect(document.querySelector('[data-run-step-input]')?.textContent).toBe('pnpm build\n  && pnpm test'));
   expect(server.asked).toContain('R7 step 0');
   expect(document.querySelector('[data-run-step-output]')?.textContent).toContain('FAIL amount.test.ts\n  expected 2');
-  expect(document.querySelector('[data-run-step-output]')?.textContent).toMatch(/1,?200 more characters left out as too long$/);
+  expect(document.querySelector('[data-run-step-output]')?.textContent).toMatch(/1,?200 more characters omitted \(too long\)$/);
 });
 
 test('a change of any step reads only what changed, keeping how far the list was gone back and the step opened', async () => {
@@ -242,14 +246,14 @@ test('a step whose outcome could not be read is not shown done, and opened says 
   fireEvent.click(await screen.findByRole('button', { name: /pnpm test/ }));
   expect(screen.getByText('Outcome unknown')).toBeTruthy();
   expect(screen.queryByText('Done')).toBeNull();
-  expect(await screen.findByText(/whether this step went well is not known/)).toBeTruthy();
+  expect(await screen.findByText(/it is unknown whether this step succeeded/)).toBeTruthy();
 });
 
 test('steps that cannot be read say so', async () => {
   server.refuse = true;
   render(<AnswerSteps run="R7" />);
   fireEvent.click(screen.getByRole('button'));
-  expect((await screen.findByRole('alert')).textContent).toBe('The steps could not be read');
+  expect((await screen.findByRole('alert')).textContent).toBe('Could not load steps');
 });
 
 test('the work mark moves its own boxes by rotate and translate alone, so its motion neither lays out nor paints', () => {
@@ -283,8 +287,10 @@ test('a change reaching a long opened list draws again the changed step alone, n
 test("a running turn's work changing draws that turn again, not an answered turn's work", () => {
   const at = '2026-11-01T00:00:00.000Z';
   // The live work of the turn at work, as the index carries it, at its nth step.
-  const work = (n: number) => ({ conversation: undefined as unknown as string, turn: 'now', run: 'R8', name: null, count: 0, words: null,
-    stepEvents: n, stepsStarted: n, steps: [{ id: `s${n}`, at, tool: 'Bash', kind: 'command' as const, text: `echo ${n}`, more: 0, about: null, state: 'running' as const, result: null }] });
+  const work = (n: number): ProjectedIndexDTO['coordinatorWork'] => ({
+    conversation: undefined as unknown as string, turn: 'now', run: 'R8', name: null, words: null, stepEvents: n, stepsStarted: n,
+    latestStep: { tool: 'Bash', kind: 'command', text: `echo ${n}`, more: 0, about: null },
+  });
   const store = createStore(() => ({ info: { coordinatorWork: work(1) } })) as unknown as WorkspaceStore;
   const drawn = { answered: 0, running: 0 };
   render(<WorkspaceContext.Provider value={store}>

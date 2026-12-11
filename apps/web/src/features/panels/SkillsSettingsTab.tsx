@@ -32,7 +32,8 @@ export function SkillsSettingsTab() {
   useEffect(() => { if (server && install.phase === "idle") void follow(server); }, [server?.id]);
   if (skills.isError) return <ReadFailure what={t("settings.tabs.skills")} error={skills.error} retry={() => void skills.refetch()} />;
   if (!skills.data) return <RegionSkeleton shape="skills" />;
-  const job: SkillJob | null = install.phase === "running" || install.phase === "finished" ? install.job : server;
+  // The server's last job, finished too: a failure outlives reopening the page.
+  const job: SkillJob | null = install.phase === "running" || install.phase === "finished" ? install.job : skills.data.job ?? null;
   const busy = install.phase === "running" || install.phase === "sending" || !!server;
   return <div data-settings-skills>
     <p className="mt-0 mb-2 text-sm text-muted [word-break:auto-phrase]">{setup("skills.lead")}</p>
@@ -44,7 +45,7 @@ export function SkillsSettingsTab() {
         const state = skillVersionState({ bundled, installed: status.installed, installedAt: status.installedAt, latestAt });
         const item = job?.items.find(each => each.name === offer.name);
         const working = busy && (item?.state === "waiting" || item?.state === "installing");
-        const failed = item?.state === "failed" && state.kind !== "current" ? item : null;
+        const failed = item?.state === "failed" ? item : null;
         const press = state.kind === "absent" || state.kind === "behind" || failed;
         return <li key={offer.name} data-settings-skill={offer.name} data-skill-state={state.kind} className="border-b border-line py-5 last:border-b-0">
           <div className="grid grid-cols-[minmax(0,1fr)_10rem] items-start gap-x-6 narrow:grid-cols-1 narrow:gap-y-3">

@@ -16,7 +16,7 @@ const people = indexPeople(tree);
 test("a run-only index update keeps untouched task crews and child rows", () => {
   const source = indexOf(tree);
   const first = indexRows(source);
-  const next = indexRows({ ...source, rev: source.rev + 1,
+  const next = indexRows({ ...source,
     runs: [...source.runs, { ...source.runs[0]!, id: "R99" }] }, first);
   for (const [id, crew] of first.crews) expect(next.crews.get(id)).toBe(crew);
   for (const [id, children] of first.children) expect(next.children.get(id)).toBe(children);
@@ -32,12 +32,10 @@ test("an agent's work going on leaves the people the same apart from it; a Run's
   const source = indexOf(tree), run = source.runs[0]!;
   const first = indexRows(source);
   const at = "2026-09-24T09:00:05Z";
-  // What moves many times a second while it works: the Run's activity and usage, its placement's last output and tool.
-  const worked = indexRows({ ...source, rev: source.rev + 1,
+  // What moves many times a second while it works: the Run's activity and usage.
+  const worked = indexRows({ ...source,
     runs: source.runs.map(each => each === run ? { ...each, usage: null, activity: { at, kind: "tool_start" as const, toolName: "Bash", doing: null,
-      note: { at, text: "Reading the notes" }, context: null, steps: [], stepEvents: 1, stepsStarted: 1 } } : each),
-    placements: source.placements.map(each => each.id === run.placementId
-      ? { ...each, runtime: { ...each.runtime, lastOutputAt: at, activityKind: "tool_start" as const, toolName: "Bash" } } : each) }, first);
+      note: { at, text: "Reading the notes" }, context: null, latestStep: null, stepEvents: 1, stepsStarted: 1 } } : each) }, first);
   expect(samePeopleApartFromWork(first, worked)).toBe(true);
   expect(sameForFeed(first, worked, run.taskId)).toBe(true);
   const ended = indexRows({ ...source, runs: source.runs.map(each => each === run ? { ...each, state: "failed" as const } : each) }, first);

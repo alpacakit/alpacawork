@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { searchSnippets } from '@alpacawork/contract';
-import { callsSnippet, findSnippets } from '@/domain/snippets';
+import { searchSnippets, snippetSetInput } from '@alpacawork/contract';
+import { callsSnippet, findSnippets, inUseOrder, restoredSnippet } from '@/domain/snippets';
 
 const list = [
   { id: 'prerelease', key: 'prerelease', text: 'then ship it', category: 'GitHub' },
@@ -33,4 +33,17 @@ test('only the start of what calls a snippet is that snippet typed', () => {
 test('a search finds words anywhere', () => {
   expect(searchSnippets(list, ';ux').map(each => each.id)).toEqual(['ux']);
   expect(searchSnippets(list, 'three lines').map(each => each.id)).toEqual(['reply']);
+});
+
+test('the lists show what is new first, then what is put into the input most, and otherwise the latest added first', () => {
+  const used = [{ ...list[0]!, uses: 1 }, list[1]!, { ...list[2]!, uses: 5 }, { ...list[3]!, unseen: true as const }];
+  expect(inUseOrder(used).map(each => each.id)).toEqual(['reply', 'ux', 'prerelease', 'review']);
+  // Typed, what calls a snippet still leads; among those, the same order.
+  expect(findSnippets(inUseOrder(used), 'r').map(each => each.id)).toEqual(['reply', 'review', 'prerelease']);
+  // Put in as often, the latest added leads.
+  expect(inUseOrder(list).map(each => each.id)).toEqual(['reply', 'ux', 'review', 'prerelease']);
+});
+test('a deleted snippet the lists counted and marked can be put back', () => {
+  const held = { id: 'ai', key: 'pr', text: 'open a PR', category: null, uses: 2, unseen: true, auto: true } as const;
+  expect(snippetSetInput.safeParse({ ...restoredSnippet(held), expectedRevision: 'r' }).success).toBe(true);
 });

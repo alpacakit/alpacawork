@@ -1,7 +1,7 @@
 /** Rounded work labels and bounded previews of observed tool calls. */
 import { z } from 'zod';
-import { contextViewSchema } from './agent-context.js';
 import { runIdSchema } from './fields.js';
+import { selectFields } from './project-fields.js';
 
 export const RUN_TOOL_NAME_LIMIT = 128;
 export const RUN_TOOL_ID_LIMIT = 128;
@@ -38,6 +38,14 @@ export const runStepSchema = z.object({
 }).strict();
 export type RunStep = z.infer<typeof runStepSchema>;
 export const runStepsSchema = z.array(runStepSchema).max(RUN_STEP_LIMIT);
+
+export const runStepPreviewSchema = runStepSchema.pick({ tool: true, kind: true, about: true, text: true, more: true });
+export type RunStepPreview = z.infer<typeof runStepPreviewSchema>;
+const selectStepPreview = selectFields(runStepPreviewSchema.shape);
+export function latestStepOf(steps: readonly RunStep[]): RunStepPreview | null {
+  const latest = steps.at(-1);
+  return latest ? selectStepPreview(latest) : null;
+}
 /**
  * How much of what one step ran or got back is shown when it is opened: past this, its end is left out and the count
  * of the characters left out is said. A bridge writes no more than this into its output either.
@@ -131,9 +139,8 @@ export const runStepDetailSchema = z.object({ input: runStepTextSchema, output: 
   /** Its record was too large to keep its details: what it ran and got back could not be kept. */
   detailsDropped: z.literal(true).optional() }).strict();
 export type RunStepDetail = z.infer<typeof runStepDetailSchema>;
-/** The running turn's recent work: its rounded name (null once it has gone quiet), and its latest words and steps as they are. */
-export const coordinatorWorkSchema = z.object({ name: workNameSchema.nullable(), count: z.number().int().nonnegative(),
-  conversation: z.string(), turn: z.string(), run: runIdSchema, steps: runStepsSchema, stepEvents: z.number().int().nonnegative(),
-  stepsStarted: z.number().int().nonnegative(),
-  context: contextViewSchema.nullable(),
+/** The running turn's work line. The full list is read separately when opened. */
+export const coordinatorWorkSchema = z.object({ name: workNameSchema.nullable(),
+  conversation: z.string(), turn: z.string(), run: runIdSchema, latestStep: runStepPreviewSchema.nullable(),
+  stepEvents: z.number().int().nonnegative(), stepsStarted: z.number().int().nonnegative(),
   words: z.string().max(RUN_NOTE_LIMIT).nullable() }).strict().nullable();

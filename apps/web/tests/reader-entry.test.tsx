@@ -5,9 +5,11 @@ import { Reader } from "../src/features/reader/Reader";
 import { useDraftStore } from "../src/features/forms/draft-store";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace, dto, screenData, tree } from "./fixtures";
+import { TestWorkspace, dto, fieldList, screenData, tree } from "./fixtures";
 import { useConnection } from "../src/data/connection";
+import { queryClient } from "../src/data/query-client";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
+import { TaskAbout } from "../src/features/reader/TaskAbout";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 beforeEach(() => {
@@ -25,13 +27,61 @@ const open = (profiles = tree().profiles) => {
   return render(<TestWorkspace data={data}><TaskActionSlot /><Reader mode="docked" /></TestWorkspace>);
 };
 
-test("History keeps its reading surface on an unplaced task; person and placement tabs are absent", () => {
+test("History keeps its reading surface on an unplaced task; person and placement tabs are absent", async () => {
   open();
   expect(screen.getByRole("heading", { name: "Title" })).toBeTruthy();
-  expect(document.querySelector("[data-report-feed]")).toBeTruthy();
+  await waitFor(() => expect(document.querySelector("[data-report-feed]")).toBeTruthy());
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("tablist")).toBeNull();
   expect(screen.queryByRole("button", { name: "Assign agents" })).toBeNull();
+});
+
+test("History and Context with shipped fields open without fetching definitions or flashing English headings", async () => {
+  await i18n.changeLanguage("ja");
+  try {
+    const data = screenData(tree({ tasks: [dto({ title: "Title", values: { notes: "Sample notes" } })] }));
+    queryClient.removeQueries({ queryKey: ["fields", data.info.root], exact: true });
+    const fetchElsewhere = globalThis.fetch;
+    const readFields = vi.fn(() => Promise.resolve(Response.json(fieldList())));
+    vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => String(url).includes("/api/commands/field/list")
+      ? readFields() : fetchElsewhere(url, init));
+    act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+    render(<TestWorkspace data={{ ...data, seed: () => {} }}><Reader mode="docked" /></TestWorkspace>);
+
+    await waitFor(() => expect(document.querySelector("[data-report-feed]")).toBeTruthy());
+    expect(readFields).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "コンテキスト" }));
+    expect(screen.getByRole("heading", { name: "本文" })).toBeTruthy();
+    expect(screen.getByText("Sample notes")).toBeTruthy();
+    expect(readFields).not.toHaveBeenCalled();
+  } finally { await i18n.changeLanguage("en"); }
+});
+
+test("Context with a custom value waits for its definition without flashing English headings", async () => {
+  await i18n.changeLanguage("ja");
+  try {
+    const data = screenData(tree({ tasks: [dto({ title: "Title" })] }));
+    queryClient.removeQueries({ queryKey: ["fields", data.info.root], exact: true });
+    const fetchElsewhere = globalThis.fetch;
+    let resolve!: (response: Response) => void;
+    const promise = new Promise<Response>(done => { resolve = done; });
+    const readFields = vi.fn(() => promise);
+    vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => String(url).includes("/api/commands/field/list")
+      ? readFields() : fetchElsewhere(url, init));
+    const fields = fieldList().fields;
+    const custom = { ...fields.find(field => field.id === "notes")!, id: "example", title: "試作", default: false, stored: true };
+    const task = { ...data.tasks[0]!, values: {
+      fields: ["notes", custom.id], from: null, values: { notes: "Sample notes", [custom.id]: "Sample value" },
+      context: "## Notes\nSample notes\n\n## 試作\nSample value",
+    } };
+    render(<TestWorkspace data={{ ...data, seed: () => {} }}><TaskAbout task={task} onFollow={() => {}} /></TestWorkspace>);
+    await waitFor(() => expect(readFields).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("heading", { name: "Notes" })).toBeNull();
+    resolve(Response.json({ fields: [...fields, custom] }));
+    expect(await screen.findByRole("heading", { name: "本文" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "試作" })).toBeTruthy();
+    expect(screen.getByText("Sample value")).toBeTruthy();
+  } finally { await i18n.changeLanguage("en"); }
 });
 
 // Sending stays blocked while offline (forms.test: "offline blocks sending…"); opening the state form does not.

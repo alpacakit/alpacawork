@@ -27,13 +27,22 @@ test("bytes are text in UTF-8 or Shift_JIS; a NUL byte or bytes neither reads ar
 });
 
 test("the viewer moving to another document is a step of its own, as opening and closing it are not alike", () => {
-  const at = (view: string | null): Navigation => ({ project: null, task: "T1", taskAddress: null, full: false, pane: "files", path: "", query: "", image: null, view, event: null, analysis: null });
+  const at = (view: string | null): Navigation => ({ project: null, task: "T1", taskAddress: null, full: false, pane: "files", path: "", query: "", image: null, view, event: null, automations: null, automation: null, analysis: null });
   const url = (view: string | null) => new URL(`http://x/?task=T1&tab=files${view ? `&view=${encodeURIComponent(view)}` : ""}`);
   const step = (from: string | null, to: string | null) => isStep(at(from), at(to), url(from), url(to));
   expect([step(null, "T1/a.md"), step("T1/a.md", "T1/b.yml"), step("T1/a.md", null), step("T1/a.md", "T1/a.md")]).toEqual([true, true, false, false]);
 });
 
 test("a Task's file read in the viewer copies with its Task; a code file by its absolute path; a diff's pages their own", () => {
-  expect(["T151/samples/a.yml", "T150//repo/src/a.ts", "T151/diffs/x.diff"].map(address => viewerCopy(viewerTarget(address)!)))
+  expect(["T151/samples/a.yml", "T150//repo/src/a.ts", "T151/diffs/x.diff"].map(address => {
+    const target = viewerTarget(address);
+    return target?.kind === "file" && viewerCopy(target);
+  }))
     .toEqual(["T151/samples/a.yml", "/repo/src/a.ts", null]);
+});
+
+test("a checklist address and a file with checklist words resolve separately", () => {
+  expect(viewerTarget("checklist:T1")).toEqual({ kind: "checklist", task: "T1" });
+  expect(viewerTarget("T1/checklist:T1")).toMatchObject({ kind: "file", owner: "T1", path: "checklist:T1" });
+  expect(viewerTarget("checklist:T1/notes.md")).toBeNull();
 });

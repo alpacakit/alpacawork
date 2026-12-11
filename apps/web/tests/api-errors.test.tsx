@@ -29,7 +29,7 @@ for (const language of ['ja', 'en']) for (const method of ['GET', 'POST'])
       const error = await createApi().request('test', z.object({}), undefined,
         method === 'POST' ? {} : undefined, 'kept-op-id', workspaceWriteBasis()).catch(error => error);
       expect(error).toBeInstanceOf(ApiError);
-      const title = language === 'ja' ? 'この操作を行う権限がありません。' : 'You do not have permission for this operation.';
+      const title = i18n.t('problem.code.forbidden');
       const detail = body !== 'origin' ? '' : language === 'ja' ? '別オリジンからの要求は受け付けられません' : 'Requests from another origin are not accepted';
       const retry = body === 'origin' ? 'fix' : method === 'GET' ? 'later' : 'check';
       expect(error.code).toBe('forbidden'); expect(error.retry).toBe(retry);

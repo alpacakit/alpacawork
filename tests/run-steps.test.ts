@@ -615,3 +615,28 @@ test('a start without a tool name after an error leaves the step before it to ta
   const steps = (await read(path)).range(undefined, 12).steps;
   assert.deepEqual(steps.map(({ id, endedAt, output }) => ({ id, endedAt, chars: output?.chars })), [{ id: 'a', endedAt: '2026-11-20T01:00:05.000Z', chars: 2 }]);
 });
+
+test('a successful skill read needs a file operand or invocation that actually ran', async t => {
+  const path = folder(t), file = '/tmp/skills/primary/SKILL.md', backup = '/tmp/skills/backup/SKILL.md';
+  write(path, [
+    bash('fallback', `cat ${file} || cat ${backup}`), claudeEnd('fallback', 'ok'),
+    bash('pattern', `rg -F '${file}' notes`), claudeEnd('pattern', 'ok'),
+    bash('help', `cat --help ${file}`), claudeEnd('help', 'usage'),
+    claudeStart('missing', { file_path: backup }, 'Read'), claudeEnd('missing', 'missing', true),
+    claudeStart('native', { file_path: file }, 'Read'), claudeEnd('native', 'words'),
+    bash('literal', `cat -- '${backup}'`), claudeEnd('literal', 'words'),
+    claudeStart('called', { skill: 'review' }, 'Skill'), claudeEnd('called', 'words'),
+  ]);
+  const index = await read(path);
+  assert.deepEqual(index.skillReads().map(step => step.skills), [['primary'], ['backup'], ['review']]);
+  runStepsPageSchema.parse(index.range(undefined, 20));
+
+  const bridge = folder(t);
+  write(bridge, [
+    { type: 'item.started', item: { id: 'cmd', type: 'command_execution', command: `cat ${file}` } },
+    { type: 'item.completed', item: { id: 'cmd', type: 'command_execution', command: `cat ${file} || cat ${backup}`, exitCode: 0 } },
+    { type: 'item.completed', item: { id: 'native', type: 'dynamic_tool_call', name: 'read_file', arguments: { Path: backup }, status: 'completed' } },
+    { type: 'item.completed', item: { id: 'wrapped', type: 'command_execution', command: `/bin/bash -lc 'cat ${file}'`, exitCode: 0 } },
+  ]);
+  assert.deepEqual((await read(bridge, 'codex')).skillReads().map(step => step.skills), [['backup'], ['primary']]);
+});

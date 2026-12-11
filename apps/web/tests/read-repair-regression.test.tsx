@@ -1,3 +1,4 @@
+import { liveRunOf } from '@alpacawork/contract/control';
 import { sendDirectIntent, checkDirectIntent } from '../src/data/direct-write';
 import { intentKey, useWriteIntentStore, checkWriteIntent } from '../src/data/write-intent';
 import { rememberWriteIdentity } from '../src/data/write-identity';
@@ -19,9 +20,11 @@ import { readSize } from '../src/data/read-retention';
 import { selectRetainedReads } from './retained-reads';
 import { displayReadFacts, readerPresentation } from '../src/data/read-model';
 import { readIndex, serverReadFacts } from '../src/data/read-model';
+import { readerPeopleFor } from '../src/data/queries';
+import { working } from '../src/domain/working';
 import { historyWindowAnswer, serverPage, serverPatch } from './receipt-fixture';
 import { writeTask } from '../src/data/task-write';
-import { headOf, dto, historyFixture, indexOf, searchAnswer, tree, viewsOf } from './fixtures';
+import { headOf, dto, historyFixture, indexOf, run, searchAnswer, tree, viewsOf } from './fixtures';
 
 function seedRequired(index: ProjectedIndexDTO) {
   queryClient.setQueryData(indexKey, index);
@@ -36,6 +39,48 @@ beforeEach(() => {
   useConnection.setState({ state: 'live', fresh: true, writable: true, offline: false });
 });
 afterEach(() => { cleanups.splice(0).reverse().forEach(stop => stop()); queryClient.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+test('a held History reads a burst of live changes once, through its final version', async () => {
+  vi.useFakeTimers();
+  const index = indexOf(tree({ tasks: [dto({ id: 'T9' })] }));
+  receiveFullIndex(queryClient, index);
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response({ ...historyWindowAnswer(), sourcePv: readIndex(queryClient)!.sourcePv }));
+  const options = resources.history(index.root, 'T9');
+  await queryClient.fetchQuery(options);
+  const stop = new QueryObserver(queryClient, options).subscribe(() => {});
+  cleanups.push(stop);
+  for (let write = 0; write < 4; write++) {
+    receivePatch(queryClient, serverPatch(readIndex(queryClient)!, [], { history: ['T9'] }));
+    await vi.advanceTimersByTimeAsync(50);
+  }
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  const read = queryClient.getQueryCache().find({ queryKey: options.queryKey, exact: true })!;
+  expect(assessRead(queryClient, read).project).toBe(true);
+});
+
+test.each([
+  { resource: 'view', coversChange: true, reads: 1 },
+  { resource: 'history', coversChange: true, reads: 1 },
+  { resource: 'history', coversChange: false, reads: 2 },
+] as const)('$resource GET count is $reads when a live update arrives during a read (covered: $coversChange)', async ({ resource, coversChange, reads }) => {
+  const value = tree(), index = indexOf(value), id = 'T1';
+  receiveFullIndex(queryClient, index);
+  const patch = serverPatch(index, [], { [resource]: [id] });
+  const answer = (sourcePv: number) => response(resource === 'view' ? viewsOf(value, sourcePv)[0] : { ...historyWindowAnswer(), sourcePv });
+  let reply!: (response: Response) => void;
+  const waiting = new Promise<Response>(resolve => { reply = resolve; });
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() => waiting).mockImplementation(async () => answer(patch.sourcePv));
+  const observer = resource === 'view' ? new QueryObserver(queryClient, resources.taskView(index.root, id))
+    : new QueryObserver(queryClient, resources.history(index.root, id));
+  cleanups.push(observer.subscribe(() => {}));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  receivePatch(queryClient, patch);
+  reply(answer(coversChange ? patch.sourcePv : index.sourcePv));
+  await vi.waitFor(() => expect(assessRead(queryClient, observer.getCurrentQuery()).state).toBe('current'));
+  expect(fetcher).toHaveBeenCalledTimes(reads);
+});
 
 test('K1 hydrate → ordinary load → new live marker → recover → forced load installs the actual new settings once', async () => {
   const index = indexOf(tree()); index.person.settings = 'old'; receiveFullIndex(queryClient, index);
@@ -98,6 +143,34 @@ test('M1 same Task hint/detail consumers share one actual GET', async () => {
   release(response(viewsOf(value).find(view => view.task.id === 'T9')!));
   const [hint, detail] = await Promise.all([first, second]); expect(hint).toEqual(detail);
   expect(queryClient.getQueryCache().findAll({ queryKey: resources.taskView(index.root, 'T9').queryKey, exact: true })).toHaveLength(1);
+});
+
+test('History Retry joins a recovery already reading the same live window', async () => {
+  const index = indexOf(tree());
+  receiveFullIndex(queryClient, index);
+  const history = resources.history(index.root, 'T1');
+  let release!: (value: Response) => void;
+  const fetcher = vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(response(historyWindowAnswer()))
+    .mockResolvedValueOnce(new Response('{}', { status: 503 }))
+    .mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
+    .mockImplementation(async () => response(historyWindowAnswer()));
+  const observer = new QueryObserver(queryClient, history);
+  cleanups.push(observer.subscribe(() => {}), () => observer.destroy());
+  await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
+  await queryClient.fetchQuery({ ...history, staleTime: 0 }).catch(() => {});
+  expect(observer.getCurrentResult().isError).toBe(true);
+
+  const reconnect = recoverReads(queryClient);
+  await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+  const retry = recoverReads(queryClient, [history.queryKey]);
+  await Promise.resolve();
+  release(response(historyWindowAnswer()));
+  await Promise.all([reconnect, retry]);
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  expect(observer.getCurrentResult().isSuccess).toBe(true);
+  expect(fetcher).toHaveBeenCalledTimes(3);
 });
 
 test('M1 a GET begun after the row POST but before publication cannot certify a version below that receipt', async () => {
@@ -389,4 +462,40 @@ test('restoring native cache after clear never inherits the previous index ident
   useConnection.setState({ state: 'live', fresh: true, writable: true, offline: false });
   expect(canSendWrites()).toBe(false);
   receiveFullIndex(queryClient, index); expect(canSendWrites()).toBe(true);
+});
+
+test('readerPeopleFor does not resurrect a running Run evicted by a newer live index while task/view is stale', async () => {
+  const task = dto({ id: 'T9', state: 'doing' });
+  const running = run('R2', { taskId: 'T9', placementId: 'PL1', state: 'running', endedAt: null });
+  const queued = run('R3', { taskId: 'T9', placementId: 'PL1', state: 'queued', startedAt: null, endedAt: null, createdAt: '2026-09-24T09:01:00Z' });
+  const priorDone = run('R1', { taskId: 'T9', placementId: 'PL1', state: 'succeeded', createdAt: '2026-09-24T08:59:00Z' });
+  const initialValue = tree({ tasks: [task], runs: [priorDone, running, queued] });
+  const initialIndex = indexOf(initialValue);
+  receiveFullIndex(queryClient, initialIndex);
+  const baseView = viewsOf(initialValue).find(item => item.task.id === 'T9')!;
+  const stripViewRun = ({ activity: _a, errorCause: _e, ...rest }: typeof running) => rest;
+  const view = { ...baseView, runs: [stripViewRun(priorDone), stripViewRun(running)] };
+  let resolveRefresh!: (value: Response) => void;
+  const pendingRefresh = new Promise<Response>(resolve => { resolveRefresh = resolve; });
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response(view)).mockReturnValueOnce(pendingRefresh);
+  const observer = new QueryObserver(queryClient, resources.taskView(initialIndex.root, 'T9'));
+  cleanups.push(observer.subscribe(() => {}));
+  await queryClient.fetchQuery(resources.taskView(initialIndex.root, 'T9'));
+  expect(working('T9', readerPeopleFor(queryClient, initialIndex.root, 'T9')).map(item => item.id)).toEqual(['R2']);
+
+  // Live index advances: R2 finished and was evicted from index.runs by queued R3, while task/view still holds stale R2.
+  const nextPv = (initialIndex.sourcePv + 1) as ProjectedIndexDTO['sourcePv'];
+  const nextIndex: ProjectedIndexDTO = {
+    ...initialIndex,
+    rev: initialIndex.rev + 1,
+    sourcePv: nextPv,
+    runs: [liveRunOf(queued)],
+    requiredPv: { ...initialIndex.requiredPv, view: { ...initialIndex.requiredPv.view, T9: nextPv } },
+  };
+  receiveFullIndex(queryClient, nextIndex);
+  const people = readerPeopleFor(queryClient, nextIndex.root, 'T9');
+  expect(working('T9', people)).toEqual([]);
+  // Historical non-running runs from the held view stay available until the refreshed view lands.
+  expect(people.runsByTask.get('T9')?.map(item => item.id)).toEqual(['R1', 'R3']);
+  resolveRefresh(response({ ...view, sourcePv: nextPv, runs: [stripViewRun(priorDone)] }));
 });

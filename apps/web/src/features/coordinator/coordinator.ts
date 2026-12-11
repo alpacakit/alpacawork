@@ -23,6 +23,7 @@ import { askCoordinator, coordinatorMessageAction, clearCoordinator, resetCoordi
 
 /** One question's answer in the input: its task, the asking it answers and its number there. */
 export type AnswerAt = { task: string; question: string; n: string };
+export type FocusAt = AnswerAt | { label: string } | { automation: string };
 /** The server owns messages and session; this store only keeps the card's local presentation state. */
 type View = {
   root: string;
@@ -46,10 +47,10 @@ type View = {
   expanded: boolean;
   /**
    * An explicit focus handoff, consumed once when the input is connected: `true` at the end of what is written, an
-   * answer (its task, question and number) right after its chip, where its words go; a task's label (`{ label: <its id> }`) right
-   * after it.
+   * answer (its task, question and number) right after its chip, where its words go; a task's or automation's label
+   * (`{ label: <its id> }` / `{ automation: <its id> }`) right after it.
    */
-  focusRequested: boolean | AnswerAt | { label: string };
+  focusRequested: boolean | FocusAt;
   /**
    * Answers written into the input from outside it (a report's choices, Other), counted: a tap that writes one has
    * turned to the input, though on a phone it asks no focus (editor/draft.ts → answerInDraft).
@@ -93,7 +94,7 @@ type View = {
    * `intent`: a press's meaning (reader-send); `answers`: the questions a draft's choices answer. The server decides
    * which AI the turn starts with (the conversation's `nextLaunch`).
    */
-  ask: (input: { conversationId: string; id: string; text: string; skills?: string[]; attachments: string[];
+  ask: (input: { conversationId: string; id: string; text: string; automation?: string; skills?: string[]; attachments: string[];
     intent?: CoordinatorIntent; answers?: CoordinatorAnswers; replyTo?: string | null; retryOf?: string }, basis?: WriteBasis, keepalive?: boolean) => Promise<boolean>;
   messageAction: (action: "withdraw" | "send-now", id: string) => Promise<void>;
   clear: () => Promise<void>;

@@ -351,14 +351,26 @@ test("reading back stops at the limit and says so; the snapshot moving on keeps 
   vi.stubGlobal("fetch", history.fetcher);
   setConversationState({ open: true, expanded: true, read: true, conversation: history.state.conversation });
   card();
-  fireEvent.click(thread().querySelector("[data-earlier] button")!);
+  // With its one snapshot turn, the thread keeps 299 older ones of the 400: the entrance counts those, and its help
+  // says why without opening the history.
+  const entrance = () => thread().querySelector<HTMLElement>("[data-earlier]");
+  expect(entrance()?.textContent).toContain("299件");
+  fireEvent.click(entrance()!.querySelector("[data-earlier-help]")!);
+  await waitFor(() => expect(document.querySelector("[data-earlier-note]")).not.toBeNull());
+  // A finger moving on the thread (a scroll, which never sends the click Radix closes on) closes it too.
+  fireEvent.touchMove(thread(), { touches: [{ clientX: 100, clientY: 300 }], changedTouches: [{ clientX: 100, clientY: 300 }] });
+  await waitFor(() => expect(document.querySelector("[data-earlier-note]")).toBeNull());
+  expect(entrance()).not.toBeNull();
+  expect(history.pages()).toHaveLength(0);
+  fireEvent.click(entrance()!.querySelector("[data-earlier-open]")!);
   await waitFor(() => expect(earlierShown()).toBe(50));
-  for (let shown = 100; shown <= 300; shown += 50) { await seeHead(); await waitFor(() => expect(earlierShown()).toBe(shown)); }
+  for (let shown = 100; shown <= 250; shown += 50) { await seeHead(); await waitFor(() => expect(earlierShown()).toBe(shown)); }
+  await seeHead(); await waitFor(() => expect(earlierShown()).toBe(299));
   const head = () => thread().querySelector<HTMLElement>("[data-earlier-more]")!;
   expect(head().dataset.earlierMore).toBe("full");
-  // It says where reading back stops, with nothing left to press.
+  // It says where reading back stops, with nothing left to press but its help.
   expect(head().textContent).toContain("300");
-  expect(head().querySelector("button")).toBeNull();
+  expect(head().querySelector("button:not([data-earlier-help])")).toBeNull();
   // Full, it no longer waits to come into sight: nothing further back is read.
   await new Promise(resolve => setTimeout(resolve, 50));
   expect(watching.size).toBe(0);
@@ -370,9 +382,9 @@ test("reading back stops at the limit and says so; the snapshot moving on keeps 
     ? new Response(JSON.stringify({ turns: [history.turns[400]!], resets: [], more: "t400" }), { status: 200 }) : json(history.state.conversation));
   setConversationState({ conversation: history.state.conversation });
   await waitFor(() => expect(thread().querySelector("[data-coordinator-message=t400]")).not.toBeNull());
-  expect(earlierShown()).toBe(300);
-  expect(thread().querySelector("[data-coordinator-message=t100]")).toBeNull();
-  expect(thread().querySelector("[data-coordinator-message=t101]")).not.toBeNull();
+  expect(earlierShown()).toBe(299);
+  expect(thread().querySelector("[data-coordinator-message=t101]")).toBeNull();
+  expect(thread().querySelector("[data-coordinator-message=t102]")).not.toBeNull();
 });
 
 test("the history opened leaves its entrance; the conversation opened again folds it and lets go of what was read, read again from its first page", async () => {

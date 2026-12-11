@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
+import { atHeldScrollLimit } from "@/features/reader/reading-position";
 import { goBack, navigate, replaceStep, showScreen } from "@/lib/history";
-import { closeReaderStep, currentEntry, samePlace, subscribeStep, type HistoryEntry, type ReaderPosition } from "./history-step";
+import { closeReaderStep, currentEntry, samePlace, subscribeStep, type HistoryEntry, type ReaderBehind, type ReaderPosition } from "./history-step";
 import { setUrlValue } from "./screen-settings";
-import { readerPlace, screenNavigation, shownInReader, useViewStore, type ReaderPane, type ReaderPlace } from "./view-store";
+import { readerPlace, screenNavigation, shownInReader, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 
 /**
  * Where the person last read in the place the reader shows (Reader tells it as they scroll; never the scrolls it makes
@@ -10,7 +11,8 @@ import { readerPlace, screenNavigation, shownInReader, useViewStore, type Reader
  */
 let readerScroll: ReaderPosition | null = null;
 /** The task reference being followed, for the one step its intent takes (`followReference`, `takeFollowedReference`). */
-let pendingReference: { task: string; referenceId: string; occurrence: number } | null = null;
+type ReferencePosition = Pick<ReaderPosition, "referenceId" | "occurrence" | "referenceScroll">;
+let pendingReference: ({ task: string } & ReferencePosition) | null = null;
 let keepTimer: ReturnType<typeof setTimeout> | undefined;
 /**
  * The History rows opened or closed by hand on the Task whose reports are shown (ReportFeed tells it as they change):
@@ -25,7 +27,11 @@ export function noteReaderRows(task: string, rows: ReadonlyMap<string, boolean>)
 }
 const rowsOf = (place: ReaderPlace, kept: ReaderPosition | null | undefined) =>
   place.pane === "task" ? readerRows?.task === place.task ? readerRows.rows : kept?.rows : undefined;
-const sameRows = (a?: Record<string, boolean>, b?: Record<string, boolean>) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+const sameRows = (a?: Record<string, boolean>, b?: Record<string, boolean>) =>
+  a === b || JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+const samePosition = (a: ReaderPosition, b: ReaderPosition) => samePlace(a, b) && a.scroll === b.scroll
+  && a.referenceId === b.referenceId && a.occurrence === b.occurrence && a.referenceScroll === b.referenceScroll
+  && a.heldRange === b.heldRange && sameRows(a.rows, b.rows);
 /**
  * Where the reader stands is kept in the step it stands on, once it has stopped moving (and before Back leaves it), so
  * Back and Forward land where it was last read, not where it was first left.
@@ -54,11 +60,8 @@ function keepReaderPosition() {
     if (!entry || !place || !samePlace(place, noted)) return;
     const kept = entry.readerPosition;
     const rows = rowsOf(noted, kept && samePlace(kept, noted) ? kept : null);
-    if (kept && samePlace(kept, noted) && kept.scroll === noted.scroll && kept.referenceId === noted.referenceId
-      && kept.occurrence === noted.occurrence && sameRows(kept.rows, rows)) return;
-    const position: ReaderPosition = { ...noted };
-    delete position.rows;
-    replaceStep({ ...entry, readerPosition: { ...position, ...rows ? { rows } : {} } }, location.href);
+    const { rows: _rows, ...position } = noted;
+    writeReaderPosition(entry, { ...position, ...rows ? { rows } : {} }, location.href);
   });
 }
 
@@ -97,10 +100,28 @@ export function followReference(button: HTMLElement, id: string, follow: () => v
     const view = useViewStore.getState();
     const entry = currentEntry();
     if (content && task && shownInReader(view) === task && entry) {
-      pendingReference = { task, referenceId: id, occurrence };
+      const place = readerPlace(screenNavigation());
+      if (place) {
+        const scroll = content.scrollTop;
+        noteReaderPosition({ ...place, scroll, ...atHeldScrollLimit(content, scroll) ? { heldRange: true as const } : {} });
+      }
+      const referenceScroll = button.closest<HTMLElement>("[data-turn-whole]")?.scrollTop;
+      pendingReference = { task, referenceId: id, occurrence, ...referenceScroll ? { referenceScroll } : {} };
       replaceStep(entry, setUrlValue("event", row));
       showScreen();
     }
+    follow();
+  });
+}
+/**
+ * A way to another Task from the reader that is no reference in what is read (a reply's slip in History opens its
+ * Task as the conversation's does): the step it leaves keeps where the reader was, and marks no reference on Back, not
+ * even one followed from there before.
+ */
+export function followAway(follow: () => void) {
+  const task = useViewStore.getState().selected;
+  navigate(() => {
+    if (task && shownInReader(useViewStore.getState()) === task) pendingReference = { task };
     follow();
   });
 }
@@ -114,14 +135,25 @@ export function takeFollowedReference() {
 /**
  * The reader's place before and after a step written, and what its Back goes back to: a step that moves the reader
  * (another task, tab, folder or file) keeps the place it left, and writes into the step left where the reader was in it.
- * A step over the same place (a picture opened on it) keeps what was behind; one opening or closing the reader has
- * nothing behind it.
+ * A step over the same place (a picture opened on it) keeps what was behind. An opening keeps the list as its origin.
  */
 export function leavePlace(prior: HistoryEntry | null, from: ReaderPlace | null, to: ReaderPlace | null, push: boolean,
-  followed: ReturnType<typeof takeFollowedReference>, url: URL): ReaderPlace | null {
+  followed: ReturnType<typeof takeFollowedReference>, url: URL): ReaderBehind {
+  if (push && !from && to) return "list";
   const leaving = push && from && to && !samePlace(from, to) ? from : null;
   if (leaving && prior) keepPlaceLeft(prior, leaving, followed, url);
   return leaving ?? (!push || from && to && samePlace(from, to) ? prior?.behind ?? null : null);
+}
+
+/** A step in the viewer leaves the same reader underneath. Keep its place on both browser entries. */
+export function carryReaderPosition(prior: HistoryEntry | null, before: Navigation, after: Navigation, push: boolean, url: URL) {
+  const from = readerPlace(before), to = readerPlace(after);
+  if (!prior || !from || !to || !samePlace(from, to) || before.event !== after.event) return undefined;
+  if (before.view !== after.view) {
+    keepPlaceLeft(prior, from, null, url);
+    return currentEntry()?.readerPosition;
+  }
+  return push ? undefined : prior.readerPosition;
 }
 /**
  * What the person read in the place left, and the reference followed from it, go into the step left. Read nothing new
@@ -132,23 +164,32 @@ function keepPlaceLeft(prior: HistoryEntry, leaving: ReaderPlace, followed: Retu
   const reference = followed?.task === leaving.task ? followed : null;
   const kept = prior.readerPosition && samePlace(prior.readerPosition, leaving) ? prior.readerPosition : null;
   const read = readerScroll && samePlace(readerScroll, leaving) ? readerScroll : null;
-  const from = reference ? { referenceId: reference.referenceId, occurrence: reference.occurrence }
-    : read?.referenceId !== undefined ? { referenceId: read.referenceId, occurrence: read.occurrence }
-    // Read nothing new, only rows opened or closed: the step's own reference stands with its pixel.
-    : !read && kept?.referenceId !== undefined ? { referenceId: kept.referenceId, occurrence: kept.occurrence } : {};
+  // Read nothing new, only rows opened or closed: the step's own reference stands with its pixel.
+  const source = reference ?? read ?? kept;
+  const from: ReferencePosition = source?.referenceId === undefined ? {} : {
+    referenceId: source.referenceId, occurrence: source.occurrence,
+    ...source.referenceScroll !== undefined ? { referenceScroll: source.referenceScroll } : {},
+  };
   const rows = rowsOf(leaving, kept);
-  if (read !== null || reference || !kept || !sameRows(kept.rows, rows))
-    replaceStep({ ...prior, readerPosition: { ...leaving, scroll: read?.scroll ?? kept?.scroll ?? 0, ...from, ...rows ? { rows } : {} } }, url);
+  const heldRange = (read ?? kept)?.heldRange;
+  if (read || reference || !kept || !sameRows(kept.rows, rows))
+    writeReaderPosition(prior, { ...leaving, scroll: read?.scroll ?? kept?.scroll ?? 0, ...from, ...rows ? { rows } : {}, ...heldRange ? { heldRange } : {} }, url);
+}
+
+/** Replacing an unchanged browser entry can synchronously lay out the reader during navigation. */
+function writeReaderPosition(entry: HistoryEntry, position: ReaderPosition, url: string | URL) {
+  if (entry.readerPosition && samePosition(entry.readerPosition, position)) return;
+  replaceStep({ ...entry, readerPosition: position }, url);
 }
 
 /**
  * The reader's one Back: to the place the step left (`behind`), whatever it was — a report a file link was
  * pressed in, a list a file was opened from, another task, another tab. A reader opened straight on a tab or a file
- * (a link, a reload) has nothing behind it in this reader: its Back goes to the task's reports instead. A reader opened
- * over the analysis face has the face (and its list) behind it: its Back closes it there.
+ * (a link, a reload) has nothing behind it in this reader: its Back goes to the task's reports. A reader opened from
+ * the list or over analysis closes back to that surface.
  */
-const readerBehind = (): ReaderPlace | null => currentEntry()?.behind ?? null;
-export const useReaderBehind = (): ReaderPlace | null => useSyncExternalStore(subscribeStep, readerBehind, () => null);
+const readerBehind = () => currentEntry()?.behind ?? null;
+export const useReaderBehind = () => useSyncExternalStore(subscribeStep, readerBehind, () => null);
 /** The browser's Back asked for from the reader (a sideways swipe over it): the place read is kept first, as the
  * reader's own Back keeps it, so Forward comes back to it. */
 export function browserBack() {
@@ -157,8 +198,9 @@ export function browserBack() {
 }
 export function readerBack() {
   keepReaderPosition();
-  if (readerBehind()) navigate(goBack, { bound: true });
-  else if (useViewStore.getState().analysis) closeReaderStep();
+  const behind = readerBehind();
+  if (behind === "list" || !behind && useViewStore.getState().analysis) closeReaderStep();
+  else if (behind) navigate(goBack, { bound: true });
   // Nothing behind it in this reader: the reports take this step's place, so no Back leads back to what was left.
   else navigate(() => useViewStore.getState().setReaderPane("task"), { bound: true, write: "over" });
 }

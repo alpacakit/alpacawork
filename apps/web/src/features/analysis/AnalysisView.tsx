@@ -8,7 +8,8 @@ import { useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
 import { useAnalysisFreshness, useLaunchReads, useTasksView, useUsageView } from "./data";
 import { daysBetween, spanLabel } from "./format";
-import { PointerTip, ReadPart, Seg, useChoices, useReadSet } from "./parts";
+import { Seg } from "@/components/ui/tabs";
+import { PointerTip, ReadPart, useChoices, useReadSet } from "./parts";
 import { cardSpanOf, listOnAnswer, stepChosen, type AnalysisPlace, type ListPlace } from "./place";
 import { AnalysisLayers } from "./AnalysisLayers";
 import type { ReaderMode } from "@/features/reader/Reader";
@@ -100,7 +101,7 @@ export function AnalysisView({ place, mode, canDock }: { place: AnalysisPlace; m
       {([first, finished]) => !days || !head ? null : <>
         {/* Nothing recorded yet: the look keeps its shape at zero, and says what fills it. */}
         {head.firstDay === null && <p className="mb-8 text-soft narrow:mb-6">{t("face.empty")}</p>}
-        {place.look === "tasks" ? <><WorkBand work={(first as TasksView).activeWork} /><TasksLook view={first as TasksView} span={place.span} root={root} days={days} open={open} zone={zoneName(head.timeZone)} /></>
+        {place.look === "tasks" ? <><WorkBand work={(first as TasksView).activeWork} /><TasksLook view={first as TasksView} current={set.current} span={place.span} root={root} days={days} open={open} zone={zoneName(head.timeZone)} /></>
           : <UsageLook view={first as UsageView} span={place.span} root={root} tasks={finished as TasksView} days={days} open={open} zone={zoneName(head.timeZone)}
             series={series} />}</>}
     </ReadPart>

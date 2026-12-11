@@ -2,11 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useIsMutating, useQueries } from "@tanstack/react-query";
 import { z } from "zod";
 import { useShallow } from "zustand/react/shallow";
-import { useEveryTaskIndex, useListPlace, usePeople, useWorkspaceInfo } from "@/data/queries";
-import { ApiError } from "@/data/client";
+import { useEveryTaskIndex, useHomeList, useListPlace, useWorkspaceInfo } from "@/data/queries";
+import { ApiError, READ_RETRIES, unreachable } from "@/data/client";
 import { api } from "@/data/resources";
-import { beforeWork } from "@/domain/before-work";
-import { crewOf } from "@/domain/people";
 import { useCoarsePointer } from "@/lib/input-capabilities";
 import { useAppGuideAvailable } from "@/lib/desktop-app";
 import { desktopShell } from "@/lib/desktop-shell";
@@ -25,8 +23,8 @@ import { useSitting } from "@/features/reader/next-question";
 import { readerOutcome } from "@/features/reader/submission";
 import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 import type { Task } from "@/data/types";
-import { going, guideStages, moveGuide, putAway, type GoingStage } from "./guide-state";
-import { closing, doneOnLeaving, hasClose, stillReads, finishedHere, guideEntry, guideScreen, nextStage, saidBefore, startsGuide, turnKind, type GuideEntry, type GuideFacts,
+import { going, guideStages, moveGuide, type GoingStage } from "./guide-state";
+import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, startsGuide, turnKind, type GuideFacts,
   type GuideRead, type GuideScreen } from "./guide-definition";
 
 const NO_TURNS: readonly CoordinatorTurn[] = [];
@@ -34,8 +32,8 @@ const NO_TASKS: readonly string[] = [];
 /** A message of the conversation not answered yet: waiting its turn, being handed over, or being worked on. */
 const UNDER_WAY = new Set(["queued", "sending", "joined", "running"]);
 
-/** What the guide reads of one message of the conversation: what its answer wrote on Tasks once it ended, and whether its answer has been read. */
-export type CoordinatorTurn = { id: string; at: string; status: string; result?: { writes: readonly unknown[] } | null; seen?: boolean };
+/** What the guide reads of one message of the conversation: when it was sent, and how far it has gone. */
+export type CoordinatorTurn = { id: string; at: string; status: string };
 
 /**
  * What the guide knows of the coordinator, from its conversation and what this device is still sending to it (by
@@ -43,19 +41,15 @@ export type CoordinatorTurn = { id: string; at: string; status: string; result?:
  * - `sent`: a message is in the conversation from after `since` (the guide's start), or is still being sent;
  * - `busy`: a message is still being sent, or one in the conversation is not answered yet (a request, an answer, or
  *   one more alike);
- * - `talked`: the conversation holds messages;
- * - `direct`: nothing is under way and the latest message was answered there, its answer writing to no Task and not
- *   read yet (read with the conversation open, there is nothing to point at).
+ * - `talked`: the conversation holds messages.
  */
 export function coordinatorFacts({ since, turns, sending }: {
   since: number | null; turns: readonly CoordinatorTurn[]; sending: readonly string[];
-}): Pick<GuideFacts, "sent" | "busy" | "talked" | "direct"> {
+}): Pick<GuideFacts, "sent" | "busy" | "talked"> {
   const busy = sending.length > 0 || turns.some(turn => UNDER_WAY.has(turn.status));
-  const latest = turns.at(-1);
   return {
     sent: since !== null && (sending.length > 0 || turns.some(turn => Date.parse(turn.at) >= since)),
     busy, talked: turns.length > 0,
-    direct: !busy && latest?.status === "succeeded" && !!latest.result && latest.result.writes.length === 0 && !latest.seen,
   };
 }
 
@@ -126,8 +120,8 @@ export function awaiting(rows: readonly { taskId: string; section: string }[], b
   for (const row of rows) {
     if (row.section !== "review") continue;
     const task = byId.get(row.taskId);
-    if (task && submitted(task)) continue;
-    const kind = task ? turnKind(task) : "result";
+    if (!task || submitted(task)) continue;
+    const kind = turnKind(task);
     if (kind === "question") questions++; else results++;
     if (row.taskId === selected) open = kind;
   }
@@ -149,25 +143,28 @@ export function doneSince(stage: GoingStage, done: readonly DonePress[], before:
   return { at, presses, fresh: done.filter(each => !presses.includes(each.press)).map(each => each.task) };
 }
 
-const stateRead = z.object({ task: z.object({ state: z.string() }) });
+const stateRead = z.object({ task: z.object({ state: z.string(), lifecycle: z.string() }) });
 /**
  * Each of `ids`' state as the server says it now: the list's row while it holds one; once the list lets it go (finished,
  * stopped, or anything else), the Task read again from the server, each time it is let go and on each load. Undefined
- * while that read is under way (tried again until it is read, unless the Task is gone): not known.
+ * while the read is pending, null when the Task is deleted or the read failed permanently.
  */
-export function useServerState(ids: readonly string[], byId: ReadonlyMap<string, Task>): (id: string) => string | undefined {
+function useFinishedHere(ids: readonly string[], byId: ReadonlyMap<string, Task>) {
   const root = useWorkspaceInfo((info) => info.root);
   const reads = useQueries({ queries: ids.map(id => ({
     queryKey: ["guide-task-state", root, id] as const,
-    queryFn: ({ signal }: { signal: AbortSignal }) => api.request(`task/view?task=${encodeURIComponent(id)}`, stateRead, signal).then(read => read.task.state),
-    enabled: !byId.has(id), staleTime: 0, retry: (_: number, error: Error) => !(error instanceof ApiError && error.code === "not_found"), refetchOnWindowFocus: false, refetchOnReconnect: false,
+    queryFn: ({ signal }: { signal: AbortSignal }) => api.request(`task/view?task=${encodeURIComponent(id)}`, stateRead, signal).then(({ task }) => task.lifecycle === "deleted" ? null : task.state),
+    enabled: !byId.has(id), staleTime: 0,
+    retry: (count: number, error: Error) => count < READ_RETRIES && (unreachable(error) || error instanceof ApiError && error.code === "unavailable"),
+    refetchOnWindowFocus: false, refetchOnReconnect: false,
   })) });
-  return id => {
+  return finishedHere(ids.map((id, index) => {
     const listed = byId.get(id);
     if (listed) return listed.state;
-    const read = reads[ids.indexOf(id)];
-    return read && !read.isFetching ? read.data : undefined;
-  };
+    const read = reads[index]!;
+    if (read.fetchStatus !== "idle") return undefined;
+    return read.isError ? null : read.data;
+  }));
 }
 
 /**
@@ -204,10 +201,9 @@ export function useGuideStart() {
  * is the person's turn or being worked on. Only
  * mounted while the guide goes on: it opens the input's draft.
  */
-export function useGuide(screen: GuideScreen, stage: GoingStage, skipped: ReadonlySet<string>, reads: ReadonlySet<GuideRead>): { entry: GuideEntry | null; again: boolean; facts: GuideFacts; fresh: readonly string[]; ready: boolean } {
+export function useGuide(screen: GuideScreen, stage: GoingStage, reads: ReadonlySet<GuideRead>, presented: string | null) {
   const index = useEveryTaskIndex();
-  const rows = useWorkspaceInfo((info) => info.home);
-  const home = useWorkspaceInfo((info) => info.counts.home.root);
+  const { rows, counts: home } = useHomeList();
   const tasks = useWorkspaceInfo((info) => info.counts.tasks.root ?? 0);
   // Done pressed on a Task here, as the reader keeps it (its next-question deck), since this guide began (doneSince),
   // with those the stage keeps; counted while the server says the Task is finished (finishedHere).
@@ -225,17 +221,10 @@ export function useGuide(screen: GuideScreen, stage: GoingStage, skipped: Readon
   const answeredAll = useSitting(state => state.emptied?.taskId ?? null);
   const selected = shown === answeredAll ? null : shown;
   // The rows awaiting the person, and which of them is seen in the detail (awaiting).
-  const { submitted, finishing } = useSubmittedTurns();
+  const { submitted } = useSubmittedTurns();
   const awaited = awaiting(rows, index.byId, submitted, selected);
   const { questions, results } = awaited;
   let { open } = awaited;
-  let unowned = 0;
-  const people = usePeople();
-  for (const row of rows) {
-    const task = index.byId.get(row.taskId);
-    // A row not started with no AI on it (as its History says it): the guide never calls it the AI's.
-    if (row.section === "todo" && task && beforeWork(task, !!crewOf(task.id, people).responsible) === "unassigned") unowned++;
-  }
   const working = (home?.doing ?? 0) + (home?.todo ?? 0) + (home?.awaited ?? 0);
   const opened = selected ? index.byId.get(selected) : undefined;
   // Seen in the detail and not the person's turn: being worked on, where the AI on it can be stopped.
@@ -259,51 +248,17 @@ export function useGuide(screen: GuideScreen, stage: GoingStage, skipped: Readon
   const apps = useAppGuideAvailable();
   // Read only while a step left reads it (stepsLeft).
   const pushOffHere = usePushOff(screen, reads.has("push"));
-  const seen = useMemo(() => new Set(stage.seen), [stage]);
   const coordinator = coordinatorFacts({ since: stage.stage === "started" ? stage.at : null, turns, sending });
-  const conversationOpen = useConversation(state => state.expanded);
   const pressed = closes ? [...new Set([...stage.finished ?? [], ...fresh])] : NO_TASKS;
-  const finished = finishedHere(pressed, useServerState(pressed, index.byId));
-  const doneHere = finished.length > 0;
-  // Done pressed on a row still awaiting the person, as this device keeps that press (a load of the page does not lose
-  // it; taken back, it is no longer kept): on its way until the server says the Task is finished.
-  const settling = rows.some(row => { const task = row.section === "review" ? index.byId.get(row.taskId) : undefined; return !!task && finishing(task); });
-  // The step standing on this page in its first words, as it was last chosen: it goes on in them while it holds.
-  const standing = useRef<string | null>(null);
-  const facts: GuideFacts = { screen, stage, tasks, doneHere, settling, questions, results, working, unowned, ...coordinator, soon, conversationOpen, labelled, drafting, open,
-    pushOff: pushOffHere, apps, seen, skipped, standing: standing.current };
-  // Until the conversation is read, what the coordinator has and what the input holds are not known: no step is chosen.
+  const doneHere = useFinishedHere(pressed, index.byId);
+  const facts: GuideFacts = { screen, stage, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, soon, labelled, drafting, reading: selected !== null, open,
+    pushOff: pushOffHere, apps };
   const ready = useConversation(state => state.conversation !== null);
-  const entry = ready ? guideEntry(facts) : null;
-  const again = !!entry && saidBefore(entry, facts);
-  if (ready) standing.current = entry && !again ? entry.id : null;
-  return { entry, again, facts, fresh, ready };
-}
-
-/**
- * Stores the stage as a guide going on moves (nextStage), only over the stage it was decided on (moveGuide): the Tasks
- * Done was pressed on since it began (`fresh`, kept as `finished` whatever step shows), and puts away a step with a
- * button as the guide moves on from it (doneOnLeaving; `stood`: its balloon has stood on this page). Nothing is stored
- * while the guide is not `ready`. Mounted once, beside the balloon, so a stage is written by one owner only.
- */
-export function useGuideStage(screen: GuideScreen, stage: GoingStage, entry: GuideEntry | null, facts: GuideFacts, fresh: readonly string[], ready: boolean, stood: (id: string) => boolean) {
-  const kept = stage.finished ?? [];
-  const adding = fresh.filter(id => !kept.includes(id));
-  const next = !ready ? undefined : adding.length ? { ...stage, finished: [...kept, ...adding] } : nextStage(stage, entry, closing(facts));
-  const key = next && JSON.stringify(next);
-  // Tried again whenever what is stored changes: a move refused because another tab stored something meanwhile is
-  // made over what that tab stored.
-  const from = JSON.stringify(stage);
-  useEffect(() => { if (next) moveGuide(screen, stage, next); }, [key, from]);
-  // The step held, and the start of the guide it was held in: one started again (settings' "Show again") reads nothing
-  // as done from before it.
-  const held = useRef<{ entry: GuideEntry | null; at: number | null }>({ entry: null, at: null });
-  const at = stage.stage === "started" ? stage.at : null;
-  useEffect(() => {
-    if (!ready) return;
-    const restarted = at !== null && held.current.at !== at;
-    const left = held.current.entry;
-    if (!restarted && left && doneOnLeaving(left, entry, facts, stood(left.id))) putAway(screen, left.id);
-    held.current = { entry, at: at ?? held.current.at };
-  }, [entry?.id, at, ready]);
+  const progress = ready ? advanceGuide(facts, presented) : null;
+  const next = progress?.next ?? stage;
+  const adding = fresh.filter(id => !stage.finished?.includes(id));
+  const saved = next.stage !== "done" && adding.length ? { ...next, finished: [...stage.finished ?? [], ...adding] } : next;
+  const from = JSON.stringify(stage), to = JSON.stringify(saved);
+  useEffect(() => { if (ready && from !== to) moveGuide(screen, stage, saved); }, [ready, from, to]);
+  return { entry: progress?.entry, again: !!progress?.again, acknowledge: !!progress?.acknowledge, facts };
 }

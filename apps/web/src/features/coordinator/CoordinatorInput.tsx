@@ -2,11 +2,12 @@ import type { CoordinatorNextLaunch } from "@alpacawork/contract/coordinator";
 import { mutateInput } from './editor/draft';
 import { useSendGrace } from '@/data/send-grace';
 import { useQueryClient } from '@tanstack/react-query';
-import { useServerTasks, serverTasksFor, useReaderPeople, readerPeopleFor } from '@/data/queries';
+import { useServerTasks, serverTasksFor, useReaderUserQuestion, readerPeopleFor } from '@/data/queries';
 import { coordinatorWriteBasis } from '@/data/coordinator';
 import { canSendWrites } from '@/data/connection';
 import { readerTurn, sameTurn } from '@/features/reader/submission';
-import { swipesOnSend, useSitting, useReaderTurnUnadmitted, type ReaderAdmission, type ReaderCard } from '@/features/reader/next-question';
+import { onScreen, swipesOnSend, useSitting, useReaderTurnUnadmitted, type ReaderAdmission, type ReaderCard } from '@/features/reader/next-question';
+import { expectWorkAfterSend } from '@/features/reader/work-after-send';
 import { memo, useContext, useEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import { useTranslation } from 'react-i18next';
@@ -15,11 +16,11 @@ import { Button } from '@/components/ui/button';
 import { useWorkspaceSelector, useWorkspaceStore } from '@/data/workspace-store';
 import { notify } from '@/lib/notify';
 import { countUse } from '@/features/telemetry/count';
-import { acknowledgeReaderSend, captureReaderSubmission, cancelLocalReaderSend, readerSendReadiness, retryReaderIntent, useReaderSend, type SendScope, type SentIntent } from './reader-send';
+import { acknowledgeReaderSend, captureReaderSubmission, cancelLocalReaderSend, readerSendReadiness, retryReaderIntent, useReaderSend, type MissingAnswer, type SendScope, type SentIntent } from './reader-send';
 import { userTurn } from '@alpacawork/contract';
 import { crewOf } from '@/domain/people';
 import { decideOf } from '@/domain/questions';
-import { useTaskDetail, useWriteDisabled, useWorkspaceWritable } from '@/data/queries';
+import { useWriteDisabled, useWorkspaceWritable } from '@/data/queries';
 import { useDraftStore } from '@/features/forms/draft-store';
 import { CoordinatorStatus } from './CoordinatorStatus';
 import { attachmentsOf } from '@/domain/attachments';
@@ -28,8 +29,9 @@ import { useConversation } from './coordinator';
 import { useShared, acknowledgeShared } from './shared';
 import { focusCoordinator, useInputDraft } from './editor/draft';
 import { writtenIn } from './editor/document';
-import { inlines, answeredQuestions, replyIn, hasContent, taskReferencesIn, serialize, draftDocument, textDocument, type Document } from './editor/document';
+import { inlines, answeredQuestions, replyIn, automationIn, hasContent, taskReferencesIn, serialize, draftDocument, textDocument, type Document } from './editor/document';
 import { LabelEditor, typeTrigger } from './editor/LabelEditor';
+import { useNewSnippets } from '@/data/snippets';
 import { skillMark, useCoordinatorSkills } from './editor/skills';
 import { deliverOutgoing, SEND_ERROR, sendError } from './deliver';
 import { availableInput, pendingInput, inputDraftFiles, freeze, offerOutgoingUndo, flushLeavingOutbox, holdsReaderTurn, nextDelivery, outgoingKey, useOutbox, type Fixed } from './editor/outbox';
@@ -38,7 +40,7 @@ import { /* VoiceInput, */ useVoiceInput } from '@/features/reader/VoiceInput';
 import { cn } from '@/lib/utils';
 import { COLUMN } from '@/features/reader/reading-column';
 import { SurfaceDocument } from '@/lib/surface';
-import { useNarrow } from '@/state/view-store';
+import { useNarrow, useViewStore } from '@/state/view-store';
 import { FieldError } from '@/components/ui/field';
 import { inputFinger, /* inputSpeak, */ inputTool } from './task-action-slot';
 import { useInputPlaceholder } from './editor/placeholder';
@@ -57,6 +59,12 @@ const EXPAND_ROOM = cn('[&[data-input-long]_[data-one-input]]:pr-11 narrow:[&[da
   // The cards keep their width and scroll sideways, so their strip itself ends before the button: room inside it would only be scrolled to.
   '[&[data-input-long]_[data-attachments]]:mr-10 narrow:[&[data-input-long]_[data-attachments]]:mr-12 pointer-coarse:[&[data-input-long]_[data-attachments]]:mr-12');
 
+/** The words scroll inside their own box, so the room the box keeps over its first line is scrolled away with it and the
+ * words would run up to the cards' foot. Most of the room between the cards and the words is the strip's own (12px),
+ * which nothing scrolls; the box keeps the rest, so an unscrolled first line stands where it stands without cards. */
+const CARDS_ROOM = cn('[&>[data-attachments]]:pb-3 [&>[data-attachments]~*_[data-one-input]]:pt-0',
+  'narrow:[&>[data-attachments]~*_[data-one-input]]:pt-1 pointer-coarse:[&>[data-attachments]~*_[data-one-input]]:pt-1');
+
 /**
  * `launch.next`: the AI the next message goes to (the conversation's `nextLaunch`); null when none can run, and nothing
  * goes. `launch.ready`: the screen has read its workspace and conversation, so `next` is the server's word.
@@ -69,9 +77,6 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   const workspace = useWorkspaceStore();
   const client = useQueryClient();
   const serverTasks = useServerTasks();
-  const operation = editableIntent(draft.entry.values, draft.doc);
-  const retryMeaning = operation.kind === 'intent' ? operation.intent : null;
-  const retryPeople = useReaderPeople(retryMeaning?.task ?? null);
   // Selected, not read once: the input is memoized and must be drawn again for another workspace.
   const root = useWorkspaceSelector(data => data.info.root);
   // What each request sent from here may retire in the reader, captured at its press; a recovered one has none.
@@ -84,8 +89,14 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   // An earlier request not yet settled holds the next one (outbox.ts); writing goes on meanwhile.
   useSendGrace(state => state.revision);
   const next = useDraftStore(state => conversation ? nextDelivery(state.entries, root, conversation.id)?.requestId ?? null : null);
-  const activeCard = useSitting(state => state.card);
-  const cardTask = serverTasks?.find(each => each.id === activeCard?.taskId);
+  // Opening a task without a user turn cannot settle or miss a reader answer; keep CoordinatorInput out of those card changes.
+  const activeCardId = useSitting(state => {
+    const id = state.card?.taskId;
+    if (!id) return null;
+    const task = serverTasks?.find(each => each.id === id);
+    return task && userTurn(task.ball) ? id : null;
+  });
+  const cardTask = activeCardId ? serverTasks?.find(each => each.id === activeCardId) : undefined;
   const heldReader = useReaderTurnUnadmitted(cardTask?.id) && !!conversation;
   const shownConversation = useShownConversation();
   const [long, setLong] = useState(false), [tall, setTall] = useState(false);
@@ -170,7 +181,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     const tasks = [...new Set([...taskReferencesIn(doc, workspace.getState().tasks), ...(meaning.intent ? [meaning.intent.task] : [])])].sort();
     const fixed: Fixed = { conversationId, text: serialize(doc, skillMark(catalog)),
       skills: [...new Set(inlines(doc).flatMap(node => node.type === 'skillLabel' ? [node.attrs.name] : []))].sort(),
-      attachments, ...(replyIn(doc) ? { replyTo: replyIn(doc)!.id } : {}), ...meaning };
+      attachments, ...(replyIn(doc) ? { replyTo: replyIn(doc)!.id } : {}), ...(automationIn(doc) ? { automation: automationIn(doc)!.id } : {}), ...meaning };
     const requestId = values.requestId!, scope = { root, conversationId };
     const accept = captureReaderSubmission(fixed, doc, serverTasksFor(client) ?? [], requestId, scope, recheck(requestId, scope), card);
     if (accept.reader.some(reader => holdsReaderTurn(useDraftStore.getState().entries, root, reader))) return null;
@@ -196,22 +207,28 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     if (!current?.values.requestId || pendingInput(entries, root, draft.key) || !canSend || !conversation || !hasContent(doc, attached)) return "rejected";
     const operation = editableIntent(current.values, doc);
     if (operation.kind === 'invalid') { sendError(t('forms:reportForm.chooseAgain')); return 'rejected'; }
-    const source = operation.kind === 'intent' ? (serverTasksFor(client) ?? []).find(task => task.id === operation.intent.task) : null;
-    const sourcePeople = source ? readerPeopleFor(client, root, source.id, retryPeople) : retryPeople;
-    // Only the existing explicit retry entrance may refresh guards. Ordinary send retains the captured operation.
-    if (operation.kind === 'intent' && (!source || !canSendWrites(coordinatorWriteBasis({ intent: operation.intent })) || !explicitRetry && (source.hash !== operation.intent.expectedTaskHash
-      || !sameTurn(readerTurn(source), operation.turn)
-      || operation.intent.expectedPlacementRevision !== crewOf(source.id, sourcePeople).responsible?.revision))) {
-      sendError(t('forms:reportForm.chooseAgain')); return 'rejected';
+    let retryIntent: SentIntent | null = null;
+    if (operation.kind === 'intent') {
+      const { intent, turn } = operation;
+      const source = serverTasksFor(client)?.find(task => task.id === intent.task);
+      const sourcePeople = source && readerPeopleFor(client, root, source.id);
+      // Only the existing explicit retry entrance may refresh guards. Ordinary send retains the captured operation.
+      if (!source || !sourcePeople || !canSendWrites(coordinatorWriteBasis({ intent })) || !explicitRetry && (
+        source.hash !== intent.expectedTaskHash || !sameTurn(readerTurn(source), turn)
+        || intent.expectedPlacementRevision !== crewOf(source.id, sourcePeople).responsible?.revision)) {
+        sendError(t('forms:reportForm.chooseAgain')); return 'rejected';
+      }
+      retryIntent = explicitRetry ? retryReaderIntent(intent, source, sourcePeople) : intent;
     }
-    const retryIntent = operation.kind === 'intent' && source
-      ? explicitRetry ? retryReaderIntent(operation.intent, source, sourcePeople) : operation.intent : null;
     // Staying, the card answered is kept out of the submission's departure: it is neither stamped nor left.
     const card = useSitting.getState().card, stays = way === 'input' && !swipesOnSend();
     // Its choices retain their original question and shown versions for the coordinator to interpret.
     const local = fix(conversation.id, doc, attached.map(file => file.name), { ...answeredQuestions(doc), ...retryIntent ? { intent: retryIntent } : {} }, current.values, {
       from: draft.key }, stays ? null : card);
     if (!local) return 'rejected';
+    const view = useViewStore.getState();
+    expectWorkAfterSend(stays && !own && card && onScreen(card, card.taskId) && view.reader.pane === 'task'
+      && !view.image && !view.view ? card.taskId : undefined, current.values.requestId);
     // How it was sent (a swipe counts itself, as the gesture); and the sends kept on the card, auto-swipe being off.
     if (way === 'input') { countUse(by === 'key' ? 'send.key' : 'send.button'); if (stays) countUse('send.pinned'); }
     notify.dismiss(SEND_ERROR); setLong(false); setTall(false);
@@ -248,7 +265,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   }, []);
   // The button's short waits (serve reached again, the last message's admission) do not dim it; a press in one sends once
   // the wait ends, what was written then and no more: written on since, it is not sent (useSteadyControl). Having
-  // nothing to send shows at once.
+  // nothing to send shows at once, as does a draft storage that refuses writes, which lasts for the page.
   const steady = useSteadyControl(!canSend, writtenIn(draft.entry.values));
   const shownNow = useRef(shown);
   shownNow.current = shown;
@@ -257,35 +274,40 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   // The folded input uses this same sender and readiness gate, independently of the reader's current card.
   useEffect(() => {
     const action = canSend ? () => latestSend.current() : null;
-    useReaderSend.setState({ sendDraft: action });
-    return () => { if (useReaderSend.getState().sendDraft === action) useReaderSend.setState({ sendDraft: null }); };
+    useReaderSend.setState(state => state.sendDraft === action ? state : { sendDraft: action });
+    return () => { useReaderSend.setState(state => state.sendDraft === action ? { sendDraft: null } : state); };
   }, [canSend]);
   // An intent goes whatever is written or recorded in the input (canPost).
   const latestPost = useRef(post);
   latestPost.current = post;
   useEffect(() => {
     const action = canPost ? (intent: SentIntent, card: ReaderCard | null, text: string) => latestPost.current(intent, card, text) : null;
-    useReaderSend.setState({ post: action });
-    return () => { if (useReaderSend.getState().post === action) useReaderSend.setState({ post: null }); };
+    useReaderSend.setState(state => state.post === action ? state : { post: action });
+    return () => { useReaderSend.setState(state => state.post === action ? { post: null } : state); };
   }, [canPost]);
   const revision = useReaderSend(state => state.revision);
   // The card's open question as read, fixed when asked.
-  const { detail: cardDetail, assessment: cardAssessment } = useTaskDetail(cardTask);
-  const cardPeople = useReaderPeople(cardTask?.id ?? null);
   const cardQuestion = cardTask && userTurn(cardTask.ball)?.questionId;
-  const cardAsked = cardQuestion && cardAssessment.project ? cardDetail?.questions.find(each => each.id === cardQuestion && each.destination.kind === 'user')?.decide : undefined;
-  const readiness = canSend && activeCard ? readerSendReadiness(draft.doc, serverTasksFor(client) ?? [], cardAsked === undefined ? null : decideOf(cardAsked)) : null;
-  const answerTasks = readiness?.ready ? activeCard!.taskId : '';
+  const cardAsked = useReaderUserQuestion(root, cardTask?.id, cardQuestion)?.decide;
+  const readiness = canSend && activeCardId ? readerSendReadiness(draft.doc, serverTasksFor(client) ?? [], cardAsked === undefined ? null : decideOf(cardAsked)) : null;
+  const answerTasks = readiness?.ready ? activeCardId! : '';
   const missing = readiness?.missing ?? null;
   const missingKey = missing ? JSON.stringify(missing) : '';
   useEffect(() => {
     const action = answerTasks ? { tasks: answerTasks.split(' '), run: () => latestSend.current('finish') } : null;
-    useReaderSend.setState({ action, missing: missingKey ? JSON.parse(missingKey) : null });
-    return () => { if (useReaderSend.getState().action === action) useReaderSend.setState({ action: null, missing: null }); };
+    const nextMissing: MissingAnswer | null = missingKey ? JSON.parse(missingKey) : null;
+    useReaderSend.setState(state => {
+      const sameMissing = state.missing === nextMissing || !!state.missing && !!nextMissing && JSON.stringify(state.missing) === missingKey;
+      return state.action === action && sameMissing ? state : { action, missing: nextMissing };
+    });
+    return () => {
+      useReaderSend.setState(state => state.action === action && (action !== null || state.missing !== null) ? { action: null, missing: null } : state);
+    };
   }, [canSend, answerTasks, missingKey, revision]);
   const content = hasContent(draft.doc, files.attachments.attached);
   const narrow = useNarrow();
   const placeholder = useInputPlaceholder(draft.doc);
+  const newSnippets = useNewSnippets();
   // One height for the whole row (inputTool): its marks, the model and the round action stand on one centre line, 4px
   // apart under a pointer; a finger's 44px faces already keep their room. Too narrow for them all (large text on a
   // phone), what is at the end goes onto a line of its own, on the right, rather than the model narrowing to nothing.
@@ -308,7 +330,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           coordinator (data-frame-ground-self: the frame itself, not what is in it). */}
       <div data-composer-frame data-frame-ground-self={!own && !narrow || undefined} data-input-long={long || undefined} className={cn('relative flex min-h-0 flex-col border-hairline border-lit-line bg-raised', FRAME_ROUND, EXPAND_ROOM, files.frame.dropping && 'ring-2 ring-ink')}
         onPaste={files.onPaste}>
-        <div data-reading-column className={cn(COLUMN.body, 'flex min-h-0 flex-1 flex-col [&>[data-attachments]]:flex-none')}>
+        <div data-reading-column className={cn(COLUMN.body, 'flex min-h-0 flex-1 flex-col [&>[data-attachments]]:flex-none', CARDS_ROOM)}>
         {files.frame.files}
         {long && <button type="button" aria-label={t(tall ? 'input.shrink' : 'input.expand')} onMouseDown={e => e.preventDefault()} onClick={() => setTall(v => !v)} className="absolute top-3 right-3 z-1 grid size-6 narrow:top-4 narrow:right-4.5 pointer-coarse:top-4 pointer-coarse:right-4.5 place-items-center rounded-sm bg-raised text-muted hover:bg-hover"><Icon name={tall ? 'up' : 'expand'} className="size-3.5" /></button>}
         <LabelEditor draft={draft} catalog={catalog} disabled={recording || !writing} attaching={!files.attachments.disabled} placeholder={placeholder} onSend={() => void send('input', 'key')} tall={tall} onLong={setLong} editorRef={editor} partial={voice.partial ? { at: voice.at, text: voice.partial } : undefined} />
@@ -324,7 +346,9 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           {files.frame.attach}
           <button type="button" className={tool} disabled={!writing} aria-label={t('input.tasks')} onClick={() => typeTrigger(editor.current, '#')}><span className="cap-box">#</span></button>
           <button type="button" className={tool} disabled={!writing} aria-label={t('input.skills')} onClick={() => typeTrigger(editor.current, '/')}><span className="cap-box">/</span></button>
-          <button type="button" className={tool} disabled={!writing} aria-label={t('input.snippets')} onClick={() => typeTrigger(editor.current, ';')}><span className="cap-box">;</span></button>
+          <button type="button" className={cn(tool, 'relative')} disabled={!writing} aria-label={t(newSnippets ? 'input.snippetsNew' : 'input.snippets')} onClick={() => typeTrigger(editor.current, ';')}><span className="cap-box">;</span>
+            {/* A snippet an AI added that no list has shown yet: a dot at the mark's top right. */}
+            {newSnippets && <span data-snippets-new aria-hidden="true" className="absolute top-1 right-1 size-2 rounded-full bg-new narrow:top-2 narrow:right-2 pointer-coarse:top-2 pointer-coarse:right-2" />}</button>
           {/* Initial release: {voice.enabled && content && <VoiceInput voice={voice} disabled={unreachable} className={inputFinger} />} */}
           {/* The row's ground: on a computer it moves the coordinator (frame-hand.tsx). */}
           <span className={cn("min-w-0 flex-1 self-stretch narrow:flex-none pointer-coarse:flex-none", !own && !narrow && "cursor-grab touch-none [[data-coordinator-held]_&]:cursor-grabbing")} />
@@ -335,7 +359,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           {launch.ready && <span className="flex min-w-0 flex-1"><CoordinatorStatus next={launch.next} /></span>}
           <span className="flex flex-none">
           {/* Initial release: voice.enabled && !content ? <VoiceInput voice={voice} disabled={unreachable} round className={cn(inputSpeak, inputFinger)} /> : */}<Button type="submit" data-ask-send className={action}
-            aria-label={t('coordinatorCard.send')} title={closing ? t('coordinatorCard.clearingHint') : undefined} disabled={steady.disabled || !content} onClick={steady.press()}><Icon name="plane" className="size-4" /></Button>
+            aria-label={t('coordinatorCard.send')} title={closing ? t('coordinatorCard.clearingHint') : undefined} disabled={steady.disabled || !content || draft.unavailable} onClick={steady.press()}><Icon name="plane" className="size-4" /></Button>
           </span>
           </span>
         </div>}

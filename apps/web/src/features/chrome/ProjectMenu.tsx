@@ -92,7 +92,9 @@ export function ProjectMenu({ className, onOpen }: { className?: string; onOpen?
       <button ref={trigger} type="button" data-project-trigger aria-haspopup={onOpen ? "dialog" : "menu"} aria-expanded={onOpen ? undefined : open}
         aria-description={elsewhere ? t("home.turn", { ns: "tree" }) : undefined}
         onClick={() => onOpen ? onOpen() : setOpen((value) => !value)}
-        className="flex max-w-full min-w-0 items-center gap-1 rounded-sm text-left hover:bg-hover narrow:min-h-11">
+        className={cn("flex h-control-sm max-w-full min-w-0 items-center gap-1 rounded-md px-2 text-left hover:bg-hover aria-expanded:bg-hover narrow:h-11",
+          // Its words keep the line of the list's edge; its padding stands out past it, unless a menu button stands there (folded).
+          !onOpen && "-ms-2 max-w-[calc(100%+0.5rem)]")}>
         {headMark && <ProjectTile name={headMark.name} color={headMark.color} size={24} className="mr-2.5" />}
         <span className="relative flex min-w-0">
           <span dir="auto" className="min-w-0 cap-truncate">{name}</span>

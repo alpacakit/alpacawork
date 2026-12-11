@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import type { Task } from "@/data/types";
 import { readerHasTask } from "@/data/queries";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { readScheduler } from "@/data/read-scheduler";
@@ -10,15 +11,14 @@ import { untilLeaving } from "./departure";
 import { useViewStore } from "@/state/view-store";
 import { closeReaderStep } from "@/state/history-step";
 import { listNeighbours, useListNavigation } from "@/features/tree/list-navigation";
-import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, upNext, useSitting, useWaiting, type Answer, type Departure } from "./next-question";
+import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, upNext, useSitting, type Answer, type Departure } from "./next-question";
 
 /**
  * Kept once, by the reader: when an operation is admitted here, its copy leaves and the reader moves to the next
  * question (a step in the browser's history, so Back returns to the answered one and moves nothing again), or, with
  * none left, on the answered card saying so.
  */
-export function useMoveOn() {
-  const waiting = useWaiting();
+export function useMoveOn(waiting: readonly Task[]) {
   const sent = useSitting(state => state.sent);
   const selected = useViewStore(state => state.selected);
   useLayoutEffect(() => {
@@ -35,18 +35,27 @@ export function useMoveOn() {
 /**
  * Kept once, by the reader: what it reads ahead, told to the one read scheduler (read-scheduler). A task opened in it,
  * whichever way (a row, a link, Back), is read as it is opened, before the screen draws the opening; the next displayed
- * row and the next two cards an answer can bring forward are read after it. The reader's own Queries join these reads.
+ * row and the next two cards an answer can bring forward are read after the opening settles. The reader's own Queries join these reads.
  */
-export function useReaderReads() {
+export function useReaderReads(waiting: readonly Task[]) {
   const client = useQueryClient();
   const workspace = useWorkspaceStore();
-  useEffect(() => useViewStore.subscribe((view, before) => {
-    const id = view.reader.open ? view.selected : null;
-    if (!id || id === before.selected && before.reader.open && view.reader.pane === before.reader.pane) return;
-    if (!readerHasTask(client, workspace.getState(), id)) return;
-    readScheduler(client)?.opened(id, view.reader.pane === "task");
-  }), [client, workspace]);
-  const waiting = useWaiting();
+  useEffect(() => {
+    const stop = useViewStore.subscribe((view, before) => {
+      const id = view.reader.open ? view.selected : null;
+      if (!id) {
+        if (before.reader.open) readScheduler(client)?.closed();
+        return;
+      }
+      if (id === before.selected && before.reader.open && view.reader.pane === before.reader.pane) return;
+      if (!readerHasTask(client, workspace.getState(), id)) {
+        readScheduler(client)?.closed();
+        return;
+      }
+      readScheduler(client)?.opened(id, view.reader.pane === "task");
+    });
+    return () => { stop(); readScheduler(client)?.closed(); };
+  }, [client, workspace]);
   const selected = useViewStore(state => state.selected);
   const open = useViewStore(state => state.reader.open);
   const { order } = useSitting();
@@ -55,7 +64,12 @@ export function useReaderReads() {
   const targets = open && selected ? [listNeighbours(list.ids, selected).next,
     ...(inTurn ? upNext(order, waiting.map(task => task.id), selected).slice(0, 2) : [])] : [];
   const key = [...new Set(targets.filter((id): id is string => !!id))].join(" ");
-  useEffect(() => { if (key) readScheduler(client)?.next(key.split(" ")); }, [key, client]);
+  useEffect(() => {
+    const scheduler = readScheduler(client);
+    if (!scheduler || !key) return;
+    scheduler.next(key.split(" "));
+    return () => scheduler.next([]);
+  }, [key, selected, client]);
 }
 
 /**

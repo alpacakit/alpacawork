@@ -16,7 +16,7 @@ import type { IconName } from "./icon";
  *   stopped  Stop (a task stopped by hand)
  *   error    Error: a run that ended in one, a stretch that is stuck
  *   todo     Not started
- *   quiet    held, a review whose Run is still at work, and what is said in passing
+ *   quiet    held, a review that is not yet your turn, and what is said in passing
  *   aside    what a line says under its title (a list row's id, words and time), a step under the title in either theme
  *   late     past its estimate: in ink and a little heavier, not in a colour
  *   plain    ink
@@ -73,11 +73,11 @@ export function stateWord(state: TaskState, t: TFunction<"ui">): string {
 
 /**
  * What a Task's position (the server's taskPosition, the home list's section for it as a top row) says over its state:
- * Waiting is a pause, and Error says the error even on a Task whose state is still Working. The other positions keep the
- * Task's state look.
+ * Waiting is a pause, and Error says the error even on a Task whose state is still Working. Working says working even on a
+ * Task that has reported, while the Run that reported still runs. The other positions keep the Task's state look.
  */
-const POSITION_LOOK: Record<(typeof HOME_SECTIONS)[number], "state" | "error" | "pause"> =
-  { doing: "state", error: "error", review: "state", awaited: "pause", held: "state", todo: "state", done: "state" };
+const POSITION_LOOK: Record<(typeof HOME_SECTIONS)[number], "state" | "error" | "pause" | "doing"> =
+  { doing: "doing", error: "error", review: "state", awaited: "pause", held: "state", todo: "state", done: "state" };
 
 /** What a Task's look reads: its state, its ball and its row facts (null where the screen holds no row for it). */
 export type LookTask = Pick<Task, "state" | "ball"> & { rowFacts: Pick<Task["rowFacts"], "position" | "kind"> | null };
@@ -90,7 +90,8 @@ function saidAs(task: LookTask): { pause: true } | { pause: false; state: TaskSt
   const look = task.rowFacts?.position ? POSITION_LOOK[task.rowFacts.position] : "state";
   if (look === "pause") return { pause: true };
   if (look === "error") return { pause: false, state: "error", ball: null };
-  const state = task.state !== "held" && task.rowFacts?.kind?.kind === "question" ? "waiting" : task.state;
+  const own = look === "doing" ? "doing" : task.state;
+  const state = own !== "held" && task.rowFacts?.kind?.kind === "question" ? "waiting" : own;
   return { pause: false, state, ball: task.ball };
 }
 

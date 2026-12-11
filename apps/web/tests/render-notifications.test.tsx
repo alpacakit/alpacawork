@@ -1,14 +1,15 @@
+import { liveRunOf } from '@alpacawork/contract/control';
 /** Render delivery through the production adapter and real read/write callers. */
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { notifyManager, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { startI18n, i18n } from '@alpacawork/i18n';
-import { captureReadProof, serverReadFacts, readQuery, recordReadProof, getReadProof, subscribeReads } from '../src/data/read-model';
+import { captureReadProof, displayReadFacts, serverReadFacts, readQuery, recordReadProof, getReadProof, subscribeReads } from '../src/data/read-model';
 import { requestRead } from '../src/data/read-demand';
 import { receiveFullIndex, observeReadRefusals, resources, assessRead, showWrittenTask } from '../src/data/resources';
 import { useServerReadFacts } from '../src/data/use-read-facts';
-import { useTaskReadState, useReaderTask, useWriteDisabled, useReadState } from '../src/data/queries';
+import { useTaskReadState, useReaderTask, useWriteDisabled, useReadState, useTaskDetail, useTaskHistoryDisplay } from '../src/data/queries';
 import { bindWriteAccess, detailWriteBasis, rowWriteBasis, useConnection } from '../src/data/connection';
 import { requireWriteAccess } from '../src/data/client';
 import { queryClient } from '../src/data/query-client';
@@ -18,7 +19,7 @@ import { taskBaseline, NOTICE_VERSION } from '../src/data/notice-model';
 import { createWorkspaceStore, WorkspaceContext } from '../src/data/workspace-store';
 import { mapWorkspace } from '../src/data/map';
 import { indexPeople } from '../src/domain/people';
-import { headOf, dto, indexOf, tree, viewsOf, rowOf } from './fixtures';
+import { headOf, dto, filesOf, indexOf, tree, viewsOf, rowOf, run } from './fixtures';
 import { isReadDataImmutable, readDataSize } from '../src/data/read-json';
 
 const clients: QueryClient[] = [], stops: (() => void)[] = [];
@@ -51,6 +52,22 @@ afterEach(async () => {
   for (const client of clients.splice(0)) client.clear();
   queryClient.clear(); usePersonalSettings.setState(usePersonalSettings.getInitialState(), true);
   bindWriteAccess(queryClient); await tick(); vi.restoreAllMocks();
+});
+
+test.each([serverReadFacts, displayReadFacts])('workspace tasks can stay drawn while the feed publishes new work output', factsOf => {
+  const { client, index } = fixture(undefined, '/work', false);
+  const active = liveRunOf(run('R1', { state: 'running', endedAt: null }));
+  receiveFullIndex(client, { ...index, rev: index.rev + 1, runs: [active] });
+  const before = factsOf(client)!;
+  const activity = { at: active.createdAt, kind: 'output' as const, toolName: null, doing: null, context: null, latestStep: null,
+    note: { at: active.createdAt, text: 'latest output' } };
+  receiveFullIndex(client, { ...index, rev: index.rev + 2, runs: [{ ...active, activity }] });
+  const working = factsOf(client)!;
+  expect(working.tasks).toBe(before.tasks);
+  expect(working.runs[0]?.activity?.note?.text).toBe('latest output');
+  const tasks = index.tasks.map(row => row.id === 'T1' ? { ...row, title: 'Renamed' } : row);
+  receiveFullIndex(client, { ...index, rev: index.rev + 3, runs: [{ ...active, activity }], tasks });
+  expect(factsOf(client)?.tasks.find(row => row.id === 'T1')?.title).toBe('Renamed');
 });
 
 test('an actual GET retains immutable byte sizing after Query structural sharing', async () => {
@@ -238,8 +255,8 @@ test('actual facts, Reader, row gate, detail, personal/notice and useQuery share
   const store = createNoticeStore(); store.setState({ root: f.index.root, status: 'ready' });
   receipt(resources.notices(f.index.root).queryKey, { state: { version: NOTICE_VERSION, checkpoint: { at: '2026-10-20T00:00:00.000Z', tasks: {} }, reads: {} }, revision: f.index.person.notices });
   const index = f.index, baseline = store.getState();
-  const workspace = createWorkspaceStore({ ...mapWorkspace(index, { checkpoint: baseline.checkpoint!, reads: baseline.reads, firstSeen: baseline.firstSeen }), people: indexPeople(index), drawing: { root: index.root, restoredAt: null },
-    info: { root: index.root, rev: index.rev, checkpointAt: baseline.checkpoint!.at, writable: index.writable, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles,
+  const workspace = createWorkspaceStore({ ...mapWorkspace(index, { checkpoint: baseline.checkpoint!, reads: baseline.reads, firstSeen: baseline.firstSeen }), people: indexPeople(index), workingTurns: index.workingTurns, finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null },
+    info: { root: index.root, rev: index.rev, checkpointAt: baseline.checkpoint!.at, automationsVersion: index.automationsVersion, writable: index.writable, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles,
       attachmentBytes: index.attachmentBytes, projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } });
   const withWorkspace = ({ children }: any) => <QueryClientProvider client={queryClient}><WorkspaceContext value={workspace}>{children}</WorkspaceContext></QueryClientProvider>;
   const commits: any[] = [];
@@ -313,4 +330,79 @@ test('a render with new option functions tells no read reader; enabling an obser
   rerender({ enabled: false });
   await tick();
   expect(told).toBeGreaterThan(0);
+});
+
+test('useTaskDetail ignores files arrival before view and refreshing churn, and useTaskHistoryDisplay ignores fetching churn', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, networkMode: 'always' } } });
+  clients.push(client);
+  const value = tree({ root: '/detail', tasks: [dto({ id: 'T1' })] });
+  const index = indexOf(value), view = viewsOf(value)[0]!;
+  receiveFullIndex(client, index);
+  const mapped = mapWorkspace(index, { checkpoint: { at: new Date(0).toISOString(), tasks: {} }, reads: {}, firstSeen: new Map() });
+  const store = createWorkspaceStore({ ...mapped, people: indexPeople(index), workingTurns: index.workingTurns, finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null }, info: {
+    root: index.root, rev: index.rev, checkpointAt: new Date(0).toISOString(), automationsVersion: index.automationsVersion, writable: index.writable,
+    errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles,
+    attachmentBytes: value.attachmentBytes, projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
+    counts: index.counts, home: index.home,
+  } });
+  const task = mapped.tasks.find(each => each.id === 'T1')!;
+  const detailWrapper = ({ children }: any) => <QueryClientProvider client={client}>
+    <WorkspaceContext value={store}>{children}</WorkspaceContext>
+  </QueryClientProvider>;
+
+  let resolveView!: (res: Response) => void;
+  let resolveFiles!: (res: Response) => void;
+  let resolveHistory!: (res: Response) => void;
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(url => new Promise<Response>(resolve => {
+    const path = new URL(String(url), 'http://x').pathname;
+    if (path.endsWith('/view')) resolveView = resolve;
+    else if (path.endsWith('/files')) resolveFiles = resolve;
+    else if (path.endsWith('/history')) resolveHistory = resolve;
+    else resolve(Response.json({}));
+  }));
+
+  let detailRenders = 0;
+  let historyRenders = 0;
+  const detailHook = renderHook(() => { detailRenders++; return useTaskDetail(task, true); }, { wrapper: detailWrapper });
+  const historyHook = renderHook(() => { historyRenders++; return useTaskHistoryDisplay('/detail', 'T1', true); }, { wrapper: detailWrapper });
+  await tick();
+  const rendersBeforeFiles = detailRenders;
+
+  // Files arriving before view must not trigger a separate detail render.
+  await act(async () => {
+    resolveFiles(Response.json(filesOf(value.tasks[0]!)));
+    await tick();
+  });
+  expect(detailRenders).toBe(rendersBeforeFiles);
+
+  // View arriving delivers both detail and already-cached files together.
+  await act(async () => {
+    resolveView(Response.json(view));
+    await tick();
+  });
+  expect(detailHook.result.current.detail?.id).toBe('T1');
+  expect(detailHook.result.current.detail?.files).toEqual([]);
+  const settledDetailRenders = detailRenders;
+
+  // History arriving and subsequent History background refetches must not redraw useTaskDetail;
+  // once displayed, History background refetches must not redraw useTaskHistoryDisplay either.
+  await act(async () => {
+    resolveHistory(Response.json({ generation: index.generation, sourcePv: index.sourcePv, events: [], oldestKey: null, hasOlder: false, tasks: {} }));
+    await tick();
+  });
+  expect(detailRenders).toBe(settledDetailRenders);
+  expect(historyHook.result.current.display).toBe(true);
+  const settledHistoryRenders = historyRenders;
+  fetchSpy.mockImplementationOnce(() => new Promise<Response>(resolve => { resolveHistory = resolve; }));
+  await act(async () => {
+    const refetching = client.fetchQuery({ ...resources.history('/detail', 'T1'), staleTime: 0 });
+    await tick();
+    expect(detailRenders).toBe(settledDetailRenders);
+    expect(historyRenders).toBe(settledHistoryRenders);
+    resolveHistory(Response.json({ generation: index.generation, sourcePv: index.sourcePv, events: [], oldestKey: null, hasOlder: false, tasks: {} }));
+    await refetching;
+    await tick();
+  });
+  expect(detailRenders).toBe(settledDetailRenders);
+  expect(historyRenders).toBe(settledHistoryRenders);
 });

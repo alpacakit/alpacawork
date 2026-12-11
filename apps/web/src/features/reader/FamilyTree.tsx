@@ -16,8 +16,9 @@ import type { Task } from "@/data/types";
 import { childrenOf, pathTo, type TaskIndex } from "@/domain/tasks";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
-import { branchOpen, FAMILY_INDENT_CAP, familyShape, finishedChildren, hasChildren, openOn, shownChildren, type FamilyShape } from "./family";
+import { branchOpen, FAMILY_INDENT_CAP, FAMILY_LEVEL_CAP, familyShape, finishedChildren, hasChildren, openOn, shownChildren, type FamilyShape } from "./family";
 import type { PanelForm } from "./ReaderPanel";
+import { useReaderPanel } from "./reader-panel";
 import { useOrderWord } from "./StartOrder";
 import { PanelFirstRow } from "./PanelFirstRow";
 
@@ -53,6 +54,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
   });
   const [, redraw] = useState(0);
   const [scrolled, setScrolled] = useState(false);
+  const slot = useReaderPanel((state) => (form === "under" ? state.slot : null));
   const list = useRef<HTMLDivElement>(null);
   const focusNext = useRef<string | null>(null);
   // Going back to where the list was, until it is there or the person moves it themselves (a wheel, a touch, a press, a
@@ -64,7 +66,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
   // way to it opens, the way to the one before stays open), and its row is brought just into view if it is not; the list
   // does not jump to it.
   // Moved in the page with the reader's slot, the list is back at its top with no scroll to say so.
-  useEffect(() => { if (list.current) setScrolled(list.current.scrollTop > 0); });
+  useEffect(() => { if (list.current) setScrolled(list.current.scrollTop > 0); }, [form, root.id, current, slot]);
   const seen = useRef(current);
   if (seen.current !== current) { openOn(shape, current, index); seen.current = current; }
   useEffect(() => {
@@ -72,6 +74,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
     if (restoring.current || !box || !here) return;   // still being placed: placing brings it into view
     box.scrollTop += toSight(box, here);
     shape.position.scroll = box.scrollTop;
+    setScrolled(box.scrollTop > 0);
   }, [current, shape]);
 
   // Opened: once the surface has put the list on the screen (a sheet comes up after this draws), the list goes back to
@@ -98,6 +101,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
         box.scrollTop += row.top - view.top - (view.height - row.height) / 2;
       }
       shape.position.scroll = box.scrollTop;
+      setScrolled(box.scrollTop > 0);
     };
     const place = () => {
       const box = list.current;
@@ -153,7 +157,8 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
         : <PanelFirstRow data-family-head scrolled={scrolled} closeLabel={t("family.close")} onClose={onClose} className="pr-1.5">{row}</PanelFirstRow>}
       {open && <ul>
         {shown.map(branch)}
-        {finished && finished.count > 0 && <FinishedOf parent={task.id} joined={finished.joined} />}
+        {finished && finished.count > 0 && <FinishedOf parent={task.id} joined={finished.joined}
+          rows={finishedRows(finished.count, shown.length, rest, shape.more.has(task.id))} indent={Math.min(depth + 1, FAMILY_INDENT_CAP) * step} />}
         {rest > 0 && <li>
           <button type="button" data-family-more={task.id} onClick={() => { countUse('tree.more'); showRest(task.id); }}
             style={{ paddingLeft: Math.min(depth + 1, FAMILY_INDENT_CAP) * step + mark + 2 } as CSSProperties}
@@ -173,7 +178,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
     <div ref={list} onWheel={takeOver} onTouchMove={takeOver} onPointerDown={takeOver} onKeyDown={takeOver}
       onScroll={(event) => { setScrolled(event.currentTarget.scrollTop > 0); if (!restoring.current) shape.position.scroll = event.currentTarget.scrollTop; }}
       className={cn("isolate scroll-pt-9 overflow-auto overscroll-contain px-1.5 pb-1.5 narrow:scroll-pt-12", form === "under" ? "max-h-54" : "min-h-0 flex-1",
-        form === "sheet" && "pb-[max(0.5rem,env(safe-area-inset-bottom))]")}>
+        form === "sheet" && "pb-[max(0.5rem,var(--screen-foot))]")}>
       <ul aria-label={t("family.tree", { title: root.title })}>{branch(root)}</ul>
     </div>
   </div>;
@@ -219,12 +224,21 @@ function FamilyRow({ task, depth, here, indent, mark, fold, onPick }: {
 }
 
 /**
+ * The rows a branch's finished children add once read (shownChildren): all of them when its rest is shown, else theirs up
+ * to the level's cap, and the line for the rest when they first pass it. None when the level is full and that line stands.
+ */
+const finishedRows = (count: number, shown: number, rest: number, all: boolean) => {
+  if (all) return count;
+  const after = shown + rest + count;
+  return Math.min(after, FAMILY_LEVEL_CAP) - shown + (after > FAMILY_LEVEL_CAP && rest === 0 ? 1 : 0);
+};
+/**
  * A branch's finished children: the live index holds only the work still going, so an open branch reads its finished
  * children's pages, as the list's tree does (`resources.finished`); they join the index as they come and take their
  * places in ID order. A branch is small, so all its pages are read at once. Until the rows the server counts under the
  * branch (`joined`) are in the list, the branch is marked as still coming, for the list's way back to where it was.
  */
-function FinishedOf({ parent, joined }: { parent: string; joined: boolean }) {
+function FinishedOf({ parent, joined, rows, indent }: { parent: string; joined: boolean; /** As many as will come in at this level. */ rows: number; indent: number }) {
   const workspace = useWorkspaceInfo((info) => info.root);
   const options = resources.finished(workspace, parent);
   const page = useInfiniteQuery(options);
@@ -238,7 +252,7 @@ function FinishedOf({ parent, joined }: { parent: string; joined: boolean }) {
   if (read.error) return <li>
     <ReadFailure error={read.error} retry={read.retry} />
   </li>;
-  if (read.fetching) return <li data-family-loading><RegionSkeleton shape="rows" rows={1} /></li>;
+  if (read.fetching) return rows ? <li data-family-loading style={{ paddingLeft: indent }}><RegionSkeleton shape="familyRows" rows={rows} /></li> : <li data-family-loading hidden />;
   // Read, but its rows not yet in the list (they join the index a moment after): still coming, without a mark to see.
   return joined ? null : <li data-family-loading hidden />;
 }

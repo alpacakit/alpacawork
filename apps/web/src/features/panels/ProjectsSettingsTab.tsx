@@ -27,7 +27,9 @@ export function ProjectsSettingsTab() {
     <ul className="-mx-2 my-0 list-none p-0" data-projects-list>
       {projects.map((project) => <ProjectRow key={project.id} id={project.id} title={project.title} color={project.color} depth={project.depth} />)}
     </ul>
-    <Loadable query={shelf} skeleton={<RegionSkeleton shape="rows" rows={2} />} unwrapped
+    {/* Under the projects already listed, the archived ones (most often none) come in after them with nothing in their
+        place meanwhile: a placeholder there would most often only go away again. */}
+    <Loadable query={shelf} skeleton={projects.length ? null : <RegionSkeleton shape="rows" rows={2} />} unwrapped
       empty={projects.length ? null : <div data-projects-empty><Message tone="empty" title={t("archive.list.empty")} /></div>}>
       {(data) => {
         const rows = archivedRows(data.projects);

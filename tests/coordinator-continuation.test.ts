@@ -1,5 +1,5 @@
 import { test, type TestContext } from 'node:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -7,12 +7,14 @@ import { RunStore } from '@alpacawork/runs';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 import assert from 'node:assert/strict';
 import type { AiRow } from '@alpacawork/contract';
-import type { CoordinatorRunRecord } from '@alpacawork/contract/run';
+import { RUN_FILES, runFolder, type CoordinatorRunRecord } from '@alpacawork/contract/run';
 import { optionsBase } from '@alpacawork/contract/agent-adapters';
 import { resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 import { stringify } from 'yaml';
 import { coordinatorLaunchSnapshot, parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { automaticCoordinatorReset, coordinatorLaunchFor, coordinatorTurnNumber } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
+import { view } from '@alpacawork/backend/test-dist/coordinator/conversation-view.js';
+import { aiHolds } from '@alpacawork/backend/test-dist/runs/ai-holds.js';
 
 import { reserveCoordinatorReset, startCoordinatorReset } from '@alpacawork/backend/test-dist/coordinator/resets.js';
 
@@ -29,7 +31,7 @@ function historyFixture(t: TestContext) {
   const template = coordinatorLaunchSnapshot(baseline, 'sample', 'start', '/bin');
   assert.ok(template.ok);
   const db = store.connection;
-  return { db, history(observations: readonly Observation[]) {
+  return { db, store, history(observations: readonly Observation[]) {
     const id = randomUUID();
     const runs = store.write(tx => {
       const at = iso(0);
@@ -52,12 +54,38 @@ function historyFixture(t: TestContext) {
   }, write: store.write.bind(store) };
 }
 
+test('the coordinator view publishes the recorded cause when the diagnostic reports a different limit', t => {
+  const fixture = historyFixture(t);
+  const session = 'synthetic-session', message = 'Weekly usage limit reached';
+  const { id, runs: [run] } = fixture.history([{ row: { agent: 'sample', values: {} },
+    state: 'failed', started_at: iso(1000), ended_at: iso(2000), session: { provider: null, id: session },
+    availability: { cause: 'session_limit' } }]);
+  const folder = runFolder(fixture.store.root, run!.id);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, RUN_FILES.stdout), JSON.stringify({ type: 'result', session_id: session, is_error: true, result: message,
+    api_error: 'usage_limit_reached', api_error_params: { rate_limit_info: { rateLimitType: 'seven_day', resetsAt: 981244800 } } }) + '\n');
+  const [turn] = view(fixture.db, fixture.store, { id }, new Set(), []).turns;
+  assert.deepEqual(turn?.errorCause, { cause: 'session_limit' });
+  assert.deepEqual(turn?.failure, { message });
+});
+
 function observationFields({ state, started_at, ended_at, availability }: Observation) {
   return { state, started_at, ended_at, ...(availability ? { availability } : {}), reason: state === 'failed' ? 'exit' as const : null };
 }
 
+test('only a success that started after a limit was seen lifts it', t => {
+  const fixture = historyFixture(t), row = { agent: 'sample', values: {} };
+  const session = (id: string) => ({ provider: null, id });
+  // A success that ran beside the limited Run and started before its limit was seen says nothing of the limit.
+  fixture.history([
+    { row, state: 'failed', started_at: iso(1000), ended_at: iso(5000), session: session('a'), availability: { cause: 'session_limit' } },
+    { row, state: 'succeeded', started_at: iso(2000), ended_at: iso(3000), session: session('b'), availability: undefined }]);
+  assert.deepEqual(aiHolds(fixture.db, 60_000).map(hold => [hold.agent, hold.availability.cause]), [['sample', 'session_limit']]);
+  fixture.history([{ row, state: 'succeeded', started_at: iso(6000), ended_at: iso(7000), session: session('c'), availability: undefined }]);
+  assert.deepEqual(aiHolds(fixture.db, 60_000), []);
+});
+
 test('the next coordinator turn follows the saved order and the latest observed limits', t => {
-  const fixture = historyFixture(t);
   const row = (agent: string, model: string): AiRow => ({ agent, values: { model, effort: null } });
   const first = row('first', 'one'), second = row('second', 'two'), revised = row('second', 'one'), last = row('last', 'one');
   const task = row('task', 'two'), unavailable = row('unavailable', 'one');
@@ -89,7 +117,8 @@ test('the next coordinator turn follows the saved order and the latest observed 
     { name: 'the same AI cannot resume after ordinary failure', rows: [first, second], runs: [failed],
       selected: first, continued: null, following: [second], reset: 'unresumable' },
     { name: 'current fallback', rows: [first, second, last], runs: [limited, resumed], selected: second, continued: resumed, following: [last] },
-    { name: 'new row above the exhausted one', rows: [last, first, second], runs: [limited, resumed], selected: last, continued: null, following: [second], reset: 'recovered' },
+    // The held row stays among its reserves: whether it is still held is judged when this one fails.
+    { name: 'new row above the exhausted one', rows: [last, first, second], runs: [limited, resumed], selected: last, continued: null, following: [first, second], reset: 'recovered' },
     { name: 'moving an untried row first', rows: [last, second], runs: [resumed], selected: last, continued: null, following: [second], reset: 'recovered' },
     { name: 'new values for the same agent', rows: [revised, last], runs: [resumed], selected: revised, continued: null, following: [last], modelArg: 'one', reset: 'another_ai' },
     { name: 'a changed model that resume cannot pass starts a new session', profiles: startModelOnly, rows: [noEffort, last],
@@ -104,9 +133,12 @@ test('the next coordinator turn follows the saved order and the latest observed 
     { name: 'a success with equivalent effective values clears a limit behind the current head',
       profiles: suppressedEffort, rows: [low, second], runs: [run(1, low, 'session_limit'), run(2, high), run(3, second)],
       selected: low, continued: null, following: [second], reset: 'recovered' },
-    { name: 'an unrelated success leaves the limit in force',
+    { name: 'a success on another model of the same AI lifts its plan limit',
       rows: [first, second, last], runs: [limited, run(2, { ...first, values: { model: 'two', effort: null } }), resumed],
-      selected: second, continued: resumed, following: [last] },
+      selected: first, continued: null, following: [second, last], reset: 'recovered' },
+    { name: 'a model at capacity leaves the other models of the same AI usable',
+      rows: [first, { ...first, values: { model: 'two', effort: null } }, last], runs: [run(1, first, 'model_capacity')],
+      selected: { ...first, values: { model: 'two', effort: null } }, continued: null, following: [last], reset: 'fallback' },
     { name: 'queued work does not replace the running or answered predecessor', rows: [second, last],
       runs: [resumed, { ...run(3, last), state: 'queued' as const, started_at: null, ended_at: null }],
       selected: second, continued: resumed, following: [last] },
@@ -126,7 +158,8 @@ test('the next coordinator turn follows the saved order and the latest observed 
     const configured = Object.fromEntries(Object.entries(profiles ?? agents).map(([name, profile]) =>
       [name, enabled.has(name) ? profile : { ...profile, enabled: false }]));
     const settings = parseAgentsSettings(stringify({ agents: configured, aiStack: [task], coordinatorAiStack: rows }, { aliasDuplicateObjects: false }));
-    const history = fixture.history(runs);
+    // Limits are shared by the whole workspace, so each case starts from its own.
+    const fixture = historyFixture(t), history = fixture.history(runs);
     const next = coordinatorLaunchFor(fixture.db, settings, history.id, null, '/bin', now);
     assert.deepEqual(next.row, selected, name);
     if (next.row === null) {
@@ -189,19 +222,19 @@ test('the automatic reset uses a known fill', () => {
 });
 
 test('the DB decision keeps a plan limit only until the reported reset or the default cooldown', t => {
-  const fixture = historyFixture(t);
+  const fixture = historyFixture(t), other = historyFixture(t);
   const primary = { agent: 'first', values: {} }, spare = { agent: 'second', values: {} };
   const setting = { adapter: 'claude', command: process.execPath, params: {} };
   const config = parseAgentsSettings(stringify({ agents: { first: setting, second: setting }, coordinatorAiStack: [primary, spare] },
     { aliasDuplicateObjects: false }));
   const at = '2026-11-01T00:00:00Z', reset = '2026-11-01T00:10:00Z';
   const failed = { row: config.coordinatorAiStack![0]!, state: 'failed', started_at: at, ended_at: at, session: null } as const;
-  for (const [history, until] of [
-    [fixture.history([{ ...failed, availability: { cause: 'session_limit', resetsAt: reset } }]), Date.parse(reset)],
-    [fixture.history([{ ...failed, availability: { cause: 'session_limit' } }]), Date.parse(at) + 3_600_000],
+  for (const [workspace, history, until] of [
+    [fixture, fixture.history([{ ...failed, availability: { cause: 'session_limit', resetsAt: reset } }]), Date.parse(reset)],
+    [other, other.history([{ ...failed, availability: { cause: 'session_limit' } }]), Date.parse(at) + 3_600_000],
   ] as const) {
-    assert.equal(coordinatorLaunchFor(fixture.db, config, history.id, null, '/bin', until - 1).row?.agent, 'second');
-    assert.equal(coordinatorLaunchFor(fixture.db, config, history.id, null, '/bin', until).row?.agent, 'first');
+    assert.equal(coordinatorLaunchFor(workspace.db, config, history.id, null, '/bin', until - 1).row?.agent, 'second');
+    assert.equal(coordinatorLaunchFor(workspace.db, config, history.id, null, '/bin', until).row?.agent, 'first');
   }
 });
 

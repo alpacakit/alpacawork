@@ -69,7 +69,7 @@ export function projectTimePeople(people: PeopleIndex, lanes: readonly Lane[], h
 }
 
 /**
- * The ended Runs under each row, from the range the list reads now. Which row a Run is under is the tree's now, so strips
+ * The Runs under each row, from the range the list reads now. Which row a Run is under is the tree's now, so strips
  * kept from other ranges for their notes are not asked: one may still hold a Run under a parent its Task has left. A row
  * not read yet for this range keeps the last it was read with.
  */

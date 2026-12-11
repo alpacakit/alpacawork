@@ -392,7 +392,7 @@ test('agents still running from a release are never orphaned: uninstall refuses 
   const before = snapshot(f.home), busy = (pid: number) => new RegExp(`1 process started from ${literal(f.paths.releases)}: pid ${pid}\\)`);
   const first = await f.agent(release), out = await f.uninstall();
   assert.match(String(out.error), NOT_STARTED); assert.equal(out.shown, '', 'not asked to approve what would be refused');
-  assert.match(out.said, busy(first.pid)); assert.match(out.said, /Stop them on the screen .* or wait until they finish/);
+  assert.match(out.said, busy(first.pid)); assert.match(out.said, /Stop them in the app .* or wait until they finish/);
   assert.deepEqual(snapshot(f.home), before); assert.deepEqual(calls(f), ['observe']); assert.equal(f.service.running, true);
   await first.end();
 

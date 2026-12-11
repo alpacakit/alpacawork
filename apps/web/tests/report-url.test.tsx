@@ -41,7 +41,7 @@ afterEach(() => { cleanup(); history.replaceState(null, "", "/"); });
 const owner = { kind: "placement" as const, placementId: "P1" };
 const placement = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true, active: true, revision: 1,
   startedAt: "2026-10-10T09:00:00Z", endedAt: null, headRunId: null, runtime: { displayState: "idle" as const, reason: null,
-    sourceRunIds: [], runningCount: 0, queuedCount: 0, since: null, lastOutputAt: null, activityKind: null, toolName: null } };
+    sourceRunIds: [], runningCount: 0, queuedCount: 0, since: null } };
 const instruction = controlRequestSchema.parse({ id: "Q1", taskId: "T1", placementId: "P1", runId: "R1", aboutRunId: null, recipientRole: "owner",
   purpose: "instruction", author: { kind: "human" }, mode: "new", body: "First instruction\n\nInstruction continued", submittedAt: "2026-10-10T09:00:00Z",
   deliveryState: "queued" });
@@ -218,7 +218,7 @@ test.each([
     balls: waiting ? { T1: userBall("question", "L3", question.at, { questionId: "L3" }) } : {}, history: { T1: asking } }));
   await openAt("/?task=T1&event=log:T1:L3", data);
   expect(row("log:T1:L3").querySelector(":scope > [data-rail-line]")?.getAttribute("class")).toContain(waiting ? `bg-current ${TONE.turn}` : "bg-(--rail-ink)");
-  expect(row("log:T1:L3").querySelector("[data-rail-time] svg")?.getAttribute("class")).toContain(waiting ? TONE.turn : "text-(--tint)");
+  expect(row("log:T1:L3").querySelector("[data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain(waiting ? TONE.turn : "text-(--tint)");
   const history = projectTimeHistory(timeHistoryBase(data.tasks[0]!, data.people, recordNotes(data.people, (data.tasks[0]!).id)), Date.parse("2026-10-10T14:00:00Z"))!;
   const mark = laneMarks(history).find(each => each.event.key === "log:T1:L3");
   // On the list it is marked only while it waits on you; the column keeps it as a quiet row.
@@ -231,7 +231,7 @@ test("a progress report's line stays in its party's colour as its mark does, and
     history: { T1: historyFixture([{ id: "L3", kind: "comment", at: progress.at, state: "doing", title: "Checking" }]) } }));
   await openAt("/?task=T1&event=log:T1:L3", data);
   expect(row("log:T1:L3").querySelector(":scope > [data-rail-line]")?.getAttribute("class")).toContain("bg-(--rail-ink)");
-  expect(row("log:T1:L3").querySelector("[data-rail-time] svg")?.getAttribute("class")).toContain("text-(--tint)");
+  expect(row("log:T1:L3").querySelector("[data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("text-(--tint)");
   const history = projectTimeHistory(timeHistoryBase(data.tasks[0]!, data.people, recordNotes(data.people, (data.tasks[0]!).id)), Date.parse("2026-10-10T14:00:00Z"))!;
   expect(laneMarks(history)).toEqual([]);
 });
@@ -250,7 +250,7 @@ test('an old projected user question waits for History to reach its position, th
   let answer!: (response: Response) => void;
   vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { answer = resolve; }));
   await openAt('/?task=T1', data);
-  fireEvent.click(document.querySelector('[data-questions-bar] button')!);
+  act(() => useTimeView.getState().pick('T1', 'log:T1:Lold-question'));
   await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
   act(() => vi.advanceTimersByTime(500));
   expect(scrolled).toEqual([]);

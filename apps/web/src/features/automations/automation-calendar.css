@@ -1,0 +1,112 @@
+.automation-calendar .calendar-toolbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .5rem 1rem;
+  margin-block: .5rem .75rem;
+}
+
+.automation-calendar .ec {
+  color-scheme: inherit;
+  --ec-bg-color: var(--lit);
+  --ec-border-color: var(--line);
+  --ec-today-bg-color: color-mix(in oklab, var(--working) 7%, var(--lit));
+  --ec-now-indicator-color: var(--working);
+  --ec-popup-bg-color: var(--lit);
+  --ec-color-300: var(--line);
+  --ec-event-col-gap: .25rem;
+  font-size: var(--text-xs);
+}
+
+.automation-calendar .ec-main {
+  border-radius: var(--radius-md);
+}
+
+.automation-calendar :is(.ec-col-head, .ec-sidebar) {
+  color: var(--muted);
+}
+
+.automation-calendar .ec-col-head.ec-today {
+  color: var(--working);
+  font-weight: 600;
+}
+
+.automation-calendar .calendar-scheduled { --entry-color: var(--working); }
+.automation-calendar .calendar-done { --entry-color: var(--done); }
+.automation-calendar .calendar-failed { --entry-color: var(--error); }
+
+.automation-calendar .ec-event {
+  --ec-event-bg-color: color-mix(in oklab, var(--entry-color) 12%, var(--lit));
+  --ec-event-text-color: var(--ink);
+  --ec-border-color: transparent;
+  border-inline-start: 2px solid var(--entry-color);
+  cursor: pointer;
+  font-size: inherit;
+  line-height: 1.25;
+  padding: .2rem .25rem;
+  overflow: hidden;
+}
+
+.automation-calendar .ec-time-grid .ec-event {
+  /* The library clips the marker's inline height at midnight. Keep both lines readable. */
+  min-block-size: 2.25rem !important;
+}
+
+.automation-calendar .ec-event:is(:hover, :focus-visible) {
+  --ec-event-bg-color: color-mix(in oklab, var(--entry-color) 22%, var(--lit));
+}
+
+.automation-calendar .ec-event:focus-visible {
+  outline: 2px solid var(--entry-color);
+  outline-offset: -2px;
+}
+
+.automation-calendar .ec-event-body {
+  min-inline-size: 0;
+  gap: 0 .25rem;
+}
+
+.automation-calendar .ec-event-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.automation-calendar .ec-event-title {
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.automation-calendar .calendar-key {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+}
+
+.automation-calendar .calendar-key::before {
+  content: "";
+  inline-size: .5rem;
+  block-size: .5rem;
+  border-radius: 50%;
+  background: var(--entry-color);
+}
+
+@media (max-width: 700px) {
+  .automation-calendar .calendar-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .automation-calendar .calendar-period {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .automation-calendar .ec-day-grid .ec-event {
+    padding: .125rem;
+  }
+
+  .automation-calendar .ec-day-grid .ec-event-body {
+    flex-direction: column;
+  }
+}

@@ -3,20 +3,21 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Reader, type ReaderMode } from '../src/features/reader/Reader';
 import { useEveryTaskIndex } from '../src/data/queries';
+import { navigate } from '../src/lib/history';
 import { openScreenLink, useUrlBootstrap } from '../src/state/bootstrap';
 import { closeInput, openInput } from '../src/state/open-input';
-import { useViewStore } from '../src/state/view-store';
-import { TestWorkspace, narrowScreen, screenData, tree } from './fixtures';
+import { readerStartsWithHeading, useViewStore } from '../src/state/view-store';
+import { dto, historyFixture, TestWorkspace, narrowScreen, screenData, tree } from './fixtures';
 import { setupForms } from './forms-fixture';
 import { fakeNavigation, sessionHistory } from './navigation-fake';
 
 setupForms();
 afterEach(() => vi.unstubAllGlobals());
 function Bootstrap() { useUrlBootstrap(useEveryTaskIndex()); return null; }
-function mount(mode: ReaderMode, search = '?agent=1', Wrapper: typeof StrictMode | typeof Fragment = Fragment) {
+function mount(mode: ReaderMode, search = '?agent=1', Wrapper: typeof StrictMode | typeof Fragment = Fragment, data = screenData(tree())) {
   localStorage.removeItem('alpacawork.navigation.v2');
   history.replaceState(null, '', `/${search}`); sessionHistory(); fakeNavigation();
-  render(<Wrapper><TestWorkspace data={screenData(tree())}><Bootstrap />
+  render(<Wrapper><TestWorkspace data={data}><Bootstrap />
     <input aria-label="Next task" autoFocus />
     <button onClick={() => useViewStore.getState().openReader('T1')}>Open task</button>
     <Reader mode={mode} />
@@ -24,6 +25,7 @@ function mount(mode: ReaderMode, search = '?agent=1', Wrapper: typeof StrictMode
   return screen.getByRole('textbox', { name: 'Next task' }) as HTMLInputElement;
 }
 const title = () => document.querySelector('h2[data-reader-title="T1"]');
+const body = () => document.querySelector('[data-reading-column] [data-report-feed]');
 const preserve = (input: HTMLInputElement) => {
   expect(screen.getByRole('textbox', { name: 'Next task' })).toBe(input);
   expect(input.value).toBe('Next unsent task');
@@ -57,7 +59,83 @@ for (const mode of ['docked', 'sheet'] as const) {
       await waitFor(() => expect(document.activeElement).toBe(title()));
     } finally { narrow.restore(); }
   });
+
+  const openingPaint = mode === 'sheet' ? 'includes History' : 'shows the title and tabs before History';
+  test(`${mode}: the initial paint of a list opening ${openingPaint}`, async () => {
+    const narrow = narrowScreen(mode === 'sheet');
+    try {
+      mount(mode, '?agent=1', StrictMode);
+      const opener = screen.getByRole('button', { name: 'Open task' });
+      opener.focus(); fireEvent.click(opener);
+      expect(title()).not.toBeNull();
+      expect(document.querySelector('[data-reader-entries]')).not.toBeNull();
+      expect(Boolean(body())).toBe(mode === 'sheet');
+      await waitFor(() => expect(body()).not.toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(title()));
+    } finally { narrow.restore(); }
+  });
 }
+
+test('switching tasks or restoring a browser entry during the heading paint shows only the new History', async () => {
+  const narrow = narrowScreen(false);
+  try {
+    const data = screenData(tree({
+      tasks: [dto(), dto({ id: 'T2', title: 'Second task' })],
+      history: {
+        T1: historyFixture([{ id: 'L1', kind: 'comment', title: 'First history' }]),
+        T2: historyFixture([{ id: 'L2', taskId: 'T2', kind: 'comment', title: 'Second history' }]),
+      },
+    }));
+    const first = () => body()?.querySelector('[data-report-key="log:T1:L1"]');
+    const second = () => body()?.querySelector('[data-report-key="log:T2:L2"]');
+    mount('docked', '?agent=1', Fragment, data);
+    fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
+    expect(title()).not.toBeNull();
+    expect(body()).toBeNull();
+    act(() => useViewStore.getState().openReader('T2'));
+    expect(document.querySelector('h2[data-reader-title="T2"]')).not.toBeNull();
+    expect(second()).toBeTruthy();
+    expect(first()).toBeNull();
+    await move(() => history.back());
+    expect(title()).not.toBeNull();
+    expect(first()).toBeTruthy();
+    await move(() => history.forward());
+    expect(document.querySelector('h2[data-reader-title="T2"]')).not.toBeNull();
+    expect(second()).toBeTruthy();
+  } finally { narrow.restore(); }
+});
+
+test('Back from a closed reader brings History back with the heading', async () => {
+  const narrow = narrowScreen(false);
+  try {
+    const data = screenData(tree({ history: {
+      T1: historyFixture([{ id: 'L1', kind: 'comment', title: 'First history' }]),
+    } }));
+    mount('docked', '?agent=1', Fragment, data);
+    fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
+    expect(title()).not.toBeNull();
+    expect(body()).toBeNull();
+    // Keep a closed entry after the open one so Back can revisit it.
+    act(() => navigate(() => useViewStore.getState().closeReader(), { write: 'step' }));
+    expect(title()).toBeNull();
+
+    await move(() => history.back());
+    expect(title()).not.toBeNull();
+    expect(body()?.querySelector('[data-report-key="log:T1:L1"]')).toBeTruthy();
+    await move(() => history.forward());
+    expect(title()).toBeNull();
+  } finally { narrow.restore(); }
+});
+
+test('only a fresh, open History entry without a selected event stages its body', () => {
+  const reader = { ...useViewStore.getInitialState().reader, open: true, entry: 'fresh' } as const;
+  expect(readerStartsWithHeading({ reader, event: null })).toBe(true);
+  expect(readerStartsWithHeading({ reader, event: 'log:T1:L1' })).toBe(false);
+  expect(readerStartsWithHeading({ reader: { ...reader, pane: 'files' }, event: null })).toBe(false);
+  expect(readerStartsWithHeading({ reader: { ...reader, entry: 'switch' }, event: null })).toBe(false);
+  expect(readerStartsWithHeading({ reader: { ...reader, entry: 'navigation' }, event: null })).toBe(false);
+  expect(readerStartsWithHeading({ reader: { ...reader, open: false }, event: null })).toBe(false);
+});
 
 test('Back and Forward preserve input DOM, value and selection while using the active input focus rule', async () => {
   const narrow = narrowScreen(false);

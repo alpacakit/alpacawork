@@ -3,14 +3,17 @@
  * is asked for, and what the file did not do is said by line number, in both languages.
  */
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render as bareRender, screen, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { adapterCatalog, DEFAULT_LIMITS, type EnvironmentFile } from "@alpacawork/contract";
 import { AgentSettings } from "../src/features/panels/AgentSettings";
 import { newAgentDraft } from "../src/features/panels/agent-settings-draft";
 import { SettingsBody } from "../src/features/panels/SettingsDialog";
 import { queryClient } from "../src/data/query-client";
-import { screenData, TestWorkspace } from "./fixtures";
+import { screenData, TestWorkspace, WithQueries } from "./fixtures";
+
+// Drawn as the screen draws it, inside the queries' provider: an agent's mark reads the server settings.
+const render = (ui: Parameters<typeof bareRender>[0]) => bareRender(ui, { wrapper: WithQueries });
 
 const PATH = "/home/person/.config/alpacawork/env";
 beforeAll(() => { startI18n(); });
@@ -85,7 +88,8 @@ test.each([
   // With codex there already, the kind offered first when adding is claude, whose other way in is a key.
   const draft = { source: "{}", agents: [newAgentDraft("codex", "codex", "codex")] };
   const view = render(<TestWorkspace data={screenData()}><AgentSettings draft={draft} onChange={() => {}} environmentFile={PATH} /></TestWorkspace>);
-  fireEvent.click(screen.getByRole("button", { name: add }));
+  // Adding is offered beside the heading and after the list, as one control; the first opens it.
+  fireEvent.click(screen.getAllByRole("button", { name: add })[0]!);
   // The sign-in command is set in code inside the sentence, so the sentence is read whole.
   const sentence = (text: string) => screen.getByText((_, element) => element?.tagName === "P" && element.textContent === text);
   expect(sentence(withFile)).toBeTruthy();
@@ -94,6 +98,6 @@ test.each([
   // Until the server has said where its file is, only the sign-in is asked for: no place is guessed.
   view.unmount();
   render(<TestWorkspace data={screenData()}><AgentSettings draft={draft} onChange={() => {}} /></TestWorkspace>);
-  fireEvent.click(screen.getByRole("button", { name: add }));
+  fireEvent.click(screen.getAllByRole("button", { name: add })[0]!);
   expect(sentence(withoutFile)).toBeTruthy();
 });

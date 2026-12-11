@@ -23,11 +23,15 @@ export type BuiltinAdapterId = z.infer<typeof builtinAdapterIdSchema>;
 export type BridgeAdapterId = Exclude<BuiltinAdapterId, 'claude'>;
 export const LAUNCH_MODES = ['start', 'resume'] as const;
 export type LaunchMode = (typeof LAUNCH_MODES)[number];
+type LaunchValues = Readonly<Record<string, unknown>>;
+type LaunchModel = { modelId: string | null; effort: string | null };
 export type AdapterDescription = {
   id: BuiltinAdapterId;
   defaultParams: Readonly<Record<string, readonly string[]>>;
   prefix: readonly string[];
   options: Readonly<Record<LaunchMode, string>>;
+  /** Decode a model or effort that is not stored in the standard selection fields. */
+  readLaunchModel?: (values: LaunchValues) => LaunchModel;
   /** Values supplied by the adapter/session policy, independent of edited options.
    * Claude owns an assigned session; bridges discover it on start and receive it on resume.
    * All use stdin for instructions, so prompt/prompt_file are never option variables here.
@@ -40,6 +44,9 @@ export type AdapterDescription = {
   auth: { args: readonly string[]; ready: number; signedOut: number; nextAction: string } | null;
   /** Whether it reports its account's plan limits without a conversation (the backend adapter's `limits`; a bridge's `--limits`). */
   limits: boolean;
+  /** The model prefix of the plan those limits belong to, when they cover only its models: they hold no stack row that
+   * names another model. Absent: they cover every model. */
+  limitsModelPrefix?: string;
   /** Whether it compacts a conversation on request (with the conversation's own model), whether it takes words on what
    * the summary should keep in focus, and whether it needs a chosen model (not its automatic choice) to compact. Null: it
    * cannot, and a request to compact one of its conversations is refused. */
@@ -51,11 +58,13 @@ export type AdapterDescription = {
 };
 const bridge = <Id extends BridgeAdapterId>(id: Id, defaultParams: AdapterDescription['defaultParams'], start: string, resume: string,
   referenceUrl: string, defaultEnv: readonly string[] = [], fixedEnv: readonly string[] = [],
-  overrides: Partial<Pick<AdapterDescription, 'command' | 'auth' | 'limits' | 'compaction' | 'contextDefaults'>> = {}): AdapterDescription & { id: Id } =>
+  overrides: Partial<Pick<AdapterDescription, 'command' | 'auth' | 'limits' | 'limitsModelPrefix' | 'compaction' | 'contextDefaults' | 'readLaunchModel'>> = {}): AdapterDescription & { id: Id } =>
   ({ id, command: id, auth: null, limits: false, compaction: { instructions: true, needsModel: false }, contextDefaults: {}, ...overrides, defaultParams, prefix: ['alpacawork-agent', id], options: { start, resume },
     system: { start: ['result'], resume: ['result', 'session'] }, fixedEnv, defaultEnv, referenceUrl });
 const me = '[--model {model}] [--effort {effort}]';
 const result = '-o {result}';
+const text = (value: unknown) => typeof value === 'string' ? value.trim() || null : null;
+const selectedModel = (values: LaunchValues): LaunchModel => ({ modelId: text(values.model), effort: text(values.effort) });
 
 export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescription & { id: Id } }> = {
   claude: {
@@ -92,7 +101,7 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
   // Grok 4.7 defaults to high; leave room for the CLI's configured effort.
   grok: bridge('grok', { model: ['grok-4.7'], effort: ['-', 'high', 'low', 'medium', 'xhigh'] },
     `${me} ${result}`, `${me} ${result} --session {session}`, 'https://docs.x.ai/build/cli/reference', ['XAI_API_KEY'], ['GROK_HOME'],
-    { compaction: { instructions: false, needsModel: false } }),
+    { limits: true, compaction: { instructions: false, needsModel: false } }),
   agy: bridge('agy', {
     model: ['gemini-4-hydrogen', 'gemini-4-neon'], effort: ['medium', 'low', 'high', 'xhigh'],
   }, `${me} ${result}`, `${me} ${result} --conversation {session}`, 'https://antigravity.google/docs/cli/headless', [], [],
@@ -113,7 +122,11 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
   opencode: bridge('opencode', { model: [] }, `[--model {model}] ${result}`, `[--model {model}] ${result} --session {session}`,
     'https://opencode.ai/docs/cli/commands/#run', [],
     ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME'],
-    { compaction: null }),
+    { limits: true, limitsModelPrefix: 'opencode-go/', compaction: null,
+      readLaunchModel: values => {
+        const [model, variant] = text(values.model)?.split('#', 2) ?? [];
+        return { modelId: text(model), effort: text(variant) };
+      } }),
 };
 // Keep descriptors immutable even when imported by a mutable form draft.
 for (const adapter of Object.values(AGENT_ADAPTERS)) {
@@ -127,6 +140,13 @@ for (const adapter of Object.values(AGENT_ADAPTERS)) {
 }
 Object.freeze(AGENT_ADAPTERS);
 export const defaultParamKeys = (id: BuiltinAdapterId): string[] => Object.keys(AGENT_ADAPTERS[id].defaultParams);
+
+/** Display facts derived from a launch snapshot, without changing the choices sent to the agent. */
+export function launchModelAndEffort({ adapter, values }: { adapter: string | null; values: LaunchValues }): LaunchModel {
+  const read = adapter !== null && Object.hasOwn(AGENT_ADAPTERS, adapter)
+    ? AGENT_ADAPTERS[adapter as BuiltinAdapterId].readLaunchModel : undefined;
+  return (read ?? selectedModel)(values);
+}
 
 /** SHA-256 lowercase hex of UTF-8 JSON.stringify([default start, default resume]).
  * A content fingerprint, not a runtime protocol or trust version.

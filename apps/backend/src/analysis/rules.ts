@@ -1,5 +1,6 @@
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { decisionEntries } from '../control/recorded-verdicts.js';
-import type { AnalysisUnitValues } from '@alpacawork/contract/analysis';
+import type { AnalysisJudgment, AnalysisUnitValues, AnalysisWaitKind } from '@alpacawork/contract/analysis';
 import { isReviewMark, runUsage, runUsageMs, totalTokenCounters, type RunContribution } from '@alpacawork/contract';
 import type { RunRecord, RunUsage } from '@alpacawork/contract/run';
 import { isRequestLog, speaksForUser, type TaskState, type TaskBaseState } from '@alpacawork/raw';
@@ -47,9 +48,8 @@ export function firstConversations(launches: Iterable<Launch>): Set<string> {
 }
 
 export function modelRun(run: Pick<RunEvidence, 'id' | 'agent' | 'launch'>): ModelRun {
-  const { model, effort } = run.launch.values;
-  return { id: run.id, agent: run.agent,
-    model: typeof model === 'string' ? model : null, effort: typeof effort === 'string' ? effort : null };
+  const { modelId: model, effort } = launchModelAndEffort(run.launch);
+  return { id: run.id, agent: run.agent, model, effort };
 }
 
 export { prLinks } from '../references.js';
@@ -102,14 +102,27 @@ export function userQuestions(log: readonly TaskLog[]): UserQuestion[] {
   });
 }
 
-/**
- * How a unit went, from its own log and the user's questions of its whole subtree (`questions`). A review round is a
- * submit for review or a question to the user that asks to take a result as it is; an instruction that came in place of
- * the answer to such a question is rework, as an instruction at review is.
- */
-export function taskOutcome(log: readonly TaskLog[], state: TaskBaseState, createdAt: string, questions: readonly UserQuestion[] = []) {
-  const initial = log.find(instruction);
-  const requestedAt = normalized(initial?.at ?? log.find(entry => entry.kind === 'created')?.at ?? createdAt);
+export type Judgment = { kind: AnalysisJudgment; at: number };
+
+/** The user's judgments on one task, dated by each action, including those taken after a task was reopened. */
+export function userJudgments(log: readonly TaskLog[], questions: readonly UserQuestion[]): Judgment[] {
+  const judgments: Judgment[] = [];
+  for (const question of questions) {
+    const at = question.answered ? question.to : question.replacedAt;
+    if (at !== null) judgments.push({ kind: 'answers', at });
+  }
+  for (const entry of log) {
+    if (accepts(entry)) judgments.push({ kind: 'accepts', at: Date.parse(entry.at) });
+    else if (sendBack(entry)) judgments.push({ kind: 'sendBacks', at: Date.parse(entry.at) });
+    else if (entry.kind === 'reported' && entry.stage?.action !== 'unhold' && speaksForUser(entry.actor) &&
+      (entry.toState === 'stopped' || entry.toState === 'held') && entry.fromState !== entry.toState)
+      judgments.push({ kind: 'stops', at: Date.parse(entry.at) });
+  }
+  return judgments;
+}
+
+/** The first acceptance or the most recent transition into the current terminal state. */
+export function taskEnd(log: readonly TaskLog[], state: TaskBaseState) {
   const acceptedIndex = log.findIndex(accepts);
   const acceptedAt = acceptedIndex < 0 ? null : normalized(log[acceptedIndex]!.at);
   let stoppedAt: string | null = null, doneAt: string | null = null;
@@ -124,6 +137,18 @@ export function taskOutcome(log: readonly TaskLog[], state: TaskBaseState, creat
       }
       base = next;
     }
+  return { acceptedIndex, acceptedAt, stoppedAt, doneAt, finishedAt: acceptedAt ?? stoppedAt };
+}
+
+/**
+ * How a unit went, from its own log and the user's questions of its whole subtree (`questions`). A review round is a
+ * submit for review or a question to the user that asks to take a result as it is; an instruction that came in place of
+ * the answer to such a question is rework, as an instruction at review is.
+ */
+export function taskOutcome(log: readonly TaskLog[], state: TaskBaseState, createdAt: string, questions: readonly UserQuestion[] = []) {
+  const initial = log.find(instruction);
+  const requestedAt = normalized(initial?.at ?? log.find(entry => entry.kind === 'created')?.at ?? createdAt);
+  const { acceptedIndex, acceptedAt, stoppedAt, doneAt, finishedAt } = taskEnd(log, state);
   const finishIndex = acceptedIndex < 0 ? log.length : acceptedIndex + 1;
   const stopTime = stoppedAt === null ? Infinity : Date.parse(stoppedAt);
   const finishTime = Date.parse(acceptedAt ?? stoppedAt ?? doneAt ?? '') || Infinity, requestTime = Date.parse(requestedAt);
@@ -159,7 +184,7 @@ export function taskOutcome(log: readonly TaskLog[], state: TaskBaseState, creat
   }
   const passed = acceptedAt !== null && reviews <= 1 &&
     !instructions.sendBacks && !instructions.instructionsAtReview && !instructions.instructionsAfterAccept;
-  return { requestedAt, acceptedAt, stoppedAt, doneAt, finishedAt: acceptedAt ?? stoppedAt, passed, submits: reviews + rounds.length,
+  return { requestedAt, acceptedAt, stoppedAt, doneAt, finishedAt, passed, submits: reviews + rounds.length,
     instructions, rework,
     leadMs: acceptedAt === null ? null : Math.max(0, Date.parse(acceptedAt) - Date.parse(requestedAt)),
     outcome: acceptedAt ? passed ? 'passed' as const : 'reworked' as const : stoppedAt ? 'stopped' as const
@@ -209,10 +234,11 @@ export function unitMarks(log: readonly TaskLog[], from: number, to: number): An
 }
 
 type Boundary = { state?: TaskState; questions: number; own: number; accepting: number; runs: number };
-export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], descendants: readonly UserQuestion[],
-  runs: readonly Launch[], from: number, to: number, now: number) {
-  const time = emptyClock(), band: AnalysisUnitValues['band'] = [];
-  if (to <= from) return { time, band, waits: [] as Interval[] };
+type ClockPart = Interval & { part: keyof Clock; state: TaskState; askingOwn: number; since: number | null };
+
+function* clockParts(log: readonly TaskLog[], own: readonly UserQuestion[], descendants: readonly UserQuestion[],
+  runs: readonly Launch[], from: number, to: number, now: number): Generator<ClockPart> {
+  if (to <= from) return;
   const cuts = new Map<number, Boundary>();
   const at = (t: number) => {
     const previous = cuts.get(t);
@@ -240,7 +266,7 @@ export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], de
   for (const run of runs) add({ from: run.started, to: run.started + runUsageMs(run, now) }, 'runs');
   const ordered = [...cuts].sort(([a], [b]) => a - b);
   let state: TaskState = 'todo', asking = 0, askingOwn = 0, accepting = 0, active = 0;
-  const waits: Interval[] = [];
+  let since: number | null = null;
   for (let i = 0; i + 1 < ordered.length; i++) {
     const [start, point] = ordered[i]!, end = ordered[i + 1]![0];
     state = point.state ?? state;
@@ -248,11 +274,20 @@ export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], de
     // A question asking to take a result as it is is a review, as a submit for review is.
     const part = state === 'waiting' ? 'review' : state !== 'doing' ? 'other'
       : accepting > 0 ? 'review' : asking + askingOwn > 0 ? 'answer' : active > 0 ? 'ai' : 'other';
+    since = part === 'review' || part === 'answer' ? since ?? start : null;
+    yield { from: start, to: end, part, state, askingOwn, since };
+  }
+}
+
+export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], descendants: readonly UserQuestion[],
+  runs: readonly Launch[], from: number, to: number, now: number) {
+  const time = emptyClock(), band: AnalysisUnitValues['band'] = [], waits: Interval[] = [];
+  for (const { from: start, to: end, part, state, askingOwn, since } of clockParts(log, own, descendants, runs, from, to, now)) {
     time[part] += end - start;
-    if (part === 'review' || part === 'answer') {
+    if (since !== null) {
       const last = waits.at(-1);
-      if (last?.to === start) last.to = end;
-      else waits.push({ from: start, to: end });
+      if (last?.from === since) last.to = end;
+      else waits.push({ from: since, to: end });
     }
     const kind = state === 'waiting' || state === 'doing' && askingOwn > 0 ? 'yours' : state === 'doing' ? 'doing' : 'paused';
     const previous = band.at(-1);
@@ -260,6 +295,21 @@ export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], de
     else band.push({ from: iso(start), to: iso(end), kind });
   }
   return { time, band, waits };
+}
+
+/** Half-open wait segments. A change of wait kind keeps the start of the uninterrupted wait. */
+export type UserWait = Interval & { kind: AnalysisWaitKind; since: number };
+
+export function userWaits(log: readonly TaskLog[], own: readonly UserQuestion[], descendants: readonly UserQuestion[],
+  from: number): UserWait[] {
+  const waits: UserWait[] = [];
+  for (const { from: start, to, part, since } of clockParts(log, own, descendants, [], from, Infinity, Infinity)) {
+    if (since === null || part !== 'review' && part !== 'answer') continue;
+    const last = waits.at(-1);
+    if (last?.to === start && last.kind === part) last.to = to;
+    else waits.push({ from: start, to, kind: part, since });
+  }
+  return waits;
 }
 
 /**

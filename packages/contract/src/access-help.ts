@@ -34,6 +34,37 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'field.use': [{ label: 'Project fields (Task here means the project)', action: { name: 'field.use' },
     task: { kind: 'project', id: 'T1', parentId: null, project: 'T1' } }],
   'task.file-get': readUp,
+  'automation.types': [{ label: 'Read SDK types and examples', action: { name: 'automation.types' } }],
+  'automation.pull': [{ label: 'Read source files', action: { name: 'automation.pull' } }],
+  'automation.versions': [{ label: 'Read saved versions', action: { name: 'automation.versions' } }],
+  'automation destination.list': [{ label: 'Read named destinations', action: { name: 'automation.destination.list' } }],
+  'automation.save': [{ label: 'Save version', action: { name: 'automation.save' } }],
+  'automation.review': [{ label: 'Review version', action: { name: 'automation.review' } }],
+  'automation.rename': [{ label: 'Rename', action: { name: 'automation.rename' } }],
+  'automation.get': [{ label: 'Read automation', action: { name: 'automation.get' } }],
+  'automation.list': [{ label: 'List automations', action: { name: 'automation.list' } }],
+  'automation.calendar': [{ label: 'Read calendar', action: { name: 'automation.calendar' } }],
+  'automation run.list': [{ label: 'Read runs', action: { name: 'automation.run.list' } }],
+  'automation run.get': [{ label: 'Read one run', action: { name: 'automation.run.get' } }],
+  'automation.preview': [{ label: 'Preview a trial', action: { name: 'automation.preview' } }],
+  'automation.try': [{ label: 'Try an automation', action: { name: 'automation.try' } }],
+  'automation.new': [{ label: 'Create draft', action: { name: 'automation.new' } }],
+  'automation.enable': [{ label: 'Enable', action: { name: 'automation.enable' } }],
+  'automation.disable': [{ label: 'Disable', action: { name: 'automation.disable' } }],
+  'automation.restore': [{ label: 'Restore a saved version as the draft', action: { name: 'automation.restore' } }],
+  'automation.signal': [{ label: 'Send signal', action: { name: 'automation.signal' } }],
+  'automation.input': [{ label: 'Read run input', action: { name: 'automation.input' } }],
+  'automation destination.set': [
+    { label: 'Enter the private HTTPS destination directly', action: { name: 'automation.destination.set' } },
+    { label: 'Set the destination from a delivered screen message', action: { name: 'automation.destination.set.from_request' } },
+  ],
+  'automation hook.get': [{ label: 'Read the private HTTP hook URL', action: { name: 'automation.hook.get' } }],
+  'automation hook.new': [{ label: 'Create HTTP hook', action: { name: 'automation.hook.new' } }],
+  'automation hook.rotate': [{ label: 'Replace HTTP hook key', action: { name: 'automation.hook.rotate' } }],
+  'automation hook.delete': [{ label: 'Remove HTTP hook', action: { name: 'automation.hook.delete' } }],
+  'automation run.stop': [{ label: 'Stop a run', action: { name: 'automation.run.stop' } }],
+  'automation run.now': [{ label: 'Run once now', action: { name: 'automation.run.now' } }],
+  'automation.delete': [{ label: 'Delete', action: { name: 'automation.delete' } }],
   'analysis.tasks': readTree, 'analysis.usage': readTree,
   'analysis.list': readTree, 'analysis.task': readTree, 'analysis.turns': readTree,
   'analysis.changes': readTree, 'analysis.trace': readUp, 'analysis.findings': readUp, 'analysis.at': readUp,
@@ -98,8 +129,8 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'settings.set': [{ label: 'Save one of the person\'s settings', action: { name: 'settings.set' } }],
   'coordinator message.set': [{ label: 'Set the Tasks of a message', action: { name: 'coordinator.message' } }],
   'checklist.list': readUp, 'checklist.get': readUp, 'task checklist.get': read,
-  'checklist.set': [{ label: 'Register a check in this project', action: { name: 'check.register' } },
-    { label: 'Change a check (--check)', action: { name: 'check.manage' } }],
+  'checklist.set': [{ label: 'Register a check in this project, or change one of its checks (--check)', action: { name: 'check.register' } },
+    { label: 'Change a global check (--check)', action: { name: 'check.manage' } }],
   'checklist folder.set': [{ label: 'Create a folder in this project', action: { name: 'check.register' } }],
   'checklist.promote': [{ label: 'Promote a source from this project along with other project checks', action: { name: 'check.register' } }],
   'checklist.follow': [{ label: 'Start following a global check in this project (--to)', action: { name: 'check.register' } },
@@ -110,9 +141,10 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
     ['task checklist.' + name, [{ label: 'Manage the task checklist', action: { name: 'checklist.manage' } }]])),
   ...Object.fromEntries(['ok', 'ng', 'test'].map(name =>
     ['task checklist.' + name, [{ label: 'Send a result', action: { name: 'checklist.result' } }]])),
-  'snippet.list': [{ label: 'List or search snippets', action: { name: 'snippet.read' } }],
+  'snippet.list': [{ label: 'List or search snippets', action: { name: 'snippet.list' } }],
   'snippet.get': [{ label: 'Read the full text of snippets', action: { name: 'snippet.read' } }],
-  'snippet.set': [{ label: 'Add or change a snippet', action: { name: 'snippet.set' } }],
+  'snippet.set': [{ label: 'Add a snippet', action: { name: 'snippet.add' } },
+    { label: 'Change a snippet', action: { name: 'snippet.set' } }],
   'snippet.delete': [{ label: 'Delete a snippet', action: { name: 'snippet.set' } }],
   'workspace.returns': [{ label: 'Retry returns', action: { name: 'admin' } }],
   'workspace.init': [{ label: 'Local administration', action: { name: 'admin' } }],
@@ -125,6 +157,7 @@ const run = (taskId: string, worker = false): Caller => ({ kind: 'run', taskId,
   runId: `R${taskId.slice(1)}`, placementId: `P${taskId.slice(1)}`, role: worker ? 'worker' : 'owner', responsible: !worker });
 const callers = {
   human: { kind: 'human' }, coordinator: { kind: 'coordinator', source: 'claude', conversation: 'S1' },
+  screenCoordinator: { kind: 'coordinator', source: 'screen', provider: 'claude', conversation: 'S1', runId: 'R1' },
   own: run('T3'), parent: run('T2'), member: run('T3', true), other: run('T4'), asked: run('T5'), foreign: run('T20'),
 } satisfies Record<string, Caller>;
 type Person = keyof typeof callers;
@@ -141,11 +174,14 @@ function permits(item: Example, person: Person, ownHeld: boolean): boolean {
 }
 function peopleText(people: readonly Person[], item: Example): string {
   const remaining = new Set(people), text: string[] = [];
-  if (remaining.has('human') && remaining.has('coordinator')) {
-    text.push(SEAT_TEXT.user); remaining.delete('human'); remaining.delete('coordinator');
+  if (remaining.has('human') && remaining.has('coordinator') && remaining.has('screenCoordinator')) {
+    text.push(SEAT_TEXT.user);
+    remaining.delete('human'); remaining.delete('coordinator'); remaining.delete('screenCoordinator');
   }
   if (remaining.has('human')) { text.push(SEAT_TEXT.human); remaining.delete('human'); }
-  if (remaining.has('coordinator')) { text.push('the coordinator'); remaining.delete('coordinator'); }
+  if (remaining.has('coordinator') && remaining.has('screenCoordinator')) {
+    text.push('the coordinator'); remaining.delete('coordinator'); remaining.delete('screenCoordinator');
+  }
   const runs: Person[] = ['own', 'parent', 'member', 'other', ...(item.asked ? ['asked' as const] : [])];
   if (runs.every(person => remaining.has(person))) {
     text.push(remaining.has('foreign') ? SEAT_TEXT.run
@@ -158,7 +194,8 @@ function peopleText(people: readonly Person[], item: Example): string {
   } else if (remaining.has('own') && remaining.has('member')) {
     text.push(SEAT_TEXT.placement); remaining.delete('own'); remaining.delete('member');
   }
-  const labels: Record<Person, string> = { human: SEAT_TEXT.human, coordinator: 'the coordinator', own: SEAT_TEXT.own,
+  const labels: Record<Person, string> = { human: SEAT_TEXT.human, coordinator: 'the coordinator in an outside conversation',
+    screenCoordinator: SEAT_TEXT.screen_coordinator, own: SEAT_TEXT.own,
     parent: SEAT_TEXT.parent, member: 'a member Run of this Task', other: 'another Run in this project',
     foreign: 'a Run in another project', asked: SEAT_TEXT.own.replace('the Task', 'the addressed Task') };
   for (const person of remaining) text.push(labels[person]);
@@ -185,7 +222,7 @@ export function accessHelp(command: string): string {
   if (command === 'coordinator memo.get' || command === 'coordinator memo.set')
     return `\nAccess: Only ${SEAT_TEXT.screen_coordinator} in the open conversation.`;
   if (command === 'coordinator reply.get') return `\nAccess: ${replyAccess.help}`;
-  if (command === 'operation.get') return `\nAccess: ${operationReadHelp}\n  Referenced Tasks: only ${permissionText({ label: 'Referenced Tasks', action: operationReadActions(['T3'])[0]!.action })}.\n  No Task: only ${permissionText({ label: 'No Task', action: operationReadActions([])[0]!.action })}.`;
+  if (command === 'operation.get') return `\nAccess: ${operationReadHelp}\n  Referenced Tasks: only ${permissionText({ label: 'Referenced Tasks', action: operationReadActions(['T3'])[0]!.action })}.\n  Other receipts: only ${permissionText({ label: 'Other receipts', action: operationReadActions([])[0]!.action })}.`;
   const examples = accessExamples[command];
   if (!examples) throw new Error(`No access description for ${command}`);
   const groups = new Map<string, string[]>();
@@ -202,6 +239,8 @@ export function accessHelp(command: string): string {
     if (index >= 0) lines[index] += ' ' + urgentRecipient.help.replace('--urgent: ', '');
   }
   if (command === 'task.update') lines.push('  Every changed field must be allowed.');
+  if (['automation.get', 'automation.list', 'automation.calendar', 'automation run.list', 'automation run.get', 'automation.preview'].includes(command))
+    lines.push('  A Run reads automations and runs only in its own project.');
   if (command.startsWith('analysis.')) lines.push("  A Run's analysis is restricted to its own project.");
   if (command === 'task.list') lines.push('  A Run\'s tree is restricted to its own project.');
   if (command === 'run.list') lines.push('  A Run lists only its own project\'s Task Runs, and its --under must be in that project. ' +
@@ -212,7 +251,7 @@ export function accessHelp(command: string): string {
 }
 
 /** Exhaustiveness evidence: every real act is explained by a CLI example, or explicitly has no CLI. */
-const nonCliActs: readonly Act[] = ['screen', 'coordinator.screen', 'coordinator.memo', 'runtime', 'update.review', 'update.confirm', 'update.cancel'];
+const nonCliActs: readonly Act[] = ['automation.operate', 'screen', 'coordinator.screen', 'coordinator.memo', 'runtime', 'update.review', 'update.confirm', 'update.cancel'];
 export function describedActs(): Act[] {
   const result = new Set<Act>(nonCliActs);
   for (const examples of Object.values(accessExamples)) for (const item of examples)

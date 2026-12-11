@@ -1,4 +1,4 @@
-import type { ControlRunDTO, HistoryCrewDTO, PlacementDTO } from '@alpacawork/contract/control';
+import type { LiveRunDTO, HistoryCrewDTO, PlacementDTO } from '@alpacawork/contract/control';
 import { agentLabel } from './agent-label';
 import type { FlowEnd } from './flow';
 import type { PeopleIndex } from './people';
@@ -10,21 +10,25 @@ import type { PeopleIndex } from './people';
  * or the one that takes it in (`to`: the first started from then, else the latest before). A placement with no such Run
  * is said by its agent and "unknown"; you, and a Coordinator no record links, are no placement and say no agent.
  */
-export type EndAgent = (end: FlowEnd, at: string, side: 'from' | 'to') => string | undefined;
+export type EndAgent = (end: FlowEnd, at: string, side: 'from' | 'to') => EndAgentName | undefined;
+/** The agent at an end: how a tag says it (`label`, model(effort)) and the configured agent that ran it (`agent`), whose mark it wears. */
+export type EndAgentName = { label: string; agent: string };
+const endAgentName = (model: string | null | undefined, effort: string | null | undefined, agent: string): EndAgentName =>
+  ({ label: agentLabel(model, effort, agent), agent });
 
 /** The agent a record links at an end: the Run it was written by or taken in by, as the record carries it. */
 export const recordedAgent = (end: FlowEnd) => end.party !== 'you' && end.profileKey && end.modelId !== undefined
-  ? agentLabel(end.modelId, end.effort, end.profileKey) : undefined;
+  ? endAgentName(end.modelId, end.effort, end.profileKey) : undefined;
 
 type Placed = Pick<PlacementDTO, 'id' | 'taskId' | 'profileKey' | 'responsible' | 'startedAt' | 'endedAt'>;
-type Ran = Pick<ControlRunDTO, 'id' | 'placementId' | 'agent' | 'modelId' | 'effort' | 'createdAt'> & { startedAt?: string | null };
+type Ran = Pick<LiveRunDTO, 'id' | 'placementId' | 'agent' | 'modelId' | 'effort' | 'createdAt'> & { startedAt?: string | null };
 
 /**
  * The live index's placements and Runs, with those the History pages bring of the Tasks they name (`crews`, each page's
  * as it came): finished Tasks are in no live index, and the live index holds only each placement's latest Run. Every Run
  * is counted once by its ID, whichever brought it, so an older row is said by the Run of its own time.
  */
-export function endAgents(people: Pick<PeopleIndex, 'placements' | 'runsByPlacement'>, crews: readonly (readonly [string, HistoryCrewDTO])[] = []): EndAgent {
+export function endAgents(people: Pick<PeopleIndex, 'placements'> & { runsByPlacement: ReadonlyMap<string, readonly Ran[]> }, crews: readonly (readonly [string, HistoryCrewDTO])[] = []): EndAgent {
   const placements = new Map<string, Placed>(people.placements);
   const runs = new Map<string, Ran>();
   for (const list of people.runsByPlacement.values()) for (const run of list) runs.set(run.id, run);
@@ -74,6 +78,6 @@ export function endAgents(people: Pick<PeopleIndex, 'placements' | 'runsByPlacem
     if (!placement) return undefined;
     const runs = runsOf(placement.id);
     const run = side === 'from' ? before(runs, at) ?? after(runs, at) : after(runs, at) ?? before(runs, at);
-    return run ? agentLabel(run.modelId, run.effort, run.agent) : agentLabel(null, null, placement.profileKey);
+    return run ? endAgentName(run.modelId, run.effort, run.agent) : endAgentName(null, null, placement.profileKey);
   };
 }

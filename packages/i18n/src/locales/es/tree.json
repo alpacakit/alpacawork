@@ -3,47 +3,51 @@
   "guide": {
     "again": {
       "accept": "<b>Llegó un informe.</b> Si está bien, termina la tarea con «{{finish}}».",
-      "answer": "La IA siguió con el trabajo y tiene una pregunta para ti. Respóndela como antes.",
+      "answer": "La IA asignada siguió trabajando y tiene otra pregunta. Envía tu respuesta como antes.",
       "question": "<b>La IA asignada tiene una pregunta para ti.</b> Pulsa esta fila para abrirla.",
       "received": "La IA de recepción lo recibió y se lo está pasando a la IA asignada.",
       "result": "<b>La IA asignada envió un informe.</b> Pulsa esta fila para abrirlo.",
-      "working": "La IA recibió tus instrucciones y sigue trabajando. Si tiene una pregunta o un informe, la tarea vuelve a «{{section}}»."
+      "sendAnswer": "Envía tu respuesta con este botón.",
+      "working": "La IA asignada recibió tus instrucciones y sigue trabajando. Cuando llegue una pregunta o un informe, la tarea volverá a «{{section}}»."
     },
-    "close": "Terminar la guía",
-    "closed": "La guía ha terminado. Puedes volver a mostrarla desde {{settings}} → {{tab}}, en «{{guide}}».",
-    "closedPhone": "La guía ha terminado.",
+    "close": "Terminar el tutorial",
+    "closed": "El tutorial ha terminado. Puedes volver a mostrarlo desde {{settings}} → {{tab}}, en «{{guide}}».",
+    "closedPhone": "El tutorial ha terminado.",
+    "confirmExitDescription": "Puedes volver a mostrarlo desde el principio en {{settings}} → {{tab}}, bajo «{{guide}}».",
+    "confirmExitTitle": "¿Terminar el tutorial?",
+    "continue": "Continuar",
+    "end": "Terminar",
     "example": "Esta es una demostración para probar el recorrido de alpacawork.\nCrea un HTML que muestre \"Hello\" con dos fuentes y pregúntame cuál es mejor.",
     "moreExample": "Haz una versión más para que pueda compararlas.",
     "next": "Entendido",
     "openNotifications": "Configurar notificaciones",
     "openSteps": "Abrir los pasos",
-    "over": "Aquí termina la guía. Puedes volver a mostrarla desde {{settings}} → {{tab}}, en «{{guide}}».",
+    "over": "Aquí termina el tutorial. Puedes volver a mostrarlo desde {{settings}} → {{tab}}, en «{{guide}}».",
     "reopen": "Deshacer",
     "roles": {
       "task": "Tarea",
-      "where": "Conversación · entrada"
+      "where": "La IA con la que chateas",
+      "optional": "opcional"
     },
     "say": {
       "accept": "Si está bien, <b>termina la tarea con este botón ({{finish}}).</b> Para pedir más, envía otra instrucción en lugar de terminarla.",
-      "anotherRepository": "Para usar otro repositorio, abre esto, elige <b>«{{create}}»</b> y selecciona ese repositorio como su ubicación del código.",
-      "answer": "Es una pregunta de la IA asignada (el responsable). Pulsa una opción y la respuesta pasa al cuadro de entrada de abajo. <b>Envíala tal cual para responder.</b> También puedes escribir tu propia respuesta.",
-      "conversation": "La conversación con la IA de recepción es <b>desechable</b>. Cuando se acumule, ábrela y bórrala con «{{clear}}». Antes de borrarla, pide que lo que quieras conservar se convierta en tarea.",
-      "direct": "La IA de recepción responde aquí las preguntas cortas. <b>Si pides un trabajo, como «haz …», se convierte en una tarea de la lista.</b> La IA de recepción decide cuál es cada caso.",
+      "answer": "La IA asignada (el responsable) tiene una pregunta. Pulsa una opción para poner la respuesta en el cuadro de texto de abajo. <b>Envíala tal cual para responder.</b> Si prefieres, puedes responder con tus propias palabras sin elegir una opción.",
+      "detail": "En este panel <b>puedes revisar el progreso y los resultados de cada tarea.</b>",
       "label": "Esta etiqueta indica a la IA <b>de qué tarea o proyecto hablas</b>. Sin ella, lo deduce de la conversación. Prueba a quitarla y enviar tu petición.",
       "more": "Cuando hayas revisado el informe, <b>puedes seguir pidiendo.</b> Prueba a pedir otra versión para comparar.",
-      "phone": "<b>¡También te recomendamos usarlo desde el móvil!</b> Puedes enviar instrucciones desde cualquier lugar y responder una pregunta con solo elegir y deslizar. Cuando lo pruebes, seguramente te sorprenderá lo práctico que es. Los pasos están en {{settings}}, en «{{apps}}».",
+      "openRow": "<b>Al pulsar esta fila se abren los detalles de la tarea.</b> Prueba a abrirla.",
+      "phone": "<b>También te recomendamos usarlo desde tu teléfono.</b> Puedes enviar instrucciones desde cualquier lugar y responder una pregunta con solo elegir y deslizar. Los pasos están en {{settings}}, en «{{apps}}».",
       "phoneGrip": "Arrastra el asa hacia arriba o hacia abajo para cambiar la altura.",
       "phoneNotify": "Las notificaciones están desactivadas en este teléfono. Actívalas para recibir un aviso cuando llegue una pregunta o un informe.",
-      "phoneQuestion": "Elige una respuesta y desliza a la derecha para enviarla, o a la izquierda para «{{hold}}». Si vuelves el dedo a mitad de camino, no pasa nada.",
-      "phoneResult": "Desliza a la derecha para «{{finish}}» y a la izquierda para «{{hold}}». Si vuelves el dedo a mitad de camino, no pasa nada.",
+      "phoneQuestion": "Elige una respuesta y desliza a la derecha para enviarla, o a la izquierda para «{{hold}}». Si vuelves atrás a mitad de camino, no pasa nada.",
+      "phoneResult": "Desliza a la derecha para «{{finish}}» y a la izquierda para «{{hold}}». Si vuelves atrás a mitad de camino, no pasa nada.",
       "question": "<b>Te toca.</b> La IA asignada tiene una pregunta. Pulsa esta fila para abrirla.",
-      "received": "<b>La IA de recepción (el coordinador)</b> lo recibió: es con quien hablas aquí. Si es un trabajo, lo convierte en una tarea y se la pasa a una IA que se encarga de ella (el responsable).",
+      "received": "<b>La IA de recepción (el coordinador)</b> recibió tu mensaje. Es la IA con la que chateas, y aquí mismo responde las preguntas cortas. Si le encargas un trabajo, <b>crea una tarea y se la pasa a la IA asignada (el responsable).</b>",
       "result": "<b>Llegó un informe.</b> Significa que la IA asignada terminó su trabajo. Pulsa esta fila para abrirlo.",
-      "send": "Este es el único cuadro de entrada. <b>Todas las peticiones e instrucciones se escriben aquí.</b> Las recibe la IA de recepción (el coordinador).",
-      "sendAgain": "Escribe aquí <b>lo que quieres que se haga</b> y envíalo.",
+      "send": "Este es el único cuadro de texto; todas las peticiones e instrucciones van desde aquí a la IA de recepción (el coordinador). <b>Primero, pulsa el botón de abajo para insertar un prompt de demostración y envíalo para probar el recorrido.</b>",
+      "sendAnswer": "Pulsa este botón para <b>enviar tu respuesta al coordinador.</b>",
       "sendReady": "Envíalo con este botón.",
-      "stop": "Para detener la IA, elige <b>«{{stop}}»</b> aquí o pídelo en el cuadro de entrada. Ahí también puedes pedir cambios en la configuración.",
-      "unassigned": "Esta tarea aún no tiene una IA asignada. Abre la fila y <b>pide en el cuadro de entrada que empiece</b>; una IA se encargará de ella.",
+      "stop": "Para detener la IA, elige <b>«{{stop}}»</b> aquí o pídelo en el cuadro de texto. Ahí también puedes pedir cambios en la configuración.",
       "working": "Esto es una <b>tarea</b>. Cada tarea tiene su propia IA (el responsable), que llama a IA de apoyo (miembros) cuando las necesita. <b>Cuando llega una pregunta o un informe y te toca a ti, pasa a «{{section}}».</b>"
     },
     "tryExample": "Insertar un prompt de demostración"
@@ -95,6 +99,7 @@
       "modelCapacity": "Modelo saturado",
       "modelLimit": "Límite de modelo",
       "sessionLimit": "Límite de 5 h",
+      "usageLimit": "Límite de uso",
       "weeklyLimit": "Límite semanal"
     },
     "causeUntil": "hasta {{when}}",
@@ -196,13 +201,13 @@
     "yourTurn": "Tu turno"
   },
   "welcome": {
-    "guideOnComputer": "La guía de primeros pasos se muestra en una pantalla más ancha, como la de un ordenador.",
-    "lead": "Un lugar para encargar trabajo a un equipo de IA.",
+    "guideOnComputer": "El tutorial se muestra en una pantalla más ancha, como la de un PC.",
+    "lead": "Controla varias IA desde un solo chat",
     "picture": {
-      "listed": "Se ponen en la lista. <b>Lo que te toca</b> aparece en «{{section}}»",
-      "own": "Una IA se encarga de cada tarea como <b>responsable</b> y la divide en subtareas si hace falta",
-      "send": "Envías una petición",
-      "split": "<b>La IA de recepción (el coordinador)</b> la convierte en tareas"
+      "listed": "Se ponen en la lista y las preguntas o informes aparecen en <b>«{{section}}»</b>",
+      "own": "<b>La IA asignada</b> se encarga de cada tarea y la divide en subtareas si hace falta",
+      "send": "Envías una <b>petición</b> desde el cuadro de texto",
+      "split": "<b>El coordinador</b> la organiza en tareas"
     },
     "title": "Te damos la bienvenida a alpacawork"
   }

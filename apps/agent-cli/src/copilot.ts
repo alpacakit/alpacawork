@@ -1,28 +1,31 @@
-import { partialTokenCounters } from '@alpacawork/contract/usage-observations';
+import { partialTokenCounters, usageTimestamp } from '@alpacawork/contract/usage-observations';
 /** GitHub Copilot SDK protocol and options. Admission is distinct from user.message delivery. */
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { CopilotClient, RuntimeConnection, approveAll, type CopilotSession, type SessionEvent } from '@github/copilot-sdk';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import { requiredValue, unknownOption, withUsage } from './options.js';
-import { CallUsageReports, measuredUsage, ModelOutput, usageRecord } from './usage.js';
+import { CallUsageReports, measuredUsage, ModelOutput, outputSpan, usageRecord } from './usage.js';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
+import { usageLimitAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
 
-type Options = { model: string | null; output: string | null; resume: string | null; serverUrl: string | null; autoCompactRatio: number | null };
-const USAGE = 'Usage: alpacawork-agent copilot [-m MODEL] [-o FILE] [--server-url URL] [--auto-compact-ratio NUMBER] [resume SESSION]';
+type Options = { model: string | null; output: string | null; resume: string | null; serverUrl: string | null; autoCompactRatio: number | null;
+  instructions: string | null };
+const USAGE = 'Usage: alpacawork-agent copilot [-m MODEL] [-o FILE] [--server-url URL] [--auto-compact-ratio NUMBER] [--instructions FILE] [resume SESSION]';
 
 function parseOptions(args: string[]): Options {
-  const options: Options = { model: null, output: null, resume: null, serverUrl: null, autoCompactRatio: null };
+  const options: Options = { model: null, output: null, resume: null, serverUrl: null, autoCompactRatio: null, instructions: null };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     const value = () => requiredValue(args, ++i, arg);
     if (arg === '-m' || arg === '--model') options.model = value();
     else if (arg === '-o' || arg === '--output-last-message') options.output = value();
     else if (arg === '--server-url') options.serverUrl = value();
+    else if (arg === '--instructions') options.instructions = value();
     else if (arg === '--auto-compact-ratio') {
       const ratio = Number(value());
       if (!(ratio > 0 && ratio <= 1)) throw new Error('--auto-compact-ratio must be greater than 0 and at most 1');
@@ -86,6 +89,8 @@ export class CopilotRuntime implements Runtime {
     // reads it (and nothing else of the person's configuration). Without it a coordinator told to load its skill searches the disk for it.
     const config = { ...(this.options.model ? { model: this.options.model } : {}), onPermissionRequest: approveAll,
       skillDirectories: [managedSkillsRoot(homedir())],
+      ...(this.options.instructions
+        ? { systemMessage: { mode: 'append' as const, content: readFileSync(this.options.instructions, 'utf8') } } : {}),
       ...(this.options.autoCompactRatio === null ? {} : {
         infiniteSessions: { backgroundCompactionThreshold: this.options.autoCompactRatio },
       }) };
@@ -148,13 +153,24 @@ export class CopilotRuntime implements Runtime {
     }
   }
 
-  private observeUsage(key: string, usage: { outputTokens?: number }, reportOutput: boolean, event: SessionEvent): void {
+  /** The call's own interval: the SDK says when it ended and how long it took; a missing, invalid or zero duration cannot place it. */
+  private static span(timestamp: unknown, duration: unknown) {
+    const endedAt = usageTimestamp(timestamp);
+    return endedAt !== null && typeof duration === 'number' && Number.isFinite(duration) && duration >= 0
+      ? outputSpan(Date.parse(endedAt) - duration, endedAt) : null;
+  }
+
+  private observeUsage(key: string, usage: { outputTokens?: number; duration?: number }, reportOutput: boolean, event: SessionEvent): void {
     const previous = this.calls.get(key);
     // A count of 0 leaves the call open, as ModelOutput does: a later count for it replaces it.
     if (previous && (callTokens(previous.outputTokens) || callTokens(usage.outputTokens) === null)) return;
     this.calls.set(key, usage);
     this.observations.report(row => this.io.emit(row), copilotCallCounters(usage), { id: key, parentId: event.agentId, at: event.timestamp });
-    if (reportOutput) this.output.report(event => this.io.emit(event), callTokens(usage.outputTokens), key);
+    // A call without a positive duration cannot be told apart from a parallel one, so it stays out of the speed: counting
+    // it at the read second would squeeze it. Its usage and the conversation's fill still count.
+    const span = CopilotRuntime.span(event.timestamp, usage.duration);
+    if (reportOutput && span !== null)
+      this.output.report(event => this.io.emit(event), callTokens(usage.outputTokens), key, span);
   }
 
   private receive(event: SessionEvent): void {
@@ -198,9 +214,9 @@ export class CopilotRuntime implements Runtime {
       const { toolCallId, success, result, error } = event.data;
       emitToolEnd(this.io, 'mcp_tool_call', toolCallId, null, result?.content ?? error?.message, success === false);
     } else if (event.type === 'session.error') {
-      if (event.data.eligibleForAutoSwitch !== true) this.finish(event.data.message);
+      if (event.data.eligibleForAutoSwitch !== true) this.finish(copilotFailure(event.data));
     } else if (event.type === 'session.idle') {
-      this.finish(event.data.aborted ? 'Copilot turn aborted' : null);
+      this.finish(event.data.aborted ? { message: 'Copilot turn aborted' } : null);
     }
   }
 
@@ -211,7 +227,7 @@ export class CopilotRuntime implements Runtime {
     this.io.started(pending.input.id);
   }
 
-  private finish(error: string | null): void {
+  private finish(error: RunFailure | null): void {
     if (!this.busy) return;
     if (error === null) {
       // A prior turn's idle can race with an unacknowledged send. Only a seen user.message belongs to
@@ -224,7 +240,7 @@ export class CopilotRuntime implements Runtime {
     this.stopHealth();
     this.turnCount++;
     this.lastFailed = error !== null;
-    if (error) this.io.emit({ type: 'turn.failed', error: { message: error } });
+    if (error) this.io.emit({ type: 'turn.failed', error });
     else {
       if (this.options.output) writeFileSync(this.options.output, this.lastMessage);
       this.io.emit({ type: 'turn.completed', usage: copilotUsage([...this.calls.values()]) });
@@ -248,6 +264,11 @@ export class CopilotRuntime implements Runtime {
     if (this.health) clearInterval(this.health);
     this.health = null;
   }
+}
+
+export function copilotFailure({ message, errorType, errorCode }: { message: string; errorType?: string; errorCode?: string }): RunFailure {
+  if (errorCode === 'user_weekly_rate_limited') return { message, ...usageLimitAvailability({ kind: 'weekly', modelScoped: false, resetsAt: null }) };
+  return errorType === 'quota' ? { message, ...usageLimitAvailability() } : { message };
 }
 
 /** The fill the SDK counts before each model call, against the prompt's limit; a compaction's own figure after it. */
@@ -293,15 +314,18 @@ export function copilotUsage(calls: readonly unknown[]): AgentUsage | null {
 }
 
 /** The monthly allowance a limit applies to: premium requests when the plan has them, otherwise chat. Completions are the editor's. */
-export function copilotLimitWindows(value: unknown, now = Date.now()): LimitWindow[] {
+export function copilotLimitWindows(value: unknown, resetsAt: unknown): LimitWindow[] {
   const snapshots = usageRecord(usageRecord(value).quotaSnapshots);
   const limited = ['premium_interactions', 'chat'].map(key => usageRecord(snapshots[key]))
     .find(quota => quota.isUnlimitedEntitlement === false && typeof quota.entitlementRequests === 'number' && quota.entitlementRequests > 0);
   if (!limited || typeof limited.remainingPercentage !== 'number') return [];
-  // A plan without a monthly cycle reports the moment of the read as its reset: that is no reset.
-  const reset = typeof limited.resetDate === 'string' && Date.parse(limited.resetDate) > now ? limited.resetDate : null;
-  const read = limitWindow({ kind: 'monthly', usedPercent: 100 - limited.remainingPercentage, resetsAt: reset });
+  const read = limitWindow({ kind: 'monthly', usedPercent: 100 - limited.remainingPercentage, resetsAt });
   return read ? [read] : [];
+}
+
+/** The account's next quota reset from the auth answer, which also carries its token: only this field is read. */
+export function copilotQuotaReset(value: unknown): unknown {
+  return usageRecord(usageRecord(usageRecord(value).authInfo).copilotUser).quota_reset_date_utc;
 }
 
 /** No conversation/session is created by these model-free checks. Exit 2 means uncheckable. */
@@ -325,9 +349,15 @@ export async function copilotLimits(): Promise<LimitsReport> {
   const client = new CopilotClient({ workingDirectory: process.cwd() });
   try {
     await client.start();
-    // Who is signed in is beside the limits: its failure leaves the account unnamed, not the limits unread.
-    const [quota, auth] = await Promise.all([client.rpc.account.getQuota({}), client.getAuthStatus().catch(() => null)]);
-    return { windows: copilotLimitWindows(quota), account: auth?.login || null };
+    // Who is signed in is beside the limits: its failure leaves the account unnamed, not the limits unread. The quota
+    // snapshots' resetDate is the moment GitHub made the answer; the account's own next reset comes from the auth
+    // answer, and its failure leaves only the reset unread.
+    const [quota, auth, resetsAt] = await Promise.all([
+      client.rpc.account.getQuota({}),
+      client.getAuthStatus().catch(() => null),
+      client.rpc.account.getCurrentAuth().then(copilotQuotaReset).catch(() => null),
+    ]);
+    return { windows: copilotLimitWindows(quota, resetsAt), account: auth?.login || null };
   } finally { await client.stop().catch(() => {}); }
 }
 

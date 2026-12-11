@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import { Profiler } from 'react';
+import { fireEvent, render, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { parse } from 'yaml';
 import { DEFAULT_LIMITS } from '@alpacawork/contract';
@@ -9,7 +10,7 @@ import { chosenAgents, firstAgentOf, startAgents, usableAgents } from '../src/fe
 import type { AgentDraft } from '../src/features/panels/agent-settings-draft';
 
 // The step's reads, as the server answers them: each read is the same object from render to render, as a query's is.
-const given = vi.hoisted(() => ({ settings: {} as { data: unknown }, status: {} as { data: unknown }, saved: [] as { agents: string }[] }));
+const given = vi.hoisted(() => ({ settings: {} as { data: unknown }, status: {} as { data: unknown; isPending?: boolean }, saved: [] as { agents: string }[] }));
 vi.mock('../src/data/queries', () => ({
   useServerSettings: () => given.settings,
   useAgentStatus: () => given.status,
@@ -44,11 +45,17 @@ describe('the setup\'s agents', () => {
     // Switched on, a kind config.yaml did not list is added to it; one whose CLI is missing is never written.
     const added = chosenAgents([agent('codex', true)], absent, { codex: true, grok: true, agy: true, pi: true, opencode: true }, 'codex')!;
     expect(added.map(each => [each.name, each.enabled])).toEqual([['codex', true], ['claude', false], ['agy', true], ['grok', true], ['copilot', false], ['pi', false], ['opencode', true]]);
-    expect(startAgents(agents, undefined, true).map(row => row.status)).toEqual(['checking', 'checking', 'checking']);
     // A kind with no sign-in check (or a check that did not answer) can still take work, as in Settings.
     const found = startAgents([agent('pi', true)], { availability: { pi: seen('unknown') } }, false);
     expect(found.map(row => row.status)).toEqual(['found']);
     expect(usableAgents(found, { pi: true })).toEqual(['pi']);
+  });
+
+  it('reserves a place for configured agents and supported CLIs before the first check', () => {
+    const pending = startAgents([agent('codex', true)], undefined, true);
+    expect(pending.map(row => row.name)).toEqual(['claude', 'codex', 'agy', 'grok', 'pi', 'opencode']);
+    expect(pending.every(row => row.status === 'checking')).toBe(true);
+    expect(startAgents([agent('copilot', true)], undefined, true).find(row => row.name === 'copilot')?.configured).toBe(true);
   });
 
   it('places a kind signed in after config.yaml was made where alpacawork\'s order puts it, so it can be the default', () => {
@@ -104,6 +111,44 @@ describe('the setup\'s agents', () => {
   });
 });
 
+it('shows the configured agent name while the inspection is still pending', () => {
+  given.settings = { data: undefined };
+  given.status = { data: undefined, isPending: true };
+  const client = new QueryClient();
+  const onBack = vi.fn(), onNext = vi.fn();
+  const step = () => <QueryClientProvider client={client}><AgentsStep onBack={onBack} onNext={onNext} /></QueryClientProvider>;
+  const screen = render(step());
+  expect(screen.getByRole('list').textContent).toContain('Claude Code');
+  expect(screen.queryByText('writing-assistant')).toBeNull();
+
+  given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  writing-assistant:\n    adapter: claude\n' } };
+  screen.rerender(step());
+  const configured = screen.getByText('writing-assistant').closest('li')!;
+  expect(within(configured).getByText('agents.checking').textContent).toBe('agents.checking');
+  expect(screen.queryByRole('switch')).toBeNull();
+});
+
+it('keeps the first-AI choice in every committed view when the check confirms the configured agents', () => {
+  given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  claude: {}\n  codex: {}\n  copilot: {}\n' } };
+  given.status = { data: undefined, isPending: true };
+  const container = document.createElement('div');
+  const client = new QueryClient();
+  const firstChoice = () => within(container).queryByText('agents.first', { exact: true }) !== null;
+  const commits: boolean[] = [];
+  const step = () => <QueryClientProvider client={client}>
+    <Profiler id="agents" onRender={() => { commits.push(firstChoice()); }}>
+      <AgentsStep onBack={vi.fn()} onNext={vi.fn()} />
+    </Profiler>
+  </QueryClientProvider>;
+  const screen = render(step(), { container });
+  expect(firstChoice()).toBe(true);
+  given.status = { data: { availability: { claude: seen('ready'), codex: seen('ready'), copilot: seen('ready') } } };
+  screen.rerender(step());
+  expect(screen.getAllByRole('radio')).toHaveLength(3);
+  expect(commits).toContain(true);
+  expect(commits).not.toContain(false);
+});
+
 describe('leaving the agents step', () => {
   it('saves the agents that cannot take work as disabled when the person continues without an agent', async () => {
     // Setup in the terminal enabled Codex; the server's check sees it signed out, and no other agent is usable.
@@ -119,5 +164,74 @@ describe('leaving the agents step', () => {
     await waitFor(() => expect(next).toHaveBeenCalled());
     expect(given.saved).toHaveLength(1);
     expect(parse(given.saved[0]!.agents).agents.codex.enabled).toBe(false);
+  });
+});
+
+describe('checking the agents again', () => {
+  // The step as it reads config.yaml and the check; Claude Code's CLI stays missing, so the step keeps offering a check.
+  const open = async (agentsText: string, grok: AgentAvailability['status'], shown: string) => {
+    given.settings = { data: { hash: 'b'.repeat(64), agentsText, agents: {}, catalog: [], limits: { ...DEFAULT_LIMITS } } };
+    given.saved = [];
+    const check = (status: AgentAvailability['status'], isFetching = false) =>
+      ({ data: { availability: { codex: seen('ready'), grok: seen(status), claude: seen('not_found') } }, isPending: false, isFetching }) as never;
+    given.status = check(grok);
+    const step = () => <QueryClientProvider client={new QueryClient()}><AgentsStep onBack={vi.fn()} onNext={vi.fn()} /></QueryClientProvider>;
+    const view = render(step());
+    const grokRow = () => view.container.querySelector('[data-setup-agent="grok"]')!;
+    await waitFor(() => expect(grokRow()?.getAttribute('data-setup-agent-status')).toBe(shown));
+    const grokSwitch = () => grokRow().querySelector<HTMLButtonElement>('[role="switch"]')!;
+    return {
+      grokOn: () => grokSwitch().getAttribute('aria-checked'),
+      recheck: async (status: AgentAvailability['status'], seenAs: string) => {
+        given.status = check(status, true); view.rerender(step());
+        given.status = check(status); view.rerender(step());
+        await waitFor(() => expect(grokRow().getAttribute('data-setup-agent-status')).toBe(seenAs));
+      },
+      toggle: async (to: 'true' | 'false') => {
+        fireEvent.click(grokSwitch());
+        await waitFor(() => expect(grokSwitch().getAttribute('aria-checked')).toBe(to));
+      },
+      next: async () => {
+        const count = given.saved.length;
+        fireEvent.click(view.container.querySelector<HTMLButtonElement>('[data-setup-next]')!);
+        await waitFor(() => expect(given.saved).toHaveLength(count + 1));
+        return parse(given.saved.at(-1)!.agents).agents;
+      },
+    };
+  };
+
+  it('keeps the person\'s own switch through later checks, and never enables an agent that cannot take work', async () => {
+    // Grok is installed while the step is open.
+    const step = await open('agents:\n  codex: {}\n  grok: {}\n  claude: {}\n', 'not_found', 'missing');
+    // Not touched yet: switched on once it becomes usable.
+    await step.recheck('ready', 'ready');
+    expect(step.grokOn()).toBe('true');
+    // Switched off by the person: stays off through a check, and through a sign-out or an uninstall and back.
+    await step.toggle('false');
+    await step.recheck('ready', 'ready');
+    await step.recheck('not_found', 'missing');
+    await step.recheck('ready', 'ready');
+    expect(step.grokOn()).toBe('false');
+    // Switched on, then signed out: not offered and not saved enabled while it cannot take work, back on once it can.
+    await step.toggle('true');
+    await step.recheck('signed_out', 'signedOut');
+    expect((await step.next()).grok.enabled).toBe(false);
+    await step.recheck('ready', 'ready');
+    expect(step.grokOn()).toBe('true');
+    await step.toggle('false');
+    const last = await step.next();
+    expect([last.codex.enabled ?? true, last.grok.enabled]).toEqual([true, false]);
+  });
+
+  it('keeps an agent config.yaml has off, untouched, off after it is briefly missing or signed out', async () => {
+    // Usable from the start and off in config.yaml; reinstalled and signed in again without touching its switch.
+    const step = await open('agents:\n  codex: {}\n  grok:\n    enabled: false\n', 'ready', 'ready');
+    expect(step.grokOn()).toBe('false');
+    await step.recheck('not_found', 'missing');
+    await step.recheck('ready', 'ready');
+    await step.recheck('signed_out', 'signedOut');
+    await step.recheck('ready', 'ready');
+    expect(step.grokOn()).toBe('false');
+    expect((await step.next()).grok.enabled).toBe(false);
   });
 });

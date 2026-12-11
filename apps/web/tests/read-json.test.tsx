@@ -78,7 +78,7 @@ test('sizing consecutive snapshots of shared rows agrees with the stored budget 
     freezeReadJson(data);
     const wrap = (value: unknown) => ({ data: value });
     expect(readDataSize(data, wrap, 2)).toBe(bytes(wrap(data)));
-    const stored = readPayload(data);
+    const stored = readPayload(data, 2);
     expect(stored.bytes).toBe(bytes(data));
     expect(JSON.parse(stored.text)).toEqual(data);
   }

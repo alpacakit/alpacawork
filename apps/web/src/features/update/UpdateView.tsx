@@ -20,6 +20,7 @@ import { desktopShell } from "@/lib/desktop-shell";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/ui/copy-button";
 import { TextMark } from "@/components/ui/text-mark";
+import { Tag } from "@/components/ui/tag";
 import { textClip } from "@/lib/clipboard";
 import { approveStart, continueUpdate, postponeUpdate, pressUpdate, reloadByRequest, retryUpdate, updateHasNews, useUpdateLocal, useUpdateStatus, useUpdateStatusKnown, useUpdateTargets, useWaitingForUpdate,
   type Confirmation, type UpdateStatus } from "./update-state";
@@ -66,8 +67,8 @@ export function useGearLabel() {
 export const releaseNotesUrl = (version: string) => `https://github.com/alpacakit/alpacawork/releases/tag/v${encodeURIComponent(version)}`;
 
 /**
- * The words that ask the coordinator to pause working agents at a good point (hold their tasks, let running ones finish
- * their turn), to paste into its input: copied, not put into the input, so a draft there is never touched. Once none
+ * The words that ask the coordinator to pause working agents at a good point (hold their tasks, ask running ones to
+ * stop at a safe point), to paste into its input: copied, not put into the input, so a draft there is never touched. Once none
  * works, the line offers Update by itself.
  */
 function PauseInstruction({ version }: { version: string }) {
@@ -190,7 +191,7 @@ export function UpdateSettingsTab() {
             <span className="block text-sm [word-break:auto-phrase]">{item.title}</span>
             {item.isSkill && <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
               {item.name && <code data-update-skill-name className="font-mono text-xs text-soft [overflow-wrap:anywhere]">{item.name}</code>}
-              <span className="flex-none rounded-full border border-line px-1.5 text-xs text-muted">{t("update.page.skill")}</span>
+              <Tag>{t("update.page.skill")}</Tag>
             </span>}
           </span>
           <span className="w-28 flex-none text-end text-xs text-soft tabular-nums">

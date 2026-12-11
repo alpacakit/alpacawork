@@ -1,5 +1,5 @@
 /** Rows and keyed patches from the published incremental projection. */
-import { currentTransition, waitStates, type ControlIndexDTO, type ControlRunDTO, type IndexPatchDTO, type PlacementDTO,
+import { currentTransition, waitStates, type ControlIndexDTO, type LiveRunDTO, type IndexPatchDTO, type LiveWorkingTurnDTO, type LivePlacementDTO,
   type ProjectionVersion, type RequiredPvDTO, type TaskRowDTO } from '@alpacawork/contract/control';
 import { aggregateRowFacts } from './row-facts.js';
 import type { AffectedSet, AggregateChanges, ScreenAggregate, TaskDerived, TaskId } from './projection-contract.js';
@@ -67,14 +67,15 @@ export const patchCandidates = (affected: AffectedSet, changed: AggregateChanges
  */
 export function raiseRequiredPv(previous: RequiredPvDTO, affected: AffectedSet, pv: ProjectionVersion,
   aggregate: AggregateResources = { page: new Set(), search: new Set() }): { next: RequiredPvDTO; patch: IndexPatchDTO['requiredPv'] } {
-  const raised = { view: [] as string[], history: [] as string[], page: [...new Set([...affected.scopes.page, ...aggregate.page])],
+  const raised = { view: [] as string[], files: [] as string[], history: [] as string[], page: [...new Set([...affected.scopes.page, ...aggregate.page])],
     timeline: [...affected.scopes.timeline], search: [...new Set([...affected.scopes.search, ...aggregate.search])] };
   for (const [task, facets] of affected.tasks) {
     if (facets.has('view')) raised.view.push(task);
+    if (facets.has('files')) raised.files.push(task);
     if (facets.has('history')) raised.history.push(task);
   }
   const next = { ...previous }, patch = {} as IndexPatchDTO['requiredPv'];
-  for (const kind of ['view', 'history', 'page', 'timeline', 'search'] as const) {
+  for (const kind of ['view', 'files', 'history', 'page', 'timeline', 'search'] as const) {
     const keys = raised[kind].filter(key => previous[kind][key] !== pv);
     patch[kind] = { upsert: Object.fromEntries(keys.map(key => [key, pv])), remove: [] };
     if (keys.length) next[kind] = { ...previous[kind], ...patch[kind].upsert };
@@ -93,10 +94,14 @@ export interface PatchSource {
   /** Its live row (liveRow), or undefined when the live index does not carry it. */
   row(task: TaskId): TaskRowDTO | undefined;
   /** The placements and Runs the live index carries of it (none when it is not live). */
-  placements(task: TaskId): readonly PlacementDTO[];
-  runs(task: TaskId): readonly ControlRunDTO[];
+  placements(task: TaskId): readonly LivePlacementDTO[];
+  runs(task: TaskId): readonly LiveRunDTO[];
   home(task: TaskId): { readonly row: HomeRowDTO; readonly after: TaskId | null } | undefined;
   children(task: TaskId): ChildCounts | undefined;
+  /** The active turn for the live working card while this Task or its subtree has running Runs; undefined otherwise. */
+  workingTurn(task: TaskId): LiveWorkingTurnDTO | undefined;
+  /** Final snapshot of a turn that just left workingTurns on this patch; undefined when unavailable. */
+  turnSnapshot?(task: TaskId, turnKey: string): LiveWorkingTurnDTO | undefined;
   /** The scope counts as of the frame; null when the aggregates say none changed. */
   readonly counts: CountRecords | null;
   readonly requiredPv: IndexPatchDTO['requiredPv'];
@@ -118,11 +123,13 @@ const empty = (patch: { upsert: object; remove: readonly unknown[] }) => !Object
 export class IndexPatcher {
   private readonly rows = new Map<string, string>();
   private readonly placements = new Map<string, string>();
-  private readonly runs = new Map<string, string>();
+  private readonly runs = new Map<string, { record: string; activity: string }>();
   private readonly ownedPlacements = new Map<TaskId, Set<string>>();
   private readonly ownedRuns = new Map<TaskId, Set<string>>();
   private readonly home = new Map<string, string>();
   private readonly children = new Map<string, string>();
+  private readonly workingTurns = new Map<string, string>();
+  private readonly workingTurnKeys = new Map<string, string>();
   private readonly counts = { closed: new Map<string, string>(), home: new Map<string, string>(), tasks: new Map<string, string>(), all: '' };
   private readonly meta = new Map<string, string>();
 
@@ -138,24 +145,47 @@ export class IndexPatcher {
 
   private build(source: PatchSource, undo: MapUndo): IndexPatchDTO | null {
     const tasks = { upsert: [] as TaskRowDTO[], remove: [] as string[] };
-    const placements = { upsert: [] as PlacementDTO[], remove: [] as string[] };
-    const runs = { upsert: [] as ControlRunDTO[], remove: [] as string[] };
+    const placements = { upsert: [] as LivePlacementDTO[], remove: [] as string[] };
+    const runs: IndexPatchDTO['runs'] = { upsert: [], remove: [] };
     const home = { upsert: [] as { row: HomeRowDTO; after: TaskId | null }[], remove: [] as string[] };
     const children = { upsert: {} as Record<string, ChildCounts>, remove: [] as string[] };
+    const workingTurns = { upsert: {} as Record<string, LiveWorkingTurnDTO>, remove: [] as string[] };
+    const settledTurns: Record<string, LiveWorkingTurnDTO> = {};
     for (const task of new Set(source.candidates)) {
       const row = source.row(task), json = row && JSON.stringify(row);
       if (json !== this.rows.get(task)) {
         if (row) { undo.set(this.rows, task, json!); tasks.upsert.push(row); }
         else { undo.delete(this.rows, task); tasks.remove.push(task); }
       }
-      this.owned(task, source.placements(task), this.ownedPlacements, this.placements, placements, undo);
-      this.owned(task, source.runs(task), this.ownedRuns, this.runs, runs, undo);
+      this.owned(task, source.placements(task), this.ownedPlacements, this.placements, placements.remove, undo, (placement, previous) => {
+        const json = JSON.stringify(placement);
+        if (previous === json) return;
+        placements.upsert.push(placement);
+        return json;
+      });
+      this.owned(task, source.runs(task), this.ownedRuns, this.runs, runs.remove, undo, (run, previous) => {
+        const { activity, ...record } = run;
+        const next = { record: JSON.stringify(record), activity: JSON.stringify(activity) };
+        if (previous?.record !== next.record) runs.upsert.push(run);
+        else if (previous.activity !== next.activity) (runs.activity ??= {})[run.id] = activity;
+        else return;
+        return next;
+      });
       const listed = source.home(task), entry = listed && JSON.stringify(listed);
       if (entry !== this.home.get(task)) {
         if (listed) { undo.set(this.home, task, entry!); home.upsert.push({ row: listed.row, after: listed.after }); }
         else { undo.delete(this.home, task); home.remove.push(task); }
       }
       keyed(undo, this.children, children.upsert, children.remove, task, source.children(task));
+      const previousTurnKey = this.workingTurnKeys.get(task);
+      const currentTurn = source.workingTurn(task);
+      keyed(undo, this.workingTurns, workingTurns.upsert, workingTurns.remove, task, currentTurn);
+      if (currentTurn) undo.set(this.workingTurnKeys, task, currentTurn.key);
+      else if (previousTurnKey !== undefined) undo.delete(this.workingTurnKeys, task);
+      if (previousTurnKey !== undefined && previousTurnKey !== currentTurn?.key) {
+        const settled = source.turnSnapshot?.(task, previousTurnKey);
+        if (settled) settledTurns[task] = settled;
+      }
     }
     const counts: IndexPatchDTO['counts'] = { closed: { upsert: {}, remove: [] }, home: { upsert: {}, remove: [] },
       tasks: { upsert: {}, remove: [] }, children };
@@ -176,25 +206,28 @@ export class IndexPatcher {
       (meta as Record<string, unknown>)[field] = value;
     }
     const required = source.requiredPv;
+    const hasSettledTurns = Object.keys(settledTurns).length > 0;
     const changed = tasks.upsert.length || tasks.remove.length || placements.upsert.length || placements.remove.length
-      || runs.upsert.length || runs.remove.length || home.upsert.length || home.remove.length
+      || runs.upsert.length || runs.remove.length || runs.activity || home.upsert.length || home.remove.length
       || !empty(counts.closed) || !empty(counts.home) || !empty(counts.tasks) || !empty(counts.children) || counts.all
-      || Object.values(required).some(each => !empty(each)) || Object.keys(meta).length;
+      || !empty(workingTurns) || hasSettledTurns || Object.values(required).some(each => !empty(each)) || Object.keys(meta).length;
     if (!changed) return null;
     return { rev: source.rev, generation: source.generation, sourcePv: source.pv, tasks, placements, runs, home, counts,
-      requiredPv: required, meta };
+      workingTurns, ...(hasSettledTurns ? { settledTurns } : {}), requiredPv: required, meta };
   }
 
+  workingKeys(): ReadonlyMap<TaskId, string> { return new Map(this.workingTurnKeys); }
+
   /** A Task's live placements or Runs against what was sent of it: the changed ones, and the ones it no longer carries. */
-  private owned<T extends { id: string }>(task: TaskId, items: readonly T[], owned: Map<TaskId, Set<string>>, kept: Map<string, string>,
-    out: { upsert: T[]; remove: string[] }, undo: MapUndo): void {
+  private owned<T extends { id: string }, E>(task: TaskId, items: readonly T[], owned: Map<TaskId, Set<string>>, kept: Map<string, E>,
+    remove: string[], undo: MapUndo, publish: (item: T, previous: E | undefined) => E | undefined): void {
     const before = owned.get(task) ?? new Set<string>(), now = new Set<string>();
     for (const item of items) {
       now.add(item.id);
-      const json = JSON.stringify(item);
-      if (kept.get(item.id) !== json) { undo.set(kept, item.id, json); out.upsert.push(item); }
+      const next = publish(item, kept.get(item.id));
+      if (next !== undefined) undo.set(kept, item.id, next);
     }
-    for (const id of before) if (!now.has(id)) { undo.delete(kept, id); out.remove.push(id); }
+    for (const id of before) if (!now.has(id)) { undo.delete(kept, id); remove.push(id); }
     if (now.size) undo.set(owned, task, now); else undo.delete(owned, task);
   }
 }

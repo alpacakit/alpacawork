@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Socket } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
@@ -14,11 +14,11 @@ import { scratch } from './helpers/managed-skills-fixture.ts';
 import { privateNodeApp } from './helpers/private-node-app.ts';
 import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
 import { OutputActivityReader, readRunActivity } from '@alpacawork/backend/test-dist/runs/activity.js';
-import { RUN_FILES } from '@alpacawork/contract/run';
+import { RUN_FILES, runOutputSpeed } from '@alpacawork/contract/run';
 
 const bridge = join(import.meta.dirname, '../apps/agent-cli/dist/cli.js');
 
-async function setup(t: TestContext, resume = false, badOutput = false, compaction: 'ok' | 'fail' = 'ok') {
+async function setup(t: TestContext, resume = false, badOutput = false, compaction: 'ok' | 'fail' = 'ok', options: string[] = []) {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-copilot-')));
   t.after(() => rmSync(area, { recursive: true, force: true }));
   const requests: any[] = [];
@@ -29,7 +29,7 @@ async function setup(t: TestContext, resume = false, badOutput = false, compacti
     const body = JSON.stringify(message);
     socket?.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
   };
-  const event = (type: string, data: object, identity: { id?: string; agentId?: string } = {}) =>
+  const event = (type: string, data: object, identity: { id?: string; agentId?: string; timestamp?: string } = {}) =>
     write({ jsonrpc: '2.0', method: 'session.event', params: { sessionId,
       event: { id: randomUUID(), parentId: null, timestamp: new Date().toISOString(), type, data, ...identity } } });
   const server = createServer(connection => {
@@ -81,7 +81,7 @@ async function setup(t: TestContext, resume = false, badOutput = false, compacti
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => { socket?.destroy(); server.close(); });
   const port = (server.address() as { port: number }).port;
-  const args = [bridge, 'copilot', '--server-url', `127.0.0.1:${port}`, '-o', badOutput ? area : join(area, 'result')];
+  const args = [bridge, 'copilot', ...options, '--server-url', `127.0.0.1:${port}`, '-o', badOutput ? area : join(area, 'result')];
   if (resume) args.push('resume', 'session-1');
   const { child, exited, events, until, stderr, send } = spawnBridge(t, args, { cwd: area });
 
@@ -98,7 +98,7 @@ async function setup(t: TestContext, resume = false, badOutput = false, compacti
     },
     deliverRace: () => event('user.message', { messageId: messages.get('race'), content: 'race', delivery: 'idle' }),
     idle: () => event('session.idle', {}),
-    error: (eligibleForAutoSwitch = false) => event('session.error', { errorType: eligibleForAutoSwitch ? 'rate_limit' : 'provider',
+    error: (eligibleForAutoSwitch = false, errorType = eligibleForAutoSwitch ? 'rate_limit' : 'provider') => event('session.error', { errorType,
       message: 'provider failed', eligibleForAutoSwitch }),
     disconnect: () => socket?.destroy() };
 }
@@ -139,9 +139,9 @@ test('Copilot live output counts each measured call once and accepts explicit ze
   h.send('one', 'start');
   await h.until(() => h.events().some(event => event.type === 'input.taken' && event.id === 'one'));
   h.event('assistant.usage', { apiCallId: 'unmeasured' });
-  h.event('assistant.usage', { apiCallId: 'first', outputTokens: 7 });
-  h.event('assistant.usage', { apiCallId: 'first', outputTokens: 7 });
-  h.event('assistant.usage', { apiCallId: 'second', outputTokens: 0 });
+  h.event('assistant.usage', { apiCallId: 'first', outputTokens: 7, duration: 1000 });
+  h.event('assistant.usage', { apiCallId: 'first', outputTokens: 7, duration: 1000 });
+  h.event('assistant.usage', { apiCallId: 'second', outputTokens: 0, duration: 1000 });
   await h.until(() => h.events().some(event => event.type === 'model.output' && event.tokens === 0));
   h.answer('start', 'answer');
   h.idle();
@@ -156,10 +156,10 @@ test('Copilot counts descendant responses and automatic compaction once per mode
   h.send('one', 'start');
   await h.until(() => h.events().some(event => event.type === 'input.taken' && event.id === 'one'));
   const counters = { inputTokens: 10, cacheReadTokens: 2, cacheWriteTokens: 0, outputTokens: 7 };
-  const usage = { ...counters, apiCallId: 'child-call' };
+  const usage = { ...counters, apiCallId: 'child-call', duration: 5000 };
   h.event('assistant.usage', usage, { agentId: 'child' });
   h.event('assistant.usage', usage, { agentId: 'child' });
-  const compaction = { success: true, trigger: 'threshold', compactionTokensUsed: { ...counters, outputTokens: 3 } };
+  const compaction = { success: true, trigger: 'threshold', compactionTokensUsed: { ...counters, outputTokens: 3, duration: 5000 } };
   const identity = { id: randomUUID() };
   h.event('session.compaction_complete', compaction, identity);
   h.event('session.compaction_complete', compaction, identity);
@@ -173,6 +173,89 @@ test('Copilot counts descendant responses and automatic compaction once per mode
     [['child', 8, 7], [null, 8, 3]]);
   assert.deepEqual(h.events().find(event => event.type === 'turn.completed').usage,
     { scope: 'run', counters: { input: 16, cacheRead: 4, cacheWrite: 0, output: 10 } });
+});
+
+test('Copilot places a call the SDK timed and leaves one it cannot place out of the speed', async t => {
+  const h = await setup(t);
+  h.send('one', 'start');
+  await h.until(() => h.events().some(event => event.type === 'input.taken' && event.id === 'one'));
+  // Three serial calls of six seconds each, all read once after they ended: each keeps its own interval.
+  const base = Math.floor(Date.now() / 1000) * 1000 - 24_000;
+  for (const index of [0, 1, 2] as const)
+    h.event('assistant.usage', { apiCallId: `call-${index}`, outputTokens: 600, duration: 6000 },
+      { agentId: `sub-${index}`, timestamp: new Date(base + (index + 1) * 6000).toISOString() });
+  h.answer('start', 'answer');
+  h.idle();
+  await h.until(() => h.events().some(event => event.type === 'turn.completed'));
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  writeFileSync(join(h.area, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
+  new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.copilot).poll(h.area);
+  const speed = runOutputSpeed([readRunActivity(h.area)?.output], Math.floor(Date.now() / 1000) + 1);
+  // 600 tokens in each six-second call, not all 1800 in the second one late read found them.
+  assert.equal(speed?.rate, 85.8);
+  assert.deepEqual(h.events().filter(event => event.type === 'model.output')
+    .map(event => [Date.parse(event.span.startedAt), Date.parse(event.span.endedAt)]),
+  [0, 1, 2].map(index => [base + index * 6000, base + (index + 1) * 6000]));
+
+  // A parallel call without a duration cannot be told apart from the other one, so it stays out of the speed rather than
+  // landing in the second they were read. Its usage still counts.
+  const partial = await setup(t);
+  partial.send('one', 'start');
+  await partial.until(() => partial.events().some(event => event.type === 'input.taken' && event.id === 'one'));
+  const endedAt = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
+  partial.event('assistant.usage', { apiCallId: 'placed', outputTokens: 600, duration: 6000 },
+    { agentId: 'placed-agent', timestamp: endedAt });
+  partial.event('assistant.usage', { apiCallId: 'unplaced', outputTokens: 600 },
+    { agentId: 'unplaced-agent', timestamp: endedAt });
+  partial.answer('start', 'answer');
+  partial.idle();
+  await partial.until(() => partial.events().some(event => event.type === 'turn.completed'));
+  partial.child.stdin.end();
+  assert.equal(await partial.exited, 0, partial.stderr());
+  assert.deepEqual(partial.events().filter(event => event.type === 'model.output').map(event => event.tokens), [600]);
+  assert.deepEqual(partial.events().filter(event => event.type === 'usage.observed').map(event => event.observation.counters.output),
+    [600, 600]);
+  writeFileSync(join(partial.area, RUN_FILES.stdout), partial.events().map(event => JSON.stringify(event)).join('\n') + '\n');
+  new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.copilot).poll(partial.area);
+  assert.equal(runOutputSpeed([readRunActivity(partial.area)?.output], Math.floor(Date.now() / 1000) + 1)?.rate, 85.8);
+});
+
+test('Copilot leaves parallel calls whose duration is zero out of the speed', async t => {
+  const h = await setup(t);
+  h.send('one', 'start');
+  await h.until(() => h.events().some(event => event.type === 'input.taken' && event.id === 'one'));
+  // Two calls read at the same second: a zero-millisecond interval cannot say which second either count covers.
+  const endedAt = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
+  h.event('assistant.usage', { apiCallId: 'zero-a', outputTokens: 600, duration: 0 }, { agentId: 'agent-a', timestamp: endedAt });
+  h.event('assistant.usage', { apiCallId: 'zero-b', outputTokens: 600, duration: 0 }, { agentId: 'agent-b', timestamp: endedAt });
+  h.answer('start', 'answer');
+  h.idle();
+  await h.until(() => h.events().some(event => event.type === 'turn.completed'));
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  assert.deepEqual(h.events().filter(event => event.type === 'model.output').map(event => event.tokens), []);
+  assert.deepEqual(h.events().filter(event => event.type === 'usage.observed').map(event => event.observation.counters.output),
+    [600, 600]);
+  writeFileSync(join(h.area, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
+  new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.copilot).poll(h.area);
+  assert.equal(runOutputSpeed([readRunActivity(h.area)?.output], Math.floor(Date.now() / 1000) + 1), null);
+});
+
+for (const resume of [false, true]) test(`Copilot ${resume ? 'resumes' : 'opens'} its session with alpacawork's system instructions appended`, async t => {
+  const file = join(realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-copilot-instructions-'))), 'AGENTS.md');
+  t.after(() => rmSync(dirname(file), { recursive: true, force: true }));
+  writeFileSync(file, 'Synthetic system instructions.\n');
+  const h = await setup(t, resume, false, 'ok', ['--instructions', file]);
+  h.send('one', 'start');
+  await h.until(() => h.events().some(event => event.type === 'input.taken' && event.id === 'one'));
+  const opened = h.requests.find(request => request.method === (resume ? 'session.resume' : 'session.create'));
+  assert.deepEqual(opened?.params.systemMessage, { mode: 'append', content: 'Synthetic system instructions.\n' });
+  h.answer('start', 'answer');
+  h.idle();
+  await h.until(() => h.events().some(event => event.type === 'turn.completed'));
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
 });
 
 for (const resume of [false, true]) test(`Copilot ${resume ? 'resumes' : 'opens'} its session with the folder of the person's skills`, async t => {
@@ -268,9 +351,10 @@ test('Copilot refuses an unprocessed queued input on session error or lost trans
   await h.until(() => h.events().some(event => event.type === 'input.taken'));
   h.send('two', 'late');
   await h.until(() => h.events().some(event => event.type === 'input.accepted' && event.id === 'two'));
-  h.error();
+  h.error(false, 'quota');
   await h.until(events => events.some(event => event.type === 'turn.failed') &&
     events.some(event => event.type === 'input.uncertain' && event.id === 'two'));
+  assert.deepEqual(h.events().find(event => event.type === 'turn.failed')?.error, { message: 'provider failed', cause: 'usage_limit' });
   assert.ok(h.events().some(event => event.type === 'input.uncertain' && event.id === 'two'));
   assert.equal(h.events().some(event => event.type === 'input.taken' && event.id === 'two'), false);
   h.child.stdin.end();

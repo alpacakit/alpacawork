@@ -6,6 +6,12 @@ export const executableIssueSchema = z.enum(['not_absolute', 'not_found', 'not_f
 export type ExecutableIssue = z.infer<typeof executableIssueSchema>;
 
 export const businessReasonOptions = [
+  z.object({ kind: z.enum(['automation_builtin_delete','automation_builtin_ai_unavailable']) }).strict(),
+  z.object({ kind: z.literal('automation_destination_missing'), names: z.array(z.string()).min(1) }).strict(),
+  z.object({ kind: z.literal('http_destination_blocked') }).strict(),
+  z.object({ kind: z.literal('http_destination_certificate') }).strict(),
+  z.object({ kind: z.literal('http_destination_invalid') }).strict(),
+  z.object({ kind: z.literal('http_destination_unreachable') }).strict(),
   // Installation and descriptor publication refusals share the existing typed reason contract.
   z.object({ kind: z.literal('directory_path_invalid'), path: z.string() }).strict(),
   z.object({ kind: z.literal('filesystem_access_denied'), path: z.string(), operation: z.string(), code: z.string() }).strict(),
@@ -226,6 +232,7 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('field_exists'), field: z.string() }).strict(),
   z.object({ kind: z.literal('field_has_values'), field: z.string(), values: z.number().int() }).strict(),
   z.object({ kind: z.literal('required_values_missing'), task: z.string(), fields: z.string() }).strict(),
+  z.object({ kind: z.literal('checklist_unsettled'), task: z.string(), items: z.string() }).strict(),
   z.object({ kind: z.literal('field_not_found'), field: z.string() }).strict(),
   z.object({ kind: z.literal('project_schema_invalid'), project: z.string() }).strict(),
   z.object({ kind: z.literal('task_values_migration_blocked'), projects: z.string() }).strict(),

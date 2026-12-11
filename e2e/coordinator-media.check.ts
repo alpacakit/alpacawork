@@ -93,9 +93,14 @@ for (const phone of [false]) test.describe(phone ? 'phone' : 'pc', () => {
         expect(await (await page.request.get(new URL(href!, runtime.origin).href)).text()).toBe('Opened the attached file.');
         const popupWait = page.waitForEvent('popup'); await link.click(); const popup = await popupWait;
         await expect(popup.locator('body')).toContainText('Opened the attached file.'); await popup.close();
-        const poster = body.locator('[data-report-image-trigger]').filter({ has: page.locator('video') });
-        for (let i = 0; i < await poster.count(); i++) {
-          await poster.nth(i).click();
+        for (const name of ['Conversation video', 'Task video']) {
+          const poster = body.locator(`[data-report-image-trigger][data-image-alt="${name}"]`);
+          const still = poster.locator('canvas');
+          await expect(still).toBeVisible();
+          expect(await still.evaluate((canvas: HTMLCanvasElement) =>
+            canvas.getContext('2d')?.getImageData(0, 0, 1, 1).data[3])).toBe(255);
+          await expect(poster.locator('video')).toHaveCount(0);
+          await poster.click();
           const video = page.locator('[data-image-slider-modal] video[data-image-slider-large]');
           await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
           await video.evaluate(async (v: HTMLVideoElement) => { v.muted = true; await v.play(); });
@@ -110,9 +115,12 @@ for (const phone of [false]) test.describe(phone ? 'phone' : 'pc', () => {
       expect(turn.answer).toBe(answer);
       expect(turn.answerFiles).toHaveLength(3);
       expect(turn.answerFiles.every((file: { href: string }) => file.href.startsWith(source))).toBe(true);
-      await body.getByRole('button', { name: 'Task absolute-path image', exact: true }).click();
+      const preview = body.getByRole('button', { name: 'Task absolute-path image', exact: true });
+      await preview.click();
       await expect.poll(() => page.locator('[data-image-slider-large]').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-      await page.keyboard.press('Escape');
+      await page.goBack();
+      await expect(page.locator('[data-image-slider-modal]')).toHaveCount(0);
+      await expect(preview).toBeVisible();
       rmSync(source, { recursive: true, force: true });
       // An agent view records no read: show the latest reply and reveal earlier unread replies on reload.
       await page.reload(); await openCoordinator(page); await revealReplies(page); await check();
@@ -147,7 +155,7 @@ for (const phone of [false]) test.describe(phone ? 'phone' : 'pc', () => {
       await expect.poll(() => actual.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(.2);
       await actual.evaluate((v: HTMLVideoElement) => v.pause());
       await reader.getByRole('link', { name: 'Report file', exact: true }).click();
-      await expect(reader.getByText('Report document body: REPORT-BODY-MARK', { exact: true })).toBeVisible();
+      await expect(page.locator('[data-viewer-scroll]')).toContainText('Report document body: REPORT-BODY-MARK');
     } finally { rmSync(source, { recursive: true, force: true }); }
   });
 

@@ -88,12 +88,9 @@ for (const [name, width, height] of [['pc', 1440, 1000]] as ['pc' | 'sp390' | 's
     // 320px is the sheet's tightest room and also takes the 360px narrowings, so it stands for the phone here. 390px keeps
     // what only its room allows, the first choice in view under a held form, below.
     if (name !== 'sp390') test('one question goes directly to its real choices with its heading above the answer controls', async ({ page, runtime }) => {
-      await open(page, runtime, `?task=${STORY.single}&agent=1`);
-      const bar = reader(page).locator('[data-questions-bar]');
-      await expect(bar).toContainText('Question for you · 1');
       const history = await (await page.request.get(`${runtime.origin}/api/task/history?task=${STORY.single}&mode=latest`)).json();
       expect(history.events.some((event: { id: string }) => event.id === STORY.singleQuestion)).toBe(false);
-      await bar.locator('button').click();
+      await open(page, runtime, `?task=${STORY.single}&agent=1&event=${encodeURIComponent(key(STORY.single, STORY.singleQuestion))}`);
       await position(page, STORY.single, STORY.singleQuestion, `timeline-story-${name}-single`);
       await expect(row(page, STORY.single, STORY.singleQuestion).locator('[data-question-number]')).toHaveText('Question 1/1');
       await reachChoices(row(page, STORY.single, STORY.singleQuestion));
@@ -110,7 +107,6 @@ for (const [name, width, height] of [['pc', 1440, 1000]] as ['pc' | 'sp390' | 's
       expect(saved.ok()).toBe(true);
       try {
         await open(page, runtime, `?task=${STORY.single}&agent=1&event=${encodeURIComponent(key(STORY.single, STORY.singleQuestion))}`);
-        await reader(page).locator('[data-questions-bar] button').click();
         await position(page, STORY.single, STORY.singleQuestion, `timeline-story-${name}-ja-position`);
         await expect(row(page, STORY.single, STORY.singleQuestion).locator('[data-question-number]')).toHaveText('問 1/1');
         await expect(row(page, STORY.single, STORY.singleQuestion).locator('[data-question-number]')).toBeInViewport();
@@ -141,7 +137,7 @@ for (const width of [1440]) {
   lifecycle.describe(`question lifecycle ${width}px`, () => {
     lifecycle.use({ viewport: { width, height: 844 }, isMobile: width < 700, hasTouch: width < 700 });
     // Closing a question while its page loads is the same read at any width and for either closing kind: one is run.
-    for (const kind of ['question_withdrawn'] as ('answered' | 'question_withdrawn')[]) lifecycle(`${kind} while the old page is loading removes the bar and the old choices without a wrong jump`, async ({ page, runtime }) => {
+    for (const kind of ['question_withdrawn'] as ('answered' | 'question_withdrawn')[]) lifecycle(`${kind} while the old page is loading removes the old choices without a wrong jump`, async ({ page, runtime }) => {
       let release!: () => void;
       const gate = new Promise<void>(resolve => { release = resolve; });
       let waiting = false;
@@ -150,27 +146,24 @@ for (const width of [1440]) {
         if (url.searchParams.get('task') === STORY.single && url.searchParams.has('before')) { waiting = true; await gate; }
         await route.continue();
       });
-      await open(page, runtime, `?task=${STORY.single}&agent=1`);
-      await reader(page).locator('[data-questions-bar] button').click();
+      await open(page, runtime, `?task=${STORY.single}&agent=1&event=${encodeURIComponent(key(STORY.single, STORY.singleQuestion))}`);
       await expect.poll(() => waiting).toBe(true);
       patchTask(runtime.root, STORY.single, { logs: [{ id: `L-story-${kind}`, kind, at: '2026-09-25T05:20:00Z',
         title: kind === 'answered' ? 'Choose A' : 'Question withdrawn', description: 'Closed while navigating', actor: { kind: 'human' },
         questionId: STORY.singleQuestion, fromState: null, toState: null }], ...(kind === 'answered' ? { texts: { [`L-story-${kind}`]: 'A' } } : {}) });
       await expect.poll(async () => (await (await page.request.get(`${runtime.origin}/api/task/view?task=${STORY.single}`)).json()).userQuestions.length).toBe(0);
       release();
-      await expect(reader(page).locator('[data-questions-bar]')).toHaveCount(0);
       await expect.poll(() => new URL(page.url()).searchParams.get('event')).toBe(key(STORY.single, STORY.singleQuestion));
       const target = row(page, STORY.single, STORY.singleQuestion);
       await expect(target.locator('[data-waiting-report-actions]')).toHaveCount(0);
       // Closed, its mark no longer waits: it takes its sender's colour, as every quiet row's mark does.
-      await expect(target.locator('[data-rail-time] svg').first()).toHaveClass(/text-\(--tint\)/);
+      await expect(target.locator('[data-rail-time] [data-timeline-mark]').first()).toHaveClass(/text-\(--tint\)/);
       await keepShot(page, `timeline-story-${width}-${kind}`);
     });
     if (width === 390) lifecycle('a held question retains its entry and choices in grey through reload', async ({ page, runtime }) => {
       patchTask(runtime.root, STORY.single, { state: 'held' });
-      await open(page, runtime, `?task=${STORY.single}&agent=1`);
+      await open(page, runtime, `?task=${STORY.single}&agent=1&event=${encodeURIComponent(key(STORY.single, STORY.singleQuestion))}`);
       await expect(reader(page)).toHaveAttribute('data-held', 'true');
-      await reader(page).locator('[data-questions-bar] button').click();
       await position(page, STORY.single, STORY.singleQuestion, `timeline-story-${width}-held`);
       await reachChoices(row(page, STORY.single, STORY.singleQuestion));
       // Hold's common theme owns the grey, while the question still belongs to the user's turn.

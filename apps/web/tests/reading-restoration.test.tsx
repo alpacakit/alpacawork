@@ -4,6 +4,7 @@ import { i18n, startI18n } from '@alpacawork/i18n';
 import { ReadFailure, ReadRetryContext } from '../src/components/ui/loadable';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { useReaderReportPosition } from '../src/features/reader/reading-position';
 import { useReaderRestoration } from '../src/features/reader/reading-restoration';
 import { useViewStore } from '../src/state/view-store';
 import { noteReaderPosition, noteReaderScroll, readerHistoryPosition, showingNavigation } from '../src/state/reader-position';
@@ -15,14 +16,19 @@ vi.mock('../src/state/reader-position', () => ({
 beforeAll(() => startI18n());
 const original = { task: 'T1', pane: 'task', path: null, scroll: 500 };
 const reset = vi.fn(), start = vi.fn();
-function Reading({ acquired, header = false, hidden = false }: { acquired: boolean; header?: boolean; hidden?: boolean }) {
+function Reading({ acquired, header = false, hidden = false, report = false }: {
+  acquired: boolean; header?: boolean; hidden?: boolean; report?: boolean;
+}) {
   const area = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
   const { retry, noteScroll } = useReaderRestoration(area, true, 'T1', 'task', null, 'T1', true, reset, start, placing);
+  useReaderReportPosition(area, report ? 'T1/task' : null, placing, reset);
   const failure = <ReadFailure retry={() => {}} />;
   return <I18nextProvider i18n={i18n}><ReadRetryContext value={retry}><div data-reader-content ref={area} onScroll={event => noteScroll(event.currentTarget.scrollTop)}>
     <div data-held-hidden={hidden || undefined}>
     <div data-report-feed data-history-ready={acquired} data-history-exhausted={acquired} aria-busy="false">
-      {acquired && <li data-report-key="request:original"><button aria-expanded="true">Original instruction</button></li>}
+      {acquired && <li data-report-key="request:original"><button aria-expanded="true">Original instruction</button>
+        {report && <div data-turn-whole><button data-task-reference="T2">Referenced task</button></div>}
+      </li>}
       {!header && failure}
     </div></div>
   </div>{header && failure}</ReadRetryContext></I18nextProvider>;
@@ -142,4 +148,54 @@ test('after the cap native focus scroll does not replace an unfinished request; 
   vi.mocked(noteReaderScroll).mockClear(); area.scrollTop = 140; fireEvent.scroll(area);
   expect(noteReaderScroll).not.toHaveBeenCalled();
   expect(noteReaderPosition).toHaveBeenLastCalledWith(original);
+});
+
+
+test('Back restores an acquired report and its inner reading position at a held scroll limit', async () => {
+  vi.mocked(readerHistoryPosition).mockReturnValueOnce({
+    ...original, pane: 'task', heldRange: true, referenceId: 'T2', occurrence: 0, referenceScroll: 180,
+  });
+  const view = render(<Reading acquired={false} report />);
+  const area = view.container.querySelector<HTMLElement>('[data-reader-content]')!;
+  const limit = () => Math.max(450, parseFloat(area.style.getPropertyValue('--reader-scroll-floor')) || 0);
+  let scroll = 0;
+  Object.defineProperties(area, {
+    clientHeight: { get: () => 400 },
+    scrollHeight: { get: () => limit() + 400 },
+    scrollTop: { get: () => scroll, set: value => { scroll = Math.min(value, limit()); } },
+  });
+
+  await flush();
+  expect(area.scrollTop).toBe(0);
+  expect(limit()).toBe(450);
+
+  view.rerender(<Reading acquired report />);
+  await flush();
+  expect(area.scrollTop).toBe(500);
+  expect(view.container.querySelector<HTMLElement>('[data-turn-whole]')?.scrollTop).toBe(180);
+  expect(noteReaderPosition).toHaveBeenCalledWith({
+    ...original, heldRange: true, referenceId: 'T2', occurrence: 0, referenceScroll: 180,
+  });
+  fireEvent.scroll(area);
+  expect(noteReaderScroll).not.toHaveBeenCalled();
+});
+
+test('switching panes resets scroll to top and notifies onStart(false) without reading scrollTop synchronously', () => {
+  function Switchable({ pane }: { pane: 'task' | 'files' }) {
+    const area = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderRestoration(area, true, 'T1', pane, null, 'T1', true, reset, start, placing);
+    return <div data-reader-content ref={area} />;
+  }
+  const view = render(<Switchable pane="task" />);
+  const area = view.container.firstElementChild as HTMLElement;
+  const reads = vi.fn(() => 0);
+  const scrollTo = vi.fn();
+  area.scrollTo = scrollTo;
+  Object.defineProperty(area, 'scrollTop', { configurable: true, get: reads, set: () => {} });
+  start.mockClear();
+
+  view.rerender(<Switchable pane="files" />);
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  expect(start).toHaveBeenLastCalledWith(false);
+  expect(reads).not.toHaveBeenCalled();
 });

@@ -81,11 +81,11 @@ test('folded over the input, the tools are marks where their words do not fit an
   await expect(state).toHaveText('Change state');
 });
 
-// Behind work and other waiting messages, in a long language on a narrow phone, a message's grace says whole what a press
-// takes back; the queue stands beside it again once it is taken back.
+// Behind work and other waiting messages, in a long language on a narrow phone, a message's grace keeps its Undo whole
+// beside the tools, and only that word takes it back; the queue stands beside it again once it is taken back.
 test.describe('folded grace beside the tools', () => {
   test.use({ fixedTime: false, writeGraceMs: 60000, isMobile: true, hasTouch: true, viewport: { width: 360, height: 800 } });
-  test('the grace says whole what Undo takes back on a narrow phone', async ({ page, runtime }) => {
+  test('the grace keeps Undo whole and the rest of the pill opens the conversation on a narrow phone', async ({ page, runtime }) => {
     configureCoordinator(runtime.root);
     const { revision } = await (await page.request.get(runtime.origin + '/api/commands/settings/get')).json();
     await commandPost(page.request, runtime.origin + '/api/commands/settings/set', { data: { key: 'language', value: 'pt-BR', expectedRevision: revision } });
@@ -101,7 +101,7 @@ test.describe('folded grace beside the tools', () => {
       await page.locator('[data-one-input]').fill('Grace beside the tools');
       await page.locator('[data-ask-send]').click();
       const undo = row.locator('[data-coordinator-cancel-unsent]');
-      await expect(undo).toHaveText('Desfazer envio');
+      await expect(undo).toHaveText('Desfazer');
       await expect(queue).toHaveCount(0);
       await expect(row.locator('[data-task-done]')).toBeVisible();
       expect(await undo.evaluate(button => {
@@ -110,10 +110,10 @@ test.describe('folded grace beside the tools', () => {
         const pill = button.closest('[data-coordinator-pill]')!.getBoundingClientRect(), tools = line.querySelector('[data-task-action-slot]')!.getBoundingClientRect();
         return inside && button.scrollWidth <= button.clientWidth && pill.right <= tools.left;
       })).toBe(true);
-      // Its ring opens the conversation, where the message is taken back too.
-      const ring = (await row.locator('[data-coordinator-pill] svg').boundingBox())!;
-      await page.mouse.click(ring.x + ring.width / 2, ring.y + ring.height / 2);
+      // The rest of the pill opens the conversation and keeps the message, which is taken back there too.
+      await row.locator('[data-coordinator-pill] [data-coordinator-expand]').click();
       await expect(page.locator('[data-coordinator-panel]')).toBeVisible();
+      await expect(page.locator('[data-coordinator-local=waiting]')).toHaveCount(1);
       await foldConversation(page);
       await undo.click();
       await expect(page.locator('[data-one-input]')).toHaveText('Grace beside the tools');

@@ -15,7 +15,7 @@ import { TextMark } from "./text-mark";
 export const AgentMark = memo(function AgentMark({ name, model, kind: given, label, roomy, className }: {
   /** The agent's name as configured (claude, codex, inkling), or a kind's own id where only the kind is known. */
   name?: string;
-  /** Where only the model is known (History's tags, the analysis by model): the agent is read from it (modelAgent). */
+  /** Where only the model is known (the analysis by model): the agent is read from it (modelAgent). */
   model?: string;
   /** The agent's kind when the place already knows it; otherwise it is read from the settings. */
   kind?: string;

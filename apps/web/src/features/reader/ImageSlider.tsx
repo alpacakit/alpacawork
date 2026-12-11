@@ -1,7 +1,7 @@
 import { MermaidImage } from "./MermaidImage";
 import { Pre } from "@/components/ui/pre";
 import { CodeCopy, CodeFrame } from "./CodeBlock";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import EmblaCarousel, { type EmblaCarouselType } from "embla-carousel";
@@ -14,7 +14,7 @@ import { useSurfaceDocument } from "@/lib/surface";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
-import { useCloseOnPhoneBack } from "@/lib/close-on-back";
+import { closeLocalStep, currentLocalStep, openLocalStep, subscribeLocalStep } from "@/lib/history";
 import { closeImage } from "@/state/history-step";
 import { mediaKind, showsInTab } from "@/domain/task-files";
 import { savedFileLink, type FileLink } from "@/data/task-file-url";
@@ -46,8 +46,8 @@ const canDrag = (embla: EmblaCarouselType, event: MouseEvent | TouchEvent) => {
 const instant = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** One image viewing surface for reports and Task files. Embla moves the slides; `active` follows its selection. */
-export function ImageSlider({ images, active, select, close }: {
-  images: SliderImage[]; active: number; select: (index: number) => void; close: () => void;
+export function ImageSlider({ images, active, select, close, container }: {
+  images: SliderImage[]; active: number; select: (index: number) => void; close: () => void; container?: HTMLElement | null;
 }) {
   const { t } = useTranslation("reader");
   const dialog = useRef<HTMLDivElement>(null);
@@ -147,7 +147,7 @@ export function ImageSlider({ images, active, select, close }: {
     }
   };
   // Embla swallows the click that ends a drag, so a click reaching here is a tap on the backdrop.
-  return createPortal(<div data-image-slider-modal className="fixed inset-0 z-(--layer-image-viewer) flex items-center justify-center bg-scrim/80 text-white"
+  return createPortal(<div data-image-slider-modal className="screen-cover fixed inset-0 z-(--layer-image-viewer) flex items-center justify-center bg-scrim/80 text-white"
     onClick={event => {
       event.stopPropagation();
       if (!within(event.target, "button,a,video,audio,[data-video-controls],[data-video-poster],[data-image-slider-details],[data-image-slider-large],[data-image-slider-neighbor],[data-image-slider-pager]")) close();
@@ -224,11 +224,11 @@ export function ImageSlider({ images, active, select, close }: {
           className={viewerButton}><Icon name="right" /></Button>
       </div>}
     </div>
-  </div>, at.body);
+  </div>, container ?? at.body);
 }
 
 /** Focus goes back to what opened the viewer, on that window's frame: the app's stops while it is behind the coordinator's own window. */
-const focusBack = (from: HTMLElement) => (from.ownerDocument.defaultView ?? window).requestAnimationFrame(() => from.focus());
+const focusBack = (from: HTMLElement) => (from.ownerDocument.defaultView ?? window).requestAnimationFrame(() => from.focus({ preventScroll: true }));
 
 /** The slider over a list whose open image the URL names (a report feed, a Files sheet). */
 export function UrlImageSlider({ images }: { images: SliderImage[] }) {
@@ -244,17 +244,29 @@ export function UrlImageSlider({ images }: { images: SliderImage[] }) {
  * from `active`, and focus returns to `from` once it closes. `viewer` is rendered beside the opener.
  */
 export function useImageViewer() {
-  const [shown, setShown] = useState<{ images: SliderImage[]; active: number; from: HTMLElement | null } | null>(null);
-  // Open for a moment only: on a phone Back closes it along with the page's step.
-  useCloseOnPhoneBack(!!shown, () => setShown(null));
-  const open = useCallback((from: HTMLElement | null, images: SliderImage[], active: number) => setShown({ images, active, from }), []);
+  const at = useSurfaceDocument();
+  const step = useSyncExternalStore(subscribeLocalStep, currentLocalStep);
+  const [held, setHeld] = useState<{ images: SliderImage[]; active: number; from: HTMLElement | null; step: string | null } | null>(null);
+  const shown = held?.step === step || held?.step === null ? held : null;
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (shown) { opener.current = shown.from; return; }
+    if (opener.current?.isConnected) focusBack(opener.current);
+    opener.current = null;
+  }, [shown]);
+  const open = useCallback((from: HTMLElement | null, images: SliderImage[], active: number) => {
+    const show = (step: string | null) => setHeld({ images, active, from, step });
+    // A separate conversation window has a viewer of its own.
+    if (at === document) openLocalStep(show);
+    else show(null);
+  }, [at]);
   const close = () => {
-    const from = shown?.from;
-    setShown(null);
-    if (from) focusBack(from);
+    if (shown?.step) closeLocalStep(shown.step);
+    else setHeld(null);
   };
   const viewer = shown && <ImageSlider images={shown.images} active={shown.active}
-    select={active => setShown(current => current ? { ...current, active } : null)} close={close} />;
+    container={shown.from?.closest<HTMLElement>('[data-slot="dialog-content"]')}
+    select={active => setHeld(current => current ? { ...current, active } : null)} close={close} />;
   return { open, viewer };
 }
 

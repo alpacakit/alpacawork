@@ -2,9 +2,10 @@ import { useTranslation } from "react-i18next";
 import { ReadFailure } from "@/components/ui/loadable";
 import { useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
-import { format } from "./format";
+import { format, shareOf } from "./format";
 import { useUsageSeries } from "./data";
-import { Seg, useChoices } from "./parts";
+import { Seg } from "@/components/ui/tabs";
+import { useChoices } from "./parts";
 import { colourBook, EFFORT_NONE, faceAnswer, filtered, NO_FILTER, partsOf, type LaunchFilter, type SeriesBy, type SeriesPart } from "./series";
 import type { Bin, DayList, PartItem, RowSay } from "./rows";
 import type { Bucket, UsageSeriesView, UsageView } from "./contract";
@@ -75,12 +76,11 @@ export type Launches = ReturnType<typeof useLaunches>;
 export function launchesSay(launches: Launches, name: string, line: RowSay["line"], extra: RowSay["parts"], used: (at: number) => number): RowSay {
   // Where the series does not stand on the chart's bins, the bars are the use's launches in one colour: so is what a bin says.
   const total = (at: number) => launches.ready ? launches.total(at) : used(at);
-  const share = (value: number, all: number) => all ? `${Math.round(value / all * 100)}%` : "";
   const list = (more: Partial<DayList>) => (bin: Bin): DayList => ({ set: "used", value: "launches", from: bin.from, to: bin.to, filter: launches.shown.filter, ...more });
   return {
     name, total: at => format("times", total(at)), line, list: bin => list({})(bin),
     parts: at => [...launches.parts(at).map(({ part, value }) => ({
-      color: part.color, name: launches.nameOf(part), value: format("times", value), share: share(value, total(at)),
+      color: part.color, name: launches.nameOf(part), value: format("times", value), share: shareOf(value, total(at)),
       list: list(launches.member(part)),
     })), ...extra?.(at) ?? []],
   };
@@ -92,7 +92,7 @@ export function launchesParts(launches: Launches, open: Open): PartItem[] {
   return launches.spanParts().map(({ part, value }) => ({
     color: part.color, name: launches.nameOf(part),
     value: <b className="font-semibold tabular-nums">{format("times", value)}</b>,
-    share: all ? `${Math.round(value / all * 100)}%` : "",
+    share: shareOf(value, all),
     onOpen: () => open({ set: "used", value: "launches", ...launches.member(part), filter: launches.shown.spanFilter }),
   }));
 }

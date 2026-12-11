@@ -1,9 +1,9 @@
 /** One agent process launch for a Run, inside its manager's unit. Run ownership stays with the caller. */
 import { createHash, randomBytes } from 'node:crypto';
-import { closeSync, constants } from 'node:fs';
+import { closeSync, constants, mkdirSync, writeFileSync } from 'node:fs';
 import type { ChildProcess } from 'node:child_process';
 import { ExecutableUnavailable, hasCode, platform, releaseForEntry, resolveExecutable, workingDirectoryIssue } from '@alpacawork/core';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { LaunchSnapshot } from '@alpacawork/contract/run-protocol';
 import { RUN_FILES, type RunRecord } from '@alpacawork/contract/run';
 import { agentLaunchSchema, externalBridgeCommand, resolveAgentLaunchArgv, type AgentLaunch } from '@alpacawork/contract/agent-launch';
@@ -34,20 +34,26 @@ export type AgentInvocation = Pick<RunRecord, 'session'> & { launch: AgentLaunch
 export const invocationForRun = (run: Pick<RunRecord, 'launch' | 'session' | 'resumes'>): AgentInvocation =>
   ({ launch: agentLaunchSchema.parse(run.launch), session: run.session, mode: run.resumes === null ? 'start' : 'resume' });
 
+/**
+ * The argv of one launch. With `instructions` (the file `writeInstructions` wrote), Claude appends the file to its
+ * system prompt and a bridge passes it on as its agent takes system instructions (alpacawork-agent `--instructions`).
+ */
 export function launchArgv(invocation: Pick<AgentInvocation, 'launch' | 'session'>, folder: string,
-  autoCompaction?: LaunchSnapshot['autoCompaction']): string[] {
+  autoCompaction?: LaunchSnapshot['autoCompaction'], instructions?: string): string[] {
   const argv = resolveAgentLaunchArgv(invocation.launch, {
     session: invocation.session?.id, result: join(folder, RUN_FILES.resultTemp),
   });
+  const { adapter } = invocation.launch;
+  // A resume may end with `-- SESSION`. Put added options after configured options and before positional arguments.
+  const option = (...words: string[]) => {
+    const end = argv.indexOf('--');
+    argv.splice(end === -1 ? argv.length : end, 0, ...words);
+  };
+  if (instructions !== undefined) option(adapter === 'claude' ? '--append-system-prompt-file' : '--instructions', instructions);
   if (!autoCompaction) return argv;
   const { tokens, windowTokens } = autoCompaction;
-  if (invocation.launch.adapter === 'codex') {
-    // A resume may end with `-- SESSION`. Put the override after configured options and before positional arguments.
-    const end = argv.indexOf('--');
-    argv.splice(end === -1 ? argv.length : end, 0, '-c', `model_auto_compact_token_limit=${tokens}`);
-  } else if (invocation.launch.adapter === 'copilot' && windowTokens !== null) {
-    argv.push('--auto-compact-ratio', String(Math.min(1, tokens / windowTokens)));
-  }
+  if (adapter === 'codex') option('-c', `model_auto_compact_token_limit=${tokens}`);
+  else if (adapter === 'copilot' && windowTokens !== null) option('--auto-compact-ratio', String(Math.min(1, tokens / windowTokens)));
   return argv;
 }
 
@@ -89,12 +95,22 @@ function autoCompactionEnvironment(adapter: string, boundary: LaunchSnapshot['au
   }
 }
 
+/** Writes an attempt's system instructions into its Run folder and returns the file. */
+function writeInstructions(folder: string, text: string): string {
+  const file = join(folder, RUN_FILES.instructions);
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  writeFileSync(file, text, { mode: 0o600 });
+  return file;
+}
+
 export async function launchAgent<Id extends string>(input: {
   invocation: AgentInvocation; folder: string; root: string; cwd: string;
   env?: Record<string, string>; release?: string | null; autoCompaction?: LaunchSnapshot['autoCompaction'];
+  instructions?: string;
 }): Promise<LaunchedAgent<Id>> {
   const { invocation, folder, root, cwd, autoCompaction } = input;
-  const argv = launchArgv(invocation, folder, autoCompaction);
+  const argv = launchArgv(invocation, folder, autoCompaction,
+    input.instructions === undefined ? undefined : writeInstructions(folder, input.instructions));
   const adapter = requireRuntimeAdapter(invocation.launch.adapter);
   const entry = fileURLToPath(import.meta.url);
   const release = input.release === undefined ? releaseForEntry(entry) : input.release;

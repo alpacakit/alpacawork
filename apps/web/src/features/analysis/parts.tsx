@@ -2,11 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { InlineAgentMark } from "@/components/ui/agent-mark";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
-import { TAB, TabLabel, TabMarker } from "@/components/ui/tabs";
+import { Seg } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useOfflineShown } from "@/data/reach";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Icon } from "@/components/ui/icon";
 import { Caret, DisclosureSummary } from "@/components/ui/caret";
 import { TextMark } from "@/components/ui/text-mark";
@@ -16,6 +15,22 @@ import { comparison, parts, type Kind } from "./format";
 import type { AnalysisModel } from "@alpacawork/contract/analysis";
 import type { Bucket } from "./contract";
 import { NO_FILTER, type LaunchFilter, type SeriesBy } from "./series";
+
+/** Measure the content before paint and after a resize, observing only the mounted element. */
+export function useClientWidth(present = true) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!present || !element) return;
+    const measure = () => setWidth(element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [present]);
+  return [box, width] as const;
+}
 
 /**
  * How the analysis is drawn, kept while the page stands (not in the URL: Back does not undo them): the step of time
@@ -35,27 +50,6 @@ export const useChoices = create<Choices & { choose: (next: Partial<Choices>) =>
   choose: (next) => set(next),
 }));
 
-/**
- * One shape for every switch here, the app's own tab row: 28px high, 6px corners, the chosen one bold on the grey
- * ground that slides to it.
- */
-export function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled }: {
-  label: string; items: readonly (readonly [K, string])[]; value: K; onChange: (next: K) => void;
-  /** What pressing the chosen one does, when it does something. */
-  onAgain?: () => void; className?: string;
-  /** Those that cannot be chosen now (a number with no value): drawn faint, out of reach. */
-  disabled?: readonly K[];
-}) {
-  // It stays within the width it has: where its choices do not fit on one line (a narrow phone, a longer language) they
-  // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
-  return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center gap-x-0.5 gap-y-1", className)}>
-    <TabMarker current='[aria-current="true"]' />
-    {items.map(([key, name]) => <button key={key} type="button" aria-current={key === value ? "true" : undefined}
-      disabled={disabled?.includes(key)}
-      onClick={() => key !== value ? onChange(key) : onAgain?.()}
-      className={cn(TAB, "text-base aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}><TabLabel>{name}</TabLabel></button>)}
-  </div>;
-}
 
 /**
  * A model as the analysis names it: its name as it is, then the effort it ran at, small and faint as a unit is, with
@@ -124,12 +118,12 @@ export const gapTone = (value: number, previous: number, better?: "up" | "down")
   !better || value === previous ? "text-muted" : (value > previous) === (better === "up") ? "text-done" : "text-turn";
 
 /** A number: its name, the value, and the span before on one line. */
-export function Num({ label, square, kind, value, previous, length, onOpen, after, className = "w-43 narrow:w-auto" }: {
-  label: string; square?: string; kind: Kind; value: number | null; previous: number | null; length: number; onOpen?: () => void; after?: ReactNode; className?: string;
+export function Num({ label, square, kind, value, previous, length, onOpen, beside, after, className = "w-43 narrow:w-auto" }: {
+  label: string; square?: string; kind: Kind; value: number | null; previous: number | null; length: number; onOpen?: () => void; beside?: ReactNode; after?: ReactNode; className?: string;
 }) {
   return <div className={cn("min-w-0", className)}>
     <div className="mb-1 flex items-baseline text-base whitespace-nowrap text-muted">{square && <TextMark><Square className={square} /></TextMark>}{label}</div>
-    <Value kind={kind} value={value} onOpen={value ? onOpen : undefined} />
+    <Value kind={kind} value={value} onOpen={value ? onOpen : undefined} />{beside}
     {value !== null && <Compare kind={kind} value={value} previous={previous} length={length} />}
     {after}
   </div>;
@@ -153,13 +147,16 @@ export function ChartHead() {
 }
 /** Where the counting rules stand, by the id of their heading. */
 const RULES = "analysis-rules";
-/** Brings the counting rules into view, open, and gives their heading the focus (read out, and the keys go on from there). */
+/**
+ * Brings the counting rules into view, open, and gives the focus to their heading, or on a phone to the fold it heads
+ * (read out, and the keys go on from there).
+ */
 function toRules() {
   const heading = document.getElementById(RULES);
   const folded = heading?.closest("details");
   if (folded) folded.open = true;
   heading?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  heading?.focus({ preventScroll: true });
+  (folded?.querySelector("summary") ?? heading)?.focus({ preventScroll: true });
 }
 /**
  * How the numbers are counted, under the breakdown: a heading, then cards of rules that belong together, in the order
@@ -170,7 +167,8 @@ function toRules() {
 export function Rules({ children }: { children: ReactNode }) {
   const { t } = useTranslation("analysis");
   const narrow = useNarrow();
-  const heading = <h2 id={RULES} tabIndex={-1} className="scroll-mt-[calc(var(--bar-h)+1.5rem)] text-heading font-semibold outline-none">{t("tasks.howCounted")}</h2>;
+  // Folded on a phone, the heading is in the fold's summary, which takes the focus itself: nothing in it may.
+  const heading = <h2 id={RULES} tabIndex={narrow ? undefined : -1} className="scroll-mt-[calc(var(--bar-h)+1.5rem)] text-heading font-semibold outline-none">{t("tasks.howCounted")}</h2>;
   const cards = <div className="mt-4 grid grid-cols-3 items-start gap-6 @max-5xl:grid-cols-2 narrow:grid-cols-1 narrow:gap-3">{children}</div>;
   return <section aria-labelledby={RULES} className="mt-16 narrow:mt-12">
     {narrow

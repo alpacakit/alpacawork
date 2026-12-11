@@ -2,9 +2,8 @@ import { beforeAll, expect, test } from "vitest";
 import { TOKEN_STEPS, tokenText } from "../src/domain/tokens";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { comparison, delta, duration, format, parts, share, shareDelta, splitFigure, tokenColumn } from "../src/features/analysis/format";
-import { holdsAll } from "../src/features/analysis/BreakdownTable";
-import { listHeading, showsDays } from "../src/features/analysis/lists";
-import { head } from "../src/features/analysis/TasksLook";
+import { head, holdsAll } from "../src/features/analysis/BreakdownTable";
+import { listHeading, listMeasure, showsDays, waitingListTime } from "../src/features/analysis/lists";
 import { analysisMoved, analysisSurfaces, analysisValues, belowLayer, listOnAnswer, readAnalysis, settleSpan, spanQuery, stepChosen, type AnalysisPlace } from "../src/features/analysis/place";
 import { axisLabels } from "../src/features/analysis/charts";
 import { dayIntent, inSpanOf, legendRoom, lineDots, lineTop, spanMost } from "../src/features/analysis/rows";
@@ -58,7 +57,7 @@ test("a list's heading says what it lists and how many tasks apart, in English t
   } finally { await i18n.changeLanguage("ja"); }
 });
 
-test("a list leaves out the day each task finished only when it lists the tasks finished on one day", () => {
+test("waiting lists and lists of tasks finished on one day omit the finish date", () => {
   const day = { from: "2026-10-03", to: "2026-10-03" }, week = { from: "2026-10-01", to: "2026-10-07" };
   for (const set of ["finished", "passed", "reworked", "stopped", "accepted"] as const) {
     expect(showsDays({ set }, day)).toBe(false);
@@ -66,7 +65,22 @@ test("a list leaves out the day each task finished only when it lists the tasks 
   }
   // The AI's use of a day lists the tasks it worked on that day, which may finish on any day, or not yet.
   expect(showsDays({ set: "used" }, day)).toBe(true);
+  expect(showsDays({ set: "waitingForUser" }, day)).toBe(false);
+  expect(showsDays({ set: "waitingForUser" }, week)).toBe(false);
   expect(showsDays({ set: "finished" }, null)).toBe(true);
+});
+
+test("waiting lists show their snapshot day and localize elapsed waits in days from 24 hours", async () => {
+  const list = { set: "waitingForUser", value: null, group: null, member: null } as const;
+  const { write } = listMeasure(list)!;
+  expect([0.5, 23.99, 24, 227.7].map(hours => write(hours * HOUR))).toEqual(["30分", "24時間", "1日", "9.5日"]);
+  expect(waitingListTime("2026-12-06", "2026-12-08")).toBe("12/6（日）の時点");
+  expect(waitingListTime("2026-12-08", "2026-12-08")).toBe("現在の時点");
+  await i18n.changeLanguage("en");
+  try {
+    expect(write(24 * HOUR)).toBe("1 day");
+    expect(write(228 * HOUR)).toBe("9.5 days");
+  } finally { await i18n.changeLanguage("ja"); }
 });
 
 test("large token counts take the largest step they reach, and a gap is written in the larger value's step", () => {
@@ -120,7 +134,7 @@ test("a share the server withholds (under ten accepted) is never written, nor is
 
 const place = (url: string) => readAnalysis(new URLSearchParams(url));
 const navigation = (analysis: AnalysisPlace | null, task: string | null = null): Navigation => ({ project: null, task, taskAddress: null, full: false,
-  pane: "task", path: null, query: "", image: null, view: null, event: null, analysis });
+  pane: "task", path: null, query: "", image: null, view: null, event: null, automations: null, automation: null, analysis });
 const step = (from: string, to: string) => isStep(navigation(place(from)), navigation(place(to)), new URL(`http://x/?${from}`), new URL(`http://x/?${to}`));
 
 test("the analysis's place survives its URL, with the defaults left out", () => {
@@ -292,9 +306,9 @@ test("a row keeps the room of one legend made of the widest words each of its li
   expect(room.day).toBe("12/25（金）");
   expect(room.say.total(0)).toBe("1,234万");
   expect(room.say.parts!(0)[0]).toMatchObject({ value: "300万", share: "12%" });
-  expect(room.say.line!.value(0)).toBe("1.5万");
+  expect(room.say.line[0]!.value(0)).toBe("1.5万");
   // A full-width letter stands as two: the longest words to the eye, not by their count of letters.
-  expect(room.say.line!.base(0)).toBe("受け入れたタスクが10件未満");
+  expect(room.say.line[0]!.base?.(0)).toBe("受け入れたタスクが10件未満");
 });
 
 test("a number written with its unit parts again into the number and the unit, so the unit is drawn at the body's step", () => {

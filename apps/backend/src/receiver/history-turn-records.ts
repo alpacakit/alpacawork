@@ -9,6 +9,7 @@ import type { TurnCauses, TurnRunChanges } from './history-turn-causes.js';
 import type { CoordinatorRunFact, RecordsReader, TaskBundle } from './projection-contract.js';
 import { nameConversationReports } from './projected-records.js';
 import type { HistoryEvent } from './task-reads.js';
+import { requestRecipient } from './history-request-run.js';
 import { finishRecords } from './record-work.js';
 
 type CoordinatorExecution = NonNullable<CoordinatorRunFact['execution']>;
@@ -194,6 +195,8 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
   }
   /** The Run that sent a request: the one that called the Run made for it, a Run that joined another's included. */
   const sender = (request: string) => creator.get(request)?.caller?.run;
+  const recipient = (request: StoredRequest) => requestRecipient(
+    creator.get(request.id) ?? (request.runId ? runs.get(request.runId) : undefined), id => runs.get(id));
   const requestFor = (run: RunId) => {
     const request = causes.requestOf(run);
     return request ? requests.get(request) : undefined;
@@ -204,7 +207,7 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
     const question = id ? log.get(id) : undefined;
     return question?.kind === 'asked' ? { id: question.id, title: question.title ?? '' } : null;
   };
-  return { home: id, turns, jobOfRun, jobOfRequest, carrier: causes.carrier, sender, requestFor, bundles, sources, reportOf, returned,
+  return { home: id, turns, jobOfRun, jobOfRequest, carrier: causes.carrier, sender, recipient, requestFor, bundles, sources, reportOf, returned,
     answeredQuestion, receipts, verdicts, records, placements: placedById, parent: upstream };
 }
 

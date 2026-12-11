@@ -1,11 +1,11 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { userTurn } from "@alpacawork/contract";
-import { usePeopleFor, useTaskIndexFor } from "@/data/queries";
+import { usePeopleStatusFor, useTaskIndexFor } from "@/data/queries";
 import { estimateOf } from "@/domain/estimate";
 import { finishFacts, finishOf, finishWords, type FinishFacts, type FinishWords, type OwnFinish } from "@/domain/finish-words";
 import { placedOn, type PeopleIndex } from "@/domain/people";
-import type { RunActivity } from "@alpacawork/contract/run";
+import type { LiveRunActivityDTO } from "@alpacawork/contract";
 import { minutesSince } from "@/domain/time";
 import { useNow } from "@/state/clock";
 import { stateSince, type TaskIndex } from "@/domain/tasks";
@@ -27,7 +27,7 @@ function ownFinishFacts(taskId: string, people: PeopleIndex, now: number): OwnFi
 /** When the task reports, with the tasks under it, in the "Expected report" words (domain/finish-words); null when there is nothing to say. */
 export function useFinishWords(taskId: string): FinishWords | null {
   const { t, i18n } = useTranslation("people");
-  const people = usePeopleFor(taskId, true);
+  const people = usePeopleStatusFor(taskId);
   const index = useTaskIndexFor(taskId);
   const now = useNow();
   return finishWordsFor(taskId, index, people, now, t, i18n.language);
@@ -68,7 +68,7 @@ export function useActivityText() {
   const { t } = useTranslation("people");
   const duration = useDuration();
   const now = useNow();
-  return (activity: RunActivity | null): string => {
+  return (activity: Pick<LiveRunActivityDTO, "at" | "doing" | "kind" | "toolName"> | null): string => {
     if (!activity) return "";
     const ago = duration(activity.at);
     if (ago === null) return "";
@@ -85,7 +85,7 @@ export function useActivityText() {
   };
 }
 
-function activityKindWord(kind: RunActivity["kind"], t: TFunction<"people">): string {
+function activityKindWord(kind: LiveRunActivityDTO["kind"], t: TFunction<"people">): string {
   switch (kind) {
     case "output": return t("people:now.kind.output");
     case "tool_start": return t("people:now.kind.tool_start");

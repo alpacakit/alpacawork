@@ -9,8 +9,9 @@ import { DEFAULT_SERVER_PORT } from '@alpacawork/contract/default-server';
 import { PUBLIC_HOST_PATTERN, agentLimitsReadInput, emptyInput, personNoticesSaveInput, personSettingsSetInput, presencePauseInput, presenceReportInput, pushSubscribeInput, pushUnsubscribeInput, serveInput, taskFinishedInput, taskSearchInput, taskShelvedInput, taskTimelineAxisInput, taskTimelineInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { z } from 'zod';
-import { noticeReadSchema } from '@alpacawork/contract';
+import { noticeReadSchema, snippetMarkInput } from '@alpacawork/contract';
 import { readProjectShelf } from '../control/project-shelf.js';
+import { addedByAi } from '../control/added-by-ai.js';
 import { SCREEN, authorizeRead, foldersNode, initNode, requireAdmin, requireCaller, requireRoot, taskCommands, checklistCommands, withAct, withRequestLimit,
   type JsonCommandName, type ServerCommand, type Context as TaskContext } from '../entries.js';
 import { type HostMonitor } from '../host/monitor.js';
@@ -24,7 +25,7 @@ import { firstRunNodes } from './first-run-entries.js';
 import type { FirstRunSkills } from '../installation/first-run-skills.js';
 import { type Presence } from './presence.js';
 import { type PushStore } from './push.js';
-import { checklist, history, query, requireReadFrame, runStats, turns, view } from './task-read-entries.js';
+import { checklist, checklistTimeline, files, history, query, requireReadFrame, runStats, turns, view } from './task-read-entries.js';
 import { updateNode } from './update-entries.js';
 import { workspaceUrl } from './workspace-url.js';
 
@@ -279,6 +280,18 @@ const noticesSave = withAct(withRequestLimit(defineEntryEndpoint(noticesSaveEntr
   }, channels: [bindHttpEntry({ method: 'POST' })],
 }), 1024 * 1024), SCREEN);
 
+const snippetsMarkEntry = defineEntry({ name: 'mark', parameters: [
+  defineParameter({ name: 'used', description: 'Snippet put into the input', requirement: optional(), codec: codecs.string() }),
+  defineParameter({ name: 'seen', description: 'Snippets a list showed', requirement: optional(), codec: codecs.define({ schema: z.json(), shape: { kind: 'string' } }) }),
+], project: ({ values }) => values });
+const snippetsMark = withAct(defineEntryEndpoint(snippetsMarkEntry, {
+  handler: async (input: ReturnType<typeof snippetsMarkEntry.project>, context: Context) => {
+    const result = await context.snippets!.mark(parseInput(snippetMarkInput, input));
+    context.personChanged?.('snippets', result.revision);
+    return result;
+  }, channels: [bindHttpEntry({ method: 'POST' })],
+}), SCREEN);
+
 function requireHost(context: Context): HostMonitor {
   if (!context.host) throw new Problem(PROBLEM_CODE.unavailable, 'Host status is not running', undefined, { reason: { kind: 'host_status_not_running' } });
   return context.host;
@@ -323,10 +336,13 @@ const sharedNodes = [updateNode, ...firstRunNodes,
   ] }),
   defineEntryNode({ name: 'task', description: 'Task records and instructions', children: [
     defineEntryNode({ name: 'view', description: 'Opened Task', endpoints: [view] }),
+    defineEntryNode({ name: 'files', description: "Opened Task's folder files", endpoints: [files] }),
     defineEntryNode({ name: 'history', description: 'Task chronology', endpoints: [history] }),
     defineEntryNode({ name: 'turns', description: 'Work in the selected History turns', endpoints: [turns] }),
     defineEntryNode({ name: 'run-stats', description: 'Task Run statistics', endpoints: [runStats] }),
-    defineEntryNode({ name: 'checklist', description: 'Task checklist with every result', endpoints: [checklist] }),
+    defineEntryNode({ name: 'checklist', description: 'Task checklist with every result', endpoints: [checklist], children: [
+      defineEntryNode({ name: 'timeline', description: 'Recorded events and skills around one checklist item', endpoints: [checklistTimeline] }),
+    ] }),
     defineEntryNode({ name: 'search', description: 'Find Tasks', endpoints: [search] }),
     defineEntryNode({ name: 'finished', description: 'Finished direct children', endpoints: [finished] }),
     defineEntryNode({ name: 'shelved', description: 'Archived and deleted Tasks', endpoints: [shelved] }),
@@ -336,6 +352,9 @@ const sharedNodes = [updateNode, ...firstRunNodes,
   defineEntryNode({ name: 'person', description: 'Personal state', children: [
     defineEntryNode({ name: 'notices', description: 'Read checkpoints', endpoints: [notices], children: [
       defineEntryNode({ name: 'save', description: 'Save read checkpoints', endpoints: [noticesSave] }),
+    ] }),
+    defineEntryNode({ name: 'snippets', description: 'Snippets', children: [
+      defineEntryNode({ name: 'mark', description: 'Count a snippet used and mark snippets seen', endpoints: [snippetsMark] }),
     ] }),
   ] }),
   defineEntryNode({ name: 'workspace', description: 'Workspace operations', children: [
@@ -426,13 +445,14 @@ const implementations = {
     run: async (_root, input, context) => {
       const values = parseInput(personSettingsSetInput, input);
       const result = await context.personSettings!.set(values.key, values.value, values.expectedRevision, values.timeZone);
+      if (values.key === 'language' || values.key === 'ai.language') context.installBuiltins?.();
       context.personChanged?.('settings', result.revision);
       return result;
     },
   },
   'snippet/list': {
     run: (root, input, context) => {
-      authorizeRead(root, context, { name: 'snippet.read' }, null);
+      authorizeRead(root, context, { name: 'snippet.list' }, null);
       return context.snippets!.list(input.text);
     },
   },
@@ -443,9 +463,11 @@ const implementations = {
     },
   },
   'snippet/set': {
-    act: () => ({ action: { name: 'snippet.set' }, task: null }),
-    run: async (_root, { expectedRevision, ...change }, context) => {
-      const result = await context.snippets!.set(change, expectedRevision);
+    act: input => ({ action: { name: input.snippet === undefined ? 'snippet.add' : 'snippet.set' }, task: null }),
+    run: async (_root, { expectedRevision, source, ...change }, context) => {
+      // What an AI adds is new to the person; what the person adds, on the screen or in a terminal, is not.
+      const caller = requireCaller(context);
+      const result = await context.snippets!.set(change, expectedRevision, { unseen: caller.kind !== 'human', auto: caller.kind === 'run' || addedByAi(caller, source) });
       context.personChanged?.('snippets', result.revision);
       return result;
     },

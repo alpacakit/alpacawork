@@ -8,7 +8,7 @@ const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, option
 const week = (usedPercent: number, model: string | null = null): LimitWindow =>
   ({ kind: "weekly", minutes: 10_080, model, usedPercent, resetsAt: null });
 const agent = (adapter: AgentLimits["adapter"], state: AgentLimits["state"], windows: LimitWindow[] = []): AgentLimits =>
-  ({ adapter, state, windows, account: null, observedAt: state === "ok" ? "2026-11-24T00:00:00.000Z" : null });
+  ({ adapter, state, windows, account: null, observedAt: state === "ok" ? "2026-11-24T00:00:00.000Z" : null, failedAt: null });
 
 const NOW = Date.parse("2026-11-25T00:00:00Z");
 const at = (iso: string, window: LimitWindow): LimitWindow => ({ ...window, resetsAt: iso });
@@ -36,9 +36,12 @@ test("the bar shows the first agent in the stack that can work now, and the wind
 });
 
 test("after a reset the bar uses the current window, or says the limit has reset until the agent's new reading", () => {
-  const expired = at("2026-11-24T23:00:00Z", week(100));
+  const expired = at("2026-11-24T23:59:59.999Z", week(100));
   const codex = agent("codex", "ok", [week(25)]);
   const stack = [row("claude"), row("codex")];
+  const stillHolding = at("2026-11-25T00:00:00.001Z", week(100));
+  expect(shownOf(barLimit(response([agent("claude", "ok", [stillHolding]), codex], stack), NOW)))
+    .toEqual({ kind: "limited", agent: "codex", percent: 25 });
   expect(shownOf(barLimit(response([agent("claude", "ok", [expired]), codex], stack), NOW)))
     .toEqual({ kind: "reset", agent: "claude", percent: null });
   const session: LimitWindow = { ...week(45), kind: "session", minutes: 300 };
@@ -76,8 +79,24 @@ test("an agent nothing holds (an API key, or one that reports no limits) is wher
     .toEqual({ kind: "unlimited", agent: "claude", percent: null });
   expect(shownOf(barLimit(response([spentClaude, agent("codex", "ok")], [row("claude"), row("codex")]), NOW)))
     .toEqual({ kind: "unlimited", agent: "codex", percent: null });
-  expect(shownOf(barLimit(response([spentClaude, agent("grok", "unsupported")], [row("claude"), row("grok")]), NOW)))
-    .toEqual({ kind: "unlimited", agent: "grok", percent: null });
+  expect(shownOf(barLimit(response([spentClaude, agent("pi", "unsupported")], [row("claude"), row("pi")]), NOW)))
+    .toEqual({ kind: "unlimited", agent: "pi", percent: null });
+});
+
+test("a plan's limits hold no row that names a model outside it", () => {
+  const spent = agent("opencode", "ok", [week(100)]);
+  const kindOf = (model: string | null) => barLimit(response([spent], [row("opencode", model)]), NOW)?.kind;
+  expect([null, "opencode-go/glm-5.3#high", "local/model"].map(kindOf)).toEqual(["stopped", "stopped", "unlimited"]);
+});
+
+test("windows of one model family hold its rows alone; a row on a model the agent reads no limits for is unknown", () => {
+  const gemini = agent("agy", "ok", [week(100, "Gemini")]);
+  const kindOf = (model: string | null) => barLimit(response([gemini], [row("agy", model)]), NOW)?.kind;
+  expect(["gemini-4-hydrogen", "claude-opus-5-5", null].map(kindOf)).toEqual(["stopped", "unknown", "unknown"]);
+  // A model's name does not stand for another that only begins with it.
+  const fable = agent("claude", "ok", [week(100, "Fable")]);
+  expect(["fable", "fable-5-2", "fablet"].map(model => barLimit(response([fable], [row("claude", model)]), NOW)?.kind))
+    .toEqual(["stopped", "stopped", "unknown"]);
 });
 
 test("an agent whose limits are unknown shows none in its place, and no bar until one is known", () => {
@@ -88,10 +107,10 @@ test("an agent whose limits are unknown shows none in its place, and no bar unti
   expect(shownOf(barLimit(response([agent("claude", "ok", [week(100)]), agent("codex", "unavailable"), agent("copilot", "ok", [week(5)])],
     [row("claude"), row("codex"), row("copilot")]), NOW)))
     .toEqual({ kind: "unknown", agent: "codex", percent: null });
-  expect(barLimit(response([agent("claude", "unavailable"), agent("grok", "unsupported")], [row("claude")]), NOW)).toBeNull();
+  expect(barLimit(response([agent("claude", "unavailable"), agent("pi", "unsupported")], [row("claude")]), NOW)).toBeNull();
 });
 
-test("the bar shows two agents in the stack's order, always with the one work goes on with, then the others whose limits are read", () => {
+test("the bar shows two agents in the stack's order, always with the one work goes on with", () => {
   const shown = (agents: AgentLimits[], stack: ReturnType<typeof row>[]) => barLimits(response(agents, stack), NOW).map(shownOf);
   const claude = agent("claude", "ok", [week(37)]), codex = agent("codex", "ok", [week(8)]), copilot = agent("copilot", "ok", [week(5)]);
   const spent = (adapter: AgentLimits["adapter"]) => agent(adapter, "ok", [week(100)]);
@@ -103,11 +122,7 @@ test("the bar shows two agents in the stack's order, always with the one work go
   // An agent listed twice is one place, said by its first row that can work.
   expect(shown([agent("claude", "ok", [week(40), week(100, "Fable")]), codex], [row("claude", "fable"), row("claude", "opus"), row("codex")]))
     .toEqual([{ kind: "limited", agent: "claude", percent: 40 }, { kind: "limited", agent: "codex", percent: 8 }]);
-  // Beyond the stack: one whose limits are read fills the room; one whose limits are not, does not.
-  expect(shown([claude, agent("grok", "unsupported"), codex], [row("claude")]))
-    .toEqual([{ kind: "limited", agent: "claude", percent: 37 }, { kind: "limited", agent: "codex", percent: 8 }]);
-  expect(shown([claude, agent("codex", "unavailable")], [row("claude")])).toEqual([{ kind: "limited", agent: "claude", percent: 37 }]);
-  // Listed in the stack, an unknown one keeps its place: work may go there.
+  // An unknown one keeps its place: work may go there.
   expect(shown([claude, agent("codex", "unavailable")], [row("claude"), row("codex")]))
     .toEqual([{ kind: "limited", agent: "claude", percent: 37 }, { kind: "unknown", agent: "codex", percent: null }]);
 });
@@ -128,6 +143,8 @@ test("a reset within a day says how long until it, a later one when; a past one 
   const now = Date.parse("2026-11-24T00:00:00Z");
   const soon = resetWords("2026-11-24T02:10:00Z", now, "en", t), later = resetWords("2026-11-29T15:00:00Z", now, "en", t);
   expect(soon).toMatch(/2.*10/);
+  expect(resetWords("2026-11-24T02:10:00Z", now, "en", t, true)).toBe("in 2h 10m");
+  expect(resetWords("2026-11-24T04:00:00Z", now, "en", t, true)).toBe("in 4h");
   // Whole hours say no "0 minutes".
   expect(resetWords("2026-11-24T04:00:00Z", now, "en", t)).not.toMatch(/\b0/);
   expect(later).not.toBeNull();
@@ -135,6 +152,15 @@ test("a reset within a day says how long until it, a later one when; a past one 
   // A reset stamped a moment before the hour is read as that hour.
   expect(resetWords("2026-11-29T14:59:59.900Z", now, "en", t)).toBe(later);
   expect(resetWords("2026-11-23T00:00:00Z", now, "en", t)).toBeNull();
+
+  const minuteStart = new Date(2026, 10, 24, 15).getTime();
+  const resetAt = minuteStart + 29_000;
+  const window = at(new Date(resetAt).toISOString(), week(100));
+  expect(resetWords(window.resetsAt, minuteStart, "en", t)).toBe("Resets in 1 min");
+  expect(resetWords(window.resetsAt, minuteStart, "en", t, true)).toBe("in 1 min");
+  expect(stoppedWords(window, minuteStart, "en", t, true)).toMatch(/^Until 3:01\sPM$/);
+  expect(resetWords(window.resetsAt, resetAt, "en", t)).toBeNull();
+  expect(stoppedWords(window, resetAt, "en", t, true)).toBe("Stopped");
 });
 
 test("a context limit's own mistakes are told as such", async () => {

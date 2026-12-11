@@ -95,9 +95,10 @@ test("a report diff lists every file with what its header says was done to it, a
 });
 
 function show(text: string, names: string[], served: Record<string, string>, report = true, roots: string[] = []) {
-  const data = screenData(tree({ tasks: [dto()] }));
-  const task = { ...data.tasks[0]!, body: "", logs: [], requestHeads: [], extractRows: {}, reply: undefined,
-    files: names.map(name => ({ name, size: (served[name] ?? "").length, revision: "r", at: "2001-02-04T00:00:00.000Z" })) } as TaskDetail;
+  // The Task's folder holds the files as its files read says.
+  const files = names.map(name => ({ name, size: (served[name] ?? "").length, revision: "r", at: "2001-02-04T00:00:00.000Z" }));
+  const data = screenData(tree({ tasks: [dto({ files })] }));
+  const task = { ...data.tasks[0]!, body: "", logs: [], requestHeads: [], extractRows: {}, reply: undefined, files } as TaskDetail;
   const asked: string[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
     const url = new URL(String(input), "http://localhost"), name = url.searchParams.get("path")!;
@@ -162,11 +163,12 @@ test("a diff file the Task does not hold says so where the summary would be, in 
 test("the viewer is a surface over the reader; what it reads is a Task's file or one of its code locations, a diff read as one", () => {
   expect(surfacesOf("?task=T1&view=T1%2Fdiffs%2Fa.diff")).toEqual(["T1", "view:T1/diffs/a.diff"]);
   const shown = { project: null, task: "T1", taskAddress: null, full: false, pane: "task" as const, path: null, query: "", image: null,
-    view: "T1/diffs/a.diff", event: null, analysis: null };
+    view: "T1/diffs/a.diff", event: null, automations: null, automation: null, analysis: null };
   expect([1, 0].map(depth => { const below = belowSurface(shown, depth); return [below.task, below.view]; })).toEqual([["T1", null], [null, null]]);
   expect(["T1/diffs/a.diff", "T1/notes.md", "T1//home/me/repo/src/a.patch", "T1/../x", "nothing"].map(viewerTarget)).toEqual([
-    { owner: "T1", path: "diffs/a.diff", where: "task", reads: "diff" }, { owner: "T1", path: "notes.md", where: "task", reads: "file" },
-    { owner: "T1", path: "/home/me/repo/src/a.patch", where: "code", reads: "diff" }, null, null]);
+    { kind: "file", owner: "T1", path: "diffs/a.diff", where: "task", reads: "diff" },
+    { kind: "file", owner: "T1", path: "notes.md", where: "task", reads: "file" },
+    { kind: "file", owner: "T1", path: "/home/me/repo/src/a.patch", where: "code", reads: "diff" }, null, null]);
 });
 
 // A patch a member put in the Task folder by hand: git format-patch's mail head, its diffstat and signature around git's diff.

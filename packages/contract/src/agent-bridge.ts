@@ -29,7 +29,9 @@ export const bridgeToolEventSchema = z.discriminatedUnion('type', [
     output: runStepTextSchema.optional() }).strict(),
 ]);
 export type BridgeToolEvent = z.infer<typeof bridgeToolEventSchema>;
-export const bridgeModelOutputSchema = z.object({ type: z.literal('model.output'), tokens: z.int().nonnegative() }).strict();
+export const bridgeModelOutputSchema = z.object({ type: z.literal('model.output'), tokens: z.int().nonnegative(),
+  /** The span the agent said this count covers: both ends, or neither when it does not know them. */
+  span: z.object({ startedAt: z.iso.datetime({ offset: true }), endedAt: z.iso.datetime({ offset: true }) }).strict().optional() }).strict();
 
 export type BridgeEvent =
   | BridgeToolEvent
@@ -41,11 +43,19 @@ export type BridgeEvent =
   | { type: 'input.uncertain'; id: string; message: string }
   | { type: 'turn.started' }
   | { type: 'turn.completed'; usage: AgentUsage | null }
-  /** `cause`: the bridge recognized the agent's own report that its plan or the model ran out (see RunFailure). */
-  | { type: 'turn.failed'; error: { message: string; cause?: RunFailure['cause'] } }
+  /** The bridge translates the agent's machine-readable failure details.
+   * Include any known usage-limit cause and reset time on this event, which owns the turn's failure.
+   * `answered`: the agent said it finished the turn before the failure (such as an error exit after its reply), so the
+   * work may be done and the request must not go to another AI.
+   * `unsettled`: the agent's output broke, so whether a tool call was left running is unknown and the request must not go
+   * to another AI either. */
+  | { type: 'turn.failed'; error: RunFailure; answered?: true; unsettled?: true }
+  /** The Run's own fact: reading the agent's output stopped, whatever its conversation or whether a turn had begun.
+   * A conversation's own failure, when it has one, stays the Run's explanation; this explains the Run when none does. */
+  | { type: 'run.cut_off'; message: string }
   /** How full the main conversation is, as the agent last said (contextUpdateSchema). */
   | { type: 'context.updated'; context: ContextUpdate }
-  | { type: 'error'; message: string }
+  | ({ type: 'error' } & RunFailure)
   /** How the compaction an instruction asked for ended, before that instruction's turn; neither is a turn. */
   | { type: 'compaction.completed' }
   | { type: 'compaction.failed'; message: string }

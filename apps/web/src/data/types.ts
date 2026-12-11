@@ -1,5 +1,5 @@
 import type { WriteBasis } from './connection';
-import type { ProjectedIndexDTO, ControlReplyDTO, ControlRunDTO, ControlTaskDTO, RequestHeadDTO, StateLogEntryDTO, TaskProjectedViewDTO } from "@alpacawork/contract/control";
+import type { ProjectedIndexDTO, ControlReplyDTO, LiveRunDTO, ControlTaskDTO, RequestHeadDTO, StateLogEntryDTO, TaskProjectedViewDTO } from "@alpacawork/contract/control";
 
 /** The contract's TASK_STATE is the only list of task states; the screen shows them in its order. */
 export type TaskState = ControlTaskDTO["state"];
@@ -59,6 +59,8 @@ export type Task = {
   updatedAt: string;
   createdAt?: string | null;
   movedAt: number;
+  /** The automation that created it itself, as it was named then; absent for one a person or an agent created. */
+  madeBy?: ProjectedIndexDTO["tasks"][number]["madeBy"];
 };
 
 /** An opened task: the row with what `GET /api/task/view` adds. */
@@ -94,7 +96,7 @@ export type WorkspaceInfo = {
   errors: ProjectedIndexDTO["errors"];
   /** Tasks kept from an earlier snapshot because the latest one could not read them. */
   staleIds: string[];
-  runs: ControlRunDTO[];
+  runs: LiveRunDTO[];
   /**
    * Each child list's numbers, each closed page's version, the top level's closed Tasks per scope (`closed`), how many
    * rows the home list has per scope and section (`home`) and every project's menu numbers (`all`).
@@ -117,5 +119,7 @@ export type WorkspaceInfo = {
   host: ProjectedIndexDTO["host"];
   /** The reader's last check; the unread baseline starts here. */
   checkpointAt: string;
+  /** Moves whenever an automation or one of its runs is written: the automation reads are keyed by it. */
+  automationsVersion: string;
 };
 

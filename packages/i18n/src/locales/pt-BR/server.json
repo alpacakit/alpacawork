@@ -1,7 +1,22 @@
 {
   "checklistHistory": {
-    "catalogAdded": "Verificação registrada para reutilizar ({{entry}})",
+    "catalogAdded": "Verificação adicionada à lista de verificações ({{entry}})",
+    "catalogChanged": "Verificação alterada na lista de verificações ({{entry}})",
+    "changedField": "{{field}}: {{before}} → {{after}}",
+    "fields": {
+      "command": "Comando",
+      "how": "Método de verificação",
+      "pass": "Critério de aprovação",
+      "path": "Pasta",
+      "text": "Verificação",
+      "when": "Quando se aplica"
+    },
     "globalLinked": "Verificação global vinculada ({{entry}})",
+    "how": {
+      "review": "Outra IA revisa",
+      "self": "A própria IA que trabalha verifica",
+      "test": "Executa um teste"
+    },
     "itemExcluded": "Item excluído da lista de verificação ({{item}})"
   },
   "confirmation": {
@@ -32,6 +47,11 @@
     "title": "Este PC está com carga alta"
   },
   "push": {
+    "automationConsecutiveFailures": "Foi desligada após falhar 3 vezes seguidas.",
+    "automationDefinitionChanged": "Foi desligada porque uma atualização do alpacawork a tornou incompatível.",
+    "automationFailed": "{{automation}} falhou",
+    "automationFailureAction": "Abra a automação para ver o motivo.",
+    "automationOff": "{{automation}} foi desligada",
     "groupTitle": "{{updateCount}} atualizações",
     "reason": {
       "blocked": {
@@ -51,11 +71,11 @@
         "short": "No limite"
       },
       "question": {
-        "body": "Responda, por favor",
+        "body": "Precisa de resposta",
         "short": "Pergunta"
       },
       "review": {
-        "body": "Revise, por favor",
+        "body": "Precisa de revisão",
         "short": "Revisão"
       },
       "stopped": {
@@ -117,7 +137,7 @@
       "off": "Desativado",
       "on": "Ativado",
       "private": "Use o Tailscale Serve para restringir o acesso à sua tailnet.",
-      "runs": "Registre os agentes iniciados com alpacawork mcp --run. Um registro global no Claude Code ou Codex pode dar a agentes sem credenciais de Run o mesmo acesso que seu coordenador.",
+      "runs": "Para os agentes iniciados, registre alpacawork mcp --run. Um registro global no Claude Code ou Codex pode dar a agentes sem credenciais de execução o mesmo acesso que seu coordenador.",
       "settings": "O MCP pode salvar configurações que afetam futuras inicializações de IAs.",
       "verify": "Não foi possível verificar o encaminhamento do Tailscale. Confirme que /mcp só pode ser acessado dentro da sua tailnet e adicione --confirm-private-tailnet."
     },
@@ -177,7 +197,7 @@
     "wslFilesystem": {
       "refused": "O WSL2 precisa que os dados, as versões e as configurações fiquem no sistema de arquivos do Linux. Pastas do Windows, como /mnt/c, não são compatíveis.",
       "retry": "Abra o terminal do WSL na sua pasta pessoal do Linux (/home/<user>). Use pastas do Linux para HOME, XDG_CONFIG_HOME, --workspace e --releases. Para usar as pastas padrão, omita --workspace e --releases e execute:\ncd ~\nalpacawork setup",
-      "unknown": "Não foi possível determinar o sistema de arquivos do Linux desta instalação do WSL2."
+      "unknown": "Não foi possível confirmar se esta instalação do WSL2 está no sistema de arquivos do Linux."
     }
   },
   "skillLinks": {

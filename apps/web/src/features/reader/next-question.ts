@@ -12,6 +12,7 @@ import { useEveryTaskIndex, useHomeList, useWorkspaceInfo, useServerTasks } from
 import type { Task } from "@/data/types";
 import { shownInReader, useViewStore } from "@/state/view-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
+import { cancelWorkAfterSend } from "./work-after-send";
 
 /**
  * The one way the reader moves on after a question. When the reader answers the task it shows and the
@@ -41,16 +42,18 @@ export type ReaderAdmission = "rejected" | "retained" | "retired";
 /** The home list's sections whose questions the reader goes on through: Your turn, and Hold when it opened a held one. */
 export type Shelf = Extract<(typeof HOME_SECTIONS)[number], "review" | "held">;
 /** The Tasks in view on one shelf, in the order the server lists them. */
-function useShelfTasks(shelf: Shelf): Task[] {
+function useShelfTasks(sitting: Shelf, active: Shelf) {
   // Rows and Tasks from the one projection the list draws: a row never stands on a shelf its Task has already left (the two reads arrive apart).
   const index = useEveryTaskIndex();
   const { rows } = useHomeList();
-  const tasks: Task[] = [];
-  rows.forEach((row) => {
-    const task = row.section === shelf ? index.byId.get(row.taskId) : undefined;
-    if (task && (shelf === "held" ? task.state === "held" : !!userTurn(task.ball))) tasks.push(task);
-  });
-  return tasks;
+  const shelves: Record<Shelf, Task[]> = { review: [], held: [] };
+  for (const row of rows) {
+    const shelf = row.section;
+    if (shelf !== sitting && shelf !== active) continue;
+    const task = index.byId.get(row.taskId);
+    if (task && (shelf === "held" ? task.state === "held" : !!userTurn(task.ball))) shelves[shelf].push(task);
+  }
+  return { sitting: shelves[sitting], active: shelves[active] };
 }
 
 export type Departure = { readonly release?: number; answer: Answer; id: string | null; turn: string; admitted: () => boolean; status: () => "pending" | "confirmed" | "unconfirmed" | "conflict" | "refused" };
@@ -147,7 +150,7 @@ export function onScreen(card: ReaderCard | null, taskId: string): card is Reade
 const autoSwipe = deviceValue<boolean>("alpacawork.autoSwipe", { read: (raw) => raw === "on" ? true : raw === "off" ? false : null, write: (on) => on ? "on" : "off" }, false);
 export const swipesOnSend = () => autoSwipe.get();
 export const useAutoSwipe = () => useDeviceValue(autoSwipe);
-export const setAutoSwipe = (on: boolean) => { autoSwipe.set(on); };
+export const setAutoSwipe = (on: boolean) => { if (on) cancelWorkAfterSend(); autoSwipe.set(on); };
 
 /**
  * What writes the next message on the card's turn waits for: one sent on it that serve has not admitted yet (or an
@@ -184,6 +187,7 @@ export function acceptedInReader(card: ReaderCard | null, taskId: string, ball: 
   if (!userTurn(ball ?? null) || !shown && !state.order.includes(taskId) || consumed || previous?.id === departure.id) return false;
   if (!shown && !useViewStore.getState().reader.open) return false;
   if (!shown) { useSitting.setState(state => ({ departures: { ...state.departures, [taskId]: departure } })); return false; }
+  cancelWorkAfterSend();
   const flight = flyAway(departure.answer, ({ send: i18n.t("reader:nextQuestion.sent"), done: i18n.t("reader:nextQuestion.done"), stop: i18n.t("reader:nextQuestion.stopped"), hold: i18n.t("reader:nextQuestion.held") })[departure.answer], departure.release);
   stamped = flight && { departure, flight };
   useSitting.setState(state => ({ departures: { ...state.departures, [taskId]: departure }, sent: { card, answer: departure.answer, order: state.order } }));
@@ -243,9 +247,9 @@ export function takeCompletionAnimation(taskId: string) {
 
 
 /**
- * The questions after `from`, in the order the reader goes on through them: those of `waiting` (useWaiting has left out
- * those answered here) below it in the supplied list order, then those above it from the top. The first is the next
- * question; the reader reads the first two ahead (useReaderReads).
+ * `useReaderShelf` leaves questions answered here out of `waiting`. Visit the remaining questions below `from`
+ * in the supplied list order, then start at the top. The first is the next question, and `useReaderReads` reads the
+ * first two ahead.
  */
 export function upNext(order: readonly string[], waiting: readonly string[], from: string): string[] {
   const place = [...order, ...waiting.filter(id => !order.includes(id))];
@@ -254,28 +258,32 @@ export function upNext(order: readonly string[], waiting: readonly string[], fro
   return [...left.filter(id => place.indexOf(id) > at), ...left.filter(id => place.indexOf(id) < at)];
 }
 
-/** The questions still waiting on this shelf, in the home list's current order, without those answered here. */
-export function useWaiting(): Task[] {
-  const shelf = useSitting(state => state.shelf);
-  const { submitted } = useSubmittedTurns();
-  return useShelfTasks(shelf).filter(task => !submitted(task));
-}
-
-/** Project the current home-list order before the displayed card can accept an answer. */
-export function useShowCard(card: ReaderCard | null, shelf: Shelf | null, byHand: boolean) {
-  const server = useServerTasks();
-  const open = useViewStore(state => state.reader.open);
+/** Project both shelves while a new card is taking over from the one still shown. */
+export function useReaderShelf(card: ReaderCard | null, shelf: Shelf | null) {
   const sittingShelf = useSitting(state => state.shelf);
   const shownCard = useSitting(state => state.card);
   const activeShelf = card !== shownCard ? shelf ?? sittingShelf : sittingShelf;
-  const tasks = useShelfTasks(activeShelf);
-  const ids = JSON.stringify(tasks.map(task => [task.id, userTurn(task.ball)?.key ?? ""]));
+  const { active, sitting } = useShelfTasks(sittingShelf, activeShelf);
   const { root, entries, submitted: isSubmitted } = useSubmittedTurns();
-  const submitted = JSON.stringify(tasks.filter(isSubmitted).map(task => task.id));
+  const submitted: string[] = [], waiting: Task[] = [];
+  for (const task of active) {
+    if (isSubmitted(task)) submitted.push(task.id);
+    else if (sitting === active) waiting.push(task);
+  }
+  return { root, entries, active, submitted, waiting: sitting === active ? waiting : sitting.filter(task => !isSubmitted(task)) };
+}
+
+/** Project the current home-list order before the displayed card can accept an answer. */
+export function useShowCard(card: ReaderCard | null, shelf: Shelf | null, byHand: boolean,
+  { root, entries, active, submitted }: ReturnType<typeof useReaderShelf>) {
+  const server = useServerTasks();
+  const open = useViewStore(state => state.reader.open);
+  const ids = JSON.stringify(active.map(task => [task.id, userTurn(task.ball)?.key ?? ""]));
+  const sent = JSON.stringify(submitted);
   useEffect(() => { if (server) observeReaderTurns(root, server); }, [root, server, entries]);
   useLayoutEffect(() => {
     if (!open) { useSitting.setState(state => ({ ...idle, cardVersion: state.cardVersion })); return; }
     if (!server) return;
-    showCard(card, shelf, byHand, JSON.parse(ids) as [string, string][], JSON.parse(submitted));
-  }, [card, ids, submitted, open, shelf, byHand, server]);
+    showCard(card, shelf, byHand, JSON.parse(ids) as [string, string][], JSON.parse(sent));
+  }, [card, ids, sent, open, shelf, byHand, server]);
 }

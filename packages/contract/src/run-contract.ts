@@ -14,6 +14,8 @@ export const compareRunIds = (a: { id: RunId }, b: { id: RunId }): number => run
 /** Raw logs and temporary launch files belonging to one Run. */
 export const RUN_FILES = {
   promptTemp: 'prompt.tmp', resultTemp: 'result.tmp', stdout: 'stdout.log', stderr: 'stderr.log', activity: 'activity.json', steps: 'steps.jsonl', conditions: 'conditions.json', recentWork: 'recent-work.json', tally: 'tally.json', managerLog: 'manager.log', managerLock: 'manager.lock',
+  /** The attempt's system instructions, alone in a folder for agents that read an `AGENTS.md` from a folder they are given. */
+  instructions: 'instructions/AGENTS.md',
 } as const;
 export const RUN_RESULT_LIMIT = 1024 * 1024;
 /** What became of a Run's final reply: `pending` until it ends, `present` with the text, otherwise why there is none. */
@@ -25,6 +27,7 @@ export { workCommandSchema, runWorkSchema, type WorkCommand } from './work-contr
 export { workNameSchema, workLabelSchema, type WorkName, type WorkLabel } from './work-contract.js';
 export { rawDigestSchema, stepHeadSchema, type StepHead, runStepSchema, runStepsSchema, runStepKindSchema, RUN_STEP_LIMIT, RUN_STEP_TEXT_LIMIT, RUN_TOOL_ID_LIMIT,
   RUN_TOOL_NAME_LIMIT, RUN_NOTE_LIMIT, type RunStep, type RunStepKind, type RunStepLine } from './work-contract.js';
+export { latestStepOf, type RunStepPreview } from './work-contract.js';
 export { runStepsPageSchema, runStepEntrySchema, runStepDetailSchema, runStepTextSchema, RUN_STEPS_PAGE_LIMIT,
   RUN_STEP_FULL_TEXT_LIMIT, type RunStepsPage, type RunStepEntry, type RunStepDetail, type RunStepText } from './work-contract.js';
 export { stepJournalEntrySchema, stepTimeSourceSchema, stepFingerprintSchema, stepOutputSchema,
@@ -125,6 +128,9 @@ export const compactionCut = (change: CompactionCutInput): number | null =>
     ? Math.max(0, change.beforeTokens - change.afterTokens) : null;
 export const isRunMoving = (state: RunState): boolean => state === RUN_STATE.queued || state === RUN_STATE.running;
 export const isRunInTrouble = (state: RunState): boolean => state === RUN_STATE.failed || state === RUN_STATE.needs_review;
+/** When a successful Run itself supplied a reply, for work without a separate report. */
+export const runReplyAt = (state: RunState, endedAt: string | null): string | null =>
+  state === RUN_STATE.succeeded ? endedAt : null;
 /** An execution ended by a stop. A Task may still need intervention after it lost its responsible Run. */
 export const isRunStopped = (run: Pick<RunRecord, 'state' | 'reason'> | undefined): boolean =>
   run?.state === 'cancelled' && run.reason === 'stopped';
@@ -265,8 +271,8 @@ function checkRunRecord(record: Pick<z.infer<typeof taskRunObject>, 'state' | 'r
     ctx.addIssue({ code: 'custom', path: ['into'], message: 'Only a joined run names the run it joined' });
   if ((record.attempt === undefined) !== (record.firstRunId === undefined))
     ctx.addIssue({ code: 'custom', path: ['attempt'], message: 'A retry must name its request’s first Run' });
-  if (record.supersededBy !== undefined && (record.state !== 'failed' || record.availability === undefined))
-    ctx.addIssue({ code: 'custom', path: ['supersededBy'], message: 'A superseded run requires a failed availability observation' });
+  if (record.supersededBy !== undefined && record.state !== 'failed')
+    ctx.addIssue({ code: 'custom', path: ['supersededBy'], message: 'Only a failed run can be superseded' });
   if (record.state === 'queued' && record.started_at !== null)
     ctx.addIssue({ code: 'custom', path: ['started_at'], message: 'Queued run cannot have a start time' });
 }

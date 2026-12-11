@@ -52,20 +52,20 @@ Go through the screen's four steps in order.
 
 1. Choose the screen's language and theme, and press "Next".
 2. Check that the AIs you will use are "On", and press "Next". Here you can also choose whether to send usage data to the developers ([what is sent](telemetry.md)).
-3. In the next step, keep the selections as they are and press "Install (number) skills".
+3. In the next step, keep the selections as they are and press "Install (number) skills". To let the AI use a browser or desktop apps, tick "Let the AI operate a browser" or "Let the AI operate PC apps" too before pressing it ([details](browser-and-desktop.md)).
 4. Name the project, choose your repository's folder as the "Working folder" if you use an existing one (find it with "Choose", or type the path in the field), and press "Finish setup".
 
 Before turning on Antigravity, follow the [Antigravity setup](projects.md#ais-to-use) for sign-in and skills.
 
 <img src="images/setup-project.png" alt="The last step of setup, with the “Name” and “Working folder” fields and a “Choose” button beside the working folder" width="480">
 
-A project is one folder for the AI to work in, together with the ground rules for working there (the project policy). To use an existing repository, make its folder the working folder. If you are only trying it out, leave the working folder empty (the AI works in the data folder, `~/alpacawork`). You can start without writing a project policy. Write what you don't want the AI to do in the project policy ([how to write it](projects.md#project-policy)).
+A project groups your tasks. You can filter tasks by project and write instructions just for it in its project policy. You can change or delete it later. To use an existing repository, make its folder the working folder. If you are only trying it out, leave the working folder empty (the AI works in the data folder, `~/alpacawork`). You can start without writing a project policy. Write what you don't want the AI to do in the project policy ([how to write it](projects.md#project-policy)).
 
 After you press "Finish setup", Chrome and Edge ask whether to install alpacawork as an app. Press "Install and start" to be able to open it again from its icon in the Dock or the taskbar. If you choose "Start in the browser", you can install it later with "Install" in "Settings (the gear) → App & phone". In Safari on a Mac, install it with "File → Add to Dock" in the menu (macOS Sonoma or later).
 
 ## 4. Send a request
 
-When setup is finished, you see "Welcome to alpacawork" and a picture of how a request becomes tasks and moves along. Until your first request is done, guide balloons appear at the key places on the screen.
+When setup is finished, you see "Welcome to alpacawork" and a picture of how a request becomes tasks and moves along. Until your first request is done, tutorial balloons appear at the key places on the screen.
 
 <img src="images/welcome.png" alt="The “Welcome to alpacawork” screen: a four-step picture of a request becoming tasks that are listed, and a balloon pointing at the input box at the bottom, “This is the only input box. All your instructions go here.”, with an “Insert a demo prompt” button" width="560">
 
@@ -83,7 +83,7 @@ Once sent, the start of the reply from the front-desk AI (the coordinator) appea
 
 <img src="images/input-reply.png" alt="The input box, with the start of the coordinator's reply above it" width="560">
 
-A request you hand over as a job shows up after a moment as a task, with a row under "In progress" in the list. A request that only needs a reply doesn't become a task. If the reply in the repository example has suggestions, send the one you want in the input box, like "Go ahead with 1", and it becomes a task. If you send the repository request first, the demo button goes away; to try the demo later, show the guide again (at the end of "5. Check when it's your turn").
+A request you hand over as a job shows up after a moment as a task, with a row under "In progress" in the list. A request that only needs a reply doesn't become a task. If the reply in the repository example has suggestions, send the one you want in the input box, like "Go ahead with 1", and it becomes a task. If you send the repository request first, the demo button goes away; to try the demo later, show the tutorial again (at the end of "5. Check when it's your turn").
 
 While the AI works on a task, you don't need to watch the screen.
 
@@ -100,7 +100,7 @@ When a question or a report arrives from the AI, the task moves to "Awaiting rev
 
 Once the task moves to "Done", you are finished ("Done" starts collapsed; press the heading to open it). Send your next request from the same input box.
 
-When you mark your first task done, the balloons finish by telling you, among other things, how to clear the conversation with the front-desk AI, what to do to use another repository, and where to find the steps for using alpacawork from your phone. To see the guide again, press "Show again" under "Getting-started guide" in "Settings (the gear) → Personal".
+When you mark your first task done, the tutorial finishes by showing where to find the steps for using alpacawork from your phone. To see the tutorial again from the beginning, press "Show again" under "Tutorial" in "Settings (the gear) → General".
 
 ## What to read next
 

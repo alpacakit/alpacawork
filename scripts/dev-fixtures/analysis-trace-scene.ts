@@ -5,12 +5,14 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parse, stringify } from 'yaml';
 import { readAnswerParts, type FieldItem } from '@alpacawork/contract';
+import { TASK_POLICY } from '@alpacawork/contract/task-policy';
 import { eventSchema, PROTOCOL } from '@alpacawork/contract/run-protocol';
 import {
   RUN_FILES, runConditionsSchema, runFolder, runRecordSchema, stepJournalEntrySchema, type RunRecord,
 } from '@alpacawork/contract/run';
 import { openControlDatabase, taskHash } from '@alpacawork/db';
-import { requestActionReasonSchema, type TakenReason, type TaskBaseState } from '@alpacawork/raw';
+import { insertDecision } from '@alpacawork/backend/test-dist/control/result-decisions.js';
+import { resultDecisionSchema, type TakenReason, type TaskBaseState } from '@alpacawork/raw';
 import { storedTaskLogSchema, type TaskActor, type TaskLog } from '@alpacawork/raw/task-log-schema';
 import { fixtureAgentSetting, inertFixtureLaunch } from '../../tests/helpers/agent-stub.ts';
 import { record } from '../../tests/runs-fixtures.ts';
@@ -36,7 +38,7 @@ type RequestOptions = RunOptions & {
   author?: TaskActor;
   cycle?: string;
   reviewRun?: string;
-  taken?: TakenReason;
+  decision?: TakenReason & { subjectRun: string };
   purpose?: 'return_continuation';
 };
 
@@ -117,9 +119,10 @@ function seedRecords(db: ReturnType<typeof openControlDatabase>, root: string, s
   const insertPlacement = db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
     VALUES(?,?,'fixture-agent','codex',?,1,?)`);
   const insertRequest = db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,
-    submitted_at,delivery_state,wait_cycle_id,head_run_id,about_run_id,reason)
-    VALUES(?,?,?,1,?,'new',?,?,?,?,'queued',?,?,?,?)`);
+    submitted_at,delivery_state,wait_cycle_id,head_run_id,about_run_id)
+    VALUES(?,?,?,1,?,'new',?,?,?,?,'queued',?,?,?)`);
   const insertRun = db.prepare("INSERT INTO runs(id,record,prompt,result,result_state) VALUES(?,?,?,?,'present')");
+  const requestOfRun = db.prepare('SELECT request_id FROM runs WHERE id=?');
   const insertLog = db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry,request_id) VALUES(?,?,?,?,?)');
   const insertClosure = db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES(?,?)');
   const insertText = db.prepare('INSERT INTO log_texts(log_id,text) VALUES(?,?)');
@@ -169,12 +172,20 @@ function seedRecords(db: ReturnType<typeof openControlDatabase>, root: string, s
   const request = (task: Task, words: string, created: number, started: number, ended: number,
     options: RequestOptions = {}) => {
     const id = `${task.key}-request-${runNumber + 1}`;
-    const { placement = task.owner, author = human, cycle = null, reviewRun = null, taken } = options;
+    const { placement = task.owner, author = human, cycle = null, reviewRun = null, decision } = options;
     insertRequest.run(id, task.id, placement, taskHash(task.key, 1), words,
-      options.purpose ?? (reviewRun ? 'review_send_back' : 'instruction'), JSON.stringify(author), clock(created), cycle, reviewRun, reviewRun,
-      taken ? JSON.stringify(requestActionReasonSchema.parse({ taken })) : null);
+      options.purpose ?? (reviewRun ? 'review_send_back' : 'instruction'), JSON.stringify(author), clock(created), cycle, reviewRun, reviewRun);
     const runId = run(task, id, words, created, started, ended, options);
     if (!options.purpose) insertLog.run(id, task.key, task.ordinal++, null, id);
+    if (decision) {
+      const { subjectRun, ...taken } = decision;
+      const subjectRequest = requestOfRun.get(Number(subjectRun.slice(1)))!.request_id;
+      insertDecision(db, resultDecisionSchema.parse({
+        id: `${id}-decision`, task: task.id, source: id, at: clock(created), origin: 'request', actor: 'user',
+        actorTask: null, actorPlacement: null, actorRun: null, actorContext: null,
+        subjectRequest, subjectRun, subjectLog: null, question: null, taken,
+      }));
+    }
     return { id, runId };
   };
   const changeState = (task: Task, at: number, fromState: TaskBaseState, toState: TaskBaseState, runId?: string, originCauseId?: string) =>
@@ -259,7 +270,7 @@ function seedRecords(db: ReturnType<typeof openControlDatabase>, root: string, s
       break;
     }
     const revision = request(showcase, correction.words, repliedAt, repliedAt + 1, rounds[index + 1]![0] + 1, {
-      model, taken: { code: 'fix', cause: 'shortfall', aspects: correction.fixes, of: null },
+      model, decision: { code: 'fix', cause: 'shortfall', aspects: correction.fixes, subjectRun: reviewing },
     });
     const withdrawal = log(showcase, repliedAt, 'question_withdrawn', {
       actor: actor(showcase.owner), questionId, runId: reviewing, originCauseId: revision.id,
@@ -290,13 +301,13 @@ function seedRecords(db: ReturnType<typeof openControlDatabase>, root: string, s
         { author: actor(item.owner), purpose: 'return_continuation' }).runId;
     } else if (index % 7 === 1) {
       reviewRun = request(item, 'Also check the text in the printed receipt.', at + 12, at + 13, at + 23, {
-        taken: { code: 'addition', cause: null, aspects: [], of: null },
+        decision: { code: 'continue', cause: null, aspects: [], subjectRun: reviewRun },
       }).runId;
     }
     submit(item, duringReview ? at + 28 : at + 45, reviewRun);
     if (sendBack) {
       const back = request(item, 'Use the same receipt terms as the billing page.', at + 65, at + 66, at + 100,
-        { reviewRun, taken: { code: 'fix', cause: 'shortfall', aspects: ['wording'], of: null } });
+        { reviewRun, decision: { code: 'fix', cause: 'shortfall', aspects: ['wording'], subjectRun: reviewRun } });
       changeState(item, at + 66, 'waiting', 'doing', back.runId, back.id);
       reviewRun = back.runId;
       submit(item, at + 99, reviewRun);
@@ -316,14 +327,44 @@ function seedRecords(db: ReturnType<typeof openControlDatabase>, root: string, s
       runId: state === 'done' ? work.runId : undefined });
   }
 
-  for (const [index, title] of ['Review the refund panel on mobile', 'Choose a default receipt format', 'Check the next-charge preview'].entries()) {
-    const at = currentMinute - (index + 1) * 47, state = index === 1 ? 'doing' : 'waiting';
-    const item = task(title, at, at + 12, state);
+  const setHold = db.prepare('UPDATE tasks SET hold=1 WHERE id=?');
+  for (const [title, at] of [
+    ['Pause the trial reminder until the copy review', -DAY + 85],
+    ['Hold the invoice export until the format is settled', -DAY + 125],
+  ] as const) {
+    const item = task(title, at, at + 45, 'doing');
+    const work = request(item, title + '.', at, at + 1, at + 30);
+    changeState(item, at + 1, 'todo', 'doing', work.runId, work.id);
+    log(item, at + 45, 'reported', { title, fromState: 'doing', toState: 'held',
+      stage: { version: 1, baseState: 'doing', hold: true, policyVersion: TASK_POLICY.version, ruleId: 'H02', action: 'hold' } });
+    setHold.run(item.key);
+  }
+
+  const receiptFormat = [choiceQuestion('Which receipt format should be the default?', 'choose', 'PDF receipt', 'Plain text')];
+  for (const [title, minutesAgo, state, held] of [
+    ['Review the refund panel on mobile', 47, 'waiting', false],
+    ['Choose a default receipt format', 94, 'doing', false],
+    ['Check the next-charge preview', 141, 'waiting', false],
+    ['Review the annual plan summary', 1.5 * DAY, 'waiting', false],
+    ['Choose a label for paid invoices', 2.5 * DAY, 'doing', false],
+    ['Review the trial-expiry notice', 3.5 * DAY, 'waiting', false],
+    ['Review the transfer confirmation', 4.5 * DAY, 'waiting', false],
+    ['Choose when to send reminders', 5.5 * DAY, 'doing', false],
+    ['Review the invoice PDF layout', 6.5 * DAY, 'waiting', false],
+    ['Choose a default billing country', 9.5 * DAY, 'doing', false],
+    ['Set aside the account-summary review', 8.5 * DAY, 'waiting', true],
+  ] as const) {
+    const at = currentMinute - minutesAgo;
+    const item = task(title, at, at + (held ? DAY : 12), state);
     const work = request(item, title + '.', at, at + 1, at + 15);
     changeState(item, at + 1, 'todo', 'doing', work.runId, work.id);
-    if (state === 'doing') ask(item, at + 12, 'Default receipt format',
-      [choiceQuestion('Which receipt format should be the default?', 'choose', 'PDF receipt', 'Plain text')], work.runId);
+    if (state === 'doing') ask(item, at + 12, title, receiptFormat, work.runId);
     else submit(item, at + 12, work.runId);
+    if (held) {
+      log(item, at + DAY, 'reported', { title, fromState: 'waiting', toState: 'held',
+        stage: { version: 1, baseState: 'waiting', hold: true, policyVersion: TASK_POLICY.version, ruleId: 'H02', action: 'hold' } });
+      setHold.run(item.key);
+    }
   }
 
   db.prepare('UPDATE task_sequence SET next_number=?').run(taskNumber);
@@ -343,7 +384,7 @@ export function createAnalysisTraceScene(dest: string, cache?: string) {
     writeFileSync(configPath, stringify(config));
 
     const now = Date.now();
-    // The showcase finishes at about 16:00. Leave room after it for the three unfinished tasks.
+    // The showcase finishes at about 16:00. Leave room after it for the latest unfinished tasks.
     const midnight = new Date(now);
     if (midnight.getHours() < 19) midnight.setDate(midnight.getDate() - 1);
     midnight.setHours(0, 0, 0, 0);

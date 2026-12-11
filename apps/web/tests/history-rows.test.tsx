@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { i18n, startI18n } from '@alpacawork/i18n';
 beforeAll(async () => { startI18n(); await i18n.changeLanguage('en'); });
 import type { OpenTask } from '../src/domain/flow';
-import { answerLine, historyRows, rowTargets } from '../src/domain/history-rows';
+import { answerLine, historyRows, rowGround, rowTargets } from '../src/domain/history-rows';
 import type { ReportEvent } from '../src/domain/report-events';
 
 const tasks: Record<string, { parentId: string | null; title: string }> = {
@@ -64,7 +64,7 @@ test('the same words over the same body in a row are one row that holds the olde
   expect(shown[0]!.older.map(each => each.key)).toEqual([middle.key]);
   expect(shown[1]).toMatchObject({ sameTitle: true, older: [] });
   expect(shown[1]!.outcome).toEqual({ kind: 'again', question: false });
-  expect(rowTargets(shown).get(middle.key)).toBe(newest.key);
+  expect(rowTargets(shown).get(middle.key)?.key).toBe(newest.key);
   // Another kind, another Task, or a record still to be acted on is no repeat.
   expect(rows(row({ text: '別' }), row({ text: '別', kind: 'report' })).map(each => each.older.length)).toEqual([0, 0]);
   expect(rows(row({ text: '別', ...child }), row({ text: '別', taskId: 'T4', sourceTaskId: 'T4' })).map(each => each.older.length)).toEqual([0, 0]);
@@ -126,7 +126,7 @@ test('a dialogue is one row: your words to the Coordinator, its reply the body',
   expect(more).toEqual([]);
   expect(words!.name).toEqual({ ends: [{ party: 'you' }, { party: 'coordinator' }] });
   expect(words!.report).toMatchObject({ key: said.key, text: '聞きます', description: said.description });
-  expect(rowTargets([words!]).get(said.key)).toBe(said.key);
+  expect(rowTargets([words!]).get(said.key)?.key).toBe(said.key);
 });
 
 // A record that says anything else than the one above it keeps its row.
@@ -161,13 +161,13 @@ test('member names use the recorded model and effort, with honest missing values
   const member = { kind: 'member' as const, profileKey: 'claude', modelId: 'opus', effort: 'high' };
   const recorded = row({ author: member, text: 'Same words' });
   const member0 = (r: ReturnType<typeof rows>[number]) => 'ends' in r.name ? r.name.ends[0] : r.name.own;
-  expect(rows(recorded)[0]!.name).toEqual({ ends: [{ party: 'member', agent: 'opus(high)' }, { party: 'self' }] });
+  expect(rows(recorded)[0]!.name).toEqual({ ends: [{ party: 'member', agent: 'opus(high)', by: 'claude' }, { party: 'self' }] });
   expect(rows(row({ kind: 'request', author: owner, recipient: { role: 'member', profileKey: member.profileKey, modelId: member.modelId, effort: member.effort } }))[0]!.name)
-    .toEqual({ ends: [{ party: 'self' }, { party: 'member', agent: 'opus(high)' }] });
-  expect(member0(rows(row({ author: { ...member, effort: null } }))[0]!)).toEqual({ party: 'member', agent: 'opus(unknown)' });
+    .toEqual({ ends: [{ party: 'self' }, { party: 'member', agent: 'opus(high)', by: 'claude' }] });
+  expect(member0(rows(row({ author: { ...member, effort: null } }))[0]!)).toEqual({ party: 'member', agent: 'opus(unknown)', by: 'claude' });
   // No Run linked to the record: the end is named by its word alone, never by a guessed model.
   expect(member0(rows(row({ author: { kind: 'member', profileKey: 'claude' } }))[0]!)).toEqual({ party: 'member' });
-  expect(member0(rows(row({ author: { ...member, modelId: null, effort: 'low' } }))[0]!)).toEqual({ party: 'member', agent: 'claude(low)' });
+  expect(member0(rows(row({ author: { ...member, modelId: null, effort: 'low' } }))[0]!)).toEqual({ party: 'member', agent: 'claude(low)', by: 'claude' });
   expect(rows(recorded, row({ author: { ...member, modelId: 'sonnet' }, text: 'Same words' })).map(each => each.older.length)).toEqual([0, 0]);
   expect(rows(recorded, row({ author: { ...member, effort: 'low' }, text: 'Same words' })).map(each => each.older.length)).toEqual([0, 0]);
 });
@@ -178,19 +178,19 @@ test('every end but yours is named by the Run at that end: the writer, the Run t
   const ends = (fields: Partial<ReportEvent>) => { const name = rows(row(fields))[0]!.name; return 'ends' in name ? name.ends : [name.own]; };
   // A child's report, taken in by the open Task's Run: both ends by their Runs.
   expect(ends({ kind: 'report', ...child, author: { kind: 'owner', ...opus }, recipient: { role: 'owner', ...sol } }))
-    .toEqual([{ party: 'child', taskId: 'T3', title: '子の題', agent: 'opus(high)' }, { party: 'self', agent: 'gpt-6.1-sol(medium)' }]);
+    .toEqual([{ party: 'child', taskId: 'T3', title: '子の題', agent: 'opus(high)', by: 'claude' }, { party: 'self', agent: 'gpt-6.1-sol(medium)', by: 'codex' }]);
   // The open Task's report to its parent, which no Run took in yet: the parent by its word alone.
-  expect(ends({ kind: 'report', author: { kind: 'owner', ...sol } })).toEqual([{ party: 'self', agent: 'gpt-6.1-sol(medium)' }, { party: 'parent', taskId: 'T1', title: '親の題' }]);
+  expect(ends({ kind: 'report', author: { kind: 'owner', ...sol } })).toEqual([{ party: 'self', agent: 'gpt-6.1-sol(medium)', by: 'codex' }, { party: 'parent', taskId: 'T1', title: '親の題' }]);
   // The parent's request, accepted by the open Task's Run; the parent by the Run that sent it.
   expect(ends({ kind: 'request', author: { kind: 'parent', taskId: 'T1', ...opus }, recipient: { role: 'owner', ...sol } }))
-    .toEqual([{ party: 'parent', taskId: 'T1', title: '親の題', agent: 'opus(high)' }, { party: 'self', agent: 'gpt-6.1-sol(medium)' }]);
+    .toEqual([{ party: 'parent', taskId: 'T1', title: '親の題', agent: 'opus(high)', by: 'claude' }, { party: 'self', agent: 'gpt-6.1-sol(medium)', by: 'codex' }]);
   // The Coordinator by the Run that took the screen message, at either end; without one, by its word alone.
   const said = row({ kind: 'dialogue', author: { kind: 'human' }, text: '聞きます', description: '答えです', mark: null, coordinator: opus });
-  expect(rows(said)[0]!.name).toEqual({ ends: [{ party: 'you' }, { party: 'coordinator', agent: 'opus(high)' }] });
-  expect(ends({ kind: 'request', author: { kind: 'main' }, by: 'main', coordinator: { ...opus, modelId: null } })[0]).toEqual({ party: 'coordinator', agent: 'claude(high)' });
+  expect(rows(said)[0]!.name).toEqual({ ends: [{ party: 'you' }, { party: 'coordinator', agent: 'opus(high)', by: 'claude' }] });
+  expect(ends({ kind: 'request', author: { kind: 'main' }, by: 'main', coordinator: { ...opus, modelId: null } })[0]).toEqual({ party: 'coordinator', agent: 'claude(high)', by: 'claude' });
   expect(ends({ kind: 'request', author: { kind: 'main' }, by: 'main' })[0]).toEqual({ party: 'coordinator' });
   // A record of the open Task alone, by the Run that wrote it.
-  expect(ends({ kind: 'comment', author: { kind: 'owner', ...opus } })).toEqual([{ party: 'self', agent: 'opus(high)' }]);
+  expect(ends({ kind: 'comment', author: { kind: 'owner', ...opus } })).toEqual([{ party: 'self', agent: 'opus(high)', by: 'claude' }]);
 });
 
 
@@ -233,4 +233,29 @@ test('a question asked of the person is answered by them, though the coordinator
   expect(answerLine('1-other\nB のままで')).toBe('B のままで');
   expect(answerLine('1-A 2-other 太くする')).toBe('A 太くする');
   expect(answerLine('1-A 2-other\n太くする')).toBe('A 太くする');
+});
+
+test('a question put to you keeps its ground closed and drops it open, waiting or answered; closed otherwise or put to another AI, none', () => {
+  const questionRow = (fields: Partial<ReportEvent>) => row({ kind: 'question', author: owner, ...fields });
+  const asked = (fields: Partial<ReportEvent>) => rows(questionRow(fields))[0]!;
+  const waiting = asked({ askedTo: 'user', pinned: true });
+  expect(waiting.outcome).toMatchObject({ kind: 'waiting', on: 'you' });
+  // A waiting question is found among the closed rows by its deeper ground, and open it is read and answered on the
+  // page's own ground; a question put to another AI keeps that row's look.
+  expect(rowGround(waiting, false)).toBe('question-waiting');
+  expect(rowGround(waiting, true)).toBe('question-open');
+  expect(rowGround(asked({ askedTo: 'T1', pinned: true }), false)).toBe('plain');
+  // An answered question keeps its warm ground while closed and takes the page's ground open; one closed without an
+  // answer (withdrawn here, and expired or replaced the same way) takes none, as does one that never had an answer.
+  const answerTo = (question: ReportEvent) => rows(row({ kind: 'answer', author: { kind: 'main' }, by: 'main',
+    answers: question.id, text: '', description: '1-Keep', answerText: '1-Keep', mark: null }), question)[1]!;
+  expect([rowGround(answerTo(questionRow({ askedTo: 'user' })), false), rowGround(answerTo(questionRow({ askedTo: 'user' })), true)]).toEqual(['question', 'question-open']);
+  const withdrawn = asked({ askedTo: 'user', released: 'withdrawn' });
+  expect(withdrawn.outcome).toMatchObject({ kind: 'closed', why: 'withdrawn' });
+  expect(rowGround(withdrawn, false)).toBe('plain');
+  expect(rowGround(asked({ askedTo: 'user' }), false)).toBe('plain');
+  // Your own rows keep your ground open and closed; anything else takes none.
+  const yours = rows(row({ kind: 'request', author: { kind: 'human' }, by: 'human' }))[0]!;
+  expect([rowGround(yours, false), rowGround(yours, true)]).toEqual(['yours', 'yours']);
+  expect(rowGround(rows(row({ kind: 'report', author: owner }))[0]!, false)).toBe('plain');
 });

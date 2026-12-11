@@ -3,48 +3,52 @@
   "guide": {
     "again": {
       "accept": "<b>Chegou um relatório.</b> Se estiver bom, encerre a tarefa com “{{finish}}”.",
-      "answer": "A IA continuou o trabalho e tem uma pergunta para você. Responda como antes.",
-      "question": "<b>A IA responsável tem uma pergunta para você.</b> Abra esta linha para ver.",
+      "answer": "A IA responsável continuou o trabalho e tem outra pergunta. Envie sua resposta como antes.",
+      "question": "<b>A IA responsável tem uma pergunta para você.</b> Clique nesta linha para abrir a tarefa.",
       "received": "A IA da recepção recebeu e está passando para a IA responsável.",
-      "result": "<b>A IA responsável enviou um relatório.</b> Abra esta linha para ver.",
-      "working": "A IA recebeu suas instruções e continua. Se tiver uma pergunta ou um relatório, a tarefa volta para “{{section}}”."
+      "result": "<b>A IA responsável enviou um relatório.</b> Clique nesta linha para abrir a tarefa.",
+      "sendAnswer": "Envie sua resposta com este botão.",
+      "working": "A IA responsável recebeu suas instruções e continua trabalhando. Quando chegar uma pergunta ou um relatório, a tarefa volta para “{{section}}”."
     },
-    "close": "Encerrar o guia",
-    "closed": "O guia foi encerrado. Você pode mostrá-lo de novo em {{settings}} → {{tab}}, em “{{guide}}”.",
-    "closedPhone": "O guia foi encerrado.",
+    "close": "Encerrar o tutorial",
+    "closed": "O tutorial foi encerrado. Você pode mostrá-lo de novo em {{settings}} → {{tab}}, em “{{guide}}”.",
+    "closedPhone": "O tutorial foi encerrado.",
+    "confirmExitDescription": "Você pode mostrá-lo de novo desde o começo em {{settings}} → {{tab}}, na opção “{{guide}}”.",
+    "confirmExitTitle": "Encerrar o tutorial?",
+    "continue": "Continuar",
+    "end": "Encerrar",
     "example": "Esta é uma demonstração para experimentar o fluxo do alpacawork.\nCrie um HTML que mostre \"Hello\" em duas fontes e me pergunte qual é melhor.",
     "moreExample": "Faça mais uma versão para eu poder comparar.",
     "next": "Entendi",
     "openNotifications": "Configurar notificações",
     "openSteps": "Abrir os passos",
-    "over": "O guia termina aqui. Você pode mostrá-lo de novo em {{settings}} → {{tab}}, em “{{guide}}”.",
+    "over": "O tutorial termina aqui. Você pode mostrá-lo de novo em {{settings}} → {{tab}}, em “{{guide}}”.",
     "reopen": "Desfazer",
     "roles": {
       "task": "Tarefa",
-      "where": "Conversa · entrada"
+      "where": "A IA com quem você conversa",
+      "optional": "opcional"
     },
     "say": {
       "accept": "Se estiver bom, <b>encerre a tarefa com este botão ({{finish}}).</b> Para pedir mais, envie outra instrução em vez de encerrar.",
-      "anotherRepository": "Para usar outro repositório, abra isto, escolha <b>“{{create}}”</b> e selecione esse repositório como o local do código dele.",
-      "answer": "É uma pergunta da IA responsável. Toque em uma opção e a resposta vai para o campo de mensagem abaixo. <b>Envie como está para responder.</b> Você também pode escrever sua própria resposta.",
-      "conversation": "A conversa com a IA da recepção é <b>descartável</b>. Quando acumular, abra a conversa e limpe com “{{clear}}”. Antes de limpar, peça que o que quiser guardar vire uma tarefa.",
-      "direct": "A IA da recepção responde aqui as perguntas curtas. <b>Se você pedir um trabalho, como “faça …”, ele vira uma tarefa na lista.</b> A IA da recepção decide qual é o caso.",
+      "answer": "A IA que cuida da tarefa (o responsável) tem uma pergunta. Clique em uma opção para colocar a resposta no campo de mensagem abaixo. <b>Envie a resposta como está.</b> Se preferir, envie uma resposta com suas próprias palavras sem escolher uma opção.",
+      "detail": "Neste painel, <b>você pode conferir o andamento e os resultados de cada tarefa.</b>",
       "label": "Esta etiqueta indica à IA <b>de qual tarefa ou projeto você fala</b>. Sem ela, a IA entende pela conversa. Experimente removê-la e enviar seu pedido.",
       "more": "Depois de conferir o relatório, <b>você pode continuar pedindo.</b> Experimente pedir mais uma versão para comparar.",
-      "phone": "<b>Também recomendamos usar pelo celular!</b> Você pode enviar instruções de qualquer lugar e responder a uma pergunta só escolhendo e deslizando. Depois de experimentar, você provavelmente vai se surpreender com a praticidade. O passo a passo está em {{settings}}, em “{{apps}}”.",
+      "openRow": "<b>Clique nesta linha para abrir os detalhes da tarefa.</b> Experimente.",
+      "phone": "<b>Também recomendamos usar pelo celular.</b> Você pode enviar instruções de qualquer lugar e responder a uma pergunta só escolhendo e deslizando. O passo a passo está em {{settings}}, em “{{apps}}”.",
       "phoneGrip": "Arraste a alça para cima ou para baixo para mudar a altura.",
       "phoneNotify": "As notificações estão desativadas neste celular. Ative-as para ser avisado quando chegar uma pergunta ou um relatório.",
       "phoneQuestion": "Escolha uma resposta e deslize para a direita para enviá-la, ou para a esquerda para “{{hold}}”. Se voltar o dedo no meio do caminho, nada acontece.",
       "phoneResult": "Deslize para a direita para “{{finish}}” e para a esquerda para “{{hold}}”. Se voltar o dedo no meio do caminho, nada acontece.",
-      "question": "<b>Sua vez.</b> A IA responsável tem uma pergunta. Abra esta linha para ver.",
-      "received": "<b>A IA da recepção (o coordenador)</b> recebeu o pedido: é com ela que você conversa aqui. Se for um trabalho, ela o transforma em uma tarefa e a passa a uma IA que cuida dela (o responsável).",
-      "result": "<b>Chegou um relatório.</b> Quer dizer que a IA responsável terminou o trabalho. Abra esta linha para ver.",
-      "send": "Este é o único campo de mensagem. <b>Todos os pedidos e instruções são escritos aqui.</b> Quem recebe é a IA da recepção (o coordenador).",
-      "sendAgain": "Escreva aqui <b>o que você quer que seja feito</b> e envie.",
+      "question": "<b>Sua vez.</b> A IA responsável tem uma pergunta. Clique nesta linha para abrir a tarefa.",
+      "received": "<b>A IA da recepção (o coordenador)</b> recebeu sua mensagem. É com ela que você conversa, e ela responde a perguntas curtas aqui mesmo. Se você pedir um trabalho, <b>ela cria uma tarefa e a repassa para a IA responsável.</b>",
+      "result": "<b>Chegou um relatório.</b> A IA responsável terminou o trabalho. Clique nesta linha para abrir a tarefa.",
+      "send": "Este é o único campo de mensagem; todos os pedidos e instruções vão por aqui para a IA da recepção (o coordenador). <b>Primeiro, use o botão abaixo para inserir um prompt de demonstração e envie para experimentar o fluxo.</b>",
+      "sendAnswer": "Use este botão para <b>enviar sua resposta para o coordenador.</b>",
       "sendReady": "Envie com este botão.",
       "stop": "Para parar a IA, escolha <b>“{{stop}}”</b> aqui ou peça no campo de mensagem. Ali também dá para pedir mudanças nas configurações.",
-      "unassigned": "Esta tarefa ainda não tem uma IA responsável. Abra a linha e <b>peça no campo de mensagem para começar</b>; uma IA assume a tarefa.",
-      "working": "Isto é uma <b>tarefa</b>. Cada tarefa tem sua própria IA (o responsável), que chama IAs de apoio (membros) quando precisa. <b>Quando uma pergunta ou um relatório depende de você, ela vai para “{{section}}”.</b>"
+      "working": "Isto é uma <b>tarefa</b>. Cada tarefa tem sua própria IA (o responsável), que chama IAs de apoio (membros) quando precisa. <b>Quando chega uma pergunta ou um relatório e é a sua vez, a tarefa vai para “{{section}}”.</b>"
     },
     "tryExample": "Inserir um prompt de demonstração"
   },
@@ -67,7 +71,7 @@
   },
   "sent": {
     "pending": "Instrução enviada",
-    "stateChange": "Mudança de estado enviada"
+    "stateChange": "Mudança de status enviada"
   },
   "shelved": {
     "archived": "Arquivada",
@@ -81,7 +85,7 @@
     "help": "Como ler a velocidade de saída",
     "helpBars": "As barras mostram o último minuto em passos de 5 segundos.",
     "helpSpeed": "A velocidade com que os agentes em andamento produzem tokens (média dos últimos 5 segundos em que produziam). A contagem chega ao fim de cada resposta, então a última velocidade permanece, esmaecida, até chegar a próxima (no máximo um minuto).",
-    "helpZero": "Um 0 que se mantém pode significar que o agente está aguardando um comando ou algo parecido terminar (uma gravação de tela, uma execução no GitHub). Abra a tarefa para ver o que ele aguarda.",
+    "helpZero": "Quando o valor fica em 0, o agente pode estar aguardando um comando ou algo parecido terminar (uma gravação de tela ou um processo no GitHub). Abra a tarefa para ver o que ele aguarda.",
     "perSecond": "/s",
     "rowTip": "Velocidade de saída {{rate}} tok/s (média dos últimos 5 segundos de saída)\nMédia do último minuto, esperas incluídas: {{mean}}",
     "totalTip_many": "Velocidade de saída total de {{count}} tarefas em andamento (média dos últimos 5 segundos de saída)",
@@ -95,6 +99,7 @@
       "modelCapacity": "Modelo sobrecarregado",
       "modelLimit": "Limite do modelo",
       "sessionLimit": "Limite de 5 h",
+      "usageLimit": "Limite de uso",
       "weeklyLimit": "Limite semanal"
     },
     "causeUntil": "até {{when}}",
@@ -122,7 +127,7 @@
       "minutes_other": "{{count}}min"
     },
     "long": {
-      "reason": "{{length}} desde que isso surgiu",
+      "reason": "Há {{length}} com este motivo",
       "since": "Neste status há {{length}}"
     },
     "queued": "Na fila",
@@ -196,13 +201,13 @@
     "yourTurn": "Sua vez"
   },
   "welcome": {
-    "guideOnComputer": "O guia de primeiros passos aparece em uma tela mais larga, como a de um computador.",
-    "lead": "Um lugar para entregar trabalho a uma equipe de IAs.",
+    "guideOnComputer": "O tutorial aparece em uma tela mais larga, como a de um computador.",
+    "lead": "Controle várias IAs em um só chat",
     "picture": {
-      "listed": "Elas entram na lista. <b>O que precisa de você</b> aparece em “{{section}}”",
-      "own": "Uma IA assume cada tarefa como <b>responsável</b> e a divide em subtarefas quando preciso",
-      "send": "Você envia um pedido",
-      "split": "<b>A IA da recepção (o coordenador)</b> transforma em tarefas"
+      "listed": "As tarefas entram na lista e perguntas ou relatórios vão para <b>“{{section}}”</b>",
+      "own": "<b>A IA responsável</b> trabalha na tarefa e a divide em subtarefas quando preciso",
+      "send": "Envie um <b>pedido</b> pelo campo de mensagem",
+      "split": "<b>O coordenador</b> organiza o pedido em tarefas"
     },
     "title": "Boas-vindas ao alpacawork"
   }

@@ -32,7 +32,7 @@ const twoAsked = [decideItem('Storage location', [['Option1 Local', 'text']]), d
 /** T3's responsible, whose version an intent carries. */
 const responsible = { id: 'P1', taskId: 'T3', agentId: 'A1', profileKey: 'codex', responsible: true, active: true, revision: 3,
   startedAt: at, endedAt: null, headRunId: 'R1', runtime: { displayState: 'idle' as const, reason: null, sourceRunIds: [],
-    runningCount: 0, queuedCount: 0, since: null, lastOutputAt: null, activityKind: null, toolName: null } };
+    runningCount: 0, queuedCount: 0, since: null } };
 /** T3 asks the user Q1, as the server sends it: its ball, what its question asks, its responsible. */
 const value = tree({ tasks: [taskFixture({ id: 'T3', state: 'doing', ball: asking('Q1'), log: [logEntry({ id: 'Q1', kind: 'asked', askedTo: null,
   title: 'Storage location and color', description: 'Choose one', actor: { kind: 'placement', placementId: 'P1' } })] })],
@@ -46,7 +46,7 @@ const plainDoc = labelled(emptyDocument(), task);
 const first = decideOf(twoAsked)[0]!;
 const doc = toggleAnswer(plainDoc, task, choiceAnswer(answerTask(task, responsible.revision), 'Q1', first, first.choices[0]!));
 /** The server's result for a message: what its writes recorded, and what it refused. */
-const result = (writes: CoordinatorResult['writes'] = [], refused: CoordinatorResult['refused'] = []): CoordinatorResult => ({ writes, refused });
+const result = (writes: CoordinatorResult['writes'] = [], refused: CoordinatorResult['refused'] = []): CoordinatorResult => ({ writes, refused, automations: [] });
 type Write = CoordinatorResult['writes'][number];
 /** A record the message's writes left on `task` (T3): its kind, the state it led to (none when unsaid) and what it names. */
 const wrote = (kind: Write['kind'], more: Partial<Write> = {}): Write => ({ task: 'T3', record: 'L9', kind, toState: null, ...more });

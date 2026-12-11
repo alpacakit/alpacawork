@@ -4,22 +4,21 @@ import { useViewStore } from "@/state/view-store";
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
-import { TimeTipPopover } from "./time-tip";
+import { Tip } from "@/components/ui/tip";
 import type { Task } from "@/data/types";
-import { AgentCounts, NarrowTokenSpeed, TIME_SLOT } from "./token-speed";
+import { AgentCounts, NarrowTokenSpeed, TimeRoom } from "./token-speed";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { crewOf } from "@/domain/people";
 import { useNarrow } from "@/state/view-store";
 import { useConnection } from "@/data/connection";
-import { useEveryTaskIndex, usePeopleFor, useTaskIndexFor } from "@/data/queries";
+import { useEveryTaskIndex, usePeopleStatusFor, useTaskIndexFor } from "@/data/queries";
 import { awaitedReasons, type AwaitedReasons } from "@/domain/awaited-reason";
 import { asNamedItem } from "@/domain/start-order";
 import { TaskIcon } from "@/components/ui/state-label";
 import { useTaskLook } from "@/components/ui/tone";
 import { capitalized, dayClock } from "@/domain/day-clock";
 import { finishWords } from "@/domain/finish-words";
-import type { PeopleIndex } from "@/domain/people";
 import { representedWork, runningRunsSaid, saysRuns, saysStatus, shortLength, workLength } from "@/domain/row-status";
 import { subtreeTokens, taskWorkTime, workTimeMs } from "@/domain/usage";
 import { workTimeWords } from "@/domain/work-time-words";
@@ -27,8 +26,8 @@ import { finishFactsFor } from "@/features/people/labels";
 import { turnReasonKey, turnSentence } from "@/features/reader/TurnReason";
 import { causeSentence, runCauseKey, type ErrorCause } from "@/domain/run-labels";
 import { formatNoticeTime } from "@/domain/time";
-import { resetMinute } from "@/domain/limits";
-import { useNow } from "@/state/clock";
+import { resetDisplayMinute } from "@/domain/limits";
+import { useClockValue, useNow } from "@/state/clock";
 import { useOfflineShown } from "@/data/reach";
 import { cn } from "@/lib/utils";
 
@@ -57,37 +56,25 @@ const length = (ms: number, t: T) => {
  */
 export function StatusTime({ task }: { task: Task }) {
   const { t } = useTranslation("tree");
-  const now = useNow();
-  const offline = useOfflineShown();
-  // The time a running line ends at offline; online it runs to now, so the feed's arrivals change nothing here.
-  const receivedAt = useConnection((state) => offline ? state.lastReceivedAt : null);
   const { status } = task.rowFacts;
+  const working = representedWork(task) || status?.kind === "running";
+  const visible = status && saysStatus(task, status.kind) ? status : null;
+  const elapsed = useClockValue(now => !working && visible?.kind === "since" ? length(now - visible.at, t) : null);
   const order = useOrderWord(task);
   if (!saysRuns(task)) return null;
   // A task that waits for others to finish says which, in place of "Queued" (or of nothing, before it is asked to
   // work); a Run running, here or below it, an unclear state or a stop's time keep their place. Its press lists them by title.
-  if (order && !representedWork(task) && (!status || status.kind === "queued")) return <TimeTip data={{ "data-row-status": "order" }} shown={order.shown} heading={t("reader:order.tip")}
+  if (order && !working && (!status || status.kind === "queued")) return <TimeTip data={{ "data-row-status": "order" }} shown={order.shown} heading={t("reader:order.tip")}
     long={order.shown} body={close => <OrderTipBody items={order.items} onFollow={id => followOrder(close, id)} />} className="text-ink" />;
-  if (representedWork(task) || status?.kind === "running") return <WorkTime task={task} at={offline ? receivedAt ?? null : undefined} />;
-  if (!status || !saysStatus(task, status.kind)) return null;
-  const [shown, long, quiet] = (() => {
-    switch (status.kind) {
-      case "queued": {
-        const shown = t("status.queued");
-        return [shown, shown, false];
-      }
-      case "unclear": {
-        const shown = warningWord(task.rowFacts.warning, t);
-        return [shown, shown, false];
-      }
-      case "since": {
-        const shown = length(now - status.at, t);
-        return [shown, t(task.rowFacts.kind?.kind === "stopped" || task.rowFacts.kind?.kind === "followup"
-          ? "status.long.reason" : "status.long.since", { length: shown }), true];
-      }
-    }
-  })();
-  return <TimeTip data={{ "data-row-status": status.kind }} shown={shown} heading={status.kind === "since" ? t("status.tip.elapsed") : null}
+  if (working) return <WorkTime task={task} />;
+  if (!visible) return null;
+  const { kind } = visible;
+  const shown = kind === "queued" ? t("status.queued") : kind === "unclear" ? warningWord(task.rowFacts.warning, t) : elapsed;
+  if (shown === null) return null;
+  const quiet = kind === "since";
+  const long = quiet ? t(task.rowFacts.kind?.kind === "stopped" || task.rowFacts.kind?.kind === "followup"
+    ? "status.long.reason" : "status.long.since", { length: shown }) : shown;
+  return <TimeTip data={{ "data-row-status": kind }} shown={shown} heading={quiet ? t("status.tip.elapsed") : null}
     long={long} className={quiet ? "text-muted" : "text-ink"} />;
 }
 
@@ -111,15 +98,17 @@ export function RunningRuns({ task }: { task: Task }) {
  * own part. The walk under the task follows the data (domain/usage taskWorkTime), and the clock only adds the running Runs'
  * time to it, so a tick never walks the tree. Before any Run has started there is no time yet, and the row says it runs.
  */
-/** `at`: out of reach, the time the work time stands at (the last receipt), or null when nothing was received. */
-function WorkTime({ task, at }: { task: Task; at?: number | null }) {
+function WorkTime({ task }: { task: Task }) {
   const { t } = useTranslation("tree");
   const index = useTaskIndexFor(task.id);
-  const people = usePeopleFor(task.id, true);
+  const people = usePeopleStatusFor(task.id);
   const times = useMemo(() => taskWorkTime(task.id, index, people.runsByTask), [task.id, index, people]);
-  const ticking = useNow(), now = at ?? ticking, still = at !== undefined;
+  const still = useOfflineShown();
+  const receivedAt = useConnection(state => still ? state.lastReceivedAt ?? null : null);
+  const hasTime = times.subtree.doneMs !== 0 || times.subtree.runningSince.length > 0;
+  const now = useClockValue(now => !hasTime ? null : still ? receivedAt : now);
   const data = { "data-row-status": "running" } as const;
-  if ((!times.subtree.doneMs && !times.subtree.runningSince.length) || at === null) {
+  if (now === null) {
     const empty = representedWork(task) ?? "running";
     const shown = t(`status.${empty}`);
     return <TimeTip data={{ "data-row-status": empty }} shown={shown} heading={null} long={shown} className={empty === "queued" && !still ? "text-ink" : "text-muted"} />;
@@ -166,7 +155,7 @@ function workShort(ms: number, t: T) {
 
 /**
  * A row's time said short ("6m", a flag and "14:30"); a press, Enter or Space opens what it means in words, as the reader
- * says it (TimeTipPopover). It is its own press, over the title's cover on a phone (z-1), and the row's press leaves buttons to
+ * says it (Tip). It is its own press, over the title's cover on a phone (z-1), and the row's press leaves buttons to
  * themselves (pressOutsideControls), so it never opens the task too; its hit area
  * reaches past its words (before:), up to the row's top and 1px under them, never into the title's line, so a press on
  * the title, even at its top edge, opens the task (e2e/row-time-tip.check.ts).
@@ -183,14 +172,14 @@ function TimeTip({ shown, mark, heading, long, body, className, data }: {
 }) {
   // A word its long words only repeat ("Queued") has nothing to open.
   if (!heading && long === shown) return <span {...data} className={cn("flex-none whitespace-nowrap tabular-nums", className)}>{shown}</span>;
-  return <TimeTipPopover heading={heading} body={body ?? <p>{long}</p>}>
+  return <Tip data-time-tip heading={heading} body={body ?? <p>{long}</p>}>
     <button type="button" {...data} aria-label={heading ? `${heading}: ${long}` : long}
       className={cn("relative z-1 flex-none cursor-pointer rounded-sm whitespace-nowrap tabular-nums decoration-dotted underline-offset-3 outline-none",
         "before:absolute before:-inset-x-1 before:-top-2 before:-bottom-px before:content-[''] hover:underline focus-visible:ring-2 focus-visible:ring-ink/40 data-[state=open]:underline",
         className)}>
       {mark}{shown}
     </button>
-  </TimeTipPopover>;
+  </Tip>;
 }
 
 /** A warning beside the time, in ink, unless the status already says it. Cut before the title. */
@@ -209,12 +198,13 @@ export function StatusNotes({ task, className }: { task: Task; className?: strin
  * Its press says it in the reader's words. The facts are the reader's and the band's (finishFactsFor), so a past estimate is
  * never said as ahead.
  */
-export function ReportTime({ task, people, className }: { task: Task; people: PeopleIndex; className?: string }) {
-  return saysRuns(task) ? <ReportWords task={task} people={people} className={className} /> : null;
+export function ReportTime({ task, className }: { task: Task; className?: string }) {
+  return saysRuns(task) ? <ReportWords task={task} className={className} /> : null;
 }
 
 /** Its own component, so only a row that may say a time follows the clock and walks the tasks under it. */
-function ReportWords({ task, people, className }: { task: Task; people: PeopleIndex; className?: string }) {
+function ReportWords({ task, className }: { task: Task; className?: string }) {
+  const people = usePeopleStatusFor(task.id);
   const { t } = useTranslation("tree");
   const { t: pt, i18n } = useTranslation("people");
   const index = useTaskIndexFor(task.id);
@@ -272,7 +262,7 @@ function ReasonBadge({ found }: { found: AwaitedReasons }) {
   const { word, turn, tone } = useTaskLook(first);
   // Its words and their mark in one colour, the badge's (tokens.css); a failure keeps its mark's own red.
   const words = turn ? "text-turn-badge-words" : "text-badge-words";
-  const shown = found.count > 1 ? t("awaitedCount", { word, count: found.count }) : word;
+  const shown = found.count > 1 ? t("awaitedCount", { replace: { word, count: found.count } }) : word;
   // It stands before the counts and gives way last of the row's end: it is why the row is looked at. Its ground already
   // says it can be pressed, so a pointer on it, or its tip open, deepens the ground, with no underline.
   return <span className="flex min-w-0 shrink-[0.0001] items-baseline">
@@ -306,18 +296,15 @@ export function RowEnd({ task, childCount, id, timeApart, className }: { task: T
  * right padding), so the times of all sections stand in one column, the working ones in the working colour.
  */
 export function RowTime({ id, task }: { id?: string; task: Task }) {
-  return <span id={id} data-row-time className={cn(ROW_TIME_SLOT, "flex-none self-center pr-2 text-xs")}><StatusTime task={task} /></span>;
+  return <TimeRoom id={id} data-row-time className="flex-none self-center pr-2 text-xs"><StatusTime task={task} /></TimeRoom>;
 }
-/** The row end's time's slot: as wide as a time of two figures ("12時間"), so the speed column stands still. */
-const ROW_TIME_SLOT = "inline-block min-w-[3.25em] text-right";
 
 /**
  * The heading's room over the rows' times (RowTime): the heading has no time of its own, and beside a narrow list it
  * holds the speed's unit and help there (`children`).
  */
 export function RowTimeRoom({ children }: { children?: ReactNode }) {
-  return children ? <span className={cn(ROW_TIME_SLOT, "flex flex-none items-baseline gap-0.5 pr-2 text-left text-xs")}>{children}</span>
-    : <span aria-hidden="true" className={cn(ROW_TIME_SLOT, "invisible flex-none pr-2 text-xs")}>0</span>;
+  return <TimeRoom align="start" className="flex-none pr-2 text-xs">{children}</TimeRoom>;
 }
 
 function RowChildren({ childCount, word }: { childCount: string; word: boolean }) {
@@ -338,7 +325,7 @@ export function RowKindWord({ task }: { task: Task }) {
 }
 
 function StoppedAgent({ task }: { task: Task }) {
-  const people = usePeopleFor(task.id, true);
+  const people = usePeopleStatusFor(task.id);
   const owner = crewOf(task.id, people).responsible;
   return owner ? <CapCentred className="mr-[-0.1em]"><AgentMark name={owner.profileKey} label className="size-[1em]" /></CapCentred> : null;
 }
@@ -363,13 +350,15 @@ function KindWord({ task }: { task: Task }) {
 /** A stopped run's recognized cause (a usage limit, a busy model) by its name; hover says it in full, with when a limit lifts. */
 function CauseWord({ cause }: { cause: ErrorCause }) {
   const { t, i18n } = useTranslation("ui");
-  const now = useNow();
+  const title = useClockValue(now => causeSentence(cause, t, now, i18n.language));
   const name = t(`tree:status.cause.${runCauseKey[cause.cause]}`);
   // A limit still in force says when it lifts, shortly ("11/29 10:00"), so the list alone tells whether to wait. The
   // name gives way with "…" on a narrow row; the time does not, as it is what the row is read for.
-  const at = cause.resetsAt ? resetMinute(cause.resetsAt) : NaN;
-  const until = at > now ? formatNoticeTime(new Date(at).toISOString(), i18n.language, new Date(now)) : null;
-  return <span data-row-kind="stopped" data-row-cause={cause.cause} title={causeSentence(cause, t, now, i18n.language)}
+  const until = useClockValue(now => {
+    const at = resetDisplayMinute(cause.resetsAt ?? null, now);
+    return at === null ? null : formatNoticeTime(new Date(at).toISOString(), i18n.language, new Date(now));
+  });
+  return <span data-row-kind="stopped" data-row-cause={cause.cause} title={title}
     className="flex min-w-0 shrink-[0.0001] items-baseline gap-x-1">
     <span className="min-w-0 truncate">{name}</span>
     {until && <span data-row-until className="flex-none whitespace-nowrap">{t("tree:status.causeUntil", { when: until })}</span>}
@@ -395,7 +384,7 @@ function warningWord(warning: Task['rowFacts']['warning'], t: T): string {
   return warning === null || warning === 'unknown' ? t('tree:status.unclear') : failureWord(warning, t);
 }
 
-/** An In progress row's time in a fixed slot, so the squares before it line up down the section. */
+/** An In progress row's time in the time column (TimeRoom), so the agents before it line up down the section. */
 export function TimeSlot({ task, children }: { task: Task; children: ReactNode }) {
-  return runningRunsSaid(task) ? <span className={TIME_SLOT}>{children}</span> : <>{children}</>;
+  return runningRunsSaid(task) ? <TimeRoom>{children}</TimeRoom> : <>{children}</>;
 }

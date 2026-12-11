@@ -20,7 +20,7 @@ beforeAll(async()=>{await startI18n();await i18n.changeLanguage('en');});
 afterEach(()=>{cleanup();for(const toast of useToasts.getState().toasts)notify.dismiss(toast.id);queryClient.clear();vi.unstubAllGlobals();useDraftStore.setState({entries:{}});useReaderSend.setState({receipts:new Map(),post:null,sendDraft:null});useOutbox.setState({live:new Set(),resend:null});setConversationState(useConversation.getInitialState());});
 function mount(changed:boolean){
  const placement={id:'P3',taskId:'T3',agentId:'A1',profileKey:'codex',responsible:true,active:true,revision:7,startedAt:at,endedAt:null,headRunId:null,
-  runtime:{displayState:'idle' as const,reason:null,sourceRunIds:[],runningCount:0,queuedCount:0,since:null,lastOutputAt:null,activityKind:null,toolName:null}};
+  runtime:{displayState:'idle' as const,reason:null,sourceRunIds:[],runningCount:0,queuedCount:0,since:null}};
  const review=logEntry({id:'submitted',kind:'reported',fromState:'doing',toState:'waiting',title:'Review',runId:'R3'});
  const data=screenData(tree({placements:[placement],tasks:[dto({id:'T1'}),taskFixture({id:'T3',parentId:'T1',state:'waiting',hash:changed?'d'.repeat(64):originalHash,log:[review],ball:userBall('review','submitted',at,{aboutRunId:'R3'})})]}));
  const source=data.tasks.find(task=>task.id==='T3')!,original={...source,hash:originalHash};

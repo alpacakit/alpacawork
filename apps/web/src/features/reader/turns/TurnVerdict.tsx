@@ -42,7 +42,7 @@ export function VerdictCompletion({ verdict }: { verdict: TurnVerdict }) {
   if (origin !== "own_done" || !source || !actorTask) return null;
   return <button type="button" className="whitespace-nowrap rounded-sm text-xs text-soft underline decoration-muted underline-offset-4 hover:text-ink"
     onClick={event => useViewStore.getState().openTask(actorTask, {
-      reader: true, pane: "task", event: logKey(actorTask, source), returnTo: event.currentTarget,
+      reader: true, event: logKey(actorTask, source), returnTo: event.currentTarget,
     })}>{t("turns.verdict.onCompletion")}</button>;
 }
 
@@ -76,7 +76,7 @@ export function AnswerPicks({ picks }: { picks: NonNullable<HistoryEvent["picks"
  * What the result's own line already says (who answered its question, and when) is not said again.
  */
 export function TurnVerdicts({ verdicts, byOf, result, taskId }: { verdicts: readonly TurnVerdict[]; byOf: (verdict: TurnVerdict) => string | null; /** The address of what its turn ended on, shown right above. */ result?: string; taskId: string }) {
-  return <div data-turn-verdicts className="mt-2 mb-4 ml-(--gutter) grid grid-cols-[max-content_1fr] gap-x-3 gap-y-2.5 text-xs">
+  return <div data-turn-verdicts className="mb-(--ground-room) ml-(--gutter) grid grid-cols-[max-content_1fr] gap-x-3 gap-y-2.5 text-xs">
     {verdicts.map((verdict, i) => <TurnVerdictRows key={i} verdict={verdict} by={byOf(verdict)} result={result} taskId={taskId} />)}</div>;
 }
 

@@ -7,7 +7,7 @@ import { closeSync, existsSync, openSync, readSync, realpathSync, writeFileSync 
 import { isAbsolute } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { platform } from '@alpacawork/core';
-import { diagnosticFailure } from '@alpacawork/contract/agent-diagnostics';
+import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { toolResultText } from '@alpacawork/contract/run';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import { requiredValue, unknownOption, withUsage } from './options.js';
@@ -15,7 +15,7 @@ import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-conte
 import { CallUsageReports, measuredUsage, ModelOutput, usageRecord as object } from './usage.js';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
 
-type Options = { output: string | null; session: string | null; model: string | null; thinking: string | null; trust: string | null };
+type Options = { output: string | null; session: string | null; model: string | null; thinking: string | null; trust: string | null; instructions: string | null };
 type Input = { input: Instruction; disposition: string | null; observed: boolean; taken: boolean; ambiguous: boolean; failure: string | null };
 // A bridge turn can contain multiple RPC executions when a steer crosses a settled boundary.
 // Pending preflight belongs to neither execution until its authoritative disposition arrives.
@@ -26,20 +26,22 @@ type Waiter = { command: string; resolve(value: Record<string, unknown>): void; 
 /** An ordinary response only admits work; a compaction's response comes when its summary is written. */
 const RESPONSE_MS = 10_000, COMPACTION_MS = 15 * 60_000;
 const THINKING = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
-const USAGE = 'Usage: alpacawork-agent pi [-o FILE] [--session ID] [--model PROVIDER/ID] [--thinking LEVEL] [--approve | --no-approve]';
+const USAGE = 'Usage: alpacawork-agent pi [-o FILE] [--session ID] [--model PROVIDER/ID] [--thinking LEVEL] [--instructions FILE] [--approve | --no-approve]';
+const INPUT_UNCONFIRMED = 'Pi input processing is unconfirmed';
 const sessionId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/.test(value);
 function options(args: string[]): Options {
   return withUsage(USAGE, () => {
-    const result: Options = { output: null, session: null, model: null, thinking: null, trust: null };
+    const result: Options = { output: null, session: null, model: null, thinking: null, trust: null, instructions: null };
     for (let i = 0; i < args.length; i++) {
       const flag = args[i]!;
       if (flag === '--approve' || flag === '--no-approve') {
         if (result.trust) throw new Error('Only one project trust override is allowed');
         result.trust = flag; continue;
       }
-      if (!['-o', '--session', '--model', '--thinking'].includes(flag)) unknownOption(flag);
+      if (!['-o', '--session', '--model', '--thinking', '--instructions'].includes(flag)) unknownOption(flag);
       const value = requiredValue(args, ++i, flag);
       if (flag === '-o') result.output = value;
+      if (flag === '--instructions') result.instructions = value;
       if (flag === '--session') { if (!sessionId(value)) throw new Error('--session needs a complete ID, not a path'); result.session = value; }
       if (flag === '--model') {
         const slash = value.indexOf('/');
@@ -120,7 +122,8 @@ export class PiRuntime implements Runtime {
     const o = this.options;
     const child = spawn(this.command, ['--mode', 'rpc', ...(o.model ? ['--model', o.model] : []),
       ...(o.thinking !== null ? ['--thinking', o.thinking] : []), ...(o.session ? ['--session', o.session] : []),
-      ...(o.trust ? [o.trust] : [])], { stdio: ['pipe', 'pipe', 'pipe'] });
+      ...(o.trust ? [o.trust] : []), ...(o.instructions ? ['--append-system-prompt', o.instructions] : [])],
+      { stdio: ['pipe', 'pipe', 'pipe'] });
     this.child = child;
     const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }); let buffered = '';
     this.ended = new Promise(resolve => child.once('close', () => resolve()));
@@ -157,14 +160,14 @@ export class PiRuntime implements Runtime {
       this.io.emit({ type: 'thread.started', thread_id: this.id });
     } catch (error) {
       // No thread.started until identity/model/cwd verification succeeds. Readers retain their session guard.
-      this.io.emit({ type: 'error', message: diagnosticFailure(error instanceof Error ? error.message : String(error))!.message });
+      this.io.emit({ type: 'error', message: diagnosticMessage(error instanceof Error ? error.message : String(error)) ?? 'Pi could not start' });
       throw error;
     }
   }
   private rpcFault(error: Error): void {
     this.transportFailure ??= error;
     this.reject(error);
-    this.io.emit({ type: 'error', message: diagnosticFailure(error.message)!.message });
+    this.io.emit({ type: 'error', message: diagnosticMessage(error.message) ?? 'Pi RPC failed' });
     if (!this.closed) this.io.fatal(error);
   }
   private checkState(state: Record<string, unknown>, initial: boolean): void {
@@ -237,7 +240,7 @@ export class PiRuntime implements Runtime {
       const waiter = this.waiters.get(row.id);
       if (!waiter) return;
       this.waiters.delete(row.id); clearTimeout(waiter.timer);
-      if (row.command !== waiter.command || row.success !== true) waiter.reject(new Error(`Pi ${waiter.command} failed: ${diagnosticFailure(String(row.error ?? 'invalid response'))!.message}`));
+      if (row.command !== waiter.command || row.success !== true) waiter.reject(new Error(`Pi ${waiter.command} failed: ${diagnosticMessage(String(row.error ?? '')) ?? 'invalid response'}`));
       else {
         const data = object(row.data);
         try { waiter.accept?.(data); waiter.resolve(data); }
@@ -329,7 +332,8 @@ export class PiRuntime implements Runtime {
       return { state: 'transferred' };
     } catch (error) {
       record.disposition = 'failed'; record.ambiguous = true;
-      record.failure = diagnosticFailure('Pi input processing is unconfirmed: ' + (error instanceof Error ? error.message : String(error)))!.message;
+      const detail = error instanceof Error ? error.message : String(error);
+      record.failure = diagnosticMessage(`${INPUT_UNCONFIRMED}: ${detail}`) ?? INPUT_UNCONFIRMED;
       // Failed preflight has no promised settled event (handled extensions may return immediately).
       // End this bridge through the common failure/receipt/cleanup owner instead of waiting indefinitely.
       this.io.emit({ type: 'turn.failed', error: { message: record.failure } });
@@ -352,7 +356,7 @@ export class PiRuntime implements Runtime {
       const final = execution.assistant, content = final?.content;
       const texts = Array.isArray(content) ? content.filter(part => object(part).type === 'text').map(part => object(part).text) : [];
       if (execution.settled?.aborted !== false || final?.stopReason === 'aborted') failure ??= 'Pi execution was aborted';
-      else if (final?.stopReason === 'error') failure ??= diagnosticFailure(final.errorMessage)?.message ?? 'Pi assistant stopped with an error';
+      else if (final?.stopReason === 'error') failure ??= diagnosticMessage(final.errorMessage) ?? 'Pi assistant stopped with an error';
       else if (final?.stopReason === 'length') failure ??= 'Pi assistant reached its output length limit';
       else if (final?.stopReason !== 'stop') failure ??= 'Pi execution has no normally stopped final assistant message';
       else if (!texts.length || !texts.every(text => typeof text === 'string') || !texts.some(text => String(text).length))
@@ -361,14 +365,14 @@ export class PiRuntime implements Runtime {
     }
     failure ??= turn.inputs.find(input => input.failure)?.failure ?? null;
     if (!failure && (!turn.executions.length || turn.inputs.some(input => !input.taken || input.ambiguous)))
-      failure = 'Pi input processing is unconfirmed';
+      failure = INPUT_UNCONFIRMED;
     let usage = null;
     if (!failure) {
       this.checkState(await this.request('get_state'), false);
       usage = await this.readSessionStats();
     }
     this.turnCount++; this.lastFailed = failure !== null;
-    if (failure) this.io.emit({ type: 'turn.failed', error: { message: diagnosticFailure(failure)!.message } });
+    if (failure) this.io.emit({ type: 'turn.failed', error: { message: diagnosticMessage(failure) ?? 'Pi turn failed' } });
     else {
       const text = replies.join('\n\n');
       if (this.options.output) writeFileSync(this.options.output, text);

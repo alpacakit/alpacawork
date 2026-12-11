@@ -42,26 +42,28 @@ test('personal settings initialize once, save with CAS, and reject invalid or co
   assert.throws(() => settings.get(), { status: 503 });
 }));
 
+/** How a new snippet came: from the person, or from an AI (new to the person until a list shows it). */
+const PERSON = { unseen: false, auto: false }, AI = { unseen: true, auto: true };
 test('snippets keep one per key, change only what is named and refuse a save from an older list', synthetic(async (root) => {
   // A file's CRLF and last line break are not part of a text, however it is saved.
   assert.equal(snippetSetInput.parse({ text: 'a\r\nb\n', expectedRevision: 'r' }).text, 'a\nb');
   const snippets = createSnippets(root), empty = snippets.get();
   assert.deepEqual(empty.snippets, []);
-  const added = await snippets.set({ key: 'Review', text: 'check it\ntwice', category: 'QA' }, empty.revision);
+  const added = await snippets.set({ key: 'Review', text: 'check it\ntwice', category: 'QA' }, empty.revision, PERSON);
   const review = added.snippets[0]!.id;
   // Without a key, any number of them.
-  const second = await snippets.set({ text: 'open a PR', category: 'ｑａ' }, added.revision);
+  const second = await snippets.set({ text: 'open a PR', category: 'ｑａ' }, added.revision, PERSON);
   const pr = second.snippets[1]!.id;
   assert.deepEqual(second.snippets[1], { id: pr, key: null, text: 'open a PR', category: 'QA' });
-  const third = await snippets.set({ text: 'merge' }, second.revision);
-  await assert.rejects(snippets.set({ text: 'x' }, empty.revision), { status: 409 });
-  await assert.rejects(snippets.set({ key: 'ｒｅｖｉｅｗ', text: 'x' }, third.revision), { status: 400 });
-  await assert.rejects(snippets.set({ snippet: pr, key: 'REVIEW' }, third.revision), { status: 400 });
-  await assert.rejects(snippets.set({ key: 'pr' }, third.revision), { status: 400 });
-  await assert.rejects(snippets.set({ snippet: 'gone', text: 'x' }, third.revision), { status: 400 });
-  const renamed = await snippets.set({ snippet: review, key: 'check', category: null }, third.revision);
+  const third = await snippets.set({ text: 'merge' }, second.revision, PERSON);
+  await assert.rejects(snippets.set({ text: 'x' }, empty.revision, PERSON), { status: 409 });
+  await assert.rejects(snippets.set({ key: 'ｒｅｖｉｅｗ', text: 'x' }, third.revision, PERSON), { status: 400 });
+  await assert.rejects(snippets.set({ snippet: pr, key: 'REVIEW' }, third.revision, PERSON), { status: 400 });
+  await assert.rejects(snippets.set({ key: 'pr' }, third.revision, PERSON), { status: 400 });
+  await assert.rejects(snippets.set({ snippet: 'gone', text: 'x' }, third.revision, PERSON), { status: 400 });
+  const renamed = await snippets.set({ snippet: review, key: 'check', category: null }, third.revision, PERSON);
   assert.deepEqual(renamed.snippets[0], { id: review, key: 'check', text: 'check it\ntwice', category: null });
-  const bare = await snippets.set({ snippet: review, key: null }, renamed.revision);
+  const bare = await snippets.set({ snippet: review, key: null }, renamed.revision, PERSON);
   assert.equal(bare.snippets[0]!.key, null);
   const left = await snippets.delete(review, bare.revision);
   assert.deepEqual(left.snippets.map(each => each.text), ['open a PR', 'merge']);
@@ -69,11 +71,31 @@ test('snippets keep one per key, change only what is named and refuse a save fro
   assert.deepEqual(createSnippets(root).get(), left);
 }));
 
+test('a snippet an AI adds is new until a list shows it, and each one put into the input is counted', synthetic(async root => {
+  const snippets = createSnippets(root);
+  assert.deepEqual(await snippets.mark({ seen: ['none'] }), snippets.get());
+  assert.equal(snippets.revision(), null);
+  const mine = await snippets.set({ text: 'Mine' }, snippets.get().revision, PERSON);
+  const added = await snippets.set({ text: 'From an AI' }, mine.revision, AI);
+  const [own, ai] = added.snippets.map(each => each.id) as [string, string];
+  assert.deepEqual(added.snippets.map(each => each.unseen), [undefined, true]);
+  await snippets.mark({ used: own });
+  const used = await snippets.mark({ used: own, seen: ['gone'] });
+  assert.notEqual(used.revision, added.revision);
+  assert.deepEqual(used.snippets.map(({ uses, unseen }) => ({ uses, unseen })), [{ uses: 2, unseen: undefined }, { uses: undefined, unseen: true }]);
+  // A change by an AI keeps what the person's lists counted and saw.
+  const changed = await snippets.set({ snippet: own, text: 'Mine, changed' }, used.revision, AI);
+  assert.deepEqual(changed.snippets[0], { id: own, key: null, text: 'Mine, changed', category: null, uses: 2 });
+  const seen = await snippets.mark({ seen: [ai] });
+  assert.equal(seen.snippets[1]!.unseen, undefined);
+  assert.equal((await snippets.mark({ seen: [ai] })).revision, seen.revision);
+}));
+
 test('snippet lists show short excerpts and full text is read by ID', synthetic(async root => {
   const snippets = createSnippets(root);
   const text = `${'㍿'.repeat(100)}\n  Confirm ＴＡＢ order\n${'続'.repeat(100)}`;
-  const first = await snippets.set({ key: 'Review', category: 'Keyboard', text }, snippets.get().revision);
-  const all = await snippets.set({ text: 'Open the settings' }, first.revision);
+  const first = await snippets.set({ key: 'Review', category: 'Keyboard', text }, snippets.get().revision, PERSON);
+  const all = await snippets.set({ text: 'Open the settings' }, first.revision, PERSON);
   const review = first.snippets[0]!;
   const list = snippets.list();
   const summary = { id: review.id, key: 'Review', category: 'Keyboard', excerpt: `${'㍿'.repeat(80)}…` };
@@ -96,9 +118,9 @@ test('snippet lists show short excerpts and full text is read by ID', synthetic(
 test('snippet revision follows a save, a damaged file and a repair', synthetic(async root => {
   const snippets = createSnippets(root);
   assert.equal(snippets.revision(), null);
-  const first = await snippets.set({ text: 'First' }, snippets.get().revision);
+  const first = await snippets.set({ text: 'First' }, snippets.get().revision, PERSON);
   assert.equal(snippets.revision(), first.revision);
-  const next = await snippets.set({ snippet: first.snippets[0]!.id, text: 'Other' }, first.revision);
+  const next = await snippets.set({ snippet: first.snippets[0]!.id, text: 'Other' }, first.revision, PERSON);
   assert.equal(snippets.revision(), next.revision);
 
   const path = join(root, '.alpacawork', 'snippets.json');

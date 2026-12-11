@@ -2,11 +2,13 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 import { AddAgentGuideLines } from './AgentSettingsExecutable';
+import { AgentMark } from '@/components/ui/agent-mark';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FieldError } from '@/components/ui/field';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { SettingRow } from '@/components/settings/SettingRow';
+import { AGENT_NAMES } from '@/domain/agent-names';
 import { useHoldReload } from '@/features/update/reload-holds';
 import { useAgentSettingsDisabled } from './agent-settings-editing';
 import { draftAdapter, editDraftEnv, followsDefaultEnv, newAgentDraft, resetDraftEnv, validateAgentsDraft, type AgentDraft, type AgentDraftIssue } from './agent-settings-draft';
@@ -46,8 +48,14 @@ export function AgentExtraFields({ agent, onChange, issues, environmentFile }: {
     </div>
   </SettingRow>;
 }
-export function AddAgentControl({ onAdd, nextId, names, environmentFile }: {
+/**
+ * Adding an agent: a kind and a name, checked as a save would, then moved into the enclosing form. The section has two
+ * ways in (beside its heading and after its list), each this one control placed where it opens (`side`, `align`);
+ * closed, the focus goes back to the button that opened it.
+ */
+export function AddAgentControl({ onAdd, nextId, names, environmentFile, side, align }: {
   onAdd: (agent: AgentDraft) => void; nextId: () => string; names: string[]; environmentFile: string | undefined;
+  side: 'top' | 'bottom'; align: 'start' | 'end';
 }) {
   const { t } = useTranslation('panels');
   const [open, setOpen] = useState(false);
@@ -61,12 +69,14 @@ export function AddAgentControl({ onAdd, nextId, names, environmentFile }: {
   const duplicate = names.includes(name);
   const choose = (adapter: BuiltinAdapterId) => { setAdapter(adapter); setName(names.includes(adapter) ? '' : adapter); setIssues([]); };
   return <Popover open={open} onOpenChange={shown => { if (shown) choose(BUILTIN_ADAPTER_IDS.find(id => !names.includes(id)) ?? adapter); setOpen(shown); }}>
-    <PopoverTrigger asChild><Button type="button" variant="outline" className="self-start">{t('agentSettings.addAgent')}</Button></PopoverTrigger>
-    <PopoverContent side="top" align="start" className="w-96 space-y-3" style={{ animation: 'none' }} aria-label={t('agentSettings.addAgent')}>
+    <PopoverTrigger asChild><Button type="button" variant="outline" className="flex-none self-start">{t('agentSettings.addAgent')}</Button></PopoverTrigger>
+    <PopoverContent side={side} align={align} className="w-96 space-y-3" style={{ animation: 'none' }} aria-label={t('agentSettings.addAgent')}>
       <fieldset disabled={disabled} className="space-y-3 border-0 p-0">
-      <div><p className="mb-2 text-sm text-muted">{t('agentSettings.adapter')}</p><div className="grid grid-cols-3 gap-1">
-        {BUILTIN_ADAPTER_IDS.map(id => <Button type="button" variant={id === adapter ? 'default' : 'outline'} key={id}
-          className="w-full font-mono" aria-pressed={id === adapter} onClick={() => choose(id)}>{id}</Button>)}
+      <div><p className="mb-2 text-sm text-muted">{t('agentSettings.adapter')}</p><div className="grid grid-cols-3 gap-1 narrow:grid-cols-2">
+        {/* Each kind by its logo and the service's name; the chosen one keeps its logo's inks on the pressed ground. */}
+        {BUILTIN_ADAPTER_IDS.map(id => <Button type="button" variant="outline" key={id} aria-pressed={id === adapter} onClick={() => choose(id)}
+          className="w-full justify-start aria-pressed:border-press-line aria-pressed:bg-press aria-pressed:font-semibold aria-pressed:text-ink">
+          <AgentMark name={id} kind={id} /><span className="cap-truncate min-w-0">{AGENT_NAMES[id].short}</span></Button>)}
       </div>
       <AddAgentGuideLines adapter={adapter} environmentFile={environmentFile} /></div>
       <div><label htmlFor={id} className="mb-1 block text-sm text-muted">{t('agentSettings.name')}</label><div className="flex items-center gap-2">

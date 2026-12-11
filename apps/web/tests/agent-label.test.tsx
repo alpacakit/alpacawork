@@ -70,7 +70,7 @@ test("a placement shows the newest Run's frozen model and effort, or its profile
   const placement: PlacementDTO = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex",
     responsible: true, active: true, revision: 1, startedAt: at, endedAt: null, headRunId: "R2",
     runtime: { displayState: "idle", reason: null, sourceRunIds: [], runningCount: 0,
-      queuedCount: 0, since: null, lastOutputAt: null, activityKind: null, toolName: null } };
+      queuedCount: 0, since: null } };
   const old = run("R1", { modelId: "gpt-6-sol", effort: "medium" });
   const newest = run("R2", { modelId: "gpt-6-astra", effort: "high", createdAt: "2026-09-24T10:00:00Z" });
   const launched = indexPeople(indexOf(tree({ placements: [placement], runs: [newest, old] })));
@@ -89,7 +89,7 @@ test("selection labels add only enough placement ID to distinguish identical vis
   const original: PlacementDTO = { id: "P7873a", taskId: "T1", agentId: "A1", profileKey: "codex",
     responsible: false, active: true, revision: 1, startedAt: at, endedAt: null, headRunId: null,
     runtime: { displayState: "idle", reason: null, sourceRunIds: [], runningCount: 0,
-      queuedCount: 0, since: null, lastOutputAt: null, activityKind: null, toolName: null } };
+      queuedCount: 0, since: null } };
   const other = { ...original, id: "P7873b", agentId: "A2" };
   const distinct = { ...original, id: "P9", agentId: "A3" };
   const unrelated = { ...original, id: "P77", taskId: "T2", agentId: "A77" };

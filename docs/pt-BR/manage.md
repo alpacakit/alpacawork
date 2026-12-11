@@ -65,7 +65,7 @@ npm uninstall -g alpacawork
 
 Execute o segundo depois que o primeiro terminar. Na ordem inversa, não dá mais para refazer o primeiro.
 
-A pasta de dados (`~/alpacawork`) fica. Se não precisar dela, apague-a você mesmo. Os arquivos de configuração e de chaves de API e as skills que o alpacawork instalou são removidos.
+A pasta de dados (`~/alpacawork`) fica. Se não precisar dela, apague-a você mesmo. Os arquivos de configuração e de chaves de API e as skills que vêm com o alpacawork são removidos. As outras skills instaladas na configuração ou em Configurações ficam ([como remover o agent-browser e o agent-desktop](browser-and-desktop.md#remover)).
 
 ## Onde ficam os dados e o que é enviado para fora
 

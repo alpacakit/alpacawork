@@ -22,8 +22,8 @@ for (const [width, height] of [[1440, 900]] as const) {
     writeFileSync(join(taskFolder(runtime.root, 'T112'), 'input.png'), Buffer.from(picture, 'base64'));
     publishFixtureFiles(runtime.root);
     await expect.poll(async () => {
-      const view = await (await fetch(`${runtime.origin}/api/task/view?task=T112`)).json() as { task: { files: { name: string }[] } };
-      return view.task.files.some(file => file.name === 'input.png');
+      const view = await (await fetch(`${runtime.origin}/api/task/files?task=T112`)).json() as { files: { name: string }[] };
+      return view.files.some(file => file.name === 'input.png');
     }).toBe(true);
     seedReview(runtime.root, 'T112', { title: 'Shall we go on with the quieter input?', description: 'A picture of the input.\n\n![Input](input.png)\n\nThe last paragraph.' });
     await open(page, runtime, '?agent=1&task=T112');
@@ -37,7 +37,8 @@ for (const [width, height] of [[1440, 900]] as const) {
     const rows = await heads.evaluateAll(buttons => buttons.map(button => {
       const box = (element: Element | null) => element && element.getBoundingClientRect();
       const chevron = box(button.querySelector('svg[data-icon="down"]'))!, time = box(button.querySelector('time'))!;
-      // The row's own edges are its ground's, pointed at; its head stands 6px in from them, as its words do.
+      // The row's own edges are its ground's, pointed at; its head stands 16px in from them, as its words do
+      // and as the work's box's (12px on a phone).
       const head = box(button)!;
       const ground = box(button.closest('[data-record]'))!, row = box(button.closest('article'))!;
       const picture = box(button.querySelector('img'));
@@ -50,11 +51,11 @@ for (const [width, height] of [[1440, 900]] as const) {
     expect(rows.filter(row => row.picture)).toHaveLength(1);
     // The same place on every row, the pictured one too, on the time's line; the picture does not cross it.
     expect(rows.map(row => row.fromRight)).toEqual(rows.map(() => 0));
-    expect(rows.map(row => row.inset)).toEqual(rows.map(() => '6 6 0 0'));
+    expect(rows.map(row => row.inset)).toEqual(rows.map(() => '16 16 0 0'));
     expect(rows.map(row => row.offTimeLine)).toEqual(rows.map(() => 0));
     expect(rows.map(row => row.crossing)).toEqual(rows.map(() => 0));
 
-    // Opened, the review that waits on the user keeps its own line on the rail, from its mark to past the foot of its body.
+    // Opened, the review that waits on the user keeps its own line on the rail, the whole of the row, past the foot of its body.
     const row = reader.locator('[data-report-feed] li[data-report-key]').filter({ hasText: 'Shall we go on with the quieter input?' });
     await row.locator('article > [data-record] > div > button[aria-expanded]').click();
     await expect(row.getByText('The last paragraph.')).toBeVisible();
@@ -67,11 +68,9 @@ for (const [width, height] of [[1440, 900]] as const) {
         pastLastWords: box(line).bottom - box(last).bottom };
     });
     expect(drawn.laidOver).toBe(0);
-    // It starts at its mark, or at the row's top where the row hands on to the one above.
-    expect(Math.round(drawn.top)).toBeLessThanOrEqual(20);
-    // It stops at the row's foot, or 8px short of it for the head of a row handing on to it: either way well past the head
-    // and past the body's last words.
-    expect(Math.round(drawn.bottom)).toBeLessThanOrEqual(8);
+    // It runs from the row's top to its foot, well past the head and past the body's last words.
+    expect(Math.round(drawn.top)).toBe(0);
+    expect(Math.round(drawn.bottom)).toBe(0);
     expect(drawn.belowHead).toBeGreaterThan(40);
     expect(drawn.pastLastWords).toBeGreaterThanOrEqual(0);
   });

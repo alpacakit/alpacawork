@@ -9,7 +9,7 @@
   </picture>
 </h1>
 
-<h3 align="center">Controle todos os seus agentes de IA em um só chat.</h3>
+<h3 align="center">Use Claude Code, Codex e outros agentes compatíveis em um só chat.</h3>
 
 <p align="center">
   Faça um pedido. Os agentes de IA do seu PC, como o Claude Code e o Codex, o dividem em tarefas e as rodam em paralelo.<br/>
@@ -49,6 +49,7 @@ O alpacawork reúne várias IAs para fazer o trabalho avançar. É uma ferrament
 - Use o mesmo campo de chat para fazer pedidos e mudanças em [vários projetos](docs/pt-BR/projects.md#criar-mais-projetos).
 - [Diga como trabalhar](docs/pt-BR/concept.md#diga-como-prosseguir-com-palavras). Exemplo: “Faça três propostas com modelos diferentes”.
 - Use o login de sempre, `CLAUDE.md`, as skills e o MCP. [Também funciona com Copilot e pi](docs/pt-BR/projects.md#as-ias-que-você-usa).
+- Com mais duas skills, a IA pode [usar um navegador e apps do computador](docs/pt-BR/browser-and-desktop.md), por exemplo para conferir as telas que fez.
 
 ### O trabalho avança
 
@@ -71,7 +72,7 @@ Baixe o guia abaixo, leia-o inteiro e siga as instruções para instalar o alpac
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-Para instalar pela linha de comando, execute estas duas linhas no terminal (no Windows, dentro do Ubuntu), nesta ordem. A configuração inicial mostra o que vai preparar e começa quando você pressiona Enter.
+Para instalar pela linha de comando, instale o Node.js 24.16 ou posterior e execute estas duas linhas no terminal (no Windows, dentro do Ubuntu), nesta ordem. A configuração inicial mostra o que vai preparar e começa quando você pressiona Enter.
 
 ```sh
 npm install -g alpacawork

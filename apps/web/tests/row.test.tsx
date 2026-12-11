@@ -98,8 +98,8 @@ test("a closed scope update removes old rows from current projection; the shown 
   const mapped = mapWorkspace(projected, baselines(value.tasks));
   const taskView = viewsOf(value)[0]!;
   const next = { ...first, ...mapped,
-    tasks: mapped.tasks.map(task => taskDetail(task, taskView)),
-    shelved: mapped.shelved.map(item => ({ ...item, task: taskDetail(item.task, taskView) })),
+    tasks: mapped.tasks.map(task => taskDetail(task, taskView, [])!),
+    shelved: mapped.shelved.map(item => ({ ...item, task: taskDetail(item.task, taskView, [])! })),
     people: indexPeople(projected), info: { ...first.info, rev: after.rev, counts: after.counts }, seed: () => {} };
   view.rerender(<TestWorkspace data={next}><TimeTree /><Reader mode="docked" /></TestWorkspace>);
   // Not a current fact any more; the open Done list draws it from its own Query, as of its time.
@@ -224,7 +224,7 @@ test("a newer human comment cannot replace the owner's report in a working task'
   ] })], placements: [{ id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true,
     active: true, revision: 1, startedAt: at, endedAt: null, headRunId: "R1",
     runtime: { displayState: "idle", reason: null, sourceRunIds: [], runningCount: 0, queuedCount: 0,
-      since: null, lastOutputAt: null, activityKind: null, toolName: null } }],
+      since: null } }],
     runs: [run("R1", { placementId: "P1", startedAt: "2026-09-24T09:00:00Z", endedAt: "2026-09-24T10:30:00Z" })] }));
   const task = data.tasks.find(task => task.id === "T1")!;
   expect(task.state).toBe("doing");
@@ -240,7 +240,7 @@ test("a running owner's image report is absent from the row and its hover", () =
     placements: [{ id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true, active: true,
       revision: 1, startedAt: "2026-09-24T09:00:00Z", endedAt: null, headRunId: "R1",
       runtime: { displayState: "running", reason: null, sourceRunIds: ["R1"], runningCount: 1, queuedCount: 0,
-        since: "2026-09-24T09:00:00Z", lastOutputAt: null, activityKind: null, toolName: null } }],
+        since: "2026-09-24T09:00:00Z" } }],
     runs: [run("R1", { state: "running", endedAt: null })], home: homeFixture([{ taskId: "T1", section: "doing" }]) });
   const data = screenData(value);
   expect(leadOf(data.tasks[0]!, data.people).line).toBe(report);
@@ -383,8 +383,7 @@ test("a stopped run of what you asked for uses the error icon in Errors, and its
     ball: userBall("failed", "F1", at), log: [logEntry({ id: "L1", userRequested: true })] });
   const placement = { id: "P2", taskId: "T2", agentId: "A-P2", profileKey: "codex", responsible: true, active: true, revision: 1,
     startedAt: "2026-09-24T09:00:00Z", endedAt: null, headRunId: null,
-    runtime: { displayState: "attention" as const, reason: "exit" as const, sourceRunIds: [], runningCount: 0, queuedCount: 0, since: null,
-      lastOutputAt: null, activityKind: null, toolName: null } };
+    runtime: { displayState: "attention" as const, reason: "exit" as const, sourceRunIds: [], runningCount: 0, queuedCount: 0, since: null } };
   const data = screenData(tree({ tasks: [stopped], placements: [placement], home: homeFixture([{ taskId: "T2", section: "error" }]) }));
   const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
   const row = container.querySelector<HTMLElement>('[data-section="error"] + ol [data-row="T2"]')!;
@@ -438,8 +437,7 @@ test("a phone working row omits a question it lists but does not ask you", () =>
   const task = dto({ id: "T8", state: "doing" });
   const placement = { id: "P8", taskId: "T8", agentId: "A-P8", profileKey: "codex", responsible: true, active: true, revision: 1,
     startedAt: "2026-09-24T09:00:00Z", endedAt: null, headRunId: null,
-    runtime: { displayState: "running" as const, reason: null, sourceRunIds: [], runningCount: 1, queuedCount: 0, since: null,
-      lastOutputAt: null, activityKind: null, toolName: null } };
+    runtime: { displayState: "running" as const, reason: null, sourceRunIds: [], runningCount: 1, queuedCount: 0, since: null } };
   const phone = narrowScreen(true);
   try {
     const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [task], placements: [placement],
@@ -469,4 +467,15 @@ test("at the limit the brief says only why your turn came; a question is its lin
   expect(asks.className).toContain("line-clamp-1");
   expect(asks.textContent).toBe(`${i18n.t("ui:turn.question")}${question}`);
   expect(asked.querySelector("[data-turn-reason]")).toBeNull();
+});
+
+test("row hover uses targeted group classes instead of an inherited CSS custom property on the row head", () => {
+  const { container } = list();
+  const rowHead = head(container, "T1");
+  expect(rowHead.className).not.toContain("--row-ground");
+  expect(rowHead.className).toContain("group/strip-hover");
+  expect(rowHead.hasAttribute("data-picked")).toBe(false);
+  act(() => useViewStore.getState().openReader("T1"));
+  expect(rowHead.hasAttribute("data-picked")).toBe(true);
+  expect(rowHead.className).not.toContain("group/strip-hover");
 });

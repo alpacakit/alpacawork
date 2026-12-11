@@ -4,9 +4,8 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, extname } from "node:path";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
-import { gzipSync } from "node:zlib";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { WEB_BUILD_HEADER, WEB_BUILD_META } from '@alpacawork/contract/control';
-import { screenName } from "../control/project-settings.js";
 import { offeredVoice } from '../voice.js';
 import { savedTheme } from './person-state.js';
 const WEB_DIRECTORY = join(appRoot(import.meta.url), 'apps/backend/public');
@@ -18,7 +17,7 @@ const types: Record<string, string> = {
   ".webmanifest": "application/manifest+json; charset=utf-8",
   ".png": "image/png",
 };
-/** The Service Worker is written with this build's files; the manifest uses the current workspace name and theme. */
+/** The Service Worker is written with this build's files; the manifest uses the saved theme. */
 const SERVICE_WORKER = "sw.js";
 const MERMAID_FRAME = "/mermaid-frame.html";
 /** Explains a blank screen in a browser too old for the bundle; it sits outside `/assets/`, so it is not content-hashed. */
@@ -33,22 +32,27 @@ const IMMUTABLE = "max-age=31536000, immutable";
 const digest = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("base64url");
 const entityTag = (bytes: Buffer) => `"${digest(bytes).slice(0, 27)}"`;
 type Representation = { bytes: Buffer; tag: string };
-type Asset = Representation & { type: string; gzip?: Representation };
-/** An explicit refusal wins over a wildcard; absent negotiation keeps the identity representation. */
-function acceptsGzip(header: string | undefined): boolean {
+type Encoding = 'br' | 'gzip';
+type Asset = Representation & { type: string; encoded?: Partial<Record<Encoding, Representation>> };
+const encoders = {
+  br: (bytes: Buffer) => brotliCompressSync(bytes, { params: {
+    [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT, [constants.BROTLI_PARAM_QUALITY]: 5,
+  } }),
+  gzip: gzipSync,
+};
+/** Honor explicit refusals and prefer Brotli when both encodings are equally acceptable. */
+function preferredEncoding(header: string | undefined): Encoding | undefined {
   const qualities = new Map<string, number>();
   for (const item of header?.split(',') ?? []) {
     const [coding, ...parameters] = item.trim().toLowerCase().split(';').map(part => part.trim());
     const quality = parameters.find(parameter => parameter.startsWith('q='))?.slice(2) ?? '1';
     qualities.set(coding!, /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(quality) ? Number(quality) : 0);
   }
-  const gzip = qualities.get('gzip') ?? qualities.get('*') ?? 0;
-  return gzip > 0 && gzip >= (qualities.get('identity') ?? 0);
+  const qualityOf = (coding: Encoding) => qualities.get(coding) ?? qualities.get('*') ?? 0;
+  const preferred = qualityOf('br') >= qualityOf('gzip') ? 'br' : 'gzip';
+  const quality = qualityOf(preferred);
+  return quality > 0 && quality >= (qualities.get('identity') ?? 0) ? preferred : undefined;
 }
-const htmlEscape = (value: string) => value.replace(/[&<>"']/g, char => ({
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-})[char]!);
-
 export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
   // Exact build manifest avoids arbitrary path resolution or SPA fallback into private files.
   const assets = new Map<string, Asset>();
@@ -123,7 +127,6 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
     let asset = assets.get(pathname);
     const voice = pathname === '/' ? offeredVoice(root) : null;
     if (index && manifest && colors && (pathname === "/" || pathname === "/manifest.webmanifest")) {
-      const name = screenName(root);
       // The saved theme is the one choice that holds between visits, so the page starts in it: its first frame and the
       // window's bar take their colour from the document's first parse, and a browser can miss a later change of the bar.
       const saved = savedTheme(root);
@@ -132,14 +135,13 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
         const voiceMeta = voice ? '<meta name="alpacawork-voice" content="enabled">' : '';
         const bytes = Buffer.from(index.replace('</head>', `${buildMeta}${voiceMeta}</head>`)
           .replaceAll("__PWA_THEME__", saved ?? "system").replaceAll("__PWA_LIGHT__", saved ? colors[saved] : colors.light)
-          .replaceAll("__PWA_DARK__", saved ? colors[saved] : colors.dark).replaceAll("__PWA_NAME__", htmlEscape(name)));
+          .replaceAll("__PWA_DARK__", saved ? colors[saved] : colors.dark));
         asset = { bytes, type: "text/html; charset=utf-8", tag: entityTag(bytes) };
       } else {
         // An installed app keeps these colours from its last update and paints Android's navigation bar with theme_color;
         // the page cannot change it at runtime.
         const color = saved === "dark" ? colors.dark : colors.light;
-        const bytes = Buffer.from(JSON.stringify({ ...manifest, name, short_name: name,
-          theme_color: color, background_color: color }));
+        const bytes = Buffer.from(JSON.stringify({ ...manifest, theme_color: color, background_color: color }));
         asset = { bytes, type: "application/manifest+json; charset=utf-8", tag: entityTag(bytes) };
       }
     }
@@ -147,12 +149,16 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
     // Compress a packaged text representation once, when first requested. Its decoded bytes and the
     // Service Worker's build identity stay canonical; optional chunks need no eager compression work.
     const compressible = asset.type.startsWith('text/') || ['image/svg+xml; charset=utf-8', 'application/manifest+json; charset=utf-8'].includes(asset.type);
-    const compressed = compressible && acceptsGzip(headers['accept-encoding']);
-    if (compressed && !asset.gzip) {
-      const bytes = gzipSync(asset.bytes);
-      asset.gzip = { bytes, tag: entityTag(bytes) };
+    const encoding = compressible ? preferredEncoding(headers['accept-encoding']) : undefined;
+    let representation: Representation = asset;
+    if (encoding) {
+      const encoded = asset.encoded ??= {};
+      if (!encoded[encoding]) {
+        const bytes = encoders[encoding](asset.bytes);
+        encoded[encoding] = { bytes, tag: entityTag(bytes) };
+      }
+      representation = encoded[encoding]!;
     }
-    const representation = compressed ? asset.gzip! : asset;
     // Files outside `/assets/` may be kept but are checked each time; an unchanged one costs a 304.
     const ifNoneMatch = headers['if-none-match'];
     const fresh = ifNoneMatch !== undefined && ifNoneMatch.split(",").some(tag => tag.trim().replace(/^W\//, "") === representation.tag);
@@ -162,7 +168,7 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
       ETag: representation.tag,
       ...(version ? { [WEB_BUILD_HEADER]: version } : {}),
       ...(compressible ? { Vary: 'Accept-Encoding' } : {}),
-      ...(compressed ? { 'Content-Encoding': 'gzip' } : {}),
+      ...(encoding ? { 'Content-Encoding': encoding } : {}),
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
       "Content-Security-Policy": pathname === MERMAID_FRAME ? MERMAID_CSP :

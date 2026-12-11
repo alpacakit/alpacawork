@@ -1,17 +1,11 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { Dialog as DialogPrimitive } from "radix-ui";
 import { useTranslation } from "react-i18next";
-import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { giveFocusBack, openerChain, rememberOpener } from "@/lib/focus-return";
-import { useCloseOnBack } from "@/lib/close-on-back";
+import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useNarrow } from "@/state/view-store";
 import { useSurfaceDocument } from "@/lib/surface";
-import { leaveSheet, sheetLanding, sheetMotion } from "@/lib/sheet-motion";
-import { listenSheetPress, pullsFrom, type SheetPress } from "@/lib/sheet-press";
+import { ModalSheet, SHEET_HEADING } from "./modal-sheet";
 import { cn } from "@/lib/utils";
-import { Button, HEAD_MARK } from "./button";
-import { Icon } from "./icon";
 import { Popover, PopoverAnchor, PopoverContent } from "./popover";
 
 /**
@@ -110,9 +104,9 @@ export function Popup({
       {narrow ? (
         <>
           {anchor}
-          <Sheet open={open} onOpenChange={onOpenChange} label={label} heading={heading} returnTo={opener} takeFocus={takeFocus}>
+          <ModalSheet open={open} onOpenChange={onOpenChange} label={label} heading={heading} returnTo={opener} takeFocus={takeFocus}>
             <div ref={attach} />
-          </Sheet>
+          </ModalSheet>
         </>
       ) : (
         <Popover open={open} onOpenChange={onOpenChange}>
@@ -128,7 +122,10 @@ export function Popup({
                   ":is(input, textarea, select, button, [tabindex='0']):not(:disabled)") : null;
                 if (first) { event.preventDefault(); first.focus(); }
               }}
-              onCloseAutoFocus={(event) => returnFocus(event, opener)}>
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                giveFocusBackLater(opener.current, page.defaultView);
+              }}>
               {heading && <h2 id={headingId} className={POPUP_HEADING}>{heading}</h2>}
               <div ref={attach} />
             </PopoverContent>
@@ -140,111 +137,6 @@ export function Popup({
   );
 }
 
-/**
- * Closed, the focus goes back to what opened the popup, unless the reader has
- * already moved on: an input opened elsewhere takes the focus itself, and is
- * not robbed of it. Decided a frame later, once the closed surface is gone.
- */
-function returnFocus(event: Event, returnTo: React.RefObject<readonly Element[]>) {
-  event.preventDefault();
-  const chain = returnTo.current;
-  requestAnimationFrame(() => giveFocusBack(chain));
-}
 
-/** A popup's heading: a head's weight at its rows' size, as a menu's group names lead their rows (tokens.css). */
-const POPUP_HEADING = "mb-2 text-base font-semibold [overflow-wrap:anywhere]";
-
-/**
- * The narrow width's bottom sheet: the dialog primitive, laid along the bottom edge. It closes as every sheet on a
- * phone does: × at its head's right, its grip (and the head under it, and what it shows when a finger goes down from
- * its top) pulled down, a press on the dim around it, Esc and Back. Its height is what it holds, so a hand only takes
- * it down: let go, it closes by the rule every sheet lets go by (sheetLanding), else it goes back up.
- */
-function Sheet({
-  open,
-  onOpenChange,
-  label,
-  heading,
-  returnTo,
-  takeFocus,
-  children,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  label: string;
-  heading: React.ReactNode;
-  /** The chain of openers read when the sheet opened (`openerChain`). */
-  returnTo: React.RefObject<readonly Element[]>;
-  /** The popup's own start of focus; where it has none, the sheet's first field takes it. */
-  takeFocus: (event: Event) => boolean;
-  children: React.ReactNode;
-}) {
-  const { t } = useTranslation();
-  useEscapeLayer(open, ESCAPE_LAYER.popup, () => onOpenChange(false));
-  // Open for a moment only: Back closes it along with the page's step. It is only drawn on a phone.
-  useCloseOnBack(open, () => onOpenChange(false));
-  const [surface, setSurface] = React.useState<HTMLDivElement | null>(null);
-  const close = React.useRef(onOpenChange);
-  close.current = onOpenChange;
-  React.useEffect(() => surface ? listenToHand(surface, () => close.current(false)) : undefined, [surface]);
-  return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-(--layer-dialog) animate-fade bg-dim" />
-        <DialogPrimitive.Content
-          ref={setSurface}
-          data-slot="sheet"
-          aria-label={label}
-          className="fixed inset-x-0 bottom-0 z-(--layer-dialog) flex max-h-[80dvh] animate-sheet flex-col border-t border-lit-line bg-raised text-ink outline-none"
-          onOpenAutoFocus={takeFocus}
-          onCloseAutoFocus={(event) => returnFocus(event, returnTo)}
-        >
-          {/* The grip and the head under it are held to take the sheet down, as a task's sheet's are (TaskSheet). */}
-          <div data-task-sheet-grab data-sheet-handle className="flex-none px-4">
-            <div aria-hidden="true" className="flex h-3 items-end justify-center"><span className="h-1 w-9 rounded-sm bg-line" /></div>
-            <div className="flex min-h-11 items-center gap-2">
-              <DialogPrimitive.Title className={heading ? cn(POPUP_HEADING, "mb-0 min-w-0 flex-1") : "sr-only"}>{heading ?? label}</DialogPrimitive.Title>
-              <DialogPrimitive.Close asChild>
-                <Button variant="ghost" size="icon" aria-label={t("popup.close")} title={t("popup.close")}
-                  className={cn(HEAD_MARK, "-mr-1.5 ml-auto text-muted")}><Icon name="close" /></Button>
-              </DialogPrimitive.Close>
-            </div>
-          </div>
-          <div className="min-h-0 overflow-auto overscroll-contain px-4 pb-6">{children}</div>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
-  );
-}
-
-/**
- * A finger (or a mouse on the grip) moving `surface` down: from the grip and the head (a field there aside), or from
- * what it shows once it goes down from its top (pullsFrom). It follows the finger down, never above where it stands.
- * Let go, it closes (`away`, leaving at the finger's speed) where sheetLanding sends a sheet away, else goes back up.
- */
-function listenToHand(surface: HTMLElement, away: () => void) {
-  const motion = sheetMotion(surface, { most: () => surface.getBoundingClientRect().height, bottom: () => innerHeight, stand: () => innerHeight });
-  const unpin = () => { surface.style.height = ""; };
-  const press = (pull: boolean): SheetPress => ({
-    pull,
-    take: () => {
-      const from = surface.getBoundingClientRect().height;
-      let height = from;
-      motion.hold(from);
-      return {
-        follow: (rise) => { height = Math.max(0, Math.min(from, from + rise)); motion.follow(height); },
-        release: (speed) => {
-          const landing = speed === undefined ? null : sheetLanding({ height, from, speed, screen: innerHeight, rests: [from, from] });
-          if (landing?.to !== "away") return motion.settle(from, unpin, () => from);
-          leaveSheet(surface, speed);
-          away();
-        },
-      };
-    },
-  });
-  const stop = listenSheetPress(surface, (event, target) => {
-    if (target.closest("[data-task-sheet-grab]")) return target.closest("input, textarea, [contenteditable=true]") ? null : { press: press(false), capture: surface };
-    return pullsFrom(event, target, surface) ? { press: press(true), capture: surface } : null;
-  });
-  return () => { stop(); unpin(); };
-}
+/** A popup's heading, as its sheet draws one. */
+const POPUP_HEADING = SHEET_HEADING;

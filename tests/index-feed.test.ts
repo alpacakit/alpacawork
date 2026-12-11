@@ -363,7 +363,9 @@ test('the opened view and search answer from the served tree', async t => {
   const tree = controlTreeSchema.parse(await readControlTree(h.root));
   const child = encodeURIComponent(h.child.id);
   const view = taskProjectedViewSchema.parse(await (await fetch(new URL(`/api/task/view?task=${child}`, app.url))).json());
-  assert.deepEqual(view.task, { ...tree.tasks.find(task => task.id === h.child.id)!, log: [] });
+  // The folder's files are their own read (/api/task/files), not part of the view.
+  const { files: _files, ...head } = tree.tasks.find(task => task.id === h.child.id)!;
+  assert.deepEqual(view.task, { ...head, log: [] });
   assert.deepEqual(view.requestHeads, []);
   // The context tab shows the text a launch carries: the values in the schema's order (renderContext).
   assert.deepEqual(view.values, { values, fields: [...DEFAULT_SCHEMA], from: null,

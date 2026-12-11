@@ -1,32 +1,32 @@
 /** How the bar and its menu say an agent's plan limits (contract: agent-limits). */
-import type { AgentLimits, AgentLimitsResponse, LimitWindow } from "@alpacawork/contract/agent-limits";
+import { AGENT_ADAPTERS } from "@alpacawork/contract/agent-adapters";
+import { futureLimitResetAt, isLimitSpent, isLimitWindowCurrent, isLimitWindowHolding, type AgentLimits, type AgentLimitsResponse, type LimitWindow } from "@alpacawork/contract/agent-limits";
 
 /** From here a window is close to its limit, and at 100 it is spent. */
 const LIMIT_NEAR = 80;
 export type LimitTone = "normal" | "near" | "spent";
-export const limitTone = (percent: number): LimitTone => percent >= 100 ? "spent" : percent >= LIMIT_NEAR ? "near" : "normal";
+export const limitTone = (percent: number): LimitTone => isLimitSpent(percent) ? "spent" : percent >= LIMIT_NEAR ? "near" : "normal";
 
 /** The window that stops the agent first: the fullest one. */
 const tightestWindow = (windows: readonly LimitWindow[]): LimitWindow | null =>
   windows.reduce<LimitWindow | null>((tightest, window) => !tightest || window.usedPercent > tightest.usedPercent ? window : tightest, null);
 
-/** The windows that hold a stack row back: the account's own, and its model's (the provider's "Fable", the row's "fable"). */
+/** The windows that hold a stack row back: the account's own, and its model's or its model family's (the provider's
+ *  "Fable" holds the row's "fable" but not "fablet", its "Gemini" the row's "gemini-4-neon"). */
 const rowWindows = (windows: readonly LimitWindow[], model: string | null): LimitWindow[] =>
-  windows.filter(window => window.model === null || model !== null && window.model.toLowerCase() === model.toLowerCase());
-
-/** A reading applies until its window resets; past it the window has reset, and its new usage is not read yet. */
-export const currentLimitWindow = (window: LimitWindow, now: number): boolean =>
-  window.resetsAt === null || resetMinute(window.resetsAt) > now;
+  windows.filter(window => window.model === null || model !== null && (model.toLowerCase() + '-').startsWith(window.model.toLowerCase() + '-'));
 
 /** When a spent window lets its row work again; one of no reset time, never as far as anyone knows. */
-const backAt = (window: LimitWindow): number => window.resetsAt ? resetMinute(window.resetsAt) : Infinity;
+const backAt = (window: LimitWindow): number => window.resetsAt ? Date.parse(window.resetsAt) : Infinity;
 
 /**
  * What the bar shows, from the stack tasks run on: the first row that can work now.
  * - `limited`: the row's fullest current window.
  * - `reset`: every window that holds the row has reset since it was read: it works, and its new usage is not read yet.
- * - `unknown`: its limits could not be read.
- * - `unlimited`: nothing holds it (an agent used with an API key, or one that reports no limits): work goes on there.
+ * - `unknown`: its limits could not be read, its latest read failed (the menu keeps the older figures, saying from when),
+ *   or its agent reads only other models' limits (Antigravity's Gemini, for a row on Claude).
+ * - `unlimited`: nothing holds it (an agent used with an API key, one that reports no limits, or a model outside the plan
+ *   whose limits it reports): work goes on there.
  * - `stopped`: every row is held; the row that works again first, by when its windows that hold it have all reset (the
  *   latest of them). A row with a holding window of no reset time has no known return: a known one comes first, and
  *   with none known the first row stands, its window saying no time.
@@ -41,15 +41,19 @@ export function barLimit({ agents, stack }: AgentLimitsResponse, now: number): B
   for (const row of stack) {
     const agent = agents.find(entry => entry.adapter === row.adapter);
     if (!agent) continue;
-    if (agent.state === "unavailable") return { kind: "unknown", agent };
+    const plan = AGENT_ADAPTERS[row.adapter].limitsModelPrefix;
+    if (plan && row.model && !row.model.startsWith(plan)) return { kind: "unlimited", agent };
+    if (agent.state === "unavailable" || agent.failedAt !== null) return { kind: "unknown", agent };
     const windows = rowWindows(agent.windows, row.model);
-    if (agent.state === "unsupported" || windows.length === 0) return { kind: "unlimited", agent };
-    const current = windows.filter(window => currentLimitWindow(window, now));
+    if (agent.state === "unsupported") return { kind: "unlimited", agent };
+    // The agent reads the limits of other models alone: this one's are not known.
+    if (windows.length === 0) return { kind: agent.windows.length ? "unknown" : "unlimited", agent };
+    const current = windows.filter(window => isLimitWindowCurrent(window, now));
     const fullest = tightestWindow(current);
     if (!fullest) return { kind: "reset", agent };
-    if (limitTone(fullest.usedPercent) !== "spent") return { kind: "limited", agent, window: fullest };
+    if (!isLimitWindowHolding(fullest, now)) return { kind: "limited", agent, window: fullest };
     // It works again once its last holding window resets.
-    const window = current.filter(window => limitTone(window.usedPercent) === "spent")
+    const window = current.filter(window => isLimitWindowHolding(window, now))
       .reduce((latest, next) => backAt(next) > backAt(latest) ? next : latest);
     if (!first || backAt(window) < first.back) first = { agent, window, back: backAt(window) };
   }
@@ -60,28 +64,19 @@ export function barLimit({ agents, stack }: AgentLimitsResponse, now: number): B
 export const BAR_AGENTS = 2;
 
 /**
- * The agents the bar shows, each as `barLimit` says it on that agent's own rows: the agents in the stack's order, then
- * the others whose limits are read (tasks use them when a request names one). Of these, the first `BAR_AGENTS` in a row
- * that include the one work goes on with now, so a spent primary stands beside the fallback that carries on. An agent
- * whose limits cannot be read shows only when the stack lists it (work may go there); none, until some agent's are known.
+ * The agents the bar shows, each as `barLimit` says it on that agent's own rows, in the stack's order (the server lists
+ * every enabled agent there). Of these, the first `BAR_AGENTS` in a row that include the one work goes on with now, so a
+ * spent primary stands beside the fallback that carries on; none, until some agent's limits are known.
  */
 export function barLimits(response: AgentLimitsResponse, now: number): BarLimit[] {
   const current = barLimit(response, now);
   if (!current) return [];
-  const listed = [...new Set(response.stack.map(row => row.adapter))];
-  const others = response.agents.filter(agent => agent.state === "ok" && !listed.includes(agent.adapter)).map(agent => agent.adapter);
-  const shown = [...listed, ...others].flatMap(adapter => {
-    const rows = response.stack.filter(row => row.adapter === adapter);
-    return barLimit({ agents: response.agents, stack: rows.length ? rows : [{ adapter, model: null }] }, now) ?? [];
-  });
+  const shown = [...new Set(response.stack.map(row => row.adapter))].flatMap(adapter =>
+    barLimit({ agents: response.agents, stack: response.stack.filter(row => row.adapter === adapter) }, now) ?? []);
   const at = shown.findIndex(limit => limit.agent.adapter === current.agent.adapter);
   const start = Math.max(0, at - (BAR_AGENTS - 1));
   return shown.slice(start, start + BAR_AGENTS);
 }
-
-/** Where an agent stands in the stack tasks run on: each of its rows' place (0 the primary) and model; none when tasks use it only when a request names it. */
-export const stackPlaces = (adapter: AgentLimits["adapter"], stack: AgentLimitsResponse["stack"]): { at: number; model: string | null }[] =>
-  stack.flatMap((row, at) => row.adapter === adapter ? [{ at, model: row.model }] : []);
 
 type T = (key: string, options?: Record<string, unknown>) => string;
 
@@ -97,34 +92,56 @@ export function windowLabel(window: LimitWindow, t: T, scoped = false): string {
     : scoped ? t("chrome:limits.window.allModels", { period }) : period;
 }
 
-/** A reset as every place says it: providers stamp one a moment before the hour ("…14:59:59.9Z"), read as that hour. */
-export const resetMinute = (resetsAt: string): number => Math.round(Date.parse(resetsAt) / 60_000) * 60_000;
+const MINUTE_MS = 60_000;
+const roundResetMinute = (at: number): number => Math.ceil(at / MINUTE_MS) * MINUTE_MS;
+
+/** A future reset rounded up for clock labels, which must never promise an earlier reset. */
+export function resetDisplayMinute(resetsAt: string | null, now: number): number | null {
+  const at = futureLimitResetAt(resetsAt, now);
+  return at === null ? null : roundResetMinute(at);
+}
 
 /** Within a day, how long until it resets; further off, the day and time it does. */
-export function resetWords(resetsAt: string | null, now: number, locale: string, t: T): string | null {
-  if (!resetsAt) return null;
-  const at = resetMinute(resetsAt), left = at - now;
-  if (!Number.isFinite(at) || left <= 0) return null;
+export function resetWords(resetsAt: string | null, now: number, locale: string, t: T, compact = false): string | null {
+  const at = futureLimitResetAt(resetsAt, now);
+  if (at === null) return null;
+  const left = at - now;
   if (left < 86_400_000) {
-    const minutes = Math.max(1, Math.ceil(left / 60_000));
+    const minutes = Math.ceil(left / MINUTE_MS);
     const hours = Math.floor(minutes / 60);
-    return minutes < 60 ? t("chrome:limits.reset.inMinutes", { count: minutes })
-      : minutes % 60 === 0 ? t("chrome:limits.reset.inWholeHours", { hours }) : t("chrome:limits.reset.inHours", { hours, minutes: minutes % 60 });
+    if (minutes < 60) return compact ? t("chrome:limits.reset.compactMinutes", { count: minutes }) : t("chrome:limits.reset.inMinutes", { count: minutes });
+    const remainder = minutes % 60;
+    if (remainder === 0) return compact ? t("chrome:limits.reset.compactWholeHours", { hours }) : t("chrome:limits.reset.inWholeHours", { hours });
+    return compact ? t("chrome:limits.reset.compactHours", { hours, minutes: remainder }) : t("chrome:limits.reset.inHours", { hours, minutes: remainder });
   }
-  const when = new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" }).format(at);
-  return t("chrome:limits.reset.at", { when });
+  const when = new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" }).format(roundResetMinute(at));
+  return compact ? when : t("chrome:limits.reset.at", { when });
 }
 
 /** Until when a spent agent stops: "Stopped until Sun 11/29 20:00"; `short` (a narrow bar) the time alone when it is back
  *  later today on this device's clock, "Until 17:13", and otherwise the day alone, "Until 11/29". */
 export function stoppedWords(window: LimitWindow, now: number, locale: string, t: T, short = false): string {
-  if (!window.resetsAt) return t("chrome:limits.stopped");
-  const at = resetMinute(window.resetsAt);
+  const at = resetDisplayMinute(window.resetsAt, now);
+  if (at === null) return t("chrome:limits.stopped");
   if (!short) return t("chrome:limits.stoppedUntil", { when: new Intl.DateTimeFormat(locale,
     { month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" }).format(at) });
   const today = new Date(at).toDateString() === new Date(now).toDateString();
   return today ? t("chrome:limits.stoppedUntilTimeShort", { when: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(at) })
     : t("chrome:limits.stoppedUntilShort", { when: new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric" }).format(at) });
+}
+
+/** When the menu's figures were read: the oldest of the agents whose latest read worked. One whose latest read failed
+ *  says so itself (`staleWords`); none when every read failed. */
+export const limitsReadAt = (agents: readonly AgentLimits[]): string | null =>
+  agents.flatMap(agent => agent.failedAt === null && agent.observedAt !== null ? [agent.observedAt] : []).sort()[0] ?? null;
+
+/** An agent whose latest read failed: "Could not read again: these are from 13:02" (with the day when not today). */
+export function staleWords(observedAt: string, now: number, locale: string, t: T): string {
+  const at = Date.parse(observedAt);
+  const today = new Date(at).toDateString() === new Date(now).toDateString();
+  const time = new Intl.DateTimeFormat(locale, today ? { hour: "numeric", minute: "2-digit" }
+    : { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }).format(at);
+  return t("chrome:limits.stale", { time });
 }
 
 /** "Updated 3 min ago", or "Updated just now". */

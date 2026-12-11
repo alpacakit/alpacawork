@@ -65,7 +65,7 @@ npm uninstall -g alpacawork
 
 1つ目が終わってから2つ目を実行します。逆にすると、1つ目をやり直せなくなります。
 
-データの置き場（`~/alpacawork`）は残ります。要らなければ自分で消します。設定と API キーのファイル、alpacawork が入れたスキルは消えます。
+データの置き場（`~/alpacawork`）は残ります。要らなければ自分で消します。設定と API キーのファイル、alpacawork に同梱のスキルは消えます。セットアップや設定で入れたほかのスキルは残ります（[agent-browser と agent-desktop の消し方](browser-and-desktop.md#消す)）。
 
 ## データの置き場と外へ送られるもの
 

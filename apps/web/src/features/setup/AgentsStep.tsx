@@ -1,10 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
+import { Bar, PlaceholderText } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { textClip } from "@/lib/clipboard";
 import { AgentMark } from "@/components/ui/agent-mark";
@@ -18,10 +19,23 @@ import { useTelemetry } from "@/features/telemetry/data";
 import { TelemetryDetailsLink } from "@/features/telemetry/TelemetryDetailsLink";
 import { readServerAgents } from "@/features/panels/server-agent-draft";
 import { setupSave } from "./save";
-import { agentDisplayName, canWork, firstAgentOf, startAgents, usableAgents, type AgentSwitches, type StartAgent } from "./rules";
+import { agentDefaults, agentDisplayName, canWork, firstAgentOf, startAgents, usableAgents, type AgentSwitches, type StartAgent } from "./rules";
 import { FailureLine, Loading, StepButtons } from "./parts";
 
 type Failure = { at: "agents" | "consent" | "check"; detail: string } | null;
+
+const agentList = "m-0 -mt-3 list-none divide-y divide-line p-0";
+const agentRow = "grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 py-3";
+const switchLabel = "inline-flex min-h-8 items-center gap-2.5 text-sm narrow:flex-col-reverse narrow:gap-1";
+const switchState = "grid min-w-[3em] whitespace-nowrap text-right narrow:min-w-0 narrow:text-center narrow:text-xs";
+const signInButton = "min-h-10 px-4 text-base pointer-coarse:min-h-11 narrow:col-[2/-1] narrow:justify-self-start";
+const nextButton = "min-h-11 px-6 narrow:w-full";
+const loadingButton = "pointer-events-none border-transparent bg-placeholder text-transparent";
+const loadingAnimation = "animate-placeholder";
+const firstAgentSection = "border-t border-line py-3 text-sm";
+const firstAgentChoices = "flex flex-wrap items-center gap-x-4 gap-y-2 text-muted";
+const firstAgentOption = "inline-flex min-h-8 items-center gap-1.5 pointer-coarse:min-h-11";
+const firstAgentHint = "m-0 mt-1 text-xs text-soft";
 
 /**
  * Step 2: the agents this PC has, switched on or off, the one requests go to first, and the usage-data choice. Next
@@ -40,36 +54,31 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
     const read = loaded ? readServerAgents(loaded.agentsText) : null;
     return read?.ok ? read.value : null;
   }, [loaded]);
-  const rows = useMemo(() => drafts ? startAgents(drafts.agents, status.data, status.isFetching) : [], [drafts, status.data, status.isFetching]);
-  // The switches start from config.yaml's `enabled` once the check has answered.
-  const [on, setOn] = useState<AgentSwitches>({});
+  const checking = status.isPending || status.isFetching;
+  const rows = useMemo(() => startAgents(drafts?.agents ?? [], status.data, checking), [drafts, status.data, checking]);
+  const configuredOn = (name: string) => drafts?.agents.find(agent => agent.name === name)?.enabled ?? true;
+  const [rememberedDefaults, rememberDefaults] = useState<Record<string, boolean | null>>({});
+  const [chosen, setChosen] = useState<AgentSwitches>({});
   const [picked, setPicked] = useState<string | null>(null);
-  const firstSeen = useRef<Record<string, StartAgent["status"]>>({});
-  useEffect(() => {
-    if (!drafts || status.isPending) return;
-    // A row the latest check no longer lists keeps its switch, so it comes back as the person left it.
-    setOn(before => ({ ...before, ...Object.fromEntries(rows.map(row => {
-      if (row.status === "checking") return [row.name, before[row.name] ?? false];
-      const was = firstSeen.current[row.name];
-      firstSeen.current[row.name] ??= row.status;
-      if (!canWork(row)) return [row.name, false];
-      // At first, config.yaml's choice; a kind it does not list starts on only when it is signed in.
-      if (was === undefined) return [row.name, row.configured ? drafts.agents.find(agent => agent.name === row.name)?.enabled ?? true : row.status === "ready"];
-      // One that became usable after the first look (signed in, or installed, then checked again) is switched on.
-      return [row.name, canWork({ status: was }) ? before[row.name] ?? true : before[row.name] || was === "signedOut" || was === "missing"];
-    })) }));
-  }, [drafts, rows]);
-  const initialized = rows.every(row => row.status !== "checking" && firstSeen.current[row.name] !== undefined);
+  const defaults = drafts && status.data ? agentDefaults(rows, configuredOn, rememberedDefaults) : rememberedDefaults;
+  // Keep the first observed default for later checks. Resolve it in this render so the inspection and its switches
+  // appear together, even if the settings arrive after the inspection.
+  if (defaults !== rememberedDefaults) rememberDefaults(defaults);
   const readFailure = [settings, status, telemetry.status].find(read => read.isError);
-  const prepared = !!drafts && !status.isPending && initialized && !!telemetry.status.data;
+  const agentsReady = !!drafts && !!status.data && rows.every(row => row.status !== "checking");
+  const consentState = telemetry.status.data?.state;
+  // The person's choice over the default; a row that cannot take work now is off, so it is neither offered nor saved enabled.
+  const on = useMemo((): AgentSwitches => Object.fromEntries(rows.map(row => [row.name, canWork(row) && (chosen[row.name] ?? defaults[row.name] ?? false)])),
+    [rows, chosen, defaults]);
   const usable = usableAgents(rows, on);
   const first = firstAgentOf(usable, picked, loaded?.aiStack);
   // Asked here until it is answered; a changed consent version is asked again here as well.
-  const asksConsent = telemetry.status.data?.state === "not_asked" || telemetry.status.data?.state === "needs_reask";
+  const asksConsent = consentState === "not_asked" || consentState === "needs_reask";
   // Ticked at first; it is saved only once the person goes on, whichever way they leave it.
   const [consent, setConsent] = useState(true);
   const [failure, setFailure] = useState<Failure>(null);
   const [busy, setBusy] = useState(false);
+  const canContinue = agentsReady && !!consentState && !busy;
   const firstHintId = useId();
 
   const fail = (at: NonNullable<Failure>["at"], error: unknown) => {
@@ -81,7 +90,7 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
    * keeps, so an agent that cannot take work (switched off here) is not left enabled for requests to go to.
    */
   const next = async () => {
-    if (busy) return;
+    if (!canContinue) return;
     setBusy(true); setFailure(null);
     try {
       if (drafts && loaded) {
@@ -109,76 +118,157 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
   };
   if (settings.data?.error) return <ReadFailure what={t("agents.title")} error={new Error(settings.data.error.message)} retry={() => void settings.refetch()} />;
   if (readFailure) return <ReadFailure what={t("agents.title")} error={readFailure.error} retry={() => void readFailure.refetch()} />;
-  if (!prepared) return <Loading />;
+  const canRecheck = rows.some(row => row.status === "missing" || row.status === "signedOut");
+  // Reserve places for configured choices while checking that they can still be used.
+  const firstChoices = agentsReady ? [] : rows.filter(row => row.status === "checking"
+    ? row.configured && (chosen[row.name] ?? defaults[row.name] ?? configuredOn(row.name))
+    : on[row.name]).map(row => row.name);
   const signed = rows.some(canWork);
   return <div data-setup-panel="agents">
-    {/* Lines only between rows: what follows the list (a choice, the usage data, the buttons) draws its own. */}
-    <ul className="m-0 -mt-3 list-none divide-y divide-line p-0">
-      {rows.map(row => <AgentRow key={row.name} row={row} on={!!on[row.name]} name={agentDisplayName(row.name)}
-        onChange={value => setOn(before => ({ ...before, [row.name]: value }))} onRecheck={recheck} checking={status.isFetching} />)}
+    <span role="status" className="sr-only">{!agentsReady && t("agents.checking")}</span>
+    <ul className={agentList}>
+      {rows.map(row => <AgentRow key={row.name} row={row} on={!!on[row.name]} pending={!agentsReady}
+        onChange={value => setChosen(before => ({ ...before, [row.name]: value }))} onRecheck={recheck} rechecking={status.isFetching} />)}
     </ul>
-    {/* After installing a CLI or signing in elsewhere, the list is looked at again from here. */}
-    {rows.some(row => row.status === "missing" || row.status === "signedOut") && <div className="pt-1">
-      <Button variant="quiet" data-setup-recheck disabled={status.isFetching} onClick={() => void recheck()}>{t("agents.recheck")}</Button>
-    </div>}
-    {failure?.at === "check" && <FailureLine text={t("agents.failed.check")} detail={failure.detail} />}
-    {usable.length > 1 && <div className="border-t border-line py-3 text-sm">
-      <div role="radiogroup" aria-label={t("agents.first")} aria-describedby={firstHintId} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted">
-        <span>{t("agents.first")}</span>
-        {usable.map(name => <button key={name} type="button" role="radio" aria-checked={first === name} onClick={() => setPicked(name)}
-          className="inline-flex min-h-8 items-center gap-1.5 text-ink pointer-coarse:min-h-11">
-          <span className={cn("size-4 flex-none rounded-full border-[1.5px] border-muted", first === name && "border-[5px] border-ink")} />
-          {agentDisplayName(name)}</button>)}
-      </div>
-      <p id={firstHintId} className="m-0 mt-1 text-xs text-soft">{t("agents.firstHint")}</p>
-    </div>}
-    {!usable.length && <Message tone="caution" size="line" className="mt-4" data-setup-no-agent
-      title={t(signed ? "agents.noneOnTitle" : "agents.noneReadyTitle")} description={t(signed ? "agents.noneOn" : "agents.noneReady")} />}
-    {asksConsent && <Consent checked={consent} onChange={setConsent} />}
+    {!agentsReady ? <AgentChoicesLoading firstChoices={firstChoices} recheck={canRecheck} /> : <>
+      {/* After installing a CLI or signing in elsewhere, the list is looked at again from here. */}
+      {canRecheck && <div className="pt-1">
+        <Button variant="quiet" data-setup-recheck disabled={status.isFetching} onClick={() => void recheck()}>{t("agents.recheck")}</Button>
+      </div>}
+      {failure?.at === "check" && <FailureLine text={t("agents.failed.check")} detail={failure.detail} />}
+      {usable.length > 1 && <div className={firstAgentSection}>
+        <div role="radiogroup" aria-label={t("agents.first")} aria-describedby={firstHintId} className={firstAgentChoices}>
+          <span>{t("agents.first")}</span>
+          {usable.map(name => <button key={name} type="button" role="radio" aria-checked={first === name} onClick={() => setPicked(name)}
+            className={cn(firstAgentOption, "text-ink")}>
+            <span className={cn("size-4 flex-none rounded-full border-[1.5px] border-muted", first === name && "border-[5px] border-ink")} />
+            {agentDisplayName(name)}</button>)}
+        </div>
+        <p id={firstHintId} className={firstAgentHint}>{t("agents.firstHint")}</p>
+      </div>}
+      {!usable.length && <Message tone="caution" size="line" className="mt-4" data-setup-no-agent
+        title={t(signed ? "agents.noneOnTitle" : "agents.noneReadyTitle")} description={t(signed ? "agents.noneOn" : "agents.noneReady")} />}
+    </>}
+    {asksConsent ? <Consent checked={consent} onChange={setConsent} /> : !consentState && <ConsentLoading />}
     <StepButtons back={{ onClick: onBack, disabled: busy }} failure={failure?.at === "agents" ? <FailureLine text={t("agents.failed.save")} detail={failure.detail} />
       : failure?.at === "consent" ? <FailureLine text={t("consent.failed")} detail={failure.detail} /> : null}
-      other={!usable.length && !signed ? <Button variant="quiet" data-setup-without-agent disabled={busy} onClick={() => void next()}>{t("agents.continueWithout")}</Button> : null}>
-      <Button data-setup-next className="min-h-11 px-6 narrow:w-full" disabled={busy || !usable.length} onClick={() => void next()}>{t("next")}</Button>
+      other={agentsReady && !usable.length && !signed ? <Button variant="quiet" data-setup-without-agent disabled={!canContinue} onClick={() => void next()}>{t("agents.continueWithout")}</Button> : null}>
+      <Button data-setup-next className={nextButton} disabled={!canContinue || !usable.length} onClick={() => void next()}>{t("next")}</Button>
     </StepButtons>
   </div>;
 }
 
-function AgentRow({ row, on, name, onChange, onRecheck, checking }: {
-  row: StartAgent; on: boolean; name: string; onChange: (on: boolean) => void; onRecheck: () => Promise<boolean>; checking: boolean;
+function AgentChoicesLoading({ firstChoices, recheck }: { firstChoices: readonly string[]; recheck: boolean }) {
+  const { t } = useTranslation("setup");
+  if (firstChoices.length < 2 && !recheck) return null;
+  return <Loading className={loadingAnimation}>
+    {recheck && <div className="pt-1">
+      <Button variant="quiet" asChild className={loadingButton}><PlaceholderText>{t("agents.recheck")}</PlaceholderText></Button>
+    </div>}
+    {firstChoices.length > 1 && <div className={firstAgentSection}>
+      <div className={firstAgentChoices}>
+        <PlaceholderText>{t("agents.first")}</PlaceholderText>
+        {firstChoices.map(name => <span key={name} className={firstAgentOption}>
+          <Bar className="size-4 rounded-full" />
+          <PlaceholderText>{agentDisplayName(name)}</PlaceholderText>
+        </span>)}
+      </div>
+      <p className={firstAgentHint}><PlaceholderText>{t("agents.firstHint")}</PlaceholderText></p>
+    </div>}
+  </Loading>;
+}
+
+function ConsentLoading() {
+  const { t } = useTranslation("setup");
+  return <Loading className={loadingAnimation}>
+    <ConsentLayout
+      check={<Bar className="size-4.5" />}
+      label={<span className="font-semibold"><PlaceholderText>{t("consent.label")}</PlaceholderText></span>}
+      details={<PlaceholderText>{t("consent.body")} {t("consent.detail")}</PlaceholderText>}
+    />
+  </Loading>;
+}
+
+function AgentRowSummary({ row, name, pending }: { row: StartAgent; name: string; pending: boolean }) {
+  const { t } = useTranslation("setup");
+  const status = pending ? "checking" : row.status;
+  const statusText = (value: StartAgent["status"]) => value === "missing"
+    ? t("agents.missing", { command: row.command ?? row.name }) : t(`agents.${value}`);
+  // Either result can use the same switch. Keep the space both translations need at this width.
+  const variants: readonly StartAgent["status"][] = row.status === "checking" || canWork(row) ? ["ready", "found"] : [row.status];
+  return <span className="min-w-0">
+    <span className="block font-semibold">{name}</span>
+    <span className={cn("flex items-baseline gap-1.5 text-sm text-muted",
+      !pending && row.status === "ready" && "text-done", (pending || row.status === "missing") && "text-soft")}>
+      <TextMark><i className={cn("size-1.5 rounded-full bg-current", pending && "animate-pulse")} /></TextMark>
+      <span className="grid min-w-0 [word-break:auto-phrase]">
+        <span className="col-start-1 row-start-1">{statusText(status)}</span>
+        {variants.filter(value => value !== status).map(value =>
+          <span key={value} aria-hidden className="invisible col-start-1 row-start-1">{statusText(value)}</span>)}
+      </span>
+    </span>
+  </span>;
+}
+
+function AgentSwitchState({ on, pending }: { on: boolean; pending: boolean }) {
+  const { t } = useTranslation("setup");
+  // Keep both labels in the same cell with their own weights so checking, on and off reserve one width.
+  return <span aria-hidden className={switchState}>
+    <span data-setup-agent-switch-state={!pending && on ? "" : undefined}
+      className={cn("col-start-1 row-start-1 font-semibold", pending || !on ? "invisible" : "text-ink")}>{t("agents.on")}</span>
+    <span data-setup-agent-switch-state={!pending && !on ? "" : undefined}
+      className={cn("col-start-1 row-start-1", pending || on ? "invisible" : "text-soft")}>{t("agents.off")}</span>
+  </span>;
+}
+
+function AgentRow({ row, on, pending, onChange, onRecheck, rechecking }: {
+  row: StartAgent; on: boolean; pending: boolean; onChange: (on: boolean) => void; onRecheck: () => Promise<boolean>; rechecking: boolean;
 }) {
   const { t } = useTranslation("setup");
   const [how, setHow] = useState(false);
   // A check that answered and still found it signed out says so, so the press is seen to have looked.
   const [checked, setChecked] = useState(false);
   const ready = canWork(row);
-  return <li data-setup-agent={row.name} data-setup-agent-status={row.status} className="grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 py-3">
+  const name = agentDisplayName(row.name);
+  return <li data-setup-agent={row.name} data-setup-agent-status={pending ? "checking" : row.status} className={agentRow}>
     <span aria-hidden className="grid size-10 place-items-center rounded-md bg-hover">
       <AgentMark name={row.name} kind={row.adapter ?? undefined} roomy className="text-xl" /></span>
-    <span className="min-w-0">
-      <span className="block font-semibold">{name}</span>
-      <span className={cn("flex items-baseline gap-1.5 text-sm text-muted", row.status === "ready" && "text-done", row.status === "missing" && "text-soft")}>
-        <TextMark><i className="size-1.5 rounded-full bg-current" /></TextMark>
-        <span className="min-w-0 [word-break:auto-phrase]">{row.status === "missing" ? t("agents.missing", { command: row.command ?? row.name })
-          : t(row.status === "ready" ? "agents.ready" : row.status === "found" ? "agents.found" : row.status === "checking" ? "agents.checking" : "agents.signedOut")}</span></span>
-    </span>
-    {/* On a phone the way to sign in goes under its state, which keeps the row's width to say it whole. */}
-    {/* The switch says in words which way it is, and the word switches it too. */}
-    {/* A phone puts the word under the switch, which leaves the row's width to the state beside it. */}
-    {ready ? <label className="inline-flex min-h-8 cursor-pointer items-center gap-2.5 text-sm narrow:flex-col-reverse narrow:gap-1">
-      <span aria-hidden data-setup-agent-switch-state className={cn("min-w-[3em] text-right narrow:min-w-0 narrow:text-xs", on ? "font-semibold text-ink" : "text-soft")}>{t(on ? "agents.on" : "agents.off")}</span>
-      <Switch checked={on} onCheckedChange={onChange} aria-label={name} /></label>
-      : row.status === "signedOut" && <Button variant="outline" className="min-h-10 px-4 text-base pointer-coarse:min-h-11 narrow:col-[2/-1] narrow:justify-self-start" aria-expanded={how} onClick={() => setHow(open => !open)}>{t("agents.enable")}</Button>}
-    {!ready && how && <div className="col-[2/-1] -mt-2 rounded-md bg-bg px-4 py-3 text-sm text-muted">
+    <AgentRowSummary row={row} name={name} pending={pending} />
+    {/* Keep the control column's width when a switch is likely to appear. */}
+    {pending && (ready || row.status === "checking") && <span aria-hidden className={cn(switchLabel, "invisible")}>
+      <AgentSwitchState on={on} pending />
+      <span className="h-5.5 w-9.5 shrink-0" />
+    </span>}
+    {!pending && ready && <label className={cn(switchLabel, "cursor-pointer")}>
+      <AgentSwitchState on={on} pending={false} />
+      <Switch checked={on} onCheckedChange={onChange} aria-label={name} />
+    </label>}
+    {row.status === "signedOut" && <Button variant="outline" asChild={pending} className={cn(signInButton, pending && "invisible")}
+      aria-expanded={pending ? undefined : how} onClick={pending ? undefined : () => setHow(open => !open)}>
+      {pending ? <span aria-hidden>{t("agents.enable")}</span> : t("agents.enable")}
+    </Button>}
+    {!pending && !ready && how && <div className="col-[2/-1] -mt-2 rounded-md bg-bg px-4 py-3 text-sm text-muted">
       {t("agents.how")}
       {row.signIn && <div className="my-2 flex items-center gap-2 rounded-sm border-hairline border-lit-line bg-lit px-3 py-2 font-mono text-sm text-ink [overflow-wrap:anywhere]">
         {row.signIn}<CopyButton clip={() => textClip(row.signIn!)} label={t("agents.copy")} className="ml-auto" /></div>}
       <div className="mt-2">
-        <Button variant="outline" disabled={checking} onClick={() => { setChecked(false); void onRecheck().then(setChecked); }}>{t("agents.recheck")}</Button>
+        <Button variant="outline" disabled={rechecking} onClick={() => { setChecked(false); void onRecheck().then(setChecked); }}>{t("agents.recheck")}</Button>
       </div>
       {checked && row.status === "signedOut" && <p data-setup-still-signed-out role="status" className="mt-2 mb-0 text-sm text-turn [word-break:auto-phrase]">
         {t("agents.stillSignedOut", { name })}</p>}
     </div>}
   </li>;
+}
+
+function ConsentLayout({ check, label, details, children, ...props }: {
+  check: ReactNode; label: ReactNode; details: ReactNode; children?: ReactNode; "data-setup-consent"?: true;
+}) {
+  return <div {...props} className="mt-5 grid grid-cols-[22px_minmax(0,1fr)] items-baseline gap-3">
+    <CapCentred>{check}</CapCentred>
+    {label}
+    <p className="col-start-2 m-0 text-sm text-muted [word-break:auto-phrase]">{details}</p>
+    {children}
+  </div>;
 }
 
 function Consent({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
@@ -187,11 +277,11 @@ function Consent({ checked, onChange }: { checked: boolean; onChange: (checked: 
   const [open, setOpen] = useState(false);
   const rows = [[t("consent.rows.sentKey"), t("consent.rows.sent")], [t("consent.rows.notSentKey"), t("consent.rows.notSent")],
     [t("consent.rows.idKey"), t("consent.rows.id")], [t("consent.rows.intervalKey"), t("consent.rows.interval")], [t("consent.rows.stopKey"), t("consent.rows.stop")]];
-  return <div data-setup-consent className="mt-5 grid grid-cols-[22px_minmax(0,1fr)] items-baseline gap-3">
-    <CapCentred><input id={id} type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} className="size-4.5 cursor-pointer accent-ink" /></CapCentred>
-    <label htmlFor={id} className="cursor-pointer font-semibold">{t("consent.label")}</label>
-    <p className="col-start-2 m-0 text-sm text-muted [word-break:auto-phrase]">{t("consent.body")} <button type="button" className="inline-link" aria-expanded={open}
-      onClick={() => setOpen(was => !was)}>{t(open ? "consent.close" : "consent.detail")}</button></p>
+  return <ConsentLayout data-setup-consent
+    check={<input id={id} type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} className="size-4.5 cursor-pointer accent-ink" />}
+    label={<label htmlFor={id} className="cursor-pointer font-semibold">{t("consent.label")}</label>}
+    details={<>{t("consent.body")} <button type="button" className="inline-link" aria-expanded={open}
+      onClick={() => setOpen(was => !was)}>{t(open ? "consent.close" : "consent.detail")}</button></>}>
     {open && <div className="col-start-2">
       <dl className="m-0 mt-2 border-t border-line text-sm">
         {rows.map(([key, value]) => <div key={key} className="grid grid-cols-[7.5em_minmax(0,1fr)] gap-3 border-b border-line py-2">
@@ -199,5 +289,5 @@ function Consent({ checked, onChange }: { checked: boolean; onChange: (checked: 
       </dl>
       <p className="mt-3 mb-0 text-sm"><TelemetryDetailsLink /></p>
     </div>}
-  </div>;
+  </ConsentLayout>;
 }

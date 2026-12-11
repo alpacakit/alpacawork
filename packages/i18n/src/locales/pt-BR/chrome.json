@@ -3,11 +3,11 @@
     "menu": "Menu",
     "settings": "Configurações",
     "settingsUpdate": {
-      "attention": "Configurações — a atualização requer atenção",
-      "available": "Configurações — {{version}} disponível",
-      "busy": "Configurações — atualizando",
-      "done": "Configurações — recarregue para usar a nova versão",
-      "failed": "Configurações — a atualização falhou"
+      "attention": "Configurações (a atualização requer atenção)",
+      "available": "Configurações ({{version}} disponível)",
+      "busy": "Configurações (atualizando)",
+      "done": "Configurações (recarregue para usar a nova versão)",
+      "failed": "Configurações (a atualização falhou)"
     }
   },
   "documentTitle": {
@@ -17,8 +17,27 @@
     "waiting_other": "$t(tree:home.turn): {{count}}",
     "withCounts": "({{counts}}) {{page}}"
   },
+  "face": {
+    "analysis": "Análise",
+    "automations": "Automações",
+    "automationsAttention_one": "{{count}} automação requer atenção",
+    "automationsAttention_many": "{{count}} automações requerem atenção",
+    "automationsAttention_other": "{{count}} automações requerem atenção",
+    "label": "Tela",
+    "use": "Usar"
+  },
   "gathered": {
     "markAllRead": "Marcar tudo como lido"
+  },
+  "howItWorks": {
+    "button": "Como funciona",
+    "child": "O responsável de uma subtarefa entrega o resultado ao responsável da tarefa pai, não a você.",
+    "coordinator": "A IA com quem você conversa. Transforma o que você pede em tarefas e as passa a um responsável.",
+    "hide": "Ocultar este botão",
+    "hideHint": "Mostre de novo em {{settings}} → {{tab}}, em “{{name}}”.",
+    "member": "Uma IA de apoio que o responsável chama quando precisa. Devolve os resultados ao responsável.",
+    "owner": "Uma IA por tarefa. Faz o trabalho e envia perguntas e relatórios a você. Divide trabalhos grandes em subtarefas.",
+    "title": "Quem faz o quê"
   },
   "limits": {
     "barLabel": "Limites de uso da IA: {{agent}}, {{window}}: {{percent}} usado",
@@ -26,28 +45,35 @@
     "barStopped": "Limites de uso da IA: {{agent}}: {{state}}",
     "barUnknown": "Limites de uso da IA: não foi possível ler os limites de {{agent}}",
     "barUnlimited": "Limites de uso da IA: nenhum limite se aplica a {{agent}} agora",
+    "columns": {
+      "reset": "Reinicia",
+      "usage": "Uso",
+      "window": "Período"
+    },
     "none": "Nenhum limite agora",
     "openStack": "Abrir “{{title}}” nas configurações",
-    "place": {
-      "model": "{{role}} ({{model}})",
-      "notListed": "Não está em “{{title}}”"
-    },
     "readAgo_one": "Atualizado há {{count}} min",
     "readAgo_many": "Atualizado há {{count}} min",
     "readAgo_other": "Atualizado há {{count}} min",
     "readNow": "Atualizado agora",
-    "refresh": "Ler de novo agora",
-    "refreshFailed": "Não foi possível ler de novo os limites de uso da IA",
-    "refreshing": "Lendo…",
+    "refresh": "Atualizar agora",
+    "refreshFailed": "Não foi possível atualizar os limites de uso da IA",
+    "refreshing": "Atualizando…",
     "reset": {
       "at": "Reinicia em {{when}}",
-      "done": "Reiniciado · o novo uso ainda não foi lido",
+      "compactHours": "em {{hours}}h {{minutes}}min",
+      "compactMinutes_one": "em {{count}} min",
+      "compactMinutes_many": "em {{count}} min",
+      "compactMinutes_other": "em {{count}} min",
+      "compactWholeHours": "em {{hours}}h",
+      "done": "Reiniciado (o novo uso ainda não foi lido)",
       "inHours": "Reinicia em {{hours}}h {{minutes}}min",
       "inMinutes_one": "Reinicia em {{count}} min",
       "inMinutes_many": "Reinicia em {{count}} min",
       "inMinutes_other": "Reinicia em {{count}} min",
       "inWholeHours": "Reinicia em {{hours}}h"
     },
+    "stale": "Não foi possível atualizar: valores de {{time}}",
     "stopped": "Parado",
     "stoppedUntil": "Parado até {{when}}",
     "stoppedUntilShort": "Até {{when}}",

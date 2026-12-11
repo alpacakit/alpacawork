@@ -10,8 +10,8 @@ import { finishedBy, stateSince } from "./tasks";
 /** A wait is a review waiting (waiting is only ever one), a hold, or a stop on an error. */
 /** `open`: still going, so it ends at now (and a Run begun this instant is a stretch of none). */
 export type Segment = { from: number; to: number; kind: "work" | "member" | "below" | "review" | "stuck" | "held"; open?: true };
-/** An ended Run under a row, as the server sends it: [Run, from, to]. */
-export type BelowRun = readonly [run: string, from: number, to: number];
+/** A Run under a row: [Run, from, to], with a null end while running. */
+export type BelowRun = readonly [run: string, from: number, to: number | null];
 /** Who is at work on a row: its own responsible and members, and the Runs under it. */
 export const isHand = (segment: Pick<Segment, "kind">) => segment.kind === "work" || segment.kind === "member" || segment.kind === "below";
 export type TimeEvent = { key: string; at: number; source: MarkSource };
@@ -25,8 +25,8 @@ export type TimeHistoryBase = Omit<TaskHistory, "start" | "segments"> & {
  * The line uses the same event keys as the reader's History tab, from the index: the row's
  * state, estimate, report, question and review entries and the task's runs. `notes` are the task's records the server
  * sends the time view (its timeline notes, what its row's lane shows of it): each comes with its own entry's source, or
- * as one of its own, and only those the Task stands on now have a mark. `below` are the ended Runs under the row; with
- * those running now, which the row itself says, the line counts what its running count counts.
+ * as one of its own, and only those the Task stands on now have a mark. `below` holds the Runs under the row from
+ * one strip read, so a Run keeps its place when its end arrives.
  */
 export function timeHistoryBase(task: Pick<Task, "id" | "createdAt">, people: TimePeopleIndex, notes: readonly TimelineNote[], below: readonly BelowRun[] = []): TimeHistoryBase | null {
   const control = people.tasks.get(task.id);
@@ -68,14 +68,7 @@ export function timeHistoryBase(task: Pick<Task, "id" | "createdAt">, people: Ti
     const member = people.placements.get(run.placementId)?.responsible === false;
     if (span) segments.push({ from: span.from, to: span.to, kind: member ? "member" : "work" });
   }
-  // A Run is in the window once it has ended, and on the row while it runs. Either may be read first: an ended Run is
-  // ended, so the window's word wins.
-  const ended = new Set<string>();
-  for (const [run, from, to] of below) {
-    ended.add(run);
-    segments.push({ from, to, kind: "below" });
-  }
-  for (const [run, from] of control.runsBelow ?? []) if (!ended.has(run)) segments.push({ from, to: null, kind: "below" });
+  for (const [, from, to] of below) segments.push({ from, to, kind: "below" });
   let waitingFrom: number | null = null;
   let openWaitKind: "review" | "held" | "stuck" = "review";
   for (const log of control.stateLog) {

@@ -93,7 +93,7 @@ test('files of any kind shared together are all attached; one too large to attac
   });
   await page.reload();
   await expect(card.locator('[data-attachment="kept.pdf"][data-attachment-state=saved]')).toBeVisible();
-  await expect(card.locator('[data-attachment="lost.mov"][data-attachment-state=failed] > div')).toHaveAttribute('title', /Could not be received/);
+  await expect(card.locator('[data-attachment="lost.mov"][data-attachment-state=failed] > div')).toHaveAttribute('title', /Could not receive file/);
   await card.getByRole('button', { name: 'Remove lost.mov' }).click();
   await expect(card.locator('[data-attachment]')).toHaveCount(1);
 });

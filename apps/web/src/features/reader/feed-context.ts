@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { TFunction } from "i18next";
+import type { ModelName } from "@/domain/agent-label";
 import { dayClock, dayClockLabel } from "@/domain/day-clock";
 
 /**
@@ -13,6 +14,9 @@ export function useFeedWords(): FeedWordsValue {
   if (!words) throw new Error("A feed row is drawn outside its feed");
   return words;
 }
+/** Model identities for the agents named in this History feed. */
+export const AgentNames = createContext<readonly ModelName[]>([]);
+
 /** Today's start, read once by the timeline (useToday), so its times are drawn again only when the day turns. */
 export const Today = createContext(0);
 /** The day the times in a part of the timeline stand under: their day's; above every divider, today. */

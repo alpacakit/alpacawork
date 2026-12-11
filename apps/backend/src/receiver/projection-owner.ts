@@ -5,7 +5,8 @@ import { retryDelay } from './retry-delay.js';
 import { structuralFallback } from './projection-fallback.js';
 import { ControlStore, type ChangeKey, type ChangeLog, type ChangeSeq } from '@alpacawork/db';
 import { faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import type { IndexPatchDTO, ProjectedIndexDTO, ProjectionVersion, RequiredPvDTO } from '@alpacawork/contract/control';
+import { livePlacementOf, liveRunOf, type IndexPatchDTO, type LiveWorkingTurnDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
+import { isRunMoving } from '@alpacawork/contract/run';
 import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution } from './projection-contract.js';
 import { emptyWorkspaceRecords, type DatabaseWorkspaceRecords, type WorkspaceObservations } from './workspace-records.js';
 import { RecordsMap } from './records-map.js';
@@ -17,7 +18,10 @@ import { ProjectionAudit, type ProjectionRepairKind } from './projection-audit.j
 import { runRecordsAvailable } from './run-record-health.js';
 import { restoreId } from '../release/journal.js';
 import { coordinatorFileRunChanges } from './coordinator-file-runs.js';
+import { ProjectedHistory } from './task-reads.js';
 import type { WatchedRunUpdate } from './workspace-file-thread.js';
+import { calendar, serverZone } from '../analysis/calendar.js';
+import { finishedMarksChanged } from '../analysis/finished-marks.js';
 
 export type ProjectionMeta = Required<IndexPatchDTO['meta']>;
 export type PersonalProjection = Pick<ProjectionMeta, 'person' | 'presence' | 'host' | 'coordinatorWork'> & { errors?: ProjectionMeta['errors'] };
@@ -30,13 +34,14 @@ export interface ProjectionOptions {
   fault?(error: unknown): void;
   run?(work: () => Promise<void>): Promise<void>;
   derive?: typeof deriveTask;
+  history?: ProjectedHistory;
   accepting?(): boolean;
 }
-const emptyRequired = (): RequiredPvDTO => ({ view: {}, history: {}, page: {}, timeline: {}, search: {} });
-const emptyPatch = (): IndexPatchDTO['requiredPv'] => ({ view: { upsert: {}, remove: [] }, history: { upsert: {}, remove: [] },
+const emptyRequired = (): RequiredPvDTO => ({ view: {}, files: {}, history: {}, page: {}, timeline: {}, search: {} });
+const emptyPatch = (): IndexPatchDTO['requiredPv'] => ({ view: { upsert: {}, remove: [] }, files: { upsert: {}, remove: [] }, history: { upsert: {}, remove: [] },
   page: { upsert: {}, remove: [] }, timeline: { upsert: {}, remove: [] }, search: { upsert: {}, remove: [] } });
 type HeldFrame = PublishedFrame & { readonly records: DatabaseWorkspaceRecords; readonly aggregate: AggregateSnapshot;
-  readonly values: RecordsMap<TaskDerived>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<TaskBundle>; readonly meta: ProjectionMeta; readonly rev: number };
+  readonly values: RecordsMap<TaskDerived>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<TaskBundle>; readonly meta: ProjectionMeta; readonly rev: number; readonly marksDay: string };
 type TaskFailure = { readonly error: ProjectionMeta['errors'][number]; readonly failures: number; readonly at: number };
 const failureErrors = (failures: ReadonlyMap<string, TaskFailure>) => [...failures].map(([id, failure]) => [id, failure.error]);
 const retainedRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, TaskBundle['runs'][number]>>();
@@ -64,10 +69,16 @@ function usableRecords(records: DatabaseWorkspaceRecords, bundles: () => Records
   return reader;
 }
 
+export type EventCursor = { generation: string; rev: number };
+/** Bounded retention of recently settled turns per task within the current generation, used only to bridge SSE reconnects. */
+const MAX_SETTLED_LOG = 256;
+
 export class ProjectionOwner {
   private frame?: HeldFrame;
+  private readonly marksCalendar = calendar(serverZone());
   private readonly readFrames = new WeakMap<HeldFrame, PublishedFrame>();
   private patcher = new IndexPatcher();
+  private readonly settledLog = new Map<string, { rev: number; task: string; turnKey: string }>();
   private timer?: ReturnType<typeof setTimeout>;
   private timerAt = 0;
   private running?: Promise<void>;
@@ -85,9 +96,11 @@ export class ProjectionOwner {
   private readonly repairs = new Map<string, Set<ProjectionRepairKind>>();
   private readonly repairKeys = new Map<string, ChangeKey>();
   private readonly auditor = new ProjectionAudit();
+  private readonly history: ProjectedHistory;
   private auditAbort?: AbortController;
   private auditing?: Promise<unknown>;
   constructor(private readonly options: ProjectionOptions) {
+    this.history = options.history ?? new ProjectedHistory();
     this.reader = new ControlStore(options.root, { busyTimeoutMs: 0 }, true);
     this.release = options.log.register('projection', 0 as ChangeSeq);
     this.unsubscribe = options.log.subscribe(() => this.schedule());
@@ -106,10 +119,16 @@ export class ProjectionOwner {
   }
   async start(): Promise<void> { await this.catchUp(true); }
   private accepting(): boolean { return this.options.accepting?.() ?? true; }
+  private calendarChanged(now: number) {
+    return this.frame !== undefined && this.frame.marksDay !== this.marksCalendar(now);
+  }
+  checkCalendar(now: number) {
+    if (this.calendarChanged(now)) this.schedule();
+  }
   private schedule() {
     if (this.closed || this.paused || !this.accepting() || this.running) return;
     const now = Date.now();
-    const changed = this.options.log.latest > (this.frame?.applied ?? -1) || this.repairs.size || this.repairKeys.size || this.globalFailure;
+    const changed = this.options.log.latest > (this.frame?.applied ?? -1) || this.repairs.size || this.repairKeys.size || this.globalFailure || this.calendarChanged(now);
     const due = Math.max(now + 25, this.retryAt, changed ? now : Math.min(...[...this.taskFailures.values()].map(failure => failure.at)));
     if (!Number.isFinite(due) || this.timer && this.timerAt <= due) return;
     if (this.timer) clearTimeout(this.timer);
@@ -160,7 +179,7 @@ export class ProjectionOwner {
       }).finally(() => {
         this.running = undefined;
         if (!this.closed && (this.options.log.latest > (this.frame?.applied ?? -1) || this.repairs.size || this.repairKeys.size
-          || this.taskFailures.size || this.globalFailure)) this.schedule();
+          || this.taskFailures.size || this.globalFailure || this.calendarChanged(Date.now()))) this.schedule();
       });
     this.running = promise;
     return promise;
@@ -184,7 +203,7 @@ export class ProjectionOwner {
     let next: HeldFrame = { ...before, rev: before.rev + 1,
       meta: { ...before.meta, staleIds: [...new Set([...before.meta.staleIds, ...before.values.keys()])],
         errors: [...before.meta.errors.filter(error => error !== previousError), error] } };
-    const patch = this.patcher.patch(this.source(next, [], emptyPatch(), false));
+    const patch = this.patcher.patch(this.source(next, [], emptyPatch(), false, this.forRead(next)));
     next = { ...next, patch, rev: patch ? next.rev : before.rev };
     this.frame = next;
     try { this.options.published(next, before, { after: before.applied, through: before.applied, tasks: new Set(), mode: 'changed' }, false,
@@ -198,11 +217,12 @@ export class ProjectionOwner {
     if (this.closed) return;
     // No yield between capturing R and establishing SQLite's first read in load/advance.
     const range = this.options.log.read('projection'), full = force || !before || range.kind === 'overflow';
-    const through = range.through;
+    const through = range.through, marksDay = this.marksCalendar(Date.now());
+    const marksDayChanged = before?.marksDay !== marksDay;
     const keys = range.kind === 'changes' ? [...new Map(range.batches.flatMap(batch => batch.keys).map(key => [JSON.stringify(key), key])).values()] : [];
     const repairing = new Map(this.repairs);
     const retrying = new Set([...this.taskFailures].filter(([, failure]) => failure.at <= Date.now()).map(([id]) => id));
-    if (!full && through === before!.applied && !repairing.size && !this.repairKeys.size && !retrying.size && !this.globalFailure) return;
+    if (!full && !marksDayChanged && through === before!.applied && !repairing.size && !this.repairKeys.size && !retrying.size && !this.globalFailure) return;
     const pv = ((before?.pv ?? 0) + 1) as ProjectionVersion;
     const reloadKeys = new Map(this.repairKeys);
     const changeKeys = [...keys, ...reloadKeys.values()];
@@ -298,7 +318,7 @@ export class ProjectionOwner {
       if (value) facts.set(id, aggregateFactsOf(readable, id));
       if (performance.now() - slice >= 4) { await yieldTurn(); slice = performance.now(); }
     }
-    if (!full && through === before!.applied && !repairing.size && !reloadKeys.size && !this.globalFailure
+    if (!full && !marksDayChanged && through === before!.applied && !repairing.size && !reloadKeys.size && !this.globalFailure
       && JSON.stringify(failureErrors(taskFailures)) === JSON.stringify(failureErrors(this.taskFailures)) && !changes.size) {
       this.taskFailures = taskFailures;
       return;
@@ -328,16 +348,31 @@ export class ProjectionOwner {
         return usable ? [{ id: project.id, title: usable.meta.title, parentId: usable.meta.parentId,
           depth: readable.ancestors(project.id).length, color: usable.settings!.color, cwd: this.locations[project.id] || null, counts: aggregate.menu(project.id) }] : [];
       });
-    const meta: ProjectionMeta = { ...environment, projects, projectShelfVersion: records.shelf().revision, staleIds: [...taskFailures.keys()],
+    const taskEdits = [...changeKeys.filter(key => key.kind === 'task').map(key => key.id), ...reloadTasks];
+    const finishedMarksPv = full || marksDayChanged || finishedMarksChanged(before!.records, records, taskEdits, marksDay, this.marksCalendar)
+      ? pv : before!.meta.finishedMarksPv;
+    // The automations are not Tasks: any write of one, or of a run, moves their one version.
+    const automationsVersion = full || keys.some(key => key.kind === 'automation' || key.kind === 'automation_run') ? String(through) : before!.meta.automationsVersion;
+    const meta: ProjectionMeta = { ...environment, finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, automationsVersion, staleIds: [...taskFailures.keys()],
       person: personal.person, presence: personal.presence, host: personal.host, coordinatorWork: personal.coordinatorWork,
       errors: [...environment.errors, ...personal.errors ?? [], ...[...taskFailures.values()].map(failure => failure.error)] };
     let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, structural, good, aggregate,
-      derived: id => values.get(id), requiredPv: required.next, patch: null, meta, rev: (before?.rev ?? 0) + 1 };
+      derived: id => values.get(id), requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
     // The patcher mutates only after every asynchronous assembly stage succeeded, immediately before publication.
-    const source = this.source(next, patchCandidates(effects, changed), required.patch, changed.counts || full);
+    const readFrame = taskFailures.size ? { ...next, records: readable } : next;
+    const source = this.source(next, patchCandidates(effects, changed), required.patch, changed.counts || full, readFrame);
+    const previousWorkingKeys = full && before ? this.patcher.workingKeys() : undefined;
     if (full) this.patcher = new IndexPatcher();
     const patch = this.patcher.patch(source);
     next = { ...next, patch: full ? null : patch, rev: patch || full ? next.rev : before!.rev };
+    if (full && previousWorkingKeys) {
+      const currentWorkingKeys = this.patcher.workingKeys();
+      for (const [task, turnKey] of previousWorkingKeys) {
+        if (currentWorkingKeys.get(task) !== turnKey) this.recordSettled(next.rev, task, turnKey);
+      }
+    } else if (patch?.settledTurns) {
+      for (const [task, turn] of Object.entries(patch.settledTurns)) this.recordSettled(next.rev, task, turn.key);
+    }
     this.frame = next;
     this.globalFailure = undefined;
     this.taskFailures = taskFailures;
@@ -368,25 +403,62 @@ export class ProjectionOwner {
     if (this.repairs.size || this.repairKeys.size) this.schedule();
   }
   get auditInterval(): number { return Math.max(500, 300_000 * 16 / Math.max(1, this.frame?.values.size ?? 1)); }
-  private source(frame: HeldFrame, candidates: Iterable<string>, requiredPv: IndexPatchDTO['requiredPv'], counts: boolean): PatchSource {
+  private source(frame: HeldFrame, candidates: Iterable<string>, requiredPv: IndexPatchDTO['requiredPv'], counts: boolean, readFrame: PublishedFrame): PatchSource {
     const visible = (id: string) => frame.aggregate.live(id) && frame.good.has(id)
       && frame.records.shelf().listed.has(frame.derived(id)!.row.projectId);
+    const readableTask = (id: string) => {
+      const value = frame.derived(id);
+      return !!value && value.row.lifecycle === 'active' && value.row.kind !== 'project' && frame.good.has(id)
+        && frame.records.shelf().listed.has(value.row.projectId);
+    };
+    const working = (id: string) => {
+      if (!readableTask(id)) return false;
+      const value = frame.derived(id)!;
+      return value.runs.some(run => !!run.startedAt && !run.endedAt && isRunMoving(run.state))
+        || (frame.aggregate.children(id)?.runningBelow ?? 0) > 0
+        || frame.aggregate.runsBelow(id).length > 0;
+    };
     const row = (id: string) => { const value = frame.derived(id); return value && visible(id) ? liveRow(composeRow(value, frame.aggregate)) : undefined; };
     return { rev: frame.rev, generation: frame.generation, pv: frame.pv, candidates, requiredPv, meta: frame.meta,
-      row, placements: id => { const value = frame.derived(id); return value && visible(id) ? value.placements.filter(p => value.live.placements.has(p.id)) : []; },
-      runs: id => { const value = frame.derived(id); return value && visible(id) ? value.runs.filter(run => value.live.runs.has(run.id)) : []; },
+      row, placements: id => { const value = frame.derived(id); return value && visible(id) ? value.placements.filter(p => value.live.placements.has(p.id)).map(livePlacementOf) : []; },
+      runs: id => { const value = frame.derived(id); return value && visible(id) ? value.runs.filter(run => value.live.runs.has(run.id)).map(liveRunOf) : []; },
       home: id => { const value = frame.aggregate.home(id), after = frame.aggregate.homeAfter(id); return value && value.section !== 'done' && after !== undefined && visible(id) ? { row: value, after } : undefined; },
-      children: id => frame.aggregate.children(id), counts: counts ? frame.aggregate.counts() : null };
+      children: id => frame.aggregate.children(id),
+      workingTurn: id => working(id) ? this.history.liveTurn(readFrame, id) : undefined,
+      turnSnapshot: (id, key) => readableTask(id) ? this.history.turnSnapshot(readFrame, id, key) : undefined,
+      counts: counts ? frame.aggregate.counts() : null };
   }
-  index(): string {
+  private recordSettled(rev: number, task: string, turnKey: string): void {
+    const key = `${task}\0${turnKey}`;
+    this.settledLog.delete(key);
+    this.settledLog.set(key, { rev, task, turnKey });
+    while (this.settledLog.size > MAX_SETTLED_LOG) {
+      const oldest = this.settledLog.keys().next().value;
+      if (oldest === undefined) break;
+      this.settledLog.delete(oldest);
+    }
+  }
+  index(after?: EventCursor): string {
     const frame = this.frame;
     if (!frame) throw new Error('Projection has not started');
-    const source = this.source(frame, frame.records.taskIds(), emptyPatch(), true);
+    const source = this.source(frame, frame.records.taskIds(), emptyPatch(), true, this.forRead(frame));
     const ids = [...frame.records.taskIds()];
-    const value: ProjectedIndexDTO = { restoreId: restoreId(this.options.root), generation: frame.generation, sourcePv: frame.pv, rev: frame.rev,
+    const workingTurns = Object.fromEntries(ids.flatMap(id => { const turn = source.workingTurn(id); return turn ? [[id, turn]] : []; }));
+    const settledTurns: Record<string, LiveWorkingTurnDTO[]> = {};
+    if (after && after.generation === frame.generation && after.rev < frame.rev) {
+      for (const entry of this.settledLog.values()) {
+        if (entry.rev <= after.rev) continue;
+        if (workingTurns[entry.task]?.key === entry.turnKey) continue;
+        const settled = source.turnSnapshot?.(entry.task, entry.turnKey);
+        if (settled) (settledTurns[entry.task] ??= []).push(settled);
+      }
+    }
+    const hasSettledTurns = Object.keys(settledTurns).length > 0;
+    const value: ProjectedIndexDTO & { settledTurns?: typeof settledTurns } = { restoreId: restoreId(this.options.root), generation: frame.generation, sourcePv: frame.pv, rev: frame.rev,
       ...frame.meta, requiredPv: frame.requiredPv, tasks: ids.flatMap(id => source.row(id) ?? []),
       placements: ids.flatMap(id => [...source.placements(id)]), runs: ids.flatMap(id => [...source.runs(id)]),
       home: [...frame.aggregate.homeIds()].flatMap(id => source.home(id)?.row ?? []),
+      workingTurns, ...(hasSettledTurns ? { settledTurns } : {}),
       counts: { ...frame.aggregate.counts(), children: Object.fromEntries(ids.flatMap(id => { const count = frame.aggregate.children(id); return count ? [[id, count]] : []; })) } };
     return JSON.stringify(value);
   }

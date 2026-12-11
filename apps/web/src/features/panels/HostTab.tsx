@@ -32,7 +32,7 @@ export function HostTab() {
   const root = useWorkspaceInfo((info) => info.root);
   const status = useQuery({ ...resources.hostStatus(root), enabled: !!root });
   if (status.isError && !status.data) return <ReadFailure what={t("host.loadError")} error={status.error} retry={() => void status.refetch()} />;
-  if (!status.data) return <RegionSkeleton shape="text" />;
+  if (!status.data) return <RegionSkeleton shape="host" />;
   if (!status.data.supported) return <Message tone="info" title={t("host.unsupported", { platform: status.data.platform })} description={t("host.unsupportedHint")} />;
   return <Measured status={status.data} />;
 }

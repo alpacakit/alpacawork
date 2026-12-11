@@ -1,5 +1,6 @@
 /** An agent that takes one instruction per process: later instructions wait, then resume its conversation in a new one. */
 import type { BridgeEvent } from '@alpacawork/contract/agent-bridge';
+import type { RunAvailability } from '@alpacawork/contract/run-failure';
 import type { ChildProcessByStdio } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
@@ -7,13 +8,27 @@ import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } fro
 
 const MAX_BUFFER_BYTES = 16 * 1024 * 1024;
 
+/** Why the bridge stopped reading, in its own words only. */
+const unreadableOutput = (broken: string): string => `Could not read the agent's output: ${broken}`;
+/**
+ * A turn's failure: why reading its output stopped, then what the agent itself reported. The stored message keeps its
+ * first RUN_FAILURE_MESSAGE_LIMIT characters, so the reason comes first; the agent's words fill the rest and are cut
+ * where they no longer fit.
+ */
+const failureWithBrokenOutput = (failure: string, broken: string): string =>
+  failure === broken ? failure : `${unreadableOutput(broken)}. ${failure}`;
+
 /** What one process is for: an instruction's turn, or compacting the conversation before one, which is no turn. */
 export type Purpose = { kind: 'instruction'; input: Instruction }
   | { kind: 'compaction'; instructions: string | null; settle(result: CompactionResult): void };
-export type Turn = { purpose: Purpose; child: ChildProcessByStdio<Writable | null, Readable, null>; buffer: string; started: boolean };
-export const newTurn = (purpose: Purpose, child: Turn['child']): Turn => ({ purpose, child, buffer: '', started: false });
+/** `broken`: why the agent's output stopped following its protocol; the turn ends when its process does. */
+export type Turn = { purpose: Purpose; child: ChildProcessByStdio<Writable | null, Readable, null>; buffer: string; started: boolean;
+  broken: string | null };
+export const newTurn = (purpose: Purpose, child: Turn['child']): Turn => ({ purpose, child, buffer: '', started: false, broken: null });
 /** What one process's exit means, once its agent has read it. */
-export type TurnEnd = { failed: string } | { output: string; events: BridgeEvent[] };
+/** `answered`: the agent reported the turn finished, yet its process ended with an error. */
+export type TurnEnd = { failed: string; availability?: RunAvailability; answered?: true; unsettled?: true }
+  | { output: string; events: BridgeEvent[] };
 export type Shape = {
   /** How messages name the agent. */
   name: string;
@@ -97,9 +112,13 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
     });
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
-      if (!this.reads(turn)) return;
+      if (turn.broken !== null || !this.reads(turn)) return;
       try { this.read(turn, chunk); }
-      catch (error) { this.io.fatal(error instanceof Error ? error : new Error(String(error))); }
+      catch (error) {
+        // Nothing more it says counts; its exit ends the turn with what it said before.
+        turn.broken = error instanceof Error ? error.message : String(error);
+        child.kill('SIGTERM');
+      }
     });
     const line = this.stdinLine(purpose);
     if (line !== null) {
@@ -116,12 +135,32 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
     for (let end = turn.buffer.indexOf('\n'); end !== -1; end = turn.buffer.indexOf('\n')) {
       const line = turn.buffer.slice(0, end);
       turn.buffer = turn.buffer.slice(end + 1);
-      if (line.trim()) this.receive(turn, JSON.parse(line));
+      if (line.trim()) this.receive(turn, this.parsed(line));
     }
   }
+  private parsed(line: string): unknown {
+    // The parser's own message quotes the line, and why reading stopped carries nothing the agent wrote.
+    try { return JSON.parse(line); }
+    catch { throw new Error(`${this.shape.lines ?? this.shape.name} sent an output line that is not valid JSON`); }
+  }
   private finish(turn: T, code: number | null, signal: NodeJS.Signals | null): void {
-    if (this.shape.lines && turn.buffer.trim()) throw new Error(`${this.shape.lines} ended with an incomplete JSON line`);
-    const end = this.conclude(turn, code, signal), { purpose } = turn;
+    const broken = turn.broken ?? (this.shape.lines && turn.buffer.trim() ? `${this.shape.lines} ended with an incomplete JSON line` : null);
+    let end: TurnEnd;
+    try { end = this.conclude(turn, code, signal); }
+    catch (error) {
+      if (broken === null) throw error;
+      end = { failed: broken };
+    }
+    // Broken output still stops the bridge, but what the agent said before it stands: a limit it reported is shared, and
+    // a turn it reported finished does not go to another AI. What it said after is lost, a tool's start included, so
+    // the turn never goes to another AI. Its own failure keeps its wording, joined with why reading stopped.
+    if (broken !== null) end = 'failed' in end
+      ? { ...end, failed: failureWithBrokenOutput(end.failed, broken), unsettled: true }
+      : { failed: broken, answered: true };
+    // A cut-off is the Run's own fact, not its conversation's: say it for a compaction and before the conversation is
+    // known too. It is read without checking whose conversation it is, so it carries nothing the agent reported.
+    if (broken !== null) this.io.emit({ type: 'run.cut_off', message: unreadableOutput(broken) });
+    const { purpose } = turn;
     if (purpose.kind === 'compaction') {
       // Its own events are not the Run's (emit); that it compacted is, once.
       if (!('failed' in end)) this.io.emit({ type: 'context.updated', context: { usedTokens: null, compacted: true } });
@@ -130,13 +169,15 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
     else {
       if (turn.started) this.turnCount++;
       this.lastFailed = 'failed' in end;
-      if ('failed' in end) this.io.emit({ type: 'turn.failed', error: { message: end.failed } });
+      if ('failed' in end) this.io.emit({ type: 'turn.failed', error: { message: end.failed, ...end.availability },
+        ...end.answered ? { answered: true } : {}, ...end.unsettled ? { unsettled: true } : {} });
       else {
         if (this.shape.output) writeFileSync(this.shape.output, end.output);
         for (const event of end.events) this.io.emit(event);
       }
     }
     this.active = null;
+    if (broken !== null) throw new Error(broken);
     const next = this.queued.shift();
     if (next) this.launch(next);
     else if (purpose.kind === 'instruction') this.io.idle();

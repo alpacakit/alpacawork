@@ -1,22 +1,28 @@
-import { CallUsageReports, ModelOutput, nativeTokenCounters, tokenUsage, usageRecord } from './usage.js';
+import { CallUsageReports, ModelOutput, nativeTokenCounters, outputSpan, tokenUsage, usageRecord, type OutputSpan } from './usage.js';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 /** Grok Build's native streaming-json is one prompt per process.
  * https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md
  */
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { toolArgumentText, toolResultText } from '@alpacawork/contract/run';
+import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import type { RuntimeIO } from './run.js';
+import { readJsonRpc } from './json-rpc.js';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
 
-type Options = { output: string | null; session: string | null; model: string | null; effort: string | null };
-type Active = Turn & { directory: string; text: string; terminal: Record<string, unknown> | null; error: string | null };
-const USAGE = 'Usage: alpacawork-agent grok [-o FILE] [--session UUID] [--model MODEL] [--effort EFFORT]';
+type Options = { output: string | null; session: string | null; model: string | null; effort: string | null; instructions: string | null };
+type Active = Turn & { directory: string; text: string; terminal: Record<string, unknown> | null; error: string | null;
+  /** Spawn calls still running, by call ID, with the moment the bridge read their start. */
+  openSpawns: Map<string, number>;
+  /** Spawns have run side by side, and no count has been read since only one was left. */
+  spawnsOverlapped: boolean };
+const USAGE = 'Usage: alpacawork-agent grok [-o FILE] [--session UUID] [--model MODEL] [--effort EFFORT] [--instructions FILE]';
 
 /**
  * Each model response's own counters (one `usage` row per response, headless-mode docs). streaming-json names no
@@ -28,21 +34,70 @@ export function grokContext(value: unknown): ContextUpdate | null {
   return used === null ? null : { usedTokens: used, compacted: false };
 }
 
+const INITIALIZE = { protocolVersion: 1, clientCapabilities: {} };
+const PERIOD_KINDS: Readonly<Record<string, LimitWindow['kind']>> = {
+  USAGE_PERIOD_TYPE_WEEKLY: 'weekly', USAGE_PERIOD_TYPE_MONTHLY: 'monthly',
+};
+
+/**
+ * The account's credit use and who it is, read over the CLI's JSON-RPC (`agent --no-leader stdio`) without a
+ * conversation or a model call. `--no-auto-update` keeps opening the limits from updating the user's CLI. An API key
+ * alone has no plan limits to read.
+ */
+export function grokLimits(command: string): Promise<LimitsReport> {
+  return readJsonRpc({
+    command, args: ['--no-auto-update', 'agent', '--no-leader', 'stdio'], initialize: INITIALIZE, jsonrpc: true,
+    async exchange(peer, initialized) {
+      if (usageRecord(usageRecord(initialized)._meta).defaultAuthMethodId === 'xai.api_key')
+        return { windows: [], account: null };
+      // Who is signed in is beside the limits: its failure leaves the account unnamed, not the limits unread.
+      const [billing, auth] = await Promise.all([
+        peer.request('_x.ai/billing', {}),
+        peer.request('_x.ai/auth/info', {}).catch(() => null),
+      ]);
+      return { windows: grokLimitWindows(billing), account: grokAccount(auth) };
+    },
+  });
+}
+
+/** The one account-wide window: the current period's credit use and its end. A missing config or period is a failed
+ * read; an omitted percent inside a period the provider sent is its zero. */
+export function grokLimitWindows(value: unknown): LimitWindow[] {
+  const config = usageRecord(usageRecord(value).config), period = usageRecord(config.currentPeriod);
+  if (!Object.keys(config).length || !Object.keys(period).length)
+    throw new Error('grok did not report a billing period');
+  const percent = config.creditUsagePercent;
+  if (percent !== undefined && (typeof percent !== 'number' || !Number.isFinite(percent)))
+    throw new Error('grok reported an unusable credit use');
+  const window = limitWindow({ kind: PERIOD_KINDS[String(period.type)] ?? 'other', usedPercent: percent ?? 0, resetsAt: period.end });
+  if (!window) throw new Error('grok did not report a usable billing window');
+  return [window];
+}
+
+/** The signed-in email from the auth answer; a failed answer or another shape names no one. */
+export function grokAccount(value: unknown): string | null {
+  const email = usageRecord(value).email;
+  return typeof email === 'string' && email ? email : null;
+}
+
 export class GrokRuntime extends OneProcessRuntime<Active> {
   private readonly output = new ModelOutput();
   private readonly observations = new CallUsageReports();
   private readonly options: Options;
   private readonly session: string;
   private established: boolean;
+  /** Grok takes system instructions only as text (`--rules`). */
+  private readonly rules: string | null;
 
   constructor(args: string[], io: RuntimeIO, private readonly command: string) {
     const options = withUsage(USAGE, () => {
-      const options: Options = { output: null, session: null, model: null, effort: null };
+      const options: Options = { output: null, session: null, model: null, effort: null, instructions: null };
       parseFlags(args, new Map([
         ['-o', value => { options.output = value; }],
         ['--session', value => { options.session = value; }],
         ['--model', value => { options.model = value; }],
         ['--effort', value => { options.effort = value; }],
+        ['--instructions', value => { options.instructions = value; }],
       ]));
       if (options.session && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(options.session))
         throw new Error('--session needs a Grok session UUID');
@@ -52,6 +107,7 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
     this.options = options;
     this.session = options.session ?? randomUUID();
     this.established = options.session !== null;
+    this.rules = options.instructions && readFileSync(options.instructions, 'utf8');
   }
   override close(): void {
     const directory = this.active?.directory;
@@ -70,17 +126,29 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
       child = spawn(this.command, ['--output-format', 'streaming-json', '--always-approve',
         ...(this.options.model ? ['--model', this.options.model] : []),
         ...(this.options.effort ? ['--reasoning-effort', this.options.effort] : []),
+        ...(this.rules ? ['--rules', this.rules] : []),
         this.established ? '--resume' : '--session-id', this.session, '--prompt-file', prompt],
       { stdio: ['ignore', 'pipe', 'inherit'] });
     } catch (error) { rmSync(directory, { recursive: true, force: true }); throw error; }
     child.once('close', () => rmSync(directory, { recursive: true, force: true }));
-    return { ...newTurn(purpose, child), directory, text: '', terminal: null, error: null };
+    return { ...newTurn(purpose, child), directory, text: '', terminal: null, error: null,
+      openSpawns: new Map(), spawnsOverlapped: false };
   }
   private begin(active: Active): void {
     // Native streams are projected from the root session. Fresh IDs are assigned before launch.
     this.established = true;
     this.announce(this.session);
     this.started(active);
+  }
+  /**
+   * Counts do not say which subagent they are from. While spawns run side by side, the call before a count may belong
+   * to another one, so the count covers the time since the earliest open spawn. A spawn running alone reports its calls
+   * in turn, and so needs no interval: only its first count after others ran beside it does.
+   */
+  private sharedSpawnSpan(active: Active): OutputSpan | null {
+    const { openSpawns, spawnsOverlapped } = active;
+    active.spawnsOverlapped = openSpawns.size > 1;
+    return spawnsOverlapped && openSpawns.size > 0 ? outputSpan(Math.min(...openSpawns.values()), Date.now()) : null;
   }
   protected receive(active: Active, value: unknown): void {
     const event = value as Record<string, unknown>;
@@ -106,7 +174,7 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
         id: event.messageId, outsideTurn: active.purpose.kind === 'compaction',
       });
       this.output.report(output => this.emit(active, output), callTokens(usage.output_tokens),
-        typeof event.messageId === 'string' && event.messageId ? event.messageId : null);
+        typeof event.messageId === 'string' && event.messageId ? event.messageId : null, this.sharedSpawnSpan(active));
       const context = grokContext(usage);
       if (context) this.emit(active, { type: 'context.updated', context });
     } else if (event.type === 'auto_compact_completed' && active.purpose.kind === 'instruction') {
@@ -115,9 +183,14 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
     } else if (event.type === 'tool_call') {
       if (typeof event.toolCallId !== 'string') throw new Error('Invalid Grok tool call');
       this.begin(active);
+      if (event.toolName === 'spawn_subagent') {
+        active.openSpawns.set(event.toolCallId, Date.now());
+        active.spawnsOverlapped ||= active.openSpawns.size > 1;
+      }
       // Through the turn's own emit, so a compaction's turn says nothing of its tools.
       emitToolStart({ emit: value => this.emit(active, value) }, 'command_execution', event.toolCallId, event.toolName, event.rawInput);
     } else if (event.type === 'tool_call_update' && (event.status === 'completed' || event.status === 'failed')) {
+      if (typeof event.toolCallId === 'string') active.openSpawns.delete(event.toolCallId);
       const output = event.rawOutput, data = usageRecord(output);
       const content = Array.isArray(event.content) ? event.content.map(part => usageRecord(part).content) : [];
       const result = toolResultText(output) || toolResultText(data.output) || toolResultText(data.text) ||
@@ -130,7 +203,8 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
     if (active.purpose.kind === 'compaction') return code === 0 && active.error === null ? { output: '', events: [] }
       : { failed: active.error ?? `Grok Build compaction stopped (${signal ?? `exit ${code}`})` };
     if (code !== 0 || active.terminal?.stopReason !== 'end_turn' || active.error !== null) return { failed: active.error ??
-      `Grok Build stopped: ${active.terminal?.stopReason ?? 'missing terminal result'} (${signal ?? `exit ${code}`}). Run grok login or set XAI_API_KEY if authentication is missing.` };
+      `Grok Build stopped: ${active.terminal?.stopReason ?? 'missing terminal result'} (${signal ?? `exit ${code}`}). Run grok login or set XAI_API_KEY if authentication is missing.`,
+      ...(active.terminal?.stopReason === 'end_turn' ? { answered: true as const } : {}) };
     this.begin(active);
     return { output: active.text, events: [{ type: 'turn.completed', usage: tokenUsage(active.terminal?.usage) }] };
   }

@@ -8,7 +8,7 @@ import { NOTICE_VERSION, taskBaseline, taskEvents, type NoticeSaved } from "../s
 import { createNoticeStore } from "../src/data/notice-store";
 import { queryClient } from "../src/data/query-client";
 import { receiveFullIndex, indexKey, resources, startRequiredReadSession } from "../src/data/resources";
-import { markRead, useReadStore } from "../src/state/read-store";
+import { markRead, receiveServerFacts, useReadStore } from "../src/state/read-store";
 import { mapWorkspace } from "../src/data/map";
 
 import { baselines, dto, indexOf, logEntry, rowOf, taskFixture, tree, userBall, PROJECT_TASK } from "./fixtures";
@@ -146,6 +146,25 @@ test('concurrent reads merge after revision conflict, while stale undo cannot er
   expect((saved as unknown as NoticeSaved).reads["T5"]?.body).toBe(taskBaseline(row({ values: { notes: 'changed' } })).body);
   expect(await a.getState().undoAllRead()).toBe(false);
   expect((saved as unknown as NoticeSaved).reads["T5"]).toBeDefined();
+});
+
+test('the first notice checkpoint leaves retained unreadable tasks out of its baseline', async () => {
+  const current = dto({ id: 'T6', path: 'tasks/T6' });
+  const index = { ...indexOf(tree({ root: '/one', tasks: [doc, current] })), staleIds: [doc.id] };
+  receiveFullIndex(queryClient, index);
+  const saves: NoticeSaved[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    if (String(url).endsWith('/notices')) return new Response(JSON.stringify({ state: null, revision: null }));
+    const { state } = JSON.parse(String(init?.body));
+    saves.push(state);
+    return new Response(JSON.stringify({ state, revision: 'r1' }));
+  });
+
+  observeRequired();
+  receiveServerFacts(index);
+  await vi.waitFor(() => expect(saves).toHaveLength(1));
+  expect(saves[0]?.checkpoint.tasks[current.id]).toBeDefined();
+  expect(saves[0]?.checkpoint.tasks[doc.id]).toBeUndefined();
 });
 
 test('an initializing checkpoint does not admit an opening read during its first revision change', async () => {
@@ -316,8 +335,8 @@ test('a new server notice revision fetches once; repeated metadata does not poll
 });
 
 test("retained unreadable tasks do not invent current notices", () => {
-  const mapped = mapWorkspace({ ...indexOf(tree({ tasks: [dto({ state: "waiting" })] })), staleIds: ["T1"],
-    errors: [{ code: "invalid_yaml", path: "tasks/T1", message: "Invalid" }] }, baselines());
+  const index = indexOf(tree({ tasks: [dto({ state: "waiting" })] }));
+  const mapped = mapWorkspace({ tasks: index.tasks, staleIds: ["T1"] }, baselines());
   expect(mapped.tasks.map(task => task.id)).toEqual(["T1", PROJECT_TASK]);
   expect(mapped.tasks[0]?.change).toBeNull();
   expect(mapped.readIds.has("T1")).toBe(true);
@@ -529,4 +548,116 @@ test("a row under its own write, left out of the server's facts until the index 
   const index = indexOf(tree({ tasks: [dto({ state: "waiting" })] }));
   const mapped = mapWorkspace(index, baselines(), { ...index, tasks: [] });
   expect(mapped.readIds.has("T1")).toBe(true);
+});
+
+test("concurrent reads save once without self-echo GETs, keep reads identity stable, and still reconcile remote writes", async () => {
+  const otherDoc = dto({ id: "T6", path: "tasks/T6", title: "Other", log: [] });
+  const unreadDoc = { ...doc, log: reports };
+  const otherUnreadDoc = { ...otherDoc, log: reports };
+  const snapshot = indexOf(tree({ root: "/one", tasks: [unreadDoc, otherUnreadDoc] }));
+  const checkpoint = { at: "2026-10-02T00:00:00.000Z", tasks: { T5: taskBaseline(task), T6: taskBaseline(rowOf(otherDoc)) } };
+  seedNotices(useReadStore, { root: "/one", status: "ready", revision: "r1", checkpoint, reads: {}, tasks: snapshot.tasks });
+  receiveFullIndex(queryClient, { ...snapshot, person: { ...snapshot.person, notices: "r1" } });
+  observeRequired();
+
+  let releaseFirst!: (response: Response) => void;
+  let releaseSecond!: (response: Response) => void;
+  const gets: string[] = [];
+  const posts: string[] = [];
+  const remoteState: NoticeSaved = {
+    version: NOTICE_VERSION,
+    checkpoint,
+    reads: { T5: taskBaseline(rowOf(unreadDoc)), T6: taskBaseline(rowOf(otherUnreadDoc)) },
+  };
+  vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
+    const path = String(url);
+    if (path.endsWith("/notices/save")) {
+      posts.push(String(init?.body));
+      return new Promise<Response>((resolve) => {
+        if (posts.length === 1) releaseFirst = resolve;
+        else releaseSecond = resolve;
+      });
+    }
+    if (path.endsWith("/notices")) {
+      gets.push(path);
+      return Promise.resolve(new Response(JSON.stringify({ state: remoteState, revision: "r3" })));
+    }
+    return Promise.resolve(new Response(JSON.stringify({ values: {}, revision: null })));
+  });
+
+  // Two concurrent reads for the same unread task (click + reader observation) share one in-flight save.
+  const first = markRead("T5");
+  const duplicate = markRead("T5");
+  const optimisticReads = useReadStore.getState().reads;
+  expect(optimisticReads.T5).toEqual(taskBaseline(rowOf(unreadDoc)));
+
+  await vi.waitFor(() => expect(posts).toHaveLength(1));
+  // Live SSE delivers our own revision before the POST response returns: must not trigger a notices GET.
+  receiveFullIndex(queryClient, { ...snapshot, rev: snapshot.rev + 1, person: { ...snapshot.person, notices: "r2" } });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(gets).toEqual([]);
+
+  releaseFirst(new Response(JSON.stringify({ revision: "r2" })));
+  await Promise.all([first, duplicate]);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(posts).toHaveLength(1);
+  expect(gets).toEqual([]);
+  // Optimistic -> confirmed transition keeps the exact reads object reference when values match.
+  expect(useReadStore.getState().reads).toBe(optimisticReads);
+
+  // Re-reading an already-read task issues no POST and keeps the store snapshot untouched.
+  const settledSnapshot = useReadStore.getState();
+  await markRead("T5");
+  expect(useReadStore.getState()).toBe(settledSnapshot);
+  expect(posts).toHaveLength(1);
+
+  // A concurrent remote write (r3 !== r2b) arriving during our POST still reconciles with one GET afterward.
+  const second = markRead("T6");
+  await vi.waitFor(() => expect(posts).toHaveLength(2));
+  receiveFullIndex(queryClient, { ...snapshot, rev: snapshot.rev + 2, person: { ...snapshot.person, notices: "r3" } });
+  expect(gets).toEqual([]);
+  releaseSecond(new Response(JSON.stringify({ revision: "r2b" })));
+  await second;
+  await vi.waitFor(() => expect(gets).toHaveLength(1));
+  await vi.waitFor(() => expect(useReadStore.getState().revision).toBe("r3"));
+});
+
+test("a lost notices/save response still resumes a deferred notices GET from SSE", async () => {
+  const unreadDoc = { ...doc, log: reports };
+  const snapshot = indexOf(tree({ root: "/one", tasks: [unreadDoc] }));
+  const checkpoint = { at: "2026-10-02T00:00:00.000Z", tasks: { T5: taskBaseline(task) } };
+  const savedR2: NoticeSaved = { version: NOTICE_VERSION, checkpoint, reads: { T5: taskBaseline(rowOf(unreadDoc)) } };
+
+  seedNotices(useReadStore, { root: "/one", status: "ready", revision: "r1", checkpoint, reads: {}, tasks: snapshot.tasks });
+  receiveFullIndex(queryClient, { ...snapshot, person: { ...snapshot.person, notices: "r1" } });
+  observeRequired();
+
+  let rejectPost!: (err: Error) => void;
+  const gets: string[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
+    const path = String(url);
+    if (path.endsWith("/notices/save")) {
+      return new Promise<Response>((_, reject) => { rejectPost = reject; });
+    }
+    if (path.endsWith("/notices")) {
+      gets.push(path);
+      return Promise.resolve(new Response(JSON.stringify({ state: savedR2, revision: "r2" })));
+    }
+    return Promise.resolve(new Response(JSON.stringify({ values: {}, revision: null })));
+  });
+
+  const pending = markRead("T5");
+  await vi.waitFor(() => expect(rejectPost).toBeDefined());
+  // SSE announces r2 while the POST is in-flight; the GET is deferred until the POST settles.
+  receiveFullIndex(queryClient, { ...snapshot, rev: snapshot.rev + 1, person: { ...snapshot.person, notices: "r2" } });
+  await Promise.resolve();
+  expect(gets).toEqual([]);
+
+  // Even when the POST response itself is lost, the deferred GET must resume and reconcile to r2.
+  rejectPost(new TypeError("network lost"));
+  await pending;
+  await vi.waitFor(() => expect(gets).toHaveLength(1));
+  await vi.waitFor(() => expect(useReadStore.getState().revision).toBe("r2"));
 });

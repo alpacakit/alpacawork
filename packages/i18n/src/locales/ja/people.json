@@ -32,18 +32,18 @@
     "because": {
       "another_ai": "別の AI へ",
       "asked": "依頼で指定",
-      "handoff": "責任者の区切り",
-      "unresumable": "続けられず"
+      "handoff": "作業の区切り",
+      "unresumable": "前の会話が再開不可"
     },
     "change": {
       "compacted": "圧縮",
-      "new": "仕切り直し"
+      "new": "新しい会話"
     },
     "compacted": "会話を圧縮した直後です。次の応答で使用量が分かります。",
     "conversations": "このタスクの会話",
     "cutLabel": "圧縮で減らしたトークン（合計）",
     "cutTokens": "{{tokens}} トークン",
-    "help": "会話の圧縮と仕切り直しについて",
+    "help": "会話の圧縮と新しい会話について",
     "helpCompacted": "会話が長くなると、AI がそれまでのやり取りを要約して短くし、作業を続けます。",
     "helpFigures": "% は会話の上限に対する使用量、右の数はその圧縮で減ったトークン数です。",
     "helpNew": "前の会話のやり取りは引き継がず、タスクの記録（「コンテキスト」タブの内容）を渡して、その状態から会話を始め直します。方向を見失った会話は、要点をまとめて始め直すほうが良い結果になると研究で報告されています。",
@@ -94,7 +94,7 @@
       "hours_other": "約{{count}}時間",
       "minutes_other": "約{{count}}分"
     },
-    "pending": "見込みの出し直し待ち",
+    "pending": "見込みの更新待ち",
     "reported": "$t(ui:state.waitingReview)・{{time}}に報告",
     "review": "$t(ui:state.waitingReview)",
     "stopped": "$t(people:dot.attention)",
@@ -131,7 +131,7 @@
         "running": "実行中",
         "unknown": "結果不明"
       },
-      "unknown": "この作業の終了の記録を読み取れなかったため、成功したかどうかは分かりません",
+      "unknown": "この作業の終了記録を読み取れなかったため、成功したかどうかは分かりません",
       "unreadable": "作業を読み込めませんでした",
       "unreadableOne": "この作業の内容を読み込めませんでした"
     },

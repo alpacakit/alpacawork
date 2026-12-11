@@ -12,7 +12,7 @@
     "firstHint": "This AI is used both when you talk in the input box and when tasks are worked on. You can change it later in the settings.",
     "found": "Installed. Works with a sign-in or an API key",
     "how": "Run this command in a terminal and follow the prompts to sign in.",
-    "lead": "alpacawork hands the work to the AI agents already on this PC, such as Claude Code and Codex. The ones you enable become the choices for who to ask.",
+    "lead": "alpacawork hands work to the AI agents already on this PC, such as Claude Code and Codex. The ones you enable become available to assign.",
     "missing": "The {{command}} command was not found. Install it to use this agent",
     "noneOn": "Enable at least one agent.",
     "noneOnTitle": "No agent is enabled",
@@ -43,7 +43,7 @@
       "notSentKey": "Never sent",
       "sent": "The alpacawork version, OS and device type, feature usage counts, screen load times, error types, the kinds of agents used, and approximate task counts",
       "sentKey": "Sent",
-      "stop": "In Settings → General → Usage data, you can see what will be and was sent, stop sending, and delete the data already sent",
+      "stop": "In Settings → General → Usage data, you can view upcoming and sent data, stop sending, and delete previously sent data",
       "stopKey": "See, stop, delete"
     }
   },
@@ -68,7 +68,7 @@
     "failed": "Couldn't finish setup. Try again.",
     "finish": "Finish setup",
     "gone": "The project created during setup no longer exists. Finish setup, then create a project from the project menu.",
-    "lead": "A project is a folder where the AI works, together with the rules for working there (the project policy).",
+    "lead": "A project groups your tasks. You can filter tasks by project and write instructions just for it in its project policy. You can change or delete it later.",
     "policyNote": "Write the rules for this project here. You can leave it empty.",
     "reread": "Load the latest",
     "title": "First project"
@@ -80,20 +80,30 @@
     "failed": "Couldn't install. {{reason}}",
     "failedRequest": "Couldn't start the installation.",
     "from": {
-      "repo": "From GitHub (<repo>{{repo}}</repo>)"
+      "repo": "From GitHub (<repo>{{repo}}</repo>)",
+      "tool": "Also installs a tool on your PC for the AI to use"
     },
+    "guide": "Cautions and removal",
     "install_one": "Install {{count}} skill",
     "install_other": "Install {{count}} skills",
     "installed": "Installed",
     "installing": "Installing…",
     "items": {
+      "agent-browser": {
+        "title": "Let the AI operate a browser",
+        "what": "For when you want the AI to open sites, look things up, or enter information for you. Requires Chrome. Your usual logins are not carried over."
+      },
+      "agent-desktop": {
+        "title": "Let the AI operate PC apps",
+        "what": "For when you want the AI to read app screens, click, and type for you. On a Mac, you need to grant permission before using it."
+      },
       "alpacawork-betterquality": {
         "title": "Better results, from plan to finish",
         "what": "Before building, the AI sets the purpose and what counts as done, and compares rough versions for big decisions before polishing. Another AI, given only your words, then checks the result, and what it finds is fixed. This takes more time and tokens (light work is only self-checked)."
       },
       "alpacawork-modelpickoptimizer": {
         "title": "Optimized model choice",
-        "what": "Work that gets reviewed can run on a lighter model or a lower effort first. When you ask, it also surveys past turns for work whose setting looks wrong, replays a few in an isolated copy to check, and keeps what it found in the project for next time. When the lighter side holds up, the AI proposes the rule to change in the project policy."
+        "what": "Work that gets reviewed can run on a lighter model or lower effort first. When asked, it also scans past turns for work with mismatched settings, replays a few in an isolated copy to verify, and saves its findings in the project to continue next time. If the lighter setting is enough, the AI proposes updating the project policy."
       },
       "askmeclearly": {
         "title": "Shorter, easier-to-read questions and reports",
@@ -104,7 +114,8 @@
         "what": "The AI asks you only what you alone can decide, and finds out the rest itself."
       }
     },
-    "lead": "Skills change how the AI works.",
+    "lead": "Skills change how the AI works and what it can do.",
+    "maker": "By {{maker}}",
     "reason": {
       "link_conflict": "Another item with the same name is already in the Claude Code skills folder (~/.claude/skills). It was left unchanged.",
       "npm": "The installer failed. Check that npm works and that GitHub is reachable, then try again.",
@@ -114,7 +125,7 @@
     },
     "skip": "Continue without installing",
     "title": "Skills to install",
-    "where": "Installs to {{place}}. They also apply when you use Claude Code outside alpacawork."
+    "where": "Skills install to {{place}} and also apply when you use Claude Code, Codex, or other agents outside alpacawork."
   },
   "steps": {
     "agents": "Agents",

@@ -30,6 +30,21 @@ const paths = {
       <path d="m8 12 3 3 5-6" />
     </>
   ),
+  /* A checklist item's results, drawn as the states beside them: sent back, and set aside. */
+  failed: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="m9 9 6 6M15 9l-6 6" />
+    </>
+  ),
+  setAside: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M8.5 12h7" />
+    </>
+  ),
+  /* A checklist item made in its own task rather than taken from the reused ones: a four-pointed spark. */
+  madeHere: <path d="M12 4c.6 5.2 2.8 7.4 8 8-5.2.6-7.4 2.8-8 8-.6-5.2-2.8-7.4-8-8 5.2-.6 7.4-2.8 8-8z" />,
   stopped: (
     <>
       <circle cx="12" cy="12" r="8" />
@@ -129,6 +144,8 @@ const paths = {
     </>
   ),
   close: <path d="m6 6 12 12M6 18 18 6" />,
+  // Three dots in a row: the other things that can be done to what it stands beside.
+  more: <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth={3} />,
   // A broom: the handle down to its head, and the bristles fanned at its foot.
   clear: <path d="M19.5 3.5 12 11M9.75 9.25l5 5-3.25 6.25H4.5l1-6zM8 20.5l1.25-3.5M11 20.5l.5-1.5" />,
   copy: (
@@ -218,6 +235,8 @@ const paths = {
      (TaskActions); the arrow keeps its line either way. */
   autoSwipe: <><rect x="3.5" y="5.5" width="10" height="13" rx="1.5" /><path d="M16.5 12h5M19 9.5l2.5 2.5-2.5 2.5" fill="none" /></>,
   swap: <path d="M4 8h15l-4-4M20 16H5l4 4" />,
+  /* The checks a project can reuse: a list of ticked lines. The open book stays a skill's alone. */
+  checks: <path d="m4 6.5 1.5 1.5 2.5-2.5M11 7h9M4 14.5 5.5 16 8 13.5M11 15h9" />,
   /* What an agent used: a skill (an open book) and an MCP server (a plug). */
   book: <path d="M12 6.5C10 5 7 4.5 4 4.8v13.4c3-.3 6 .2 8 1.8 2-1.6 5-2.1 8-1.8V4.8c-3-.3-6 .2-8 1.7zM12 6.5V20" />,
   plug: <path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4" />,
@@ -234,13 +253,6 @@ const paths = {
     <>
       <rect x="3.5" y="5" width="17" height="14" rx="1.5" />
       <rect x="12" y="11.5" width="6" height="5" rx="0.75" fill="currentColor" stroke="none" />
-    </>
-  ),
-  popIn: (
-    <>
-      <rect x="3.5" y="5" width="17" height="14" rx="1.5" />
-      <rect x="12" y="11.5" width="6" height="5" rx="0.75" fill="currentColor" stroke="none" />
-      <path d="M11 11 7.5 7.5M7.5 7.5v3.25M7.5 7.5h3.25" />
     </>
   ),
 } satisfies Record<string, ReactNode>;

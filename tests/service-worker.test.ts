@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { get, type IncomingHttpHeaders, type ServerResponse } from 'node:http';
-import { gunzipSync } from 'node:zlib';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { createWebAssets } from '../apps/backend/test-dist/receiver/web-assets.js';
 import { runInNewContext } from 'node:vm';
 import { startServer } from '../apps/backend/test-dist/receiver/server.js';
@@ -44,12 +44,22 @@ function wire(url: string, headers: IncomingHttpHeaders) {
   });
 }
 
-test('packaged text gzip preserves decoded bytes and validators follow the selected representation', async () => {
+test('packaged text compression preserves decoded bytes and keeps a validator for each encoding', async () => {
   await serve(async base => {
     const html = await (await fetch(base)).text();
     const script = html.match(/src="(\/assets\/[^" ]+\.js)"/)![1]!;
     const identity = await wire(base + script, { 'accept-encoding': 'identity' });
-    const compressed = await wire(base + script, { 'accept-encoding': 'br, gzip' });
+    const compressed = await wire(base + script, { 'accept-encoding': 'br;q=0, gzip' });
+    const brotli = await wire(base + script, { 'accept-encoding': 'br, gzip' });
+    assert.equal(brotli.status, 200);
+    assert.equal(brotli.headers['content-encoding'], 'br');
+    assert.deepEqual(brotliDecompressSync(brotli.body), identity.body);
+    assert.notEqual(brotli.headers.etag, compressed.headers.etag);
+    assert.ok(brotli.body.length < compressed.body.length, 'Brotli saves bytes on the packaged entry');
+    const brotliCached = await wire(base + script, { 'accept-encoding': 'br, gzip', 'if-none-match': brotli.headers.etag });
+    assert.equal(brotliCached.status, 304);
+    assert.equal(brotliCached.body.length, 0);
+
     assert.equal(compressed.status, 200);
     assert.equal(compressed.headers['content-encoding'], 'gzip');
     assert.equal(compressed.headers.vary, 'Accept-Encoding');
@@ -74,12 +84,12 @@ test('packaged text gzip preserves decoded bytes and validators follow the selec
     const reverse = await wire(base + script, { 'accept-encoding': 'gzip', 'if-none-match': identity.headers.etag });
     assert.equal(reverse.status, 200);
     assert.deepEqual(reverse.body, compressed.body);
-    for (const encoding of ['', 'br', 'gzip;q=0, *;q=1', 'gzip;q=0.3, identity;q=1']) {
+    for (const encoding of ['', 'br;q=0, gzip;q=0, *;q=1', 'br;q=0.5, gzip;q=0.3, identity;q=1']) {
       const refused = await wire(base + script, { 'accept-encoding': encoding });
       assert.equal(refused.headers['content-encoding'], undefined, encoding);
       assert.deepEqual(refused.body, identity.body, encoding);
     }
-    const wildcard = await wire(base + script, { 'accept-encoding': '*;q=0.5' });
+    const wildcard = await wire(base + script, { 'accept-encoding': '*;q=0.5, br;q=0' });
     assert.equal(wildcard.headers['content-encoding'], 'gzip');
     assert.deepEqual(wildcard.body, compressed.body);
     const image = await wire(base + '/icons/icon-192-2c.png', { 'accept-encoding': 'gzip' });
@@ -91,7 +101,7 @@ test('packaged text gzip preserves decoded bytes and validators follow the selec
 
 type Listener = (event: Record<string, unknown>) => void;
 /** Runs the served sw.js against an in-memory Cache Storage and a fetch that can go offline. */
-function worker(base: string, source: string) {
+function worker(base: string, source: string, httpCache?: (request: Request) => Response | undefined) {
   const listeners = new Map<string, Listener>();
   const stores = new Map<string, Map<string, Response>>();
   const network: string[] = [];
@@ -103,6 +113,8 @@ function worker(base: string, source: string) {
   const net = async (request: string | Request | { url: string }, init?: RequestInit) => {
     const url = new URL(typeof request === 'string' ? request : request.url, base);
     if (!online) throw new TypeError('Failed to fetch');
+    const cached = request instanceof Request ? httpCache?.(request) : undefined;
+    if (cached) return cached;
     network.push(url.pathname + url.search);
     return fetch(url, init);
   };
@@ -327,6 +339,35 @@ test('the Service Worker keeps this build, drops earlier builds, and leaves the 
   });
 });
 
+test('installation reuses immutable HTTP-cached startup files and still requires the current shell', async () => {
+  await serve(async base => {
+    const html = await (await fetch(base)).text();
+    const script = html.match(/src="(\/assets\/[^" ]+\.js)"/)![1]!;
+    const priorAsset = await fetch(base + script);
+    const source = await (await fetch(base + '/sw.js')).text();
+    const headers = new Headers(priorAsset.headers);
+    headers.set('X-Alpacawork-Build', 'earlier-build');
+    const bytes = await priorAsset.arrayBuffer();
+    const cached = new Response(bytes, { headers });
+    const fromCache = (request: Request) => request.cache === 'default' && new URL(request.url).pathname === script
+      ? cached.clone() : undefined;
+
+    const sw = worker(base, source, fromCache);
+    await sw.lifecycle('install');
+    assert.ok(!sw.network.includes(script), 'the asset already loaded by the page needs no network check');
+    assert.ok(sw.network.includes('/'), 'the mutable shell is still checked');
+    await sw.lifecycle('activate');
+    sw.offline();
+    assert.deepEqual(await (await sw.request(script))?.arrayBuffer(), bytes);
+
+    const nextSource = source.replace(/const BUILD = (.*);/, (_line, json) =>
+      `const BUILD = ${JSON.stringify({ ...JSON.parse(json), version: 'next-build', precache: ['/', script] })};`);
+    const next = worker(base, nextSource, fromCache);
+    await assert.rejects(next.lifecycle('install'), /Cannot install next-build: \/ is unavailable or belongs to another build/);
+    assert.ok(!next.stores.has('alpacawork-next-build'));
+  });
+});
+
 test('the served worker still shows Push and routes notification taps to an existing or new window', async () => {
   await serve(async base => {
     const sw = worker(base, await (await fetch(base + '/sw.js')).text());
@@ -337,10 +378,17 @@ test('the served worker still shows Push and routes notification taps to an exis
     let closed = 0;
     await sw.dispatch('notificationclick', { notification: { close: () => { closed++; }, data: { url: '/?task=T1&settings=push' } } });
     assert.equal(closed, 1); assert.equal(sw.focused(), 1);
-    assert.equal(JSON.stringify(sw.messages), JSON.stringify([{ type: 'open-task', task: 'T1', settings: 'push' }]));
+    assert.equal(JSON.stringify(sw.messages), JSON.stringify([{ type: 'open-task', task: 'T1', settings: 'push', search: '?task=T1&settings=push' }]));
+    const automationUrl = '/?face=settings&automation=A12';
+    await sw.dispatch('notificationclick', { notification: { close: () => { closed++; }, data: { url: automationUrl } } });
+    assert.equal(JSON.stringify(sw.messages.at(-1)), JSON.stringify({
+      type: 'open-task', task: null, settings: null, search: automationUrl.slice(1),
+    }));
+    assert.equal(closed, 2); assert.equal(sw.focused(), 2);
     sw.noWindows();
     await sw.dispatch('notificationclick', { notification: { close: () => { closed++; }, data: { url: '/?task=T2' } } });
-    assert.deepEqual(sw.opened, [base + '/?task=T2']); assert.equal(closed, 2);
+    await sw.dispatch('notificationclick', { notification: { close: () => { closed++; }, data: { url: automationUrl } } });
+    assert.deepEqual(sw.opened, [base + '/?task=T2', base + automationUrl]); assert.equal(closed, 4);
   });
 });
 

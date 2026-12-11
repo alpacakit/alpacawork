@@ -23,8 +23,10 @@ export type LaneAct<Ink extends string = string> = {
   next?: number;
   /** Handed to someone who never took it up (a question not waited for, an answer not received): dashed, ending in a ring. */
   open?: boolean;
-  /** Whose colour its line has: the sender's. */
+  /** The sender's colour: its dot's and the arrow it hands over across lanes. */
   ink: Ink;
+  /** A colour its line along a lane has in place of that lane's own (work asked for again after a send-back). */
+  line?: Ink;
 };
 /** A stretch of one lane with a ground behind it: a member's work from its request (`from`) to its report (`to`), once judged. */
 export type LaneBand<Tone extends string = string> = { lane: number; from: number; to: number; tone: Tone };
@@ -36,9 +38,9 @@ export type LaneOut<Ink extends string = string> =
   /**
    * It crosses to another's lane, its head at that lane. `end`: somebody took it up, so the receiver's line runs on from
    * there to them (`line`); nobody did (`head`); or it is still open, dashed and ending in a ring (`ring`). `carries`:
-   * the line that runs on is its own, not one the lane carried already.
+   * the line that runs on is its own, not one the lane carried already, in `line`'s colour.
    */
-  | { kind: "hand"; from: number; to: number; ink: Ink; end: "line" | "head" | "ring"; carries: boolean };
+  | { kind: "hand"; from: number; to: number; ink: Ink; line: Ink; end: "line" | "head" | "ring"; carries: boolean };
 /** What one row draws. "Earlier" and "later" are sides of the row along the time: which is its top, the list's order says. */
 export type RowLanes<Ink extends string = string, Tone extends string = string> = {
   /** The lane its dot stands on. */
@@ -57,9 +59,11 @@ export type RowLanes<Ink extends string = string, Tone extends string = string> 
 
 /**
  * Each row's lines. A lane carries one line at a time: a hand-over into a lane that already carries one joins it (its
- * arrow is drawn, and the line already there is the one that runs on).
+ * arrow is drawn, and the line already there is the one that runs on). A line has the colour of whose it is: a line
+ * along a lane its lane's (`inkOf`, unless the act names another, `line`), whoever handed over what runs on it; only the
+ * arrow across lanes has the sender's colour, as its dot has.
  */
-export function threadLanes<Ink extends string, Tone extends string = string>(acts: readonly LaneAct<Ink>[], bands: readonly LaneBand<Tone>[] = []): RowLanes<Ink, Tone>[] {
+export function threadLanes<Ink extends string, Tone extends string = string>(acts: readonly LaneAct<Ink>[], inkOf: (lane: number) => Ink, bands: readonly LaneBand<Tone>[] = []): RowLanes<Ink, Tone>[] {
   const rows: RowLanes<Ink, Tone>[] = acts.map(act => ({ dot: act.lane, through: [], into: [], out: null, stay: null, bands: [] }));
   const carried = (lines: readonly LaneLine<Ink>[], lane: number) => lines.some(line => line.lane === lane);
   /**
@@ -74,13 +78,15 @@ export function threadLanes<Ink extends string, Tone extends string = string>(ac
   const later = (at: number, end: number | undefined) => end !== undefined && end > at && end < acts.length ? end : null;
   acts.forEach((act, at) => {
     const row = rows[at]!, taken = later(at, act.taken), next = later(at, act.next);
-    if (act.lane !== null && next !== null && !carried(row.through, act.lane)) { row.stay = { lane: act.lane, ink: act.ink }; run(at, next, act.lane, act.ink); }
+    const along = (lane: number) => act.line ?? inkOf(lane);
+    if (act.lane !== null && next !== null && !carried(row.through, act.lane)) { row.stay = { lane: act.lane, ink: along(act.lane) }; run(at, next, act.lane, along(act.lane)); }
     const hands = act.lane !== null && act.to !== undefined && act.to !== act.lane;
     const lane = hands ? act.to! : act.lane;
     if (lane === null) return;
-    if (hands) row.out = { kind: "hand", from: act.lane!, to: lane, ink: act.ink, end: taken !== null ? "line" : act.open ? "ring" : "head", carries: taken !== null && !carried(row.through, lane) };
-    else if (taken !== null && !carried(row.through, lane)) row.out = { kind: "stay", lane, ink: act.ink };
-    if (taken !== null) run(at, taken, lane, act.ink);
+    const ink = along(lane);
+    if (hands) row.out = { kind: "hand", from: act.lane!, to: lane, ink: act.ink, line: ink, end: taken !== null ? "line" : act.open ? "ring" : "head", carries: taken !== null && !carried(row.through, lane) };
+    else if (taken !== null && !carried(row.through, lane)) row.out = { kind: "stay", lane, ink };
+    if (taken !== null) run(at, taken, lane, ink);
   });
   for (const band of bands) {
     if (!(band.from < band.to) || !rows[band.from] || !rows[band.to]) continue;

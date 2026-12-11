@@ -1,7 +1,22 @@
 {
   "checklistHistory": {
-    "catalogAdded": "Comprobación registrada para reutilizar ({{entry}})",
+    "catalogAdded": "Comprobación añadida a la lista de comprobaciones ({{entry}})",
+    "catalogChanged": "Comprobación modificada en la lista de comprobaciones ({{entry}})",
+    "changedField": "{{field}}: {{before}} → {{after}}",
+    "fields": {
+      "command": "Comando",
+      "how": "Método de comprobación",
+      "pass": "Criterio de aprobación",
+      "path": "Carpeta",
+      "text": "Comprobación",
+      "when": "Cuándo aplica"
+    },
     "globalLinked": "Comprobación global vinculada ({{entry}})",
+    "how": {
+      "review": "La revisa otra IA",
+      "self": "La comprueba la propia IA que trabaja",
+      "test": "Ejecuta una prueba"
+    },
     "itemExcluded": "Elemento de la lista excluido ({{item}})"
   },
   "confirmation": {
@@ -32,11 +47,16 @@
     "title": "Este equipo tiene mucha carga"
   },
   "push": {
+    "automationConsecutiveFailures": "Se desactivó tras fallar 3 veces seguidas.",
+    "automationDefinitionChanged": "Se desactivó porque una actualización de alpacawork la dejó incompatible.",
+    "automationFailed": "{{automation}} falló",
+    "automationFailureAction": "Abre la automatización para ver el motivo.",
+    "automationOff": "{{automation}} se desactivó",
     "groupTitle": "{{updateCount}} novedades",
     "reason": {
       "blocked": {
-        "body": "No se pudo reactivar el agente. Comprueba el motivo",
-        "short": "No se reactivó"
+        "body": "No se pudo iniciar el agente. Comprueba el motivo",
+        "short": "Fallo de inicio"
       },
       "done": {
         "body": "Completada",
@@ -47,7 +67,7 @@
         "short": "Error"
       },
       "limit": {
-        "body": "Se detuvo al llegar al límite de reactivaciones. Decide si continuar",
+        "body": "Se detuvo al llegar al límite. Decide si continuar",
         "short": "En el límite"
       },
       "question": {
@@ -73,7 +93,7 @@
     "alreadyRunning": "alpacawork ya está en marcha.",
     "conflict": "La definición del servidor no coincide con la guardada. Ejecuta alpacawork setup para repararla.",
     "failed": "El gestor de servicios no pudo completar la acción. Comprueba el estado con alpacawork status.",
-    "localOnly": "Ejecuta este comando en un terminal fuera de una ejecución de alpacawork.",
+    "localOnly": "Ejecuta este comando en una terminal fuera de una ejecución de alpacawork.",
     "repair": "Falta el servicio de alpacawork. Ejecuta alpacawork setup para repararlo.",
     "restarting": "Reiniciando alpacawork.",
     "running": "alpacawork está en marcha en {{url}}",
@@ -117,7 +137,7 @@
       "off": "Desactivado",
       "on": "Activado",
       "private": "Usa Tailscale Serve para limitar el acceso a tu tailnet.",
-      "runs": "Registra los agentes iniciados con alpacawork mcp --run. Un registro global en Claude Code o Codex puede dar a los agentes sin credenciales de Run el mismo acceso que a tu coordinador.",
+      "runs": "Registra los agentes iniciados con alpacawork mcp --run. Un registro global en Claude Code o Codex puede dar a los agentes sin credenciales de ejecución el mismo acceso que a tu coordinador.",
       "settings": "MCP puede guardar ajustes que afectan a futuros inicios de IA.",
       "verify": "No se ha podido verificar el reenvío de Tailscale. Confirma que /mcp solo es accesible desde tu tailnet y añade --confirm-private-tailnet."
     },

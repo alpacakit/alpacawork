@@ -1,22 +1,25 @@
 /** OpenCode 2's headless command settles the prompt and the background work it starts before exiting. */
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { execFile, spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
 import { callTokens } from '@alpacawork/contract/agent-context';
-import { diagnosticFailure } from '@alpacawork/contract/agent-diagnostics';
+import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
+import { LIMITS_CALL_MS, limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
-import { measuredUsage, ModelOutput, usageRecord as record } from './usage.js';
+import { measuredUsage, ModelOutput, outputSpan, usageRecord as record } from './usage.js';
 
-const USAGE = 'Usage: alpacawork-agent opencode [-o FILE] [--session ID] [--model PROVIDER/MODEL[#VARIANT]]';
+const USAGE = 'Usage: alpacawork-agent opencode [-o FILE] [--session ID] [--model PROVIDER/MODEL[#VARIANT]] [--instructions FILE]';
 const permissionRejected = 'This non-interactive run cannot ask the user for permission';
 const PERMISSION_HELP = 'Review the tool permission in OpenCode’s configuration.';
 const PROMPT_EVENTS = new Set(['step_start', 'step_finish', 'text', 'tool_use', 'retry', 'background_wait']);
 
-type Options = { output?: string; session?: string; model?: string };
-type Active = Turn & { message: string | null; text: string; finished: Set<string>; error: string | null };
+type Options = { output?: string; session?: string; model?: string; instructions?: string };
+type Active = Turn & { message: string | null; text: string; finished: Set<string>; stepStarts: Map<string, unknown>; error: string | null };
 
 function options(args: string[]): Options {
   return withUsage(USAGE, () => {
@@ -25,13 +28,52 @@ function options(args: string[]): Options {
       ['-o', value => { input.output = value; }],
       ['--session', value => { input.session = value; }],
       ['--model', value => { input.model = value; }],
+      ['--instructions', value => { input.instructions = value; }],
     ]));
     return input;
   });
 }
 
+/**
+ * OpenCode reads the instructions file through its inline configuration's `instructions`, after any it already lists.
+ * The inline configuration is JSONC, as OpenCode reads it.
+ */
+function withInstructions(env: NodeJS.ProcessEnv, file: string): NodeJS.ProcessEnv {
+  const errors: ParseError[] = [];
+  const config = env.OPENCODE_CONFIG_CONTENT ? parseJsonc(env.OPENCODE_CONFIG_CONTENT, errors, { allowTrailingComma: true }) : {};
+  if (errors.length || !config || typeof config !== 'object' || Array.isArray(config) ||
+      config.instructions !== undefined && !Array.isArray(config.instructions))
+    throw new Error('OPENCODE_CONFIG_CONTENT must be an object whose instructions, if any, are a list');
+  return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, instructions: [...config.instructions ?? [], file] }) };
+}
+
 const helpForPermission = (message: string): string =>
   message.includes(permissionRejected) ? `${message} ${PERMISSION_HELP}` : message;
+
+const GO_WINDOWS = [['rolling', 'session'], ['weekly', 'weekly'], ['monthly', 'monthly']] as const;
+
+/** The OpenCode Go allowance of the signed-in workspace (https://opencode.ai/docs/api/#usage). Signed out, without Go,
+ * on a CLI without the endpoint, or with a meter missing or out of range, the limits are unknown. The answer also names
+ * the workspace, so a failure repeats neither the answer nor the CLI's diagnostics.
+ *
+ * The account stays unnamed on purpose: the only official answer that names it (`credential.list`) returns every
+ * sign-in's tokens with it, and alpacawork does not take OpenCode's tokens into its processes to show an email. */
+export async function openCodeLimits(command: string): Promise<LimitsReport> {
+  let go: Record<string, unknown>;
+  try {
+    const { stdout } = await promisify(execFile)(command, ['api', '--standalone', 'experimental.usage.limits'],
+      { timeout: LIMITS_CALL_MS, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 });
+    go = record(record(record(JSON.parse(stdout)).data).go);
+  } catch { throw new Error('Cannot read OpenCode usage limits'); }
+  const windows = GO_WINDOWS.map(([name, kind]) => {
+    const { percent, limited, resetsAt } = record(go[name]);
+    const window = typeof percent === 'number' && percent >= 0 && percent <= 100 && typeof limited === 'boolean' &&
+      typeof resetsAt === 'number' ? limitWindow({ kind, usedPercent: limited ? 100 : percent, resetsAt: resetsAt / 1000 }) : null;
+    if (!window) throw new Error('OpenCode did not report the Go usage limits');
+    return window;
+  });
+  return { windows, account: null };
+}
 
 export class OpenCodeRuntime extends OneProcessRuntime<Active> {
   private readonly output = new ModelOutput();
@@ -56,7 +98,7 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
       ({ stdout } = await promisify(execFile)(this.command, ['api', '--standalone', 'session.get', '--param', `sessionID=${this.session}`],
         { signal: this.opening.signal, timeout: 15_000, maxBuffer: 256 * 1024 }));
     } catch (error) {
-      const detail = diagnosticFailure(record(error).stderr)?.message;
+      const detail = diagnosticMessage(record(error).stderr);
       throw new Error(detail ? `Cannot resume OpenCode session: ${detail}` : 'Cannot read the OpenCode session. Check that OpenCode 2 is installed and the session exists.');
     }
     const session = record(record(JSON.parse(stdout)).data);
@@ -79,8 +121,8 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
       'run', '--standalone', '--format', 'json',
       ...(this.options.model ? ['--model', this.options.model] : []),
       ...(this.session ? ['--session', this.session] : []),
-    ], { stdio: ['pipe', 'pipe', 'inherit'] });
-    return { ...newTurn(purpose, child), text: '', message: null, finished: new Set(), error: null };
+    ], { stdio: ['pipe', 'pipe', 'inherit'], env: this.options.instructions ? withInstructions(process.env, this.options.instructions) : process.env });
+    return { ...newTurn(purpose, child), text: '', message: null, finished: new Set(), stepStarts: new Map(), error: null };
   }
 
   protected override stdinLine(purpose: Purpose): string | null {
@@ -91,7 +133,7 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
     const event = record(value);
     if (typeof event.type !== 'string') throw new Error('OpenCode returned an invalid event');
     if (event.type === 'error') {
-      const message = diagnosticFailure(record(event.error).message)?.message ?? 'OpenCode reported an error';
+      const message = diagnosticMessage(record(event.error).message) ?? 'OpenCode reported an error';
       active.error = helpForPermission(message);
       return;
     }
@@ -103,21 +145,25 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
       this.session = sessionID;
       this.announce(sessionID);
       this.started(active);
-      if (this.options.model)
-        this.emit(active, { type: 'item.completed', item: { type: 'agent_configuration', model: this.options.model.split('#')[0] } });
+      const { modelId: model } = launchModelAndEffort({ adapter: 'opencode', values: this.options });
+      if (model) this.emit(active, { type: 'item.completed', item: { type: 'agent_configuration', model } });
     }
     const part = record(event.part), messageId = part.messageID;
     if (event.type === 'text' && typeof messageId === 'string' && typeof part.text === 'string') {
       if (active.message !== messageId) { active.message = messageId; active.text = ''; }
       active.text += part.text;
       this.emit(active, { type: 'item.completed', item: { type: 'agent_message', text: part.text } });
+    } else if (event.type === 'step_start' && typeof messageId === 'string') {
+      // A step not printed live is printed at the end with the time it began: keep that for the count's span.
+      active.stepStarts.set(messageId, event.timestamp);
     } else if (event.type === 'step_finish' && typeof messageId === 'string' && !active.finished.has(messageId)) {
       active.finished.add(messageId);
-      this.measure(active, record(part.tokens));
+      this.measure(active, record(part.tokens), active.stepStarts.get(messageId), event.timestamp);
+      active.stepStarts.delete(messageId);
     } else if (event.type === 'tool_use') this.tool(active, part);
   }
 
-  private measure(active: Active, tokens: Record<string, unknown>): void {
+  private measure(active: Active, tokens: Record<string, unknown>, startedAt: unknown, endedAt: unknown): void {
     const cache = record(tokens.cache);
     const step = measuredUsage('run', { input: tokens.input, cacheRead: cache.read, cacheWrite: cache.write,
       output: callTokens(tokens.output, tokens.reasoning) });
@@ -128,7 +174,7 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
     } else this.usage = null;
     if (step) {
       const { input, cacheRead, cacheWrite, output } = step.counters;
-      this.output.report(event => this.emit(active, event), output);
+      this.output.report(event => this.emit(active, event), output, null, outputSpan(startedAt, endedAt));
       this.emit(active, { type: 'context.updated', context: { usedTokens: input + cacheRead + cacheWrite + output, compacted: false } });
     }
   }

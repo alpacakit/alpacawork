@@ -52,6 +52,10 @@ function checkedReport(report: unknown): LimitsReport | null {
   return windows.success ? windows.data : null;
 }
 
+/** An agent with no limits read: one that reports none, or one not read yet. */
+const unread = (adapter: BuiltinAdapterId, state: 'unsupported' | 'unavailable'): AgentLimits =>
+  ({ adapter, state, windows: [], account: null, observedAt: null, failedAt: null });
+
 export class AgentLimitsMonitor {
   private readonly known = new Map<string, Known>();
   private readonly pending = new Map<string, Promise<Known>>();
@@ -68,12 +72,12 @@ export class AgentLimitsMonitor {
 
   private async agent(id: BuiltinAdapterId, setting: AgentSetting, fresh: boolean): Promise<AgentLimits> {
     const reader = runtimeAdapter(id)?.limits;
-    if (!reader) return { adapter: id, state: 'unsupported', windows: [], account: null, observedAt: null };
+    if (!reader) return unread(id, 'unsupported');
     const environment = this.options.environment ?? { cwd: process.cwd(), env: process.env };
     const description = AGENT_ADAPTERS[id];
     let command: string | undefined;
     try { command = launchCommand(id, setting, environment.env.PATH ?? ''); }
-    catch { return { adapter: id, state: 'unavailable', windows: [], account: null, observedAt: null }; }
+    catch { return unread(id, 'unavailable'); }
     // The launch prefix the agent runs under, with the bundled bridge in place of its name.
     const prefix = commandPrefix(id, command);
     const argv = description.prefix.length === 1 ? prefix : [...probeArgv(id, null, environment), ...prefix.slice(description.prefix.length)];
@@ -97,9 +101,10 @@ export class AgentLimitsMonitor {
       const result = await probe(argv, environment, names, controller.signal, { input: reader.input, limit: LIMITS_OUTPUT });
       const report = !result.failed && result.status === 0 ? checkedReport(reader.read(result.stdout)) : null;
       const at = this.now();
-      // A failed read keeps what was last read: its time says how old it is. Asked again after `freshMs`.
-      const next: Known = report ? { at, limits: { adapter: id, state: 'ok', ...report, observedAt: new Date(at).toISOString() } }
-        : { at, limits: known?.limits ?? { adapter: id, state: 'unavailable', windows: [], account: null, observedAt: null } };
+      // A failed read keeps what was last read, marked as failed: its time says how old it is. Asked again after `freshMs`.
+      const next: Known = report ? { at, limits: { adapter: id, state: 'ok', ...report, observedAt: new Date(at).toISOString(), failedAt: null } }
+        : { at, limits: known?.limits.state === 'ok' ? { ...known.limits, failedAt: new Date(at).toISOString() }
+          : unread(id, 'unavailable') };
       this.known.set(key, next);
       return next;
     } finally { clearTimeout(timer); }

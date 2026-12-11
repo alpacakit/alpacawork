@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { projectTimeHistory, timeHistoryBase } from "../src/domain/time-history";
 import { TimeTree, timelineWindow } from "../src/features/tree/TimeTree";
-import { laneMarks, lineReports, stretchReport, type MarkAt } from "../src/features/tree/time-line";
+import { laneMarks, lineReports, stretchReport } from "../src/features/tree/time-line";
 import { useTimeView } from "../src/state/time-view";
 import { useViewStore } from "../src/state/view-store";
 import * as tone from "../src/components/ui/tone";
@@ -10,7 +10,7 @@ import * as motion from "../src/lib/motion";
 import * as usage from "../src/domain/usage";
 import * as timePeople from "../src/features/tree/time-people";
 import * as timeLine from "../src/features/tree/time-line";
-import { TestWorkspace, dto, homeFixture, logEntry, narrowScreen, run, tree } from "./fixtures";
+import { TestWorkspace, dto, homeFixture, logEntry, narrowScreen, run, timelineLaneAnswer, tree } from "./fixtures";
 import { recordNotes, timeHistory } from "./time-history-fixture";
 import { queryClient } from "../src/data/query-client";
 import { setupTimeView, canonical, minute, iso, now, created, report, fixture, served } from "./time-view-fixture";
@@ -30,6 +30,37 @@ test("a visible timeline window keeps its query through small axis shifts and re
   expect(timelineWindow(first, { from: 101 * minute, to: 198 * minute })).toBe(first);
   expect(timelineWindow(first, { from: 102 * minute, to: 201 * minute })).toBe(first);
   expect(timelineWindow(first, { from: 130 * minute, to: 160 * minute })).not.toBe(first);
+});
+
+test("a child Run ending keeps the parent's past work at the same height while its strip refreshes", async () => {
+  const started = now - 8 * minute;
+  const tasks = [dto({ id: "T1", state: "doing", log: [created(started)] }),
+    dto({ id: "T2", parentId: "T1", state: "doing", log: [created(started)] })];
+  const own = run("R1", { startedAt: iso(started), endedAt: null, state: "running" });
+  const children = [2, 3, 4].map((n) => run(`R${n}`, { taskId: "T2", startedAt: iso(started + 2 * minute),
+    endedAt: null, state: "running" }));
+  const scene = (runs: typeof children) => tree({ tasks, runs, home: homeFixture([{ taskId: "T1", section: "doing" }]),
+    usage: { T1: { usage: null, usageBelow: null,
+      runsBelow: runs.filter((run) => run.taskId === "T2" && run.state === "running").map((run) => [run.id, Date.parse(run.startedAt!)]) } } });
+  const before = scene([own, ...children]);
+  const after = scene([own, ...children.slice(0, -1), { ...children[2]!, state: "succeeded", endedAt: iso(now - minute / 2) }]);
+  const view = render(<TestWorkspace data={served(before)}><TimeTree /></TestWorkspace>);
+  const heights = () => {
+    const path = document.querySelector('[data-row="T1"] svg[data-time-strip] path.fill-work-area');
+    return Array.from((path?.getAttribute("d") ?? "").matchAll(/V([\d.]+)/g), match => Number(match[1])).slice(0, -1);
+  };
+  const initial = heights();
+  expect(initial).toHaveLength(2);
+
+  view.rerender(<TestWorkspace data={served(after)}><TimeTree /></TestWorkspace>);
+  expect(heights()).toEqual(initial);
+
+  act(() => {
+    queryClient.setQueriesData({ queryKey: ["task-timeline", after.root, "lane", "T1"] }, timelineLaneAnswer(after, "T1"));
+  });
+  await waitFor(() => expect(heights()).toHaveLength(3));
+  expect(heights().slice(0, 2)).toEqual(initial);
+  expect(heights()[2]).toBeGreaterThan(initial[1]!);
 });
 
 test("a hold is the line's quiet stretch alone: the row and its section say it, and you set it", () => {
@@ -145,20 +176,20 @@ test("a desktop working row gives its width to the title and keeps its row layou
   expect(title.getAttribute("aria-describedby")).toBe(end.id);
   expect(row.querySelector("[data-slim-words], [data-slim-state]")).toBeNull();
   restOnTitle(row.querySelector("[data-row-label]")!);
-  expect(lineReports(projectTimeHistory(timeHistoryBase(data.tasks.find(item => item.id === "T2")!, data.people, recordNotes(data.people, (data.tasks.find(item => item.id === "T2")!).id)), now)).at(-1)?.event.key).toBe("log:T2:L2");
+  expect(lineReports(projectTimeHistory(timeHistoryBase(data.tasks.find(item => item.id === "T2")!, data.people, recordNotes(data.people, (data.tasks.find(item => item.id === "T2")!).id)), now)).at(-1)?.key).toBe("log:T2:L2");
   expect(document.querySelector("[data-reading-note]")).toBeNull();
 });
 
-test("latest marks keep the descending time and key order, with the first candidate winning equal keys", () => {
+test("latest reports keep the descending time and key order, with the first candidate winning equal keys", () => {
   const data = fixture({ parentResponsible: true });
   const task = data.tasks.find(item => item.id === "T1")!;
   const event = timeHistory(task, data.people, now)!.events[0]!;
-  const mark = (key: string, at: number): MarkAt => ({ event: { ...event, key, at }, display: "pin" });
-  const older = mark("z", now - minute), lowerKey = mark("a", now), winner = mark("z", now), equal = mark("z", now);
-  const marks = [lowerKey, older, winner, equal];
+  const report = (key: string, at: number) => ({ ...event, key, at });
+  const older = report("z", now - minute), lowerKey = report("a", now), winner = report("z", now), equal = report("z", now);
+  const reports = [lowerKey, older, winner, equal];
   const stretches = [{ from: now - minute, to: now, count: 1, wait: null, peak: 1, merged: 0 }];
-  expect(stretchReport(stretches, marks, now, now)).toBe(winner);
-  expect(marks).toEqual([lowerKey, older, winner, equal]);
+  expect(stretchReport(stretches, reports, now, now)).toBe(winner);
+  expect(reports).toEqual([lowerKey, older, winner, equal]);
   expect(stretchReport(stretches, [], now, now)).toBeUndefined();
 });
 

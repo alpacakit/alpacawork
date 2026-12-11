@@ -23,9 +23,10 @@
  * The part of the browser's Navigation API the page uses: the entry it stands on and those of this page it keeps, each
  * by its key, and a move to one by its key. Missing it (an old browser), the page has none of that to go by.
  */
+type NavigationEntry = { key: string; url: string | null };
 type Navigation = {
-  currentEntry: { key: string } | null;
-  entries: () => { key: string }[];
+  currentEntry: NavigationEntry | null;
+  entries: () => NavigationEntry[];
   traverseTo: (key: string) => { finished: Promise<unknown> };
 };
 const navigationApi = (): Navigation | null => {
@@ -35,6 +36,14 @@ const navigationApi = (): Navigation | null => {
 
 /** The key of the step the page stands on, or null without the Navigation API. */
 export const currentStepKey = () => navigationApi()?.currentEntry?.key ?? null;
+
+/** The actual preceding browser entry, when the browser exposes it to this page. */
+export function previousStep() {
+  const navigation = navigationApi();
+  const entries = navigation?.entries() ?? [];
+  const at = entries.findIndex(entry => entry.key === navigation?.currentEntry?.key);
+  return at > 0 ? entries[at - 1] : undefined;
+}
 
 export type Screen = {
   /** Runs an intent's changes of the screen and writes what it then shows into the URL (as `write` says, if it says). */
@@ -97,9 +106,62 @@ function drain() {
   while (!move && waiting.length) apply(waiting.shift()!);
 }
 
+const LOCAL_STEP = "alpacaworkLocalStep";
+type LocalStep = { id: string; from: string | null };
+let localStep: LocalStep | null = null;
+let shownAddress: string | undefined;
+let closingLocalStep = false;
+const localStepListeners = new Set<() => void>();
+
+export const currentLocalStep = () => localStep?.id ?? null;
+export function subscribeLocalStep(listener: () => void) {
+  localStepListeners.add(listener);
+  return () => { localStepListeners.delete(listener); };
+}
+function showLocalStep() {
+  shownAddress = location.href;
+  const next = (history.state?.[LOCAL_STEP] as LocalStep | undefined) ?? null;
+  if (next?.id === localStep?.id) return;
+  localStep = next;
+  closingLocalStep = false;
+  localStepListeners.forEach(listener => listener());
+}
+
+/** An overlay held by the current page occupies one browser entry at the same address. */
+export function openLocalStep(show: (id: string) => void) {
+  navigate(() => {
+    listen();
+    const step = { id: crypto.randomUUID(), from: currentStepKey() };
+    pushStep({ ...history.state, [LOCAL_STEP]: step }, location.href);
+    show(step.id);
+  }, { bound: true });
+}
+export function closeLocalStep(id: string) {
+  navigate(() => {
+    if (localStep?.id !== id || closingLocalStep) return;
+    const back = () => { closingLocalStep = true; goBack(); };
+    if (localStep.from) traverse(localStep.from, undefined, back);
+    else back();
+  }, { bound: true });
+}
+
 /** Writes a step of its own over the current one, or writes over the current one. */
-export function pushStep(state: unknown, url: string | URL) { history.pushState(state, "", url); }
-export function replaceStep(state: unknown, url: string | URL) { history.replaceState(state, "", url); }
+export function pushStep(state: unknown, url: string | URL) {
+  history.pushState(state, "", url);
+  showLocalStep();
+}
+export function replaceStep(state: unknown, url: string | URL) {
+  const sameAddress = new URL(url, location.href).href === location.href;
+  const fields = state as Record<string, unknown> | null;
+  if (localStep && sameAddress) state = { ...fields, [LOCAL_STEP]: localStep };
+  else if (fields?.[LOCAL_STEP]) {
+    const entry = { ...fields };
+    delete entry[LOCAL_STEP];
+    state = entry;
+  }
+  history.replaceState(state, "", url);
+  showLocalStep();
+}
 /** The browser's own Back, asked for by the page (the reader's Back to the place it left). */
 export function goBack() { history.back(); }
 
@@ -122,9 +184,9 @@ export function traverse(key: string, landed?: () => void, failed?: () => void) 
   });
 }
 
-function arrive(done: Move) {
+function arrive(done: Move, pageMoved: boolean) {
   move = null;
-  screen?.show(done.from);
+  if (pageMoved) screen?.show(done.from);
   // The move's own outcome first (a URL opened straight on the surface written without it), then the intents given
   // meanwhile, in turn.
   if (done.landed) apply({ run: done.landed });
@@ -143,11 +205,17 @@ let listening = false;
 function listen() {
   if (listening) return;
   listening = true;
+  shownAddress = location.href;
   addEventListener("popstate", () => {
+    const previous = localStep;
+    const sameAddress = shownAddress === location.href;
+    showLocalStep();
+    const local = sameAddress && previous?.id !== localStep?.id;
     const done = move;
-    if (done && currentStepKey() === done.target) { arrive(done); return; }
+    if (done && currentStepKey() === done.target) { arrive(done, !local); return; }
     move = null;
     waiting.length = 0;
+    if (local) return;
     screen?.show();
     for (const listener of [...personMoves]) listener();
   });

@@ -189,7 +189,7 @@ test("a folded bar opens one menu from ☰ or the name, and reaches the faces, p
     fireEvent.click(document.querySelector("[data-project-trigger]")!);
     const menu = await screen.findByRole("dialog");
     expect(menu.querySelector("[data-project-new]")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: i18n.t("analysis:face.analysis") }));
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("chrome:face.analysis") }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(useViewStore.getState().analysis).not.toBeNull();
     fireEvent.click(opener);
@@ -275,8 +275,7 @@ test("a result says a task asking the user as every screen does, not by its stat
   const memberFailed = taskFixture({ id: "T6", state: "doing", ball: userBall("question", "Lask6", at, { questionId: "Lask6" }) });
   const member = { id: "P6", taskId: "T6", agentId: "A-P6", profileKey: "codex", responsible: false, active: true, revision: 1,
     startedAt: at, endedAt: null, headRunId: null,
-    runtime: { displayState: "attention" as const, reason: "exit" as const, sourceRunIds: [], runningCount: 0, queuedCount: 0, since: null,
-      lastOutputAt: null, activityKind: null, toolName: null } };
+    runtime: { displayState: "attention" as const, reason: "exit" as const, sourceRunIds: [], runningCount: 0, queuedCount: 0, since: null } };
   const value = tree({ tasks: [dto({ id: "T1" }), asking, finished, memberFailed], placements: [member] });
   seedSearch(value.root, "x", ["T2", "T3", "T6"]);
   useViewStore.setState({ query: "x" });

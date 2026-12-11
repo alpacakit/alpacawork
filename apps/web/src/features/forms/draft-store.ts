@@ -5,7 +5,7 @@ import { taskIdSchema } from '@alpacawork/contract';
 import { editProjectedInput, projectInput, remapInputOwnership, type InputEdit } from '@/features/coordinator/editor/input-ownership';
 import { composing } from "@/features/coordinator/editor/lifecycle";
 import { documentSchema } from "@/features/coordinator/editor/document";
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo } from "react";
 import { create } from "zustand";
 import { z } from "zod";
 import { useWorkspaceInfo } from "@/data/queries";
@@ -127,17 +127,18 @@ export function discardDraft(key: string): boolean {
 export function useStoredDraft(operation: string, task: string | null, initial: () => Omit<DraftEntry, "status">) {
   const root = useWorkspaceInfo((info) => info.root);
   const key = draftKey(root, operation, task);
-  // Initialization is synchronous; there is never a second local copy to sync with an effect.
-  const opened = useMemo(() => {
+  // Drawing reads the stored draft, or a fresh one until the opening below stores it; it never writes the store, which
+  // other inputs draw from.
+  const fresh = useMemo((): DraftEntry => ({ ...initial(), status: "editing" }), [key]);
+  // Opened once committed, before the page is painted or anything else (an event, an effect) writes the draft.
+  useLayoutEffect(() => {
     const existing = useDraftStore.getState().entries[key];
     // Opening retained words starts another editing opportunity. An older operation can settle its closed draft,
     // but cannot mark this opening saved (or clear it), even before the person types again.
-    const retained: DraftEntry = !existing || existing.status === "saved" ? { ...initial(), status: "editing" } : existing;
-    const entry = { ...retained, revision: crypto.randomUUID() };
-    writeDrafts({ ...useDraftStore.getState().entries, [key]: entry });
-    return entry;
+    const retained: DraftEntry = !existing || existing.status === "saved" ? fresh : existing;
+    writeDrafts({ ...useDraftStore.getState().entries, [key]: { ...retained, revision: crypto.randomUUID() } });
   }, [key]);
-  const entry = useDraftStore((state) => state.entries[key]) ?? opened;
+  const entry = useDraftStore((state) => state.entries[key]) ?? fresh;
   const unavailable = useDraftStore((state) => state.unavailable);
   const change = (name: string, value: string) => {
     const current = useDraftStore.getState().entries[key];

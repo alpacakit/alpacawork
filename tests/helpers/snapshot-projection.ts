@@ -59,7 +59,7 @@ export function snapshotFrame(tree: ControlTreeDTO, pv: ProjectionVersion): Publ
   const aggregate = createScreenAggregate([...values.values()].map(value => value.contribution),
     new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, null)])));
   return { generation: 'snapshot', pv, applied: 0 as PublishedFrame['applied'], records, derived: id => values.get(id), aggregate,
-    requiredPv: { view: {}, history: {}, page: {}, search: {}, timeline: {} }, patch: null };
+    requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {}, timeline: {} }, patch: null };
 }
 
 /** Read-only adapter for authored History/timeline scenarios; no legacy rules or derived values are accepted. */

@@ -3,6 +3,7 @@ import { constants, closeSync } from 'node:fs';
 import { RUN_FILES } from '@alpacawork/contract/run';
 import { openRunFile } from '@alpacawork/backend/test-dist/runs/files.js';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { RunStore } from '@alpacawork/runs';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { decideTask } from '@alpacawork/backend/test-dist/control/task-decide.js';
@@ -63,6 +64,31 @@ test('the coordinator quoting the user answers the user\'s question', async t =>
   assert.equal(result.outcome.kind, 'answered');
   assert.deepEqual(await quoteOf(w.root, result.task), words);
   assert.deepEqual((await call(url, ['task', 'get', '--task', asked.task, '--include', 'closedQuestions'])).questions.map(q=>q.state), ['answered']);
+});
+
+test('relaying a screen answer records the user as its source without scanning all Runs', async t => {
+  const w = callerWorkspace(t);
+  const asked = await askUser(w.root, w.project, 'codex');
+  const screen = w.screenRun({ words: 'I choose option A', session: 'answer-screen', agent: 'codex', answers: [asked] });
+  const url = await w.start();
+  await w.startScreenRun(url, screen);
+
+  const plan: string[] = [], prepare = DatabaseSync.prototype.prepare;
+  const hook = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+    if (sql.includes("'$.message.answers'") && sql.includes('JOIN runs')) {
+      plan.push(...prepare.call(this, 'EXPLAIN QUERY PLAN ' + sql).all(screen.requestId).map(row => String(row.detail)));
+    }
+    return prepare.call(this, sql);
+  });
+  try {
+    const result = await call(url, ['task', 'answer', '--task', asked.task, '--question', asked.question,
+      '--instruction-file', w.file('answer.md', 'Option A'), '--source-request', screen.requestId], codexConversation('answer-screen'));
+    assert.equal(result.outcome.kind, 'answered');
+    const answer = (await new ControlTaskStore(w.root).get(asked.task)).meta.log.find(entry => entry.id === result.outcome.opId);
+    assert.equal(answer?.answerParts?.source, 'user');
+  } finally { hook.mock.restore(); }
+  t.diagnostic(plan.join('\n'));
+  assert.ok(plan.some(detail => /\bSEARCH r\b/.test(detail)), 'the answer lookup must seek the matching Run');
 });
 
 // The same explicit confirmation must reach ReviewService before and after a newer Run starts.

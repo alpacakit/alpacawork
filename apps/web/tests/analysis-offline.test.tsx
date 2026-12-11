@@ -15,20 +15,24 @@ const cleanup: (() => void)[] = [];
 afterEach(() => { cleanup.splice(0).reverse().forEach(stop => stop()); vi.unstubAllGlobals(); vi.restoreAllMocks(); useConnection.setState({ offline: false }); });
 const listed = indexOf(tree()), index = { ...listed, person: { ...listed.person, settings: 'stored-settings', notices: 'stored-notices' } };
 const finished = { passed: 3, reworked: 1, stopped: 0, doneUnaccepted: 0, accepted: 4, finished: 4, share: null };
+const judgments = { answers: 1, accepts: 4, sendBacks: 2, stops: 0 };
+const waitingForUser = { review: 0, answer: 0 }, waitAges = { under1Day: 0, from1To3Days: 0, from3To7Days: 0, atLeast7Days: 0 };
 const accepted = { leadMedianMs: 60_000, submits: 5, questions: 1, prs: 2, time: { review: 1, answer: 2, ai: 3, other: 4 },
   waits: { away: 0, otherTasks: 0, thisTask: 0 }, answerItems: { total: 0, choice: 0, recommended: 0, recommendable: 0, other: 0, stop: 0, unmatched: 0 }, decisions: { total: 0, unclassifiedInstructions: 0, taken: [], causes: [], aspects: [], by: { user: { taken: [], causes: [], aspects: [] }, ai: { taken: [], causes: [], aspects: [] } } }, questionsReplaced: 0, noQuestions: 0, passedNoQuestions: 0,
   rounds: { first: { ms: 0, tokens: 0 }, later: { ms: 0, tokens: 0 } } };
 const view: AnalysisTasksView = {
   head: { timeZone: 'UTC', today: '2026-11-25', firstDay: '2026-11-25', project: null, period: { from: '2026-11-25', to: '2026-11-25' }, previous: null },
-  counts: { value: finished, previous: null }, accepted: { value: accepted, previous: null }, ever: null,
-  series: { bucket: 'day', points: [{ from: '2026-11-25', to: '2026-11-25', complete: true, counts: finished, accepted }] },
+  counts: { value: finished, previous: null }, accepted: { value: accepted, previous: null }, judgments: { value: judgments, previous: null },
+  waitingForUser: { value: waitingForUser, previous: null }, waitAges: { value: waitAges, previous: null }, ever: null,
+  series: { bucket: 'day', points: [{ from: '2026-11-25', to: '2026-11-25', complete: true, counts: finished, accepted, judgments, waitingForUser, waitAges }] },
   grass: { from: '2026-11-23', finished: [0, 0, 4] }, breakdown: null, activeWork: [], unfinished: { tasks: 0, time: { review: 0, answer: 0 }, waits: { away: 0, otherTasks: 0, thisTask: 0 } },
 };
 const client = () => {
   const made = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   cleanup.push(() => made.clear()); return made;
 };
-const head = view.head, counts = { launches: 1, runMs: 60_000, live: 0, newConversations: 1, tokens: { output: 1, input: 2, cache: 3 }, tokensUnknown: 0, tasks: 1 };
+const head = view.head, counts = { launches: 1, runMs: 60_000, live: 0, newConversations: 1, tokens: { output: 1, input: 2, cache: 3 },
+  tokensUnknown: 0, tasks: 1, wasted: { stopped: 0, stalled: 0 } };
 const row = { id: 'T2', title: 'Fictional task', project: 'P1', outcome: 'passed' as const, finishedAt: '2026-11-25T01:00:00.000Z', value: null };
 const listed_ = { head, total: 1, rows: [row], cursor: null };
 const unit = { head, unit: { ...row, requestedAt: '2026-11-25T00:00:00.000Z', asked: 'T2' }, band: [], marks: [], time: accepted.time,
@@ -46,7 +50,6 @@ test('the analysis read once is kept for offline and drawn again at the next sta
     if (path === '/api/person/notices') return Response.json({ state: null, revision: index.person.notices });
     if (path === '/api/commands/analysis/tasks') return Response.json(view);
     if (path === '/api/commands/analysis/list') return Response.json(listed_);
-    if (path === '/api/commands/analysis/task') return Response.json(unit);
     throw new Error('Unexpected HTTP ' + url);
   });
   vi.stubGlobal('fetch', (url: string) => asked(String(url)));
@@ -55,11 +58,11 @@ test('the analysis read once is kept for offline and drawn again at the next sta
   // The person's own reads come first, as at every start.
   await first.fetchQuery(resources.personalSettings(index.root)); await first.fetchQuery(resources.notices(index.root));
   await first.fetchQuery(options());
-  // A list and one task's values opened once are kept as well.
-  await first.fetchInfiniteQuery(listOptions()); await first.fetchQuery(resources.analysisTask(index.root, 'T2'));
+  // A list opened once is kept as well.
+  await first.fetchInfiniteQuery(listOptions());
   const stop = startReadPersistence(first, listener => onReadEvent(first, listener)); cleanup.push(stop);
   await waitFor(() => expect(storage.read().slots.filter((slot: any) => slot.key[0] === 'analysis-view').map((slot: any) => slot.key[2]).sort())
-    .toEqual(['list', 'task', 'tasks']));
+    .toEqual(['list', 'tasks']));
   stop();
 
   // The next start, with the network cut: what was read stands, and asking again keeps it.
@@ -68,12 +71,11 @@ test('the analysis read once is kept for offline and drawn again at the next sta
   await restoreReadPersistence(next);
   expect(next.getQueryData(options().queryKey)).toEqual(view);
   expect(next.getQueryData(listOptions().queryKey)).toMatchObject({ pages: [listed_] });
-  expect(next.getQueryData(resources.analysisTask(index.root, 'T2').queryKey)).toEqual(unit);
   const observer = new QueryObserver(next, options());
   cleanup.push(observer.subscribe(() => {}));
   await new Promise(resolve => setTimeout(resolve, 50));
   expect(observer.getCurrentResult().data).toEqual(view);
-  expect(asked.mock.calls.filter(([url]) => url.includes('analysis/')).length).toBe(3);
+  expect(asked.mock.calls.filter(([url]) => url.includes('analysis/')).length).toBe(2);
   // Once the workspace has moved on it is still shown, and wants reading again.
   receiveFullIndex(next, { ...index, rev: index.rev + 1 });
   expect(assessRead(next, readQuery(next, options().queryKey)!)).toMatchObject({ display: true, needsRead: true });

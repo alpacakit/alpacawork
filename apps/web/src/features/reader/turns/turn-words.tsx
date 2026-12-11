@@ -3,7 +3,8 @@ import { Trans } from "react-i18next";
 import type { TurnJob, TurnSeat, TurnVerdict } from "@alpacawork/contract";
 import { settlesResult } from "@alpacawork/raw/reasons";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { agentModelName } from "@/domain/agent-label";
+import { UseMark } from "@/components/ui/use-mark";
+import { agentModelName, modelLabel } from "@/domain/agent-label";
 import { causeReason } from "@/domain/run-labels";
 import { sentBack, setAside } from "@/domain/history-turns";
 import { useFeedClock, useFeedWords } from "../feed-context";
@@ -30,7 +31,14 @@ export function shortModel(model: string): string {
   const name = model.slice(model.lastIndexOf("/") + 1);
   return name.split("-").filter(part => /^[a-z]{2,}$/i.test(part)).at(-1) ?? name;
 }
-export const seatModel = (seat: TurnSeat) => !seat.modelId ? "" : agentModelName(seat.modelId, seat.effort, seat.agent ?? "").full;
+const seatModelName = (seat: TurnSeat) => seat.modelId ? agentModelName(seat.modelId, seat.effort, seat.agent ?? "") : undefined;
+export const seatModel = (seat: TurnSeat) => seatModelName(seat)?.full ?? "";
+export function seatModelLabel(seat: TurnSeat, family?: string) {
+  const name = seatModelName(seat);
+  if (!name) return undefined;
+  const label = modelLabel(name.full, [name]);
+  return family ? { ...label, name: family, short: family + label.suffix } : label;
+}
 
 /** What a verdict is to the eye: sent back, set aside, used, or neither (asked to go on, held). */
 export const verdictTone = (verdict: Pick<TurnVerdict, "code">) => !settlesResult(verdict.code) ? "var(--ink)"
@@ -88,12 +96,23 @@ export function EndWord({ end, chained, quiet }: { end: End; chained?: boolean; 
 /** Skills and MCP, named: the mark, what they are, and their names. */
 export function Uses({ skills, mcp }: { skills: readonly string[]; mcp: readonly { name: string; calls: number }[] }) {
   const { reader: t } = useFeedWords();
-  return <>{skills.length > 0 && <Use kind="skill" word={t("turns.skills")} names={skills.join(t("turns.and"))} />}
-    {mcp.length > 0 && <Use kind="mcp" word="MCP" names={mcp.map(each => each.calls > 1 ? `${each.name} ×${each.calls}` : each.name).join(t("turns.and"))} />}</>;
+  return <>{skills.length > 0 && <Use kind="skill" flow="hang" names={skills.join(t("turns.and"))} />}
+    {mcp.length > 0 && <Use kind="mcp" flow="hang" names={mcp.map(each => each.calls > 1 ? `${each.name} ×${each.calls}` : each.name).join(t("turns.and"))} />}</>;
 }
-export const UseMark = ({ kind }: { kind: "skill" | "mcp" }) => <span className="inline-flex h-4.5 flex-none items-center text-option-param"><Icon name={kind === "skill" ? "book" : "plug"} className="size-3.5" /></span>;
-const Use = ({ kind, word, names }: { kind: "skill" | "mcp"; word: string; names: string }) => <span className="inline-flex min-w-0 items-start gap-1 text-soft"><UseMark kind={kind} /><span className="min-w-0">{word} <span className="text-row-words">{names}</span></span></span>;
-
+/**
+ * A skill or MCP where a record names it: its mark, what it is, then its names, or what is known in their place (`said`,
+ * quieter than names), and `then` after a dot. Every record draws it so, by its room: `line` runs on in a line of words,
+ * `hang` wraps its words beside the mark, `one` keeps one line and cuts it.
+ */
+export function Use({ kind, names, said, then, flow, className = "" }: {
+  kind: "skill" | "mcp"; names?: string; said?: string; then?: string; flow: "line" | "hang" | "one"; className?: string;
+}) {
+  const { reader: t } = useFeedWords();
+  const words = <>{kind === "skill" ? t("turns.skills") : "MCP"} {names ? <span className="text-row-words">{names}</span> : said}{then && ` · ${then}`}</>;
+  if (flow === "line") return <span className={`text-soft ${className}`}><UseMark kind={kind} /> {words}</span>;
+  return <span className={`inline-flex min-w-0 gap-1 text-soft ${flow === "hang" ? "items-start" : "items-center"} ${className}`}>
+    <UseMark kind={kind} /><span className={`min-w-0 ${flow === "one" ? "cap-truncate" : ""}`}>{words}</span></span>;
+}
 /** How a Run ended without a result, as its record says: who stopped it, or what went wrong. */
 export type Ending = NonNullable<TurnJob["ending"]>["outcome"];
 /** Stopped on purpose or cancelled before it began: said calmly. Anything else went wrong, and is said as an error is. */

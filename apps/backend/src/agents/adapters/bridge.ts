@@ -4,18 +4,28 @@ import { AGENT_ADAPTERS, type BridgeAdapterId } from '@alpacawork/contract/agent
 import { contextUpdateSchema, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { agentUsageSchema, bridgeModelOutputSchema, type AgentUsage, type BridgeInstruction } from '@alpacawork/contract/agent-bridge';
 import { RUN_FILES } from '@alpacawork/contract/run';
-import { runErrorCauseSchema, type RunFailure } from '@alpacawork/contract/run-failure';
+import { runAvailabilitySchema, type RunFailure } from '@alpacawork/contract/run-failure';
 import { bridgeActivity, ToolResults } from './activity.js';
 import { readRunFile } from '../../runs/files.js';
 import { JsonlReader, MAX_LINE } from '../../runs/readers/jsonl.js';
-import { diagnosticFailure } from '@alpacawork/contract/agent-diagnostics';
+import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { object, resultFile, scanOutput } from './output.js';
 import { catalogContext } from './skills.js';
 import type { AgentAdapter, InputProtocol, LimitsProbe, ModelOutputEvent } from './types.js';
 import type { CompactionOutcome } from '@alpacawork/contract/run-protocol';
 
 // Non-tool items do not attest to external work. Unknown item kinds with a lifecycle require a completion.
-const codexTextItems = new Set(['agent_message', 'agent_configuration', 'reasoning', 'plan']);
+const textItems = new Set(['agent_message', 'agent_configuration', 'reasoning', 'plan']);
+
+function bridgeFailure(error: Record<string, unknown>): RunFailure | undefined {
+  const message = diagnosticMessage(error.message);
+  const cause = runAvailabilitySchema.shape.cause.safeParse(error.cause);
+  if (cause.success) {
+    const resetsAt = runAvailabilitySchema.shape.resetsAt.safeParse(error.resetsAt).data;
+    return { message: message ?? 'Agent unavailable', cause: cause.data, ...resetsAt ? { resetsAt } : {} };
+  }
+  return message !== undefined ? { message } : undefined;
+}
 
 export const bridgeInput: InputProtocol = {
   encode: (id, text, compaction): BridgeInstruction[] =>
@@ -46,18 +56,28 @@ export function bridgeContext(value: unknown): ContextUpdate | null {
   const parsed = contextUpdateSchema.safeParse(row.context);
   return parsed.success ? parsed.data : null;
 }
-function bridgeModelOutput(value: unknown): ModelOutputEvent | null {
+function bridgeModelOutput(value: unknown, followsTools: boolean): ModelOutputEvent | null {
   const row = object(value);
   if (row.type === 'turn.started') return { kind: 'turn_started' };
   if (row.type === 'turn.completed' || row.type === 'turn.failed') return { kind: 'turn_ended' };
   if (row.type !== 'model.output') return null;
   const parsed = bridgeModelOutputSchema.safeParse(row);
-  return parsed.success ? { kind: 'call', tokens: parsed.data.tokens } : null;
+  if (!parsed.success) return null;
+  const { tokens, span } = parsed.data;
+  const startedSecond = span === undefined ? undefined : Math.floor(Date.parse(span.startedAt) / 1000);
+  const endedSecond = span === undefined ? undefined : Math.floor(Date.parse(span.endedAt) / 1000);
+  return { kind: 'call', tokens, followsTools,
+    ...(startedSecond === undefined ? {} : { startedSecond, endedSecond }) };
 }
 /** All bridge built-ins speak this boundary; only codex's known writer-lock exit has a special meaning. */
 export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
+  // These bridges report every tool call's start as it begins and its end, so a failed turn shows whether one was left
+  // unfinished: Codex and Antigravity as items, Copilot, Pi and Grok as tool events. OpenCode reports a tool only once done.
+  const toolEvents = id === 'codex' || id === 'agy' ? 'item' : id === 'copilot' || id === 'pi' || id === 'grok' ? 'tool' : null;
+  // Codex and OpenCode say a call's output count after the call's tools have run, so a tool that just ended is the call's own.
+  const countsFollowTools = id === 'codex' || id === 'opencode';
   return {
-    input: bridgeInput, activity: bridgeActivity, modelOutputReader: () => bridgeModelOutput,
+    input: bridgeInput, activity: bridgeActivity, modelOutputReader: () => value => bridgeModelOutput(value, countsFollowTools),
     contextReader: () => bridgeContext, limits: AGENT_ADAPTERS[id].limits ? bridgeLimits : null,
     skillCatalogContext: input => catalogContext(id, input),
     earlySession(invocation, folder) {
@@ -71,9 +91,10 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
       } catch { return null; }
     },
     read(invocation, folder, exit, collect) {
-      let session: string | null = null, ended: 'completed' | 'failed' | null = null;
-      let usage: AgentUsage | null = null, failure: RunFailure | undefined, invalid = false, invalidDiagnostic = false;
-      let diagnosticSession: string | null = null, compaction: CompactionOutcome | null = null;
+      let session: string | null = null, ended: 'completed' | 'failed' | null = null, turnCompleted = false, unsettled = false;
+      let usage: AgentUsage | null = null, failure: RunFailure | undefined, runFailure: RunFailure | undefined;
+      let invalid = false, invalidDiagnostic = false;
+      let diagnosticSession: string | null = null, diagnosticTurnEnded = false, compaction: CompactionOutcome | null = null;
       const tools = new ToolResults();
       const evidence = collect && (id === 'codex' || id === 'grok' || id === 'copilot' || id === 'pi') ? new UsageEvidence() : null;
       const pending: UsageObservation[] = [];
@@ -93,6 +114,12 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
           else evidence.issue('limit');
           return;
         }
+        // A cut-off belongs to the Run, not to a conversation or a turn: keep it without waiting for either.
+        if (row.type === 'run.cut_off') {
+          const message = diagnosticMessage(row.message);
+          if (message !== undefined) runFailure ??= { message };
+          return;
+        }
         // A bridge says how the compaction its first instruction carried ended, before that instruction's turn.
         if (invocation.compaction !== null && row.type === 'compaction.completed') compaction = { state: 'compacted', message: null };
         if (invocation.compaction !== null && row.type === 'compaction.failed')
@@ -103,29 +130,32 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
         if (diagnosticOwner && row.type === 'thread.started') {
           diagnosticSession = typeof row.thread_id === 'string' ? row.thread_id : null;
           failure = undefined;
+          diagnosticTurnEnded = false;
         } else if (diagnosticOwner && diagnosticSession && (!invocation.session || invocation.session === diagnosticSession) &&
           (row.thread_id == null || row.thread_id === diagnosticSession)) {
-          if (row.type === 'turn.started' || row.type === 'turn.completed') failure = undefined;
-          if (row.type === 'error') failure = diagnosticFailure(row.message);
-          if (row.type === 'turn.failed') {
-            // Each bridge translates its agent's own words for a spent plan or model into `cause`.
-            const error = object(row.error), read = diagnosticFailure(error.message), cause = runErrorCauseSchema.safeParse(error.cause);
-            failure = cause.success ? { message: read?.message ?? 'Agent unavailable', cause: cause.data } : read ?? failure;
-          }
+          // A terminal event owns the failure. Standalone errors have no identity linking them to it.
+          if (row.type === 'turn.started') { failure = undefined; diagnosticTurnEnded = false; }
+          if (row.type === 'turn.completed') { failure = undefined; diagnosticTurnEnded = true; }
+          if (row.type === 'turn.failed') { failure = bridgeFailure(object(row.error)); diagnosticTurnEnded = true; }
+          if (row.type === 'error' && !diagnosticTurnEnded) failure = bridgeFailure(row);
         }
         if (!session && row.type === 'thread.started' && typeof row.thread_id === 'string' && row.thread_id) session = row.thread_id;
         if (row.type === 'thread.started' && row.thread_id !== session) invalid = true;
         if (!session || row.thread_id != null && row.thread_id !== session) return;
-        if (id === 'codex' && (row.type === 'item.started' || row.type === 'item.completed')) {
+        if (toolEvents === 'item' && (row.type === 'item.started' || row.type === 'item.completed')) {
           const item = object(row.item);
-          if (!codexTextItems.has(String(item.type)))
+          if (!textItems.has(String(item.type)))
             tools.observe([{ kind: row.type === 'item.started' ? 'tool_start' : 'tool_end', id: item.id }]);
         }
+        if (toolEvents === 'tool' && (row.type === 'tool.started' || row.type === 'tool.completed'))
+          tools.observe([{ kind: row.type === 'tool.started' ? 'tool_start' : 'tool_end', id: row.id }]);
         if (row.type === 'turn.started') { settleUsage(false); ended = null; usage = null; }
-        if (row.type === 'turn.failed') { settleUsage(false); ended = 'failed'; usage = null; }
+        if (row.type === 'turn.failed') { settleUsage(false); ended = 'failed'; usage = null; if (row.answered === true) turnCompleted = true;
+          if (row.unsettled === true) unsettled = true; }
         if (row.type === 'turn.completed') {
           settleUsage(true);
           ended = 'completed';
+          turnCompleted = true;
           const parsed = agentUsageSchema.safeParse(row.usage);
           usage = parsed.success ? parsed.data : null;
           return diagnosticOwner && (!invocation.session || invocation.session === session);
@@ -133,9 +163,14 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
       });
       settleUsage(false);
       const sameSession = !invalid && (!invocation.session || invocation.session === session);
+      const trusted = !rejection && !invalidDiagnostic;
       const base = { session: sameSession ? session : null, usage: sameSession ? usage : null, usageEvidence: sameSession ? evidence?.finish(rejection) : evidence ? { observations: [], issues: ['session_mismatch' as const] } : undefined, compaction,
-        ...(!rejection && !invalidDiagnostic && diagnosticSession &&
-          (!invocation.session || invocation.session === diagnosticSession) && failure ? { failure, toolsSettled: tools.complete && ended === 'failed' && id === 'codex' } : {}) };
+        ...(trusted && diagnosticSession && (!invocation.session || invocation.session === diagnosticSession) && failure
+          ? { failure } : {}),
+        // A Run's own cut-off explains it when no conversation owns a failure. A session-less Run shows only this.
+        ...(trusted && runFailure ? { runFailure } : {}),
+        // Only a bridge that reports each tool call's start can tell that none was cut off.
+        ...(trusted && sameSession ? { turnCompleted, ...toolEvents ? { toolsSettled: tools.complete && !unsettled } : {} } : {}) };
       if (id === 'codex' && invocation.mode === 'resume' && exit.code === 1 && exit.signal === null) {
         try {
           if (readRunFile(folder, RUN_FILES.stderr, MAX_LINE).toString('utf8').includes('already has an active writer'))

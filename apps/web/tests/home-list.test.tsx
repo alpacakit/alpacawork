@@ -1,11 +1,13 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
+import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
+import { resources } from "../src/data/resources";
 import { TimeTree } from "../src/features/tree/TimeTree";
 import { Reader } from "../src/features/reader/Reader";
 import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace, at, dto, homeFixture, narrowScreen, project, screenData, taskFixture, tree, userBall } from "./fixtures";
+import { TestWorkspace, at, dto, homeFixture, narrowScreen, project, run, screenData, taskFixture, tree, userBall } from "./fixtures";
 import { problemResponse } from "./problem";
 
 /**
@@ -53,6 +55,33 @@ test("a row's summary is the server's: its children finished of all", () => {
     const narrow = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>).container;
     expect(narrow.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe(i18n.t("people:line.children", { done: 1, total: 3 }));
   } finally { phone.restore(); }
+});
+
+test("the In progress heading counts every running agent by its logo with the rows shown or hidden", () => {
+  const profiles = ["claude", "claude-chrome", "claude", "codex", "codex"];
+  const ids = profiles.map((_, i) => `T${i + 1}`);
+  const data = screenData(tree({
+    tasks: ids.map(id => dto({ id, state: "doing" })),
+    home: homeFixture(ids.map(taskId => ({ taskId, section: "doing" }))),
+    runningRuns: Object.fromEntries(ids.map(id => [id, 1])),
+    runs: ids.map((taskId, i) => run(`R${i + 1}`, { taskId, agent: profiles[i], state: "running", endedAt: null })),
+  }));
+  const settings = resources.serverSettings(data.info.root).queryKey;
+  queryClient.setQueryData(settings, before => before && { ...before,
+    agents: { ...before.agents, "claude-chrome": resolveAgentSetting("claude", { adapter: "claude" }) } });
+  const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+  const counts = () => [...container.querySelectorAll('[data-section="doing"] [data-agent]')].map(mark =>
+    [mark.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark"), mark.textContent]);
+  const expected = [["claude", "3"], ["codex", "2"]];
+
+  expect(rowsIn(container, "doing")).toHaveLength(4);
+  expect.soft(counts()).toEqual(expected);
+  fireEvent.click(container.querySelector('[data-group-more="doing"] button')!);
+  expect(rowsIn(container, "doing")).toHaveLength(5);
+  expect.soft(counts()).toEqual(expected);
+  fireEvent.click(container.querySelector('[data-section="doing"] button')!);
+  expect(rowsIn(container, "doing")).toEqual([]);
+  expect(counts()).toEqual(expected);
 });
 
 test("home rows omit the request caption on phone and computer", () => {
@@ -119,7 +148,6 @@ test.each([false, true])("a Waiting row takes the pause look and the section's w
   try {
     const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing", userRequested: true }), dto({ id: "T2", parentId: "T1", state: "todo" })],
       home: homeFixture([{ taskId: "T1", section: "awaited", summary: { done: 0, total: 1 } }]) }));
-    data.info.counts.home.root!.awaited = 1;
     const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
     fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
     const row = container.querySelector('[data-row="T1"]')!;
@@ -142,7 +170,6 @@ test.each([false, true])("a Waiting row says what under it waits on you, the fir
       dto({ id: "T13", parentId: "T1", state: "doing" }), asked("T131", "T13"),
       dto({ id: "T2", state: "doing", userRequested: true }), dto({ id: "T21", parentId: "T2", state: "held" })],
     home: homeFixture([{ taskId: "T1", section: "awaited" }, { taskId: "T2", section: "awaited" }]) }));
-    data.info.counts.home.root!.awaited = 2;
     const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
     fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
     const badge = (id: string) => container.querySelector<HTMLElement>(`[data-row="${id}"] [data-row-awaited]`)!;
@@ -162,7 +189,6 @@ test("a Waiting row says a review of yours before one not yours, and counts only
     dto({ id: "T31", parentId: "T3", state: "waiting" }),
     taskFixture({ id: "T32", parentId: "T3", state: "waiting", ball: userBall("review", "L32", at, { aboutRunId: "R32" }) })],
   home: homeFixture([{ taskId: "T3", section: "awaited" }]) }));
-  data.info.counts.home.root!.awaited = 1;
   const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
   fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
   const badge = container.querySelector<HTMLElement>('[data-row="T3"] [data-row-awaited]')!;
@@ -182,7 +208,6 @@ test("a Waiting row whose first reason is an error says it in the badge's grey, 
   const data = screenData(tree({ tasks: [dto({ id: "T4", state: "doing", userRequested: true }),
     taskFixture({ id: "T41", parentId: "T4", state: "doing", ball: userBall("limit", "K41", at, { count: 2 }) })],
   home: homeFixture([{ taskId: "T4", section: "awaited" }]) }));
-  data.info.counts.home.root!.awaited = 1;
   const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
   fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
   const badge = container.querySelector<HTMLElement>('[data-row="T4"] [data-row-awaited]')!;
@@ -198,7 +223,6 @@ test.each([false, true])("a row in Error takes the error look even while its Tas
     const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing", userRequested: true }),
       taskFixture({ id: "T11", parentId: "T1", state: "doing", ball: userBall("limit", "K1", at, { count: 2 }) })],
     home: homeFixture([{ taskId: "T11", section: "error" }]) }));
-    data.info.counts.home.root!.error = 1;
     const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
     const icon = container.querySelector('[data-row="T11"] [data-icon="error"]');
     expect(icon?.getAttribute("class")).toContain("text-error");

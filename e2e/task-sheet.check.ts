@@ -1,4 +1,5 @@
 import { projectRows } from './fixture/list-rows.ts';
+import { patchTask } from './fixture/task-state.ts';
 import type { Locator, Page } from "@playwright/test";
 import { expect, keepShot, open, settleMotion, test, touch, openAbout, openReference } from "./fixtures.ts";
 
@@ -69,21 +70,28 @@ test("a row opens its task in a sheet over two thirds of the screen; the list be
   await touch(page, [[{ x: 200, y: 280 }], [{ x: 200, y: 230 }], [{ x: 200, y: 160 }], [{ x: 200, y: 120 }]]);
   await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(before);
   await list.evaluate((element) => { element.scrollTop = 0; });
-  // A row pressed behind: the same sheet shows it, and the URL names it, one step on.
+  // A row pressed behind: the same sheet keeps Context, and the URL names the new task, one step on.
+  await openAbout(reader(page));
+  const tab = () => new URL(page.url()).searchParams.get("tab");
   const steps = await page.evaluate(() => history.length);
   const surface = await reader(page).elementHandle();
   await row(page, "T111").tap();
   await expect(shown(page)).toHaveText("T111");
   expect(url(page)).toBe("T111");
+  expect(tab()).toBe("about");
   expect(await page.evaluate(() => history.length)).toBe(steps + 1);
   expect(await reader(page).evaluate((element, earlier) => element === earlier, surface)).toBe(true);
   await page.goBack();
   await expect(shown(page)).toHaveText("T113");
   await page.goForward();
   await expect(shown(page)).toHaveText("T111");
-  // A press on nothing behind it takes it away.
+  // A press on nothing behind it takes it away. The next opening starts in History.
   await page.touchscreen.tap(...await emptyBehind(page));
   await expect(reader(page)).toHaveCount(0);
+  await row(page, "T114").tap();
+  await expect(shown(page)).toHaveText("T114");
+  expect(tab()).toBeNull();
+  await expect(reader(page).locator('[data-reader-entry="task"][aria-current="page"]')).toBeVisible();
 });
 
 test("a task named in the sheet's text is the sheet's next step: the URL names it, Back shows the first, Forward the second", async ({ page, runtime }) => {
@@ -152,4 +160,72 @@ test("a sheet pulled down from the whole screen keeps its top edge while the fin
   expect(await edge()).not.toBe("rgba(0, 0, 0, 0)");
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await session.detach();
+});
+
+test("dragging the detail sheet keeps the reading place and lets Back restore its own place", async ({ page, runtime }) => {
+  patchTask(runtime.root, "T111", { values: { notes: "This fictional field guide describes a sample from the garden.\n\n".repeat(20) } });
+  await openList(page, runtime);
+  await row(page, "T111").tap();
+  await expect(shown(page)).toHaveText("T111");
+  const content = reader(page).locator("[data-reader-content]");
+  const scroll = () => content.evaluate(element => Math.round(element.scrollTop));
+  const context = reader(page).locator("[data-task-about]");
+  await openAbout(reader(page));
+  await page.goBack();
+  await expect(context).toHaveCount(0);
+  await settleMotion(page);
+  const historyPlace = await scroll();
+  await page.goForward();
+  await expect(context).toBeVisible();
+  await settleMotion(page);
+  const contextPlace = await content.evaluate(element => {
+    element.scrollTop = element.scrollHeight;
+    return Math.round(element.scrollTop);
+  });
+  expect(contextPlace).toBeGreaterThan(historyPlace);
+
+  const drag = async () => {
+    const grip = (await sheet(page).locator(":scope > [data-sheet-handle]").boundingBox())!;
+    const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 25);
+    await expect(sheet(page)).toHaveAttribute("data-sheet-held", "");
+  };
+  const release = async () => {
+    await page.waitForTimeout(120); // Let the held grip come to rest before releasing it.
+    await page.mouse.up();
+    await settleMotion(page);
+    await expect(sheet(page)).not.toHaveAttribute("data-sheet-held");
+  };
+  await drag();
+  expect.soft(await scroll()).toBe(contextPlace);
+
+  await page.goBack();
+  await expect(context).toHaveCount(0);
+  await expect.poll(scroll).toBe(historyPlace);
+  await release();
+  expect(await scroll()).toBe(historyPlace);
+
+  // Save a History position that the full-height frame cannot reach while held.
+  const deeperPlace = await content.evaluate(element => {
+    element.scrollTop = element.scrollHeight - element.clientHeight - 120;
+    return Math.round(element.scrollTop);
+  });
+  expect(deeperPlace).toBeGreaterThan(historyPlace);
+  await expect.poll(() => page.evaluate(() => history.state?.readerPosition?.scroll)).toBe(deeperPlace);
+  await page.goForward();
+  await expect(context).toBeVisible();
+  await expect(content).not.toHaveAttribute("data-placing");
+  await content.evaluate(element => { element.scrollTop = 0; });
+  await expect.poll(scroll).toBe(0);
+  await drag();
+  await page.goBack();
+  await expect(context).toHaveCount(0);
+  await expect(content.locator('[data-history-ready="true"]')).toBeAttached();
+  await settleMotion(page, reader(page));
+  await expect.poll(() => content.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThan(deeperPlace);
+  await expect.poll(() => content.evaluate(element => Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop))).toBeLessThanOrEqual(1);
+  await release();
+  await expect.poll(scroll, { timeout: 3000 }).toBe(deeperPlace);
 });

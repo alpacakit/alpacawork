@@ -4,17 +4,43 @@ import { test } from 'node:test';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { analysisChartStart, analysisListInput, analysisTasksInput, analysisUsageInput } from '@alpacawork/contract/analysis';
 import { buckets, calendar, makeHead } from '@alpacawork/backend/test-dist/analysis/calendar.js';
-import { clocks, firstConversations, laterInstructions, launchOf, prLinks, reviewRounds, shareOf, taskOutcome, userQuestions,
+import { clocks, firstConversations, laterInstructions, launchOf, prLinks, reviewRounds, shareOf, taskOutcome, userJudgments, userQuestions, userWaits,
   type RunEvidence } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { runUsageMs } from '@alpacawork/contract';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { warmAnalysisWhenIdle } from '@alpacawork/backend/test-dist/analysis/reads.js';
+import { waitAge, waitAt } from '@alpacawork/backend/test-dist/analysis/waiting.js';
 import { splitWaits } from '@alpacawork/backend/test-dist/analysis/presence.js';
 import { CluesSum } from '@alpacawork/backend/test-dist/analysis/clues.js';
 import { recordedVerdicts } from '@alpacawork/backend/test-dist/control/recorded-verdicts.js';
+import { taskWaste, type TaskNode } from '@alpacawork/backend/test-dist/analysis/facts.js';
 
 const epoch = Date.parse('2026-03-08T05:00:00Z');
 const stamp = (offset: number) => new Date(epoch + offset).toISOString();
+
+test('wasted usage follows current task states up to the project and a stop takes priority', () => {
+  const nodes = new Map<string, Pick<TaskNode, 'kind' | 'state' | 'hold' | 'parent'>>([
+    ['P1', { kind: 'project', state: 'todo', hold: true, parent: null }],
+    ['T2', { kind: 'task', state: 'done', hold: false, parent: 'P1' }],
+    ['T3', { kind: 'task', state: 'doing', hold: false, parent: 'T2' }],
+    ['T4', { kind: 'task', state: 'done', hold: false, parent: 'T3' }],
+  ]);
+  const state = (id: string, stage: TaskNode['state'], hold = false) =>
+    nodes.set(id, { ...nodes.get(id)!, state: stage, hold });
+  assert.equal(taskWaste('T4', nodes), null);
+  state('T3', 'waiting');
+  assert.equal(taskWaste('T4', nodes), 'stalled');
+  state('T2', 'stopped', true);
+  assert.equal(taskWaste('T4', nodes), 'stopped');
+  state('T2', 'done');
+  state('T3', 'doing', true);
+  assert.equal(taskWaste('T4', nodes), 'stalled');
+  state('T3', 'doing');
+  state('T4', 'stopped');
+  assert.equal(taskWaste('T4', nodes), 'stopped');
+  assert.equal(taskWaste('T3', nodes), null);
+});
+
 function event(id: string, kind: TaskLog['kind'], offset: number, fields: Partial<TaskLog> = {}): TaskLog {
   return { id, kind, at: stamp(offset), actor: { kind: 'human' }, fromState: null, toState: null,
     title: null, description: null, ...fields };
@@ -110,6 +136,38 @@ test('stop uses the last real transition and the recorded cause at the local day
   assert.equal(calendar('America/New_York')(Date.parse('2026-03-08T04:59:59.999Z')), '2026-03-07');
 });
 
+test('each user judgment is counted on its action date, independently of the task outcome', () => {
+  const placement = { kind: 'placement', placementId: 'synthetic' } as const;
+  const stage = { version: 1, policyVersion: 'fixture', ruleId: 'fixture', hold: false } as const;
+  const log = [
+    event('q1', 'asked', 1, { actor: placement, askedTo: null, decide: [{ title: 'Pick a color' }] }),
+    event('a1', 'answered', 2, { questionId: 'q1' }),
+    event('q2', 'asked', 3, { actor: placement, askedTo: null, decide: [{ title: 'Pick a shape' }] }),
+    event('instruction', 'request_accepted', 4),
+    event('withdrawn', 'question_withdrawn', 5, { actor: placement, questionId: 'q2', originCauseId: 'instruction' }),
+    event('q3', 'asked', 6, { actor: placement, askedTo: null, decide: [{ title: 'Pick a time' }] }),
+    event('a3', 'answered', 7, { actor: placement, questionId: 'q3' }),
+    event('back', 'review_sent_back', 8, { actor: { kind: 'main', provider: 'codex', conversationId: 'fixture' } }),
+    event('accept', 'review_approved', 9, { fromState: 'waiting', toState: 'done' }),
+    event('redo', 'linked', 10, { fromState: 'done', toState: 'doing' }),
+    event('ai-report', 'reported', 11, { actor: placement, fromState: 'doing', toState: 'done' }),
+    event('accept-again', 'reported', 12, { fromState: 'doing', toState: 'done',
+      stage: { ...stage, action: 'report_done', baseState: 'done' } }),
+    event('hold', 'reported', 13, { fromState: 'doing', toState: 'held',
+      stage: { ...stage, action: 'hold', baseState: 'doing', hold: true } }),
+    event('repeat-hold', 'reported', 14, { fromState: 'held', toState: 'held' }),
+    event('unhold', 'reported', 15, { fromState: 'held', toState: 'stopped',
+      stage: { ...stage, action: 'unhold', baseState: 'stopped' } }),
+    event('linked-stop', 'linked', 16, { fromState: 'doing', toState: 'stopped' }),
+    event('stop', 'reported', 17, { fromState: 'doing', toState: 'stopped' }),
+  ];
+  assert.deepEqual(userJudgments(log, userQuestions(log)).sort((a, b) => a.at - b.at), [
+    { kind: 'answers', at: epoch + 2 }, { kind: 'answers', at: epoch + 4 },
+    { kind: 'sendBacks', at: epoch + 8 }, { kind: 'accepts', at: epoch + 9 },
+    { kind: 'accepts', at: epoch + 12 }, { kind: 'stops', at: epoch + 13 }, { kind: 'stops', at: epoch + 17 },
+  ]);
+});
+
 const run = (extra: Partial<RunEvidence> = {}): RunEvidence => ({
   id: 'R1', task: 'T1', role: 'owner', agent: 'codex', session: { provider: 'codex', id: 'session' },
   launch: { adapter: 'codex', values: { model: 'fictional' } },
@@ -195,6 +253,36 @@ test('periods use civil days, complete calendar buckets, and a minimum share den
   assert.equal(shareOf(9, 9), null);
   assert.equal(shareOf(9, 10), 0.9);
   assert.equal(analysisListInput.safeParse({ set: 'used', period: 'all', value: 'calls', by: 'model', key: 'some-model' }).success, false);
+  assert.equal(analysisListInput.safeParse({ set: 'used', period: 'all', value: 'answers' }).success, false);
+  assert.equal(analysisListInput.safeParse({ set: 'judged', period: 'all', value: 'questions' }).success, false);
+  assert.equal(analysisListInput.safeParse({ set: 'judged', period: 'all', value: 'answer' }).success, false);
+});
+
+test('waiting snapshots share the clocks, keep a continuous wait across kinds and split elapsed days at 1, 3 and 7', () => {
+  const day = 86_400_000, at = (offset: number) => epoch + offset;
+  const log = [
+    event('start', 'linked', 0, { toState: 'doing' }),
+    event('submit', 'reported', day, { toState: 'waiting' }),
+    event('resume', 'linked', 2 * day, { toState: 'doing' }),
+    event('hold', 'reported', 9 * day, { toState: 'held' }),
+    event('unhold', 'reported', 10 * day, { toState: 'doing' }),
+    event('stop', 'reported', 11 * day, { toState: 'stopped' }),
+  ];
+  const ask = (id: string, from: number, accept: boolean, to: number | null = null) =>
+    ({ id, from: at(from), to, accept, answered: false, replacedBy: null, replacedAt: null, parts: null, recommends: [] });
+  const own = [ask('accept', 0, true, at(day))], children = [ask('question', day / 2, false)];
+  const waits = userWaits(log, own, children, epoch);
+  assert.equal(waitAt(waits, at(0))?.kind, 'review');
+  assert.equal(waitAt(waits, at(day))?.kind, 'review');
+  assert.deepEqual(waitAt(waits, at(2 * day)), { kind: 'answer', from: at(2 * day), to: at(9 * day), since: epoch });
+  assert.equal(waitAt(waits, at(9 * day)), undefined);
+  assert.equal(waitAt(waits, at(10 * day))?.since, at(10 * day));
+  assert.equal(waitAt(waits, at(11 * day)), undefined);
+  assert.deepEqual([day - 1, day, 3 * day - 1, 3 * day, 7 * day - 1, 7 * day].map(waitAge),
+    ['under1Day', 'from1To3Days', 'from1To3Days', 'from3To7Days', 'from3To7Days', 'atLeast7Days']);
+  const clock = clocks(log, own, children, [], epoch, at(12 * day), at(12 * day));
+  assert.deepEqual(clock.time, { review: 2 * day, answer: 8 * day, ai: 0, other: 2 * day });
+  assert.deepEqual(clock.waits, [{ from: epoch, to: at(9 * day) }, { from: at(10 * day), to: at(11 * day) }]);
 });
 
 test('PR links use a normalized full repository key', () => {

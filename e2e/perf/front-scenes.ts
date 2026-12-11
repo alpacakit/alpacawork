@@ -475,7 +475,7 @@ try {
           await area.waitFor({ state: 'visible' });
           await settle(page, 800);
           if (scene === 'conversation-history') {
-            await page.locator('[data-earlier="folded"] > button').first().click();
+            await page.locator('[data-earlier-open]').first().click();
             await settle(page, 800);
             if (await page.locator('[data-earlier]').count()) throw new Error('Conversation history entrance did not disappear');
             if (await page.locator('[data-coordinator-turn]').count() < turns) throw new Error('Conversation history did not open');

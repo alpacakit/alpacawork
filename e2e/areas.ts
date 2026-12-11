@@ -59,6 +59,7 @@ export const e2eAreas = {
   "reader-view": [
     "start-order",
     "awaited",
+    "automation-destination",
     "behavior",
     "detail-step",
     "focus-refresh",
@@ -68,7 +69,6 @@ export const e2eAreas = {
     "panel-live-update",
     "pinch-zoom",
     "reader-back",
-    "reader-crossfade",
     "reader-header",
     "reader-auto-swipe",
     "reader-prefetch",
@@ -77,6 +77,7 @@ export const e2eAreas = {
   "history": [
     "working-markdown",
     "working-row-toggle",
+    "waiting-above-work",
     "history",
     "history-party-link",
     "history-position",
@@ -103,7 +104,9 @@ export const e2eAreas = {
   "list": [
     "analysis-first-open",
     "appbar",
+    "day-line",
     "family-panel",
+    "list-row-fade",
     "navigation-resume",
     "presence",
     "project-shelf-core",

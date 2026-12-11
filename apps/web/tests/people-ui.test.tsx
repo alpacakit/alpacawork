@@ -51,7 +51,7 @@ function serve(onRequest: () => Response | Promise<Response>) {
 }
 function openReader(taskId: string, pane: ReaderPane | undefined = undefined, tree?: Given) {
   const selectedPane = pane ?? "task";
-  useViewStore.setState({ selected: taskId, reader: { open: true, pane: selectedPane, returnTo: null } });
+  useViewStore.setState({ selected: taskId, reader: { ...useViewStore.getInitialState().reader, open: true, pane: selectedPane } });
   const data = fixtureScreen(tree);
   return render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
 }
@@ -230,7 +230,7 @@ test("a refused responsible decision reads the latest versions, keeps the profil
   await reopenDecision("responsible","T1");
   await waitFor(() => expect((screen.getByRole("button", { name: "Change" }) as HTMLButtonElement).disabled).toBe(true));
   expect((screen.getByRole("combobox", { name: "Launch profile" }) as HTMLSelectElement).value).toBe("claude");
-  fireEvent.click(screen.getByRole("button", { name: "Read the latest" }));
+  fireEvent.click(screen.getByRole("button", { name: "Load the latest" }));
   await waitFor(() => expect((screen.getByRole("button", { name: "Change" }) as HTMLButtonElement).disabled).toBe(false));
   expect((screen.getByRole("combobox", { name: "Launch profile" }) as HTMLSelectElement).value).toBe("claude");
   fireEvent.click(screen.getByRole("button", { name: "Change" }));
@@ -253,7 +253,7 @@ test("an uncertain responsible decision checks the current placement before anot
   fireEvent.click(screen.getByRole("button", { name: "Change" }));
   await waitFor(() => expect(useWriteIntentStore.getState().entries[intentKey(canonical.root, "responsible", "T1")]?.status).toBe("unconfirmed"));
   await reopenDecision("responsible","T1");
-  fireEvent.click(screen.getByRole("button", { name: "Read the latest" }));
+  fireEvent.click(screen.getByRole("button", { name: "Load the latest" }));
   await waitFor(() => expect(useWriteIntentStore.getState().entries[intentKey(canonical.root, "responsible", "T1")]).toBeUndefined());
   expect(screen.getByRole("button", { name: "Change" })).toBeTruthy();
   expect(fetcher.mock.calls.filter(([url]) => String(url) === "/api/commands/agent/assign")).toHaveLength(1);
@@ -272,8 +272,8 @@ test("a responsible decision closes with a reason when the latest task is no lon
   act(() => openInput({ form: "responsible", taskId: "T1" }));
   fireEvent.click(screen.getByRole("button", { name: "Change" }));
   await reopenDecision("responsible","T1");
-  await screen.findByRole("button", { name: "Read the latest" });
-  fireEvent.click(screen.getByRole("button", { name: "Read the latest" }));
+  await screen.findByRole("button", { name: "Load the latest" });
+  fireEvent.click(screen.getByRole("button", { name: "Load the latest" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Change" })).toBeNull());
   expect(vi.mocked(notify.error)).toHaveBeenCalledWith("This task is no longer available. This form was closed.");
 });
@@ -290,7 +290,7 @@ test("a refused Run close offers a fresh read, then closes with a reason when th
   act(() => useDialogStore.getState().openRun({ runId: "R1" }));
   fireEvent.click(screen.getByRole("button", { name: "Close run" }));
   await waitFor(() => expect((screen.getByRole("button", { name: "Close run" }) as HTMLButtonElement).disabled).toBe(true));
-  fireEvent.click(screen.getByRole("button", { name: "Read the latest" }));
+  fireEvent.click(screen.getByRole("button", { name: "Load the latest" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   // Not a failure (nothing was refused): the Run ended meanwhile, said as information.
   expect(vi.mocked(notify.info)).toHaveBeenCalledWith("This run can no longer be closed. This form was closed.");
@@ -311,7 +311,7 @@ test("a refused Run close can be sent again only after the latest Run is read", 
   act(() => useDialogStore.getState().openRun({ runId: "R1" }));
   fireEvent.click(screen.getByRole("button", { name: "Close run" }));
   await waitFor(() => expect((screen.getByRole("button", { name: "Close run" }) as HTMLButtonElement).disabled).toBe(true));
-  fireEvent.click(screen.getByRole("button", { name: "Read the latest" }));
+  fireEvent.click(screen.getByRole("button", { name: "Load the latest" }));
   await waitFor(() => expect((screen.getByRole("button", { name: "Close run" }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole("button", { name: "Close run" }));
   await waitFor(() => expect(posted()).toHaveLength(2));
@@ -398,7 +398,7 @@ test("a parent change made elsewhere is shown, a move against it is refused, the
   const conflict = { error: { code: "conflict", message: "Task changed; reload before retrying", retry: "reread", detail: { currentTaskHash: "c".repeat(64), currentPlacementRevision: null, currentHeadRunId: null, preserveDraft: true } } };
   let answer = () => json(conflict, 409);
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => String(url) === "/api/commands/task/move" ? answer() : json({ run: "R2", files: [] }));
-  useViewStore.setState({ selected: "T12", reader: { open: true, pane: "task", returnTo: null } });
+  useViewStore.setState({ selected: "T12", reader: { ...useViewStore.getInitialState().reader, open: true } });
   const opened = fixtureScreen();
   const view = render(<TestWorkspace data={opened}><Reader mode="docked" /></TestWorkspace>);
   act(() => openInput({ form: "move", taskId: "T12" }));
