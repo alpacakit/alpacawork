@@ -448,23 +448,30 @@ test('Windows interactive Task Scheduler: headless zero visible windows, gracefu
   const stateFile = join(dir, 'serve-state.json');
   const cleanExitFile = join(dir, 'serve-clean-exit');
   const detachedFile = join(dir, 'detached-run.json');
+  const fakeRun = join(dir, 'fake-run.mjs');
   const fakeServe = join(dir, 'fake-serve.mjs');
+  const errorFile = join(dir, 'fake-serve-error.txt');
+
+  writeFileSync(fakeRun, `
+    import { writeFileSync } from 'node:fs';
+    import { platform } from ${JSON.stringify(coreEntryUrl)};
+    writeFileSync(${JSON.stringify(detachedFile)}, JSON.stringify({
+      pid: process.pid,
+      scope: platform.run.scope(process.pid),
+    }));
+    setInterval(() => {}, 60_000);
+  `);
 
   writeFileSync(fakeServe, `
     import { writeFileSync } from 'node:fs';
     import { platform } from ${JSON.stringify(coreEntryUrl)};
-    const runScript = \`
-      import { writeFileSync } from 'node:fs';
-      import { platform } from ${JSON.stringify(coreEntryUrl)};
-      writeFileSync(${JSON.stringify(detachedFile)}, JSON.stringify({
-        pid: process.pid,
-        scope: platform.run.scope(process.pid),
-      }));
-      setInterval(() => {}, 60_000);
-    \`;
+    process.on('uncaughtException', err => {
+      writeFileSync(${JSON.stringify(errorFile)}, String(err?.stack ?? err));
+      process.exit(1);
+    });
     const runChild = platform.run.spawnDetached(
       process.execPath,
-      ['--input-type=module', '-e', runScript],
+      [${JSON.stringify(fakeRun)}],
       { stdio: 'ignore' },
       ${JSON.stringify(unitName)},
     );
@@ -500,7 +507,17 @@ test('Windows interactive Task Scheduler: headless zero visible windows, gracefu
   assert.equal(platform.service.register(def), true);
   assert.equal(platform.service.start(def), true);
 
-  await until(() => existsSync(stateFile) && existsSync(detachedFile), 'interactive task and detached run started', 20_000);
+  try {
+    await until(() => existsSync(stateFile) && existsSync(detachedFile), 'interactive task and detached run started', 20_000);
+  } catch (err) {
+    const diag = {
+      stateExists: existsSync(stateFile),
+      detachedExists: existsSync(detachedFile),
+      errorText: existsSync(errorFile) ? readFileSync(errorFile, 'utf8') : null,
+      observed: platform.service.observe(def),
+    };
+    throw new Error(`${err instanceof Error ? err.message : String(err)} | diag=${JSON.stringify(diag)}`);
+  }
   await until(() => platform.service.observe(def).running, 'Task Scheduler reports State === Running', 10_000);
 
   const serveInfo = JSON.parse(readFileSync(stateFile, 'utf8')) as { pid: number; runPid: number };
