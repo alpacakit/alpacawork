@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { shellQuote } from '../shell.js';
+import { posixUser } from './posix-boundary.js';
 import type { HostAdapter } from './types.js';
 import { createDefinition, definitionText, removeDefinition, validateService, type ServiceCommand, type ServiceDefinition } from './service-definition.js';
 const xml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -81,6 +83,13 @@ export function createLaunchdService(command: ServiceCommand = (file, args) => s
     return false;
   };
   return {
+    manager: 'launchd',
+    guidance(name, env = process.env, quote = shellQuote) {
+      return { inspect: `launchctl print ${target(name)}\nlog show --last 10m --style compact --predicate 'process == "launchd" AND eventMessage CONTAINS "${name}"'`,
+        start: `launchctl kickstart ${target(name)}`,
+        remove: `launchctl bootout ${quote(target(name))}\nrm -f ${quote(join(posixUser.home(env), 'Library/LaunchAgents', name + '.plist'))}` };
+    },
+    onStop: () => () => {},
     observe,
     register(definition) {
       const state = observe(definition), native = launchdDefinition(definition);

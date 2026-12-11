@@ -1,3 +1,5 @@
+import { release } from 'node:os';
+import { posixCommands, posixFiles, posixPaths, posixUser } from './posix-boundary.js';
 import { execFileSync } from 'node:child_process';
 import { accessSync, constants, readFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
@@ -5,28 +7,32 @@ import type { HostAdapter } from './types.js';
 import { linuxRun } from './linux-process.js';
 import { systemdService } from './systemd-service.js';
 
+function isSandboxed(): boolean {
+  try {
+    const status = readFileSync('/proc/self/status', 'utf8');
+    const seccomp = /^Seccomp:[ \t]*(\d+)$/m.exec(status)?.[1];
+    const noNewPrivs = /^NoNewPrivs:[ \t]*(\d+)$/m.exec(status)?.[1];
+    const capabilities = /^CapEff:[ \t]*([0-9a-fA-F]+)$/m.exec(status)?.[1];
+    // SELinux returns a NUL-terminated initial context before a policy is loaded.
+    const rawProfile = readFileSync('/proc/self/attr/current', 'utf8');
+    const profile = rawProfile.trim();
+    const uidMap = readFileSync('/proc/self/uid_map', 'utf8').trim();
+    const euid = process.geteuid?.();
+    if (euid !== undefined && seccomp !== undefined && noNewPrivs !== undefined && capabilities && profile && uidMap)
+      return euid === 0 || seccomp !== '0' || noNewPrivs !== '0' ||
+        !/^0+$/.test(capabilities) || (profile !== 'unconfined' && rawProfile !== 'kernel\0') ||
+        !/^0\s+0\s+4294967295$/.test(uidMap);
+  } catch { /* An unknown isolation state cannot authorize run control. */ }
+  throw new Error('Cannot determine whether the caller is sandboxed');
+}
+
 export const linuxAdapter: HostAdapter = {
-  posix: {
-    libc: 'libc.so.6',
-  },
-  isSandboxed() {
-    try {
-      const status = readFileSync('/proc/self/status', 'utf8');
-      const seccomp = /^Seccomp:[ \t]*(\d+)$/m.exec(status)?.[1];
-      const noNewPrivs = /^NoNewPrivs:[ \t]*(\d+)$/m.exec(status)?.[1];
-      const capabilities = /^CapEff:[ \t]*([0-9a-fA-F]+)$/m.exec(status)?.[1];
-      // SELinux returns a NUL-terminated initial context before a policy is loaded.
-      const rawProfile = readFileSync('/proc/self/attr/current', 'utf8');
-      const profile = rawProfile.trim();
-      const uidMap = readFileSync('/proc/self/uid_map', 'utf8').trim();
-      const euid = process.geteuid?.();
-      if (euid !== undefined && seccomp !== undefined && noNewPrivs !== undefined && capabilities && profile && uidMap)
-        return euid === 0 || seccomp !== '0' || noNewPrivs !== '0' ||
-          !/^0+$/.test(capabilities) || (profile !== 'unconfined' && rawProfile !== 'kernel\0') ||
-          !/^0\s+0\s+4294967295$/.test(uidMap);
-    } catch { /* An unknown isolation state cannot authorize run control. */ }
-    throw new Error('Cannot determine whether the caller is sandboxed');
-  },
+  target: 'linux-x64-glibc',
+  telemetry: { get os() { return /microsoft/i.test(release()) ? 'wsl' as const : 'linux' as const; }, arch: 'x64' },
+  paths: posixPaths,
+  files: posixFiles,
+  commands: { ...posixCommands, browser: url => ({ command: 'xdg-open', args: [url] }) },
+  user: { ...posixUser, isSandboxed },
   canDecodeImage(absolute) {
     try {
       execFileSync('/usr/bin/ffmpeg', ['-v', 'error', '-xerror', '-i', absolute, '-f', 'null', '-'],

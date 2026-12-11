@@ -1,0 +1,24 @@
+name: Windows host
+
+on:
+  pull_request:
+  push:
+    branches: [windows-host-sol]
+
+permissions:
+  contents: read
+
+jobs:
+  platform:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build and test the Windows adapter as a standard user
+        shell: powershell
+        run: .\scripts\testing\windows\runner.ps1

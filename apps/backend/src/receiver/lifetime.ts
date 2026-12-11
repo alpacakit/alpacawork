@@ -1,3 +1,4 @@
+import { platform } from '@alpacawork/core';
 import { startServer, type ServerOptions } from './server.js';
 
 export async function serveUntilSignal(
@@ -6,19 +7,21 @@ export async function serveUntilSignal(
   publish: (value: unknown) => void,
   options: ServerOptions = {},
 ): Promise<void> {
-  const app = await startServer(root, port, { ...options, installBuiltinAutomations: true });
   let stop!: () => void;
-  const stopped = new Promise<void>((resolve) => {
-    stop = resolve;
-  });
+  const stopped = new Promise<void>(resolve => { stop = resolve; });
+  const unsubscribe = platform.service.onStop(stop);
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
+  let drained = false;
   try {
-    publish({ url: app.url, publicUrl: app.publicUrl, connection: app.connection, root });
-    await stopped;
+    const app = await startServer(root, port, { ...options, installBuiltinAutomations: true });
+    try {
+      publish({ url: app.url, publicUrl: app.publicUrl, connection: app.connection, root });
+      await stopped;
+    } finally { await app.close(); drained = true; }
   } finally {
+    unsubscribe(drained);
     process.off('SIGINT', stop);
     process.off('SIGTERM', stop);
-    await app.close();
   }
 }

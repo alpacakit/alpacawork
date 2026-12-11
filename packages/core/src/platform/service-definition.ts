@@ -6,9 +6,9 @@ import { hasCode } from '../errors.js';
 export type ServiceDefinition = { name: string; executable: string; args: string[]; environment: Record<string, string>; workingDirectory: string };
 export type ServiceObservation = { state: 'unavailable' | 'absent' | 'matching' | 'conflict'; running: boolean; registrationStarts: boolean };
 export type ServiceCommand = (command: string, args: string[]) => { status: number | null; stdout: string; stderr?: string };
-export function validateService(definition: ServiceDefinition): void {
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(definition.name) || !isAbsolute(definition.executable) || !isAbsolute(definition.workingDirectory) ||
-      !isAbsolute(definition.environment.HOME ?? '') || [...definition.args, ...Object.values(definition.environment), definition.executable, definition.workingDirectory].some(value => /[\x00\r\n]/.test(value)) ||
+export function validateService(definition: ServiceDefinition, absolute = isAbsolute): void {
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(definition.name) || !absolute(definition.executable) || !absolute(definition.workingDirectory) ||
+      !absolute(definition.environment.HOME ?? '') || [...definition.args, ...Object.values(definition.environment), definition.executable, definition.workingDirectory].some(value => /[\x00\r\n]/.test(value)) ||
       Object.keys(definition.environment).some(key => !/^[A-Z_][A-Z0-9_]*$/.test(key))) throw new Error('Invalid service definition');
 }
 export function definitionText(path: string): string | null {

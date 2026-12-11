@@ -1,0 +1,46 @@
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { openSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { platform } from './dist/index.js';
+
+const [action, path, extra] = process.argv.slice(2);
+const write = value => writeFileSync(path, value);
+if (action === 'lock') {
+  const fd = openSync(path, 'r+');
+  const locked = extra === 'shared' ? platform.files.trySharedLock(fd) : platform.files.tryLock(fd);
+  process.send({ locked });
+  setInterval(() => {}, 1000);
+} else if (action === 'manager') {
+  await platform.run.claimManagerLock();
+  write('owned');
+  setInterval(() => {}, 1000);
+} else if (action === 'tree' || action === 'child') {
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), action === 'tree' ? 'child' : 'grandchild', path],
+    { detached: true, windowsHide: true, stdio: 'ignore' });
+  child.unref();
+  writeFileSync(path + '.' + action, String(process.pid));
+  setInterval(() => {}, 1000);
+} else if (action === 'grandchild') {
+  writeFileSync(path + '.' + action, String(process.pid));
+  setInterval(() => {}, 1000);
+} else if (action === 'share') {
+  const require = createRequire(import.meta.url);
+  const kernel = require('koffi').load('kernel32.dll');
+  const open = kernel.func('intptr_t CreateFileW(str16, uint32_t, uint32_t, void *, uint32_t, uint32_t, intptr_t)');
+  const close = kernel.func('int CloseHandle(intptr_t)');
+  const handle = open(path, 0x80000000, 1, null, 3, 0x80, 0);
+  if (handle === -1 || handle === -1n) throw new Error('Cannot open the sharing fixture');
+  process.send('locked');
+  process.once('disconnect', () => setTimeout(() => close(handle), 500));
+} else if (action === 'service') {
+  const unsubscribe = platform.service.onStop(() => {
+    write('drained');
+    unsubscribe(true);
+    clearInterval(keepAlive);
+  });
+  const keepAlive = setInterval(() => {}, 1000);
+  if (process.send) process.send('listening');
+} else {
+  throw new Error(`Unexpected fixture action: ${action}`);
+}

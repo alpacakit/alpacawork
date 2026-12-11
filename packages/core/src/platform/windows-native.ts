@@ -1,0 +1,51 @@
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+type Koffi = typeof import('koffi');
+const require = createRequire(import.meta.url);
+let ffi: Koffi | undefined;
+export const koffi = () => ffi ??= require('koffi') as Koffi;
+export const koffiEntry = () => require.resolve('koffi');
+const libraries = new Map<string, import('koffi').LibraryHandle>();
+export function native(library: string) {
+  let handle = libraries.get(library);
+  if (!handle) { handle = koffi().load(library); libraries.set(library, handle); }
+  return handle;
+}
+
+export type Handle = number | bigint;
+let kernel: ReturnType<typeof loadKernel> | undefined;
+export const kernel32 = () => kernel ??= loadKernel();
+function loadKernel() {
+  const dll = native('kernel32.dll');
+  return {
+    error: dll.func('uint32_t GetLastError()'),
+    close: dll.func('int CloseHandle(intptr_t)'),
+    wait: dll.func('uint32_t WaitForSingleObject(intptr_t, uint32_t)'),
+  };
+}
+
+const errno: Record<number, string> = {
+  2: 'ENOENT', 3: 'ENOENT', 5: 'EACCES', 6: 'EBADF', 32: 'EBUSY', 80: 'EEXIST', 183: 'EEXIST',
+};
+export function windowsError(operation: string, win32 = kernel32().error()): Error {
+  return Object.assign(new Error(`${operation}: Windows error ${win32}`), { win32, code: errno[win32] ?? `WIN32_${win32}` });
+}
+export function check<T extends Handle>(value: T, operation: string): T {
+  if (value === 0 || value === 0n || value === -1 || value === -1n) throw windowsError(operation);
+  return value;
+}
+export function pause(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+export const systemExecutable = (name: string) => join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', name);
+export function powerShell(script: string, env: NodeJS.ProcessEnv = process.env) {
+  const encoded = Buffer.from("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ErrorActionPreference='Stop'; " + script, 'utf16le').toString('base64');
+  const result = spawnSync(systemExecutable('WindowsPowerShell/v1.0/powershell.exe'),
+    ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+    { env, encoding: 'utf8', windowsHide: true, timeout: 8000 });
+  if (result.error) throw result.error;
+  return result;
+}

@@ -1,11 +1,11 @@
 import type { ServiceDefinition, ServiceObservation } from './service-definition.js';
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
-import type { LibraryHandle } from 'koffi';
+import type { HostTarget } from './targets.js';
 
-type PosixAbi = {
-  libc: string;
-
-};
+export type Environment = Readonly<NodeJS.ProcessEnv>;
+export type CommandPlan = { command: string; args: string[]; env: NodeJS.ProcessEnv; windowsVerbatimArguments?: boolean };
+export type FilePolicy = { directory?: boolean; private?: boolean };
+export type ProcessRow = { pid: number; pgid: number; state: string; command: string };
 
 /** One live process incarnation; age is measured by the host, never by wall-clock subtraction in the manager. */
 export type RunProcess = { pid: number; parent: number; session: number; started: string; ageMs: number };
@@ -17,8 +17,49 @@ export type RunProcess = { pid: number; parent: number; session: number; started
 export type FolderDialog = { command: string; args: string[]; cancelled(status: number | null, stderr: string): boolean };
 
 export type HostAdapter = {
-  posix: PosixAbi;
-  isSandboxed(libc: LibraryHandle): boolean;
+  target: HostTarget;
+  telemetry: { os: 'linux' | 'wsl' | 'darwin'; arch: 'x64' | 'arm64' } | null;
+  user: {
+    home(env?: Environment): string;
+    owner(): string;
+    owns(path: string, policy?: FilePolicy): boolean;
+    isSandboxed(): boolean;
+  };
+  paths: {
+    isAbsolute(path: string): boolean;
+    normalize(path: string): string;
+    same(a: string, b: string): boolean;
+    contains(directory: string, path: string): boolean;
+    validName(name: string): boolean;
+    sameName(a: string, b: string): boolean;
+  };
+  files: {
+    tryLock(fd: number): boolean;
+    trySharedLock(fd: number): boolean;
+    unlock(fd: number): void;
+    syncFile(fd: number): void;
+    syncDirectory(path: string): void;
+    replace(source: string, destination: string): void;
+    /** Publish a completed file without replacing an existing destination. */
+    publish(source: string, destination: string): void;
+    /** Reject a link or reparse point in the final component. The caller owns the parent path. */
+    openNoFollow(path: string, flags: number, mode?: number): number;
+    linkDirectory(target: string, path: string): void;
+    releasePointer: {
+      read(path: string): string | null;
+      write(path: string, release: string): void;
+    };
+  };
+  commands: {
+    path(env: Environment): string;
+    readonly pathDelimiter: string;
+    find(command: string, env: Environment, cwd?: string): string[];
+    plan(executable: string, args: readonly string[], env?: Environment): CommandPlan;
+    npmDirectory(prefix: string): string;
+    browser(url: string): { command: string; args: string[] } | null;
+    childEnvironment(env: Environment, inherited?: Environment): NodeJS.ProcessEnv;
+    quote(value: string): string;
+  };
   /** Native decode only; the caller owns format and container validation. */
   canDecodeImage(absolute: string): boolean;
   /**
@@ -32,6 +73,12 @@ export type HostAdapter = {
      * or restarting serve does not stop it; the host names it `unit` where it has such a name.
      */
     spawnDetached(command: string, args: readonly string[], options: SpawnOptions, unit?: string): ChildProcess;
+    /** Start a manager and confirm the child owns the borrowed lock before allowing the caller to close it. */
+    spawnManager(command: string, args: readonly string[], options: SpawnOptions, lock: number, unit: string): Promise<ChildProcess>;
+    /** Establish ownership of inherited fd 3 before publishing any manager evidence. */
+    claimManagerLock(): Promise<void>;
+    /** One live process snapshot in the same group coordinates as signalGroup. */
+    groupMembers(group: number): ProcessRow[];
     /** True on delivery (or a live probe), false when stopped; refused delivery throws with its cause. */
     signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean;
     /**
@@ -57,6 +104,11 @@ export type HostAdapter = {
   };
   /** The user's service manager that keeps serve running (systemd user units, launchd agents). */
   service: {
+    readonly manager: string;
+    /** Shell commands for inspecting, starting and removing this host's native registration. */
+    guidance(name: string, env?: Environment, quote?: (value: string) => string): { inspect: string; start: string; remove: string };
+    /** Install the cooperative stop listener, if the service manager needs one. */
+    onStop(stop: () => void): (drained?: boolean) => void;
     observe(definition: ServiceDefinition): ServiceObservation;
     /** Called only when the switch has selected its target; registration may start it. */
     register(definition: ServiceDefinition): boolean;

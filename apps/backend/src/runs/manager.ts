@@ -1,7 +1,7 @@
 /** Observes one invocation. No control DB, settings, credential key, scheduler or reply routing is reachable here. */
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { fstatSync,lstatSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { bootIdentity, digestBytes, platform, processIdentity, publishImmutable } from '@alpacawork/core';
 import { RUN_FILES } from '@alpacawork/contract/run';
 import type { LaunchSnapshot, RunCommand } from '@alpacawork/contract/run-protocol';
@@ -34,7 +34,7 @@ export async function manageRun(root: string, id: string, attempt: string): Prom
 }
 async function observeRun(root: string, id: string, attempt: string): Promise<void> {
   // fd 3's ownership starts before this entry. It must never be inherited by the agent.
-  if (!fstatSync(3).isFile()) throw new Error('Manager lock fd 3 is missing');
+  await platform.run.claimManagerLock();
   const snapshot = readLaunch(root, id, attempt), identity = identityOf(snapshot);
   // Serve reserves a coordinator's turn, and only it, without a Run credential; this process reads no Run record.
   const coordinator = snapshot.credential === null;

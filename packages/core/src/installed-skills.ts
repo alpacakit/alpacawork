@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { hasCode } from './errors.js';
 import { strictJson } from './json.js';
-import { tryLock } from './posix.js';
+import { tryLock } from './platform/index.js';
 
 /** Current distribution; retained installations may also contain private add-ons. */
 export const BUNDLED_SKILL_NAMES = ['alpacawork', 'alpacawork-betterquality', 'alpacawork-modelpickoptimizer'] as const;

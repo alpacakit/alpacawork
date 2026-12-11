@@ -346,11 +346,10 @@ export async function launch(store: RunStore, decision: SettleDecision, options:
           publishCommands(store, true);
           writeSync(logFd, JSON.stringify({ release: snapshot.release, entry: snapshot.entry, version: snapshot.version }) + '\n');
           if (!statSync(script).isFile()) throw new Error(`Manager entry is not a file: ${script}`);
-          const child = platform.run.spawnDetached(process.execPath, [script, store.root, item.id, snapshot.attemptId], {
-            stdio: ['ignore', logFd, logFd, item.lockFd],
+          const child = await platform.run.spawnManager(process.execPath, [script, store.root, item.id, snapshot.attemptId], {
+            stdio: ['ignore', logFd, logFd],
             env: { ...agentEnvironment(process.env, process.env.PATH ?? '', snapshot.server ?? undefined, snapshot.invocation.launch.env) },
-          }, processUnit(store.root, item.id));
-          await new Promise<void>((resolve, reject) => { child.once('error', reject); child.once('spawn', resolve); });
+          }, item.lockFd, processUnit(store.root, item.id));
           if (child.pid === undefined) throw new Error('Manager did not receive a pid');
           child.unref(); result.launched.push(item.id);
           closeLaunches([item]);

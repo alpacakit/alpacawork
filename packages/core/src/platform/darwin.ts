@@ -1,3 +1,5 @@
+import { posixLibc } from './posix-locks.js';
+import { posixCommands, posixFiles, posixPaths, posixUser } from './posix-boundary.js';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,16 +9,20 @@ import { posixRun } from './posix-process.js';
 import { launchdService } from './launchd-service.js';
 
 
+function isSandboxed(): boolean {
+  const result = posixLibc().func('int sandbox_check(int pid, const char *operation, int type)')(process.pid, null, 0);
+  if (result === 1) return true;
+  if (result === 0) return false;
+  throw new Error('Cannot determine whether the caller is sandboxed');
+}
+
 export const darwinAdapter: HostAdapter = {
-  posix: {
-    libc: '/usr/lib/libSystem.B.dylib',
-  },
-  isSandboxed(libc) {
-    const result = libc.func('int sandbox_check(int pid, const char *operation, int type)')(process.pid, null, 0);
-    if (result === 1) return true;
-    if (result === 0) return false;
-    throw new Error('Cannot determine whether the caller is sandboxed');
-  },
+  target: 'darwin-arm64',
+  telemetry: { os: 'darwin', arch: 'arm64' },
+  paths: posixPaths,
+  files: posixFiles,
+  commands: { ...posixCommands, browser: url => ({ command: '/usr/bin/open', args: [url] }) },
+  user: { ...posixUser, isSandboxed },
   canDecodeImage(absolute) {
     const scratch = mkdtempSync(join(tmpdir(), 'alpacawork-report-image-'));
     try {

@@ -1,0 +1,108 @@
+import { fstatSync, constants, readFileSync, renameSync, symlinkSync } from 'node:fs';
+import { isAbsolute, resolve } from 'node:path';
+import { hasCode } from '../errors.js';
+import { fileOperations, releaseName, writePointer } from './files.js';
+import { check, kernel32, native, pause, windowsError } from './windows-native.js';
+import type { HostAdapter } from './types.js';
+
+let api: ReturnType<typeof load> | undefined;
+function load() {
+  const kernel = native('kernel32.dll'), uv = native(process.execPath);
+  return {
+    handle: uv.func('intptr_t uv_get_osfhandle(int)'),
+    fd: uv.func('int uv_open_osfhandle(intptr_t)'),
+    lock: kernel.func('int LockFileEx(intptr_t, uint32_t, uint32_t, uint32_t, uint32_t, void *)'),
+    unlock: kernel.func('int UnlockFileEx(intptr_t, uint32_t, uint32_t, uint32_t, void *)'),
+    open: kernel.func('intptr_t CreateFileW(str16, uint32_t, uint32_t, void *, uint32_t, uint32_t, intptr_t)'),
+    attributes: kernel.func('int GetFileInformationByHandleEx(intptr_t, int, void *, uint32_t)'),
+    truncate: kernel.func('int SetEndOfFile(intptr_t)'),
+  };
+}
+
+/** Byte ranges past EOF keep Windows' mandatory locks away from the file's contents. */
+function position(byte: 0 | 1): Buffer {
+  const overlap = Buffer.alloc(32); // OVERLAPPED x64
+  overlap.writeUInt32LE(byte, 16);
+  overlap.writeUInt32LE(1, 20);
+  return overlap;
+}
+function lockByte(fd: number, byte: 0 | 1, exclusive: boolean): boolean {
+  const win = api ??= load();
+  const handle = check(win.handle(fd), 'uv_get_osfhandle');
+  const flags = 1 | (exclusive ? 2 : 0); // FAIL_IMMEDIATELY, EXCLUSIVE_LOCK
+  if (win.lock(handle, flags, 0, 1, 0, position(byte))) return true;
+  const code = kernel32().error();
+  if (code === 33) return false; // ERROR_LOCK_VIOLATION
+  throw windowsError('LockFileEx', code);
+}
+function unlockByte(fd: number, byte: 0 | 1): void {
+  const win = api ??= load();
+  check(win.unlock(check(win.handle(fd), 'uv_get_osfhandle'), 0, 1, 0, position(byte)), 'UnlockFileEx');
+}
+function tryLock(fd: number, exclusive: boolean): boolean {
+  if (!lockByte(fd, 0, exclusive)) return false;
+  let acquired = false;
+  try {
+    if (!lockByte(fd, 1, exclusive)) return false;
+    unlockByte(fd, 1);
+    acquired = true;
+    return true;
+  } finally { if (!acquired) unlockByte(fd, 0); }
+}
+
+/** The child holds byte 1 while the parent still owns byte 0. A fresh observer needs access to both. */
+export function claimTransferredLock(fd: number): void {
+  if (!fstatSync(fd).isFile() || !lockByte(fd, 1, true)) throw new Error('Cannot claim the manager lock');
+}
+
+function openNoFollow(path: string, flags: number): number {
+  const win = api ??= load();
+  const write = Boolean(flags & (constants.O_WRONLY | constants.O_RDWR));
+  const read = !(flags & constants.O_WRONLY);
+  const append = Boolean(flags & constants.O_APPEND);
+  const access = ((read ? 0x80000000 : 0) | (write ? append ? 0x4 : 0x40000000 : 0)) >>> 0;
+  const create = flags & constants.O_CREAT ? (flags & constants.O_EXCL ? 1 : 4) : 3;
+  const handle = check(win.open(resolve(path), access, 7, null, create, 0x00200000, 0), 'CreateFileW'); // OPEN_REPARSE_POINT
+  let adopted = false;
+  try {
+    const attributes = Buffer.alloc(8);
+    check(win.attributes(handle, 9, attributes, attributes.length), 'GetFileInformationByHandleEx');
+    if (attributes.readUInt32LE() & 0x400)
+      throw Object.assign(new Error(`Refusing a reparse point: ${path}`), { code: 'ELOOP' });
+    if (flags & constants.O_TRUNC) check(win.truncate(handle), 'SetEndOfFile');
+    const fd = win.fd(handle);
+    if (fd < 0) throw new Error('uv_open_osfhandle could not allocate a descriptor');
+    adopted = true;
+    return fd;
+  } finally { if (!adopted) kernel32().close(handle); }
+}
+
+export const windowsFiles: HostAdapter['files'] = {
+  ...fileOperations,
+  tryLock: fd => tryLock(fd, true),
+  trySharedLock: fd => tryLock(fd, false),
+  unlock: fd => unlockByte(fd, 0),
+  syncDirectory() {},
+  replace(source, destination) {
+    const deadline = performance.now() + 1500;
+    for (;;) {
+      try { renameSync(source, destination); return; }
+      catch (error) {
+        if ((!hasCode(error, 'EPERM') && !hasCode(error, 'EBUSY')) || performance.now() >= deadline) throw error;
+        pause(25);
+      }
+    }
+  },
+  openNoFollow,
+  linkDirectory: (target, path) => {
+    if (!isAbsolute(target)) throw new Error('A junction requires an absolute target');
+    symlinkSync(target, path, 'junction');
+  },
+  releasePointer: {
+    read(path) {
+      try { return releaseName(readFileSync(path, 'utf8').replace(/\n$/, '')); }
+      catch (error) { if (hasCode(error, 'ENOENT')) return null; throw error; }
+    },
+    write(path, release) { writePointer(path, releaseName(release) + '\n', windowsFiles); },
+  },
+};

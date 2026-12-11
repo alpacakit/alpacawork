@@ -1,4 +1,5 @@
 import { execFileSync, spawn, type SpawnOptions } from 'node:child_process';
+import { fstatSync } from 'node:fs';
 import { hasCode } from '../errors.js';
 import type { RunProcess, HostAdapter } from './types.js';
 
@@ -35,6 +36,14 @@ export function processDescendants<T extends { pid: number; parent: number }>(ro
   return rows.filter(row => owned.has(row.pid));
 }
 
+export async function spawnInheritedManager(run: Pick<HostAdapter['run'], 'spawnDetached'>, command: string,
+  args: readonly string[], options: SpawnOptions, lock: number, unit: string) {
+  const stdio = Array.isArray(options.stdio) ? options.stdio : [options.stdio, options.stdio, options.stdio];
+  const child = run.spawnDetached(command, args, { ...options, stdio: [...stdio, lock] }, unit);
+  await new Promise<void>((resolve, reject) => { child.once('error', reject); child.once('spawn', resolve); });
+  return child;
+}
+
 /**
  * A detached POSIX child leads a process group, which can outlive its manager. launchd stops only a job's own
  * process group, so on macOS this also outlives serve's job; `unit` has nothing more to do.
@@ -43,6 +52,13 @@ export const posixRun: HostAdapter['run'] = {
   spawnDetached(command: string, args: readonly string[], options: SpawnOptions) {
     return spawn(command, [...args], { ...options, detached: true });
   },
+  spawnManager(command, args, options, lock, unit) {
+    return spawnInheritedManager(this, command, args, options, lock, unit);
+  },
+  async claimManagerLock() {
+    if (!fstatSync(3).isFile()) throw new Error('Manager lock fd 3 is missing');
+  },
+  groupMembers: group => processRows().filter(p => p.pgid === group && isLiveProcess(p)),
   signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
     if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error(`Invalid process group: ${pid}`);
     try { process.kill(-pid, signal); return true; }

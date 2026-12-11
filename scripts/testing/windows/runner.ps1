@@ -1,0 +1,46 @@
+$ErrorActionPreference = 'Stop'
+$tag = 'awtest-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+$kit = Join-Path "$env:SystemDrive\" $tag
+$account = $null
+$process = $null
+$nodeSource = (Get-Command node.exe).Source
+
+function Grant-Access([string]$path, [string]$permission) {
+    & icacls.exe $path /grant:r "*${sid}:(OI)(CI)$permission" | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Cannot grant access to $path" }
+}
+
+try {
+    New-Item -ItemType Directory -Path $kit | Out-Null
+    Copy-Item -Path packages/core/src, packages/core/tsconfig.json, packages/core/package.json -Destination $kit -Recurse
+    Copy-Item -Path "$PSScriptRoot\*.mjs", "$PSScriptRoot\user.ps1" -Destination $kit
+    & npm.cmd install --prefix $kit --no-audit --no-fund --no-package-lock typescript@5.9.3 @types/node@24.10.0
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot install core build dependencies' }
+    & $nodeSource "$kit\node_modules\typescript\bin\tsc" -p "$kit\tsconfig.json"
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot build core' }
+    Copy-Item -LiteralPath $nodeSource -Destination "$kit\node.exe"
+    Copy-Item -LiteralPath "$(Split-Path -Parent $nodeSource)\node_modules\npm" -Destination "$kit\node_modules\npm" -Recurse
+
+    $password = ConvertTo-SecureString ('aA!9-' + [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
+    $account = New-LocalUser -Name $tag -Password $password -Description 'Temporary Windows platform test user'
+    $sid = $account.SID.Value
+    $users = Get-LocalGroup -SID 'S-1-5-32-545'
+    if (-not (Get-LocalGroupMember -Group $users | Where-Object { $_.SID.Value -eq $sid })) {
+        Add-LocalGroupMember -Group $users -Member $account
+    }
+    Grant-Access $kit 'RX'
+    $data = Join-Path $kit 'fixtures'
+    New-Item -ItemType Directory -Path $data | Out-Null
+    Grant-Access $data 'M'
+    $args = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $kit\user.ps1 -ExpectedSid $sid -Data $data"
+    $credential = [pscredential]::new("$env:COMPUTERNAME\$tag", $password)
+    $process = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $args -WorkingDirectory $kit `
+        -Credential $credential -LoadUserProfile -PassThru
+    if (!$process.WaitForExit(120000)) { throw 'Standard-user tests timed out' }
+    if ($process.ExitCode -ne 0) { throw "Standard-user tests exited with $($process.ExitCode)" }
+} finally {
+    if ($process -and !$process.HasExited) { $process.Kill(); $null = $process.WaitForExit(5000) }
+    if ($data -and (Test-Path -LiteralPath "$data\tests.log")) { Get-Content -Encoding UTF8 -LiteralPath "$data\tests.log" }
+    if ($account) { Remove-LocalUser -Name $tag }
+    if (Test-Path -LiteralPath $kit) { Remove-Item -LiteralPath $kit -Force -Recurse }
+}

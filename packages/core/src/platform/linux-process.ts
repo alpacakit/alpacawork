@@ -111,6 +111,9 @@ export const linuxRun: HostAdapter['run'] = {
     return spawn('systemd-run', ['--user', '--scope', '--quiet', '--collect', `--unit=${unit}`, '--',
       '/usr/bin/env', '-u', 'INVOCATION_ID', `${UNIT}=${unit}`, path, ...args], { ...options, detached: true });
   },
+  spawnManager: posixRun.spawnManager,
+  claimManagerLock: posixRun.claimManagerLock,
+  groupMembers: posixRun.groupMembers,
   signalGroup: posixRun.signalGroup,
   commandProcesses(root, scope) {
     clockTicks ??= Number(execFileSync('getconf', ['CLK_TCK'], { encoding: 'utf8', timeout: 5000 }).trim());

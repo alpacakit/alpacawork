@@ -1,4 +1,4 @@
-import { isLiveProcess, platform, processGroupState, processRows, watchProcessGroup } from '@alpacawork/core';
+import { platform, processGroupState, watchProcessGroup } from '@alpacawork/core';
 import { setTimeout as delay } from 'node:timers/promises';
 
 /** One TERM→grace→KILL sequence, advanced by the caller's observations; each signal is due once. */
@@ -40,6 +40,6 @@ export function terminateRecordedGroup(identity: Parameters<typeof processGroupS
   return terminateGroup(identity.group, () => {
     const state = observe();
     // POSIX may retain group IDs while an external reaper still holds zombies.
-    return state !== 'gone' && !processRows().some(row => row.pgid === identity.group && isLiveProcess(row)) ? 'gone' : state;
+    return state !== 'gone' && !platform.run.groupMembers(identity.group).length ? 'gone' : state;
   }, graceMs);
 }
