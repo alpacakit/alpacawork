@@ -1,5 +1,6 @@
+import { promisify } from 'node:util';
 import { once } from 'node:events';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -57,6 +58,12 @@ async function ready(child) {
   }
 }
 
+async function smokeWindow(pid) {
+  const { stdout } = await promisify(execFile)(process.env.COMPARISON_WINDOW_CHECK, [String(pid)], { timeout: 27_000 });
+  console.log(stdout.trim());
+  return null;
+}
+
 try {
   for (const [name, path] of Object.entries(privateEnv)) {
     if (name !== 'PATH') mkdirSync(path);
@@ -84,7 +91,7 @@ try {
     app.exit.then(status => ({ ...status, process: engine })),
     server.exit.then(status => ({ ...status, process: 'synthetic server' })),
     once(session.signal, 'abort').then(() => null),
-    ...(smoke ? [delay(8_000, null, { ref: false })] : []),
+    ...(smoke ? [smokeWindow(app.child.pid)] : []),
   ]);
   if (outcome && (smoke || outcome.process !== engine || outcome.code !== 0)) {
     throw new Error(`${outcome.process} stopped: ${outcome.error ?? outcome.signal ?? outcome.code}`);

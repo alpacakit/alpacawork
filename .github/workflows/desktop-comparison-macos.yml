@@ -59,6 +59,8 @@ jobs:
           ditto -c -k --keepParent "$kit" "$RUNNER_TEMP/alpacawork-desktop-comparison.zip"
           ditto -x -k "$RUNNER_TEMP/alpacawork-desktop-comparison.zip" "$RUNNER_TEMP/extracted"
           kit="$RUNNER_TEMP/extracted/alpacawork-desktop-comparison"
+          swiftc scripts/desktop-comparison/window.swift -o "$RUNNER_TEMP/comparison-window-check"
+          export COMPARISON_WINDOW_CHECK="$RUNNER_TEMP/comparison-window-check"
           "$kit/Open Electron.command" --smoke
           "$kit/Open Tauri.command" --smoke
 

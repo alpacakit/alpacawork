@@ -33,7 +33,7 @@ app.setPath('sessionData', process.env.ALPACA_COMPARISON_PROFILE);
 await import('./electron/main.js');
 `);
 
-for (const path of ['apps/backend/dist', 'apps/backend/public', 'LICENSE', 'FORMAT', 'SCHEMA.json']) {
+for (const path of ['apps/backend/dist', 'apps/backend/public', 'LICENSE']) {
   cpSync(join(root, path), join(backend, path), { recursive: true });
 }
 const { version } = createRequire(import.meta.url)(join(root, 'package.json'));
