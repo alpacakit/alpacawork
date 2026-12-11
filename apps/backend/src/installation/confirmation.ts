@@ -1,5 +1,6 @@
 /** One terminal confirmation. The caller supplies observed placement and service facts.
  * It runs before any setup or uninstall change; approval is not evidence that the change completed. */
+import { platform } from '@alpacawork/core';
 import { isAbsolute, normalize } from 'node:path';
 import { serverText, type ServerLocale, type ServerText } from '@alpacawork/i18n/server';
 import { uiLocaleFromEnvironment } from '@alpacawork/core/ui-language';
@@ -139,7 +140,7 @@ export async function confirmInstallation(request: InstallationConfirmationReque
   const title = request.changes ? t('server:setup.title.change', versions)
     : request.application?.current ? request.application.current === request.application.target ? t('server:setup.title.configure', versions) : t('server:setup.title.update', versions)
     : t('server:setup.title.install', versions);
-  const answer = await confirmTerminal({ title, rows: installationRows(request, t, terminal.env.HOME), prompt: request.changes ? t('server:setup.changePrompt') : t('server:setup.prompt') }, t, terminal, { yes: options.yes, allowYes: true });
+  const answer = await confirmTerminal({ title, rows: installationRows(request, t, platform.user.home(terminal.env)), prompt: request.changes ? t('server:setup.changePrompt') : t('server:setup.prompt') }, t, terminal, { yes: options.yes, allowYes: true });
   return answer.approved ? { approved: true, request } : answer;
 }
 /** Every subject is shown escaped rather than refused: a strange path must not leave a person without a way out. */

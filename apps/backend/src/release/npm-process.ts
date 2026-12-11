@@ -5,7 +5,7 @@ const record = (value: unknown): value is Record<string, unknown> => value !== n
 export type NpmProcessFailure = 'aborted' | 'spawn_failed' | 'process_failed' | 'output_limit' | 'cleanup_failed';
 export type NpmProcessResult = { ok: true; stdout: string } | { ok: false; kind: NpmProcessFailure; exitCode?: number; npmCode?: string; httpStatus?: number };
 export function npmEnvironment(environment: Readonly<NodeJS.ProcessEnv>, home: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...environment, HOME: home };
+  const env: NodeJS.ProcessEnv = { ...platform.commands.childEnvironment(environment), HOME: home };
   delete env.NODE_OPTIONS; delete env.NODE_PATH; delete env.NODE_TLS_REJECT_UNAUTHORIZED;
   return env;
 }
@@ -17,15 +17,12 @@ export function npmArguments(request: { userConfig: string; globalConfig: string
   '--prefer-offline=false', '--prefer-online=true', '--workspaces=false', '--replace-registry-host=never'];
 }
 export function runNpmProcess(request: { nodeExecutable: string; npmCli: string; args: string[]; cwd: string;
-  environment: NodeJS.ProcessEnv; signal?: AbortSignal; maxStdoutBytes: number; maxFileBytes?: number }): Promise<NpmProcessResult> {
+  environment: NodeJS.ProcessEnv; signal?: AbortSignal; maxStdoutBytes: number }): Promise<NpmProcessResult> {
   return new Promise(resolve => {
       if (request.signal?.aborted) { resolve({ ok: false, kind: 'aborted' }); return; }
       let launched;
       try {
-        const args = [request.npmCli, ...request.args];
-        const launch = request.maxFileBytes ? platform.commands.fileLimit(request.nodeExecutable, args, request.maxFileBytes)
-          : { command: request.nodeExecutable, args };
-        launched = platform.run.spawnGroup(launch.command, launch.args, {
+        launched = platform.run.spawnGroup(request.nodeExecutable, [request.npmCli, ...request.args], {
           cwd: request.cwd, env: request.environment, shell: false, stdio: ['ignore', 'pipe', 'pipe'],
         }, { externalEntry: backendEntry('windows-run') });
       } catch { resolve({ ok: false, kind: 'spawn_failed' }); return; }

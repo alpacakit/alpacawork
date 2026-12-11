@@ -5,6 +5,7 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { win32 as winPath } from 'node:path';
 import { check, kernel32, native, windowsError } from './windows-native.js';
+import { currentUserSid } from './windows-security.js';
 import type { Environment, PrivateFileStatus, WorkspaceLocationIssue } from './types.js';
 
 const FILE_TYPE_DISK = 1;
@@ -25,8 +26,6 @@ const AclSizeInformation = 2;
 const ACCESS_ALLOWED_ACE_TYPE = 0;
 const ACCESS_DENIED_ACE_TYPE = 1;
 const INHERIT_ONLY_ACE = 0x08;
-const TOKEN_QUERY = 0x0008;
-const TokenUser = 1;
 const DRIVE_REMOTE = 4;
 const INVALID_HANDLE = -1n;
 
@@ -43,7 +42,6 @@ function load() {
   const uv = native(process.execPath);
   return {
     uvHandle: uv.func('intptr_t uv_get_osfhandle(int)'),
-    getCurrentProcess: kernel.func('intptr_t __stdcall GetCurrentProcess()'),
     localFree: kernel.func('uintptr_t __stdcall LocalFree(uintptr_t)'),
     lstrlenW: kernel.func('int32_t __stdcall lstrlenW(uintptr_t)'),
     createFile: kernel.func('intptr_t __stdcall CreateFileW(str16, uint32_t, uint32_t, void *, uint32_t, uint32_t, intptr_t)'),
@@ -55,8 +53,6 @@ function load() {
     getDriveType: kernel.func('uint32_t __stdcall GetDriveTypeW(str16)'),
     findFirstFile: kernel.func('intptr_t __stdcall FindFirstFileW(str16, void *)'),
     findClose: kernel.func('int32_t __stdcall FindClose(intptr_t)'),
-    openProcessToken: advapi.func('int32_t __stdcall OpenProcessToken(intptr_t, uint32_t, void *)'),
-    getTokenInfo: advapi.func('int32_t __stdcall GetTokenInformation(intptr_t, uint32_t, void *, uint32_t, void *)'),
     sidToString: advapi.func('int32_t __stdcall ConvertSidToStringSidW(uintptr_t, void *)'),
     getSecurityInfo: advapi.func('uint32_t __stdcall GetSecurityInfo(intptr_t, uint32_t, uint32_t, void *, void *, void *, void *, void *)'),
     setSecurityInfo: advapi.func('uint32_t __stdcall SetSecurityInfo(intptr_t, uint32_t, uint32_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t)'),
@@ -85,32 +81,12 @@ function sidPtrToString(win: ReturnType<typeof load>, sidPtr: bigint): string {
   finally { if (strPtr !== 0n) win.localFree(strPtr); }
 }
 
-let cachedOwnSid: string | undefined;
-export function currentUserSidWin32(): string {
-  if (cachedOwnSid) return cachedOwnSid;
-  const win = api ??= load();
-  const tokenOut = Buffer.alloc(8);
-  if (!win.openProcessToken(win.getCurrentProcess(), TOKEN_QUERY, tokenOut)) throw windowsError('OpenProcessToken');
-  const hToken = tokenOut.readBigInt64LE(0);
-  try {
-    const lenBuf = Buffer.alloc(4);
-    win.getTokenInfo(hToken, TokenUser, null, 0, lenBuf);
-    const needed = lenBuf.readUInt32LE(0);
-    if (needed === 0) throw windowsError('GetTokenInformation');
-    const buf = Buffer.alloc(needed);
-    if (!win.getTokenInfo(hToken, TokenUser, buf, needed, lenBuf)) throw windowsError('GetTokenInformation');
-    cachedOwnSid = sidPtrToString(win, buf.readBigUInt64LE(0));
-    return cachedOwnSid;
-  } finally {
-    kernel32().close(hToken);
-  }
-}
-
 /** Apply a protected owner-only DACL (current user + SYSTEM) to an existing regular file. */
-export function restrictPrivateFileWin32(path: string): void {
+export function restrictPrivateFileWin32(path: string, directory = false): void {
   const win = api ??= load();
-  const ownSid = currentUserSidWin32();
-  const sddl = `D:P(A;;FA;;;${ownSid})(A;;FA;;;SY)`;
+  const ownSid = currentUserSid();
+  const inherit = directory ? 'OICI' : '';
+  const sddl = `D:P(A;${inherit};FA;;;${ownSid})(A;${inherit};FA;;;SY)`;
   const sdOut = Buffer.alloc(8);
   if (!win.sddlToSd(sddl, SDDL_REVISION_1, sdOut, null)) {
     throw windowsError('ConvertStringSecurityDescriptorToSecurityDescriptorW');
@@ -125,7 +101,7 @@ export function restrictPrivateFileWin32(path: string): void {
     }
     const daclPtr = daclOut.readBigUInt64LE(0);
     const handle = check(
-      win.createFile(winPath.resolve(path), FILE_READ_ATTRIBUTES | READ_CONTROL | WRITE_DAC, FILE_SHARE_ALL, null, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, 0),
+      win.createFile(winPath.resolve(path), FILE_READ_ATTRIBUTES | READ_CONTROL | WRITE_DAC, FILE_SHARE_ALL, null, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | (directory ? 0x02000000 : 0), 0),
       'CreateFileW',
     );
     try {
@@ -133,7 +109,7 @@ export function restrictPrivateFileWin32(path: string): void {
       if (!win.getFileInfo(handle, info)) throw windowsError('GetFileInformationByHandle');
       const attrs = info.readUInt32LE(0);
       if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) throw Object.assign(new Error(`Refusing to modify DACL on reparse point: ${path}`), { code: 'ELOOP' });
-      if (attrs & FILE_ATTRIBUTE_DIRECTORY) throw Object.assign(new Error(`Refusing to modify file DACL on directory: ${path}`), { code: 'EISDIR' });
+      if (Boolean(attrs & FILE_ATTRIBUTE_DIRECTORY) !== directory) throw new Error(`Unexpected object type for private DACL: ${path}`);
       const secInfo = (DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION) >>> 0;
       const err = win.setSecurityInfo(handle, SE_FILE_OBJECT, secInfo, 0n, 0n, daclPtr, 0n);
       if (err !== 0) throw windowsError('SetSecurityInfo', err);
@@ -166,7 +142,7 @@ export function inspectPrivateFileFdWin32(fd: number): PrivateFileStatus {
     const ownerPtr = ownerOut.readBigUInt64LE(0);
     const daclPtr = daclOut.readBigUInt64LE(0);
     if (ownerPtr === 0n) return 'owner';
-    const ownSid = currentUserSidWin32();
+    const ownSid = currentUserSid();
     if (sidPtrToString(win, ownerPtr) !== ownSid) return 'owner';
     // A NULL DACL grants unrestricted access to Everyone.
     if (daclPtr === 0n) return 'permissions';

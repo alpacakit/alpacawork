@@ -26,6 +26,7 @@ function sameName(a: string, b: string): boolean {
 
 export const windowsPaths: HostAdapter['paths'] = {
   isAbsolute: absolute,
+  isCanonicalAbsolute: value => absolute(value) && path.normalize(value) === value,
   normalize(value) {
     if (!absolute(value)) throw new Error(`Expected an absolute Windows path: ${value}`);
     return realpathSync.native(value).replace(/^[a-z]:/i, drive => drive.toUpperCase());
@@ -40,19 +41,23 @@ export const windowsPaths: HostAdapter['paths'] = {
     !reserved.test(name.split('.')[0]!.trimEnd()),
   sameName,
   workspaceLocationIssue: (value, env = process.env) => workspaceLocationIssueWin32(value, env, windowsPaths.contains),
-  managedAgentConfigPaths(kind, env = process.env) {
+  managedAgentConfigPaths(kind: 'claude' | 'codex', env = process.env) {
     const programData = env.ProgramData || env.PROGRAMDATA || 'C:\\ProgramData';
     return kind === 'claude'
-      ? [path.join(programData, 'ClaudeCode', 'managed-settings.json'), path.join(programData, 'ClaudeCode', 'managed-settings.d')]
+      ? null
       : [path.join(programData, 'codex', 'managed_config.toml'), path.join(programData, 'codex', 'requirements.toml'), path.join(programData, 'codex', 'skills')];
   },
 };
 
 export const windowsUser: HostAdapter['user'] = {
+  homeEnvironment: home => ({ HOME: home, USERPROFILE: home }),
   home: (env = process.env) => env === process.env
     ? homedir()
     : env.USERPROFILE || (env.HOMEDRIVE && env.HOMEPATH ? `${env.HOMEDRIVE}${env.HOMEPATH}` : '') || homedir(),
   owner: currentUserSid,
+  underSudo: () => false,
+  installationIssue: () => null,
+  restrictReleaseDirectory: value => restrictPrivateFileWin32(value, true),
   isSandboxed() {
     const { appContainer, integrity } = currentToken();
     return appContainer || integrity < 8192;

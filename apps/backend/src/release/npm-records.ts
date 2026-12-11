@@ -1,3 +1,4 @@
+import { packageTargetSchema } from './package-closure.js';
 /** npm candidate codecs and release-owned acquisition metadata; no update authorization or retention. */
 import { join, isAbsolute } from 'node:path';
 import { z } from 'zod';
@@ -58,13 +59,13 @@ const pathSchema = z.string().refine(isAbsolute);
 const nullablePath = pathSchema.nullable();
 const editionSchema = z.enum(['production', 'diagnostic']);
 const environmentSchema = z.object({ managedNodeVersion: z.string().regex(/^v?\d+\.\d+\.\d+/),
-  target: z.enum(['linux-x64-glibc', 'darwin-arm64']), edition: editionSchema }).strict();
+  target: packageTargetSchema, edition: editionSchema }).strict();
 const recordFormatSchema=z.object({read:z.array(z.number().int().positive()).nonempty(),write:z.number().int().positive(),migrate:z.array(z.object({from:z.number().int().positive(),to:z.number().int().positive()}).strict())}).strict().refine(f=>f.read.includes(f.write));
 export const updateCapabilitiesSchema=z.object({handoff:z.number().int().positive(),records:z.record(z.string(),recordFormatSchema)}).strict();
 export const packageFactsSchema = z.object({ source: z.string().regex(/^[a-f0-9]{40}$/), edition: editionSchema,
   format: z.string().min(1), schema: schemaFacts, update:updateCapabilitiesSchema,
   skills: z.object({ sha256: digestSchema }).passthrough(),
-  targets: z.array(z.enum(['linux-x64-glibc', 'darwin-arm64'])).min(1),
+  targets: z.array(packageTargetSchema).min(1),
 }).passthrough();
 export const candidateSchema = z.object({ version: z.literal(NPM_RECORD_VERSION), candidateId: idSchema, registryOrigin: z.url(), packageName: z.string().min(1),
   exactVersion: z.string().min(1), tarball: z.url(), integrity: z.string().regex(/^sha512-[A-Za-z0-9+/]{86}==$/),

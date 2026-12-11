@@ -45,6 +45,7 @@ export const setupNode = defineEntryNode({ name: 'setup',
       if (existsSync(log.path)) process.stderr.write(serverText(locale)('server:setup.log', { path: log.path }) + '\n');
       throw error;
     }
+    if (!result.installed) process.exitCode = 1;
     const browserOpened = result.installed && !!result.url && await openSetupBrowser(result.url, env, { noOpen: values['no-open'] !== undefined });
     const summary = setupResult(result, (await readiness) ?? [], locale, browserOpened);
     if (summary) process.stdout.write(summary + '\n');

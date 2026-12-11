@@ -1,3 +1,4 @@
+import { platform } from '@alpacawork/core';
 /** Strict, bounded npm tar extraction. Validate every header/path before creating any member. */
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, open, rm } from 'node:fs/promises';
@@ -54,7 +55,7 @@ export async function extractNpmArchive(tarball: string, stage: string, options:
       let name = (prefix ? prefix + '/' : '') + text(header.subarray(0, 100));
       if (directory && name.endsWith('/')) name = name.slice(0, -1);
       if (name !== 'package' && !name.startsWith('package/') || /[\\\x00-\x1f\x7f]/.test(name) ||
-        name.split('/').some(part => !part || part === '.' || part === '..') || names.has(name)) throw new Error('archive_path');
+        name.split('/').some(part => !platform.paths.validName(part)) || names.has(name)) throw new Error('archive_path');
       // Unused ownership/time/device values may be absent, but must never contain another numeric encoding.
       for (const [at, width] of [[108, 8], [116, 8], [136, 12], [329, 8], [337, 8]] as const)
         numeric(header.subarray(at, at + width), true);

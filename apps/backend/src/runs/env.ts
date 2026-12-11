@@ -5,9 +5,12 @@ const BASIC = new Set([...BASE_AGENT_ENVIRONMENT_NAMES, ...platform.run.environm
 /** One implementation for serve → manager and manager → agent. Values are read here, never persisted. */
 export function agentEnvironment(source: Readonly<Record<string, string | undefined>>, path: string,
   serverOrigin: string | undefined, names: readonly string[]): Record<string, string> {
-  const allowed = new Set(agentEnvironmentNamesSchema.parse(names)), env: Record<string, string> = {};
-  for (const [name, value] of Object.entries(source))
-    if (value !== undefined && (BASIC.has(name) || allowed.has(name) || name.startsWith('LC_'))) env[name] = value;
+  const keyOf = platform.commands.environmentKey;
+  const allowed = new Set(agentEnvironmentNamesSchema.parse(names).map(keyOf)), env: Record<string, string> = {};
+  for (const [name, value] of Object.entries(source)) {
+    const key = keyOf(name);
+    if (value !== undefined && (BASIC.has(key) || allowed.has(key) || key.startsWith('LC_'))) env[key] = value;
+  }
   env.PATH = path;
   if (serverOrigin !== undefined) env.ALPACAWORK_SERVER = serverOrigin;
   return env;

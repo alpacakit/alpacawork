@@ -1,6 +1,6 @@
 /** One workspace selection policy for backend commands and first-install setup. Reads never initialize. */
 import { closeSync, readSync, readdirSync, existsSync, openSync, constants } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { hasCode, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { isHomeRelativePath } from '@alpacawork/contract/paths';
 import { META_DIRECTORY, WORKSPACE_MARKER } from '@alpacawork/raw';
@@ -31,7 +31,7 @@ export function inspectWorkspace(root: string): WorkspaceState {
 }
 
 function workspaceCommand(root: string, command: string): string {
-  const quoted = "'" + root.replace(/'/g, "'\\''") + "'";
+  const quoted = platform.commands.quote(root);
   return `alpacawork-backend --workspace ${quoted} workspace ${command}`;
 }
 
@@ -84,6 +84,17 @@ export function assertSupportedWorkspaceLocation(path: string, env: Readonly<Rec
     undefined, { reason: { kind: 'workspace_location_unsupported_filesystem', path } });
 }
 
+/** Resolve the spelling of the existing ancestors before choosing a location that may be created by setup. */
+export function canonicalWorkspacePath(value: string): string {
+  try { return platform.paths.normalize(value); }
+  catch (error) {
+    if (!hasCode(error, 'ENOENT')) throw error;
+    const parent = dirname(value);
+    if (parent === value) throw error;
+    return join(canonicalWorkspacePath(parent), basename(value));
+  }
+}
+
 export function workspaceArgument(value: string, cwd: string, home: string): string {
   if (!value.trim()) throw new Problem(PROBLEM_CODE.invalidInput, 'Workspace path cannot be empty');
   if (/^[/\\]{2}/.test(value)) assertSupportedWorkspaceLocation(value);
@@ -123,7 +134,7 @@ export function selectWorkspace(request: WorkspaceRequest): WorkspaceSelection {
       throw new Problem(PROBLEM_CODE.invalidRoot, `No initialized workspace at ${explicit}; for a new workspace use alpacawork-backend --workspace <empty-path> workspace init. Existing files are unchanged`);
     if (intent === 'initialize' && !['empty', 'missing'].includes(selected.state))
       throw new Problem(PROBLEM_CODE.invalidRoot, `Workspace initialization requires an empty directory: ${explicit}; existing files are unchanged. To use initialized data, run ${workspaceCommand(explicit, "serve")}; otherwise inspect the data before continuing`);
-    return { root: explicit, source: 'explicit' };
+    return { root: record?.workspace ?? (intent === 'setup' ? canonicalWorkspacePath(explicit) : explicit), source: 'explicit' };
   }
   const fallback = defaultWorkspace(home);
   const defaultState = inspectWorkspace(fallback);
@@ -146,7 +157,7 @@ export function selectWorkspace(request: WorkspaceRequest): WorkspaceSelection {
     if (roots.length)
       throw new Problem(PROBLEM_CODE.conflict, `Existing data found: ${roots.join(', ') || fallback}; to use initialized data, run ${workspaceCommand(roots[0]!, "serve")}. For a new workspace, use alpacawork-backend --workspace <empty-path> workspace init`);
     assertSupportedWorkspaceLocation(fallback, env);
-    return { root: fallback, source: 'default' };
+    return { root: intent === 'setup' ? canonicalWorkspacePath(fallback) : fallback, source: 'default' };
   }
   if (roots[0]) {
     // The default without a record is evidence to select, not proof of this installation.
@@ -159,7 +170,7 @@ export function selectWorkspace(request: WorkspaceRequest): WorkspaceSelection {
   }
   if (intent === 'setup') {
     assertSupportedWorkspaceLocation(fallback, env);
-    return { root: fallback, source: 'default' };
+    return { root: intent === 'setup' ? canonicalWorkspacePath(fallback) : fallback, source: 'default' };
   }
   throw new Problem(PROBLEM_CODE.invalidRoot, 'No initialized workspace or installation record found; use workspace init for a new workspace, or specify --workspace <path>');
 }

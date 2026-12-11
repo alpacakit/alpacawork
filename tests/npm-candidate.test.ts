@@ -16,6 +16,7 @@ import { observeNpmCandidate as observeActual, stageConfirmedNpmCandidate as sta
 import type { CandidateResult, NpmCandidate, HumanConfirmedNpmCandidate } from '../apps/backend/src/release/npm-candidate.ts';
 const observeNpmCandidate: typeof import('../apps/backend/src/release/npm-candidate.ts').observeNpmCandidate = observeActual;
 const stageConfirmedNpmCandidate: typeof import('../apps/backend/src/release/npm-candidate.ts').stageConfirmedNpmCandidate = stageActual;
+import { runNpmProcess } from '../apps/backend/test-dist/release/npm-process.js';
 import { downloadNpmTarball } from '../apps/backend/test-dist/release/npm-download.js';
 import { extractNpmArchive } from '../apps/backend/test-dist/release/npm-archive.js';
 import { validateRelease } from '../apps/backend/test-dist/release/edition.js';
@@ -386,7 +387,7 @@ test('download adapter file cap and escaped pipe holders are bounded without cla
   let ids: number[] = [];
   try {
     const start = Date.now();
-    const result = await downloadNpmTarball({...f.registry, npmCli: script}, candidate, output, controller.signal, 1024*1024);
+    const result = await runNpmProcess({ ...f.registry, npmCli: script, args: [], cwd: output, signal: controller.signal, maxStdoutBytes: 1024 * 1024 });
     ids = JSON.parse(readFileSync(pidFile, 'utf8')); assert.equal(result.ok, false);
     if (result.ok === false) assert.equal(result.kind, 'cleanup_failed');
     assert(Date.now() - start < 1500); process.kill(ids[1]!, 0);
@@ -397,19 +398,20 @@ test('download adapter file cap and escaped pipe holders are bounded without cla
     for (const pid of ids) try { process.kill(pid, 'SIGKILL'); } catch {}
   }
   const capped = join(f.root, 'capped-download'); mkdirSync(capped);
-  // The actual managed npm writes into a file-limited process, rather than an unbounded parent polling race.
+  // The download stops as bytes arrive and removes the unpublished file.
   const result = await downloadNpmTarball(f.registry, candidate, capped, new AbortController().signal, 1024);
-  assert.equal(result.ok, false);
+  assert.deepEqual(result, { ok: false, kind: 'download_limit' });
+  assert(!existsSync(join(capped, 'verified.tgz')));
 }, Buffer.alloc(4096, 120)));
 
 test('candidate deadline preserves cleanup_failed when an escaped npm pipe cannot be proven stopped', { timeout: 12000 }, async t => {
   // Exercise the real deadline/pipe timers after the fault is ready, without spending
   // two whole deadlines inside one wall-clock test budget (including real npm setup).
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  for (const phase of ['metadata', 'download']) await fixture(t, async f => {
+  await fixture(t, async f => {
     const candidate = success(await f.observe()), pidFile = join(f.root, 'deadline-pids.json'), script = join(f.root, 'deadline-npm.cjs');
     writeFileSync(script, `setTimeout(()=>process.exit(124),10000);const fs=require('node:fs'),cp=require('node:child_process'),args=process.argv.slice(2);
-      if(${JSON.stringify(phase)}==='metadata'?args.includes('view'):args.includes('noproxy')){
+      if(args.includes('view')){
         const child=cp.spawn(process.execPath,['-e','setTimeout(()=>process.exit(124),10000);setInterval(()=>{},1000)'],{detached:true,stdio:['ignore',1,2]});
         fs.writeFileSync(${JSON.stringify(pidFile + '.tmp')},JSON.stringify([process.pid,child.pid]));
         fs.renameSync(${JSON.stringify(pidFile + '.tmp')},${JSON.stringify(pidFile)});child.unref();setInterval(()=>{},1000);
@@ -430,7 +432,7 @@ test('candidate deadline preserves cleanup_failed when an escaped npm pipe canno
       ids = JSON.parse(readFileSync(pidFile, 'utf8'));
       failure(result, 'cleanup_failed'); assert(Date.now() - start < 4500); f.checkClean(); process.kill(ids[1]!, 0);
       assert.equal(f.tarRequests(), 0);
-      events.push({ deadlineWithEscapedPipe: { phase, result, elapsedMs: Date.now()-start, ids, escapedAliveBeforeHarnessCleanup: true } });
+      events.push({ deadlineWithEscapedPipe: { result, elapsedMs: Date.now()-start, ids, escapedAliveBeforeHarnessCleanup: true } });
     } finally {
       watcher.close();
       if (!ids.length && existsSync(pidFile)) ids = JSON.parse(readFileSync(pidFile, 'utf8'));

@@ -8,8 +8,7 @@ import type { HostAdapter } from './types.js';
 export const windowsAdapter: HostAdapter = {
   target: 'win32-x64', telemetry: null,
   commands: windowsCommands, files: windowsFiles, paths: windowsPaths, user: windowsUser,
-  // These desktop helpers are optional and fall back to the existing manual UI.
-  canDecodeImage: () => false,
+  decodeImage: null,
   folderDialog: () => null,
   run: windowsRun,
   service: windowsService,

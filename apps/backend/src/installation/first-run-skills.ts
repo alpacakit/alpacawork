@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, skillTool, type RepositorySkillOffer, type SkillJob, type SkillName, type SkillTool, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
-import { Problem, PROBLEM_CODE, parseInput, redactSecrets, hasCode, executableCandidates } from '@alpacawork/core';
+import { platform, Problem, PROBLEM_CODE, parseInput, redactSecrets, hasCode, executableCandidates } from '@alpacawork/core';
 import { serverText, type ServerLocale } from '@alpacawork/i18n/server';
 import { BUNDLED_SKILL_NAMES, REQUIRED_MANAGED_SKILL, InstalledSkillsStore } from '@alpacawork/core/installed-skills';
 import { appRoot } from '../app-paths.js';
@@ -48,12 +48,12 @@ export class FirstRunSkills {
   /** A skill that drives a command is of no use without it, so both have to be there. */
   private installed(name: SkillName) {
     const tool = skillTool(name);
-    return this.placed(name) && (!tool || executableCandidates(tool.command, this.env.PATH ?? '', this.env.HOME!).length > 0);
+    return this.placed(name) && (!tool || executableCandidates(tool.command, platform.commands.path(this.env), platform.user.home(this.env)).length > 0);
   }
   isInstalledAddon(name: string): boolean {
     return name !== REQUIRED_MANAGED_SKILL && BUNDLED_SKILL_NAMES.some(bundled => bundled === name) && this.placed(name);
   }
-  private links(name: SkillName) { return inspectAgentSkillLinks(this.root, [name], detectSetupAgents(this.env.HOME!, this.env)); }
+  private links(name: SkillName) { return inspectAgentSkillLinks(this.root, [name], detectSetupAgents(platform.user.home(this.env), this.env)); }
   private linkStatus(name: SkillName): SkillStatus['claudeLink'] {
     const links = this.links(name);
     return links.some(link => link.action === 'conflict') ? 'conflict' : links.length === 0 ? 'none'
@@ -125,7 +125,7 @@ export class FirstRunSkills {
               operationId: randomUUID(), release: this.input.release ?? appRoot(import.meta.url), intent: { place: [bundled], remove: [] } }, session);
           }
           if (!this.placed(name)) throw new Error('The installer did not place the selected skill files. Try again or deselect this skill.');
-          syncAgentSkillLinks(this.root, { place: [name], remove: [] }, detectSetupAgents(this.env.HOME!, this.env));
+          syncAgentSkillLinks(this.root, { place: [name], remove: [] }, detectSetupAgents(platform.user.home(this.env), this.env));
           if (this.linkStatus(name) === 'conflict' || this.linkStatus(name) === 'missing')
             job.items[at] = { name, state: 'failed', reason: 'link_conflict', detail: 'The Claude Code skill link could not be created.' };
           else {
@@ -156,7 +156,7 @@ export class FirstRunSkills {
       throw new ToolStepFailure(error.kind === 'missing' ? `${step}: npm is not installed or is not on the server PATH.`
         : error.kind === 'timeout' ? `${step}: exceeded its deadline or the server stopped.` : `${step}: exited unsuccessfully.`);
     }
-    if (executableCandidates(tool.command, this.env.PATH ?? '', this.env.HOME!).length === 0)
+    if (executableCandidates(tool.command, platform.commands.path(this.env), platform.user.home(this.env)).length === 0)
       throw new ToolStepFailure(`${step}: the ${tool.command} command is not on the server PATH afterwards. Check where npm installs global commands.`);
   }
   async close() { this.abort.abort(); await this.work; }

@@ -4,7 +4,7 @@ import { darwinAdapter } from './darwin.js';
 import { linuxAdapter } from './linux.js';
 import { windowsAdapter } from './windows.js';
 import { TARGETS } from './targets.js';
-import type { HostAdapter } from './types.js';
+import type { Environment, HostAdapter } from './types.js';
 
 const hosts = [darwinAdapter, linuxAdapter, windowsAdapter];
 
@@ -18,6 +18,20 @@ function selectHost(): HostAdapter {
 }
 
 export const platform = selectHost();
+
+export function environmentWithPath(env: Environment, first: string, fallback = ''): NodeJS.ProcessEnv {
+  const commands = platform.commands;
+  const paths: string[] = [];
+  for (const path of [first, ...(commands.path(env) || fallback).split(commands.pathDelimiter)]) {
+    if (path && !paths.some(existing => platform.paths.same(existing, path))) paths.push(path);
+  }
+  return { ...commands.childEnvironment(env), PATH: paths.join(commands.pathDelimiter) };
+}
+export function browserCommand(url: string, env: Environment, host?: string) {
+  const adapter = host === undefined ? platform : hosts.find(adapter => TARGETS[adapter.target].os === host);
+  return adapter?.commands.browser(url, env) ?? null;
+}
+
 /** Select service guidance for a named host when generating instructions for a different machine. */
 export function serviceForHost(host?: string): HostAdapter['service'] {
   return hosts.find(adapter => TARGETS[adapter.target].os === host)?.service ?? platform.service;

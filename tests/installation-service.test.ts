@@ -106,7 +106,7 @@ test('service read rejects workspace, canonical releases, Node and definition bi
   const f = await fixture(t); await f.approve(); const saved = readFileSync(f.store.path, 'utf8');
   assert.throws(() => f.read({ workspace: f.root }), /differs/); assert.throws(() => f.read({ releases: f.root }), /differs/);
   const variants = [
-    (v: any) => v.uid = process.getuid!() + 1,
+    (v: any) => v.owner = 'another-owner',
     (v: any) => v.service.workspace = f.root,
     (v: any) => v.service.releases = f.root,
     (v: any) => v.nodeExecutable = '/usr/bin/other-node',

@@ -99,6 +99,7 @@ type ServerDraftContextValue = {
   showStack: (field: StackField) => void;
   advancedOpen: boolean;
   setAdvancedOpen: (open: boolean) => void;
+  commandTimeoutUnavailable: boolean;
   environmentFile: ReturnType<typeof useEnvironmentFile>["data"];
 };
 const ServerDraftContext = createContext<ServerDraftContextValue | null>(null);
@@ -236,7 +237,7 @@ export function ServerDraftProvider({ show, focusStack, children }: {
 
   return <ServerDraftContext.Provider value={{ form, ready, actions, reload,
     readFailure: recovery ? null : readFailure, recovery, save, discard, showStack, advancedOpen, setAdvancedOpen,
-    environmentFile }}>
+    environmentFile, commandTimeoutUnavailable: loaded?.commandTimeoutUnavailable === true }}>
     <FormProvider {...form}>{children}</FormProvider>
   </ServerDraftContext.Provider>;
 }
@@ -385,19 +386,20 @@ function LimitFields() {
   const { t } = useTranslation("panels");
   const { register } = useFormContext<ServerDraft>();
   const { errors } = useFormState<ServerDraft>();
-  const { actions } = useServerDraft();
+  const { actions, commandTimeoutUnavailable } = useServerDraft();
   // A fieldset holds the fields still without dropping their values from the draft, as the AI tab's do.
   return <SettingSection id="server-limits" title={t("settings.server.limits")} sub><fieldset disabled={!actions.edit} className="m-0 flex min-w-0 flex-col border-0 p-0">
     {LIMIT_KEYS.map((limitName) => {
       const id = `limit-${limitName}`;
       const issue = errors.limits?.[limitName];
+      const unavailable = commandTimeoutUnavailable && limitName === 'coordinator_command_seconds';
       const range = { min: LIMIT_MINIMUM[limitName], max: limitName === "attachment_mib" ? LIMIT_MAXIMUM[limitName] : null, value: DEFAULT_LIMITS[limitName] };
       return <SettingRow key={limitName} id={id} label={t(`settings.server.limit.${limitName}`)}
-        hint={t(limitName === "coordinator_command_seconds" ? "settings.server.commandSecondsHint" : limitName === "run_minutes" ? "settings.server.runMinutesHint" : range.max === null ? "settings.server.defaultHint"
+        hint={t(unavailable ? "settings.server.commandSecondsUnavailable" : limitName === "coordinator_command_seconds" ? "settings.server.commandSecondsHint" : limitName === "run_minutes" ? "settings.server.runMinutesHint" : range.max === null ? "settings.server.defaultHint"
           : "settings.server.attachmentHint", range)}
         error={issue ? range.max === null ? t("settings.server.problem.minimum", { value: range.min })
           : t("settings.server.problem.range", range) : undefined}>
-        <Input id={id} type="number" inputMode="numeric" aria-invalid={!!issue} className="w-20 text-right tabular-nums"
+        <Input id={id} type="number" inputMode="numeric" aria-invalid={!!issue} readOnly={unavailable} className="w-20 text-right tabular-nums"
           {...register(`limits.${limitName}`, { valueAsNumber: true })} />
       </SettingRow>;
     })}

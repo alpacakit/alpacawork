@@ -8,9 +8,10 @@ import type { Environment, HostAdapter } from './types.js';
 const required = ['SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE', 'COMSPEC', 'PATHEXT', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH',
   'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432',
   'TEMP', 'TMP', 'USERNAME', 'USERDOMAIN', 'COMPUTERNAME', 'PROCESSOR_ARCHITECTURE', 'OS'];
+const environmentKey = (name: string) => name.toUpperCase();
 const defaultExtensions = '.COM;.EXE;.BAT;.CMD';
 function normalized(env: Environment): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).map(([key, value]) => [key.toUpperCase(), value]));
+  return Object.fromEntries(Object.entries(env).map(([key, value]) => [environmentKey(key), value]));
 }
 function childEnvironment(env: Environment, inherited: Environment = process.env): NodeJS.ProcessEnv {
   const result = normalized(env), defaults = normalized(inherited);
@@ -62,6 +63,13 @@ export function windowsArgument(value: string, quote = '\\"'): string {
 export const windowsCommands: HostAdapter['commands'] = {
   path: env => normalized(env).PATH ?? '',
   pathDelimiter: ';',
+  defaultPath: () => path.dirname(systemExecutable('cmd.exe')),
+  npmCli: node => path.join(path.dirname(node), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+  npmConfig(source, _node, home) {
+    const env = normalized(source);
+    return { userConfig: env.NPM_CONFIG_USERCONFIG ?? path.join(home, '.npmrc'),
+      globalConfig: env.NPM_CONFIG_GLOBALCONFIG ?? path.join(env.APPDATA ?? path.join(home, 'AppData', 'Roaming'), 'npm', 'etc', 'npmrc') };
+  },
   find,
   plan(executable, args, source = process.env, cwd = process.cwd()) {
     const env = childEnvironment(source);
@@ -86,9 +94,11 @@ export const windowsCommands: HostAdapter['commands'] = {
       throw Object.assign(new Error(`Unsupported executable type: ${file}`), { code: 'ENOEXEC' });
     return { command: file, args: [...args], ...options };
   },
-  fileLimit() { throw new Error('Per-file size limits are unavailable for Windows commands'); },
+  npmGlobalModules: prefix => path.join(prefix, 'node_modules'),
   npmDirectory: prefix => prefix,
-  browser: url => ({ command: systemExecutable('rundll32.exe'), args: ['url.dll,FileProtocolHandler', url] }),
+  browser: (url, env) => windowsCommands.plan(systemExecutable('rundll32.exe'), ['url.dll,FileProtocolHandler', url], env),
+  environmentKey,
+  containsPath: (command, folder) => command.replaceAll('/', '\\').toUpperCase().includes(folder.toUpperCase()),
   childEnvironment,
   quote(value) {
     if (/[%!"\x00-\x1f]/.test(value)) throw new Error('The argument cannot be displayed safely for cmd.exe');

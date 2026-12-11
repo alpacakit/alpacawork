@@ -224,6 +224,7 @@
       "final_reply_too_large": "The final answer is too large",
       "finished_run_must_have_ended_state": "A finished run must have an end state",
       "folder_chooser_only_on_this_pc": "This PC's folder chooser can only be used from a browser opened on this PC",
+      "report_image_validation_unavailable": "Image validation is unavailable on this server",
       "folder_chooser_unavailable": "The folder chooser is not available on this PC",
       "has_open_questions_withdraw_them_before_finishing": "{{taskId}} has unanswered questions ({{ids}}). Withdraw them before finishing",
       "has_open_requests_finish_after_their_returns": "{{taskId}} still has open requests ({{count}}). Receive their replies before finishing",

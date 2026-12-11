@@ -502,6 +502,7 @@
       "aiNote": "Ao salvar, as alterações de IA são aplicadas a todos que usam este servidor.",
       "attachmentHint": "{{min}}–{{max}} · padrão {{value}} · vale a partir do próximo anexo",
       "checkSave": "Verificar o salvamento",
+      "commandSecondsUnavailable": "Os limites de tempo por comando não estão disponíveis neste servidor",
       "commandSecondsHint": "Os comandos que passam desse tempo são interrompidos. As execuções de responsável e de membro não são afetadas · padrão {{value}}",
       "defaultHint": "Padrão {{value}}",
       "diagnostics": "Status de carregamento e conexão…",

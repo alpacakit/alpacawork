@@ -348,6 +348,7 @@
     "remove": "Remove",
     "shrink": "Make input shorter",
     "skillReasons": {
+      "managed_settings_unavailable": "Claude Code managed settings cannot be checked on this server",
       "launch": "Skill lists aren't supported for this launch profile",
       "limit": "The skill list exceeds the read limit",
       "managed": "Organization skill settings cannot be verified",

@@ -7,9 +7,10 @@ export type CommandPlan = { command: string; args: string[]; env: NodeJS.Process
 export type FilePolicy = { directory?: boolean; private?: boolean };
 export type PrivateFileStatus = 'ok' | 'owner' | 'permissions' | 'not_regular_file';
 export type WorkspaceLocationIssue = 'unc' | 'synced_folder' | 'unsupported_filesystem';
+export type InstallationIssue = 'root' | 'sudo' | 'wsl_filesystem_refused' | 'wsl_filesystem_unknown';
 export type ProcessGroup = { pid: number; started: string | null; scope?: string | null };
 export type SpawnedGroup = { child: ChildProcess; group: ProcessGroup | null };
-export type GroupEntry = { unit?: string; externalEntry?: string; nodeEntry?: string };
+export type GroupEntry = { unit?: string; externalEntry?: string; nodeEntry?: string; withinParent?: boolean };
 export type StopRequest = 'requested' | 'unavailable' | 'gone';
 export type HostProcess = { pid: number; command: string; unreadable?: true };
 
@@ -27,7 +28,11 @@ export type HostAdapter = {
   telemetry: { os: 'linux' | 'wsl' | 'darwin'; arch: 'x64' | 'arm64' } | null;
   user: {
     home(env?: Environment): string;
+    homeEnvironment(home: string): Record<string, string>;
     owner(): string;
+    underSudo(env: Environment): boolean;
+    installationIssue(path: string, env: Environment): InstallationIssue | null;
+    restrictReleaseDirectory(path: string): void;
     owns(path: string, policy?: FilePolicy): boolean;
     /** Restrict an existing regular file to the current user (owner-only mode/DACL). */
     restrictPrivate(path: string): void;
@@ -37,6 +42,7 @@ export type HostAdapter = {
   };
   paths: {
     isAbsolute(path: string): boolean;
+    isCanonicalAbsolute(path: string): boolean;
     normalize(path: string): string;
     same(a: string, b: string): boolean;
     contains(directory: string, path: string): boolean;
@@ -45,7 +51,7 @@ export type HostAdapter = {
     /** Reason a path cannot host an alpacawork workspace on this OS, or null when supported. */
     workspaceLocationIssue(path: string, env?: Environment): WorkspaceLocationIssue | null;
     /** OS-specific system-managed configuration paths for third-party agent CLIs. */
-    managedAgentConfigPaths(kind: 'claude' | 'codex', env?: Environment): string[];
+    managedAgentConfigPaths(kind: 'claude' | 'codex', env?: Environment): string[] | null;
   };
   files: {
     tryLock(fd: number): boolean;
@@ -77,23 +83,28 @@ export type HostAdapter = {
   commands: {
     path(env: Environment): string;
     readonly pathDelimiter: string;
+    defaultPath(): string;
+    npmCli(nodeExecutable: string): string;
+    npmConfig(env: Environment, nodeExecutable: string, home: string): { userConfig: string; globalConfig: string };
     find(command: string, env: Environment, cwd?: string): string[];
     plan(executable: string, args: readonly string[], env?: Environment, cwd?: string): CommandPlan;
-    /** Apply a per-file size limit at exec time when the host has one. */
-    fileLimit(command: string, args: string[], bytes: number): { command: string; args: string[] };
+    npmGlobalModules(prefix: string): string;
     npmDirectory(prefix: string): string;
-    browser(url: string): { command: string; args: string[] } | null;
+    browser(url: string, env: Environment): CommandPlan | null;
+    environmentKey(name: string): string;
     childEnvironment(env: Environment, inherited?: Environment): NodeJS.ProcessEnv;
     quote(value: string): string;
+    containsPath(commandLine: string, path: string): boolean;
   };
   /** Native decode only; the caller owns format and container validation. */
-  canDecodeImage(absolute: string): boolean;
+  decodeImage: ((absolute: string) => boolean) | null;
   /**
    * The command that shows this OS's own window for choosing a folder, opened at `start` and titled `title`: it prints
    * the chosen folder's path and exits 0. Null when `env` has no desktop to show it on or the host has no such command.
    */
   folderDialog(start: string, title: string, env: Readonly<Record<string, string | undefined>>): FolderDialog | null;
   run: {
+    readonly supportsCommandTimeout: boolean;
     /** Start an owned group. External commands use a host bootstrap when one is required. */
     spawnGroup(command: string, args: readonly string[], options: SpawnOptions, entry?: GroupEntry): SpawnedGroup;
     groupAlive(group: ProcessGroup): boolean;
@@ -116,6 +127,7 @@ export type HostAdapter = {
     /** When process `pid` started, as an opaque value; null when no such process. Tells a reused PID apart. */
     started(pid: number): string | null;
     /** Scope members (except this manager), or the root and its descendants from one ps snapshot. */
+    signalCommand(process: RunProcess, signal: NodeJS.Signals): 'sent' | 'stale' | 'EPERM' | 'ESRCH';
     commandProcesses(root: number, scope: string | null): RunProcess[];
     /** Environment names a detached process needs from its caller to place its own children (`unit`). */
     readonly environment: readonly string[];

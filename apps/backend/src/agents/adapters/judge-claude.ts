@@ -15,14 +15,15 @@ const baseNames = new Set(['HOME', 'USER', 'LOGNAME', 'PATH', 'LANG', 'TZ', 'TMP
   'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_DATA_HOME', ...authNames]);
 
 function environment() {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => baseNames.has(name) || name.startsWith('LC_')));
+  const env = Object.fromEntries(Object.entries(platform.commands.childEnvironment(process.env)).filter(([name]) => baseNames.has(name) || name.startsWith('LC_')));
   if (env.CLAUDE_CONFIG_DIR) env.CLAUDE_CONFIG_DIR = resolve(env.CLAUDE_CONFIG_DIR);
   return env;
 }
 
 function supportsUnmanagedJudge(env: NodeJS.ProcessEnv) {
   const personal = env.CLAUDE_CONFIG_DIR ?? join(platform.user.home(env), '.claude');
-  return [...platform.paths.managedAgentConfigPaths('claude', env), join(personal, 'managed-settings.json'), join(personal, 'managed-settings.d')].every(absent);
+  const managed = platform.paths.managedAgentConfigPaths('claude', env);
+  return managed !== null && [...managed, join(personal, 'managed-settings.json'), join(personal, 'managed-settings.d')].every(absent);
 }
 
 function absent(path: string) {
@@ -64,11 +65,12 @@ export function judgeClaudeExecutable(): string | null {
   const env = environment();
   if (!supportsUnmanagedJudge(env)) return null;
   try {
-    const path = resolveExecutable('claude', undefined, process.env.PATH ?? '');
+    const path = resolveExecutable('claude', undefined, platform.commands.path(process.env));
     const fingerprint = executableIdentity(path, env);
     if (!maySendInput(profileMarker(fingerprint, env))) return null;
     if (lastVersion?.fingerprint !== fingerprint) {
-      const output = execFileSync(path, ['--version'], { env, encoding: 'utf8', timeout: 1000, maxBuffer: 4096,
+      const { command, args, ...plan } = platform.commands.plan(path, ['--version'], env);
+      const output = execFileSync(command, args, { ...plan, encoding: 'utf8', timeout: 1000, maxBuffer: 4096,
         stdio: ['ignore', 'pipe', 'ignore'] });
       const version = /^(\d+)\.(\d+)\.(\d+)\b/.exec(output.trim())?.slice(1).map(Number);
       const [major = 0, minor = 0, patch = 0] = version ?? [];

@@ -4,7 +4,7 @@ import { closeSync, constants, mkdirSync, writeFileSync } from 'node:fs';
 import { backendEntry } from '../app-paths.js';
 import type { ProcessGroup } from '@alpacawork/core';
 import type { ChildProcess } from 'node:child_process';
-import { ExecutableUnavailable, hasCode, platform, releaseForEntry, resolveExecutable, workingDirectoryIssue } from '@alpacawork/core';
+import { environmentWithPath, ExecutableUnavailable, hasCode, platform, releaseForEntry, resolveExecutable, workingDirectoryIssue } from '@alpacawork/core';
 import { dirname, join } from 'node:path';
 import type { LaunchSnapshot } from '@alpacawork/contract/run-protocol';
 import { RUN_FILES, type RunRecord } from '@alpacawork/contract/run';
@@ -123,7 +123,9 @@ export async function launchAgent<Id extends string>(input: {
   const ownEntry = argv[0] === 'alpacawork-agent' || argv[0] === 'alpacawork';
   const nodeEntry = ownEntry && release ? argv[0] === 'alpacawork-agent'
     ? join(release, 'apps/agent-cli/dist/cli.js') : entries.alpacawork : undefined;
-  const effectivePath = release ? join(release, 'bin') + platform.commands.pathDelimiter + invocation.launch.path : invocation.launch.path;
+  const path = { PATH: invocation.launch.path };
+  const releasePath = release ? environmentWithPath(path, join(release, 'bin')) : path;
+  const effectivePath = environmentWithPath(releasePath, dirname(process.execPath)).PATH!;
   // Check a bridge's provider command before sending anything to the bridge itself.
   const external = externalBridgeCommand(invocation.launch);
   const unavailable = invocation.launch.unavailableCommand;
@@ -142,17 +144,22 @@ export async function launchAgent<Id extends string>(input: {
   let stderr = -1;
   try {
     stderr = openRunFile(folder, RUN_FILES.stderr, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC);
-    const { child, group } = platform.run.spawnGroup(command, argv.slice(1), {
+    const launched = () => platform.run.spawnGroup(command, argv.slice(1), {
       stdio: ['pipe', stdout, stderr], cwd,
       env: { ...env, ...autoCompactionEnvironment(invocation.launch.adapter, autoCompaction, env) },
     }, ownEntry ? { nodeEntry } : { externalEntry: backendEntry('windows-run') });
-    const exited = new Promise<AgentExit>(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
+    let result: Awaited<ReturnType<typeof launched>>;
+    let exited: Promise<AgentExit>;
     try {
+      result = launched();
+      const { child } = result;
+      exited = new Promise(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
       await new Promise<void>((resolve, reject) => { child.once('error', reject); child.once('spawn', resolve); });
     } catch (error) {
       if (agentCommandUnavailable(error, cwd)) throw new AgentCommandUnavailable(`Could not start ${command}`, { cause: error });
       throw error;
     }
+    const { child, group } = result;
     if (!group) throw new Error('Agent did not receive a process group');
     const channel = new AgentInputChannel<Id>(child.stdin!, adapter.input, adapter.skipOutputLine);
 

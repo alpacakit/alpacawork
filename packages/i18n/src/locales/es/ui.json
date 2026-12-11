@@ -360,6 +360,7 @@
     "remove": "Quitar",
     "shrink": "Reducir el cuadro de texto",
     "skillReasons": {
+      "managed_settings_unavailable": "No se puede comprobar la configuración administrada de Claude Code en este servidor",
       "launch": "Este perfil de inicio no admite listas de skills",
       "limit": "La lista de skills supera el límite de lectura",
       "managed": "No se puede verificar la configuración de skills de la organización",

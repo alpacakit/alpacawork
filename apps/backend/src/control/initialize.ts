@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 /** Create a fresh workspace once, then return the identity owned by its control database. */
 import { buildControlDatabaseImage, controlDatabasePath, openControlDatabase } from '@alpacawork/db';
 import { CONFIG_FILE, initialControlDocument } from '@alpacawork/raw';
@@ -23,7 +24,7 @@ export async function initializeWorkspace(root: string, detected: readonly Detec
           meta: initialControlDocument(id, null, SAMPLE_PROJECT_NAME,
             { kind: 'project', userRequested: false, actor: { kind: 'human' } }) })));
       writer.createFile(writer.root, CONFIG_FILE, Buffer.from(initialAgentsTemplate(detected)));
-      writer.createFile(writer.meta, controlDatabasePath(writer.root).split('/').at(-1)!, image);
+      writer.createFile(writer.meta, basename(controlDatabasePath(writer.root)), image);
       if (options.firstRun !== false) writer.createFile(writer.meta, FIRST_RUN_FILE, Buffer.from(JSON.stringify({
         version: 1, revision: randomUUID(), value: initialFirstRun(id),
       })));

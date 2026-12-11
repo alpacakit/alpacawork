@@ -13,7 +13,7 @@ import { hasCode, platform, Problem, PROBLEM_CODE, redactSecrets, serviceForHost
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { uiLocaleFromEnvironment } from '@alpacawork/core/ui-language';
 import { serverText, type ServerLocale, type ServerText } from '@alpacawork/i18n/server';
-import { inspectWorkspace, selectWorkspace, validateSetupLocations, userHome, workspaceArgument, type WorkspaceRequest } from '../workspace.js';
+import { canonicalWorkspacePath, inspectWorkspace, selectWorkspace, validateSetupLocations, userHome, workspaceArgument, type WorkspaceRequest } from '../workspace.js';
 import { holdReleases, releasePath, linkTarget } from '../release/layout.js';
 import { publishSelfRelease } from '../release/build.js';
 import { assertUpdateHandoff } from '../release/update-capabilities.js';
@@ -47,7 +47,7 @@ export function inspectSetup(request: SetupRequest) {
   const record = store.read();
   const selected = selectWorkspace({ ...request, record, intent: 'setup' });
   const existing = inspectWorkspace(selected.root).state === 'initialized';
-  const releases = workspaceArgument(request.releases ?? record?.releases ?? defaultReleases(userHome(request.env)), request.cwd, userHome(request.env));
+  const releases = canonicalWorkspacePath(workspaceArgument(request.releases ?? record?.releases ?? defaultReleases(userHome(request.env)), request.cwd, userHome(request.env)));
   validateSetupLocations(selected.root, releases, existing);
   assertProductDirectory(releases, userHome(request.env)); assertProductDirectory(dirname(store.path), userHome(request.env));
   // Apply the installation Owner's host rules to every prospective write location before confirmation.
@@ -314,7 +314,8 @@ export async function prepareSetup(request: SetupRequest, approved: SetupPlan, s
   try {
     // Public setup reaches write preparation only after its one confirmation.
     assertProductDirectory(releases, userHome(request.env)); mkdirSync(releases, { recursive: true, mode: 0o700 });
-    releases = realpathSync(releases);
+    platform.user.restrictReleaseDirectory(releases);
+    releases = platform.paths.normalize(releases);
     let release: string;
     if (request.artifact) {
       release = await request.artifact.publish(releases, say);

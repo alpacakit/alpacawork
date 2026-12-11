@@ -86,11 +86,42 @@ function sameGroup(group: ProcessGroup, started: HostAdapter['run']['started']):
  * A detached POSIX child leads a process group, which can outlive its manager. launchd stops only a job's own
  * process group, so on macOS this also outlives serve's job; `unit` has nothing more to do.
  */
+const nestedTrees = new WeakMap<ProcessGroup, Map<number, RunProcess>>();
+
+function nestedMembers(run: HostAdapter['run'], group: ProcessGroup): RunProcess[] | null {
+  const known = nestedTrees.get(group);
+  if (!known) return null;
+  if (group.started !== null && run.started(group.pid) === group.started)
+    for (const process of run.commandProcesses(group.pid, null)) known.set(process.pid, process);
+  return [...known.values()].filter(process => run.started(process.pid) === process.started);
+}
+
 export const posixRun: HostAdapter['run'] = {
-  spawnGroup(command, args, options) { return captureGroup(spawnDetached(command, args, options), this.started); },
-  groupAlive: group => signalGroup(group.pid, 0),
-  requestStop(group) { return sameGroup(group, this.started) && signalGroup(group.pid, 'SIGTERM') ? 'requested' : 'gone'; },
-  forceStop(group) { return sameGroup(group, this.started) && signalGroup(group.pid, 'SIGKILL'); },
+  supportsCommandTimeout: true,
+  spawnGroup(command, args, options, entry) {
+    if (!entry?.withinParent) return captureGroup(spawnDetached(command, args, options), this.started);
+    const launched = captureGroup(spawn(command, [...args], options), this.started);
+    if (launched.group) nestedTrees.set(launched.group, new Map());
+    return launched;
+  },
+  groupAlive(group) {
+    const members = nestedMembers(this, group);
+    return members ? members.length > 0 : sameGroup(group, this.started) && signalGroup(group.pid, 0);
+  },
+  requestStop(group) {
+    const members = nestedMembers(this, group);
+    if (members) {
+      for (const member of members) this.signalCommand(member, 'SIGTERM');
+      return members.length ? 'requested' : 'gone';
+    }
+    return sameGroup(group, this.started) && signalGroup(group.pid, 'SIGTERM') ? 'requested' : 'gone';
+  },
+  forceStop(group) {
+    const members = nestedMembers(this, group);
+    if (!members) return sameGroup(group, this.started) && signalGroup(group.pid, 'SIGKILL');
+    for (const member of members) this.signalCommand(member, 'SIGKILL');
+    return members.length > 0;
+  },
   enterGroup() { return { pid: process.pid, started: this.started(process.pid) }; },
   transferManagerLock(command, args, options, lock, unit) {
     return spawnInheritedManager(spawnDetached, command, args, options, lock, unit);
@@ -98,7 +129,19 @@ export const posixRun: HostAdapter['run'] = {
   async receiveManagerLock() {
     if (!fstatSync(managerLockDescriptor).isFile()) throw new Error('Manager lock fd 3 is missing');
   },
-  groupProcesses: group => processRows().filter(p => p.pgid === group.pid && isLiveProcess(p)).map(p => p.pid),
+  groupProcesses(group) {
+    return nestedMembers(this, group)?.map(process => process.pid) ??
+      processRows().filter(p => p.pgid === group.pid && isLiveProcess(p)).map(p => p.pid);
+  },
+  signalCommand(row, signal) {
+    if (this.started(row.pid) !== row.started) return 'stale';
+    try { process.kill(row.pid, signal); return 'sent'; }
+    catch (error) {
+      if (hasCode(error, 'ESRCH')) return 'ESRCH';
+      if (hasCode(error, 'EPERM')) return 'EPERM';
+      throw error;
+    }
+  },
   // Nothing places a process in a unit of its own here: it has only its group, which its starter stops.
   cleanupManagerScope: () => Promise.resolve(false),
   environment: [],

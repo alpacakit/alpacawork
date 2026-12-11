@@ -486,6 +486,7 @@
       "aiNote": "保存后，AI 设置的更改将应用于此服务器的所有用户。",
       "attachmentHint": "{{min}}–{{max}} · 默认 {{value}} · 从下一个附件起生效",
       "checkSave": "确认保存结果",
+      "commandSecondsUnavailable": "此服务器不支持单条命令的时间限制",
       "commandSecondsHint": "停止运行超过此时间的命令。不影响负责人和成员的运行 · 默认 {{value}}",
       "defaultHint": "默认 {{value}}",
       "diagnostics": "加载与连接状态…",

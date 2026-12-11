@@ -141,7 +141,7 @@ async function observeRun(root: string, id: string, attempt: string, externalSto
       }
     };
     // A launch recorded before command limits has none to watch, as when it was recorded.
-    const commands = coordinator && snapshot.commandSeconds != null ? new CommandWatch(child.pid!, snapshot.commandSeconds, runScope(root, id, own.scope), journal) : null;
+    const commands = coordinator && platform.run.supportsCommandTimeout && snapshot.commandSeconds != null ? new CommandWatch(child.pid!, snapshot.commandSeconds, runScope(root, id, own.scope), journal) : null;
     const tick = () => {
       const scan = readCommands(spool, identity);
       // Stop and cancellation bypass normal sequence and provider receipt waits.

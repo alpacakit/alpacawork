@@ -71,7 +71,7 @@ test('public setup stable port and actionable replacement/startup guidance in Ja
   assert.match(failed.transcript, /systemctl --user status alpacawork.service/); assert.match(failed.transcript, /journalctl --user -u alpacawork.service -n 50 --no-pager/);
   assert.match(failed.transcript, /同じ alpacawork setup を実行し直して/);
   const recordPath = join(f.home, '.config/alpacawork/installation.json'), saved = JSON.parse(readFileSync(recordPath, 'utf8')), port = saved.service.port;
-  assert(port > 0 && port <= 65535); assert.equal(saved.version, 4); assert.equal(serviceDefinition(saved, recordPath).args.at(-1), String(port));
+  assert(port > 0 && port <= 65535); assert.equal(saved.version, 5); assert.equal(serviceDefinition(saved, recordPath).args.at(-1), String(port));
   const skillOperation = f.journal().request.operationId; rmSync(join(f.home, 'fail-start'));
   const blocker = createServer((_request, response) => response.end('other process'));
   await new Promise<void>((done, reject) => { blocker.once('error', reject); blocker.listen(port, '127.0.0.1', done); });

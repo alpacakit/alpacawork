@@ -5,7 +5,7 @@ import { hasCode } from '../errors.js';
 import { claimTransferredLock, releaseForTransfer } from './windows-files.js';
 import { windowsCommands } from './windows-commands.js';
 import { attachHiddenConsole, windowless } from './windows-native.js';
-import { age, bootId, commandLine, creation, processSnapshot, QUERY_AND_WAIT, started, terminateProcess, withProcess } from './windows-processes.js';
+import { age, bootId, commandLine, creation, processSnapshot, QUERY_AND_WAIT, QUERY_LIMITED, started, terminateProcess, withProcess } from './windows-processes.js';
 import { inJob, jobMembers, jobName, joinJob, runningJob, serviceJobEnvironment, stopJob } from './windows-jobs.js';
 import { captureGroup, processDescendants } from './posix-process.js';
 import { listenForStop, requestWindowsStop } from './windows-events.js';
@@ -63,6 +63,8 @@ function groupName(group: ProcessGroup): string {
 }
 
 export const windowsRun: HostAdapter['run'] = {
+  supportsCommandTimeout: false,
+  signalCommand() { throw new Error('Windows cannot identify individual command sessions'); },
   spawnGroup(command, args, options, entry) {
     const child = entry?.nodeEntry
       ? detach(process.execPath, [entry.nodeEntry, ...args], options)
@@ -144,8 +146,7 @@ export const windowsRun: HostAdapter['run'] = {
     return processSnapshot().flatMap(({ pid }): HostProcess[] => {
       const unreadable: HostProcess[] = [{ pid, command: '', unreadable: true }];
       try {
-        return withProcess(pid, QUERY_AND_WAIT, handle => {
-          if (creation(handle) === null) return [];
+        return withProcess(pid, QUERY_LIMITED, handle => {
           try {
             if (processOwner(handle) !== own) return [];
             const command = commandLine(handle);
@@ -153,7 +154,8 @@ export const windowsRun: HostAdapter['run'] = {
           } catch { return unreadable; }
         }) ?? [];
       } catch (error) {
-        if (hasCode(error, 'EACCES')) return unreadable;
+        // The release tree is accessible only to its owner and SYSTEM.
+        if (hasCode(error, 'EACCES')) return [];
         throw error;
       }
     });

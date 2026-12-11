@@ -348,7 +348,7 @@ export async function launch(store: RunStore, decision: SettleDecision, options:
           if (!statSync(script).isFile()) throw new Error(`Manager entry is not a file: ${script}`);
           const child = await platform.run.transferManagerLock(process.execPath, [script, store.root, item.id, snapshot.attemptId], {
             stdio: ['ignore', logFd, logFd],
-            env: { ...agentEnvironment(process.env, process.env.PATH ?? '', snapshot.server ?? undefined, snapshot.invocation.launch.env) },
+            env: { ...agentEnvironment(process.env, platform.commands.path(process.env), snapshot.server ?? undefined, snapshot.invocation.launch.env) },
           }, item.lockFd, processUnit(store.root, item.id));
           if (child.pid === undefined) throw new Error('Manager did not receive a pid');
           child.unref(); result.launched.push(item.id);

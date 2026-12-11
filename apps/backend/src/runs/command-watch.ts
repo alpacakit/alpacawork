@@ -1,5 +1,5 @@
 /** One policy for both CLIs: a non-root session leader starts a command. The manager supplies its existing ticks. */
-import { platform, type RunProcess } from '@alpacawork/core';
+import { platform } from '@alpacawork/core';
 import { TerminationSequence } from './termination.js';
 import type { EventJournal } from './execution-files.js';
 
@@ -32,7 +32,7 @@ export class CommandWatch {
       const pids: number[] = [], failed: Array<{ pid: number; code: 'EPERM' | 'ESRCH' }> = [];
       // A refused PID cannot prevent the rest of this session from receiving the same signal.
       for (const row of members) {
-        const result = this.signal(row, signal);
+        const result = platform.run.signalCommand(row, signal);
         if (result === 'sent') pids.push(row.pid);
         else if (result !== 'stale') failed.push({ pid: row.pid, code: result });
       }
@@ -41,16 +41,6 @@ export class CommandWatch {
         this.journal.append('command_stopped', { session: command.session, started: command.started,
           signal, seconds: this.seconds, pids, failed });
       }
-    }
-  }
-  private signal(row: RunProcess, signal: NodeJS.Signals): 'sent' | 'stale' | 'EPERM' | 'ESRCH' {
-    // Recheck incarnation immediately before every signal, including the one after the grace tick.
-    if (platform.run.started(row.pid) !== row.started) return 'stale';
-    try { process.kill(row.pid, signal); return 'sent'; }
-    catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code === 'ESRCH' || code === 'EPERM') return code;
-      throw error;
     }
   }
 }

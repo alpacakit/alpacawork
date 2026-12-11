@@ -1,3 +1,4 @@
+import { platform } from '@alpacawork/core';
 /** Local npm distribution adapter. buildRelease is the only commit-to-build Owner. No service/DB/skill installation. */
 import { spawnSync } from 'node:child_process';
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -31,7 +32,7 @@ export async function packRelease(options: PackOptions) {
       ...(options.version === undefined ? {} : { version: options.version }) });
     const pkg = readManifest(root);
     // Use npm belonging to this exact Node installation. No shell, user config, install hooks or registry.
-    const npm = realpathSync(join(process.execPath, '..', 'npm'));
+    const npm = realpathSync(platform.commands.npmCli(process.execPath));
     const userConfig = join(stage, 'user.npmrc'), globalConfig = join(stage, 'global.npmrc');
     writeFileSync(userConfig, ''); writeFileSync(globalConfig, '');
     const result = spawnSync(process.execPath, [npm, 'pack', root, '--offline', '--ignore-scripts', '--no-audit', '--no-fund',

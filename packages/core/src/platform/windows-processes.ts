@@ -31,7 +31,8 @@ export function withProcess<T>(pid: number, access: number, operation: (handle: 
   if (!handle) return null;
   try { return operation(handle); } finally { kernel32().close(handle); }
 }
-export const QUERY_AND_WAIT = 0x101000;
+export const QUERY_LIMITED = 0x1000;
+export const QUERY_AND_WAIT = QUERY_LIMITED | 0x100000;
 const FILETIME_EPOCH = 116444736000000000n;
 export function creation(handle: Handle): bigint | null {
   const start = Buffer.alloc(8), exit = Buffer.alloc(8), kernel = Buffer.alloc(8), user = Buffer.alloc(8);

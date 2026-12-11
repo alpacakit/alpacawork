@@ -1,3 +1,4 @@
+import { platform } from '@alpacawork/core';
 import type { BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 /**
  * The settings screen's part of config.yaml: this PC's limits and `agents:` block as written. A save checks the same
@@ -36,6 +37,7 @@ function view(bytes: Buffer, root: string): ServerSettings {
   const block = agentsBlock(text);
   const agentsText = text.slice(block.start, block.end);
   return { hash: digest(bytes), limits: config.limits, agentsText, agents: config.agents,
+    ...(!platform.run.supportsCommandTimeout && { commandTimeoutUnavailable: true }),
     ...(config.aiStack === undefined ? {} : { aiStack: config.aiStack }),
     ...(config.coordinatorAiStack === undefined ? {} : { coordinatorAiStack: config.coordinatorAiStack }), catalog: adapterCatalog(),
     reportedContext: readReportedContexts(root) };

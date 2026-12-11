@@ -1,7 +1,7 @@
 /** Bounded, read-only input boundary. */
 import { open, opendir, lstat, realpath, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
-export type CatalogReason = 'launch' | 'managed' | 'plugins' | 'settings' | 'unreadable' | 'limit' | 'system';
+export type CatalogReason = 'launch' | 'managed' | 'managed_settings_unavailable' | 'plugins' | 'settings' | 'unreadable' | 'limit' | 'system';
 export class CatalogUnavailable extends Error { constructor(readonly reason: CatalogReason) { super(reason); } }
 const READ_BYTES = 256 * 1024;
 /** What the system refuses (permissions, a file gone since it was seen) is a path that cannot be read. */

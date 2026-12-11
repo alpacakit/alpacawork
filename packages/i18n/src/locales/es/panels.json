@@ -502,6 +502,7 @@
       "aiNote": "Al guardar, los cambios de IA se aplican a todos los usuarios de este servidor.",
       "attachmentHint": "{{min}}–{{max}} · predeterminado {{value}} · se aplica al siguiente archivo adjunto",
       "checkSave": "Comprobar el guardado",
+      "commandSecondsUnavailable": "Los límites de tiempo por comando no están disponibles en este servidor",
       "commandSecondsHint": "Detiene los comandos que duran más. Las ejecuciones de responsables y miembros no se ven afectadas · predeterminado {{value}}",
       "defaultHint": "Predeterminado {{value}}",
       "diagnostics": "Estado de carga y conexión…",

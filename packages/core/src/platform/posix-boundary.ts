@@ -1,9 +1,9 @@
 import { chmodSync, closeSync, constants, fstatSync, lstatSync, openSync, readlinkSync, realpathSync, renameSync, statSync, symlinkSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { hasCode } from '../errors.js';
-import { executableCandidates } from '../executable.js';
+import { posixExecutableCandidates } from '../executable.js';
 import { withResources } from '../resource-scope.js';
 import { shellQuote } from '../shell.js';
 import { fileOperations, releaseName } from './files.js';
@@ -62,7 +62,9 @@ export const posixFiles: HostAdapter['files'] = {
 };
 
 export const posixPaths: HostAdapter['paths'] = {
-  isAbsolute, normalize: realpathSync.native,
+  isAbsolute,
+  isCanonicalAbsolute: path => isAbsolute(path) && !path.includes('\\') && normalize(path) === path,
+  normalize: realpathSync.native,
   same: (a, b) => resolve(a) === resolve(b),
   contains(directory, path) {
     const child = relative(directory, path);
@@ -84,8 +86,14 @@ function inspectPrivateFile(fd: number): PrivateFileStatus {
   return 'ok';
 }
 
+const underSudo: HostAdapter['user']['underSudo'] = env => env.SUDO_USER !== undefined || env.SUDO_UID !== undefined;
+
 export const posixUser: Omit<HostAdapter['user'], 'isSandboxed'> = {
+  homeEnvironment: home => ({ HOME: home }),
   home: (env = process.env) => env.HOME || homedir(),
+  underSudo,
+  installationIssue: (_path, env) => underSudo(env) ? 'sudo' : null,
+  restrictReleaseDirectory: () => {},
   owner: () => String(process.getuid!()),
   owns(path, policy = {}) {
     const st = lstatSync(path);
@@ -99,14 +107,16 @@ export const posixUser: Omit<HostAdapter['user'], 'isSandboxed'> = {
 export const posixCommands: Omit<HostAdapter['commands'], 'browser'> = {
   path: env => env.PATH ?? '',
   pathDelimiter: delimiter,
-  find: (command, env, cwd) => executableCandidates(command, env.PATH ?? '', cwd),
+  defaultPath: () => '/usr/bin:/bin',
+  npmCli: node => realpathSync(join(dirname(node), 'npm')),
+  npmConfig: (env, node, home) => ({ userConfig: env.npm_config_userconfig ?? join(home, '.npmrc'),
+    globalConfig: env.npm_config_globalconfig ?? join(dirname(dirname(node)), 'etc', 'npmrc') }),
+  find: (command, env, cwd) => posixExecutableCandidates(command, env.PATH ?? '', cwd),
   plan: (command, args, env = process.env) => ({ command, args: [...args], env: { ...env } }),
-  fileLimit(command, args, bytes) {
-    // macOS /bin/sh counts 1024-byte blocks; dash counts 512-byte blocks on both hosts.
-    return { command: process.platform === 'darwin' ? '/bin/dash' : '/bin/sh',
-      args: ['-c', 'ulimit -f "$1" || exit 125; shift; exec "$@"', 'file-limit', String(Math.floor(bytes / 512)), command, ...args] };
-  },
+  npmGlobalModules: prefix => join(prefix, 'lib', 'node_modules'),
   npmDirectory: prefix => join(prefix, 'bin'),
+  environmentKey: name => name,
   childEnvironment: env => ({ ...env }),
   quote: shellQuote,
+  containsPath: (command, path) => command.includes(path),
 };

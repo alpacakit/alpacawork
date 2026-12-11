@@ -1,3 +1,5 @@
+param([Parameter(Mandatory)][string]$Packages)
+
 $ErrorActionPreference = 'Stop'
 $tag = 'awtest-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
 $kit = Join-Path "$env:SystemDrive\" $tag
@@ -53,6 +55,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Cannot enable Task Scheduler history' }
     & "$kit\node.exe" --test --test-timeout=210000 "$kit\scheduled.test.mjs"
     if ($LASTEXITCODE -ne 0 -or !$standardPassed) { throw 'Windows platform tests failed' }
+    $env:ALPACAWORK_WINDOWS_TEST_PACKAGES = $Packages
+    & $nodeSource --test --test-timeout=480000 "$kit\installed.test.mjs"
+    if ($LASTEXITCODE -ne 0) { throw 'Windows installed package tests failed' }
 } finally {
     if ($process -and !$process.HasExited) { $process.Kill(); $null = $process.WaitForExit(5000) }
     if ($data -and (Test-Path -LiteralPath "$data\tests.log")) { Get-Content -Encoding UTF8 -LiteralPath "$data\tests.log" }

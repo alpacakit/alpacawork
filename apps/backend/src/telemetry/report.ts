@@ -113,7 +113,7 @@ export function buildDayReport(input: { db: DatabaseSync; consent: Consent; day:
     agents: [...new Set(runs.map(row => input.agentOf(String(row.agent))))] });
 }
 export function reportFromWorkspace(root: string, consent: Consent, day: string, marks: DayMarks, makeEnvelope = envelope, from?: number): DayReport | null {
-  if (!consent.id) return null;
+  if (!consent.id || !platform.telemetry) return null;
   const db = openControlDatabase(root, { busyTimeoutMs: 1000 }, true);
   try { return buildDayReport({ db, consent, day, marks, envelope: makeEnvelope(day, consent.id), agentOf: agentOfSettings(root), from }); }
   finally { db.close(); }

@@ -1,3 +1,4 @@
+import { platform } from '@alpacawork/core';
 /** Reject invalid or broken media references before any report-like log is committed. */
 import { openSync, readSync, closeSync, realpathSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
@@ -94,6 +95,7 @@ function prefix(absolute: string): { bytes: Buffer; length: number } {
 }
 
 function imageContentProblem(name: string, absolute: string): ContentProblem | null {
+  if (!platform.decodeImage) return { message: 'Image validation is unavailable on this server', reason: { kind: 'report_image_validation_unavailable' } };
   return validImageContent(fileFormat(name)!.id, absolute) ? null
     : { message: `Report image cannot be opened: ${name}`, reason: { kind: 'report_image_cannot_opened', name } };
 }

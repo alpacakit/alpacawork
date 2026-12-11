@@ -336,6 +336,7 @@
     "remove": "移除",
     "shrink": "降低输入框高度",
     "skillReasons": {
+      "managed_settings_unavailable": "无法在此服务器上检查 Claude Code 的托管设置",
       "launch": "此启动配置不支持技能列表",
       "limit": "技能列表超出读取上限",
       "managed": "无法确认组织的技能设置",

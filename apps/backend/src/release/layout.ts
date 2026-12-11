@@ -58,7 +58,7 @@ export function users(release: string, processes: HostProcess[] = platform.run.p
   const named = links ? (['current', 'previous'] as const).filter(link => linkTarget(releases, link) === release)
     .map(link => join(releases, link)) : [];
   const prefixes = [release, ...named].map(path => path + sep);
-  return processes.filter(({ command, unreadable }) => unreadable || prefixes.some(prefix => command.includes(prefix)));
+  return processes.filter(({ command, unreadable }) => unreadable || prefixes.some(prefix => platform.commands.containsPath(command, prefix)));
 }
 
 /**
@@ -95,7 +95,7 @@ export function tryHoldReleases(releases: string): (() => void) | null {
 /** Observe the existing whole-operation CLI lock without creating a file or retaining a lease. */
 export function releaseOperationRunning(releases: string): boolean {
   let fd: number;
-  try { fd = openSync(join(releases, '.release.lock'), constants.O_RDONLY | constants.O_NOFOLLOW); }
+  try { fd = platform.files.openNoFollow(join(releases, '.release.lock'), constants.O_RDONLY); }
   catch (error) { if (hasCode(error, 'ENOENT')) return false; throw error; }
   return withResources(resources => {
     resources.defer(() => closeSync(fd));

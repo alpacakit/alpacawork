@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { platform } from '@alpacawork/core';
 import { absolutePathSchema } from '@alpacawork/contract/paths';
 import { releaseKind, type ReleaseKind } from './edition.js';
-import { packageName, packageVersion, parseTargets, readManifest, runtimeClosure, type PackageTarget } from './package-closure.js';
+import { packageTargetSchema, packageName, packageVersion, parseTargets, readManifest, runtimeClosure, type PackageTarget } from './package-closure.js';
 import { copyTree, digest, inventory, regular } from './package-files.js';
 import { deriveFacts, validatePackage, type PackageFacts } from './package-facts.js';
 import { writeThirdPartyNotices } from './third-party-notices.js';
@@ -112,7 +112,7 @@ export function importSelfDistribution(input: unknown): DistributionImage {
 
 // A small target-owned executable protocol. Drivers pass paths and identity, never assembly rules.
 const expectedSchema = z.object({ source: z.string().regex(/^[a-f0-9]{40}$/), edition: z.enum(['production', 'diagnostic']),
-  targets: z.array(z.enum(['linux-x64-glibc', 'darwin-arm64'])).min(1) }).strict();
+  targets: z.array(packageTargetSchema).min(1) }).strict();
 const path = absolutePathSchema;
 const selfInputSchema = z.object({ destination: path, expected: expectedSchema }).strict();
 const commandSchema = z.discriminatedUnion('operation', [

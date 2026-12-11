@@ -21,9 +21,9 @@ export const darwinAdapter: HostAdapter = {
   telemetry: { os: 'darwin', arch: 'arm64' },
   paths: posixPaths,
   files: posixFiles,
-  commands: { ...posixCommands, browser: url => ({ command: '/usr/bin/open', args: [url] }) },
+  commands: { ...posixCommands, browser: (url, env) => posixCommands.plan('open', [url], env) },
   user: { ...posixUser, isSandboxed },
-  canDecodeImage(absolute) {
+  decodeImage(absolute) {
     const scratch = mkdtempSync(join(tmpdir(), 'alpacawork-report-image-'));
     try {
       execFileSync('/usr/bin/sips', ['-s', 'format', 'png', '--out', join(scratch, 'decoded.png'), absolute],

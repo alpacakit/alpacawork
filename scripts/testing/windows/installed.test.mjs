@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { test } from 'node:test';
+import { promisify } from 'node:util';
+import { platform } from './dist/index.js';
+
+const exec = promisify(execFile);
+const files = process.env.ALPACAWORK_WINDOWS_TEST_PACKAGES;
+const fixture = version => JSON.parse(readFileSync(join(files, version + '.json'), 'utf8'));
+const check = async (read, label, timeout = 25_000) => {
+  const deadline = performance.now() + timeout;
+  while (performance.now() < deadline) {
+    const value = await read();
+    if (value) return value;
+    await delay(150);
+  }
+  assert.fail('Timed out: ' + label);
+};
+const json = path => JSON.parse(readFileSync(path, 'utf8'));
+
+test('the npm-installed Windows commands manage a server, Runs and releases', async t => {
+  const root = mkdtempSync(join(process.env.ALPACAWORK_WINDOWS_TEST_ROOT, 'package-'));
+  const home = join(root, 'home'), prefix = join(root, 'prefix'), tools = join(root, 'agent');
+  const config = join(home, '.config'), services = join(config, 'alpacawork', 'services');
+  const recordPath = join(config, 'alpacawork', 'installation.json'), receipt = join(root, 'agent.json');
+  const shim = join(prefix, 'alpacawork.cmd'), node = dirname(process.execPath);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:ALPACAWORK_|XDG_|NPM_CONFIG_|PATH$)/i.test(key)));
+  Object.assign(env, platform.user.homeEnvironment(home), {
+    PATH: [node, tools, prefix, platform.commands.path(process.env)].join(';'),
+    NPM_CONFIG_CACHE: join(root, 'npm-cache'),
+    LOCALAPPDATA: join(home, 'AppData', 'Local'), APPDATA: join(home, 'AppData', 'Roaming'),
+  });
+  for (const path of [home, tools]) mkdirSync(path, { recursive: true });
+  const agent = join(import.meta.dirname, 'installed-agent.mjs');
+  writeFileSync(join(tools, 'claude.cmd'), `@"${process.execPath}" "${agent}" "${receipt}" %*\r\n`);
+
+  // The cmd.exe branch is intentional: exercise the shim that npm actually installs.
+  const command = async (args, extra = {}, timeout = 60_000) => {
+    console.log('alpacawork', args.slice(0, 2).join(' '));
+    assert(args.every(arg => !/[%!"\r\n]/.test(arg)));
+    const line = '"' + [shim, ...args].map(arg => '"' + arg + '"').join(' ') + '"';
+    return exec(process.env.ComSpec, ['/d', '/v:off', '/s', '/c', line], {
+      cwd: root, env: { ...env, ...extra }, windowsHide: true, windowsVerbatimArguments: true, timeout,
+    });
+  };
+  const body = async (...args) => JSON.parse((await command(args)).stdout);
+  const original = fixture('0.0.1'), update = fixture('0.0.2'), name = update.manifest.name;
+  const registry = createServer((req, res) => {
+    const tarball = `/tarballs/${update.file}`;
+    if (req.url === '/' + name) {
+      const manifest = { ...update.manifest, dist: { tarball: registryUrl + tarball.slice(1), integrity: update.integrity } };
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ name, 'dist-tags': { latest: manifest.version }, versions: { [manifest.version]: manifest } }));
+    } else if (req.url === tarball) createReadStream(join(files, update.file)).pipe(res);
+    else { res.statusCode = 404; res.end(); }
+  });
+  await new Promise((resolve, reject) => { registry.once('error', reject); registry.listen(0, '127.0.0.1', resolve); });
+  const registryUrl = `http://127.0.0.1:${registry.address().port}/`;
+  let runId, runTree = [];
+  try {
+    await exec(process.execPath, [platform.commands.npmCli(process.execPath), 'install', '-g', '--prefix', prefix,
+      '--ignore-scripts', '--offline', '--no-audit', '--no-fund', join(files, original.file)], { env, cwd: root, timeout: 60_000 });
+    assert(existsSync(shim));
+    const setup = ['setup', '--yes', '--lang', 'ja-JP', '--no-open'];
+    await command(setup);
+    const record = json(recordPath);
+    assert.equal(record.owner, platform.user.owner());
+    assert.equal(typeof record.workspace, 'string');
+    assert(platform.paths.isAbsolute(record.workspace));
+    const connection = () => json(join(record.workspace, '.alpacawork', 'connection.json'));
+    const identity = async () => {
+      try {
+        const res = await fetch(new URL('api/identity', connection().url), { signal: AbortSignal.timeout(1500) });
+        return res.ok ? await res.json() : false;
+      } catch { return false; }
+    };
+    const initial = await check(identity, 'initial identity');
+    assert.equal(initial.root, record.workspace);
+    assert.equal(initial.generation, connection().generation);
+    assert.equal(new URL(connection().url).hostname, '127.0.0.1');
+    await command(setup);
+    assert.deepEqual(json(recordPath), record);
+    assert.deepEqual(await check(identity, 'identity after repeating setup'), initial);
+    await assert.rejects(command([...setup, '--port', '99999']), error => typeof error.code === 'number' && error.code !== 0);
+    assert.deepEqual(json(recordPath), record);
+
+    const project = (await body('task', 'new', '--kind', 'project', '--parent', 'none', '--title', 'Windows fixture',
+      '--op-id', randomUUID())).task;
+    const task = (await body('task', 'new', '--parent', project.id, '--title', 'Hold a synthetic Run',
+      '--op-id', randomUUID())).task;
+    const assigned = await body('agent', 'assign', '--task', task.id, '--role', 'responsible', '--profile', 'claude',
+      '--expected-task-hash', task.hash, '--op-id', randomUUID());
+    const instructions = join(root, 'instruction.md');
+    writeFileSync(instructions, 'Keep the synthetic process tree alive.\n');
+    runId = (await body('task', 'request', '--task', task.id, '--instruction-file', instructions,
+      '--expected-task-hash', assigned.task.hash, '--expected-placement-revision', String(assigned.agent.placement.revision),
+      '--op-id', randomUUID())).outcome.request.runId;
+    const { path, pids } = await check(() => existsSync(receipt) && json(receipt), 'agent PATH and child/grandchild receipt');
+    assert(platform.paths.same(path.split(';')[0], node), path);
+    const manager = await check(() => platform.run.processes().find(process =>
+      process.command.includes('run-manager.js') && process.command.includes(record.workspace) &&
+      process.command.includes(runId)), 'Run manager published');
+    runTree = [...pids, manager.pid].map(pid => [pid, platform.run.started(pid)]);
+    assert(runTree.every(([, birth]) => birth));
+    await command(['stop']);
+    await check(async () => !(await identity()), 'serve stopped');
+    assert(runTree.every(([pid, birth]) => platform.run.started(pid) === birth));
+    await command(['start']);
+    const restarted = await check(identity, 'serve restarted');
+    assert.equal(restarted.root, record.workspace);
+    assert.notEqual(restarted.generation, initial.generation);
+    await body('run', 'stop', '--run', runId, '--op-id', randomUUID());
+    await check(() => runTree.every(([pid, birth]) => platform.run.started(pid) !== birth), 'Run tree fully stopped');
+    runId = undefined;
+
+    const deployment = ['deploy', `npm:${name}@${update.manifest.version}`], npmEnv = { NPM_CONFIG_REGISTRY: registryUrl };
+    const preview = JSON.parse((await command(deployment, npmEnv)).stdout);
+    assert.equal(preview.installed, false);
+    assert.equal(typeof preview.confirm, 'string');
+    const installed = JSON.parse((await command([...deployment, '--confirm', preview.confirm], npmEnv, 150_000)).stdout);
+    assert.equal(installed.installed, true);
+    const version = async () => (await command(['--version'])).stdout.trim();
+    assert.equal(await version(), update.manifest.version);
+    assert.equal((await check(identity, 'updated serve')).root, record.workspace);
+    const release = ['backend', '--workspace', record.workspace, 'release'];
+    await command([...release, 'rollback', '--releases', record.releases]);
+    assert.equal(await version(), original.manifest.version);
+    assert.equal((await check(identity, 'rolled back serve')).root, record.workspace);
+
+    const retired = join(record.releases, 'e'.repeat(40)), web = join(retired, 'apps', 'backend', 'public');
+    mkdirSync(web, { recursive: true });
+    writeFileSync(join(retired, 'SOURCE'), 'e'.repeat(40) + '\n');
+    writeFileSync(join(web, 'asset-manifest.json'), JSON.stringify({ 'index.html': { file: 'assets/retired.js' } }));
+    writeFileSync(join(web, 'index.html'), '<script src="/assets/retired.js"></script>');
+    await command([...release, 'prune', '--releases', record.releases]);
+    assert(!existsSync(retired), 'Unused retired release still exists');
+
+    assert(platform.service.known(record.service.name));
+    assert(readdirSync(services).some(file => file.endsWith('.mjs')));
+    await command(['uninstall', '--yes']);
+    assert(!platform.service.known(record.service.name));
+    assert(!existsSync(services) || !readdirSync(services).some(file => file.endsWith('.mjs')));
+  } catch (error) {
+    if (error.stdout) t.diagnostic(error.stdout);
+    if (error.stderr) t.diagnostic(error.stderr);
+    if (existsSync(services)) for (const file of readdirSync(services).filter(name => name.endsWith('.log')))
+      t.diagnostic(readFileSync(join(services, file), 'utf8').slice(-16000));
+    throw error;
+  } finally {
+    registry.closeAllConnections();
+    registry.close();
+    if (existsSync(recordPath)) {
+      if (runId) {
+        await command(['start']).catch(() => {});
+        await command(['run', 'stop', '--run', runId, '--op-id', randomUUID()]).catch(() => {});
+        await check(() => runTree.every(([pid, birth]) => platform.run.started(pid) !== birth), 'fixture process cleanup').catch(() => {});
+      }
+      await command(['stop']).catch(() => {});
+      await command(['uninstall', '--yes']).catch(() => {});
+    }
+  }
+});

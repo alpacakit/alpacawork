@@ -14,6 +14,8 @@ export const BACKEND_ENTRIES = {
   'receiver/workspace-file-worker': 'receiver/workspace-file-worker',
   'storage-format': 'storage-format',
   'schema-manifest': 'schema-manifest',
+  'host-target': 'host-target',
+  'release/npm-fetch': 'release/npm-fetch-entry',
   'package-version': 'package-version',
   'release/distribution': 'release/distribution-entry',
   'release/npm-validate': 'release/npm-validate',

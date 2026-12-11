@@ -486,6 +486,7 @@
       "aiNote": "AI の変更は、保存するとこのサーバーを使う全員に反映されます。",
       "attachmentHint": "{{min}}〜{{max}}・既定 {{value}}・次の添付から",
       "checkSave": "保存結果を確認",
+      "commandSecondsUnavailable": "このサーバーではコマンドごとの時間制限を利用できません",
       "commandSecondsHint": "超えたコマンドを止めます。責任者・作業者の実行は対象外・既定 {{value}}",
       "defaultHint": "既定 {{value}}",
       "diagnostics": "読み取りと接続の状況…",

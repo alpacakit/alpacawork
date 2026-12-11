@@ -1,6 +1,7 @@
+import { environmentWithPath, platform } from '@alpacawork/core';
 import { backendEntry } from '../app-paths.js';
 /** Observe and acquire pinned npm releases; publication identity belongs to publishRelease. */
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fetchNpmMetadata, type NpmMetadataIdentity, type NpmMetadataRequest } from './npm-registry.js';
@@ -154,7 +155,7 @@ export async function acquireNpmCandidate(input: { releases: string; candidate: 
     if (downloaded.ok === false) {
       if (downloaded.kind === 'cleanup_failed') reject('cleanup_failed');
       if (stop) reject(stop);
-      return { ok: false, error: { kind: downloaded.kind === 'integrity_mismatch' || 'npmCode' in downloaded && downloaded.npmCode === 'EINTEGRITY' ? 'integrity_mismatch' : 'download_failed',
+      return { ok: false, error: { kind: 'npmCode' in downloaded && downloaded.npmCode === 'EINTEGRITY' ? 'integrity_mismatch' : 'download_failed',
         cause: 'npmCode' in downloaded?downloaded.npmCode??downloaded.kind:downloaded.kind, ...('httpStatus' in downloaded && { httpStatus: downloaded.httpStatus }) } };
     }
     check();
@@ -165,25 +166,25 @@ export async function acquireNpmCandidate(input: { releases: string; candidate: 
     if (manifest.name !== candidate.packageName || manifest.version !== candidate.exactVersion ||
       !isDeepStrictEqual(manifest.engines, candidate.engines)) reject('validation_failed');
     const home = join(stage, 'home'); directory(home); directory(join(stage, 'tmp'));
-    const validationEnvironment = { HOME: home, TMPDIR: join(stage, 'tmp'),
-      PATH: dirname(input.registry.nodeExecutable) + ':/usr/bin:/bin', LANG: 'C' };
+    const temp = join(stage, 'tmp');
+    const validationEnvironment = environmentWithPath({ HOME: home, TMPDIR: temp, TEMP: temp, TMP: temp, LANG: 'C' },
+      dirname(input.registry.nodeExecutable), platform.commands.defaultPath());
     // All members have now passed our path/link/special/size checks. npm may place only these verified bytes.
     // Separate empty config + offline forbid credentials, hooks and dependency repair from the network.
     const userConfig = join(stage, 'offline-user.npmrc'), globalConfig = join(stage, 'offline-global.npmrc');
     writeFileSync(userConfig, ''); writeFileSync(globalConfig, '');
-    const prefix = join(stage, 'prefix'), tarball = join(stage, 'verified.tgz');
-    copyFileSync(downloaded.file, tarball);
+    const prefix = join(stage, 'prefix');
     const installed = await runNpmProcess({ nodeExecutable: input.registry.nodeExecutable, npmCli: input.registry.npmCli,
-      cwd: stage, environment: validationEnvironment, signal: controller.signal, maxStdoutBytes: 1024 * 1024, maxFileBytes: maxExpanded,
+      cwd: stage, environment: validationEnvironment, signal: controller.signal, maxStdoutBytes: 1024 * 1024,
       args: [...npmArguments({ userConfig, globalConfig }, stage), '--offline=true', '--engine-strict=true', '--bin-links=false', '--package-lock=false',
-        '--json', 'install', '--global', `--prefix=${prefix}`, tarball] });
+        '--json', 'install', '--global', `--prefix=${prefix}`, downloaded.file] });
     if (installed.ok === false) { if (installed.kind === 'cleanup_failed') reject('cleanup_failed'); if (stop) reject(stop); reject('validation_failed',installed); }
-    unpacked = join(prefix, 'lib/node_modules', candidate.packageName);
+    unpacked = join(platform.commands.npmGlobalModules(prefix), candidate.packageName);
     const facts = join(stage, 'expected-facts.json'); writeFileSync(facts, JSON.stringify(candidate.facts));
     const validated = await runNpmProcess({ nodeExecutable: input.registry.nodeExecutable,
       npmCli: backendEntry('release/npm-validate'), args: [unpacked, facts], cwd: stage,
       environment: validationEnvironment,
-      signal: controller.signal, maxStdoutBytes: 1024, maxFileBytes: maxExpanded });
+      signal: controller.signal, maxStdoutBytes: 1024 });
     if (validated.ok === false) { if (validated.kind === 'cleanup_failed') reject('cleanup_failed'); if (stop) reject(stop); reject('validation_failed'); }
     check();
     let tree: ReturnType<typeof verifyDistributionInventory>;

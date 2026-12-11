@@ -2,11 +2,12 @@ import { partialTokenCounters } from '@alpacawork/contract/usage-observations';
 /** Pi RPC 1.5.0 boundary, verified against upstream 136a7b2d7d46a65d047c22c5af92ca214763466b.
  * No prompt markers, extension installation, or admission-as-receipt.
  */
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { closeSync, existsSync, openSync, readSync, realpathSync, writeFileSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { appRoot } from '../../../scripts/app-root.mjs';
+import { isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { platform } from '@alpacawork/core';
+import { platform, type ProcessGroup } from '@alpacawork/core';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { toolResultText } from '@alpacawork/contract/run';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
@@ -102,6 +103,7 @@ export class PiRuntime implements Runtime {
   private child: ChildProcessWithoutNullStreams | null = null;
   private ended: Promise<void> = Promise.resolve();
   private closing: Promise<void> | null = null;
+  private group: ProcessGroup | null = null;
   private closed = false;
   private turn: Turn | null = null;
   private transportFailure: Error | null = null;
@@ -120,10 +122,13 @@ export class PiRuntime implements Runtime {
   async start(): Promise<void> {
     if (this.closed) throw new Error('Pi bridge is closed');
     const o = this.options;
-    const child = spawn(this.command, ['--mode', 'rpc', ...(o.model ? ['--model', o.model] : []),
+    const launched = platform.run.spawnGroup(this.command, ['--mode', 'rpc', ...(o.model ? ['--model', o.model] : []),
       ...(o.thinking !== null ? ['--thinking', o.thinking] : []), ...(o.session ? ['--session', o.session] : []),
       ...(o.trust ? [o.trust] : []), ...(o.instructions ? ['--append-system-prompt', o.instructions] : [])],
-      { stdio: ['pipe', 'pipe', 'pipe'] });
+      { stdio: ['pipe', 'pipe', 'pipe'] }, { withinParent: true,
+        externalEntry: join(appRoot(import.meta.url), 'apps/backend/dist/windows-run.js') });
+    const child = launched.child as ChildProcessWithoutNullStreams;
+    this.group = launched.group;
     this.child = child;
     const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }); let buffered = '';
     this.ended = new Promise(resolve => child.once('close', () => resolve()));
@@ -388,27 +393,19 @@ export class PiRuntime implements Runtime {
     const child = this.child;
     this.closing = (async () => {
       if (!child?.pid) { if (this.transportFailure) throw this.transportFailure; return; }
-      // Keep the existing process/identity owner. Pi stays in its bridge's process tree and manager unit.
-      const owned = new Map(platform.run.commandProcesses(child.pid, null).map(row => [row.pid, row]));
-      const signal = (sig: NodeJS.Signals) => {
-        for (const row of platform.run.commandProcesses(child.pid!, null)) owned.set(row.pid, row);
-        for (const process of owned.values()) if (platform.run.started(process.pid) === process.started) {
-          try { globalThis.process.kill(process.pid, sig); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }
-        }
-      };
+      const group = this.group;
+      if (group) platform.run.groupAlive(group); // Capture descendants before closing the RPC input.
       const waitForExit = () => new Promise<void>(resolve => {
         const timer = setTimeout(resolve, 300);
         void this.ended.then(() => { clearTimeout(timer); resolve(); });
       });
       if (!child.stdin.destroyed) child.stdin.end();
       await waitForExit();
-      signal('SIGTERM');
-      await waitForExit();
-      signal('SIGKILL');
+      if (group && platform.run.requestStop(group) === 'requested') await waitForExit();
+      if (group) platform.run.forceStop(group);
       await this.ended;
       const deadline = Date.now() + 3000;
-      while ([...owned.values()].some(row => platform.run.started(row.pid) === row.started &&
-        platform.run.commandProcesses(row.pid, null).length > 0)) {
+      while (group && platform.run.groupAlive(group)) {
         if (Date.now() >= deadline) throw new Error('Pi descendants did not stop');
         await delay(20);
       }

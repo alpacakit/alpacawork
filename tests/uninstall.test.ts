@@ -277,7 +277,7 @@ test('the commands to paste quote what the record names and never carry a contro
 test('a record that exists but cannot be read is never treated as no record: uninstall refuses and changes nothing', async t => {
   const f = fixture(t), workspace = join(f.paths.config, 'data'); await f.install(workspace); f.ownThings();
   const record = JSON.parse(readFileSync(f.paths.record, 'utf8'));
-  for (const [what, bytes] of [['written by a newer version', JSON.stringify({ ...record, version: 5 })], ['of another user', JSON.stringify({ ...record, uid: record.uid + 1 })], ['damaged', 'not a record']] as const) {
+  for (const [what, bytes] of [['written by a newer version', JSON.stringify({ ...record, version: 6 })], ['of another user', JSON.stringify({ ...record, owner: 'another-owner' })], ['damaged', 'not a record']] as const) {
     writeFileSync(f.paths.record, bytes); f.service.calls.length = 0;
     const before = snapshot(f.home), out = await f.uninstall();
     assert.match(String(out.error), NOT_STARTED, what); assert.equal(out.shown, '', what);

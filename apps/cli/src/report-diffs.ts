@@ -1,9 +1,11 @@
 /** Takes a submission's immutable commit diffs before any file or report is sent. */
 import { createHash } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { devNull } from 'node:os';
+import { join } from 'node:path';
+import { appRoot } from '../../../scripts/app-root.mjs';
 import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { MAX_DETAIL_LENGTH } from '@alpacawork/contract/fields';
 import { acceptsDiffInput, COMMIT_SUBJECT_UNITS, DIFF_LIMITS, findDiffCommands, formatReportDiff, parseReportDiff, reportDiffPath, summarizeDiffFiles,
   REPORT_DIFF_COMMANDS, REPORT_DIFF_COMMITS, REPORT_DIFF_SECONDS, type ReportDiff, type ReportDiffChange, type ReportDiffCommand,
@@ -19,15 +21,15 @@ const refused = (command: string, reason: string) => new Problem(PROBLEM_CODE.in
 /** Git has no inherited routing, execution, trace or configuration environment. In particular no lazy-fetch transport. */
 function gitEnvironment(): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
-  return { ...env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_ATTR_NOSYSTEM: '1',
+  return { ...env, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_SYSTEM: devNull, GIT_ATTR_NOSYSTEM: '1',
     GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '',
     GIT_NO_REPLACE_OBJECTS: '1', LC_ALL: 'C' };
 }
-const gitPrefix = ['--no-pager', '-c', 'protocol.allow=never', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null',
-  '-c', 'core.attributesFile=/dev/null', '-c', 'core.quotePath=true', '-c', 'diff.noprefix=false',
+const gitPrefix = ['--no-pager', '-c', 'protocol.allow=never', '-c', 'core.fsmonitor=false', '-c', `core.hooksPath=${devNull}`,
+  '-c', `core.attributesFile=${devNull}`, '-c', 'core.quotePath=true', '-c', 'diff.noprefix=false',
   '-c', 'diff.mnemonicPrefix=false', '-c', 'diff.suppressBlankEmpty=false', '-c', 'color.ui=false'];
 const diffOptions = ['--no-ext-diff', '--no-textconv', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '--no-relative',
-  '--inter-hunk-context=0', '-O/dev/null', '--find-renames', '--find-copies', '--submodule=short', '--ignore-submodules=dirty', '--histogram', '--no-indent-heuristic'];
+  '--inter-hunk-context=0', `-O${devNull}`, '--find-renames', '--find-copies', '--submodule=short', '--ignore-submodules=dirty', '--histogram', '--no-indent-heuristic'];
 
 /** Bounded output and one deadline for all children. close (not exit) settles every killed child's pipes. */
 function git(cwd: string, args: string[], deadline: number, command: string, max: number, allowTruncation = false,
@@ -35,23 +37,23 @@ function git(cwd: string, args: string[], deadline: number, command: string, max
   return new Promise((done, reject) => {
     const remaining = deadline - Date.now();
     if (remaining <= 0) { reject(refused(command, 'diff collection timed out')); return; }
-    const child = spawn('git', [...gitPrefix, ...args], { cwd, env: gitEnvironment(), shell: false,
-      detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    const stop = () => {
-      if (child.pid === undefined) return;
-      try { process.kill(-child.pid, 'SIGKILL'); }
-      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }
-    };
+    let launched: ReturnType<typeof platform.run.spawnGroup>;
+    try {
+      launched = platform.run.spawnGroup('git', [...gitPrefix, ...args], { cwd, env: gitEnvironment(), shell: false,
+        stdio: ['ignore', 'pipe', 'pipe'] }, { externalEntry: join(appRoot(import.meta.url), 'apps/backend/dist/windows-run.js') });
+    } catch (error) { reject(refused(command, error instanceof Error ? error.message : String(error))); return; }
+    const { child, group } = launched;
+    const stop = () => { if (group) platform.run.forceStop(group); };
     const chunks: Buffer[] = [];
     let size = 0, stderr = '', truncated = false, timedOut = false;
     const timer = setTimeout(() => { timedOut = true; stop(); }, remaining);
-    child.stdout.on('data', (chunk: Buffer) => {
+    child.stdout!.on('data', (chunk: Buffer) => {
       if (truncated) return;
       const keep = chunk.subarray(0, Math.max(0, max + 1 - size));
       chunks.push(keep); size += keep.length;
       if (size > max) { truncated = true; stop(); }
     });
-    child.stderr.on('data', (chunk: Buffer) => { if (stderr.length < 2048) stderr += chunk.toString('utf8').slice(0, 2048 - stderr.length); });
+    child.stderr!.on('data', (chunk: Buffer) => { if (stderr.length < 2048) stderr += chunk.toString('utf8').slice(0, 2048 - stderr.length); });
     child.once('error', error => { clearTimeout(timer); reject(refused(command, error.message)); });
     // A descendant must not retain a pipe or survive after the direct Git has ended, even on normal exit.
     child.once('exit', stop);

@@ -5,6 +5,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./host-target": {
+      "types": "./dist/platform/targets.d.ts",
+      "default": "./dist/platform/targets.js"
+    },
     "./ui-language": {
       "types": "./dist/ui-language.d.ts",
       "default": "./dist/ui-language.js"

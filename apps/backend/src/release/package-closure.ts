@@ -2,6 +2,8 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { RUNTIME_EXTERNAL_ROOTS } from '../../../../scripts/runtime-roots.mjs';
+import { z } from 'zod';
+import { isHostTarget, matchesNativeImage, PACKAGE_TARGETS, TARGETS, type HostTarget } from '@alpacawork/core/host-target';
 import { copyTree, regular } from './package-files.js';
 
 export type Manifest = { name: string; version: string; dependencies?: Record<string, string>; optionalDependencies?: Record<string, string>;
@@ -76,21 +78,22 @@ export function runtimeClosure(release: string, target: string, targets: readonl
   return [...top].sort();
 }
 
-export const PACKAGE_TARGETS = ['linux-x64-glibc', 'darwin-arm64'] as const;
-export type PackageTarget = typeof PACKAGE_TARGETS[number];
+export { PACKAGE_TARGETS };
+export type PackageTarget = HostTarget;
+export const packageTargetSchema = z.custom<HostTarget>(isHostTarget);
 export function matchesTarget(pkg: Manifest, target: PackageTarget): boolean {
   const matches = (value: unknown, expected: string) => {
     if (value === undefined) return true;
     if (!Array.isArray(value) || value.some(item => typeof item !== 'string')) throw new Error(`Invalid platform filter: ${pkg.name}`);
     return !value.includes('!' + expected) && (!value.some(item => !item.startsWith('!')) || value.includes(expected));
   };
-  return matches(pkg.os, target === 'darwin-arm64' ? 'darwin' : 'linux') &&
-    matches(pkg.cpu, target === 'darwin-arm64' ? 'arm64' : 'x64') && matches(pkg.libc, 'glibc');
+  const { os, arch, libc } = TARGETS[target];
+  return matches(pkg.os, os) && matches(pkg.cpu, arch) && (pkg.libc === undefined || libc !== null && matches(pkg.libc, libc));
 }
 export function parseTargets(value: string): PackageTarget[] {
   const targets = value.split(',');
-  if (!targets.length || new Set(targets).size !== targets.length || targets.some(target => !(PACKAGE_TARGETS as readonly string[]).includes(target)))
-    throw new Error('Targets must be linux-x64-glibc,darwin-arm64 (WSL2 uses the Linux closure)');
+  if (!targets.length || new Set(targets).size !== targets.length || targets.some(target => !isHostTarget(target)))
+    throw new Error(`Targets must come from ${PACKAGE_TARGETS.join(',')}`);
   return targets.sort() as PackageTarget[];
 }
 /** These optional packages are required by the shipped FFI/SDK. Check bytes; ignore-scripts must not hide their absence. */
@@ -98,27 +101,15 @@ export function checkNative(root: string, targets: PackageTarget[]): void {
   const koffi = resolveDependency(root, 'koffi', root), sdk = resolveDependency(root, '@github/copilot-sdk', root);
   if (!koffi || !sdk) throw new Error('Missing mandatory Koffi/Copilot SDK runtime');
   for (const target of targets) {
-    const platform = target === 'darwin-arm64' ? 'darwin-arm64' : 'linux-x64';
+    const { os, arch, runtime: runtimeExecutable } = TARGETS[target];
+    const platform = `${os}-${arch}`;
     const ffi = resolveDependency(koffi, `@koromix/koffi-${platform}`, root);
     const runtime = resolveDependency(sdk, `@github/copilot-sdk-${platform}`, root);
     if (!ffi || !runtime) throw new Error(`Missing native closure for ${target}; supply the offline platform packages before claiming this target`);
     const ffiFile = join(ffi, platform.replace('-', '_'), 'koffi.node');
-    for (const file of [ffiFile, join(runtime, 'prebuilds', platform, 'runtime.node'), join(runtime, 'prebuilds', platform, 'copilot-runtime')]) {
+    for (const file of [ffiFile, join(runtime, 'prebuilds', platform, 'runtime.node'), join(runtime, 'prebuilds', platform, runtimeExecutable)]) {
       regular(file);
-      const bytes = readFileSync(file);
-      if (bytes.length < 20) throw new Error(`Empty native runtime: ${file}`);
-      const magic = bytes.subarray(0, 4).toString('hex');
-      const arm64 = 0x0100000c;
-      let correct = magic === '7f454c46' && bytes[4] === 2 && bytes[5] === 1 && bytes.readUInt16LE(18) === 62;
-      if (target === 'darwin-arm64') {
-        correct = magic === 'cffaedfe' && bytes.readUInt32LE(4) === arm64 || magic === 'feedfacf' && bytes.readUInt32BE(4) === arm64;
-        if (['cafebabe', 'bebafeca'].includes(magic)) {
-          const word = (offset: number) => magic === 'cafebabe' ? bytes.readUInt32BE(offset) : bytes.readUInt32LE(offset);
-          const count = word(4);
-          correct = count > 0 && count <= 64 && 8 + count * 20 <= bytes.length && Array.from({ length: count }, (_, i) => word(8 + i * 20)).includes(arm64);
-        }
-      }
-      if (!correct)
+      if (!matchesNativeImage(target, readFileSync(file)))
         throw new Error(`Native runtime does not match ${target}: ${file}`);
     }
   }

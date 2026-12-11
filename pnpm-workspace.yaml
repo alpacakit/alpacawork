@@ -14,16 +14,23 @@ patchedDependencies:
   prosemirror-view@1.42.6: patches/prosemirror-view@1.42.6.patch
 
 # pnpm expands these axes as a cross product; exclusions below remove the
-# unsupported pairs. Runtime targets are Linux x64/glibc and macOS arm64.
+# unsupported pairs. Runtime targets include Windows x64.
 # This does not supply every dependency needed to build the source on macOS.
 supportedArchitectures:
-  os: [linux, darwin]
+  os: [linux, darwin, win32]
   cpu: [x64, arm64]
   libc: [glibc]
 
 # Exclude the unsupported pairs from the cross product above.
 # tests/platform-inputs.test.ts checks the actual lock graph against PACKAGE_TARGETS.
 ignoredOptionalDependencies:
+  - "@esbuild/win32-arm64"
+  - "@github/copilot-sdk-win32-arm64"
+  - "@koromix/koffi-win32-arm64"
+  - "@rolldown/binding-win32-arm64-msvc"
+  - "@swc/core-win32-arm64-msvc"
+  - "@tailwindcss/oxide-win32-arm64-msvc"
+  - "lightningcss-win32-arm64-msvc"
   - "@esbuild/darwin-x64"
   - "@esbuild/linux-arm64"
   - "@github/copilot-sdk-darwin-x64"

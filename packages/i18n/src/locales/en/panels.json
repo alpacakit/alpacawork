@@ -494,6 +494,7 @@
       "aiNote": "AI changes apply to everyone on this server when you save.",
       "attachmentHint": "{{min}}–{{max}} · default {{value}} · applies to the next attachment",
       "checkSave": "Check save result",
+      "commandSecondsUnavailable": "Per-command time limits are unavailable on this server",
       "commandSecondsHint": "Stops commands that run longer. Owner and member runs are not affected · default {{value}}",
       "defaultHint": "Default {{value}}",
       "diagnostics": "Loading and connection status…",

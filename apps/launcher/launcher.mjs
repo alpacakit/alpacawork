@@ -1,4 +1,5 @@
 /** Host-neutral local facts; dispatch the installed release directly. */
+import { hostTarget } from '../apps/backend/dist/host-target.js';
 import { readPackageVersion } from '../apps/backend/dist/package-version.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -20,9 +21,13 @@ export async function launch(mode = 'launcher', args = process.argv.slice(2)) {
   if (major < 24 || major === 24 && minor < 16) {
     throw new Error('alpacawork requires Node >=24.16.0; install Node separately');
   }
+  const runCli = process.env.ALPACAWORK_RUN_CLI;
+  if (mode === 'launcher' && runCli && !['backend', 'skills', 'deploy'].includes(args[0])) {
+    process.exitCode = await (await import(pathToFileURL(runCli).href)).main(args);
+    return;
+  }
   const bundledFacts = readPackageVersion(fileURLToPath(root));
-  const target = process.platform === 'darwin' && process.arch === 'arm64' ? 'darwin-arm64'
-    : process.platform === 'linux' && process.arch === 'x64' && process.report.getReport().header.glibcVersionRuntime ? 'linux-x64-glibc' : null;
+  const target = hostTarget();
   let selectedRoot = root, localServer;
   if (mode === 'launcher') {
     const { tokens } = parseArgs({ args, options: { workspace: { type: 'string' }, server: { type: 'string' } }, strict: false, allowPositionals: true, tokens: true });

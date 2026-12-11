@@ -1,11 +1,12 @@
 /** Application adapter. Installation/service registration remains entirely owned by installation. */
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { environmentWithPath, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { InstallationStore, installationPath } from '../installation/store.js';
 import { readInstallationService, installationSkillsRoot } from '../installation/setup.js';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { accessSync, constants, realpathSync, statSync } from 'node:fs';
 import { thisRelease } from './location.js';
-import { readManifest, type PackageTarget } from './package-closure.js';
+import { readManifest } from './package-closure.js';
+import { hostTarget } from '@alpacawork/core/host-target';
 import { releaseKind } from './edition.js';
 import type { NpmMetadataRequest } from './npm-registry.js';
 import type { CandidateEnvironment } from './npm-records.js';
@@ -39,21 +40,19 @@ export function updateRuntime(workspace: string, env:NodeJS.ProcessEnv=process.e
 }
 /** npm is needed only by the npm producer, never by repository deployment. */
 export function candidateEnvironment(edition: import('./edition.js').ReleaseKind): CandidateEnvironment {
- let target:PackageTarget;
- if(process.platform==='linux'&&process.arch==='x64'&&(process.report.getReport() as {header:{glibcVersionRuntime?:string}}).header.glibcVersionRuntime)target='linux-x64-glibc';
- else if(process.platform==='darwin'&&process.arch==='arm64')target='darwin-arm64';
- else throw new Problem(PROBLEM_CODE.unsupportedPlatform,'This installation has no supported release target',undefined,
+ const target = hostTarget();
+ if (!target) throw new Problem(PROBLEM_CODE.unsupportedPlatform,'This installation has no supported release target',undefined,
   {reason:{kind:'installation_release_target_unsupported'}});
  return {managedNodeVersion:process.version,target,edition};
 }
 export function npmAcquisitionRuntime(env: NodeJS.ProcessEnv, packageName: string, selector = 'latest'): NpmMetadataRequest {
- const nodeExecutable=realpathSync(process.execPath), home=env.HOME!;
+ const nodeExecutable=realpathSync(process.execPath), home=platform.user.home(env);
  let npmCli:string;
- try{npmCli=realpathSync(join(dirname(nodeExecutable),'npm'));if(!statSync(npmCli).isFile())throw new Error('The Node installation has no regular npm launcher');accessSync(npmCli,constants.R_OK);}
+ try{npmCli=realpathSync(platform.commands.npmCli(nodeExecutable));if(!statSync(npmCli).isFile())throw new Error('The Node installation has no regular npm launcher');accessSync(npmCli,constants.R_OK);}
  catch(cause){throw new Problem(PROBLEM_CODE.unavailable,'The Node installation has no readable npm launcher',{reason:'installation_npm_unavailable'},{cause,reason:{kind:'update_refused',reason:'installation_npm_unavailable'}});}
  return {nodeExecutable,npmCli,packageName,selector,
-  userConfig:env.npm_config_userconfig??join(home,'.npmrc'),globalConfig:env.npm_config_globalconfig??join(dirname(dirname(nodeExecutable)),'etc/npmrc'),
-  homeDirectory:home,environment:{...env,HOME:home,PATH:[dirname(nodeExecutable),env.PATH??'/usr/bin:/bin'].join(':')}};
+  ...platform.commands.npmConfig(env, nodeExecutable, home),
+  homeDirectory:home,environment:environmentWithPath({...env, HOME:home}, dirname(nodeExecutable), platform.commands.defaultPath())};
 }
 /** Explicit update commands require management; ordinary startup/discovery/status may have none. */
 export function resolveUpdateRuntime(workspace: string, env:NodeJS.ProcessEnv=process.env): UpdateRuntime {
