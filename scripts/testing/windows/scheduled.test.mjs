@@ -33,19 +33,37 @@ function result(task) {
   return Number(info.stdout.trim());
 }
 
-async function withTask(failure, exercise) {
+function remove(directory) {
+  rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+}
+
+async function withTask(failure, exercise, { detachedManager = false } = {}) {
   const directory = mkdtempSync(join(process.env.ALPACAWORK_WINDOWS_TEST_ROOT, 'desktop-'));
   const path = join(directory, 'starts');
+  const managerRoot = detachedManager && mkdtempSync(join(process.env.ALPACAWORK_WINDOWS_TEST_ROOT, 'desktop-manager-'));
+  const manager = () => {
+    if (!managerRoot) return null;
+    const marker = join(managerRoot, 'process');
+    return existsSync(marker) ? JSON.parse(readFileSync(marker, 'utf8')) : null;
+  };
   const name = 'aw-desktop-' + randomUUID(), task = name + '-' + user.owner();
   const definition = { name, executable: process.execPath, launcher: join(kit, 'dist', 'platform', 'windows-service-entry.js'),
     args: ['--', join(kit, 'fixture.mjs'), 'service', path], workingDirectory: directory,
-    environment: { HOME: user.home(), PATH: kit, XDG_CONFIG_HOME: directory, FAIL_SERVICE: failure } };
+    environment: { HOME: user.home(), PATH: kit, XDG_CONFIG_HOME: directory, FAIL_SERVICE: failure,
+      ...(managerRoot ? { TEST_MANAGER_ROOT: managerRoot } : {}) } };
   const starts = () => existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(Number) : [];
   try {
     assert(service.register(definition));
     assert(service.start(definition));
-    await exercise({ definition, starts, path, task });
+    await exercise({ definition, starts, path, task, manager });
     assert(service.unregister(definition));
+    remove(directory);
+    assert(!existsSync(directory));
+    if (managerRoot) {
+      const { pid, birth } = manager();
+      assert(birth && run.started(pid) === birth, 'The detached Run manager must survive task shutdown and directory removal');
+      console.log('Service directory removed while detached Run manager', pid, 'was still running');
+    }
   } catch (error) {
     console.log(scheduler('/Query', task, '/V', '/FO', 'LIST').stdout);
     throw error;
@@ -54,8 +72,33 @@ async function withTask(failure, exercise) {
       scheduler('/End', task);
       scheduler('/Delete', task, '/F');
     }
-    rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    const detached = manager();
+    if (detached?.birth && run.started(detached.pid) === detached.birth) {
+      process.kill(detached.pid);
+      await until(() => run.started(detached.pid) !== detached.birth);
+    }
+    if (managerRoot) remove(managerRoot);
+    remove(directory);
   }
+}
+
+async function verifyStop({ definition, starts, path, task, manager }, stop) {
+  const serving = await until(() => starts()[0]);
+  const launcher = Number(readFileSync(path + '.launcher', 'utf8'));
+  const detached = await until(manager);
+  const processes = [launcher, serving].map(pid => ({ pid, birth: run.started(pid) }));
+  assert(processes.every(({ birth }) => birth));
+  assert(detached.birth && run.started(detached.pid) === detached.birth);
+  assert(service.observe(definition).running);
+
+  const requestedAt = performance.now();
+  stop(definition, task);
+  await until(() => processes.every(({ pid, birth }) => run.started(pid) !== birth),
+    15_000 - (performance.now() - requestedAt));
+  console.log('Launcher and serve stopped in', Math.round(performance.now() - requestedAt), 'ms');
+  assert.equal(service.observe(definition).running, false);
+  assert.equal(readFileSync(path + '.drained', 'utf8'), 'drained');
+  assert.deepEqual(starts(), [serving]);
 }
 
 test('the scheduled service stays windowless throughout recovery and shutdown', async t => {
@@ -103,17 +146,16 @@ test('the scheduled service stays windowless throughout recovery and shutdown', 
         assert.equal(new Set(starts()).size, 4);
         console.log('Task stopped after', starts().length, 'attempts with exit code', result(task));
       }));
-    await t.test('/End still stops the task and its running serve child', () =>
-      withTask('', async ({ definition, starts, task }) => {
-        const running = await until(() => starts()[0]);
-        assert(service.observe(definition).running);
-        assert.notEqual(run.started(running), null);
+    const options = { detachedManager: true };
+    await t.test('/End stops the launcher and serve while leaving the detached Run manager alive', () =>
+      withTask('', fixture => verifyStop(fixture, (_definition, task) => {
         const ended = scheduler('/End', task);
         assert.equal(ended.status, 0, ended.stderr);
-        await until(() => run.started(running) === null && !service.observe(definition).running);
-        await delay(6000);
-        assert.deepEqual(starts(), [running]);
-      }));
+      }), options));
+    await t.test('service.stop waits for durable writes before ending a task with a lingering serve', () =>
+      withTask('', fixture => verifyStop(fixture, (definition) => {
+        assert(service.stop(definition));
+      }), options));
   } finally {
     const measured = once(sampler, 'message');
     sampler.send('done');

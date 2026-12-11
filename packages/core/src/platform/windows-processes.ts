@@ -15,7 +15,7 @@ function load() {
   };
 }
 
-export function withProcess<T>(pid: number, access: number, operation: (handle: Handle) => T): T | null {
+function openProcess(pid: number, access: number): Handle | null {
   if (!Number.isInteger(pid) || pid < 1 || pid > 0xffffffff) throw new Error(`Invalid PID: ${pid}`);
   const handle = (api ??= load()).process(access, 0, pid);
   if (!handle) {
@@ -23,6 +23,12 @@ export function withProcess<T>(pid: number, access: number, operation: (handle: 
     if (code === 87) return null; // The PID is absent.
     throw windowsError(`OpenProcess(${pid})`, code);
   }
+  return handle;
+}
+
+export function withProcess<T>(pid: number, access: number, operation: (handle: Handle) => T): T | null {
+  const handle = openProcess(pid, access);
+  if (!handle) return null;
   try { return operation(handle); } finally { kernel32().close(handle); }
 }
 export const QUERY_AND_WAIT = 0x101000;
@@ -34,6 +40,30 @@ export function creation(handle: Handle): bigint | null {
   return start.readBigUInt64LE();
 }
 export const started = (pid: number): string | null => withProcess(pid, QUERY_AND_WAIT, creation)?.toString() ?? null;
+
+export function watchParentProcess() {
+  if (!process.ppid) return null;
+  const current = withProcess(process.pid, QUERY_AND_WAIT, creation);
+  const parent = openProcess(process.ppid, QUERY_AND_WAIT);
+  if (!parent) return null;
+  const close = () => { kernel32().close(parent); };
+  try {
+    const birth = creation(parent);
+    // An exited parent's PID may already belong to a process created after this one.
+    if (birth !== null && current !== null && birth <= current) {
+      return {
+        exited() {
+          const state = kernel32().wait(parent, 0);
+          if (state === 0 || state === 258) return state === 0;
+          throw windowsError('WaitForSingleObject');
+        },
+        close,
+      };
+    }
+  } catch (error) { close(); throw error; }
+  close();
+  return null;
+}
 
 export function terminateProcess(handle: Handle): void {
   const win = api ??= load();

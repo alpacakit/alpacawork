@@ -74,6 +74,13 @@ export function requestWindowsStop(name: string) {
         if (state === 0 || state === 258) return state === 0;
         throw new Error(`WaitForSingleObject: Windows error ${api.error()}`);
       },
+      listening() {
+        // Holding only the acknowledgement lets the listener's stop event disappear when it closes.
+        const handle = open('stop', 0x100000);
+        if (!handle) return false;
+        api.close(handle);
+        return true;
+      },
       close: () => api.close(acknowledgment),
     };
   } finally { api.close(request); }

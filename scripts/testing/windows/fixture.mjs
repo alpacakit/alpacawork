@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { appendFileSync, existsSync, openSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, openSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { platform } from './dist/index.js';
@@ -50,13 +51,33 @@ if (action === 'lock') {
     }, 350);
   }, 10);
 } else if (action === 'service') {
-  const unsubscribe = platform.service.onStop(() => {
-    writeFileSync(path + '.drained', 'drained');
+  const managerRoot = process.env.TEST_MANAGER_ROOT;
+  const unsubscribe = platform.service.onStop(async () => {
+    if (managerRoot) await delay(250);
+    const completed = openSync(path + '.drained', 'w');
+    try {
+      writeFileSync(completed, 'drained');
+      platform.files.syncFile(completed);
+    } finally { closeSync(completed); }
     unsubscribe(true);
-    clearInterval(keepAlive);
+    if (!managerRoot) clearInterval(keepAlive);
   }, extra);
   const keepAlive = setInterval(() => {}, 1000);
   const failed = path + '.failed';
+  if (managerRoot) {
+    const lock = join(managerRoot, 'manager.lock');
+    writeFileSync(lock, '');
+    const fd = openSync(lock, 'r+');
+    try {
+      if (!platform.files.tryLock(fd)) throw new Error('Cannot acquire the fixture manager lock');
+      const manager = await platform.run.transferManagerLock(process.execPath,
+        [fileURLToPath(import.meta.url), 'manager', join(managerRoot, 'owned')],
+        { cwd: managerRoot, stdio: 'ignore' }, fd, 'fixture');
+      writeFileSync(join(managerRoot, 'process'), JSON.stringify({ pid: manager.pid, birth: platform.run.started(manager.pid) }));
+      manager.unref();
+    } finally { closeSync(fd); }
+  }
+  writeFileSync(path + '.launcher', String(process.ppid));
   appendFileSync(path, String(process.pid) + '\n');
   if (process.send) process.send('listening');
   if (process.env.FAIL_SERVICE === 'always' || (process.env.FAIL_SERVICE === 'once' && !existsSync(failed))) {

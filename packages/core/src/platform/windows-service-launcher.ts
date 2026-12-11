@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { closeSync, constants, readFileSync } from 'node:fs';
@@ -9,48 +9,68 @@ import { windowsCommands } from './windows-commands.js';
 import { listenForStop, requestWindowsStop, stopEventApi } from './windows-events.js';
 import { windowsFiles } from './windows-files.js';
 import { koffi, windowless } from './windows-native.js';
+import { watchParentProcess } from './windows-processes.js';
 import { windowsPaths } from './windows-user.js';
 
 export const scheduledServeEvent = 'ALPACAWORK_SCHEDULED_SERVICE';
 const retryIntervalMs = 5000;
 const maxRetries = 3;
+const orphanGraceMs = 4000;
 
 export function readServiceFile(path: string): string {
   const fd = windowsFiles.openNoFollow(path, constants.O_RDONLY);
   try { return readFileSync(fd, 'utf8'); } finally { closeSync(fd); }
 }
 
-/** Serve may still be creating its private event when the task receives stop. */
-function relayStop(event: string, launcher: ReturnType<typeof listenForStop>): () => void {
-  let request: ReturnType<typeof requestWindowsStop> = null;
-  const timer = setInterval(() => {
-    if (!launcher.requested()) return;
-    request ??= requestWindowsStop(event);
-    if (request?.drained()) {
-      launcher.acknowledge();
-      clearInterval(timer);
-    }
-  }, 30).unref();
-  return () => { clearInterval(timer); request?.close(); };
-}
-
 export type ScheduledDefinition = ServiceDefinition & { stopEvent: string };
 
 export async function launchScheduledService(path: string): Promise<number> {
+  const wrapper = watchParentProcess();
+  if (!wrapper) return 0;
+  try { return await supervise(path, wrapper); } finally { wrapper.close(); }
+}
+
+async function supervise(path: string, wrapper: NonNullable<ReturnType<typeof watchParentProcess>>): Promise<number> {
   const definition: ScheduledDefinition = JSON.parse(readServiceFile(path));
   validateService(definition, windowsPaths.isAbsolute);
   if (!/^Global\\alpacawork-service-[a-f0-9]{64}$/.test(definition.stopEvent))
     throw new Error('Invalid scheduled service stop event');
 
-  const sleep = new AbortController();
-  const listener = listenForStop(stopEventApi(koffi()), definition.stopEvent, () => sleep.abort());
+  const stopping = new AbortController();
+  const listener = listenForStop(stopEventApi(koffi()), definition.stopEvent, () => stopping.abort());
+  let attempt: { child: ChildProcess; event: string; request: ReturnType<typeof requestWindowsStop> } | undefined;
+  let forceAt = Infinity;
+  let monitorError: unknown;
+  const monitor = setInterval(() => {
+    try {
+      // Scheduler can end wscript while leaving this launcher and serve running.
+      if (forceAt === Infinity && wrapper.exited()) {
+        forceAt = performance.now() + orphanGraceMs;
+        stopping.abort();
+      }
+      if (!attempt || !stopping.signal.aborted) return;
+      if (performance.now() >= forceAt) {
+        attempt.child.kill();
+        return;
+      }
+      // Serve may still be creating its private event.
+      attempt.request ??= requestWindowsStop(attempt.event);
+      if (attempt.request?.drained()) listener.acknowledge();
+    } catch (error) {
+      monitorError = error;
+      stopping.abort();
+      attempt?.child.kill();
+      clearInterval(monitor);
+    }
+  }, 30).unref();
+  const stopRequested = () => stopping.signal.aborted || listener.requested() || wrapper.exited();
   try {
-    for (let retries = 0; !listener.requested(); retries++) {
+    for (let retries = 0; !stopRequested(); retries++) {
       const event = `${definition.stopEvent}-${randomUUID()}`;
       const env = windowsCommands.childEnvironment({ ...process.env, ...definition.environment, [scheduledServeEvent]: event });
       const child = spawn(definition.executable, definition.args, { cwd: definition.workingDirectory, env,
         windowsHide: windowless.windowsHide, stdio: 'inherit' });
-      const stopRelay = relayStop(event, listener);
+      attempt = { child, event, request: null };
 
       let status: number;
       try {
@@ -60,15 +80,21 @@ export async function launchScheduledService(path: string): Promise<number> {
         console.error(error);
         status = 1;
       } finally {
-        stopRelay();
+        // The acknowledgement may have arrived in the same tick as the exit.
+        if (attempt.request?.drained()) listener.acknowledge();
+        attempt.request?.close();
+        attempt = undefined;
       }
 
-      if (listener.requested() || status === 0 || retries === maxRetries) return status;
-      try { await delay(retryIntervalMs, undefined, { signal: sleep.signal }); }
+      if (monitorError) throw monitorError;
+      if (stopRequested() || status === 0 || retries === maxRetries) return status;
+      try { await delay(retryIntervalMs, undefined, { signal: stopping.signal }); }
       catch (error) { if (!hasCode(error, 'ABORT_ERR')) throw error; }
     }
+    if (monitorError) throw monitorError;
     return 0;
   } finally {
+    clearInterval(monitor);
     listener.close();
   }
 }

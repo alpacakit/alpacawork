@@ -208,28 +208,29 @@ export const windowsService: HostAdapter['service'] = {
     const name = typeof service === 'string' ? service : service.name;
     if (typeof service !== 'string') {
       const state = this.observe(service);
-      if (state.state === 'absent') return true;
-      if (state.state !== 'matching') return false;
-      if (!state.running) return true;
+      if (state.state !== 'matching' && state.state !== 'absent') return false;
     }
     const deadline = performance.now() + 15_000;
     let request: ReturnType<typeof requestWindowsStop> = null;
     let drainedAt = 0;
+    let endIssued = false;
     try {
       while (performance.now() < deadline) {
         const task = readTask(name);
-        if (task.state === 'absent' || (task.state === 'present' && !task.running)) return true;
         if (task.state === 'unavailable') return false;
-        request ??= this.requestStop(name);
+        request ??= requestWindowsStop(eventName(name));
+        const running = task.state === 'present' && task.running;
+        if (!running && !request?.listening()) return true;
         // End only after serve has closed and confirmed the completion of its writes.
         if (request?.drained()) {
           drainedAt ||= performance.now();
         }
-        if (drainedAt && performance.now() - drainedAt >= 2000) {
+        if (running && !endIssued && drainedAt && performance.now() - drainedAt >= 2000) {
+          endIssued = true;
           const ended = schtasks('End', name);
           if (ended.status !== 0) {
             const current = readTask(name);
-            if (current.state !== 'present' || current.running) return false;
+            if (current.state === 'unavailable' || (current.state === 'present' && current.running)) return false;
           }
         }
         pause(100);
