@@ -2,7 +2,6 @@
  * Lazy-loaded Win32 FFI bindings (`kernel32`, `advapi32`, `ntdll`, and `node.exe!uv_get_osfhandle`) via koffi.
  * Never loads any DLL at module import time so this module can be safely imported on Linux/macOS.
  */
-import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import type { PrivateFileStatus } from './types.js';
 
@@ -51,6 +50,9 @@ const SECURITY_MANDATORY_MEDIUM_RID = 0x2000;
 const SE_FILE_OBJECT = 1;
 const OWNER_SECURITY_INFORMATION = 0x00000001;
 const DACL_SECURITY_INFORMATION = 0x00000004;
+const PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000;
+const WRITE_DAC = 0x00040000;
+const SDDL_REVISION_1 = 1;
 const AclSizeInformation = 2;
 const ACCESS_ALLOWED_ACE_TYPE = 0;
 
@@ -108,6 +110,16 @@ interface Win32Api {
     handle: Handle, objType: number, secInfo: number,
     ownerOut: Buffer | null, groupOut: Buffer | null, daclOut: Buffer | null, saclOut: Buffer | null, sdOut: Buffer,
   ): number;
+  SetSecurityInfo(
+    handle: Handle, objType: number, secInfo: number,
+    owner: Handle, group: Handle, dacl: Handle, sacl: Handle,
+  ): number;
+  ConvertStringSecurityDescriptorToSecurityDescriptorW(
+    sddl: string, revision: number, sdOut: Buffer, sdSizeOut: null,
+  ): number;
+  GetSecurityDescriptorDacl(
+    sd: Handle, daclPresent: Buffer, daclOut: Buffer, daclDefaulted: Buffer,
+  ): number;
   GetAclInformation(acl: Handle, info: Buffer, len: number, cls: number): number;
   GetAce(acl: Handle, index: number, aceOut: Buffer): number;
   RegGetValueW(hkey: Handle, subKey: string, value: string, flags: number, typeOut: null, dataOut: Buffer, cbData: Buffer): number;
@@ -164,6 +176,9 @@ function loadApi(): Win32Api {
     GetSidSubAuthority: advapi32.func('uintptr_t __stdcall GetSidSubAuthority(uintptr_t sid, uint32_t subAuth)'),
     LookupAccountSidW: advapi32.func('int32_t __stdcall LookupAccountSidW(void *sys, uintptr_t sid, void *name, void *cchName, void *domain, void *cchDomain, void *use)'),
     GetSecurityInfo: advapi32.func('uint32_t __stdcall GetSecurityInfo(uintptr_t handle, uint32_t objType, uint32_t secInfo, void *ownerOut, void *groupOut, void *daclOut, void *saclOut, void *sdOut)'),
+    SetSecurityInfo: advapi32.func('uint32_t __stdcall SetSecurityInfo(uintptr_t handle, uint32_t objType, uint32_t secInfo, uintptr_t owner, uintptr_t group, uintptr_t dacl, uintptr_t sacl)'),
+    ConvertStringSecurityDescriptorToSecurityDescriptorW: advapi32.func('int32_t __stdcall ConvertStringSecurityDescriptorToSecurityDescriptorW(str16 sddl, uint32_t revision, void *sdOut, void *sdSizeOut)'),
+    GetSecurityDescriptorDacl: advapi32.func('int32_t __stdcall GetSecurityDescriptorDacl(uintptr_t sd, void *daclPresent, void *daclOut, void *daclDefaulted)'),
     GetAclInformation: advapi32.func('int32_t __stdcall GetAclInformation(uintptr_t acl, void *info, uint32_t len, uint32_t cls)'),
     GetAce: advapi32.func('int32_t __stdcall GetAce(uintptr_t acl, uint32_t index, void *aceOut)'),
     RegGetValueW: advapi32.func('int32_t __stdcall RegGetValueW(uintptr_t hkey, str16 subKey, str16 value, uint32_t flags, void *typeOut, void *dataOut, void *cbData)'),
@@ -462,12 +477,54 @@ export function checkPrivateFileWin32(path: string): PrivateFileStatus {
 }
 
 export function restrictPrivateFileWin32(path: string): void {
+  const api = loadApi();
   const ownSid = currentUserSid();
-  execFileSync('icacls.exe', [path, '/inheritance:r', '/grant:r', `*${ownSid}:F`, '*S-1-5-18:F'], {
-    stdio: 'ignore',
-    windowsHide: true,
-    timeout: 10_000,
-  });
+  // Protected DACL: blocks inheritance and replaces all existing explicit ACEs with owner + SYSTEM only.
+  const sddl = `D:P(A;;FA;;;${ownSid})(A;;FA;;;SY)`;
+  const sdOut = Buffer.alloc(8);
+  if (!api.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SDDL_REVISION_1, sdOut, null)) {
+    throw win32Error('ConvertStringSecurityDescriptorToSecurityDescriptorW', api.GetLastError());
+  }
+  const sdPtr = sdOut.readBigUInt64LE(0);
+  try {
+    const present = Buffer.alloc(4);
+    const daclOut = Buffer.alloc(8);
+    const defaulted = Buffer.alloc(4);
+    if (!api.GetSecurityDescriptorDacl(sdPtr, present, daclOut, defaulted) || present.readUInt32LE(0) === 0) {
+      throw win32Error('GetSecurityDescriptorDacl', api.GetLastError());
+    }
+    const daclPtr = daclOut.readBigUInt64LE(0);
+    const handle = api.CreateFileW(
+      path,
+      FILE_READ_ATTRIBUTES | WRITE_DAC,
+      FILE_SHARE_ALL,
+      null,
+      OPEN_EXISTING,
+      FILE_FLAG_OPEN_REPARSE_POINT,
+      0n,
+    );
+    if (isInvalidHandle(handle)) {
+      throw win32Error(`CreateFileW(${path})`, api.GetLastError());
+    }
+    try {
+      const info = readHandleFileInfo(BigInt(handle));
+      if ((info.attributes & FILE_ATTRIBUTE_REPARSE_POINT) !== 0) {
+        throw Object.assign(new Error(`Refusing to modify DACL on reparse point: ${path}`), { code: 'ELOOP' });
+      }
+      if ((info.attributes & FILE_ATTRIBUTE_DIRECTORY) !== 0) {
+        throw Object.assign(new Error(`Refusing to modify file DACL on directory: ${path}`), { code: 'EISDIR' });
+      }
+      const secInfo = (DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION) >>> 0;
+      const err = api.SetSecurityInfo(handle, SE_FILE_OBJECT, secInfo, 0n, 0n, daclPtr, 0n);
+      if (err !== 0) {
+        throw win32Error(`SetSecurityInfo(${path})`, err);
+      }
+    } finally {
+      api.CloseHandle(handle);
+    }
+  } finally {
+    if (sdPtr !== 0n) api.LocalFree(sdPtr);
+  }
 }
 
 export function queryJobPids(jobName: string): number[] | null {

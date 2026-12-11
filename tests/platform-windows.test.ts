@@ -292,16 +292,19 @@ test('Windows commands: PATHEXT lookup, npm .cmd shim unwrap to node.exe with sp
   assert.deepEqual(JSON.parse(runShim.stdout), trickyArgs);
 
   // Generic .cmd script via cmd.exe /d /s /c (keep arguments quoted inside batch so `&` is not re-parsed by echo).
+  // Use ASCII arguments because cmd.exe's built-in `echo` writes in the OEM code page; Unicode preservation is verified above via node.exe shim unwrapping.
   const genericCmd = join(dir, 'echo-generic.cmd');
   writeFileSync(genericCmd, '@echo off\r\necho %1 %2 %3\r\n');
-  const cmdPlan = platform.commands.planLaunch(genericCmd, ['hello world', 'a&b', '日本語'], env);
+  const cmdPlan = platform.commands.planLaunch(genericCmd, ['hello world', 'a&b', 'plain-123'], env);
   assert.ok(cmdPlan.executable.toLowerCase().endsWith('cmd.exe'));
   assert.equal(cmdPlan.verbatimArgs, true);
   const runCmd = spawnSync(cmdPlan.executable, cmdPlan.args, {
     env, encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: cmdPlan.verbatimArgs,
   });
   assert.equal(runCmd.status, 0, runCmd.stderr);
-  assert.ok(runCmd.stdout.includes('"hello world" "a&b" "日本語"'), runCmd.stdout);
+  assert.ok(runCmd.stdout.includes('"hello world" "a&b" "plain-123"'), runCmd.stdout);
+  assert.throws(() => platform.commands.planLaunch(genericCmd, ['bad"quote'], env));
+  assert.throws(() => platform.commands.planLaunch(genericCmd, ['%TEMP%'], env));
 });
 
 test('Windows Job Objects: detached grandchildren stop with group/unit, graceful Named Event stop, and NtQueryInformationProcess', { skip: !isWindows && 'Windows only' }, async t => {
