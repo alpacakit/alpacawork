@@ -1940,7 +1940,14 @@
       "kind": "file_name_case_collision",
       "path": "tasks/T1/report.md"
     },
-    "en": "tasks/T1/report.md conflicts with an existing file or folder whose name differs only in letter case"
+    "en": "tasks/T1/report.md conflicts with an existing file or folder whose name differs only in letter case. Choose a different name"
+  },
+  {
+    "reason": {
+      "kind": "file_name_not_allowed_on_host",
+      "path": "tasks/T1/CON.md"
+    },
+    "en": "tasks/T1/CON.md uses a name this PC does not allow (characters < > : \" | ? *, a trailing dot or space, or a reserved name such as CON). Choose a different name"
   },
   {
     "reason": {
@@ -2260,7 +2267,14 @@
       "kind": "workspace_location_unsupported_filesystem",
       "path": "E:\\alpacawork"
     },
-    "en": "E:\\alpacawork is on a drive format that does not support alpacawork's workspace files. Choose a folder on this PC's standard local drive"
+    "en": "E:\\alpacawork is on a drive format that does not support alpacawork's workspace files. Choose a folder on an NTFS drive, such as the drive where Windows is installed (usually C:)"
+  },
+  {
+    "reason": {
+      "kind": "workspace_root_permissions_failed",
+      "path": "C:\\Users\\demo\\alpacawork"
+    },
+    "en": "Could not set owner-only permissions on C:\\Users\\demo\\alpacawork. Make sure it is a real folder you own (not a symbolic link or junction), or choose a new empty folder you own"
   },
   {
     "reason": {

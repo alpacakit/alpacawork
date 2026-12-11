@@ -1,9 +1,8 @@
 /** Product path validation, independent of filesystem traversal. */
-import { dirname, normalize } from 'node:path';
 import { Problem, PROBLEM_CODE, platform } from '@alpacawork/core';
 
 export function absolutePath(value: string): string {
-  if (!value || value.includes('\0') || !platform.paths.isAbsolute(value) || normalize(value) !== value || dirname(value) === value)
+  if (!platform.paths.isValidAbsolute(value))
     throw new Problem(PROBLEM_CODE.invalidInput, `Expected an absolute non-root path: ${value}`, undefined,
       { reason: { kind: 'installation_path_invalid', path: value } });
   return value;

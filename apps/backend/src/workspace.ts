@@ -79,13 +79,12 @@ export function assertSupportedWorkspaceLocation(path: string, env: Readonly<Rec
       undefined, { reason: { kind: 'workspace_location_synced_folder', path } });
   }
   throw new Problem(PROBLEM_CODE.unsafePath,
-    `${path} is on a drive format that does not support alpacawork's workspace files. Choose a folder on this PC's standard local drive`,
+    `${path} is on a drive format that does not support alpacawork's workspace files. Choose a folder on an NTFS drive, such as the drive where Windows is installed (usually C:)`,
     undefined, { reason: { kind: 'workspace_location_unsupported_filesystem', path } });
 }
 
 export function workspaceArgument(value: string, cwd: string, home: string): string {
   if (!value.trim()) throw new Problem(PROBLEM_CODE.invalidInput, 'Workspace path cannot be empty');
-  if (platform.paths.workspaceLocationIssue(value) === 'unc') assertSupportedWorkspaceLocation(value);
   const expanded = value === '~' ? home : isHomeRelativePath(value) ? join(home, value.slice(2)) : value;
   return absolutePath(resolve(cwd, expanded));
 }

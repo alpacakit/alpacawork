@@ -39,11 +39,17 @@ export const windowsPaths: HostAdapter['paths'] = {
   validName: name => !!name && !/[ .]$/.test(name) && !/[<>:"/\\|?*\x00-\x1f]/.test(name) &&
     !reserved.test(name.split('.')[0]!.trimEnd()),
   sameName,
+  caseInsensitiveNames: true,
+  isValidAbsolute: value =>
+    !!value && !value.includes('\0') && absolute(value) && path.normalize(value) === value && path.dirname(value) !== value,
   workspaceLocationIssue: (value, env = process.env) => workspaceLocationIssueWin32(value, env, windowsPaths.contains),
   managedAgentConfigPaths(kind, env = process.env) {
     if (kind === 'claude') {
       const programFiles = env.ProgramFiles || env.PROGRAMFILES || 'C:\\Program Files';
-      return [path.join(programFiles, 'ClaudeCode')];
+      return [
+        path.join(programFiles, 'ClaudeCode', 'managed-settings.json'),
+        path.join(programFiles, 'ClaudeCode', 'managed-settings.d'),
+      ];
     }
     const programData = env.ProgramData || env.PROGRAMDATA || 'C:\\ProgramData';
     return [path.join(programData, 'OpenAI', 'Codex', 'requirements.toml')];

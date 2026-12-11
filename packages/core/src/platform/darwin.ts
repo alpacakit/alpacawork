@@ -22,7 +22,7 @@ export const darwinAdapter: HostAdapter = {
   paths: {
     ...posixPaths,
     managedAgentConfigPaths: kind => kind === 'claude'
-      ? ['/Library/Application Support/ClaudeCode']
+      ? ['/Library/Application Support/ClaudeCode/managed-settings.json', '/Library/Application Support/ClaudeCode/managed-settings.d']
       : ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'],
   },
   files: posixFiles,

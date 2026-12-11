@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isAbsolutePath, isHomeRelativePath, pathRoot } from '@alpacawork/contract/paths';
@@ -12,6 +12,7 @@ import { saveTaskAttachment } from '@alpacawork/backend/test-dist/control/task-f
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { fileReference } from '@alpacawork/backend/test-dist/analysis/deliverables.js';
+import { absolutePath } from '@alpacawork/backend/test-dist/installation/files.js';
 import { validateSetupLocations, workspaceArgument } from '@alpacawork/backend/test-dist/workspace.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 
@@ -36,6 +37,7 @@ test('contract path helpers recognize POSIX and Windows drive roots and keep nam
   assert.equal(folderNameProblem('CON'), null);
   assert.equal(folderNameProblem('note: 2'), null);
   assert.equal(folderNameProblem('a/b'), 'slash');
+  assert.equal(folderNameProblem('a\\b'), 'slash');
   assert.equal(folderNameProblem('..'), 'dots');
   assert.equal(validTaskFileName('notes/CON.md'), true);
   assert.equal(validTaskFileName('notes/2026-12-11T09:44:37.log'), true);
@@ -59,7 +61,16 @@ test('POSIX hosts preserve existing POSIX filenames, case sensitivity, and attac
   const journal = new FileJournal(root);
   const grant = () => ({ task: task.id, actor: { kind: 'human' as const } });
 
-  for (const name of ['CON.md', '2026-12-11T09:44:37.log', 'Report.md', 'report.md']) {
+  // Probe whether the temp filesystem distinguishes case (macOS APFS defaults to case-insensitive).
+  const probe = join(root, '.case-probe');
+  writeFileSync(probe, 'x');
+  const caseSensitiveFs = !existsSync(join(root, '.CASE-PROBE'));
+  rmSync(probe);
+
+  const names = caseSensitiveFs
+    ? ['CON.md', '2026-12-11T09:44:37.log', 'Report.md', 'report.md']
+    : ['CON.md', '2026-12-11T09:44:37.log', 'Report.md'];
+  for (const name of names) {
     journal.putTaskFile({
       opId: globalThis.crypto.randomUUID(),
       task: task.id,
@@ -71,11 +82,39 @@ test('POSIX hosts preserve existing POSIX filenames, case sensitivity, and attac
     assert.equal(journal.readTaskFile(task.id, name).toString('utf8'), `content:${name}`);
   }
 
+  // Backslash is rejected structurally on all hosts, and POSIX keeps main's absolutePath rule.
+  assert.equal(platform.paths.caseInsensitiveNames, false);
+  assert.equal(platform.paths.validName('a\\b'), false);
+  assert.throws(() => absolutePath('/tmp/a\\b'));
+  assert.throws(() => journal.putTaskFile({
+    opId: globalThis.crypto.randomUUID(),
+    task: task.id,
+    name: 'notes\\bad.md',
+    bytes: Buffer.from('bad'),
+    result: { ok: true },
+    grant,
+  }));
+  const checkWriter = new FileWriter(root);
+  try {
+    assert.throws(() => checkWriter.directory('tasks\\T1'));
+  } finally { checkWriter.close(); }
+
+  // Workspace root creation refuses symlinks with a structured permission Problem.
+  const realEmpty = join(root, 'empty-real');
+  const linkedRoot = join(root, 'empty-link');
+  mkdirSync(realEmpty);
+  symlinkSync(realEmpty, linkedRoot);
+  assert.throws(() => FileWriter.createFresh(linkedRoot), (error: { reason?: { kind?: string } }) =>
+    error?.reason?.kind === 'workspace_root_permissions_failed');
+
   const req = globalThis.crypto.randomUUID();
   const saved = await saveTaskAttachment(root, task.id, req, 'report:v2.txt', Buffer.from('one'), globalThis.crypto.randomUUID(), grant);
   assert.equal(existsSync(join(root, 'tasks', task.id, saved.path)), true);
 
   assert.equal(platform.paths.workspaceLocationIssue('//server/share/alpacawork'), null);
+  const claudeManaged = platform.paths.managedAgentConfigPaths('claude');
+  assert.equal(claudeManaged.some(path => path.endsWith('/managed-settings.json')), true);
+  assert.equal(claudeManaged.some(path => path.endsWith('/managed-settings.d')), true);
 });
 
 test('workspace argument, setup containment, and deliverable references enforce host path boundaries', t => {

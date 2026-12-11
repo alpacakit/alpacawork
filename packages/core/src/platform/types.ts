@@ -42,6 +42,10 @@ export type HostAdapter = {
     contains(directory: string, path: string): boolean;
     validName(name: string): boolean;
     sameName(a: string, b: string): boolean;
+    /** True when `sameName` treats letter-case differences as the same name. */
+    readonly caseInsensitiveNames: boolean;
+    /** True when `value` is a normalized, non-root absolute path in this host's syntax (no NUL; no backslash on POSIX). */
+    isValidAbsolute(value: string): boolean;
     /** Reason a path cannot host an alpacawork workspace on this OS, or null when supported. */
     workspaceLocationIssue(path: string, env?: Environment): WorkspaceLocationIssue | null;
     /** OS-specific system-managed configuration paths for third-party agent CLIs. */

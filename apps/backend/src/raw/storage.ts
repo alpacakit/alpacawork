@@ -1,6 +1,6 @@
 /** The RAW write Owner: OS lock, request comparison and atomic file publication. */
 import { openSync, closeSync, fstatSync, readSync, writeSync, constants, type Stats, type BigIntStats, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PROBLEM_CODE, Problem, hasCode, platform, tryLock, unlock } from '@alpacawork/core';
@@ -94,7 +94,13 @@ export class FileWriter {
     if (readdirSync(absolute).length !== 0)
       throw new Problem(PROBLEM_CODE.invalidRoot, 'Workspace initialization requires an empty directory; existing bytes are preserved', undefined,
         { reason: { kind: 'workspace_initialization_requires_empty_directory' } });
-    platform.user.restrictPrivate(absolute, { directory: true });
+    try {
+      platform.user.restrictPrivate(absolute, { directory: true });
+    } catch (error) {
+      throw new Problem(PROBLEM_CODE.unsafePath,
+        `Cannot set owner-only permissions on workspace folder ${absolute}. Make sure it is a real folder you own (not a symlink or junction), or choose a new empty folder you own`,
+        undefined, { reason: { kind: 'workspace_root_permissions_failed', path: absolute }, cause: error });
+    }
     mkdirSync(join(absolute, META_DIRECTORY), { mode: 0o700 });
     platform.files.syncDirectory(absolute);
     return new FileWriter(absolute);
@@ -105,7 +111,7 @@ export class FileWriter {
       { reason: { kind: 'expected_regular_file' } });
   }
   directory(relative: string): string {
-    if (relative && relative.split('/').some(part => !part || part === '.' || part === '..' || part.includes(sep) || part.includes('\0')))
+    if (relative && relative.split('/').some(part => !part || part === '.' || part === '..' || part.includes('\\') || part.includes('\0')))
       throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid managed directory', undefined, { reason: { kind: 'invalid_managed_directory' } });
     const directory = join(this.root, relative);
     if (!statSync(directory).isDirectory()) throw Object.assign(new Error('Expected a directory'), { code: 'ENOTDIR' });
@@ -169,7 +175,7 @@ export class FileWriter {
     return this.exclusive(async () => {
       for (const directory of [this.root, this.meta]) {
         for (const { name } of this.entries(directory))
-          if (/^pending-[0-9a-f]{32}$/.test(name) || directory === this.meta && /^placement-[0-9a-f]{32}-draft$/.test(name))
+          if (/^pending-[0-9a-f]{32}$/.test(name))
             unlinkSync(join(directory, name));
       }
       return await run();

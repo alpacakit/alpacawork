@@ -1,7 +1,7 @@
 /** The answer publication boundary: explicit local links become conversation-owned snapshots. */
 import { createHash } from 'node:crypto';
 import { closeSync, fstatSync, mkdtempSync, readSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, normalize, sep } from 'node:path';
+import { basename, join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Problem, PROBLEM_CODE, hasCode, platform } from '@alpacawork/core';
@@ -21,7 +21,7 @@ function localPath(href: string): string | null {
 /** Read the explicit local file within its attachment size limit. */
 function readSource(path: string, limit: number): Buffer {
   const canonical = path.replaceAll('/', sep);
-  if (!platform.paths.isAbsolute(path) || path.includes('\0') || normalize(canonical) !== canonical || dirname(canonical) === canonical || canonical.endsWith(sep))
+  if (!platform.paths.isValidAbsolute(canonical) || canonical.endsWith(sep))
     throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid answer file path', undefined, { reason: { kind: 'invalid_answer_file_path' } });
   const fd = platform.files.openReadOnly(path);
   try {

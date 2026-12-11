@@ -1,7 +1,7 @@
 import { chmodSync, closeSync, constants, fstatSync, lstatSync, openSync, readlinkSync, realpathSync, renameSync, statSync, symlinkSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { hasCode } from '../errors.js';
 import { executableCandidates } from '../executable.js';
 import { withResources } from '../resource-scope.js';
@@ -69,11 +69,14 @@ export const posixPaths: HostAdapter['paths'] = {
     const child = relative(directory, path);
     return child !== '..' && !child.startsWith('..' + sep) && !isAbsolute(child);
   },
-  validName: name => name !== '' && name !== '.' && name !== '..' && !/[\/\0]/.test(name),
+  validName: name => name !== '' && name !== '.' && name !== '..' && !/[\/\\\0]/.test(name),
   sameName: (a, b) => a === b,
+  caseInsensitiveNames: false,
+  isValidAbsolute: value =>
+    !!value && !value.includes('\0') && !value.includes('\\') && isAbsolute(value) && normalize(value) === value && value !== '/',
   workspaceLocationIssue: () => null,
   managedAgentConfigPaths: kind => kind === 'claude'
-    ? ['/etc/claude-code']
+    ? ['/etc/claude-code/managed-settings.json', '/etc/claude-code/managed-settings.d']
     : ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'],
 };
 
@@ -93,7 +96,13 @@ export const posixUser: Omit<HostAdapter['user'], 'isSandboxed'> = {
     return !st.isSymbolicLink() && (!policy.directory || st.isDirectory()) && st.uid === process.getuid!() &&
       (st.mode & (policy.private ? 0o077 : 0o022)) === 0;
   },
-  restrictPrivate: (path, policy) => chmodSync(path, policy?.directory ? 0o700 : 0o600),
+  restrictPrivate(path, policy) {
+    const st = lstatSync(path);
+    if (st.isSymbolicLink()) throw Object.assign(new Error(`Refusing to change permissions on symbolic link: ${path}`), { code: 'ELOOP' });
+    if (policy?.directory && !st.isDirectory()) throw Object.assign(new Error(`Expected a directory: ${path}`), { code: 'ENOTDIR' });
+    if (!policy?.directory && st.isDirectory()) throw Object.assign(new Error(`Expected a regular file: ${path}`), { code: 'EISDIR' });
+    chmodSync(path, policy?.directory ? 0o700 : 0o600);
+  },
   inspectPrivateFile,
 };
 

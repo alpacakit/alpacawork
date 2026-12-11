@@ -484,6 +484,8 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('recovery_after_skill_update_unsupported') }).strict(),
   z.object({ kind: z.literal('recovery_backup_switch_mismatch') }).strict(),
   z.object({ kind: z.literal('orphan_sqlite_sidecar_blocks_database_access') }).strict(),
+  z.object({ kind: z.literal('file_name_not_allowed_on_host'), path: z.string() }).strict(),
+  z.object({ kind: z.literal('workspace_root_permissions_failed'), path: z.string() }).strict(),
 ] as const;
 
 export const businessReasonSchema = z.discriminatedUnion('kind', businessReasonOptions);

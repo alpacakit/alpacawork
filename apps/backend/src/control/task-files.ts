@@ -1,4 +1,4 @@
-import { join, sep } from 'node:path';
+import { join } from 'node:path';
 import { closeSync, fstatSync, readFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, hasCode, platform } from '@alpacawork/core';
@@ -10,7 +10,7 @@ import { attachmentLimit, fileTooLarge } from '../agents-settings.js';
 
 function parts(name: string): string[] {
   const segments = name.split('/');
-  if (!validTaskFileName(name) || segments.some(part => part.includes(sep)))
+  if (!validTaskFileName(name) || segments.some(part => part.includes('\\')))
     throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid task file path', undefined, { reason: { kind: 'invalid_task_file_path' } });
   return segments;
 }

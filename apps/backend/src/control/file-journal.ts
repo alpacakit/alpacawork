@@ -1,4 +1,4 @@
-import { dirname, join, sep } from 'node:path';
+import { dirname, join } from 'node:path';
 /** Durable publication of files outside the control database. The database owns intent and receipts. */
 import { randomUUID, createHash } from 'node:crypto';
 import { closeSync, constants, readFileSync, writeSync, openSync, statSync, mkdirSync, unlinkSync, copyFileSync } from 'node:fs';
@@ -53,7 +53,7 @@ type Prepare = { opId: string; fingerprint: string; kind: Kind; task?: TaskWrite
   source?: string; destination?: string; oldDigest?: string | null;
   newDigest?: string; stage?: string; tombstone?: string; receipt: Receipt<unknown> };
 const structuralSegment = (part: string) =>
-  !!part && part !== '.' && part !== '..' && !part.includes('\0') && !part.includes('/') && !part.includes(sep);
+  !!part && part !== '.' && part !== '..' && !part.includes('\0') && !part.includes('/') && !part.includes('\\');
 const pathParts = (path: string) => {
   const parts = path.split('/');
   if (!parts.every(structuralSegment)) throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid managed file path', undefined, { reason: { kind: 'invalid_managed_file_path' } });
@@ -61,7 +61,9 @@ const pathParts = (path: string) => {
 };
 const assertCreatablePath = (path: string) => {
   if (!pathParts(path).every(part => platform.paths.validName(part)))
-    throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid managed file path', undefined, { reason: { kind: 'invalid_managed_file_path' } });
+    throw new Problem(PROBLEM_CODE.unsafePath,
+      `${path} uses a name this PC does not allow (characters < > : " | ? *, a trailing dot or space, or a reserved name such as CON). Choose a different name`,
+      undefined, { reason: { kind: 'file_name_not_allowed_on_host', path } });
 };
 const overlaps = (a: string, b: string) => {
   const left = a.split('/'), right = b.split('/');
@@ -195,7 +197,7 @@ export class FileJournal {
     let stage: string;
     try {
       if (input.expectedDigest === null && this.hasCaseCollision(writer, input.path))
-        throw new Problem(PROBLEM_CODE.conflict, 'A file or folder with a name differing only in letter case already exists', undefined,
+        throw new Problem(PROBLEM_CODE.conflict, 'A file or folder with a name differing only in letter case already exists. Choose a different name', undefined,
           { reason: { kind: 'file_name_case_collision', path: input.path } });
       if (this.digestAt(writer, input.path) !== input.expectedDigest)
         throw input.staleDigest?.() ?? new Problem(PROBLEM_CODE.conflict, 'Expected file digest differs', undefined, { reason: { kind: 'expected_file_digest_differs' } });
@@ -301,6 +303,7 @@ export class FileJournal {
     } catch (error) { if (hasCode(error, 'ENOENT')) return null; throw error; }
   }
   private hasCaseCollision(writer: FileWriter, path: string): boolean {
+    if (!platform.paths.caseInsensitiveNames) return false;
     const parts = pathParts(path), name = parts.pop()!;
     let directory = writer.root;
     for (const part of parts) {
@@ -352,7 +355,7 @@ export class FileJournal {
     const writer=new FileWriter(this.root);
     try {
       if (p.kind==='put' && p.oldDigest===null && this.hasCaseCollision(writer,p.destination!))
-        throw new Problem(PROBLEM_CODE.conflict, 'A file or folder with a name differing only in letter case already exists', undefined,
+        throw new Problem(PROBLEM_CODE.conflict, 'A file or folder with a name differing only in letter case already exists. Choose a different name', undefined,
           { reason: { kind: 'file_name_case_collision', path: p.destination! } });
       if (p.kind==='put' && this.digestAt(writer,p.destination!)!==p.oldDigest ||
           p.kind==='delete' && this.digestAt(writer,p.source!)!==p.oldDigest ||
@@ -545,7 +548,9 @@ export class FileJournal {
     expectedDigest?: string; result: T; fingerprintKey?: unknown; grant: WriteGrant }): FileOutcome<T> {
     const path=this.taskPath(input.task,input.name,true), digest=fileDigest(input.bytes);
     if (input.expectedDigest === undefined && input.name.split('/').some(part => !platform.paths.validName(part)))
-      throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid Task file path', undefined, { reason: { kind: 'invalid_task_file_path_2' } });
+      throw new Problem(PROBLEM_CODE.unsafePath,
+        `${input.name} uses a name this PC does not allow (characters < > : " | ? *, a trailing dot or space, or a reserved name such as CON). Choose a different name`,
+        undefined, { reason: { kind: 'file_name_not_allowed_on_host', path: input.name } });
     const uuid=this.taskLocation(input.task,true).uuid;
     const fp=fingerprint(['file.put',uuid,input.fingerprintKey ?? input.name,
       input.fingerprintKey === undefined ? input.expectedDigest ?? null : null,digest]);

@@ -355,6 +355,11 @@ test('private file DACLs, close-before-unlink publication, and workspace locatio
   }
   assert.equal(paths.validName('notes.md'), true);
   assert.equal(paths.validName('作業メモ.md'), true);
+  assert.equal(paths.caseInsensitiveNames, true);
+  assert.equal(paths.isValidAbsolute('C:\\Users\\demo\\work'), true);
+  assert.equal(paths.isValidAbsolute('C:\\'), false);
+  assert.equal(paths.isValidAbsolute('C:/Users/demo/work'), false);
+  assert.equal(paths.isValidAbsolute('C:\\Users\\..\\work'), false);
   assert.equal(paths.sameName('Report.md', 'report.md'), true);
   assert.equal(paths.sameName('Report.md', 'other.md'), false);
 
@@ -365,7 +370,8 @@ test('private file DACLs, close-before-unlink publication, and workspace locatio
   assert.equal(paths.workspaceLocationIssue(join(syncRoot, 'alpacawork'), { OneDrive: syncRoot }), 'synced_folder');
   assert.equal(paths.workspaceLocationIssue(join(dir, 'local-workspace'), {}), null);
   assert.deepEqual(paths.managedAgentConfigPaths('claude', { ProgramFiles: 'C:\\Program Files' }), [
-    'C:\\Program Files\\ClaudeCode',
+    'C:\\Program Files\\ClaudeCode\\managed-settings.json',
+    'C:\\Program Files\\ClaudeCode\\managed-settings.d',
   ]);
   assert.deepEqual(paths.managedAgentConfigPaths('codex', { ProgramData: 'C:\\ProgramData' }), [
     'C:\\ProgramData\\OpenAI\\Codex\\requirements.toml',
