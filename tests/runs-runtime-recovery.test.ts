@@ -66,7 +66,7 @@ test('(B3 k) invalid settings withholds ended member callers and detects lost ma
   const h = await setup(t), { ownerPlacementId, memberPlacementId } = h;
   const parent = h.create('claude', {}, { placementId: ownerPlacementId }); h.finish(parent);
   const child = h.create('plain', {}, { caller: { run: parent.id }, placementId: memberPlacementId, role: 'worker' }); h.finish(child);
-  const lost = h.create(); h.store.write(tx => tx.update({ ...lost, state: 'running' }));
+  const lost = h.create(); h.store.write(tx => tx.update({ ...lost, state: 'running', started_at: now() }));
   writeFileSync(join(h.root, 'config.yaml'), 'agents: [broken');
   const summary = await h.tick();
   assert.deepEqual(summary.launched, []); assert.deepEqual(summary.lost, [lost.id]);
