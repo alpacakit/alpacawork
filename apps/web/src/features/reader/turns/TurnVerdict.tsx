@@ -53,8 +53,8 @@ export function useVerdictDetails(verdict: TurnVerdict | null, jump?: (id: strin
   return {
     ink: verdict ? ink(verdict) : undefined,
     reason: verdict ? whyOf(verdict, reason) : "",
-    after: next ? <span className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap">
-      <span>{t("turns.after.label")}</span><After next={next} jump={jump && next.job ? () => jump(next.job!) : undefined} quiet compact />
+    after: next ? <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+      <span>{t("turns.after.label")}</span><After next={next} jump={jump && next.job ? () => jump(next.job!) : undefined} quiet />
     </span> : null,
   };
 }
@@ -98,7 +98,7 @@ function TurnVerdictRows({ verdict, by, result, taskId }: { verdict: TurnVerdict
 }
 
 /** What came of a result sent back: the one put right, and how that was taken. `quiet`: beside the turn's own verdict, which it must not outweigh. */
-function After({ next, jump, quiet, compact }: { next: TurnFollow; jump?: () => void; quiet?: boolean; compact?: boolean }) {
+function After({ next, jump, quiet }: { next: TurnFollow; jump?: () => void; quiet?: boolean }) {
   const { t, clock } = useTurnWords();
   // Its time is when it ended so: a report's own only where nobody has taken it yet.
   const at = next.at && next.end !== "working" ? clock(next.at) : null;
@@ -107,6 +107,7 @@ function After({ next, jump, quiet, compact }: { next: TurnFollow; jump?: () => 
   const endingWords = useEndingWords();
   // The fix stopped or went wrong before its result: said as its Run's end is said, never as set aside.
   const ended = next.end === "interrupted" && next.interruption ? <span className={meantEnding(next.interruption) ? "text-soft" : "text-error"}>{endingWords(next.interruption)}</span> : null;
-  return <>{jump ? <button type="button" data-turn-jump onClick={jump} className={`rounded-sm text-left tabular-nums underline decoration-muted underline-offset-4 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink ${compact ? "min-w-0 truncate" : "-mx-1 min-h-6 px-1 narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-2.5 narrow:after:content-['']"}`}>{words}</button>
+  return <>{jump ? <button type="button" data-turn-jump onClick={jump}
+    className="-mx-1 min-h-6 min-w-0 max-w-full wrap-anywhere rounded-sm px-1 text-left tabular-nums underline decoration-muted underline-offset-4 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:relative narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-2.5 narrow:after:content-['']">{words}</button>
     : <span className="tabular-nums">{words}</span>}{ended ?? <EndWord end={next.end} quiet={quiet} />}</>;
 }

@@ -244,7 +244,7 @@ export function runMark(run: TurnRun) {
   if (mark === undefined) {
     const tokens = run.usage?.run;
     mark = [run.id, run.state, run.reason, run.supersededBy, run.started_at, run.ended_at, run.pids.agent !== null,
-      tokens ? totalTokenCounters(tokens) : '', run.compactions?.length ?? 0, resultHeadOf(run.task === null ? undefined : run) ?? ''].join('\u0001');
+      tokens ? totalTokenCounters(tokens) : '', JSON.stringify(run.newConversation ?? null), JSON.stringify(run.compactions ?? []), resultHeadOf(run.task === null ? undefined : run) ?? ''].join('\u0001');
     marks.set(run, mark);
   }
   return mark;
@@ -401,7 +401,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
       if (caller.job) dependencies.add(caller.job.id);
       if (caller.run) {
         addSeat(workerRole(index, id, caller.run.task, caller.run.role === 'worker'), caller.run.task, caller.run);
-        mark([caller.run.agent, launchModelAndEffort(caller.run.launch)]);
+        mark([caller.run.id, caller.run.agent, launchModelAndEffort(caller.run.launch)]);
       } else {
         const parent = placementTask(index, request);
         const role = parent && workerRole(index, id, parent, false);
@@ -441,6 +441,13 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   if (!turn) return undefined;
   const seats = new Map<string, Seat>(), jobs: TurnJob[] = [], jobRuns = new Map<string, readonly TurnRun[]>();
   const notes: TurnNote[] = [], working: TurnWork['working'] = [];
+  const recordWorking = (lane: Seat, run: TurnRun) => {
+    if (!run.started_at || run.pids.agent === null) return;
+    const placement = lane.row.role === 'owner' || lane.row.role === 'member' ? run.placementId : undefined;
+    const request = run.task !== null ? index.requestFor(run.id)?.id : undefined;
+    working.push({ seat: lane.row.key, ...(placement && { placement }), run: run.id, ...(request && { request }),
+      from: run.started_at, to: endedByPlacementAt(index, run) ?? run.ended_at });
+  };
   const { boundary } = turn;
   const facts = turnFacts(index, id, turn);
   const titleOf = (task: string) => index.bundles.get(task)?.task.meta.title ?? index.records.bundle(task)?.task.meta.title ?? null;
@@ -476,13 +483,14 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     const lane = forRun(run);
     lane.runs.push(run);
     lane.placements.add(run.conversationId);
+    recordWorking(lane, run);
     const changes = [
       ...(run.newConversation && run.started_at ? [{ at: run.started_at, change: { change: 'new' as const, ...run.newConversation } }] : []),
       ...(run.compactions ?? []).map(({ at, ...fill }) => ({ at, change: { change: 'compacted' as const, ...fill } })),
     ];
     for (const [i, change] of changes.entries()) {
       if (change.change.change === 'new') lane.row.anew++; else lane.row.compacted++;
-      notes.push({ kind: 'conversation', id: `${run.id}:conversation:${i}`, seat: lane.row.key, ...change });
+      notes.push({ kind: 'conversation', id: `${run.id}:conversation:${i}`, seat: lane.row.key, run: run.id, ...change });
     }
     // The coordinator's usage belongs to its execution, even when it sent several instructions.
     if (run.pids.agent !== null) {
@@ -494,7 +502,7 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
   function usageJob(seat: string, run: TurnRun) {
     if (run.pids.agent === null) return;
     const id = `${run.id}:usage`;
-    jobs.push({ id, at: started(run), seat, asker: null, request: null, requests: [], report: null, ending: null, verdicts: [], runs: [run.id],
+    jobs.push({ id, at: started(run), seat, placement: run.placementId ?? undefined, asker: null, request: null, requests: [], report: null, ending: null, verdicts: [], runs: [run.id],
       ...emptyUses(), conversation: [], placed: null });
     jobRuns.set(id, [run]);
   }
@@ -514,16 +522,12 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
       if (run) {
         lane.runs.push(run);
         lane.placements.add(run.placementId);
-        if (run.started_at && run.pids.agent !== null)
-          working.push({ seat: lane.row.key, from: run.started_at, to: endedByPlacementAt(index, run) ?? run.ended_at, back: false });
+        recordWorking(lane, run);
       }
       continue;
     }
     const own = job.task === id && role === 'owner';
     const ending = run && runEnding(index, run);
-    const raw = request && requestHeading(request.body);
-    const heading = raw && excerpt(raw.words, historyRequestLength, raw.more);
-    if (role === 'member' && heading?.words && lane.row.aim === null) lane.row.aim = heading.words;
     if (request) lane.placements.add(request.placementId);
     const conversation: TurnJob['conversation'] = [];
     if (run) {
@@ -531,15 +535,11 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
       lane.placements.add(run.placementId);
       for (const { run: _run, at, ...change } of index.sources.get(run.task)?.changes.get(run.id) ?? []) {
         if (change.change === 'new') lane.row.anew++; else lane.row.compacted++;
-        if (own) notes.push({ kind: 'conversation', id: `${run.id}:conversation:${at}`, at, seat: lane.row.key, change });
+        if (own) notes.push({ kind: 'conversation', id: `${run.id}:conversation:${at}`, at, seat: lane.row.key, run: run.id, placement: run.placementId, change });
         else conversation.push({ at, change });
       }
       // Every seat's line is drawn while one of its Runs works, whichever request that Run was on.
-      if (run.started_at && run.pids.agent !== null) {
-        const verdict = recorded(index, run)?.taken;
-        working.push({ seat: lane.row.key, from: run.started_at, to: endedByPlacementAt(index, run) ?? run.ended_at,
-          back: sentBack(verdict) || verdict?.code === 'dropped' });
-      }
+      recordWorking(lane, run);
     }
     const placed = request?.reason?.placed;
     const placedValue = placed ? { code: placed.code, note: placed.note ?? null } : null;
@@ -556,17 +556,20 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
       const author = instruction.author, { run: caller } = jobCaller(index, instruction), parent = placementTask(index, instruction);
       const asker = author.kind === 'placement' ? caller ? forRun(caller)
         : parent && index.bundles.has(parent) ? ownerSeat(parent) : seat('parent', parent ?? null) : bareAsker(author.kind);
-      return asker?.row.key ?? null;
+      const placement = author.kind === 'placement' ? author.placementId : undefined;
+      return { asker: asker?.row.key ?? null, ...(placement && { askerPlacement: placement }), ...(caller && { askerRun: caller.id }) };
     };
     const inherited = !own && !job.requests.length && run ? index.requestFor(run.id) : undefined;
     const requests = own ? [] : job.requests.map((instruction): NonNullable<TurnJob['request']> => {
       const judgment = index.verdicts.bySource.get(instruction.id);
-      const earlier = judgment && sentBack(judgment.taken) ? subjectRun(index, judgment)?.run : undefined;
+      const subject = judgment && sentBack(judgment.taken) ? subjectRun(index, judgment) : undefined;
+      const earlier = subject?.run;
       const raw = requestHeading(instruction.body);
       const accepted = initialAgent(index, role, instruction, run);
       return { id: instruction.id, at: instruction.submittedAt, ...excerpt(raw.words, historyRequestLength, raw.more),
-        asker: askerOf(instruction), answers: index.answeredQuestion(instruction), ...(accepted && { initialAgent: accepted }),
-        again: sentBack(judgment?.taken) ? { at: earlier ? index.reportOf(earlier)?.at ?? earlier.ended_at : null } : null };
+        ...askerOf(instruction), answers: index.answeredQuestion(instruction), ...(accepted && { initialAgent: accepted }),
+        again: sentBack(judgment?.taken) ? { at: earlier ? index.reportOf(earlier)?.at ?? earlier.ended_at : null,
+          ...(subject && { job: subject.id }) } : null };
     });
     const log = run ? index.reportOf(run) : undefined;
     const logReport = role === 'child';
@@ -579,7 +582,8 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
       continue;
     }
     const holder = run?.placementId ?? request?.placementId;
-    jobs.push({ id: job.id, seat: lane.row.key, asker: inherited ? askerOf(inherited) : requests[0]?.asker ?? null, ...(holder && { placement: holder }),
+    const { asker, askerPlacement } = inherited ? askerOf(inherited) : requests[0] ?? { asker: null };
+    jobs.push({ id: job.id, seat: lane.row.key, asker, ...(askerPlacement && { askerPlacement }), ...(holder && { placement: holder }),
       request: requests[0] ?? null, requests,
       report: hasReply ? { run: run.id, at: failure ? duration(run) : receivedAt!, failure, ...(receivedAt && { receivedAt }),
         ...(logReport ? reportWords(log?.title ?? '', log?.title?.length === RESULT_HEAD_LENGTH || !!log?.description)

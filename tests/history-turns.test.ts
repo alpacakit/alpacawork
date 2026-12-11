@@ -174,7 +174,7 @@ test('a recorded send-back follows its linked instructions through repeated corr
   const firstJob = adopted.find(job => job.id === 'w1')!;
   assert.deepEqual(firstJob.verdicts, [{ code: 'fix', cause: 'shortfall', aspects: [], note: null, at: at(8), by: 'asker', origin: 'request',
     next: { end: 'sentBack', at: at(12), job: 'w2', later: false, last: { end: 'adopted', at: at(16) } } }]);
-  assert.deepEqual(adopted.find(job => job.id === 'w2')?.request?.again, { at: at(6) });
+  assert.deepEqual(adopted.find(job => job.id === 'w2')?.request?.again, { at: at(6), job: 'w1' });
   assert.deepEqual(adopted.find(job => job.id === 'w2')?.conversation, [{ at: at(8), change: { change: 'new', because: 'asked' } }]);
   const failed = await read('failed', { state: 'failed' });
   assert.equal(failed.find(job => job.id === 'w3')?.report?.failure?.reason, 'failed');
@@ -215,7 +215,8 @@ test('a Run woken by a return goes on with what was asked last, and the work it 
   const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), current as never]));
   const keys = [...new Set(history.read(point, 'T2').events.map(event => event.turn!.key))];
   const { turns } = await history.work(point, 'T2', keys, new RunTallyCache('/none', (async () => null) as never));
-  assert.deepEqual(turns.start?.working.map(span => span.from), [at(1), at(4)]);
+  assert.deepEqual(turns.start?.working.map(span => [span.run, span.placement, span.from]),
+    [['R1', 'owner', at(1)], ['R2', 'worker', at(4)]]);
   assert.deepEqual(turns.start?.jobs.map(job => job.id), ['w1']);
   assert.deepEqual(turns.answer?.working.map(span => span.from), [at(9), at(13)]);
 });
@@ -776,8 +777,10 @@ test('work a child went on with after an answer is asked by whoever sent the req
   // Asked by the parent's owner, not by the child's own earlier Run, so its report goes back to the parent.
   assert.deepEqual([seatOf(more.asker)?.role, seatOf(more.asker)?.task], ['owner', 'T1']);
   assert.equal(more.report?.at, at(19));
+  assert.equal(more.requests[0]?.askerRun, 'R1');
   // The child's line is drawn for each of its Runs, from when each started.
-  assert.deepEqual(work.working.filter(span => seatOf(span.seat)?.task === 'T2').map(span => [span.from, span.to]), [[at(2), at(5)], [at(7), at(20)]]);
+  assert.deepEqual(work.working.filter(span => seatOf(span.seat)?.task === 'T2').map(span => [span.from, span.to, span.request]),
+    [[at(2), at(5), 'ask'], [at(7), at(20), 'more']]);
 });
 
 test('an answer names the choices it was read as naming when it came, by their names as asked', () => {

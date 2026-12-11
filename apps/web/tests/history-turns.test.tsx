@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, workingOver, workItems } from "../src/domain/history-turns";
+import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, workItems } from "../src/domain/history-turns";
 import { namesRecipient, namesUnmetRecipient, type HistoryRow } from "../src/domain/history-rows";
 import type { FeedTurn } from "../src/domain/history-turns";
 
@@ -102,18 +102,6 @@ test("a child's lines stand together, and what the jobs say is not said again as
   // The failure the job says is said once; a Run another took over from says its own.
   expect(items.map(item => item.key).sort()).toEqual(["1", "note", "run:R8:finished"]);
   expect(feedTurns([], new Map([["t", head("1")]]), [{ key: "q1", at: at(3), turn: "t" }])[0]).toMatchObject({ above: [], work: [], asks: [], told: ["q1"] });
-});
-
-test("each moment of a Run is drawn on one row, and the newest row shows a Run that started after it", () => {
-  const span = (seat: string, from: number, to: number | null) => ({ seat, from: at(from), to: to === null ? null : at(to), back: false });
-  const working = [span("ran", 1, 3), span("waits", 5, 6), span("going", 9, null)];
-  const over = (from: number, to?: number) => workingOver(working, at(from), to === undefined ? undefined : at(to)).map(each => each.seat);
-  // A Run that starts at the next row begins there, not on the row before.
-  expect(over(0, 1)).toEqual([]);
-  expect(over(1, 4)).toEqual(["ran"]);
-  expect(over(4, 7)).toEqual(["waits"]);
-  // Asked at 8, the Run started a moment later, with nothing newer: still drawn on the newest row.
-  expect(over(8)).toEqual(["going"]);
 });
 
 test("the Coordinator that answered a child in the work has a line and its arrow, though nothing it asked opened the turn", () => {

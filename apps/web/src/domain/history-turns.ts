@@ -169,25 +169,16 @@ export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkI
     return matched.length === 1 ? matched[0]!.key : null;
   };
   const failures = new Set(work.jobs.flatMap(job => job.report?.failure ? [runPhaseKey(job.report.run, "finished")] : []));
-  // A member's record is that member's whose work its Run was, or the one member's when the turn has one.
+  // A known writing Run identifies its participant even when several use the same model.
   const ranBy = new Map(work.jobs.flatMap(job => job.runs.map(run => [run as string, job.seat])));
-  const members = work.seats.filter(seat => seat.role === "member");
-  const memberOf = (row: HistoryRow) => (row.report.wroteIn ? ranBy.get(row.report.wroteIn) : undefined) ?? (members.length === 1 ? members[0]!.key : seatFor(row.flow.from));
   return [
     ...work.jobs.map((job): WorkItem => ({ key: job.id, at: job.report?.at ?? job.ending?.at ?? job.requests.at(-1)?.at ?? job.at ?? "", seat: job.seat, kind: "job", job })),
     ...work.notes.filter(speaks).map((note): WorkItem => ({ key: note.id, at: note.at, seat: note.seat, kind: "note", note })),
     // A member's failed Run the work says as its result is said there; one whose work another Run took on stands by itself.
     ...records.filter(({ report }) => report.kind !== "error" || report.author?.kind !== "member" || !failures.has(report.key)).map((row): WorkItem => ({ key: row.key, at: row.report.at, kind: "record", row,
-      seat: row.flow.from.role === "member" ? memberOf(row) : seatFor(row.flow.from), to: seatFor(row.flow.to) })),
+      seat: (row.report.wroteIn ? ranBy.get(row.report.wroteIn) : undefined) ?? seatFor(row.flow.from), to: seatFor(row.flow.to) })),
   ].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
 }
-
-/**
- * The Runs going on from a row's moment to the next row's, so each moment of a Run is drawn on one row: one that starts
- * at the next row begins there, and the newest row stands for everything since it.
- */
-export const workingOver = (working: TurnWork["working"], from: string, to: string | undefined) =>
-  working.filter(span => (to === undefined || span.from < to || span.from <= from) && (span.to === null || span.to >= from));
 
 /**
  * The turn's seats with a line for you or the Coordinator wherever a record of its work comes from or goes to, or one of

@@ -6,8 +6,6 @@ import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork as Work } from 
 import { runPhaseKey } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { I18nextProvider } from "react-i18next";
-import { agentModelName } from "@/domain/agent-label";
-import { endAgents } from "@/domain/end-agent";
 import { historyRows } from "@/domain/history-rows";
 import type { ReportEvent } from "@/domain/report-events";
 
@@ -125,15 +123,15 @@ test("each instruction in the same job opens its own words, including a reply to
   const instructions = rows.map(row => row.querySelector<HTMLButtonElement>('[data-turn-open="request"]')!);
   expect(instructions[0]!.textContent).toContain("reportFeed.row.kind.answer");
   expect(instructions[1]!.textContent).toContain("reportFeed.row.kind.request");
-  const heading = instructions[0]!.firstElementChild!.textContent;
+  const heading = instructions[0]!.querySelector("[data-flow-first]")!.textContent;
   fireEvent.click(instructions[0]!);
   expect(await findByText("Whole instruction joined")).toBeTruthy();
-  expect(instructions[0]!.firstElementChild!.textContent).toBe(heading);
+  expect(instructions[0]!.querySelector("[data-flow-first]")!.textContent).toBe(heading);
   fireEvent.click(instructions[1]!);
   expect(await findByText("Whole instruction 1")).toBeTruthy();
 });
 
-test("a short request keeps its two-line preview without an expansion control", () => {
+test("a short request keeps its preview and opens to the assignment details", () => {
   const piece = job("short", 1);
   piece.requests[0]!.more = false;
   const fixture = globalThis as { wordsFit?: (element: HTMLElement) => boolean };
@@ -143,34 +141,10 @@ test("a short request keeps its two-line preview without an expansion control", 
       task={task} taskId={task.id} turnKey="t" onFollow={none} />));
     const row = container.querySelector('[data-turn-job="short"]')!;
     expect(row.querySelector("[data-turn-preview]")?.textContent).toBe("do short");
-    expect(row.querySelector("button")).toBeNull();
+    expect(row.querySelector("[data-turn-open]")).not.toBeNull();
   } finally {
     delete fixture.wordsFit;
   }
-});
-
-test("a report connects through an intervening request to its verdict and sort turns the line on from its arrow", () => {
-  const piece = job("1", 1);
-  piece.report = { at: at(2), run: "R1" as never, words: "Result", more: false, failure: null };
-  piece.verdicts = [{ code: "adopted", at: at(4), by: "asker", origin: "review", cause: null, aspects: [], note: null, next: null }];
-  // Past a glance of rows, the order can be turned.
-  const { container, getByRole } = render(page(client(), <TurnFlow work={work([piece, job("2", 3), job("3", 7), job("4", 8)])} records={records} named={null}
-    task={task} taskId={task.id} turnKey="t" onFollow={none} />));
-  const request = container.querySelector('[data-turn-job="1"]')!;
-  const report = container.querySelector('[data-turn-run="R1"]')!;
-  const verdict = container.querySelector('[data-verdict="adopted"]')!;
-  const between = container.querySelector('[data-turn-job="2"]')!;
-  const carry = () => report.querySelector<HTMLElement>('[data-lane-line="carry"]')!.style.top;
-  expect(report.querySelector('[data-lane-line="carry"]')).not.toBeNull();
-  expect(between.querySelector('[data-lane-line="through"]')).not.toBeNull();
-  expect(verdict.querySelector('[data-lane-line="into"]')).not.toBeNull();
-  expect(request.querySelector('[data-lane-band="out"]')).not.toBeNull();
-  expect(report.querySelector('[data-lane-band="into"]')).not.toBeNull();
-  expect(report.querySelector("[data-lane-across]")).not.toBeNull();
-  expect(carry()).toBe("0px");
-  fireEvent.click(getByRole("button", { name: "turns.order.toOld" }));
-  expect(carry()).toBe("var(--lane-dot)");
-  expect(request.compareDocumentPosition(verdict) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test("the band over the work offers only what changes it: no filter that keeps every row or none, no order for a glance of rows, no marks for one lane", () => {
@@ -191,7 +165,7 @@ test("the band over the work offers only what changes it: no filter that keeps e
   const two = render(ui({ ...work([job("1", 1), { ...job("2", 2), seat: "n" }, job("3", 3), job("4", 4)]), seats: [seat("o", "owner"), seat("m", "member"), seat("n", "member")] }));
   const options = [...two.container.querySelectorAll("option")].map(option => option.getAttribute("value"));
   expect(options).toEqual(["", "m", "n"]);
-  expect(two.container.querySelector("[data-lane-head] button")?.getAttribute("aria-label")).toBe("turns.order.toOld");
+  expect(two.container.querySelector("[data-flow-order]")?.getAttribute("aria-label")).toBe("turns.order.toOld");
   expect(two.container.querySelectorAll("[data-lane-mark-of]").length).toBeGreaterThan(1);
   expect(two.container.querySelector("[data-lane-names]")).toBeNull();
 });
@@ -204,62 +178,6 @@ test("work that only used a skill, with no record of its own to sit under, says 
   expect(note.textContent).toMatch(/party\.member.*turns\.skills alpacawork/);
 });
 
-test("work asked for again after a send-back crosses and runs in the sent-back colour, and a plain request in its sender's", () => {
-  const redo = job("2", 3);
-  redo.requests = [{ ...redo.requests[0]!, again: { at: at(2) } }];
-  redo.report = { at: at(4), run: "R2" as never, words: "Fixed", more: false, failure: null };
-  const { container } = render(page(client(), <TurnFlow work={work([job("1", 1), redo])} records={records} named={null}
-    task={task} taskId={task.id} turnKey="t" onFollow={none} />));
-  const tint = (row: string, part: string) => container.querySelector<HTMLElement>(`[data-turn-job="${row}"] ${part}`)!.style.getPropertyValue("--lane-tint");
-  expect(tint("2", "[data-lane-across]")).toBe("var(--sent-back)");
-  expect(tint("2", '[data-lane-line="carry"]')).toBe("var(--sent-back)");
-  expect(tint("1", "[data-lane-across]")).toBe("var(--muted)");
-});
-
-test("a hand-over names its receiver where the lines cannot, and abbreviated names identify the lanes and filters", () => {
-  const judged = job("1", 1), waiting = job("2", 3), unread = job("3", 6);
-  judged.report = { at: at(2), run: "R1" as never, words: "Judged", more: false, failure: null };
-  judged.verdicts = [{ code: "adopted", at: at(5), by: "asker", origin: "review", cause: null, aspects: [], note: null, next: null }];
-  waiting.report = { at: at(4), run: "R2" as never, words: "Not judged yet", more: false, failure: null };
-  const works = { ...work([judged, { ...waiting, seat: "n" }, unread]), seats: [seat("o", "owner"), seat("m", "member"), { ...seat("n", "member"), modelId: "anthropic/claude-opus-5" }] };
-  const { container } = render(page(client(), <TurnFlow work={works} records={records} named={null}
-    task={task} taskId={task.id} turnKey="t" onFollow={none} />));
-  // A verdict took the first report up on the owner's lane; nothing took up the second or the last request: their rows say who.
-  expect(container.querySelector('[data-turn-run="R1"] [data-turn-to]')).toBeNull();
-  expect(container.querySelector('[data-turn-run="R2"] [data-turn-to]')?.textContent).toContain("→ reportFeed.row.party.self");
-  expect(container.querySelector('[data-turn-job="3"] [data-turn-to] [data-agent-name]')?.textContent).toBe("m");
-  const heads = () => [...container.querySelectorAll("[data-lane-mark-of]")].map(name => name.getAttribute("aria-label"));
-  expect(heads()).toEqual(["reportFeed.row.party.self", "reportFeed.row.party.member m", "reportFeed.row.party.member opus"]);
-  // The band marks each lane; who it is, the rows and the list of seats above say: no names repeat them in the band.
-  expect(container.querySelector("[data-lane-names]")).toBeNull();
-  expect(container.querySelector('[data-turn-run="R2"] [data-agent-name]')?.textContent).toBe("opus");
-  const options = () => [...container.querySelectorAll("option")].map(option => option.textContent);
-  expect(options()).toEqual(expect.arrayContaining(["reportFeed.row.party.member m", "reportFeed.row.party.member opus"]));
-  // Shown alone, with the other member's lane gone, a member keeps its name.
-  const select = container.querySelector("select")!;
-  fireEvent.change(select, { target: { value: "n" } });
-  expect(heads()).toContain("reportFeed.row.party.member opus");
-  expect(options()).toContain("reportFeed.row.party.member opus");
-});
-
-test("on a phone those who did the work keep their lanes, and a hand-over with you or the Coordinator names both ends", () => {
-  read.narrow = true;
-  const children = ["c1", "c2", "c3", "c4"];
-  const jobs = children.map((child, i) => ({ ...job(String(i), i + 1), seat: child }));
-  const asked = { ...job("9", 9), asker: "k", seat: "o" };
-  asked.requests = [{ ...asked.request!, asker: "k" }];
-  const works = { ...work([...jobs, asked]), seats: [seat("u", "user"), seat("k", "coordinator"), seat("o", "owner"),
-    ...children.map((child, i) => ({ ...seat(child, "child"), task: `T${i + 2}` }))] };
-  const { container } = render(page(client(), <TurnFlow work={works} records={records} named={null}
-    task={task} taskId={task.id} turnKey="t" onFollow={none} />));
-  const flow = container.querySelector<HTMLElement>("[data-turn-flow]")!;
-  expect(flow.style.getPropertyValue("--lane-count")).toBe("5");
-  expect([...container.querySelectorAll("[data-lane-mark-of]")].map(name => name.getAttribute("data-lane-mark-of"))).toEqual(["o", ...children]);
-  const row = container.querySelector('[data-turn-job="9"]')!.textContent!;
-  expect(row).toContain("reportFeed.row.party.coordinator");
-  expect(row).toContain("→ reportFeed.row.party.self");
-});
-
 test("a record says whom it went to where that seat has no lane in the work", () => {
   const child = { id: "T2", parentId: "T1", title: "Child work" };
   const event = (id: string, minute: number, values: Partial<ReportEvent> = {}): ReportEvent =>
@@ -270,56 +188,7 @@ test("a record says whom it went to where that seat has no lane in the work", ()
   expect(container.querySelector('[data-turn-record="asked"] [data-turn-to]')?.textContent).toContain("reportFeed.row.party.child T2");
 });
 
-test("an answer from the Coordinator and a child's question to you run on your and the Coordinator's lanes", () => {
-  const event = (id: string, minute: number, kind: ReportEvent["kind"], taskId: string, values: Partial<ReportEvent> = {}): ReportEvent =>
-    ({ key: id, id, at: at(minute), kind, taskId, text: id, description: null, mark: null, ...values });
-  const children = new Map([["T2", { id: "T2", parentId: "T1", title: "Two" }], ["T3", { id: "T3", parentId: "T1", title: "Three" }]]);
-  const rows = historyRows([
-    event("answer", 6, "answer", "T2", { answers: "question", recipient: null, by: "main" }),
-    event("question", 5, "question", "T2", { askedTo: "user" }),
-  ], { id: "T1", parentId: null }, id => children.get(id));
-  const works = { ...work([]), seats: [seat("o", "owner"), seat("u", "user"), seat("k", "coordinator"), { ...seat("c", "child"), task: "T2" }, { ...seat("d", "child"), task: "T3" }] };
-  const { container } = render(page(client(), <TurnFlow work={works} records={rows} named={null}
-    task={task} taskId="T1" turnKey="t" onFollow={none} />));
-  const lanes = [...container.querySelectorAll("[data-lane-mark-of]")].map(name => name.getAttribute("data-lane-mark-of"));
-  expect(lanes).toContain("c");
-  expect(lanes.some(key => key === "u" || key === "k")).toBe(true);
-  expect(container.querySelector('[data-turn-record="question"] [data-lane-across]')).not.toBeNull();
-});
-
-test("a request the Coordinator passed on runs into the next row of the very owner it went to, whichever way the rows are sorted", () => {
-  const owners = [seat("k", "coordinator"), { ...seat("o1", "owner"), modelId: "openai/gpt-6.2-sol" }, { ...seat("o2", "owner"), agent: "p", modelId: "anthropic/claude-opus-5" }, seat("m", "member")];
-  const asked = (id: string, minute: number, asker: string) => { const piece = job(id, minute); piece.asker = asker; piece.requests = [{ ...piece.requests[0]!, asker }]; return piece; };
-  const passed: ReportEvent = { key: "passed", id: "passed", at: at(1), kind: "request", taskId: "T1", text: "passed", description: null, mark: null, by: "main",
-    recipient: { role: "owner", profileKey: "p", modelId: "anthropic/claude-opus-5" } };
-  const rows = historyRows([passed], { id: "T1", parentId: null }, () => undefined);
-  const { container, getByRole } = render(page(client(), <TurnFlow work={{ ...work([asked("by-first", 2, "o1"), asked("by-second", 3, "o2"), asked("later", 6, "o2")]), seats: owners }} records={rows}
-    named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />));
-  const check = () => {
-    expect(container.querySelector('[data-turn-job="by-second"] [data-lane-line="into"]')).not.toBeNull();
-    expect(container.querySelector('[data-turn-job="by-first"] [data-lane-line="into"]')).toBeNull();
-    // The line says who took it up: the row needs no words for it.
-    expect(container.querySelector('[data-turn-record="passed"] [data-turn-to]')).toBeNull();
-  };
-  check();
-  fireEvent.click(getByRole("button", { name: "turns.order.toOld" }));
-  check();
-  // Two owners are told apart by their models' families in the head and in the rows alike.
-  expect([...container.querySelectorAll("[data-lane-mark-of]")].map(name => name.getAttribute("aria-label"))).toContain("reportFeed.row.party.self opus");
-  expect(container.querySelector('[data-turn-job="by-second"] [data-agent-name]')?.textContent).toBe("opus");
-});
-
-test("two seats on one model are told apart by their effort, in words a tap can read, and the row does not repeat the model", () => {
-  const efforts = [seat("o", "owner"), { ...seat("m", "member"), modelId: "openai/gpt-6.2-sol", effort: "high" }, { ...seat("n", "member"), modelId: "openai/gpt-6.2-sol", effort: "medium" }];
-  const { container } = render(page(client(), <TurnFlow work={{ ...work([job("1", 1), { ...job("2", 2), seat: "n" }]), seats: efforts }} records={records}
-    named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />));
-  expect([...container.querySelectorAll("[data-lane-mark-of]")].map(name => name.getAttribute("aria-label"))).toEqual(["reportFeed.row.party.self", "reportFeed.row.party.member sol(high)", "reportFeed.row.party.member sol(medium)"]);
-  const to = container.querySelector('[data-turn-job="2"] [data-turn-to]');
-  expect(to?.querySelector("[data-agent-name]")?.textContent).toBe("sol");
-  expect(to?.querySelector("[data-agent-effort]")?.textContent).toBe("(medium)");
-});
-
-test("a row's sender and receiver show the models and marks of their own agents", () => {
+test("the first request shows the worker’s model and mark, including a recorded change of agent", () => {
   const seats = [
     { ...seat("o", "owner"), agent: "claude", modelId: "opus", effort: "high" },
     { ...seat("m", "member"), agent: "codex", modelId: "anthropic/claude-opus-5", effort: "medium" },
@@ -329,10 +198,10 @@ test("a row's sender and receiver show the models and marks of their own agents"
     task={task} taskId={task.id} turnKey="t" onFollow={none} />);
   const { container, rerender } = render(flow(job("1", 1)));
   const row = container.querySelector('[data-turn-job="1"]')!;
-  expect(row.querySelector("[data-turn-model] [data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("claude");
+  expect(row.querySelector('[data-agent-mark="claude"]')).toBeNull();
   const recipient = row.querySelector("[data-turn-to]");
   expect(recipient?.textContent).toContain("→ reportFeed.row.party.member");
-  expect(recipient?.querySelector("[data-agent-name]")?.textContent).toBe("claude-opus-5");
+  expect(recipient?.querySelector("[data-agent-name]")?.textContent).toBe("opus");
   expect(recipient?.querySelector("[data-agent-effort]")?.textContent).toBe("(medium)");
   expect(recipient?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("codex");
   const retried = job("1", 1);
@@ -342,48 +211,17 @@ test("a row's sender and receiver show the models and marks of their own agents"
   expect(original?.querySelector("[data-agent-name]")?.textContent).toBe("gemini-4-neon");
   expect(original?.querySelector("[data-agent-effort]")?.textContent).toBe("(high)");
   expect(original?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("agy");
-  expect(original?.getAttribute("title")).toBe("reportFeed.row.party.member gemini-4-neon(high)");
 
   rerender(flow({ ...retried, report: { at: at(2), run: "R1" as never, words: "Checked", more: false, failure: null } }));
   const connected = container.querySelector('[data-turn-job="1"] [data-turn-to]');
   expect(connected?.textContent).toContain("gemini-4-neon(high)");
 });
 
-test("a worker report and a worker error show their own selections, with the owner at the time of the error as its visible recipient", () => {
-  const owner = { ...seat("o", "owner"), agent: "codex", modelId: "gpt-6.2-sol", effort: "high" };
-  const member = { ...seat("m", "member"), agent: "codex", modelId: "gpt-6.2-sol", effort: "medium" };
-  const other = { ...seat("n", "member"), agent: "claude", modelId: "claude-fable-5", effort: "high" };
-  const reported = job("1", 1);
-  reported.report = { at: at(2), run: "R1" as never, words: "Checked", more: false, failure: null };
-  const failed: ReportEvent = { key: "failed", id: "failed", at: at(4), kind: "error", taskId: task.id, text: "exit",
-    description: null, mark: null, carriedOn: true,
-    author: { kind: "member", profileKey: other.agent, modelId: other.modelId, effort: other.effort },
-    recipient: { role: "member", profileKey: member.agent, modelId: member.modelId, effort: member.effort } };
-  const agentAt = endAgents({ placements: new Map(), runsByPlacement: new Map() }, [[task.id, {
-    placements: [{ id: owner.key, profileKey: owner.agent, responsible: true, startedAt: at(0), endedAt: null }],
-    runs: [{ id: "R3" as never, placementId: owner.key,
-      agent: owner.agent, modelId: owner.modelId, effort: owner.effort, at: at(0) }],
-  }]]);
-  const rows = historyRows([failed], { id: task.id, parentId: null }, () => undefined, agentAt);
-  const value = { ...work([reported]), seats: [{ ...owner, modelId: null, effort: null }, member, other] };
-  const { container } = render(page(client(), <AgentNames.Provider value={[agentModelName(owner.modelId, owner.effort, owner.agent)]}>
-    <TurnFlow work={value} records={rows} named={null} task={task} taskId={task.id} turnKey="t" onFollow={none} />
-  </AgentNames.Provider>));
-  const selection = (label: Element | null | undefined) => [
-    label?.querySelector("[data-agent-name]")?.textContent, label?.querySelector("[data-agent-effort]")?.textContent,
-    label?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark"),
-  ];
-  expect(selection(container.querySelector('[data-turn-run="R1"] [data-turn-model]'))).toEqual(["sol", "(medium)", "codex"]);
-  const error = container.querySelector('[data-turn-record="failed"]');
-  expect(selection(error?.querySelector("[data-turn-model]"))).toEqual(["fable", "(high)", "claude"]);
-  expect(selection(error?.querySelector("[data-turn-to]"))).toEqual(["gpt-6.2-sol", "(high)", "codex"]);
-});
-
-test("a row's model and a seat's model stand after the mark of the agent that ran, not one read from the model", async () => {
+test("the timeline heading and the seat summary use the mark of the agent that ran", async () => {
   // The model names one maker and the agent another: the mark follows the agent. A seat with no agent recorded has no mark.
   const seats = [{ ...seat("o", "owner"), agent: "codex", modelId: "anthropic/claude-opus-5" }, { ...seat("m", "member"), agent: null, modelId: "openai/gpt-6.2-sol" }];
   const flow = render(page(client(), <TurnFlow work={{ ...work([job("1", 1)]), seats }} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />)).container;
-  expect(flow.querySelector('[data-turn-job="1"] [data-turn-model] [data-agent-mark]')?.getAttribute("data-agent-mark")).toBe("codex");
+  expect(flow.querySelector('[data-lane-mark-of="o"] [data-agent-mark]')?.getAttribute("data-agent-mark")).toBe("codex");
   cleanup();
   read.work.mockImplementation(async () => ({ ...work([job("1", 1)]), seats }));
   const { container } = render(page(client(), <TurnWork hang turnKey="t" head={head("1", 2)} records={records} open="@all" named={null} setOpen={vi.fn()} task={task} onFollow={none} />));
@@ -394,35 +232,19 @@ test("a row's model and a seat's model stand after the mark of the agent that ra
   expect(mark("m")?.querySelector("[data-agent-mark]")).toBeNull();
 });
 
-test("on a phone with no lane left for the Coordinator, what it passed on names both ends and runs into no lane", () => {
+test("a mobile participant can filter the timeline without obscuring the request’s recipient", async () => {
   read.narrow = true;
-  const children = ["c1", "c2", "c3", "c4"];
-  const value = { ...work(children.map((child, i) => ({ ...job(String(i), i + 2), seat: child }))),
-    seats: [seat("u", "user"), seat("k", "coordinator"), seat("o", "owner"), ...children.map((child, i) => ({ ...seat(child, "child"), task: `T${i + 2}` }))] };
-  const passed: ReportEvent = { key: "passed", id: "passed", at: at(1), kind: "request", taskId: "T1", text: "passed", description: null, mark: null, by: "main" };
-  const { container } = render(page(client(), <TurnFlow work={value} records={historyRows([passed], { id: "T1", parentId: null }, () => undefined)}
-    named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />));
-  const row = container.querySelector('[data-turn-record="passed"]')!;
-  expect(row.textContent).toContain("reportFeed.row.party.coordinator");
-  expect(row.querySelector("[data-turn-to]")?.textContent).toContain("→ reportFeed.row.party.self");
-  expect(row.querySelector("[data-lane-across], [data-lane-dot]")).toBeNull();
-});
-
-test("six seats on a phone share marks without drawing connections between them", () => {
-  read.narrow = true;
-  const members = ["m1", "m2", "m3", "m4", "m5"];
-  const jobs = members.map((member, i) => ({ ...job(String(i), i + 1), seat: member }));
-  jobs[0]!.report = { at: at(7), run: "R1" as never, words: "Result", more: false, failure: null };
-  jobs[0]!.verdicts = [{ code: "adopted", at: at(8), by: "asker", origin: "review", cause: null, aspects: [], note: null, next: null }];
-  const works = { ...work(jobs), seats: [seat("o", "owner"), ...members.map(member => seat(member, "member"))] };
-  const { container } = render(page(client(), <TurnFlow work={works} records={records} named={null}
+  const value = { ...work([{ ...job("1", 1), placement: "first" }, { ...job("2", 2), placement: "second" }]),
+    seats: [seat("o", "owner"), { ...seat("m", "member"), agents: 2 }] };
+  const { container, getByRole, findByRole } = render(page(client(), <TurnFlow work={value} records={records} named={null}
     task={task} taskId={task.id} turnKey="t" onFollow={none} />));
-  const flow = container.querySelector<HTMLElement>("[data-turn-flow]")!;
-  expect(flow.style.getPropertyValue("--lane-count")).toBe("1");
-  expect(flow.querySelectorAll("[data-lane-dot]")).toHaveLength(6);
-  expect(flow.querySelector("[data-lane-mark]")).not.toBeNull();
-  expect(flow.querySelector("[data-lane-across], [data-lane-line], [data-lane-band]")).toBeNull();
-  expect(flow.querySelector('[data-turn-job="0"]')?.textContent).toContain("→ reportFeed.row.party.member");
+  const trigger = getByRole("button", { name: "turns.flow.participants" });
+  fireEvent.click(trigger);
+  const popup = await findByRole("dialog");
+  expect(popup.querySelectorAll("button[aria-pressed]")).toHaveLength(3);
+  fireEvent.click(popup.querySelectorAll("button[aria-pressed]")[2]!);
+  expect(container.querySelector('[data-turn-job="1"]')).toBeNull();
+  expect(container.querySelector('[data-turn-job="2"] [data-turn-to]')).not.toBeNull();
 });
 
 test("the diagram shows the same question closure as History and says when the answer has no receiving Run", () => {

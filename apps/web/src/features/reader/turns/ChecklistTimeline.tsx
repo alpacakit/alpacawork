@@ -18,7 +18,6 @@ import { formatClock, sameCalendarDay } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { scrollReport } from "../scroll-report";
-import { LANE_TINT } from "../lanes";
 import { keepPressedRow } from "../reading-position";
 import { timelineSegments, type Anchor, type Gap, type GapLine, type Work } from "./checklist-timeline-rows";
 import type { Try } from "./turn-checks";
@@ -87,7 +86,7 @@ export function ChecklistActor({ actor, quiet = false }: { actor: ChecklistTimel
         return { label: modelLabel(named.full, [named]), agent: actor.agent };
       })()
     : null;
-  const roleColor = isYou ? LANE_TINT.you : isCoordinator ? LANE_TINT.coordinator : undefined;
+  const roleColor = isYou ? "var(--party-you)" : isCoordinator ? "var(--party-coordinator)" : undefined;
   return <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1 gap-y-0.5">
     <span className="inline-flex flex-none items-center gap-1 whitespace-nowrap">
       <SeatMark role={actor.role} />
