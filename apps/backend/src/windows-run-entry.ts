@@ -1,2 +1,2 @@
-import { runExternalCommand } from '@alpacawork/core';
-runExternalCommand();
+import { platform } from '@alpacawork/core';
+platform.run.runExternalCommand();

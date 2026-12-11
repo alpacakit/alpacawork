@@ -4,6 +4,7 @@ import { darwinAdapter } from './darwin.js';
 import { linuxAdapter } from './linux.js';
 import { windowsAdapter } from './windows.js';
 import { TARGETS } from './targets.js';
+import { configDirectory } from './user-config.js';
 import type { Environment, HostAdapter } from './types.js';
 
 const hosts = [darwinAdapter, linuxAdapter, windowsAdapter];
@@ -18,6 +19,8 @@ function selectHost(): HostAdapter {
 }
 
 export const platform = selectHost();
+
+export const userConfigDirectory = (env: Environment): string => configDirectory(env, platform.user.home(env));
 
 export function environmentWithPath(env: Environment, first: string, fallback = ''): NodeJS.ProcessEnv {
   const commands = platform.commands;

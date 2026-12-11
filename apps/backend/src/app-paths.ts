@@ -1,6 +1,6 @@
 import { join } from 'node:path';
-import { appRoot } from '../../../scripts/app-root.mjs';
-export { appRoot };
+import { appRoot, externalGroupEntry } from '../../../scripts/app-root.mjs';
+export { appRoot, externalGroupEntry };
 export const BACKEND_ENTRIES = {
   backend: 'backend-entry',
   maintenance: 'maintenance-entry',

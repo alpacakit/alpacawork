@@ -86,6 +86,9 @@ function sameGroup(group: ProcessGroup, started: HostAdapter['run']['started']):
  * A detached POSIX child leads a process group, which can outlive its manager. launchd stops only a job's own
  * process group, so on macOS this also outlives serve's job; `unit` has nothing more to do.
  */
+// Nested providers share their owning process group. Remember descendants while the provider is alive
+// so we can still stop those reparented when closing RPC input makes their parent exit. Use the same
+// captured ProcessGroup for observation and shutdown so its witnessed process incarnations carry over.
 const nestedTrees = new WeakMap<ProcessGroup, Map<number, RunProcess>>();
 
 function nestedMembers(run: HostAdapter['run'], group: ProcessGroup): RunProcess[] | null {
@@ -98,6 +101,7 @@ function nestedMembers(run: HostAdapter['run'], group: ProcessGroup): RunProcess
 
 export const posixRun: HostAdapter['run'] = {
   supportsCommandTimeout: true,
+  runExternalCommand() { throw new Error('This host starts external commands directly'); },
   spawnGroup(command, args, options, entry) {
     if (!entry?.withinParent) return captureGroup(spawnDetached(command, args, options), this.started);
     const launched = captureGroup(spawn(command, [...args], options), this.started);
@@ -105,6 +109,7 @@ export const posixRun: HostAdapter['run'] = {
     return launched;
   },
   groupAlive(group) {
+    // For nested providers, observing liveness also keeps the shutdown witness current.
     const members = nestedMembers(this, group);
     return members ? members.length > 0 : sameGroup(group, this.started) && signalGroup(group.pid, 0);
   },

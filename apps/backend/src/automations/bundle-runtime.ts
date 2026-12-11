@@ -99,8 +99,9 @@ function trialOperations(db: DatabaseSync, previewId: string) {
 /** Each content address is immutable. Publish the ESM tree only after every file is written. */
 export async function materializeBundle(root: string, version: Pick<RunnableAutomationVersion, 'digest' | 'files'>): Promise<string> {
   const parent = join(root, '.automations'), destination = join(parent, version.digest), entry = join(destination, 'main.ts');
+  const completeBundle = async () => (await lstat(destination)).isDirectory() && (await lstat(entry)).isFile();
   try {
-    if ((await lstat(destination)).isDirectory() && (await lstat(entry)).isFile()) return entry;
+    if (await completeBundle()) return entry;
     throw new Error('The automation bundle cache has an unexpected entry');
   } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
   await mkdir(parent, { recursive: true, mode: 0o700 });
@@ -128,9 +129,10 @@ export async function materializeBundle(root: string, version: Pick<RunnableAuto
     for (const directory of directories) await chmod(directory, 0o500);
     try { await rename(scratch, destination); published = true; }
     catch (error) {
-      const existing = (hasCode(error, 'EPERM') || hasCode(error, 'EACCES')) &&
-        await lstat(destination).then(st => st.isDirectory(), () => false);
-      if (!hasCode(error, 'EEXIST') && !hasCode(error, 'ENOTEMPTY') && !existing) throw error;
+      // Windows can map a refused directory replacement to EPERM or EACCES. A concurrent publisher
+      // must have installed a complete bundle at this content address before we can reuse it.
+      const conflict = ['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].some(code => hasCode(error, code));
+      if (!conflict || !await completeBundle().catch(() => false)) throw error;
     }
     return entry;
   } finally {

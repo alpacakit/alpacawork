@@ -115,7 +115,7 @@ test('the scheduled service stays windowless throughout recovery and shutdown', 
       const path = join(directory, 'console');
       const { child, group } = run.spawnGroup(process.execPath, [join(kit, 'fixture.mjs'), 'tree', path, 'console'], {
         stdio: ['ignore', 'ignore', 'inherit'],
-      });
+      }, { kind: 'owned' });
       const exited = once(child, 'exit');
       try {
         const pid = await until(() => existsSync(path + '.console') && Number(readFileSync(path + '.console', 'utf8')));
@@ -145,7 +145,7 @@ test('the scheduled service stays windowless throughout recovery and shutdown', 
       `);
       const { child, group } = run.spawnGroup(process.execPath, [join(kit, 'backend', 'automation-bundle.js')], {
         cwd, stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
-      });
+      }, { kind: 'owned' });
       const exited = once(child, 'exit');
       try {
         assert.deepEqual((await once(child, 'message'))[0], { type: 'ready' });

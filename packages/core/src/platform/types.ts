@@ -10,7 +10,8 @@ export type WorkspaceLocationIssue = 'unc' | 'synced_folder' | 'unsupported_file
 export type InstallationIssue = 'root' | 'sudo' | 'wsl_windows_path' | 'wsl_filesystem_refused' | 'wsl_filesystem_unknown';
 export type ProcessGroup = { pid: number; started: string | null; scope?: string | null };
 export type SpawnedGroup = { child: ChildProcess; group: ProcessGroup | null };
-export type GroupEntry = { unit?: string; externalEntry?: string; nodeEntry?: string; withinParent?: boolean };
+export type GroupEntry = { unit?: string; withinParent?: boolean } &
+  ({ kind: 'external'; bootstrap: string } | { kind: 'owned'; nodeEntry?: string });
 export type StopRequest = 'requested' | 'unavailable' | 'gone';
 export type HostProcess = { pid: number; command: string; unreadable?: true };
 
@@ -43,10 +44,12 @@ export type HostAdapter = {
   };
   paths: {
     isAbsolute(path: string): boolean;
+    acceptsWorkspacePathSyntax(value: string): boolean;
     normalize(path: string): string;
     same(a: string, b: string): boolean;
     contains(directory: string, path: string): boolean;
     validName(name: string): boolean;
+    safeName(name: string): string;
     compareNames(a: string, b: string): number;
     sameName(a: string, b: string): boolean;
     /** True when `sameName` treats letter-case differences as the same name. */
@@ -115,7 +118,8 @@ export type HostAdapter = {
   run: {
     readonly supportsCommandTimeout: boolean;
     /** Start an owned group. External commands use a host bootstrap when one is required. */
-    spawnGroup(command: string, args: readonly string[], options: SpawnOptions, entry?: GroupEntry): SpawnedGroup;
+    spawnGroup(command: string, args: readonly string[], options: SpawnOptions, entry: GroupEntry): SpawnedGroup;
+    runExternalCommand(): void;
     groupAlive(group: ProcessGroup): boolean;
     requestStop(group: ProcessGroup): StopRequest;
     forceStop(group: ProcessGroup): boolean;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { chmodSync, closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -101,7 +101,7 @@ test('a third process sees ownership on both sides of the manager handoff', asyn
 
 test('a named Job contains detached children and grandchildren until the stop sequence ends', async t => {
   const marker = join(area(t), 'tree');
-  const { child: agent, group } = run.spawnGroup(process.execPath, [fixture, 'tree', marker], { stdio: ['pipe', 'ignore', 'inherit'] });
+  const { child: agent, group } = run.spawnGroup(process.execPath, [fixture, 'tree', marker], { stdio: ['pipe', 'ignore', 'inherit'] }, { kind: 'owned' });
   try {
     const pids = [];
     for (const role of ['tree', 'child', 'grandchild']) {
@@ -130,7 +130,7 @@ test('a named Job contains detached children and grandchildren until the stop se
 test('an external command has no stop listener and inherits the original standard handles', async t => {
   const marker = join(area(t), 'external');
   const { child, group } = run.spawnGroup(process.execPath, [fixture, 'tree', marker, 'stdio'],
-    { stdio: ['pipe', 'pipe', 'inherit'] }, { externalEntry: join(kit, 'backend', 'windows-run.js') });
+    { stdio: ['pipe', 'pipe', 'inherit'] }, { kind: 'external', bootstrap: join(kit, 'backend', 'windows-run.js') });
   try {
     assert(group?.started);
     const pids = [];
@@ -389,6 +389,8 @@ test('private file DACLs, close-before-unlink publication, and workspace locatio
   assert.equal(paths.isValidAbsolute('C:/Users/demo/work'), false);
   assert.equal(paths.isValidAbsolute('C:\\Users\\..\\work'), false);
   assert.equal(paths.sameName('Report.md', 'report.md'), true);
+  assert.equal(paths.safeName('a:b?. '), 'a_b_');
+  assert(paths.validName(paths.safeName('CON.txt')));
   assert.equal(paths.sameName('Report.md', 'other.md'), false);
 
   assert.equal(paths.workspaceLocationIssue('\\\\server\\share\\alpacawork', {}), 'unc');
@@ -400,10 +402,36 @@ test('private file DACLs, close-before-unlink publication, and workspace locatio
   assert.deepEqual(paths.managedAgentConfigPaths('claude', { ProgramFiles: 'C:\\Program Files' }), [
     'C:\\Program Files\\ClaudeCode\\managed-settings.json',
     'C:\\Program Files\\ClaudeCode\\managed-settings.d',
+    'C:\\Program Files\\ClaudeCode\\managed-mcp.json',
+    'C:\\Program Files\\ClaudeCode\\CLAUDE.md',
   ]);
   assert.deepEqual(paths.managedAgentConfigPaths('codex', { ProgramData: 'C:\\ProgramData' }), [
     'C:\\ProgramData\\OpenAI\\Codex\\requirements.toml',
   ]);
+});
+
+test('native decoding accepts a PNG and refuses a corrupt image', t => {
+  const dir = area(t);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
+  const valid = join(dir, "valid image's pixels.png"), corrupt = join(dir, 'truncated.png');
+  writeFileSync(valid, png);
+  writeFileSync(corrupt, png.subarray(0, 33));
+  assert.equal(platform.decodeImage(valid), true);
+  assert.equal(platform.decodeImage(corrupt), false);
+});
+
+test('a competing directory publication leaves the finished bundle intact', t => {
+  const dir = area(t);
+  const scratch = join(dir, 'staging'), destination = join(dir, 'published');
+  mkdirSync(scratch);
+  mkdirSync(destination);
+  writeFileSync(join(scratch, 'main.ts'), 'second publisher');
+  writeFileSync(join(destination, 'main.ts'), 'first publisher');
+  assert.throws(() => renameSync(scratch, destination), error => {
+    t.diagnostic(`Directory publication conflict: ${error.code}`);
+    return ['EPERM', 'EACCES', 'EEXIST', 'ENOTEMPTY'].includes(error.code);
+  });
+  assert.equal(readFileSync(join(destination, 'main.ts'), 'utf8'), 'first publisher');
 });
 
 test('immutable files and installed skills store work natively on Windows', async t => {

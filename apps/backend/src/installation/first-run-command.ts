@@ -1,6 +1,6 @@
 /** Bounded, owned child groups: shutdown and timeout reap npm's git descendants as well. No shell input. */
 import { hasCode, platform } from '@alpacawork/core';
-import { backendEntry } from '../app-paths.js';
+import { externalGroupEntry } from '../app-paths.js';
 
 export class FirstRunCommandFailure extends Error {
   constructor(readonly kind: 'missing' | 'timeout' | 'exit') { super(`Command ${kind}`); }
@@ -12,7 +12,7 @@ export const runFirstRunCommand: FirstRunCommand = (command, args, options) => n
   let launched: ReturnType<typeof platform.run.spawnGroup>;
   try {
     launched = platform.run.spawnGroup(command, args, { env: options.env, cwd: platform.user.home(options.env),
-      stdio: ['ignore', 'pipe', 'ignore'], shell: false }, { externalEntry: backendEntry('windows-run') });
+      stdio: ['ignore', 'pipe', 'ignore'], shell: false }, externalGroupEntry(import.meta.url));
   } catch (error) {
     reject(new FirstRunCommandFailure(hasCode(error, 'ENOENT') ? 'missing' : 'exit'));
     return;

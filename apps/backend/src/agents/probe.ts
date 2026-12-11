@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import type { BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 import { agentEnvironment } from '../runs/env.js';
-import { appRoot, backendEntry } from '../app-paths.js';
+import { appRoot, externalGroupEntry } from '../app-paths.js';
 
 export type InspectionEnvironment = { cwd: string; env: Readonly<Record<string, string | undefined>>; bridge?: readonly string[] };
 export type Probe = { status: number | null; stdout: string; failed: boolean };
@@ -22,7 +22,7 @@ export function probe(argv: readonly string[], environment: InspectionEnvironmen
     try {
       launched = platform.run.spawnGroup(argv[0]!, argv.slice(1), { cwd: environment.cwd,
         env: agentEnvironment(environment.env, platform.commands.path(environment.env), undefined, names),
-        stdio: [input === null ? 'ignore' : 'pipe', 'pipe', 'pipe'] }, { externalEntry: backendEntry('windows-run') });
+        stdio: [input === null ? 'ignore' : 'pipe', 'pipe', 'pipe'] }, externalGroupEntry(import.meta.url));
     } catch {
       resolve({ status: null, stdout: '', failed: true });
       return;

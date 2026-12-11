@@ -1,7 +1,7 @@
 /** One agent process launch for a Run, inside its manager's unit. Run ownership stays with the caller. */
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, constants, mkdirSync, writeFileSync } from 'node:fs';
-import { backendEntry } from '../app-paths.js';
+import { externalGroupEntry } from '../app-paths.js';
 import type { ProcessGroup } from '@alpacawork/core';
 import type { ChildProcess } from 'node:child_process';
 import { ExecutableUnavailable, hasCode, platform, releaseForEntry, resolveExecutable, workingDirectoryIssue } from '@alpacawork/core';
@@ -146,7 +146,7 @@ export async function launchAgent<Id extends string>(input: {
     const launched = () => platform.run.spawnGroup(command, argv.slice(1), {
       stdio: ['pipe', stdout, stderr], cwd,
       env: { ...env, ...autoCompactionEnvironment(invocation.launch.adapter, autoCompaction, env) },
-    }, ownEntry ? { nodeEntry } : { externalEntry: backendEntry('windows-run') });
+    }, nodeEntry ? { kind: 'owned', nodeEntry } : externalGroupEntry(import.meta.url));
     let result: Awaited<ReturnType<typeof launched>>;
     let exited: Promise<AgentExit>;
     try {

@@ -46,7 +46,7 @@ export async function launchUpdateController(workspace:string,opId:string):Promi
   try{
    const {child,group}=platform.run.spawnGroup(process.execPath,
     [backendEntry('release/update-controller',target??undefined),target?'continue':'run',workspace,opId],
-    {env:{...process.env},stdio:['ignore','ignore',log]},{unit:'alpacawork-update-'+opId+'-'+randomUUID()});
+    {env:{...process.env},stdio:['ignore','ignore',log]},{kind:'owned',unit:'alpacawork-update-'+opId+'-'+randomUUID()});
    const spawned=new Promise<void>((done,reject)=>{child.once('error',reject);child.once('spawn',done);});
    try{
     if(!group?.started)throw new Error('Spawned controller identity is unavailable');

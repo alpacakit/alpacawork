@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { lstatSync } from 'node:fs';
-import { bootIdentity, digestBytes, platform, processIdentity, publishImmutable } from '@alpacawork/core';
+import { digestBytes, groupIdentity, platform, processIdentity, publishImmutable } from '@alpacawork/core';
 import { RUN_FILES } from '@alpacawork/contract/run';
 import type { LaunchSnapshot, RunCommand } from '@alpacawork/contract/run-protocol';
 import { AgentCommandUnavailable, launchAgent, runScope } from './launch-agent.js';
@@ -126,7 +126,7 @@ async function observeRun(root: string, id: string, attempt: string, externalSto
   };
   const { group } = launched;
   try {
-    journal.append('started', { ...group, bootId: own.bootId, group: group.pid, scope: platform.run.scope(group.pid) });
+    journal.append('started', groupIdentity({ ...group, scope: platform.run.scope(group.pid) }, own.bootId));
     // The compaction the launch carries goes with the initial input, the only one no turn can be running before.
     transfer(channel, snapshot.initialInputId, id, snapshot.prompt, snapshot.compaction ?? null);
     let session = snapshot.invocation.session?.id ?? null, finished = false;

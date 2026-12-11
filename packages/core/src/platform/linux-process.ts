@@ -119,6 +119,7 @@ export const linuxRun: HostAdapter['run'] = {
     return captureGroup(detachInUnit(command, args, options, entry?.unit), this.started);
   },
   groupAlive: posixRun.groupAlive,
+  runExternalCommand: posixRun.runExternalCommand,
   requestStop: posixRun.requestStop,
   forceStop: posixRun.forceStop,
   enterGroup: posixRun.enterGroup,

@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { setTimeout as delay } from 'node:timers/promises';
-import { bootIdentity, platform, processIdentity, redactSecrets } from '@alpacawork/core';
+import { groupIdentity, platform, redactSecrets } from '@alpacawork/core';
 import { automationOperations, type AutomationOperation } from '@alpacawork/contract/automation-program';
 import { backendEntry } from '../app-paths.js';
 import { terminateRecordedGroup } from '../runs/termination.js';
@@ -20,7 +20,7 @@ const outputLimit = 16_384;
 const environmentKeys = ['PATH', 'LANG', 'LANGUAGE', 'LC_ALL', 'LC_CTYPE', 'TZ', 'HOME', 'USER',
   'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR'] as const;
 
-export type BundleIdentity = ReturnType<typeof processIdentity>;
+export type BundleIdentity = ReturnType<typeof groupIdentity>;
 type Awaitable<T> = Promise<T> | T;
 export type BundleCallbacks = {
   recordIdentity(identity: BundleIdentity): Awaitable<void>;
@@ -123,7 +123,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
       ALPACAWORK_SERVER: launch.server,
       ALPACAWORK_PROGRAM_RESTORE_ID: launch.restoreId,
     },
-  });
+  }, { kind: 'owned' });
   const output = new OutputTail();
   child.stdout?.on('data', (chunk: Buffer) => output.append('stdout', chunk));
   child.stderr?.on('data', (chunk: Buffer) => output.append('stderr', chunk));
@@ -158,7 +158,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
   child.once('spawn', () => {
     void Promise.resolve().then(async () => {
       if (!group?.started) throw new Error('Could not identify the automation runner');
-      identity = { ...group, scope: group.scope ?? null, group: group.pid, bootId: bootIdentity() };
+      identity = groupIdentity(group);
       await callbacks.recordIdentity(identity);
       recorded.resolve(true);
     }).catch(() => {

@@ -4,8 +4,8 @@ import { partialTokenCounters } from '@alpacawork/contract/usage-observations';
  */
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { closeSync, existsSync, openSync, readSync, realpathSync, writeFileSync } from 'node:fs';
-import { appRoot } from '../../../scripts/app-root.mjs';
-import { isAbsolute, join } from 'node:path';
+import { externalGroupEntry } from '../../../scripts/app-root.mjs';
+import { isAbsolute } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { platform, type ProcessGroup } from '@alpacawork/core';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
@@ -125,8 +125,7 @@ export class PiRuntime implements Runtime {
     const launched = platform.run.spawnGroup(this.command, ['--mode', 'rpc', ...(o.model ? ['--model', o.model] : []),
       ...(o.thinking !== null ? ['--thinking', o.thinking] : []), ...(o.session ? ['--session', o.session] : []),
       ...(o.trust ? [o.trust] : []), ...(o.instructions ? ['--append-system-prompt', o.instructions] : [])],
-      { stdio: ['pipe', 'pipe', 'pipe'] }, { withinParent: true,
-        externalEntry: join(appRoot(import.meta.url), 'apps/backend/dist/windows-run.js') });
+      { stdio: ['pipe', 'pipe', 'pipe'] }, { ...externalGroupEntry(import.meta.url), withinParent: true });
     const child = launched.child as ChildProcessWithoutNullStreams;
     this.group = launched.group;
     this.child = child;

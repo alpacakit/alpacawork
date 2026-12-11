@@ -63,10 +63,13 @@ export function pause(ms: number): void {
 }
 
 export const systemExecutable = (name: string) => join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', name);
-export function powerShell(script: string, env: NodeJS.ProcessEnv = process.env) {
+export const powerShellExecutable = () => systemExecutable('WindowsPowerShell/v1.0/powershell.exe');
+export function powerShellArgs(script: string): string[] {
   const encoded = Buffer.from("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; " + script, 'utf16le').toString('base64');
-  const result = spawnSync(systemExecutable('WindowsPowerShell/v1.0/powershell.exe'),
-    ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+  return ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded];
+}
+export function powerShell(script: string, env: NodeJS.ProcessEnv = process.env) {
+  const result = spawnSync(powerShellExecutable(), powerShellArgs(script),
     { env, encoding: 'utf8', windowsHide: windowless.windowsHide, timeout: 8000 });
   if (result.error) throw result.error;
   return result;

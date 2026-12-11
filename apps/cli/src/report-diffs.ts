@@ -1,7 +1,6 @@
 /** Takes a submission's immutable commit diffs before any file or report is sent. */
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
-import { appRoot } from '../../../scripts/app-root.mjs';
+import { externalGroupEntry } from '../../../scripts/app-root.mjs';
 import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -42,7 +41,7 @@ function git(cwd: string, args: string[], deadline: number, command: string, max
     let launched: ReturnType<typeof platform.run.spawnGroup>;
     try {
       launched = platform.run.spawnGroup('git', [...gitPrefix, ...args], { cwd, env: gitEnvironment(), shell: false,
-        stdio: ['ignore', 'pipe', 'pipe'] }, { externalEntry: join(appRoot(import.meta.url), 'apps/backend/dist/windows-run.js') });
+        stdio: ['ignore', 'pipe', 'pipe'] }, externalGroupEntry(import.meta.url));
     } catch (error) { reject(refused(command, error instanceof Error ? error.message : String(error))); return; }
     const { child, group } = launched;
     const stop = () => { if (group) platform.run.forceStop(group); };

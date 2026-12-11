@@ -13,6 +13,8 @@ const maxBytes = Number(limit);
 const exceeded = new Error('download_limit');
 let published = false;
 try {
+  // npm's public CLI cannot stream a confirmed tarball with its registry authentication and proxy rules
+  // while we count and verify the bytes. Use the packages shipped with npm 11 (11.13.0 bundled with the minimum Node 24.16.0).
   const requireNpm = createRequire(npmCli);
   const Config = requireNpm('@npmcli/config') as new (options: object) => {
     load(): Promise<void>; validate(): unknown; flat: Record<string, unknown>;

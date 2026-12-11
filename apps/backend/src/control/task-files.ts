@@ -198,15 +198,14 @@ function fitName(stem: string, suffix: string): string {
 /** A display name becomes one safe component; its extension survives the 100-byte cap. */
 export function attachmentFileName(raw: string): string {
   let name = raw.split(/[\\/]/).at(-1)!.replace(/[\x00-\x1f\x7f/\\]/g, '_').replace(/^\./, '_') || 'file';
-  if (!platform.paths.validName(name)) name = name.replace(/[<>:"|?*]/g, '_').replace(/[ .]+$/g, '') || 'file';
-  if (!platform.paths.validName(name)) name = `_${name}`;
+  name = platform.paths.safeName(name) || 'file';
   if (Buffer.byteLength(name) > 100) {
     const dot = name.lastIndexOf('.');
     const extension = dot > 0 ? name.slice(dot) : '';
     const suffix = Buffer.byteLength(extension) < 100 ? extension : '';
     name = fitName(name.slice(0, suffix ? dot : undefined), suffix);
-    if (!platform.paths.validName(name)) name = name.replace(/[ .]+$/g, '') || 'file';
-    if (!platform.paths.validName(name)) name = fitName(`_${name}`, '');
+    name = platform.paths.safeName(name) || 'file';
+    if (Buffer.byteLength(name) > 100) name = fitName(name.slice(0, suffix ? -suffix.length : undefined), suffix);
   }
   if (!validAttachmentName(name) || !platform.paths.validName(name))
     throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid attachment name', undefined, { reason: { kind: 'invalid_attachment_name' } });

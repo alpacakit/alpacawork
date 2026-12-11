@@ -4,11 +4,26 @@ import { windowsRun } from './windows-run.js';
 import { windowsService } from './windows-service.js';
 import { windowsPaths, windowsUser } from './windows-user.js';
 import type { HostAdapter } from './types.js';
+import { spawnSync } from 'node:child_process';
+import { powerShellArgs, powerShellExecutable } from './windows-native.js';
+
+const decode = `
+  Add-Type -AssemblyName PresentationCore
+  $stream = [IO.File]::OpenRead($env:ALPACAWORK_IMAGE_PATH)
+  try {
+    $decoder = [Windows.Media.Imaging.BitmapDecoder]::Create($stream, 'PreservePixelFormat', 'OnLoad')
+    if ($decoder.Frames.Count -eq 0) { exit 1 }
+  } finally { $stream.Dispose() }
+`;
 
 export const windowsAdapter: HostAdapter = {
   target: 'win32-x64', telemetry: null,
   commands: windowsCommands, files: windowsFiles, paths: windowsPaths, user: windowsUser,
-  decodeImage: null,
+  decodeImage(absolute) {
+    const plan = windowsCommands.plan(powerShellExecutable(), powerShellArgs(decode),
+      { ...process.env, ALPACAWORK_IMAGE_PATH: absolute });
+    return spawnSync(plan.command, plan.args, { ...plan, timeout: 5000, stdio: 'ignore' }).status === 0;
+  },
   folderDialog: () => null,
   run: windowsRun,
   service: windowsService,

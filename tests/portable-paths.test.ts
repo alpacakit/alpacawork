@@ -121,6 +121,8 @@ test('POSIX hosts preserve existing POSIX filenames, case sensitivity, and attac
   assert(claudeManaged);
   assert.equal(claudeManaged.some(path => path.endsWith('/managed-settings.json')), true);
   assert.equal(claudeManaged.some(path => path.endsWith('/managed-settings.d')), true);
+  assert.equal(claudeManaged.some(path => path.endsWith('/managed-mcp.json')), true);
+  assert.equal(claudeManaged.some(path => path.endsWith('/CLAUDE.md')), true);
 });
 
 test('workspace argument, setup containment, and deliverable references enforce host path boundaries', t => {
@@ -129,6 +131,8 @@ test('workspace argument, setup containment, and deliverable references enforce 
   const home = join(dir, 'home');
   mkdirSync(home);
   assert.equal(workspaceArgument('~/data', dir, home), join(home, 'data'));
+  for (const foreign of ['C:/work', 'D:\\work', '//server/share'])
+    assert.throws(() => workspaceArgument(foreign, dir, home), /Windows drive and UNC path syntax/);
   assert.throws(() => validateSetupLocations(join(dir, 'ws'), join(dir, 'ws', 'releases'), false));
   assert.doesNotThrow(() => validateSetupLocations(join(dir, 'ws'), join(dir, 'ws-releases'), false));
 

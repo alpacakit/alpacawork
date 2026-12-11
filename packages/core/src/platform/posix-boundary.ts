@@ -8,6 +8,7 @@ import { withResources } from '../resource-scope.js';
 import { shellQuote } from '../shell.js';
 import { fileOperations, releaseName, writePrivateFile } from './files.js';
 import { tryLock, trySharedLock, unlock } from './posix-locks.js';
+import { claudeManagedPaths } from './user-config.js';
 import type { HostAdapter, PrivateFileStatus } from './types.js';
 
 function syncDirectory(path: string): void {
@@ -64,6 +65,7 @@ export const posixFiles: HostAdapter['files'] = {
 
 export const posixPaths: HostAdapter['paths'] = {
   isAbsolute,
+  acceptsWorkspacePathSyntax: value => !/^[a-z]:|^\/\//i.test(value),
   normalize: realpathSync.native,
   same: (a, b) => resolve(a) === resolve(b),
   contains(directory, path) {
@@ -71,6 +73,7 @@ export const posixPaths: HostAdapter['paths'] = {
     return child !== '..' && !child.startsWith('..' + sep) && !isAbsolute(child);
   },
   validName: name => name !== '' && name !== '.' && name !== '..' && !/[\/\\\0]/.test(name),
+  safeName: name => name,
   compareNames: (a, b) => a < b ? -1 : a > b ? 1 : 0,
   sameName: (a, b) => a === b,
   caseInsensitiveNames: false,
@@ -78,7 +81,7 @@ export const posixPaths: HostAdapter['paths'] = {
     !!value && !value.includes('\0') && !value.includes('\\') && isAbsolute(value) && normalize(value) === value && value !== '/',
   workspaceLocationIssue: () => null,
   managedAgentConfigPaths: kind => kind === 'claude'
-    ? ['/etc/claude-code/managed-settings.json', '/etc/claude-code/managed-settings.d']
+    ? claudeManagedPaths('/etc/claude-code')
     : ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'],
 };
 

@@ -5,8 +5,12 @@ import { workspaceLocationIssueWin32 } from './windows-boundaries.js';
 import { native, windowsError } from './windows-native.js';
 import { createPrivateDirectory, currentToken, currentUserSid, inspectPrivateFileFd, ownsWindowsFile, restrictPrivateFile } from './windows-security.js';
 import type { HostAdapter } from './types.js';
+import { claudeManagedPaths } from './user-config.js';
 
 const reserved = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)$/i;
+const forbiddenNameCharacter = /[<>:"/\\|?*\x00-\x1f]/;
+const invalidNameEnding = /[ .]+$/;
+const reservedName = (name: string) => reserved.test(name.split('.')[0]!.trimEnd());
 const absolute = (value: string) => /^[a-z]:[/\\]/i.test(value) || /^[/\\]{2}[^/\\?.]+[/\\][^/\\]+/.test(value);
 function key(value: string): string {
   const stripped = value.startsWith('\\\\?\\UNC\\') ? '\\\\' + value.slice(8)
@@ -27,6 +31,7 @@ const sameName = (a: string, b: string) => compareNames(a, b) === 0;
 
 export const windowsPaths: HostAdapter['paths'] = {
   isAbsolute: absolute,
+  acceptsWorkspacePathSyntax: () => true,
   normalize(value) {
     if (!absolute(value)) throw new Error(`Expected an absolute Windows path: ${value}`);
     return realpathSync.native(value).replace(/^[a-z]:/i, drive => drive.toUpperCase());
@@ -37,8 +42,11 @@ export const windowsPaths: HostAdapter['paths'] = {
     return sameName(root, candidate) ||
       candidate[root.length] === '\\' && sameName(root, candidate.slice(0, root.length));
   },
-  validName: name => !!name && !/[ .]$/.test(name) && !/[<>:"/\\|?*\x00-\x1f]/.test(name) &&
-    !reserved.test(name.split('.')[0]!.trimEnd()),
+  validName: name => !!name && !invalidNameEnding.test(name) && !forbiddenNameCharacter.test(name) && !reservedName(name),
+  safeName(name) {
+    const sanitized = name.replace(new RegExp(forbiddenNameCharacter.source, 'g'), '_').replace(invalidNameEnding, '');
+    return reservedName(sanitized) ? `_${sanitized}` : sanitized;
+  },
   compareNames,
   sameName,
   caseInsensitiveNames: true,
@@ -48,10 +56,7 @@ export const windowsPaths: HostAdapter['paths'] = {
   managedAgentConfigPaths(kind, env = process.env) {
     if (kind === 'claude') {
       const programFiles = env.ProgramFiles || env.PROGRAMFILES || 'C:\\Program Files';
-      return [
-        path.join(programFiles, 'ClaudeCode', 'managed-settings.json'),
-        path.join(programFiles, 'ClaudeCode', 'managed-settings.d'),
-      ];
+      return claudeManagedPaths(path.join(programFiles, 'ClaudeCode'));
     }
     const programData = env.ProgramData || env.PROGRAMDATA || 'C:\\ProgramData';
     return [path.join(programData, 'OpenAI', 'Codex', 'requirements.toml')];
@@ -60,9 +65,7 @@ export const windowsPaths: HostAdapter['paths'] = {
 
 export const windowsUser: HostAdapter['user'] = {
   homeEnvironment: home => ({ HOME: home, USERPROFILE: home }),
-  home: (env = process.env) => env === process.env
-    ? homedir()
-    : env.USERPROFILE || (env.HOMEDRIVE && env.HOMEPATH ? `${env.HOMEDRIVE}${env.HOMEPATH}` : '') || homedir(),
+  home: (env = process.env) => env.USERPROFILE || (env.HOMEDRIVE && env.HOMEPATH ? `${env.HOMEDRIVE}${env.HOMEPATH}` : '') || homedir(),
   owner: currentUserSid,
   underSudo: () => false,
   installationIssue: () => null,

@@ -1,11 +1,10 @@
 import { platform, type ProcessGroup } from '@alpacawork/core';
 import type { ChildProcess, ChildProcessByStdio, SpawnOptions } from 'node:child_process';
-import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
-import { appRoot } from '../../../scripts/app-root.mjs';
+import { externalGroupEntry } from '../../../scripts/app-root.mjs';
 
 const groups = new WeakMap<ChildProcess, ProcessGroup>();
-const entry = { withinParent: true, externalEntry: join(appRoot(import.meta.url), 'apps/backend/dist/windows-run.js') };
+const entry = { ...externalGroupEntry(import.meta.url), withinParent: true };
 
 /** Provider processes belong to their bridge, including when it replaces a provider between turns. */
 export function startProvider<Stdin extends 'pipe' | 'ignore'>(command: string, args: readonly string[],

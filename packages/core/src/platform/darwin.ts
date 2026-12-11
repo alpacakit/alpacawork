@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import type { HostAdapter } from './types.js';
 import { posixRun } from './posix-process.js';
 import { launchdService } from './launchd-service.js';
+import { claudeManagedPaths } from './user-config.js';
 
 
 function isSandboxed(): boolean {
@@ -22,7 +23,7 @@ export const darwinAdapter: HostAdapter = {
   paths: {
     ...posixPaths,
     managedAgentConfigPaths: kind => kind === 'claude'
-      ? ['/Library/Application Support/ClaudeCode/managed-settings.json', '/Library/Application Support/ClaudeCode/managed-settings.d']
+      ? claudeManagedPaths('/Library/Application Support/ClaudeCode')
       : ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'],
   },
   files: posixFiles,

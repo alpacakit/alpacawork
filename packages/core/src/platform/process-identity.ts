@@ -1,12 +1,16 @@
 /** Evidence for recovery is bound to this boot and this incarnation of a PID. */
 import { platform } from './index.js';
+import type { ProcessGroup } from './types.js';
 let boot: string | undefined;
 export function bootIdentity(): string {
   return boot ??= platform.run.bootId();
 }
 export function processIdentity(pid: number) {
-  const scope = platform.run.scope(pid);
-  return { pid, started: platform.run.started(pid), bootId: bootIdentity(), group: pid, scope };
+  return groupIdentity({ pid, started: platform.run.started(pid), scope: platform.run.scope(pid) });
+}
+export function groupIdentity(group: ProcessGroup, bootId = bootIdentity()) {
+  return { pid: group.pid, started: group.started, bootId, group: group.pid,
+    scope: group.scope ?? null };
 }
 export function sameProcess(identity: { pid: number; started: string | null; bootId: string }): boolean {
   return identity.bootId === bootIdentity() && identity.started !== null && platform.run.started(identity.pid) === identity.started;

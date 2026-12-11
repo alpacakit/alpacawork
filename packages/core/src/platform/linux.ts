@@ -34,7 +34,7 @@ export function linuxInstallationIssue(path: string, env: Environment, host = {
   if (host.root) return 'root';
   if (posixUser.underSudo(env)) return 'sudo';
   if (!host.wsl) return null;
-  if (/^\/mnt\/[a-z](?:\/|$)/i.test(path) || /^\/{2}|^[a-z]:/i.test(path)) return 'wsl_windows_path';
+  if (/^\/mnt\/[a-z](?:\/|$)/i.test(path)) return 'wsl_windows_path';
   let parent = path;
   while (!existsSync(parent)) {
     parent = dirname(parent);

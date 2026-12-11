@@ -96,6 +96,8 @@ export function canonicalWorkspacePath(value: string): string {
 
 export function workspaceArgument(value: string, cwd: string, home: string): string {
   if (!value.trim()) throw new Problem(PROBLEM_CODE.invalidInput, 'Workspace path cannot be empty');
+  if (!platform.paths.acceptsWorkspacePathSyntax(value))
+    throw new Problem(PROBLEM_CODE.unsafePath, 'Windows drive and UNC path syntax is not supported on this host');
   const expanded = value === '~' ? home : isHomeRelativePath(value) ? join(home, value.slice(2)) : value;
   return absolutePath(resolve(cwd, expanded));
 }

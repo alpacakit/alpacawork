@@ -1,5 +1,5 @@
 /** One bounded process-group/pipe transport for managed npm operations. Never return diagnostics. */
-import { backendEntry } from '../app-paths.js';
+import { externalGroupEntry } from '../app-paths.js';
 import { platform } from '@alpacawork/core';
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 export type NpmProcessFailure = 'aborted' | 'spawn_failed' | 'process_failed' | 'output_limit' | 'cleanup_failed';
@@ -24,7 +24,7 @@ export function runNpmProcess(request: { nodeExecutable: string; npmCli: string;
       try {
         launched = platform.run.spawnGroup(request.nodeExecutable, [request.npmCli, ...request.args], {
           cwd: request.cwd, env: request.environment, shell: false, stdio: ['ignore', 'pipe', 'pipe'],
-        }, { externalEntry: backendEntry('windows-run') });
+        }, externalGroupEntry(import.meta.url));
       } catch { resolve({ ok: false, kind: 'spawn_failed' }); return; }
       const { child, group } = launched;
       const stdoutPipe = child.stdout!, stderrPipe = child.stderr!;

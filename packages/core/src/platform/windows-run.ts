@@ -28,15 +28,6 @@ function detach(command: string, args: readonly string[], options: SpawnOptions,
   });
 }
 
-export function runExternalCommand(): void {
-  windowsRun.enterGroup();
-  const [command, verbatim, ...args] = process.argv.slice(2);
-  if (!command || (verbatim !== '0' && verbatim !== '1')) throw new Error('Expected a Windows command plan');
-  const child = spawn(command, args, { stdio: 'inherit', windowsVerbatimArguments: verbatim === '1' });
-  child.once('error', error => { console.error(error); process.exitCode = 1; });
-  child.once('exit', code => { process.exitCode = code ?? 1; });
-}
-
 const CLAIMED = 'manager-lock-claimed', ACCEPTED = 'manager-lock-accepted';
 function handshake(listen: NodeJS.EventEmitter, success: string, run: () => void): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -66,10 +57,18 @@ export const windowsRun: HostAdapter['run'] = {
   supportsCommandTimeout: false,
   signalCommand() { throw new Error('Windows cannot identify individual command sessions'); },
   spawnGroup(command, args, options, entry) {
-    const child = entry?.nodeEntry
-      ? detach(process.execPath, [entry.nodeEntry, ...args], options)
-      : detach(command, args, options, entry?.externalEntry);
+    const child = entry.kind === 'external' ? detach(command, args, options, entry.bootstrap)
+      : entry.nodeEntry ? detach(process.execPath, [entry.nodeEntry, ...args], options)
+      : detach(command, args, options);
     return captureGroup(child, this.started);
+  },
+  runExternalCommand() {
+    this.enterGroup();
+    const [command, verbatim, ...args] = process.argv.slice(2);
+    if (!command || (verbatim !== '0' && verbatim !== '1')) throw new Error('Expected a Windows command plan');
+    const child = spawn(command, args, { stdio: 'inherit', windowsVerbatimArguments: verbatim === '1' });
+    child.once('error', error => { console.error(error); process.exitCode = 1; });
+    child.once('exit', code => { process.exitCode = code ?? 1; });
   },
   enterGroup(stop) {
     const group = { pid: process.pid, started: started(process.pid) };

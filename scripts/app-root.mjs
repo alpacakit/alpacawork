@@ -9,3 +9,5 @@ export function appRoot(moduleUrl) {
     if (dirname(at) === at) throw new Error(`Expected an application output path: ${moduleUrl}`);
   }
 }
+
+export const externalGroupEntry = moduleUrl => ({ kind: 'external', bootstrap: resolve(appRoot(moduleUrl), 'apps/backend/dist/windows-run.js') });
