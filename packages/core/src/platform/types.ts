@@ -82,6 +82,7 @@ export type HostAdapter = {
   };
   commands: {
     path(env: Environment): string;
+    runPath(path: string, node: string, releaseBin?: string): string;
     readonly pathDelimiter: string;
     defaultPath(): string;
     npmCli(nodeExecutable: string): string;

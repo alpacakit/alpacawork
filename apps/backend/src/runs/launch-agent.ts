@@ -4,7 +4,7 @@ import { closeSync, constants, mkdirSync, writeFileSync } from 'node:fs';
 import { backendEntry } from '../app-paths.js';
 import type { ProcessGroup } from '@alpacawork/core';
 import type { ChildProcess } from 'node:child_process';
-import { environmentWithPath, ExecutableUnavailable, hasCode, platform, releaseForEntry, resolveExecutable, workingDirectoryIssue } from '@alpacawork/core';
+import { ExecutableUnavailable, hasCode, platform, releaseForEntry, resolveExecutable, workingDirectoryIssue } from '@alpacawork/core';
 import { dirname, join } from 'node:path';
 import type { LaunchSnapshot } from '@alpacawork/contract/run-protocol';
 import { RUN_FILES, type RunRecord } from '@alpacawork/contract/run';
@@ -123,9 +123,8 @@ export async function launchAgent<Id extends string>(input: {
   const ownEntry = argv[0] === 'alpacawork-agent' || argv[0] === 'alpacawork';
   const nodeEntry = ownEntry && release ? argv[0] === 'alpacawork-agent'
     ? join(release, 'apps/agent-cli/dist/cli.js') : entries.alpacawork : undefined;
-  const path = { PATH: invocation.launch.path };
-  const releasePath = release ? environmentWithPath(path, join(release, 'bin')) : path;
-  const effectivePath = environmentWithPath(releasePath, dirname(process.execPath)).PATH!;
+  const effectivePath = platform.commands.runPath(invocation.launch.path, process.execPath,
+    release ? join(release, 'bin') : undefined);
   // Check a bridge's provider command before sending anything to the bridge itself.
   const external = externalBridgeCommand(invocation.launch);
   const unavailable = invocation.launch.unavailableCommand;

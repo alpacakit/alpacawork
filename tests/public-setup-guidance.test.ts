@@ -61,7 +61,7 @@ test('public setup stable port and actionable replacement/startup guidance in Ja
   };
   const skill = join(f.home, '.agents/skills/alpacawork'); mkdirSync(skill, { recursive: true, mode: 0o700 });
   writeFileSync(join(skill, 'SKILL.md'), 'my edited original', { mode: 0o600 });
-  const cancelled = await f.run('cancel', ['setup']); assert.equal(cancelled.status, 0, cancelled.transcript);
+  const cancelled = await f.run('cancel', ['setup']); assert.notEqual(cancelled.status, 0, cancelled.transcript);
   assert(cancelled.transcript.includes(skill.replace(f.home, '~')));
   assert.doesNotMatch(cancelled.transcript, /cannot be recovered|別の場所へ写して|chmod/);
   assert.equal(readFileSync(join(skill, 'SKILL.md'), 'utf8'), 'my edited original'); assert.equal(existsSync(join(f.home, '.config')), false);

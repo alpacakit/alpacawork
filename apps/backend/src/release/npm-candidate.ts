@@ -167,7 +167,7 @@ export async function acquireNpmCandidate(input: { releases: string; candidate: 
       !isDeepStrictEqual(manifest.engines, candidate.engines)) reject('validation_failed');
     const home = join(stage, 'home'); directory(home); directory(join(stage, 'tmp'));
     const temp = join(stage, 'tmp');
-    const validationEnvironment = environmentWithPath({ HOME: home, TMPDIR: temp, TEMP: temp, TMP: temp, LANG: 'C' },
+    const validationEnvironment = environmentWithPath({ ...platform.user.homeEnvironment(home), TMPDIR: temp, TEMP: temp, TMP: temp, LANG: 'C' },
       dirname(input.registry.nodeExecutable), platform.commands.defaultPath());
     // All members have now passed our path/link/special/size checks. npm may place only these verified bytes.
     // Separate empty config + offline forbid credentials, hooks and dependency repair from the network.

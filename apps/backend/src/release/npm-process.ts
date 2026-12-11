@@ -5,7 +5,7 @@ const record = (value: unknown): value is Record<string, unknown> => value !== n
 export type NpmProcessFailure = 'aborted' | 'spawn_failed' | 'process_failed' | 'output_limit' | 'cleanup_failed';
 export type NpmProcessResult = { ok: true; stdout: string } | { ok: false; kind: NpmProcessFailure; exitCode?: number; npmCode?: string; httpStatus?: number };
 export function npmEnvironment(environment: Readonly<NodeJS.ProcessEnv>, home: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...platform.commands.childEnvironment(environment), HOME: home };
+  const env: NodeJS.ProcessEnv = { ...platform.commands.childEnvironment(environment), ...platform.user.homeEnvironment(home) };
   delete env.NODE_OPTIONS; delete env.NODE_PATH; delete env.NODE_TLS_REJECT_UNAUTHORIZED;
   return env;
 }

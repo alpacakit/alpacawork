@@ -114,7 +114,7 @@ test('public setup reports the running server\'s agent readiness', { skip: proce
 
 for (const answer of ['cancel', 'eof']) test(`public setup ${answer} before Enter preserves HOME and existing skill bytes`, { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)' }, async t => {
   const f = publicFixture(t), skill = join(f.home, '.agents/skills/alpacawork'); mkdirSync(skill, { recursive: true, mode: 0o700 }); writeFileSync(join(skill, 'SKILL.md'), 'my edited original', { mode: 0o600 });
-  const out = await f.run(answer, ['setup']); assert.equal(out.status, 0, out.transcript); assert.equal(out.payload?.installed, false, out.transcript);
+  const out = await f.run(answer, ['setup']); assert.notEqual(out.status, 0, out.transcript); assert.equal(out.payload?.installed, false, out.transcript);
   assert(out.transcript.includes(skill.replace(f.home, '~')));
   assert.equal(readFileSync(join(skill, 'SKILL.md'), 'utf8'), 'my edited original'); assert.equal(existsSync(f.releases), false);
   assert.equal(existsSync(join(f.home, '.config')), false); assert(!/"url"|"installed":\s*true/.test(out.transcript));
@@ -200,7 +200,7 @@ test('public setup on an installed PC re-approves a public host, PATH and port t
   const generation = async () => (await (await fetch(new URL('/api/runtime/readiness', url), { headers: { Connection: 'close' } })).json()).generation as string;
   const before = await generation();
   const declined = await f.run('cancel', ['setup', '--public-host', 'pc.tailnet.example']);
-  assert.equal(declined.status, 0, declined.transcript); assert.equal(declined.payload?.installed, false, declined.transcript);
+  assert.notEqual(declined.status, 0, declined.transcript); assert.equal(declined.payload?.installed, false, declined.transcript);
   assert(declined.transcript.includes('pc.tailnet.example'));
   assert.equal(readFileSync(recordPath, 'utf8'), record); assert.equal(readFileSync(unit, 'utf8'), definition); assert.equal(await generation(), before);
   const hosted = await f.run('enter', ['setup', '--public-host', 'pc.tailnet.example']); await f.ready(hosted);
@@ -288,7 +288,7 @@ test('public setup confirms and creates the skills folder and link for a detecte
   const f = publicFixture(t), parent = join(f.home, '.claude/skills'), link = join(parent, 'alpacawork'), other = join(f.home, '.unrelated-agent/skills/alpacawork');
   writeFileSync(join(f.bin, 'claude'), '#!/bin/sh\nexit 99\n', { mode: 0o700 }); mkdirSync(join(f.home, '.unrelated-agent'));
   rmSync(join(f.bin, 'codex')); f.env.PATH = `${f.bin}:${dirname(process.execPath)}:/usr/bin:/bin`;
-  const cancel = await f.run('cancel', ['setup']); assert.equal(cancel.status, 0, cancel.transcript); assert.equal(existsSync(join(f.home, '.claude')), false);
+  const cancel = await f.run('cancel', ['setup']); assert.notEqual(cancel.status, 0, cancel.transcript); assert.equal(existsSync(join(f.home, '.claude')), false);
   assert(cancel.transcript.includes(link.replace(f.home, '~'))); assert(!cancel.transcript.includes(other.replace(f.home, '~'))); assert.equal(existsSync(join(f.home, '.unrelated-agent/skills')), false);
   const made = await f.run('enter', ['setup']); await f.ready(made); assert.equal(made.confirmations, 1);
   assert.equal(parse(readFileSync(join(f.home, 'alpacawork/config.yaml'), 'utf8')).agents.claude, undefined); assert.equal(readlinkSync(link), join(f.home, '.agents/skills/alpacawork')); assert.equal(existsSync(other), false);

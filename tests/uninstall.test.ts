@@ -508,6 +508,7 @@ test('the launcher keeps uninstall independent of current and preserves local wo
   cpSync(resolve('apps/launcher'), join(root, 'bin'), { recursive: true });
   put(join(root, 'package.json'), '{"type":"module"}');
   put(join(root, 'apps/backend/dist/package-version.js'), 'export function readPackageVersion() { return { version:"1.0.0", targets:["linux-x64-glibc","darwin-arm64"] }; }');
+  cpSync(resolve('apps/backend/dist/host-target.js'), join(root, 'apps/backend/dist/host-target.js'));
   put(join(root, 'apps/backend/dist/backend.js'), 'export async function main(args) { console.log(JSON.stringify({ release: "bundled", args })); }');
   put(join(root, 'apps/cli/dist/cli.js'), 'throw new Error("Uninstall must not load the CLI");');
   put(join(root, 'apps/backend/dist/installation/local-cli.js'), 'throw new Error("Uninstall must not select current");');

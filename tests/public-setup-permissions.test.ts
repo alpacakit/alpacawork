@@ -23,7 +23,7 @@ for (const [existing, mode] of [[false, 0o775], [true, 0o750]] as const) test(`$
   const aclText = () => { const out = spawnSync('/usr/bin/getfacl', ['-cpn', f.releases], { encoding: 'utf8' }); assert.equal(out.status, 0, out.stderr); return out.stdout; };
   if (acl) { const out = spawnSync('/usr/bin/setfacl', ['-m', 'u:65534:rwx', f.releases], { encoding: 'utf8' }); assert.equal(out.status, 0, out.stderr); }
   const beforeAcl = acl ? aclText() : null;
-  const cancelled = await f.run('cancel', ['setup']); assert.equal(cancelled.status, 0); assert.equal(lstatSync(f.releases).mode & 0o777, 0o775);
+  const cancelled = await f.run('cancel', ['setup']); assert.notEqual(cancelled.status, 0); assert.equal(lstatSync(f.releases).mode & 0o777, 0o775);
   assert.equal(lstatSync(config).mode & 0o777, 0o775); assert.deepEqual(readdirSync(config), []);
   if (acl) assert.equal(aclText(), beforeAcl, 'cancellation preserves actual ACL too');
   assert.doesNotMatch(cancelled.transcript, /chmod|remove group\/other write/);

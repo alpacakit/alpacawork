@@ -106,6 +106,7 @@ export const posixUser: Omit<HostAdapter['user'], 'isSandboxed'> = {
 
 export const posixCommands: Omit<HostAdapter['commands'], 'browser'> = {
   path: env => env.PATH ?? '',
+  runPath: (value, _node, releaseBin) => releaseBin ? releaseBin + delimiter + value : value,
   pathDelimiter: delimiter,
   defaultPath: () => '/usr/bin:/bin',
   npmCli: node => realpathSync(join(dirname(node), 'npm')),

@@ -62,6 +62,13 @@ export function windowsArgument(value: string, quote = '\\"'): string {
 
 export const windowsCommands: HostAdapter['commands'] = {
   path: env => normalized(env).PATH ?? '',
+  runPath(value, node, releaseBin) {
+    const directories: string[] = [];
+    for (const directory of [path.dirname(node), releaseBin, ...value.split(';')]) {
+      if (directory && !directories.some(existing => windowsPaths.same(existing, directory))) directories.push(directory);
+    }
+    return directories.join(';');
+  },
   pathDelimiter: ';',
   defaultPath: () => path.dirname(systemExecutable('cmd.exe')),
   npmCli: node => path.join(path.dirname(node), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
