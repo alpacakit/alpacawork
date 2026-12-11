@@ -102,8 +102,11 @@ jobs:
           ditto -x -k "$RUNNER_TEMP/alpacawork-desktop-comparison.zip" "$RUNNER_TEMP/extracted"
           kit="$RUNNER_TEMP/extracted/alpacawork-desktop-comparison"
           export COMPARISON_WINDOW_CHECK="$RUNNER_TEMP/comparison-window-check"
-          "$kit/Open Electron.command" --smoke
-          "$kit/Open Tauri.command" --smoke
+          electron=0
+          tauri=0
+          "$kit/Open Electron.command" --smoke || electron=$?
+          "$kit/Open Tauri.command" --smoke || tauri=$?
+          test "$electron" -eq 0 && test "$tauri" -eq 0
 
       - uses: actions/upload-artifact@v4
         with:

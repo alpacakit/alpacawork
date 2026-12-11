@@ -17,6 +17,11 @@ const electronApp = dirname(dirname(dirname(electronBinary)));
 mkdirSync(runtime, { recursive: true });
 execFileSync('/usr/bin/ditto', [electronApp, join(runtime, 'Electron.app')]);
 execFileSync('/usr/bin/ditto', [process.execPath, join(runtime, 'node')]);
+const notices = join(runtime, 'notices');
+mkdirSync(notices);
+cpSync(join(dirname(electronApp), 'LICENSE'), join(notices, 'Electron-LICENSE'));
+cpSync(join(dirname(electronApp), 'LICENSES.chromium.html'), join(notices, 'LICENSES.chromium.html'));
+cpSync(join(dirname(dirname(process.execPath)), 'LICENSE'), join(notices, 'Node-LICENSE'));
 
 const electronSource = join(runtime, 'electron-source');
 mkdirSync(electronSource);
@@ -27,6 +32,15 @@ writeFileSync(join(electronSource, 'package.json'), JSON.stringify({
 writeFileSync(join(electronSource, 'entry.mjs'), `import { app } from 'electron';
 app.setPath('userData', process.env.ALPACA_COMPARISON_PROFILE);
 app.setPath('sessionData', process.env.ALPACA_COMPARISON_PROFILE);
+if (process.env.ALPACA_COMPARISON_SMOKE === '1') {
+  app.on('web-contents-created', (_event, contents) => {
+    contents.on('did-navigate', (_navigation, url) => console.log('Electron navigated:', url));
+    contents.on('did-fail-load', (_navigation, code, description, url, mainFrame) => {
+      if (mainFrame) console.error('Electron navigation failed:', code, description, url);
+    });
+    contents.on('did-finish-load', () => console.log('Electron loaded:', contents.getURL()));
+  });
+}
 await import('./electron/main.js');
 `);
 

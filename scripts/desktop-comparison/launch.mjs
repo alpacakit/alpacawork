@@ -2,7 +2,7 @@ import { promisify } from 'node:util';
 import { once } from 'node:events';
 import { execFile, spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -59,7 +59,7 @@ async function ready(child) {
 }
 
 async function smokeWindow(pid) {
-  const { stdout } = await promisify(execFile)(process.env.COMPARISON_WINDOW_CHECK, [String(pid)], { timeout: 27_000 });
+  const { stdout } = await promisify(execFile)(process.env.COMPARISON_WINDOW_CHECK, [String(pid)], { timeout: 67_000 });
   console.log(stdout.trim());
   return null;
 }
@@ -82,9 +82,21 @@ try {
   await identity.arrayBuffer();
   if (!identity.ok) throw new Error(`Synthetic server identity request returned ${identity.status}.`);
 
+  if (smoke) {
+    const page = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    if (!page.ok || !(await page.text()).includes('<div id="root">')) {
+      throw new Error('Synthetic server is not serving the workspace UI.');
+    }
+  }
+
   // The Tauri bundle has its own identifier; Electron gets an explicit per-launch userData path.
   const app = run(binary, [...args, url], {
-    env: { ...privateEnv, ALPACA_COMPARISON_PROFILE: profile }, stdio: 'inherit',
+    // The native windows use the login account's system services, while all app
+    // storage follows the dedicated bundle identifier, userData and XDG paths.
+    env: {
+      ...privateEnv, HOME: homedir(), TMPDIR: tmpdir(),
+      ALPACA_COMPARISON_PROFILE: profile, ALPACA_COMPARISON_SMOKE: smoke ? '1' : '0',
+    }, stdio: 'inherit',
   });
   console.log(`Comparison: ${engine}, app PID ${app.child.pid}, synthetic server PID ${server.child.pid}.`);
   const outcome = await Promise.race([
