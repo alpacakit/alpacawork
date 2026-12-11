@@ -8,6 +8,7 @@ export class TerminationSequence {
   private killed: number | null = null;
   constructor(private readonly graceMs: number) {}
   get killedAt(): number | null { return this.killed; }
+  forced(now: number): void { this.killed = now; }
   next(now: number): 'SIGTERM' | 'SIGKILL' | null {
     if (this.termAt === null) { this.termAt = now; return 'SIGTERM'; }
     if (this.killed !== null || now - this.termAt < this.graceMs) return null;
@@ -23,7 +24,12 @@ async function terminateGroup(group: ProcessGroup, observe: () => ReturnType<typ
     if (state === 'gone') return true;
     if (state === 'unknown') return false;
     const now = performance.now(), signal = sequence.next(now);
-    if (signal === 'SIGTERM') platform.run.requestStop(group);
+    if (signal === 'SIGTERM' && !platform.run.requestStop(group)) {
+      const current = observe();
+      if (current !== 'owned') return current === 'gone';
+      platform.run.forceStop(group);
+      sequence.forced(now);
+    }
     if (signal === 'SIGKILL') platform.run.forceStop(group);
     if (sequence.killedAt !== null && now - sequence.killedAt >= 10_000)
       throw new Error(`Agent process group ${group.pid} remains after SIGKILL`);
