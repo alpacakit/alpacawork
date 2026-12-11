@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
@@ -149,7 +150,24 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
     writeFileSync(join(retired, 'SOURCE'), 'e'.repeat(40) + '\n');
     writeFileSync(join(web, 'asset-manifest.json'), JSON.stringify({ 'index.html': { file: 'assets/retired.js' } }));
     writeFileSync(join(web, 'index.html'), '<script src="/assets/retired.js"></script>');
-    const pruned = await command([...release, 'prune', '--releases', record.releases, '--keep', '0']);
+    const prune = [...release, 'prune', '--releases', record.releases, '--keep', '0'];
+    const reference = join(retired, 'fixture.js');
+    const holder = spawn(process.execPath, ['-e', 'setInterval(() => {}, 100)', reference],
+      { stdio: 'ignore', env, cwd: root, windowsHide: true });
+    try {
+      await once(holder, 'spawn');
+      await check(() => platform.run.processes().some(row => row.pid === holder.pid && row.command.includes(reference)),
+        'live process refers to the retired release');
+      assert.deepEqual(JSON.parse((await command(prune)).stdout).removed, []);
+      assert(existsSync(retired), 'The retired release is still in use');
+    } finally {
+      if (holder.exitCode === null && holder.signalCode === null && holder.pid) {
+        const exited = once(holder, 'exit');
+        holder.kill();
+        await exited;
+      }
+    }
+    const pruned = await command(prune);
     if (existsSync(retired)) {
       t.diagnostic(pruned.stdout + pruned.stderr);
       t.diagnostic(JSON.stringify(await body(...release, 'status', '--releases', record.releases)));

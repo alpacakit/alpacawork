@@ -78,10 +78,16 @@ export function processSnapshot() {
     const entry = Buffer.alloc(568); // PROCESSENTRY32W x64
     entry.writeUInt32LE(entry.length);
     const rows: { pid: number; parent: number }[] = [];
-    for (let more = win.first(handle, entry); more; more = win.next(handle, entry))
-      rows.push({ pid: entry.readUInt32LE(8), parent: entry.readUInt32LE(32) });
+    for (let more = win.first(handle, entry); more; more = win.next(handle, entry)) {
+      const pid = entry.readUInt32LE(8), parent = entry.readUInt32LE(32);
+      if (!pid) continue; // Idle process.
+      // The kernel's System process can open with query-limited access on some Windows versions.
+      // It has no user-mode command line. Confirm its snapshot identity before excluding it.
+      if (pid === 4 && parent === 0 && entry.toString('utf16le', 44).split('\0', 1)[0] === 'System') continue;
+      rows.push({ pid, parent });
+    }
     if (kernel32().error() !== 18) throw windowsError('Process32NextW');
-    return rows.filter(row => row.pid > 0);
+    return rows;
   } finally { kernel32().close(handle); }
 }
 export const age = (start: bigint) => Math.max(0, Date.now() - Number((start - FILETIME_EPOCH) / 10000n));
