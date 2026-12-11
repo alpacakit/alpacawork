@@ -2274,7 +2274,7 @@
       "kind": "workspace_root_permissions_failed",
       "path": "C:\\Users\\demo\\alpacawork"
     },
-    "en": "Could not set owner-only permissions on C:\\Users\\demo\\alpacawork. Make sure it is a real folder you own (not a symbolic link or junction), or choose a new empty folder you own"
+    "en": "Could not set owner-only permissions on C:\\Users\\demo\\alpacawork. Make sure it is a folder you own and can change permissions on, or choose a new empty folder you own"
   },
   {
     "reason": {

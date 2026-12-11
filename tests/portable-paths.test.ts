@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isAbsolutePath, isHomeRelativePath, pathRoot } from '@alpacawork/contract/paths';
@@ -99,13 +99,17 @@ test('POSIX hosts preserve existing POSIX filenames, case sensitivity, and attac
     assert.throws(() => checkWriter.directory('tasks\\T1'));
   } finally { checkWriter.close(); }
 
-  // Workspace root creation refuses symlinks with a structured permission Problem.
+  // Workspace root creation through a symlink resolves the real directory and restricts it to 0700.
   const realEmpty = join(root, 'empty-real');
   const linkedRoot = join(root, 'empty-link');
-  mkdirSync(realEmpty);
+  mkdirSync(realEmpty, { mode: 0o755 });
+  chmodSync(realEmpty, 0o755);
   symlinkSync(realEmpty, linkedRoot);
-  assert.throws(() => FileWriter.createFresh(linkedRoot), (error: { reason?: { kind?: string } }) =>
-    error?.reason?.kind === 'workspace_root_permissions_failed');
+  assert.throws(() => platform.user.restrictPrivate(linkedRoot, { directory: true }));
+  const linkedWriter = FileWriter.createFresh(linkedRoot);
+  try {
+    assert.equal(statSync(realEmpty).mode & 0o777, 0o700);
+  } finally { linkedWriter.close(); }
 
   const req = globalThis.crypto.randomUUID();
   const saved = await saveTaskAttachment(root, task.id, req, 'report:v2.txt', Buffer.from('one'), globalThis.crypto.randomUUID(), grant);

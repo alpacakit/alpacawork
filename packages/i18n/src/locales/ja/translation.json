@@ -553,7 +553,7 @@
       "workspace_location_synced_folder": "{{path}} は OneDrive などが同期しているフォルダの中です。同期されない場所（例: C:\\Users\\<名前>\\alpacawork）を選んでください",
       "workspace_location_unc": "{{path}} はネットワーク上の場所（共有フォルダやネットワークドライブなど）です。この PC のローカルドライブ上のフォルダを選んでください",
       "workspace_location_unsupported_filesystem": "{{path}} は alpacawork のデータ保存に対応していない形式のドライブ上です。Windows を入れたドライブ（多くは C:）など、NTFS 形式のドライブ上のフォルダを選んでください",
-      "workspace_root_permissions_failed": "{{path}} のアクセス権を本人専用に設定できませんでした。別の利用者やリンク（シンボリックリンク・ジャンクション）でない自分のフォルダか確認するか、新しく作った空のフォルダを選んでください",
+      "workspace_root_permissions_failed": "{{path}} のアクセス権を本人専用に設定できませんでした。自分が所有していて権限を変更できるフォルダか確認するか、新しく作った空のフォルダを選んでください",
       "workspace_has_no_active_project": "ワークスペースに有効なプロジェクトがありません",
       "workspace_identity_history_required": "ワークスペースの同一性を読み取るには、既知の制御データベースの移行履歴が必要です",
       "workspace_initialization_requires_empty_directory": "workspaceの初期化には空のディレクトリが必要です。既存の内容は変更していません",

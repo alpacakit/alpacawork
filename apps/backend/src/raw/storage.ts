@@ -94,11 +94,14 @@ export class FileWriter {
     if (readdirSync(absolute).length !== 0)
       throw new Problem(PROBLEM_CODE.invalidRoot, 'Workspace initialization requires an empty directory; existing bytes are preserved', undefined,
         { reason: { kind: 'workspace_initialization_requires_empty_directory' } });
+    const target = platform.paths.normalize(absolute);
+    if (dirname(target) === target) throw new Problem(PROBLEM_CODE.unsafePath, 'Filesystem root cannot be a task root', undefined,
+      { reason: { kind: 'filesystem_root_cannot_task_root' } });
     try {
-      platform.user.restrictPrivate(absolute, { directory: true });
+      platform.user.restrictPrivate(target, { directory: true });
     } catch (error) {
       throw new Problem(PROBLEM_CODE.unsafePath,
-        `Cannot set owner-only permissions on workspace folder ${absolute}. Make sure it is a real folder you own (not a symlink or junction), or choose a new empty folder you own`,
+        `Cannot set owner-only permissions on workspace folder ${absolute}. Make sure it is a folder you own and can change permissions on, or choose a new empty folder you own`,
         undefined, { reason: { kind: 'workspace_root_permissions_failed', path: absolute }, cause: error });
     }
     mkdirSync(join(absolute, META_DIRECTORY), { mode: 0o700 });

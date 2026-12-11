@@ -553,7 +553,7 @@
       "workspace_location_synced_folder": "{{path}} 位于 OneDrive 等云端同步文件夹内。请选择未同步的本地文件夹（例如 C:\\Users\\<用户名>\\alpacawork）",
       "workspace_location_unc": "{{path}} 位于网络位置（例如共享文件夹或映射的网络驱动器）。请选择此电脑本地驱动器上的文件夹",
       "workspace_location_unsupported_filesystem": "{{path}} 所在的驱动器格式不支持保存 alpacawork 工作区文件。请选择 NTFS 格式驱动器上的文件夹，例如安装 Windows 的驱动器（通常为 C:）",
-      "workspace_root_permissions_failed": "无法将 {{path}} 的权限设为仅限本人访问。请确认这是属于你自己的真实文件夹（而非符号链接或联接点），或另选一个由你新建的空文件夹",
+      "workspace_root_permissions_failed": "无法将 {{path}} 的权限设为仅限本人访问。请确认这是你拥有且可更改权限的文件夹，或另选一个由你新建的空文件夹",
       "workspace_has_no_active_project": "该工作区没有活动项目",
       "workspace_identity_history_required": "读取工作区标识需要已知的控制数据库迁移历史",
       "workspace_initialization_requires_empty_directory": "初始化工作区需要空目录。现有内容未作更改",

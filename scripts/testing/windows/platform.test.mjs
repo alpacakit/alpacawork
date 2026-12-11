@@ -346,6 +346,17 @@ test('private file DACLs, close-before-unlink publication, and workspace locatio
   writeFileSync(inheritedChild, 'secret');
   assert.equal(checkAccess(inheritedChild), 'ok');
 
+  // restrictPrivate rejects a junction directly, while normalizing the junction first restricts the real target folder.
+  const linkedTarget = join(dir, 'linked-ws-real');
+  const linkedWs = join(dir, 'linked-ws-junction');
+  mkdirSync(linkedTarget);
+  files.linkDirectory(linkedTarget, linkedWs);
+  assert.throws(() => user.restrictPrivate(linkedWs, { directory: true }));
+  user.restrictPrivate(paths.normalize(linkedWs), { directory: true });
+  const linkedChild = join(linkedWs, 'child.txt');
+  writeFileSync(linkedChild, 'secret');
+  assert.equal(checkAccess(linkedChild), 'ok');
+
   // user.home returns the same value for cloned env objects as for process.env.
   assert.equal(user.home({ ...process.env }), user.home());
 
