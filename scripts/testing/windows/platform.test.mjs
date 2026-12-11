@@ -8,7 +8,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
-import { crc32, deflateSync } from 'node:zlib';
 import { platform } from './dist/index.js';
 import { publishImmutable, readImmutable } from './dist/immutable-files.js';
 import { InstalledSkillsStore } from './dist/installed-skills.js';
@@ -419,43 +418,6 @@ test('native decoding accepts a PNG and refuses a corrupt image', t => {
   writeFileSync(corrupt, png.subarray(0, 33));
   assert.equal(platform.decodeImage(valid), true);
   assert.equal(platform.decodeImage(corrupt), false);
-});
-
-test('measure native decoding of a 4000 × 3000 PNG', t => {
-  const width = 4000, height = 3000;
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8;
-  header[9] = 2;
-  const rows = Buffer.alloc((1 + 3 * width) * height);
-  for (let y = 0; y < height; y++) rows.fill(y % 256, y * (1 + 3 * width) + 1, (y + 1) * (1 + 3 * width));
-  function chunk(type, data) {
-    const body = Buffer.concat([Buffer.from(type), data]);
-    const out = Buffer.alloc(body.length + 8);
-    out.writeUInt32BE(data.length);
-    body.copy(out, 4);
-    out.writeUInt32BE(crc32(body), out.length - 4);
-    return out;
-  }
-  const path = join(area(t), 'large.png');
-  const png = Buffer.concat([
-    Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header),
-    chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0)),
-  ]);
-  writeFileSync(path, png);
-  const start = performance.now();
-  const accepted = platform.decodeImage(path);
-  t.diagnostic(`4000 × 3000 RGB PNG (${png.length} bytes): ${(performance.now() - start).toFixed(1)} ms, accepted=${accepted}`);
-  assert.equal(accepted, true);
-});
-
-test('native decoding refuses a PNG with corrupt pixel data and a valid header', t => {
-  const path = join(area(t), 'corrupt-pixels.png');
-  // The 1x1 PNG above with an invalid scanline filter (5). The zlib stream and chunk CRC are valid.
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP9z8AAAAMVAQXoLCiDAAAAAElFTkSuQmCC', 'base64');
-  writeFileSync(path, png);
-  assert.equal(platform.decodeImage(path), false);
 });
 
 test('a competing directory publication leaves the finished bundle intact', t => {

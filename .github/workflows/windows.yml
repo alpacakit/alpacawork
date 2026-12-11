@@ -2,8 +2,6 @@ name: Windows host
 
 on:
   pull_request:
-  push:
-    branches: [windows-host-sol]
 
 permissions:
   contents: read
