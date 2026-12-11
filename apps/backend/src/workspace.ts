@@ -157,7 +157,7 @@ export function selectWorkspace(request: WorkspaceRequest): WorkspaceSelection {
     if (roots.length)
       throw new Problem(PROBLEM_CODE.conflict, `Existing data found: ${roots.join(', ') || fallback}; to use initialized data, run ${workspaceCommand(roots[0]!, "serve")}. For a new workspace, use alpacawork-backend --workspace <empty-path> workspace init`);
     assertSupportedWorkspaceLocation(fallback, env);
-    return { root: intent === 'setup' ? canonicalWorkspacePath(fallback) : fallback, source: 'default' };
+    return { root: fallback, source: 'default' };
   }
   if (roots[0]) {
     // The default without a record is evidence to select, not proof of this installation.
@@ -170,7 +170,7 @@ export function selectWorkspace(request: WorkspaceRequest): WorkspaceSelection {
   }
   if (intent === 'setup') {
     assertSupportedWorkspaceLocation(fallback, env);
-    return { root: intent === 'setup' ? canonicalWorkspacePath(fallback) : fallback, source: 'default' };
+    return { root: canonicalWorkspacePath(fallback), source: 'default' };
   }
   throw new Problem(PROBLEM_CODE.invalidRoot, 'No initialized workspace or installation record found; use workspace init for a new workspace, or specify --workspace <path>');
 }

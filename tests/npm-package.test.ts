@@ -44,7 +44,8 @@ test('literal package identity rejects shell, path, registry, option and scope i
   for (const name of ['../bad', '--help', '@scope/../bad', '$(touch x)', 'name;pwd', 'name@latest', '@scope/a/b', 'https://x/a', 'CAPS', '', '@s/'])
     assert.throws(() => packageName(name), /literal lowercase/);
   assert.deepEqual(parseTargets('linux-x64-glibc,darwin-arm64'), ['darwin-arm64', 'linux-x64-glibc']);
-  for (const targets of ['', 'win32-x64', 'linux-x64-glibc,linux-x64-glibc']) assert.throws(() => parseTargets(targets));
+  assert.deepEqual(parseTargets('win32-x64'), ['win32-x64']);
+  for (const targets of ['', 'win32-arm64', 'linux-x64-glibc,linux-x64-glibc']) assert.throws(() => parseTargets(targets));
 });
 test('runtime closure follows only actual dependency/peer edges, preserves nested versions and strips lifecycle/workspace edges', t => {
   const root = scratch(t), source = join(root, 'source'), target = join(root, 'package'); mkdirSync(target);

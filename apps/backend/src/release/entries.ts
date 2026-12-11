@@ -1,3 +1,4 @@
+import { userHome, workspaceArgument } from '../workspace.js';
 import { backendEntry } from '../app-paths.js';
 import { createHash } from 'node:crypto';
 import { verifyRecoveryGrant,frozenRecovery } from './maintenance-authorization.js';
@@ -5,7 +6,6 @@ import type { RecoveryGrant } from './journal.js';
 import { spawnSync } from 'node:child_process';
 /** Release build, inspection, retention and explicit recovery commands. */
 import { existsSync, mkdirSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineParameter, optional } from '@alpacakit/channels';
 import { bindCliOptions } from '@alpacawork/cli-kit';
@@ -46,7 +46,7 @@ const say = (line: string) => console.error(`release: ${line}`);
  */
 async function withReleases<T>(context: Context, raw: unknown, operation: (values: WorkValues) => Promise<T> | T) {
   const values = parseInput(input, raw);
-  const asked = resolve(values.releases.replace(/^~(?=\/|$)/, homedir()));
+  const asked = workspaceArgument(values.releases, context.cli?.cwd ?? process.cwd(), userHome(context.cli?.env ?? process.env));
   const releases = existsSync(asked)?realpathSync(asked):asked;
   const frozen=values.backup&&context.cli?.env.ALPACAWORK_RUN?frozenRecovery(requireRoot(context),resolve(values.backup)):null;
   let recoveryGrant:RecoveryGrant|undefined;

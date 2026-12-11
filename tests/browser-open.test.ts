@@ -10,7 +10,8 @@ test('each host gets its own launcher; a Linux without a desktop gets none', () 
   assert.equal(browserCommand(url, {}, 'darwin')?.command, 'open');
   assert.equal(browserCommand(url, { DISPLAY: ':0' }, 'linux')?.command, 'xdg-open');
   assert.equal(browserCommand(url, { WAYLAND_DISPLAY: 'wayland-0' }, 'linux')?.command, 'xdg-open');
-  assert.deepEqual(browserCommand(url, { WSL_DISTRO_NAME: 'Ubuntu' }, 'linux'), { command: 'rundll32.exe', args: ['url.dll,FileProtocolHandler', url] });
+  const wsl = browserCommand(url, { WSL_DISTRO_NAME: 'Ubuntu' }, 'linux');
+  assert.deepEqual([wsl?.command, ...wsl?.args ?? []], ['rundll32.exe', 'url.dll,FileProtocolHandler', url]);
   assert.equal(browserCommand(url, {}, 'linux'), null);
 });
 

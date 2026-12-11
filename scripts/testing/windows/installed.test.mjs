@@ -67,6 +67,8 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
       '--ignore-scripts', '--offline', '--no-audit', '--no-fund', join(files, original.file)], { env, cwd: root, timeout: 60_000 });
     assert(existsSync(shim));
     const setup = ['setup', '--yes', '--lang', 'ja-JP', '--no-open'];
+    await assert.rejects(command(['setup', '--lang', 'ja-JP', '--no-open']), error => typeof error.code === 'number' && error.code !== 0);
+    assert(!existsSync(recordPath));
     await command(setup);
     const record = json(recordPath);
     assert.equal(record.owner, platform.user.owner());

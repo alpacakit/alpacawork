@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { hasCode } from '../errors.js';
-import { posixExecutableCandidates } from '../executable.js';
+import { posixExecutableCandidates } from './executables.js';
 import { withResources } from '../resource-scope.js';
 import { shellQuote } from '../shell.js';
 import { fileOperations, releaseName } from './files.js';
