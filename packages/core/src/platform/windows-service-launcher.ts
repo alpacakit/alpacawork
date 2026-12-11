@@ -16,6 +16,7 @@ import { readLauncherInput, readServiceState, serviceArtifacts, writeServiceStat
 import { windowsPaths } from './windows-user.js';
 
 export const scheduledServeEvent = 'ALPACAWORK_SCHEDULED_SERVICE';
+export const scheduledTaskProcess = 'ALPACAWORK_SCHEDULED_TASK_PID';
 const retryIntervalMs = 5000;
 const maxRetries = 5;
 const stableMs = 60_000;
@@ -94,7 +95,8 @@ async function supervise(definition: ScheduledDefinition, entry: string, statePa
       status.phase = 'running';
       writeServiceState(statePath, status);
       const event = `${definition.stopEvent}-${randomUUID()}`;
-      const env = windowsCommands.childEnvironment({ ...process.env, ...definition.environment, [scheduledServeEvent]: event });
+      const env = windowsCommands.childEnvironment({ ...process.env, ...definition.environment,
+        [scheduledServeEvent]: event, [scheduledTaskProcess]: String(process.ppid) });
       const began = performance.now();
       const child = spawn(definition.executable, ['--', entry, ...definition.args], { cwd: definition.workingDirectory, env,
         ...windowless, stdio: ['ignore', log, log] });

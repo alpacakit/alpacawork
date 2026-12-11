@@ -60,6 +60,8 @@ async function withTask(failure, exercise, { detachedManager = false } = {}) {
     }
   } catch (error) {
     console.log(scheduler('/Query', task, '/V', '/FO', 'LIST').stdout);
+    const log = join(definition.environment.XDG_CONFIG_HOME, 'alpacawork', 'services', task + '.log');
+    if (existsSync(log)) console.log(readFileSync(log, 'utf8'));
     throw error;
   } finally {
     if (service.known(name)) {

@@ -28,7 +28,7 @@ if (action === 'lock') {
   if (action === 'tree') {
     platform.run.enterGroup(() => writeFileSync(path + '.requested', 'event'));
     if (extra === 'console') {
-      const consoleChild = spawn(process.execPath, [fileURLToPath(import.meta.url), 'console', path], { stdio: 'ignore' });
+      const consoleChild = spawn(process.execPath, [fileURLToPath(import.meta.url), 'console-parent', path], { stdio: 'ignore' });
       consoleChild.unref();
     }
     if (extra === 'stdio') {
@@ -40,6 +40,8 @@ if (action === 'lock') {
   child.unref();
   writeFileSync(path + '.' + action, String(process.pid));
   setInterval(() => {}, 1000);
+} else if (action === 'console-parent') {
+  spawn(process.execPath, [fileURLToPath(import.meta.url), 'console', path], { stdio: 'ignore' });
 } else if (action === 'console') {
   writeFileSync(path + '.console', String(process.pid));
   setTimeout(() => {}, 800);
