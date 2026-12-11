@@ -4,56 +4,26 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { dirname, join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { platform } from './dist/index.js';
+import { check, fixture, installedConnection, installedFixture, json } from './installed-fixture.mjs';
 
 const exec = promisify(execFile);
 const files = process.env.ALPACAWORK_WINDOWS_TEST_PACKAGES;
-const fixture = version => JSON.parse(readFileSync(join(files, version + '.json'), 'utf8'));
-const check = async (read, label, timeout = 25_000) => {
-  const deadline = performance.now() + timeout;
-  while (performance.now() < deadline) {
-    const value = await read();
-    if (value) return value;
-    await delay(150);
-  }
-  assert.fail('Timed out: ' + label);
-};
-const json = path => JSON.parse(readFileSync(path, 'utf8'));
 
 test('the npm-installed Windows commands manage a server, Runs and releases', async t => {
   const root = mkdtempSync(join(process.env.ALPACAWORK_WINDOWS_TEST_ROOT, 'package-'));
-  const home = join(root, 'home'), prefix = join(root, 'prefix'), tools = join(root, 'agent');
-  const config = join(home, '.config'), services = join(config, 'alpacawork', 'services');
-  const recordPath = join(config, 'alpacawork', 'installation.json'), receipt = join(root, 'agent.json');
-  const shim = join(prefix, 'alpacawork.cmd'), node = dirname(process.execPath);
-  const cache = join(root, 'npm-cache');
+  const tools = join(root, 'agent'), receipt = join(root, 'agent.json');
+  const { cache, command, env, install, node, recordPath, services } = installedFixture(root, [tools]);
   const releasesDirectory = join(root, 'releases');
   const releasesLink = join(root, 'linked releases');
   platform.user.createPrivateDirectory(releasesDirectory);
   platform.files.linkDirectory(releasesDirectory, releasesLink);
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:ALPACAWORK_|XDG_|NPM_CONFIG_|PATH$)/i.test(key)));
-  Object.assign(env, platform.user.homeEnvironment(home), {
-    PATH: [node, tools, prefix, platform.commands.path(process.env)].join(';'),
-    NPM_CONFIG_CACHE: cache,
-    LOCALAPPDATA: join(home, 'AppData', 'Local'), APPDATA: join(home, 'AppData', 'Roaming'),
-  });
-  for (const path of [home, tools, env.LOCALAPPDATA, env.APPDATA]) mkdirSync(path, { recursive: true });
   const agent = join(import.meta.dirname, 'installed-agent.mjs');
   writeFileSync(join(tools, 'claude.cmd'), `@"${process.execPath}" "${agent}" "${receipt}" %*\r\n`);
 
-  // The cmd.exe branch is intentional: exercise the shim that npm actually installs.
-  const command = async (args, extra = {}, timeout = 60_000) => {
-    console.log('alpacawork', args.slice(0, 2).join(' '));
-    assert(args.every(arg => !/[%!"\r\n]/.test(arg)));
-    const line = '"' + [shim, ...args].map(arg => '"' + arg + '"').join(' ') + '"';
-    return exec(process.env.ComSpec, ['/d', '/v:off', '/s', '/c', line], {
-      cwd: root, env: { ...env, ...extra }, windowsHide: true, windowsVerbatimArguments: true, timeout,
-    });
-  };
   const body = async (...args) => JSON.parse((await command(args)).stdout);
   const original = fixture('0.0.1'), update = fixture('0.0.2'), name = update.manifest.name;
   const releases = [original, update];
@@ -76,10 +46,7 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
   assert(update.manifest.alpacawork.targets.length > original.manifest.alpacawork.targets.length);
   let runId, runTree = [];
   try {
-    console.log('npm install: extracting the Windows runtime closure');
-    await exec(process.execPath, [platform.commands.npmCli(process.execPath), 'install', '-g', '--prefix', prefix,
-      '--ignore-scripts', '--offline', '--no-audit', '--no-fund', join(files, original.file)], { env, cwd: root, timeout: 180_000 });
-    assert(existsSync(shim));
+    await install('0.0.1');
     const setup = ['setup', '--yes', '--lang', 'ja-JP', '--no-open', '--releases', releasesLink];
     await assert.rejects(command(['setup', '--lang', 'ja-JP', '--no-open']), error => typeof error.code === 'number' && error.code !== 0);
     assert(!existsSync(recordPath));
@@ -95,13 +62,7 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
     }
     assert.equal(typeof record.workspace, 'string');
     assert(platform.paths.isAbsolute(record.workspace));
-    const connection = () => json(join(record.workspace, '.alpacawork', 'connection.json'));
-    const identity = async () => {
-      try {
-        const res = await fetch(new URL('api/identity', connection().url), { signal: AbortSignal.timeout(1500) });
-        return res.ok ? await res.json() : false;
-      } catch { return false; }
-    };
+    const { connection, identity } = installedConnection(record.workspace);
     const initial = await check(identity, 'initial identity');
     assert.equal(initial.root, record.workspace);
     assert.equal(initial.generation, connection().generation);

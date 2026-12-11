@@ -31,6 +31,10 @@ try {
     Copy-Item -Path apps/backend/dist -Destination "$kit\backend" -Recurse
     Copy-Item -LiteralPath $nodeSource -Destination "$kit\node.exe"
     Copy-Item -LiteralPath "$(Split-Path -Parent $nodeSource)\node_modules\npm" -Destination "$kit\node_modules\npm" -Recurse
+    $userPackages = Join-Path $kit 'packages'
+    New-Item -ItemType Directory -Path $userPackages | Out-Null
+    $initial = Get-Content -Raw -LiteralPath "$Packages\0.0.1.json" | ConvertFrom-Json
+    Copy-Item -LiteralPath "$Packages\0.0.1.json", "$Packages\$($initial.file)" -Destination $userPackages
 
     $password = ConvertTo-SecureString ('aA!9-' + [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
     $account = New-LocalUser -Name $tag -Password $password -Description 'Temporary Windows platform test user'
@@ -43,11 +47,11 @@ try {
     $data = Join-Path $kit 'fixtures'
     New-Item -ItemType Directory -Path $data | Out-Null
     Grant-Access $data 'M'
-    $userArguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $kit\user.ps1 -ExpectedSid $sid -Data $data"
+    $userArguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $kit\user.ps1 -ExpectedSid $sid -Data $data -Packages $userPackages"
     $credential = [pscredential]::new("$env:COMPUTERNAME\$tag", $password)
     $process = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $userArguments -WorkingDirectory $kit `
         -Credential $credential -LoadUserProfile -PassThru
-    if (!$process.WaitForExit(120000)) { throw 'Standard-user tests timed out' }
+    if (!$process.WaitForExit(300000)) { throw 'Standard-user tests timed out' }
     $standardPassed = Test-Path -LiteralPath "$data\passed"
     $env:ALPACAWORK_WINDOWS_TEST_ROOT = Join-Path $kit 'desktop-fixtures'
     New-Item -ItemType Directory -Path $env:ALPACAWORK_WINDOWS_TEST_ROOT | Out-Null
