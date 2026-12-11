@@ -5,6 +5,29 @@ import { randomUUID } from 'node:crypto';
 import { get as getHttp } from 'node:http';
 import { get as getHttps } from 'node:https';
 
+export function createConnectionChanges() {
+  let active = false;
+
+  async function apply(fallback, change) {
+    if (active) return fallback;
+    active = true;
+    try {
+      return await change();
+    } finally {
+      active = false;
+    }
+  }
+
+  async function probe(fallback, isCurrent, check, accept) {
+    if (active || !isCurrent()) return fallback;
+    const result = await check();
+    // A slow probe must leave people free to choose a different connection.
+    return apply(fallback, () => isCurrent() ? accept(result) : fallback);
+  }
+
+  return { apply, probe, get active() { return active; } };
+}
+
 export function webAddress(input) {
   if (typeof input !== 'string' || !/^https?:\/\/[^/\\]/i.test(input.trim())) return null;
   const url = URL.parse(input.trim());

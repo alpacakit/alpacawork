@@ -3,7 +3,27 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
+import { createConnectionChanges } from '../apps/desktop/electron/connection.js';
 import { pageSettings } from '../apps/desktop/src/messages.js';
+
+test('a pending discovery leaves connection settings usable and cannot overwrite a new choice', async () => {
+  const changes = createConnectionChanges();
+  const slow = Promise.withResolvers<string>();
+  let address = 'previous';
+  const discovery = changes.probe('waiting', () => address === 'previous', () => slow.promise, found => {
+    address = found;
+    return 'connected';
+  });
+
+  const foreground = await changes.apply('busy', () => {
+    address = 'manual';
+    return 'connected';
+  });
+  slow.resolve('previous');
+  assert.equal(foreground, 'connected');
+  assert.equal(await discovery, 'waiting');
+  assert.equal(address, 'manual');
+});
 
 test('the bundled startup page can load its language on WebKit without Object.hasOwn', () => {
   const hasOwn = Object.getOwnPropertyDescriptor(Object, 'hasOwn');

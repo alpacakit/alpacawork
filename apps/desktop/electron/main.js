@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, net, protocol, session, shell } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { discoverLocal, readPreference, savePreference, verifyAddress, webAddress } from './connection.js';
+import { createConnectionChanges, discoverLocal, readPreference, savePreference, verifyAddress, webAddress } from './connection.js';
 import { runInstaller } from './installer.js';
 
 const origin = 'alpacawork://onboarding';
@@ -10,13 +10,13 @@ const languages = new Set(['en', 'ja', 'es', 'pt-BR', 'zh-CN']);
 const settingsPage = '/index.html';
 const waitingPage = '/waiting.html';
 const securePreferences = { nodeIntegration: false, contextIsolation: true, sandbox: true };
+const connectionChanges = createConnectionChanges();
 protocol.registerSchemesAsPrivileged([{ scheme: 'alpacawork', privileges: { standard: true, secure: true } }]);
 
 let main;
 let settings;
 let server;
-let preference;
-let changing = false;
+let preference = null;
 let installing;
 let replacement;
 let recoveryTimer;
@@ -69,7 +69,7 @@ async function showSettings(options) {
   const window = onboardingWindow();
   settings = window;
   window.on('close', event => {
-    if (changing) {
+    if (connectionChanges.active) {
       event.preventDefault();
       installing?.abort();
     }
@@ -88,7 +88,7 @@ function ownMain(window) {
   main = window;
   window.on('close', event => {
     if (main !== window) return;
-    if (changing) {
+    if (connectionChanges.active) {
       event.preventDefault();
       installing?.abort();
       return;
@@ -115,7 +115,7 @@ function openExternal(address) {
   if (url) shell.openExternal(url.href).catch(fault);
 }
 
-async function showServer(url, workspace, save) {
+async function showServer(url, { workspace, remember = false } = {}) {
   const previous = main;
   const area = server && previous ? previous.getContentBounds() : { width: 1280, height: 800 };
   const window = new BrowserWindow({
@@ -142,14 +142,13 @@ async function showServer(url, workspace, save) {
     if (isMainFrame && webAddress(target)?.origin !== url.origin) event.preventDefault();
   });
   window.webContents.on('will-attach-webview', event => event.preventDefault());
+  // The workspace title changes as the project loads. Read theme-color then as
+  // well as on focus, when the content's appearance may have caught up.
   window.webContents.on('page-title-updated', () => syncBackground(window).catch(fault));
   window.on('focus', () => syncBackground(window).catch(fault));
   try {
     await window.loadURL(url.href);
-    if (save !== undefined) {
-      await savePreference(preferenceFile(), save);
-      preference = save;
-    }
+    if (remember) await rememberConnection(workspace ? null : url);
   } catch (error) {
     window.destroy();
     throw error;
@@ -197,18 +196,13 @@ function serverCommand(channel, action) {
   });
 }
 
-async function changeConnection(onBusy, action) {
-  if (changing) return onBusy;
-  changing = true;
-  try {
-    return await action();
-  } finally {
-    changing = false;
-  }
-}
-
 function preferenceFile() {
   return join(app.getPath('userData'), 'server-url');
+}
+
+async function rememberConnection(url) {
+  await savePreference(preferenceFile(), url);
+  preference = url;
 }
 
 function logPath() {
@@ -229,13 +223,15 @@ async function confirmConnectionChange() {
 }
 
 async function retry() {
-  if (!main || main.isDestroyed()) return;
+  const window = main;
+  if (!window || window.isDestroyed()) return;
   if (!server) {
-    main.webContents.send('onboarding:retry');
+    window.webContents.send('onboarding:retry');
     return;
   }
   if (await recoverLocal(true)) return;
-  await main.webContents.executeJavaScript(`
+  if (main !== window || window.isDestroyed() || connectionChanges.active) return;
+  await window.webContents.executeJavaScript(`
     if (window.dispatchEvent(new Event('alpacawork:reload', { cancelable: true })) {
       if (window.confirm('Reload this page? Unsaved changes may be lost.')) location.reload();
     }
@@ -243,56 +239,62 @@ async function retry() {
 }
 
 async function recoverLocal(explicit = false) {
-  if (!server?.workspace || !main || changing) return false;
   const current = server;
-  const discovered = await discoverLocal();
-  if (discovered.workspace !== current.workspace || server !== current || !main) return false;
-  if (discovered.url.origin === current.url.origin) {
-    replacement = undefined;
-    return false;
-  }
-  return changeConnection(false, async () => {
+  const window = main;
+  if (!current?.workspace || !window) return false;
+  const isCurrent = () => server === current && main === window && !window.isDestroyed();
+  return connectionChanges.probe(false, isCurrent, discoverLocal, async discovered => {
+    if (discovered.workspace !== current.workspace) return false;
+    if (discovered.url.origin === current.url.origin) {
+      replacement = undefined;
+      return false;
+    }
     if (explicit || replacement !== discovered.url.origin) {
       replacement = discovered.url.origin;
       if (await confirmConnectionChange()) {
-        const target = new URL(main.webContents.getURL());
+        const target = new URL(window.webContents.getURL());
         const url = new URL(target.pathname + target.search + target.hash, discovered.url);
-        await showServer(url, discovered.workspace);
+        await showServer(url, { workspace: discovered.workspace });
       }
     }
     return true;
   });
 }
 
+function waitingFor(window, target) {
+  return () => main === window && !window.isDestroyed() && !server && preference === target;
+}
+
 function wireCommands() {
   onboardingCommand('open-settings', waitingPage, (_window, options) => showSettings(options ?? {}));
-  onboardingCommand('try-server', waitingPage, (_window) => {
-    if (!preference) return 'automatic';
-    return changeConnection('waiting', async () => {
-      const result = await verifyAddress(preference.href);
+  onboardingCommand('try-server', waitingPage, window => {
+    const target = preference;
+    if (!target) return 'automatic';
+    return connectionChanges.probe('waiting', waitingFor(window, target), () => verifyAddress(target.href), async result => {
       if (!result.url) return 'waiting';
       await showServer(result.url);
       return 'connected';
     });
   });
-  onboardingCommand('local-status', waitingPage, () => changeConnection({ state: 'stopped' }, async () => {
-    const { state, url, workspace } = await discoverLocal();
-    if (state === 'serving') {
-      await showServer(url, workspace);
-      settings?.webContents.send('onboarding:local-connected');
-    }
-    return { state };
-  }));
+  onboardingCommand('local-status', waitingPage, window => connectionChanges.probe(
+    { state: 'stopped' }, waitingFor(window, null), discoverLocal, async ({ state, url, workspace }) => {
+      if (state === 'serving') {
+        await showServer(url, { workspace });
+        settings?.webContents.send('onboarding:local-connected');
+      }
+      return { state };
+    },
+  ));
   onboardingCommand('read-server', settingsPage, () => preference?.href);
   onboardingCommand('close-settings', settingsPage, window => { window.close(); });
-  onboardingCommand('connect', settingsPage, (_window, address) => changeConnection({ issue: 'unreachable' }, async () => {
+  onboardingCommand('connect', settingsPage, (_window, address) => connectionChanges.apply({ issue: 'unreachable' }, async () => {
     const result = await verifyAddress(address);
     if (result.issue) return result;
     if (!await confirmConnectionChange()) return { connected: false };
-    await showServer(result.url, undefined, result.url);
+    await showServer(result.url, { remember: true });
     return { connected: true };
   }));
-  onboardingCommand('install', settingsPage, (window, language) => changeConnection('other', async () => {
+  onboardingCommand('install', settingsPage, (window, language) => connectionChanges.apply('other', async () => {
     installing = new AbortController();
     try {
       let local = await discoverLocal();
@@ -305,10 +307,9 @@ function wireCommands() {
       }
       if (installing.signal.aborted || !await confirmConnectionChange()) return 'cancelled';
       if (local.state === 'serving') {
-        await showServer(local.url, local.workspace, null);
+        await showServer(local.url, { workspace: local.workspace, remember: true });
       } else {
-        await savePreference(preferenceFile(), null);
-        preference = null;
+        await rememberConnection(null);
         await showWaiting();
       }
       return 'done';
