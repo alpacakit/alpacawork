@@ -335,10 +335,7 @@ test('private file DACLs, close-before-unlink publication, and workspace locatio
   mkdirSync(syncRoot);
   assert.equal(paths.workspaceLocationIssue(join(syncRoot, 'alpacawork'), { OneDrive: syncRoot }), 'synced_folder');
   assert.equal(paths.workspaceLocationIssue(join(dir, 'local-workspace'), {}), null);
-  assert.deepEqual(paths.managedAgentConfigPaths('claude', { PROGRAMDATA: 'C:\\ProgramData' }), [
-    'C:\\ProgramData\\ClaudeCode\\managed-settings.json',
-    'C:\\ProgramData\\ClaudeCode\\managed-settings.d',
-  ]);
+  assert.equal(paths.managedAgentConfigPaths('claude'), null);
 });
 
 test('immutable files and installed skills store work natively on Windows', async t => {
