@@ -122,6 +122,24 @@ test("a compaction leaves extra space for the live dot in either order", () => {
   }
 });
 
+test("a filtered live run keeps its compaction when its start projects close to now", () => {
+  const subject = work([job("earlier request", 1, "o")], [seat("o", "owner"), seat("m", "member")]);
+  const rows = rowsFor(subject);
+  const working = workingAmong([{ seat: "o", run: "R1", from: at(4), to: null }], rows);
+  const marks = new Map([["o", [{
+    id: "compaction", run: "R1", at: at(5), change: {
+      change: "compacted" as const, beforeTokens: null, afterTokens: null, windowTokens: null,
+    },
+  }]]]);
+  for (const later of [1, -1] as const) {
+    const y = (value: number) => later === 1 ? value : 200 - value;
+    const positions = new Map([[rows[0]!.key, { top: Math.min(y(35), y(65)), y: y(50), bottom: Math.max(y(35), y(65)) }]]);
+    const now = { at: Date.parse(at(6)), y: y(100) };
+    const lane = layoutTurnFlow(rows, positions, ["o"], working, marks, later, flowSizes.dense, now, 200).get("o");
+    expect(lane?.bars[0]).toMatchObject({ from: y(72), to: now.y, pinches: [{ y: y(84), events: marks.get("o") }] });
+  }
+});
+
 test("a placement shows its latest instruction and a resumed child still works on its request", () => {
   const earlier = job("Outline the changes", 1, "o", { placement: "member", runs: ["R1"] });
   const latest = job("Check the revised screen", 3, "o", { placement: "member", runs: ["R2"] });

@@ -256,7 +256,7 @@ button.flow-seat:focus-visible, .flow-participants:focus-visible, .flow-particip
   font-variant-numeric: tabular-nums;
 }
 .flow-gap { min-height: 28px; }
-.flow-now { min-height: 30px; color: var(--flow-working); }
+.flow-now { color: var(--flow-working); }
 .flow-now::before, .flow-gap::before { content: ""; position: absolute; inset-inline: 0; border-top: 1px solid var(--line); }
 .flow-now::before { border-top-color: color-mix(in oklab, var(--flow-working) 28%, var(--lit)); }
 .flow-gap > span, .flow-now > span { position: relative; padding-inline: 4px; background: var(--lit); }

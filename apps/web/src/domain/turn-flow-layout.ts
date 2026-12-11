@@ -31,6 +31,7 @@ export const PINCH_HALF = 4;
 export const LIVE_DOT_RADIUS = 3;
 export const LIVE_DOT_STROKE = 2;
 const LIVE_DOT_CLEARANCE = PINCH_END_CLEARANCE + LIVE_DOT_RADIUS + LIVE_DOT_STROKE / 2;
+export const LIVE_COMPACTION_SPACE = PINCH_END_CLEARANCE + LIVE_DOT_CLEARANCE;
 const LIVE_END_GAP = LIVE_DOT_RADIUS + LIVE_DOT_STROKE / 2 + 4;
 
 /** Keep marks out of the row's ink and the expanded panel. The last mark in each available space holds any overflow. */
@@ -157,12 +158,17 @@ export function layoutTurnFlow(rows: readonly WorkRow[], positions: ReadonlyMap<
       const earliest = inRun[0], latest = inRun.at(-1);
       const events = changes.get(span.run) ?? [];
       const fresh = events.find(event => event.change.change === "new");
+      const compacted = events.filter(event => event.change.change === "compacted");
       const gap = fresh ? start?.seat === seat ? size.roundGap : size.arrowGap : 6;
       let from = startMarker ? capAt(startMarker.y, later, fresh ? gap : 0) : yAt(span.from);
       if (!startMarker && earliest && (earliest.position.y - from) * later < gap) from = capAt(earliest.position.y, later, gap);
       let to = span.to === null && now ? now.y : end?.y ?? yAt(span.to ?? span.from);
       if (span.to && !end && latest && (to - latest.position.y) * later < 6) to = latest.position.y + later * 6;
       if (span.to !== null && now && (now.y - to) * later < LIVE_END_GAP) to = now.y - later * LIVE_END_GAP;
+      // Leave room for a compaction even when filtering packs the whole live run next to Now.
+      if (span.to === null && now && compacted.length && (to - from) * later < LIVE_COMPACTION_SPACE) {
+        from = capAt(to, later, LIVE_COMPACTION_SPACE);
+      }
       from = position(from);
       to = position(to);
       if ((to - from) * later < 4) {
@@ -172,7 +178,6 @@ export function layoutTurnFlow(rows: readonly WorkRow[], positions: ReadonlyMap<
       const previous = strokes.at(-1);
       const overlaps = !!previous && (previous.to - from) * later >= 0;
       if (fresh) caps.push({ y: overlaps ? startMarker?.y ?? yAt(fresh.at) : from, events: [fresh], row: start?.key });
-      const compacted = events.filter(event => event.change.change === "compacted");
       if (overlaps) {
         if ((to - previous.to) * later > 0) previous.to = to;
         previous.events.push(...compacted);

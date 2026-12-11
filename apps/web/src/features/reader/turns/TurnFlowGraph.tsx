@@ -2,7 +2,7 @@ import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, useState, type
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import type { ConversationMark, WorkRow } from "@/domain/work-rows";
-import { layoutTurnFlow, LIVE_DOT_RADIUS, LIVE_DOT_STROKE, PINCH_HALF, type FlowSize, type RowPosition } from "@/domain/turn-flow-layout";
+import { layoutTurnFlow, LIVE_COMPACTION_SPACE, LIVE_DOT_RADIUS, LIVE_DOT_STROKE, PINCH_HALF, type FlowSize, type RowPosition } from "@/domain/turn-flow-layout";
 import { useClockValue } from "@/state/clock";
 import { ConversationHit, type ConversationGroup } from "./TurnConversation";
 import { resultIcon, seatModel } from "./turn-words";
@@ -11,6 +11,7 @@ export type FlowColumn = { seat: TurnSeat; label: string; number?: number; since
 export type GraphFocus = { rows: ReadonlySet<string>; seats: ReadonlySet<string> };
 
 type Measurement = { positions: ReadonlyMap<string, RowPosition>; now: number | null; height: number };
+const NOW_LINE_HEIGHT = 30;
 const equal = (a: RowPosition | undefined, b: RowPosition) => a && a.y === b.y && a.top === b.top && a.bottom === b.bottom
   && a.panel?.[0] === b.panel?.[0] && a.panel?.[1] === b.panel?.[1];
 
@@ -20,7 +21,7 @@ function useMeasuredRows(list: HTMLOListElement | null, rows: readonly WorkRow[]
   useLayoutEffect(() => {
     if (!list) return;
     const elements = [...list.querySelectorAll<HTMLElement>(":scope > [data-flow-row]")];
-    const now = list.querySelector("[data-flow-now]");
+    const now = list.querySelector("[data-flow-now] > span");
     const measure = () => {
       const { top, height } = list.getBoundingClientRect();
       if (!height) return;
@@ -58,19 +59,26 @@ function useMeasuredRows(list: HTMLOListElement | null, rows: readonly WorkRow[]
   return measured;
 }
 
-export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus, narrow, width, pitch, nowRow, renderRow, onAttention }: {
+export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus, narrow, width, pitch, nowLabel, renderRow, onAttention }: {
   rows: readonly WorkRow[]; columns: readonly FlowColumn[];
   spans: TurnWork["working"]; marks: ReadonlyMap<string, ConversationMark[]>; size: FlowSize; later: 1 | -1;
   focus: GraphFocus | null; narrow: boolean; width: number; pitch: number;
-  nowRow: ReactNode; renderRow: (row: WorkRow, index: number) => ReactNode; onAttention: (row: string | null) => void;
+  nowLabel: string | null; renderRow: (row: WorkRow, index: number) => ReactNode; onAttention: (row: string | null) => void;
 }) {
   const [list, setList] = useState<HTMLOListElement | null>(null);
-  const { positions, height, now } = useMeasuredRows(list, rows, later, !!nowRow);
+  const { positions, height, now } = useMeasuredRows(list, rows, later, nowLabel !== null);
   const minute = useClockValue(time => Math.floor(time / 60000));
   const geometry = useMemo(() => layoutTurnFlow(rows, positions, columns.map(({ seat }) => seat.key), spans, marks, later, size,
     now === null ? null : { at: Math.max(minute * 60000, ...rows.map(row => Date.parse(row.at) + 1),
       ...spans.map(span => Date.parse(span.to ?? span.from) + 1)), y: now }, height), [rows, positions, columns, spans, marks, later, size, now, minute, height]);
   const coords = useMemo(() => new Map(columns.map(({ seat }, index) => [seat.key, size.inset + index * pitch])), [columns, size.inset, pitch]);
+  const hasLiveCompaction = spans.some(span => span.to === null && coords.has(span.seat)
+    && marks.get(span.seat)?.some(mark => mark.run === span.run && mark.change.change === "compacted"));
+  // Keep the space for a short live bar on the past side of the Now line.
+  const nowPadding = hasLiveCompaction ? LIVE_COMPACTION_SPACE + 1 - NOW_LINE_HEIGHT / 2 : 0;
+  const nowRow = nowLabel !== null && <li data-flow-now className="flow-now text-xs" style={{
+    minHeight: NOW_LINE_HEIGHT + nowPadding, paddingBlockStart: later === 1 ? nowPadding : 0, paddingBlockEnd: later === -1 ? nowPadding : 0,
+  }}><span>{nowLabel}</span></li>;
   const hits = useMemo(() => {
     const buttons = columns.flatMap(column => {
       const lane = geometry.get(column.seat.key)!;

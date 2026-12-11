@@ -123,7 +123,6 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
     }));
   }, []);
 
-  const now = active > 0 && <li data-flow-now className="flow-now text-xs"><span>{t("turns.flow.now")}</span></li>;
   return <div ref={root} data-turn-flow className="turn-lines @container px-4 pb-3 narrow:px-3" style={{
     "--lane-pitch": `${pitch}px`, "--lane-inset": `${size.inset}px`, "--turn-track": `${width}px`, "--flow-bar": `${size.bar}px`,
   } as CSSProperties} onPointerLeave={() => setAttention(null)}>
@@ -149,7 +148,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
       </div> : <div aria-hidden className="-mx-4 border-t border-line narrow:-mx-3" />}
     {ordered.length || active > 0 ? <SeatNames.Provider value={seatName}>
       <TurnFlowTrack {...{ marks, size, width, pitch, focus, narrow, spans }} rows={ordered} columns={visibleColumns}
-        later={oldFirst ? 1 : -1} nowRow={now}
+        later={oldFirst ? 1 : -1} nowLabel={active > 0 ? t("turns.flow.now") : null}
         onAttention={row => setAttention(current => row ? current && "row" in current && current.row === row ? current : { row } : null)}
         renderRow={(row, index) => {
           const before = ordered[index - 1];
