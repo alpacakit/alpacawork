@@ -1,0 +1,29 @@
+name: Windows host spike (Sol)
+
+on:
+  push:
+    branches: [windows-spike-sol]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/windows-spike-sol'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install the spike dependency
+        shell: pwsh
+        working-directory: spike/windows
+        run: npm install --no-audit --no-fund --no-package-lock
+      - name: Measure host behavior
+        shell: powershell
+        run: .\spike\windows\runner.ps1

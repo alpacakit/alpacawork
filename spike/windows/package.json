@@ -1,0 +1,7 @@
+{
+  "name": "windows-host-spike",
+  "private": true,
+  "dependencies": {
+    "koffi": "3.3.1"
+  }
+}
