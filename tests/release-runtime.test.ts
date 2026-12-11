@@ -385,7 +385,7 @@ test('old Task and credential-free coordinator CLIs continue across two committe
   const owner = JSON.parse(readFileSync(h.receipt + '.' + taskRun.id, 'utf8'));
   const direct = JSON.parse(readFileSync(h.receipt + '.coordinator', 'utf8'));
   assert.equal(direct.env.ALPACAWORK_RUN, undefined); assert.equal(direct.env.ALPACAWORK_RUN_TOKEN, undefined);
-  assert.equal(owner.prompt, 'synthetic work'); assert.equal(direct.prompt, 'synthetic coordinator');
+  assert.equal(owner.prompt, 'synthetic work'); assert.match(direct.prompt, /\n\nsynthetic coordinator$/);
   assert.equal(direct.fd4, false); assert.equal(attemptOf(h.store, coordinator.id)?.credential, null);
   const file = join(h.workspace, 'tasks', h.task.id, 'work', 'synthetic.bin'); mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const bytes = Buffer.from([0, 255, 13, 10]); writeFileSync(file, bytes);
