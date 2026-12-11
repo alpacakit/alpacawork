@@ -438,8 +438,7 @@
       "none": "请求"
     },
     "askedAgain": {
-      "none": "<b>请求修改</b>",
-      "of": "（{{at}} 的报告）"
+      "none": "<b>请求修改</b>"
     },
     "askedFrom": "请求方",
     "because": {
@@ -577,6 +576,28 @@
       "label": "显示内容",
       "only": "仅显示 {{who}}"
     },
+    "flow": {
+      "again": "再次请求",
+      "assignee": "负责者",
+      "compactionCount_other": "会话压缩 {{count}} 次",
+      "contextShare": "（占上限的 {{before}}% → {{after}}%）",
+      "continuation": "后续",
+      "conversation": "会话",
+      "decision": "决定",
+      "gap": "{{duration}}后",
+      "handoff": "用来开始新会话的报告：{{title}}",
+      "handoffFrom": "继续处理{{name}}的报告",
+      "held": "暂缓",
+      "judgedBy": "{{judge}}：{{result}}",
+      "member": "工作者 {{number}}",
+      "nextTurn": "后续见下次请求",
+      "now": "现在",
+      "participants": "参与者",
+      "previous": "上次",
+      "previousReport": "{{at}}的报告",
+      "status": "状态",
+      "usage": "使用的工具"
+    },
     "head": {
       "since": "自请求起 {{time}}",
       "toQuestion": "从请求到提问 {{time}}",
@@ -641,7 +662,6 @@
     "placedFor": "选用 {{model}} 的理由",
     "placedWhy": "选用此模型的理由",
     "reason": "理由",
-    "redoTag": "返工",
     "reported": {
       "none": "报告结果"
     },

@@ -438,8 +438,7 @@
       "none": "依頼"
     },
     "askedAgain": {
-      "none": "<b>手直しを依頼</b>",
-      "of": "（{{at}} の報告）"
+      "none": "<b>手直しを依頼</b>"
     },
     "askedFrom": "依頼元",
     "because": {
@@ -577,6 +576,28 @@
       "label": "表示する内容",
       "only": "{{who}} だけを表示"
     },
+    "flow": {
+      "again": "再依頼",
+      "assignee": "担当",
+      "compactionCount_other": "会話の圧縮{{count}}回",
+      "contextShare": "（上限の {{before}}% → {{after}}%）",
+      "continuation": "続き",
+      "conversation": "会話",
+      "decision": "判断",
+      "gap": "{{duration}}後",
+      "handoff": "区切りにした報告：{{title}}",
+      "handoffFrom": "{{name}}の報告の続き",
+      "held": "保留",
+      "judgedBy": "{{judge}}が{{result}}",
+      "member": "作業者{{number}}",
+      "nextTurn": "続きは次の依頼",
+      "now": "現在",
+      "participants": "参加者",
+      "previous": "前回",
+      "previousReport": "{{at}}の報告",
+      "status": "状態",
+      "usage": "使用した機能"
+    },
     "head": {
       "since": "依頼から {{time}}",
       "toQuestion": "依頼から質問まで {{time}}",
@@ -641,7 +662,6 @@
     "placedFor": "{{model}} を選んだ理由",
     "placedWhy": "このモデルを選んだ理由",
     "reason": "理由",
-    "redoTag": "手直し",
     "reported": {
       "none": "結果を報告"
     },

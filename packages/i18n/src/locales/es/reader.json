@@ -473,8 +473,7 @@
       "none": "Solicitud"
     },
     "askedAgain": {
-      "none": "<b>Se pidió corregirlo</b>",
-      "of": " (el informe de las {{at}})"
+      "none": "<b>Se pidió corregirlo</b>"
     },
     "askedFrom": "Origen",
     "because": {
@@ -618,6 +617,30 @@
       "label": "Qué mostrar",
       "only": "Mostrar solo {{who}}"
     },
+    "flow": {
+      "again": "Nueva solicitud",
+      "assignee": "Responsable",
+      "compactionCount_one": "Conversación compactada una vez",
+      "compactionCount_other": "Conversación compactada {{count}} veces",
+      "contextShare": " (del {{before}} % al {{after}} % del límite)",
+      "continuation": "Seguimiento",
+      "conversation": "Conversación",
+      "decision": "Decisión",
+      "gap": "{{duration}} después",
+      "handoff": "Informe usado para empezar de nuevo: {{title}}",
+      "handoffFrom": "Continuación del informe de {{name}}",
+      "held": "En espera",
+      "judgedBy": "{{judge}}: {{result}}",
+      "member": "Agente {{number}}",
+      "nextTurn": "Seguimiento en la siguiente solicitud",
+      "now": "Ahora",
+      "participants": "Participantes",
+      "previous": "Anterior",
+      "previousReport": "Informe de las {{at}}",
+      "status": "Estado",
+      "usage": "Herramientas usadas",
+      "compactionCount_many": "Conversación compactada {{count}} veces"
+    },
     "head": {
       "since": "Desde la solicitud: {{time}}",
       "toQuestion": "De la solicitud a la pregunta: {{time}}",
@@ -712,7 +735,6 @@
     "placedFor": "Por qué {{model}}:",
     "placedWhy": "Por qué este modelo:",
     "reason": "Motivo:",
-    "redoTag": "Corrección",
     "reported": {
       "none": "Informó el resultado"
     },

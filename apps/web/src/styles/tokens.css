@@ -155,11 +155,6 @@
   --side: color-mix(in oklab, var(--bg) 55%, var(--lit));
   /* A switch that is off: its outline and knob a mid grey, 3:1 on white, so it does not read as on. */
   --control-off: oklch(60% 0.016 265);
-  /* How much of its party's colour a line of History's lanes has over its ground (LaneTrack): enough to be followed
-     from its dot to its head, and under the dots, which have it full. A little less on the dark ground, where it stands
-     out sooner. `--lane-guide`: the faint line of a lane nothing runs on, always weaker than a line that carries. */
-  --lane-strength: 75%;
-  --lane-guide: var(--rule);
   --scrim: #000;
   --paper: #fff;
   --stamp: #fff;
@@ -266,8 +261,6 @@
   --field: transparent;
   --side: color-mix(in oklab, var(--ink) 3%, transparent);
   --control-off: var(--soft);
-  --lane-strength: 70%;
-  --lane-guide: color-mix(in oklab, var(--ink) 13%, transparent);
   --scrim: #000;
   --paper: #fff;
   /* Opaque raised paper stays within sRGB; the existing theme owns all three stamp colors. */

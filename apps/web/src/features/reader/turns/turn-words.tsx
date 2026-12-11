@@ -8,6 +8,8 @@ import { agentModelName, modelLabel } from "@/domain/agent-label";
 import { causeReason } from "@/domain/run-labels";
 import { sentBack, setAside } from "@/domain/history-turns";
 import { useFeedClock, useFeedWords } from "../feed-context";
+import type { ResultKind } from "@/domain/work-rows";
+import { useClockValue } from "@/state/clock";
 
 const SEAT_MARK: Record<TurnSeat["role"], IconName> = { user: "human", coordinator: "chat", parent: "parentTask", owner: "thisTask", member: "member", child: "childTask" };
 const SEAT_TINT: Record<TurnSeat["role"], string> = { user: "var(--party-you)", coordinator: "var(--party-coordinator)", parent: "var(--muted)", owner: "var(--muted)", member: "var(--muted)", child: "var(--muted)" };
@@ -123,4 +125,24 @@ export function useEndingWords() {
     + (ending.replaced ? ` · ${t("turns.runEnding.replaced")}` : "")
     : ending.kind === "needs_review" ? t(`history.reasons.${ending.reason ?? "unknown"}`, { defaultValue: t("history.reasons.unknown") })
     : "cause" in ending ? causeReason(ending.cause, ui) : t(`turns.runEnding.${ending.kind}`);
+}
+
+const RESULT_ICONS = { adopted: "check", sentBack: "reply", dropped: "close" } as const;
+export const resultIcon = (kind: Exclude<ResultKind, "held">) => RESULT_ICONS[kind];
+
+export function ResultTag({ kind, judge, count }: { kind: ResultKind; judge?: string; count?: number }) {
+  const { t } = useTurnWords();
+  const word = kind === "sentBack" ? t("turns.took.fix") : kind === "held" ? t("turns.flow.held")
+    : kind === "adopted" ? t("turns.took.adopted") : t("turns.took.dropped");
+  return <span data-flow-result={kind} className={`flow-result text-xs flow-result-${kind}`}
+    aria-label={judge ? t("turns.flow.judgedBy", { judge, result: word }) : undefined}>
+    {kind !== "held" && <Icon name={resultIcon(kind)} className="size-3" />}{word}{count !== undefined && <span>{count}</span>}
+  </span>;
+}
+
+export function WorkingTag({ since }: { since: string }) {
+  const { t, length } = useTurnWords();
+  const minutes = useClockValue(now => Math.max(0, Math.floor((now - Date.parse(since)) / 60000)));
+  return <span data-flow-working-tag className="flow-working-label text-xs"><span className="flow-working-bar" aria-hidden />
+    {t("turns.head.working")} <span>{length(minutes * 60000)}</span></span>;
 }

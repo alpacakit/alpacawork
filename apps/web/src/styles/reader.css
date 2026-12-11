@@ -159,14 +159,144 @@
 /* The names over a turn's lines stay while its rows pass under them: below the day's divider where there is one, and on
  * a phone with the reading header, as the divider does. */
 .lane-head { position: sticky; top: calc(var(--history-sticky-edge) + var(--day-over) - 1px); z-index: 1; }
-/* The work box and its sticky header share the same lane centers. */
+/* History shares one set of lane centers between the heading and the timeline. */
+.turn-lines, .flow-conversation-tip { --flow-working: var(--working); }
 .turn-lines {
-  --lane-inset: 8px;
-  --lane-dot: 20px;
-  --lane-ground: color-mix(in oklab, var(--hover) 70%, var(--lit));
-  --turn-track: calc(var(--lane-pitch) * max(0, var(--lane-count)));
-  --turn-words: calc(var(--turn-track) + 4px);
+  --turn-words: calc(var(--turn-track) + 6px);
+  --flow-adopted: var(--done);
+  --flow-sentback: var(--sent-back);
+  --flow-dropped: var(--soft);
+  --flow-on-fill: var(--lit);
+  --flow-idle: color-mix(in oklab, var(--ink) 55%, var(--lit));
+  --flow-handover: var(--flow-idle);
+  --flow-result-tint: 12%;
+  background: var(--lit);
 }
+[data-theme="dark"] .turn-lines { --flow-result-tint: 18%; }
+.flow-head {
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.5rem;
+  min-height: 40px;
+  background: var(--lit);
+}
+.flow-seats {
+  position: relative;
+  flex: none;
+  width: var(--turn-track);
+  height: 40px;
+}
+.flow-seat {
+  position: absolute;
+  inset-block: 0;
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: var(--lane-pitch);
+  color: var(--soft);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.flow-seat > span:last-child { display: flex; align-items: center; justify-content: center; }
+.flow-seat [data-icon] { width: 0.75rem; height: 0.75rem; }
+.flow-seat[data-live] { color: var(--flow-working); }
+.flow-head-bar {
+  position: absolute;
+  inset-block-end: 0;
+  left: 50%;
+  translate: -50% 0;
+  border-radius: 2px 2px 0 0;
+  width: var(--flow-bar);
+  height: 6px;
+  background: var(--flow-working);
+}
+button.flow-seat:hover, .flow-participants:hover, .flow-participant:hover { background: var(--row-hover); }
+button.flow-seat:focus-visible, .flow-participants:focus-visible, .flow-participant:focus-visible, .flow-detail-link:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+.flow-seat[aria-pressed=true], .flow-participant[aria-pressed=true] { background: var(--row-picked); }
+.flow-participants { min-height: 44px; min-width: 44px; }
+.flow-participant { display: block; width: 100%; min-height: 44px; padding: 4px 8px; text-align: start; }
+.flow-result-adopted { --flow-result: var(--flow-adopted); }
+.flow-result-sentBack { --flow-result: var(--flow-sentback); }
+.flow-result-dropped { --flow-result: var(--flow-dropped); }
+.flow-result-failed { --flow-result: var(--error); }
+.flow-result, .flow-working-label {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.flow-result {
+  border-radius: var(--radius-sm);
+  padding: 0 5px;
+  min-height: 20px;
+  background: color-mix(in oklab, var(--flow-result) var(--flow-result-tint), transparent);
+  color: color-mix(in oklab, var(--flow-result) 72%, var(--ink));
+  font-weight: 600;
+}
+.flow-result-held { color: var(--soft); background: none; font-weight: 400; padding: 0; }
+.flow-working-label { color: color-mix(in oklab, var(--flow-working) 75%, var(--ink)); }
+.flow-working-bar { height: 10px; width: 3px; border-radius: 2px; background: var(--flow-working); }
+.flow-gap, .flow-now {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-start: var(--turn-words);
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.flow-gap { min-height: 28px; }
+.flow-now { min-height: 30px; color: var(--flow-working); }
+.flow-now::before, .flow-gap::before { content: ""; position: absolute; inset-inline: 0; border-top: 1px solid var(--line); }
+.flow-now::before { border-top-color: color-mix(in oklab, var(--flow-working) 28%, var(--lit)); }
+.flow-gap > span, .flow-now > span { position: relative; padding-inline: 4px; background: var(--lit); }
+.flow-dim { opacity: 0.28; }
+.turn-row[data-flow-emphasized] { background: var(--row-hover); }
+.flow-detail-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.25rem 0.625rem;
+  margin-block-end: 0.5rem;
+}
+.flow-detail-fields dt { color: var(--soft); }
+.flow-detail-fields dd { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-width: 0; overflow-wrap: anywhere; }
+.flow-detail-link { text-align: start; text-decoration: underline; text-underline-offset: 3px; }
+.flow-conversation-hit {
+  position: absolute;
+  translate: -50% -50%;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+}
+.flow-conversation-hit:hover { background: var(--row-hover); }
+.flow-conversation-hit[data-pressed] { background: var(--hover); }
+.flow-conversation-hit:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.flow-conversation-tip {
+  position: fixed;
+  z-index: var(--layer-popover);
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 6px 10px;
+  color: var(--ink);
+  background: var(--raised);
+  border: 1px solid var(--lit-line);
+  border-radius: var(--radius-md);
+}
+.flow-conversation-tip[data-narrow] { width: calc(100vw - 16px); max-width: none; }
 /* A turn's work row out of sight is not drawn either, as a History record is not (see the record's rule above); the
  * rows in sight and a screen of it are marked near and drawn, nested in a record that carries the mark or not. Drawn,
  * it keeps the containment an in-sight auto row has: without it, every row crossing the near edge changes the paint
@@ -175,6 +305,7 @@
   contain-intrinsic-size: auto 3.75rem;
   content-visibility: auto;
 }
+.turn-lines .turn-row:not([data-turn-note]) { @variant narrow { min-height: 44px; } }
 .turn-row[data-turn-note] { contain-intrinsic-size: auto 1.5rem; }
 .turn-row:not([data-turn-note]) { min-height: 40px; }
 .turn-row[data-near] { content-visibility: visible; contain: layout style paint; }

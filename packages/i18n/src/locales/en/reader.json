@@ -455,8 +455,7 @@
       "none": "Asked"
     },
     "askedAgain": {
-      "none": "<b>Asked to fix it</b>",
-      "of": " (the report at {{at}})"
+      "none": "<b>Asked to fix it</b>"
     },
     "askedFrom": "From",
     "because": {
@@ -597,6 +596,29 @@
       "label": "What to show",
       "only": "Show only {{who}}"
     },
+    "flow": {
+      "again": "Re-request",
+      "assignee": "Assigned to",
+      "compactionCount_one": "Conversation compacted once",
+      "compactionCount_other": "Conversation compacted {{count}} times",
+      "contextShare": " ({{before}}% → {{after}}% of the limit)",
+      "continuation": "Follow-up",
+      "conversation": "Conversation",
+      "decision": "Decision",
+      "gap": "{{duration}} later",
+      "handoff": "Report used to start over: {{title}}",
+      "handoffFrom": "Following up on {{name}}’s report",
+      "held": "On hold",
+      "judgedBy": "{{judge}}: {{result}}",
+      "member": "Worker {{number}}",
+      "nextTurn": "Follow-up in the next request",
+      "now": "Now",
+      "participants": "Participants",
+      "previous": "Previous",
+      "previousReport": "Report at {{at}}",
+      "status": "Status",
+      "usage": "Tools used"
+    },
     "head": {
       "since": "Since the request: {{time}}",
       "toQuestion": "Request to question: {{time}}",
@@ -676,7 +698,6 @@
     "placedFor": "Why {{model}}:",
     "placedWhy": "Why this model:",
     "reason": "Reason:",
-    "redoTag": "Revision",
     "reported": {
       "none": "Reported the result"
     },

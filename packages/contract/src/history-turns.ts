@@ -99,11 +99,12 @@ export const turnVerdictSchema = z.object({
 const placed = z.object({ code: z.enum(PLACED_AS), note: z.string().nullable() }).strict();
 const turnJobRequestSchema = z.strictObject({
   id: z.string().min(1), at: instant, asker: seatKey.nullable(),
+  askerPlacement: z.string().min(1).optional(),
   words: z.string(), more: z.boolean(),
   /** The accepting Run's selection when another Run did the work. */
   initialAgent: z.strictObject({ agent: z.string().min(1), modelId: z.string().nullable(), effort: z.string().nullable() }).optional(),
   /** On a request that sends a result back: when that result was reported. */
-  again: z.strictObject({ at: instant.nullable() }).nullable(),
+  again: z.strictObject({ at: instant.nullable(), job: z.string().optional() }).nullable(),
   answers: z.strictObject({ id: z.string(), title: z.string() }).nullable(),
 });
 /** One piece of work: what was asked of a seat, and what came back. */
@@ -111,8 +112,8 @@ export const turnJobSchema = z.object({
   id: z.string().min(1),
   /** For a usage-only job, the Run's start time. The tally records counts, without times of individual calls. */
   at: instant.optional(),
-  seat: seatKey, asker: seatKey.nullable(),
-  /** Whose work it is, of those on the seat; absent for a usage-only job. */
+  seat: seatKey, asker: seatKey.nullable(), askerPlacement: z.string().min(1).optional(),
+  /** Whose work it is, of those on the seat. */
   placement: z.string().min(1).optional(),
   /** The first request anchors the line drawn beside the job. All admitted instructions are listed in time order. */
   request: turnJobRequestSchema.nullable(),
@@ -137,7 +138,8 @@ export const turnNoteSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('trigger'), id: z.string(), at: instant, seat: seatKey, code: z.enum(TRIGGERS), fields: z.array(z.string()), note: z.string().nullable() }).strict(),
   z.object({ kind: z.literal('placed'), id: z.string(), at: instant, seat: seatKey, code: z.enum(PLACED_AS), note: z.string().nullable(),
     modelId: z.string().nullable(), effort: z.string().nullable() }).strict(),
-  z.object({ kind: z.literal('conversation'), id: z.string(), at: instant, seat: seatKey, change: conversationChangeSchema }).strict(),
+  z.object({ kind: z.literal('conversation'), id: z.string(), at: instant, seat: seatKey,
+    run: runIdSchema, placement: z.string().min(1).optional(), change: conversationChangeSchema }).strict(),
   z.strictObject({ kind: z.literal('responsible'), id: z.string(), at: instant, seat: seatKey,
     action: z.enum(['replaced', 'released']), placement: z.string(), placed: placed.nullable() }),
 ]);
@@ -148,7 +150,8 @@ export const turnWorkSchema = z.object({
   ms: count, toResult: z.boolean(), tokens: count.nullable(),
   seats: z.array(turnSeatSchema), jobs: z.array(turnJobSchema), notes: z.array(turnNoteSchema),
   /** When each seat's Runs of it ran, for that seat's line. `back`: that Run's result was sent back or set aside. */
-  working: z.array(z.object({ seat: seatKey, from: instant, to: instant.nullable(), back: z.boolean() }).strict()),
+  working: z.array(z.object({ seat: seatKey, placement: z.string().min(1).optional(), run: runIdSchema,
+    from: instant, to: instant.nullable(), back: z.boolean() }).strict()),
   /** Judgments of the turn's result and answers to its questions, oldest first. */
   verdicts: z.array(turnVerdictSchema),
 }).strict();
