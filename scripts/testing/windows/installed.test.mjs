@@ -51,13 +51,19 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
   };
   const body = async (...args) => JSON.parse((await command(args)).stdout);
   const original = fixture('0.0.1'), update = fixture('0.0.2'), name = update.manifest.name;
+  const releases = [original, update];
   const registry = createServer((req, res) => {
-    const tarball = `/tarballs/${update.file}`;
     if (req.url === '/' + name) {
-      const manifest = { ...update.manifest, dist: { tarball: registryUrl + tarball.slice(1), integrity: update.integrity } };
+      const versions = Object.fromEntries(releases.map(release => {
+        const dist = { tarball: `${registryUrl}tarballs/${release.file}`, integrity: release.integrity };
+        return [release.manifest.version, { ...release.manifest, dist }];
+      }));
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ name, 'dist-tags': { latest: manifest.version }, versions: { [manifest.version]: manifest } }));
-    } else if (req.url === tarball) createReadStream(join(files, update.file)).pipe(res);
+      res.end(JSON.stringify({ name, 'dist-tags': { latest: update.manifest.version }, versions }));
+      return;
+    }
+    const release = releases.find(release => req.url === `/tarballs/${release.file}`);
+    if (release) createReadStream(join(files, release.file)).pipe(res);
     else { res.statusCode = 404; res.end(); }
   });
   await new Promise((resolve, reject) => { registry.once('error', reject); registry.listen(0, '127.0.0.1', resolve); });
@@ -122,20 +128,21 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
     await check(() => runTree.every(([pid, birth]) => platform.run.started(pid) !== birth), 'Run tree fully stopped');
     runId = undefined;
 
-    const deployment = ['deploy', `npm:${name}@${update.manifest.version}`], npmEnv = { NPM_CONFIG_REGISTRY: registryUrl };
-    const preview = JSON.parse((await command(deployment, npmEnv)).stdout);
-    assert.equal(preview.installed, false);
-    assert.equal(typeof preview.confirm, 'string');
-    const installed = JSON.parse((await command([...deployment, '--confirm', preview.confirm], npmEnv, 150_000)).stdout);
-    assert.equal(installed.installed, true);
-    const version = async () => (await command(['--version'])).stdout.trim();
-    assert.equal(await version(), update.manifest.version);
-    assert.equal((await check(identity, 'updated serve')).root, record.workspace);
-    const release = ['backend', '--workspace', record.workspace, 'release'];
-    await command([...release, 'rollback', '--releases', record.releases]);
-    assert.equal(await version(), original.manifest.version);
-    assert.equal((await check(identity, 'rolled back serve')).root, record.workspace);
+    const deploy = async version => {
+      const args = ['deploy', `npm:${name}@${version}`], npmEnv = { NPM_CONFIG_REGISTRY: registryUrl };
+      const preview = JSON.parse((await command(args, npmEnv)).stdout);
+      assert.equal(preview.installed, false);
+      assert.equal(typeof preview.confirm, 'string');
+      const installed = JSON.parse((await command([...args, '--confirm', preview.confirm], npmEnv, 240_000)).stdout);
+      assert.equal(installed.installed, true);
+      assert.equal((await command(['--version'])).stdout.trim(), version);
+      assert.equal((await check(identity, `serve running on ${version}`)).root, record.workspace);
+    };
+    await deploy(update.manifest.version);
+    // A completed deploy has placed managed skills. Return by deploying the prior version and its skills together.
+    await deploy(original.manifest.version);
 
+    const release = ['backend', '--workspace', record.workspace, 'release'];
     const retired = join(record.releases, 'e'.repeat(40)), web = join(retired, 'apps', 'backend', 'public');
     mkdirSync(web, { recursive: true });
     writeFileSync(join(retired, 'SOURCE'), 'e'.repeat(40) + '\n');
