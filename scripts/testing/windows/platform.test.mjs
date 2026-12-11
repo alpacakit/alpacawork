@@ -69,7 +69,7 @@ test('shared readers and an exclusive writer arbitrate across processes and rele
 test('a third process sees ownership on both sides of the manager handoff', async t => {
   const directory = area(t), path = join(directory, 'manager.lock'), ready = join(directory, 'manager-ready');
   writeFileSync(path, '');
-  const fd = openSync(path, 'r+');
+  const fd = openSync(path, 'r+'), gate = join(directory, 'begin-transfer');
   let manager;
   async function probe() {
     const observer = child('lock', path);
@@ -78,9 +78,15 @@ test('a third process sees ownership on both sides of the manager handoff', asyn
   }
   try {
     assert(files.tryLock(fd));
-    const launching = run.transferManagerLock(process.execPath, [fixture, 'manager', ready], { stdio: ['ignore', 'ignore', 'inherit'] }, fd, 'fixture');
-    assert.equal(await probe(), false);
-    manager = await launching;
+    const launching = run.transferManagerLock(process.execPath, [fixture, 'manager', ready, gate],
+      { stdio: ['ignore', 'ignore', 'inherit'] }, fd, 'fixture');
+    void launching.catch(() => {});
+    await until(() => existsSync(gate + '.entered'));
+    try { assert.equal(await probe(), false); }
+    finally {
+      writeFileSync(gate, 'claim the lock');
+      manager = await launching;
+    }
     await until(() => existsSync(ready));
   } finally { closeSync(fd); }
   try { assert.equal(await probe(), false); }
@@ -90,7 +96,7 @@ test('a third process sees ownership on both sides of the manager handoff', asyn
 
 test('a named Job contains detached children and grandchildren until the stop sequence ends', async t => {
   const marker = join(area(t), 'tree');
-  const agent = run.spawnGroup(process.execPath, [fixture, 'tree', marker], { stdio: ['ignore', 'ignore', 'inherit'] });
+  const agent = run.spawnGroup(process.execPath, [fixture, 'tree', marker], { stdio: ['pipe', 'ignore', 'inherit'] });
   try {
     const pids = [];
     for (const role of ['tree', 'child', 'grandchild']) {
@@ -108,6 +114,7 @@ test('a named Job contains detached children and grandchildren until the stop se
     assert(pids.every(pid => members.includes(pid)), 'every descendant belongs to the Job');
     assert.equal(run.forceStop({ ...group, started: String(BigInt(group.started) + 1n) }), false);
     assert(run.requestStop(group));
+    await until(() => existsSync(marker + '.requested'));
     assert(pids.every(pid => run.started(pid) !== null));
     const exited = once(agent, 'exit');
     assert(run.forceStop(group));

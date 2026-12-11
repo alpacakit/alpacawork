@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { appendFileSync, existsSync, openSync, writeFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { platform } from './dist/index.js';
 
@@ -12,6 +13,10 @@ if (action === 'lock') {
   process.send({ locked });
   setInterval(() => {}, 1000);
 } else if (action === 'manager') {
+  if (extra) {
+    writeFileSync(extra + '.entered', 'ready to claim');
+    while (!existsSync(extra)) await delay(5);
+  }
   await platform.run.receiveManagerLock();
   write('owned');
   setInterval(() => {}, 1000);
@@ -19,6 +24,10 @@ if (action === 'lock') {
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url), action === 'tree' ? 'child' : 'grandchild', path],
     { detached: true, windowsHide: true, stdio: 'ignore' });
   child.unref();
+  if (action === 'tree') {
+    process.stdin.resume();
+    process.stdin.once('end', () => writeFileSync(path + '.requested', 'EOF'));
+  }
   writeFileSync(path + '.' + action, String(process.pid));
   setInterval(() => {}, 1000);
 } else if (action === 'grandchild') {

@@ -10,11 +10,11 @@ export async function serveUntilSignal(
   let stop!: () => void;
   const stopped = new Promise<void>(resolve => { stop = resolve; });
   const unsubscribe = platform.service.onStop(stop);
-  process.once('SIGINT', stop);
-  process.once('SIGTERM', stop);
   let drained = false;
   try {
     const app = await startServer(root, port, { ...options, installBuiltinAutomations: true });
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
     try {
       publish({ url: app.url, publicUrl: app.publicUrl, connection: app.connection, root });
       await stopped;

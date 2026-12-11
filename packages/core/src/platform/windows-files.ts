@@ -1,4 +1,4 @@
-import { fstatSync, constants, readFileSync, renameSync, symlinkSync } from 'node:fs';
+import { closeSync, fstatSync, constants, readFileSync, renameSync, symlinkSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { hasCode } from '../errors.js';
 import { fileOperations, releaseName, writePointer } from './files.js';
@@ -63,13 +63,15 @@ function openNoFollow(path: string, flags: number): number {
   const append = Boolean(flags & constants.O_APPEND);
   const access = ((read ? 0x80000000 : 0) | (write ? append ? 0x4 : 0x40000000 : 0)) >>> 0;
   const create = flags & constants.O_CREAT ? (flags & constants.O_EXCL ? 1 : 4) : 3;
-  const handle = check(win.open(resolve(path), access, 7, null, create, 0x00200000, 0), 'CreateFileW'); // OPEN_REPARSE_POINT
+  const handle = check(win.open(resolve(path), access, 7, null, create, 0x02200000, 0), 'CreateFileW'); // OPEN_REPARSE_POINT | BACKUP_SEMANTICS
   let adopted = false;
   try {
     const attributes = Buffer.alloc(8);
     check(win.attributes(handle, 9, attributes, attributes.length), 'GetFileInformationByHandleEx');
     if (attributes.readUInt32LE() & 0x400)
       throw Object.assign(new Error(`Refusing a reparse point: ${path}`), { code: 'ELOOP' });
+    if (attributes.readUInt32LE() & 0x10)
+      throw Object.assign(new Error(`Expected a file: ${path}`), { code: 'EISDIR' });
     if (flags & constants.O_TRUNC) check(win.truncate(handle), 'SetEndOfFile');
     const fd = win.fd(handle);
     if (fd < 0) throw new Error('uv_open_osfhandle could not allocate a descriptor');
@@ -101,8 +103,13 @@ export const windowsFiles: HostAdapter['files'] = {
   },
   releasePointer: {
     read(path) {
-      try { return releaseName(readFileSync(path, 'utf8').replace(/\n$/, '')); }
+      let fd;
+      try { fd = openNoFollow(path, constants.O_RDONLY); }
       catch (error) { if (hasCode(error, 'ENOENT')) return null; throw error; }
+      try {
+        if (fstatSync(fd).size > 255) throw new Error('Release pointer is too large');
+        return releaseName(readFileSync(fd, 'utf8').replace(/\n$/, ''));
+      } finally { closeSync(fd); }
     },
     write(path, release) { writePointer(path, releaseName(release) + '\n', windowsFiles); },
   },

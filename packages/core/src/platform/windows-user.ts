@@ -1,46 +1,55 @@
 import { homedir } from 'node:os';
 import { lstatSync, realpathSync } from 'node:fs';
 import { win32 as path } from 'node:path';
-import { powerShell } from './windows-native.js';
+import { native, powerShell, windowsError } from './windows-native.js';
 import type { HostAdapter } from './types.js';
 
 const reserved = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)$/i;
 const absolute = (value: string) => /^[a-z]:[/\\]/i.test(value) || /^[/\\]{2}[^/\\?.]+[/\\][^/\\]+/.test(value);
 function key(value: string): string {
   const normalized = path.resolve(value);
-  return normalized.replace(/[\\]+$/, '').toUpperCase();
+  return normalized.replace(/[\\]+$/, '');
 }
+let compare: ((a: string, aLength: number, b: string, bLength: number, ignoreCase: number) => number) | undefined;
+function sameName(a: string, b: string): boolean {
+  if (a === b) return true;
+  compare ??= native('kernel32.dll').func('int CompareStringOrdinal(str16, int, str16, int, int)');
+  const result = compare(a, a.length, b, b.length, 1);
+  if (!result) throw windowsError('CompareStringOrdinal');
+  return result === 2;
+}
+
 export const windowsPaths: HostAdapter['paths'] = {
   isAbsolute: absolute,
   normalize(value) {
     if (!absolute(value)) throw new Error(`Expected an absolute Windows path: ${value}`);
     return realpathSync.native(value).replace(/^[a-z]:/i, drive => drive.toUpperCase());
   },
-  same: (a, b) => key(a) === key(b),
+  same: (a, b) => sameName(key(a), key(b)),
   contains(directory, value) {
     const root = key(directory), candidate = key(value);
-    return root === candidate || candidate.startsWith(root + '\\');
+    return sameName(root, candidate) ||
+      candidate[root.length] === '\\' && sameName(root, candidate.slice(0, root.length));
   },
   validName: name => !!name && !/[ .]$/.test(name) && !/[<>:"/\\|?*\x00-\x1f]/.test(name) &&
     !reserved.test(name.split('.')[0]!.trimEnd()),
-  sameName: (a, b) => a.toUpperCase() === b.toUpperCase(),
+  sameName,
 };
 
-let identity: { sid: string; restricted: boolean } | undefined;
-export function windowsIdentity() {
-  if (identity) return identity;
-  const result = powerShell(`
-    $id=[Security.Principal.WindowsIdentity]::GetCurrent()
-    $principal=[Security.Principal.WindowsPrincipal]::new($id)
-    @{ sid=$id.User.Value; restricted=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) } | ConvertTo-Json -Compress`);
-  if (result.status !== 0) throw new Error(`Cannot determine Windows user: ${result.stderr.trim()}`);
-  return identity = JSON.parse(result.stdout);
+let sid: string | undefined;
+function owner(): string {
+  if (sid) return sid;
+  const result = powerShell('[Security.Principal.WindowsIdentity]::GetCurrent().User.Value');
+  const value = result.stdout.trim();
+  if (result.status !== 0 || !/^S-1-(?:[0-9]+-)*[0-9]+$/.test(value))
+    throw new Error(`Cannot determine Windows user: ${result.stderr.trim()}`);
+  return sid = value;
 }
 
 export const windowsUser: HostAdapter['user'] = {
   home: homedir,
-  owner: () => windowsIdentity()!.sid,
-  // A filtered administrator is treated as a standard user. Native token restrictions are checked below.
+  owner,
+  // Only ordinary medium-integrity interactive callers may exercise local Run authority.
   isSandboxed() {
     const result = powerShell(`
       $groups = whoami.exe /groups /fo csv /nh | ConvertFrom-Csv -Header Name,Type,SID,Attributes

@@ -80,8 +80,8 @@ export type HostAdapter = {
     /** Returns false when the target has no cooperative stop channel or has already ended. */
     requestStop(group: ProcessGroup): boolean;
     forceStop(group: ProcessGroup): boolean;
-    /** Whether the current process still belongs to an enclosing Job. */
-    inEnclosingJob(): boolean;
+    /** Whether the current process or the given PID belongs to the caller's enclosing Job. */
+    inEnclosingJob(pid?: number): boolean;
     /** Start a manager and confirm the child owns the borrowed lock before allowing the caller to close it. */
     transferManagerLock(command: string, args: readonly string[], options: SpawnOptions, lock: number, unit: string): Promise<ChildProcess>;
     /** Establish ownership of inherited fd 3 before publishing any manager evidence. */

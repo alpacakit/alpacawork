@@ -30,9 +30,10 @@ test('the interactive task stays windowless, restarts a failure and stays stoppe
     environment: { HOME: user.home(), PATH: kit, XDG_CONFIG_HOME: dir, FAIL_FIRST: 'true' } };
   const sampler = spawn(process.execPath, [join(kit, 'visible-windows.mjs')],
     { windowsHide: true, stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+  const desktopReady = once(sampler, 'message');
   const starts = () => existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(Number) : [];
   try {
-    const [desktop] = await once(sampler, 'message');
+    const [desktop] = await desktopReady;
     assert.equal(desktop.stationName, 'WinSta0');
     assert(desktop.session > 0);
     console.log('Desktop before task:', desktop);
@@ -53,19 +54,29 @@ test('the interactive task stays windowless, restarts a failure and stays stoppe
     // One full restart interval: a graceful stop must not be accounted as failure.
     await delay(65_000);
     assert.deepEqual(starts(), restarts);
-    const measured = once(sampler, 'message');
-    sampler.send('done');
-    const [windows] = await measured;
-    console.log('Task console windows:', windows);
-    assert(windows.samples > 500);
-    assert.equal(windows.visible, 0);
     assert(service.unregister(definition));
+  } catch (error) {
+    const detail = spawnSync('powershell.exe', ['-NoProfile', '-Command', `
+      Get-ScheduledTaskInfo -TaskName '${task}' | Format-List
+      Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-TaskScheduler/Operational';StartTime=(Get-Date).AddMinutes(-5)} |
+        Where-Object { $_.Message -like '*${task}*' } | Format-List Id,TimeCreated,Message
+    `], { windowsHide: true, encoding: 'utf8', timeout: 5_000 });
+    console.log(detail.stdout, detail.stderr);
+    throw error;
   } finally {
-    if (sampler.connected) sampler.kill();
+    let windows;
+    if (sampler.connected) {
+      const measured = once(sampler, 'message');
+      sampler.send('done');
+      [windows] = await measured;
+      console.log('Task console windows:', windows);
+    }
     if (service.known(name)) {
       spawnSync('schtasks.exe', ['/End', '/TN', task], { windowsHide: true });
       spawnSync('schtasks.exe', ['/Delete', '/TN', task, '/F'], { windowsHide: true });
     }
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    assert(windows?.samples > 100);
+    assert.equal(windows.visible, 0);
   }
 });

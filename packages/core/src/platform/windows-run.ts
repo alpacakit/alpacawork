@@ -6,7 +6,7 @@ import { claimTransferredLock, releaseForTransfer } from './windows-files.js';
 import { windowsCommands } from './windows-commands.js';
 import { koffiEntry, windowless } from './windows-native.js';
 import { age, bootId, commandLine, creation, processSnapshot, QUERY_AND_WAIT, started, terminateProcess, withProcess } from './windows-processes.js';
-import { inJob, jobMembers, jobName, joinJob, runningJob, stopJob } from './windows-jobs.js';
+import { inEnclosingJob, jobMembers, jobName, joinJob, runningJob, stopJob } from './windows-jobs.js';
 import { processDescendants } from './posix-process.js';
 import { listenForStop, requestWindowsStop, stopEventApi } from './windows-events.js';
 import type { HostAdapter, ProcessGroup } from './types.js';
@@ -54,7 +54,14 @@ function spawnGroup(command: string, args: readonly string[], options: SpawnOpti
     child.stderr.pipe(process.stderr, { end: false });
     const close = listen(api, job, () => { process.stdin.unpipe(child.stdin); child.stdin.end(); });
     child.once('error', error => { console.error(error); process.exitCode = 1; });
+    let drain;
+    child.once('exit', () => {
+      // A detached grandchild may keep these pipes open. Give the exited command's output time to
+      // finish, then let the bootstrap exit and its Job close even if those handles were inherited.
+      drain = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, 500).unref();
+    });
     child.once('close', code => {
+      clearTimeout(drain);
       process.stdin.pause();
       close(true);
       process.exitCode = code ?? 1;
@@ -91,7 +98,7 @@ function groupName(group: ProcessGroup): string {
 export const windowsRun: HostAdapter['run'] = {
   spawnDetached: detach,
   spawnGroup,
-  inEnclosingJob: inJob,
+  inEnclosingJob,
   groupAlive(group) {
     if (group.started === null) return false;
     return Boolean(jobMembers(groupName(group))?.length) || started(group.pid) === group.started;

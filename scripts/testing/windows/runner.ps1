@@ -12,6 +12,9 @@ function Grant-Access([string]$path, [string]$permission) {
 
 try {
     New-Item -ItemType Directory -Path $kit | Out-Null
+    # The system drive may grant all authenticated accounts write access below its root.
+    & icacls.exe $kit /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot create a private fixture directory' }
     Copy-Item -Path packages/core/src, packages/core/tsconfig.json, packages/core/package.json -Destination $kit -Recurse
     Copy-Item -Path "$PSScriptRoot\*.mjs", "$PSScriptRoot\user.ps1" -Destination $kit
     & npm.cmd install --prefix $kit --no-audit --no-fund --no-package-lock typescript@5.9.3 @types/node@24.10.0
@@ -38,7 +41,10 @@ try {
         -Credential $credential -LoadUserProfile -PassThru
     if (!$process.WaitForExit(120000)) { throw 'Standard-user tests timed out' }
     $standardPassed = Test-Path -LiteralPath "$data\passed"
-    $env:ALPACAWORK_WINDOWS_TEST_ROOT = $data
+    $env:ALPACAWORK_WINDOWS_TEST_ROOT = Join-Path $kit 'desktop-fixtures'
+    New-Item -ItemType Directory -Path $env:ALPACAWORK_WINDOWS_TEST_ROOT | Out-Null
+    & wevtutil.exe sl Microsoft-Windows-TaskScheduler/Operational /e:true
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot enable Task Scheduler history' }
     & "$kit\node.exe" --test --test-timeout=210000 "$kit\scheduled.test.mjs"
     if ($LASTEXITCODE -ne 0 -or !$standardPassed) { throw 'Windows platform tests failed' }
 } finally {

@@ -53,19 +53,21 @@ function withJob<T>(name: string, access: number, use: (job: Handle) => T): T | 
   }
   try { return use(job); } finally { kernel32().close(job); }
 }
-export function jobMembers(name: string): number[] | null {
-  return withJob(name, 4, job => {
-    const win = api ??= load();
-    for (let capacity = 32; capacity <= 65536; capacity *= 2) {
-      const rows = Buffer.alloc(8 + capacity * 8);
-      if (win.query(job, 3, rows, rows.length, null)) {
-        return Array.from({ length: rows.readUInt32LE(4) }, (_, index) => Number(rows.readBigUInt64LE(8 + 8 * index)));
-      }
-      if (kernel32().error() !== 234) throw windowsError('QueryInformationJobObject');
+function members(job: Handle): number[] {
+  const win = api ??= load();
+  for (let capacity = 32; capacity <= 65536; capacity *= 2) {
+    const rows = Buffer.alloc(8 + capacity * 8);
+    if (win.query(job, 3, rows, rows.length, null)) {
+      const count = rows.readUInt32LE(4);
+      if (count === rows.readUInt32LE(0) && count <= capacity)
+        return Array.from({ length: count }, (_, index) => Number(rows.readBigUInt64LE(8 + 8 * index)));
+    } else if (kernel32().error() !== 234) {
+      throw windowsError('QueryInformationJobObject');
     }
-    throw new Error('Windows Job contains too many processes to inspect');
-  });
+  }
+  throw new Error('Windows Job contains too many processes to inspect');
 }
+export const jobMembers = (name: string) => withJob(name, 4, members);
 export function stopJob(name: string): boolean {
   return withJob(name, 8, job => {
     if (!(api ??= load()).terminate(job, 1)) throw windowsError('TerminateJobObject');
@@ -81,8 +83,10 @@ export function runningJob(pid: number): string | null {
   });
 }
 
-export function inJob(): boolean {
+export function inEnclosingJob(pid = process.pid): boolean {
   const win = api ??= load(), result = [0];
   if (!win.inJob(win.self(), 0, result)) throw windowsError('IsProcessInJob');
-  return result[0] !== 0;
+  if (!result[0]) return false;
+  // NULL queries the current process's immediate Job, including membership in its nested Jobs.
+  return pid === process.pid || members(0).includes(pid);
 }
