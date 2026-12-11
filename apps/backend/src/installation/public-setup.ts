@@ -22,7 +22,7 @@ import { parseTargets } from '../release/package-closure.js';
 import { absolutePath, assertProductDirectory } from './files.js';
 import { InstallationStore, installationPath } from './store.js';
 import { initializeInstallation, registerInstallation, validateInstallationPath, validateNewWorkspace, inspectInstallationService, recordInstallationService, readInstallationService, installationSkillsRoot, probeServicePort, serviceDefinition, servicePort, servicePublicHost, serviceMcp, defaultReleases } from './setup.js';
-import { skillLinkConflicts, confirmInstallation, displayInstallationPath, type InstallationChange, type InstallationConfirmationRequest, type InstallationTerminal } from './confirmation.js';
+import { skillLinkConflicts, confirmInstallation, displayInstallationPath, displaySetupPath, type InstallationChange, type InstallationConfirmationRequest, type InstallationTerminal } from './confirmation.js';
 import { ManagedSkillsWriter, SkillWriteFailure, equal, type SkillWriteRequest } from './skills.js';
 import { completeSetup, finishSetupSkills, newSetupSkills, readSetupSkills, saveSetupSkills } from './setup-skills.js';
 import { detectSetupAgents } from './setup-ai.js';
@@ -194,9 +194,9 @@ function startFailure(cause: unknown, releases: string, service: string, languag
   say(`${t('server:setup.startFailure.keep')}\n${t('server:setup.startFailure.reason', { reason: reason.replace(/\s*[\r\n]+\s*/g, ' ') })}${advice === reason ? '' : `\n${advice}`}\n${serviceStartupAdvice(service, language, undefined, cause)}${wayBack}`);
   throw new Error('Setup did not complete', { cause });
 }
-function overwriteLines(request: SkillWriteRequest, root: string, t: ServerText): string[] {
+function overwriteLines(request: SkillWriteRequest, root: string, home: string, t: ServerText): string[] {
   return request.intent.place.filter(name => lstatSync(join(root, name), { throwIfNoEntry: false }) !== undefined)
-    .map(name => t('server:setup.overwriteSkill', { path: displayInstallationPath(join(root, name)) }));
+    .map(name => t('server:setup.overwriteSkill', { path: displaySetupPath(join(root, name), home) }));
 }
 function assertTerminal(terminal?: InstallationTerminal, yes = false): void {
   if (!yes && (!(terminal?.input ?? process.stdin).isTTY || !(terminal?.output ?? process.stdout).isTTY))
@@ -255,7 +255,7 @@ async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: 
     skills: [
       { name: 'alpacawork', destination: join(root, 'alpacawork'), action: alreadyComplete ? 'keep' : statSync(join(root, 'alpacawork'), { throwIfNoEntry: false }) ? 'replace' : 'install' },
       ...(receipt?.state === 'complete' ? receipt.skills : []).filter(s => s.name !== 'alpacawork').map(s => ({ name: s.name, destination: join(root, s.name), action: 'keep' as const })),
-    ], overwrite: alreadyComplete ? [] : overwriteLines(writeRequest, root, t), resuming: !!prior }, terminal, { yes: request.yes, showReleases: request.releases !== undefined });
+    ], overwrite: alreadyComplete ? [] : overwriteLines(writeRequest, root, platform.user.home(terminal?.env ?? request.env), t), resuming: !!prior }, terminal, { yes: request.yes, showReleases: request.releases !== undefined });
   if (!approval.approved) return { installed: false, reason: approval.reason };
   if (!plan.existing) applyEnvironmentFile(agentEnvironment.env);
   const prepared = await prepareSetup(request, plan, say, agentEnvironment);

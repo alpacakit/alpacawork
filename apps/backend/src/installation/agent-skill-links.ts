@@ -33,7 +33,7 @@ const ours = (path: string, target: string) =>
   !!lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() && platform.paths.same(resolve(dirname(path), readlinkSync(path)), target);
 
 const sameFiles = (path: string, target: string) => {
-  try { return platform.paths.same(platform.paths.normalize(path)(target)); } catch (error) { if (hasCode(error, 'ENOENT') || hasCode(error, 'ELOOP') || hasCode(error, 'ENOTDIR')) return false; throw error; }
+  try { return platform.paths.same(platform.paths.normalize(path), platform.paths.normalize(target)); } catch (error) { if (hasCode(error, 'ENOENT') || hasCode(error, 'ELOOP') || hasCode(error, 'ENOTDIR')) return false; throw error; }
 };
 
 /** Read-only. Before placement this is the plan; after it, every entry is keep or conflict. */

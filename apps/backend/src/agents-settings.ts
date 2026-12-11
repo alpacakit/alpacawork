@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { parseConfig, requireConfigBytes } from './config.js';
 import { z } from 'zod';
-import { Problem, PROBLEM_CODE, ExecutableUnavailable, redactSecrets, faultReason } from '@alpacawork/core';
+import { Problem, PROBLEM_CODE, ExecutableUnavailable, redactSecrets, faultReason, platform } from '@alpacawork/core';
 import { CONFIG_FILE } from '@alpacawork/raw';
 import type { AgentLaunch } from '@alpacawork/contract/agent-launch';
 import type { RunRecord } from '@alpacawork/contract/run';

@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { pause, powerShell, systemExecutable, windowless } from './windows-native.js';
 import { listenForStop, requestWindowsStop } from './windows-events.js';
-import { hasCode } from '../errors.js';
+import { hasCode, Problem } from '../errors.js';
+import { PROBLEM_CODE } from '../codes.js';
 import { windowsFiles } from './windows-files.js';
 import { windowsArgument, windowsCommands } from './windows-commands.js';
 import { windowsPaths, windowsUser } from './windows-user.js';
@@ -34,7 +35,7 @@ function serviceFiles(definition: ServiceDefinition) {
   const { launcher } = serviceArtifacts(path);
   if (!windowsPaths.isAbsolute(path) ||
       /[%!"\x00-\x1f]/.test(definition.executable + launcher + definition.workingDirectory + path))
-    throw new Error('Task Scheduler needs absolute launcher paths without quotes, percent signs, exclamation marks or control characters');
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Task Scheduler needs absolute launcher paths without quotes, percent signs, exclamation marks or control characters');
   const releases = definition.environment.ALPACAWORK_MANAGED_RELEASES;
   const [separator, executable, ...args] = definition.args;
   if (!releases || !windowsPaths.isAbsolute(releases) || separator !== '--' || !executable ||
@@ -178,9 +179,10 @@ export const windowsService: HostAdapter['service'] = {
     return listenForStop(event, stop).close;
   },
   observe(definition): ServiceObservation {
+    const file = serviceFiles(definition);
     const task = readTask(definition.name);
     if (task.state === 'unavailable') return { state: task.state, running: false, registrationStarts: false };
-    const file = serviceFiles(definition), saved = readSaved(file.path);
+    const saved = readSaved(file.path);
     if (task.state === 'absent') return { state: saved === null || saved === file.text ? 'absent' : 'conflict',
       running: false, registrationStarts: false };
     const matching = saved === file.text && task.enabled && matches(definition, task.xml);

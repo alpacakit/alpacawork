@@ -21,7 +21,7 @@ export type InstallationTerminal = {
 };
 
 /** Shorten paths only at a HOME boundary; unsafe text keeps the diagnostic escaping used elsewhere. */
-function setupPath(path: string, home: string | undefined): string {
+export function displaySetupPath(path: string, home: string | undefined): string {
   const shown = displayInstallationPath(path);
   if (shown !== path || !home) return shown;
   if (!platform.paths.isAbsolute(path) || !platform.paths.contains(home, path)) return path;
@@ -35,7 +35,7 @@ function installationRows(request: InstallationConfirmationRequest, t: ServerTex
   const labels = { data: t('server:setup.row.data'), releases: t('server:setup.row.releases'), service: t('server:setup.row.service'),
     agents: t('server:setup.row.agents'), skill: t('server:setup.row.skill'), overwrite: t('server:setup.row.overwrite'), resume: t('server:setup.row.resume'), warning: t('server:setup.row.warning') };
   const facts = { mcp: t('server:setup.fact.mcp'), port: t('server:setup.fact.port'), publicHost: t('server:setup.fact.publicHost'), node: t('server:setup.fact.node'), path: t('server:setup.fact.path') };
-  const path = (value: string) => setupPath(value, home);
+  const path = (value: string) => displaySetupPath(value, home);
   const rows: [string, string][] = [
     [labels.data, t('server:setup.value.data', { path: path(request.workspace), state: request.existing ? t('server:setup.data.existing') : t('server:setup.data.new') })],
     ...(request.showReleases ? [[labels.releases, path(request.releases)] as [string, string]] : []),
@@ -47,7 +47,7 @@ function installationRows(request: InstallationConfirmationRequest, t: ServerTex
       ? t('server:setup.value.linkConflict', { path: path(link.path) })
       : link.action === 'keep' ? t('server:setup.value.linkExisting', { path: path(link.path) }) : t('server:setup.value.link', { path: path(link.path) })] as [string, string]),
     ...(request.notes ?? []).map(line => ['', line] as [string, string]),
-    ...(request.overwrite ?? []).map(line => [labels.overwrite, home ? line.split(home + sep).join('~' + sep) : line] as [string, string]),
+    ...(request.overwrite ?? []).map(line => [labels.overwrite, line] as [string, string]),
     ...(request.resuming ? [[labels.resume, t('server:setup.value.resume')] as [string, string]] : []),
   ];
   const width = Math.max(...rows.map(([label]) => labelWidth(label)));
