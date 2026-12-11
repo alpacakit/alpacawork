@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { PACKAGE_TARGETS } from '../../../packages/core/dist/platform/targets.js';
 
 const output = resolve(process.argv[2]);
 const built = process.cwd();
@@ -19,7 +20,7 @@ try {
   writeFileSync('SCHEMA.json', run(process.execPath, [backend('schema-manifest')]));
   for (const [i, version] of ['0.0.1', '0.0.2'].entries()) {
     const source = createHash('sha1').update(process.env.GITHUB_SHA ?? 'windows-fixture').update(version).digest('hex');
-    const expected = { source, edition: 'production', targets: ['win32-x64'] };
+    const expected = { source, edition: 'production', targets: i === 0 ? ['win32-x64'] : PACKAGE_TARGETS };
     writeFileSync('SOURCE', source + '\n');
     const image = join(stage, 'image-' + i), release = join(stage, 'release-' + i);
     assemble({ operation: 'assemble', source: built, destination: image, expected });

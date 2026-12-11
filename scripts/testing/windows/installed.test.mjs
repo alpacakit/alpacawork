@@ -68,6 +68,7 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
   });
   await new Promise((resolve, reject) => { registry.once('error', reject); registry.listen(0, '127.0.0.1', resolve); });
   const registryUrl = `http://127.0.0.1:${registry.address().port}/`;
+  assert(update.manifest.alpacawork.targets.length > original.manifest.alpacawork.targets.length);
   let runId, runTree = [];
   try {
     console.log('npm install: extracting the Windows runtime closure');
@@ -133,7 +134,7 @@ test('the npm-installed Windows commands manage a server, Runs and releases', as
       const preview = JSON.parse((await command(args, npmEnv)).stdout);
       assert.equal(preview.installed, false);
       assert.equal(typeof preview.confirm, 'string');
-      const installed = JSON.parse((await command([...args, '--confirm', preview.confirm], npmEnv, 240_000)).stdout);
+      const installed = JSON.parse((await command([...args, '--confirm', preview.confirm], npmEnv, 320_000)).stdout);
       assert.equal(installed.installed, true);
       assert.equal((await command(['--version'])).stdout.trim(), version);
       assert.equal((await check(identity, `serve running on ${version}`)).root, record.workspace);

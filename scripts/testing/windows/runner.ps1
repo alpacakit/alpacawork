@@ -56,7 +56,7 @@ try {
     & "$kit\node.exe" --test --test-timeout=210000 "$kit\scheduled.test.mjs"
     if ($LASTEXITCODE -ne 0 -or !$standardPassed) { throw 'Windows platform tests failed' }
     $env:ALPACAWORK_WINDOWS_TEST_PACKAGES = $Packages
-    & $nodeSource --test --test-timeout=480000 "$kit\installed.test.mjs"
+    & $nodeSource --test --test-timeout=540000 "$kit\installed.test.mjs"
     if ($LASTEXITCODE -ne 0) { throw 'Windows installed package tests failed' }
 } finally {
     if ($process -and !$process.HasExited) { $process.Kill(); $null = $process.WaitForExit(5000) }

@@ -6,6 +6,9 @@ import { z } from 'zod';
 import { isHostTarget, matchesNativeImage, PACKAGE_TARGETS, TARGETS, type HostTarget } from '@alpacawork/core/host-target';
 import { copyTree, regular } from './package-files.js';
 
+// The packed release must also fit through the update downloader.
+export const MAX_NPM_TARBALL_BYTES = 192 * 1024 * 1024;
+
 export type Manifest = { name: string; version: string; dependencies?: Record<string, string>; optionalDependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>; peerDependenciesMeta?: Record<string, { optional?: boolean }>; [key: string]: unknown };
 export const readManifest = (root: string) => JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as Manifest;

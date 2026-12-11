@@ -1,12 +1,12 @@
 import { platform } from '@alpacawork/core';
 /** Local npm distribution adapter. buildRelease is the only commit-to-build Owner. No service/DB/skill installation. */
 import { spawnSync } from 'node:child_process';
-import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { buildRelease } from './build.js';
 import { type ReleaseKind } from './edition.js';
-import { packageName, packageVersion, PACKAGE_TARGETS, parseTargets, readManifest, type PackageTarget } from './package-closure.js';
+import { MAX_NPM_TARBALL_BYTES, packageName, packageVersion, PACKAGE_TARGETS, parseTargets, readManifest, type PackageTarget } from './package-closure.js';
 import { digest, regular, verifyDistributionInventory } from './package-files.js';
 import { packageEnvironment } from './package-facts.js';
 import { distributionCommand } from './distribution-driver.js';
@@ -42,6 +42,8 @@ export async function packRelease(options: PackOptions) {
     const packed = JSON.parse(result.stdout) as { filename: string }[];
     if (packed.length !== 1 || !packed[0]?.filename || basename(packed[0].filename) !== packed[0].filename) throw new Error('Invalid npm pack result');
     const temporary = join(stage, packed[0].filename); regular(temporary);
+    if (statSync(temporary).size > MAX_NPM_TARBALL_BYTES)
+      throw new Error(`Packed release exceeds the update download limit (${MAX_NPM_TARBALL_BYTES} bytes)`);
     const unpacked = join(stage, 'unpacked'); mkdirSync(unpacked);
     const extracted = spawnSync('tar', ['-xzf', temporary, '-C', unpacked], { encoding: 'utf8', timeout: 60_000 });
     if (extracted.error || extracted.status !== 0) throw new Error(`Cannot inspect packed artifact: ${extracted.error?.message ?? extracted.stderr}`);

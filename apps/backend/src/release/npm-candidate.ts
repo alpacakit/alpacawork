@@ -10,7 +10,7 @@ import { extractNpmArchive } from './npm-archive.js';
 import { npmArguments, runNpmProcess } from './npm-process.js';
 import { linkTarget, releaseName, releasePath, type ReleaseKind } from './layout.js';
 import { digest, syncTree, verifyDistributionInventory } from './package-files.js';
-import { parseTargets, readManifest } from './package-closure.js';
+import { MAX_NPM_TARBALL_BYTES, parseTargets, readManifest } from './package-closure.js';
 
 import type { PackageFacts } from './package-facts.js';
 import { updateCapabilitiesSchema, NPM_RECORD_VERSION, object, id, sha256, schemaFacts, stable, publishProvenance, CandidateRejection, reject,
@@ -96,7 +96,7 @@ export async function stageConfirmedNpmCandidate(input: { releases: string; conf
 export async function acquireNpmCandidate(input: { releases: string; candidate: NpmCandidate; registry: NpmMetadataRequest;
   guard?: () => void; signal?: AbortSignal; deadlineMs?: number; maxTarballBytes?: number; maxExpandedBytes?: number;
 }): Promise<CandidateResult<{ candidate: NpmCandidate; release: string; sha256: string | null; bytes: number | null }>> {
-  const deadline = input.deadlineMs ?? 300000, maxBytes = input.maxTarballBytes ?? 128 * 1024 * 1024;
+  const deadline = input.deadlineMs ?? 300000, maxBytes = input.maxTarballBytes ?? MAX_NPM_TARBALL_BYTES;
   const maxExpanded = input.maxExpandedBytes ?? 1024 * 1024 * 1024;
   if (![deadline, maxBytes, maxExpanded].every(n => Number.isSafeInteger(n) && n > 0) || deadline > 300000 ||
     maxBytes < 1024 || maxBytes > 512 * 1024 * 1024 || maxExpanded > 2 * 1024 * 1024 * 1024) return failure(new CandidateRejection('invalid_input'));
