@@ -90,7 +90,8 @@ else event({type:'result',session_id:session,is_error:false,result:'synthetic re
     const conversationId = coordinator ? new CoordinatorConversation(workspace).read().id : '';
     const run = store.write(tx => {
       if (coordinator) {
-        tx.insertConversationRequest({ id: requestId, conversationId, headRunId: null, mode: 'new', body: 'synthetic coordinator', submittedAt, deliveryState: 'queued' });
+        tx.insertConversationRequest({ id: requestId, conversationId, headRunId: null, mode: 'new', body: 'synthetic coordinator', coordinatorInput: { text: 'synthetic coordinator', language: '' },
+          submittedAt, deliveryState: 'queued' });
         return tx.createCoordinatorRun({ conversationId, requestId, agent: 'fake', resumes, session,
           cwd: workspace, launch: selected.launch, message: { context: null, attachments: [], intent: null } }, 'synthetic coordinator');
       }
