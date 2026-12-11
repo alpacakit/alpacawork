@@ -82,6 +82,11 @@ jobs:
           tar -C "$kit/Runtime/fixture" -xf "$RUNNER_TEMP/comparison-fixture.tar"
           swiftc scripts/desktop-comparison/window.swift -o "$RUNNER_TEMP/comparison-window-check"
 
+      - name: Open the Electron comparison app
+        env:
+          COMPARISON_WINDOW_CHECK: ${{ runner.temp }}/comparison-window-check
+        run: '"$RUNNER_TEMP/alpacawork-desktop-comparison/Open Electron.command" --smoke'
+
       - name: Build the Tauri comparison app
         run: |
           git worktree add --detach "$RUNNER_TEMP/tauri-source" "$TAURI_SOURCE"
