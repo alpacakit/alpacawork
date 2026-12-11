@@ -1,9 +1,11 @@
 import { appRoot } from '../app-paths.js';
 /** One Owner for executable distribution assembly, copying and sealing. No publication or service effects. */
 import { accessSync, constants, chmodSync, cpSync, mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { join, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
+import { platform } from '@alpacawork/core';
+import { absolutePathSchema } from '@alpacawork/contract/paths';
 import { releaseKind, type ReleaseKind } from './edition.js';
 import { packageName, packageVersion, parseTargets, readManifest, runtimeClosure, type PackageTarget } from './package-closure.js';
 import { copyTree, digest, inventory, regular } from './package-files.js';
@@ -102,8 +104,7 @@ export function copyDistribution(imageRoot: string, root: string, expected?: Dis
 export function importSelfDistribution(input: unknown): DistributionImage {
   const command = selfInputSchema.parse(input);
   const source = appRoot(import.meta.url), root = command.destination;
-  const inside = relative(source, root);
-  if (inside === '' || (!inside.startsWith('../') && inside !== '..'))
+  if (platform.paths.contains(source, root))
     throw new Error('Self distribution stage must be outside the source package');
   const result = copyDistribution(source, root, command.expected);
   return result;
@@ -112,7 +113,7 @@ export function importSelfDistribution(input: unknown): DistributionImage {
 // A small target-owned executable protocol. Drivers pass paths and identity, never assembly rules.
 const expectedSchema = z.object({ source: z.string().regex(/^[a-f0-9]{40}$/), edition: z.enum(['production', 'diagnostic']),
   targets: z.array(z.enum(['linux-x64-glibc', 'darwin-arm64'])).min(1) }).strict();
-const path = z.string().startsWith('/');
+const path = absolutePathSchema;
 const selfInputSchema = z.object({ destination: path, expected: expectedSchema }).strict();
 const commandSchema = z.discriminatedUnion('operation', [
   z.object({ operation: z.literal('assemble'), source: path, destination: path, expected: expectedSchema }).strict(),

@@ -1,13 +1,10 @@
 /** Ordinary filesystem operations used by the overwrite writer. */
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { withResources } from '@alpacawork/core';
+import { platform, withResources } from '@alpacawork/core';
 export function syncDirectory(path: string): void {
-  withResources(resources => {
-    const fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY);
-    resources.defer(() => closeSync(fd)); fsyncSync(fd);
-  });
+  platform.files.syncDirectory(path);
 }
 export function readRecord(path: string): unknown | null {
   let fd: number;
@@ -22,9 +19,10 @@ export function publishRecord(path: string, value: unknown): void {
     resources.defer(() => rmSync(temporary, { force: true }));
     withResources(file => {
       const fd = openSync(temporary, 'wx', 0o600);
-      file.defer(() => closeSync(fd)); writeFileSync(fd, JSON.stringify(value)); fsyncSync(fd);
+      file.defer(() => closeSync(fd)); writeFileSync(fd, JSON.stringify(value)); platform.files.syncFile(fd);
     });
-    renameSync(temporary, path); syncDirectory(dirname(path));
+    platform.user.restrictPrivate(temporary);
+    platform.files.replace(temporary, path); syncDirectory(dirname(path));
   });
 }
 export const exists = (path: string) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;

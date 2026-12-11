@@ -1,4 +1,4 @@
-import { parseTaskId } from "@alpacawork/contract";
+import { isAbsolutePath, isHomeRelativePath, parseTaskId } from "@alpacawork/contract";
 import type { TaskDetail } from "@/data/types";
 
 import type { TaskFile } from "./task-files";
@@ -39,7 +39,7 @@ export function managedFileTarget(href: string, origin: string, task: PathTask |
  * it, so paths listed in a sentence of any language stay apart; dashes, quotes and other brackets (【】, 〜, ’)
  * stay part of a file's name.
  */
-export const BARE_PATH = /(?<![\w/.~:-])((?:~|\/(?:Users|home|private|tmp|var|Volumes|opt))\/(?:(?![`(),;])[!-~]|[^\s\p{Po}\uff08\uff09\u300c-\u300f\x00-\x7f])+)/gu;
+export const BARE_PATH = /(?<![\w/.~:-])((?:(?:~|\/(?:Users|home|private|tmp|var|Volumes|opt))\/|[A-Za-z]:[\\/])(?:(?![`(),;])[!-~]|[^\s\p{Po}\uff08\uff09\u300c-\u300f\x00-\x7f])+)/gu;
 
 /**
  * `base` is the Task-folder path of the file the text is written in (a run's file); relative paths
@@ -50,12 +50,17 @@ export const BARE_PATH = /(?<![\w/.~:-])((?:~|\/(?:Users|home|private|tmp|var|Vo
  */
 export function localTarget(written: string, task: PathTask | null, root: string | null, base?: string): LocalTarget | null {
   let path = written.trim().replace(/[.:]$/, "");
-  if (/^file:\/\//i.test(path)) path = safeDecode(path.slice("file://".length));
-  else if (!path || path.startsWith("#") || /^[a-z][a-z\d+.-]*:/i.test(path)) return null;
-  if (path.startsWith("/") || path.startsWith("~/")) {
-    const top = root?.replace(/\/$/, "");
-    if (top && path.startsWith(`${top}/`)) {
-      const inRoot = path.slice(top.length + 1);
+  if (/^file:\/\//i.test(path)) {
+    path = safeDecode(path.slice("file://".length));
+    if (/^\/[A-Za-z]:[/\\]/.test(path)) path = path.slice(1);
+  }
+  else if (!path || path.startsWith("#") || (!isAbsolutePath(path) && /^[a-z][a-z\d+.-]*:/i.test(path))) return null;
+  if (isAbsolutePath(path) || isHomeRelativePath(path)) {
+    const top = root?.replace(/\\/g, "/").replace(/\/+$/, "");
+    const normalized = path.replace(/\\/g, "/");
+    const windows = /^[A-Za-z]:\//.test(top ?? "") || /^[A-Za-z]:\//.test(normalized);
+    if (top && (windows ? normalized.toLowerCase().startsWith(`${top.toLowerCase()}/`) : normalized.startsWith(`${top}/`))) {
+      const inRoot = normalized.slice(top.length + 1);
       // Each Task's canonical path is its folder, `tasks/T42`.
       const [tasks, number = "", ...parts] = inRoot.split("/");
       const id = tasks === "tasks" ? taskIdAtAddress(number) : null;

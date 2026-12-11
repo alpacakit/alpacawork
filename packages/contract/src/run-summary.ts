@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { runIdSchema } from './fields.js';
 import { runCompactionSchema, newConversationSchema } from './run-contract.js';
 import { checkoutDirSource, rawDigestSchema, stepFingerprintSchema } from './work-contract.js';
+import { absolutePathSchema } from './paths.js';
 
 import { runUsageNameSchema } from './usage-name.js';
 export { runUsageNameSchema };
@@ -27,7 +28,7 @@ export const runUsageSummarySchema = z.strictObject({
 export const runTestSchema = z.strictObject({
   step: count, line: z.string(), state: z.enum(['done', 'failed', 'unknown']),
   commit: z.string().nullable(), dirty: z.boolean().nullable(), diffDigest: rawDigestSchema.optional(),
-  dir: z.string().startsWith('/').optional(), dirSource: checkoutDirSource.optional(),
+  dir: absolutePathSchema.optional(), dirSource: checkoutDirSource.optional(),
   commitSource: z.enum(['observed', 'inferred']).nullable(),
 });
 const repeatSchema = z.strictObject({

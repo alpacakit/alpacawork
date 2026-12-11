@@ -1,11 +1,10 @@
 import { matchUiLocale, uiLocaleFromAcceptLanguage, uiLocaleOrDefault, type UiLocale } from '@alpacawork/core/ui-language';
-import { syncFile } from '@alpacawork/db';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
-import { closeSync, constants, fstatSync, fsyncSync, readFileSync, writeFileSync, openSync, renameSync, unlinkSync, type BigIntStats } from 'node:fs';
+import { closeSync, constants, fstatSync, readFileSync, writeFileSync, openSync, unlinkSync, type BigIntStats } from 'node:fs';
 import { join } from 'node:path';
-import { FILE_MODE, PROBLEM_CODE, Problem, hasCode, originalTextIndex, textExcerpt } from '@alpacawork/core';
+import { FILE_MODE, PROBLEM_CODE, Problem, hasCode, originalTextIndex, platform, textExcerpt } from '@alpacawork/core';
 import { defaultSettings, noticeStateSchema, withNoticeRead, type NoticeRead, readStoredSettings, personalSettings, validSetting, validSettingWrite,
   deleteSnippet, foldSnippet, markSnippets, matchSnippet, setSnippet, snippetListSchema, snippetSearchQuery,
   type PauseChoice, type SettingDefinition, type SettingValues, type Snippet, type SnippetChange,
@@ -23,7 +22,7 @@ const MAX_PERSON_BYTES = 1024 * 1024;
 function readState<T>(writer: FileWriter, name: string, parse: (value: unknown) => T, cache?: PersonCache<T>): Stored<T> | null {
   let fd = -1;
   try {
-    fd = openSync(join(writer.meta, name), constants.O_RDONLY | constants.O_NONBLOCK);
+    fd = platform.files.openReadOnly(join(writer.meta, name));
     const info = fstatSync(fd, { bigint: true });
     writer.regular(fd, info);
     if (info.size > MAX_PERSON_BYTES) throw new Error('Person state too large');
@@ -76,11 +75,11 @@ async function transaction<T>(root: string, name: string, parse: (value: unknown
         try {
           tempFd = openSync(join(writer.meta, temp), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, FILE_MODE);
           writeFileSync(tempFd, bytes);
-          fsyncSync(tempFd);
+          platform.files.syncFile(tempFd);
           closeSync(tempFd); tempFd = -1;
-          renameSync(join(writer.meta, temp), join(writer.meta, name));
+          platform.files.replace(join(writer.meta, temp), join(writer.meta, name));
           published = true;
-          syncFile(writer.meta);
+          platform.files.syncDirectory(writer.meta);
         } catch (error) {
           throw new Problem(PROBLEM_CODE.saveUnconfirmed, `Cannot confirm ${name}; reread before retrying`, undefined,
             { reason: { kind: 'cannot_confirm_reread_before_retrying', name: String(name) }, cause: error });

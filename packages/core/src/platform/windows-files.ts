@@ -1,7 +1,8 @@
-import { closeSync, fstatSync, constants, readFileSync, renameSync, symlinkSync } from 'node:fs';
+import { closeSync, fstatSync, constants, lstatSync, openSync, readFileSync, renameSync, rmdirSync, symlinkSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { hasCode } from '../errors.js';
 import { fileOperations, releaseName, writePointer } from './files.js';
+import { realPathOfFdWin32 } from './windows-boundaries.js';
 import { check, kernel32, native, pause, windowsError } from './windows-native.js';
 import type { HostAdapter } from './types.js';
 
@@ -85,6 +86,21 @@ export const windowsFiles: HostAdapter['files'] = {
   tryLock: fd => tryLock(fd, true),
   trySharedLock: fd => tryLock(fd, false),
   unlock,
+  syncFilePath(path) {
+    // Windows FlushFileBuffers requires write access on the handle; skip only when the file itself is marked read-only.
+    let fd: number;
+    try { fd = openNoFollow(path, constants.O_RDWR); }
+    catch (error) {
+      if ((hasCode(error, 'EACCES') || hasCode(error, 'EPERM'))) {
+        try {
+          const st = lstatSync(path);
+          if (st.isFile() && (st.mode & 0o222) === 0) return;
+        } catch { /* fall through and rethrow original error */ }
+      }
+      throw error;
+    }
+    try { fileOperations.syncFile(fd); } finally { closeSync(fd); }
+  },
   syncDirectory() {},
   replace(source, destination) {
     const deadline = performance.now() + 1500;
@@ -97,10 +113,14 @@ export const windowsFiles: HostAdapter['files'] = {
     }
   },
   openNoFollow,
+  openReadOnly: path => openSync(path, constants.O_RDONLY),
+  linkFile: () => false,
   linkDirectory: (target, path) => {
     if (!isAbsolute(target)) throw new Error('A junction requires an absolute target');
     symlinkSync(target, path, 'junction');
   },
+  unlinkDirectoryLink: rmdirSync,
+  realPathOfFd: fd => realPathOfFdWin32(fd),
   releasePointer: {
     read(path) {
       let fd;

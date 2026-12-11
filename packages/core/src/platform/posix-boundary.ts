@@ -1,23 +1,52 @@
-import { closeSync, constants, lstatSync, openSync, readlinkSync, realpathSync, renameSync, symlinkSync, unlinkSync } from 'node:fs';
+import { chmodSync, closeSync, constants, fstatSync, lstatSync, openSync, readlinkSync, realpathSync, renameSync, statSync, symlinkSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { hasCode } from '../errors.js';
 import { executableCandidates } from '../executable.js';
+import { withResources } from '../resource-scope.js';
 import { shellQuote } from '../shell.js';
 import { fileOperations, releaseName } from './files.js';
 import { tryLock, trySharedLock, unlock } from './posix-locks.js';
-import type { HostAdapter } from './types.js';
+import type { HostAdapter, PrivateFileStatus } from './types.js';
 
 function syncDirectory(path: string): void {
-  const fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY);
-  try { fileOperations.syncFile(fd); } finally { closeSync(fd); }
+  withResources(resources => {
+    const fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY);
+    resources.defer(() => closeSync(fd));
+    fileOperations.syncFile(fd);
+  });
+}
+
+function syncFilePath(path: string): void {
+  withResources(resources => {
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    resources.defer(() => closeSync(fd));
+    fileOperations.syncFile(fd);
+  });
+}
+
+export function posixRealPathOfFd(fd: number, fallbackPath: string, checkProc: boolean): string | null {
+  if (checkProc) {
+    try { return readlinkSync(`/proc/self/fd/${fd}`); } catch { /* fall back below */ }
+  }
+  let now: string;
+  try { now = realpathSync(fallbackPath); } catch { return null; }
+  try {
+    const opened = fstatSync(fd), there = statSync(now);
+    return opened.dev === there.dev && opened.ino === there.ino ? now : null;
+  } catch { return null; }
 }
 
 export const posixFiles: HostAdapter['files'] = {
-  ...fileOperations, tryLock, trySharedLock, unlock, syncDirectory, replace: renameSync,
-  openNoFollow: (path, flags, mode) => openSync(path, flags | constants.O_NOFOLLOW, mode),
+  ...fileOperations, tryLock, trySharedLock, unlock, syncFilePath, syncDirectory,
+  replace: (source, destination) => renameSync(source, destination),
+  openNoFollow: (path, flags, mode) => openSync(path, flags | constants.O_NOFOLLOW | constants.O_NONBLOCK, mode),
+  openReadOnly: path => openSync(path, constants.O_RDONLY | constants.O_NONBLOCK),
+  linkFile: (target, path) => { symlinkSync(target, path); return true; },
   linkDirectory: (target, path) => symlinkSync(target, path),
+  unlinkDirectoryLink: unlinkSync,
+  realPathOfFd: (fd, fallbackPath) => posixRealPathOfFd(fd, fallbackPath, false),
   releasePointer: {
     read(path) {
       try { return releaseName(readlinkSync(path)); }
@@ -41,7 +70,19 @@ export const posixPaths: HostAdapter['paths'] = {
   },
   validName: name => name !== '' && name !== '.' && name !== '..' && !/[\/\0]/.test(name),
   sameName: (a, b) => a === b,
+  workspaceLocationIssue: path => (/^[/\\]{2}/.test(path) ? 'unc' : null),
+  managedAgentConfigPaths: kind => kind === 'claude'
+    ? ['/etc/claude-code/managed-settings.json', '/etc/claude-code/managed-settings.d']
+    : ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'],
 };
+
+function inspectPrivateFile(fd: number): PrivateFileStatus {
+  const facts = fstatSync(fd);
+  if (!facts.isFile()) return 'not_regular_file';
+  if (facts.uid !== process.getuid!()) return 'owner';
+  if (facts.mode & 0o077) return 'permissions';
+  return 'ok';
+}
 
 export const posixUser: Omit<HostAdapter['user'], 'isSandboxed'> = {
   home: (env = process.env) => env.HOME || homedir(),
@@ -51,6 +92,8 @@ export const posixUser: Omit<HostAdapter['user'], 'isSandboxed'> = {
     return !st.isSymbolicLink() && (!policy.directory || st.isDirectory()) && st.uid === process.getuid!() &&
       (st.mode & (policy.private ? 0o077 : 0o022)) === 0;
   },
+  restrictPrivate: path => chmodSync(path, 0o600),
+  inspectPrivateFile,
 };
 
 export const posixCommands: Omit<HostAdapter['commands'], 'browser'> = {

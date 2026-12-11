@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import { realpathSync } from 'node:fs';
 import { win32 as path } from 'node:path';
+import { inspectPrivateFileFdWin32, restrictPrivateFileWin32, workspaceLocationIssueWin32 } from './windows-boundaries.js';
 import { native, windowsError } from './windows-native.js';
 import { currentToken, currentUserSid, ownsWindowsFile } from './windows-security.js';
 import type { HostAdapter } from './types.js';
@@ -8,7 +9,10 @@ import type { HostAdapter } from './types.js';
 const reserved = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)$/i;
 const absolute = (value: string) => /^[a-z]:[/\\]/i.test(value) || /^[/\\]{2}[^/\\?.]+[/\\][^/\\]+/.test(value);
 function key(value: string): string {
-  const normalized = path.resolve(value);
+  const stripped = value.startsWith('\\\\?\\UNC\\') ? '\\\\' + value.slice(8)
+    : value.startsWith('\\\\?\\') || value.startsWith('\\??\\') ? value.slice(4)
+      : value;
+  const normalized = path.resolve(stripped);
   return normalized.replace(/[\\]+$/, '');
 }
 let compare: ((a: string, aLength: number, b: string, bLength: number, ignoreCase: number) => number) | undefined;
@@ -35,14 +39,25 @@ export const windowsPaths: HostAdapter['paths'] = {
   validName: name => !!name && !/[ .]$/.test(name) && !/[<>:"/\\|?*\x00-\x1f]/.test(name) &&
     !reserved.test(name.split('.')[0]!.trimEnd()),
   sameName,
+  workspaceLocationIssue: (value, env = process.env) => workspaceLocationIssueWin32(value, env, windowsPaths.contains),
+  managedAgentConfigPaths(kind, env = process.env) {
+    const programData = env.ProgramData || env.PROGRAMDATA || 'C:\\ProgramData';
+    return kind === 'claude'
+      ? [path.join(programData, 'ClaudeCode', 'managed-settings.json'), path.join(programData, 'ClaudeCode', 'managed-settings.d')]
+      : [path.join(programData, 'codex', 'managed_config.toml'), path.join(programData, 'codex', 'requirements.toml'), path.join(programData, 'codex', 'skills')];
+  },
 };
 
 export const windowsUser: HostAdapter['user'] = {
-  home: homedir,
+  home: (env = process.env) => env === process.env
+    ? homedir()
+    : env.USERPROFILE || (env.HOMEDRIVE && env.HOMEPATH ? `${env.HOMEDRIVE}${env.HOMEPATH}` : '') || homedir(),
   owner: currentUserSid,
   isSandboxed() {
     const { appContainer, integrity } = currentToken();
     return appContainer || integrity < 8192;
   },
   owns: ownsWindowsFile,
+  restrictPrivate: restrictPrivateFileWin32,
+  inspectPrivateFile: inspectPrivateFileFdWin32,
 };

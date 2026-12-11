@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, accessSync, lstatSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { userStateDirectory } from '@alpacawork/cli-kit';
-import { resolveExecutable } from '@alpacawork/core';
+import { platform, resolveExecutable } from '@alpacawork/core';
 import { defaultUiLocale, type UiLocale } from '@alpacawork/core/ui-language';
 import { probe } from '../probe.js';
 import { claudeUsage } from './claude.js';
@@ -21,9 +21,8 @@ function environment() {
 }
 
 function supportsUnmanagedJudge(env: NodeJS.ProcessEnv) {
-  const system = process.platform === 'darwin' ? '/Library/Application Support/ClaudeCode' : '/etc/claude-code';
-  const personal = env.CLAUDE_CONFIG_DIR ?? join(env.HOME ?? homedir(), '.claude');
-  return [system, join(personal, 'managed-settings.json'), join(personal, 'managed-settings.d')].every(absent);
+  const personal = env.CLAUDE_CONFIG_DIR ?? join(platform.user.home(env), '.claude');
+  return [...platform.paths.managedAgentConfigPaths('claude', env), join(personal, 'managed-settings.json'), join(personal, 'managed-settings.d')].every(absent);
 }
 
 function absent(path: string) {

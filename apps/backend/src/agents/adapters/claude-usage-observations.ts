@@ -1,6 +1,6 @@
-import { closeSync, constants, fstatSync, openSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { closeSync, constants, fstatSync, realpathSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
+import { platform } from '@alpacawork/core';
 import { RUN_TOOL_ID_LIMIT } from '@alpacawork/contract/run';
 import { partialTokenCounters, usageObservationId, usageTimestamp,
   type UsageObservation } from '@alpacawork/contract/usage-observations';
@@ -101,7 +101,7 @@ export class ClaudeUsageObservations {
   private child(row: Raw, parentId: string): void {
     const task = row.task_id;
     if (typeof task !== 'string' || !/^[a-z0-9_-]{1,100}$/i.test(task) ||
-      typeof row.output_file !== 'string' || !isAbsolute(row.output_file)) {
+      typeof row.output_file !== 'string' || !platform.paths.isAbsolute(row.output_file)) {
       this.evidence.issue('transcript_unavailable');
       return;
     }
@@ -109,12 +109,13 @@ export class ClaudeUsageObservations {
     // projects directory is eligible, and the transcript rows must belong to this session's sidechain.
     let fd: number | undefined;
     try {
-      const config = resolve(this.run.cwd, process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'));
+      const config = resolve(this.run.cwd, process.env.CLAUDE_CONFIG_DIR || join(platform.user.home(), '.claude'));
       const projects = realpathSync(join(config, 'projects')), file = realpathSync(row.output_file);
+      if (!platform.paths.contains(projects, file)) throw new Error('Unexpected child transcript path');
       const path = relative(projects, file).split(sep);
       if (path.length !== 4 || path[0] === '..' || path[1] !== this.session ||
         path[2] !== 'subagents' || path[3] !== `agent-${task}.jsonl`) throw new Error('Unexpected child transcript path');
-      fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      fd = platform.files.openNoFollow(file, constants.O_RDONLY);
       const stat = fstatSync(fd);
       if (!stat.isFile() || stat.size > MAX_CHILD_BYTES) throw new Error('Child transcript is unavailable or too large');
       const lines = new JsonlReader(undefined, undefined, line => !line.includes(assistantMarker));

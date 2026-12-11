@@ -1,5 +1,5 @@
 import { release } from 'node:os';
-import { posixCommands, posixFiles, posixPaths, posixUser } from './posix-boundary.js';
+import { posixCommands, posixFiles, posixPaths, posixRealPathOfFd, posixUser } from './posix-boundary.js';
 import { execFileSync } from 'node:child_process';
 import { accessSync, constants, readFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
@@ -30,7 +30,7 @@ export const linuxAdapter: HostAdapter = {
   target: 'linux-x64-glibc',
   telemetry: { get os() { return /microsoft/i.test(release()) ? 'wsl' as const : 'linux' as const; }, arch: 'x64' },
   paths: posixPaths,
-  files: posixFiles,
+  files: { ...posixFiles, realPathOfFd: (fd, fallbackPath) => posixRealPathOfFd(fd, fallbackPath, true) },
   commands: { ...posixCommands, browser: url => ({ command: 'xdg-open', args: [url] }) },
   user: { ...posixUser, isSandboxed },
   canDecodeImage(absolute) {

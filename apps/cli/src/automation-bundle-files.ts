@@ -1,7 +1,7 @@
-import { constants } from 'node:fs';
+import { closeSync, constants, fstatSync, readSync } from 'node:fs';
 import { lstat, mkdir, open, readdir, realpath, rmdir, unlink } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
+import { hasCode, platform, Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
   AUTOMATION_BUNDLE_LIMITS, automationBundleSchema, isAutomationBundlePath, isAutomationDeclarationPath,
   type AutomationBundle, type AutomationDeclarations,
@@ -43,22 +43,27 @@ async function bundleRoot(directory: string, create = false): Promise<string> {
 }
 
 async function readSource(file: string, path: string): Promise<{ source: string; bytes: number }> {
-  const opened = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  let fd: number;
+  try { fd = platform.files.openNoFollow(file, constants.O_RDONLY); }
+  catch (error) {
+    if (hasCode(error, 'EISDIR')) invalid('Expected a regular automation file: ' + path);
+    throw error;
+  }
   try {
-    if (!(await opened.stat()).isFile()) invalid('Expected a regular automation file: ' + path);
+    if (!fstatSync(fd).isFile()) invalid('Expected a regular automation file: ' + path);
     const buffer = Buffer.alloc(AUTOMATION_BUNDLE_LIMITS.fileBytes + 1);
     let bytes = 0;
     while (bytes < buffer.length) {
-      const result = await opened.read(buffer, bytes, buffer.length - bytes, null);
-      if (!result.bytesRead) break;
-      bytes += result.bytesRead;
+      const count = readSync(fd, buffer, bytes, buffer.length - bytes, null);
+      if (!count) break;
+      bytes += count;
     }
     if (bytes > AUTOMATION_BUNDLE_LIMITS.fileBytes)
       throw new Problem(PROBLEM_CODE.tooLarge, 'Automation file exceeds 64 KiB: ' + path);
     try {
       return { source: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer.subarray(0, bytes)), bytes };
     } catch { return invalid('Automation file must be UTF-8: ' + path); }
-  } finally { await opened.close(); }
+  } finally { closeSync(fd); }
 }
 
 /** Turn --dir into the same bounded bundle that HTTP callers send. */
@@ -70,7 +75,7 @@ export async function readAutomationBundle(directory: string): Promise<Automatio
   let totalBytes = 0;
   const walk = async (relative: string): Promise<void> => {
     const folder = join(root, relative);
-    if (!((await stat(folder))?.isDirectory()) || await realpath(folder) !== folder)
+    if (!((await stat(folder))?.isDirectory()) || !platform.paths.same(await realpath(folder), folder))
       invalid('Automation subdirectories must not be links: ' + relative);
     const entries = await readdir(folder, { withFileTypes: true });
     for (const entry of entries.sort((a, b) => a.name < b.name ? -1 : a.name === b.name ? 0 : 1)) {
@@ -125,11 +130,11 @@ async function writeFiles(directory: string, files: readonly OutputFile[]): Prom
     for (const folder of folders) {
       const absolute = join(root, folder);
       if (!(await stat(absolute))) { await mkdir(absolute); createdFolders.push(absolute); }
-      if ((await realpath(absolute)) !== absolute) invalid('An automation directory must not be a link: ' + folder);
+      if (!platform.paths.same(await realpath(absolute), absolute)) invalid('An automation directory must not be a link: ' + folder);
     }
     for (const file of files) {
       const absolute = join(root, file.path);
-      if (await realpath(dirname(absolute)) !== dirname(absolute)) invalid('An automation directory must not be a link: ' + file.path);
+      if (!platform.paths.same(await realpath(dirname(absolute)), dirname(absolute))) invalid('An automation directory must not be a link: ' + file.path);
       const opened = await open(absolute, 'wx', 0o600);
       try {
         const { dev, ino } = await opened.stat();

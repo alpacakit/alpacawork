@@ -41,6 +41,7 @@
     "placeholder": "Folder name",
     "problem": {
       "dots": "A name cannot be \".\" or \"..\".",
+      "invalid": "This name cannot be used (contains forbidden characters, ends with a dot or space, or is a reserved name).",
       "long": "The name is too long (255 bytes maximum).",
       "slash": "A name cannot contain /.",
       "taken": "A folder with this name already exists."

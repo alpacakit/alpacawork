@@ -2,9 +2,9 @@
  * link from the folder it does read: the writer links each skill it places, and unlinks each one it removes. A HOME uses
  * a kind when the folder holding that kind's skills folder exists, or setup found the kind's command; no other HOME
  * gets that folder. */
-import { lstatSync, mkdirSync, realpathSync, readlinkSync, statSync, symlinkSync, unlinkSync } from 'node:fs';
+import { lstatSync, mkdirSync, realpathSync, readlinkSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { hasCode } from '@alpacawork/core';
+import { hasCode, platform } from '@alpacawork/core';
 import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import type { BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 
@@ -25,15 +25,15 @@ export type AgentSkillLink = { path: string; target: string; action: 'create-fol
 /** The links live in the HOME that owns the root, never in the caller's: one folder for each linked kind that HOME uses. */
 function linkFolders(root: string, detected: readonly string[]): string[] {
   const home = dirname(dirname(root));
-  if (managedSkillsRoot(home) !== root) return [];
+  if (!platform.paths.same(managedSkillsRoot(home), root)) return [];
   return Object.entries(PERSONAL_SKILLS).flatMap(([kind, { folder, link }]) => link
     && (detected.includes(kind) || statSync(join(home, dirname(folder)), { throwIfNoEntry: false })?.isDirectory()) ? [join(home, folder)] : []);
 }
 const ours = (path: string, target: string) =>
-  !!lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() && resolve(dirname(path), readlinkSync(path)) === target;
+  !!lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() && platform.paths.same(resolve(dirname(path), readlinkSync(path)), target);
 
 const sameFiles = (path: string, target: string) => {
-  try { return realpathSync(path) === realpathSync(target); } catch (error) { if (hasCode(error, 'ENOENT') || hasCode(error, 'ELOOP') || hasCode(error, 'ENOTDIR')) return false; throw error; }
+  try { return platform.paths.same(realpathSync(path), realpathSync(target)); } catch (error) { if (hasCode(error, 'ENOENT') || hasCode(error, 'ELOOP') || hasCode(error, 'ENOTDIR')) return false; throw error; }
 };
 
 /** Read-only. Before placement this is the plan; after it, every entry is keep or conflict. */
@@ -52,9 +52,9 @@ export function syncAgentSkillLinks(root: string, intent: { place: readonly stri
   for (const directory of linkFolders(root, detected)) {
     if (intent.place.length) mkdirSync(directory, { recursive: true });
     for (const name of intent.place) {
-      try { symlinkSync(join(root, name), join(directory, name), 'dir'); }
+      try { platform.files.linkDirectory(join(root, name), join(directory, name)); }
       catch (error) { if (!hasCode(error, 'EEXIST')) throw error; }
     }
-    for (const name of intent.remove) if (ours(join(directory, name), join(root, name))) unlinkSync(join(directory, name));
+    for (const name of intent.remove) if (ours(join(directory, name), join(root, name))) platform.files.unlinkDirectoryLink(join(directory, name));
   }
 }

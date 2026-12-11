@@ -12,11 +12,11 @@ import { deliveryRetryDelay } from './delivery-retry.js';
  */
 import { createHash, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { open, rename, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { open, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { buildPushPayload } from '@block65/webcrypto-web-push';
-import { FILE_MODE, hasCode, PROBLEM_CODE, Problem, faultReason } from '@alpacawork/core';
+import { FILE_MODE, hasCode, platform, PROBLEM_CODE, Problem, faultReason } from '@alpacawork/core';
 import { META_DIRECTORY } from '@alpacawork/raw';
 import { endpointAllowed, pushPayloadSchema, pushSubscriptionSchema, userTurn, type Ball, type PushDevice, type PushPayload, type PushSubscriptionInput, type SettingValues } from '@alpacawork/contract';
 import { noticeStateSchema } from '@alpacawork/contract';
@@ -186,7 +186,9 @@ const replacePushFile: PushFileWriter = async (file, contents) => {
   try {
     const fd = await open(temporary, 'wx', FILE_MODE);
     try { await fd.writeFile(contents); await fd.sync(); } finally { await fd.close(); }
-    await rename(temporary, file);
+    platform.user.restrictPrivate(temporary);
+    platform.files.replace(temporary, file);
+    platform.files.syncDirectory(dirname(file));
   } finally { await rm(temporary, { force: true }); }
 };
 

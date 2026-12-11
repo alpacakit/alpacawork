@@ -106,9 +106,12 @@ export async function materializeBundle(root: string, version: Pick<RunnableAuto
   await mkdir(parent, { recursive: true, mode: 0o700 });
   const scratch = await mkdtemp(join(parent, '.bundle-'));
   const directories = new Set([scratch]);
+  const files: string[] = [];
   let published = false;
   try {
-    await writeFile(join(scratch, 'package.json'), '{"type":"module"}\n', { mode: 0o400, flag: 'wx' });
+    const manifest = join(scratch, 'package.json');
+    await writeFile(manifest, '{"type":"module"}\n', { mode: 0o400, flag: 'wx' });
+    files.push(manifest);
     for (const { path, source } of version.files) {
       const parts = path.split('/'), file = parts.pop()!;
       let directory = scratch;
@@ -118,15 +121,22 @@ export async function materializeBundle(root: string, version: Pick<RunnableAuto
         await mkdir(directory, { mode: 0o700 });
         directories.add(directory);
       }
-      await writeFile(join(directory, file), source, { mode: 0o400, flag: 'wx' });
+      const target = join(directory, file);
+      await writeFile(target, source, { mode: 0o400, flag: 'wx' });
+      files.push(target);
     }
     for (const directory of directories) await chmod(directory, 0o500);
     try { await rename(scratch, destination); published = true; }
-    catch (error) { if (!hasCode(error, 'EEXIST') && !hasCode(error, 'ENOTEMPTY')) throw error; }
+    catch (error) {
+      const existing = (hasCode(error, 'EPERM') || hasCode(error, 'EACCES')) &&
+        await lstat(destination).then(st => st.isDirectory(), () => false);
+      if (!hasCode(error, 'EEXIST') && !hasCode(error, 'ENOTEMPTY') && !existing) throw error;
+    }
     return entry;
   } finally {
     if (!published) {
-      for (const directory of directories) await chmod(directory, 0o700);
+      for (const directory of directories) await chmod(directory, 0o700).catch(() => {});
+      for (const file of files) await chmod(file, 0o600).catch(() => {});
       await rm(scratch, { recursive: true, force: true });
     }
   }

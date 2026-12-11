@@ -10,8 +10,9 @@
  * The file holds secrets, and a line put wrongly may hold one anywhere. So the report and the log carry nothing read
  * from it: only line numbers and reasons.
  */
-import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { platform } from '@alpacawork/core';
 import { userConfigDirectory } from '@alpacawork/cli-kit';
 import { environmentNameSchema } from '@alpacawork/contract/agent-environment';
 import type { EnvironmentFile } from '@alpacawork/contract';
@@ -52,16 +53,16 @@ function parse(text: string): { values: Map<string, string>; skipped: Skipped } 
  */
 function read(path: string): { state: 'read'; text: string } | { state: Exclude<EnvironmentFile['state'], 'read'> } {
   let file: number;
-  try { file = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
+  try { file = platform.files.openNoFollow(path, constants.O_RDONLY); }
   catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    return { state: code === 'ENOENT' ? 'absent' : code === 'ELOOP' ? 'not_regular_file' : 'unreadable' };
+    return { state: code === 'ENOENT' ? 'absent' : code === 'ELOOP' || code === 'EISDIR' ? 'not_regular_file' : 'unreadable' };
   }
   try {
     const facts = fstatSync(file);
     if (!facts.isFile()) return { state: 'not_regular_file' };
-    if (facts.uid !== process.getuid!()) return { state: 'owner' };
-    if (facts.mode & 0o077) return { state: 'permissions' };
+    const access = platform.user.inspectPrivateFile(file);
+    if (access !== 'ok') return { state: access };
     return { state: 'read', text: new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(file)) };
   } catch { return { state: 'unreadable' }; }
   finally { closeSync(file); }

@@ -5,6 +5,7 @@ import { agentInvocationSchema } from './agent-launch.js';
 import { runAvailabilitySchema } from './run-failure.js';
 import { compactionObservationSchema } from './agent-context.js';
 import { CLI_CONTRACT } from './client-contract.js';
+import { absolutePathSchema } from './paths.js';
 
 export const PROTOCOL = 1;
 export const PROTOCOL_LIMITS = { launch: 512 * 1024, command: 512 * 1024, event: 64 * 1024, result: 1024 * 1024, usageEvidence: 4 * 1024 * 1024, prompt: 256 * 1024,
@@ -24,10 +25,10 @@ export type CompactionOutcome = z.infer<typeof compactionOutcomeSchema>;
  * `credential` is null for a coordinator Run: it calls alpacawork as the user's direct caller, never as a Run.
  * `commandSeconds` is absent only in a launch recorded before command limits existed; every new launch writes it.
  */
-export const launchSchema = identitySchema.extend({ cwd: z.string().startsWith('/'), invocation: invocationSchema,
+export const launchSchema = identitySchema.extend({ cwd: absolutePathSchema, invocation: invocationSchema,
   prompt: z.string().refine(v => Buffer.byteLength(v) <= PROTOCOL_LIMITS.prompt), initialInputId: uuid,
   format: z.string().regex(/^[a-f0-9]{64}$/), runMinutes: z.number().nonnegative(), commandSeconds: z.number().int().positive().nullable().optional(), credential: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
-  entry: z.string().startsWith('/'), version: z.string().min(1), server: z.string().url().nullable(), ancestors: z.array(runId), release: z.string().nullable(),
+  entry: absolutePathSchema, version: z.string().min(1), server: z.string().url().nullable(), ancestors: z.array(runId), release: z.string().nullable(),
   /** The conversation is compacted before the initial input (runs/compactions); `instructions` is the focus, only for an agent that takes one.
    * Absent or null: no compaction. */
   compaction: compactionLaunchSchema.nullable().optional(),
