@@ -48,7 +48,9 @@ export function useConversationSummary(events: readonly Event[]) {
     compacted > 0 && t("turns.flow.compactionCount", { count: compacted })].filter(Boolean).join(" · ");
 }
 
-export function ConversationHit({ mark, x, narrow, label, model }: { mark: PlacedMark; x: number; narrow: boolean; label: string; model: string }) {
+export function ConversationHit({ mark, x, narrow, label, model, hitHeight }: {
+  mark: PlacedMark; x: number; narrow: boolean; label: string; model: string; hitHeight: number;
+}) {
   const id = useId(), target = useRef<HTMLButtonElement>(null), tip = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [mode, setMode] = useState<"closed" | "preview" | "pressed">("closed");
@@ -79,12 +81,12 @@ export function ConversationHit({ mark, x, narrow, label, model }: { mark: Place
       view.removeEventListener("scroll", scroll, true);
       view.removeEventListener("resize", close);
     };
-  }, [shown, narrow, x, mark.y]);
+  }, [shown, narrow, x, mark.y, hitHeight]);
   const described = mark.events.map(event => { const { title, detail } = eventWords(event, words); return [title, detail].filter(Boolean).join(" · "); });
   return <>
     <button ref={target} type="button" data-flow-conversation={mark.events[0]?.change.change} aria-label={[label, ...described].join(" · ")}
       aria-describedby={shown ? id : undefined} aria-expanded={shown} data-pressed={mode === "pressed" || undefined}
-      className="flow-conversation-hit" style={{ left: x, top: mark.y }}
+      className="flow-conversation-hit" style={{ left: x, top: mark.y, height: hitHeight }}
       onPointerEnter={event => {
         if (event.pointerType !== "mouse" || mode !== "closed") return;
         const neighboringMark = event.relatedTarget instanceof Element && event.relatedTarget.hasAttribute("data-flow-conversation");

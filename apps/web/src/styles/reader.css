@@ -175,8 +175,8 @@
 [data-theme="dark"] .turn-lines { --flow-result-tint: 18%; }
 .flow-head {
   z-index: 3;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   column-gap: 0.5rem;
   min-height: 40px;
@@ -184,7 +184,7 @@
 }
 .flow-seats {
   position: relative;
-  flex: none;
+  align-self: flex-end;
   width: var(--turn-track);
   height: 40px;
 }
@@ -274,9 +274,8 @@ button.flow-seat:focus-visible, .flow-participants:focus-visible, .flow-particip
 .flow-conversation-hit {
   position: absolute;
   translate: -50% -50%;
-  z-index: 2;
-  width: 24px;
-  height: 24px;
+  z-index: 1;
+  width: min(24px, var(--lane-pitch));
   border-radius: var(--radius-sm);
 }
 .flow-conversation-hit:hover { background: var(--row-hover); }

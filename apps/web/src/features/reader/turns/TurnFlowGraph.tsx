@@ -3,7 +3,7 @@ import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import type { ConversationMark, WorkRow } from "@/domain/work-rows";
-import { layoutTurnFlow, PINCH_HALF, type FlowSize, type RowPosition } from "@/domain/turn-flow-layout";
+import { layoutTurnFlow, LIVE_DOT_RADIUS, LIVE_DOT_STROKE, PINCH_HALF, type FlowSize, type RowPosition } from "@/domain/turn-flow-layout";
 import { useClockValue } from "@/state/clock";
 import { ConversationHit } from "./TurnConversation";
 import { resultIcon, seatModel } from "./turn-words";
@@ -78,14 +78,19 @@ export const TurnFlowGraph = memo(function TurnFlowGraph({ host, rows, columns, 
   const from = visibleY.length ? Math.min(...visibleY) - size.roundGap : 0;
   const to = visibleY.length ? Math.max(...visibleY) + size.roundGap : height;
   const hits = columns.flatMap(column => {
-    const lane = geometry.get(column.seat.key);
-    return lane ? [...lane.caps, ...lane.bars.flatMap(bar => bar.pinches)].map(mark => ({ mark, column, x: coords.get(column.seat.key)! })) : [];
+    const lane = geometry.get(column.seat.key)!;
+    const marks = [...lane.caps, ...lane.bars.flatMap(bar => bar.pinches)].sort((a, b) => a.y - b.y);
+    return marks.map((mark, index) => {
+      const above = mark.y - (marks[index - 1]?.y ?? -Infinity);
+      const below = (marks[index + 1]?.y ?? Infinity) - mark.y;
+      return { mark, column, x: coords.get(column.seat.key)!, hitHeight: Math.min(24, above, below) };
+    });
   }).sort((a, b) => a.mark.y - b.mark.y || a.x - b.x);
   if (!width || !height) return null;
   const slots = [...host?.querySelectorAll<HTMLElement>("[data-flow-hit-slot]") ?? []];
   const focusLane = (column: FlowColumn) => !focus || focus.seats.has(column.seat.key) || column.seat.role === "owner";
   return <>
-    <svg aria-hidden data-flow-graph className="pointer-events-none absolute top-0 left-0 z-1" width={width} height={height}>
+    <svg aria-hidden data-flow-graph className="pointer-events-none absolute top-0 left-0 z-2" width={width} height={height}>
       {focus && <defs>
         <clipPath id={clip}><rect x={0} y={from} width={width} height={Math.max(0, to - from)} /></clipPath>
       </defs>}
@@ -121,8 +126,8 @@ export const TurnFlowGraph = memo(function TurnFlowGraph({ host, rows, columns, 
           })}
           {lane.caps.map(({ y, row, events }) => <line key={events[0]?.id} data-flow-cap x1={x - (size.cap - 2) / 2} x2={x + (size.cap - 2) / 2}
             y1={y} y2={y} stroke="var(--flow-working)" strokeWidth={2} strokeLinecap="round" className={focus && seat.role !== "owner" && (row ? !focus.rows.has(row) : y < from || y > to) ? "flow-dim" : undefined} />)}
-          {lane.live && now !== null && <circle data-flow-live cx={x} cy={now} r={3} fill="var(--lit)" stroke="var(--flow-working)"
-            strokeWidth={2} className="motion-safe:animate-pulse" />}
+          {lane.live && now !== null && <circle data-flow-live cx={x} cy={now} r={LIVE_DOT_RADIUS} fill="var(--lit)" stroke="var(--flow-working)"
+            strokeWidth={LIVE_DOT_STROKE} className="motion-safe:animate-pulse" />}
         </g>;
       })}
       {rows.map(row => {
@@ -137,9 +142,9 @@ export const TurnFlowGraph = memo(function TurnFlowGraph({ host, rows, columns, 
         </g>;
       })}
     </svg>
-    {hits.map(({ mark, x, column }) => {
+    {hits.map(({ mark, x, column, hitHeight }) => {
       const slot = slots.find(el => (positions.get(el.dataset.flowHitSlot ?? "")?.y ?? Infinity) > mark.y);
-      return slot && createPortal(<ConversationHit {...{ mark, x, narrow }} label={column.label} model={seatModel(column.seat)} />, slot, mark.events[0]?.id);
+      return slot && createPortal(<ConversationHit {...{ mark, x, narrow, hitHeight }} label={column.label} model={seatModel(column.seat)} />, slot, mark.events[0]?.id);
     })}
   </>;
 });

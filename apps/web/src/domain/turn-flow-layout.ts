@@ -23,12 +23,16 @@ type ColumnGeometry = {
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 const chronological = (a: { at: string }, b: { at: string }) => Date.parse(a.at) - Date.parse(b.at);
 const PINCH_STEP = 12;
+const PINCH_END_CLEARANCE = 12;
 export const PINCH_HALF = 4;
+export const LIVE_DOT_RADIUS = 3;
+export const LIVE_DOT_STROKE = 2;
+const LIVE_DOT_CLEARANCE = PINCH_END_CLEARANCE + LIVE_DOT_RADIUS + LIVE_DOT_STROKE / 2;
 
 /** Keep marks out of the row's ink and the expanded panel. The last mark in each available space holds any overflow. */
 export function placePinches(events: readonly ConversationMark[], from: number, to: number, later: 1 | -1,
   blocks: readonly Range[], yAt: (at: string) => number): PlacedMark[] {
-  const start = Math.min(from, to) + 12, end = Math.max(from, to) - 12;
+  const start = Math.min(from, to) + PINCH_END_CLEARANCE, end = Math.max(from, to) - PINCH_END_CLEARANCE;
   if (!events.length || start > end) return [];
   let spaces: Range[] = [[start, end]];
   for (const [a, b] of blocks) {
@@ -145,9 +149,11 @@ export function layoutTurnFlow(rows: readonly WorkRow[], positions: ReadonlyMap<
         previous.events.push(...compacted);
       } else strokes.push({ from, to, cap: !!fresh, events: compacted });
     }
+    const live = spans.some(span => span.to === null);
+    const exclusions: Range[] = [...blocks, ...caps.map(({ y }): Range => [y - PINCH_END_CLEARANCE, y + PINCH_END_CLEARANCE])];
+    if (live && now) exclusions.push([now.y - LIVE_DOT_CLEARANCE, now.y + LIVE_DOT_CLEARANCE]);
     const bars = strokes.map(({ events, ...bar }) => ({
-      ...bar, pinches: placePinches(events, bar.from, bar.to, later,
-        [...blocks, ...caps.map(({ y }): Range => [y - 12, y + 12])], yAt),
+      ...bar, pinches: placePinches(events, bar.from, bar.to, later, exclusions, yAt),
     }));
     const waits: Range[] = [];
     const wait = (from: number | undefined, to: number | undefined) => {
@@ -159,6 +165,6 @@ export function layoutTurnFlow(rows: readonly WorkRow[], positions: ReadonlyMap<
     const pending = last?.row.kind === "report" && (!last.row.result || last.row.result.kind === "held"
       || last.row.result.kind === "sentBack" && !last.row.result.next && !last.row.result.verdict.next?.later);
     wait(previous, pending && now ? now.y : last?.position.y);
-    return [seat, { bars, caps, waits, live: spans.some(span => span.to === null) }];
+    return [seat, { bars, caps, waits, live }];
   }));
 }

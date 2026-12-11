@@ -101,3 +101,23 @@ test("compactions keep their order, clear an expanded panel and group when space
     expect(marks.map(mark => mark.events.map(event => event.id))).toEqual([["1"], ["2", "3", "4"]]);
   }
 });
+
+test("a compaction leaves extra space for the live dot in either order", () => {
+  const jobStart = job("a", 1, "owner", { runs: ["R1"] });
+  const subject = work([jobStart], [seat("owner", "owner"), seat("m", "member")]);
+  const [request] = rowsFor(subject);
+  expect(request?.kind).toBe("request");
+  const marks = new Map([["m", [{
+    id: "compaction", run: "R1", at: at(3), change: {
+      change: "compacted" as const, beforeTokens: null, afterTokens: null, windowTokens: null,
+    },
+  }]]]);
+  for (const later of [1, -1] as const) {
+    const y = (value: number) => later === 1 ? value : 200 - value;
+    const positions = new Map([[request!.key, { y: y(40), top: y(40) - 18, bottom: y(40) + 18 }]]);
+    const now = { at: Date.parse(at(3)), y: y(180) };
+    const working = [{ seat: "m", run: "R1", from: at(1), to: null, back: false }];
+    const lane = layoutTurnFlow([request!], positions, ["m"], working, marks, later, flowSizes.wide, now, 200).get("m");
+    expect(lane?.bars[0]).toMatchObject({ to: now.y, pinches: [{ y: y(164) }] });
+  }
+});

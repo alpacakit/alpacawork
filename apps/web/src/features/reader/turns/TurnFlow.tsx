@@ -129,8 +129,12 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
   } as CSSProperties} onPointerLeave={() => setAttention(null)}>
     {count > 1 || orders || choices.length > 1 || jobsFilter || filter || active > 0 || Object.values(tallies).some(Boolean)
       ? <div data-lane-head className="lane-head flow-head text-xs -mx-4 border-y border-line px-4 narrow:-mx-3 narrow:px-3">
+        {(active > 0 || Object.values(tallies).some(Boolean)) && <div data-flow-summary className="col-span-full flex flex-wrap items-center gap-1.5 pt-1.5">
+          {active > 0 && <span className="flow-working-label text-xs"><span aria-hidden className="flow-working-bar" />{t("turns.head.working")} {active}</span>}
+          {Object.entries(tallies).map(([kind, total]) => total > 0 && <ResultTag key={kind} kind={kind as keyof typeof tallies} count={total} />)}
+        </div>}
         <Heads columns={visibleColumns} all={columns} {...{ narrow, filter, focus, choose }} setAttention={setAttention} />
-        <span data-lane-controls className="ml-auto flex min-w-0 items-center gap-x-2">
+        <span data-lane-controls className="col-start-2 flex max-w-full min-w-0 items-center justify-self-end gap-x-2">
           {orders && <button type="button" data-flow-order onClick={() => { hold(); setOldFirst(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
             className="flex min-h-8 flex-none items-center gap-1 rounded-sm whitespace-nowrap text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11">
             {t(oldFirst ? "turns.order.old" : "turns.order.new")}<Icon name="swap" className="size-3.5 rotate-90" />
@@ -142,13 +146,9 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
               {choices.map(({ seat, label }) => <option key={seat.key} value={seat.key}>{label}</option>)}
             </Narrowing>}
         </span>
-        {(active > 0 || Object.values(tallies).some(Boolean)) && <div data-flow-summary className="flex basis-full flex-wrap items-center gap-1.5 pb-1.5">
-          {active > 0 && <span className="flow-working-label text-xs"><span aria-hidden className="flow-working-bar" />{t("turns.head.working")} {active}</span>}
-          {Object.entries(tallies).map(([kind, total]) => total > 0 && <ResultTag key={kind} kind={kind as keyof typeof tallies} count={total} />)}
-        </div>}
       </div> : <div aria-hidden className="-mx-4 border-t border-line narrow:-mx-3" />}
     {ordered.length || live ? <SeatNames.Provider value={seatName}>
-      <div ref={setHost} className="relative">
+      <div ref={setHost} className="relative isolate">
         <ol className="m-0 list-none p-0" onPointerOver={event => {
           if (event.pointerType === "touch") return;
           if ((event.target as Element).closest("[data-flow-conversation]")) return;
@@ -220,14 +220,15 @@ function Heads({ columns, all, narrow, filter, focus, choose, setAttention }: {
   const strip = columns.map((column, index) => {
     const { seat, label, since, last } = column, model = seatModel(seat);
     const at = { left: `calc(var(--lane-inset) + var(--lane-pitch) * ${index})` };
+    const appearance = { className: "flow-seat text-micro", style: at, "data-live": !!since || undefined };
     const description = [label, model, column.seat.aim, since ? `${t("turns.head.working")} · ${clock(since)}` : last ? clock(last) : null].filter(Boolean).join(" · ");
     const inner = <>
       {!narrow && columns.length <= 8 && <span className="flex h-3.5 items-center">{seat.agent && <AgentMark name={seat.agent} model={seat.modelId ?? undefined} className="size-3.5" />}</span>}
       <span className={focus && !focus.seats.has(seat.key) && seat.role !== "owner" ? "flow-dim" : undefined}>{mark(column)}{since && <i className="flow-head-bar" />}</span>
     </>;
-    return narrow ? <span key={seat.key} className="flow-seat text-micro" style={at} aria-hidden>{inner}</span>
-      : <button type="button" key={seat.key} data-lane-mark-of={seat.key} className="flow-seat text-micro" style={at}
-        aria-label={label} aria-pressed={filter === seat.key} title={description} data-live={!!since || undefined}
+    return narrow ? <span key={seat.key} {...appearance} aria-hidden>{inner}</span>
+      : <button type="button" key={seat.key} {...appearance} data-lane-mark-of={seat.key}
+        aria-label={label} aria-pressed={filter === seat.key} title={description}
         onPointerEnter={() => setAttention({ seat: seat.key })} onPointerLeave={() => setAttention(null)}
         onFocus={() => setAttention({ seat: seat.key })} onBlur={() => setAttention(null)}
         onClick={() => choose(filter === seat.key ? "" : seat.key)}>{inner}</button>;
