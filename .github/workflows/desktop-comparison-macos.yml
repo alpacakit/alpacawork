@@ -40,6 +40,11 @@ jobs:
           pnpm build:apps
           pnpm build:web
 
+      - name: Assemble the shared data and Electron app
+        run: |
+          node scripts/desktop-comparison/assemble.mjs "$RUNNER_TEMP/alpacawork-desktop-comparison"
+          swiftc scripts/desktop-comparison/window.swift -o "$RUNNER_TEMP/comparison-window-check"
+
       - name: Build the Tauri comparison app
         run: |
           git worktree add --detach "$RUNNER_TEMP/tauri-source" "$TAURI_SOURCE"
@@ -55,11 +60,10 @@ jobs:
         run: |
           kit="$RUNNER_TEMP/alpacawork-desktop-comparison"
           tauri="$RUNNER_TEMP/tauri-source/target/release/bundle/macos/alpacawork Tauri Comparison.app"
-          node scripts/desktop-comparison/assemble.mjs "$kit" "$tauri"
+          ditto "$tauri" "$kit/Runtime/Tauri Comparison.app"
           ditto -c -k --keepParent "$kit" "$RUNNER_TEMP/alpacawork-desktop-comparison.zip"
           ditto -x -k "$RUNNER_TEMP/alpacawork-desktop-comparison.zip" "$RUNNER_TEMP/extracted"
           kit="$RUNNER_TEMP/extracted/alpacawork-desktop-comparison"
-          swiftc scripts/desktop-comparison/window.swift -o "$RUNNER_TEMP/comparison-window-check"
           export COMPARISON_WINDOW_CHECK="$RUNNER_TEMP/comparison-window-check"
           "$kit/Open Electron.command" --smoke
           "$kit/Open Tauri.command" --smoke
