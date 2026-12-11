@@ -201,7 +201,7 @@ export function serviceDefinition(record: Pick<Installation, 'home' | 'nodeExecu
   const { name, port, publicHost, environmentPath, mcp } = service;
   const config = dirname(dirname(path));
   const release = join(releases, 'current');
-  const definition: ServiceDefinition = { name, executable: record.nodeExecutable, launcher: backendEntry('windows-service-launcher', release),
+  const definition: ServiceDefinition = { name, executable: record.nodeExecutable,
     args: ['--', backendEntry('backend', release), '--workspace', workspace, 'workspace', 'serve', ...(publicHost ? ['--public-host', publicHost] : []), ...(mcp ? ['--mcp'] : []), '--port', String(port)],
     workingDirectory: record.home,
     environment: { HOME: record.home, XDG_CONFIG_HOME: config, XDG_DATA_HOME: join(record.home, '.local/share'),

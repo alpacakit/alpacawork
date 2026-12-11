@@ -1,6 +1,8 @@
 /** One agent process launch for a Run, inside its manager's unit. Run ownership stays with the caller. */
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, constants, mkdirSync, writeFileSync } from 'node:fs';
+import { backendEntry } from '../app-paths.js';
+import type { ProcessGroup } from '@alpacawork/core';
 import type { ChildProcess } from 'node:child_process';
 import { ExecutableUnavailable, hasCode, platform, releaseForEntry, resolveExecutable, workingDirectoryIssue } from '@alpacawork/core';
 import { dirname, join } from 'node:path';
@@ -15,7 +17,7 @@ import { AgentInputChannel } from './input.js';
 import type { AgentExit } from './readers/result.js';
 
 /**
- * The unit name a Run's manager gets apart from serve (platform `spawnDetached`). A Run's own agent, a coordinator
+ * The unit name a Run's manager gets apart from serve (platform manager launch). A Run's own agent, a coordinator
  * turn's included, is launched without one and stays in its manager's unit.
  */
 const unitPrefix = (root: string, id: string) => `alpacawork-run-${createHash('sha256').update(root).digest('hex').slice(0, 8)}-${id}-`;
@@ -59,7 +61,7 @@ export function launchArgv(invocation: Pick<AgentInvocation, 'launch' | 'session
 
 /** An agent this process started: its child, its exit, and its stdin when the agent takes input. */
 type LaunchedAgent<Id extends string = string> =
-  { child: ChildProcess; exited: Promise<AgentExit>; channel: AgentInputChannel<Id>; spawnedAt: number };
+  { child: ChildProcess; group: ProcessGroup; exited: Promise<AgentExit>; channel: AgentInputChannel<Id>; spawnedAt: number };
 
 export class AgentCommandUnavailable extends Error {}
 
@@ -118,7 +120,10 @@ export async function launchAgent<Id extends string>(input: {
     alpacawork: join(release, 'apps/cli/dist/cli.js'), 'alpacawork-agent': join(release, 'bin/agent.mjs'),
   } : {};
   const command = entries[argv[0]!] ?? argv[0]!;
-  const effectivePath = release ? join(release, 'bin') + ':' + invocation.launch.path : invocation.launch.path;
+  const ownEntry = argv[0] === 'alpacawork-agent' || argv[0] === 'alpacawork';
+  const nodeEntry = ownEntry && release ? argv[0] === 'alpacawork-agent'
+    ? join(release, 'apps/agent-cli/dist/cli.js') : entries.alpacawork : undefined;
+  const effectivePath = release ? join(release, 'bin') + platform.commands.pathDelimiter + invocation.launch.path : invocation.launch.path;
   // Check a bridge's provider command before sending anything to the bridge itself.
   const external = externalBridgeCommand(invocation.launch);
   const unavailable = invocation.launch.unavailableCommand;
@@ -137,10 +142,10 @@ export async function launchAgent<Id extends string>(input: {
   let stderr = -1;
   try {
     stderr = openRunFile(folder, RUN_FILES.stderr, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC);
-    const child = platform.run.spawnGroup(command, argv.slice(1), {
+    const { child, group } = platform.run.spawnGroup(command, argv.slice(1), {
       stdio: ['pipe', stdout, stderr], cwd,
       env: { ...env, ...autoCompactionEnvironment(invocation.launch.adapter, autoCompaction, env) },
-    });
+    }, ownEntry ? { nodeEntry } : { externalEntry: backendEntry('windows-run') });
     const exited = new Promise<AgentExit>(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
     try {
       await new Promise<void>((resolve, reject) => { child.once('error', reject); child.once('spawn', resolve); });
@@ -148,9 +153,9 @@ export async function launchAgent<Id extends string>(input: {
       if (agentCommandUnavailable(error, cwd)) throw new AgentCommandUnavailable(`Could not start ${command}`, { cause: error });
       throw error;
     }
-    if (child.pid === undefined) throw new Error('Agent did not receive a pid');
+    if (!group) throw new Error('Agent did not receive a process group');
     const channel = new AgentInputChannel<Id>(child.stdin!, adapter.input, adapter.skipOutputLine);
 
-    return { child, exited, channel, spawnedAt: performance.now() };
+    return { child, group, exited, channel, spawnedAt: performance.now() };
   } finally { closeSync(stdout); if (stderr >= 0) closeSync(stderr); }
 }

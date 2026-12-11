@@ -1,73 +1,40 @@
 import { managerLockDescriptor, managerStdio } from './manager-lock.js';
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { hasCode } from '../errors.js';
 import { claimTransferredLock, releaseForTransfer } from './windows-files.js';
 import { windowsCommands } from './windows-commands.js';
-import { koffiEntry, windowless } from './windows-native.js';
+import { attachHiddenConsole, windowless } from './windows-native.js';
 import { age, bootId, commandLine, creation, processSnapshot, QUERY_AND_WAIT, started, terminateProcess, withProcess } from './windows-processes.js';
-import { inEnclosingJob, jobMembers, jobName, joinJob, runningJob, stopJob } from './windows-jobs.js';
-import { processDescendants } from './posix-process.js';
-import { listenForStop, requestWindowsStop, stopEventApi } from './windows-events.js';
-import type { HostAdapter, ProcessGroup } from './types.js';
+import { inJob, jobMembers, jobName, joinJob, runningJob, serviceJobEnvironment, stopJob } from './windows-jobs.js';
+import { captureGroup, processDescendants } from './posix-process.js';
+import { listenForStop, requestWindowsStop } from './windows-events.js';
+import { currentUserSid, processOwner } from './windows-security.js';
+import type { HostAdapter, HostProcess, ProcessGroup } from './types.js';
 
-const settings = { detached: true, windowsHide: windowless.windowsHide } as const;
-function plan(command: string, args: readonly string[], options: SpawnOptions) {
-  return windowsCommands.plan(command, args, options.env);
-}
-function detach(command: string, args: readonly string[], options: SpawnOptions): ChildProcess {
-  const launch = plan(command, args, options);
-  return spawn(launch.command, launch.args, { ...options, ...settings, env: launch.env,
-    windowsVerbatimArguments: launch.windowsVerbatimArguments });
+const groupEntry = 'ALPACAWORK_GROUP_ENTRY';
+
+function detach(command: string, args: readonly string[], options: SpawnOptions, launchExternal?: string, serviceJob?: string): ChildProcess {
+  const cwd = options.cwd;
+  const launch = windowsCommands.plan(command, args, options.env, typeof cwd === 'string' ? cwd : cwd && fileURLToPath(cwd));
+  const env = windowsCommands.childEnvironment({ ...launch.env, [groupEntry]: '1',
+    [serviceJobEnvironment]: serviceJob }, {});
+  const argv = launchExternal
+    ? [launchExternal, launch.command, launch.windowsVerbatimArguments ? '1' : '0', ...launch.args]
+    : launch.args;
+  return spawn(launchExternal ? process.execPath : launch.command, argv, {
+    ...options, ...windowless, detached: true, env,
+    windowsVerbatimArguments: !launchExternal && launch.windowsVerbatimArguments,
+  });
 }
 
-function spawnGroup(command: string, args: readonly string[], options: SpawnOptions): ChildProcess {
-  const launch = plan(command, args, options);
-  const module = `import { createRequire } from 'node:module';
-    const koffi = createRequire(${JSON.stringify(pathToFileURL(koffiEntry()).href)})(${JSON.stringify(koffiEntry())});
-    const job = (${joinJob.toString()})(koffi, process.pid, ${jobName.toString()});
-    const api = (${stopEventApi.toString()})(koffi);
-    const listen = ${listenForStop.toString()};`;
-  if (Array.isArray(options.stdio) && options.stdio.includes('ipc')) {
-    if (launch.command.toUpperCase() !== process.execPath.toUpperCase())
-      throw new Error('Only a Node entry can receive a Run IPC channel');
-    // Node entries with IPC keep their original PID and channel. Relay only once the entry accepts SIGTERM.
-    const code = module + `
-      const watch = setInterval(() => {
-        if (!process.listenerCount('SIGTERM')) return;
-        clearInterval(watch);
-        const stop = listen(api, job, () => process.emit('SIGTERM'));
-        process.once('exit', () => stop.close(true));
-      }, 30).unref();`;
-    const preload = 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
-    return spawn(launch.command, ['--import', preload, ...launch.args], { ...options, ...settings, env: launch.env });
-  }
-  const bootstrap = module + `
-    const { spawn } = await import('node:child_process');
-    const [command, verbatim, ...argv] = process.argv.slice(1);
-    const child = spawn(command, argv, { stdio: 'pipe', windowsHide: ${windowless.windowsHide}, windowsVerbatimArguments: verbatim === '1' });
-    process.stdin.pipe(child.stdin);
-    child.stdin.on('error', error => {
-      if (!['EPIPE', 'ERR_STREAM_DESTROYED'].includes(error.code)) console.error(error);
-    });
-    child.stdout.pipe(process.stdout, { end: false });
-    child.stderr.pipe(process.stderr, { end: false });
-    const stop = listen(api, job, () => { process.stdin.unpipe(child.stdin); child.stdin.end(); });
-    child.once('error', error => { console.error(error); process.exitCode = 1; });
-    let drain;
-    child.once('exit', () => {
-      // A detached grandchild may keep these pipes open. Give the exited command's output time to
-      // finish, then let the bootstrap exit and its Job close even if those handles were inherited.
-      drain = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, 500).unref();
-    });
-    child.once('close', code => {
-      clearTimeout(drain);
-      process.stdin.pause();
-      stop.close(true);
-      process.exitCode = code ?? 1;
-    });`;
-  return spawn(process.execPath, ['--input-type=module', '--eval', bootstrap, '--', launch.command,
-    launch.windowsVerbatimArguments ? '1' : '0', ...launch.args], { ...options, ...settings, env: launch.env });
+export function runExternalCommand(): void {
+  windowsRun.enterGroup();
+  const [command, verbatim, ...args] = process.argv.slice(2);
+  if (!command || (verbatim !== '0' && verbatim !== '1')) throw new Error('Expected a Windows command plan');
+  const child = spawn(command, args, { stdio: 'inherit', windowsVerbatimArguments: verbatim === '1' });
+  child.once('error', error => { console.error(error); process.exitCode = 1; });
+  child.once('exit', code => { process.exitCode = code ?? 1; });
 }
 
 const CLAIMED = 'manager-lock-claimed', ACCEPTED = 'manager-lock-accepted';
@@ -96,18 +63,38 @@ function groupName(group: ProcessGroup): string {
 }
 
 export const windowsRun: HostAdapter['run'] = {
-  spawnDetached: detach,
-  spawnGroup,
-  inEnclosingJob,
+  spawnGroup(command, args, options, entry) {
+    const child = entry?.nodeEntry
+      ? detach(process.execPath, [entry.nodeEntry, ...args], options)
+      : detach(command, args, options, entry?.externalEntry);
+    return captureGroup(child, this.started);
+  },
+  enterGroup(stop) {
+    const group = { pid: process.pid, started: started(process.pid) };
+    if (process.env[groupEntry] !== '1') return group;
+    delete process.env[groupEntry];
+    const serviceJob = process.env[serviceJobEnvironment];
+    delete process.env[serviceJobEnvironment];
+    if (serviceJob && inJob(serviceJob)) throw new Error('Run manager still belongs to the scheduled service Job');
+    // Allocate the console before joining the Job so its OS host can live until this entry exits.
+    attachHiddenConsole();
+    const job = joinJob();
+    if (stop) {
+      const listener = listenForStop(job.slice('Local\\'.length), stop);
+      process.once('exit', () => listener.close(true));
+    }
+    return group;
+  },
   groupAlive(group) {
     if (group.started === null) return false;
     return Boolean(jobMembers(groupName(group))?.length) || started(group.pid) === group.started;
   },
   requestStop(group) {
-    if (group.started === null) return false;
-    const request = requestWindowsStop(groupName(group));
-    request?.close();
-    return request !== null;
+    if (!this.groupAlive(group)) return 'gone';
+    const request = requestWindowsStop(groupName(group).slice('Local\\'.length));
+    if (!request) return this.groupAlive(group) ? 'unavailable' : 'gone';
+    request.close();
+    return 'requested';
   },
   forceStop(group) {
     if (group.started === null) return false;
@@ -121,7 +108,7 @@ export const windowsRun: HostAdapter['run'] = {
   },
   async transferManagerLock(command, args, options, lock) {
     releaseForTransfer(lock);
-    const child = detach(command, args, { ...options, stdio: managerStdio(options, lock, true) });
+    const child = detach(command, args, { ...options, stdio: managerStdio(options, lock, true) }, undefined, process.env[serviceJobEnvironment]);
     try {
       await handshake(child, CLAIMED, () => {});
       await new Promise<void>((resolve, reject) => child.send(ACCEPTED, error => error ? reject(error) : resolve()));
@@ -134,22 +121,11 @@ export const windowsRun: HostAdapter['run'] = {
     await handshake(process, ACCEPTED, () => process.send!(CLAIMED));
     process.disconnect!();
   },
-  signalGroup(pid, signal) {
-    const group = { pid, started: started(pid) };
-    if (signal === 0) return this.groupAlive(group);
-    if (signal === 'SIGTERM') return this.requestStop(group);
-    if (signal === 'SIGKILL') return this.forceStop(group);
-    throw new Error(`Unsupported Windows group signal: ${signal}`);
+  groupProcesses(group) {
+    if (group.started === null) return [];
+    return jobMembers(groupName(group)) ?? (started(group.pid) === group.started ? [group.pid] : []);
   },
-  groupMembers(group) {
-    const scope = runningJob(group);
-    const members = scope === null ? (started(group) === null ? [] : [group]) : jobMembers(scope) ?? [];
-    return members.map(pid => ({ pid, pgid: group, state: 'R', command: '' }));
-  },
-  async stopUnitOthers(recorded) {
-    if (!recorded || !recorded.ours(recorded.scope) || recorded.scope === runningJob(process.pid)) return false;
-    return stopJob(recorded.scope);
-  },
+  cleanupManagerScope: async () => false,
   bootId,
   scope: runningJob,
   started: pid => observable(() => started(pid)),
@@ -164,12 +140,22 @@ export const windowsRun: HostAdapter['run'] = {
   },
   environment: [],
   processes() {
-    // The process DACL filters protected and other users' processes. The command line is read from
-    // the same process handle that established liveness, so PID reuse cannot substitute text here.
-    return processSnapshot().flatMap(({ pid }) => {
-      const command = observable(() => withProcess(pid, QUERY_AND_WAIT, handle =>
-        creation(handle) === null ? null : commandLine(handle)));
-      return command ? [{ pid, command }] : [];
+    const own = currentUserSid();
+    return processSnapshot().flatMap(({ pid }): HostProcess[] => {
+      const unreadable: HostProcess[] = [{ pid, command: '', unreadable: true }];
+      try {
+        return withProcess(pid, QUERY_AND_WAIT, handle => {
+          if (creation(handle) === null) return [];
+          try {
+            if (processOwner(handle) !== own) return [];
+            const command = commandLine(handle);
+            return command === null ? unreadable : [{ pid, command }];
+          } catch { return unreadable; }
+        }) ?? [];
+      } catch (error) {
+        if (hasCode(error, 'EACCES')) return unreadable;
+        throw error;
+      }
     });
   },
 };

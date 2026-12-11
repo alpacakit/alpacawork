@@ -21,7 +21,7 @@ import { RESTORE_HEADER, recoveryIdentitySchema } from '@alpacawork/contract/rec
 import { taskFileRoute } from '@alpacawork/contract/task-file-route';
 import { CLI_EXIT_CODE, defaultPolicy, failureExitCode, openBrowser } from '@alpacawork/cli-kit';
 import { DEFAULT_SERVER_ORIGIN } from '@alpacawork/contract/default-server';
-import { errorBody, parseInput, PROBLEM_CODE, Problem } from '@alpacawork/core';
+import { errorBody, platform, parseInput, PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { operationId, writeAttempt } from './write-attempt.js';
 import { actorHeaders, LostAnswer, RemoteProblem, prepareRequest, request, requestBytes } from './transport.js';
 import { automationProgramCommands } from '@alpacawork/contract/command-access';
@@ -225,6 +225,7 @@ async function execute(spec: RemoteCommand, input: Record<string, unknown>, { or
 }
 
 export async function main(args = process.argv.slice(2), local: { server?: string } = {}): Promise<number> {
+  platform.run.enterGroup(() => { process.exitCode = 143; });
   const own = appRoot(import.meta.url);
   try {
     if (args.length === 1 && (args[0] === 'version' || args[0] === '--version')) {

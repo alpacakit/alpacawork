@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { platform } from './dist/index.js';
+import { serviceEventName } from './dist/platform/windows-service.js';
+import { scheduledServeEvent } from './dist/platform/windows-service-launcher.js';
 
 const [action, path, extra] = process.argv.slice(2);
 const write = value => writeFileSync(path, value);
@@ -14,6 +16,7 @@ if (action === 'lock') {
   process.send({ locked });
   setInterval(() => {}, 1000);
 } else if (action === 'manager') {
+  platform.run.enterGroup(() => process.exit(0));
   if (extra) {
     writeFileSync(extra + '.entered', 'ready to claim');
     while (!existsSync(extra)) await delay(5);
@@ -22,15 +25,26 @@ if (action === 'lock') {
   write('owned');
   setInterval(() => {}, 1000);
 } else if (action === 'tree' || action === 'child') {
+  if (action === 'tree') {
+    platform.run.enterGroup(() => writeFileSync(path + '.requested', 'event'));
+    if (extra === 'console') {
+      const consoleChild = spawn(process.execPath, [fileURLToPath(import.meta.url), 'console-parent', path], { stdio: 'ignore' });
+      consoleChild.unref();
+    }
+    if (extra === 'stdio') {
+      process.stdin.once('data', data => process.stdout.write(data));
+    }
+  }
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url), action === 'tree' ? 'child' : 'grandchild', path],
     { detached: true, windowsHide: true, stdio: 'ignore' });
   child.unref();
-  if (action === 'tree') {
-    process.stdin.resume();
-    process.stdin.once('end', () => writeFileSync(path + '.requested', 'EOF'));
-  }
   writeFileSync(path + '.' + action, String(process.pid));
   setInterval(() => {}, 1000);
+} else if (action === 'console-parent') {
+  spawn(process.execPath, [fileURLToPath(import.meta.url), 'console', path], { stdio: 'ignore' });
+} else if (action === 'console') {
+  writeFileSync(path + '.console', String(process.pid));
+  setTimeout(() => {}, 800);
 } else if (action === 'grandchild') {
   writeFileSync(path + '.' + action, String(process.pid));
   setInterval(() => {}, 1000);
@@ -51,6 +65,7 @@ if (action === 'lock') {
     }, 350);
   }, 10);
 } else if (action === 'service') {
+  if (extra) process.env[scheduledServeEvent] = serviceEventName(extra);
   const managerRoot = process.env.TEST_MANAGER_ROOT;
   const unsubscribe = platform.service.onStop(async () => {
     if (managerRoot) await delay(250);
@@ -61,7 +76,7 @@ if (action === 'lock') {
     } finally { closeSync(completed); }
     unsubscribe(true);
     if (!managerRoot) clearInterval(keepAlive);
-  }, extra);
+  });
   const keepAlive = setInterval(() => {}, 1000);
   const failed = path + '.failed';
   if (managerRoot) {
@@ -70,14 +85,18 @@ if (action === 'lock') {
     const fd = openSync(lock, 'r+');
     try {
       if (!platform.files.tryLock(fd)) throw new Error('Cannot acquire the fixture manager lock');
-      const manager = await platform.run.transferManagerLock(process.execPath,
-        [fileURLToPath(import.meta.url), 'manager', join(managerRoot, 'owned')],
-        { cwd: managerRoot, stdio: 'ignore' }, fd, 'fixture');
-      writeFileSync(join(managerRoot, 'process'), JSON.stringify({ pid: manager.pid, birth: platform.run.started(manager.pid) }));
-      manager.unref();
+      const log = openSync(join(managerRoot, 'manager.log'), 'a');
+      try {
+        const manager = await platform.run.transferManagerLock(process.execPath,
+          [fileURLToPath(import.meta.url), 'manager', join(managerRoot, 'owned')],
+          { cwd: managerRoot, stdio: ['ignore', 'ignore', log] }, fd, 'fixture');
+        writeFileSync(join(managerRoot, 'process'), JSON.stringify({ pid: manager.pid, birth: platform.run.started(manager.pid) }));
+        manager.unref();
+      } finally { closeSync(log); }
     } finally { closeSync(fd); }
   }
   writeFileSync(path + '.launcher', String(process.ppid));
+  writeFileSync(path + '.entry', process.argv[1]);
   appendFileSync(path, String(process.pid) + '\n');
   if (process.send) process.send('listening');
   if (process.env.FAIL_SERVICE === 'always' || (process.env.FAIL_SERVICE === 'once' && !existsSync(failed))) {

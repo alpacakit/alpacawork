@@ -1,57 +1,75 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { koffi, pause, powerShell, systemExecutable, windowless } from './windows-native.js';
-import { listenForStop, requestWindowsStop, stopEventApi } from './windows-events.js';
+import { dirname, join, relative } from 'node:path';
+import { pause, powerShell, systemExecutable, windowless } from './windows-native.js';
+import { listenForStop, requestWindowsStop } from './windows-events.js';
 import { hasCode } from '../errors.js';
 import { windowsFiles } from './windows-files.js';
 import { windowsArgument, windowsCommands } from './windows-commands.js';
 import { windowsPaths, windowsUser } from './windows-user.js';
 import { validateService, type ServiceDefinition, type ServiceObservation } from './service-definition.js';
-import type { HostAdapter } from './types.js';
+import type { Environment, HostAdapter } from './types.js';
 import { readServiceFile, scheduledServeEvent, type ScheduledDefinition } from './windows-service-launcher.js';
+import { writePointer } from './files.js';
+import { readServiceState, serviceArtifacts } from './windows-service-state.js';
+import { joinJob, serviceJobEnvironment } from './windows-jobs.js';
 const taskName = (name: string) => {
   if (!/^[a-z0-9][a-z0-9_.-]*$/i.test(name)) throw new Error('Invalid scheduled task name');
   return name + '-' + windowsUser.owner();
 };
 const xml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-const restart = '<RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure>';
 const settings = {
   MultipleInstancesPolicy: 'IgnoreNew', DisallowStartIfOnBatteries: 'false', StopIfGoingOnBatteries: 'false',
   ExecutionTimeLimit: 'PT0S', AllowStartOnDemand: 'true', Enabled: 'true',
 };
+const definitionPath = (name: string, env: Environment) =>
+  join(env.XDG_CONFIG_HOME || join(windowsUser.home(), '.config'), 'alpacawork', 'services', taskName(name) + '.json');
+
 function serviceFiles(definition: ServiceDefinition) {
   validateService(definition, windowsPaths.isAbsolute);
-  const config = definition.environment.XDG_CONFIG_HOME || join(windowsUser.home(), '.config');
-  const base = join(config, 'alpacawork', 'services', taskName(definition.name));
-  const launcher = definition.launcher, dataPath = base + '.json', scriptPath = base + '.js';
-  if (!launcher || !windowsPaths.isAbsolute(launcher) ||
-      /[%"\x00-\x1f]/.test(definition.executable + launcher + definition.workingDirectory + dataPath))
+  const path = definitionPath(definition.name, definition.environment);
+  const { launcher } = serviceArtifacts(path);
+  if (!windowsPaths.isAbsolute(path) ||
+      /[%!"\x00-\x1f]/.test(definition.executable + launcher + definition.workingDirectory + path))
     throw new Error('Task Scheduler needs absolute launcher paths without quotes, percent signs or control characters');
-
-  const data: ScheduledDefinition = { ...definition, stopEvent: eventName(definition.name) };
-  const command = [definition.executable, launcher, dataPath].map(arg => windowsArgument(arg)).join(' ');
-  // Keep the wrapper ASCII and keep its exit status tied to the hidden process it starts.
-  const literal = JSON.stringify(command).replace(/[^\x00-\x7f]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
-  const script = `var shell = new ActiveXObject("WScript.Shell");\ntry { WScript.Quit(shell.Run(${literal}, ${windowless.showWindow}, true)); }\ncatch (error) { WScript.Quit(1); }\n`;
-  return { scriptPath, files: [{ path: dataPath, text: JSON.stringify(data) + '\n' }, { path: scriptPath, text: script }] };
+  const releases = definition.environment.ALPACAWORK_MANAGED_RELEASES;
+  const [separator, executable, ...args] = definition.args;
+  if (!releases || !windowsPaths.isAbsolute(releases) || separator !== '--' || !executable ||
+      !windowsPaths.contains(join(releases, 'current'), executable))
+    throw new Error('The scheduled service must name an entry under the current release');
+  const entry = relative(join(releases, 'current'), executable);
+  if (!entry.split(/[\\/]/).every(windowsPaths.validName)) throw new Error('Invalid scheduled service entry');
+  const data: ScheduledDefinition = { ...definition, args, entry, stopEvent: serviceEventName(definition.name) };
+  const actionArgs = '--headless ' + [definition.executable, launcher, path].map(arg => windowsArgument(arg)).join(' ');
+  return { path, text: JSON.stringify(data) + '\n', data, actionArgs };
 }
+
+function installLauncher(path: string, definition: ScheduledDefinition): void {
+  const releases = definition.environment.ALPACAWORK_MANAGED_RELEASES!;
+  const release = windowsFiles.releasePointer.read(join(releases, 'current'));
+  if (!release) throw new Error('The scheduled service has no current release');
+  const source = join(releases, release, dirname(definition.entry), 'windows-service-launcher.mjs');
+  const target = serviceArtifacts(path).launcher;
+  const text = readServiceFile(source);
+  if (readSaved(target) !== text) writePointer(target, text, windowsFiles);
+}
+
 function readSaved(path: string): string | null {
   try { return readServiceFile(path); }
   catch (error) { if (hasCode(error, 'ENOENT')) return null; throw error; }
 }
 function taskXml(definition: ServiceDefinition) {
   const sid = windowsUser.owner();
-  const entry = systemExecutable('wscript.exe');
-  const args = '/b /e:JScript ' + windowsArgument(serviceFiles(definition).scriptPath);
+  const entry = systemExecutable('conhost.exe');
+  const { actionArgs: args } = serviceFiles(definition);
   const options = Object.entries(settings).map(([key, value]) => `<${key}>${value}</${key}>`).join('');
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${sid}</UserId></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>${sid}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-  <Settings>${options}${restart}</Settings>
+  <Settings>${options}</Settings>
   <Actions Context="Author"><Exec><Command>${xml(entry)}</Command><Arguments>${xml(args)}</Arguments>
   <WorkingDirectory>${xml(definition.workingDirectory)}</WorkingDirectory></Exec></Actions>
 </Task>`;
@@ -116,15 +134,10 @@ function matches(definition: ServiceDefinition, observed: string): boolean {
       if ($actual.Actions.Exec.$field -cne $expected.Actions.Exec.$field) { exit 2 }
     }
     foreach ($node in $expected.Settings.ChildNodes) {
-      if ($node.Name -eq 'RestartOnFailure') {
-        if ($actual.Settings.RestartOnFailure.Interval -ne $node.Interval -or
-            $actual.Settings.RestartOnFailure.Count -ne $node.Count) { exit 2 }
-      } else {
-        $value=$actual.Settings.($node.Name)
-        # These two are also the scheduler defaults and may be omitted on export.
-        if (!$value -and $node.Name -in 'Enabled','AllowStartOnDemand') { continue }
-        if ($value -ne $node.InnerText) { exit 2 }
-      }
+      $value=$actual.Settings.($node.Name)
+      # These two are also the scheduler defaults and may be omitted on export.
+      if (!$value -and $node.Name -in 'Enabled','AllowStartOnDemand') { continue }
+      if ($value -ne $node.InnerText) { exit 2 }
     }
     if ($actual.Settings.RunOnlyIfIdle -eq 'true' -or $actual.Settings.RunOnlyIfNetworkAvailable -eq 'true') { exit 2 }`, env);
   if (result.status === 0) return true;
@@ -132,9 +145,9 @@ function matches(definition: ServiceDefinition, observed: string): boolean {
   throw new Error(`Cannot compare scheduled service definition: ${result.stderr.trim()}`);
 }
 
-function eventName(name: string): string {
+export function serviceEventName(name: string): string {
   const key = createHash('sha256').update(taskName(name).toLowerCase()).digest('hex');
-  return `Global\\alpacawork-service-${key}`;
+  return `alpacawork-service-${key}`;
 }
 function publishDefinition({ path, text }: { path: string; text: string }): void {
   const dir = dirname(path);
@@ -151,25 +164,30 @@ function publishDefinition({ path, text }: { path: string; text: string }): void
 
 export const windowsService: HostAdapter['service'] = {
   manager: 'Task Scheduler',
-  guidance(name) {
+  guidance(name, env = process.env) {
     const task = windowsCommands.quote(taskName(name));
-    return { inspect: `schtasks /Query /TN ${task} /XML`, start: `schtasks /Run /TN ${task}`,
+    const log = windowsCommands.quote(serviceArtifacts(definitionPath(name, env)).log);
+    return { inspect: `schtasks /Query /TN ${task} /XML\nif exist ${log} type ${log}`, start: `schtasks /Run /TN ${task}`,
       remove: `alpacawork stop\nschtasks /Delete /TN ${task} /F` };
   },
-  onStop(stop, name) {
-    const event = name ? eventName(name) : process.env[scheduledServeEvent];
+  onStop(stop) {
+    const event = process.env[scheduledServeEvent];
     if (!event) return () => {};
-    return listenForStop(stopEventApi(koffi()), event, stop).close;
+    process.env[serviceJobEnvironment] = joinJob('service');
+    return listenForStop(event, stop).close;
   },
-  requestStop(name) { return requestWindowsStop(eventName(name)); },
   observe(definition): ServiceObservation {
     const task = readTask(definition.name);
     if (task.state === 'unavailable') return { state: task.state, running: false, registrationStarts: false };
-    const files = serviceFiles(definition).files.map(file => ({ ...file, saved: readSaved(file.path) }));
-    if (task.state === 'absent') return { state: files.every(file => file.saved === null || file.saved === file.text) ? 'absent' : 'conflict',
+    const file = serviceFiles(definition), saved = readSaved(file.path);
+    if (task.state === 'absent') return { state: saved === null || saved === file.text ? 'absent' : 'conflict',
       running: false, registrationStarts: false };
-    return { state: files.every(file => file.saved === file.text) && task.enabled && matches(definition, task.xml) ? 'matching' : 'conflict',
-      running: task.running, registrationStarts: false };
+    const matching = saved === file.text && task.enabled && matches(definition, task.xml);
+    const artifacts = serviceArtifacts(file.path);
+    const outcome = matching && !task.running ? readServiceState(artifacts.state) : null;
+    const failure = outcome?.phase === 'exhausted' && outcome.lastExitCode !== null
+      ? { restarts: outcome.restarts, exitCode: outcome.lastExitCode, log: artifacts.log } : undefined;
+    return { state: matching ? 'matching' : 'conflict', running: task.running, registrationStarts: false, ...(failure && { failure }) };
   },
   known(name) {
     const task = readTask(name);
@@ -182,7 +200,9 @@ export const windowsService: HostAdapter['service'] = {
     try {
       const path = join(directory, 'task.xml');
       writeFileSync(path, '\uFEFF' + taskXml(definition), { flag: 'wx', encoding: 'utf16le' });
-      for (const file of serviceFiles(definition).files) publishDefinition(file);
+      const file = serviceFiles(definition);
+      publishDefinition(file);
+      installLauncher(file.path, file.data);
       const result = schtasks('Create', definition.name, '/XML', path);
       if (result.status !== 0) {
         console.error(taskXmlText(result.stderr).trim());
@@ -195,14 +215,19 @@ export const windowsService: HostAdapter['service'] = {
     const state = this.observe(definition);
     if (state.state !== 'absent' &&
         (state.state !== 'matching' || state.running || schtasks('Delete', definition.name, '/F').status !== 0)) return false;
-    for (const { path } of serviceFiles(definition).files) {
+    const { path: file } = serviceFiles(definition);
+    for (const path of [file, ...Object.values(serviceArtifacts(file))]) {
       try { unlinkSync(path); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
     }
     return true;
   },
   start(definition) {
     const state = this.observe(definition);
-    return state.state === 'matching' && (state.running || schtasks('Run', definition.name).status === 0);
+    if (state.state !== 'matching') return false;
+    if (state.running) return true;
+    const file = serviceFiles(definition);
+    installLauncher(file.path, file.data);
+    return schtasks('Run', definition.name).status === 0;
   },
   stop(service) {
     const name = typeof service === 'string' ? service : service.name;
@@ -210,7 +235,8 @@ export const windowsService: HostAdapter['service'] = {
       const state = this.observe(service);
       if (state.state !== 'matching' && state.state !== 'absent') return false;
     }
-    const deadline = performance.now() + 15_000;
+    const forceAt = performance.now() + 12_000;
+    const deadline = forceAt + 8_000;
     let request: ReturnType<typeof requestWindowsStop> = null;
     let drainedAt = 0;
     let endIssued = false;
@@ -218,14 +244,15 @@ export const windowsService: HostAdapter['service'] = {
       while (performance.now() < deadline) {
         const task = readTask(name);
         if (task.state === 'unavailable') return false;
-        request ??= requestWindowsStop(eventName(name));
+        request ??= requestWindowsStop(serviceEventName(name));
         const running = task.state === 'present' && task.running;
         if (!running && !request?.listening()) return true;
-        // End only after serve has closed and confirmed the completion of its writes.
+        // Prefer the acknowledgement. End also bounds a serve that never finishes draining.
         if (request?.drained()) {
           drainedAt ||= performance.now();
         }
-        if (running && !endIssued && drainedAt && performance.now() - drainedAt >= 2000) {
+        const now = performance.now();
+        if (running && !endIssued && (now >= forceAt || drainedAt && now - drainedAt >= 2000)) {
           endIssued = true;
           const ended = schtasks('End', name);
           if (ended.status !== 0) {
@@ -241,8 +268,13 @@ export const windowsService: HostAdapter['service'] = {
     }
   },
   restart(service) {
-    return this.stop(service) && (typeof service === 'string'
-      ? schtasks('Run', service).status === 0 : this.start(service));
+    if (!this.stop(service)) return false;
+    if (typeof service !== 'string') return this.start(service);
+    const path = definitionPath(service, process.env);
+    const saved = readSaved(path);
+    if (saved === null) return false;
+    installLauncher(path, JSON.parse(saved));
+    return schtasks('Run', service).status === 0;
   },
-  restarts: () => 0,
+  restarts: (name, env = process.env) => readServiceState(serviceArtifacts(definitionPath(name, env)).state)?.restarts ?? 0,
 };

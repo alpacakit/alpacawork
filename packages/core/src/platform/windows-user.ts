@@ -1,8 +1,9 @@
 import { homedir } from 'node:os';
-import { lstatSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { win32 as path } from 'node:path';
-import { inspectPrivateFileFdWin32, restrictPrivateFileWin32, workspaceLocationIssueWin32 } from './windows-boundaries.js';
-import { native, powerShell, windowsError } from './windows-native.js';
+import { workspaceLocationIssueWin32 } from './windows-boundaries.js';
+import { native, windowsError } from './windows-native.js';
+import { currentToken, currentUserSid, inspectPrivateFileFd, ownsWindowsFile, restrictPrivateFile } from './windows-security.js';
 import type { HostAdapter } from './types.js';
 
 const reserved = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)$/i;
@@ -47,52 +48,16 @@ export const windowsPaths: HostAdapter['paths'] = {
   },
 };
 
-let sid: string | undefined;
-function owner(): string {
-  if (sid) return sid;
-  const result = powerShell('[Security.Principal.WindowsIdentity]::GetCurrent().User.Value');
-  const value = result.stdout.trim();
-  if (result.status !== 0 || !/^S-1-(?:[0-9]+-)*[0-9]+$/.test(value))
-    throw new Error(`Cannot determine Windows user: ${result.stderr.trim()}`);
-  return sid = value;
-}
-
 export const windowsUser: HostAdapter['user'] = {
   home: (env = process.env) => env === process.env
     ? homedir()
     : env.USERPROFILE || (env.HOMEDRIVE && env.HOMEPATH ? `${env.HOMEDRIVE}${env.HOMEPATH}` : '') || homedir(),
-  owner,
-  // Only ordinary medium-integrity interactive callers may exercise local Run authority.
+  owner: currentUserSid,
   isSandboxed() {
-    const result = powerShell(`
-      $groups = whoami.exe /groups /fo csv /nh | ConvertFrom-Csv -Header Name,Type,SID,Attributes
-      if ($LASTEXITCODE -ne 0) { exit 1 }
-      if (!($groups.SID -contains 'S-1-16-8192') -and !($groups.SID -contains 'S-1-16-8448')) { exit 2 }`);
-    if (result.status === 0) return false;
-    if (result.status === 2) return true;
-    throw new Error('Cannot determine Windows process integrity level');
+    const { appContainer, integrity } = currentToken();
+    return appContainer || integrity < 8192;
   },
-  owns(value, policy = {}) {
-    const stat = lstatSync(value);
-    if (stat.isSymbolicLink() || (policy.directory && !stat.isDirectory())) return false;
-    const result = powerShell(`
-      $acl=Get-Acl -LiteralPath $env:ALPACAWORK_ACL_PATH
-      if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $env:ALPACAWORK_ACL_OWNER) { exit 2 }
-      $raw=[Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(),0)
-      if ($null -eq $raw.DiscretionaryAcl) { exit 2 }
-      $trusted=@($env:ALPACAWORK_ACL_OWNER,'S-1-5-18','S-1-5-32-544')
-      foreach ($ace in $raw.DiscretionaryAcl) {
-        if (([int]$ace.AceFlags -band 8) -ne 0 -or $ace.AceQualifier -eq 'AccessDenied') { continue }
-        if ($ace.AceQualifier -ne 'AccessAllowed') { exit 2 }
-        if ($trusted -notcontains $ace.SecurityIdentifier.Value -and ($ace.AccessMask -band [int]$env:ALPACAWORK_ACL_MASK)) { exit 2 }
-      }`, { ...process.env, ALPACAWORK_ACL_PATH: value, ALPACAWORK_ACL_OWNER: windowsUser.owner(),
-      // Write data, append, write extended attributes/attributes, delete, change permissions, take ownership,
-      // and generic access bits. A private file also excludes independent read and execute access.
-      ALPACAWORK_ACL_MASK: String(policy.private ? -1 : 0x500d0156) });
-    if (result.status === 2) return false;
-    if (result.status !== 0) throw new Error(`Cannot inspect the Windows DACL: ${result.stderr.trim()}`);
-    return true;
-  },
-  restrictPrivate: restrictPrivateFileWin32,
-  inspectPrivateFile: inspectPrivateFileFdWin32,
+  owns: ownsWindowsFile,
+  restrictPrivate: restrictPrivateFile,
+  inspectPrivateFile: inspectPrivateFileFd,
 };

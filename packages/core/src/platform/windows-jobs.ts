@@ -1,28 +1,27 @@
 import { native, kernel32, windowsError, type Handle } from './windows-native.js';
 import { creation, QUERY_AND_WAIT, withProcess } from './windows-processes.js';
 
-// This function also runs in the Node bootstrap, before any Run code or descendants can execute.
-export function joinJob(koffi: typeof import('koffi'), pid: number, name: (pid: number, start: bigint) => string) {
-  const dll = koffi.load('kernel32.dll');
-  const self = dll.func('intptr_t GetCurrentProcess()')();
-  const lastError = dll.func('uint32_t GetLastError()');
-  const check = (value: Handle, operation: string) => {
-    if (!value) throw new Error(`${operation}: Windows error ${lastError()}`);
-    return value;
-  };
-  const start = Buffer.alloc(8), exit = Buffer.alloc(8), kernel = Buffer.alloc(8), user = Buffer.alloc(8);
-  check(dll.func('int GetProcessTimes(intptr_t, void *, void *, void *, void *)')(self, start, exit, kernel, user), 'GetProcessTimes');
-  const job = check(dll.func('intptr_t CreateJobObjectW(void *, str16)')(null, name(pid, start.readBigUInt64LE())), 'CreateJobObjectW');
+export const serviceJobEnvironment = 'ALPACAWORK_SERVICE_JOB';
+
+/** The process owns its Job handle for its lifetime, including abrupt exits. */
+export function joinJob(role: 'run' | 'service' = 'run'): string {
+  const win = api ??= load();
+  const self = win.self(), start = creation(self);
+  if (start === null) throw new Error('Cannot establish Job owner identity');
+  const name = jobName(process.pid, start);
+  const job = win.create(null, name);
+  if (!job) throw windowsError('CreateJobObjectW');
   try {
-    if (lastError() === 183) throw new Error('A Job already exists for this process incarnation');
-    const limits = Buffer.alloc(144); // JOBOBJECT_EXTENDED_LIMIT_INFORMATION x64
-    limits.writeUInt32LE(0x2000, 16); // KILL_ON_JOB_CLOSE; no descendant may break away.
-    check(dll.func('int SetInformationJobObject(intptr_t, int, const void *, uint32_t)')(job, 9, limits, limits.length), 'SetInformationJobObject');
-    check(dll.func('int AssignProcessToJobObject(intptr_t, intptr_t)')(job, self), 'AssignProcessToJobObject');
-    // The bootstrap owns the only persistent handle. The OS closes it on exit, including a crash.
-    return name(pid, start.readBigUInt64LE());
+    if (kernel32().error() === 183) throw new Error('A Job already exists for this process incarnation');
+    const limits = Buffer.alloc(144); // JOBOBJECT_EXTENDED_LIMIT_INFORMATION on x64
+    const killOnClose = 0x2000, silentBreakaway = 0x1000;
+    // A service owns its lifetime; its detached Run managers own theirs.
+    limits.writeUInt32LE(killOnClose | (role === 'service' ? silentBreakaway : 0), 16);
+    if (!win.set(job, 9, limits, limits.length)) throw windowsError('SetInformationJobObject');
+    if (!win.assign(job, self)) throw windowsError('AssignProcessToJobObject');
+    return name;
   } catch (error) {
-    dll.func('int CloseHandle(intptr_t)')(job);
+    kernel32().close(job);
     throw error;
   }
 }
@@ -35,6 +34,9 @@ let api: ReturnType<typeof load> | undefined;
 function load() {
   const dll = native('kernel32.dll');
   return {
+    create: dll.func('intptr_t CreateJobObjectW(void *, str16)'),
+    set: dll.func('int SetInformationJobObject(intptr_t, int, const void *, uint32_t)'),
+    assign: dll.func('int AssignProcessToJobObject(intptr_t, intptr_t)'),
     open: dll.func('intptr_t OpenJobObjectW(uint32_t, int, str16)'),
     terminate: dll.func('int TerminateJobObject(intptr_t, uint32_t)'),
     inJob: dll.func('int IsProcessInJob(intptr_t, intptr_t, _Out_ int *)'),
@@ -83,10 +85,10 @@ export function runningJob(pid: number): string | null {
   });
 }
 
-export function inEnclosingJob(pid = process.pid): boolean {
-  const win = api ??= load(), result = [0];
-  if (!win.inJob(win.self(), 0, result)) throw windowsError('IsProcessInJob');
-  if (!result[0]) return false;
-  // NULL queries the current process's immediate Job, including membership in its nested Jobs.
-  return pid === process.pid || members(0).includes(pid);
+export function inJob(name: string): boolean {
+  return withJob(name, 4, job => {
+    const win = api ??= load(), result = [0];
+    if (!win.inJob(win.self(), job, result)) throw windowsError('IsProcessInJob');
+    return Boolean(result[0]);
+  }) ?? false;
 }

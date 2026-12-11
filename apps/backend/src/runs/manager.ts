@@ -29,10 +29,10 @@ function localStop(root: string, launch: LaunchSnapshot): string | null {
   }
   return null;
 }
-export async function manageRun(root: string, id: string, attempt: string): Promise<void> {
-  await observeRun(root, id, attempt);
+export async function manageRun(root: string, id: string, attempt: string, stop?: AbortSignal): Promise<void> {
+  await observeRun(root, id, attempt, stop);
 }
-async function observeRun(root: string, id: string, attempt: string): Promise<void> {
+async function observeRun(root: string, id: string, attempt: string, externalStop?: AbortSignal): Promise<void> {
   await platform.run.receiveManagerLock();
   const snapshot = readLaunch(root, id, attempt), identity = identityOf(snapshot);
   // Serve reserves a coordinator's turn, and only it, without a Run credential; this process reads no Run record.
@@ -56,7 +56,7 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
   let nextCommand = 1;
   const observeStop = (commands: RunCommand[]) => {
     const stop = commands.find(c => c.type === 'stop'), local = localStop(root, snapshot);
-    if (cause === null && (stop || local)) {
+    if (cause === null && (stop || local || externalStop?.aborted)) {
       cause = 'stopped'; journal.append('stop_observed', { reason: cause, commandId: stop?.commandId ?? local });
     }
     for (const command of commands) if (command.type === 'cancel-input' && command.inputId) cancelled.add(command.inputId);
@@ -124,9 +124,9 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
     attemptInput(inputId, instructionRunId, text);
     if (!open.write(instructionRunId, text, inputId, compaction)) notSent(inputId);
   };
-  const group = processIdentity(child.pid!);
+  const { group } = launched;
   try {
-    journal.append('started', group);
+    journal.append('started', { ...group, bootId: own.bootId, group: group.pid, scope: platform.run.scope(group.pid) });
     // The compaction the launch carries goes with the initial input, the only one no turn can be running before.
     transfer(channel, snapshot.initialInputId, id, snapshot.prompt, snapshot.compaction ?? null);
     let session = snapshot.invocation.session?.id ?? null, finished = false;
@@ -191,7 +191,7 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
     }
     groupSettled = true;
     // Nothing this Run started outlives it, including commands that left the agent's group but stayed in its unit.
-    const unitLeft = await platform.run.stopUnitOthers(); unitSettled = true;
+    const unitLeft = await platform.run.cleanupManagerScope(); unitSettled = true;
     journal.append('exited', exit);
     for (const [inputId, state] of observedInputs) if (state === 'attempted') {
       journal.append('input_uncertain', { inputId, receipt: { evidence: 'process_ended_without_receipt' } });
@@ -214,7 +214,7 @@ async function observeRun(root: string, id: string, attempt: string): Promise<vo
       if (termination) await termination;
       else await terminateAgent(group);
     } catch (error) { cleanupErrors.push(error); }
-    if (!unitSettled) try { await platform.run.stopUnitOthers(); }
+    if (!unitSettled) try { await platform.run.cleanupManagerScope(); }
     catch (error) { cleanupErrors.push(error); }
     if (failed) finishActivity('failed');
     if (cleanupErrors.length) {

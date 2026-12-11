@@ -1,20 +1,24 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { closeSync, constants, readFileSync } from 'node:fs';
+import { closeSync, constants, readFileSync, writeSync } from 'node:fs';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { hasCode } from '../errors.js';
+import { releaseName } from './files.js';
 import { validateService, type ServiceDefinition } from './service-definition.js';
 import { windowsCommands } from './windows-commands.js';
-import { listenForStop, requestWindowsStop, stopEventApi } from './windows-events.js';
+import { listenForStop, requestWindowsStop } from './windows-events.js';
 import { windowsFiles } from './windows-files.js';
-import { koffi, windowless } from './windows-native.js';
+import { loadReleaseNativeRuntime, windowless } from './windows-native.js';
 import { watchParentProcess } from './windows-processes.js';
+import { readLauncherInput, readServiceState, serviceArtifacts, writeServiceState, type ServiceState } from './windows-service-state.js';
 import { windowsPaths } from './windows-user.js';
 
 export const scheduledServeEvent = 'ALPACAWORK_SCHEDULED_SERVICE';
 const retryIntervalMs = 5000;
-const maxRetries = 3;
+const maxRetries = 5;
+const stableMs = 60_000;
 const orphanGraceMs = 4000;
 
 export function readServiceFile(path: string): string {
@@ -22,28 +26,45 @@ export function readServiceFile(path: string): string {
   try { return readFileSync(fd, 'utf8'); } finally { closeSync(fd); }
 }
 
-export type ScheduledDefinition = ServiceDefinition & { stopEvent: string };
+export type ScheduledDefinition = ServiceDefinition & { stopEvent: string; entry: string };
 
 export async function launchScheduledService(path: string): Promise<number> {
-  const wrapper = watchParentProcess();
-  if (!wrapper) return 0;
-  try { return await supervise(path, wrapper); } finally { wrapper.close(); }
+  const definition: ScheduledDefinition = JSON.parse(readLauncherInput(path, 256 * 1024));
+  validateService(definition, windowsPaths.isAbsolute);
+  const releases = definition.environment.ALPACAWORK_MANAGED_RELEASES;
+  if (!releases || !windowsPaths.isAbsolute(releases) || !definition.entry.split(/[\\/]/).every(windowsPaths.validName))
+    throw new Error('Invalid scheduled service release location');
+  const pointer = join(releases, 'current');
+  const selected = releaseName(readLauncherInput(pointer, 255).replace(/\n$/, ''));
+  const release = join(releases, selected);
+  loadReleaseNativeRuntime(release);
+  const artifacts = serviceArtifacts(path);
+  const log = windowsFiles.openNoFollow(artifacts.log, constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND);
+  try {
+    const wrapper = watchParentProcess();
+    if (!wrapper) return 0;
+    try {
+      return await supervise(definition, join(release, definition.entry), artifacts.state, log, wrapper);
+    } catch (error) {
+      writeSync(log, String(error) + '\n');
+      throw error;
+    } finally { wrapper.close(); }
+  } finally { closeSync(log); }
 }
 
-async function supervise(path: string, wrapper: NonNullable<ReturnType<typeof watchParentProcess>>): Promise<number> {
-  const definition: ScheduledDefinition = JSON.parse(readServiceFile(path));
-  validateService(definition, windowsPaths.isAbsolute);
-  if (!/^Global\\alpacawork-service-[a-f0-9]{64}$/.test(definition.stopEvent))
+async function supervise(definition: ScheduledDefinition, entry: string, statePath: string, log: number,
+  wrapper: NonNullable<ReturnType<typeof watchParentProcess>>): Promise<number> {
+  if (!/^alpacawork-service-[a-f0-9]{64}$/.test(definition.stopEvent))
     throw new Error('Invalid scheduled service stop event');
 
   const stopping = new AbortController();
-  const listener = listenForStop(stopEventApi(koffi()), definition.stopEvent, () => stopping.abort());
+  const listener = listenForStop(definition.stopEvent, () => stopping.abort());
   let attempt: { child: ChildProcess; event: string; request: ReturnType<typeof requestWindowsStop> } | undefined;
   let forceAt = Infinity;
   let monitorError: unknown;
   const monitor = setInterval(() => {
     try {
-      // Scheduler can end wscript while leaving this launcher and serve running.
+      // Scheduler can end conhost while leaving this launcher and serve running.
       if (forceAt === Infinity && wrapper.exited()) {
         forceAt = performance.now() + orphanGraceMs;
         stopping.abort();
@@ -65,20 +86,28 @@ async function supervise(path: string, wrapper: NonNullable<ReturnType<typeof wa
   }, 30).unref();
   const stopRequested = () => stopping.signal.aborted || listener.requested() || wrapper.exited();
   try {
-    for (let retries = 0; !stopRequested(); retries++) {
+    const previous = readServiceState(statePath);
+    const status: ServiceState = { phase: 'running', restarts: previous?.restarts ?? 0, lastExitCode: previous?.lastExitCode ?? null };
+    let failures = 0;
+    for (let first = true; !stopRequested(); first = false) {
+      if (!first) status.restarts++;
+      status.phase = 'running';
+      writeServiceState(statePath, status);
       const event = `${definition.stopEvent}-${randomUUID()}`;
-      const env = windowsCommands.childEnvironment({ ...process.env, ...definition.environment, [scheduledServeEvent]: event });
-      const child = spawn(definition.executable, definition.args, { cwd: definition.workingDirectory, env,
-        windowsHide: windowless.windowsHide, stdio: 'inherit' });
+      const env = windowsCommands.childEnvironment({ ...process.env, ...definition.environment,
+        [scheduledServeEvent]: event });
+      const began = performance.now();
+      const child = spawn(definition.executable, ['--', entry, ...definition.args], { cwd: definition.workingDirectory, env,
+        ...windowless, stdio: ['ignore', log, log] });
       attempt = { child, event, request: null };
 
-      let status: number;
+      let code: number;
       try {
-        const [code] = await once(child, 'exit');
-        status = code ?? 1;
+        const [exitCode] = await once(child, 'exit');
+        code = exitCode ?? 1;
       } catch (error) {
-        console.error(error);
-        status = 1;
+        writeSync(log, String(error) + '\n');
+        code = 1;
       } finally {
         // The acknowledgement may have arrived in the same tick as the exit.
         if (attempt.request?.drained()) listener.acknowledge();
@@ -87,11 +116,25 @@ async function supervise(path: string, wrapper: NonNullable<ReturnType<typeof wa
       }
 
       if (monitorError) throw monitorError;
-      if (stopRequested() || status === 0 || retries === maxRetries) return status;
-      try { await delay(retryIntervalMs, undefined, { signal: stopping.signal }); }
+      if (stopRequested() || code === 0) break;
+      if (performance.now() - began >= stableMs) failures = 0;
+      failures++;
+      status.lastExitCode = code;
+      if (failures > maxRetries) {
+        status.phase = 'exhausted';
+        writeSync(log, `Restart limit reached after ${failures} consecutive failures (exit code ${code}).\n`);
+        writeServiceState(statePath, status);
+        return code;
+      }
+      status.phase = 'retrying';
+      writeSync(log, `Serve exited with code ${code}. Restart ${failures} of ${maxRetries} scheduled.\n`);
+      writeServiceState(statePath, status);
+      try { await delay(Math.min(15_000, retryIntervalMs * 2 ** (failures - 1)), undefined, { signal: stopping.signal }); }
       catch (error) { if (!hasCode(error, 'ABORT_ERR')) throw error; }
     }
     if (monitorError) throw monitorError;
+    status.phase = 'stopped';
+    writeServiceState(statePath, status);
     return 0;
   } finally {
     clearInterval(monitor);

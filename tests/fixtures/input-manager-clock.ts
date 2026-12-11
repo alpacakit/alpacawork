@@ -3,10 +3,10 @@ import { platform } from '@alpacawork/core';
 import { fileURLToPath } from 'node:url';
 
 export function installInputManagerClock() {
-  const spawn = platform.run.spawnDetached;
-  platform.run.spawnDetached = (command, args, options) => spawn(command,
+  const spawn = platform.run.transferManagerLock;
+  platform.run.transferManagerLock = (command, args, options, lock, unit) => spawn.call(platform.run, command,
     args[0]?.endsWith('/run-manager.js')
       ? [fileURLToPath(new URL('./input-clock-manager.ts', import.meta.url)), ...args.slice(1)] : args,
-    options);
-  return () => { platform.run.spawnDetached = spawn; };
+    options, lock, unit);
+  return () => { platform.run.transferManagerLock = spawn; };
 }

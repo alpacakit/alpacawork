@@ -1,5 +1,5 @@
-/** One bounded POSIX process-group/pipe transport for managed npm operations. Never return diagnostics. */
-import { spawn } from 'node:child_process';
+/** One bounded process-group/pipe transport for managed npm operations. Never return diagnostics. */
+import { backendEntry } from '../app-paths.js';
 import { platform } from '@alpacawork/core';
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 export type NpmProcessFailure = 'aborted' | 'spawn_failed' | 'process_failed' | 'output_limit' | 'cleanup_failed';
@@ -18,30 +18,27 @@ export function npmArguments(request: { userConfig: string; globalConfig: string
 }
 export function runNpmProcess(request: { nodeExecutable: string; npmCli: string; args: string[]; cwd: string;
   environment: NodeJS.ProcessEnv; signal?: AbortSignal; maxStdoutBytes: number; maxFileBytes?: number }): Promise<NpmProcessResult> {
-  // ulimit is set before exec, so a streaming cache write cannot exhaust disk between polling ticks.
-  // The limit is given in POSIX 512-byte blocks. macOS /bin/sh is bash 3.2, which counts 1024-byte blocks even as sh,
-  // so use macOS's dash there; Linux /bin/sh (dash, or bash in POSIX mode) already counts 512-byte blocks.
-  const executable = request.maxFileBytes ? (process.platform === 'darwin' ? '/bin/dash' : '/bin/sh') : request.nodeExecutable;
-  const argv = request.maxFileBytes
-    ? ['-c', 'ulimit -f "$1" || exit 125; shift; exec "$@"', 'npm-file-limit', String(Math.floor(request.maxFileBytes / 512)),
-        request.nodeExecutable, request.npmCli, ...request.args]
-    : [request.npmCli, ...request.args];
   return new Promise(resolve => {
       if (request.signal?.aborted) { resolve({ ok: false, kind: 'aborted' }); return; }
-      let child;
+      let launched;
       try {
-        child = spawn(executable, argv, {
-          cwd: request.cwd, env: request.environment, shell: false, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-        });
+        const args = [request.npmCli, ...request.args];
+        const launch = request.maxFileBytes ? platform.commands.fileLimit(request.nodeExecutable, args, request.maxFileBytes)
+          : { command: request.nodeExecutable, args };
+        launched = platform.run.spawnGroup(launch.command, launch.args, {
+          cwd: request.cwd, env: request.environment, shell: false, stdio: ['ignore', 'pipe', 'pipe'],
+        }, { externalEntry: backendEntry('windows-run') });
       } catch { resolve({ ok: false, kind: 'spawn_failed' }); return; }
+      const { child, group } = launched;
+      const stdoutPipe = child.stdout!, stderrPipe = child.stderr!;
       const chunks: Buffer[] = [];
       let size = 0;
       let failure: NpmProcessFailure | undefined;
       let settled = false;
       let closeDeadline: ReturnType<typeof setTimeout> | undefined;
       const kill = () => {
-        if (child.pid !== undefined) {
-          try { platform.run.signalGroup(child.pid, 'SIGKILL'); }
+        if (group) {
+          try { platform.run.forceStop(group); }
           catch { failure = 'cleanup_failed'; }
         }
       };
@@ -58,16 +55,16 @@ export function runNpmProcess(request: { nodeExecutable: string; npmCli: string;
         if (size > request.maxStdoutBytes) { failure ??= 'output_limit'; terminate(); return; }
         if (!failure) chunks.push(chunk);
       };
-      child.stdout.on('data', onData);
+      stdoutPipe.on('data', onData);
       // Drain without retaining: npm error text can contain credentials, URLs and config values.
-      child.stderr.resume();
+      stderrPipe.resume();
       const onError = () => { failure ??= 'spawn_failed'; terminate(); };
       const onPipeError = () => { failure ??= 'process_failed'; terminate(); };
       const onExit = () => terminate();
       const onClose = (code: number | null) => finish(code);
       child.on('error', onError);
-      child.stdout.on('error', onPipeError);
-      child.stderr.on('error', onPipeError);
+      stdoutPipe.on('error', onPipeError);
+      stderrPipe.on('error', onPipeError);
       child.on('exit', onExit);
       child.once('close', onClose);
       const finish = (code: number | null, incomplete = false) => {
@@ -78,12 +75,12 @@ export function runNpmProcess(request: { nodeExecutable: string; npmCli: string;
         child.removeListener('exit', onExit);
         child.removeListener('error', onError);
         child.removeListener('close', onClose);
-        child.stdout.removeListener('data', onData);
-        child.stdout.removeListener('error', onPipeError);
-        child.stderr.removeListener('error', onPipeError);
+        stdoutPipe.removeListener('data', onData);
+        stdoutPipe.removeListener('error', onPipeError);
+        stderrPipe.removeListener('error', onPipeError);
         if (incomplete) {
           // Destroy only our read ends. This cannot prove that an escaped descendant stopped.
-          child.stdout.destroy(); child.stderr.destroy(); child.unref(); chunks.length = 0;
+          stdoutPipe.destroy(); stderrPipe.destroy(); child.unref(); chunks.length = 0;
           resolve({ ok: false, kind: 'cleanup_failed' }); return;
         }
         if (failure || request.signal?.aborted) { chunks.length = 0; resolve({ ok: false, kind: failure ?? 'aborted' }); return; }

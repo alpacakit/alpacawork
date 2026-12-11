@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { setTimeout as delay } from 'node:timers/promises';
-import { platform, processIdentity, redactSecrets } from '@alpacawork/core';
+import { bootIdentity, platform, processIdentity, redactSecrets } from '@alpacawork/core';
 import { automationOperations, type AutomationOperation } from '@alpacawork/contract/automation-program';
 import { backendEntry } from '../app-paths.js';
 import { terminateRecordedGroup } from '../runs/termination.js';
@@ -114,7 +114,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
     stopped: true, abortedBySignal: true, completedAt: Date.now(), timedOut: false, phase: 'trigger', exitCode: null, signal: null, outputTail: [], outcome: null,
   };
 
-  const child = platform.run.spawnGroup(process.execPath, [runner], {
+  const { child, group } = platform.run.spawnGroup(process.execPath, [runner], {
     cwd: launch.cwd,
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     env: {
@@ -157,8 +157,8 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
 
   child.once('spawn', () => {
     void Promise.resolve().then(async () => {
-      identity = processIdentity(child.pid!);
-      if (identity.started === null) throw new Error('Could not identify the automation runner');
+      if (!group?.started) throw new Error('Could not identify the automation runner');
+      identity = { ...group, scope: group.scope ?? null, group: group.pid, bootId: bootIdentity() };
       await callbacks.recordIdentity(identity);
       recorded.resolve(true);
     }).catch(() => {
