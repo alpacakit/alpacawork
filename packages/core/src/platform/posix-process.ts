@@ -2,7 +2,7 @@ import { managerLockDescriptor, managerStdio } from './manager-lock.js';
 import { execFileSync, spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { fstatSync } from 'node:fs';
 import { hasCode } from '../errors.js';
-import type { RunProcess, HostAdapter, SpawnedGroup } from './types.js';
+import type { RunProcess, HostAdapter, ProcessGroup, SpawnedGroup } from './types.js';
 
 /**
  * Zombies and exiting processes no longer execute. Darwin's ps marks an exiting process (P_WEXIT) with an `E`
@@ -75,6 +75,13 @@ export function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
     }
   }
 
+function sameGroup(group: ProcessGroup, started: HostAdapter['run']['started']): boolean {
+  if (group.started === null) return true;
+  // An owned group can still contain children after its leader exits.
+  const current = started(group.pid);
+  return current === null || current === group.started;
+}
+
 /**
  * A detached POSIX child leads a process group, which can outlive its manager. launchd stops only a job's own
  * process group, so on macOS this also outlives serve's job; `unit` has nothing more to do.
@@ -82,8 +89,8 @@ export function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
 export const posixRun: HostAdapter['run'] = {
   spawnGroup(command, args, options) { return captureGroup(spawnDetached(command, args, options), this.started); },
   groupAlive: group => signalGroup(group.pid, 0),
-  requestStop: group => signalGroup(group.pid, 'SIGTERM') ? 'requested' : 'gone',
-  forceStop: group => signalGroup(group.pid, 'SIGKILL'),
+  requestStop(group) { return sameGroup(group, this.started) && signalGroup(group.pid, 'SIGTERM') ? 'requested' : 'gone'; },
+  forceStop(group) { return sameGroup(group, this.started) && signalGroup(group.pid, 'SIGKILL'); },
   enterGroup() { return { pid: process.pid, started: this.started(process.pid) }; },
   transferManagerLock(command, args, options, lock, unit) {
     return spawnInheritedManager(spawnDetached, command, args, options, lock, unit);

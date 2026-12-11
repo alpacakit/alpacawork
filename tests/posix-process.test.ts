@@ -89,6 +89,21 @@ test('agent stop rejects a denied TERM with the live child and cause', async t =
   });
 });
 
+test('a group handle cannot stop a different process incarnation', async () => {
+  const { child, group } = posixRun.spawnGroup(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'], { stdio: 'ignore' });
+  const exited = once(child, 'exit');
+  try {
+    assert.ok(group?.started);
+    const stale = { ...group, started: 'different incarnation' };
+    assert.equal(posixRun.requestStop(stale), 'gone');
+    assert.equal(posixRun.forceStop(stale), false);
+    assert.ok(posixRun.groupAlive(group));
+  } finally {
+    if (child.pid) signalGroup(child.pid, 'SIGKILL');
+    await exited;
+  }
+});
+
 // After SIGKILL the group answers EPERM on macOS while its leader exits or waits as a zombie; ps tells which.
 // Signalling it must never read as refused until the leader is reaped.
 test('a killed group is never refused while its leader exits and waits to be reaped', async t => {
