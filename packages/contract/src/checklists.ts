@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TRIGGERS } from '@alpacawork/raw/reasons';
+import { takenReasonSchema, TRIGGERS } from '@alpacawork/raw/reasons';
 import { taskIdSchema } from './fields.js';
 import { agentNameSchema, runRoleSchema } from './run-contract.js';
 
@@ -253,7 +253,8 @@ export const checklistTimelineEntrySchema = z.discriminatedUnion('kind', [
     sourceId: z.string().optional(),
     id: z.string().min(1),
     at: timelineTime,
-    relation: z.enum(['run_request', 'member_request', 'parent_request', 'answer']),
+    relation: z.enum(['run_request', 'member_request', 'parent_request', 'answer', 'decision']),
+    decision: z.strictObject({ id: z.string(), source: z.string(), task: taskIdSchema, taken: takenReasonSchema }).optional(),
     run: z.string().min(1).nullable(),
     from: checklistTimelineActorSchema,
     to: checklistTimelineActorSchema.nullable().optional(),

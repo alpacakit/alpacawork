@@ -451,6 +451,10 @@
     },
     "checklist": {
       "afterThis": "この依頼の後",
+      "boundary": {
+        "afterNg": "NGの後",
+        "reopened": "やり直し"
+      },
       "clean": "未コミットの変更なし",
       "commit": "コミット {{commit}}",
       "dirty": "未コミットの変更あり",
@@ -458,7 +462,7 @@
       "event": {
         "added": "チェックリストに追加",
         "excluded": "対象外に変更",
-        "reopened": "未確認に変更"
+        "reopened": "やり直し"
       },
       "excluded": "対象外 {{n}}",
       "exit": "終了コード {{code}}",
@@ -473,9 +477,14 @@
       "howHereCommand": "このプロジェクトでは、次のコマンドで確認",
       "howLabel": "確認方法",
       "made": "このタスク専用のチェック",
+      "method": {
+        "review": "別のAI",
+        "self": "自己確認",
+        "test": "スクリプト"
+      },
       "ng": "NG {{n}}",
       "noCommit": "コミット不明",
-      "nth": "{{n}}回目の点検で {{what}}",
+      "nth": "結果 {{n}}：{{what}}",
       "ok": "OK {{ok}}/{{total}}",
       "pass": "合格条件",
       "passedBefore": "この依頼の前から OK（{{n}} 件）",
@@ -499,10 +508,11 @@
         "bodyUnknown": "本文の記録なし",
         "heading": "点検の経緯",
         "newestFirst": "新しい順",
-        "nthResult": "{{n}}回目 {{what}}",
+        "nthResult": "結果 {{n}} {{what}}",
         "oldestFirst": "古い順",
         "relation": {
           "answer": "回答",
+          "decision": "判断",
           "member_request": "依頼",
           "parent_request": "親タスクの指示",
           "run_request": "指示"
@@ -510,7 +520,6 @@
         "runStart": "実行開始",
         "show": "表示する",
         "source": "参照元",
-        "sourceUnknown": "参照元を確認できません",
         "skillsNone": "この実行では読み込みなし",
         "skillsNoneInPart": "記録の一部には無し",
         "skillsPartial": "記録の一部から",
@@ -522,7 +531,8 @@
         "countResults_other": "結果 {{count}}",
         "countSaid_other": "やりとり {{count}}",
         "countRuns_other": "実行 {{count}}",
-        "gapBefore": "{{n}}回目までの経緯",
+        "gapBefore": "結果 {{n}} までの経緯",
+        "gapBeforeResult": "この結果までの経緯",
         "gapBeforeEvent": "「{{what}}」までの経緯",
         "gapAfter": "その後の経緯",
         "gapAll": "これまでの経緯"
@@ -534,11 +544,16 @@
         "none": "チェックはすべてこの依頼の前から OK",
         "ok": "OK {{n}}"
       },
+      "uncounted": {
+        "earlier": "以前の確認・集計外",
+        "excluded": "対象外・集計外"
+      },
       "unchecked": "未確認 {{n}}",
       "unread": "チェックリストを読み込めませんでした",
       "via": {
         "api": "AI の報告（API）",
         "migration": "以前の完了条件から引き継ぎ",
+        "ng": "手動でNGを報告",
         "result": "AI の報告",
         "test": "試験を実行"
       }

@@ -486,6 +486,10 @@
     },
     "checklist": {
       "afterThis": "Depois desta solicitação",
+      "boundary": {
+        "afterNg": "Após reprovação",
+        "reopened": "Reaberta"
+      },
       "clean": "sem alterações sem commit",
       "commit": "commit {{commit}}",
       "dirty": "alterações sem commit",
@@ -508,6 +512,11 @@
       "howHereCommand": "Neste projeto, verificado com este comando",
       "howLabel": "Método de verificação",
       "made": "Só para esta tarefa",
+      "method": {
+        "review": "Outra IA",
+        "self": "Autoverificação",
+        "test": "Script"
+      },
       "ng": "Reprovadas {{n}}",
       "noCommit": "commit desconhecido",
       "nth": "Resultado {{n}}: {{what}}",
@@ -538,6 +547,7 @@
         "oldestFirst": "Mais antigo primeiro",
         "relation": {
           "answer": "Resposta",
+          "decision": "Decisão",
           "member_request": "Solicitação",
           "parent_request": "Solicitação do pai",
           "run_request": "Instrução"
@@ -545,7 +555,6 @@
         "runStart": "Início da execução",
         "show": "Mostrar",
         "source": "Origem",
-        "sourceUnknown": "Origem indisponível",
         "skillsNone": "nenhuma lida nesta execução",
         "skillsNoneInPart": "nenhuma na parte do registro lida",
         "skillsPartial": "com base em parte do registro",
@@ -564,6 +573,7 @@
         "countRuns_many": "{{count}} execuções",
         "countRuns_other": "{{count}} execuções",
         "gapBefore": "Até o #{{n}}",
+        "gapBeforeResult": "Até este resultado",
         "gapBeforeEvent": "Até “{{what}}”",
         "gapAfter": "Desde então",
         "gapAll": "Até agora"
@@ -575,11 +585,16 @@
         "none": "Todas as verificações já aprovadas",
         "ok": "Aprovadas {{n}}"
       },
+      "uncounted": {
+        "earlier": "Rodada anterior · fora da contagem",
+        "excluded": "Excluída · fora da contagem"
+      },
       "unchecked": "Não verificadas {{n}}",
       "unread": "Não foi possível carregar a lista de verificações",
       "via": {
         "api": "Informado pela IA (API)",
         "migration": "Trazida das condições de conclusão",
+        "ng": "Reprovação registrada manualmente",
         "result": "Informado pela IA",
         "test": "Executou o teste"
       }

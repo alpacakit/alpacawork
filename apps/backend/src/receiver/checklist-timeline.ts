@@ -15,6 +15,8 @@ import { readRunTally } from '../analysis/tally-file.js';
 import { tallyGroups } from '../analysis/usage-axes.js';
 import { runStepIndexOf, type ObservedSkillStep } from '../runs/run-steps.js';
 import type { TaskActor } from '@alpacawork/raw';
+import { citedResultDecisions } from '../control/result-decisions.js';
+import { readControl } from '../control/task-store.js';
 import { listedTurnBundle } from './history-turn-causes.js';
 import type { PublishedFrame } from './projection-contract.js';
 import type { ProjectedHistory } from './task-reads.js';
@@ -233,11 +235,21 @@ export async function checklistTimeline(
     const authority = source.kind === 'catalog' ? source.authority : source;
     if (authority?.kind === 'instruction') cited.add(authority.id);
   }
+  const parents = frame.records.ancestors(taskId);
+  const relatedSource = (id: string) => {
+    const source = listedTurnBundle(frame.records, id);
+    return source && (id === taskId || parents.includes(id) || frame.records.ancestors(id).includes(taskId)) ? source : undefined;
+  };
+  // The citation names an immutable decision that preceded it. A standalone decision may
+  // have no operation log row of its own, so read the cited records by their saved IDs.
+  const decisions = !cited.size ? [] : readControl(root, db => citedResultDecisions(db, [...cited]))
+    .filter(fact => relatedSource(fact.task));
   // A cause can refer to a request or answer recorded in another task.
+  const instructionIds = new Set([...cited, ...decisions.map(fact => fact.source)]);
   const sources = new Set([bundle]);
-  for (const id of cited) {
+  for (const id of instructionIds) {
     const owner = frame.records.logOwner(id) ?? frame.records.requestOwner(id);
-    const source = owner ? listedTurnBundle(frame.records, owner) : undefined;
+    const source = owner ? relatedSource(owner) : undefined;
     if (source) sources.add(source);
   }
   const actorOf = (author: TaskActor, sender?: string): ChecklistTimelineActor | null => {
@@ -247,12 +259,13 @@ export async function checklistTimeline(
     const place = source?.placements.find(each => each.id === author.placementId);
     if (!place || !source) return null;
     const fromRun = source.runs.find(each => each.id === sender && each.placementId === place.id);
-    const role = frame.records.ancestors(taskId).includes(source.task.id) ? 'parent'
+    const role = parents.includes(source.task.id) ? 'parent'
       : frame.records.ancestors(source.task.id).includes(taskId) ? 'child'
       : fromRun ? runActor(fromRun).role : place.responsible ? 'owner' : 'member';
     return { ...(fromRun ? runActor(fromRun) : { agent: place.profileKey }), role, task: source.task.id };
   };
 
+  const operationTexts = new Map<string, string>();
   for (const source of sources) {
     const id = source.task.id;
     const index = historyReads.turnRecords(frame, id);
@@ -265,7 +278,7 @@ export async function checklistTimeline(
       const recipient = index.recipient(request);
       const run = recipient ?? source.runs.find(each => each.requestId === request.id);
       const question = request.answersQuestion ?? logs.get(request.id)?.answers;
-      if (!(run && related.has(run.id)) && !cited.has(request.id) && !(question && related.has(questions.get(question) ?? ''))) continue;
+      if (!(run && related.has(run.id)) && !instructionIds.has(request.id) && !(question && related.has(questions.get(question) ?? ''))) continue;
       const from = actorOf(request.author, index.sender(request.id) ?? run?.caller?.run);
       if (!from) continue;
       const turn = index.jobOfRequest.get(request.id)?.turn;
@@ -290,9 +303,11 @@ export async function checklistTimeline(
       });
     }
     for (const entry of source.task.meta.log) {
+      const words = entry.description || entry.title;
+      if (instructionIds.has(entry.id) && words) operationTexts.set(entry.id, words);
       if (entry.kind !== 'answered' || !entry.questionId) continue;
       const run = related.get(questions.get(entry.questionId) ?? '');
-      if (!run && !cited.has(entry.id)) continue;
+      if (!run && !instructionIds.has(entry.id)) continue;
       const from = actorOf(entry.actor, entry.runId);
       if (!from) continue;
       const body = source.answerTexts[entry.id] ?? null;
@@ -300,6 +315,28 @@ export async function checklistTimeline(
       entries.push({
         kind: 'instruction', id: `ans:${entry.id}`, sourceId: entry.id, at: entry.at, relation: 'answer', run: run?.id ?? null,
         from, to: run ? runActor(run) : null, preview, more: body !== null && preview !== body, body, turnRef: null,
+      });
+    }
+  }
+  if (decisions.length) {
+    const instructions = new Map(entries.flatMap(entry => entry.kind === 'instruction' && entry.sourceId
+      ? [[entry.sourceId, entry] as const] : []));
+    for (const fact of decisions) {
+      const instruction = instructions.get(fact.source);
+      const decision = { id: fact.id, source: fact.source, task: fact.task, taken: fact.taken };
+      if (instruction && !instruction.decision) {
+        instruction.decision = decision;
+        continue;
+      }
+      const from: ChecklistTimelineActor | null = fact.actor === 'agent'
+        ? fact.actorPlacement === null ? null : actorOf({ kind: 'placement', placementId: fact.actorPlacement }, fact.actorRun ?? undefined)
+        : { role: fact.actor === 'user' ? 'user' : 'coordinator' };
+      if (!from) continue;
+      const body = fact.taken.note ?? operationTexts.get(fact.source) ?? null;
+      const preview = compactPreview(body ?? '');
+      entries.push({
+        kind: 'instruction', id: `decision:${fact.id}`, sourceId: fact.id, at: fact.at, relation: 'decision',
+        decision, from, run: fact.actorRun, body, preview, more: body !== null && body !== preview, turnRef: null,
       });
     }
   }
