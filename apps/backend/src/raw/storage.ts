@@ -91,12 +91,22 @@ export class FileWriter {
     const absolute = resolvedRoot(root);
     assertSupportedWorkspaceLocation(absolute);
     mkdirSync(absolute, { recursive: true, mode: 0o700 });
-    if (readdirSync(absolute).length !== 0)
+    const target = platform.paths.normalize(absolute);
+    if (dirname(target) === target) throw new Problem(PROBLEM_CODE.unsafePath, 'Filesystem root cannot be a task root', undefined,
+      { reason: { kind: 'filesystem_root_cannot_task_root' } });
+    if (readdirSync(target).length !== 0)
       throw new Problem(PROBLEM_CODE.invalidRoot, 'Workspace initialization requires an empty directory; existing bytes are preserved', undefined,
         { reason: { kind: 'workspace_initialization_requires_empty_directory' } });
-    mkdirSync(join(absolute, META_DIRECTORY), { mode: 0o700 });
-    platform.files.syncDirectory(absolute);
-    return new FileWriter(absolute);
+    try {
+      platform.user.restrictPrivate(target, { directory: true });
+    } catch (error) {
+      throw new Problem(PROBLEM_CODE.unsafePath,
+        `Cannot set owner-only permissions on workspace folder ${absolute}. Make sure it is a folder you own and can change permissions on, or choose a new empty folder you own`,
+        undefined, { reason: { kind: 'workspace_root_permissions_failed', path: absolute }, cause: error });
+    }
+    mkdirSync(join(target, META_DIRECTORY), { mode: 0o700 });
+    platform.files.syncDirectory(target);
+    return new FileWriter(target);
   }
   close() { if (this.lockFd >= 0) { closeSync(this.lockFd); this.lockFd = -1; } }
   regular(fd: number, info: Stats | BigIntStats = fstatSync(fd)) {
@@ -168,7 +178,7 @@ export class FileWriter {
     return this.exclusive(async () => {
       for (const directory of [this.root, this.meta]) {
         for (const { name } of this.entries(directory))
-          if (/^pending-[0-9a-f]{32}$/.test(name) || directory === this.meta && /^placement-[0-9a-f]{32}-draft$/.test(name))
+          if (/^pending-[0-9a-f]{32}$/.test(name))
             unlinkSync(join(directory, name));
       }
       return await run();
@@ -185,7 +195,8 @@ export class FileWriter {
     }
   }
   private writeExclusive(parent: string, name: string, data: Buffer) {
-    const fd = openSync(join(parent, name), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+    const file = join(parent, name);
+    const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
     try {
       let position = 0;
       while (position < data.length) {
@@ -197,6 +208,7 @@ export class FileWriter {
     } finally {
       closeSync(fd);
     }
+    platform.user.restrictPrivate(file);
   }
   /** Publish a completed new file in this workspace, with no replacement of any existing entry. */
   createFile(parent: string, name: string, data: Buffer): void {
@@ -210,7 +222,7 @@ export class FileWriter {
       this.checkpoint('before_replace');
       platform.files.publish(join(this.meta, temporary), join(parent, name));
       published = true;
-      try { unlinkSync(join(this.meta, temporary)); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
+      unlinkSync(join(this.meta, temporary));
       this.checkpoint('after_replace');
       platform.files.syncDirectory(parent); platform.files.syncDirectory(this.meta);
       if (!this.readAt(parent, name, data.length)?.equals(data)) throw new Error('New workspace file verification failed');
@@ -233,10 +245,7 @@ export class FileWriter {
   savePlacementIntent(id: string, data: Buffer): void {
     if (!/^[0-9a-f]{32}$/.test(id) || data.length > 16 * 1024)
       throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid placement intent', undefined, { reason: { kind: 'invalid_placement_intent' } });
-    const draft = `placement-${id}-draft`;
-    this.writeExclusive(this.meta, draft, data);
-    platform.files.replace(join(this.meta, draft), join(this.meta, `placement-${id}-journal`));
-    platform.files.syncDirectory(this.meta);
+    platform.files.writePrivate(join(this.meta, `placement-${id}-journal`), data);
   }
   removePlacementIntent(id: string): void {
     if (!/^[0-9a-f]{32}$/.test(id)) throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid placement intent ID', undefined, { reason: { kind: 'invalid_placement_intent_id' } });
@@ -265,7 +274,7 @@ export class FileWriter {
       if (before === null) {
         platform.files.publish(join(this.root, temp), join(this.root, path));
         published = true;
-        try { unlinkSync(join(this.root, temp)); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
+        unlinkSync(join(this.root, temp));
       } else {
         platform.files.replace(join(this.root, temp), join(this.root, path));
         published = true;

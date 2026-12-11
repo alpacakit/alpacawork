@@ -181,7 +181,7 @@ test('failed temporary cleanup retains both the publication fault and the cleanu
     const control = join(f.skills, '.alpacawork'), originalSync = fs.fsyncSync;
     let injected = false;
     const hook = t.mock.method(fs, 'fsyncSync', (fd: number) => {
-      const temporary = readdirSync(control).find(name => name.startsWith('receipt-') && name.endsWith('.tmp'));
+      const temporary = readdirSync(control).find(name => name.endsWith('.tmp'));
       if (!injected && temporary && inode(fs.fstatSync(fd)) === inode(fs.statSync(join(control, temporary)))) {
         injected = true;
         // Replacing only this test's temporary entry with a directory makes unlinkat fail.

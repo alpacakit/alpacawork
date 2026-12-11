@@ -31,7 +31,10 @@ export function validateNewWorkspace(root: string, env: Readonly<NodeJS.ProcessE
     { reason: { kind: 'installation_wsl_filesystem_refused' } });
   if (issue === 'wsl_filesystem_unknown') throw new Problem(PROBLEM_CODE.unsafePath,
     'Cannot determine WSL2 workspace filesystem', undefined, { reason: { kind: 'installation_wsl_filesystem_unknown' } });
-  assertSupportedWorkspaceLocation(root, env);
+}
+export function validateInstallationPath(path: string, env: Readonly<NodeJS.ProcessEnv>, check = platform.user.installationIssue): void {
+  validateNewWorkspace(path, env, check);
+  assertSupportedWorkspaceLocation(path, env);
 }
 function facts(request: Pick<WorkspaceRequest, 'env'>): InstallationFacts {
   const home = userHome(request.env);
@@ -44,8 +47,8 @@ function facts(request: Pick<WorkspaceRequest, 'env'>): InstallationFacts {
 export async function initializeInstallation(request: Omit<WorkspaceRequest, 'record' | 'intent'> & { language?: string; agentEnvironment?: InspectionEnvironment; detectedAgents?: readonly DetectedSetupAgent[] },
   store = new InstallationStore(installationPath(request.env)), check = platform.user.installationIssue) {
   // Check the user/config filesystem before the installation lock creates any directories.
-  validateNewWorkspace(userHome(request.env), request.env, check);
-  validateNewWorkspace(store.path, request.env, check);
+  validateInstallationPath(userHome(request.env), request.env, check);
+  validateInstallationPath(store.path, request.env, check);
   // The installation lock creates its missing parents, HOME among them, so HOME is checked before it.
   const environment = facts(request); assertProductDirectory(dirname(store.path), environment.home);
   return store.locked(async (record, publish) => {

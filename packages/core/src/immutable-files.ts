@@ -57,7 +57,7 @@ function publish(path: string, name: string, bytes: Buffer, limit: number, equal
     });
     try { platform.files.publish(temporary, join(path, name)); }
     catch (error) { if (!hasCode(error, 'EEXIST')) throw error; }
-    try { unlinkSync(temporary); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
+    unlinkSync(temporary);
     withResources(read => {
       const destination = openSync(join(path, name), constants.O_RDONLY);
       read.defer(() => closeSync(destination));

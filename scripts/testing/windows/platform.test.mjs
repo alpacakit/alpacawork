@@ -9,11 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { platform } from './dist/index.js';
+import { publishImmutable, readImmutable } from './dist/immutable-files.js';
+import { InstalledSkillsStore } from './dist/installed-skills.js';
 import { serviceEventName } from './dist/platform/windows-service.js';
 import { requestWindowsStop } from './dist/platform/windows-events.js';
 import { serviceFixture } from './service-fixture.mjs';
-import { publishImmutable, readImmutable } from './dist/immutable-files.js';
-import { InstalledSkillsStore } from './dist/installed-skills.js';
 
 const root = process.env.ALPACAWORK_WINDOWS_TEST_ROOT;
 assert(root && process.env.ALPACAWORK_WINDOWS_TEST_SID, 'Run this suite via the Windows workflow');
@@ -332,13 +332,65 @@ test('private file DACLs, close-before-unlink publication, and workspace locatio
   // Files in the fixture kit are owned by the admin runner, not this standard user.
   assert.equal(checkAccess(join(kit, 'package.json')), 'owner');
 
+  // writePrivate writes atomically with owner+SYSTEM-only DACL and replaces existing files.
+  const written = join(dir, 'private-write.json');
+  files.writePrivate(written, '{"step":1}\n');
+  assert.equal(readFileSync(written, 'utf8'), '{"step":1}\n');
+  assert.equal(checkAccess(written), 'ok');
+  files.writePrivate(written, '{"step":2}\n');
+  assert.equal(readFileSync(written, 'utf8'), '{"step":2}\n');
+  assert.equal(checkAccess(written), 'ok');
+
+  // restrictPrivate(dir, { directory: true }) applies inheritable owner+SYSTEM-only DACL so children stay private.
+  const privateDir = join(dir, 'private-ws');
+  mkdirSync(privateDir);
+  user.restrictPrivate(privateDir, { directory: true });
+  const inheritedChild = join(privateDir, 'child.txt');
+  writeFileSync(inheritedChild, 'secret');
+  assert.equal(checkAccess(inheritedChild), 'ok');
+
+  // restrictPrivate rejects a junction directly, while normalizing the junction first restricts the real target folder.
+  const linkedTarget = join(dir, 'linked-ws-real');
+  const linkedWs = join(dir, 'linked-ws-junction');
+  mkdirSync(linkedTarget);
+  files.linkDirectory(linkedTarget, linkedWs);
+  assert.throws(() => user.restrictPrivate(linkedWs, { directory: true }));
+  user.restrictPrivate(paths.normalize(linkedWs), { directory: true });
+  const linkedChild = join(linkedWs, 'child.txt');
+  writeFileSync(linkedChild, 'secret');
+  assert.equal(checkAccess(linkedChild), 'ok');
+
+  // user.home returns the same value for cloned env objects as for process.env.
+  assert.equal(user.home({ ...process.env }), user.home());
+
+  // Windows host naming rules reject reserved names, forbidden chars, and trailing dots/spaces, and fold case.
+  for (const bad of ['CON', 'con', 'prn.txt', 'AUX.tar.gz', 'NUL ', 'COM1', 'COM¹', 'LPT²', 'CONIN$', 'CONOUT$.md', 'tail.', 'tail ', 'a:b', 'a*b', 'a\\b']) {
+    assert.equal(paths.validName(bad), false, bad);
+  }
+  assert.equal(paths.validName('notes.md'), true);
+  assert.equal(paths.validName('作業メモ.md'), true);
+  assert.equal(paths.caseInsensitiveNames, true);
+  assert.equal(paths.isValidAbsolute('C:\\Users\\demo\\work'), true);
+  assert.equal(paths.isValidAbsolute('C:\\'), false);
+  assert.equal(paths.isValidAbsolute('C:/Users/demo/work'), false);
+  assert.equal(paths.isValidAbsolute('C:\\Users\\..\\work'), false);
+  assert.equal(paths.sameName('Report.md', 'report.md'), true);
+  assert.equal(paths.sameName('Report.md', 'other.md'), false);
+
   assert.equal(paths.workspaceLocationIssue('\\\\server\\share\\alpacawork', {}), 'unc');
   assert.equal(paths.workspaceLocationIssue('//server/share/alpacawork', {}), 'unc');
   const syncRoot = join(dir, 'OneDrive');
   mkdirSync(syncRoot);
   assert.equal(paths.workspaceLocationIssue(join(syncRoot, 'alpacawork'), { OneDrive: syncRoot }), 'synced_folder');
   assert.equal(paths.workspaceLocationIssue(join(dir, 'local-workspace'), {}), null);
-  assert.equal(paths.managedAgentConfigPaths('claude'), null);
+  assert.deepEqual(paths.managedAgentConfigPaths('claude', { ProgramFiles: 'C:\\Program Files' }), [
+    'C:\\Program Files\\ClaudeCode\\managed-settings.json',
+    'C:\\Program Files\\ClaudeCode\\managed-settings.d',
+  ]);
+  assert.equal(paths.managedAgentConfigPaths('claude', {}, true), null);
+  assert.deepEqual(paths.managedAgentConfigPaths('codex', { ProgramData: 'C:\\ProgramData' }), [
+    'C:\\ProgramData\\OpenAI\\Codex\\requirements.toml',
+  ]);
 });
 
 test('immutable files and installed skills store work natively on Windows', async t => {

@@ -102,8 +102,8 @@ test('destination file fsync, bounded readback and close failures remain distinc
 test('removing replay directory or existing-parent fsync makes the original durability assertions fail', async t => {
   const production = resolve('packages/core/dist/immutable-files.js'), source = readFileSync(production, 'utf8');
   for (const [name, marker, check] of [
-    ['directory', 'fsyncSync(dir);', continuousDirectoryFault],
-    ['parent', 'fsyncSync(parent);', continuousParentFault],
+    ['directory', 'platform.files.syncDirectory(path);', continuousDirectoryFault],
+    ['parent', 'platform.files.syncDirectory(dirname(path));', continuousParentFault],
   ] as const) {
     assert.ok(source.includes(marker), marker);
     const file = join(dirname(production), `immutable-${name}-${process.pid}.js`); t.after(() => rmSync(file, { force: true }));

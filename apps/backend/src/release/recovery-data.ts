@@ -115,9 +115,7 @@ export function restoreGroupFiles(root: string, folder: string): void {
   for (const {path,bytes} of readGroup(folder,root).fileState) {
     const destination = join(root,path);
     if (bytes===null) { rmSync(destination,{force:true}); platform.files.syncDirectory(root); continue; }
-    const temporary = destination+'.release-restore',fd=openMaintenanceStage(temporary);
-    try { writeFileSync(fd,Buffer.from(bytes,'base64')); platform.files.syncFile(fd); } finally { closeSync(fd); }
-    platform.files.replace(temporary,destination); platform.files.syncDirectory(root);
+    platform.files.writePrivate(destination, Buffer.from(bytes, 'base64'));
   }
 }
 export function applyRecoveryFloor(root: string, backup: string, failure: string): RecoveryEvidence {

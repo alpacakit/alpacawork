@@ -1,9 +1,9 @@
 import { homedir } from 'node:os';
 import { realpathSync } from 'node:fs';
 import { win32 as path } from 'node:path';
-import { inspectPrivateFileFdWin32, restrictPrivateFileWin32, workspaceLocationIssueWin32 } from './windows-boundaries.js';
+import { workspaceLocationIssueWin32 } from './windows-boundaries.js';
 import { native, windowsError } from './windows-native.js';
-import { currentToken, currentUserSid, ownsWindowsFile } from './windows-security.js';
+import { currentToken, currentUserSid, inspectPrivateFileFd, ownsWindowsFile, restrictPrivateFile } from './windows-security.js';
 import type { HostAdapter } from './types.js';
 
 const reserved = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)$/i;
@@ -26,7 +26,6 @@ function sameName(a: string, b: string): boolean {
 
 export const windowsPaths: HostAdapter['paths'] = {
   isAbsolute: absolute,
-  isCanonicalAbsolute: value => absolute(value) && path.normalize(value) === value,
   normalize(value) {
     if (!absolute(value)) throw new Error(`Expected an absolute Windows path: ${value}`);
     return realpathSync.native(value).replace(/^[a-z]:/i, drive => drive.toUpperCase());
@@ -40,12 +39,22 @@ export const windowsPaths: HostAdapter['paths'] = {
   validName: name => !!name && !/[ .]$/.test(name) && !/[<>:"/\\|?*\x00-\x1f]/.test(name) &&
     !reserved.test(name.split('.')[0]!.trimEnd()),
   sameName,
+  caseInsensitiveNames: true,
+  isValidAbsolute: value =>
+    !!value && !value.includes('\0') && absolute(value) && path.normalize(value) === value && path.dirname(value) !== value,
   workspaceLocationIssue: (value, env = process.env) => workspaceLocationIssueWin32(value, env, windowsPaths.contains),
-  managedAgentConfigPaths(kind: 'claude' | 'codex', env = process.env) {
+  managedAgentConfigPaths(kind, env = process.env, requireComplete = false) {
+    if (kind === 'claude') {
+      // File discovery does not establish that Windows registry policy is absent.
+      if (requireComplete) return null;
+      const programFiles = env.ProgramFiles || env.PROGRAMFILES || 'C:\\Program Files';
+      return [
+        path.join(programFiles, 'ClaudeCode', 'managed-settings.json'),
+        path.join(programFiles, 'ClaudeCode', 'managed-settings.d'),
+      ];
+    }
     const programData = env.ProgramData || env.PROGRAMDATA || 'C:\\ProgramData';
-    return kind === 'claude'
-      ? null
-      : [path.join(programData, 'codex', 'managed_config.toml'), path.join(programData, 'codex', 'requirements.toml'), path.join(programData, 'codex', 'skills')];
+    return [path.join(programData, 'OpenAI', 'Codex', 'requirements.toml')];
   },
 };
 
@@ -57,12 +66,12 @@ export const windowsUser: HostAdapter['user'] = {
   owner: currentUserSid,
   underSudo: () => false,
   installationIssue: () => null,
-  restrictReleaseDirectory: value => restrictPrivateFileWin32(value, true),
+  restrictReleaseDirectory: value => restrictPrivateFile(value, { directory: true }),
   isSandboxed() {
     const { appContainer, integrity } = currentToken();
     return appContainer || integrity < 8192;
   },
   owns: ownsWindowsFile,
-  restrictPrivate: restrictPrivateFileWin32,
-  inspectPrivateFile: inspectPrivateFileFdWin32,
+  restrictPrivate: restrictPrivateFile,
+  inspectPrivateFile: inspectPrivateFileFd,
 };

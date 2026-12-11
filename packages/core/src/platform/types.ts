@@ -34,24 +34,27 @@ export type HostAdapter = {
     installationIssue(path: string, env: Environment): InstallationIssue | null;
     restrictReleaseDirectory(path: string): void;
     owns(path: string, policy?: FilePolicy): boolean;
-    /** Restrict an existing regular file to the current user (owner-only mode/DACL). */
-    restrictPrivate(path: string): void;
+    /** Restrict an existing regular file or directory to the current user (owner-only mode/DACL). */
+    restrictPrivate(path: string, policy?: Pick<FilePolicy, 'directory'>): void;
     /** Verify an already-open descriptor is a regular file owned by and accessible only to this user. */
     inspectPrivateFile(fd: number): PrivateFileStatus;
     isSandboxed(): boolean;
   };
   paths: {
     isAbsolute(path: string): boolean;
-    isCanonicalAbsolute(path: string): boolean;
     normalize(path: string): string;
     same(a: string, b: string): boolean;
     contains(directory: string, path: string): boolean;
     validName(name: string): boolean;
     sameName(a: string, b: string): boolean;
+    /** True when `sameName` treats letter-case differences as the same name. */
+    readonly caseInsensitiveNames: boolean;
+    /** True when `value` is a normalized, non-root absolute path in this host's syntax (no NUL; no backslash on POSIX). */
+    isValidAbsolute(value: string): boolean;
     /** Reason a path cannot host an alpacawork workspace on this OS, or null when supported. */
     workspaceLocationIssue(path: string, env?: Environment): WorkspaceLocationIssue | null;
-    /** OS-specific system-managed configuration paths for third-party agent CLIs. */
-    managedAgentConfigPaths(kind: 'claude' | 'codex', env?: Environment): string[] | null;
+    /** System-managed files. With requireComplete, null means the files cannot rule out other policy sources. */
+    managedAgentConfigPaths(kind: 'claude' | 'codex', env?: Environment, requireComplete?: boolean): string[] | null;
   };
   files: {
     tryLock(fd: number): boolean;
@@ -62,6 +65,8 @@ export type HostAdapter = {
     syncFilePath(path: string): void;
     syncDirectory(path: string): void;
     replace(source: string, destination: string): void;
+    /** Atomically create or replace a file restricted to the current user and flush both file and parent directory. */
+    writePrivate(path: string, data: string | Uint8Array): void;
     /** Publish a completed file without replacing an existing destination. */
     publish(source: string, destination: string): void;
     /** Reject a link or reparse point in the final component. The caller owns the parent path. */

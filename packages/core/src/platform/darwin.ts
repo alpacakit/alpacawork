@@ -19,7 +19,12 @@ function isSandboxed(): boolean {
 export const darwinAdapter: HostAdapter = {
   target: 'darwin-arm64',
   telemetry: { os: 'darwin', arch: 'arm64' },
-  paths: posixPaths,
+  paths: {
+    ...posixPaths,
+    managedAgentConfigPaths: kind => kind === 'claude'
+      ? ['/Library/Application Support/ClaudeCode/managed-settings.json', '/Library/Application Support/ClaudeCode/managed-settings.d']
+      : ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'],
+  },
   files: posixFiles,
   commands: { ...posixCommands, browser: (url, env) => posixCommands.plan('open', [url], env) },
   user: { ...posixUser, isSandboxed },

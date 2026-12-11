@@ -9,7 +9,7 @@
  * attachment limit; one that is not text is refused.
  */
 import { closeSync, constants, fstatSync, readdirSync, readSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { platform, Problem, PROBLEM_CODE, type ProblemReason } from '@alpacawork/core';
 import { attachmentLimit, fileTooLarge } from '../agents-settings.js';
 import { chainLocations } from './project-settings.js';
@@ -23,7 +23,7 @@ const real = (path: string): string | null => { try { return realpathSync(path);
 const isDirectory = (path: string) => { try { return statSync(path).isDirectory(); } catch { return false; } };
 /** Whether `path` is `top` or lies under it. */
 const within = (path: string, top: string) => platform.paths.contains(top, path);
-const inGitFolder = (path: string) => path.split(/[/\\]/).some(part => platform.paths.sameName(part, '.git'));
+const inGitFolder = (path: string) => path.split(sep).some(part => platform.paths.sameName(part, '.git'));
 
 /**
  * A regular file opened for reading, without waiting on what is no regular file (a named pipe, a device) and without

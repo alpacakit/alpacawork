@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { basename, isAbsolute, resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import type { StepHead } from '@alpacawork/contract/run';
+import { platform } from '@alpacawork/core';
 import { shellScript } from '../agents/adapters/activity.js';
 import { object } from '../agents/adapters/output.js';
 import type { ActivityEvent, StepCall } from './activity-events.js';
@@ -116,7 +117,7 @@ function packageArguments(program: string, words: (string | null)[]): [string | 
 /** Resolve only working directories that the tool or a literal command declares. */
 export function shellDirectory(cwd: string, shell: { script: string | null; cwd: string | null }): Pick<StepHead, 'dir' | 'dirSource'> | null {
   let dir = shell.cwd ? resolve(cwd, shell.cwd) : cwd;
-  if (!isAbsolute(dir)) return null;
+  if (!platform.paths.isAbsolute(dir)) return null;
   const commands = [...simpleInvocations(shell.script)];
   let dirSource: StepHead['dirSource'] = shell.cwd ? 'tool' : 'cwd';
   let i = 0;
@@ -125,12 +126,12 @@ export function shellDirectory(cwd: string, shell: { script: string | null; cwd:
     if (program !== 'cd') break;
     if (!target || target.startsWith('-') || target.startsWith('~') || rest.length) return null;
     dir = resolve(dir, target);
-    dirSource = isAbsolute(target) ? 'command' : 'relative-command';
+    dirSource = platform.paths.isAbsolute(target) ? 'command' : 'relative-command';
   }
   const [program, ...args] = invocation(commands[i] ?? []);
   const option = program === 'git' ? commandDirectoryOption(args).dir : packageManagers.has(program) ? packageArguments(program, args)[0] : undefined;
   if (option === null || option?.startsWith('~')) return null;
-  return option ? { dir: resolve(dir, option), dirSource: isAbsolute(option) ? 'command' : 'relative-command' } : { dir, dirSource };
+  return option ? { dir: resolve(dir, option), dirSource: platform.paths.isAbsolute(option) ? 'command' : 'relative-command' } : { dir, dirSource };
 }
 
 /** A manager observation, bounded even for an inaccessible or busy checkout. */
@@ -145,7 +146,7 @@ export function checkoutAt(cwd: string, shell: NonNullable<ReturnType<typeof she
   });
   // Use the same commit for the digest even if another process moves HEAD.
   try {
-    const [inside, commit] = git('rev-parse', '--is-inside-work-tree', 'HEAD').toString('utf8').trim().split('\n');
+    const [inside, commit] = git('rev-parse', '--is-inside-work-tree', 'HEAD').toString('utf8').trim().split(/\r?\n/);
     if (inside !== 'true' || !commit || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) return null;
     try {
       const diff = git('diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-relative', '--binary', commit, '--');

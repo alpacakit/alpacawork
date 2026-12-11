@@ -31,6 +31,11 @@ export async function makeFolder(root: string, input: { path: string; name: stri
     const message = `Cannot make folder ${name} in ${parent}: ${code}`;
     return invalid(code, message, undefined, field);
   };
+  if (!platform.paths.validName(name)) {
+    throw new Problem(PROBLEM_CODE.invalidInput,
+      `${name} uses a name this PC does not allow (characters < > : " | ? *, a trailing dot or space, or a reserved name such as CON). Choose a different name`,
+      undefined, { reason: { kind: 'file_name_not_allowed_on_host', path: name } });
+  }
   if (!platform.paths.isAbsolute(parent)) reject('absolute_path');
   try {
     const destination = join(await realpath(parent), name);

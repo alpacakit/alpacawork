@@ -449,6 +449,7 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('invalid_task_file_path_2') }).strict(),
   z.object({ kind: z.literal('file_publication_pending') }).strict(),
   z.object({ kind: z.literal('file_does_not_exist') }).strict(),
+  z.object({ kind: z.literal('file_name_case_collision'), path: z.string() }).strict(),
   z.object({ kind: z.literal('expected_file_digest_differs') }).strict(),
   z.object({ kind: z.literal('attachment_folder_does_not_exist') }).strict(),
   z.object({ kind: z.literal('destination_attachment_folder_exists') }).strict(),
@@ -484,6 +485,8 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('recovery_after_skill_update_unsupported') }).strict(),
   z.object({ kind: z.literal('recovery_backup_switch_mismatch') }).strict(),
   z.object({ kind: z.literal('orphan_sqlite_sidecar_blocks_database_access') }).strict(),
+  z.object({ kind: z.literal('file_name_not_allowed_on_host'), path: z.string() }).strict(),
+  z.object({ kind: z.literal('workspace_root_permissions_failed'), path: z.string() }).strict(),
 ] as const;
 
 export const businessReasonSchema = z.discriminatedUnion('kind', businessReasonOptions);

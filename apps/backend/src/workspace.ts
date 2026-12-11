@@ -31,8 +31,7 @@ export function inspectWorkspace(root: string): WorkspaceState {
 }
 
 function workspaceCommand(root: string, command: string): string {
-  const quoted = platform.commands.quote(root);
-  return `alpacawork-backend --workspace ${quoted} workspace ${command}`;
+  return `alpacawork-backend --workspace ${platform.commands.quote(root)} workspace ${command}`;
 }
 
 function ancestors(cwd: string): string[] {
@@ -65,22 +64,22 @@ export function userHome(env: Readonly<Record<string, string | undefined>>): str
 /** Where setup puts the data folder unless told otherwise. Uninstall never removes it, record or no record. */
 export const defaultWorkspace = (home: string): string => join(home, 'alpacawork');
 
-/** One rule for locations that cannot host a workspace's SQLite WAL and locks (Windows UNC, synced folders, non-NTFS). */
+/** One rule for locations that cannot host a workspace's SQLite WAL and locks (network locations, synced folders, unsupported filesystems). */
 export function assertSupportedWorkspaceLocation(path: string, env: Readonly<Record<string, string | undefined>> = process.env): void {
   const issue = platform.paths.workspaceLocationIssue(path, env);
   if (!issue) return;
   if (issue === 'unc') {
     throw new Problem(PROBLEM_CODE.unsafePath,
-      `${path} is on a network share (UNC path). Choose a local NTFS folder for the workspace`,
+      `${path} is on a network location (such as a shared folder or mapped network drive). Choose a folder on a local drive of this PC`,
       undefined, { reason: { kind: 'workspace_location_unc', path } });
   }
   if (issue === 'synced_folder') {
     throw new Problem(PROBLEM_CODE.unsafePath,
-      `${path} is inside a cloud-synced folder. Choose a local unsynced folder for the workspace`,
+      `${path} is inside a folder synced by OneDrive or similar cloud storage. Choose a local folder that is not synced (for example, C:\\Users\\<name>\\alpacawork)`,
       undefined, { reason: { kind: 'workspace_location_synced_folder', path } });
   }
   throw new Problem(PROBLEM_CODE.unsafePath,
-    `${path} is not on an NTFS drive. Choose a local NTFS folder for the workspace`,
+    `${path} is on a drive format that does not support alpacawork's workspace files. Choose a folder on an NTFS drive, such as the drive where Windows is installed (usually C:)`,
     undefined, { reason: { kind: 'workspace_location_unsupported_filesystem', path } });
 }
 
@@ -97,7 +96,6 @@ export function canonicalWorkspacePath(value: string): string {
 
 export function workspaceArgument(value: string, cwd: string, home: string): string {
   if (!value.trim()) throw new Problem(PROBLEM_CODE.invalidInput, 'Workspace path cannot be empty');
-  if (/^[/\\]{2}/.test(value)) assertSupportedWorkspaceLocation(value);
   const expanded = value === '~' ? home : isHomeRelativePath(value) ? join(home, value.slice(2)) : value;
   return absolutePath(resolve(cwd, expanded));
 }
@@ -111,6 +109,14 @@ export function validateSetupLocations(workspace: string, releases: string, exis
 const SETUP_PATH_ADVICE = 'Choose an empty folder or an initialized workspace with --workspace <path>, then run alpacawork setup again';
 
 export function selectWorkspace(request: WorkspaceRequest): WorkspaceSelection {
+  const selected = resolveWorkspaceSelection(request);
+  if (request.intent !== 'inspect') assertSupportedWorkspaceLocation(selected.root, request.env);
+  if (request.intent === 'setup' && !request.record)
+    return { ...selected, root: canonicalWorkspacePath(selected.root) };
+  return selected;
+}
+
+function resolveWorkspaceSelection(request: WorkspaceRequest): WorkspaceSelection {
   const { record, cwd, env, intent } = request;
   const home = record?.home ?? userHome(env);
   const explicit = request.explicit === undefined ? undefined : workspaceArgument(request.explicit, cwd, home);
@@ -126,7 +132,6 @@ export function selectWorkspace(request: WorkspaceRequest): WorkspaceSelection {
     if (intent === 'inspect') {
       return { root: explicit, source: 'explicit' };
     }
-    assertSupportedWorkspaceLocation(explicit, env);
     const selected = inspectWorkspace(explicit);
     if (intent === 'setup' && !['initialized', 'missing', 'empty'].includes(selected.state))
       throw new Problem(PROBLEM_CODE.invalidRoot, `Workspace is ${selected.state}: ${explicit}. ${SETUP_PATH_ADVICE}`);
@@ -134,7 +139,7 @@ export function selectWorkspace(request: WorkspaceRequest): WorkspaceSelection {
       throw new Problem(PROBLEM_CODE.invalidRoot, `No initialized workspace at ${explicit}; for a new workspace use alpacawork-backend --workspace <empty-path> workspace init. Existing files are unchanged`);
     if (intent === 'initialize' && !['empty', 'missing'].includes(selected.state))
       throw new Problem(PROBLEM_CODE.invalidRoot, `Workspace initialization requires an empty directory: ${explicit}; existing files are unchanged. To use initialized data, run ${workspaceCommand(explicit, "serve")}; otherwise inspect the data before continuing`);
-    return { root: record?.workspace ?? (intent === 'setup' ? canonicalWorkspacePath(explicit) : explicit), source: 'explicit' };
+    return { root: record?.workspace ?? explicit, source: 'explicit' };
   }
   const fallback = defaultWorkspace(home);
   const defaultState = inspectWorkspace(fallback);
@@ -145,7 +150,6 @@ export function selectWorkspace(request: WorkspaceRequest): WorkspaceSelection {
   }
   if (roots.length > 1) conflict(roots);
   if (record) {
-    if (intent !== 'inspect') assertSupportedWorkspaceLocation(record.workspace, env);
     if ((intent === 'existing' || intent === 'setup') && inspectWorkspace(record.workspace).state !== 'initialized')
       throw new Problem(PROBLEM_CODE.invalidRoot, `Recorded workspace is not initialized: ${record.workspace}; stop serve and see skills/alpacawork/references/troubleshoot.md#installation-record`);
     return { root: record.workspace, source: 'installation' };
@@ -156,21 +160,16 @@ export function selectWorkspace(request: WorkspaceRequest): WorkspaceSelection {
   if (intent === 'initialize') {
     if (roots.length)
       throw new Problem(PROBLEM_CODE.conflict, `Existing data found: ${roots.join(', ') || fallback}; to use initialized data, run ${workspaceCommand(roots[0]!, "serve")}. For a new workspace, use alpacawork-backend --workspace <empty-path> workspace init`);
-    assertSupportedWorkspaceLocation(fallback, env);
     return { root: fallback, source: 'default' };
   }
   if (roots[0]) {
     // The default without a record is evidence to select, not proof of this installation.
     if (platform.paths.same(roots[0], fallback) && intent !== 'setup')
       throw new Problem(PROBLEM_CODE.conflict, `Unregistered workspace found at ${fallback}; select --workspace explicitly`);
-    if (intent !== 'inspect') assertSupportedWorkspaceLocation(roots[0], env);
     if ((intent === 'existing' || intent === 'setup') && inspectWorkspace(roots[0]).state !== 'initialized')
       throw new Problem(PROBLEM_CODE.invalidRoot, `No initialized workspace database at ${roots[0]}; use explicit maintenance to inspect it`);
     return { root: roots[0], source: 'ancestor' };
   }
-  if (intent === 'setup') {
-    assertSupportedWorkspaceLocation(fallback, env);
-    return { root: canonicalWorkspacePath(fallback), source: 'default' };
-  }
+  if (intent === 'setup') return { root: fallback, source: 'default' };
   throw new Problem(PROBLEM_CODE.invalidRoot, 'No initialized workspace or installation record found; use workspace init for a new workspace, or specify --workspace <path>');
 }

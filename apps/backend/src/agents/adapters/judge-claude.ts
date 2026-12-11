@@ -22,7 +22,7 @@ function environment() {
 
 function supportsUnmanagedJudge(env: NodeJS.ProcessEnv) {
   const personal = env.CLAUDE_CONFIG_DIR ?? join(platform.user.home(env), '.claude');
-  const managed = platform.paths.managedAgentConfigPaths('claude', env);
+  const managed = platform.paths.managedAgentConfigPaths('claude', env, true);
   return managed !== null && [...managed, join(personal, 'managed-settings.json'), join(personal, 'managed-settings.d')].every(absent);
 }
 
@@ -58,7 +58,7 @@ const unsafeProfiles = new Set<string>();
 
 function executableIdentity(path: string, env: NodeJS.ProcessEnv) {
   const file = statSync(path);
-  return JSON.stringify([path, file.ino, file.size, file.mtimeMs, env.CLAUDE_CONFIG_DIR ?? env.HOME]);
+  return JSON.stringify([path, file.ino, file.size, file.mtimeMs, env.CLAUDE_CONFIG_DIR ?? platform.user.home(env)]);
 }
 
 export function judgeClaudeExecutable(): string | null {

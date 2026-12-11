@@ -21,7 +21,7 @@ import { saveJournal, loadJournal, terminal as ended, recovering } from '../rele
 import { parseTargets } from '../release/package-closure.js';
 import { absolutePath, assertProductDirectory } from './files.js';
 import { InstallationStore, installationPath } from './store.js';
-import { initializeInstallation, registerInstallation, validateNewWorkspace, inspectInstallationService, recordInstallationService, readInstallationService, installationSkillsRoot, probeServicePort, serviceDefinition, servicePort, servicePublicHost, serviceMcp, defaultReleases } from './setup.js';
+import { initializeInstallation, registerInstallation, validateInstallationPath, validateNewWorkspace, inspectInstallationService, recordInstallationService, readInstallationService, installationSkillsRoot, probeServicePort, serviceDefinition, servicePort, servicePublicHost, serviceMcp, defaultReleases } from './setup.js';
 import { skillLinkConflicts, confirmInstallation, displayInstallationPath, type InstallationChange, type InstallationConfirmationRequest, type InstallationTerminal } from './confirmation.js';
 import { ManagedSkillsWriter, SkillWriteFailure, equal, type SkillWriteRequest } from './skills.js';
 import { completeSetup, finishSetupSkills, newSetupSkills, readSetupSkills, saveSetupSkills } from './setup-skills.js';
@@ -51,7 +51,8 @@ export function inspectSetup(request: SetupRequest) {
   validateSetupLocations(selected.root, releases, existing);
   assertProductDirectory(releases, userHome(request.env)); assertProductDirectory(dirname(store.path), userHome(request.env));
   // Apply the installation Owner's host rules to every prospective write location before confirmation.
-  for (const path of [userHome(request.env), store.path, selected.root, releases]) validateNewWorkspace(path, request.env);
+  validateNewWorkspace(selected.root, request.env);
+  for (const path of [userHome(request.env), store.path, releases]) validateInstallationPath(path, request.env);
   if (existsSync(releases) && !statSync(releases).isDirectory()) throw new Error('Releases path must be a directory');
   if (record && record.releases !== null && record.releases !== releases)
     throw new Problem(PROBLEM_CODE.conflict, `Requested releases ${releases} differs from recorded releases ${record.releases}; use the recorded releases path ${record.releases}, then run setup again`);

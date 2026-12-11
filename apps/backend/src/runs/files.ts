@@ -1,7 +1,6 @@
 import { join } from 'node:path';
 /** Ordinary access to files inside an existing Run folder. Reads are bounded, except agent output whose size the agent decides. */
-import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, statSync, writeFileSync, unlinkSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { hasCode, platform, Problem } from '@alpacawork/core';
 import { RUN_RESULT_LIMIT } from '@alpacawork/contract/run';
 
@@ -49,14 +48,5 @@ export function readRunFile(folder: string, name: string, limit: number, prefix 
 }
 export function writeRunFile(folder: string, name: string, content: string | Buffer): void {
   if (!statSync(folder).isDirectory()) throw Object.assign(new Error(`Not a directory: ${folder}`), { code: 'ENOTDIR' });
-  const temp = `${name}-${randomUUID()}.tmp`, tempPath = join(folder, temp);
-  try {
-    const fd = openSync(tempPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
-    try { writeFileSync(fd, content); platform.files.syncFile(fd); } finally { closeSync(fd); }
-    platform.user.restrictPrivate(tempPath);
-    platform.files.replace(tempPath, join(folder, name));
-    platform.files.syncDirectory(folder);
-  } finally {
-    try { unlinkSync(tempPath); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
-  }
+  platform.files.writePrivate(join(folder, name), content);
 }

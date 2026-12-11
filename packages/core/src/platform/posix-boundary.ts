@@ -6,7 +6,7 @@ import { hasCode } from '../errors.js';
 import { posixExecutableCandidates } from './executables.js';
 import { withResources } from '../resource-scope.js';
 import { shellQuote } from '../shell.js';
-import { fileOperations, releaseName } from './files.js';
+import { fileOperations, releaseName, writePrivateFile } from './files.js';
 import { tryLock, trySharedLock, unlock } from './posix-locks.js';
 import type { HostAdapter, PrivateFileStatus } from './types.js';
 
@@ -41,6 +41,7 @@ export function posixRealPathOfFd(fd: number, fallbackPath: string, checkProc: b
 export const posixFiles: HostAdapter['files'] = {
   ...fileOperations, tryLock, trySharedLock, unlock, syncFilePath, syncDirectory,
   replace: (source, destination) => renameSync(source, destination),
+  writePrivate: (path, data) => writePrivateFile(path, data, posixFiles, posixUser),
   openNoFollow: (path, flags, mode) => openSync(path, flags | constants.O_NOFOLLOW | constants.O_NONBLOCK, mode),
   openReadOnly: path => openSync(path, constants.O_RDONLY | constants.O_NONBLOCK),
   linkFile: (target, path) => { symlinkSync(target, path); return true; },
@@ -63,16 +64,18 @@ export const posixFiles: HostAdapter['files'] = {
 
 export const posixPaths: HostAdapter['paths'] = {
   isAbsolute,
-  isCanonicalAbsolute: path => isAbsolute(path) && !path.includes('\\') && normalize(path) === path,
   normalize: realpathSync.native,
   same: (a, b) => resolve(a) === resolve(b),
   contains(directory, path) {
     const child = relative(directory, path);
     return child !== '..' && !child.startsWith('..' + sep) && !isAbsolute(child);
   },
-  validName: name => name !== '' && name !== '.' && name !== '..' && !/[\/\0]/.test(name),
+  validName: name => name !== '' && name !== '.' && name !== '..' && !/[\/\\\0]/.test(name),
   sameName: (a, b) => a === b,
-  workspaceLocationIssue: path => (/^[/\\]{2}/.test(path) ? 'unc' : null),
+  caseInsensitiveNames: false,
+  isValidAbsolute: value =>
+    !!value && !value.includes('\0') && !value.includes('\\') && isAbsolute(value) && normalize(value) === value && value !== '/',
+  workspaceLocationIssue: () => null,
   managedAgentConfigPaths: kind => kind === 'claude'
     ? ['/etc/claude-code/managed-settings.json', '/etc/claude-code/managed-settings.d']
     : ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'],
@@ -100,7 +103,14 @@ export const posixUser: Omit<HostAdapter['user'], 'isSandboxed'> = {
     return !st.isSymbolicLink() && (!policy.directory || st.isDirectory()) && st.uid === process.getuid!() &&
       (st.mode & (policy.private ? 0o077 : 0o022)) === 0;
   },
-  restrictPrivate: path => chmodSync(path, 0o600),
+  restrictPrivate(path, policy) {
+    const st = lstatSync(path);
+    if (st.isSymbolicLink()) throw Object.assign(new Error(`Refusing to change permissions on symbolic link: ${path}`), { code: 'ELOOP' });
+    if (policy?.directory && !st.isDirectory()) throw Object.assign(new Error(`Expected a directory: ${path}`), { code: 'ENOTDIR' });
+    if (!policy?.directory && st.isDirectory()) throw Object.assign(new Error(`Expected a regular file: ${path}`), { code: 'EISDIR' });
+    if (policy?.directory && st.uid !== process.getuid!()) throw Object.assign(new Error(`The current user does not own the directory: ${path}`), { code: 'EACCES' });
+    chmodSync(path, policy?.directory ? 0o700 : 0o600);
+  },
   inspectPrivateFile,
 };
 

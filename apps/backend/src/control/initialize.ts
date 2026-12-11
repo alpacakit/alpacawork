@@ -1,4 +1,3 @@
-import { basename } from 'node:path';
 /** Create a fresh workspace once, then return the identity owned by its control database. */
 import { buildControlDatabaseImage, controlDatabasePath, openControlDatabase } from '@alpacawork/db';
 import { CONFIG_FILE, initialControlDocument } from '@alpacawork/raw';
@@ -6,6 +5,7 @@ import { initialFirstRun, canonicalLanguageTag, newProjectColor } from '@alpacaw
 import { defaultUiLocale, matchUiLocale } from '@alpacawork/core/ui-language';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { randomUUID } from 'node:crypto';
+import { basename } from 'node:path';
 import { initialAgentsTemplate } from '../agents-settings.js';
 import type { DetectedSetupAgent } from '../installation/setup-ai.js';
 import { FileWriter } from '../raw/storage.js';
