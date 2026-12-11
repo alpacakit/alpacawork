@@ -3,7 +3,7 @@ import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import type { HostTarget } from './targets.js';
 
 export type Environment = Readonly<NodeJS.ProcessEnv>;
-export type CommandPlan = { command: string; args: string[]; env: NodeJS.ProcessEnv; windowsVerbatimArguments?: boolean };
+export type CommandPlan = { command: string; args: string[]; env: NodeJS.ProcessEnv; windowsVerbatimArguments?: boolean; windowsHide?: boolean };
 export type FilePolicy = { directory?: boolean; private?: boolean };
 export type ProcessGroup = { pid: number; started: string | null; scope?: string | null };
 export type ProcessRow = { pid: number; pgid: number; state: string; command: string };
@@ -115,7 +115,7 @@ export type HostAdapter = {
   service: {
     readonly manager: string;
     /** Shell commands for inspecting, starting and removing this host's native registration. */
-    guidance(name: string, env?: Environment, quote?: (value: string) => string): { inspect: string; start: string; remove: string };
+    guidance(name: string, env?: Environment, quote?: (value: string) => string): { inspect: string; start: string; remove: string; startupNote?: 'launchdLogs' };
     /** Install the cooperative stop listener, if the service manager needs one. */
     onStop(stop: () => void, name?: string): (drained?: boolean) => void;
     requestStop(name: string): { drained(): boolean; close(): void } | null;

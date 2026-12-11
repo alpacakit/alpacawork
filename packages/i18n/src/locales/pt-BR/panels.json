@@ -615,6 +615,7 @@
       "edition": "Nada é enviado porque esta é uma edição de diagnóstico.",
       "env": "Nada é enviado porque os dados de uso estão desativados por uma variável de ambiente.",
       "fixture": "Nada é enviado porque dados de teste estão em uso.",
+      "unsupported_host": "Os dados de uso não estão disponíveis neste sistema operacional.",
       "invalid_state": "Nada é enviado porque não foi possível ler o arquivo de configurações dos dados de uso.",
       "source": "Nada é enviado porque o alpacawork está sendo executado a partir do código-fonte.",
       "test": "Nada é enviado durante a execução de testes."

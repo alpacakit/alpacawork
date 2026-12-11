@@ -11,7 +11,7 @@ import { lstatSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync } fro
 import { dirname, join, resolve } from 'node:path';
 import { userConfigDirectory, userStateDirectory } from '@alpacawork/cli-kit';
 import { localCaller } from '@alpacawork/contract/access-boundaries';
-import { hasCode, platform, Problem, PROBLEM_CODE, redactSecrets, shellQuote, type ServiceDefinition, type ServiceObservation } from '@alpacawork/core';
+import { hasCode, platform, Problem, PROBLEM_CODE, redactSecrets, serviceForHost, type ServiceDefinition, type ServiceObservation } from '@alpacawork/core';
 import { InstalledSkillsStore, SkillsRefused, skillsReceiptDirectory } from '@alpacawork/core/installed-skills';
 import { serverText, type ServerText } from '@alpacawork/i18n/server';
 import { releasesEntries, tryHoldReleases, users } from '../release/layout.js';
@@ -53,13 +53,10 @@ const removeIfEmpty = (folder: string) => {
 };
 const failure = (cause: unknown) => displayInstallationPath(redactSecrets(cause instanceof Error ? cause.message : String(cause)));
 
-/** For a command a person pastes: quoted for the shell, or marked as not a command when it would redraw their screen. */
-const pasted = (value: string) => displayInstallationPath(value) === value ? shellQuote(value) : displayInstallationPath(value);
 /** What the service adapters do, as commands for a person when uninstall cannot do it for them. */
-export function serviceRemovalCommands(name: string, env: Env, host: string = process.platform): string {
-  return host === 'darwin'
-    ? `launchctl bootout ${pasted(`gui/${process.getuid!()}/${name}`)}\nrm -f ${pasted(join(userHome(env), 'Library/LaunchAgents', name + '.plist'))}`
-    : `systemctl --user disable --now ${pasted(name)}\nrm -f ${pasted(join(dirname(userConfigDirectory(env)), 'systemd/user', name))}\nsystemctl --user daemon-reload`;
+export function serviceRemovalCommands(name: string, env: Env, host?: string): string {
+  return serviceForHost(host).guidance(name, env, value => displayInstallationPath(value) === value
+    ? platform.commands.quote(value) : displayInstallationPath(value)).remove;
 }
 /**
  * What to ask the service adapter when no record describes a registration: the default name in this HOME.
@@ -87,7 +84,7 @@ function serviceStep(recorded: ServiceDefinition | null, env: Env, t: ServerText
   // The adapters remove only a registration they can compare with its recorded definition.
   if (!recorded) return blocked(t('server:uninstall.service.unrecorded', { name }));
   if (state === 'conflict') return blocked(t('server:uninstall.service.conflict', { name }));
-  return [{ kind: 'service', subject: `${process.platform === 'darwin' ? 'launchd' : 'systemd --user'}: ${definition.name}`, run: () => {
+  return [{ kind: 'service', subject: `${platform.service.manager}: ${definition.name}`, run: () => {
     let fault = '';
     try { if (platform.service.stop(recorded) && platform.service.unregister(recorded)) return; }
     catch (cause) { fault = `: ${failure(cause)}`; }

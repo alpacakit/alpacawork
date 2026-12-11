@@ -60,7 +60,7 @@ export const windowsUser: HostAdapter['user'] = {
       if ($null -eq $raw.DiscretionaryAcl) { exit 2 }
       $trusted=@($env:ALPACAWORK_ACL_OWNER,'S-1-5-18','S-1-5-32-544')
       foreach ($ace in $raw.DiscretionaryAcl) {
-        if (($ace.AceFlags -band 8) -ne 0 -or $ace.AceQualifier -eq 'AccessDenied') { continue }
+        if (([int]$ace.AceFlags -band 8) -ne 0 -or $ace.AceQualifier -eq 'AccessDenied') { continue }
         if ($ace.AceQualifier -ne 'AccessAllowed') { exit 2 }
         if ($trusted -notcontains $ace.SecurityIdentifier.Value -and ($ace.AccessMask -band [int]$env:ALPACAWORK_ACL_MASK)) { exit 2 }
       }`, { ...process.env, ALPACAWORK_ACL_PATH: value, ALPACAWORK_ACL_OWNER: windowsUser.owner(),

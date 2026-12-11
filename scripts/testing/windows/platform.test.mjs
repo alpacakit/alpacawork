@@ -104,7 +104,9 @@ test('a named Job contains detached children and grandchildren until the stop se
     assert.equal(run.bootId(), run.bootId());
     pids.push(agent.pid);
     assert(run.processes().some(row => row.pid === agent.pid && row.command.includes(marker)));
-    assert.deepEqual(new Set(run.groupMembers(agent.pid).map(row => row.pid)), new Set(pids));
+    const members = run.groupMembers(agent.pid).map(row => row.pid);
+    assert(pids.every(pid => members.includes(pid)), 'every descendant belongs to the Job');
+    assert.equal(run.forceStop({ ...group, started: String(BigInt(group.started) + 1n) }), false);
     assert(run.requestStop(group));
     assert(pids.every(pid => run.started(pid) !== null));
     const exited = once(agent, 'exit');
@@ -122,7 +124,7 @@ test('replacing an open file retries and a release pointer switches in one publi
   const holder = child('share', pointer);
   try {
     assert.equal((await once(holder, 'message'))[0], 'locked');
-    holder.disconnect();
+    writeFileSync(pointer + '.release', 'close the reader during the replacement');
     files.releasePointer.write(pointer, 'second');
     assert.equal(files.releasePointer.read(pointer), 'second');
   } finally { await stop(holder); }

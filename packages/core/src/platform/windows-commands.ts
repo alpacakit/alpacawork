@@ -1,7 +1,7 @@
 import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import { win32 as path } from 'node:path';
 import { hasCode } from '../errors.js';
-import { systemExecutable } from './windows-native.js';
+import { systemExecutable, windowless } from './windows-native.js';
 import { windowsPaths } from './windows-user.js';
 import type { Environment, HostAdapter } from './types.js';
 
@@ -65,6 +65,7 @@ export const windowsCommands: HostAdapter['commands'] = {
   find,
   plan(executable, args, source = process.env) {
     const env = childEnvironment(source);
+    const options = { env, windowsHide: windowless.windowsHide };
     const file = windowsPaths.isAbsolute(executable) ? executable : find(executable, env)[0];
     if (!file || !isFile(file)) throw Object.assign(new Error(`Executable not found: ${executable}`), { code: 'ENOENT' });
     const extension = path.extname(file).toLowerCase();
@@ -73,17 +74,17 @@ export const windowsCommands: HostAdapter['commands'] = {
       if (entry) {
         const local = path.join(path.dirname(file), 'node.exe');
         const node = isFile(local) ? local : find('node.exe', env)[0] ?? process.execPath;
-        return { command: node, args: [entry, ...args], env };
+        return { command: node, args: [entry, ...args], ...options };
       }
       if (args.some(arg => /["%!\x00-\x1f]/.test(arg)) || file.includes('%'))
         throw new Error('The batch command contains an argument cmd.exe cannot represent safely');
       const line = [file, ...args].map(word => '"' + word + '"').join(' ');
       return { command: systemExecutable('cmd.exe'), args: ['/d', '/v:off', '/s', '/c', '"' + line + '"'],
-        env, windowsVerbatimArguments: true };
+        ...options, windowsVerbatimArguments: true };
     }
     if (extension !== '.exe' && extension !== '.com')
       throw Object.assign(new Error(`Unsupported executable type: ${file}`), { code: 'ENOEXEC' });
-    return { command: file, args: [...args], env };
+    return { command: file, args: [...args], ...options };
   },
   npmDirectory: prefix => prefix,
   browser: url => ({ command: systemExecutable('rundll32.exe'), args: ['url.dll,FileProtocolHandler', url] }),

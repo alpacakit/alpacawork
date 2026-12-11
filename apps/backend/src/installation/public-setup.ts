@@ -9,7 +9,7 @@ import { realpathSync, statSync, lstatSync, mkdirSync, existsSync } from 'node:f
 import { dirname, join } from 'node:path';
 import { runMaintenance } from '../release/maintenance-process.js';
 import { backendEntry, appRoot } from '../app-paths.js';
-import { hasCode, platform, Problem, PROBLEM_CODE, redactSecrets, type ServiceDefinition } from '@alpacawork/core';
+import { hasCode, platform, Problem, PROBLEM_CODE, redactSecrets, serviceForHost, type ServiceDefinition } from '@alpacawork/core';
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { uiLocaleFromEnvironment } from '@alpacawork/core/ui-language';
 import { serverText, type ServerLocale, type ServerText } from '@alpacawork/i18n/server';
@@ -67,10 +67,9 @@ export function confirmSetup(plan: SetupPlan,
   return confirmInstallation({ ...observations, showReleases: options.showReleases, workspace: plan.workspace, releases: plan.releases, existing: plan.existing, application:{current:plan.installation?.releases ? importCurrent(plan.releases) : null,target:plan.facts.version} }, terminal, options);
 }
 
-const serviceManager = () => process.platform === 'darwin' ? 'launchd' : 'systemd --user';
 export function serviceDescription(definition: ServiceDefinition, t: ReturnType<typeof serverText>): string {
   const host = servicePublicHost(definition);
-  return t('server:setup.service.summary', { name: definition.name, manager: serviceManager(), port: servicePort(definition) }) +
+  return t('server:setup.service.summary', { name: definition.name, manager: platform.service.manager, port: servicePort(definition) }) +
     (host ? t('server:setup.service.publicHost', { host }) : '');
 }
 /** Setup changes only a registration it can read as its own or as absent. */
@@ -188,7 +187,7 @@ async function reapproveService(plan: SetupPlan, request: SetupRequest, say: (li
 function startFailure(cause: unknown, releases: string, service: string, language: ServerLocale, say: (line: string) => void, wayBack = ''): never {
   const reason = redactSecrets(cause instanceof Error ? cause.message : String(cause)), t = serverText(language);
   const advice = redactSecrets(setupFailureAdvice(cause, releases));
-  say(`${t('server:setup.startFailure.keep')}\n${t('server:setup.startFailure.reason', { reason: reason.replace(/\s*[\r\n]+\s*/g, ' ') })}${advice === reason ? '' : `\n${advice}`}\n${serviceStartupAdvice(service, language, process.platform, cause)}${wayBack}`);
+  say(`${t('server:setup.startFailure.keep')}\n${t('server:setup.startFailure.reason', { reason: reason.replace(/\s*[\r\n]+\s*/g, ' ') })}${advice === reason ? '' : `\n${advice}`}\n${serviceStartupAdvice(service, language, undefined, cause)}${wayBack}`);
   throw new Error('Setup did not complete', { cause });
 }
 function overwriteLines(request: SkillWriteRequest, root: string, t: ServerText): string[] {
@@ -296,14 +295,12 @@ async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: 
   } finally { prepared.unlock(); }
 }
 /** Commands follow the real adapters: systemd journals; launchd has no stdout/stderr file configured. */
-export function serviceStartupAdvice(name: string, language: ServerLocale, host: string = process.platform, failure?: unknown): string {
-  const commands = host === 'darwin'
-    ? `launchctl print gui/${process.getuid!()}/${name}\nlog show --last 10m --style compact --predicate 'process == "launchd" AND eventMessage CONTAINS "${name}"'`
-    : `systemctl --user status ${name}\njournalctl --user -u ${name} -n 50 --no-pager`;
-  const stoppedService = failure instanceof ServiceStartRequired ? failure.service : undefined;
-  const start = stoppedService ? host === 'darwin' ? `launchctl kickstart gui/${process.getuid!()}/${stoppedService}` : `systemctl --user start ${stoppedService}` : null;
+export function serviceStartupAdvice(name: string, language: ServerLocale, host?: string, failure?: unknown): string {
+  const service = serviceForHost(host);
+  const guidance = service.guidance(name);
+  const start = failure instanceof ServiceStartRequired ? service.guidance(failure.service).start : null;
   const t = serverText(language);
-  return `${t('server:setup.startup.check')}\n${commands}\n${host === 'darwin' ? t('server:setup.startup.launchdLogs') + '\n' : ''}` +
+  return `${t('server:setup.startup.check')}\n${guidance.inspect}\n${guidance.startupNote ? t('server:setup.startup.launchdLogs') + '\n' : ''}` +
     (start ? t('server:setup.startup.startSaved', { command: start }) : t('server:setup.startup.rerun'));
 }
 

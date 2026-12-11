@@ -607,6 +607,7 @@
       "edition": "Not sending because this is a diagnostic edition.",
       "env": "Not sending because usage data is disabled by an environment variable.",
       "fixture": "Not sending because test data is in use.",
+      "unsupported_host": "Usage data is unavailable on this operating system.",
       "invalid_state": "Not sending because the usage data settings file could not be read.",
       "source": "Not sending because alpacawork is running from source.",
       "test": "Not sending while tests are running."

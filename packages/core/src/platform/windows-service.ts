@@ -57,7 +57,7 @@ function taskXml(definition: ServiceDefinition) {
   const entry = systemExecutable('wscript.exe');
   const args = '/b /e:JScript ' + windowsArgument(definitionFile(definition));
   const options = Object.entries(settings).map(([key, value]) => `<${key}>${value}</${key}>`).join('');
-  return `<?xml version="1.0" encoding="UTF-8"?>
+  return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${sid}</UserId></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>${sid}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
@@ -190,7 +190,7 @@ export const windowsService: HostAdapter['service'] = {
     const directory = mkdtempSync(join(tmpdir(), 'alpacawork-task-'));
     try {
       const path = join(directory, 'task.xml');
-      writeFileSync(path, taskXml(definition), { flag: 'wx' });
+      writeFileSync(path, '\uFEFF' + taskXml(definition), { flag: 'wx', encoding: 'utf16le' });
       publishDefinition(definition);
       const result = schtasks('Create', definition.name, '/XML', path);
       if (result.status !== 0) {

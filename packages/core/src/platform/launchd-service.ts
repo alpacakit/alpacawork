@@ -85,7 +85,7 @@ export function createLaunchdService(command: ServiceCommand = (file, args) => s
   return {
     manager: 'launchd',
     guidance(name, env = process.env, quote = shellQuote) {
-      return { inspect: `launchctl print ${target(name)}\nlog show --last 10m --style compact --predicate 'process == "launchd" AND eventMessage CONTAINS "${name}"'`,
+      return { startupNote: 'launchdLogs', inspect: `launchctl print ${target(name)}\nlog show --last 10m --style compact --predicate 'process == "launchd" AND eventMessage CONTAINS "${name}"'`,
         start: `launchctl kickstart ${target(name)}`,
         remove: `launchctl bootout ${quote(target(name))}\nrm -f ${quote(join(posixUser.home(env), 'Library/LaunchAgents', name + '.plist'))}` };
     },

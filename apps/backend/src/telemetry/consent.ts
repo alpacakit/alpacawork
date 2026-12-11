@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { userConfigDirectory, userStateDirectory } from '@alpacawork/cli-kit';
 import { type TelemetryStatus, TELEMETRY_CONSENT_VERSION, TELEMETRY_FIELDS, telemetryFieldsAdded, telemetryIdSchema, utcDay } from '@alpacawork/contract/telemetry';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { thisRelease } from '../release/location.js';
 import { releaseKind } from '../release/edition.js';
 import { readJson, writeJson } from './files.js';
@@ -24,7 +24,7 @@ export function telemetryPaths(env: NodeJS.ProcessEnv): TelemetryPaths {
     state: join(userStateDirectory(env), 'telemetry') };
 }
 export type GateFacts = { env: NodeJS.ProcessEnv; source: boolean; edition: string;
-  container: boolean; fixture: boolean; consent: Consent | null; now: number; latestDay?: string | null; invalid?: boolean };
+  container: boolean; fixture: boolean; consent: Consent | null; now: number; latestDay?: string | null; invalid?: boolean; unsupportedHost?: boolean };
 export type TelemetryGate = Pick<TelemetryStatus, 'state' | 'blockedBy'>;
 const enabled = (value: string | undefined) => value !== undefined && !['', '0', 'false'].includes(value);
 export function telemetryGate(facts: GateFacts): TelemetryGate {
@@ -32,6 +32,7 @@ export function telemetryGate(facts: GateFacts): TelemetryGate {
   if (['ALPACAWORK_TELEMETRY_DISABLED', 'DO_NOT_TRACK', 'CI'].some(key => enabled(facts.env[key]))) return block('env');
   if (['NODE_TEST_CONTEXT', 'VITEST', 'PLAYWRIGHT_TEST'].some(key => Object.hasOwn(facts.env, key))) return block('test');
   if (facts.container || Object.hasOwn(facts.env, 'container')) return block('container');
+  if (facts.unsupportedHost) return block('unsupported_host');
   if (facts.fixture) return block('fixture');
   if (facts.source) return block('source');
   if (facts.edition !== 'production') return block('edition');
@@ -72,7 +73,7 @@ export class ConsentStore {
 }
 export function runtimeFacts(root: string | undefined, env: NodeJS.ProcessEnv, consent: Consent | null, now: number, latestDay?: string | null): GateFacts {
   const release = thisRelease();
-  return { env, consent, now, latestDay, source: release === null,
+  return { env, consent, now, latestDay, source: release === null, unsupportedHost: platform.telemetry === null,
     edition: release ? releaseKind(release) : 'production',
     container: existsSync('/.dockerenv') || existsSync('/run/.containerenv'), fixture: !!root && existsSync(join(root, '.dev-fixture.json')) };
 }

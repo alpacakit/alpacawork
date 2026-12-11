@@ -6,8 +6,10 @@ import { windowsAdapter } from './windows.js';
 import { TARGETS } from './targets.js';
 import type { HostAdapter } from './types.js';
 
+const hosts = [darwinAdapter, linuxAdapter, windowsAdapter];
+
 function selectHost(): HostAdapter {
-  for (const adapter of [darwinAdapter, linuxAdapter, windowsAdapter]) {
+  for (const adapter of hosts) {
     const target = TARGETS[adapter.target];
     if (target.os === process.platform && target.arch === process.arch) return adapter;
   }
@@ -16,6 +18,10 @@ function selectHost(): HostAdapter {
 }
 
 export const platform = selectHost();
+/** Select service guidance for a named host when generating instructions for a different machine. */
+export function serviceForHost(host?: string): HostAdapter['service'] {
+  return hosts.find(adapter => TARGETS[adapter.target].os === host)?.service ?? platform.service;
+}
 
 /** Creation mode used by database and protocol files on hosts that support Unix modes. */
 export const FILE_MODE = 0o600;

@@ -32,7 +32,14 @@ if (action === 'lock') {
   const handle = open(path, 0x80000000, 1, null, 3, 0x80, 0);
   if (handle === -1 || handle === -1n) throw new Error('Cannot open the sharing fixture');
   process.send('locked');
-  process.once('disconnect', () => setTimeout(() => close(handle), 500));
+  const timer = setInterval(() => {
+    if (!existsSync(path + '.release')) return;
+    clearInterval(timer);
+    setTimeout(() => {
+      if (!close(handle)) throw new Error('Cannot release the sharing fixture');
+      process.disconnect();
+    }, 350);
+  }, 10);
 } else if (action === 'service') {
   const unsubscribe = platform.service.onStop(() => {
     writeFileSync(path + '.drained', 'drained');

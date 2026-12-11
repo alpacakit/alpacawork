@@ -615,6 +615,7 @@
       "edition": "No se envía porque esta es una edición de diagnóstico.",
       "env": "No se envía porque los datos de uso están desactivados mediante una variable de entorno.",
       "fixture": "No se envía porque se están usando datos de prueba.",
+      "unsupported_host": "Los datos de uso no están disponibles en este sistema operativo.",
       "invalid_state": "No se envía porque no se pudo leer el archivo de configuración de los datos de uso.",
       "source": "No se envía porque alpacawork se ejecuta desde el código fuente.",
       "test": "No se envía mientras se ejecutan pruebas."
