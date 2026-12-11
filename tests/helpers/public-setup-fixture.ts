@@ -189,7 +189,7 @@ Server.prototype.listen = function(options, ...rest) {
       assert.equal(JSON.parse(readFileSync(join(f.releases, 'switch.json'), 'utf8')).phase, 'committed');
       const setup = await import(pathToFileURL(join(library,'installation/setup.js')).href);
       const service = setup.readInstallationService({ workspace, releases: f.releases, env });
-      assert.equal(service.installation.version, 4); assert.equal(service.definition.name, 'alpacawork.service');
+      assert.equal(service.installation.version, 5); assert.equal(service.definition.name, 'alpacawork.service');
       assert.equal(payload.port, service.port); assert(service.port > 0 && service.port <= 65535);
       assert.equal(Number(new URL(url).port || 80), service.port); assert.equal(service.definition.args.at(-1), String(service.port));
       // A readiness probe owns its complete response and never leaves a pooled client for service cleanup.

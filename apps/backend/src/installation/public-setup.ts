@@ -75,8 +75,11 @@ export function serviceDescription(definition: ServiceDefinition, t: ReturnType<
 /** Setup changes only a registration it can read as its own or as absent. */
 function observeService(definition: ServiceDefinition) {
   const observation = platform.service.observe(definition);
-  if (observation.state === 'unavailable') throw new Error('User service manager is unavailable. Start your user service manager/session, then run setup again. On WSL2, enable systemd and restart WSL first.');
-  if (observation.state === 'conflict') throw new Error(`User service definition conflicts with this installation. Inspect the existing ${definition.name} definition and use its recorded HOME, workspace and releases before running setup again. If its definition file no longer exists, the manager still holds the removed one: reload it first (systemd: systemctl --user daemon-reload).`);
+  const advice = platform.service.setupAdvice;
+  if (observation.state === 'unavailable')
+    throw new Error('User service manager is unavailable. Start your user service manager/session, then run setup again.' + (advice?.unavailable ?? ''));
+  if (observation.state === 'conflict')
+    throw new Error(`User service definition conflicts with this installation. Inspect the existing ${definition.name} definition and use its recorded HOME, workspace and releases before running setup again.` + (advice?.conflict ?? ''));
   return observation;
 }
 /** Every caller but setup's re-approval uses a recorded service as recorded, and is told the fix when it names another. */

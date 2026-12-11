@@ -35,6 +35,10 @@ export function createSystemdService(command: ServiceCommand = (file, args) => s
   };
   return {
     manager: 'systemd --user',
+    setupAdvice: {
+      unavailable: ' On WSL2, enable systemd and restart WSL first.',
+      conflict: ' If its definition file no longer exists, the manager still holds the removed one: reload it first (systemd: systemctl --user daemon-reload).',
+    },
     guidance(name, env = process.env, quote = shellQuote) {
       const config = env.XDG_CONFIG_HOME || join(posixUser.home(env), '.config');
       return { inspect: `systemctl --user status ${name}\njournalctl --user -u ${name} -n 50 --no-pager`,

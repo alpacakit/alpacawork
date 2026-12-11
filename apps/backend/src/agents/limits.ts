@@ -5,6 +5,7 @@
  * at once and refreshes behind it, and waits only for an agent never read yet or a refresh.
  * Accounts are per kind of agent (profiles share the server's sign-in), so the first profile of each kind is asked.
  */
+import { platform } from '@alpacawork/core';
 import { AGENT_ADAPTERS, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 import { limitsReportSchema, type AgentLimits, type AgentLimitsResponse, type LimitsReport, type LimitsStackRow } from '@alpacawork/contract/agent-limits';
 import { AGENT_CHECK_MS } from '@alpacawork/contract';
@@ -76,7 +77,7 @@ export class AgentLimitsMonitor {
     const environment = this.options.environment ?? { cwd: process.cwd(), env: process.env };
     const description = AGENT_ADAPTERS[id];
     let command: string | undefined;
-    try { command = launchCommand(id, setting, environment.env.PATH ?? ''); }
+    try { command = launchCommand(id, setting, platform.commands.path(environment.env)); }
     catch { return unread(id, 'unavailable'); }
     // The launch prefix the agent runs under, with the bundled bridge in place of its name.
     const prefix = commandPrefix(id, command);

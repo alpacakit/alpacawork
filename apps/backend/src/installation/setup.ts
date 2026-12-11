@@ -26,8 +26,8 @@ export function validateNewWorkspace(root: string, env: Readonly<NodeJS.ProcessE
     'alpacawork does not run as root. Log in as an ordinary user and run this again as that user. Nothing was changed.');
   if (issue === 'sudo') throw new Problem(PROBLEM_CODE.unsafePath, 'Initialize as the intended user without sudo', undefined,
     { reason: { kind: 'installation_sudo_refused' } });
-  if (issue === 'wsl_filesystem_refused') throw new Problem(PROBLEM_CODE.unsafePath,
-    'WSL2 workspace must use the Linux user HOME/filesystem; the filesystem is outside the supported target', undefined,
+  if (issue === 'wsl_windows_path' || issue === 'wsl_filesystem_refused') throw new Problem(PROBLEM_CODE.unsafePath,
+    issue === 'wsl_windows_path' ? 'WSL2 workspace must use the Linux user HOME/filesystem' : 'WSL2 workspace filesystem is outside the Linux filesystem target', undefined,
     { reason: { kind: 'installation_wsl_filesystem_refused' } });
   if (issue === 'wsl_filesystem_unknown') throw new Problem(PROBLEM_CODE.unsafePath,
     'Cannot determine WSL2 workspace filesystem', undefined, { reason: { kind: 'installation_wsl_filesystem_unknown' } });

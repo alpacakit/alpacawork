@@ -7,7 +7,7 @@ export type CommandPlan = { command: string; args: string[]; env: NodeJS.Process
 export type FilePolicy = { directory?: boolean; private?: boolean };
 export type PrivateFileStatus = 'ok' | 'owner' | 'permissions' | 'not_regular_file';
 export type WorkspaceLocationIssue = 'unc' | 'synced_folder' | 'unsupported_filesystem';
-export type InstallationIssue = 'root' | 'sudo' | 'wsl_filesystem_refused' | 'wsl_filesystem_unknown';
+export type InstallationIssue = 'root' | 'sudo' | 'wsl_windows_path' | 'wsl_filesystem_refused' | 'wsl_filesystem_unknown';
 export type ProcessGroup = { pid: number; started: string | null; scope?: string | null };
 export type SpawnedGroup = { child: ChildProcess; group: ProcessGroup | null };
 export type GroupEntry = { unit?: string; externalEntry?: string; nodeEntry?: string; withinParent?: boolean };
@@ -138,6 +138,7 @@ export type HostAdapter = {
   /** The user's service manager that keeps serve running (systemd user units, launchd agents). */
   service: {
     readonly manager: string;
+    readonly setupAdvice?: { unavailable: string; conflict: string };
     /** Shell commands for inspecting, starting and removing this host's native registration. */
     guidance(name: string, env?: Environment, quote?: (value: string) => string): { inspect: string; start: string; remove: string; startupNote?: 'launchdLogs' };
     /** Install the cooperative stop listener, if the service manager needs one. */
