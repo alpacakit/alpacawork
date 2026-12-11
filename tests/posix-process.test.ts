@@ -90,7 +90,7 @@ test('agent stop rejects a denied TERM with the live child and cause', async t =
 });
 
 test('a group handle cannot stop a different process incarnation', async () => {
-  const { child, group } = posixRun.spawnGroup(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'], { stdio: 'ignore' });
+  const { child, group } = posixRun.spawnGroup(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'], { stdio: 'ignore' }, { kind: 'owned' });
   const exited = once(child, 'exit');
   try {
     assert.ok(group?.started);
