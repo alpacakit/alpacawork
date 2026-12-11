@@ -1,8 +1,10 @@
 import { native, kernel32, windowsError, type Handle } from './windows-native.js';
 import { creation, QUERY_AND_WAIT, withProcess } from './windows-processes.js';
 
+export const serviceJobEnvironment = 'ALPACAWORK_SERVICE_JOB';
+
 /** The process owns its Job handle for its lifetime, including abrupt exits. */
-export function joinJob(): string {
+export function joinJob(role: 'run' | 'service' = 'run'): string {
   const win = api ??= load();
   const self = win.self(), start = creation(self);
   if (start === null) throw new Error('Cannot establish Job owner identity');
@@ -12,7 +14,9 @@ export function joinJob(): string {
   try {
     if (kernel32().error() === 183) throw new Error('A Job already exists for this process incarnation');
     const limits = Buffer.alloc(144); // JOBOBJECT_EXTENDED_LIMIT_INFORMATION on x64
-    limits.writeUInt32LE(0x2000, 16); // KILL_ON_JOB_CLOSE without breakaway
+    const killOnClose = 0x2000, silentBreakaway = 0x1000;
+    // A service owns its lifetime; its detached Run managers own theirs.
+    limits.writeUInt32LE(killOnClose | (role === 'service' ? silentBreakaway : 0), 16);
     if (!win.set(job, 9, limits, limits.length)) throw windowsError('SetInformationJobObject');
     if (!win.assign(job, self)) throw windowsError('AssignProcessToJobObject');
     return name;
@@ -81,10 +85,10 @@ export function runningJob(pid: number): string | null {
   });
 }
 
-export function inEnclosingJob(pid = process.pid): boolean {
-  const win = api ??= load(), result = [0];
-  if (!win.inJob(win.self(), 0, result)) throw windowsError('IsProcessInJob');
-  if (!result[0]) return false;
-  // NULL queries the current process's immediate Job, including membership in its nested Jobs.
-  return pid === process.pid || members(0).includes(pid);
+export function inJob(name: string): boolean {
+  return withJob(name, 4, job => {
+    const win = api ??= load(), result = [0];
+    if (!win.inJob(win.self(), job, result)) throw windowsError('IsProcessInJob');
+    return Boolean(result[0]);
+  }) ?? false;
 }

@@ -14,6 +14,7 @@ import type { Environment, HostAdapter } from './types.js';
 import { readServiceFile, scheduledServeEvent, type ScheduledDefinition } from './windows-service-launcher.js';
 import { writePointer } from './files.js';
 import { readServiceState, serviceArtifacts } from './windows-service-state.js';
+import { joinJob, serviceJobEnvironment } from './windows-jobs.js';
 const taskName = (name: string) => {
   if (!/^[a-z0-9][a-z0-9_.-]*$/i.test(name)) throw new Error('Invalid scheduled task name');
   return name + '-' + windowsUser.owner();
@@ -171,7 +172,9 @@ export const windowsService: HostAdapter['service'] = {
   },
   onStop(stop) {
     const event = process.env[scheduledServeEvent];
-    return event ? listenForStop(event, stop).close : () => {};
+    if (!event) return () => {};
+    process.env[serviceJobEnvironment] = joinJob('service');
+    return listenForStop(event, stop).close;
   },
   observe(definition): ServiceObservation {
     const task = readTask(definition.name);

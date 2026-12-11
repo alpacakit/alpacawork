@@ -6,20 +6,19 @@ import { claimTransferredLock, releaseForTransfer } from './windows-files.js';
 import { windowsCommands } from './windows-commands.js';
 import { attachHiddenConsole, windowless } from './windows-native.js';
 import { age, bootId, commandLine, creation, processSnapshot, QUERY_AND_WAIT, started, terminateProcess, withProcess } from './windows-processes.js';
-import { inEnclosingJob, jobMembers, jobName, joinJob, runningJob, stopJob } from './windows-jobs.js';
+import { inJob, jobMembers, jobName, joinJob, runningJob, serviceJobEnvironment, stopJob } from './windows-jobs.js';
 import { captureGroup, processDescendants } from './posix-process.js';
 import { listenForStop, requestWindowsStop } from './windows-events.js';
-import { scheduledTaskProcess } from './windows-service-launcher.js';
 import { currentUserSid, processOwner } from './windows-security.js';
 import type { HostAdapter, HostProcess, ProcessGroup } from './types.js';
 
 const groupEntry = 'ALPACAWORK_GROUP_ENTRY';
 
-function detach(command: string, args: readonly string[], options: SpawnOptions, launchExternal?: string, task?: string): ChildProcess {
+function detach(command: string, args: readonly string[], options: SpawnOptions, launchExternal?: string, serviceJob?: string): ChildProcess {
   const cwd = options.cwd;
   const launch = windowsCommands.plan(command, args, options.env, typeof cwd === 'string' ? cwd : cwd && fileURLToPath(cwd));
   const env = windowsCommands.childEnvironment({ ...launch.env, [groupEntry]: '1',
-    [scheduledTaskProcess]: task }, {});
+    [serviceJobEnvironment]: serviceJob }, {});
   const argv = launchExternal
     ? [launchExternal, launch.command, launch.windowsVerbatimArguments ? '1' : '0', ...launch.args]
     : launch.args;
@@ -74,9 +73,9 @@ export const windowsRun: HostAdapter['run'] = {
     const group = { pid: process.pid, started: started(process.pid) };
     if (process.env[groupEntry] !== '1') return group;
     delete process.env[groupEntry];
-    const task = Number(process.env[scheduledTaskProcess]);
-    delete process.env[scheduledTaskProcess];
-    if (task && inEnclosingJob(task)) throw new Error('Run manager still belongs to the scheduled service Job');
+    const serviceJob = process.env[serviceJobEnvironment];
+    delete process.env[serviceJobEnvironment];
+    if (serviceJob && inJob(serviceJob)) throw new Error('Run manager still belongs to the scheduled service Job');
     // Allocate the console before joining the Job so its OS host can live until this entry exits.
     attachHiddenConsole();
     const job = joinJob();
@@ -109,7 +108,7 @@ export const windowsRun: HostAdapter['run'] = {
   },
   async transferManagerLock(command, args, options, lock) {
     releaseForTransfer(lock);
-    const child = detach(command, args, { ...options, stdio: managerStdio(options, lock, true) }, undefined, process.env[scheduledTaskProcess]);
+    const child = detach(command, args, { ...options, stdio: managerStdio(options, lock, true) }, undefined, process.env[serviceJobEnvironment]);
     try {
       await handshake(child, CLAIMED, () => {});
       await new Promise<void>((resolve, reject) => child.send(ACCEPTED, error => error ? reject(error) : resolve()));
