@@ -70,6 +70,7 @@ test('the npm-installed setup registers and resumes windowlessly as a standard u
   const root = mkdtempSync(join(process.env.ALPACAWORK_WINDOWS_TEST_ROOT, 'standard-setup-'));
   const { install, command, env, recordPath, services } = installedFixture(root);
   let sampler, action;
+  let launcherError = '';
   let taskName;
   let installed = false;
   t.after(async () => {
@@ -101,7 +102,8 @@ test('the npm-installed setup registers and resumes windowlessly as a standard u
     const setup = ['setup', '--yes', '--lang', 'ja-JP', '--no-open'];
     // Secondary Logon creates a standard token on this desktop, but it does not sign the user
     // in to the console. Let genuine setup register the InteractiveToken task. If Scheduler
-    // cannot dispatch it, launch that exact registered action under the same standard token.
+    // cannot dispatch it, start its Node launcher under this standard token. The runneradmin
+    // tests exercise the conhost wrapper via Task Scheduler on the logged-in desktop.
     const initial = await command(setup, {}, 150_000).then(() => null, error => error);
     const record = json(recordPath);
     assert.equal(record.owner, owner);
@@ -117,11 +119,14 @@ test('the npm-installed setup registers and resumes windowlessly as a standard u
       assert.equal(registered.state, 3); // TASK_STATE_READY
       assert.equal(registered.lastResult, 0x41303); // SCHED_S_TASK_HAS_NOT_RUN
       assert.equal(registered.path.toLowerCase(), systemExecutable('conhost.exe').toLowerCase());
-      assert.match(registered.arguments, /^--headless /);
-      t.diagnostic('The standard user has no Scheduler logon. Starting the registered task action under the standard token.');
-      action = spawn(registered.path, [registered.arguments], {
-        cwd: registered.cwd || root, env, windowsHide: true, windowsVerbatimArguments: true, stdio: 'ignore',
+      const args = /^--headless "([^"]+)" "([^"]+)" "([^"]+)"$/.exec(registered.arguments);
+      assert(args, 'Expected the registered action to name Node, the launcher and its definition');
+      const [, node, launcher, definition] = args;
+      t.diagnostic('The standard user has no Scheduler logon. Starting the registered Node launcher under the standard token.');
+      action = spawn(node, [launcher, definition], {
+        cwd: registered.cwd, env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
       });
+      action.stderr.setEncoding('utf8').on('data', chunk => { launcherError = (launcherError + chunk).slice(-16000); });
       await once(action, 'spawn');
     }
 
@@ -149,6 +154,7 @@ test('the npm-installed setup registers and resumes windowlessly as a standard u
     assert(desktop.session > 0 && windows.samples > 100);
     assert.equal(windows.visible, 0);
   } catch (error) {
+    if (action) t.diagnostic(`Direct launcher PID ${action.pid}, exit ${action.exitCode}: ${launcherError}`);
     if (error.stdout) t.diagnostic(error.stdout);
     if (error.stderr) t.diagnostic(error.stderr);
     const setupLog = join(root, 'home', '.local', 'state', 'alpacawork', 'setup.log');
