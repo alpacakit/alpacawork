@@ -1,11 +1,8 @@
-import { startProvider } from './provider-process.js';
+import { readProvider, startProvider } from './provider-process.js';
 /** The official Antigravity CLI's headless stream. Each instruction gets a complete native process and result. */
-import { platform } from '@alpacawork/core';
-import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { promisify } from 'node:util';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { LIMITS_CALL_MS, limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
@@ -204,12 +201,10 @@ export async function agyLimits(command: string): Promise<LimitsReport> {
   const folder = await mkdtemp(join(tmpdir(), 'alpacawork-agy-limits-')).catch(() => null);
   const log = folder && join(folder, 'agy.log');
   try {
-    const { command: executable, args, ...plan } = platform.commands.plan(command, [
+    const stdout = await readProvider(command, [
       ...(log ? ['--log-file', log] : []),
       '--print', '/usage', '--output-format', 'json', '--settings', '{"disableSlashCommands":false,"useG1Credits":false}',
-    ]);
-    const { stdout } = await promisify(execFile)(executable, args,
-      { ...plan, timeout: LIMITS_CALL_MS, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 });
+    ], { timeout: LIMITS_CALL_MS });
     return agyLimitsReport(stdout, log ? await readFile(log, 'utf8').catch(() => '') : '');
   } finally { if (folder) await rm(folder, { recursive: true, force: true }).catch(() => {}); }
 }

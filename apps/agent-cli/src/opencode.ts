@@ -1,10 +1,8 @@
-import { startProvider } from './provider-process.js';
+import { readProvider, startProvider } from './provider-process.js';
 /** OpenCode 2's headless command settles the prompt and the background work it starts before exiting. */
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { platform } from '@alpacawork/core';
-import { execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { promisify } from 'node:util';
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
@@ -63,9 +61,7 @@ const GO_WINDOWS = [['rolling', 'session'], ['weekly', 'weekly'], ['monthly', 'm
 export async function openCodeLimits(command: string): Promise<LimitsReport> {
   let go: Record<string, unknown>;
   try {
-    const { command: executable, args, ...plan } = platform.commands.plan(command, ['api', '--standalone', 'experimental.usage.limits']);
-    const { stdout } = await promisify(execFile)(executable, args,
-      { ...plan, timeout: LIMITS_CALL_MS, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 });
+    const stdout = await readProvider(command, ['api', '--standalone', 'experimental.usage.limits'], { timeout: LIMITS_CALL_MS });
     go = record(record(record(JSON.parse(stdout)).data).go);
   } catch { throw new Error('Cannot read OpenCode usage limits'); }
   const windows = GO_WINDOWS.map(([name, kind]) => {
@@ -98,10 +94,9 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
     // alpacawork serializes its own writers for the conversation.
     let stdout: string;
     try {
-      const { command, args, ...plan } = platform.commands.plan(this.command,
-        ['api', '--standalone', 'session.get', '--param', `sessionID=${this.session}`]);
-      ({ stdout } = await promisify(execFile)(command, args,
-        { ...plan, signal: this.opening.signal, timeout: 15_000, maxBuffer: 256 * 1024 }));
+      stdout = await readProvider(this.command,
+        ['api', '--standalone', 'session.get', '--param', `sessionID=${this.session}`],
+        { signal: this.opening.signal, timeout: 15_000 });
     } catch (error) {
       const detail = diagnosticMessage(record(error).stderr);
       throw new Error(detail ? `Cannot resume OpenCode session: ${detail}` : 'Cannot read the OpenCode session. Check that OpenCode 2 is installed and the session exists.');
