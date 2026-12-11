@@ -34,11 +34,31 @@ function New-NodeTaskAction([string]$Directory, [string]$Mode) {
     New-ScheduledTaskAction -Execute $NodeExe -Argument ('"{0}" "{1}" {2}' -f $TreeScript, $Directory, $Mode) -WorkingDirectory $Kit
 }
 
+function Write-LogonTaskXml([string]$File, $Action) {
+    @"
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers>
+    <LogonTrigger><Enabled>true</Enabled><UserId>$ExpectedSid</UserId></LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="OwnUser">
+      <UserId>$ExpectedSid</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings><AllowStartOnDemand>true</AllowStartOnDemand></Settings>
+  <Actions Context="OwnUser">
+    <Exec><Command>$($Action.Execute)</Command><Arguments>$($Action.Arguments)</Arguments><WorkingDirectory>$Kit</WorkingDirectory></Exec>
+  </Actions>
+</Task>
+"@ | Set-Content -LiteralPath $File -Encoding UTF8
+}
+
 function Test-LogonTask([string]$Kind) {
     $name = "$Tag-logon-$Kind"
     $dir = Join-Path $Data "logon-$Kind"
     New-Item -ItemType Directory -Path $dir | Out-Null
     $action = New-NodeTaskAction $dir 'plain'
+    $usesCli = $Kind -like 'schtasks*'
     Write-Host "BEGIN 2.$Kind account=$Account"
     try {
         if ($Kind -eq 'schtasks') {
@@ -46,6 +66,11 @@ function Test-LogonTask([string]$Kind) {
             $command = "$($action.Execute) $TreeScript $dir plain"
             $status = Invoke-SchedulerCli @('/Create', '/TN', $name, '/TR', $command,
                 '/SC', 'ONLOGON', '/RU', $Account, '/IT', '/RL', 'LIMITED')
+            if ($status -ne 0) { return }
+        } elseif ($Kind -eq 'schtasks-xml') {
+            $xml = Join-Path $dir 'task.xml'
+            Write-LogonTaskXml $xml $action
+            $status = Invoke-SchedulerCli @('/Create', '/TN', $name, '/XML', $xml)
             if ($status -ne 0) { return }
         } else {
             $trigger = New-ScheduledTaskTrigger -AtLogOn -User $Account
@@ -55,7 +80,7 @@ function Test-LogonTask([string]$Kind) {
             Write-Host "REGISTER successful $name"
         }
         Show-TaskState $name
-        if ($Kind -eq 'schtasks') {
+        if ($usesCli) {
             $null = Invoke-SchedulerCli @('/Run', '/TN', $name)
         } else {
             try {
@@ -70,7 +95,7 @@ function Test-LogonTask([string]$Kind) {
         Write-Host "LOGON task-as-requested actualNodeStart=$(Test-Path -LiteralPath $ready)"
         if (Test-Path -LiteralPath $ready) { Write-Host (Get-Content -LiteralPath $ready -Raw) }
         Show-TaskState $name
-        if ($Kind -eq 'schtasks') {
+        if ($usesCli) {
             $null = Invoke-SchedulerCli @('/End', '/TN', $name)
         } else {
             try {
@@ -81,7 +106,7 @@ function Test-LogonTask([string]$Kind) {
     } catch {
         Show-Exception $_
     } finally {
-        if ($Kind -eq 'schtasks') {
+        if ($usesCli) {
             $null = Invoke-SchedulerCli @('/Delete', '/TN', $name, '/F')
         } else {
             try {
@@ -125,7 +150,13 @@ function Measure-Tree([string]$Mode, [string]$Launch, [string]$Password) {
     $entries = @()
     $launcher = $null
     $registered = $false
-    Write-Host "BEGIN TREE mode=$Mode launch=$Launch account=$Account controller=$([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
+    $payloadSid = $ExpectedSid
+    $payloadAccount = $Account
+    if ($Launch -eq 'system') {
+        $payloadSid = 'S-1-5-18'
+        $payloadAccount = 'SYSTEM'
+    }
+    Write-Host "BEGIN TREE mode=$Mode launch=$Launch account=$payloadAccount controller=$([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
     New-Item -ItemType Directory -Path $dir | Out-Null
     try {
         $action = New-NodeTaskAction $dir $Mode
@@ -137,16 +168,17 @@ function Measure-Tree([string]$Mode, [string]$Launch, [string]$Password) {
                 $registration = @{ TaskName = $name; Action = $action; User = $Account; Password = $Password; RunLevel = 'Limited'; Settings = $settings }
                 Register-ScheduledTask @registration | Out-Null
             } else {
-                $principal = New-ScheduledTaskPrincipal -UserId $Account -LogonType S4U -RunLevel Limited
+                $logonType = if ($Launch -eq 'system') { 'ServiceAccount' } else { 'S4U' }
+                $principal = New-ScheduledTaskPrincipal -UserId $payloadAccount -LogonType $logonType -RunLevel Limited
                 Register-ScheduledTask -TaskName $name -Action $action -Principal $principal -Settings $settings | Out-Null
             }
             $registered = $true
-            Start-ScheduledTask -TaskName $name
+            if ((Invoke-SchedulerCli @('/Run', '/TN', $name)) -ne 0) { throw 'schtasks /Run failed' }
             Show-TaskState $name
         }
         $entries = @(Get-LiveTree $dir)
-        if ($entries[0].Record.identity -notmatch [regex]::Escape($ExpectedSid)) {
-            throw "Child Node SID did not match expected SID $ExpectedSid"
+        if ($entries[0].Record.identity -notmatch [regex]::Escape($payloadSid)) {
+            throw "Child Node SID did not match expected SID $payloadSid"
         }
         foreach ($entry in $entries) {
             if ($entry.Process.HasExited) { throw "$($entry.Record.role) exited before the requested operation" }
@@ -154,7 +186,7 @@ function Measure-Tree([string]$Mode, [string]$Launch, [string]$Password) {
         }
         if ($Mode -in 'plain', 'detached') {
             if ((Invoke-SchedulerCli @('/End', '/TN', $name)) -ne 0) { throw 'schtasks /End failed' }
-        } elseif ($Mode -eq 'close') {
+        } elseif ($Mode -in 'close', 'close-control') {
             $entries[0].Process.Kill()
             Write-Host "OPERATION parent forced exit pid=$($entries[0].Process.Id)"
         } else {

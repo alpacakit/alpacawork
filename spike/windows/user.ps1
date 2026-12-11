@@ -58,8 +58,8 @@ try {
         & $NodeExe (Join-Path $Kit 'probe.cjs') run $Data 2>&1 | ForEach-Object { Write-Host ([string]$_) }
         Write-Host "PROBE exit=$LASTEXITCODE"
     }
-    foreach ($kind in 'schtasks', 'powershell') { Test-LogonTask $kind }
-    foreach ($mode in 'terminate', 'close') { Measure-Tree $mode 'direct' }
+    foreach ($kind in 'schtasks', 'schtasks-xml', 'powershell') { Test-LogonTask $kind }
+    foreach ($mode in 'terminate', 'close', 'close-control') { Measure-Tree $mode 'direct' }
     foreach ($mode in 'plain', 'detached', 'terminate', 'close') { Measure-Tree $mode 's4u' }
     New-Item -Path (Join-Path $Data 'finished') -ItemType File | Out-Null
 } catch {

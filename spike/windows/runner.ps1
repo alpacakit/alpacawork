@@ -16,6 +16,9 @@ $nodeHome = Split-Path -Parent $nodeSource
 $userScript = Join-Path $Kit 'user.ps1'
 $localUser = $null
 $secret = $null
+$eventLog = 'Microsoft-Windows-TaskScheduler/Operational'
+$eventStart = Get-Date
+$eventConfig = Get-WinEvent -ListLog $eventLog
 . (Join-Path $PSScriptRoot 'tasks.ps1')
 
 function Grant-AccountAccess([string]$Path, [string]$Sid, [string]$Permission) {
@@ -48,6 +51,10 @@ function Wait-ForUserSuite([System.Diagnostics.Process]$Process, [string]$Task, 
 }
 
 try {
+    if (-not $eventConfig.IsEnabled) {
+        & wevtutil.exe sl $eventLog /e:true
+        if ($LASTEXITCODE -ne 0) { throw 'Unable to enable Task Scheduler diagnostics' }
+    }
     New-Item -Path $Kit -ItemType Directory | Out-Null
     Copy-Item -Path (Join-Path $PSScriptRoot '*.ps1'), (Join-Path $PSScriptRoot '*.cjs') -Destination $Kit
     Copy-Item -LiteralPath $nodeSource -Destination $NodeExe
@@ -107,11 +114,17 @@ try {
     }
 
     if ($finished) {
+        $tryPassword = $true
         foreach ($mode in 'plain', 'detached', 'terminate', 'close') {
-            if (-not (Test-Path -LiteralPath (Join-Path $Data "measured-s4u-$mode"))) {
+            if (Test-Path -LiteralPath (Join-Path $Data "measured-s4u-$mode")) { continue }
+            if ($tryPassword) {
                 Write-Host "FALLBACK mode=$mode controller=administrator payload=$Account"
                 Measure-Tree $mode 'password' $secret
+                if (Test-Path -LiteralPath (Join-Path $Data "measured-password-$mode")) { continue }
+                $tryPassword = $false
             }
+            Write-Host "FALLBACK mode=$mode controller=administrator payload=SYSTEM"
+            Measure-Tree $mode 'system'
         }
     } else {
         Write-Host 'FALLBACK no complete standard-user suite, running an elevated suite'
@@ -123,6 +136,12 @@ try {
     }
     Write-Host "MEASUREMENT COMPLETE standardUserSuite=$finished"
 } finally {
+    Get-WinEvent -FilterHashtable @{ LogName = $eventLog; StartTime = $eventStart } -ErrorAction SilentlyContinue |
+        Where-Object { $_.Message -like "*$Tag-*" } |
+        Sort-Object TimeCreated | ForEach-Object {
+            Write-Host ("SCHEDULER EVENT {0} {1:o} {2}" -f $_.Id, $_.TimeCreated, ($_.Message -replace '\s+', ' '))
+        }
+    if (-not $eventConfig.IsEnabled) { & wevtutil.exe sl $eventLog /e:false }
     Get-ScheduledTask | Where-Object { $_.TaskName -like "$Tag-*" } | ForEach-Object {
         Stop-ScheduledTask -InputObject $_ -ErrorAction SilentlyContinue
         Unregister-ScheduledTask -InputObject $_ -Confirm:$false -ErrorAction Continue
