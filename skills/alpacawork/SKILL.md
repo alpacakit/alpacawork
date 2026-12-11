@@ -85,7 +85,6 @@ Read the file for your role, and the others according to the situation.
 - A project is a task of kind project (with a P number), and projects can be nested. A task's parent is either a task in the same project or that project itself. An agent (a Run) reads and writes only inside the project it belongs to.
 - For records shared across Runs of an installed alpacawork add-on, use the project's `addons/<add-on name>/` folder with `task file get/put --task <project ID>`. Read the record before resuming the work, and pass its SHA-256 as `--expected-digest` on replacement.
 - In this skill, "field" is the CLI's field, "value" is its content, and "snapshot" is the whole set of a task's values at one point in time.
-- The screen and alpacawork's analysis take each meaning from its own field, never from wording in another: a choice is marked as recommended only by `decide_choice_recommended`, and a recommendation written into `decide_choice` or `decide_note` shows as plain text. How to write each field is in `field get`.
 
 ## When you start or resume
 
