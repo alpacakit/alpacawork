@@ -43,9 +43,11 @@ export function launchInstructions(source: InstructionSource, taskId: string, re
       'Put anything you need decided in your final reply, with your result and what you verified.\n';
   const head = role + (replyLanguage ? languageLine(replyLanguage) : '') +
     'After every compaction of this conversation, before you continue the work, read again the skills you are ' +
-    'using, as when you first opened them: each SKILL.md to the end, then each file it tells you to read for ' +
-    'your role and for what you are doing now, to the end. A compaction drops those files; a SKILL.md shown to ' +
-    'you afterwards may be cut short and does not include the files it points to. Reading again is not starting ' +
-    'again: do not repeat one-time actions (setup, creating files, sending messages) that the skills had you take.\n\n';
+    'still using, as when you first opened them: each SKILL.md to the end, then each file it tells you to read ' +
+    'for your role and for what you are doing now, to the end. A compaction drops those files. A SKILL.md shown ' +
+    'to you afterwards does not include them, and is cut short when it is long: read the rest of every cut one, ' +
+    'from the last words it shows (search the file for them; do not guess a line number). Reading again is not ' +
+    'starting again: do not repeat one-time actions (setup, creating files, sending messages) that the skills ' +
+    'had you take.\n\n';
   return head + policySection(source, taskId, limit - Buffer.byteLength(head));
 }
