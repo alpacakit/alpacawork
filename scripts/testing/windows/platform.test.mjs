@@ -202,6 +202,7 @@ test('the host preserves the real path, rejects unsafe names and checks user own
 test('a standard user can register, verify and delete a matching logon task', t => {
   const directory = area(t);
   const definition = { name: 'aw-fixture-' + randomUUID(), executable: process.execPath,
+    launcher: join(kit, 'dist', 'platform', 'windows-service-entry.js'),
     args: [fixture, 'service', join(directory, 'stopped')], workingDirectory: directory,
     environment: { HOME: user.home(), PATH: kit, XDG_CONFIG_HOME: directory } };
   assert.equal(service.observe(definition).state, 'absent');

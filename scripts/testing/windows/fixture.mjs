@@ -59,9 +59,9 @@ if (action === 'lock') {
   const failed = path + '.failed';
   appendFileSync(path, String(process.pid) + '\n');
   if (process.send) process.send('listening');
-  if (process.env.FAIL_FIRST === 'true' && !existsSync(failed)) {
+  if (process.env.FAIL_SERVICE === 'always' || (process.env.FAIL_SERVICE === 'once' && !existsSync(failed))) {
     writeFileSync(failed, 'crashed');
-    setTimeout(() => process.exit(17), 1500);
+    setTimeout(() => process.exit(17), 300);
   }
 } else {
   throw new Error(`Unexpected fixture action: ${action}`);

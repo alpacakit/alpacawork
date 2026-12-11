@@ -22,23 +22,29 @@ export function listenForStop(api: ReturnType<typeof stopEventApi>, name: string
     return handle;
   };
   const request = begin('stop');
-  let drained;
+  let drained: ReturnType<typeof begin>;
   try { drained = begin('drained'); }
   catch (error) { api.close(request); throw error; }
-  let received = false;
-  const timer = setInterval(() => {
+  function requested() {
     const state = api.wait(request, 0);
-    if (state === 258) return;
-    if (state !== 0) throw new Error(`WaitForSingleObject: Windows error ${api.error()}`);
-    received = true;
+    if (state === 0 || state === 258) return state === 0;
+    throw new Error(`WaitForSingleObject: Windows error ${api.error()}`);
+  }
+  function acknowledge() {
+    if (requested() && !api.set(drained)) throw new Error(`SetEvent: Windows error ${api.error()}`);
+  }
+  const timer = setInterval(() => {
+    if (!requested()) return;
     clearInterval(timer);
     stop();
   }, 30).unref();
-  return (finished = false) => {
-    clearInterval(timer);
-    try {
-      if (received && finished && !api.set(drained)) throw new Error(`SetEvent: Windows error ${api.error()}`);
-    } finally { api.close(drained); api.close(request); }
+  return {
+    requested, acknowledge,
+    close(finished = false) {
+      clearInterval(timer);
+      try { if (finished) acknowledge(); }
+      finally { api.close(drained); api.close(request); }
+    },
   };
 }
 

@@ -3,7 +3,7 @@ import { closeSync, constants, fsyncSync, openSync, readFileSync, unlinkSync, wr
 import { dirname, isAbsolute } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { hasCode } from '../errors.js';
-export type ServiceDefinition = { name: string; executable: string; args: string[]; environment: Record<string, string>; workingDirectory: string };
+export type ServiceDefinition = { name: string; executable: string; args: string[]; environment: Record<string, string>; workingDirectory: string; launcher?: string };
 export type ServiceObservation = { state: 'unavailable' | 'absent' | 'matching' | 'conflict'; running: boolean; registrationStarts: boolean };
 export type ServiceCommand = (command: string, args: string[]) => { status: number | null; stdout: string; stderr?: string };
 export function validateService(definition: ServiceDefinition, absolute = isAbsolute): void {

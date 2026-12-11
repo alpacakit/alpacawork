@@ -17,6 +17,10 @@
       "types": "./dist/installed-skills.d.ts",
       "default": "./dist/installed-skills.js"
     },
+    "./windows-service-entry": {
+      "types": "./dist/platform/windows-service-entry.d.ts",
+      "default": "./dist/platform/windows-service-entry.js"
+    },
     "./host-measurement": {
       "types": "./dist/platform/host-measurement.d.ts",
       "default": "./dist/platform/host-measurement.js"

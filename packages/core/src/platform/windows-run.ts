@@ -36,8 +36,8 @@ function spawnGroup(command: string, args: readonly string[], options: SpawnOpti
       const watch = setInterval(() => {
         if (!process.listenerCount('SIGTERM')) return;
         clearInterval(watch);
-        const close = listen(api, job, () => process.emit('SIGTERM'));
-        process.once('exit', () => close(true));
+        const stop = listen(api, job, () => process.emit('SIGTERM'));
+        process.once('exit', () => stop.close(true));
       }, 30).unref();`;
     const preload = 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
     return spawn(launch.command, ['--import', preload, ...launch.args], { ...options, ...settings, env: launch.env });
@@ -52,7 +52,7 @@ function spawnGroup(command: string, args: readonly string[], options: SpawnOpti
     });
     child.stdout.pipe(process.stdout, { end: false });
     child.stderr.pipe(process.stderr, { end: false });
-    const close = listen(api, job, () => { process.stdin.unpipe(child.stdin); child.stdin.end(); });
+    const stop = listen(api, job, () => { process.stdin.unpipe(child.stdin); child.stdin.end(); });
     child.once('error', error => { console.error(error); process.exitCode = 1; });
     let drain;
     child.once('exit', () => {
@@ -63,7 +63,7 @@ function spawnGroup(command: string, args: readonly string[], options: SpawnOpti
     child.once('close', code => {
       clearTimeout(drain);
       process.stdin.pause();
-      close(true);
+      stop.close(true);
       process.exitCode = code ?? 1;
     });`;
   return spawn(process.execPath, ['--input-type=module', '--eval', bootstrap, '--', launch.command,

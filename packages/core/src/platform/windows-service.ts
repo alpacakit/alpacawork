@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { koffi, pause, powerShell, systemExecutable, windowless } from './windows-native.js';
@@ -11,8 +11,7 @@ import { windowsArgument, windowsCommands } from './windows-commands.js';
 import { windowsPaths, windowsUser } from './windows-user.js';
 import { validateService, type ServiceDefinition, type ServiceObservation } from './service-definition.js';
 import type { HostAdapter } from './types.js';
-
-const SERVICE = 'ALPACAWORK_SCHEDULED_SERVICE';
+import { readServiceFile, scheduledServeEvent, type ScheduledDefinition } from './windows-service-launcher.js';
 const taskName = (name: string) => {
   if (!/^[a-z0-9][a-z0-9_.-]*$/i.test(name)) throw new Error('Invalid scheduled task name');
   return name + '-' + windowsUser.owner();
@@ -23,39 +22,30 @@ const settings = {
   MultipleInstancesPolicy: 'IgnoreNew', DisallowStartIfOnBatteries: 'false', StopIfGoingOnBatteries: 'false',
   ExecutionTimeLimit: 'PT0S', AllowStartOnDemand: 'true', Enabled: 'true',
 };
-function launcherScript(definition: ServiceDefinition) {
-  const environment = { ...definition.environment, [SERVICE]: definition.name };
-  const payload = Buffer.from(JSON.stringify([environment, definition.args]), 'utf8').toString('base64');
-  const code = `const [env, args] = JSON.parse(Buffer.from('${payload}', 'base64'));
-    for (const [name, value] of Object.entries(env)) process.env[name] = value;
-    if (args[0] === '--') args.shift();
-    const entry = args.shift();
-    process.argv = [process.execPath, entry, ...args];
-    import(require('node:url').pathToFileURL(entry).href).catch(error => { console.error(error); process.exitCode = 1; });`;
-  // Task Scheduler expands percent variables in actions. The payload is base64 and contains no percent signs.
-  const command = [definition.executable, '--eval', code.replaceAll('\n', ' ')].map(arg => windowsArgument(arg)).join(' ');
-  // WScript is the task action for the entire lifetime of serve, and forwards its exact exit code.
-  // Keep the definition ASCII so JScript reads it consistently on non-English Windows.
-  const literal = JSON.stringify(command).replace(/[^\x00-\x7f]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
-  return `var shell = new ActiveXObject("WScript.Shell");\ntry { WScript.Quit(shell.Run(${literal}, ${windowless.showWindow}, true)); }\ncatch (error) { WScript.Quit(1); }\n`;
-}
-function definitionFile(definition: ServiceDefinition): string {
+function serviceFiles(definition: ServiceDefinition) {
+  validateService(definition, windowsPaths.isAbsolute);
   const config = definition.environment.XDG_CONFIG_HOME || join(windowsUser.home(), '.config');
-  return join(config, 'alpacawork', 'services', taskName(definition.name) + '.js');
+  const base = join(config, 'alpacawork', 'services', taskName(definition.name));
+  const launcher = definition.launcher, dataPath = base + '.json', scriptPath = base + '.js';
+  if (!launcher || !windowsPaths.isAbsolute(launcher) ||
+      /[%"\x00-\x1f]/.test(definition.executable + launcher + definition.workingDirectory + dataPath))
+    throw new Error('Task Scheduler needs absolute launcher paths without quotes, percent signs or control characters');
+
+  const data: ScheduledDefinition = { ...definition, stopEvent: eventName(definition.name) };
+  const command = [definition.executable, launcher, dataPath].map(arg => windowsArgument(arg)).join(' ');
+  // Keep the wrapper ASCII and keep its exit status tied to the hidden process it starts.
+  const literal = JSON.stringify(command).replace(/[^\x00-\x7f]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
+  const script = `var shell = new ActiveXObject("WScript.Shell");\ntry { WScript.Quit(shell.Run(${literal}, ${windowless.showWindow}, true)); }\ncatch (error) { WScript.Quit(1); }\n`;
+  return { scriptPath, files: [{ path: dataPath, text: JSON.stringify(data) + '\n' }, { path: scriptPath, text: script }] };
 }
-function definitionText(definition: ServiceDefinition): string | null {
-  let fd;
-  try { fd = windowsFiles.openNoFollow(definitionFile(definition), 0); }
+function readSaved(path: string): string | null {
+  try { return readServiceFile(path); }
   catch (error) { if (hasCode(error, 'ENOENT')) return null; throw error; }
-  try { return readFileSync(fd, 'utf8'); } finally { closeSync(fd); }
 }
 function taskXml(definition: ServiceDefinition) {
-  validateService(definition, windowsPaths.isAbsolute);
-  if (/[%"\x00-\x1f]/.test(definition.executable + definition.workingDirectory + definitionFile(definition)))
-    throw new Error('Task Scheduler paths cannot contain quotes, percent signs or control characters');
   const sid = windowsUser.owner();
   const entry = systemExecutable('wscript.exe');
-  const args = '/b /e:JScript ' + windowsArgument(definitionFile(definition));
+  const args = '/b /e:JScript ' + windowsArgument(serviceFiles(definition).scriptPath);
   const options = Object.entries(settings).map(([key, value]) => `<${key}>${value}</${key}>`).join('');
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -146,17 +136,16 @@ function eventName(name: string): string {
   const key = createHash('sha256').update(taskName(name).toLowerCase()).digest('hex');
   return `Global\\alpacawork-service-${key}`;
 }
-function publishDefinition(definition: ServiceDefinition): void {
-  const path = definitionFile(definition), script = launcherScript(definition);
+function publishDefinition({ path, text }: { path: string; text: string }): void {
   const dir = dirname(path);
   mkdirSync(dir, { recursive: true });
   const stage = mkdtempSync(join(dir, 'definition-'));
   try {
-    const temporary = join(stage, 'launcher.js');
+    const temporary = join(stage, 'definition');
     const fd = openSync(temporary, 'wx', 0o600);
-    try { writeFileSync(fd, script); windowsFiles.syncFile(fd); } finally { closeSync(fd); }
+    try { writeFileSync(fd, text); windowsFiles.syncFile(fd); } finally { closeSync(fd); }
     try { windowsFiles.publish(temporary, path); }
-    catch (error) { if (!hasCode(error, 'EEXIST') || definitionText(definition) !== script) throw error; }
+    catch (error) { if (!hasCode(error, 'EEXIST') || readSaved(path) !== text) throw error; }
   } finally { rmSync(stage, { recursive: true, force: true }); }
 }
 
@@ -167,17 +156,19 @@ export const windowsService: HostAdapter['service'] = {
     return { inspect: `schtasks /Query /TN ${task} /XML`, start: `schtasks /Run /TN ${task}`,
       remove: `alpacawork stop\nschtasks /Delete /TN ${task} /F` };
   },
-  onStop(stop, name = process.env[SERVICE]) {
-    return name ? listenForStop(stopEventApi(koffi()), eventName(name), stop) : () => {};
+  onStop(stop, name) {
+    const event = name ? eventName(name) : process.env[scheduledServeEvent];
+    if (!event) return () => {};
+    return listenForStop(stopEventApi(koffi()), event, stop).close;
   },
   requestStop(name) { return requestWindowsStop(eventName(name)); },
   observe(definition): ServiceObservation {
     const task = readTask(definition.name);
     if (task.state === 'unavailable') return { state: task.state, running: false, registrationStarts: false };
-    const saved = definitionText(definition), sameDefinition = saved === launcherScript(definition);
-    if (task.state === 'absent') return { state: saved === null || sameDefinition ? 'absent' : 'conflict',
+    const files = serviceFiles(definition).files.map(file => ({ ...file, saved: readSaved(file.path) }));
+    if (task.state === 'absent') return { state: files.every(file => file.saved === null || file.saved === file.text) ? 'absent' : 'conflict',
       running: false, registrationStarts: false };
-    return { state: sameDefinition && task.enabled && matches(definition, task.xml) ? 'matching' : 'conflict',
+    return { state: files.every(file => file.saved === file.text) && task.enabled && matches(definition, task.xml) ? 'matching' : 'conflict',
       running: task.running, registrationStarts: false };
   },
   known(name) {
@@ -191,7 +182,7 @@ export const windowsService: HostAdapter['service'] = {
     try {
       const path = join(directory, 'task.xml');
       writeFileSync(path, '\uFEFF' + taskXml(definition), { flag: 'wx', encoding: 'utf16le' });
-      publishDefinition(definition);
+      for (const file of serviceFiles(definition).files) publishDefinition(file);
       const result = schtasks('Create', definition.name, '/XML', path);
       if (result.status !== 0) {
         console.error(taskXmlText(result.stderr).trim());
@@ -202,12 +193,11 @@ export const windowsService: HostAdapter['service'] = {
   },
   unregister(definition) {
     const state = this.observe(definition);
-    if (state.state === 'absent') {
-      if (definitionText(definition) !== null) unlinkSync(definitionFile(definition));
-      return true;
+    if (state.state !== 'absent' &&
+        (state.state !== 'matching' || state.running || schtasks('Delete', definition.name, '/F').status !== 0)) return false;
+    for (const { path } of serviceFiles(definition).files) {
+      try { unlinkSync(path); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
     }
-    if (state.state !== 'matching' || state.running || schtasks('Delete', definition.name, '/F').status !== 0) return false;
-    unlinkSync(definitionFile(definition));
     return true;
   },
   start(definition) {
