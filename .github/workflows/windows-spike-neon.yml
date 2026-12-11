@@ -1,0 +1,35 @@
+name: Windows host spike (neon)
+
+on:
+  push:
+    branches:
+      - windows-spike-neon
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  spike:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install koffi for spike
+        working-directory: spike/windows
+        shell: pwsh
+        run: npm install --no-audit --no-fund
+
+      - name: Run Windows spike suite
+        shell: pwsh
+        run: ./spike/windows/run-as-user.ps1
