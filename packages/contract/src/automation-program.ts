@@ -536,7 +536,8 @@ export const automationOperations = {
     phase: 'run', write: true, grant: 'create',
     record: ({ data: _data, ...input }: RecordedInput) => recordInput(input),
     description: 'Create a task in the scoped project. Set request: false to make a task without starting an AI. ' +
-      'Throws "invalid" in global automations without a task event or when a requested task instruction exceeds 160 KiB (including the reference-data note), ' +
+      'Throws "invalid" in global automations without a task event or when a requested task instruction exceeds 160 KiB. ' +
+      'The reference-data note added for data counts toward that limit only when the task is really created, so preview does not check it. Throws ' +
       '"limit" when tasksPerRun is reached, and "temporary" if the declared AI is unavailable.',
   },
   'tasks.comment': {
