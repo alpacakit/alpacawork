@@ -696,7 +696,7 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
   }
 });
 
-test('rolling back from paused restarts real 0.1.15 server (739e95d12) so writes succeed again', async t => {
+test('rolling back after Run wait timeout restarts real 0.1.15 server (739e95d12) so writes succeed again', async t => {
   const backend0115 = process.env.ALPACAWORK_MIGRATE_TEST_0115_BACKEND;
   if (!backend0115) {
     t.skip('set ALPACAWORK_MIGRATE_TEST_0115_BACKEND to exercise real 0.1.15 server rollback');
@@ -756,6 +756,62 @@ test('rolling back from paused restarts real 0.1.15 server (739e95d12) so writes
   const initialUrl = await start0115();
   await runMigrateCopy({ workspace, env });
 
+  // Seed 1 unfinished Run so Phase 1 (`waitForRunsToFinish`) genuinely times out after quiesce.
+  const db = new DatabaseSync(join(workspace, '.alpacawork', 'alpacawork.sqlite'), { timeout: 5_000 });
+  try {
+    const now = new Date().toISOString();
+    db.prepare('INSERT INTO tasks (id, number, kind, title, settings, lifecycle, base_state, hold, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('proj-1', 100, 'project', 'Demo Project', JSON.stringify({ color: '#39659b' }), 'active', 'todo', 0, 1, now, now);
+    db.prepare('INSERT INTO tasks (id, number, kind, parent_id, project_task_id, title, lifecycle, base_state, hold, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('task-1', 101, 'task', 'proj-1', 'proj-1', 'Running Task', 'active', 'doing', 0, 1, now, now);
+    db.prepare('INSERT INTO agents (id, created_at) VALUES (?, ?)').run('agent-1', now);
+    db.prepare('INSERT INTO placements (id, task_id, agent_id, profile_key, responsible, revision, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('pl-1', 'T101', 'agent-1', 'claude/sonnet', 1, 1, now);
+    db.prepare(`
+      INSERT INTO requests (id, task_id, placement_id, placement_revision, task_hash, mode, body, purpose, author, submitted_at, delivery_state)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run('req-1', 'T101', 'pl-1', 1, 'hash-1', 'new', 'in-flight work', 'instruction', JSON.stringify({ kind: 'human' }), now, 'recorded_unconfirmed');
+    db.prepare('INSERT INTO runs (id, record, prompt, result, result_state) VALUES (?, ?, ?, ?, ?)')
+      .run(
+        1,
+        JSON.stringify({
+          id: 'R1',
+          task: 'T101',
+          placementId: 'pl-1',
+          requestId: 'req-1',
+          agent: 'claude',
+          role: 'owner',
+          resumes: null,
+          continues: false,
+          session: null,
+          caller: null,
+          cwd: workspace,
+          launch: {
+            adapter: 'claude',
+            argv: ['claude'],
+            path: 'claude',
+            values: {},
+            env: [],
+          },
+          state: 'running',
+          reason: null,
+          into: null,
+          stop_requested: false,
+          exit: null,
+          usage: null,
+          created_at: now,
+          started_at: now,
+          ended_at: null,
+          pids: { manager: null, agent: null },
+        }),
+        'prompt',
+        null,
+        'pending',
+      );
+  } finally {
+    db.close();
+  }
+
   const realDefault = defaultSwitchRuntime(env);
   let pausedWriteStatus = 0;
   let stopOldCount = 0;
@@ -764,31 +820,40 @@ test('rolling back from paused restarts real 0.1.15 server (739e95d12) so writes
     switchWithConfirm({
       workspace,
       env,
+      waitTimeoutMs: 250,
       runtime: offlineRuntime({
         probeServer: realDefault.probeServer,
         quiesceServer: realDefault.quiesceServer,
-        stopOldServer: async () => { stopOldCount++; await stopChild(); },
-        startOldServer: async () => { startOldCount++; await start0115(); },
-        afterPhase: async phase => {
-          if (phase === 'paused') {
-            // Confirm real 0.1.15 refuses writes while quiesced/paused.
-            const blocked = await fetch(new URL('/api/commands/task/new', initialUrl), {
-              method: 'POST',
-              headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': randomUUID() },
-              body: JSON.stringify({ kind: 'project', parent: 'none', color: '#39659b', title: 'Blocked while paused' }),
-            });
-            pausedWriteStatus = blocked.status;
-            throw new Error('simulated failure after paused');
-          }
+        stopOldServer: async () => {
+          stopOldCount++;
+          // Confirm real 0.1.15 is indeed refusing writes when auto-rollback stops it after timeout.
+          const blocked = await fetch(new URL('/api/commands/task/new', initialUrl), {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': randomUUID() },
+            body: JSON.stringify({ kind: 'project', parent: 'none', color: '#39659b', title: 'Blocked while paused' }),
+          });
+          pausedWriteStatus = blocked.status;
+          await stopChild();
+        },
+        startOldServer: async () => {
+          startOldCount++;
+          // Real OS service `start` is a no-op when the process is still running.
+          if (currentChild && currentChild.exitCode === null) return;
+          await start0115();
         },
       }),
     }),
-    /simulated failure after paused/,
+    (err: unknown) => {
+      assert.ok(err instanceof Error);
+      assert.match(err.message, /1 Run\(s\) are still unfinished/);
+      assert.doesNotMatch(err.message, /automatic rollback also failed/);
+      return true;
+    },
   );
 
   assert.equal(pausedWriteStatus, 503, 'real 0.1.15 server must reject writes while quiesced');
-  assert.equal(stopOldCount, 1, 'auto-rollback from paused must stop the quiesced 0.1.15 server');
-  assert.equal(startOldCount, 1, 'auto-rollback from paused must restart the 0.1.15 server');
+  assert.equal(stopOldCount, 1, 'auto-rollback after wait timeout must stop the quiesced 0.1.15 server');
+  assert.equal(startOldCount, 1, 'auto-rollback after wait timeout must restart the 0.1.15 server');
   assert.equal(readMigrationJournal(workspace)?.phase, 'rolled_back');
 
   // After rollback restarts real 0.1.15, writes must succeed again.
@@ -796,7 +861,7 @@ test('rolling back from paused restarts real 0.1.15 server (739e95d12) so writes
   const writeAfter = await fetch(new URL('/api/commands/task/new', restartedConn.url), {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': randomUUID() },
-    body: JSON.stringify({ kind: 'project', parent: 'none', color: '#39659b', title: 'Write after paused rollback' }),
+    body: JSON.stringify({ kind: 'project', parent: 'none', color: '#39659b', title: 'Write after wait-timeout rollback' }),
   });
   assert.equal(writeAfter.status, 200, await writeAfter.text());
 });
@@ -1053,6 +1118,11 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
         id: 'bundle_only_legacy', title: 'Legacy Only', type: 'schema', many: false, maxChars: null, maxItems: null,
         hint: '', members: ['artifact'], required: false, direction: false,
       }), now);
+    db.prepare('INSERT INTO field_defs (id, definition, updated_at) VALUES (?, ?, ?)')
+      .run('raw_json_note', JSON.stringify({
+        id: 'raw_json_note', title: 'Raw Note', type: 'text', many: false, maxChars: 2000, maxItems: null,
+        hint: '', members: [], required: false, direction: false,
+      }), now);
     db.prepare('INSERT INTO project_fields (project_task_id, position, field_id) VALUES (?, ?, ?)').run('proj-1', 0, 'goal');
     db.prepare('INSERT INTO project_fields (project_task_id, position, field_id) VALUES (?, ?, ?)').run('proj-1', 1, 'artifact');
     db.prepare('INSERT INTO project_fields (project_task_id, position, field_id) VALUES (?, ?, ?)').run('proj-1', 2, 'pr');
@@ -1066,6 +1136,9 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
       .run('proj-1', 'pr', JSON.stringify(['https://github.com/acme/app/pull/1']));
     db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
       .run('task-1', 'goal', JSON.stringify('Ship v0.2.0'));
+    // Non-schema field whose JSON happens to contain artifact/pr keys must be left untouched.
+    db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
+      .run('task-1', 'raw_json_note', JSON.stringify({ artifact: 'leave-non-schema-alone', pr: 'keep-raw' }));
     db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
       .run('task-1', 'bundle_only_legacy', JSON.stringify({ artifact: '[Nested Spec](work/nested.md)' }));
     db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
@@ -1198,6 +1271,8 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
     assert.equal(Number(nextDb.prepare("SELECT count(*) AS n FROM task_values WHERE field_id IN ('artifact', 'pr', 'bundle_only_legacy')").get()!.n), 0);
     const mixedVal = JSON.parse(String(nextDb.prepare("SELECT value FROM task_values WHERE task_id='task-1' AND field_id='bundle_mixed'").get()!.value)) as Record<string, unknown>;
     assert.deepEqual(mixedVal, { goal: 'Keep nested goal' });
+    const rawNoteVal = JSON.parse(String(nextDb.prepare("SELECT value FROM task_values WHERE task_id='task-1' AND field_id='raw_json_note'").get()!.value)) as Record<string, unknown>;
+    assert.deepEqual(rawNoteVal, { artifact: 'leave-non-schema-alone', pr: 'keep-raw' });
     assert.equal(Number(nextDb.prepare("SELECT count(*) AS n FROM task_value_versions WHERE field_id IN ('artifact', 'pr', 'bundle_only_legacy')").get()!.n), 0);
     assert.equal(Number(nextDb.prepare("SELECT count(*) AS n FROM task_value_versions WHERE field_id = 'goal'").get()!.n), 1);
     const mixedVer = JSON.parse(String(nextDb.prepare("SELECT value FROM task_value_versions WHERE task_id='task-1' AND field_id='bundle_mixed'").get()!.value)) as Record<string, unknown>;

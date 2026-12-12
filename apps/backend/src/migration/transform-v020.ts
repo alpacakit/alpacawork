@@ -17,6 +17,7 @@ import {
 } from 'node:fs';
 import { basename, join, posix, relative, resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { fieldCatalog, fieldDefSchema, type FieldDef } from '@alpacawork/contract';
 import { inlineLinks } from '@alpacawork/contract/report-media';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { copyFileStreamingWithSha256, hasTable, sha256FileStream } from './state.js';
@@ -198,6 +199,7 @@ export function estimateMigratedBlobBytes(db: DatabaseSync, sourceWorkspace: str
       }
     }
   };
+  const schemaFields = schemaFieldIds(db);
   for (const row of rows) {
     const externalId = String(row.external_id);
     const fieldId = String(row.field_id);
@@ -206,7 +208,7 @@ export function estimateMigratedBlobBytes(db: DatabaseSync, sourceWorkspace: str
       scanLines(externalId, parseFieldLines(rawValue));
       continue;
     }
-    if (fieldId === 'pr') continue;
+    if (fieldId === 'pr' || !schemaFields.has(fieldId)) continue;
     let parsed: unknown;
     try { parsed = JSON.parse(rawValue); } catch { continue; }
     const { extracted } = walkNestedLegacyKeys(parsed, fieldId);
@@ -477,6 +479,26 @@ function storeBlobFromFile(targetWorkspace: string, sourceFilePath: string): { d
     throw error;
   }
   return { digest, bytes };
+}
+
+/** Single authoritative Owner for identifying composite (`type: 'schema'`) field IDs. */
+export function schemaFieldIds(db: DatabaseSync): Set<string> {
+  const storedDefs: FieldDef[] = [];
+  const ids = new Set<string>();
+  if (hasTable(db, 'field_defs')) {
+    for (const row of db.prepare('SELECT id, definition FROM field_defs').all()) {
+      try {
+        const parsed = JSON.parse(String(row.definition)) as { type?: unknown };
+        if (parsed?.type === 'schema') ids.add(String(row.id));
+        const validated = fieldDefSchema.safeParse(parsed);
+        if (validated.success) storedDefs.push(validated.data);
+      } catch { /* ignore malformed definitions */ }
+    }
+  }
+  for (const def of fieldCatalog(storedDefs).values()) {
+    if (def.type === 'schema') ids.add(def.id);
+  }
+  return ids;
 }
 
 export type ExtractedLegacyValue = {
@@ -818,6 +840,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
       });
 
       // Phase B3: remove `artifact` and `pr` from field_defs, project_fields, task_values, task_value_versions.
+      const sourceSchemaFields = schemaFieldIds(source);
       const droppedCompositeFields = new Set<string>();
       copyTableWithTransform(source, target, 'field_defs', row => {
         const id = String(row.id);
@@ -999,7 +1022,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
           return null;
         }
 
-        if (typeof row.value === 'string') {
+        if (sourceSchemaFields.has(fieldId) && typeof row.value === 'string') {
           try {
             const parsed = JSON.parse(row.value);
             const walked = walkNestedLegacyKeys(parsed, fieldId);
@@ -1044,7 +1067,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
           return null;
         }
 
-        if (rawVal !== null) {
+        if (sourceSchemaFields.has(fieldId) && rawVal !== null) {
           try {
             const parsed = JSON.parse(rawVal);
             const walked = walkNestedLegacyKeys(parsed, fieldId);
@@ -1564,9 +1587,11 @@ function verifyTransformedV020Database(context: TransformVerifyContext): { ok: b
         failures.push(`${table} still contains ${n} legacy artifact/pr row(s)`);
       }
     }
+    const targetSchemaFields = schemaFieldIds(db);
     for (const table of ['task_values', 'task_value_versions'] as const) {
       let nestedCount = 0;
-      for (const row of db.prepare(`SELECT value FROM "${table}" WHERE value IS NOT NULL`).iterate()) {
+      for (const row of db.prepare(`SELECT field_id, value FROM "${table}" WHERE value IS NOT NULL`).iterate()) {
+        if (!targetSchemaFields.has(String(row.field_id))) continue;
         try {
           if (walkNestedLegacyKeys(JSON.parse(String(row.value)), '').extracted.length > 0) nestedCount++;
         } catch { /* non-JSON value */ }

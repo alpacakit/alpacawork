@@ -16,7 +16,7 @@ import {
   type EntryClassification,
 } from './state.js';
 import { currentCliVersion, formatBytes, planInstallationTransition, resolveMigrationTarget } from './resolve.js';
-import { estimateMigratedBlobBytes, scanDanglingRunReferences, walkNestedLegacyKeys } from './transform-v020.js';
+import { estimateMigratedBlobBytes, scanDanglingRunReferences, schemaFieldIds, walkNestedLegacyKeys } from './transform-v020.js';
 import type { ControlDbVersionInfo, DanglingRunReference, InstallationTransition, MigrationPhase } from './types.js';
 
 export type UnfinishedRunInfo = {
@@ -230,6 +230,7 @@ function inspectLegacyFieldUsage(db: DatabaseSync): LegacyFieldFinding[] {
     });
   }
 
+  const schemaFields = schemaFieldIds(db);
   const nestedRows = db.prepare(`
     SELECT t.external_id AS task, v.field_id AS field, v.value AS val
     FROM task_values v
@@ -238,15 +239,16 @@ function inspectLegacyFieldUsage(db: DatabaseSync): LegacyFieldFinding[] {
   `).all();
   const nestedMatches = new Map<string, { tasks: number; fields: Set<string> }>();
   for (const row of nestedRows) {
+    const fieldId = String(row.field);
+    if (!schemaFields.has(fieldId)) continue;
     let parsed: unknown;
     try { parsed = JSON.parse(String(row.val)); } catch { continue; }
-    const { extracted } = walkNestedLegacyKeys(parsed, String(row.field));
+    const { extracted } = walkNestedLegacyKeys(parsed, fieldId);
     if (extracted.length > 0) {
-      const key = String(row.field);
-      const entry = nestedMatches.get(key) ?? { tasks: 0, fields: new Set() };
+      const entry = nestedMatches.get(fieldId) ?? { tasks: 0, fields: new Set() };
       entry.tasks++;
       for (const item of extracted) entry.fields.add(item.field);
-      nestedMatches.set(key, entry);
+      nestedMatches.set(fieldId, entry);
     }
   }
   for (const [field, info] of nestedMatches) {

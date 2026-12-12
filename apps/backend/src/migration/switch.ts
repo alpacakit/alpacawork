@@ -588,16 +588,19 @@ export async function runMigrateSwitch(options: {
   const needsPhase = (p: MigrationPhase) => phaseOrder[journal.phase] < phaseOrder[p];
 
   try {
-    // Phase 1: paused — quiesce running server and wait for unfinished Runs
-    if (needsPhase('paused')) {
+    // Phase 1: paused — record `paused` before sending quiesce so the single rollback path
+    // always stops and restarts 0.1.15 if waiting for Runs times out (and --resume re-checks Runs).
+    if (phaseOrder[journal.phase] <= phaseOrder.paused) {
+      if (journal.phase !== 'paused') {
+        journal.phase = 'paused';
+        writeMigrationJournal(journalFile, journal);
+      }
       const live = await runtime.probeServer(workspace);
       if (live) {
         say(`Quiescing running server at ${live.url}...`);
         await runtime.quiesceServer(live.url);
       }
       await waitForRunsToFinish(workspace, options.waitTimeoutMs ?? 300_000, say);
-      journal.phase = 'paused';
-      writeMigrationJournal(journalFile, journal);
       await runtime.afterPhase?.('paused', journal);
     }
 
