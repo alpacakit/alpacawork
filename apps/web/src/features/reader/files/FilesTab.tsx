@@ -60,7 +60,7 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   }, [sets, t, task.id]);
   // The work files' list holds files outside work/ too: those keep their whole path.
   const relative = (name: string) => name.startsWith(folder) ? name.slice(folder.length) : name;
-  return <section aria-label={task.title} className="flex flex-col gap-5 pt-2">
+  return <section aria-label={task.title} className="flex flex-col gap-5 pt-2 narrow:pb-16">
     {!!deliverables.data?.length && <div>
       <h4 className="m-0 mb-1 text-sm font-normal text-muted">{t("deliverable.list")} {deliverables.data.length}</h4>
       <ul className="m-0 list-none border-t border-rule p-0">{deliverables.data.map(item => <li key={item.id} className="border-b border-rule">
@@ -70,7 +70,7 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
             src={deliverablePartPath(item.id, item.latest, item.thumbnail)} /> : <span className="grid size-9 shrink-0 place-items-center"><Icon name="file" /></span>}
           <span className="min-w-0 flex-1"><span className="block truncate font-medium">{item.name}</span>
             {item.change && <span className="block truncate text-sm text-muted">{item.change}</span>}</span>
-          <span className="text-sm">{item.latest ? t("deliverable.current", { n: item.latest }) : t("deliverable.noVersion")}</span>
+          <span className="text-sm">{item.latest ? t("deliverable.version", { n: item.latest }) : t("deliverable.noVersion")}</span>
           <Icon name={expanded === item.id ? "down" : "right"} className="size-4" />
         </button>
         {expanded === item.id && <DeliverableFrame deliverable={item.id} size="card" />}

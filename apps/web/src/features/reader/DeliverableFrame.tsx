@@ -50,7 +50,7 @@ function PartPreview({ id, version, part, full, openImage }: {
   }
   if (isHtml(name)) return <HtmlFrame url={url} name={name} />;
   if (format?.kind === "image") return <button type="button" className="block min-h-10 w-full cursor-zoom-in"
-    onClick={event => openImage(event.currentTarget, url)}><img className={cn("mx-auto block w-full object-contain", !full && "max-h-72")} src={url} alt={part.label} /></button>;
+    onClick={event => openImage(event.currentTarget, url)}><img className={cn("mx-auto block max-w-full object-contain", !full && "max-h-72")} src={url} alt={part.label} /></button>;
   if (format?.kind === "video") return <video className="w-full" controls src={url} />;
   if (format?.kind === "audio") return <audio className="w-full" controls src={url} />;
   if (bytes.data) {
@@ -114,19 +114,24 @@ export function DeliverableFrame(props: Props) {
     ? totalTokenCounters({ input: input.run, cacheRead: cacheRead.run, cacheWrite: cacheWrite.run, output: output.run }) : null;
   return <section data-deliverable={id} className={cn("my-2 flex min-w-0 flex-col gap-2 text-ink",
     size !== "full" && "rounded-md border border-line bg-paper p-3")}>
-    <header className="flex flex-wrap items-center gap-x-2">
-      {size === "inline" && <strong className="font-medium">{data.deliverable.name}</strong>}
-      {current && <span className="text-sm">{current.number === data.latest ? t("deliverable.current", { n: current.number }) : <>
-        {t("deliverable.version", { n: current.number })} · <Button className="min-h-10" variant="ref" onClick={() => setVersion(undefined)}>
-          {t("deliverable.latest", { n: data.latest })}</Button></>}</span>}
-      {size !== "full" && <Button variant="outline" className="ml-auto min-h-10" onClick={() => setOpened(true)}>{t("deliverable.open")}</Button>}
-    </header>
-    {current && <div className="flex flex-wrap items-center justify-between gap-1 border-b border-rule pb-1">
-      <div className="flex flex-wrap gap-1">{(["whole","change","compare"] as const).map(mode =>
-        <Button key={mode} aria-pressed={show === mode} variant={show === mode ? "outline" : "quiet"} className="min-h-10 narrow:min-h-10"
-          disabled={mode === "change" && !canChange || mode === "compare" && !base} onClick={() => setShow(mode)}>{t("deliverable." + mode)}</Button>)}</div>
-      <Button variant="ref" className="ml-auto min-h-10" aria-expanded={metadata} onClick={() => setMetadata(!metadata)}>{t("deliverable.production")}</Button>
-    </div>}
+    <div className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1", current && "border-b border-rule pb-1")}>
+      {size !== "card" && <header className="col-start-1 row-start-1 flex flex-wrap items-center gap-x-2 narrow:col-span-2">
+        {size === "inline" && <strong className="font-medium">{data.deliverable.name}</strong>}
+        {current && <span className="text-sm">{t("deliverable.version", { n: current.number })}
+          {current.number !== data.latest && <> · <Button className="min-h-10" variant="ref" onClick={() => setVersion(undefined)}>
+            {t("deliverable.latest", { n: data.latest })}</Button></>}</span>}
+      </header>}
+      {current && <div className={cn("col-start-1 row-start-2 flex flex-wrap items-center justify-between gap-1",
+        size === "full" ? "col-span-2" : size === "inline" && "col-span-2 narrow:col-span-1")}>
+        <div className="flex flex-wrap gap-1">{(["whole","change","compare"] as const).map(mode =>
+          <Button key={mode} aria-pressed={show === mode} variant={show === mode ? "outline" : "quiet"} className="min-h-10 narrow:min-h-10"
+            disabled={mode === "change" && !canChange || mode === "compare" && !base} onClick={() => setShow(mode)}>{t("deliverable." + mode)}</Button>)}</div>
+        <Button variant="ref" className="ml-auto min-h-10" aria-expanded={metadata} onClick={() => setMetadata(!metadata)}>{t("deliverable.production")}</Button>
+      </div>}
+      {size !== "full" && <Button variant="outline" className={cn("col-start-2 justify-self-end min-h-10 self-start",
+        size === "card" ? "row-start-2" : current ? "row-start-1 narrow:row-start-2" : "row-start-2")}
+        onClick={() => setOpened(true)}>{t("deliverable.open")}</Button>}
+    </div>
     {metadata && current && <div className="text-sm text-muted">{run ? <dl className="grid grid-cols-[auto_1fr] gap-x-3">
       <dt>{t("deliverable.model")}</dt><dd>{run.observedModel ?? run.launch.modelId ?? "—"}</dd>
       <dt>{t("deliverable.effort")}</dt><dd>{run.launch.effort ?? "—"}</dd>

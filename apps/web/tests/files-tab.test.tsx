@@ -19,9 +19,9 @@ const sheet = (names: string[], path = "") => {
 };
 const tab = () => document.querySelector<HTMLElement>('[data-reader-entry="files"]');
 
-test("the tab, the first chip and the first list count the same task folder files; work files are listed apart", () => {
+test("task folder files count towards the folder chip; work files are listed apart", () => {
   sheet(["shots/demo.webm", "work/log.txt", "report.md", "run.log"]);
-  expect(tab()!.getAttribute("aria-label")).toBe("Files 2");
+  expect(tab()!.getAttribute("aria-label")).toBeNull();
   expect(screen.getByRole("button", { name: /^Task files\s*2$/ })).toBeTruthy();
   // Documents and media outside work/ are shown; the work files are not on this list.
   const rows = [...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"));
