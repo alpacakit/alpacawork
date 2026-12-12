@@ -511,6 +511,8 @@
         "attachment_mib": "单个附件大小上限（MiB）",
         "automatic_per_placement": "同一任务中对同一智能体的最大自动委托数",
         "children_per_run": "每次运行的最大委托数",
+        "context_compaction_floor_percent": "压缩下限可用的上下文上限比例（%）",
+        "context_compaction_floor_tokens": "对话压缩阈值下限（令牌数）",
         "context_compaction_percent": "对话压缩阈值（%）",
         "context_compaction_tokens": "对话压缩阈值（令牌数）",
         "coordinator_attachment_days": "协调员附件保留期限（天）",

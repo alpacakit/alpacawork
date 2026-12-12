@@ -527,6 +527,8 @@
         "attachment_mib": "Tamaño máximo por archivo adjunto (MiB)",
         "automatic_per_placement": "Máximo de solicitudes automáticas a un agente en una tarea",
         "children_per_run": "Máximo de solicitudes por ejecución",
+        "context_compaction_floor_percent": "Máximo de la ventana de contexto para el mínimo de compactación (%)",
+        "context_compaction_floor_tokens": "Mínimo de compactación de conversaciones (tokens)",
         "context_compaction_percent": "Umbral de compactación de conversaciones (%)",
         "context_compaction_tokens": "Umbral de compactación de conversaciones (tokens)",
         "coordinator_attachment_days": "Conservación de archivos del coordinador (días)",

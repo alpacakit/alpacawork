@@ -35,7 +35,7 @@ const output = resolve(positionals[0] ?? '/tmp/height-drag-motion.json');
 const throttle = Number(args.throttle), rounds = Number(args.rounds);
 mkdirSync(dirname(output), { recursive: true });
 const answer = Array.from({ length: 25 }, (_, n) => `### Item ${n}\nText with explanations and **checks**.\n\n- Result ${n}\n- Next review\n\n`).join('');
-const conversation = coordinatorConversationSchema.parse({ id: 'height-drag', nextLaunch: { agent: 'claude', values: {} }, busy: false, earlier: null, resets: [], context: null, autoReset: { tokens: 200_000, percent: 50 },
+const conversation = coordinatorConversationSchema.parse({ id: 'height-drag', nextLaunch: { agent: 'claude', values: {} }, busy: false, earlier: null, resets: [], context: null, autoReset: { tokens: 200_000, percent: 50, floorTokens: 200_000, floorPercent: 80 },
   turns: Array.from({ length: Number(args.turns) }, (_, i) => ({ id: `turn-${i}`, at: `2026-01-01T00:${String(i).padStart(2, '0')}:00Z`,
     ask: `Measurement request ${i}`, attachments: [], inputDigest: coordinatorMessageDigest({ conversationId: 'height-drag', id: `turn-${i}`, text: `Measurement request ${i}`, attachments: [] }), status: 'succeeded', waiting: false, seen: true, error: null, result: null,
     answer, answeredAt: `2026-01-01T00:${String(i).padStart(2, '0')}:30Z` })) });

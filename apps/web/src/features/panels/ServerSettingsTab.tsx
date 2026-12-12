@@ -393,13 +393,14 @@ function LimitFields() {
       const id = `limit-${limitName}`;
       const issue = errors.limits?.[limitName];
       const unavailable = commandTimeoutUnavailable && limitName === 'coordinator_command_seconds';
-      const range = { min: LIMIT_MINIMUM[limitName], max: limitName === "attachment_mib" ? LIMIT_MAXIMUM[limitName] : null, value: DEFAULT_LIMITS[limitName] };
+      const max = (LIMIT_MAXIMUM as Partial<Record<typeof limitName, number>>)[limitName] ?? null;
+      const range = { min: LIMIT_MINIMUM[limitName], max, value: DEFAULT_LIMITS[limitName] };
       return <SettingRow key={limitName} id={id} label={t(`settings.server.limit.${limitName}`)}
-        hint={t(unavailable ? "settings.server.commandSecondsUnavailable" : limitName === "coordinator_command_seconds" ? "settings.server.commandSecondsHint" : limitName === "run_minutes" ? "settings.server.runMinutesHint" : range.max === null ? "settings.server.defaultHint"
-          : "settings.server.attachmentHint", range)}
+        hint={t(unavailable ? "settings.server.commandSecondsUnavailable" : limitName === "coordinator_command_seconds" ? "settings.server.commandSecondsHint" : limitName === "run_minutes" ? "settings.server.runMinutesHint" : limitName === "attachment_mib" ? "settings.server.attachmentHint"
+          : "settings.server.defaultHint", range)}
         error={issue ? range.max === null ? t("settings.server.problem.minimum", { value: range.min })
           : t("settings.server.problem.range", range) : undefined}>
-        <Input id={id} type="number" inputMode="numeric" aria-invalid={!!issue} className="w-20 text-right tabular-nums"
+        <Input id={id} type="number" inputMode="numeric" aria-invalid={!!issue} className="w-28 text-right tabular-nums"
           {...register(`limits.${limitName}`, { valueAsNumber: true })} disabled={unavailable} />
       </SettingRow>;
     })}
