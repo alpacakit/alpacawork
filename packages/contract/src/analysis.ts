@@ -3,6 +3,7 @@ import { runBasisSchema, runTestSchema } from './run-summary.js';
 import { compactionMetrics } from './agent-context.js';
 import { z } from 'zod';
 import { projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
+import { deliverableId, versionRef } from './deliverables.js';
 import { validTimeZone } from './personal-settings.js';
 import { analysisFindingRules, analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { ASPECTS, CAUSES, DECISION_CODES, decisionOriginSchema, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
@@ -36,7 +37,7 @@ export const isAnalysisTallyBy = (by: AnalysisUsageBy | undefined): by is Analys
 export type AnalysisAxisBy = z.infer<typeof analysisAxisBySchema>;
 export const isAnalysisAxisBy = (by: AnalysisUsageBy): by is AnalysisAxisBy => analysisAxisBySchema.options.some(option => option === by);
 export const analysisSetSchema = z.enum(['passed', 'reworked', 'stopped', 'doneUnaccepted', 'accepted', 'finished', 'unfinished', 'judged', 'waitingForUser', 'used']);
-export const analysisTaskValues = ['lead', 'submits', 'questions', 'prs', 'you', 'ai', 'other'] as const;
+export const analysisTaskValues = ['lead', 'submits', 'questions', 'deliverablePrs', 'mentionedPrs', 'you', 'ai', 'other'] as const;
 export const analysisUsageValues = ['launches', 'runMs', 'newConversations', 'tokens', 'output', 'input', 'cache', 'wasted', 'wastedStopped', 'wastedStalled', 'calls'] as const;
 /** Values for the judged set. Stops include holds. */
 export const analysisJudgmentValues = ['answers', 'accepts', 'sendBacks', 'stops'] as const;
@@ -281,7 +282,7 @@ const clues = {
 };
 const roundSum = z.strictObject({ ms: count, tokens: count });
 export const analysisAcceptedTotalsSchema = z.strictObject({
-  leadMedianMs: measurement.nullable(), submits: count, questions: count, prs: count, time: times, ...clues,
+  leadMedianMs: measurement.nullable(), submits: count, questions: count, deliverablePrs: count, mentionedPrs: count, time: times, ...clues,
   /**
    * Accepted tasks with no question to the user besides those asking to take a result (`noQuestions`), and of those,
    * the ones accepted without rework (`passedNoQuestions`).
@@ -392,7 +393,7 @@ export const analysisUnitValuesSchema = z.strictObject({
    */
   rounds: z.array(z.strictObject({ from: z.iso.datetime({ offset: true }), to: z.iso.datetime({ offset: true }), ms: count, tokens: count })),
   models: z.array(z.strictObject({ ...group, model, launches: count, runMs: count, output: count })),
-  prs: z.array(z.string()), skills: z.array(z.string()), tools: z.array(tallyTool), tallied,
+  deliverablePrs: z.array(z.string()), mentionedPrs: z.array(z.string()), skills: z.array(z.string()), tools: z.array(tallyTool), tallied,
 });
 
 export type AnalysisDay = z.infer<typeof analysisDaySchema>;
@@ -547,15 +548,20 @@ export const analysisMarkSchema = z.discriminatedUnion('kind', [
     trigger: z.enum(['agent', 'asked']).optional(), ...compactionMetrics }),
   z.strictObject({ ...markBase, kind: z.literal('test'), run: runId, ...runTestSchema.shape,
     atSource: z.enum(['step', 'run-start']) }),
-  z.strictObject({ ...markBase, kind: z.literal('produced'), run: runId, step: count, ref: z.string(),
-    what: z.enum(['commit', 'file', 'pr-created', 'pr-merged']), atSource: z.enum(['step', 'run-start']) }),
+  z.strictObject({ ...markBase, kind: z.literal('produced'), run: runId, step: count.nullable(), ref: z.string(),
+    what: z.enum(['commit', 'deliverable', 'pr-created', 'pr-merged']), atSource: z.enum(['step', 'run-start', 'recorded']) }),
   z.strictObject({ ...markBase, kind: z.literal('command-stopped'), run: runId, seconds: count, signal: z.string() }),
   z.strictObject({ ...markBase, kind: z.literal('change'), run: runId, previous: runId, changes: z.array(changeSchema).min(1) }),
 ]);
-export const analysisDeliverableSchema = z.strictObject({
-  task: taskIdSchema, field: z.enum(['artifact', 'pr']), entry: z.string(), ref: z.string(),
-  runs: z.array(runId), match: z.enum(['file', 'pr', 'commit', 'none']),
+export const analysisDeliverableVersionSchema = z.strictObject({
+  version: versionRef, number: z.number().int().positive(), at: instant,
+  source: z.enum(['run', 'person', 'import']), run: runId.nullable(),
 });
+export const analysisDeliverableSchema = z.strictObject({
+  id: deliverableId, task: taskIdSchema, name: z.string(), dropped: z.boolean(),
+  versions: z.array(analysisDeliverableVersionSchema),
+});
+export type AnalysisDeliverableVersion = z.infer<typeof analysisDeliverableVersionSchema>;
 export type AnalysisDeliverable = z.infer<typeof analysisDeliverableSchema>;
 export const analysisTraceViewSchema = z.strictObject({
   /** `settled`: the numbers no longer change with the time of the read (the task is done or stopped and no wait runs to now). */

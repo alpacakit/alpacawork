@@ -229,10 +229,6 @@
   "copied": "Copied",
   "copyFailed": "Could not copy. Select the text shown and copy it.",
   "defaultField": {
-    "artifact": {
-      "hint": "One per deliverable: `[name](location) — what it is, revision`. The location is a relative path inside the task folder, an absolute path for code, otherwise a URL or a branch and commit. Put the description of the contents in the linked file. Attach a diff as `![diff](changes.patch)` only when the user decides by reading the wording itself.",
-      "title": "Deliverables"
-    },
     "conclusion": {
       "hint": "What the parent and the list need to know, in 3 sentences: what was found, what was decided, the recommendation, and whether an answer is awaited. Screen details and numbers go in the notes or deliverables. Do not repeat what a question says.",
       "title": "Conclusion"
@@ -290,10 +286,6 @@
     "policy": {
       "hint": "Key points of how this task is approached. History and reasons go in the notes. Do not copy the project policy.",
       "title": "Policy"
-    },
-    "pr": {
-      "hint": "Only when a PR (MR) was opened: one URL per PR.",
-      "title": "PR (MR)"
     },
     "project_policy": {
       "hint": "What you write here goes as is into the instructions of every piece of work in this project. For example: how you like work done (what may be left to agents and what to ask you about), and what must not be done.",

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { foldSnippet, matchSnippet, type CatalogCheck, type checkPromoteInput } from '@alpacawork/contract';
+import { runNumber } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { serverText } from '@alpacawork/i18n/server';
 import { MAX_DETAIL_LENGTH, now, type TaskActor } from '@alpacawork/raw';
@@ -144,7 +145,7 @@ function catalogChange(db: DatabaseSync, actor: TaskActor, caller: Caller) {
   return { at, run, append(scope: Scope, event: CatalogEvent, id?: string) {
     const seq = ++sequence, entry = id ?? 'K' + seq;
     insert.run(seq, scope.uuid, entry, event.kind, event.detail === null ? null : JSON.stringify(event.detail), at,
-      JSON.stringify(actor), source?.id ?? null, run);
+      JSON.stringify(actor), source?.id ?? null, run === null ? null : runNumber(run));
     return entry;
   } };
 }

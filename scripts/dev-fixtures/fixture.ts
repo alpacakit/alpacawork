@@ -122,7 +122,7 @@ function generate(root: string, spec: Spec) {
         agent: 'fixture', role: 'owner', caller: n === 1 ? null : { run: 'R1' }, cwd: placeholder, state: 'succeeded', created_at: fixedTime, started_at: fixedTime, ended_at: fixedTime,
         exit: { code: 0, signal: null }, launch: inertFixtureLaunch('codex') }))), prompt, result);
       // Leave a subset of closures absent to exercise the returns read path.
-      if (n > 1 && n % 4 !== 0) returned.run(`fixture-return-${n}`, requestId, 'T2', 'succeeded', `R${n}`, fixedTime);
+      if (n > 1 && n % 4 !== 0) returned.run(`fixture-return-${n}`, requestId, 'T2', 'succeeded', n, fixedTime);
     }
     const log = db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES(?,?,?,?)');
     const ordinals = new Map<number, number>();

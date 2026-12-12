@@ -42,7 +42,7 @@ function standIn(span: Span, bucket: Bucket) {
   const waitingForUser = { review: 8, answer: 5 };
   const waitAges = { under1Day: 5, from1To3Days: 4, from3To7Days: 3, atLeast7Days: 1 };
   const judgments = { answers: 6, accepts: 10, sendBacks: 3, stops: 2 };
-  const accepted = { leadMedianMs: 3_600_000, submits: 12, questions: 3, prs: 4, time: { review: 3_600_000, answer: 600_000, ai: 7_200_000, other: 1_800_000 },
+  const accepted = { leadMedianMs: 3_600_000, submits: 12, questions: 3, deliverablePrs: 4, mentionedPrs: 2, time: { review: 3_600_000, answer: 600_000, ai: 7_200_000, other: 1_800_000 },
     waits: { away: 0, otherTasks: 0, thisTask: 0 }, answerItems: { total: 0, choice: 0, recommended: 0, recommendable: 0, other: 0, stop: 0, unmatched: 0 }, decisions: { total: 0, unclassifiedInstructions: 0, taken: [], causes: [], aspects: [], by: { user: { taken: [], causes: [], aspects: [] }, ai: { taken: [], causes: [], aspects: [] } } }, questionsReplaced: 0, noQuestions: 0, passedNoQuestions: 0,
     rounds: { first: { ms: 0, tokens: 0 }, later: { ms: 0, tokens: 0 } } };
   const used: AnalysisUsageCounts = { launches: 120, runMs: 36_000_000, live: 0, newConversations: 12,

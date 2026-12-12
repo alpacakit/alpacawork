@@ -36,6 +36,7 @@ const instant = (second: number) => new Date(Date.UTC(2026, 8, 25, 0, 0, second)
 const tallySince = instant(0);
 const emptyEvidence = () => ({ outputs: noOutputs(), produced: noProduced(), basis: [] });
 const link = 'https://github.com/fictional/app/pull/1';
+const deliverableLink = 'https://github.com/fictional/app/pull/2';
 const longAnswer = 'Check the synthetic record and '.repeat(12) + 'write the result.\n\nKeep this second paragraph.';
 
 function setup(root: string) {
@@ -74,6 +75,14 @@ function setup(root: string) {
       insert.run(id, row.id, JSON.stringify({ id, kind: 'review_approved', at: acceptedAt, title: null, description: null,
         actor, fromState: 'waiting', toState: 'done' }), row.id);
       db.prepare("UPDATE task_values SET value=? WHERE task_id=? AND field_id='notes'").run(JSON.stringify(link), row.id);
+      const deliverableId = Number(db.prepare('INSERT INTO deliverables(task_id,name,note,created_at) VALUES(?,?,?,?)')
+        .run(row.id, `Deliverable ${n}`, '', instant(10)).lastInsertRowid);
+      const versionId = Number(db.prepare("INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source,run_id) VALUES(?,1,NULL,?,'person',NULL)")
+        .run(deliverableId, instant(11)).lastInsertRowid);
+      const partId = Number(db.prepare("INSERT INTO deliverable_parts(kind,ref) VALUES('pr',?)")
+        .run(deliverableLink).lastInsertRowid);
+      db.prepare("INSERT INTO version_parts(version_id,role,label,ordinal,part_id) VALUES(?,'whole','pr',0,?)")
+        .run(versionId, partId);
     }
     // The first unit waits continuously from review into a child's question; the other starts its own review later.
     const transition = (id: string, at: string, fromState: string, toState: string) =>
@@ -178,7 +187,8 @@ test('analysis commands share selection, contribution and tally rules over a sma
       const base = { period: 'all', timeZone: 'UTC' }, trend = { ...base, bucket: 'week' };
       const tasks = await read<AnalysisTasksView>('tasks', { ...trend, by: 'project' });
       assert.deepEqual(tasks.counts.value, { passed: 2, reworked: 0, stopped: 0, doneUnaccepted: 0, accepted: 2, finished: 2, share: null });
-      assert.equal(tasks.accepted.value.prs, 1);
+      assert.equal(tasks.accepted.value.deliverablePrs, 1);
+      assert.equal(tasks.accepted.value.mentionedPrs, 1);
       assert.equal(tasks.accepted.value.questions, 1);
       assert.equal(tasks.accepted.value.submits, 1);
       const { submits, questions, time } = tasks.accepted.value;
@@ -204,25 +214,28 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(accepted.reduce((sum, point) => sum + point[key], 0), daily.accepted.value[key]);
       for (const key of ['review', 'answer', 'ai', 'other'] as const)
         assert.equal(accepted.reduce((sum, point) => sum + point.time[key], 0), daily.accepted.value.time[key]);
-      await t.test('related PR lists add up to the period total and each trend bucket', async () => {
-        assert.deepEqual(accepted.map(point => point.prs), [1, 0]);
-        const prList = ({ from, to }: { from: string; to: string }) => read<AnalysisUnitList>('list', {
-          from, to, timeZone: acceptanceRange.timeZone, set: 'accepted', value: 'prs',
-        });
-        const total = (list: AnalysisUnitList) => list.rows.reduce((sum, row) => sum + row.value!, 0);
-        assert.equal(total(await prList(acceptanceRange)), daily.accepted.value.prs);
-        for (const [index, point] of points.entries()) {
-          const list = await prList(point);
-          assert.equal(total(list), point.accepted.prs, point.from);
-          assert.deepEqual(list.rows.map(row => [row.id, row.value]), index === 0 ? [[rowId(2), 1]] : []);
+      await t.test('deliverable and mentioned PR lists add up to the period total and each trend bucket', async () => {
+        for (const key of ['deliverablePrs', 'mentionedPrs'] as const) {
+          assert.deepEqual(accepted.map(point => point[key]), [1, 0], key);
+          const prList = ({ from, to }: { from: string; to: string }) => read<AnalysisUnitList>('list', {
+            from, to, timeZone: acceptanceRange.timeZone, set: 'accepted', value: key,
+          });
+          const total = (list: AnalysisUnitList) => list.rows.reduce((sum, row) => sum + row.value!, 0);
+          assert.equal(total(await prList(acceptanceRange)), daily.accepted.value[key], key);
+          for (const [index, point] of points.entries()) {
+            const list = await prList(point);
+            assert.equal(total(list), point.accepted[key], `${key}:${point.from}`);
+            assert.deepEqual(list.rows.map(row => [row.id, row.value]), index === 0 ? [[rowId(2), 1]] : [], key);
+          }
+          const laterRange = { ...acceptanceRange, from: acceptanceRange.to };
+          const later = await read<AnalysisTasksView>('tasks', laterRange);
+          assert.equal(later.accepted.value[key], 0, key);
+          assert.equal(later.accepted.previous?.[key], 1, key);
+          assert.equal(later.ever?.accepted[key], 1, key);
         }
-        const laterRange = { ...acceptanceRange, from: acceptanceRange.to };
-        const later = await read<AnalysisTasksView>('tasks', laterRange);
-        assert.equal(later.accepted.value.prs, 0);
-        assert.equal(later.accepted.previous?.prs, 1);
-        assert.equal(later.ever?.accepted.prs, 1);
         const detail = await read<AnalysisUnitValues>('task', { task: rowId(3), timeZone: 'UTC' });
-        assert.deepEqual(detail.prs, [link]);
+        assert.deepEqual(detail.deliverablePrs, [deliverableLink]);
+        assert.deepEqual(detail.mentionedPrs, [link]);
       });
       const lead = await read<AnalysisUnitList>('list', { from: acceptanceRange.from, to: acceptanceRange.to,
         timeZone: 'UTC', set: 'accepted', value: 'lead' });
@@ -230,7 +243,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.deepEqual(medians, [rowId(2), rowId(3)].map(id => lead.rows.find(row => row.id === id)!.value));
       assert.equal(daily.accepted.value.leadMedianMs, (medians[0]! + medians[1]!) / 2);
       assert.deepEqual(daily.series!.points.find(point => point.from === '2026-09-24')?.accepted,
-        { leadMedianMs: null, submits: 0, questions: 0, prs: 0, time: { review: 0, answer: 0, ai: 0, other: 0 },
+        { leadMedianMs: null, submits: 0, questions: 0, deliverablePrs: 0, mentionedPrs: 0, time: { review: 0, answer: 0, ai: 0, other: 0 },
           waits: { away: 0, otherTasks: 0, thisTask: 0 }, answerItems: { total: 0, choice: 0, recommended: 0, recommendable: 0, other: 0, stop: 0, unmatched: 0 }, decisions: { total: 0, unclassifiedInstructions: 0, taken: [], causes: [], aspects: [], by: { user: { taken: [], causes: [], aspects: [] }, ai: { taken: [], causes: [], aspects: [] } } }, questionsReplaced: 0, noQuestions: 0, passedNoQuestions: 0,
           rounds: { first: { ms: 0, tokens: 0 }, later: { ms: 0, tokens: 0 } } });
       assert.equal(tasks.grass!.finished.reduce((a, b) => a + b, 0), 2);
@@ -242,12 +255,15 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.ok(projectRows.cursor);
       const projectPage = await read<AnalysisUnitList>('list', { ...base, set: 'passed', by: 'project', key: project, cursor: projectRows.cursor!, limit: '1' });
       assert.notEqual(projectPage.rows[0]!.id, projectRows.rows[0]!.id);
-      const links = await read<AnalysisUnitList>('list', { ...base, set: 'accepted', value: 'prs' });
-      assert.deepEqual(links.rows.map(r => [r.id, r.value]), [[rowId(2), 1]]);
+      const deliverableLinks = await read<AnalysisUnitList>('list', { ...base, set: 'accepted', value: 'deliverablePrs' });
+      assert.deepEqual(deliverableLinks.rows.map(r => [r.id, r.value]), [[rowId(2), 1]]);
+      const mentionedLinks = await read<AnalysisUnitList>('list', { ...base, set: 'accepted', value: 'mentionedPrs' });
+      assert.deepEqual(mentionedLinks.rows.map(r => [r.id, r.value]), [[rowId(2), 1]]);
       const detail = await read<AnalysisUnitValues>('task', { task: rowId(4), timeZone: 'UTC' });
       assert.equal(detail.unit.id, rowId(2));
       assert.equal(detail.unit.asked, rowId(4));
-      assert.deepEqual(detail.prs, [link]);
+      assert.deepEqual(detail.deliverablePrs, [deliverableLink]);
+      assert.deepEqual(detail.mentionedPrs, [link]);
       assert.equal(detail.questions, 1);
       assert.equal(detail.answers, 1);
       assert.equal(detail.time.ai, 10_000);

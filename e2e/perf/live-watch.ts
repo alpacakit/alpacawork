@@ -56,7 +56,7 @@ try {
   try {
     db.exec(`BEGIN IMMEDIATE;
       INSERT INTO returns(id, request_id, to_task_id, outcome, boundary_run_id, created_at)
-        SELECT 'live-watch-return-' || runs.id, requests.id, sender.task_id, 'succeeded', 'R' || runs.id, json_extract(runs.record, '$.ended_at')
+        SELECT 'live-watch-return-' || runs.id, requests.id, sender.task_id, 'succeeded', runs.id, json_extract(runs.record, '$.ended_at')
         FROM runs JOIN requests ON requests.id = runs.request_id
           JOIN placements AS sender ON sender.id = json_extract(requests.author, '$.placementId')
         WHERE runs.state = 'succeeded' AND NOT EXISTS (SELECT 1 FROM returns WHERE request_id = requests.id);

@@ -1,5 +1,6 @@
+import { addVersionInput, declareInput, deliverableReceipt, deliverableReadResult, dropInput, exportInput, exportManifest, getDeliverableInput, updateInput } from './deliverables.js';
 import { checkListInput, checkGetInput, checkFolderInput, checkSetInput, checkDeleteInput, checkPromoteInput, checkFollowInput, checkUnfollowInput,
-  checklistGetInput, checklistAddInput, checklistExcludeInput, checklistReopenInput, checklistOkInput, checklistNgInput,
+  checklistGetInput, checklistLinkInput, checklistAddInput, checklistExcludeInput, checklistReopenInput, checklistOkInput, checklistNgInput,
   checklistTestInput, checkListResultSchema, checkGetResultSchema, checkWriteResultSchema,
   checklistReadResultSchema, checklistAddResultSchema, checklistPreviewSchema, checklistSubmissionSchema } from './checklists.js';
 import { verdictQuestionSchema } from './history-turns.js';
@@ -92,6 +93,7 @@ export function commandRuleHelp(command: Command, showFlags = false): string[] {
 }
 
 const groups: Readonly<Record<string, string>> = {
+  deliverable: 'Manage task deliverables and their versions',
   dependency: 'Task execution order',
   automation: 'Manage work that starts on a schedule or trigger',
   'automation run': 'Automation runs: list, read, stop, or run once now',
@@ -153,7 +155,13 @@ const checkDefinitionOptions = [text('text', 'What to verify'), text('pass', 'Pa
 const checkCatalogOptions = [checkPath, checkWhen, ...checkDefinitionOptions, list('sourceTasks', 'Tasks whose instructions showed the check is needed')];
 const checkCause = text('because', 'ID of the decision, request or answer that prompted this change');
 const checkPin = [number('version', 'Item version when the check started'), number('generation', 'Generation when the check started', { allowZero: true })];
-const checkResultOptions = [checklistTask, checkItem, ...checkPin.map(option => ({ ...option, apiOnly: true as const })), checkCause,
+const localParts = (key: string, description: string): CommandOption =>
+  ({ key, description, kind: 'list', local: true, literalList: true, cliDetail: 'Repeatable.' });
+const deliverable = text('id', 'Deliverable ID');
+const deliveryNote = text('note', 'Short description');
+const checkResultOptions = [checklistTask, list('saw', 'Versions checked, such as D12@3'),
+  localParts('evidence', 'path=label[@D12@3#part:x,y,w,h][>D13]'),
+  { ...json('evidence', 'Evidence metadata in upload order'), apiOnly: true as const }, checkItem, ...checkPin.map(option => ({ ...option, apiOnly: true as const })), checkCause,
   text('note', 'What you found or what fails, then the evidence')];
 const checkExitCode = number('exitCode', 'Process exit code', { allowZero: true });
 const help = (...lines: string[]) => `\n${lines.join('\n')}`;
@@ -283,6 +291,7 @@ const taskReasonViewSchema = z.strictObject({
   question: verdictQuestionSchema.optional(), receivedRun: runIdSchema.nullable().optional(),
 });
 const taskGetResultSchema = z.looseObject({
+  deliverables: z.array(z.string()),
   checklist: checklistPreviewSchema.optional(), checklistSubmissions: z.record(z.string(), checklistSubmissionSchema).optional(),
   task: z.looseObject({
     id: taskIdSchema, kind: taskKindSchema, parentId: taskIdSchema.nullable(), projectId: taskIdSchema,
@@ -749,7 +758,7 @@ const definitions = {
       'A project policy change is a body_updated record of the project (task get --task <project> --log <count>).') }),
   'run/summary': command('read', 'Read a Run’s tools, skills, outputs, tests, produced records, basis and conversation changes',
     singleRunInput, [text('run', 'Run ID')], { output: runSummarySchema, help: help(
-      'The produced field lists commits, pull requests and files found in the Run. Analysis trace matches those records to Task deliverables.',
+      'The produced field lists commits, pull requests and files found in the Run.',
       'Tests and repeats come from retained output and the step journal. An observed revision comes from Git when the manager sees the shell step start.',
       'dirSource is tool for a directory reported by the tool, command for an absolute path in the command, relative-command for a relative path in the command, or cwd for the Run’s launch directory. A missing diff digest cannot identify dirty content.',
       'A pending summary has yet to be collected. Partial summaries cover only the records read. Older and unsupported Runs may have only conversation changes.',
@@ -850,6 +859,27 @@ const definitions = {
     { output: checkWriteResultSchema, help: help('Supply this project\'s revision from checklist list.') }),
   'checklist/unfollow': command('write', 'Stop following the global check in this project', checkUnfollowInput,
     [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
+  'deliverable/declare': command('write', 'Declare a task deliverable', declareInput,
+    [checklistTask, text('name', 'Deliverable name'), deliveryNote], { output: deliverableReceipt }),
+  'deliverable/add': command('write', 'Add a version or declare and add with --new', addVersionInput,
+    [deliverable, checklistTask, text('new', 'New deliverable name'), deliveryNote, text('basedOn', 'Base version, such as D12@3'),
+      text('change', 'What changed'), list('drop', 'Whole parts to remove'), list('addresses', 'Checklist items or NG event numbers'),
+      localParts('file', 'path[=label] or directory'), localParts('changeFile', 'path=label[@part:x,y,w,h]'),
+      localParts('commit', 'SHA[=label]'), localParts('pr', 'URL[=label]'), localParts('url', 'URL[=label]'),
+      { ...json('parts', 'Version parts in upload order'), apiOnly: true }], { output: deliverableReceipt }),
+  'deliverable/update': command('write', 'Rename, describe or restore a deliverable', updateInput,
+    [deliverable, text('name', 'New name'), deliveryNote, boolean('restore', 'Restore a dropped deliverable')], { output: deliverableReceipt }),
+  'deliverable/drop': command('write', 'Drop a deliverable and keep its history', dropInput,
+    [deliverable, text('reason', 'Why it is no longer needed')], { output: deliverableReceipt }),
+  'deliverable/get': command('read', 'List task deliverables, inspect a version, browse history or compare versions', getDeliverableInput,
+    [deliverable, checklistTask, boolean('checks', 'Include checklist evidence'), number('version', 'Version number'),
+      boolean('versions', 'List versions'), number('before', 'Versions before this number'), number('limit', 'Page size'),
+      text('only', 'Use marked for milestones'), number('selected', 'Selected version'), number('from', 'Compare from version'),
+      number('to', 'Compare to version')], { output: deliverableReadResult }),
+  'deliverable/export': command('read', 'Extract the whole files of a version', exportInput,
+    [text('id', 'Version such as D12@3'), text('to', 'New destination directory', { local: true })], { output: exportManifest }),
+  'task/checklist/link': command('write', 'Link a deliverable to a checklist item', checklistLinkInput,
+    [checklistTask, checkItem, text('deliverable', 'Deliverable ID'), boolean('remove', 'Remove the link')], { output: checklistReadResultSchema }),
   'task/checklist/get': command('read', 'Read a Task\'s checklist groups, or one item and its history', checklistGetInput, [checklistTask, checkItem], { output: checklistReadResultSchema }),
   'task/checklist/add': command('write', 'Add checks to a Task\'s checklist, or one check for this Task only', checklistAddInput,
     [checklistTask, list('checks', 'Check IDs from checklist list'), boolean('new', 'Add one check for this Task only'),

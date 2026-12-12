@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import type { RunConditions } from '@alpacawork/contract/run';
-import { breakdown, changeMarks, segments, situationAt, spans, thinkingIntervals, timedSteps, waited, type TraceRecords, type TraceRequest, type TraceRun,
+import { breakdown, changeMarks, marks, segments, situationAt, spans, thinkingIntervals, timedSteps, waited, type TraceRecords, type TraceRequest, type TraceRun,
   type TraceStep, type TraceTask } from '@alpacawork/backend/test-dist/analysis/timeline.js';
 import { lastEndedAt, taskOutcome, userQuestions } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { evidenceDigest, shellDirectory } from '@alpacawork/backend/test-dist/runs/shell-evidence.js';
@@ -40,7 +40,7 @@ function step(n: number, from: number, to: number | null, fields: Partial<TraceS
 }
 function records(tasks: TraceTask[], runs: TraceRun[], now = at(200)): TraceRecords {
   return { root: tasks[0]!.id, project: 'P1', scope: tasks.length > 1 ? 'subtree' : 'self', tasks, runs, requests: new Map(),
-    valueChanges: new Map(), deliverables: [], deliveredFiles: new Map(), rootState: 'doing', activity: [], version: 'test', now };
+    valueChanges: new Map(), deliverables: [], rootState: 'doing', activity: [], version: 'test', now };
 }
 const window = (from: number, to: number) => ({ from: at(from), to: at(to) });
 const find = (data: TraceRecords, rule: Parameters<typeof findFindings>[2][number], to = 200, thresholds = DEFAULT_THRESHOLDS) =>
@@ -385,4 +385,22 @@ test('an unrecorded decision stays undetermined after the requester moves on', (
       { id: each.request, task: target.id, authorTask: requester.id, at: at(0), by: 'parent', purpose: 'instruction', firstLine: 'Do the work', answers: null });
   assert.deepEqual(spans(data).flatMap(span => span.kind === 'run' && span.taken ? [[span.taken.code, span.taken.source]] : []),
     [['undetermined', 'inferred'], ['undetermined', 'pending']]);
+});
+
+test('deliverable versions recorded by a Run emit produced marks on that Run lane', () => {
+  const data: TraceRecords = {
+    ...records([task('T1', [])], [run('R1', { started: at(0), ended: at(20) })]),
+    deliverables: [{
+      id: 'D412', task: 'T1', name: 'Settings screen', dropped: false,
+      versions: [
+        { version: 'D412@1', number: 1, at: stamp(5), source: 'person', run: null },
+        { version: 'D412@2', number: 2, at: stamp(12), source: 'run', run: 'R1' },
+      ],
+    }],
+  };
+  const produced = marks(data).filter(mark => mark.kind === 'produced');
+  assert.deepEqual(produced, [{
+    id: 'produced:R1.deliverable.D412@2', lane: 'agent:owner-seat', kind: 'produced',
+    run: 'R1', step: null, what: 'deliverable', ref: 'D412@2', at: stamp(12), atSource: 'recorded',
+  }]);
 });

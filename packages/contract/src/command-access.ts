@@ -94,6 +94,7 @@ export type Action =
   | { name: 'agent.handover' }
   /** run stop: the Task acted on is the Run's. */
   | { name: 'run.stop' }
+  | { name: 'deliverable.write' }
   | { name: 'file.write'; path?: string }
   /** field list reads the workspace's field definitions; field set and field delete change them. */
   | { name: 'field.list' | 'field.set' | 'field.delete' }
@@ -218,6 +219,7 @@ export const ACTIONS = {
   'agent.assign.worker': { grants: [['own'], ['user']] },
   'agent.release.worker': { grants: [['own'], ['user']] },
   'run.stop': { grants: [['parent'], ['user']] },
+  'deliverable.write': { grants: [['placement'], ['user']], whileHeld: true },
   'file.write': { grants: [['placement'], ['human'], ['run', 'same_project', 'project_addon']], whileHeld: true },
   'field.list': { grants: [['run'], ['user']], whileHeld: true },
   /** Field definitions are shared by every project: only a person or the coordinator changes them. */

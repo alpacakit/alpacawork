@@ -247,7 +247,7 @@ export class RunStore {
               submitted_at, delivery_state, answers_question, ai_stack, ai_explicit, ai_prefix, reason)
             SELECT ?, external_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM tasks
               WHERE external_id = ? AND kind = 'task'`).run(request.id, request.placementId,
-            request.placementRevision, request.taskHash, request.waitCycleId, request.headRunId, request.aboutRunId ?? null, request.mode, request.body,
+            request.placementRevision, request.taskHash, request.waitCycleId, request.headRunId === null ? null : runNumber(request.headRunId), request.aboutRunId == null ? null : runNumber(request.aboutRunId), request.mode, request.body,
             request.purpose, author, request.submittedAt, request.deliveryState, request.answersQuestion ?? null, request.aiStack ? JSON.stringify(request.aiStack) : null, Number(request.aiExplicit ?? false), request.aiPrefix ? JSON.stringify(request.aiPrefix) : null, reason, request.taskId).changes);
           if (Number(changes) !== 1) throw new Problem(PROBLEM_CODE.notFound, 'Request Task does not exist', undefined, { reason: { kind: 'request_task_does_not_exist' } });
           touch(this.db, { kind: 'request', id: request.id });
@@ -262,7 +262,7 @@ export class RunStore {
               CASE WHEN ? <> 'aborted' THEN coalesce((SELECT max(coordinator_turn_no)
                 FROM requests WHERE conversation_id=c.id AND coordinator_turn_no IS NOT NULL),0)+1 END
             FROM coordinator_conversations c WHERE id = ?`).run(request.id,
-            request.headRunId, request.mode, request.body, requestPurposeSchema.enum.instruction, CONVERSATION_AUTHOR,
+            request.headRunId === null ? null : runNumber(request.headRunId), request.mode, request.body, requestPurposeSchema.enum.instruction, CONVERSATION_AUTHOR,
             request.submittedAt, request.deliveryState, request.replyTo ?? null, request.aiStack ? JSON.stringify(request.aiStack) : null, Number(request.aiExplicit ?? false),
             request.coordinatorInput ? JSON.stringify(request.coordinatorInput) : null, request.deliveryState, request.conversationId).changes);
           if (Number(changes) !== 1) throw new Problem(PROBLEM_CODE.notFound, 'Coordinator conversation does not exist', undefined, { reason: { kind: 'coordinator_conversation_does_not_exist' } });

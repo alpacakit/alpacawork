@@ -87,8 +87,6 @@ export const DEFAULT_FIELDS: readonly FieldDef[] = [
   text('conclusion', 'Conclusion', 120, 'What the parent and the list need to know, in 3 sentences: what was found, what was decided, the recommendation, and whether an answer is awaited. Screen details and numbers go in the notes or deliverables. Do not repeat what a question says.', null, true),
   text('remaining', 'Remaining work', 80, 'One per piece of work left: `<what> — <who / waiting for what>` (the condition to resume). Steps and commands go in files in the task folder. Remove what is done.', 5),
   text('left_running', 'Running processes', 100, 'One per thing running now: what, where, when it stops, and the one command that stops it. Write `none` if there is none. How to restart and clean up goes in files in the task folder.', 3, true),
-  text('artifact', 'Deliverables', 100, 'One per deliverable: `[name](location) — what it is, revision`. The location is a relative path inside the task folder, an absolute path for code, otherwise a URL or a branch and commit. Put the description of the contents in the linked file. Attach a diff as `![diff](changes.patch)` only when the user decides by reading the wording itself.', 8),
-  text('pr', 'PR (MR)', 100, 'Only when a PR (MR) was opened: one URL per PR.', 15),
   { id: 'decide', title: 'Questions', type: 'schema', many: true, required: false, direction: false, maxChars: null, maxItems: 7,
     members: ['decide_question', 'decide_choices', 'decide_note', 'decide_stop', 'decide_kind'],
     hint: 'Write only when something needs deciding. One question at a time: what to decide, the choices (name and description) and a note. Numbers follow the order. The first word of a choice’s name (up to its first space) becomes its answer button and answer word; do not repeat it within a question, and do not start a name with `stop` or `other`, which the app keeps. The answer arrives as `<number>-<first word of the name>` with any words added; `<number>-other` says none of the choices, with what to do instead. Clear it with null once answered.' },
@@ -128,7 +126,7 @@ const howToWrite = (def: FieldDef, ...before: string[]) => [...before, sizeNote(
 const over = (size: number, unit: string) => `At most ${hardLimit(size)} ${unit} (aim for about ${size})`;
 /** The schema of a project that has none of its own and none above it. */
 export const DEFAULT_SCHEMA: readonly string[] = ['goal', 'policy', 'forbidden', 'user_instructions', 'conclusion', 'remaining',
-  'left_running', 'artifact', 'pr', 'decide', 'notes'];
+  'left_running', 'decide', 'notes'];
 const SHIPPED: ReadonlyMap<string, FieldDef> = new Map(DEFAULT_FIELDS.map(def => [def.id, def]));
 export const isDefaultField = (id: string) => SHIPPED.has(id);
 /** What of a shipped field's definition is the app's and never changes: everything but `required` and `direction`. */

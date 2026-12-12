@@ -1,3 +1,4 @@
+import { runNumber as numberOfRun } from '@alpacawork/contract/run';
 import { readFileSync, writeFileSync, closeSync, constants, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -78,7 +79,7 @@ try {
   type Ask = { task: number; at: number; body: string; author: Record<string, unknown>; purpose?: 'instruction' | 'return_continuation'; placement?: string; head?: string };
   const ask = ({ task, at, body, author, purpose = 'instruction', placement = owner(task), head }: Ask) => {
     const id = `flow-request-${++requests}`, wait = purpose === 'instruction' && author.kind === 'placement' ? `flow-wait-${(author.placementId as string).replace('flow-owner-', '')}` : null;
-    insertRequest.run(id, `T${task}`, placement, taskHash(internal(task), 1), body, purpose, JSON.stringify(author), ago(at), wait, head ?? null);
+    insertRequest.run(id, `T${task}`, placement, taskHash(internal(task), 1), body, purpose, JSON.stringify(author), ago(at), wait, head ? numberOfRun(head) : null);
     return id;
   };
   /** A Run for a request from `from` minutes ago: ended `to` minutes ago, or still going when `to` is null. */

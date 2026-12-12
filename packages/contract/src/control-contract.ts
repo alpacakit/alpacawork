@@ -809,6 +809,7 @@ export const fieldUseResultSchema = taskWriteResultSchema;
 /** `task new --plan-file` returns the heads of the sibling Tasks it created. */
 export const taskPlanResultSchema = z.object({ tasks: z.array(controlTaskHeadSchema).min(1) }).strict();
 export const taskReportResultSchema = taskWriteResultSchema.extend({
+  unversionedDeliverables: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
   checklist: checklistSubmissionSchema.optional(),
   ignoredTrigger: z.literal(true).optional(), ignoredDecision: z.literal(true).optional(),
   outcome: z.discriminatedUnion('kind', [

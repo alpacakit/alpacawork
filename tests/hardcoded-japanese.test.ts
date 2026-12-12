@@ -40,11 +40,6 @@ const ALLOWED: { file: string; why: string; texts: string[] }[] = [
   { file: 'apps/web/src/features/coordinator/editor/wire.ts', why: 'Wire delimiters and full-width input recognition are protocol syntax; screen labels use i18n.', texts: ["（","＃","／","|[/$][p{L}p{N}_][p{L}p{N}_:.-]*|[1-9]d*-[^s]+)(?=（|s|$)"] },
   { file: 'apps/web/src/features/coordinator/editor/LabelEditor.tsx', why: 'Full-width Task IDs are shared input grammar, like task-tokens.ts; this regular expression is not display copy.', texts: ["/[TtＴｔPpＰｐ][0-9０-９]+[\\s\\S]$/"] },
   { file: 'packages/contract/src/report-diff.ts', why: 'commitTitle strips task IDs in half- or full-width brackets from commit subjects; the brackets are input syntax, not display copy.', texts: ['s*[(（]', '[)）]', '([(（])'] },
-  {
-    file: 'apps/backend/src/control/task-values-migration.ts',
-    why: 'The one-time migration reads stored Task bodies by the Japanese item titles and section names they were written with; these match old data and are shown to nobody.',
-    texts: ['ゴール', '方針', '禁止事項', 'ユーザーの指示文', '結論', '残件', '動かしたままのもの', '完了条件', '成果物', 'PR（MR）', '/^- 進み具合: ([^\\r\\n]+)$/', '上に決めてほしいこと', '本文'],
-  },
 ];
 
 type Hit = { line: number; text: string };
