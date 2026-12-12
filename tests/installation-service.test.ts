@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle } from 'drizzle-orm/node-sqlite';
 import { migrate } from 'drizzle-orm/node-sqlite/migrator';
+import { platform } from '@alpacawork/core';
 import { controlDatabasePath, openControlDatabase, holdControlWriter } from '@alpacawork/db';
 import { assertWorkspaceStopped } from '@alpacawork/backend/test-dist/release/switch.js';
 import { InstallationStore, installationPath } from '@alpacawork/backend/test-dist/installation/store.js';
@@ -47,7 +48,21 @@ for (const existing of [false, true]) test(`service identity for ${existing ? 'e
   assert.deepEqual(await inspectInstallationService(f.releases, f.workspace, f.env), definition, 'resume keeps its original service name');
   await assert.rejects(f.approve('another.service'), /differs/);
 });
-for (const version of [1, 2, 3, 4, 99]) test(`old or unknown installation version ${version} is preserved and refused`, async t => {
+test('installation version 4 keeps its bytes until setup publishes the converted service record', async t => {
+  const f = await fixture(t, true);
+  const { home, nodeExecutable, releases, workspace, workspaceIdentity } = f.store.read()!;
+  const facts = { home, nodeExecutable, releases, workspace, workspaceIdentity,
+    service: { name: 'selected.service', port: 5499, publicHost: null, environmentPath: '/synthetic/bin' } };
+  t.mock.method(platform.user, 'owner', () => '1000');
+  const saved = JSON.stringify({ version: 4, uid: 1000, ...facts });
+  writeFileSync(f.store.path, saved);
+  const expected = { version: 5, owner: '1000', ...facts };
+  assert.deepEqual(f.store.read(), expected);
+  assert.equal(readFileSync(f.store.path, 'utf8'), saved);
+  await registerInstallation(f.request, f.releases, f.store);
+  assert.deepEqual(JSON.parse(readFileSync(f.store.path, 'utf8')), expected);
+});
+for (const version of [1, 2, 3, 99]) test(`old or unknown installation version ${version} is preserved and refused`, async t => {
   const f = await fixture(t, true), old = { ...f.store.read()!, version };
   writeFileSync(f.store.path, JSON.stringify(old)); const before = hash(f.store.path);
   assert.throws(() => f.store.read(), /Invalid installation record/);
