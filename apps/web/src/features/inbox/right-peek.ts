@@ -13,6 +13,8 @@ type PeekState =
   | { phase: "closed"; instant?: boolean }
   | { phase: "peek"; closeOnMouseLeave: boolean };
 
+const CLOSED: PeekState = { phase: "closed", instant: true };
+
 /** Puts the focus on the strip the panel opened from: the button that opened it, or its first control if that one is gone. */
 function focusStrip(root: HTMLElement, opener: HTMLButtonElement | null) {
   const strip = root.querySelector("[data-inbox-right-strip]");
@@ -35,7 +37,7 @@ function ownedPopovers(root: HTMLElement) {
  * that held it is gone, it goes back to the strip instead of nowhere.
  */
 export function useRightPeek(pinned: boolean) {
-  const [presentation, setPresentation] = useState<PeekState>({ phase: "closed", instant: true });
+  const [presentation, setPresentation] = useState<PeekState>(CLOSED);
   const peek = !pinned && presentation.phase === "peek";
   const mode = pinned ? "pinned" : peek ? "peek" : "closed";
   const instant = mode === "closed" && presentation.phase === "closed" && !!presentation.instant;
@@ -89,6 +91,12 @@ export function useRightPeek(pinned: boolean) {
     if (pressed.current.size || root.querySelector(PANEL)?.contains(root.ownerDocument.activeElement)) return;
     dismiss();
   }, [dismiss]);
+
+  // A temporary opening belongs to the strip. Pinning, including by widening the stage, ends it.
+  useLayoutEffect(() => {
+    cancelHover();
+    setPresentation(CLOSED);
+  }, [pinned, cancelHover]);
 
   useLayoutEffect(() => () => {
     cancelHover();
@@ -192,9 +200,7 @@ export function useRightPeek(pinned: boolean) {
   }
 
   function togglePin() {
-    cancelHover();
     hover.current.waitForLeave = pinned && hover.current.inside;
-    setPresentation({ phase: "closed", instant: true });
     rightPin.set(!pinned);
     afterLayout((root) => root.querySelector<HTMLButtonElement>(PIN)?.focus({ preventScroll: true }));
   }

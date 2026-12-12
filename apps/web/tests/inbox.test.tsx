@@ -22,6 +22,7 @@ import { indexTasks,type TaskIndex } from "@/domain/tasks";
 import { relatedListsOf } from "@/features/reader/related-lists";
 import { restorableHeight } from "@/features/inbox/chat-height";
 import { ColumnEdge } from "@/features/inbox/column-width";
+import { useRightPeek } from "@/features/inbox/right-peek";
 import { stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
 import { titleTipPlace,TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { latestFirst } from "@/features/tree/waiting";
@@ -618,4 +619,20 @@ test("switching tasks does not repaint the list frame but still reveals a folded
   expect(view.container.querySelector('[data-row="T1"][data-picked]')).toBeTruthy();
   view.unmount();
   useViewStore.setState(useViewStore.getInitialState());
+});
+
+test("fitting the pinned column ends a temporary opening before the window narrows again", () => {
+  function Panel({ pinned }: { pinned: boolean }) {
+    const panel = useRightPeek(pinned);
+    return <div ref={panel.rootRef}>
+      <button onClick={event => panel.openSection("stats", event)} aria-expanded={panel.mode !== "closed"} />
+    </div>;
+  }
+  const view = render(<Panel pinned={false} />);
+  const button = view.getByRole("button");
+  fireEvent.click(button, { detail: 0 });
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  view.rerender(<Panel pinned />);
+  view.rerender(<Panel pinned={false} />);
+  expect(button.getAttribute("aria-expanded")).toBe("false");
 });
