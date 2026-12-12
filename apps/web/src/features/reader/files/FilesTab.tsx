@@ -50,7 +50,7 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   const filesOpen = !hasDeliverables || (filesPreference ?? !!folder);
   const [shown, setShown] = useState(100);
   const openImage = useOpenUrlImage();
-  const deliverables = useTaskDeliverables(task.id);
+  const deliverables = useTaskDeliverables(hasDeliverables ? task.id : undefined);
   const [expanded, setExpanded] = useState<string | null>(null);
   const shelves = useFileShelves(task)!;
   const { top, chip, inView } = useShelfSheet(shelves, folder);
