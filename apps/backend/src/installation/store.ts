@@ -11,7 +11,30 @@ import { absolutePath, assertProductDirectory } from './files.js';
 const absolute = z.string().refine(value => {
   try { absolutePath(value); return true; } catch { return false; }
 }, 'Expected an absolute path');
-export const installationVersion = 5 as const;
+const installationSteps = [
+  { from: 4, to: 5, apply({ uid, ...record }: Record<string, unknown>) {
+    if (Object.hasOwn(record, 'owner')) throw new Error('Unexpected owner in installation version 4');
+    return { ...record, owner: String(z.number().int().nonnegative().parse(uid)) };
+  } },
+] as const;
+export const installationVersion = installationSteps.at(-1)!.to;
+
+/** Only a complete path to the current schema may be advertised or applied. */
+function stepsFrom(version: unknown) {
+  const path = [];
+  for (const step of installationSteps) {
+    if (step.from !== version) continue;
+    path.push(step);
+    version = step.to;
+  }
+  return version === installationVersion ? path : null;
+}
+export function installationCapabilities() {
+  const migrate = installationSteps.filter(step => stepsFrom(step.from))
+    .map(({ from }) => ({ from, to: installationVersion }));
+  return { read: [...migrate.map(step => step.from), installationVersion], write: installationVersion, migrate };
+}
+
 const serviceSettingsSchema = z.object({ name: z.string().min(1), port: z.number().int().min(1).max(65535),
   publicHost: z.string().regex(PUBLIC_HOST_PATTERN).nullable(), environmentPath: z.string(), mcp: z.literal(true).optional() }).strict();
 const installationSchema = z.object({
@@ -27,8 +50,13 @@ export function installationPath(env: Readonly<Record<string, string | undefined
 }
 const RECORD_REPAIR = 'Stop serve before changing it; see skills/alpacawork/references/troubleshoot.md#installation-record';
 function parse(data: Buffer): Installation {
-  try { return installationSchema.parse(JSON.parse(data.toString('utf8'))); }
-  catch (cause) { throw new Problem(PROBLEM_CODE.invalidInput, `Invalid installation record; inspect it before selecting a workspace. ${RECORD_REPAIR}`, undefined,
+  try {
+    let record: Record<string, unknown> = JSON.parse(data.toString('utf8'));
+    const steps = stepsFrom(record.version);
+    if (!steps) throw new Error('Unsupported installation version');
+    for (const step of steps) record = { ...step.apply(record), version: step.to };
+    return installationSchema.parse(record);
+  } catch (cause) { throw new Problem(PROBLEM_CODE.invalidInput, `Invalid installation record; inspect it before selecting a workspace. ${RECORD_REPAIR}`, undefined,
     { cause, reason: { kind: 'installation_record_invalid' } }); }
 }
 /** Installation identity accepts the DB Owner's known migration prefixes without advancing them. */
