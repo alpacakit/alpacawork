@@ -511,7 +511,7 @@
         "attachment_mib": "添付ファイル1つの上限（MiB）",
         "automatic_per_placement": "1つのタスクで1エージェントへ自動で届く依頼の上限",
         "children_per_run": "1回の実行が出せる依頼の数",
-        "context_compaction_floor_percent": "圧縮の下限に使える会話上限の割合（%）",
+        "context_compaction_floor_percent": "圧縮の下限に使える会話の上限の割合（%）",
         "context_compaction_floor_tokens": "会話を圧縮する目安の下限（トークン）",
         "context_compaction_percent": "会話を圧縮する目安（%）",
         "context_compaction_tokens": "会話を圧縮する目安（トークン）",
