@@ -1,3 +1,4 @@
+import { visibleTaskDeliverable } from '../control/deliverable-summaries.js';
 /**
  * Immutable control facts and their reverse relations, advanced from the records a committed write named.
  *
@@ -143,8 +144,8 @@ function taskRun(fact: RunFact): WorkspaceRunRecord | undefined {
 }
 const freshBundle = (task: TaskBundle['task']): TaskBundle => ({ task, placements: [], runs: [], resultStates: new Map(),
   headRunIds: new Map(), requests: [], unclosedSent: [], returns: [], returnCauseTasks: new Map(), runFiles: new Map(), waitCycles: [], inputs: { uncertain: new Map(), closed: new Set() }, after: [],
-  dialogues: [], answerTexts: {}, requestedByUser: null, files: [], checklist: [] });
-const parts: readonly (keyof TaskBundle)[] = ['task', 'placements', 'runs', 'runFiles', 'requests', 'unclosedSent', 'returns', 'waitCycles', 'inputs', 'after', 'dialogues', 'answerTexts', 'requestedByUser', 'files', 'checklist'];
+  dialogues: [], answerTexts: {}, requestedByUser: null, deliverableCount: 0, files: [], checklist: [] });
+const parts: readonly (keyof TaskBundle)[] = ['task', 'placements', 'runs', 'runFiles', 'requests', 'unclosedSent', 'returns', 'waitCycles', 'inputs', 'after', 'dialogues', 'answerTexts', 'requestedByUser', 'files', 'checklist', 'deliverableCount'];
 
 const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
 
@@ -372,6 +373,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       put('requestedByUser', requestedByUser(value.task.meta.log, message => at.get(message)));
     }
     yield;
+    if (read.has('deliverableCount')) {
+      const row = db.prepare(`SELECT count(*) AS count FROM deliverables d JOIN tasks t ON t.id=d.task_id
+        WHERE t.external_id=? AND ${visibleTaskDeliverable}`).get(id)!;
+      put('deliverableCount', Number(row.count));
+    }
     if (read.has('files')) put('files', structuredClone(this.observations.files?.(id) ?? []));
     return value;
   }
@@ -547,7 +553,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       }
       for (const id of ids) {
         if (key.kind === 'deliverable') {
-          owners.add(id);
+          need(id, 'deliverableCount');
           deliverableOwners.add(id);
           continue;
         }

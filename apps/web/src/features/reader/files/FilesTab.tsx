@@ -1,3 +1,5 @@
+import { deliverablePartPath } from "@alpacawork/contract";
+import { FrameDialog, useTaskDeliverables } from "../DeliverableFrame";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
@@ -32,7 +34,7 @@ import { useFileShelves, useShelfSheet } from "./file-shelves";
  */
 export function FilesTab({ task, path }: { task: TaskDetail; path: string }) {
   const setFilePath = useViewStore(state => state.setFilePath);
-  return <Sheet task={task} folder={folderOf(path)} onOpen={next => setFilePath(task.id, next)} />;
+  return <Sheet key={task.id} task={task} folder={folderOf(path)} onOpen={next => setFilePath(task.id, next)} />;
 }
 
 /** The link to what is open, for pasting into a report or a chat. */
@@ -43,8 +45,13 @@ const HEADINGS: Record<string, "files.images" | "files.videos"> = { image: "file
 
 function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onOpen: (path: string) => void }) {
   const { t } = useTranslation("reader");
+  const [filesPreference, setFilesPreference] = useState<boolean>();
+  const hasDeliverables = task.deliverableCount > 0;
+  const filesOpen = !hasDeliverables || (filesPreference ?? !!folder);
   const [shown, setShown] = useState(100);
   const openImage = useOpenUrlImage();
+  const deliverables = useTaskDeliverables(hasDeliverables ? task.id : undefined);
+  const [expanded, setExpanded] = useState<string | null>(null);
   const shelves = useFileShelves(task)!;
   const { top, chip, inView } = useShelfSheet(shelves, folder);
   const documents = useMemo(() => inView.filter(file => !isMedia(file.name)), [inView]);
@@ -56,8 +63,32 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   }, [sets, t, task.id]);
   // The work files' list holds files outside work/ too: those keep their whole path.
   const relative = (name: string) => name.startsWith(folder) ? name.slice(folder.length) : name;
-  return <section aria-label={task.title} className="flex flex-col gap-5 pt-2">
+  return <section aria-label={task.title} className="flex flex-col gap-5 pt-2 narrow:pb-16">
+    {!!deliverables.data?.length && <div>
+      <h4 className="m-0 flex items-baseline gap-2 border-b border-ink pb-2 text-lg font-semibold">{t("deliverable.list")}
+        <span className="text-sm font-normal tabular-nums text-muted">{deliverables.data.length}</span></h4>
+      <ul className="m-0 list-none p-0">{deliverables.data.map(item => <li key={item.id} className="border-b border-rule">
+        <button type="button" aria-haspopup="dialog" className="group grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-3 text-left hover:bg-hover"
+          onClick={() => setExpanded(item.id)}>
+          {item.latest && item.thumbnail ? <img className="aspect-[4/3] w-[4.5rem] rounded-sm object-cover" alt="" loading="lazy"
+            src={deliverablePartPath(item.id, item.latest, item.thumbnail)} /> : <Icon name="file" className="size-5 text-muted" />}
+          <span className="min-w-0"><span className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs tabular-nums text-muted">
+            <WrittenAt at={item.updated_at} />{item.latest ? t("deliverable.version", { n: item.latest }) : t("deliverable.noVersion")}</span>
+            <strong className="block truncate text-base font-semibold">{item.name}</strong>
+            {item.change && <span className="block truncate text-sm text-muted">{item.change}</span>}</span>
+          <Icon name="right" className="size-4 text-muted group-hover:text-ink" />
+        </button>
+      </li>)}</ul>
+      {expanded && <FrameDialog deliverable={expanded} onClose={() => setExpanded(null)} />}
+    </div>}
+    {deliverables.error && <p>{deliverables.error.message}</p>}
     <UrlImageSlider images={slides} />
+    {hasDeliverables && <Button type="button" variant="ghost" size="touch" data-files-disclosure aria-expanded={filesOpen} onClick={() => setFilesPreference(!filesOpen)}
+      className="w-full justify-start gap-2 rounded-none border-b border-rule px-0 font-medium">
+      <Icon name="folder" />{t("files.otherFiles")} <span className="tabular-nums text-muted">{task.files.length}</span>
+      <Icon name={filesOpen ? "down" : "right"} className="ml-auto size-4" />
+    </Button>}
+    {filesOpen && <div className="flex min-w-0 flex-col gap-4">
     {/* The chips fold within their own box, so the copy stays at the end of the first line. */}
     <div role="toolbar" aria-label={t("files.path")} className="flex items-start gap-1.5">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
@@ -111,13 +142,14 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
         </div>;
       })}
     </div>}
+    </div>}
   </section>;
 }
 
 /** A chip opens the sheet of its `path`. */
 function Chip({ path, current, onClick, label, count, quiet }: { path: string; current: boolean; onClick: () => void; label: string; count: number; quiet?: boolean }) {
-  return <Button variant="outline" data-files-chip={path} aria-pressed={current} onClick={onClick}
-    className={cn("min-h-control-xs gap-1.5 rounded-full px-3 text-sm",
+  return <Button variant="outline" size="touch" data-files-chip={path} aria-pressed={current} onClick={onClick}
+    className={cn("gap-1.5 rounded-full px-3 text-sm",
       current ? "border-ink bg-ink text-bg hover:bg-ink" : quiet ? "border-dashed bg-transparent text-muted" : "bg-transparent")}>
     {label}<span className={cn("tabular-nums", current ? "text-inverse-muted" : "text-muted")}>{count}</span>
   </Button>;
@@ -142,8 +174,8 @@ function DocumentRow({ task, file, name }: { task: TaskDetail; file: TaskFile; n
   const naming = useDiffNaming(task.id, file);
   const heading = naming && (naming.title ? <DiffTitle title={naming.title} className="min-w-0 truncate" /> : <SummaryCounts summary={naming.summary} className="min-w-0" />);
   const shown = useViewStore(state => state.view) === viewerAddress(task.id, file.name);
-  return <Button variant="ghost" aria-current={shown || undefined} data-file-row={file.name}
-    className={cn("flex min-h-control-md w-full min-w-0 items-center justify-start gap-2.5 rounded-none px-1 text-left text-base active:bg-press", shown && "bg-hover")}
+  return <Button variant="ghost" size="touch" aria-current={shown || undefined} data-file-row={file.name}
+    className={cn("flex w-full min-w-0 items-center justify-start gap-2.5 rounded-none px-1 text-left text-base active:bg-press", shown && "bg-hover")}
     onClick={() => shown ? closeView() : openView(task.id, file.name)}>
     <Icon name="file" className="size-4 text-muted" />
     {heading ? <TwoLines heading={heading} name={name} /> : <span className="min-w-0 flex-1 truncate">{name}</span>}

@@ -1,4 +1,26 @@
 {
+  "deliverable": {
+    "history": "Version history",
+    "older": "Show earlier versions",
+    "import": "Imported on migration",
+    "person": "Added manually",
+    "whole": "Full",
+    "change": "Changes",
+    "compare": "Compare",
+    "production": "Creation info",
+    "open": "Open",
+    "latest": "Latest: Version {{n}}",
+    "added": "Added in version {{n}}",
+    "removed": "Removed in version {{n}}",
+    "noVersion": "No versions yet",
+    "list": "Deliverables",
+    "version": "Version {{n}}",
+    "range": "Version {{from}} → Version {{to}}",
+    "model": "Model",
+    "effort": "Effort",
+    "elapsed": "Run time",
+    "tokens": "Tokens"
+  },
   "answer": {
     "chosen": "Chosen",
     "other": "Other",
@@ -115,7 +137,7 @@
     "unfold": "Expand tasks under {{title}}"
   },
   "files": {
-    "all": "Deliverables",
+    "all": "Task files",
     "copyLink": "Copy link",
     "copyPath": "Copy path",
     "documents": "Documents",
@@ -131,7 +153,7 @@
     "images": "Images",
     "inFolder": "In {{folder}}",
     "media": "Images, videos and audio",
-    "onlyWork": "No deliverables yet.",
+    "onlyWork": "No task files.",
     "onlyWorkHint": "The agents’ working files are in Work files.",
     "otherIn": "Other in {{folder}}",
     "otherMedia": "Other media",
@@ -139,7 +161,8 @@
     "removed": "File removed: {{name}}",
     "unavailable": "Could not display file: {{name}}",
     "videos": "Videos",
-    "work": "Work files"
+    "work": "Work files",
+    "otherFiles": "Other files"
   },
   "frontMatter": {
     "invalid": "The opening YAML could not be parsed. Its source is shown below.",

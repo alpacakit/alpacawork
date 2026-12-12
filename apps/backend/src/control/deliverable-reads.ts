@@ -15,7 +15,7 @@ import { readRunSummaryFacts } from '../analysis/run-summary-read.js';
 import { readTallyScope } from '../analysis/tally-scope.js';
 import { authorize, type Caller } from './authorize.js';
 import { readDeliverableFile } from './deliverable-blobs.js';
-import { taskDeliverableSummaries } from './deliverable-summaries.js';
+import { isThumbnailPart, taskDeliverableSummaries, type DeliverableFilter } from './deliverable-summaries.js';
 import { partsOf } from './deliverable-versions.js';
 
 export function owner(db: DatabaseSync, id: number) {
@@ -28,10 +28,10 @@ function checkRead(db: DatabaseSync, caller: Caller, id: number) {
   authorize(db, caller, { name: 'task.read' }, { task: owner(db, id), quote: null });
 }
 
-export function listDeliverables(store: ControlStore, caller: Caller, task: string, includeChecks = false) {
+export function listDeliverables(store: ControlStore, caller: Caller, task: string, filter: DeliverableFilter = {}) {
   return store.read(db => {
     authorize(db, caller, { name: 'task.read' }, { task, quote: null });
-    return taskDeliverableSummaries(db, task, includeChecks);
+    return taskDeliverableSummaries(db, task, filter);
   });
 }
 
@@ -135,9 +135,20 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
       rows.push(...pins.filter(row => !present.has(row.number)));
       rows.sort((a, b) => Number(b.number) - Number(a.number));
     }
-    const events = verdicts(db, rows.map(row => Number(row.id)));
+    if (!rows.length) return [];
+    const ids = rows.map(row => Number(row.id));
+    const events = verdicts(db, ids);
+    const thumbnails = new Map<number, string>();
+    const parts = db.prepare(`SELECT vp.version_id,vp.label,p.path,p.kind FROM version_parts vp
+      JOIN deliverable_parts p ON p.id=vp.part_id
+      WHERE vp.version_id IN (${ids.map(() => '?').join(',')}) AND vp.role='whole'
+      ORDER BY vp.version_id,vp.ordinal`).all(...ids);
+    for (const part of parts) {
+      const key = Number(part.version_id);
+      if (!thumbnails.has(key) && isThumbnailPart(part)) thumbnails.set(key, String(part.label));
+    }
     return rows.map(row => ({ number: Number(row.number), created_at: String(row.created_at),
-      source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
+      thumbnail: thumbnails.get(Number(row.id)) ?? null, source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
       change: row.change === null ? null : String(row.change), verdicts: events.get(Number(row.id)) ?? [] }));
   });
 }
@@ -175,8 +186,7 @@ export function compareDeliverableVersions(store: ControlStore, caller: Caller, 
       return new Map(partsOf(db, Number(version.id)).map(part => [String(part.label), part]));
     };
     const left = parts(from), right = parts(to);
-    const size = db.prepare('SELECT bytes FROM blobs WHERE digest=?');
-    const fits = (part: Part) => Number(size.get(String(part.blob))?.bytes) <= DIFF_LIMITS.inputBytes;
+    const fits = (part: Part) => Number(part.bytes) <= DIFF_LIMITS.inputBytes;
     return [...new Set([...left.keys(), ...right.keys()])].map(label => {
       const a = left.get(label) ?? null, b = right.get(label) ?? null;
       const compare = a && b && a.blob !== b.blob && textCandidate(a) && textCandidate(b) && fits(a) && fits(b);

@@ -1,4 +1,26 @@
 {
+  "deliverable": {
+    "history": "Histórico de versões",
+    "older": "Mostrar versões anteriores",
+    "import": "Importada na migração",
+    "person": "Adicionada manualmente",
+    "whole": "Completo",
+    "change": "Alterações",
+    "compare": "Comparar",
+    "production": "Dados de criação",
+    "open": "Abrir",
+    "latest": "Mais recente: versão {{n}}",
+    "added": "Adicionado na versão {{n}}",
+    "removed": "Removido na versão {{n}}",
+    "noVersion": "Ainda não há versões",
+    "list": "Entregas",
+    "version": "Versão {{n}}",
+    "range": "Versão {{from}} → Versão {{to}}",
+    "model": "Modelo",
+    "effort": "Esforço",
+    "elapsed": "Tempo de execução",
+    "tokens": "Tokens"
+  },
   "answer": {
     "chosen": "Escolhida",
     "other": "Outra",
@@ -128,7 +150,7 @@
     "unfold": "Expandir as tarefas abaixo de {{title}}"
   },
   "files": {
-    "all": "Entregas",
+    "all": "Arquivos da tarefa",
     "copyLink": "Copiar link",
     "copyPath": "Copiar caminho",
     "documents": "Documentos",
@@ -144,7 +166,7 @@
     "images": "Imagens",
     "inFolder": "Em {{folder}}",
     "media": "Imagens, vídeos e áudio",
-    "onlyWork": "Ainda não há entregas.",
+    "onlyWork": "Não há arquivos da tarefa.",
     "onlyWorkHint": "Os arquivos de trabalho dos agentes estão em Arquivos de trabalho.",
     "otherIn": "Outros em {{folder}}",
     "otherMedia": "Outras mídias",
@@ -152,7 +174,8 @@
     "removed": "Arquivo removido: {{name}}",
     "unavailable": "Não foi possível exibir o arquivo: {{name}}",
     "videos": "Vídeos",
-    "work": "Arquivos de trabalho"
+    "work": "Arquivos de trabalho",
+    "otherFiles": "Outros arquivos"
   },
   "frontMatter": {
     "invalid": "Não foi possível interpretar o YAML de abertura. O código-fonte dele aparece abaixo.",

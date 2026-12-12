@@ -463,7 +463,7 @@ const rowDetails = new WeakMap<Task, TaskDetail>();
 function rowDetail(task: Task): TaskDetail {
   let detail = rowDetails.get(task);
   if (!detail) {
-    detail = { ...task, responsibleRevision: null, values: { values: {}, fields: [], from: null, context: "" }, logs: [], files: [],
+    detail = { ...task, deliverableCount: 0, responsibleRevision: null, values: { values: {}, fields: [], from: null, context: "" }, logs: [], files: [],
       requestHeads: [], reply: undefined, questions: [], userQuestions: [], userReviews: [], requestedByUser: null, conversations: null };
     rowDetails.set(task, detail);
   }

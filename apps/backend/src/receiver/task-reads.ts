@@ -373,6 +373,7 @@ export function projectedView(frame: PublishedFrame, id: string): TaskProjectedV
     : records.schemaOf(records.projectOf(id));
   const reports = viewReportLog(task.log, new Set(placements.filter(item => item.responsible).map(item => item.id)));
   return { generation: frame.generation, sourcePv: frame.pv,
+    deliverableCount: bundle.deliverableCount,
     task: { ...task, log: reports },
     row: viewedRow(derived.row, reports),
     ancestors: [...records.ancestors(id)].reverse().flatMap(key => {

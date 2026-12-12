@@ -1,4 +1,26 @@
 {
+  "deliverable": {
+    "history": "Historial de versiones",
+    "older": "Mostrar versiones anteriores",
+    "import": "Importada en la migración",
+    "person": "Añadida manualmente",
+    "whole": "Completo",
+    "change": "Cambios",
+    "compare": "Comparar",
+    "production": "Datos de creación",
+    "open": "Abrir",
+    "latest": "Última versión: {{n}}",
+    "added": "Añadido en la versión {{n}}",
+    "removed": "Eliminado en la versión {{n}}",
+    "noVersion": "Aún no hay versiones",
+    "list": "Entregables",
+    "version": "Versión {{n}}",
+    "range": "Versión {{from}} → Versión {{to}}",
+    "model": "Modelo",
+    "effort": "Esfuerzo",
+    "elapsed": "Tiempo de ejecución",
+    "tokens": "Tokens"
+  },
   "answer": {
     "chosen": "Elegida",
     "other": "Otra",
@@ -128,7 +150,7 @@
     "unfold": "Expandir las tareas de {{title}}"
   },
   "files": {
-    "all": "Entregables",
+    "all": "Archivos de la tarea",
     "copyLink": "Copiar enlace",
     "copyPath": "Copiar ruta",
     "documents": "Documentos",
@@ -144,7 +166,7 @@
     "images": "Imágenes",
     "inFolder": "En {{folder}}",
     "media": "Imágenes, videos y audio",
-    "onlyWork": "Aún no hay entregables.",
+    "onlyWork": "No hay archivos de la tarea.",
     "onlyWorkHint": "Los archivos de trabajo de los agentes están en Archivos de trabajo.",
     "otherIn": "Otros en {{folder}}",
     "otherMedia": "Otros archivos multimedia",
@@ -152,7 +174,8 @@
     "removed": "Archivo eliminado: {{name}}",
     "unavailable": "No se pudo mostrar el archivo: {{name}}",
     "videos": "Videos",
-    "work": "Archivos de trabajo"
+    "work": "Archivos de trabajo",
+    "otherFiles": "Otros archivos"
   },
   "frontMatter": {
     "invalid": "No se pudo interpretar el YAML inicial. Se muestra el código fuente tal cual.",

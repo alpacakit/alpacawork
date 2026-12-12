@@ -1,4 +1,26 @@
 {
+  "deliverable": {
+    "history": "版本历史",
+    "older": "显示更早的版本",
+    "import": "迁移时导入的版本",
+    "person": "手动添加的版本",
+    "whole": "整体",
+    "change": "变更点",
+    "compare": "比较",
+    "production": "创建信息",
+    "open": "打开",
+    "latest": "最新：第 {{n}} 版",
+    "added": "第 {{n}} 版新增",
+    "removed": "第 {{n}} 版移除",
+    "noVersion": "尚无版本",
+    "list": "成果",
+    "version": "第 {{n}} 版",
+    "range": "第 {{from}} 版 → 第 {{to}} 版",
+    "model": "模型",
+    "effort": "推理强度",
+    "elapsed": "运行时间",
+    "tokens": "令牌"
+  },
   "answer": {
     "chosen": "已选择",
     "other": "其他",
@@ -102,7 +124,7 @@
     "unfold": "展开 {{title}} 下的任务"
   },
   "files": {
-    "all": "成果",
+    "all": "任务文件",
     "copyLink": "复制链接",
     "copyPath": "复制路径",
     "documents": "文档",
@@ -118,7 +140,7 @@
     "images": "图片",
     "inFolder": "位于 {{folder}}",
     "media": "图片、视频和音频",
-    "onlyWork": "还没有成果。",
+    "onlyWork": "没有任务文件。",
     "onlyWorkHint": "智能体的工作文件在“工作文件”中。",
     "otherIn": "{{folder}} 文件夹中的其他",
     "otherMedia": "其他媒体",
@@ -126,7 +148,8 @@
     "removed": "文件已删除：{{name}}",
     "unavailable": "无法显示文件：{{name}}",
     "videos": "视频",
-    "work": "工作文件"
+    "work": "工作文件",
+    "otherFiles": "其他文件"
   },
   "frontMatter": {
     "invalid": "无法解析开头的 YAML，将直接显示原文。",

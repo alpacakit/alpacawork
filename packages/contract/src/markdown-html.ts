@@ -1,3 +1,5 @@
+import { inlineLinkSpans, unescapeMarkdownText } from './report-media.js';
+
 /**
  * The HTML a Markdown text may hold, as GitHub draws it: only the tags and attributes a README uses for its layout
  * (PERMITTED), each URL only to a web page, a mail address or a place in the text's own folder. A tag whose words must
@@ -54,7 +56,12 @@ export const mayHoldHtml = (text: string) => /<(?:!--|\/?[A-Za-z])/.test(text);
 
 type Range = { start: number; end: number; inner: [number, number] | null; node?: (children: InlineNode[]) => InlineNode };
 const EMPHASIS = /\*\*(.+?)\*\*/g;
-const LINK = /(!?)\[([^\]]*)\]\(([^)]*?)\)/g;
+
+/** A link label's escaped punctuation as it reads (a code span keeps its own letters). */
+const unescapeNodes = (nodes: InlineNode[]): InlineNode[] => nodes.map(node =>
+  node.kind === 'text' ? { ...node, text: unescapeMarkdownText(node.text) }
+    : node.kind === 'code' ? node
+      : 'children' in node ? { ...node, children: unescapeNodes(node.children) } : node);
 
 /**
  * Tags an opening tag closes when one is open (HTML's implied ends): `stops` an element between them that keeps it open
@@ -157,13 +164,12 @@ function read(text: string, markdown: boolean): { nodes: InlineNode[]; strays: [
       const range: Range = { start: found.index, end, inner: [found.index + 2, end - 2], node: children => ({ kind: "strong", children }) };
       if (fits(range)) { held.push(range); ranges.push(range); }
     }
-    for (const found of masked.matchAll(LINK)) {
-      const end = found.index + found[0].length, image = !!found[1];
+    for (const found of inlineLinkSpans(masked)) {
+      const { at: start, end, image, labelStart, labelEnd, hrefStart, hrefEnd } = found;
       // Its parts are where the masked letters found them, read from the text as written.
-      const labelStart = found.index + found[1]!.length + 1, labelEnd = labelStart + found[2]!.length;
-      const label = text.slice(labelStart, labelEnd), href = text.slice(labelEnd + 2, end - 1);
-      const range: Range = { start: found.index, end, inner: [labelStart, labelEnd],
-        node: children => ({ kind: "link", image, label, href, at: found.index, children }) };
+      const label = unescapeMarkdownText(text.slice(labelStart, labelEnd)), href = text.slice(hrefStart, hrefEnd);
+      const range: Range = { start, end, inner: [labelStart, labelEnd],
+        node: children => ({ kind: "link", image, label, href, at: start, children: unescapeNodes(children) }) };
       // No code or bold in a link (what is wholly inside it).
       if (fits(range) && !held.some(other => other.start >= range.start && other.end <= range.end)) ranges.push(range);
     }
