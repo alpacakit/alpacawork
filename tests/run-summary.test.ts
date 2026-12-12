@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
-import { joinDeliverables } from '@alpacawork/backend/test-dist/analysis/deliverables.js';
 import { OutputActivityReader } from '@alpacawork/backend/test-dist/runs/activity.js';
 import { RunStepIndex } from '@alpacawork/backend/test-dist/runs/run-steps.js';
 import { isTestCommand } from '@alpacawork/backend/test-dist/runs/shell-evidence.js';
@@ -106,20 +105,4 @@ test('equal normalized shell inputs can still have different exact digests', asy
   assert.deepEqual(index.range(0, 3).steps.map(step => step.fingerprint), Array(3).fill(index.range(0, 1).steps[0]!.fingerprint));
   assert.deepEqual(repeats.approximate.map(group => group.steps), [[0, 1, 2]]);
   assert.equal(repeats.exact[0]?.sameOutput, false);
-});
-
-test('a Task links a file and PR to the Run that produced them in its subtree', () => {
-  const base = '/fictional/workspace', pr = 'https://github.com/fictional/catalog/pull/3';
-  const tasks = [
-    { id: 'T1', parent: null, title: 'Catalog', created: 0, log: [] },
-    { id: 'T2', parent: 'T1', title: 'Proof', created: 0, log: [] },
-  ];
-  const summary = { state: 'complete' as const, basis: [], tests: [], outputs: { chars: 0, largest: [] },
-    produced: { commits: [], files: [{ step: 1, path: `${base}/tasks/T1/proof.md` }], prs: [{ step: 2, url: pr, action: 'created' as const }] } };
-  const runs = [{ id: 'R1', task: 'T2', summary }] as Parameters<typeof joinDeliverables>[3];
-  const links = joinDeliverables(base, [
-    { task: 'T1', field: 'artifact', entry: '[Proof](proof.md)', ref: 'proof.md' },
-    { task: 'T1', field: 'pr', entry: pr, ref: pr },
-  ], tasks, runs);
-  assert.deepEqual(links.map(link => [link.match, link.runs]), [['file', ['R1']], ['pr', ['R1']]]);
 });

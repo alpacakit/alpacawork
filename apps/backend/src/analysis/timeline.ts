@@ -59,7 +59,6 @@ export type TraceRecords = {
   answerRuns?: ReadonlyMap<string, string>;
   valueChanges: ReadonlyMap<string, TraceValueChange>;
   deliverables: readonly AnalysisDeliverable[];
-  deliveredFiles: ReadonlyMap<string, ReadonlySet<string>>;
   rootState: TaskBaseState;
   /** The user's actions on every task, in time order (AnalysisFacts.activity), to split the waits by where the user was. */
   activity: readonly Activity[];
@@ -407,6 +406,16 @@ export function marks(records: TraceRecords): AnalysisMark[] {
           trigger, direction: trigger?.code !== 'refine' && direction });
     }
   }
+  const versionsByRun = new Map<string, AnalysisDeliverable['versions'][number][]>();
+  for (const deliverable of records.deliverables) {
+    if (!shown.has(deliverable.task)) continue;
+    for (const version of deliverable.versions) {
+      if (!version.run) continue;
+      const list = versionsByRun.get(version.run) ?? [];
+      list.push(version);
+      versionsByRun.set(version.run, list);
+    }
+  }
   for (const run of records.runs) {
     if (!shown.has(run.task)) continue;
     const lane = agentLane(run.placement);
@@ -417,10 +426,9 @@ export function marks(records: TraceRecords): AnalysisMark[] {
       for (const { test, at } of run.summary.tests)
         result.push({ ...base, ...test, id: `test:${run.id}.${test.step}`, kind: 'test',
           at: iso(at ?? run.started), atSource: at === null ? 'run-start' : 'step' });
-      const { commits, files, prs } = run.summary.produced;
+      const { commits, prs } = run.summary.produced;
       const produced = [
         ...commits.map(item => ({ step: item.step, what: 'commit' as const, ref: item.sha })),
-        ...files.filter(item => records.deliveredFiles.get(run.id)?.has(item.path)).map(item => ({ step: item.step, what: 'file' as const, ref: item.path })),
         ...prs.map(item => ({ step: item.step, what: item.action === 'created' ? 'pr-created' as const : 'pr-merged' as const, ref: item.url })),
       ];
       const steps = new Map(run.steps?.map(step => [step.n, step]));
@@ -429,6 +437,11 @@ export function marks(records: TraceRecords): AnalysisMark[] {
         result.push({ ...base, ...item, id: `produced:${run.id}.${item.step}.${index}`, kind: 'produced',
           at: iso(at ?? run.started!), atSource: at === null ? 'run-start' : 'step' });
       });
+    }
+    for (const version of versionsByRun.get(run.id) ?? []) {
+      result.push({ id: `produced:${run.id}.deliverable.${version.version}`, lane, kind: 'produced',
+        run: run.id, step: null, what: 'deliverable', ref: version.version,
+        at: iso(Date.parse(version.at)), atSource: 'recorded' });
     }
     run.stopped.forEach((stop, index) => result.push({ id: `command-stopped:${run.id}.${index}`, lane, kind: 'command-stopped',
       at: iso(stop.at), run: run.id, seconds: stop.seconds, signal: stop.signal }));

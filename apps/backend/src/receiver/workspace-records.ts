@@ -490,7 +490,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   *advanceSteps(db: DatabaseSync, written: readonly ChangeKey[], pv: ProjectionVersion, reload: readonly TaskId[] = []): RecordWork<RecordsChange & { readonly next: DatabaseWorkspaceRecords }> {
     if (!db.isTransaction) throw new Error('Record assembly requires a SQLite read transaction');
     const keys = recordKeys(db, written);
-    const next = this.fork(pv), owners = new Set<TaskId>();
+    const next = this.fork(pv), owners = new Set<TaskId>(), deliverableOwners = new Set<TaskId>();
     const reads = new Map<TaskId, Set<keyof TaskBundle>>(), logs = new Set<TaskId>(), values = new Set<TaskId>();
     const changedRuns = new Set<RunId>(), messages = new Set<string>(), inputIds = new Set<string>();
     let projectFacts = false;
@@ -546,6 +546,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         if (row?.task_id != null) need(String(row.task_id), 'unclosedSent');
       }
       for (const id of ids) {
+        if (key.kind === 'deliverable') {
+          owners.add(id);
+          deliverableOwners.add(id);
+          continue;
+        }
         need(id);
         switch (key.kind) {
           case 'task': need(id, 'task'); break;
@@ -623,7 +628,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         yield;
         for (const key of keys) if (key.kind === 'field_def') for (const id of next.fieldUsers(key.id)) owners.add(id);
       }
-      return { keys, before: this, after: next, next, owners };
+      return { keys, before: this, after: next, next, owners, deliverableOwners };
     } finally { store.close(); }
   }
 

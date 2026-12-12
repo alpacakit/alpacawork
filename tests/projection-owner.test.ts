@@ -5,7 +5,8 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as turn } from 'node:timers/promises';
-import { ChangeLog, openControlDatabase, type ChangeSeq } from '@alpacawork/db';
+import { ChangeLog, ControlStore, keepControlChanges, openControlDatabase, type ChangeSeq } from '@alpacawork/db';
+import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { historyCursor } from '@alpacawork/contract';
 import type { PublishedFrame, RoutingWorkSet } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
@@ -106,6 +107,31 @@ function workspace(t: TestContext, seed: string) {
     presence: { state: 'away' as const, until: null }, host: null, coordinatorWork: null });
   return { root, db, log, title, personal, own: (owner: ProjectionOwner) => { owners.push(owner); return owner; } };
 }
+
+test('deliverable writes refresh only the owning view even in a mixed batch', async t => {
+  const h = workspace(t, 'projection-deliverable');
+  const store = new ControlStore(h.root);
+  t.after(() => store.close());
+  t.after(keepControlChanges(h.root, h.log).close);
+  const owner = h.own(new ProjectionOwner({ ...h, generation: 'deliverables', locations: () => ({}), published: () => {} }));
+  await owner.start();
+  const first = owner.current!;
+  const write = async (input: Parameters<typeof writeDeliverable>[3]) => {
+    const previous = owner.current!.pv;
+    const result = await writeDeliverable(store, { kind: 'human' }, randomUUID(), input);
+    if (input.kind === 'update') h.log.append([{ kind: 'task', id: 'T14' }]);
+    const frame = await owner.read(h.log.latest);
+    assert.ok(frame.pv > previous);
+    assert.deepEqual(frame.patch?.requiredPv.view.upsert, { T5: frame.pv });
+    assert.equal(frame.records.bundle('T5'), first.records.bundle('T5'));
+    return result.body.id;
+  };
+  const id = await write({ kind: 'declare', task: 'T5', name: 'Draft' });
+  await write({ kind: 'update', id, name: 'Report' });
+  await write({ kind: 'drop', id, reason: 'Archived' });
+  await write({ kind: 'update', id, restore: true });
+  await write({ kind: 'add', target: { id }, parts: [{ kind: 'url', role: 'whole', label: 'Report', ref: 'https://example.org/' }] });
+});
 
 test('failed acquisition serves explicitly stale old facts and retries with backoff instead of spinning on reads', async t => {
   const h = workspace(t, 'projection-acquisition-backoff');

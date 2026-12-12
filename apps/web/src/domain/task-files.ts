@@ -1,6 +1,5 @@
 import type { TaskDetail } from "@/data/types";
-import { fieldCatalog, fileInline, fileKind, inGallery, renderContext } from "@alpacawork/contract";
-import { fileReferences } from "./file-references";
+import { fileInline, fileKind, inGallery } from "@alpacawork/contract";
 import { viewerAddress } from "./viewer-target";
 
 /**
@@ -23,62 +22,40 @@ const forReader = (name: string) => {
 /** Newest first by the time a file was written; files written at the same time keep their order (the sort is stable). */
 const newestFirst = (a: Pick<TaskFile, "at">, b: Pick<TaskFile, "at">) => Date.parse(b.at) - Date.parse(a.at);
 
-/** A file the Deliverables field links, under the name written there. */
-export type ListedFile = { file: TaskFile; label: string };
 /**
- * A Task folder split in two, every file in exactly one: the deliverables, which the user looks at (counted on the tab),
- * and the work files, which only the agents use. Work files are the files the Deliverables field does not link that
- * are in work/ or are no document, image, video or sound; `listed` the field's files, each once. Every list is newest
- * first, so what was made last is seen first.
+ * A Task folder split in two, every file in exactly one: the task folder files (`folder`), which the user looks at
+ * (counted on the tab), and the work files (`work`), which only the agents use. Work files are the files in `work/`
+ * or that are not a document, image, video or sound. Every list is newest first, so what was made last is seen first.
  */
-export type FileShelves = { listed: ListedFile[]; deliverables: TaskFile[]; work: TaskFile[] };
-export type ShelvedTask = Pick<TaskDetail, "id" | "files" | "values">;
-
-/** The field's own: what the Deliverables field is named in a Task's values. */
-const DELIVERABLES = "artifact";
+export type FileShelves = { folder: TaskFile[]; work: TaskFile[] };
+export type ShelvedTask = Pick<TaskDetail, "files">;
 
 /**
- * Sort a Task's files by its Deliverables field (the value `artifact`). A file counts when the field, drawn on the
- * Context page as written there (renderContext), shows a link to it (fileReferences: a link, an image, a path in code or
- * in words, this screen's address of it) and it is now in this Task's folder; a folder, a web address, a code path,
- * another Task's file or a path to nothing changes nothing. A file listed more than once is one, named by the first
- * link that has words, else by its file's name.
+ * Sort a Task's files into task folder files (`folder`: documents and media outside `work/`) and work files (`work`).
  */
-export function fileShelves(task: ShelvedTask, root: string | null, origin: string): FileShelves {
-  // The field holds one deliverable per item.
-  const items = [task.values.values[DELIVERABLES]].flat().filter((item): item is string => typeof item === "string");
-  const text = items.length ? renderContext([DELIVERABLES], { [DELIVERABLES]: items }, fieldCatalog([])) : "";
-  const found = new Map<string, { file: TaskFile; label: string | null }>();
-  for (const { target, label } of fileReferences(text, { task, root, origin })) {
-    const file = target.id === task.id && target.file?.name === target.path ? target.file : undefined;
-    if (!file) continue;
-    const seen = found.get(file.name);
-    if (!seen) found.set(file.name, { file, label });
-    else seen.label ??= label;
-  }
-  const listed = new Map([...found].map(([name, { file, label }]) => [name, { file, label: label?.trim() || baseName(name) }]));
-  const deliverables: TaskFile[] = [], work: TaskFile[] = [];
+export function fileShelves(task: ShelvedTask): FileShelves {
+  const folder: TaskFile[] = [], work: TaskFile[] = [];
   for (const file of [...task.files].sort(newestFirst))
-    (listed.has(file.name) || !file.name.startsWith(WORK_FOLDER) && forReader(file.name) ? deliverables : work).push(file);
-  return { listed: [...listed.values()].sort((a, b) => newestFirst(a.file, b.file)), deliverables, work };
+    (!file.name.startsWith(WORK_FOLDER) && forReader(file.name) ? folder : work).push(file);
+  return { folder, work };
 }
 
 /** A folder's sheet: the files it lists, and whether they are the work files. */
 export type Sheet = { work: boolean; files: TaskFile[] };
 /**
- * The sheet a folder of the URL opens: the Task folder every deliverable, work/ every work file wherever it lies, and
- * any other folder the deliverables under it, or its work files where it holds no deliverable.
+ * The sheet a folder of the URL opens: the Task folder holds every task folder file, `work/` every work file wherever
+ * it lies, and any other folder its task folder files under it, or its work files where it holds none.
  */
 export function folderSheet(shelves: FileShelves, folder: string): Sheet {
-  if (folder === "") return { work: false, files: shelves.deliverables };
+  if (folder === "") return { work: false, files: shelves.folder };
   if (folder === WORK_FOLDER) return { work: true, files: shelves.work };
   const under = (files: TaskFile[]) => files.filter(file => file.name.startsWith(folder));
-  const deliverables = under(shelves.deliverables);
-  return deliverables.length ? { work: false, files: deliverables } : { work: true, files: under(shelves.work) };
+  const files = under(shelves.folder);
+  return files.length ? { work: false, files } : { work: true, files: under(shelves.work) };
 }
 /**
  * The folder whose sheet lists a file, where it opens: its own folder's, or else its shelf's whole one (the Task folder
- * for a deliverable, work/ for a work file).
+ * for a folder file, `work/` for a work file).
  */
 export function sheetOfFile(shelves: FileShelves, name: string): string {
   const own = folderOf(name);

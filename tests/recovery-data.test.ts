@@ -77,7 +77,7 @@ test('partial commit and one replaced database cannot reopen business until floo
  const partial=new DatabaseSync(h.host);partial.exec('CREATE TABLE partial_commit(x TEXT); INSERT INTO partial_commit VALUES (\'committed\')');partial.close();
  const failed=join(h.base,'failed');await snapshotGroup(h.root,failed);
  const releases=join(h.base,'releases');mkdirSync(releases);
- const journal={version:4 as const,skillsWriteStarted:false,opId:randomUUID(),workspace:h.root,old:'old',target:'new',previous:null,schema:16,phase:'recovery_replacing' as const,
+ const journal={version:4 as const,skillsWriteStarted:false,opId:randomUUID(),workspace:h.root,old:'old',target:'new',previous:null,schema:17,phase:'recovery_replacing' as const,
    recovery:{id:randomUUID(),backup:old,failure:failed,source:'new',reader:'new',target:'old',replaced:[] as string[]}};
  saveJournal({workspace:h.root,releases},journal);
  const inode=lstatSync(join(h.root,'.alpacawork/writer.lock')).ino;
@@ -114,7 +114,7 @@ test('FileJournal diagnoses old prepared intent, missing reference, orphan stage
 
 test('waiting phase permits existing import while final maintenance phases fail before ordinary opening',async t=>{
  const h=await fixture(t),releases=join(h.base,'releases');mkdirSync(releases);
- const j={version:4 as const,skillsWriteStarted:false,opId:randomUUID(),workspace:h.root,old:'old',target:'target',previous:null,schema:16,phase:'waiting_runs' as const};
+ const j={version:4 as const,skillsWriteStarted:false,opId:randomUUID(),workspace:h.root,old:'old',target:'target',previous:null,schema:17,phase:'waiting_runs' as const};
  saveJournal({workspace:h.root,releases},j);assert.equal(releaseAdmission(h.root),'waiting_runs');assert.doesNotThrow(()=>assertServeAdmission(h.root));
  const runs=RunStore.openReadable(h.root,{busyTimeoutMs:1000})!;try{assert.deepEqual(new RunEventImporter(runs).pass(),[]);}finally{runs.close();}
  const prior=restoreId(h.root);assert.equal(prior,'initial');assert.doesNotThrow(()=>assertMutationIdentity(h.root,'initial'));

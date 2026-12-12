@@ -5,21 +5,23 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { checklistId, type checklistEventSchema, type ChecklistItem, type ChecklistSummary } from '@alpacawork/contract';
 import type { z } from 'zod';
 import { runNumber, type ReadRunRecord } from '@alpacawork/contract/run';
+import { runIdOf } from './result-decisions.js';
 
 type ChecklistEvent = z.output<typeof checklistEventSchema>;
 type EventPayload<T> = T extends ChecklistEvent ? Omit<T, 'seq'> : never;
 export type NewChecklistEvent = EventPayload<ChecklistEvent>;
 export type { ChecklistEvent };
 
-export function appendChecklistEvent(db: DatabaseSync, uuid: string, event: NewChecklistEvent): void {
+export function appendChecklistEvent(db: DatabaseSync, uuid: string, event: NewChecklistEvent): number {
   if (!db.isTransaction) throw new Error('Checklist events require a transaction');
   const { lastInsertRowid } = db.prepare('INSERT INTO checklist_events(task_id,item,kind,at,run_id,because,detail) VALUES (?,?,?,?,?,?,?)')
     .run(uuid, event.item, event.kind, event.at, event.run === null ? null : runNumber(event.run), event.because, JSON.stringify(event.detail));
   touch(db, { kind: 'checklist', id: JSON.stringify([uuid, Number(lastInsertRowid)]) });
+  return Number(lastInsertRowid);
 }
 
 const eventOf = (row: Record<string, unknown>) => ({ seq: Number(row.seq), item: Number(row.item), kind: String(row.kind), at: String(row.at),
-  run: row.run_id === null ? null : `R${row.run_id}`, because: row.because, detail: JSON.parse(String(row.detail)) }) as ChecklistEvent;
+  run: runIdOf(row.run_id), because: row.because, detail: JSON.parse(String(row.detail)) }) as ChecklistEvent;
 
 export function eventsOf(db: DatabaseSync, uuid: string, item?: number, through = Number.MAX_SAFE_INTEGER): ChecklistEvent[] {
   return db.prepare(`SELECT * FROM checklist_events WHERE task_id=? AND seq<=?

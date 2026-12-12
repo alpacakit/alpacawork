@@ -33,7 +33,7 @@ test('the issues of a refused write (the public error shape) name the value they
   const paths = (patch: unknown) => toIssues(check(patch).error!.issues).map(issue => issue.path || '$');
   assert.deepEqual(paths({ nope: 'x' }), ['$']);
   assert.deepEqual(paths({ goal: 'x'.repeat(79) }), ['goal']);
-  assert.deepEqual(paths({ pr: Array(21).fill('u') }), ['pr']);
+  assert.deepEqual(paths({ remaining: Array(8).fill('u') }), ['remaining']);
   assert.deepEqual(paths({ decide: [{ decide_choices: [] }] }), ['decide.0.decide_question']);
   assert.deepEqual(paths({ decide: [{ decide_kind: 'choose', decide_question: 'q', other: 1 }] }), ['decide.0']);
 });
@@ -115,7 +115,7 @@ test('values read in schema order, every field under its own heading, lists one 
   assert.equal(questionText([{ decide_question: 'Colour', decide_note: '### 1 Which colour?\n#### Red\nStands out' }]),
     '### 1 Colour\n### 1 Which colour?\n#### Red\nStands out');
   // A field outside the schema stays stored but is not shown.
-  assert.equal(renderContext(['goal', 'decide', 'notes', 'conclusion', 'user_instructions'], { pr: ['u'], goal: 'g' }, catalog), '## Goal\ng');
+  assert.equal(renderContext(['goal', 'decide', 'notes', 'conclusion', 'user_instructions'], { remaining: ['u'], goal: 'g' }, catalog), '## Goal\ng');
 });
 
 test('a stored row for a shipped field gives only its required, a workspace field stands as stored, and bad member sets are named', () => {

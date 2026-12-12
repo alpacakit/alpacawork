@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ControlStore } from '@alpacawork/db';
-import { digestBytes } from '@alpacawork/core';
+import { digestBytes, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { blobDirectory, cleanBlobDirectory } from '@alpacawork/backend/test-dist/control/deliverable-blobs.js';
 import { readDeliverable, readDeliverableFile, writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { restoreGroupMember, snapshotGroup } from '@alpacawork/backend/test-dist/release/recovery-data.js';
@@ -16,7 +16,7 @@ test('versioning preserves whole parts and historical bytes through rollback, cl
   const original = createOriginal({ ...profiles.small, seed: 'version-history' }, join(temp, 'cache')).root;
   const root = join(temp, 'workspace');
   copyWorkspace(original, root);
-  t.after(() => { removeWorkspace(root); removeWorkspace(original); rmSync(temp, { recursive: true }); });
+  t.after(() => { rmSync(join(temp, 'backup'), { recursive: true, force: true }); removeWorkspace(root); removeWorkspace(original); rmSync(temp, { recursive: true }); });
   const store = new ControlStore(root);
   const human = { kind: 'human' } as const;
   const task = String(store.connection.prepare("SELECT external_id FROM tasks WHERE kind='task' LIMIT 1").get()!.external_id);
@@ -46,6 +46,7 @@ test('versioning preserves whole parts and historical bytes through rollback, cl
     assert.equal(readDeliverableFile(store, human, id, 3, 'preview').toString(), 'new');
     assert.throws(() => readDeliverableFile(store, { kind: 'program', stage: 'condition', project: null, previewActor: human, attemptId: 'test' }, id, 1, 'preview'));
     await assert.rejects(addPart([{ ...first, label: 'bad label' }]), /label/);
+    await assert.rejects(addPart([{ ...first, role: 'change' }]), error => error instanceof Problem && error.code === PROBLEM_CODE.invalidInput);
     await assert.rejects(addPart([{ ...first, bytes: undefined!, digest: digestBytes(first.bytes) } as typeof first]), /content/);
     await assert.rejects(addPart([file('preview', 'abandoned'), file('duplicate', 'other')]), /path/);
     assert.equal(store.connection.prepare('SELECT 1 FROM blobs WHERE digest=?').get(digestBytes('abandoned')), undefined);
@@ -56,15 +57,29 @@ test('versioning preserves whole parts and historical bytes through rollback, cl
     await write({ kind: 'drop', id, reason: 'Replaced' });
     await assert.rejects(addPart([]), /dropped/);
     await write({ kind: 'declare', task, name: 'Preview' });
-    await assert.rejects(write({ kind: 'update', id, restore: true }), /UNIQUE/);
+    await assert.rejects(write({ kind: 'update', id, restore: true }),
+      error => error instanceof Problem && error.code === PROBLEM_CODE.conflict);
     await write({ kind: 'update', id, name: 'Original', restore: true });
     assert.equal((await addPart([])).body.number, 4);
   } finally { store.close(); }
   await snapshotGroup(root, snapshot);
-  const live = blobPath(blobDirectory(root), 'first');
+  const live = blobPath(blobDirectory(root), 'first'), backup = blobPath(join(snapshot, 'blobs'), 'first');
+  assert.equal(statSync(live).ino, statSync(backup).ino);
   rmSync(live);
   restoreGroupMember(root, snapshot, 'control');
-  assert(existsSync(live));
-  writeFileSync(blobPath(join(snapshot, 'blobs'), 'first'), 'wrong');
+  assert.equal(readFileSync(live, 'utf8'), 'first');
+  rmSync(live);
+  writeFileSync(live, 'wrong', { mode: 0o600 });
+  const other = join(temp, 'other-link');
+  linkSync(live, other);
+  restoreGroupMember(root, snapshot, 'control');
+  assert.equal(readFileSync(live, 'utf8'), 'first');
+  assert.equal(readFileSync(other, 'utf8'), 'wrong');
+  const restored = statSync(live).ino;
+  restoreGroupMember(root, snapshot, 'control');
+  assert.equal(statSync(live).ino, restored);
+  rmSync(backup);
+  writeFileSync(backup, 'wrong', { mode: 0o600 });
   assert.throws(() => restoreGroupMember(root, snapshot, 'control'), /digest mismatch/);
+  assert.equal(readFileSync(live, 'utf8'), 'first');
 });

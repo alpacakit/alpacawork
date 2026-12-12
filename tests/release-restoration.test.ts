@@ -176,7 +176,7 @@ test('missing live history refuses before drain without inventing an empty prefi
   assert.deepEqual(h.log, []); assert.equal(h.current(), 'a');
 });
 
-test('same16 readiness with a different history is refused and an unchanged old schema is restored', async t => {
+test('readiness with the same marker and a different history is refused and an unchanged old schema is restored', async t => {
   const h=setup(t,{a:'f1',b:'f1'});await h.start('a');h.state.wrongReadyHistory=true;h.save();
   await assert.rejects(switchTo(h.place,join(h.releases,'b')),/did not become ready.*old serve restored/);
   assert.equal(h.current(),'a');assert.equal(h.journal().phase,'aborted');

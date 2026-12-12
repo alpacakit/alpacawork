@@ -238,10 +238,6 @@
   "copied": "Copiado",
   "copyFailed": "Não foi possível copiar. Selecione o texto exibido e copie.",
   "defaultField": {
-    "artifact": {
-      "hint": "Uma linha por entrega: `[nome](local) — o que é, versão`. O local é um caminho relativo dentro da pasta da tarefa, um caminho absoluto para código ou, nos outros casos, uma URL ou uma branch e um commit. Coloque a descrição do conteúdo no arquivo vinculado. Anexe um diff como `![diff](changes.patch)` somente quando o usuário decide lendo o próprio texto.",
-      "title": "Entregas"
-    },
     "conclusion": {
       "hint": "O que a tarefa pai e a lista precisam saber, em 3 frases: o que foi encontrado, o que foi decidido, a recomendação e se há uma resposta pendente. Detalhes de tela e números vão nas notas ou nas entregas. Não repita o que uma pergunta já diz.",
       "title": "Conclusão"
@@ -299,10 +295,6 @@
     "policy": {
       "hint": "Pontos principais de como esta tarefa é conduzida. Histórico e motivos vão nas notas. Não copie a política do projeto.",
       "title": "Política"
-    },
-    "pr": {
-      "hint": "Somente quando um PR (MR) foi aberto: uma URL por PR.",
-      "title": "PR (MR)"
     },
     "project_policy": {
       "hint": "O que você escreve aqui entra, do jeito que está, nas instruções de todo trabalho deste projeto. Por exemplo: como você gosta que o trabalho seja feito (o que pode ficar com os agentes e o que perguntar a você) e o que não pode ser feito.",

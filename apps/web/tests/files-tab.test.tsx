@@ -5,65 +5,32 @@ import type { TaskDetail } from "../src/data/types";
 import { ImageSlider, type SliderImage } from "../src/features/reader/ImageSlider";
 import { FilesTab } from "../src/features/reader/files/FilesTab";
 import { ReaderEntries } from "../src/features/reader/ReaderEntries";
-import { MarkdownBody } from "../src/features/reader/MarkdownBody";
-import { fileShelves } from "../src/domain/task-files";
-import { fieldCatalog, renderContext } from "@alpacawork/contract";
 import { TestWorkspace, dto, screenData, tree, valuesView } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const file = (name: string) => ({ name, size: 8, revision: "r", at: "2026-10-03T00:00:00.000Z" });
-const sheet = (names: string[], artifact?: string[], path = "") => {
+const sheet = (names: string[], path = "") => {
   const data = screenData(tree({ tasks: [dto()] }));
   const files = names.map(file);
-  const task = { ...data.tasks[0]!, values: valuesView(artifact ? { artifact } : {}), body: "", logs: [], files, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
+  const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
   return render(<TestWorkspace data={data}><ReaderEntries task={data.tasks[0]!} detail={task} pane="task" /><FilesTab task={task} path={path} /></TestWorkspace>);
 };
 const tab = () => document.querySelector<HTMLElement>('[data-reader-entry="files"]');
 
-test("the tab, the first chip and the first list count the same deliverables; work files are listed apart", () => {
-  sheet(["work/demo.webm", "work/log.txt", "report.md", "run.log"], ["[Moving sample](work/demo.webm) — the fix"]);
+test("the tab, the first chip and the first list count the same task folder files; work files are listed apart", () => {
+  sheet(["shots/demo.webm", "work/log.txt", "report.md", "run.log"]);
   expect(tab()!.getAttribute("aria-label")).toBe("Files 2");
   expect(screen.getByRole("button", { name: /^Deliverables\s*2$/ })).toBeTruthy();
-  // The listed file leads under its written name; the work files are not on this list.
+  // Documents and media outside work/ are shown; the work files are not on this list.
   const rows = [...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"));
-  expect(rows).toEqual(["work/demo.webm", "report.md"]);
-  expect(screen.getByRole("button", { name: "Moving sample" }).textContent).toContain("work/demo.webm");
+  expect(rows).toEqual(["report.md"]);
+  expect(screen.getByRole("button", { name: "demo.webm" })).toBeTruthy();
   expect(screen.getByRole("button", { name: /^Work files\s*2$/ })).toBeTruthy();
   cleanup();
-  sheet(["work/demo.webm", "work/log.txt", "report.md", "run.log"], ["[Moving sample](work/demo.webm)"], "work/");
+  sheet(["shots/demo.webm", "work/log.txt", "report.md", "run.log"], "work/");
   expect([...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"))).toEqual(["work/log.txt", "run.log"]);
-});
-
-test("the Deliverables field lists the files its Context drawing links, named as drawn", () => {
-  const data = screenData(tree({ tasks: [dto()] }));
-  const files = [file("work/result.json"), file("work/shot.png"), file("public.png")];
-  const here = `${location.origin}/?task=T1&tab=files&view=T1%2Fwork%2Fresult.json`;
-  // Each item alone, one per kind of node: whether the Context draws a link to the work file, and its Files row's name.
-  const rows: [string, string, string | null][] = [
-    ["[A &amp; B](work/result.json)", "work/result.json", "A & B"],
-    ['<a href="work/result.json">Result</a>', "work/result.json", "Result"],
-    ["`work/result.json` — the data", "work/result.json", "result.json"],
-    [`${here} — on this screen`, "work/result.json", "result.json"],
-    ["**[Bold](work/result.json)**", "work/result.json", "Bold"],
-    ['<img src="work/shot.png" alt="Shot">', "work/shot.png", "Shot"],
-    ['<a href="https://example.com/pr/1"><img src="work/shot.png" alt="Pic"></a>', "work/shot.png", "Pic"],
-    ["<!-- [Internal](work/result.json) -->", "work/result.json", null],
-    ["[**Not a link**](work/result.json)", "work/result.json", null],
-    ["<code>work/result.json</code> as written", "work/result.json", null],
-    ["[see work/result.json](https://example.com/pr/1)", "work/result.json", null],
-    // An image's words are its label: the tree under them is not drawn.
-    ['![<img src="work/shot.png">](public.png)', "work/shot.png", null],
-  ];
-  for (const [item, target, name] of rows) {
-    const task = { ...data.tasks[0]!, values: valuesView({ artifact: [item] }), body: "", logs: [], files, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
-    render(<TestWorkspace data={data}><MarkdownBody task={task} text={renderContext(["artifact"], { artifact: [item] }, fieldCatalog([]))} onFollow={() => {}} /></TestWorkspace>);
-    const drawn = document.querySelectorAll(`a[title="${target}"], img[src*="path=${encodeURIComponent(target)}&"]`).length > 0;
-    const listed = fileShelves(task, "/fixture", location.origin).listed.filter(each => each.file.name === target).map(each => each.label);
-    expect([item, drawn, listed], item).toEqual([item, name !== null, name === null ? [] : [name]]);
-    cleanup();
-  }
 });
 
 test("work files alone show the tab without a number and lead to them; no file keeps the tab, numberless, saying so", () => {

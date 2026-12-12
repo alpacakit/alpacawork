@@ -12,13 +12,13 @@ import { requestHeading } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
 import { readValuesAt } from '../control/task-values-store.js';
 import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
-import { analysisStepsMissingSchema, type AnalysisEvidence } from '@alpacawork/contract/analysis';
+import { analysisStepsMissingSchema, type AnalysisDeliverable, type AnalysisEvidence } from '@alpacawork/contract/analysis';
 import type { AnalysisAtInput, AnalysisAtView, AnalysisChangesInput, AnalysisChangesView, AnalysisHead, AnalysisFindingsInput, AnalysisFindingsView, AnalysisTraceInput,
   AnalysisTraceScope, AnalysisTraceView } from '@alpacawork/contract/analysis';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { needsCause, type TaskBaseState } from '@alpacawork/raw';
 import { taskLogs } from '../control/task-history.js';
-import { decisionAt, decisionsOf } from '../control/result-decisions.js';
+import { decisionAt, decisionsOf, runIdOf } from '../control/result-decisions.js';
 import { answerNotices, answerReceipts, resultAnswers } from '../control/recorded-verdicts.js';
 import { RunStore } from '@alpacawork/runs';
 import { readConditions } from '../runs/conditions.js';
@@ -37,7 +37,6 @@ import { breakdown, iso, isOpen, lanes, marks, segments, situationAt, spans, tim
 import { directionChanged } from '../control/action-reasons.js';
 import { readFieldCatalog, readValueChanges } from '../control/task-values-store.js';
 
-import { deliverableRefs, fileReference, joinDeliverables } from './deliverables.js';
 import { readRunSummaryFacts, readSummaryStepIndex, summaryObservations } from './run-summary-read.js';
 import { excerpt } from '../receiver/history-turn-words.js';
 import { readTallyScope } from './tally-scope.js';
@@ -64,7 +63,7 @@ function familyOf(db: DatabaseSync, task: string): TaskRow[] {
 
 function requestsOf(db: DatabaseSync, tasks: readonly string[]): Map<string, TraceRequest> {
   const rows = db.prepare(`SELECT q.id,q.task_id AS task,q.purpose,q.author,q.submitted_at AS at,q.body,q.answers_question AS answers,
-      p.task_id AS author_task,COALESCE('R' || rt.boundary_run_id,json_extract(l.entry,'$.runId')) AS result_run
+      p.task_id AS author_task,rt.boundary_run_id,json_extract(l.entry,'$.runId') AS log_run
     FROM requests q LEFT JOIN placements p ON p.id=json_extract(q.author,'$.placementId')
     LEFT JOIN returns rt ON rt.request_id=q.id
     LEFT JOIN task_log l ON l.id=rt.cause_log_id
@@ -75,7 +74,7 @@ function requestsOf(db: DatabaseSync, tasks: readonly string[]): Map<string, Tra
     const purpose = row.purpose === 'review_send_back' ? 'send-back' : row.purpose === 'return_continuation' ? 'return' : 'instruction';
     return [String(row.id), { id: String(row.id), task: String(row.task), at: Date.parse(String(row.at)), by, purpose,
       authorTask: row.author_task === null ? null : String(row.author_task),
-      resultRun: row.result_run === null ? null : String(row.result_run),
+      resultRun: runIdOf(row.boundary_run_id) ?? (row.log_run === null ? null : String(row.log_run)),
       firstLine: firstLine(String(row.body)), answers: row.answers === null ? null : String(row.answers) }];
   }));
 }
@@ -162,15 +161,47 @@ function folderFacts(root: string, record: RunRecord, folder: string): Pick<Trac
   return facts;
 }
 
+function traceDeliverables(db: DatabaseSync, tasks: readonly string[]): AnalysisDeliverable[] {
+  const rows = db.prepare(`SELECT d.id, t.external_id AS task, d.name, d.dropped_at,
+      v.number, v.created_at, v.source, v.run_id
+    FROM deliverables d
+    JOIN tasks t ON t.id = d.task_id
+    LEFT JOIN deliverable_versions v ON v.deliverable_id = d.id
+    WHERE d.task_id IN (SELECT value FROM json_each(?)) AND d.for_item IS NULL
+    ORDER BY t.number, d.id, v.number`).all(JSON.stringify(tasks));
+  const byId = new Map<number, AnalysisDeliverable>();
+  for (const row of rows) {
+    const id = Number(row.id);
+    let entry = byId.get(id);
+    if (!entry) {
+      entry = { id: `D${id}`, task: String(row.task), name: String(row.name), dropped: row.dropped_at !== null, versions: [] };
+      byId.set(id, entry);
+    }
+    if (row.number !== null) {
+      const number = Number(row.number);
+      entry.versions.push({
+        version: `D${id}@${number}`,
+        number,
+        at: iso(Date.parse(String(row.created_at))),
+        source: String(row.source) as AnalysisDeliverable['versions'][number]['source'],
+        run: row.run_id === null ? null : `R${Number(row.run_id)}`,
+      });
+    }
+  }
+  return [...byId.values()];
+}
+
 /**
  * The version of the records read: what the task's history, its Runs and their steps hold now. Two reads of one version
  * with the same inputs give the same answer; a page cursor holds to one version.
  */
-function versionOf(tasks: readonly TraceTask[], runs: readonly TraceRun[], answerRuns: ReadonlyMap<string, string>) {
+function versionOf(tasks: readonly TraceTask[], runs: readonly TraceRun[], answerRuns: ReadonlyMap<string, string>,
+  deliverables: readonly AnalysisDeliverable[]) {
   const hash = createHash('sha256');
   for (const task of tasks) hash.update(`${task.id}:${task.log.length}:${task.log.at(-1)?.id ?? ''}\n`);
   for (const task of tasks) for (const fact of decisionsOf(task.log)) hash.update(fact.id);
   if (answerRuns.size) hash.update(JSON.stringify([...answerRuns]));
+  if (deliverables.length) hash.update(JSON.stringify(deliverables));
   for (const run of runs) {
     hash.update(`${run.id}:${run.state}:${run.ended ?? ''}:${run.stepsMissing ?? ''}:${run.compactions.length}:${run.stopped.length}:${run.conditions ? 1 : 0}\n`);
     hash.update(JSON.stringify(run.summary));
@@ -202,9 +233,9 @@ export async function readTimelineRecords(root: string, task: string, scope: Ana
   now = Date.now()): Promise<TraceRecords> {
   const store = new ControlStore(root, { busyTimeoutMs: 10_000 }, true);
   let family: TaskRow[], logs: Map<string, TaskLog[]>, runs: RunRecord[], requests: Map<string, TraceRequest>, valueChanges: Map<string, TraceValueChange>,
-    refs: ReturnType<typeof deliverableRefs>, answerRuns: Map<string, string>;
+    deliverables: AnalysisDeliverable[], answerRuns: Map<string, string>;
   try {
-    ({ family, logs, runs, requests, valueChanges, refs, answerRuns } = store.read(db => {
+    ({ family, logs, runs, requests, valueChanges, deliverables, answerRuns } = store.read(db => {
       const family = familyOf(db, task), ids = family.map(row => row.id);
       const valueChanges = new Map<string, TraceValueChange>(), catalog = readFieldCatalog(db);
       for (const change of readValueChanges(db, { tasks: family.map(row => row.internal) })) {
@@ -217,7 +248,8 @@ export async function readTimelineRecords(root: string, task: string, scope: Ana
       const internal = family.map(row => row.internal), logs = taskLogs(db, root, internal);
       const runs = db.prepare('SELECT record FROM runs WHERE task_id IN (SELECT value FROM json_each(?)) ORDER BY id')
         .all(JSON.stringify(ids)).map(row => JSON.parse(String(row.record)) as RunRecord);
-      return { family, valueChanges, refs: deliverableRefs(db, internal), logs, requests: requestsOf(db, ids), runs,
+      const scoped = scope === 'subtree' ? internal : [family[0]!.internal];
+      return { family, valueChanges, deliverables: traceDeliverables(db, scoped), logs, requests: requestsOf(db, ids), runs,
         answerRuns: runsAfterAnswers(root, db, logs.values(), runs) };
     }));
   } finally { store.close(); }
@@ -226,21 +258,9 @@ export async function readTimelineRecords(root: string, task: string, scope: Ana
   const traced: TraceRun[] = [];
   const since = readTallyScope(root);
   for (const record of runs) traced.push(await traceRun(root, record, since));
-  const deliverables = joinDeliverables(root, refs.filter(ref => scope === 'subtree' || ref.task === task), tasks, traced);
-  const deliveredFiles = new Map<string, Set<string>>();
-  for (const item of deliverables) {
-    if (item.match !== 'file') continue;
-    const path = fileReference(root, item.task, item.ref);
-    if (!path) continue;
-    for (const run of item.runs) {
-      const files = deliveredFiles.get(run) ?? new Set<string>();
-      files.add(path);
-      deliveredFiles.set(run, files);
-    }
-  }
   return { root: task, project: family[0]!.project, scope, tasks, runs: traced, requests, valueChanges, answerRuns,
-    deliverables, deliveredFiles, rootState: family[0]!.state,
-    activity, version: versionOf(tasks, traced, answerRuns), now };
+    deliverables, rootState: family[0]!.state,
+    activity, version: versionOf(tasks, traced, answerRuns, deliverables), now };
 }
 
 /** The period read: as asked, else the task's whole period; resolved first, then checked. */

@@ -1,3 +1,4 @@
+import { activeDeliverableLines } from './deliverable-summaries.js';
 import { recordChecklistReview, requestReviewItems } from './checklist-commands.js';
 import { taskChecklistPreview } from './checklist-events.js';
 import { taskOutcome, userQuestions } from '../analysis/rules.js';
@@ -360,7 +361,7 @@ export class RequestService {
             decision === 'fix' || decision === 'redo' || taskOutcome(admitted.meta.log, admitted.meta.baseState,
               request.submittedAt, [admitted, ...admittedTree.descendants(task.id)].flatMap(each => userQuestions(each.meta.log)))
               .rework.some(entry => entry.id === request.id));
-          const prompt = startText({ checklist: rework ? taskChecklistPreview(db, task.id, true) : checklist,
+          const prompt = startText({ deliverables: activeDeliverableLines(db, task.id), checklist: rework ? taskChecklistPreview(db, task.id, true) : checklist,
             review: input.review, source: { tasks: controlSnapshotView({ ...snapshot, tasks: admittedTasks }).tasks,
             tree: admittedTree, contexts: readTaskContexts(db, admittedTree), runRecords: allRuns, errors: [],
             estimates: () => estimateExamples }, taskId: task.id,

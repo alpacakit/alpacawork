@@ -2,14 +2,26 @@ import type { DatabaseSync } from 'node:sqlite';
 import { validTaskFileName } from '@alpacawork/contract/inputs';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { attachmentLimit } from '../agents-settings.js';
-import { putBlob } from './deliverable-blobs.js';
+import { prepareBlob, registerBlob } from './deliverable-blobs.js';
 
 type Crop = { label: string; versionId?: number; area?: readonly [number, number, number, number] };
 export type VersionPart = { label: string; role: 'whole' | 'change' } & (
   { kind: 'file'; path: string; bytes: Uint8Array; source?: Crop } |
   { kind: 'commit'; ref: string; repo: string } |
   { kind: 'pr' | 'url'; ref: string });
-export type VersionInput = { parts?: readonly VersionPart[]; drop?: readonly string[]; basedOn?: number; change?: string };
+export type VersionInput = { parts?: readonly VersionPart[]; drop?: readonly string[]; basedOn?: number; change?: string; addresses?: readonly string[] };
+export type PreparedBlob = ReturnType<typeof prepareBlob>;
+type PreparedPart = Exclude<VersionPart, { kind: 'file' }> | (Omit<Extract<VersionPart, { kind: 'file' }>, 'bytes'> & { blob: PreparedBlob });
+type PreparedVersion = Omit<VersionInput, 'parts'> & { parts?: readonly PreparedPart[] };
+
+export function prepareVersion(root: string, input: VersionInput): PreparedVersion {
+  const limit = input.parts?.some(part => part.kind === 'file') ? attachmentLimit(root) : 0;
+  return { ...input, parts: input.parts?.map(part => {
+    if (part.kind !== 'file') return part;
+    const { bytes, ...descriptor } = part;
+    return { ...descriptor, blob: prepareBlob(root, bytes, limit) };
+  }) };
+}
 const invalid = (message: string) => new Problem(PROBLEM_CODE.invalidInput, message);
 const validLabel = (label: string) => typeof label === 'string' && !!label && !/[\s()<>\[\]#@=:,]/u.test(label);
 const contentColumns = ['kind','blob','path','ref','repo','source_version_id','source_label','area_x','area_y','area_w','area_h'] as const;
@@ -20,8 +32,8 @@ export function partsOf(db: DatabaseSync, version: number) {
     JOIN deliverable_parts p ON p.id=v.part_id WHERE v.version_id=? ORDER BY v.ordinal`).all(version);
 }
 
-export function appendVersion(root: string, db: DatabaseSync, id: number, input: VersionInput, run: number | null, at: string,
-  authorizeSource: (version: number) => void) {
+export function appendVersion(db: DatabaseSync, id: number, input: PreparedVersion, run: number | null, at: string,
+  authorizeTask: (task: string) => void) {
   if (!db.isTransaction) throw new Error('Adding a version requires a write transaction');
   const latest = db.prepare('SELECT id,number FROM deliverable_versions WHERE deliverable_id=? ORDER BY number DESC LIMIT 1').get(id);
   const base = input.basedOn === undefined ? latest :
@@ -31,7 +43,7 @@ export function appendVersion(root: string, db: DatabaseSync, id: number, input:
   const version = Number(db.prepare(`INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source,run_id,change)
     VALUES(?,?,?,?,?,?,?)`).run(id, number, base?.id ?? null, at, run === null ? 'person' : 'run', run, input.change ?? null).lastInsertRowid);
   const previous = new Map((base ? partsOf(db, Number(base.id)) : []).map(p => [String(p.label), p]));
-  const incoming = new Map<string, VersionPart>();
+  const incoming = new Map<string, PreparedPart>();
   const dropped = new Set(input.drop ?? []);
   for (const label of dropped) {
     if (!validLabel(label) || previous.get(label)?.role !== 'whole') throw invalid('Unknown whole part to drop');
@@ -39,13 +51,14 @@ export function appendVersion(root: string, db: DatabaseSync, id: number, input:
   for (const part of input.parts ?? []) {
     if (part.role !== 'whole' && part.role !== 'change') throw invalid('Unknown part role');
     if (!validLabel(part.label) || incoming.has(part.label) || dropped.has(part.label)) throw invalid('Invalid or duplicate part label');
+    if (part.role === 'change' && previous.get(part.label)?.role === 'whole')
+      throw invalid('A change cannot replace a whole part with the same label');
     incoming.set(part.label, part);
   }
   const labels = new Set([...previous.keys()].filter(label => previous.get(label)!.role === 'whole' && !dropped.has(label)));
   for (const label of incoming.keys()) labels.add(label);
   const entries = [...labels].map((label, ordinal) => ({ label, ordinal, part: incoming.get(label), prior: previous.get(label) }));
   const paths = new Set<string>(), carried: string[] = [], changed: string[] = [];
-  const limit = attachmentLimit(root);
   // Whole parts must exist before a crop can reference its source in this same version.
   const insertLink = db.prepare('INSERT INTO version_parts(version_id,role,label,ordinal,part_id) VALUES(?,?,?,?,?)');
   for (const role of ['whole', 'change'] as const) {
@@ -60,12 +73,17 @@ export function appendVersion(root: string, db: DatabaseSync, id: number, input:
       if (part) {
         const source = part.kind === 'file' ? part.source : undefined;
         if (source && role !== 'change') throw invalid('A crop must be a change part');
-        if (source?.versionId !== undefined && source.versionId !== version) authorizeSource(source.versionId);
+        if (source?.versionId !== undefined && source.versionId !== version) {
+          const sourceTask = db.prepare(`SELECT t.external_id FROM deliverable_versions v JOIN deliverables d ON d.id=v.deliverable_id
+            JOIN tasks t ON t.id=d.task_id WHERE v.id=?`).get(source.versionId);
+          if (!sourceTask) throw invalid('The source version does not exist');
+          authorizeTask(String(sourceTask.external_id));
+        }
         if (part.kind === 'commit' && (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(part.ref) || !part.repo))
           throw invalid('A commit needs its full hash and repository');
         if ((part.kind === 'pr' || part.kind === 'url') && !/^https?:$/.test(URL.parse(part.ref)?.protocol ?? ''))
           throw invalid('An HTTP or HTTPS URL is required');
-        const values = [part.kind, part.kind === 'file' ? putBlob(root, db, part.bytes, limit, at) : null,
+        const values = [part.kind, part.kind === 'file' ? registerBlob(db, part.blob, at) : null,
           path ?? null, part.kind === 'file' ? null : part.ref, part.kind === 'commit' ? part.repo : null,
           source ? source.versionId ?? version : null, source?.label ?? null, ...(source?.area ?? [null,null,null,null])];
         if (!prior || contentColumns.some((key, i) => prior[key] !== values[i])) {
@@ -79,7 +97,20 @@ export function appendVersion(root: string, db: DatabaseSync, id: number, input:
   }
   const intervening = run === null ? [] : db.prepare(`SELECT number,run_id FROM deliverable_versions
     WHERE deliverable_id=? AND number > (SELECT max(number) FROM deliverable_versions
-      WHERE run_id=? AND deliverable_id=? AND number<?) AND number<? AND run_id<>? ORDER BY number`)
-    .all(id, run, id, number, number, run).map(row => ({ number: Number(row.number), run: Number(row.run_id) }));
-  return { id, number, intervening, basedOn: base ? Number(base.number) : null, carried, changed };
+      WHERE run_id=? AND deliverable_id=? AND number<?) AND number<? AND run_id IS NOT ? ORDER BY number`)
+    .all(id, run, id, number, number, run).map(row => ({ number: Number(row.number), run: row.run_id === null ? null : Number(row.run_id) }));
+  const addressed = new Set<number>();
+  for (const reference of input.addresses ?? []) {
+    const local = /^C[1-9]\d*$/.test(reference);
+    if (!local && !/^[1-9]\d*$/.test(reference)) throw invalid('Invalid NG reference');
+    const event = local ? db.prepare(`SELECT e.seq,t.external_id FROM deliverables d JOIN tasks t ON t.id=d.task_id
+      JOIN checklist_events e ON e.task_id=t.id WHERE d.id=? AND e.item=? AND e.kind='ng' ORDER BY e.seq DESC LIMIT 1`)
+      .get(id, Number(reference.slice(1))) : db.prepare(`SELECT e.seq,t.external_id FROM checklist_events e JOIN tasks t
+      ON t.id=e.task_id WHERE e.seq=? AND e.kind='ng'`).get(Number(reference));
+    if (!event) throw invalid('The referenced NG does not exist');
+    authorizeTask(String(event.external_id));
+    addressed.add(Number(event.seq));
+  }
+  for (const seq of addressed) db.prepare('INSERT INTO version_addresses(version_id,event_seq) VALUES(?,?)').run(version, seq);
+  return { id, number, addresses: [...addressed], intervening, basedOn: base ? Number(base.number) : null, carried, changed };
 }

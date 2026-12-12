@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { currentReview, isReviewMark } from '@alpacawork/contract';
 import { ANSWER_DECISIONS, ANSWER_DECISION_GUIDE } from '@alpacawork/contract/inputs';
+import { runIdSchema } from '@alpacawork/contract/fields';
 import { compareRunIds, runNumber } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
@@ -23,12 +24,12 @@ type DecisionInput =
 
 const clean = (value: unknown) => value == null ? null : String(value);
 const storedRun = (id: string | null) => id === null ? null : runNumber(id);
-const publicRun = (id: unknown) => id == null ? null : `R${id}`;
+export const runIdOf = (number: unknown) => number == null ? null : runIdSchema.parse(`R${number}`);
 const rowDecision = (row: Record<string, unknown>) => resultDecisionSchema.parse({
   id: row.id, task: row.task_id, source: row.source_id, at: row.at, origin: row.origin, actor: row.actor_kind,
-  actorTask: clean(row.actor_task_id), actorPlacement: clean(row.actor_placement_id), actorRun: publicRun(row.actor_run_id),
+  actorTask: clean(row.actor_task_id), actorPlacement: clean(row.actor_placement_id), actorRun: runIdOf(row.actor_run_id),
   actorContext: row.actor_context == null ? null : JSON.parse(String(row.actor_context)),
-  subjectRequest: clean(row.subject_request_id), subjectRun: publicRun(row.subject_run_id), subjectLog: clean(row.subject_log_id),
+  subjectRequest: clean(row.subject_request_id), subjectRun: runIdOf(row.subject_run_id), subjectLog: clean(row.subject_log_id),
   question: clean(row.question_id),
   taken: { code: row.code, cause: clean(row.cause), aspects: JSON.parse(String(row.aspects)),
     ...(row.note == null ? {} : { note: row.note }) },

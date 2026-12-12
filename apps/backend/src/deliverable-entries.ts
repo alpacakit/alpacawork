@@ -1,0 +1,71 @@
+import { runIdOf } from './control/result-decisions.js';
+import type { CommandInput } from '@alpacawork/contract/commands';
+import { ControlStore } from '@alpacawork/db';
+import { owner } from './control/deliverable-reads.js';
+import { compareDeliverableVersions, listDeliverables, listDeliverableVersions, readDeliverable, writeDeliverable } from './control/deliverables.js';
+import { reportedTask } from './control/report.js';
+import { requireCaller, type ServerCommand, type JsonCommandName } from './entries.js';
+
+const numberOf = (id: string) => Number(id.slice(1).split('@')[0]);
+const versionOf = (id: string) => Number(id.split('@')[1]);
+
+const publicEvent = (row: Record<string, unknown>) => ({ ...row, run_id: runIdOf(row.run_id) });
+
+export function publicReceipt(body: { id: number; number?: number; intervening?: { number: number; run: number | null }[] }) {
+  const id = 'D' + body.id;
+  return { ...body, id, ...(body.number && { version: id + '@' + body.number }),
+    ...(body.intervening && { intervening: body.intervening.map(v => ({ ...v, run: runIdOf(v.run) })) }) };
+}
+
+type WriteName = 'deliverable/declare' | 'deliverable/add' | 'deliverable/update' | 'deliverable/drop';
+type Mutation = Parameters<typeof writeDeliverable>[3];
+function write<Name extends WriteName>(make: (input: CommandInput<Name>, files: readonly Uint8Array[], task: () => string) => Mutation):
+  ServerCommand<CommandInput<Name>> {
+  return {
+    journaled: true, replayFromRun: true,
+    act: (input, { caller, db }) => ({ action: { name: 'deliverable.write' },
+      task: 'id' in input && input.id ? owner(db, numberOf(input.id)) : reportedTask('task' in input ? input : {}, caller) }),
+    run: async (root, input, context) => {
+      const caller = requireCaller(context);
+      const mutation = make(input, context.uploads ?? [], () => reportedTask('task' in input ? input : {}, caller));
+      const store = new ControlStore(root);
+      try { return publicReceipt((await writeDeliverable(store, caller, context.opId!, mutation)).body); }
+      finally { store.close(); }
+    },
+  };
+}
+
+export const deliverableCommands = {
+  'deliverable/declare': write<'deliverable/declare'>(({ name, note }, _, task) => ({ kind: 'declare', task: task(), name, note })),
+  'deliverable/update': write<'deliverable/update'>(({ id, ...fields }) => ({ kind: 'update', id: numberOf(id), ...fields })),
+  'deliverable/drop': write<'deliverable/drop'>(({ id, reason }) => ({ kind: 'drop', id: numberOf(id), reason })),
+  'deliverable/add': { ...write<'deliverable/add'>(({ id, basedOn, parts, new: name, note, task: _task, ...fields }, files, task) => {
+    let index = 0;
+    return { kind: 'add', ...fields, target: id ? { id: numberOf(id) } : { task: task(), name: name!, note },
+      basedOn: basedOn ? versionOf(basedOn) : undefined,
+      parts: parts?.map(part => part.kind === 'file' ? { ...part, bytes: files[index++]! } : part) };
+  }), uploads: input => input.parts?.filter(part => part.kind === 'file').length ?? 0 },
+  'deliverable/get': { run: (root, input, context) => {
+    const caller = requireCaller(context), store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
+    try {
+      if (!input.id) return listDeliverables(store, caller, reportedTask(input, caller), input.checks)
+        .map(item => ({ ...item, id: 'D' + item.id }));
+      const id = numberOf(input.id);
+      if (input.versions) return listDeliverableVersions(store, caller, id, input).map(version => ({
+        ...version, run_id: runIdOf(version.run_id), verdicts: version.verdicts.map(publicEvent),
+      }));
+      if (input.from && input.to) return { ...compareDeliverableVersions(store, caller, id, input.from, input.to), id: input.id };
+      const frame = readDeliverable(store, caller, id, input.id.includes('@') ? versionOf(input.id) : input.version);
+      return { ...frame, deliverable: { ...frame.deliverable, id: 'D' + id, created_run: runIdOf(frame.deliverable.created_run) },
+        version: frame.version && { ...frame.version, run_id: runIdOf(frame.version.run_id) },
+        verdicts: frame.verdicts.map(publicEvent), addresses: frame.addresses.map(publicEvent) };
+    } finally { store.close(); }
+  } },
+  'deliverable/export': { run: (root, { id }, context) => {
+    const store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
+    try {
+      const { parts } = readDeliverable(store, requireCaller(context), numberOf(id), versionOf(id));
+      return { id, files: parts.filter(p => p.role === 'whole' && p.kind === 'file').map(({ label, path }) => ({ label, path })) };
+    } finally { store.close(); }
+  } },
+} satisfies { [K in Extract<JsonCommandName, `deliverable/${string}`>]: ServerCommand<CommandInput<K>> };

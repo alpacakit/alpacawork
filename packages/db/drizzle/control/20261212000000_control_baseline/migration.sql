@@ -176,16 +176,6 @@ CREATE TABLE run_inputs (
  initial INTEGER NOT NULL CHECK(initial IN (0,1)), receipt_json TEXT CHECK(receipt_json IS NULL OR json_valid(receipt_json))
 ) STRICT;
 --> statement-breakpoint
-CREATE TABLE control_migration_sources (
-  id TEXT PRIMARY KEY, metadata TEXT NOT NULL CHECK(json_valid(metadata)), evidence_digest TEXT NOT NULL
-) STRICT;
---> statement-breakpoint
-CREATE TABLE control_migration_evidence (
-  source_id TEXT NOT NULL REFERENCES control_migration_sources(id) DEFERRABLE INITIALLY DEFERRED,
-  table_name TEXT NOT NULL, source_rowid TEXT NOT NULL, cells TEXT NOT NULL CHECK(json_valid(cells)),
-  PRIMARY KEY(source_id,table_name,source_rowid)
-) STRICT;
---> statement-breakpoint
 CREATE TABLE "run_commands" (
  attempt_id TEXT NOT NULL REFERENCES run_attempts(attempt_id), seq INTEGER NOT NULL CHECK(seq>0), command_id TEXT NOT NULL UNIQUE,
  type TEXT NOT NULL CHECK(type IN ('input','cancel-input','stop')), input_id TEXT, instruction_run_no INTEGER REFERENCES runs(id),
@@ -794,16 +784,6 @@ CREATE INDEX automation_change_message ON automation_changes(message_id) WHERE m
 --> statement-breakpoint
 CREATE INDEX automation_change_enabled ON automation_changes(automation_id) WHERE kind='enabled';
 --> statement-breakpoint
-CREATE TRIGGER control_migration_sources_update BEFORE UPDATE ON control_migration_sources BEGIN
-  SELECT RAISE(ABORT,'migration snapshot is immutable'); END;
---> statement-breakpoint
-CREATE TRIGGER control_migration_evidence_insert BEFORE INSERT ON control_migration_evidence
-WHEN EXISTS (SELECT 1 FROM control_migration_sources WHERE id=NEW.source_id) BEGIN
-  SELECT RAISE(ABORT,'migration snapshot is sealed'); END;
---> statement-breakpoint
-CREATE TRIGGER control_migration_evidence_update BEFORE UPDATE ON control_migration_evidence BEGIN
-  SELECT RAISE(ABORT,'migration snapshot is immutable'); END;
---> statement-breakpoint
 CREATE TRIGGER tasks_parent_cycle BEFORE UPDATE OF parent_id ON tasks WHEN NEW.parent_id IS NOT NULL BEGIN
   SELECT CASE WHEN EXISTS (
     WITH RECURSIVE ancestors(id) AS (
@@ -930,12 +910,6 @@ BEGIN SELECT RAISE(ABORT,'invalid return hold'); END;
 CREATE TRIGGER project_fields_project BEFORE INSERT ON project_fields
 WHEN (SELECT kind FROM tasks WHERE id=NEW.project_task_id) IS NOT 'project'
 BEGIN SELECT RAISE(ABORT,'only a project has a schema'); END;
---> statement-breakpoint
-CREATE TRIGGER control_migration_sources_delete BEFORE DELETE ON control_migration_sources BEGIN
-  SELECT RAISE(ABORT,'migration snapshot is immutable'); END;
---> statement-breakpoint
-CREATE TRIGGER control_migration_evidence_delete BEFORE DELETE ON control_migration_evidence BEGIN
-  SELECT RAISE(ABORT,'migration snapshot is immutable'); END;
 --> statement-breakpoint
 CREATE TRIGGER log_texts_delete BEFORE DELETE ON log_texts BEGIN SELECT RAISE(ABORT,'log text is immutable'); END;
 --> statement-breakpoint
@@ -1147,8 +1121,6 @@ INSERT INTO task_value_versions_since(singleton, at) VALUES (1, strftime('%Y-%m-
 --> statement-breakpoint
 INSERT INTO automation_cursor SELECT 1,sequence FROM automation_event_tail;
 --> statement-breakpoint
-PRAGMA user_version=16;
---> statement-breakpoint
 CREATE TABLE deliverables (
   id INTEGER PRIMARY KEY,
   task_id TEXT NOT NULL REFERENCES tasks(id),
@@ -1305,6 +1277,10 @@ CREATE TRIGGER deliverables_identity BEFORE UPDATE OF id,task_id,for_item,create
   SELECT RAISE(ABORT,'Immutable deliverable identity');
 END;
 --> statement-breakpoint
+CREATE TRIGGER deliverables_task_kind BEFORE INSERT ON deliverables
+WHEN (SELECT kind FROM tasks WHERE id=NEW.task_id) IS NOT 'task'
+BEGIN SELECT RAISE(ABORT,'A deliverable must belong to a task'); END;
+--> statement-breakpoint
 CREATE TRIGGER deliverables_item BEFORE INSERT ON deliverables WHEN NEW.for_item IS NOT NULL BEGIN
   SELECT RAISE(ABORT,'Invalid checklist item') WHERE NOT EXISTS
     (SELECT 1 FROM checklist_events WHERE seq=NEW.for_item AND kind='added' AND task_id=NEW.task_id);
@@ -1322,6 +1298,11 @@ END;
 CREATE TRIGGER deliverable_parts_source BEFORE INSERT ON deliverable_parts WHEN NEW.source_version_id IS NOT NULL BEGIN
   SELECT RAISE(ABORT,'Invalid source part') WHERE NOT EXISTS
     (SELECT 1 FROM version_parts WHERE version_id=NEW.source_version_id AND role='whole' AND label=NEW.source_label);
+END;
+--> statement-breakpoint
+CREATE TRIGGER version_parts_whole BEFORE INSERT ON version_parts WHEN NEW.role='whole' BEGIN
+  SELECT RAISE(ABORT,'A crop must be a change part') WHERE EXISTS
+    (SELECT 1 FROM deliverable_parts WHERE id=NEW.part_id AND source_version_id IS NOT NULL);
 END;
 --> statement-breakpoint
 CREATE TRIGGER deliverable_checks_target BEFORE INSERT ON deliverable_checks BEGIN
@@ -1344,3 +1325,5 @@ CREATE TRIGGER version_addresses_target BEFORE INSERT ON version_addresses BEGIN
     JOIN deliverables d ON d.id=(SELECT deliverable_id FROM deliverable_versions WHERE id=NEW.version_id) JOIN tasks b ON b.id=d.task_id
     WHERE e.seq=NEW.event_seq AND e.kind IN ('ng') AND coalesce(a.project_task_id,a.id)=coalesce(b.project_task_id,b.id));
 END;
+--> statement-breakpoint
+PRAGMA user_version=17;

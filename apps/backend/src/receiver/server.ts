@@ -1,3 +1,7 @@
+import { publicReceipt } from '../deliverable-entries.js';
+import { owner as deliverableOwner } from '../control/deliverable-reads.js';
+import { attachmentLimit } from '../agents-settings.js';
+import { commandUpload, deliverableFileResponse } from './deliverable-transport.js';
 import { installBuiltins } from '../automations/builtin/install.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { BundleEngine } from '../automations/bundle-engine.js';
@@ -716,6 +720,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     links: (request: Request, value: unknown) => commandLinks(value, commandOrigin(request, publicHost)),
     mutate: <T>(work: () => T | Promise<T>) => lifecycle.run(work),
   };
+  api.get('/api/deliverables/:id/versions/:version/parts/:label', c => {
+    const { id, version, label } = c.req.param();
+    return deliverableFileResponse(root, callerOf(c.req.raw), c.req.raw, id, version, label);
+  });
   installTaskFileRoutes(api, root, fileOptions);
   installAttachmentFileRoutes(api, root, fileOptions);
   // The conversation lives in the control database: its writes take the ordered lane, so their commits reach the index
@@ -750,14 +758,18 @@ export async function startServer(root: string, port: number, options: ServerOpt
         const read = (tasks: readonly string[]) => {
           for (const { action, task } of operationReadActions(tasks)) authorize(db, caller, action, { task, quote: null });
         };
-        const row = db.prepare('SELECT status,response_json FROM cli_operations WHERE op_id=?').get(opId);
+        const row = db.prepare('SELECT operation,status,response_json FROM cli_operations WHERE op_id=?').get(opId);
         const file = db.prepare(`SELECT o.state,o.result_json,t.external_id AS task FROM file_operations o
           LEFT JOIN tasks t ON t.id = o.task_uuid WHERE o.op_id=?`).get(opId);
         const fileTasks = file?.task === null || file?.task === undefined ? [] : [String(file.task)];
         if (row) {
           let body: unknown = JSON.parse(String(row.response_json));
           const savedAutomation = automationReceipt.safeParse(body);
-          if (savedAutomation.success) {
+          if (String(row.operation).startsWith('deliverable.')) {
+            const receipt = body as { id: number };
+            read([deliverableOwner(db, receipt.id)]);
+            body = publicReceipt(receipt);
+          } else if (savedAutomation.success) {
             const { readScope } = authorize(db, caller, { name: 'automation.get' }, { task: null, quote: null });
             if (readScope !== null && readScope !== savedAutomation.data.automation.project)
               throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist');
@@ -825,12 +837,19 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (act) authorizeRead(callerOf(c.req.raw), act);
       const needsInputEvidence = writes || implementation?.inputEvidence;
       const pinned = needsInputEvidence ? callerOf(c.req.raw) : undefined;
-      const rawValues = route.method === 'GET' ? undefined
+      const multipart = implementation?.uploads && /^multipart\/form-data;/i.test(c.req.header('content-type') ?? '')
+        ? await commandUpload(c.req.raw, attachmentLimit(root)) : undefined;
+      const rawValues = multipart ? multipart.values : route.method === 'GET' ? undefined
         : route.path === '/presence/away' || route.path === '/presence/resume' ? {}
         : await body(c.req.raw, implementation?.limit ?? requestLimitFor(route.handler),
           implementation?.automationIngress ? assertRawSignalDataSize : undefined);
       // Bound trigger writes before they join the write queue, and guard the recursive JSON decoder.
       let checkedValues: Input | undefined;
+      if (implementation?.uploads) {
+        checkedValues = route.input.parse(rawValues!);
+        if (implementation.uploads(checkedValues as Record<string, unknown>) !== (multipart?.uploads.length ?? 0))
+          throw new Problem(PROBLEM_CODE.invalidInput, 'Supply exactly one multipart file per file part');
+      }
       if (implementation?.automationIngress) {
         if (rawValues && typeof rawValues === 'object' && 'data' in rawValues) assertSignalDepth(rawValues.data);
         checkedValues = route.input.parse(rawValues!);
@@ -859,7 +878,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 await refreshInputEvidence(caller.runId, { sourceRequest: values.sourceRequest });
                 readControl(db => screenRunning(db, caller));
               }
-              return implementation.prepareWrite!(root, values, { ...context, actor, cwd, caller: () => caller });
+              return implementation.prepareWrite!(root, values, { ...context, actor, cwd, uploads: multipart?.uploads, caller: () => caller });
             });
           } catch (error) { preparationFault = { error }; }
         }
@@ -883,7 +902,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
             });
           }
           const values = checkedValues ?? (route.method === 'GET' ? route.input.parseQuery(c.req.queries()) : route.input.parse(rawValues!));
-          const requestContext = { ...context, ...prepared, caller: () => callerOf(c.req.raw), cwd,
+          const requestContext = { ...context, ...prepared, uploads: multipart?.uploads, caller: () => callerOf(c.req.raw), cwd,
             hookOrigin: publicHost === undefined ? commandOrigin(c.req.raw) : `https://${publicHost}`,
             cliTransport: c.req.header('x-alpacawork-client') === 'cli',
             readFrame: context.readFrame,
@@ -922,7 +941,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
             }
             const control = new ControlStore(root);
             try {
-              const identity = { operation, input: values, runId: claim.run?.runId ?? null,
+              const identity = { operation, input: values,
+                ...(multipart?.uploads.length && { uploads: multipart.uploads.map(bytes => createHash('sha256').update(bytes).digest('hex')) }),
+                runId: claim.run?.runId ?? null,
                 ...(caller.kind === 'program' ? { programAttempt: caller.attemptId } : {}) };
               const fingerprint = createHash('sha256').update(implementation?.automationIngress
                 ? canonicalTriggerJson(identity as AutomationSignalData) : JSON.stringify(identity)).digest('hex');
@@ -1133,7 +1154,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
       // Hono answers HEAD with the GET route; this service never registered HEAD, so keep it 404.
       if (req.method === 'HEAD') throw new Problem(PROBLEM_CODE.notFound, 'Unknown endpoint', undefined, { reason: { kind: 'unknown_endpoint' } });
       // Keep ordinary incomplete bodies at five seconds while uploads can use the longer server request deadline.
-      if (url.pathname !== '/api/voice/transcriptions' && !url.pathname.match(/^\/api\/(?:tasks\/[^/]+|coordinator)\/attachments$/) && !(req.method === 'PUT' && url.pathname.match(/^\/api\/tasks\/[^/]+\/file$/)) && !req.complete) {
+      const commandFiles = /^multipart\/form-data;/i.test(req.headers['content-type'] ?? '')
+        && serverCommands.get(`${req.method} ${url.pathname}`)?.implementation.uploads;
+      if (!commandFiles && url.pathname !== '/api/voice/transcriptions' && !url.pathname.match(/^\/api\/(?:tasks\/[^/]+|coordinator)\/attachments$/) && !(req.method === 'PUT' && url.pathname.match(/^\/api\/tasks\/[^/]+\/file$/)) && !req.complete) {
         const deadline = setTimeout(() => {
           if (!req.complete && !res.headersSent) {
             res.writeHead(408, { Connection: 'close' });

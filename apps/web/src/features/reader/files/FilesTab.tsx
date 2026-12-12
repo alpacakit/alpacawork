@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -7,7 +7,7 @@ import { taskFileUrl, taskFilesLink } from "@/data/task-file-url";
 import type { TaskDetail } from "@/data/types";
 import {
   WORK_FOLDER, baseName, folderOf, isMedia, mediaKind, visibleFileMedia,
-  type ListedFile, type MediaSet, type TaskFile,
+  type MediaSet, type TaskFile,
 } from "@/domain/task-files";
 import { viewerAddress } from "@/domain/viewer-target";
 import { formatLogTime } from "@/domain/time";
@@ -24,11 +24,11 @@ import { fileMediaSlide, taskMediaSource } from "./file-media";
 import { useFileShelves, useShelfSheet } from "./file-shelves";
 
 /**
- * The Files tab as a review sheet. The deliverables (fileShelves) are on one page in the order a reviewer reads them:
- * the files the Deliverables field lists, under its names, then documents, then images grouped into comparable sets with
- * every version visible; each part newest first. Folders holding deliverables are filters above the sheet, the work files
- * the one filter set apart. Opening an image uses the shared slider; a document is read in the viewer (openView),
- * beside the sheet on a wide computer; the URL's `path` is the folder either way.
+ * The Files tab as a review sheet. The task folder files (fileShelves) are on one page in the order a reviewer reads
+ * them: documents, then images grouped into comparable sets with every version visible; each part newest first. Folders
+ * holding task folder files are filters above the sheet, the work files the one filter set apart. Opening an image uses
+ * the shared slider; a document is read in the viewer (openView), beside the sheet on a wide computer; the URL's `path`
+ * is the folder either way.
  */
 export function FilesTab({ task, path }: { task: TaskDetail; path: string }) {
   const setFilePath = useViewStore(state => state.setFilePath);
@@ -46,17 +46,14 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   const [shown, setShown] = useState(100);
   const openImage = useOpenUrlImage();
   const shelves = useFileShelves(task)!;
-  const { top, chip, inView, listed, rest } = useShelfSheet(shelves, folder);
-  const documents = useMemo(() => rest.filter(file => !isMedia(file.name)), [rest]);
-  const sets = useMemo(() => visibleFileMedia(rest), [rest]);
+  const { top, chip, inView } = useShelfSheet(shelves, folder);
+  const documents = useMemo(() => inView.filter(file => !isMedia(file.name)), [inView]);
+  const sets = useMemo(() => visibleFileMedia(inView), [inView]);
   const slides = useMemo(() => {
     const slide = (file: TaskFile, alt: string) => fileMediaSlide(file.name, alt, taskMediaSource(task.id, file.name, file));
-    return [
-      ...listed.filter(({ file }) => isMedia(file.name)).map(({ file, label }) => slide(file, label)),
-      ...sets.flatMap(set => set.items.map(item => slide(item.file, set.single ? baseName(item.file.name)
-        : [set.label, versionOf(item, set, t)].filter(Boolean).join(" ")))),
-    ].filter(item => item !== null);
-  }, [listed, sets, t, task.id]);
+    return sets.flatMap(set => set.items.map(item => slide(item.file, set.single ? baseName(item.file.name)
+      : [set.label, versionOf(item, set, t)].filter(Boolean).join(" ")))).filter(item => item !== null);
+  }, [sets, t, task.id]);
   // The work files' list holds files outside work/ too: those keep their whole path.
   const relative = (name: string) => name.startsWith(folder) ? name.slice(folder.length) : name;
   return <section aria-label={task.title} className="flex flex-col gap-5 pt-2">
@@ -64,7 +61,7 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
     {/* The chips fold within their own box, so the copy stays at the end of the first line. */}
     <div role="toolbar" aria-label={t("files.path")} className="flex items-start gap-1.5">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-      <Chip path="" current={chip === ""} onClick={() => onOpen("")} label={t("files.all")} count={shelves.deliverables.length} />
+      <Chip path="" current={chip === ""} onClick={() => onOpen("")} label={t("files.all")} count={shelves.folder.length} />
       {top.map(item => <Chip key={item.path} path={item.path} current={chip === item.path} onClick={() => onOpen(item.path)} label={baseName(item.path)} count={item.count} />)}
       {shelves.work.length > 0 && <Chip path={WORK_FOLDER} current={chip === WORK_FOLDER} onClick={() => onOpen(WORK_FOLDER)} label={t("files.work")} count={shelves.work.length} quiet />}
       </div>
@@ -75,12 +72,6 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
     {folder !== chip && <p className="-mt-3 m-0 text-sm text-muted">{t("files.inFolder", { folder })}</p>}
     {!inView.length && (shelves.work.length && folder === "" ? <Message tone="empty" icon="folder" title={t("files.onlyWork")} description={t("files.onlyWorkHint")} />
       : <Message tone="empty" icon="folder" title={t("files.empty")} />)}
-    {listed.length > 0 && <ul className="m-0 flex list-none flex-col border-t border-rule p-0">
-      {listed.map(item => <li key={item.file.name} className="border-b border-rule">
-        {isMedia(item.file.name) ? <MediaRow task={task} item={item} path={relative(item.file.name)} onOpen={event => openImage(event.currentTarget, item.file.name)} />
-          : <DocumentRow task={task} file={item.file} title={item.label} name={relative(item.file.name)} />}
-      </li>)}
-    </ul>}
     {documents.length > 0 && <div>
       <h4 className="m-0 mb-1 text-sm font-normal text-muted">{t("files.documents")}</h4>
       <ul className="m-0 flex list-none flex-col border-t border-rule p-0">
@@ -147,10 +138,9 @@ const versionOf = (item: MediaSet["items"][number], set: MediaSet, t: (key: stri
  * told from the others (its file is named by a hash), or how much it changes where its file names no commit; its file's
  * name under it. The row of the document read now is lit, and pressed again closes it, as a report's diff row does.
  */
-function DocumentRow({ task, file, title, name }: { task: TaskDetail; file: TaskFile; title?: string; name: ReactNode }) {
+function DocumentRow({ task, file, name }: { task: TaskDetail; file: TaskFile; name: ReactNode }) {
   const naming = useDiffNaming(task.id, file);
-  const heading = title !== undefined ? <span className="min-w-0 truncate">{title}</span>
-    : naming && (naming.title ? <DiffTitle title={naming.title} className="min-w-0 truncate" /> : <SummaryCounts summary={naming.summary} className="min-w-0" />);
+  const heading = naming && (naming.title ? <DiffTitle title={naming.title} className="min-w-0 truncate" /> : <SummaryCounts summary={naming.summary} className="min-w-0" />);
   const shown = useViewStore(state => state.view) === viewerAddress(task.id, file.name);
   return <Button variant="ghost" aria-current={shown || undefined} data-file-row={file.name}
     className={cn("flex min-h-control-md w-full min-w-0 items-center justify-start gap-2.5 rounded-none px-1 text-left text-base active:bg-press", shown && "bg-hover")}
@@ -166,19 +156,6 @@ const TwoLines = ({ heading, name }: { heading: ReactNode; name: ReactNode }) =>
   {heading}
   <span className="min-w-0 truncate text-xs text-muted">{name}</span>
 </span>;
-
-/** A listed picture's, video's or sound's row, as a document's but led by its small picture; it opens in the slider. */
-function MediaRow({ task, item, path, onOpen }: { task: TaskDetail; item: ListedFile; path: string; onOpen: (event: MouseEvent<HTMLElement>) => void }) {
-  return <Button variant="ghost" data-file-row={item.file.name} aria-label={item.label}
-    className="flex min-h-control-md w-full min-w-0 items-center justify-start gap-2.5 rounded-none px-1 text-left text-base active:bg-press"
-    onClick={onOpen}>
-    <span className="block h-10 w-14 flex-none overflow-hidden rounded-sm border border-line bg-bg">
-      <Thumb task={task} file={item.file} className="size-full" />
-    </span>
-    <TwoLines heading={<span className="min-w-0 truncate">{item.label}</span>} name={path} />
-    <span className="text-sm text-muted"><FileMeta file={item.file} /></span>
-  </Button>;
-}
 
 /** The time a file was written, or why it cannot be read. */
 function FileMeta({ file }: { file: TaskFile }) {

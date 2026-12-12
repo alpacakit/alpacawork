@@ -176,8 +176,8 @@
     "perFinishedText": "Cantidad del intervalo ÷ tareas terminadas en él. Incluye el trabajo en tareas sin terminar, así que varía por día",
     "perTaskName": "Por tarea",
     "perTaskText": "Total del intervalo ÷ tareas aceptadas en él. Punto hueco: menos de 10",
-    "prName": "PR relacionados",
-    "prText": "PR que aparecen en las tareas aceptadas; el mismo PR cuenta una vez",
+    "prName": "PR de entregables",
+    "prText": "PR vinculados a los entregables de las tareas aceptadas; el mismo PR cuenta una vez",
     "questionsText": "Preguntas que la IA te hizo entre la solicitud y el final, incluidas las retiradas",
     "runName": "Tiempo de ejecución",
     "runText": "Tiempo total en marcha de la IA, sumando cada ejecución simultánea",
@@ -397,9 +397,11 @@
     "tokenWords": "no"
   },
   "until": {
+    "deliverablePrs": "PR de entregables",
+    "deliverablePrsList": "Con PR de entregables",
     "lead": "Tiempo (mediana)",
-    "prs": "PR relacionados",
-    "prsList": "Con PR relacionados",
+    "mentionedPrs": "PR mencionados",
+    "mentionedPrsList": "Con PR mencionados",
     "questions": "Preguntas para ti",
     "questionsList": "Con preguntas",
     "submits": "Revisiones"
