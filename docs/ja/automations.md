@@ -451,7 +451,10 @@ const reply = await context.ai.ask({ ai: 'judge', prompt: 'Should we run?', data
 | `data` | `Json` | 省略可 | なし | 参考情報として渡す JSON データ（指示ではなくデータとして扱う） |
 | `schema` | `z.ZodType` | 省略可 | なし（プレーンテキスト） | `context.z` で作る応答スキーマ |
 
-戻り値は、`schema` を省けば `string`、渡せばそのスキーマの出力型（`z.output<S>`）です。`model` または `effort` が `null`、`schema` が JSON Schema に変換できない、`prompt` と `data` の合計が 16 KiB 超、または再実行後も `schema` に不一致のときは `invalid` を、Claude 以外のエージェントを指定したときや30秒を超過したときは `temporary` を投げます。
+戻り値は、`schema` を省けば `string`、渡せばそのスキーマの出力型（`z.output<S>`）です。この操作に固有のエラー条件は次のとおりです。
+
+- `invalid`: `model` または `effort` が `null`、`schema` が JSON Schema に変換できない、`prompt` と `data` の合計が 16 KiB 超、または再実行後も `schema` に不一致
+- `temporary`: Claude 以外のエージェントを指定した、または30秒を超過
 
 ### `context.destinations.get`
 
@@ -475,7 +478,10 @@ const response = await context.destinations.get({ to: 'status', path: '/health' 
 | `status` | `number` | 429 を除く 500 未満の HTTP ステータスコード（4xx も例外にならず返る） |
 | `body` | `string \| null` | UTF-8 のレスポンス本文（最大 64 KiB、空・超過・中断時は `null`） |
 
-`path` が規則に合わないときは `invalid` を、送信先が未設定・設定変更中、リトライ後も失敗、または60秒を超過したときは `temporary` を投げます。
+この操作に固有のエラー条件は次のとおりです。
+
+- `invalid`: `path` の指定が規則に合わない
+- `temporary`: 送信先が未設定または設定変更中、リトライ後も失敗、または60秒を超過
 
 ### `context.tasks.create`
 
@@ -497,7 +503,11 @@ const task = await context.tasks.create({ title: 'Investigate failure', ai: 'wor
 | `urgent` | `boolean` | 省略可 | `false` | 通常実行で依頼を緊急扱いにする（プレビュー・テスト実行・`request: false` では無視） |
 | `data` | `Json` | 省略可 | なし | タスクに添付する参考用の JSON データ（64 KiB まで） |
 
-戻り値（`TasksCreateOutput`）は `{ id: string, preview: boolean }` です。ワークスペース全体の自動化でタスク系のイベントが無いときや依頼時の指示文が参照先の文を含めて 160 KiB を超えるときは `invalid`、1回の実行の上限（`limits.tasksPerRun`）に達したときは `limit`、宣言した AI が使えないときは `temporary` を投げます。
+戻り値（`TasksCreateOutput`）は `{ id: string, preview: boolean }` です。この操作に固有のエラー条件は次のとおりです。
+
+- `invalid`: ワークスペース全体の自動化でタスク系のイベントが無い、または依頼時の指示文が参照先の文を含めて 160 KiB 超
+- `limit`: 1回の実行の上限（`limits.tasksPerRun`）に達した
+- `temporary`: 宣言した AI が使えない
 
 ### `context.tasks.comment`
 
