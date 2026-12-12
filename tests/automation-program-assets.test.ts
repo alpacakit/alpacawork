@@ -11,7 +11,6 @@ import {
 } from '@alpacawork/contract/automation-program';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
 import { instructionLessons } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/source.js';
-import { analyzeAutomationBundle } from '@alpacawork/backend/test-dist/automations/bundle-source.js';
 import { prepareAutomationVersion } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 
@@ -111,39 +110,41 @@ test('values received by automation programs have no optional fields', () => {
   assert.deepEqual(optional, []);
 });
 
-test('static analysis reads ai.ask and tasks.create uses from the second handler argument', () => {
-  const analyzed = analyzeAutomationBundle([{ path: 'main.ts', source: `
-    export const config = { on: { event: 'signal' }, limits: { perDay: 5, tasksPerRun: 1 } };
-    /** Judge incoming signal. */
-    export const trigger = async (_event, ctx) => {
-      await ctx.ai.ask({ ai: 'judge', prompt: 'Check' });
-      return { run: true, reason: 'ok' };
+test('null model and effort require direct context calls with no unreadable ai.ask path', () => {
+  const withHelper = [{ path: 'main.ts', source: `
+    export const config = {
+      on: { event: 'signal' },
+      limits: { perDay: 5, tasksPerRun: 1 },
+      uses: { ai: { worker: { agent: 'claude', model: null, effort: null } } },
     };
-    /** Run follow-up action. */
-    export async function run(_event, { ai: model, tasks }) {
-      await model.ask({ ai: 'reviewer', prompt: 'Review' });
-      await tasks.create({ title: 'Work', ai: 'worker', instruction: 'Do it' });
-      await tasks.create({ title: 'Memo', ai: 'ignored', request: false });
+    const askThroughHelper = (ctx: unknown) => (ctx as { ai: { ask: (x: unknown) => Promise<string> } }).ai.ask({ ai: 'worker', prompt: 'Check' });
+    /** Hide an ai.ask call behind a helper while also creating a task. */
+    export const run = async (_event: unknown, context: { ai: { ask: (x: unknown) => Promise<string> }; tasks: { create: (x: unknown) => Promise<{ id: string }> } }) => {
+      await askThroughHelper(context);
+      await context.tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
       return { summary: 'done' };
-    }
-  ` }]);
-  assert.deepEqual(analyzed.aiUses, {
-    judge: ['trigger.ai.ask'],
-    reviewer: ['run.ai.ask'],
-    worker: ['tasks.create'],
-  });
-  assert.equal(analyzed.docs.trigger?.summary, 'Judge incoming signal.');
-  assert.equal(analyzed.docs.run.summary, 'Run follow-up action.');
+    };
+  ` }];
+  assert.throws(
+    () => prepareAutomationVersion('/unused', withHelper, new Date('2026-12-13T00:00:00Z'), false),
+    (error: unknown) => {
+      const issues = (error as { issues?: { message: string }[] }).issues ?? [];
+      return issues.some(issue => /call context\.ai and context\.tasks methods directly/.test(issue.message));
+    },
+  );
 
-  const shadowed = analyzeAutomationBundle([{ path: 'main.ts', source: `
-    export const config = { on: { event: 'signal' }, limits: { perDay: 5, tasksPerRun: 1 } };
-    /** Shadow the context name. */
-    export const run = async (_event, ctx) => {
-      const inner = () => { const ctx = { ai: { ask() {} } }; ctx.ai.ask({ ai: 'hidden', prompt: 'x' }); };
-      inner();
-      await ctx.ai.ask({ ai: 'judge', prompt: 'Check' });
+  const directOnly = [{ path: 'main.ts', source: `
+    export const config = {
+      on: { event: 'signal' },
+      limits: { perDay: 5, tasksPerRun: 1 },
+      uses: { ai: { worker: { agent: 'claude', model: null, effort: null } } },
+    };
+    /** Request a task directly with no hidden context use. */
+    export const run = async (_event: unknown, context: { tasks: { create: (x: unknown) => Promise<{ id: string }> } }) => {
+      await context.tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
       return { summary: 'done' };
     };
-  ` }]);
-  assert.deepEqual(shadowed.aiUses, {});
+  ` }];
+  const saved = prepareAutomationVersion('/unused', directOnly, new Date('2026-12-13T00:00:00Z'), false);
+  assert.deepEqual(saved.aiUses, { worker: ['tasks.create'] });
 });

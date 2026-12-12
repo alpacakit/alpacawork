@@ -15,7 +15,13 @@ export type BundleDoc = {
 type ConfigPath = readonly PropertyKey[];
 type Report = (field: string, line: number, message: string) => void;
 type ConfigLine = (path: ConfigPath) => number;
-type ValidateConfig = (value: unknown, file: string, line: ConfigLine, aiUses: ReadonlyMap<string, ReadonlySet<AiUse>>) => readonly Issue[];
+type ValidateConfig = (
+  value: unknown,
+  file: string,
+  line: ConfigLine,
+  aiUses: ReadonlyMap<string, ReadonlySet<AiUse>>,
+  aiUsesComplete: boolean,
+) => readonly Issue[];
 type Script = ReturnType<typeof parse>;
 type Statement = Script['program']['body'][number];
 type Expression = Extract<Statement, { type: 'ExpressionStatement' }>['expression'];
@@ -289,7 +295,7 @@ type SourceNode = {
   type: string; name?: string; value?: unknown; computed?: boolean; key?: SourceNode;
   callee?: SourceNode; object?: SourceNode; property?: SourceNode; arguments?: SourceNode[]; properties?: SourceNode[];
   id?: SourceNode; left?: SourceNode; argument?: SourceNode; param?: SourceNode; params?: SourceNode[];
-  elements?: (SourceNode | null)[]; expression?: SourceNode;
+  elements?: (SourceNode | null)[]; expression?: SourceNode; body?: SourceNode; superClass?: SourceNode | null;
   kind?: string; declarations?: SourceNode[]; init?: SourceNode; specifiers?: SourceNode[]; local?: SourceNode; importKind?: string; declare?: boolean;
 };
 const propertyName = (node: SourceNode) => node.computed ? undefined
@@ -401,73 +407,177 @@ function callsGlobalFetch(program: Script['program']): boolean {
   return calls.some(isGlobal);
 }
 
-function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, AiUse][] {
+type RecordedAiUses = { uses: [string, AiUse][]; complete: boolean };
+
+function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): RecordedAiUses {
   const param = fn.params[1];
   let contextParam: string | null = null;
   let aiParam: string | null = null;
   let tasksParam: string | null = null;
-  if (param?.type === 'Identifier') {
+  let complete = fn.params[0]?.type !== 'RestElement' && fn.params.length <= 2;
+  if (param === undefined) {
+    // No second parameter; still inspect the body for arguments/eval usage.
+  } else if (param.type === 'Identifier') {
     contextParam = param.name;
-  } else if (param?.type === 'ObjectPattern') {
+  } else if (param.type === 'ObjectPattern') {
+    const seenKeys = new Set<string>();
+    const seenLocals = new Set<string>();
     for (const item of param.properties) {
-      if (item.type !== 'ObjectProperty' || item.computed || item.value.type !== 'Identifier') continue;
+      if (item.type !== 'ObjectProperty' || item.computed || item.value.type !== 'Identifier') {
+        complete = false;
+        continue;
+      }
       const key = item.key.type === 'Identifier' ? item.key.name
         : item.key.type === 'StringLiteral' ? item.key.value : null;
+      if (key === null || seenKeys.has(key) || seenLocals.has(item.value.name)) {
+        complete = false;
+        continue;
+      }
+      seenKeys.add(key);
+      seenLocals.add(item.value.name);
       if (key === 'ai') aiParam = item.value.name;
-      else if (phase === 'run' && key === 'tasks') tasksParam = item.value.name;
+      else if (key === 'tasks') tasksParam = item.value.name;
     }
-    if (!aiParam && !tasksParam) return [];
   } else {
-    return [];
+    return { uses: [], complete: false };
   }
+
   const bound = [contextParam, aiParam, tasksParam].filter((name): name is string => name !== null);
+  const boundSet = new Set(bound);
   const uses: [string, AiUse][] = [];
   const otherParams = [fn.params[0], ...fn.params.slice(2)];
   let ambiguous = otherParams.some(other => bound.some(name => bindsName(other as SourceNode, name)));
+  if (ambiguous) complete = false;
 
-  function operationName(method: SourceNode | undefined): 'ai.ask' | 'tasks.create' | null {
-    if (method?.type !== 'MemberExpression' || method.computed || method.property?.type !== 'Identifier') return null;
-    const member = method.property.name;
-    const target = method.object;
+  function directOperation(callee: SourceNode | undefined): string | null {
+    if (callee?.type !== 'MemberExpression' || callee.computed || callee.property?.type !== 'Identifier') return null;
+    const member = callee.property.name;
+    const target = callee.object;
     if (contextParam) {
       if (target?.type !== 'MemberExpression' || target.computed || target.property?.type !== 'Identifier' ||
           target.object?.type !== 'Identifier' || target.object.name !== contextParam) return null;
-      const op = `${target.property.name}.${member}`;
-      return op === 'ai.ask' || op === 'tasks.create' ? op : null;
+      return `${target.property.name}.${member}`;
     }
     if (target?.type !== 'Identifier') return null;
-    if (aiParam && target.name === aiParam && member === 'ask') return 'ai.ask';
-    if (tasksParam && target.name === tasksParam && member === 'create') return 'tasks.create';
+    if (aiParam && target.name === aiParam) return `ai.${member}`;
+    if (tasksParam && target.name === tasksParam) return `tasks.${member}`;
     return null;
   }
 
-  function visit(value: unknown) {
-    if (Array.isArray(value)) { value.forEach(item => visit(item)); return; }
+  function recordCall(operation: 'ai.ask' | 'tasks.create', input: SourceNode | undefined): void {
+    if (input?.type !== 'ObjectExpression' ||
+        !input.properties?.every(item => item.type === 'ObjectProperty' && !item.computed)) {
+      complete = false;
+      return;
+    }
+    const keys = [...input.properties].reverse();
+    const requested = keys.find(item => propertyName(item) === 'request')?.value as SourceNode | undefined;
+    const ai = keys.find(item => propertyName(item) === 'ai')?.value as SourceNode | undefined;
+    if (operation === 'ai.ask') {
+      if (ai?.type === 'StringLiteral' && typeof ai.value === 'string') uses.push([ai.value, `${phase}.ai.ask`]);
+      else complete = false;
+      return;
+    }
+    if (requested !== undefined && requested.type !== 'BooleanLiteral') {
+      complete = false;
+      return;
+    }
+    if (requested?.type === 'BooleanLiteral' && requested.value === false) return;
+    if (ai?.type === 'StringLiteral' && typeof ai.value === 'string') uses.push([ai.value, 'tasks.create']);
+    else complete = false;
+  }
+
+  function visit(value: unknown, inOwnArgumentsScope: boolean): void {
+    if (Array.isArray(value)) { value.forEach(item => visit(item, inOwnArgumentsScope)); return; }
     if (typeof value !== 'object' || value === null || !('type' in value)) return;
     const node = value as SourceNode;
-    if (bound.some(name => changesBinding(node, name))) ambiguous = true;
+
+    if (bound.some(name => changesBinding(node, name))) {
+      ambiguous = true;
+      complete = false;
+    }
+    if (node.type === 'CallExpression' && node.callee?.type === 'Identifier' && node.callee.name === 'eval') {
+      complete = false;
+    }
+
+    if (node.type === 'Identifier') {
+      if ((node.name !== undefined && boundSet.has(node.name)) || (!inOwnArgumentsScope && node.name === 'arguments')) complete = false;
+      return;
+    }
+
+    if (erasedExpressions.has(node.type)) {
+      visit(node.expression, inOwnArgumentsScope);
+      return;
+    }
+    if (node.type.startsWith('TS')) return;
+
     if (node.type === 'CallExpression') {
-      const operation = operationName(node.callee);
-      const input = node.arguments?.[0];
-      if ((operation === 'ai.ask' || phase === 'run' && operation === 'tasks.create') && input?.type === 'ObjectExpression' &&
-          input.properties?.every(item => item.type === 'ObjectProperty' && !item.computed)) {
-        const keys = [...input.properties].reverse();
-        const requested = keys.find(item => propertyName(item) === 'request')?.value as SourceNode | undefined;
-        const ai = keys.find(item => propertyName(item) === 'ai')?.value as SourceNode | undefined;
-        if (ai?.type === 'StringLiteral' && typeof ai.value === 'string' &&
-            (operation === 'ai.ask' || requested === undefined || requested.type === 'BooleanLiteral' && requested.value === true))
-          uses.push([ai.value, operation === 'ai.ask' ? `${phase}.ai.ask` : operation]);
+      const operation = directOperation(node.callee);
+      if (operation !== null) {
+        if (operation === 'ai.ask' || phase === 'run' && operation === 'tasks.create')
+          recordCall(operation, node.arguments?.[0]);
+        visit(node.arguments, inOwnArgumentsScope);
+        return;
       }
     }
-    for (const child of Object.values(node)) visit(child);
+
+    if (node.type === 'MemberExpression' && !node.computed) {
+      if (contextParam && node.object?.type === 'Identifier' && node.object.name === contextParam &&
+          node.property?.type === 'Identifier' && node.property.name !== 'ai' && node.property.name !== 'tasks') {
+        return;
+      }
+      visit(node.object, inOwnArgumentsScope);
+      return;
+    }
+    if (node.type === 'OptionalMemberExpression' && !node.computed) {
+      visit(node.object, inOwnArgumentsScope);
+      return;
+    }
+
+    if (node.type === 'ObjectProperty') {
+      if (node.computed) visit(node.key, inOwnArgumentsScope);
+      visit(node.value, inOwnArgumentsScope);
+      return;
+    }
+    if (node.type === 'ObjectMethod' || node.type === 'ClassMethod' || node.type === 'ClassPrivateMethod') {
+      if (node.computed) visit(node.key, inOwnArgumentsScope);
+      visit(node.params, true);
+      visit(node.body, true);
+      return;
+    }
+    if (node.type === 'ClassProperty' || node.type === 'PropertyDefinition') {
+      if (node.computed) visit(node.key, inOwnArgumentsScope);
+      visit(node.value, inOwnArgumentsScope);
+      return;
+    }
+    if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression') {
+      visit(node.params, true);
+      visit(node.body, true);
+      return;
+    }
+    if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') {
+      visit(node.superClass, inOwnArgumentsScope);
+      visit(node.body, inOwnArgumentsScope);
+      return;
+    }
+    if (node.type === 'LabeledStatement') {
+      visit(node.body, inOwnArgumentsScope);
+      return;
+    }
+    if (node.type === 'BreakStatement' || node.type === 'ContinueStatement') return;
+
+    for (const child of Object.values(node)) visit(child, inOwnArgumentsScope);
   }
-  visit(fn.body);
-  return ambiguous ? [] : uses;
+
+  if (fn.params[0]?.type === 'AssignmentPattern') visit(fn.params[0].right, false);
+  visit(fn.body, false);
+  return { uses: ambiguous ? [] : uses, complete };
 }
 
 /** Validate saved source without importing or executing user code. */
 export function analyzeAutomationBundle(files: readonly BundleSource[], validateConfig?: ValidateConfig) {
   const aiUses = new Map<string, Set<AiUse>>();
+  let aiUsesComplete = true;
   const issues: Issue[] = [], modules = new Map<string, Module>(), paths = new Set<string>(), parts = new Set<string>();
   const report = (path: string): Report => (field, line, message) => {
     issues.push({ path: field ? `${path}:${field}` : path, code: 'invalid_value', message, params: { line } });
@@ -545,7 +655,9 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
         continue;
       }
       const fn = binding.kind === 'function' ? binding.node : expression as FunctionNode;
-      for (const [ai, use] of recordedAiUses(fn, name)) {
+      const recorded = recordedAiUses(fn, name);
+      if (!recorded.complete) aiUsesComplete = false;
+      for (const [ai, use] of recorded.uses) {
         const known = aiUses.get(ai) ?? new Set<AiUse>();
         known.add(use);
         aiUses.set(ai, known);
@@ -562,7 +674,7 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
     }
     return configStart;
   };
-  if (configRead && validateConfig) issues.push(...validateConfig(config, configPath, configLine, aiUses));
+  if (configRead && validateConfig) issues.push(...validateConfig(config, configPath, configLine, aiUses, aiUsesComplete));
   if (issues.length || !run)
     throw new Problem(PROBLEM_CODE.invalidInput, 'Fix the issues in the automation bundle', undefined,
       { reason: { kind: 'validation_error' }, issues });
