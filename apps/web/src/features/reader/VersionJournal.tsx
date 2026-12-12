@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { deliverableFrame, deliverablePartPath, fileFormat } from "@alpacawork/contract";
+import { deliverablePartPath } from "@alpacawork/contract";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { useWorkspaceInfo } from "@/data/queries";
 import { api } from "@/data/resources";
@@ -9,21 +9,19 @@ import { calendarDays, formatCalendarDate, formatClock } from "@/domain/time";
 import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { historyPage, useDeliverableRead } from "./deliverable-data";
+import { historyPage } from "./deliverable-data";
 
-function VersionThumb({ id, version }: { id: string; version: number }) {
-  const read = useDeliverableRead(deliverableFrame, { id, version: String(version) });
-  const part = read.data?.parts.find(p => p.role === "whole" && p.path && fileFormat(p.path)?.kind === "image");
+function VersionThumb({ id, version, label }: { id: string; version: number; label: string | null }) {
   return <span className="grid h-9 w-11 shrink-0 place-items-center overflow-hidden rounded-sm bg-bg text-muted">
-    {part ? <img alt="" className="size-full object-cover" src={deliverablePartPath(id, version, part.label)} /> : <Icon name="file" />}
+    {label ? <img loading="lazy" alt="" className="size-full object-cover" src={deliverablePartPath(id, version, label)} /> : <Icon name="file" />}
   </span>;
 }
 
-export function VersionJournal({ id, selected, onSelect }: { id: string; selected: number; onSelect: (n: number) => void }) {
+export function VersionJournal({ id, task, selected, onSelect }: { id: string; task: string; selected: number; onSelect: (n: number) => void }) {
   const { t, i18n } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
   const history = useInfiniteQuery({
-    queryKey: ["deliverables", root, id, "history"],
+    queryKey: ["deliverables", root, id + "/history", task],
     initialPageParam: 0, enabled: !!root,
     queryFn: ({ pageParam, signal }) => {
       const search = new URLSearchParams({ id, versions: "true", limit: "50" });
@@ -47,7 +45,7 @@ export function VersionJournal({ id, selected, onSelect }: { id: string; selecte
         <button type="button" aria-pressed={selected === row.number} onClick={() => onSelect(row.number)}
           className={cn("flex min-h-11 w-full items-center gap-2 border-l-2 p-1.5 text-left hover:bg-hover",
             selected === row.number ? "border-ink bg-hover" : "border-transparent")}>
-          <VersionThumb id={id} version={row.number} /><span className="min-w-0">
+          <VersionThumb id={id} version={row.number} label={row.thumbnail} /><span className="min-w-0">
             <span className="flex items-baseline gap-2 text-sm"><b>{t("deliverable.version", { n: row.number })}</b><time className="text-xs text-muted">{formatClock(row.created_at)}</time></span>
             <span className="block truncate text-xs text-muted" title={row.change ?? undefined}>{row.change}</span></span>
         </button></li>)}</ol>}

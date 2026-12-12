@@ -48,11 +48,11 @@ export const exportManifest = z.object({ id: versionRef, files: z.array(z.object
 export const deliverablePartPath = (id: string, version: number, label: string) =>
   '/api/deliverables/' + id + '/versions/' + version + '/parts/' + encodeURIComponent(label);
 
-export const deliverableSummary = z.object({ id: deliverableId, name, note: z.string(), latest: positive.nullable(),
+export const deliverableSummary = z.object({ id: deliverableId, name, note: z.string(), updated_at: z.string(), latest: positive.nullable(),
   change: z.string().nullable(), thumbnail: label.nullable(), for_item: positive.nullable(), dropped_at: z.string().nullable(), labels: z.array(label),
   parts: z.array(z.object({ label, description: z.string() })) });
 const event = z.looseObject({ seq: positive });
-const history = z.object({ number: positive, created_at: z.string(), source: z.string(),
+const history = z.object({ number: positive, thumbnail: label.nullable(), created_at: z.string(), source: z.string(),
   run_id: z.string().nullable(), change: z.string().nullable(), verdicts: z.array(event) });
 export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole', 'change']), kind: z.enum(['file', 'url', 'pr', 'commit']),
   path: z.string().nullable(), ref: z.string().nullable() });

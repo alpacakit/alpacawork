@@ -973,6 +973,7 @@ export type TaskViewRunDTO = z.infer<typeof taskViewRunSchema>;
 export const taskProjectedViewSchema = taskViewSchema.extend({
   ...projectionSourceFields,
   task: viewedTaskSchema,
+  deliverableCount: z.number().int().nonnegative(),
   row: taskViewRowSchema,
   runs: z.array(taskViewRunSchema),
   /** From the top project down to the parent. */

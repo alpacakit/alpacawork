@@ -135,9 +135,20 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
       rows.push(...pins.filter(row => !present.has(row.number)));
       rows.sort((a, b) => Number(b.number) - Number(a.number));
     }
-    const events = verdicts(db, rows.map(row => Number(row.id)));
+    if (!rows.length) return [];
+    const ids = rows.map(row => Number(row.id));
+    const events = verdicts(db, ids);
+    const thumbnails = new Map<number, string>();
+    const parts = db.prepare(`SELECT vp.version_id,vp.label,p.path FROM version_parts vp
+      JOIN deliverable_parts p ON p.id=vp.part_id
+      WHERE vp.version_id IN (${ids.map(() => '?').join(',')}) AND vp.role='whole' AND p.kind='file'
+      ORDER BY vp.version_id,vp.ordinal`).all(...ids);
+    for (const part of parts) {
+      const key = Number(part.version_id);
+      if (!thumbnails.has(key) && fileKind(String(part.path)) === 'image') thumbnails.set(key, String(part.label));
+    }
     return rows.map(row => ({ number: Number(row.number), created_at: String(row.created_at),
-      source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
+      thumbnail: thumbnails.get(Number(row.id)) ?? null, source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
       change: row.change === null ? null : String(row.change), verdicts: events.get(Number(row.id)) ?? [] }));
   });
 }

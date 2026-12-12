@@ -72,6 +72,7 @@ export type TaskDetail = Task & {
   /** A project's own settings (its colour) as the same snapshot read them. */
   settings?: ControlTaskDTO["settings"];
   logs: TaskLog[];
+  deliverableCount: number;
   files: NonNullable<ControlTaskDTO["files"]>;
   requestHeads: RequestHeadDTO[];
   /** Status and Run ID of the latest final owner reply; History loads its text on opening. */

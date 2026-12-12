@@ -1,9 +1,8 @@
-import { deliverableFrame, deliverablePartPath } from "@alpacawork/contract";
+import { deliverablePartPath } from "@alpacawork/contract";
 import { FrameDialog, useTaskDeliverables } from "../DeliverableFrame";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
-import { historyPage, useDeliverableRead } from "../deliverable-data";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { taskFileUrl, taskFilesLink } from "@/data/task-file-url";
@@ -44,14 +43,6 @@ const copyLink = (taskId: string, path: string) => void writeClip(textClip(new U
 /** The media heading: one kind's own name, or the general one for a mix. */
 const HEADINGS: Record<string, "files.images" | "files.videos"> = { image: "files.images", video: "files.videos" };
 
-function UpdatedTime({ id, latest }: { id: string; latest: number | null }) {
-  const { i18n } = useTranslation("reader");
-  const recent = useDeliverableRead(historyPage, { id, versions: "true", limit: "1" }, latest !== null);
-  const declared = useDeliverableRead(deliverableFrame, { id }, latest === null);
-  const at = recent.data?.[0]?.created_at ?? declared.data?.deliverable.created_at;
-  return typeof at === "string" ? <time dateTime={at}>{formatLogTime(at, i18n.language)}</time> : null;
-}
-
 function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onOpen: (path: string) => void }) {
   const { t } = useTranslation("reader");
   const [filesOpen, setFilesOpen] = useState(!!folder);
@@ -81,7 +72,7 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
             {item.latest && item.thumbnail ? <img className="size-full object-cover" alt="" loading="lazy"
               src={deliverablePartPath(item.id, item.latest, item.thumbnail)} /> : <Icon name="file" className="size-5" />}</span>
           <span className="min-w-0"><span className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs tabular-nums text-muted">
-            <UpdatedTime id={item.id} latest={item.latest} />{item.latest && t("deliverable.version", { n: item.latest })}</span>
+            <WrittenAt at={item.updated_at} />{item.latest && t("deliverable.version", { n: item.latest })}</span>
             <strong className="block truncate text-base font-semibold">{item.name}</strong>
             {item.change && <span className="block truncate text-sm text-muted">{item.change}</span>}</span>
           <Icon name="right" className="size-4 text-muted group-hover:text-ink" />

@@ -121,7 +121,7 @@ export function DeliverableFrame(props: Props) {
         </Button>}
     </header>
     <div className={cn("grid min-w-0", journal && "grid-cols-[minmax(12rem,15rem)_minmax(0,1fr)] gap-x-6 narrow:grid-cols-1")}>
-    {journal && current && <VersionJournal id={id} selected={current.number} onSelect={n => { setVersion(n); setLabel(undefined); setShow("whole"); }} />}
+    {journal && current && <VersionJournal id={id} task={String(data.deliverable.task_id)} selected={current.number} onSelect={n => { setVersion(n); setLabel(undefined); setShow("whole"); }} />}
     <div className="min-w-0 narrow:row-start-1">
     {current && <nav className="flex flex-wrap items-center gap-x-3 border-b border-rule">
       {(["whole","change","compare"] as const).map(mode => <button type="button" key={mode} aria-pressed={show === mode}

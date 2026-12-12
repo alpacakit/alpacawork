@@ -206,6 +206,7 @@ export function serveTimeline(value: Served) {
 }
 /** What the server projects of a tree and sends with it, as a test states it: the fixture derives none of it. */
 export type Projection = {
+  deliverableCounts: Record<string, number>;
   /** The project a task's row names, where the test gave one (taskFixture); see owningProject. */
   projectIds: Record<string, string>;
   /** The home list (homeFixture). */
@@ -230,7 +231,7 @@ type Served = ControlTreeDTO & Partial<Projection>;
 export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks" | "placements"> & {
   tasks?: (ControlTaskDTO | TaskFixture)[]; placements?: TaskProjectedViewDTO["placements"];
 } = {}): FixtureTree => {
-  const { placements = [], projectIds = {}, home = [], questions = [], userQuestions = {}, userReviews = {}, history = {}, children = {}, usage = {}, runningRuns = {}, tasks: given = [dto()], ...read } = overrides;
+  const { placements = [], deliverableCounts = {}, projectIds = {}, home = [], questions = [], userQuestions = {}, userReviews = {}, history = {}, children = {}, usage = {}, runningRuns = {}, tasks: given = [dto()], ...read } = overrides;
   const fixtures = given.map((item): TaskFixture => "task" in item ? item : { task: item });
   const listed = fixtures.map(({ task }) => ({ ...task, parentId: parentOf(task) }));
   const tasks = listed.some(task => task.id === PROJECT_TASK) ? listed : [...listed, project()];
@@ -248,7 +249,7 @@ export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks" | "placements
     runs: read.runs ?? [], requests: read.requests ?? [], replies: read.replies ?? {},
     balls: { ...read.balls, ...Object.fromEntries(fixtures.flatMap(({ task, ball }) => ball ? [[task.id, ball]] : [])) },
   }), projectIds: { ...projectIds, ...Object.fromEntries(fixtures.flatMap(({ task, projectId }) => projectId ? [[task.id, projectId]] : [])) },
-  home, questions, userQuestions, userReviews, history, children, usage, runningRuns };
+  deliverableCounts, home, questions, userQuestions, userReviews, history, children, usage, runningRuns };
 };
 
 /**
@@ -345,7 +346,7 @@ export const viewsOf = (value: Served, sourcePv = 0): TaskProjectedViewDTO[] => 
     ancestors.unshift({ id: found.id, title: found.title, parentId: found.parentId, kind: found.kind, lifecycle: found.lifecycle });
     parent = found.parentId;
   }
-  return taskProjectedViewSchema.parse({ ...view, generation: "a", sourcePv, row, ancestors });
+  return taskProjectedViewSchema.parse({ ...view, deliverableCount: value.deliverableCounts?.[task.id] ?? 0, generation: "a", sourcePv, row, ancestors });
 });
 export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDTO> = {}): ProjectedIndexDTO {
   const rows = value.tasks.map((task) => rowOf(task, value));

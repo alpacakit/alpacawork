@@ -64,6 +64,7 @@ export interface TaskBundle {
   /** The fixed texts of the answers in its log, by log ID. */
   readonly answerTexts: Readonly<Record<string, string>>;
   readonly requestedByUser: ControlTreeDTO['requestedByUser'][string] | null;
+  readonly deliverableCount: number;
   readonly files: ControlTreeDTO['tasks'][number]['files'];
   /** Every event of its checklist, oldest first. Present on database-backed bundles. */
   readonly checklist?: readonly ChecklistEvent[];

@@ -7,7 +7,6 @@ import { TAB, TAB_ROW, TabMarker } from "@/components/ui/tabs";
 import type { Task, TaskDetail } from "@/data/types";
 import { relatedListsOf } from "./related-lists";
 import { panelEntry, toggleReaderPanel, useReaderPanel, type ReaderPanelKind } from "./reader-panel";
-import { useTaskDeliverables } from "./DeliverableFrame";
 import { useViewStore, type ReaderPane } from "@/state/view-store";
 import { useReaderIndex } from "@/data/queries";
 
@@ -68,8 +67,7 @@ export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane }:
     entries.observe(box, { childList: true });
     return () => { entries.disconnect(); observer.disconnect(); };
   }, []);
-  // Count the deliverables on the sheet.
-  const deliverableCount = useTaskDeliverables(detail?.id).data?.length ?? 0;
+  const deliverableCount = detail?.deliverableCount;
   const mounted = useRef(false);
   useLayoutEffect(() => {
     const first = !mounted.current;

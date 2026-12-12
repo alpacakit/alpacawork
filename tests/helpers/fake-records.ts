@@ -36,7 +36,7 @@ export const returned = (id: string, toTaskId: string, fields: Partial<StoredRet
 export function bundle(of: ControlTask, parts: Partial<Omit<TaskBundle, 'task'>> = {}): TaskBundle {
   return { task: of, placements: [], runs: [], resultStates: new Map(), headRunIds: new Map(), requests: [], returns: [],
     waitCycles: [], inputs: { uncertain: new Map(), closed: new Set() }, after: [], dialogues: [], answerTexts: {},
-    requestedByUser: null, files: [], ...parts };
+    requestedByUser: null, deliverableCount: 0, files: [], ...parts };
 }
 
 /** What the bundles alone do not say: the coordinator's links, the History references and the schema users. */
