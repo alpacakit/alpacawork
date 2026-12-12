@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { taskFileUrl } from "@/data/task-file-url";
-import type { TaskFile } from "@/domain/task-files";
 import { cn } from "@/lib/utils";
 
 export const isHtml = (name: string) => /\.html$/i.test(name);
@@ -15,7 +13,7 @@ const MAX_HEIGHT = 6000;
  * policy and a first script that says the page's height; the frame takes that height so the page reads as one scroll.
  * Answers are not taken from the page: they are given on the question's card.
  */
-export function HtmlFrame({ taskId, file, className }: { taskId: string; file: TaskFile; className?: string }) {
+export function HtmlFrame({ url, name, className }: { url: string; name: string; className?: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(FIRST_HEIGHT);
   useEffect(() => {
@@ -27,8 +25,7 @@ export function HtmlFrame({ taskId, file, className }: { taskId: string; file: T
     addEventListener("message", onMessage);
     return () => removeEventListener("message", onMessage);
   }, []);
-  const url = taskFileUrl(taskId, file.name, file.revision);
-  return <iframe ref={frame} data-html-frame={file.name} title={file.name} src={`${url}${url.includes("?") ? "&" : "?"}frame=1`}
+  return <iframe ref={frame} data-html-frame={name} title={name} src={`${url}${url.includes("?") ? "&" : "?"}frame=1`}
     sandbox="allow-scripts" referrerPolicy="no-referrer"
     className={cn("block w-full rounded-md border border-line bg-paper", className)} style={{ height }} />;
 }

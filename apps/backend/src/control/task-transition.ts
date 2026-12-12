@@ -1,3 +1,4 @@
+import { resolveDeliverableText, resolveMarkdownFields } from './deliverable-markdown.js';
 import { captureChecklistSubmission } from './checklist-events.js';
 import { autoAdoptChildren } from './result-decisions.js';
 import { touch } from '@alpacawork/db';
@@ -355,6 +356,14 @@ export class TaskTransition {
     for (const change of next.values()) {
       if (openQuestions(change.meta.log).length + Number(change.meta.baseState === 'waiting') > 1)
         throw new Error(`Reply-wait invariant violated on ${change.task.id}`);
+      const db = read.tx.store.connection;
+      const pin = (text: string) => resolveDeliverableText(db, change.task.id, text);
+      for (const entry of change.meta.log.slice(change.task.meta.log.length)) {
+        if (entry.description) entry.description = pin(entry.description);
+        if (entry.decide) entry.decide = resolveMarkdownFields(entry.decide, pin);
+      }
+      if (change.texts) change.texts = new Map(Array.from(change.texts, ([id, text]) => [id, pin(text)]));
+      if (change.values) resolveMarkdownFields(change.values, text => resolveDeliverableText(db, change.task.id, text, false));
       change.meta.version = change.task.meta.version + 1n;
     }
     saveChanges(read, changes, next, after, cause);

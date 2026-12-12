@@ -65,7 +65,7 @@ export function fileDocument(path: string, text: string | null, drawn?: DrawnFil
 function Drawn({ reading, drawn: { task, file, onFollow }, text }: { reading: "document" | "page" | "table"; drawn: DrawnFile; text: string }): ReactNode {
   if (reading === "document") return <div className="@container px-4 narrow:px-3"><div data-file-prose="" className={COLUMN.body}>
     <MarkdownFile text={text} task={task} sourceFile={file.name} onFollow={onFollow} /></div></div>;
-  return <div className="px-4 narrow:px-3">{reading === "page" ? <HtmlFrame taskId={task.id} file={file} />
+  return <div className="px-4 narrow:px-3">{reading === "page" ? <HtmlFrame url={taskFileUrl(task.id, file.name, file.revision)} name={file.name} />
     : <DelimitedFile taskId={task.id} file={file} url={taskFileUrl(task.id, file.name, file.revision)} />}</div>;
 }
 

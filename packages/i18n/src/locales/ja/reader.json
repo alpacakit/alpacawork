@@ -1,4 +1,20 @@
 {
+  "deliverable": {
+    "launchModel": "起動時のモデル",
+    "tokenCounts": "トークンの合計・観測分・未割り当て分",
+    "runVersions": "この実行で足した版",
+    "import": "移した版",
+    "person": "人が足した版",
+    "whole": "全体",
+    "change": "変えた所",
+    "compare": "並べる",
+    "production": "作り方",
+    "open": "開く",
+    "latest": "最新は @{{n}}",
+    "added": "この版で足した",
+    "removed": "この版で外した",
+    "noVersion": "まだ版がありません"
+  },
   "answer": {
     "chosen": "選択済み",
     "other": "それ以外",
@@ -102,7 +118,7 @@
     "unfold": "{{title}}の下を開く"
   },
   "files": {
-    "all": "成果物",
+    "all": "タスクのファイル",
     "copyLink": "リンクをコピー",
     "copyPath": "パスをコピー",
     "documents": "文書",
@@ -118,7 +134,7 @@
     "images": "画像",
     "inFolder": "{{folder}} の中",
     "media": "画像・動画・音声",
-    "onlyWork": "成果物はまだありません。",
+    "onlyWork": "作業フォルダの外にファイルはありません。",
     "onlyWorkHint": "担当の作業ファイルは「作業ファイル」にあります。",
     "otherIn": "{{folder}} フォルダのその他",
     "otherMedia": "その他の画像・動画・音声",

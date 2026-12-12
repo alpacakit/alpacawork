@@ -8,7 +8,7 @@
  */
 import { fileFormat, type FileMediaKind } from './file-formats.js';
 
-type Written = { readonly fence: readonly string[] } | { readonly file: FileMediaKind };
+type Written = { readonly fence: readonly string[] } | { readonly file: FileMediaKind } | { readonly scheme: string };
 type EmbedRule = { readonly written: Written; readonly gallery: boolean; readonly report: boolean };
 
 export const EMBEDS = {
@@ -16,6 +16,7 @@ export const EMBEDS = {
   diffFence: { written: { fence: ['diff', 'patch'] }, gallery: false, report: false },
   /** ```mermaid: a diagram, in the gallery as a picture. */
   diagram: { written: { fence: ['mermaid'] }, gallery: true, report: false },
+  deliverable: { written: { scheme: 'deliverable:' }, gallery: false, report: true },
   image: { written: { file: 'image' }, gallery: true, report: true },
   video: { written: { file: 'video' }, gallery: true, report: true },
   audio: { written: { file: 'audio' }, gallery: true, report: true },
