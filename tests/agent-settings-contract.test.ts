@@ -33,7 +33,7 @@ for (const id of BUILTIN_ADAPTER_IDS) test(`adapter ${id}: valid detached initia
 });
 test('omitted settings follow the adapter, explicit lists replace defaults, and exclusions apply only to optional choices', () => {
   const codex = agentSettingSchemaFor('codex').parse({});
-  assert.deepEqual(codex.params, { model: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
+  assert.deepEqual(codex.params, { model: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
     effort: ['high', 'low', 'medium', 'xhigh', 'max', 'ultra'], fast: ['-', 'fast'] });
   assert.deepEqual(codex.env, ['OPENAI_API_KEY']);
   assert.deepEqual(agentSettingSchemaFor('codex').parse({ params: { model: ['custom-model'] } }).params,

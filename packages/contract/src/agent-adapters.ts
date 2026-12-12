@@ -86,16 +86,16 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
   },
   // `agents.enabled=false` leaves out Codex's own subagents, as `--disallowedTools` does for Claude.
   codex: bridge('codex', {
-    model: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
+    model: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
     effort: ['high', 'low', 'medium', 'xhigh', 'max', 'ultra'], fast: ['-', 'fast'],
   }, '[-m {model}] [-c model_reasoning_effort={effort}] [-c service_tier={fast}] -c agents.enabled=false -s danger-full-access -o {result}',
   '[-m {model}] [-c model_reasoning_effort={effort}] [-c service_tier={fast}] -c agents.enabled=false -s danger-full-access resume -o {result} -- {session}',
   'https://learn.chatgpt.com/docs/cli/reference', ['OPENAI_API_KEY'], ['CODEX_HOME'],
   { auth: { args: ['login', 'status'], ready: 0, signedOut: 1, nextAction: 'codex login' }, limits: true,
     compaction: { instructions: false, needsModel: false },
-    // The usable context windows in Codex 0.170.0, after reserved headroom (`modelContextWindow`).
+    // The usable context windows in Codex 0.177.3, after reserved headroom (`modelContextWindow`).
     contextDefaults: {
-      'gpt-6.2-sol': { window: 475_000 }, 'gpt-6.2-astra': { window: 258_400 },
+      'gpt-6.2-sol': { window: 475_000 }, 'gpt-6.3-astra': { window: 258_400 }, 'gpt-6.2-astra': { window: 258_400 },
       'gpt-6.1-terra': { window: 475_000 }, 'gpt-6-luna': { window: 258_400 },
     } }),
   // Grok 4.7 defaults to high; leave room for the CLI's configured effort.
