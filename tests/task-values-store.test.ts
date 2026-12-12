@@ -74,7 +74,7 @@ test('values before the Task existed or before versions were kept are not known,
 
 test('a write checked against the schema keeps unsent fields and refuses with issues at the wrong value', () => {
   const catalog = readFieldCatalog(database()), schema = { fields: DEFAULT_SCHEMA, from: null };
-  assert.deepEqual(patchedValues('T2', { goal: 'g', notes: 'n' }, { notes: null, pr: ['u'] }, schema, catalog), { goal: 'g', pr: ['u'] });
+  assert.deepEqual(patchedValues('T2', { goal: 'g', notes: 'n' }, { notes: null, policy: ['Review changes'] }, schema, catalog), { goal: 'g', policy: ['Review changes'] });
   assert.throws(() => patchedValues('T2', {}, { policy: ['x'.repeat(801)] }, schema, catalog),
     (error: { reason?: { kind: string }; issues?: { path: string }[] }) =>
       error.reason?.kind === 'values_invalid' && error.issues?.[0]?.path === 'policy.0');
