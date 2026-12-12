@@ -11,6 +11,7 @@ export function useDeliverableRead<T>(schema: z.ZodType<T>, params: Record<strin
   const root = useWorkspaceInfo(info => info.root);
   const search = new URLSearchParams(params).toString();
   return useQuery({ queryKey: ["deliverables", root, search, params.task ?? null], enabled: enabled && !!root,
+    staleTime: params.version ? Infinity : 0,
     queryFn: ({ signal }) => api.request(commandRoute("deliverable/get") + "?" + search, schema, signal) });
 }
 export function useTaskDeliverables(task?: string) {
