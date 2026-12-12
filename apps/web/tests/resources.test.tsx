@@ -344,7 +344,7 @@ test("a patch reads again only what it made old, and each keeps what it shows wh
   const value = tree({ tasks: [dto(), dto({ id: "T2", path: "tasks/T2", title: "Two" })] });
   const index = indexOf(value);
   fixtureReceipt(indexKey, index);
-  const window = { pages: [{ events: [], nextBefore: null }], pageParams: [null] };
+  const window = { pages: [{ events: [], nextBefore: null, live: null }], pageParams: [null] };
   const strip = (lane: string) => resources.timelineLane(index.root, lane, "from", "to").queryKey;
   const held = {
     view1: [resources.taskView(index.root, "T1").queryKey, viewsOf(value)[0]],

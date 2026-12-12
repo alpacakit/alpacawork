@@ -6,7 +6,6 @@ import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { cn } from "@/lib/utils";
 import { formatClock } from "@/domain/time";
-import { usePrefetch } from "@/data/prefetch";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { followTask } from "@/features/coordinator/follow-task";
 import { HISTORY_INSET } from "@/features/reader/DayHead";
@@ -25,11 +24,10 @@ export function RunTasks({ run, inline }: { run: Pick<Run, "tasks">; inline?: bo
 
 function RunTask({ task, inline }: { task: Run["tasks"][number]; inline?: boolean }) {
   const { t } = useTranslation("automations");
-  const prefetch = usePrefetch(task.id);
   const state = useMadeTaskState(task);
   const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(task.id, () => followTask(task.id), { opens: true });
   return <span className={cn("min-w-0 text-xs text-muted", inline ? "ms-1 whitespace-nowrap" : "mt-0.5 flex items-baseline gap-x-1.5")}>
-    <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 flex-none text-xs tabular-nums" {...prefetch} {...trigger}>{task.id}</Button>
+    <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 flex-none text-xs tabular-nums" {...trigger}>{task.id}</Button>
     {!inline && task.title && <span dir="auto" className="min-w-0 truncate text-ink">{task.title}</span>}
     {state && <>
       <span aria-hidden="true" className="flex-none text-muted">{inline ? " " : t("join").trim()}</span>

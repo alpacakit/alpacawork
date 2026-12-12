@@ -342,6 +342,11 @@ export function requiredVersion(index: ProjectedIndexDTO, key: QueryKey): number
   const versions = index.requiredPv[resource.kind] as Record<string, number>;
   return resource.ids.reduce((newest, id) => Math.max(newest, versions[id] ?? 0), 0);
 }
+/** A projected read must come from the version the index requires or a later one. */
+export function meetsRequiredVersion(index: ProjectedIndexDTO, key: QueryKey, sourcePv: number): boolean | undefined {
+  const required = requiredVersion(index, key);
+  return required === undefined ? undefined : sourcePv >= required;
+}
 /**
  * Dependency evidence, not another copy of data: what a read's freshness depends on, compared as it moves.
  * A projected resource's is its required version; no wall-clock freshness rule.
@@ -689,11 +694,8 @@ function evaluateReadAgainstIndex(index: ProjectedIndexDTO | undefined, read: Re
     const marker = readMarker(index, read.key), revision = (read.data as { revision: string | null }).revision;
     return result(revision === proof.marker && (revision === marker || proof.precedingMarker !== undefined && marker === proof.precedingMarker) ? 'current' : 'unverified');
   }
-  // One rule for every projected resource: within this generation, a read made from the version its resource
-  // requires, or a later one, is current; any other is read again.
-  const required = requiredVersion(index, read.key);
-  if (required === undefined) return result('invalid');
-  const fresh = proof.sourcePv >= required;
+  const fresh = meetsRequiredVersion(index, read.key, proof.sourcePv);
+  if (fresh === undefined) return result('invalid');
   const id = readTaskId(read.key);
   if (id && index.staleIds.includes(id)) return result('unverified');
   if (kind === 'task') {

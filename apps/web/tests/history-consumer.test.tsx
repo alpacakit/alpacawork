@@ -20,7 +20,6 @@ function historyChanged(pv: number) {
   const index = queryClient.getQueryData<ProjectedIndexDTO>(indexKey)!;
   receivePatch(queryClient, { rev: index.rev + 1, generation: index.generation, sourcePv: pv as never,
     tasks: { upsert: [], remove: [] }, placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
-    workingTurns: keyed,
     counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
     requiredPv: { view: keyed, files: keyed, history: { upsert: { T1: pv as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {} } satisfies IndexPatchDTO);
 }
@@ -33,7 +32,7 @@ test("the real report consumer keeps its older row and renders updates from both
     at: `2026-09-24T09:0${minute}:00Z` }));
   /** The window from version `pv`: the given records, newest first. */
   const page = (pv: number, ...events: TaskHistoryDTO["events"]) => ({ generation: "a", sourcePv: pv, events, hasOlder: false,
-    oldestKey: historyCursor(events.at(-1)!) });
+    live: null, oldestKey: historyCursor(events.at(-1)!) });
   const calls: ((response: Response) => void)[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(resolve => calls.push(resolve)));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
@@ -69,7 +68,7 @@ test("the real report consumer uses the window's order for same-time mixed kinds
   vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const rows = () => [...document.querySelectorAll("[data-report-key]")].map(row => row.getAttribute("data-report-key"));
-  const window = { events: records, nextBefore: null };
+  const window = { events: records, nextBefore: null, live: null };
   act(() => queryClient.setQueryData(key, { pages: [window], pageParams: [null] }));
   await waitFor(() => expect(rows()).toEqual(["log:T2:aA", "log:T1:a_", "request:aB", "log:T1:Z", "log:T1:Ab"]));
   const late = { ...records[1]!, id: "aZ", title: "Late supplement" };

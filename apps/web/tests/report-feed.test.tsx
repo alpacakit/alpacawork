@@ -1,8 +1,9 @@
 import { snapshotJson, SERVED } from './conversation-fixture';
+import { serverPatch } from './receipt-fixture';
 import { setConversationState } from './conversation-fixture';
 import { beforeAll, afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { recordNotes } from "./time-history-fixture";
-import { Profiler } from "react";
+import { Profiler, type ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { firstReportMedia, reportDisplay, reportEvent, reportTone } from "../src/domain/report-events";
@@ -23,9 +24,10 @@ import { TaskAbout } from "../src/features/reader/TaskAbout";
 import { at, decideItem, dto, historyFixture, indexOf, logEntry, questionFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall , valuesView } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
 import { receivePatch, resources } from "../src/data/resources";
-import { moveHistoryToLatest } from "../src/data/history-resource";
-import { turnResources, recordStreamedTurns, useStreamedTurn, useTaskStreamedTurns } from "../src/data/turns";
-import { historyCursor } from "@alpacawork/contract";
+import { LiveReaderPeopleContext, useLiveReaderPeople } from "../src/data/queries";
+import { readIndex } from "../src/data/read-model";
+import { turnResources } from "../src/data/turns";
+import { historyCursor, type TurnWork } from "@alpacawork/contract";
 /** Where a jump in the column goes: the row it brings into view (the glide itself is scroll-report's). */
 const jump = vi.hoisted(() => ({ to: (_target: HTMLElement, _block?: string) => {} }));
 /** Steps as the server lists them once the lead's row is opened. */
@@ -57,7 +59,7 @@ test("live updates keep an older report mounted while History refreshes", async 
   const data = screenData(value);
   const index = indexOf(value);
   const key = resources.history(index.root, "T1").queryKey;
-  const page = { events: historyFixture([{ id: "Lolder", kind: "comment", title: "Older report" }]), nextBefore: null };
+  const page = { events: historyFixture([{ id: "Lolder", kind: "comment", title: "Older report" }]), nextBefore: null, live: null };
   let release: ((response: Response) => void) | undefined;
   const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(resolve => { release = resolve; }));
   const phases: string[] = [];
@@ -73,17 +75,124 @@ test("live updates keep an older report mounted while History refreshes", async 
   const keyed = { upsert: {}, remove: [] };
   act(() => receivePatch(queryClient, { rev: index.rev + 1, generation: index.generation, sourcePv: 1 as never,
     tasks: { upsert: [{ ...index.tasks[0]!, hash: "b".repeat(64) }], remove: [] }, placements: { upsert: [], remove: [] },
-    runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] }, workingTurns: keyed, counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
+    runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] }, counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
     requiredPv: { view: keyed, files: keyed, history: { upsert: { T1: 1 as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {} }));
   expect(row.isConnected).toBe(true);
   expect(document.querySelector('[data-report-key="log:T1:Lolder"]')).toBe(row);
   expect(phases.filter(phase => phase === "mount")).toHaveLength(1);
   await waitFor(() => expect(fetcher).toHaveBeenCalled());
-  release!(new Response(snapshotJson({ generation: "a", sourcePv: 1, events: page.events, hasOlder: false, oldestKey: historyCursor(page.events[0]!) })));
+  release!(new Response(snapshotJson({ generation: "a", sourcePv: 1, events: page.events, hasOlder: false, live: null, oldestKey: historyCursor(page.events[0]!) })));
   await waitFor(() => expect(queryClient.getQueryState(key)?.fetchStatus).toBe("idle"));
   expect(document.querySelector('[data-report-key="log:T1:Lolder"]')).toBe(row);
   fetcher.mockRestore();
 });
+function LiveReportFeed(props: ComponentProps<typeof ReportFeed>) {
+  return <LiveReaderPeopleContext value={useLiveReaderPeople(props.task.id)}><ReportFeed {...props} /></LiveReaderPeopleContext>;
+}
+
+test("the working card hands off to finished work details without a blank paint", async () => {
+  queryClient.clear();
+  const turnKey = "D1";
+  const events = historyFixture([
+    { id: "L1", kind: "comment", title: "Earlier report" },
+    { id: turnKey, kind: "dialogue", title: "Check the parser", turn: { key: turnKey, part: "ask" } },
+  ]);
+  const head = { from: at, to: null, seats: 1, version: "v1", live: true, reasons: [] };
+  const words = "The requested check passed";
+  const work: TurnWork = {
+    version: head.version, ms: 500, toResult: true, tokens: null, notes: [], working: [], verdicts: [],
+    seats: [{ key: "owner", role: "owner", task: "T1", title: null, agent: "codex", modelId: null, effort: null, agents: 1,
+      ms: 500, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null }],
+    jobs: [{ id: "R1", seat: "owner", asker: null, request: null, requests: [],
+      report: { run: "R1" as never, at, words, more: false, failure: null }, ending: null,
+      verdicts: [], runs: ["R1" as never], skills: [], mcp: [], conversation: [], placed: null }],
+  };
+  const values = { placements: [workingPlacement("P1")], history: { T1: events } };
+  const active = tree({ ...values, runs: [run("R1", { state: "running", endedAt: null })] });
+  const base = screenData(active), index = indexOf(active);
+  const key = resources.history(index.root, "T1").queryKey;
+  const detailKey = turnResources.work(index.root, "T1", turnKey).queryKey;
+  const before = { ...base, seed: () => {
+    base.seed();
+    queryClient.setQueryData(key, { pages: [{ events, nextBefore: null, turns: { [turnKey]: head }, live: { key: turnKey, head, work } }], pageParams: [null] });
+  } };
+  let reply: ((answer: Response) => void) | undefined;
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(input => String(input).includes("/api/task/history")
+    ? new Promise(resolve => { reply = resolve; }) : new Promise(() => {}));
+  onTestFinished(() => fetch.mockRestore());
+  const afterCard: string[] = [];
+  let watching = false;
+  const workDetail = () => document.querySelector(`[data-work-row="${turnKey}"] [data-turn-work-head]`);
+  const view = (data: typeof base) => <TestWorkspace data={data}><Profiler id="history" onRender={() => {
+    if (watching && !document.querySelector("[data-working-row]")) afterCard.push(workDetail() ? "work" : "blank");
+  }}><LiveReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></Profiler></TestWorkspace>;
+  const { container } = render(view(before));
+  const card = container.querySelector("[data-working-row]");
+  const report = container.querySelector('[data-report-key="log:T1:L1"]');
+  expect(card).not.toBeNull();
+  expect(report).not.toBeNull();
+  await waitFor(() => expect(queryClient.getQueryState(detailKey)?.fetchStatus).toBe("fetching"));
+
+  const patch = serverPatch(index, [], { view: ["T1"], history: ["T1"] });
+  patch.runs.remove = ["R1"];
+  watching = true;
+  act(() => receivePatch(queryClient, patch));
+  await waitFor(() => expect(reply).toBeDefined());
+  expect(container.querySelector("[data-working-row]")).toBe(card);
+  expect(container.querySelector("[data-working-row] [data-working-person]")).not.toBeNull();
+
+  reply!(new Response(snapshotJson({ generation: index.generation, sourcePv: patch.sourcePv, events,
+    turns: { [turnKey]: { ...head, version: "v2", live: false } }, live: null, oldestKey: historyCursor(events.at(-1)!), hasOlder: false })));
+  await waitFor(() => expect(container.querySelector("[data-working-row]")).toBeNull());
+  expect(afterCard[0]).toBe("work");
+  expect(container.querySelector("[data-turn-work-wait]")).toBeNull();
+  expect(container.querySelector('[data-report-key="log:T1:L1"]')).toBe(report);
+  expect(queryClient.getQueryState(detailKey)).toMatchObject({ fetchStatus: "fetching", data: undefined });
+  fireEvent.click(workDetail()!);
+  expect(container.querySelector(`[data-work-row="${turnKey}"]`)?.textContent).toContain(words);
+});
+
+test("a Run still working shows its latest note while History catches up with a Run that finished", async () => {
+  queryClient.clear();
+  onTestFinished(() => queryClient.clear());
+  const events = historyFixture([{ id: "L1", kind: "comment", title: "Earlier report" }]);
+  const values = { placements: [workingPlacement("P1"), workingPlacement("P2")], history: { T1: events } };
+  const first = run("R1", { state: "running", endedAt: null });
+  const second = run("R2", { placementId: "P2", state: "running", endedAt: null, activity: note("Checking the output") });
+  const active = tree({ ...values, runs: [first, second] });
+  const before = screenData(active), index = indexOf(active);
+  const key = resources.history(index.root, "T1").queryKey;
+  let reply: ((answer: Response) => void) | undefined;
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(input => String(input).includes("/api/task/history")
+    ? new Promise(resolve => { reply = resolve; }) : new Promise(() => {}));
+  onTestFinished(() => fetch.mockRestore());
+  const view = (data: typeof before) => <TestWorkspace data={data}>
+    <LiveReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
+  </TestWorkspace>;
+  const { container } = render(view(before));
+  const firstRow = container.querySelector('[data-working-run="R1"]');
+  const secondNote = () => container.querySelector('[data-working-run="R2"] [data-working-note]')?.textContent;
+  expect(firstRow).not.toBeNull();
+  expect(secondNote()).toBe("Checking the output");
+
+  const patch = serverPatch(index, [], { view: ["T1"], history: ["T1"] });
+  patch.runs.remove = ["R1"];
+  act(() => receivePatch(queryClient, patch));
+  await waitFor(() => expect(reply).toBeDefined());
+  const activity = index.runs.find(run => run.id === "R2")!.activity!;
+  const next = serverPatch(readIndex(queryClient)!, []);
+  next.runs.activity = { R2: { ...activity, note: { at, text: "Found the mismatch" } } };
+  act(() => receivePatch(queryClient, next));
+  await waitFor(() => expect(secondNote()).toBe("Found the mismatch"));
+  expect(container.querySelector('[data-working-run="R1"]')).toBe(firstRow);
+
+  reply!(new Response(snapshotJson({ generation: index.generation, sourcePv: patch.sourcePv,
+    events, live: null, oldestKey: historyCursor(events[0]!), hasOlder: false })));
+  await waitFor(() => expect(queryClient.getQueryState(key)?.fetchStatus).toBe("idle"));
+  await waitFor(() => expect(container.querySelector('[data-working-run="R1"]')).toBeNull());
+  expect(secondNote()).toBe("Found the mismatch");
+});
+
 /** For one test; the language goes back after it. */
 async function inEnglish() {
   const was = i18n.language;
@@ -275,7 +384,7 @@ test("a turn's work is the owner's row under its report, folded; it opens for an
     act(() => useViewStore.getState().setEvent(event));
     const base = screenData(tree({ tasks: [dto()], placements: [idle()], runs: [run("R9", { modelId: "opus", effort: "high" })] }));
     const data = { ...base, seed: () => { base.seed();
-      queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, turns: { D1: head } }], pageParams: [null] });
+      queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, live: null, turns: { D1: head } }], pageParams: [null] });
       queryClient.setQueryData(turnResources.work(base.info.root, "T1", "D1").queryKey, { work } as never); } };
     render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
     return () => document.querySelector<HTMLElement>('[data-turn-work="D1"]');
@@ -822,7 +931,7 @@ test("the work going on stands at the top of its turn, as the owner's row the re
   const head = { from: "2026-09-24T08:50:00Z", to: null, seats: 1, version: "1", live: true, reasons: [] };
   const base = screenData(tree({ placements: [workingPlacement("P1")], runs: [run("R1", { state: "running", endedAt: null, activity: note("lead words") })] }));
   const data = { ...base, seed: () => { base.seed();
-    queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, turns: { D1: head } }], pageParams: [null] }); } };
+    queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, live: null, turns: { D1: head } }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const card = await waitFor(() => document.querySelector<HTMLElement>("li[data-turn] li[data-working-row]")!);
   // Nothing of it stands over the turns: it is the top of its turn, and the reply under it, which passed your words on, was taken up by it.
@@ -1416,7 +1525,7 @@ test("a timeline over several days heads each day but today with a divider, its 
   ]);
   const base = screenData(tree({ tasks: [dto()] }));
   const key = resources.history(base.info.root, "T1").queryKey;
-  const data = { ...base, seed: () => { base.seed(); queryClient.setQueryData(key, { pages: [{ events, nextBefore: null }], pageParams: [null] }); } };
+  const data = { ...base, seed: () => { base.seed(); queryClient.setQueryData(key, { pages: [{ events, nextBefore: null, live: null }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const days = () => [...document.querySelectorAll("[data-day]")].map(day => ({
     head: day.querySelector("[data-day-head]")?.textContent ?? null,
@@ -1450,7 +1559,7 @@ test("a timeline of today only draws no day divider", async () => {
   ]);
   const base = screenData(tree({ tasks: [dto()] }));
   const key = resources.history(base.info.root, "T1").queryKey;
-  const data = { ...base, seed: () => { base.seed(); queryClient.setQueryData(key, { pages: [{ events, nextBefore: null }], pageParams: [null] }); } };
+  const data = { ...base, seed: () => { base.seed(); queryClient.setQueryData(key, { pages: [{ events, nextBefore: null, live: null }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   expect(document.querySelectorAll("[data-report-key] [data-rail-time]")).toHaveLength(2);
   expect(document.querySelector("[data-day-head]")).toBeNull();
@@ -1624,228 +1733,4 @@ test("while the next AI works, the report feed explains its takeover with the pr
   useViewStore.getState().openTask("T1", { reader: true });
   render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
   expect(document.querySelector("[data-working-took-over]")?.textContent).toContain("the model's usage limit");
-});
-
-test("a settled report stays open when turn detail arrives before the first History page", async () => {
-  queryClient.clear();
-  const value = tree({ tasks: [dto()] });
-  const data = screenData(value), index = indexOf(value);
-  const historyKey = resources.history(index.root, "T1").queryKey;
-  const turn = "D1", detailKey = turnResources.work(index.root, "T1", turn).queryKey;
-  const earlier = historyFixture([{ id: "L1", kind: "comment", title: "Existing history" }]);
-  const events = [...historyFixture([{ id: "D1", kind: "dialogue", title: "Check the catalog", turn: { key: turn, part: "ask" } }]), ...earlier];
-  const head = { from: events[0]!.at, to: null, seats: 1, version: "v11", live: false, reasons: [] };
-  const words = "The sample catalog is ready.";
-  const work = {
-    version: head.version, ms: 1000, toResult: true, tokens: null,
-    seats: [{ key: "o", role: "owner" as const, task: "T1", title: null, agent: "codex", modelId: null, effort: null, agents: 1, ms: 1000, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null }],
-    jobs: [{ id: "j11", seat: "o", asker: null, request: null, requests: [], runs: [], verdicts: [], conversation: [], placed: null,
-      report: { run: "R11", at: head.from, receivedAt: head.from, words, more: false, failure: null },
-      ending: null, skills: [], mcp: [] }],
-    notes: [], working: [], verdicts: [],
-  };
-  let latest = false;
-  let deliverHistory: (response: Response) => void = () => { throw new Error("History was not requested"); };
-  const initialHistory = new Promise<Response>(resolve => { deliverHistory = resolve; });
-  let deliverDetail: (response: Response) => void = () => { throw new Error("Turn detail was not requested"); };
-  vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
-    const url = String(input);
-    if (url.includes("/api/task/history")) return latest ? new Response(snapshotJson({
-      generation: index.generation, sourcePv: 11, events, turns: { [turn]: head },
-      hasOlder: false, oldestKey: historyCursor(earlier[0]!),
-    })) : initialHistory;
-    if (url.includes("/api/task/turns")) return new Promise(resolve => { deliverDetail = resolve; });
-    return new Promise(() => {});
-  });
-  function StreamedReport() {
-    const streamed = useStreamedTurn(index.root, "T1", turn, false);
-    return <output>{streamed ? "Holding report" : "Released report"}</output>;
-  }
-  const pendingHistory = { ...data, seed: () => { data.seed(); queryClient.removeQueries({ queryKey: historyKey }); } };
-  const { container } = render(<TestWorkspace data={pendingHistory}>
-    <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
-    <StreamedReport />
-  </TestWorkspace>);
-  await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/task/history"), expect.anything()));
-  expect(queryClient.getQueryData(historyKey)).toBeUndefined();
-
-  act(() => recordStreamedTurns(queryClient, index.root, 11, [["T1", { key: turn, head, work }]]));
-  const heading = container.querySelector<HTMLButtonElement>("[data-turn-work-head]");
-  expect(heading).not.toBeNull();
-  fireEvent.click(heading!);
-  expect(screen.getByText(words)).toBeTruthy();
-  await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/task/turns"), expect.anything()));
-
-  await act(async () => { deliverDetail(new Response(snapshotJson({ turns: { [turn]: work } }))); });
-  await waitFor(() => expect(queryClient.getQueryState(detailKey)?.status).toBe("success"));
-  expect(screen.getByText(words)).toBeTruthy();
-  expect(screen.getByText("Holding report")).toBeTruthy();
-
-  deliverHistory(new Response(snapshotJson({
-    generation: index.generation, sourcePv: 10, events: earlier, turns: {},
-    hasOlder: false, oldestKey: historyCursor(earlier[0]!),
-  })));
-  await screen.findByText("Existing history");
-  expect(screen.getByText(words)).toBeTruthy();
-  expect(screen.getByText("Holding report")).toBeTruthy();
-
-  latest = true;
-  act(() => moveHistoryToLatest(queryClient, index.root, "T1"));
-  await screen.findByText("Released report");
-  expect(screen.getByText(words)).toBeTruthy();
-  expect(container.querySelector("[data-turn-work-head]")).toBe(heading);
-  expect(heading?.getAttribute("aria-expanded")).toBe("true");
-  expect(screen.getByText("Check the catalog")).toBeTruthy();
-});
-
-test("deep link to the oldest of 65 turns hands off initial protection to the linked turn before evicting, and later History refetches do not re-enable whole-task protection", async () => {
-  queryClient.clear();
-  const value = tree({ tasks: [dto()] });
-  const data = screenData(value);
-  const index = indexOf(value);
-  const key = resources.history(index.root, "T1").queryKey;
-  const makeWork = (v: string, words: string) => ({
-    version: v, ms: 1000, toResult: true, tokens: 10,
-    seats: [{ key: "o", role: "owner" as const, task: "T1", title: null, agent: "codex", modelId: "m", effort: null, agents: 1, ms: 1000, tokens: 10, skills: [], mcp: [], anew: 0, compacted: 0, aim: null }],
-    jobs: [{ id: `j-${v}`, seat: "o", asker: null, request: null, requests: [], runs: [], verdicts: [], conversation: [], placed: null,
-      report: { run: `R-${v}` as never, at: "2026-01-01T00:01:00.000Z", receivedAt: "2026-01-01T00:01:00.000Z", words, more: false, failure: null },
-      ending: null, skills: [], mcp: [] }],
-    notes: [], working: [], verdicts: [],
-  });
-  const makeHead = (v: string, i: number) => ({
-    from: `2026-01-01T00:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`,
-    to: null, seats: 1, version: v, live: false, reasons: [],
-  });
-
-  // Build 65 turns where t-1 is the oldest turn and has a told deep-link address.
-  const turns: Record<string, ReturnType<typeof makeHead>> = {};
-  const events: ReturnType<typeof historyFixture> = [];
-  for (let i = 1; i <= 65; i++) {
-    const tKey = `log:T1:L${i}`;
-    turns[tKey] = makeHead(`v-${i}`, i);
-    const ev = historyFixture([{
-      id: `L${i}`, kind: "comment", title: `Turn ${i}`,
-      at: `2026-01-01T00:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`,
-    }])[0]!;
-    events.push({ ...ev, turn: { key: tKey, part: i === 1 ? "work" : "ask" } } as typeof ev);
-  }
-  // Oldest turn t-1 sits on page 2 (paginated History), matching the deep-link target.
-  const targetEvent = "log:T1:L1";
-  const newestFirst = [...events].reverse();
-  const page1Events = newestFirst.slice(0, 50);
-  const page2Events = newestFirst.slice(50);
-  const page1Turns = Object.fromEntries(page1Events.map(ev => [ev.turn!.key, turns[ev.turn!.key]!]));
-  const page2Turns = Object.fromEntries(page2Events.map(ev => [ev.turn!.key, turns[ev.turn!.key]!]));
-  const page1 = {
-    generation: index.generation, sourcePv: 65,
-    events: page1Events, turns: page1Turns, oldestKey: historyCursor(page1Events.at(-1)!), hasOlder: true, tasks: {},
-  };
-  const page2 = {
-    generation: index.generation, sourcePv: 65,
-    events: page2Events, turns: page2Turns, oldestKey: null, hasOlder: false, tasks: {},
-  };
-
-  const prevView = useViewStore.getState();
-  let releasePage1: ((response: Response) => void) | undefined;
-  let releasePage2: ((response: Response) => void) | undefined;
-  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (url.includes("/api/task/history") && url.includes("mode=latest") && !releasePage1) {
-      return new Promise(resolve => { releasePage1 = resolve; });
-    }
-    if (url.includes("/api/task/history") && url.includes("mode=older") && !releasePage2) {
-      return new Promise(resolve => { releasePage2 = resolve; });
-    }
-    return new Promise(() => {});
-  });
-  // Use a controllable IntersectionObserver so closed rows are not automatically treated as visible in viewport.
-  const origIO = globalThis.IntersectionObserver;
-  class IdleIO implements IntersectionObserver {
-    readonly root = null; readonly rootMargin = "0px"; readonly thresholds = [0];
-    observe() {} unobserve() {} disconnect() {} takeRecords() { return []; }
-  }
-  globalThis.IntersectionObserver = IdleIO as unknown as typeof IntersectionObserver;
-
-  const pendingHistoryData = { ...data, seed: () => { data.seed(); queryClient.removeQueries({ queryKey: key }); } };
-
-  try {
-    useViewStore.setState({ selected: "T1", event: targetEvent, reader: { ...prevView.reader, open: true, pane: "task", address: null } });
-
-    function Probe() {
-      const oldest = useStreamedTurn(index.root, "T1", "log:T1:L1", false);
-      const allT1 = useTaskStreamedTurns(index.root, "T1");
-      return <span data-probe>{`${oldest?.work.version ?? "evicted"}:${allT1.size}`}</span>;
-    }
-
-    const view = render(<TestWorkspace data={pendingHistoryData}>
-      <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
-      <Probe />
-    </TestWorkspace>);
-
-    // Populate 65 streamed turns for T1 while History is still loading (t-1 is oldest -> first eviction victim if unprotected).
-    act(() => {
-      for (let i = 1; i <= 65; i++) {
-        recordStreamedTurns(queryClient, index.root, i, [[
-          "T1", { key: `log:T1:L${i}`, head: turns[`log:T1:L${i}`]!, work: makeWork(`v-${i}`, `streamed body ${i}`) },
-        ]]);
-      }
-    });
-    expect(document.querySelector("[data-probe]")!.textContent).toBe("v-1:65");
-
-    // Deliver History page 1 (newest 50 turns; oldest linked turn L1 is still on page 2).
-    await waitFor(() => expect(releasePage1).toBeDefined());
-    await act(async () => {
-      releasePage1!(new Response(JSON.stringify(page1), {
-        status: 200, headers: { "Content-Type": "application/json" },
-      }));
-    });
-
-    // While ReportFeed fetches page 2 for the deep-linked turn, initial whole-task protection MUST stay on
-    // so the oldest linked turn L1 is NOT evicted before it can mount and claim its active pin.
-    await waitFor(() => expect(releasePage2).toBeDefined());
-    expect(document.querySelector("[data-probe]")!.textContent).toBe("v-1:65");
-
-    // Deliver History page 2 containing the oldest linked turn L1.
-    await act(async () => {
-      releasePage2!(new Response(JSON.stringify(page2), {
-        status: 200, headers: { "Content-Type": "application/json" },
-      }));
-    });
-
-    // Wait for ReportFeed to finish initial render + open the addressed turn.
-    await waitFor(() => {
-      const workRow = document.querySelector('[data-turn-work="log:T1:L1"]');
-      expect(workRow?.getAttribute("data-turn-work-shown")).toBe("true");
-    });
-
-    // The linked oldest turn L1 MUST have survived the handoff from initial whole-task protection to its active TurnWork pin,
-    // while unpinned turns were evicted down to 64.
-    expect(document.querySelector("[data-probe]")!.textContent).toBe("v-1:64");
-
-    // Trigger a later History refetch (history.isFetching becomes true while pending).
-    // Whole-task initial protection must NOT turn back on during this refetch!
-    const keyed = { upsert: {}, remove: [] };
-    act(() => receivePatch(queryClient, {
-      rev: index.rev + 1, generation: index.generation, sourcePv: 66 as never,
-      tasks: { upsert: [{ ...index.tasks[0]!, hash: "c".repeat(64) }], remove: [] },
-      placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
-      workingTurns: keyed, counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
-      requiredPv: { view: keyed, files: keyed, history: { upsert: { T1: 66 as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {},
-    }));
-    await waitFor(() => expect(queryClient.getQueryState(key)?.fetchStatus).toBe("fetching"));
-
-    // Record another task's turn (pv 67) while T1's History refetch is in flight:
-    // T1's unpinned turns must still be evictable so total stays bounded at 64 (T1 drops to 63, T2 keeps its turn).
-    act(() => {
-      recordStreamedTurns(queryClient, index.root, 67, [[
-        "T2", { key: "log:T2:L1", head: makeHead("v-t2", 1), work: makeWork("v-t2", "other task report") },
-      ]]);
-    });
-    expect(document.querySelector("[data-probe]")!.textContent).toBe("v-1:63");
-    view.unmount();
-  } finally {
-    globalThis.IntersectionObserver = origIO;
-    fetcher.mockRestore();
-    useViewStore.setState({ selected: prevView.selected, event: prevView.event, reader: prevView.reader });
-  }
 });

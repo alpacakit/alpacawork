@@ -33,7 +33,7 @@ test('History-only 403 withdraws History without revoking a valid Task view', as
   const view = resources.taskView(index.root, 'T1'), past = resources.history(index.root, 'T1');
   let denied = false;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async path => String(path).includes('/history')
-    ? denied ? new Response('', { status: 403 }) : Response.json({ ...served0, events: [], oldestKey: null, hasOlder: false })
+    ? denied ? new Response('', { status: 403 }) : Response.json({ ...served0, events: [], live: null, oldestKey: null, hasOlder: false })
     : Response.json(viewsOf(source).find(v => v.task.id === 'T1')));
   await client.fetchQuery(view); await client.fetchQuery(past);
   denied = true; await client.fetchQuery({ ...past, staleTime: 0 }).catch(() => {});

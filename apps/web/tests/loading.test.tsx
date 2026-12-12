@@ -1,36 +1,8 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { usePrefetch } from "../src/data/prefetch";
-import { readScheduler, startReadScheduler } from "../src/data/read-scheduler";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { Loadable } from "../src/components/ui/loadable";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
-
-test("a passing hover asks nothing; a held hover and touch ask the read scheduler for the Task", async () => {
-  vi.useFakeTimers();
-  const client = new QueryClient();
-  const stop = startReadScheduler(client);
-  const prefetch = vi.spyOn(readScheduler(client)!, "pointed");
-  function Probe() {
-    const handlers = usePrefetch("T1");
-    return <button {...handlers}>Open</button>;
-  }
-  render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>);
-  const button = screen.getByRole("button", { name: "Open" });
-  fireEvent.pointerEnter(button, { pointerType: "mouse" });
-  await act(async () => vi.advanceTimersByTimeAsync(99));
-  fireEvent.pointerLeave(button, { pointerType: "mouse" });
-  await act(async () => vi.advanceTimersByTimeAsync(200));
-  expect(prefetch).not.toHaveBeenCalled();
-  fireEvent.pointerEnter(button, { pointerType: "pen" });
-  await act(async () => vi.advanceTimersByTimeAsync(100));
-  expect(prefetch).toHaveBeenCalledTimes(1);
-  fireEvent.pointerDown(button, { pointerType: "touch" });
-  expect(prefetch).toHaveBeenCalledTimes(2);
-  expect(prefetch).toHaveBeenLastCalledWith("T1");
-  stop(); client.clear();
-});
 
 test("initial skeleton waits 150ms and gives way the moment the data arrives", async () => {
   vi.useFakeTimers();

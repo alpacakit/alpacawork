@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { windowBox, WindowWidthHandle } from "@/features/shell/docked-window";
 import { openTaskLink } from "@/state/bootstrap";
 import { closeReaderStep, isTurnSequenceNavigation } from "@/state/history-step";
-import { LiveReaderPeopleContext, ReaderPeopleScopeContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useTaskDetail, useTaskHistoryDisplay, useTaskRefreshing, useReaderTask, useWorkspaceInfo } from "@/data/queries";
+import { LiveReaderPeopleContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useTaskDetail, useTaskHistoryDisplay, useTaskRefreshing, useReaderTask, useWorkspaceInfo } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { historyWindowRefused, moveHistoryToLatest } from "@/data/history-resource";
 import { useQueryClient } from "@tanstack/react-query";
@@ -182,7 +182,7 @@ function TaskReader({ mode, overlapping, canDock }: { mode: ReaderMode; overlapp
   if (!open || !task) return <>
     {awaited && <ReadRetryContext value={retryReading}>
     <ReaderCardContext value={null}>
-    <ReaderPeopleScopeContext value={true}><ReaderStatusPeopleContext value={people}><ReaderFrame sheet={mode === "sheet"} whole={whole}><AwaitedSurface address={awaited} mode={mode} canDock={canDock} /></ReaderFrame></ReaderStatusPeopleContext></ReaderPeopleScopeContext>
+    <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={mode === "sheet"} whole={whole}><AwaitedSurface address={awaited} mode={mode} canDock={canDock} /></ReaderFrame></ReaderStatusPeopleContext>
     </ReaderCardContext>
     </ReadRetryContext>}{family}{sitting}</>;
 
@@ -277,7 +277,7 @@ function TaskReader({ mode, overlapping, canDock }: { mode: ReaderMode; overlapp
   return <>
     <ReadRetryContext value={retryReading}>
     <ReaderCardContext value={card}>
-    <ReaderPeopleScopeContext value={true}><ReaderStatusPeopleContext value={people}><ReaderFrame sheet={sheet} whole={whole}><OpeningForm value={formRef}>{surface}</OpeningForm></ReaderFrame></ReaderStatusPeopleContext></ReaderPeopleScopeContext>
+    <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={sheet} whole={whole}><OpeningForm value={formRef}>{surface}</OpeningForm></ReaderFrame></ReaderStatusPeopleContext>
     </ReaderCardContext>
     </ReadRetryContext>
     {family}
@@ -318,7 +318,7 @@ function ReaderSitting({ card, taskId, byHand }: { card: ReaderCard | null; task
   const shelf: Shelf | null = section === "review" || section === "held" ? section : null;
   const order = useReaderShelf(card, shelf);
   useMoveOn(order.waiting);
-  useReaderReads(order.waiting);
+  useReaderReads();
   useShowCard(card, shelf, byHand, order);
   return null;
 }

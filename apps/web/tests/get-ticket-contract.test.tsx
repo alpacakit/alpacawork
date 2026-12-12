@@ -48,7 +48,7 @@ test('initial no-old refusal in the final setData window restores the same error
   vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
     const query = readQuery(client, options.queryKey)!; ticket = readGetTicket(query);
     void query.promise!.then(() => { query.setState({ error, status: 'error' }); applyReadEvidence(client, { kind: 'refused', query }); });
-    return Promise.resolve(json({ generation: 'a', sourcePv: 0, events: [], oldestKey: null, hasOlder: false }));
+    return Promise.resolve(json({ generation: 'a', sourcePv: 0, events: [], live: null, oldestKey: null, hasOlder: false }));
   });
   await client.fetchQuery(options);
   const query = readQuery(client, options.queryKey)!;

@@ -941,10 +941,11 @@ test('one actual native recovery joins required settings/notices reads and conve
   const before = Object.fromEntries(paths.map(path => [path, fetcher.mock.calls.filter(([url]) => String(url) === path).length]));
   act(() => window.dispatchEvent(new Event('online')));
   await waitFor(() => expect(stream).not.toBe(old));
-  // Reads resume with the network, before the new stream opens; writes wait for it.
+  // Network reads can resume first. The feed is live once the server sends its initial index.
   expect(useConnection.getState().offline).toBe(false);
   await act(async () => stream.onopen(new Response('', { headers: { 'content-type': 'text/event-stream' } })));
-  await waitFor(() => expect(useConnection.getState().offline).toBe(false));
+  expect(useConnection.getState().state).toBe('connecting');
+  await send(served);
   await waitFor(() => expect(useConversation.getState().error).toBeNull());
   for (const path of paths) expect(fetcher.mock.calls.filter(([url]) => String(url) === path).length - before[path]!, path).toBe(1);
 });

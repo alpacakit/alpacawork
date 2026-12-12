@@ -85,7 +85,7 @@ async function openAt(url: string, data = feed()) {
 
 /** The part of a History window below the held one, as the server answers it: nothing older beyond it. */
 const olderWindow = (events: { at: string; taskId: string; id: string; kind: string }[]) => ({ generation: "a", sourcePv: 0, events,
-  hasOlder: false, oldestKey: events.length ? historyCursor(events.at(-1) as Parameters<typeof historyCursor>[0]) : null });
+  hasOlder: false, live: null, oldestKey: events.length ? historyCursor(events.at(-1) as Parameters<typeof historyCursor>[0]) : null });
 
 test("a URL's event opens that row, scrolls to it and flashes it, once", async () => {
   await openAt("/?task=T1&event=request:Q1");
@@ -149,7 +149,7 @@ test("an event in an older History page reads pages until it is found", async ()
     logEntry({ id: "Q1", kind: "request_accepted", at: instruction.submittedAt })] })], placements: [placement], requests: [older, instruction] }));
   const key = resources.history(data.info.root, "T1").queryKey;
   const seed = data.seed;
-  const first = { events: [answered(instruction)], nextBefore: "cursor" };
+  const first = { events: [answered(instruction)], nextBefore: "cursor", live: null };
   const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
     new Response(JSON.stringify(olderWindow([answered(older)])), { headers: { "content-type": "application/json" } }));
   onTestFinished(() => fetcher.mockRestore());
@@ -173,7 +173,7 @@ test("a failed older page stops the jump's reading and keeps the jump for the re
   onTestFinished(() => fetcher.mockRestore());
   let served = false;
   data.seed = () => { if (served) return; served = true; seed();
-    queryClient.setQueryData(key, { pages: [{ events: [answered(instruction)], nextBefore: "cursor" }], pageParams: [null] }); };
+    queryClient.setQueryData(key, { pages: [{ events: [answered(instruction)], nextBefore: "cursor", live: null }], pageParams: [null] }); };
   await openAt("/?task=T1&event=request:Q0", data);
   for (let i = 0; i < 5; i++) { await act(async () => { for (let j = 0; j < 5; j++) await Promise.resolve(); }); act(() => vi.advanceTimersByTime(250)); }
   expect(fetcher).toHaveBeenCalledTimes(1);
@@ -245,7 +245,7 @@ test('an old projected user question waits for History to reach its position, th
   const seed = data.seed;
   let seeded = false;
   data.seed = () => { if (seeded) return; seeded = true; seed(); queryClient.setQueryData(queryKey, {
-    pages: [{ events: historyFixture([{ id: 'Llatest', kind: 'comment', at: '2026-10-10T10:00:00Z', title: 'New report' }]), nextBefore: 'older' }], pageParams: [null],
+    pages: [{ events: historyFixture([{ id: 'Llatest', kind: 'comment', at: '2026-10-10T10:00:00Z', title: 'New report' }]), nextBefore: 'older', live: null }], pageParams: [null],
   }); };
   let answer!: (response: Response) => void;
   vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { answer = resolve; }));

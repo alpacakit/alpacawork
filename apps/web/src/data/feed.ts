@@ -1,13 +1,13 @@
 import { serverReadFacts, readScope } from './read-model';
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
-import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, streamedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
+import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, projectedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
 import { problemSchema } from "@alpacawork/contract/problem";
-import { discardReadResources, indexKey, liveRead, onReadEvent, readScopeEpoch, readStreamCursor, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
+import { discardReadResources, indexKey, onReadEvent, readScopeEpoch, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
 import { applyConnection, onBackInReach, useConnection } from "./connection";
 import { receiveServerFacts } from "../state/read-store";
 import { later } from "@/lib/later";
@@ -35,7 +35,7 @@ export const SILENT_STREAM_MS = INDEX_HEARTBEAT_MS * 2;
  * reading a large root answers late, and another try would only ask it to read again.
  */
 export const UNANSWERED_TRY_MS = INDEX_HEARTBEAT_MS;
-/** A patch that does not follow the held index: subscribe again, without resuming, for the whole index. */
+/** A patch that does not follow the held index: subscribe again for the whole index. */
 class Gap extends Error {}
 class UnreadableEvent extends ApiError {
   constructor(message: () => string) { super(message, "invalid_response"); }
@@ -52,8 +52,6 @@ export function useWorkspace() {
   };
   const failed = () => applyConnection((was) => ({ failures: was.failures + 1 }));
   const query = useQuery({ ...resources.index(), enabled: false });
-  // The next subscription asks for the whole index instead of the changes after the one held.
-  const whole = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
     // TanStack owns native events. Its default is online until the first event;
@@ -116,12 +114,11 @@ export function useWorkspace() {
       if (controller.signal.aborted || retired || !onlineManager.isOnline()) return false;
       let index: ProjectedIndexDTO | null;
       if (event === "index") {
-        const parsed = streamedIndexSchema.safeParse(value);
+        const parsed = projectedIndexSchema.safeParse(value);
         if (!parsed.success) throw invalid();
-        const { settledTurns, ...indexData } = parsed.data;
         applyingStream = true;
         try {
-          index = receiveStreamIndex(queryClient, indexData, settledTurns, connEpoch);
+          index = receiveStreamIndex(queryClient, parsed.data, connEpoch);
         } finally {
           applyingStream = false;
         }
@@ -144,38 +141,22 @@ export function useWorkspace() {
         if (!index) throw new Gap();
       }
       failures = 0;
-      expectWhole = false;
       followReceipt(Date.now());
       return true;
     };
-    // A normal reconnection resumes immediately once open; Gap and manual refresh wait for a full index event while
-    // still carrying the same-generation SSE cursor so the server includes settledTurns missed since that cursor.
-    let expectWhole = whole.current || !liveRead(queryClient);
-    whole.current = false;
     setServerBuild(null);
     setConnection({ state: "connecting", message: () => i18n.t("workspace.connecting") });
     async function run() {
-      // Always send Last-Event-ID strictly from the last applied SSE cursor (independent of HTTP /api/workspace/live).
-      connEpoch = readScopeEpoch(queryClient);
-      const initialCursor = readStreamCursor(queryClient);
-      let resuming = !expectWhole && !!initialCursor && !!liveRead(queryClient);
       await fetchEventSource("/api/events", {
         signal: controller.signal,
         openWhenHidden: true,
         // The library reads comments without telling; count every chunk the stream carries as heard.
-        // Also overwrite `last-event-id` from the last *applied* SSE cursor so a stream broken after an `id:` line
-        // or overtaken by an HTTP index never advances the reconnect cursor past unapplied SSE payloads.
         async fetch(input, init) {
           askedAt = Date.now();
           unanswered = 0;
           connEpoch = readScopeEpoch(queryClient);
-          const headers = new Headers(init?.headers);
-          const cursor = readStreamCursor(queryClient);
-          if (cursor) headers.set("last-event-id", `${cursor.generation}:${cursor.rev}`);
-          else headers.delete("last-event-id");
-          resuming = !expectWhole && !!cursor && !!liveRead(queryClient);
           let response: Response;
-          try { response = await fetch(input, { ...init, headers }); } finally { askedAt = null; }
+          try { response = await fetch(input, init); } finally { askedAt = null; }
           if (!response.ok || !response.body) return response;
           heardAt = Date.now();
           const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
@@ -183,7 +164,6 @@ export function useWorkspace() {
           }));
           return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
         },
-        headers: initialCursor ? { "last-event-id": `${initialCursor.generation}:${initialCursor.rev}` } : {},
         async onopen(response) {
           if (controller.signal.aborted || !onlineManager.isOnline()) return;
           if (!response.ok) {
@@ -199,11 +179,6 @@ export function useWorkspace() {
           )
             throw new ApiError(() => i18n.t("workspace.invalidStream"), "invalid_response");
           setServerBuild(response.headers.get(WEB_BUILD_HEADER));
-          // A resumed stream sends only what changed, which may be nothing: it is live once open.
-          if (resuming && !!liveRead(queryClient) && !controller.signal.aborted) {
-            failures = 0;
-            setConnection({ state: "live", message: liveMessage });
-          }
         },
         onmessage(event) {
           if (controller.signal.aborted || retired || !onlineManager.isOnline()) return;
@@ -211,7 +186,6 @@ export function useWorkspace() {
           let accepted = false;
           try {
             accepted = accept(event.event, JSON.parse(event.data));
-            if (accepted) resuming = true;
           } catch (error) {
             throw error instanceof ApiError || error instanceof Gap
               ? error
@@ -235,7 +209,7 @@ export function useWorkspace() {
         await run();
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (error instanceof Gap) { expectWhole = true; void connect(); return; }
+        if (error instanceof Gap) { void connect(); return; }
         try {
           retryTimer = setTimeout(() => void connect(), retry(error));
         } catch {
@@ -319,8 +293,7 @@ export function useWorkspace() {
     };
   }, [attempt, queryClient]);
   useEffect(() => {
-    // A refresh is the whole index, by a new subscription that does not resume (what a reload would read, the page kept),
-    // and every query on screen read again. A live feed already holds every change, so it is for a stream that may have
+    // A refresh waits for the new subscription's full index and the reads already on screen. It is for a stream that may have
     // gone quiet (a phone's sleep, a changed network) and for being sure; it ends when both are in, or says it failed.
     const refresh = () => {
       const before = useConnection.getState().wholes;
@@ -332,7 +305,6 @@ export function useWorkspace() {
         });
         const limit = setTimeout(() => done(false), REFRESH_LIMIT_MS);
       });
-      whole.current = true;
       setAttempt((value) => value + 1);
       const shown = (readScope(queryClient)?.anchored === false ? recoverReads(queryClient) : queryClient.refetchQueries({ type: "active" }, { throwOnError: true })).then(() => true, () => false);
       return Promise.all([index, shown]).then(([one, other]) => one && other);

@@ -678,14 +678,8 @@ export class ProjectedHistory {
    * The active turn of a working Task for the live working card, cached per History version so stdout-only activity
    * updates return without recomputing History or turn work.
    */
-  liveTurn(frame: PublishedFrame, id: string): LiveWorkingTurnDTO | undefined {
-    if (this.generation !== frame.generation) { this.orders.clear(); this.workAnswers.clear(); this.generation = frame.generation; }
-    if (isProject(frame, id)) return undefined;
-    const pv = frame.requiredPv.history[id] ?? 0;
-    const held = this.orders.get(id)?.turns;
-    if (held && held.pv === pv && held.live !== undefined) return held.live ?? undefined;
-    const order = this.turnOrder(frame, id);
-    if (!order.events.length) { order.live = null; return undefined; }
+  private liveTurn(order: TurnOrder, id: string): LiveWorkingTurnDTO | null {
+    if (order.live !== undefined) return order.live;
     const pick = (match: (run: NonNullable<TurnOrder['records']['turns'] extends Map<string, infer T> ? T : never>['jobs'][number]['run']) => boolean) => {
       for (let i = order.boundaries.boundaries.length - 1; i >= 0; i--) {
         const key = order.boundaries.boundaries[i]!.key;
@@ -701,21 +695,7 @@ export class ProjectedHistory {
     const found = pick(run => !!run && isWorkingTurnJobRun(order.records, run))
       ?? pick(run => !!run && isLiveTurnJobRun(order.records, run));
     order.live = found;
-    return found ?? undefined;
-  }
-
-  /**
-   * Synchronous snapshot of one turn's head and work, used once when a turn leaves workingTurns so history rows can
-   * display its final version immediately while /api/task/turns catches up.
-   */
-  turnSnapshot(frame: PublishedFrame, id: string, key: string): LiveWorkingTurnDTO | undefined {
-    if (this.generation !== frame.generation) { this.orders.clear(); this.workAnswers.clear(); this.generation = frame.generation; }
-    if (isProject(frame, id)) return undefined;
-    const order = this.turnOrder(frame, id);
-    const summary = this.turn(order, id, key);
-    if (!summary) return undefined;
-    const work = liveTurnWork(order.records, id, key, summary.head.version);
-    return work ? { key, head: summary.head, work } : undefined;
+    return found;
   }
 
   private turn(order: TurnOrder, id: string, key: string) {
@@ -756,8 +736,9 @@ export class ProjectedHistory {
     const window = historyWindow(all, request, event => order?.boundaries.parts.get(event)?.part === 'told');
     const turns: NonNullable<TaskHistoryWindowDTO['turns']> = Object.create(null);
     const bundle = frame.records.bundle(id), version = isProject(frame, id) ? undefined : checklistVersion(bundle?.checklist ?? [], bundle?.runs ?? []);
+    const live = order ? this.liveTurn(order, id) : null;
     const checklist = version === undefined ? {} : { checklist: version };
-    if (!window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns, ...checklist };
+    if (!window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns, live, ...checklist };
     const events = window.events.map((event): HistoryEvent => {
       if (!order) return event;
       const part = order.boundaries.parts.get(event)!;
@@ -775,7 +756,7 @@ export class ProjectedHistory {
     });
     const oldest = window.events.at(-1)?.at, newest = window.events[0]?.at;
     if (order) order.figures ??= runStatsVersions(frame.records, id, frame.generation);
-    return { generation: frame.generation, sourcePv: frame.pv, ...window, events, turns, ...order ? { figures: order.figures } : {}, ...checklist,
+    return { generation: frame.generation, sourcePv: frame.pv, ...window, events, turns, live, ...order ? { figures: order.figures } : {}, ...checklist,
       tasks: Object.fromEntries(bundles.map(bundle => [bundle.task.id, { title: bundle.task.meta.title, parentId: bundle.task.meta.parentId,
         ...(oldest && newest && bundle.placements.length ? { crew: historyCrew(bundle, oldest, newest) } : {}) }])) };
   }

@@ -24,7 +24,7 @@ function fixture(reports = true) {
     return read.detail && <><p>{String(read.detail.values.values.notes ?? "")}</p>{reports && <Feed />}</>;
   }
   const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => new Response(JSON.stringify(
-    String(url).includes('/task/history?') ? { generation: 'a', sourcePv: 0, events: value.history!.T1, hasOlder: false, oldestKey: historyCursor(value.history!.T1![0]!) } : view)));
+    String(url).includes('/task/history?') ? { generation: 'a', sourcePv: 0, events: value.history!.T1, hasOlder: false, live: null, oldestKey: historyCursor(value.history!.T1![0]!) } : view)));
   render(<TestWorkspace data={data}><Reader /></TestWorkspace>);
   return { index, view, fetcher, historyOptions };
 }

@@ -14,7 +14,7 @@ import { historyCursor } from '@alpacawork/contract';
 const page = (ids: string[], hasOlder: boolean) => {
   // Newest first: each later ID a minute older.
   const events = historyFixture(ids.map((id, at) => ({ id, kind: 'report' as const, title: id, at: `2026-09-24T09:${String(30 - (id === 'past' ? 10 : at)).padStart(2, '0')}:00Z` })));
-  return { ...served0, events, oldestKey: events.length ? historyCursor(events.at(-1)!) : null, hasOlder };
+  return { ...served0, events, live: null, oldestKey: events.length ? historyCursor(events.at(-1)!) : null, hasOlder };
 };
 
 test.each(['full', 'next'] as const)('a %s History flight across a cut preserves the same aggregate, then an anchored GET recovers', async mode => {

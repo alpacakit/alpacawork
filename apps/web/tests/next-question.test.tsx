@@ -7,8 +7,7 @@ import { useDirectWriteRecovery } from '../src/features/reader/recovery';
 import * as departureMotion from '../src/features/reader/departure';
 import { textDocument } from '../src/features/coordinator/editor/document';
 import { openInput } from '../src/state/open-input';
-import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
-import { readScheduler, startReadScheduler } from "../src/data/read-scheduler";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { userTurn } from "@alpacawork/contract";
@@ -214,17 +213,6 @@ test("the questions up next are those below the answered one, then those from th
   // A task not in the order at all: from the top.
   expect(upNext(["T1", "T2"], ["T1", "T2"], "T7")).toEqual(["T1", "T2"]);
   expect(upNext(["T1"], ["T1"], "T1")).toEqual([]);
-});
-
-test("a question in the middle reads ahead the two it goes on to, not the first two", async () => {
-  const stop = startReadScheduler(queryClient);
-  onTestFinished(stop);
-  const ahead = vi.spyOn(readScheduler(queryClient)!, "next");
-  show([1, 2, 3, 4, 5].map(at => waits(`T${at}`, at)), "T3");
-  await waitFor(() => expect(ahead).toHaveBeenCalled());
-  expect(ahead).toHaveBeenLastCalledWith(["T4", "T5"]);
-  // Nothing of them is drawn behind the reader.
-  expect(document.querySelector("[data-deck-card]")).toBeNull();
 });
 
 test('answering follows the updated home order while the reader stays open, then wraps and finishes', async () => {

@@ -31,7 +31,6 @@ import { cn } from "@/lib/utils";
 import { CONTAINERS, decodeEntities, htmlPieces, headingAnchor, htmlNodes, inlineNodes, nodeWords, type InlineNode } from "@/domain/markdown";
 /** Where a Markdown text's blocks go inside an HTML block that leaves folds or sections open: one list per open one, outermost first. */
 type Inners = ReactNode[][];
-import { usePrefetch } from "@/data/prefetch";
 import { resources } from "@/data/resources";
 import { PROSE_MEASURE } from "@/components/ui/prose";
 import { CapCentred } from "@/components/ui/text-mark";
@@ -647,12 +646,11 @@ function HtmlImage({ src, alt, width, height, align, title }: { src: string | nu
 /** A task reference shows the shared task card and follows the reference as useTaskCardOn says. */
 function TaskReference({ id, label, onFollow }: { id: string; label: ReactNode; onFollow: (id: string) => void }) {
   const root = useWorkspaceInfo((info) => info.root);
-  const prefetch = usePrefetch(id);
   const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(id, (from) => {
     if (from) followReference(from, id, () => onFollow(id));
     else onFollow(id);
   });
-  return <><Button ref={anchor} variant="ref" data-task-reference={id} {...prefetch}
+  return <><Button ref={anchor} variant="ref" data-task-reference={id}
     {...trigger}>{label}</Button>{card}</>;
 }
 

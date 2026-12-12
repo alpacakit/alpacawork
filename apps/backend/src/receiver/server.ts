@@ -518,7 +518,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (next.size) watchedRuns.set(id, next); else watchedRuns.delete(id);
       }
       if (runUpserts.length || runRemovals.length) watcher.updateRuns({ upsert: runUpserts, remove: runRemovals });
-      const event = full ? 'index' : 'patch', body = full ? projection.index(previous ? { generation: previous.generation, rev: projection.rev - 1 } : undefined) : frame.patch && JSON.stringify(frame.patch);
+      const event = full ? 'index' : 'patch', body = full ? projection.index() : frame.patch && JSON.stringify(frame.patch);
       if (body) for (const subscriber of streams) publish(subscriber, frame, projection.rev, event, body);
       queuePushObservation();
     } });
@@ -1124,9 +1124,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (res.destroyed) return;
         subscriber.open();
         streams.add(subscriber);
-        const sep = cursor ? cursor.lastIndexOf(':') : -1;
-        const after = cursor && sep > 0 ? { generation: cursor.slice(0, sep), rev: Number(cursor.slice(sep + 1)) } : undefined;
-        publish(subscriber, projection.current!, projection.rev, 'index', projection.index(after));
+        publish(subscriber, projection.current!, projection.rev, 'index', projection.index());
         return;
       }
       // Hono answers HEAD with the GET route; this service never registered HEAD, so keep it 404.

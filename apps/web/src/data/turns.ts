@@ -7,7 +7,6 @@ import { useConnection } from './connection';
 import type { z } from 'zod';
 import type { heldChecklistSchema, heldRunStatsSchema, heldTurnSchema } from './read-model';
 import { api, readResource } from './resources';
-export { assessStreamedTurn, clearStreamedTurns, pinHandoffTurn, reconcileStreamedTurn, recordStreamedTurns, resolveTurnWork, useHistoryRendered, useStreamedTurn, useTaskStreamedTurns, type StreamedTurn } from './streamed-turns';
 
 type Waiter = { turn: string; signal: AbortSignal; resolve: (work: TurnWork | null) => void; reject: (error: unknown) => void };
 /** Transport only: the turns asked for in the same turn of the loop go out as one read (the feed brings several into view at once). */

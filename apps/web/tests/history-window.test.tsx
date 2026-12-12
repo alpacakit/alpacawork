@@ -26,7 +26,7 @@ function server(initial: Event[]) {
   let hold = false;
   const newest = () => [...state.events].sort((a, b) => historyCursor(b).localeCompare(historyCursor(a)));
   const window = (events: Event[], hasOlder: boolean) => ({ generation: 'a', sourcePv: state.pv, events, hasOlder,
-    oldestKey: events.length ? historyCursor(events.at(-1)!) : null });
+    live: null, oldestKey: events.length ? historyCursor(events.at(-1)!) : null });
   const answer = (query: URLSearchParams): [unknown, number] => {
     const all = newest(), mode = query.get('mode');
     if (mode === 'older') {
@@ -88,7 +88,6 @@ const emptyKeyed = { upsert: {}, remove: [] };
 function patchOf(index: ProjectedIndexDTO, requiredPv: Partial<IndexPatchDTO['requiredPv']>): IndexPatchDTO {
   return { rev: index.rev + 1, generation: index.generation, sourcePv: Math.max(index.sourcePv + 1, ...Object.values(requiredPv).flatMap(each => Object.values(each.upsert))) as IndexPatchDTO['sourcePv'],
     tasks: { upsert: [], remove: [] }, placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
-    workingTurns: emptyKeyed,
     counts: { closed: emptyKeyed, home: emptyKeyed, tasks: emptyKeyed, children: emptyKeyed },
     requiredPv: { view: emptyKeyed, files: emptyKeyed, history: emptyKeyed, page: emptyKeyed, timeline: emptyKeyed, search: emptyKeyed, ...requiredPv } as IndexPatchDTO['requiredPv'],
     meta: {} };
@@ -292,7 +291,7 @@ test('when nothing is left from the held oldest event on, the window starts agai
 });
 
 test("the checklist's last event a read says stays with the window, and a wider read keeps the newest one", () => {
-  const read = (checklist: string) => ({ generation: 'g', sourcePv: 1, events: [], oldestKey: null, hasOlder: false, checklist }) as unknown as TaskHistoryWindowDTO;
+  const read = (checklist: string) => ({ generation: 'g', sourcePv: 1, events: [], live: null, oldestKey: null, hasOlder: false, checklist }) as unknown as TaskHistoryWindowDTO;
   const held = historyWindow(replaceHistory(read('5:1')))!;
   expect(held.checklist).toBe('5:1');
   expect(historyWindow(widenHistory(held, read('3:1')))?.checklist).toBe('5:1');

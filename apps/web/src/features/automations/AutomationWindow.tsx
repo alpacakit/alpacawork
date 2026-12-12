@@ -36,7 +36,6 @@ import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { useAutomationAct, useAutomationRuns, useAutomationVersions, useMadeTasksByAutomation, useShownAutomation, useVersionFiles } from "./data";
 import { clearFocusedRun, useFocusedRun } from "./open";
 import { followTask } from "@/features/coordinator/follow-task";
-import { usePrefetch } from "@/data/prefetch";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { DestinationRows } from "./Destinations";
 import { ReviewSummary } from "./ReviewSummary";
@@ -479,12 +478,11 @@ function MadeTasksSection({ automationId }: { automationId: string }) {
 
 function MadeTaskItem({ id, title, state }: { id: string; title: string; state: string }) {
   const { t } = useTranslation("automations");
-  const prefetch = usePrefetch(id);
   const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(id, () => followTask(id), { opens: true });
   return <li className="border-b border-rule last:border-b-0">
     <button ref={anchor} type="button" data-automation-made-task={id}
       className="-mx-1 flex w-[calc(100%+0.5rem)] items-baseline gap-2 rounded-sm px-1 py-1.5 text-start text-sm hover:bg-row-hover narrow:min-h-10 narrow:items-center"
-      {...prefetch} {...trigger}>
+      {...trigger}>
       <TaskId id={id} className="flex-none text-xs text-muted tabular-nums" />
       <span dir="auto" className="min-w-0 flex-1 truncate">{title}</span>
       <span className="flex-none text-xs text-muted whitespace-nowrap">{taskStateText(t, state)}</span>

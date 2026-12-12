@@ -111,7 +111,7 @@ test.each(['finished', 'shelved'] as const)('a search page proof cannot certify 
 
 test('a History window is one continuous page: each new envelope is checked whole, and one of two pages is refused', () => {
   const f = fixture(), key = ['task-history', f.index.root, 'T1'];
-  const shared = { events: [], nextBefore: null };
+  const shared = { events: [], nextBefore: null, live: null };
   const parse = vi.spyOn(readCodec(key)!, 'safeParse');
   expect(evaluateRead(f.index, f.entry(bundle([shared]), key)).state).toBe('current');
   expect(evaluateRead(f.index, f.entry(bundle([{ ...shared }]), key)).state).toBe('current');

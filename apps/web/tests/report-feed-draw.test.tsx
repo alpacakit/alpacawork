@@ -24,7 +24,7 @@ test("opening a held History shows its content without a loading placeholder eve
   const value = tree({ tasks: [dto()] });
   const data = screenData(value);
   queryClient.setQueryData(indexKey, indexOf(value));
-  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, { pages: [{ events: [], nextBefore: null }], pageParams: [null] } as never);
+  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, { pages: [{ events: [], nextBefore: null, live: null }], pageParams: [null] } as never);
   vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
   render(<TestWorkspace data={{ ...data, seed: () => {} }}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   expect(document.querySelector("[data-report-feed][data-history-exhausted]")).not.toBeNull();
@@ -43,7 +43,7 @@ test("a long single turn shows its newest records before drawing the rest", asyn
     turn: { key: "long-turn", part: "notice" },
   })));
   queryClient.setQueryData(indexKey, indexOf(value));
-  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, { pages: [{ events, nextBefore: null }], pageParams: [null] });
+  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, { pages: [{ events, nextBefore: null, live: null }], pageParams: [null] });
   vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
   render(<TestWorkspace data={{ ...data, seed: () => {} }}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
 
@@ -78,7 +78,7 @@ test("a long History mounts remaining rows in chunks without re-rendering mounte
     turn: { key: `turn-${Math.floor(index / 10)}`, part: "notice" },
   })));
   queryClient.setQueryData(indexKey, indexOf(value));
-  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, { pages: [{ events, nextBefore: null }], pageParams: [null] });
+  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, { pages: [{ events, nextBefore: null, live: null }], pageParams: [null] });
   vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
 
   const onFollow = () => {};
@@ -140,7 +140,7 @@ test("opening a long History with a target event mounts all rows immediately wit
     turn: { key: "long-turn", part: "notice" },
   })));
   queryClient.setQueryData(indexKey, indexOf(value));
-  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, { pages: [{ events, nextBefore: null }], pageParams: [null] });
+  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, { pages: [{ events, nextBefore: null, live: null }], pageParams: [null] });
   vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
   useViewStore.setState({ event: "log:T1:L59" });
 
@@ -174,7 +174,7 @@ test("opening an already-mounted row (including a question interleaved with noti
     })),
   ]);
   queryClient.setQueryData(indexKey, indexOf(value));
-  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, { pages: [{ events, nextBefore: null }], pageParams: [null] });
+  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, { pages: [{ events, nextBefore: null, live: null }], pageParams: [null] });
   vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
 
   const qKey = eventKey(events[0]!);
@@ -220,7 +220,7 @@ test("opening the 18th visible row in an idle live turn (no working runs) does n
   queryClient.setQueryData(resources.history(value.root, "T1").queryKey, {
     pages: [{
       events,
-      nextBefore: null,
+      nextBefore: null, live: null,
       turns: {
         "idle-live-turn": {
           from: new Date(Date.UTC(2026, 8, 24, 9, 59, 0)).toISOString(),
