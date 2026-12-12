@@ -1156,12 +1156,7 @@ function WorkingSince({ from }: { from: string }) {
  * the feed, so moving along a long History draws the two rows it moves between and no others.
  */
 const HistoryItem = memo(function HistoryItem({ row, hands, pressed, flash, ...props }: RowProps & RowPlace & { pressed: boolean; flash: boolean }) {
-  const report = row.report, taskId = props.task.id;
-  const hovered = useHistoryEvent(state => state.hovered?.taskId === taskId && state.hovered.key === row.key);
-  // A row is pointed at or jumped to: it is lit (RECORD).
-  const pointed = flash || hovered;
-  // A record with a mark on the list's line is pointed at there too while the pointer is on it.
-  const point = (on: boolean) => { if (report.mark || report.finish) useHistoryEvent.getState().hover(taskId, on ? row.key : null); };
+  const report = row.report;
   // The current wait, and the row a jump lands on, say it on their own line and head, not on a line laid over them: in the
   // colour their mark has, full. A mark that says a state keeps that state's colour (RailTime); a plain one has its
   // party's, which a row jumped to takes full as a row pointed at does.
@@ -1174,7 +1169,7 @@ const HistoryItem = memo(function HistoryItem({ row, hands, pressed, flash, ...p
   return <li {...own} data-history-keep={pressed ? report.key : undefined} data-motion-key={[...slipRecords(row), ...props.handed.flatMap(slipRecords)].join(" ")}
     className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT[tintOf(row)]} ${RAIL_INK}`}>
     {/* What it handed over the row right above took up, or nobody's row did: then its head says who it went to (`unmet`). */}
-    <RecordRow row={row} lit={pointed} flash={flash} onPoint={point} unmet={!hands} {...props} />
+    <RecordRow row={row} flash={flash} unmet={!hands} {...props} />
     <RailLine state={state} />
   </li>;
 }, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.reply === b.reply && a.passed === b.passed && a.answers === b.answers && sameRows(a.handed, b.handed) && a.slipsOpen === b.slipsOpen && a.onSlip === b.onSlip
@@ -1198,14 +1193,16 @@ const sameVerdicts = (a: RowVerdicts | null, b: RowVerdicts | null) =>
 type RowPlace = { hands: boolean; reply: boolean; passed: boolean; answers: boolean; handed: readonly HistoryRow[]; verdicts: RowVerdicts | null; endAbove: boolean; figures: TurnSpan | null };
 type RowProps = { row: HistoryRow; open: boolean; /** The keys of the `handed` rows whose slips stand open, kept as a row's open state is. */ slipsOpen: string; onSlip: (records: readonly string[], wasOpen: boolean) => void;
   onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } & Omit<RowPlace, "hands">;
-type RecordProps = RowProps & { lit: boolean; /** A jump landed on it (LIT). */ flash: boolean; onPoint: (on: boolean) => void; /** What it handed over the row right above it did not take up: nobody's row stands at its line's end. */ unmet: boolean };
+type RecordProps = RowProps & { /** A jump landed on it (LIT). */ flash: boolean; /** What it handed over the row right above it did not take up: nobody's row stands at its line's end. */ unmet: boolean };
 /**
  * The one row of History: every record, whatever its kind or state, is this. Its time on the rail with its dot,
  * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written keeps its
  * ink whatever points at it: colour and weight say only what is yours to do, or what closed and needs no reading.
  */
-function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, onSlip, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures }: RecordProps) {
+function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures }: RecordProps) {
   const { reader: t, ui, locale } = useFeedWords();
+  const [hovered, setHovered] = useState(false);
+  const lit = flash || (hovered && !!(row.report.mark || row.report.finish));
   // The request a jump names among those the reply tells, if any: only that reply is drawn again when the jump moves.
   const stateWords = (state: TaskState) => stateWord(state, ui);
   const label = useFeedClock(true);
@@ -1344,7 +1341,7 @@ function RecordRow({ row, lit, flash, onPoint, unmet, open: wanted, slipsOpen, o
   </>;
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} data-lit={lit || undefined} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
-    <ReaderCardFrame waiting={rowGround(row, open) === "question-waiting"} data-record data-lit={lit || undefined} data-flash={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} onMouseEnter={() => onPoint(true)} onMouseLeave={() => onPoint(false)} className={GROUND[rowGround(row, open)]}>
+    <ReaderCardFrame waiting={rowGround(row, open) === "question-waiting"} data-record data-lit={lit || undefined} data-flash={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} className={GROUND[rowGround(row, open)]}>
     <div className="flex items-baseline gap-2">
       {/* With nothing more to open it is no button: the same head in the same place, its room for the ⌄ kept (unseen),
           and its words can be selected, which is its copy. */}
@@ -1546,7 +1543,7 @@ const GUTTER = "[--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]";
  * never sits tight on them; its mark still stands on the rail (--gutter, RailTime).
  */
 const RECORD_BOX = `group/row relative ${INSET} ${GUTTER}`;
-/* Lit from elsewhere (a jump, its mark on the list's line) is [&[data-lit]:not(:hover)]: a row lit only because the pointer
+/* Lit by a jump is [&[data-lit]:not(:hover)]: a row lit only because the pointer
  * is on it is just pointed at. Each class is written out whole, as Tailwind makes only the classes it finds in the source. */
 /**
  * The ground of a row a press opens, pointed at (--row-pointed): a wash lighter than the grounds set in the row (a slip,

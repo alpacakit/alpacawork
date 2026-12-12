@@ -66,7 +66,7 @@ beforeAll(() => startI18n());
 beforeEach(() => {
   queryClient.clear(); localStorage.clear(); history.replaceState(null, "", "/");
   useViewStore.setState(useViewStore.getInitialState()); useDialogStore.setState({ dialog: null });
-  useHistoryEvent.setState({ picked: null, hovered: null });
+  useHistoryEvent.setState({ picked: null });
   sessionHistory(); navigation = fakeNavigation({ held: true });
 });
 afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });

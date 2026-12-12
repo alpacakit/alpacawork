@@ -227,7 +227,6 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
 :is([data-phone], [data-inbox]) :is([data-inbox-left], [data-inbox-col], [data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
 html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox])) {
   --inbox-here-hover: color-mix(in oklab, var(--inbox-ink) 5%, var(--inbox-here));
-  --inbox-here-selected: var(--inbox-tint);
   --bg: var(--inbox-here);
   --lit: var(--inbox-here);
   --raised: var(--inbox-raised);
@@ -244,8 +243,6 @@ html:has([data-phone], [data-inbox]) body > :not(:has([data-phone], [data-inbox]
   --row-pointed: var(--inbox-hover);
   --row-hover: var(--inbox-hover);
   --row-picked: var(--inbox-selected);
-  --row-hover-solid: var(--inbox-here-hover);
-  --row-picked-solid: var(--inbox-here-selected);
   --press: var(--inbox-press);
   --rule: var(--inbox-line);
   --line: var(--inbox-line);

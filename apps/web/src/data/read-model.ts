@@ -326,7 +326,6 @@ export function projectionResource(key: QueryKey): { kind: ProjectionResourceKin
   if (kind === 'task-finished') return { kind: 'page', ids: [closedPageScope('finished', id === 'root' ? null : String(id), scope as string | null)] };
   if (kind === 'task-shelved') return { kind: 'page', ids: [closedPageScope('shelved', null, id as string | null)] };
   if (kind === 'task-search') return { kind: 'search', ids: [typeof scope === 'string' ? scope : 'root'] };
-  // The axis's key holds its rows; a strip's, its row.
 }
 /**
  * The version a read must come from to be current: the newest of its resources'. A resource the index does not name has
@@ -704,7 +703,7 @@ function evaluateReadAgainstIndex(index: ProjectedIndexDTO | undefined, read: Re
     if (value.task.version < (proof.minimumVersion ?? 0)) return result('unverified');
     return result(fresh ? 'current' : 'obsolete');
   }
-  // A History, a search and a time line stay on screen while they are read again; a closed page is its own dated rows.
+  // History and search results stay on screen while they are read again; a closed page is its own dated rows.
   if (kind === 'task-finished' || kind === 'task-shelved') return result(fresh ? 'current' : 'obsolete');
   const assessment = result(fresh ? 'current' : 'unverified');
   return kind === 'task-search' ? { ...assessment, persist: false } : assessment;
@@ -796,7 +795,7 @@ export function requiredReadKeys(index: Pick<ProjectedIndexDTO, 'root'>): QueryK
 
 type RowPages = { pages: { rows: TaskPageRowDTO[]; ancestors?: TaskPageRowDTO[] }[] };
 const rowPageKinds = ['task-finished', 'task-shelved', 'task-search'];
-/** The reads whose page rows count as evidence of a Task's version. A time line's rows do not. */
+/** The reads whose page rows count as evidence of a Task's version. */
 export const holdsRowPages = (key: QueryKey) => rowPageKinds.includes(String(key[0]));
 /** Those rows, each page's ancestors before its own. */
 export const rowsOfPages = (data: unknown) => (data as RowPages).pages.flatMap(page => [...(page.ancestors ?? []), ...page.rows]);

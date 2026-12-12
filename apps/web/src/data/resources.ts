@@ -364,7 +364,7 @@ function applyWrittenTask(client: QueryClient, task: ControlTaskHeadDTO) {
   const acquiredAt = earlier ? getReadProof(query)?.acquiredAt : undefined;
   const written: TaskRead = { kind: 'written', task, ...(earlier ? { earlier } : {}) };
   publishReadReceipt(client, taskKey, written, () => ({ ...captureReadProof(index, taskKey), minimumVersion: task.version, receiptAwaitingIndex: true, ...(acquiredAt !== undefined ? { acquiredAt } : {}), uncertain: true }));
-  // The receipt asks for its own view. Its History, pages, searches and time lines are read again when the patch of
+  // The receipt asks for its own view. Its History, pages and searches are read again when the patch of
   // this write raises their required versions, as for any other write.
   requestRead(query);
   void client.refetchQueries({ queryKey: taskKey, exact: true, type: 'active' }, { cancelRefetch: false });
