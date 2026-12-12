@@ -1,11 +1,10 @@
-import { afterEach,beforeEach,expect,test,vi } from "vitest";
+import { beforeEach,expect,test } from "vitest";
 import { readerWidth } from "../src/state/screen-settings";
 
-beforeEach(() => { localStorage.clear(); history.replaceState(null, "", "/"); });
-afterEach(() => vi.restoreAllMocks());
+beforeEach(() => localStorage.clear());
 
-test("partial widths decode only safe px values; mode is never a device value", () => {
-  for (const width of ["full", "419", "-9", "NaN", "Infinity", "9007199254740992"]) {
+test("the saved split width accepts only safe pixel values", () => {
+  for (const width of ["419", "-9", "NaN", "Infinity", "9007199254740992"]) {
     localStorage.setItem("alpacawork.screen.width", width);
     expect(readerWidth.get()).toBeNull();
   }
@@ -13,6 +12,5 @@ test("partial widths decode only safe px values; mode is never a device value", 
     readerWidth.set(width);
     expect(readerWidth.get()).toBe(width);
     expect(localStorage.getItem("alpacawork.screen.width")).toBe(String(width));
-    expect(new URL(location.href).searchParams.get("width")).toBeNull();
   }
 });

@@ -185,7 +185,7 @@ function readNavigation(url: URL, index: TaskIndex, root: string, projects: Proj
   // A URL opens the file its path names (fileOpening), and a picture; a file read beside a folder the URL names stays so.
   const opened = (opening && openFile(task, opening.image, opening.view)) || image;
   const path = validPath(pane === "files" ? filesPlace(folder, opened, detail, root) : folder, shown, pane, detail, root);
-  return { project, task, taskAddress, full: !!shown && urlValue("width", url) === "full", pane, path,
+  return { project, task, taskAddress, pane, path,
     image: shown ? validImage(image, pane, path, detail, root) : null,
     view: validView(view, shown, pane),
     event: shown && pane === "task" ? target.event : null,
@@ -208,14 +208,12 @@ function settleFilesPlace(was: Navigation, index: TaskIndex, root: string) {
 
 function writeNavigation(url: URL, navigation: Navigation): URL {
   // The navigation's keys are written afresh in one order, so one navigation has one URL whatever URL it came from
-  // (the repair below compares them). Only full/partial mode belongs to the URL.
+  // (the repair below compares them).
   // A task and the project are named by their Task IDs.
-  for (const key of ["project", "task", "width", "tab", "path", "q", "image", "view", "event", ...AUTOMATIONS_KEYS, ...OPEN_AUTOMATION_KEYS, ...ANALYSIS_KEYS] as const) setUrlValue(key, null, url);
+  for (const key of ["project", "task", "tab", "path", "q", "image", "view", "event", ...AUTOMATIONS_KEYS, ...OPEN_AUTOMATION_KEYS, ...ANALYSIS_KEYS] as const) setUrlValue(key, null, url);
   const task = readerOn(navigation);
-  const full = (!!task || !!navigation.automation) && navigation.full;
   if (navigation.project) setUrlValue("project", navigation.project, url);
   if (task) setUrlValue("task", task, url);
-  if (full) setUrlValue("width", "full", url);
   if (task && navigation.pane !== "task") setUrlValue("tab", navigation.pane, url);
   if (task && navigation.path) setUrlValue("path", navigation.path, url);
   if (navigation.query) setUrlValue("q", navigation.query, url);

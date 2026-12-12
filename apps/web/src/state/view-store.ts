@@ -37,7 +37,7 @@ export function openingPane({ task, pane, event, image }: { task: string; pane?:
  * What the URL shows. A task it names that is still being looked up is kept as the URL names it
  * (`taskAddress`, with `task` null): the screen waits for it, and writes it back as it is.
  */
-export type Navigation = { project: string | null; task: string | null; taskAddress: string | null; full: boolean; pane: ReaderPane; path: string | null; query: string; image: string | null;
+export type Navigation = { project: string | null; task: string | null; taskAddress: string | null; pane: ReaderPane; path: string | null; query: string; image: string | null;
   /** The document read in the viewer (see viewer-target.ts), a surface as `image` is. */
   view: string | null; event: string | null; turnSequence?: boolean;
   /** The automations face (its table or its runs); null on another face. A task may be open over any face. */
@@ -128,8 +128,6 @@ type ViewState = {
   openSearch: () => void;
   closeSearch: () => void;
   toggleSearch: () => void;
-  /** Full/partial mode is projected from the URL; the partial width belongs to the device cell. */
-  readerFull: boolean;
   setQuery: (query: string, options?: { leaveFace?: boolean }) => void;
   clearSearch: () => void;
   select: (id: string) => void;
@@ -288,7 +286,6 @@ export const useViewStore = create<ViewState>((set, get) => ({
   toggleSearch: intent(() => set((state) => isSearchShown(state)
     ? { searchOpen: false, query: "", ...queryEdit(state) }
     : { searchOpen: true })),
-  readerFull: false,
   // On analysis (or when explicitly searching tasks), a non-empty query moves to the task list; on automations it filters the current view.
   setQuery: intent((query, options) => set((state) => ({
     ...query && (state.analysis || options?.leaveFace && state.automations)
@@ -365,7 +362,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   showAnalysis: intent((analysis) => set((state) => showFace(state, { automations: null, analysis }))),
   /** The URL shown into the store (state/bootstrap.ts): the only other writer of what the URL holds. */
   applyNavigation: (navigation, whole) => {
-    const { project, task, taskAddress, full, pane, path, query, image, view, event, turnSequence, automations, automation, analysis } = navigation;
+    const { project, task, taskAddress, pane, path, query, image, view, event, turnSequence, automations, automation, analysis } = navigation;
     endReaderInput(task);
     if (task) markRead(task);
     // The reader shows the task the URL names, or waits for it while it is looked up (`awaitedTask`).
@@ -375,8 +372,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
       // A URL names the task the detail opens; the list keeps its shape (the task's row is in its group, or
       // under a parent the reader opens), so its parents are not unfolded for it.
       return {
-        // The reader keeps its width when the list comes back. The pane belongs to the entry being shown.
-        project, query, automations, automation: shown ? null : automation, analysis, readerFull: shown || automation ? full : state.readerFull, navigationReady: true, queryEditedBeforeNavigation: false,
+        project, query, automations, automation: shown ? null : automation, analysis, navigationReady: true, queryEditedBeforeNavigation: false,
         selected: task, image, view, event,
         reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane, entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
           whole: !!shown && (whole ?? (state.reader.open && state.reader.whole)) },
@@ -393,7 +389,7 @@ export function screenNavigation(): Navigation {
   const task = shownInReader(view);
   const taskAddress = awaitedTask(view);
   const shown = task ?? taskAddress;
-  return { project: view.project, task, taskAddress, full: view.readerFull, pane: view.reader.pane, image: shown ? view.image : null, view: shown ? view.view : null, turnSequence: view.reader.turnSequence,
+  return { project: view.project, task, taskAddress, pane: view.reader.pane, image: shown ? view.image : null, view: shown ? view.view : null, turnSequence: view.reader.turnSequence,
     event: shown && view.reader.pane === "task" ? view.event : null,
     path: shown && view.filePath?.taskId === shown && view.reader.pane === "files" ? view.filePath.path || null : null,
     query: view.query, automations: view.automations, automation: shown ? null : view.automation, analysis: view.analysis };

@@ -22,7 +22,6 @@ import "./right.css";
 
 export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
   const readerOpen = useViewStore((state) => state.reader.open);
-  const readerFull = useViewStore((state) => state.readerFull);
   const automationOpen = useViewStore((state) => state.automation !== null);
   const analysis = useViewStore((state) => state.analysis);
   const analysisLayerOpen = !readerOpen && !!analysis && analysisSurfaces(analysis).length > 0;
@@ -44,7 +43,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   );
   const { placement, style: columnWidths } = useColumnWidths(mainRef);
   const faceStageWidth = useStageWidth(faceStageRef, regionReady && face !== "use");
-  const faceSplit = canFitDock(faceStageWidth) && !readerFull;
+  const faceSplit = canFitDock(faceStageWidth);
   const faceStageMode = windowOpen ? (faceSplit ? "split" : "overlay") : undefined;
   const faceOverlay = faceStageMode === "overlay";
   const faceWindowWidth = fitReaderWidth(savedReaderWidth, faceStageWidth);

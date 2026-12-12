@@ -135,10 +135,10 @@ test("the History rail joins days and stays visible beside a stuck divider", asy
   for (const { edge } of underDivider) expect(edge).toEqual(clear.edge);
 });
 
-for (const [width, height, full] of [[1440, 900, false], [390, 844, false]] as const) {
-  test(`the title scrolls while the close band and input stay put at ${width}px${full ? " full width" : ""}`, async ({ page, runtime }) => {
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+  test(`the title scrolls while the close band and input stay put at ${width}px`, async ({ page, runtime }) => {
     await page.setViewportSize({ width, height });
-    await open(page, runtime, `?task=T111${full ? "&width=full" : ""}`);
+    await open(page, runtime, "?task=T111");
     const reader = page.getByRole("complementary");
     const band = reader.locator(".reader-header");
     const content = reader.locator("[data-reader-content]");

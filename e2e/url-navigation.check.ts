@@ -6,18 +6,13 @@ import { test, expect, open } from "./fixtures.ts";
 test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(root => questionRow(root, 'T111')); } });
 const reader = (page: Page) => page.getByRole("complementary", { name: "Full text of the task" });
 const taskParam = (page: Page) => new URL(page.url()).searchParams.get("task");
-const widthParam = (page: Page) => new URL(page.url()).searchParams.get("width");
 
-test("a full detail URL keeps the desktop columns and the phone sheet", async ({ page, runtime }) => {
+test("a task link opens the desktop reader or the phone sheet", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page, runtime, "?task=T111&width=full");
+  await open(page, runtime, "?task=T111");
   await expect(reader(page)).toHaveAttribute("data-reader-mode", "embedded");
-  await page.goto(`${runtime.origin}/?width=full`);
-  await expect(reader(page)).toHaveCount(0);
-  await expect.poll(() => widthParam(page)).toBeNull();
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${runtime.origin}/?task=T111&width=full`);
-  // A phone's reader is its sheet whatever width the URL names.
+  await page.goto(`${runtime.origin}/?task=T111`);
   await expect(reader(page)).toHaveAttribute("data-reader-mode", "sheet");
 });
 
@@ -26,7 +21,7 @@ for (const width of [1440]) {
     await page.setViewportSize({ width, height: 900 });
     const task = "T111";
     const title = "Invoice reconciliation";
-    await open(page, runtime, `?task=${task}&width=full`);
+    await open(page, runtime, `?task=${task}`);
     await expect(reader(page)).toBeVisible();
     await expect(reader(page).locator("[data-report-feed]")).toBeVisible();
     await reader(page).locator("[data-reader-path] span > button").last().click();
