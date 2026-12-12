@@ -21,5 +21,7 @@ export const run: RunHandler<typeof config> = async (event, context) => {
     to: 'slack',
     body: { text: `Completed ${event.task.id}: ${escapeSlack(event.task.title)}` },
   });
-  return { summary: response.preview ? 'Prepared the Slack message.' : `Slack returned HTTP ${response.status}.` };
+  if (response.preview) return { summary: 'Prepared the Slack message.' };
+  if (response.status >= 400) throw new Error(`Slack returned HTTP ${response.status}`);
+  return { summary: `Slack returned HTTP ${response.status}.` };
 };

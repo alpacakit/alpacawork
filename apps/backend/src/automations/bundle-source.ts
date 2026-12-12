@@ -408,49 +408,26 @@ function callsGlobalFetch(program: Script['program']): boolean {
 
 function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, AiUse][] {
   const param = fn.params[1];
-  let contextParam: string | null = null;
-  let aiParam: string | null = null;
-  let tasksParam: string | null = null;
-  if (param?.type === 'Identifier') {
-    contextParam = param.name;
-  } else if (param?.type === 'ObjectPattern') {
-    for (const item of param.properties) {
-      if (item.type !== 'ObjectProperty' || item.computed || item.value.type !== 'Identifier') continue;
-      const key = item.key.type === 'Identifier' ? item.key.name
-        : item.key.type === 'StringLiteral' ? item.key.value : null;
-      if (key === 'ai') aiParam = item.value.name;
-      else if (phase === 'run' && key === 'tasks') tasksParam = item.value.name;
-    }
-    if (!aiParam && !tasksParam) return [];
-  } else {
-    return [];
-  }
-  const bound = [contextParam, aiParam, tasksParam].filter((name): name is string => name !== null);
+  if (param?.type !== 'Identifier') return [];
+  const contextParam = param.name;
   const uses: [string, AiUse][] = [];
   const otherParams = [fn.params[0], ...fn.params.slice(2)];
-  let ambiguous = otherParams.some(other => bound.some(name => bindsName(other as SourceNode, name)));
+  let ambiguous = otherParams.some(other => bindsName(other as SourceNode, contextParam));
 
   function operationName(method: SourceNode | undefined): 'ai.ask' | 'tasks.create' | null {
     if (method?.type !== 'MemberExpression' || method.computed || method.property?.type !== 'Identifier') return null;
-    const member = method.property.name;
     const target = method.object;
-    if (contextParam) {
-      if (target?.type !== 'MemberExpression' || target.computed || target.property?.type !== 'Identifier' ||
-          target.object?.type !== 'Identifier' || target.object.name !== contextParam) return null;
-      const op = `${target.property.name}.${member}`;
-      return op === 'ai.ask' || op === 'tasks.create' ? op : null;
-    }
-    if (target?.type !== 'Identifier') return null;
-    if (aiParam && target.name === aiParam && member === 'ask') return 'ai.ask';
-    if (tasksParam && target.name === tasksParam && member === 'create') return 'tasks.create';
-    return null;
+    if (target?.type !== 'MemberExpression' || target.computed || target.property?.type !== 'Identifier' ||
+        target.object?.type !== 'Identifier' || target.object.name !== contextParam) return null;
+    const op = `${target.property.name}.${method.property.name}`;
+    return op === 'ai.ask' || op === 'tasks.create' ? op : null;
   }
 
   function visit(value: unknown) {
     if (Array.isArray(value)) { value.forEach(item => visit(item)); return; }
     if (typeof value !== 'object' || value === null || !('type' in value)) return;
     const node = value as SourceNode;
-    if (bound.some(name => changesBinding(node, name))) ambiguous = true;
+    if (changesBinding(node, contextParam)) ambiguous = true;
     if (node.type === 'CallExpression') {
       const operation = operationName(node.callee);
       const input = node.arguments?.[0];

@@ -133,12 +133,12 @@ test('tasks.create-only AI may omit model and effort, while ai.ask AI cannot', (
       uses: { ai: { worker: { agent: 'claude', model: null, effort: null } } },
     };
     /** Ask and request a task with the same AI. */
-    export const run = async (_event: unknown, { ai, tasks }: {
+    export const run = async (_event: unknown, context: {
       ai: { ask: (x: unknown) => Promise<string> };
       tasks: { create: (x: unknown) => Promise<{ id: string }> };
     }) => {
-      await ai.ask({ ai: 'worker', prompt: 'Check' });
-      await tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
+      await context.ai.ask({ ai: 'worker', prompt: 'Check' });
+      await context.tasks.create({ title: 'Follow up', ai: 'worker', instruction: 'Handle the signal.' });
       return { summary: 'done' };
     };
   ` }];

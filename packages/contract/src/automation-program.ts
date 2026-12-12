@@ -66,7 +66,7 @@ const taskHead = namedSchema('TaskListItem', z.strictObject({
 const eventBase = z.strictObject({
   ref: text(256).describe('Unique event reference ID.'),
   at: date.describe('ISO 8601 UTC timestamp of the event.'),
-  manual: z.boolean().describe('True when the event was chosen or written manually (previews, trials, or automation run now); false for automatic live triggers.'),
+  manual: z.boolean().describe('False for automatic live triggers; true for all other runs (previews, trials, and manual runs).'),
 });
 const words = {
   task: task.describe('Task metadata for the event.'),
@@ -462,7 +462,7 @@ const taskCreateCommon = {
 const taskCreateInput = z.union([
   z.strictObject({
     ...taskCreateCommon,
-    instruction: instruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank when requesting work).'),
+    instruction: instruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when requesting work with data; must not be blank when requesting work).'),
     ai: name.describe('Name of an AI declared in config.uses.ai.'),
     request: z.boolean().optional().describe('Whether to assign the AI and request work immediately (defaults to true).'),
   }).refine(input => input.request === false || !!input.instruction.trim(),
@@ -536,7 +536,7 @@ export const automationOperations = {
     phase: 'run', write: true, grant: 'create',
     record: ({ data: _data, ...input }: RecordedInput) => recordInput(input),
     description: 'Create a task in the scoped project. Set request: false to make a task without starting an AI. ' +
-      'Throws "invalid" in global automations without a task event or when instruction exceeds 160 KiB (including the reference-data note), ' +
+      'Throws "invalid" in global automations without a task event or when a requested task instruction exceeds 160 KiB (including the reference-data note), ' +
       '"limit" when tasksPerRun is reached, and "temporary" if the declared AI is unavailable.',
   },
   'tasks.comment': {
@@ -562,8 +562,8 @@ export const automationOperations = {
     output: destinationSendResponse, phase: 'run', write: true, grant: 'destinations',
     record: ({ to, method, body }: RecordedInput) => recordNamedInput(to, { to, method: method ?? 'POST', body: body ?? null }),
     description: 'Send JSON to a declared destination. Responses below 500 except 429 return their status; check status for HTTP success. ' +
-      'Throws "invalid" for invalid path rules, "temporary" if unconfigured, being updated, or retries for 429/5xx exhaust (60s total), and "unknown_result" on unconfirmed delivery. ' +
-      'Preview records the request without sending and returns preview: true with null status and body.',
+      'Throws "invalid" for invalid path rules, "temporary" on live delivery if unconfigured, being updated, or retries for 429/5xx exhaust (60s total), and "unknown_result" on unconfirmed delivery. ' +
+      'Preview records the request without sending (even if unconfigured) and returns preview: true with null status and body.',
   },
   'automation.disable': {
     input: z.strictObject({}),
