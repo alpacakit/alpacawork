@@ -304,36 +304,29 @@ export function CheckDetailBody({ item, senders, state, timelineRead, inWell, sc
   const { all, until, chosen, lead, current, leadInTimeline, sayLead } = state;
   const global = globalCheck(item.source);
   const reused = item.source.kind === "catalog" ? item.source.check : null;
-  const page = variant === "page";
   return <>
     {sayLead && lead && <Said variant={variant} saidRef={saidRef} event={lead} n={chosen?.n} after={Date.parse(lead.at) > until} senders={senders} />}
     <ChecklistTimeline taskId={scope?.task ?? null} item={item} timelineRead={timelineRead} senders={senders} inWell={inWell} saidRef={saidRef} all={all} until={until} shown={lead} pick={onPick}
       first={!sayLead} detailBody={current ? event => <ResultBody event={event} /> : undefined}
       leadPlacement={current ? (leadInTimeline ? "timeline" : "above") : "record"} />
     {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
-    {(item.pass.trim() !== item.text.trim() || item.reason) && <div className={page ? "flex flex-col gap-(--inbox-sp-2) text-(length:--inbox-fs-ui)/[var(--inbox-lh-ui)]" : "flex flex-col gap-3 border-t border-rule pt-3"}>
+    {(item.pass.trim() !== item.text.trim() || item.reason) && <div data-check-notes={variant} className="flex flex-col gap-3 border-t border-rule pt-3">
       {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.pass}</p></Part>}
       {item.reason && <Part label={t("turns.checklist.reasonLabel")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.reason}</p></Part>}</div>}
     {/* How it is checked and where it comes from, as small print under the rest: each named beside what it says. */}
-    <dl className={page
-      ? "m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-(--inbox-sp-5) gap-y-(--inbox-sp-2) border-t-(length:--inbox-hair) border-[var(--inbox-line)] pt-(--inbox-sp-4) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)]"
-      : "m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs"}>
+    <dl data-check-meta={variant} className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
       {/* A check that follows a global one is checked its global way, and this project's own way under it. */}
       <dt className="text-soft">{t("turns.checklist.howLabel")}</dt>
-      <dd className={page ? "m-0 flex min-w-0 flex-col gap-(--inbox-sp-1) text-ink" : "m-0 flex min-w-0 flex-col text-ink"}><span>{t(`turns.checklist.how.${item.how}`)}</span>
-        {global && item.howText && <span className={page ? "whitespace-pre-wrap wrap-anywhere text-muted" : "whitespace-pre-wrap wrap-anywhere"}>{t("turns.checklist.howHere", { how: item.howText })}</span>}
-        {global && item.command && <>{!item.howText && <span className={page ? "text-muted" : undefined}>{t("turns.checklist.howHereCommand")}</span>}
-          <code className={page
-            ? "rounded-(--inbox-r-sm) border-(length:--inbox-hair) border-[var(--inbox-line)] bg-[var(--inbox-fill)] px-(--inbox-sp-2) py-(--inbox-sp-1) font-mono text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] whitespace-pre-wrap wrap-anywhere"
-            : "font-mono wrap-anywhere whitespace-pre-wrap"}>{item.command}</code></>}</dd>
+      <dd data-check-meta-how className="m-0 flex min-w-0 flex-col text-ink"><span>{t(`turns.checklist.how.${item.how}`)}</span>
+        {global && item.howText && <span data-check-meta-note className="whitespace-pre-wrap wrap-anywhere">{t("turns.checklist.howHere", { how: item.howText })}</span>}
+        {global && item.command && <>{!item.howText && <span data-check-meta-note>{t("turns.checklist.howHereCommand")}</span>}
+          <code data-check-code className="font-mono wrap-anywhere whitespace-pre-wrap">{item.command}</code></>}</dd>
       {/* A reused one by its number, opening it in the list of checks, or what this task's own was made from. */}
       <dt className="text-soft">{t("turns.checklist.sourceLabel")}</dt>
-      <dd className={page ? "m-0 flex min-w-0 flex-col items-start gap-(--inbox-sp-0) text-ink" : "m-0 flex min-w-0 flex-col items-start text-ink"}>
+      <dd data-check-meta-source className="m-0 flex min-w-0 flex-col items-start text-ink">
         {reused && scope
-          ? <button type="button" onClick={() => openCheckCatalog({ ...scope, check: reused, path: item.path })}
-              className={page
-                ? "-mx-(--inbox-sp-1) cursor-pointer rounded-(--inbox-r-sm) px-(--inbox-sp-1) text-left underline underline-offset-(--inbox-sp-0) hover:bg-[var(--inbox-hover)]"
-                : "-mx-1 rounded-sm px-1 text-left underline underline-offset-2 hover:bg-hover narrow:-my-3.5 narrow:py-3.5"}>{sourceWords(item.source, t)}</button>
+          ? <button type="button" data-check-source-btn onClick={() => openCheckCatalog({ ...scope, check: reused, path: item.path })}
+              className="-mx-1 cursor-pointer rounded-sm px-1 text-left underline underline-offset-2 hover:bg-hover narrow:-my-3.5 narrow:py-3.5">{sourceWords(item.source, t)}</button>
           : <span>{sourceWords(item.source, t)}</span>}
         {global && global !== (item.source.kind === "catalog" ? item.source.check : undefined) && <span className="text-soft">{t("turns.checklist.follows", { check: global })}</span>}</dd>
     </dl>
@@ -355,16 +348,12 @@ function Said({ event, n, after, senders, saidRef, variant = "well" }: {
   const actor = senderActor(event.run, senders);
   const sent = event.kind === "ok" || event.kind === "ng" ? event : null;
   const what = sent ? t(`turns.checklist.status.${sent.kind}`) : t(`turns.checklist.event.${event.kind}`);
-  const page = variant === "page";
-  return <div data-check-said data-inbox-verdict-card={page || undefined}
-    className={page
-      ? "flex min-w-0 flex-col gap-(--inbox-sp-2) px-(--inbox-sp-4) py-(--inbox-sp-3)"
-      : `flex min-w-0 flex-col gap-1 border-l-2 pl-3 ${sent ? SAID_RULE[sent.kind] : "border-rule"}`}>
+  return <div data-check-said={variant}
+    className={`flex min-w-0 flex-col gap-1 border-l-2 pl-3 ${sent ? SAID_RULE[sent.kind] : "border-rule"}`}>
     <p ref={saidRef} tabIndex={-1}
-      className={page
-        ? "checklist-destination m-0 flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) rounded-sm text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] focus-visible:outline-2"
-        : "checklist-destination m-0 flex flex-wrap items-baseline gap-x-2 rounded-sm focus-visible:outline-2"}>
-      {page && sent && <Icon name={CHECK_MARK[sent.kind]} className={`size-(--inbox-list-icon) ${CHECK_TONE[sent.kind]}`} />}
+      data-check-said-head
+      className="checklist-destination m-0 flex flex-wrap items-baseline gap-x-2 rounded-sm focus-visible:outline-2">
+      {variant === "page" && sent && <Icon data-check-said-icon name={CHECK_MARK[sent.kind]} className={CHECK_TONE[sent.kind]} />}
       <span className={sent ? `font-semibold ${CHECK_TONE[sent.kind]}` : "text-ink"}>{sent && n ? t("turns.checklist.nth", { n, what }) : what}</span>
       <span className="text-xs text-soft tabular-nums">{clock(event.at)}</span>
       {(actor || event.run) && <span className="text-xs text-soft">{actor ? <ChecklistActor actor={actor} /> : event.run}</span>}

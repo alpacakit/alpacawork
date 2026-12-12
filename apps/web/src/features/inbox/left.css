@@ -137,7 +137,7 @@
 [data-inbox] [data-inbox-left] > [data-chat-slot="chat"] {
   position: absolute;
   inset-inline: var(--inbox-col-pad);
-  --inbox-chat-bottom: calc(var(--inbox-input-height, var(--inbox-input-fallback)) + var(--inbox-col-pad) + var(--inbox-sp-2));
+  --inbox-chat-bottom: calc(var(--coordinator-slot-input-height, var(--inbox-input-fallback)) + var(--inbox-col-pad) + var(--inbox-sp-2));
   --inbox-chat-tallest: calc(100% - var(--inbox-chat-bottom));
   --inbox-chat-room: calc(var(--inbox-chat-tallest) - var(--inbox-bar-h) - var(--inbox-sp-1));
   --inbox-chat-first: max(min(var(--inbox-chat-room), var(--inbox-chat-min-h)), calc(var(--inbox-chat-room) * var(--inbox-chat-share)));
@@ -150,9 +150,9 @@
    panel's corners. It stands with the input, under the rail when that comes out over the column. */
 [data-inbox] [data-inbox-chat-edge] {
   position: fixed;
-  left: calc(var(--slot-chat-left) + var(--inbox-r-md));
-  width: max(0px, calc(var(--slot-chat-width) - var(--inbox-r-md) * 2));
-  top: max(var(--inbox-sp-1), calc(var(--slot-chat-top) - var(--inbox-chat-edge-h) / 2));
+  left: calc(var(--coordinator-slot-chat-left) + var(--inbox-r-md));
+  width: max(0px, calc(var(--coordinator-slot-chat-width) - var(--inbox-r-md) * 2));
+  top: max(var(--inbox-sp-1), calc(var(--coordinator-slot-chat-top) - var(--inbox-chat-edge-h) / 2));
   height: var(--inbox-chat-edge-h);
   z-index: var(--layer-coordinator-input);
   display: flex;
@@ -196,7 +196,7 @@
 }
 /* While the chat panel is open, pad the list scroller so its last rows can scroll above the panel. */
 [data-inbox] [data-inbox-left][data-inbox-talking] [data-inbox-list-scroll] {
-  padding-bottom: var(--slot-chat-height);
+  padding-bottom: var(--coordinator-slot-chat-height);
 }
 /* The header and the search line reach the pane's edges, so their hairline meets the middle's. */
 [data-inbox] :is([data-inbox-left-head], [data-inbox-search]) {

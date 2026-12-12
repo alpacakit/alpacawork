@@ -334,7 +334,6 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
 /* The third column names its own kind; no view or state changes a width. */
 [data-page][data-inbox] main#main:has(> [data-inbox-side="pinned"]) { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr) var(--inbox-right-track); }
 [data-page][data-inbox] main#main:has(> [data-inbox-side="strip"]) { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr) var(--inbox-strip-w); }
-[data-page][data-inbox] main#main:has(> [data-inbox-side="split"]) { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr) minmax(0, 1fr); }
 
 /* ════════ 4. Roles ════════ */
 
@@ -383,7 +382,7 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
   border-radius: 0;
   @apply shadow-none;
 }
-[data-inbox] [data-inbox-col] > section {
+[data-inbox] :is([data-inbox-col], [data-inbox-face-pane]) > section {
   flex: 1 1 0%;
   min-height: 0;
   overflow: hidden;
@@ -396,7 +395,22 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
   @apply shadow-none;
 }
 
-/* Role: pane of the analysis and automations faces. The shared reader and face column draw a card; here they are flush. */
+/* Role: pane of the analysis and automations faces. The shared reader and face column draw a card; here they are flush.
+   When a window opens on these faces, the stage splits side by side above MIN_DOCK_VIEWPORT_WIDTH or overlays the face. */
+[data-inbox] [data-inbox-face-stage="split"] {
+  display: grid;
+  grid-template-columns: minmax(var(--face-list-min), 1fr) minmax(var(--face-window-min), 44%);
+  grid-template-rows: minmax(0, 1fr);
+}
+[data-inbox] [data-inbox-face-stage="split"] > [data-inbox-face-window] {
+  border-inline-start: var(--inbox-hair) solid var(--inbox-line);
+}
+[data-inbox] [data-inbox-face-stage="overlay"] > [data-inbox-face-window] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--inbox-here);
+}
 [data-inbox] :is([data-inbox-face-pane] > section, [data-inbox-face-pane] [data-inbox-center] aside[data-reader-mode]) {
   background: transparent;
   border: 0;

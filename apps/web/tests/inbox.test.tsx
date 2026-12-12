@@ -1,6 +1,7 @@
 import { InboxCenterWorkspace } from "@/features/inbox/CenterWorkspace";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useConversation } from "@/features/coordinator/coordinator";
+import { MIN_DOCK_VIEWPORT_WIDTH } from "@/state/screen-settings";
 import { useViewStore } from "@/state/view-store";
 import {
   closeInboxTab,
@@ -352,7 +353,7 @@ test("opening analysis from the inbox navigation does not open the coordinator c
   }
 });
 
-test("automations face keeps the shared task list on the left and spans center+right until an automation opens", () => {
+test("automations face overlays the window when stage width is below MIN_DOCK_VIEWPORT_WIDTH and splits when wide enough", () => {
   startI18n();
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" })]));
@@ -368,12 +369,129 @@ test("automations face keeps the shared task list on the left and spans center+r
   try {
     expect(view.container.querySelector("[data-inbox-left] [data-inbox-task-list]")).toBeTruthy();
     expect(view.container.querySelector("[data-inbox-face-pane] [data-automations]")).toBeTruthy();
-    expect(view.container.querySelector("[data-inbox-side]")).toBeNull();
+    expect(view.container.querySelector("[data-inbox-face-window]")).toBeNull();
 
     act(() => useViewStore.getState().openAutomation("A2"));
-    expect(view.container.querySelector("[data-inbox-face-pane] [data-automations]")).toBeTruthy();
-    expect(view.container.querySelector('[data-inbox-side="split"] [data-automation-window="A2"]')).toBeTruthy();
+    expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
+    expect(view.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy();
+    expect(view.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(true);
   } finally {
+    view.unmount();
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    useConversation.setState(useConversation.getInitialState());
+    queryClient.clear();
+  }
+
+  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const width = this.hasAttribute("data-inbox-face-stage") ? MIN_DOCK_VIEWPORT_WIDTH : 0;
+    return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 600, width, height: 600, toJSON: () => ({}) } as DOMRect;
+  });
+  useViewStore.setState({ navigationReady: true });
+  pickInboxTarget("automations");
+  const wide = render(
+    <TestWorkspace data={data}>
+      <ListNavigationProvider>
+        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
+      </ListNavigationProvider>
+    </TestWorkspace>,
+  );
+  try {
+    act(() => useViewStore.getState().openAutomation("A2"));
+    expect(wide.container.querySelector('[data-inbox-face-stage="split"]')).toBeTruthy();
+    expect(wide.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy();
+    expect(wide.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(false);
+  } finally {
+    rectSpy.mockRestore();
+    wide.unmount();
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    useConversation.setState(useConversation.getInitialState());
+    queryClient.clear();
+  }
+});
+
+test("clicking a task in the left list while on analysis or automations switches to the task screen", () => {
+  startI18n();
+  const data = screenData(tree({
+    tasks: [taskFixture({ id: "T1", title: "Review work", ball: userBall("review", "turn", new Date().toISOString()) })],
+    home: homeFixture([{ taskId: "T1", section: "review" }]),
+  }));
+  seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" })]));
+  useViewStore.setState({ navigationReady: true });
+  pickInboxTarget("automations");
+  const view = render(
+    <TestWorkspace data={data}>
+      <ListNavigationProvider>
+        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
+      </ListNavigationProvider>
+    </TestWorkspace>,
+  );
+  try {
+    const row = view.container.querySelector<HTMLButtonElement>('[data-inbox-left] [data-read="T1"]');
+    expect(row).toBeTruthy();
+    fireEvent.click(row!);
+    expect(useViewStore.getState().automations).toBeNull();
+    expect(useViewStore.getState().reader.open).toBe(true);
+    expect(useViewStore.getState().selected).toBe("T1");
+    expect(view.container.querySelector("[data-inbox-center-pane]")).toBeTruthy();
+    expect(view.container.querySelector("[data-inbox-face-stage]")).toBeNull();
+
+    act(() => pickInboxTarget("analysis"));
+    expect(useViewStore.getState().analysis).not.toBeNull();
+    const rowOnAnalysis = view.container.querySelector<HTMLButtonElement>('[data-inbox-left] [data-read="T1"]');
+    expect(rowOnAnalysis).toBeTruthy();
+    fireEvent.click(rowOnAnalysis!);
+    expect(useViewStore.getState().analysis).toBeNull();
+    expect(useViewStore.getState().reader.open).toBe(true);
+    expect(useViewStore.getState().selected).toBe("T1");
+  } finally {
+    view.unmount();
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    useConversation.setState(useConversation.getInitialState());
+    queryClient.clear();
+  }
+});
+
+test("automations face keeps automation search in the filter row while the left search searches tasks", () => {
+  startI18n();
+  vi.useFakeTimers();
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Alpha task" })] }));
+  seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" }), automation({ id: "A3", name: "Evening" })]));
+  useViewStore.setState({ navigationReady: true });
+  pickInboxTarget("automations");
+  const view = render(
+    <TestWorkspace data={data}>
+      <ListNavigationProvider>
+        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
+      </ListNavigationProvider>
+    </TestWorkspace>,
+  );
+  try {
+    const autoSearch = view.container.querySelector<HTMLInputElement>('[data-automation-filters] [data-search-input][data-search-scope="automations"]');
+    expect(autoSearch).toBeTruthy();
+    expect(view.container.querySelector("[data-inbox-search]")).toBeNull();
+
+    fireEvent.change(autoSearch!, { target: { value: "Morning" } });
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(useViewStore.getState().automations).not.toBeNull();
+    expect(useViewStore.getState().query).toBe("Morning");
+    expect(view.container.querySelector("[data-inbox-search]")).toBeNull();
+
+    const openTaskSearch = view.container.querySelector<HTMLButtonElement>('[data-inbox-left-head] [data-inbox-icon-button]');
+    expect(openTaskSearch).toBeTruthy();
+    fireEvent.click(openTaskSearch!);
+    const taskSearch = view.container.querySelector<HTMLInputElement>('[data-inbox-search] [data-search-input][data-search-scope="tasks"]');
+    expect(taskSearch).toBeTruthy();
+    expect(taskSearch!.value).toBe("");
+
+    fireEvent.change(taskSearch!, { target: { value: "Alpha" } });
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(useViewStore.getState().automations).toBeNull();
+    expect(useViewStore.getState().query).toBe("Alpha");
+  } finally {
+    vi.useRealTimers();
     view.unmount();
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());

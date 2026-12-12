@@ -244,8 +244,8 @@ export function useFramePlacement({ column, surfaces, kept: keptNow, open, expan
         setLength(editor.style, "--coordinator-editor-room", Math.round(Math.max(line, inputRoom - least + line)));
       }
       const cardHeight = Math.ceil(element.getBoundingClientRect().height);
-      if (cardHeight > 0) setLength(host.style, "--inbox-input-height", cardHeight);
-      // Read slots after updating --inbox-input-height so input and chat settle in the same layout pass.
+      if (cardHeight > 0) setLength(host.style, "--coordinator-slot-input-height", cardHeight);
+      // Read slots after updating --coordinator-slot-input-height so input and chat settle in the same layout pass.
       const composer = inputSlot.getBoundingClientRect();
       const panelBox = chatSlot.getBoundingClientRect();
       Object.assign(element.style, {
@@ -270,10 +270,10 @@ export function useFramePlacement({ column, surfaces, kept: keptNow, open, expan
         setLength(entrance.current.style, "--coordinator-width", composer.width);
         setLength(entrance.current.style, "--coordinator-input-top", Math.max(0, Math.round(innerHeight - composer.top)));
       }
-      setLength(host.style, "--slot-chat-left", panelBox.left);
-      setLength(host.style, "--slot-chat-width", panelBox.width);
-      setLength(host.style, "--slot-chat-top", panelBox.top);
-      setLength(host.style, "--slot-chat-height", panelBox.height);
+      setLength(host.style, "--coordinator-slot-chat-left", panelBox.left);
+      setLength(host.style, "--coordinator-slot-chat-width", panelBox.width);
+      setLength(host.style, "--coordinator-slot-chat-top", panelBox.top);
+      setLength(host.style, "--coordinator-slot-chat-height", panelBox.height);
       const surface = footSurface(element);
       shape.current = surface && { ...surface, shape: surfaceShape(surface.element) };
       drawnAt.current = null;

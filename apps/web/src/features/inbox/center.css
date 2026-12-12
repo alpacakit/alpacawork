@@ -80,9 +80,63 @@
 [data-inbox] :is([data-inbox-check-body], [data-widget-page]) {
   padding: var(--inbox-sp-5) var(--inbox-pad-read);
 }
-[data-inbox] [data-inbox-verdict-card] {
+[data-inbox] [data-inbox-check-body] [data-check-said="page"] {
   border: var(--inbox-hair) solid var(--inbox-line);
   border-radius: var(--inbox-r-md);
+  gap: var(--inbox-sp-2);
+  padding: var(--inbox-sp-3) var(--inbox-sp-4);
+}
+[data-inbox] [data-inbox-check-body] [data-check-said="page"] [data-check-said-head] {
+  align-items: center;
+  column-gap: var(--inbox-sp-2);
+  row-gap: var(--inbox-sp-1);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+[data-inbox] [data-inbox-check-body] [data-check-said="page"] [data-check-said-icon] {
+  width: var(--inbox-list-icon);
+  height: var(--inbox-list-icon);
+}
+[data-inbox] [data-inbox-check-body] [data-check-notes="page"] {
+  gap: var(--inbox-sp-2);
+  border-top: 0;
+  padding-top: 0;
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+}
+[data-inbox] [data-inbox-check-body] [data-check-meta="page"] {
+  column-gap: var(--inbox-sp-5);
+  row-gap: var(--inbox-sp-2);
+  border-top: var(--inbox-hair) solid var(--inbox-line);
+  padding-top: var(--inbox-sp-4);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-meta-how] {
+  gap: var(--inbox-sp-1);
+}
+[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-meta-source] {
+  gap: var(--inbox-sp-0);
+}
+[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-meta-note] {
+  color: var(--inbox-ink-2);
+}
+[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-code] {
+  border: var(--inbox-hair) solid var(--inbox-line);
+  border-radius: var(--inbox-r-sm);
+  background: var(--inbox-fill);
+  padding: var(--inbox-sp-1) var(--inbox-sp-2);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-source-btn] {
+  margin-inline: calc(var(--inbox-sp-1) * -1);
+  padding-inline: var(--inbox-sp-1);
+  border-radius: var(--inbox-r-sm);
+  text-underline-offset: var(--inbox-sp-0);
+}
+[data-inbox] [data-inbox-check-body] [data-check-meta="page"] [data-check-source-btn]:hover {
+  background: var(--inbox-hover);
 }
 [data-inbox] [data-inbox-check-body] [data-check-timeline] {
   font-size: var(--inbox-fs-meta);

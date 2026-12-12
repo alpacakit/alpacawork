@@ -47,7 +47,7 @@ export function LeftColumn({ columnRef, inputSlotRef, chatSlotRef }: {
           )}
         </div>
         <div aria-hidden="true" className="h-11 flex-none" />
-        <div ref={inputSlotRef} data-chat-slot="input" className="mt-(--inbox-sp-2) h-(--inbox-input-height,3rem) flex-none" />
+        <div ref={inputSlotRef} data-chat-slot="input" className="mt-(--inbox-sp-2) h-(--coordinator-slot-input-height,3rem) flex-none" />
       </div>
 
       <div ref={chatSlotRef} data-chat-slot="chat" className="min-h-0" />
@@ -58,9 +58,11 @@ export function LeftColumn({ columnRef, inputSlotRef, chatSlotRef }: {
 
 function LeftHeader() {
   const face = useViewStore(faceOf);
+  const searchOpen = useViewStore((state) => state.searchOpen);
   const searchShown = useViewStore(isSearchShown);
-  const canSearch = face !== "analysis";
-  return searchShown && canSearch ? <SearchLine /> : <TitleLine canSearch={canSearch} />;
+  // On automations, `query` belongs to the automations filter bar; the left search opens only when the user asks for task search.
+  const open = face === "automations" ? searchOpen : searchShown;
+  return open ? <SearchLine /> : <TitleLine />;
 }
 
 function SearchLine() {
@@ -71,6 +73,10 @@ function SearchLine() {
   }, []);
   const close = () => {
     const view = useViewStore.getState();
+    if (faceOf(view) === "automations") {
+      view.closeSearch();
+      return;
+    }
     if (isSearchShown(view)) view.toggleSearch();
   };
   return (
@@ -85,10 +91,15 @@ function SearchLine() {
         }
       }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null) && !useViewStore.getState().query) close();
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        const view = useViewStore.getState();
+        const empty = faceOf(view) === "automations"
+          ? !event.currentTarget.querySelector<HTMLInputElement>("[data-search-input]")?.value
+          : !view.query;
+        if (empty) close();
       }}
     >
-      <SearchField className="min-w-0 flex-1" />
+      <SearchField scope="tasks" className="min-w-0 flex-1" />
       <IconTip label={t("inbox.searchClose")}>
         <button
           type="button"
@@ -104,7 +115,7 @@ function SearchLine() {
   );
 }
 
-function TitleLine({ canSearch }: { canSearch: boolean }) {
+function TitleLine() {
   const { t } = useTranslation("ui");
   const face = useViewStore(faceOf);
   const waiting = useWaitingCount();
@@ -123,19 +134,17 @@ function TitleLine({ canSearch }: { canSearch: boolean }) {
   return (
     <header data-inbox-left-head className="flex flex-none items-center">
       <ProjectMenu className="min-w-0 flex-1 truncate text-left" />
-      {canSearch && (
-        <IconTip label={t("inbox.searchOpen")}>
-          <button
-            type="button"
-            data-inbox-icon-button
-            onClick={() => useViewStore.getState().openSearch()}
-            aria-label={t("inbox.searchOpen")}
-            className="flex flex-none cursor-pointer items-center justify-center"
-          >
-            <Icon name="search" className="size-(--inbox-sp-4)" />
-          </button>
-        </IconTip>
-      )}
+      <IconTip label={t("inbox.searchOpen")}>
+        <button
+          type="button"
+          data-inbox-icon-button
+          onClick={() => useViewStore.getState().openSearch()}
+          aria-label={t("inbox.searchOpen")}
+          className="flex flex-none cursor-pointer items-center justify-center"
+        >
+          <Icon name="search" className="size-(--inbox-sp-4)" />
+        </button>
+      </IconTip>
       <div data-inbox-views className="flex flex-none items-center">
         {items.map((item) => {
           const label = t(`inbox.view.${item.id}`);

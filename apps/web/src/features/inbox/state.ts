@@ -17,8 +17,8 @@ export type InboxTab =
 
 /** History is always tab #1; up to 3 item tabs sit beside it so the bar never overflows or demands manual cleanup. */
 const MAX_EXTRA_TABS = 3;
-export const CHECKLIST_TAB_ID = "checklist";
-export const PAGE_TAB_ID = "page";
+const CHECKLIST_TAB_ID = "checklist";
+const PAGE_TAB_ID = "page";
 const fileTabId = (path: string) => `file:${path}`;
 
 const EMPTY_TABS: InboxTab[] = [];
@@ -183,6 +183,11 @@ export function closeInboxTab(taskId: string, tabId: string, activeTabId: string
     if (neighbor) activateInboxTab(taskId, neighbor);
     else showInboxHistory();
   }
+}
+
+/** Opens a task from the persistent left list, leaving any non-task face so the task screen takes center stage. */
+export function openInboxTask(id: string) {
+  useViewStore.getState().openTask(id, { reader: true, leaveFace: true });
 }
 
 export function pickInboxTarget(target: InboxNavTarget) {

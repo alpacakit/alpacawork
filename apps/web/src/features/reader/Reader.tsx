@@ -81,19 +81,24 @@ function LiveReaderPeople({ id, children }: { id: string; children: ReactNode })
   return <LiveReaderPeopleContext value={useLiveReaderPeople(id)}>{children}</LiveReaderPeopleContext>;
 }
 
-export function Reader({ mode, overlapping = false, canDock = mode === "docked", tabs = true, checklistBar = true, showUrlViewer = true }: {
-  mode: ReaderMode; overlapping?: boolean; canDock?: boolean; tabs?: boolean; checklistBar?: boolean; showUrlViewer?: boolean;
+/** Which surrounding reader chrome is active: full window, history-only column, or hidden background history mount. */
+export type ReaderChrome = "full" | "history" | "background";
+
+export function Reader({ mode, overlapping = false, canDock = mode === "docked", chrome = "full" }: {
+  mode: ReaderMode; overlapping?: boolean; canDock?: boolean; chrome?: ReaderChrome;
 }) {
   const automation = useViewStore((state) => state.automation?.id ?? null);
   const whole = useViewStore((state) => state.reader.whole === true);
   // An automation open stands in the same window a task does (its frame, width, Expand and ×), with its own head.
   if (automation) return <ReaderFrame sheet={mode === "sheet"} whole={whole}><AutomationWindow key={automation} id={automation} mode={mode} canDock={canDock} /></ReaderFrame>;
-  return <TaskReader mode={mode} overlapping={overlapping} canDock={canDock} tabs={tabs} checklistBar={checklistBar} showUrlViewer={showUrlViewer} />;
+  return <TaskReader mode={mode} overlapping={overlapping} canDock={canDock} chrome={chrome} />;
 }
 
-function TaskReader({ mode, overlapping, canDock, tabs, checklistBar, showUrlViewer }: {
-  mode: ReaderMode; overlapping: boolean; canDock: boolean; tabs: boolean; checklistBar: boolean; showUrlViewer: boolean;
+function TaskReader({ mode, overlapping, canDock, chrome }: {
+  mode: ReaderMode; overlapping: boolean; canDock: boolean; chrome: ReaderChrome;
 }) {
+  const tabs = chrome === "full";
+  const showUrlViewer = chrome !== "background";
   const { t } = useTranslation("reader");
   const selected = useViewStore((state) => state.selected);
   const people = useReaderPeople(selected);
@@ -154,6 +159,7 @@ function TaskReader({ mode, overlapping, canDock, tabs, checklistBar, showUrlVie
   const box = useRef<HTMLElement>(null);
   const headerLayer = useRef<HTMLDivElement>(null);
   const narrow = useNarrow();
+  const checklistBar = chrome === "full" || (chrome === "history" && narrow);
   const placing = useRef<string | null>(null);
   const { reset: resetHeader, rebase: rebaseHeader } = useReaderHeaderAway(headerLayer, content, open && narrow,
     `${open}/${task?.id}/${pane}/${shownPath ?? ""}`, placing);

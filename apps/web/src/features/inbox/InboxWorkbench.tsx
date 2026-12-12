@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { BarRoom } from "@/features/chrome/Bar";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { useConversation } from "@/features/coordinator/coordinator";
+import { canFitDock, MIN_WORKSPACE_WIDTH, READER_MIN_WIDTH } from "@/state/screen-settings";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { railPin, rightPin } from "./preferences";
@@ -20,6 +21,11 @@ import "./left.css";
 import "./center.css";
 import "./right.css";
 
+const FACE_STAGE_BOUNDS = {
+  "--face-list-min": `${MIN_WORKSPACE_WIDTH}px`,
+  "--face-window-min": `${READER_MIN_WIDTH}px`,
+} as CSSProperties;
+
 export type WorkbenchParts = {
   ready: boolean;
   before: ReactNode;
@@ -31,6 +37,7 @@ export type WorkbenchParts = {
 export function InboxWorkbench({ ready, before, progress, dialogs, guide }: WorkbenchParts) {
   const navigationReady = useViewStore((state) => state.navigationReady);
   const readerOpen = useViewStore((state) => state.reader.open);
+  const readerFull = useViewStore((state) => state.readerFull);
   const automationOpen = useViewStore((state) => state.automation !== null);
   const windowOpen = readerOpen || automationOpen;
   const face = useViewStore(faceOf);
@@ -42,12 +49,33 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
   const leftRef = useRef<HTMLDivElement>(null);
   const inputSlotRef = useRef<HTMLDivElement>(null);
   const chatSlotRef = useRef<HTMLDivElement>(null);
+  const faceStageRef = useRef<HTMLDivElement>(null);
+  const [faceStageWidth, setFaceStageWidth] = useState(0);
   const chatMaximize = useChatMaximize(regionReady, { column: leftRef, slot: chatSlotRef });
   const coordinatorColumn = useMemo<CoordinatorColumn>(
     () => ({ host: pageRef, main: mainRef, input: inputSlotRef, chat: chatSlotRef, ready: regionReady, maximize: chatMaximize }),
     [regionReady, chatMaximize],
   );
   const columnWidths = useColumnWidths();
+
+  useLayoutEffect(() => {
+    if (!regionReady || face === "use") return;
+    const stage = faceStageRef.current;
+    if (!stage) return;
+    const measure = () => setFaceStageWidth(stage.getBoundingClientRect().width);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width;
+      setFaceStageWidth(width && width > 0 ? width : stage.getBoundingClientRect().width);
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [regionReady, face]);
+
+  const faceSplit = canFitDock(faceStageWidth) && !readerFull;
+  const faceStageMode = windowOpen ? (faceSplit ? "split" : "overlay") : undefined;
+  const faceOverlay = faceStageMode === "overlay";
 
   const initialized = useRef(false);
   useEffect(() => {
@@ -95,16 +123,27 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
                   )}
                 </>
               ) : (
-                <>
-                  <div data-inbox-col data-inbox-face-pane className="flex min-h-0 min-w-0 flex-col">
+                <div
+                  ref={faceStageRef}
+                  data-inbox-col
+                  data-inbox-face-stage={faceStageMode ?? ""}
+                  style={FACE_STAGE_BOUNDS}
+                  className="flex min-h-0 min-w-0 flex-col"
+                >
+                  <div
+                    data-inbox-face-pane
+                    inert={faceOverlay || undefined}
+                    aria-hidden={faceOverlay || undefined}
+                    className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+                  >
                     <FaceColumn />
                   </div>
                   {windowOpen && (
-                    <div data-inbox-col data-inbox-side="split" data-inbox-face-pane className="flex min-h-0 min-w-0 flex-col">
+                    <div data-inbox-face-window data-inbox-face-pane className="flex min-h-0 min-w-0 flex-col">
                       <InboxReader keepTabs />
                     </div>
                   )}
-                </>
+                </div>
               )}
             </>
           ) : (

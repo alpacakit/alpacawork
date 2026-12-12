@@ -1,25 +1,23 @@
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
-import { Reader } from "@/features/reader/Reader";
-import { useNarrow, useViewStore } from "@/state/view-store";
+import { Reader, type ReaderChrome } from "@/features/reader/Reader";
+import { useViewStore } from "@/state/view-store";
 import { Column } from "./column";
 
 export function InboxReader({ keepTabs = false, showUrlViewer = true }: { keepTabs?: boolean; showUrlViewer?: boolean }) {
   const { t } = useTranslation("ui");
   const open = useViewStore((state) => state.reader.open);
   const automationOpen = useViewStore((state) => state.automation !== null);
-  const narrow = useNarrow();
 
   const hasContent = open || (keepTabs && automationOpen);
+  const chrome: ReaderChrome = keepTabs ? "full" : showUrlViewer ? "history" : "background";
 
   return (
     <div data-inbox-center className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <Reader
         mode="embedded"
         canDock={false}
-        tabs={keepTabs}
-        checklistBar={keepTabs || narrow}
-        showUrlViewer={showUrlViewer}
+        chrome={chrome}
       />
       {!hasContent && (
         <Column label={t("inbox.history")} className="flex-1 items-center justify-center p-8 text-center">

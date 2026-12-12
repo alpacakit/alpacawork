@@ -37,7 +37,7 @@ import { useGlobalShortcuts } from "@/features/chrome/use-shortcuts";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
 import { TimeTree } from "@/features/tree/TimeTree";
 import { useDeviceValue } from "@/lib/device-storage";
-import { readerEdgeHeld, readerWidth, fitReaderWidth, MIN_DOCK_VIEWPORT_WIDTH, READER_MIN_WIDTH, readerListReservation, readerWidthBeside, stripHidden, urlValue, besideMargins } from "@/state/screen-settings";
+import { readerEdgeHeld, readerWidth, fitReaderWidth, canFitDock, READER_MIN_WIDTH, readerListReservation, readerWidthBeside, stripHidden, urlValue, besideMargins } from "@/state/screen-settings";
 import { VIEW_BESIDE_WIDTH } from "@/features/reader/viewer/viewer-layout";
 import { Reader, readerBox, type ReaderMode } from "@/features/reader/Reader";
 import { DialogHost } from "./DialogHost";
@@ -55,7 +55,7 @@ const subscribeReaderGeometry = (notify: () => void) => {
   const stopWidth = readerWidth.subscribe(notify), stopViewport = subscribeViewport(notify);
   return () => { stopWidth(); stopViewport(); };
 };
-const canFitDock = () => innerWidth >= MIN_DOCK_VIEWPORT_WIDTH;
+const fitsViewportDock = () => canFitDock(innerWidth);
 const viewportWidth = () => innerWidth;
 const noDockedWidth = () => null;
 const readerOverlaps = () => {
@@ -137,7 +137,7 @@ function ListWorkbench({ ready, before, progress, dialogs, guide }: WorkbenchPar
   const fitsBeside = useSyncExternalStore(subscribeViewport, viewFitsBeside, viewFitsBeside);
   const readerFull = readerOpen && (full || viewing && !narrow && !fitsBeside || noneSelected);
   // Below the room needed for both columns, the reader covers the list instead.
-  const fitsDock = useSyncExternalStore(subscribeViewport, canFitDock, canFitDock);
+  const fitsDock = useSyncExternalStore(subscribeViewport, fitsViewportDock, fitsViewportDock);
   const canDock = !narrow && fitsDock;
   // What a number of the analysis opens (its list, the share card) is the window the reader is: it stands where the
   // reader stands, by the same rules (beside the charts as the reader beside the list, full when the reader is, over

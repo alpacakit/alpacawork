@@ -128,15 +128,16 @@ type ViewState = {
   /** Narrow width only: the search row is shown (its button in the app bar). It is always shown while a search is set. */
   searchOpen: boolean;
   openSearch: () => void;
+  closeSearch: () => void;
   toggleSearch: () => void;
   /** Full/partial mode is projected from the URL; the partial width belongs to the device cell. */
   readerFull: boolean;
   setReaderFull: (full: boolean) => void;
   setReaderWidth: (width: number | "full" | null) => void;
-  setQuery: (query: string) => void;
+  setQuery: (query: string, options?: { leaveFace?: boolean }) => void;
   clearSearch: () => void;
   select: (id: string) => void;
-  openTask: (id: string, options?: { pane?: ReaderPane; reader?: boolean; whole?: boolean; returnTo?: HTMLElement; turnSequence?: boolean; event?: string | null }) => void;
+  openTask: (id: string, options?: { pane?: ReaderPane; reader?: boolean; whole?: boolean; returnTo?: HTMLElement; turnSequence?: boolean; event?: string | null; leaveFace?: boolean }) => void;
   closeDetail: (id?: string) => void;
   openReader: (id: string) => void;
   closeReader: () => void;
@@ -267,6 +268,9 @@ const showFace = (state: ViewState, face: Face): Partial<ViewState> => ({ ...toF
 
 /** What closes with the reader or a move in it: every surface over it (`surfacesOf`, state/history-step.ts). */
 const NO_SURFACE = { image: null, view: null } as const;
+/** One transition for switching the reader pane while clearing transient surfaces above it. */
+const readerPaneTransition = (state: Pick<ViewState, "reader">, pane: ReaderPane) =>
+  ({ ...NO_SURFACE, event: null, reader: { ...state.reader, pane }, filePath: null });
 
 export const useViewStore = create<ViewState>((set, get) => ({
   project: null,
@@ -279,7 +283,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   setImage: intent((image) => set({ image }), true),
   view: null,
   setView: intent((view, pane) => set((state) => pane && state.reader.pane !== pane
-    ? { ...NO_SURFACE, view, event: null, reader: { ...state.reader, pane }, filePath: null }
+    ? { ...readerPaneTransition(state, pane), view }
     : { view }), true),
   event: null,
   setEvent: intent((event) => set({ event }), true),
@@ -287,6 +291,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   filePath: null,
   searchOpen: false,
   openSearch: () => set({ searchOpen: true }),
+  closeSearch: () => set({ searchOpen: false }),
   toggleSearch: intent(() => set((state) => isSearchShown(state)
     ? { searchOpen: false, query: "", ...queryEdit(state) }
     : { searchOpen: true })),
@@ -299,12 +304,16 @@ export const useViewStore = create<ViewState>((set, get) => ({
     }
     get().setReaderFull(requested === "full");
   },
-  // On analysis the search opens the task list; on automations it filters the current view.
-  setQuery: intent((query) => set((state) => ({ ...query && state.analysis ? toFace(state, NO_FACE) : {}, query, ...queryEdit(state) }))),
+  // On analysis (or when explicitly searching tasks), a non-empty query moves to the task list; on automations it filters the current view.
+  setQuery: intent((query, options) => set((state) => ({
+    ...query && (state.analysis || options?.leaveFace && state.automations) ? toFace(state, NO_FACE) : {},
+    query,
+    ...queryEdit(state),
+  }))),
   clearSearch: intent(() => set((state) => ({ query: "", ...queryEdit(state) }))),
   select: intent((id) => set({ selected: id })),
   // The move on to the next question after an answer acts on the reader that took the answer.
-  openTask: intent((id, { pane: requestedPane, reader = false, whole, returnTo, turnSequence = false, event } = {}) => {
+  openTask: intent((id, { pane: requestedPane, reader = false, whole, returnTo, turnSequence = false, event, leaveFace = false } = {}) => {
     // Pressing the task already shown is no opening to wait for.
     if (!(get().reader.open && get().selected === id)) startTime('task', id);
     markRead(id);
@@ -313,8 +322,9 @@ export const useViewStore = create<ViewState>((set, get) => ({
       // The task the reader shows, on the pane it shows, is no move: the row open in it stays open, and a walk
       // through the questions, or a task chosen by hand, stays what it was. Its URL does not change, so its step neither.
       const pane = openingPane({ task: id, pane: requestedPane, event }, { task: readerShows(state), pane: state.reader.pane });
-      const here = reader && state.reader.open && state.selected === id && state.reader.pane === pane;
+      const here = reader && state.reader.open && state.selected === id && state.reader.pane === pane && !(leaveFace && (state.automations || state.analysis));
       return {
+        ...leaveFace ? NO_FACE : {},
         selected: id, ...reader ? { automation: null } : {},
         ...NO_SURFACE, event: event !== undefined ? event : here ? state.event : null,
         filePath: here ? state.filePath : null,
@@ -345,7 +355,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
     set((state) => ({ ...NO_SURFACE, event: null, automation: null, reader: closedReader(state.reader), selected: reader.returnTo ? reader.returnTo.selected : state.selected }));
     focus();
   }, true),
-  setReaderPane: intent((pane) => set((state) => ({ ...NO_SURFACE, event: null, reader: { ...state.reader, pane }, filePath: null })), true),
+  setReaderPane: intent((pane) => set((state) => readerPaneTransition(state, pane)), true),
   setReaderWhole: (whole) => set((state) => ({ reader: { ...state.reader, whole } })),
   openTaskFile: intent((taskId, path) => {
     const opening = fileOpening(taskId, path);

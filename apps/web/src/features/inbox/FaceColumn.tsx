@@ -10,7 +10,7 @@ export function FaceColumn() {
   const label = t(automations ? "inbox.view.automations" : "inbox.view.analysis");
   return <Column label={label} className="flex-1 [--bar-h:0px]">
     <div className="flex min-h-0 flex-1 flex-col pt-3 [&>[data-list-scroll]]:px-5">
-      {automations ? <AutomationsFace place={automations} /> : analysis ? <AnalysisView place={analysis} mode="overlay" canDock={false} /> : null}
+      {automations ? <AutomationsFace place={automations} inlineSearch /> : analysis ? <AnalysisView place={analysis} mode="overlay" canDock={false} /> : null}
     </div>
   </Column>;
 }

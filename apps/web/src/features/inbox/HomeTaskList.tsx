@@ -21,12 +21,11 @@ import { OLD_DAYS, sectionDays, type Day } from "@/features/tree/section-fold";
 import { SentArc } from "@/features/tree/SentArc";
 import { HeadingAgents, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "@/features/tree/token-speed";
 import { cn } from "@/lib/utils";
-import { openTaskLink } from "@/state/bootstrap";
 import { useToday } from "@/state/clock";
 import { SPEED_LANE } from "@/state/screen-settings";
 import { shownInReader, useViewStore } from "@/state/view-store";
 import { useRunning } from "./use-running";
-import { type InboxListMode, useInboxStore } from "./state";
+import { openInboxTask, type InboxListMode, useInboxStore } from "./state";
 import { TaskLine } from "./TaskLine";
 import { IconTip } from "./ui/tooltip";
 import { latestFirst } from "./waiting";
@@ -112,7 +111,7 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
         } else nodes.push(...waiting);
       }
     }
-    return { ids: drawnTaskIds({ nodes }), open: openTaskLink };
+    return { ids: drawnTaskIds({ nodes }), open: openInboxTask };
   }, [mode, visibleOthers, openSections, bySection, waitingDays, earlierDays, waiting]);
   useListNavigationSource(navigation);
 
@@ -423,7 +422,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
           const target = event.target as HTMLElement | null;
           if (!target?.closest(ROW_CONTROLS)) {
             titleRef.current?.focus({ preventScroll: true });
-            openTaskLink(task.id);
+            openInboxTask(task.id);
           }
         }}
         className="flex min-w-0 flex-1 cursor-pointer items-stretch overflow-hidden"
@@ -452,7 +451,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
             aria-current={selected || undefined}
             aria-describedby={timeApart ? `${endId} ${timeId}` : endId}
             {...prefetch}
-            onClick={() => openTaskLink(task.id)}
+            onClick={() => openInboxTask(task.id)}
           />
         </div>
         {timeApart && (

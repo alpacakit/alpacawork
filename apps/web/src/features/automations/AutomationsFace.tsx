@@ -35,13 +35,15 @@ const RUN_COLUMNS = "grid-cols-[3rem_minmax(0,2.6fr)_3.5rem_minmax(0,5fr)]";
 const CELL = "min-w-0 truncate text-sm text-muted";
 type Layout = ReturnType<typeof useAutomationListLayout>;
 
-export function AutomationsFace({ place }: { place: AutomationsPlace }) {
+export function AutomationsFace({ place, inlineSearch = false }: { place: AutomationsPlace; inlineSearch?: boolean }) {
   const { t } = useTranslation("automations");
   const layout = useAutomationListLayout(place);
   return <section data-automations data-list-scroll aria-label={t("list.title")}
     className="@container scroll-pb-(--list-foot) pane-scroll flex min-h-0 flex-1 flex-col overflow-auto px-6 pt-2 pb-(--list-foot) narrow:px-3">
     <div className="max-w-[1180px] pb-32">
-      {place.tab === "runs" ? <AllRuns place={place} layout={layout} /> : <AutomationDirectory place={place} layout={layout} />}
+      {place.tab === "runs"
+        ? <AllRuns place={place} layout={layout} inlineSearch={inlineSearch} />
+        : <AutomationDirectory place={place} layout={layout} inlineSearch={inlineSearch} />}
     </div>
   </section>;
 }
@@ -52,7 +54,7 @@ function Columns({ grid, labels }: { grid: string; labels: string[] }) {
   </div>;
 }
 
-function AutomationDirectory({ place, layout }: { place: AutomationsPlace; layout: Layout }) {
+function AutomationDirectory({ place, layout, inlineSearch }: { place: AutomationsPlace; layout: Layout; inlineSearch: boolean }) {
   const { t } = useTranslation("automations");
   const { automations, failed, retry, groups, facts, shown, query } = layout;
   const selected = useViewStore(state => state.automation?.id ?? null);
@@ -67,7 +69,7 @@ function AutomationDirectory({ place, layout }: { place: AutomationsPlace; layou
   const noCustom = !!automations && !empty && !automations.some(automation => !automation.builtin);
   return <div data-automation-table>
     {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
-    {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} />}
+    {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
       : !automations ? <PendingRegion pending shape="time" />
       : empty ? <AutomationsEmpty />
@@ -206,7 +208,7 @@ function RecentRuns({ automation, signal }: { automation: ListedAutomation; sign
   </span>;
 }
 
-function AllRuns({ place, layout }: { place: AutomationsPlace; layout: Layout }) {
+function AllRuns({ place, layout, inlineSearch }: { place: AutomationsPlace; layout: Layout; inlineSearch: boolean }) {
   const { t } = useTranslation("automations");
   const { automations, facts, shown, query, failed, retry } = layout;
   const project = useViewStore(state => state.project);
@@ -219,7 +221,7 @@ function AllRuns({ place, layout }: { place: AutomationsPlace; layout: Layout })
   const empty = automations && !automations.length;
   return <div data-automation-runs-all>
     {!empty && <AutomationFilters place={place} facts={facts} query={query} runs={all}
-      count={filtered?.reduce((sum, run) => sum + runWeight(run), 0)} />}
+      count={filtered?.reduce((sum, run) => sum + runWeight(run), 0)} inlineSearch={inlineSearch} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
       : empty ? <AutomationsEmpty />
       : runs.error && !runs.data ? <ReadFailure what={t("runs.failed")} error={runs.error} retry={() => runs.refetch()} />
