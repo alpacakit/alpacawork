@@ -27,7 +27,7 @@ import { AnalysisTurnReader } from './turn-reads.js';
 import type { PublishedFrame } from '../receiver/projection-contract.js';
 
 type DatedUnit = { day: string; unit: Unit };
-type CountedUnit = DatedUnit & { deliverablePrCount: number; mentionedPrCount: number };
+type CountedUnit = DatedUnit & { deliverablePrCount: number };
 type DatedJudgment = DatedUnit & { kind: AnalysisJudgment };
 
 function judgmentCounts(items: readonly DatedJudgment[]): AnalysisJudgmentCounts {
@@ -70,13 +70,13 @@ function taskCounts(units: readonly DatedUnit[]): AnalysisTaskCounts {
 }
 /** Accepted or stopped: a unit done without acceptance is dated too, but is not among the finished. */
 const isFinished = (unit: Unit) => !!unit.outcome.finishedAt;
-function creditAcceptedPrs(units: readonly DatedUnit[], pick: (unit: Unit) => ReadonlySet<string>): Map<Unit, number> {
+function creditAcceptedPrs(units: readonly DatedUnit[]): Map<Unit, number> {
   // Attribute a PR in the project scope before selecting dates or task groups.
   const first = new Map<string, { unit: Unit; acceptedAt: string }>();
   for (const { unit } of units) {
     const { acceptedAt } = unit.outcome;
     if (!acceptedAt) continue;
-    for (const link of pick(unit)) {
+    for (const link of unit.deliverablePrs) {
       const earlier = first.get(link);
       if (!earlier || acceptedAt < earlier.acceptedAt ||
         acceptedAt === earlier.acceptedAt && compareTask(unit, earlier.unit) < 0) {
@@ -91,14 +91,14 @@ function creditAcceptedPrs(units: readonly DatedUnit[], pick: (unit: Unit) => Re
 /** `waits`: a unit's waits split by where the user was (clues.waitsOf over the facts counted). */
 type Waits = (unit: Unit) => WaitSplit;
 function acceptedTotals(units: readonly CountedUnit[], waits: Waits): AnalysisAcceptedTotals {
-  let submits = 0, questions = 0, deliverablePrs = 0, mentionedPrs = 0, noQuestions = 0, passedNoQuestions = 0;
+  let submits = 0, questions = 0, deliverablePrs = 0, noQuestions = 0, passedNoQuestions = 0;
   const leads: number[] = [], time = emptyClock(), clues = new CluesSum();
   const rounds = { first: { ms: 0, tokens: 0 }, later: { ms: 0, tokens: 0 } };
-  for (const { unit, deliverablePrCount, mentionedPrCount } of units) {
+  for (const { unit, deliverablePrCount } of units) {
     if (!unit.outcome.acceptedAt) continue;
     leads.push(unit.outcome.leadMs!);
     submits += unit.outcome.submits; questions += unit.questions;
-    deliverablePrs += deliverablePrCount; mentionedPrs += mentionedPrCount;
+    deliverablePrs += deliverablePrCount;
     if (unit.asked.every(question => question.accept)) {
       noQuestions++;
       if (unit.outcome.passed) passedNoQuestions++;
@@ -111,7 +111,7 @@ function acceptedTotals(units: readonly CountedUnit[], waits: Waits): AnalysisAc
       sum.ms += round.to - round.from; sum.tokens += round.tokens;
     });
   }
-  return { leadMedianMs: median(leads), submits, questions, deliverablePrs, mentionedPrs, time, ...clues.clues(), noQuestions, passedNoQuestions, rounds };
+  return { leadMedianMs: median(leads), submits, questions, deliverablePrs, time, ...clues.clues(), noQuestions, passedNoQuestions, rounds };
 }
 
 /** Counts distinct units (by slot) again and again, each count in one pass, without a set per count. */
@@ -572,12 +572,10 @@ class ScopedAnalysis {
     const snapshots = await waitingSnapshots(this.view!.allUnits, [...times.values()], slices);
     const taskTotals = (units: readonly CountedUnit[], events: readonly DatedJudgment[], end: string) =>
       ({ ...this.taskTotals(units), judgments: judgmentCounts(events), ...snapshots.get(times.get(end)!)! });
-    const deliverablePrCounts = creditAcceptedPrs(this.datedUnits, unit => unit.deliverablePrs);
-    const mentionedPrCounts = creditAcceptedPrs(this.datedUnits, unit => unit.mentionedPrs);
+    const deliverablePrCounts = creditAcceptedPrs(this.datedUnits);
     const units = this.datedUnits.map(item => ({
       ...item,
       deliverablePrCount: deliverablePrCounts.get(item.unit) ?? 0,
-      mentionedPrCount: mentionedPrCounts.get(item.unit) ?? 0,
     }));
     const current = within(units, head.period);
     for (const { unit, day } of units) {
@@ -734,8 +732,7 @@ class ScopedAnalysis {
   }
 
   private async taskEntries(input: AnalysisListInput, head: AnalysisHead, slices: Slices): Promise<Entry[]> {
-    const deliverablePrCounts = input.value === 'deliverablePrs' ? creditAcceptedPrs(this.datedUnits, unit => unit.deliverablePrs) : null;
-    const mentionedPrCounts = input.value === 'mentionedPrs' ? creditAcceptedPrs(this.datedUnits, unit => unit.mentionedPrs) : null;
+    const deliverablePrCounts = input.value === 'deliverablePrs' ? creditAcceptedPrs(this.datedUnits) : null;
     // The unfinished are those of the read, whatever the period, as `unfinished` counts them.
     const candidates = input.set === 'unfinished' ? this.openUnits : within(this.datedUnits, head.period).map(item => item.unit);
     const units = candidates.filter(unit => (input.set === 'unfinished' || input.set === 'finished' && isFinished(unit) ||
@@ -749,7 +746,7 @@ class ScopedAnalysis {
       const time = !usesClock ? undefined : input.set === 'unfinished' ? this.openClocks().get(unit)!.time : finishedClock(unit)?.time;
       const clock = time ?? emptyClock();
       const values: Record<string, number | null> = { lead: unit.outcome.leadMs, submits: unit.outcome.submits,
-        questions: unit.questions, deliverablePrs: deliverablePrCounts?.get(unit) ?? 0, mentionedPrs: mentionedPrCounts?.get(unit) ?? 0,
+        questions: unit.questions, deliverablePrs: deliverablePrCounts?.get(unit) ?? 0,
         you: analysisUserWaitMs(clock), ai: clock.ai, other: clock.other };
       const value = values[input.value] ?? null;
       if (value !== null && (value > 0 || includesZero)) rows.push(entry(unit, value));
@@ -839,7 +836,7 @@ class ScopedAnalysis {
       band, time, marks: unitMarks(unit.log, from, to), submits: unit.outcome.submits,
       rounds: roundsOf(unit, this.now).map(round => ({ from: iso(round.from), to: iso(round.to), ms: round.to - round.from, tokens: round.tokens })),
       questions: unit.questions, ...unit.outcome.instructions, answers: unit.answers, workers: unit.workers, children: unit.children,
-      usage: this.useCounts(items), models, deliverablePrs: [...unit.deliverablePrs].sort(), mentionedPrs: [...unit.mentionedPrs].sort(),
+      usage: this.useCounts(items), models, deliverablePrs: [...unit.deliverablePrs].sort(),
       skills: this.usageGroups(collected, 'skill').map(group => group.key).sort(),
       tools: [...toolCounts].map(([name, calls]) => ({ name, calls })).sort((a, b) => b.calls - a.calls || a.name.localeCompare(b.name, 'en')),
       tallied: { runs: collected.length, of: items.filter(({ run }) => run.tallyEligible).length, since: this.tallyDay } };

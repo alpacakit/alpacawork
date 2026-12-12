@@ -34,8 +34,9 @@ export function taskDeliverableSummaries(db: DatabaseSync, task: string, include
 
 export function activeDeliverableLines(db: DatabaseSync, task: string) {
   return taskDeliverableSummaries(db, task).filter(item => item.dropped_at === null).map(item => {
-    const parts = item.parts.map(part => part.description).join(', ');
-    const version = item.latest === null ? '' : ' — @' + item.latest + (parts ? ' (' + parts + ')' : '');
+    const parts = item.parts.slice(0, 8).map(part => part.description);
+    if (item.parts.length > parts.length) parts.push('and ' + (item.parts.length - parts.length) + ' more');
+    const version = item.latest === null ? '' : ' — @' + item.latest + (parts.length ? ' (' + parts.join(', ') + ')' : '');
     return 'D' + item.id + ' ' + item.name + version;
   });
 }

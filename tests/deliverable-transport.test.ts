@@ -7,7 +7,7 @@ import { collectHttpRoutes } from '@alpacakit/channels/http';
 import { commandCatalog } from '@alpacawork/contract/commands';
 import { INITIAL_RESTORE_ID, RECOVERY_PROTOCOL } from '@alpacawork/contract/recovery';
 import { ControlStore } from '@alpacawork/db';
-import { serverCommandTree } from '@alpacawork/backend/test-dist/receiver/entries.js';
+import { serverCommands, serverCommandTree } from '@alpacawork/backend/test-dist/receiver/entries.js';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { commandUpload, deliverableFileResponse } from '@alpacawork/backend/test-dist/receiver/deliverable-transport.js';
 import { main } from '@alpacawork/cli/test-dist/cli.js';
@@ -40,17 +40,17 @@ test('CLI files, retries, verdict pins and exports use the registered routes and
     const path = new URL(url).pathname;
     assert.equal(request.headers.get('Authorization'), 'Alpacawork-Run R1:' + 'a'.repeat(64));
     if (path === '/api/runtime/recovery') return Response.json({ protocol: RECOVERY_PROTOCOL, restoreId: INITIAL_RESTORE_ID });
-    if (path === '/api/deliverables/D1/versions/1/parts/page.png') return new Response(raw);
+    if (path === '/api/deliverables/D1/versions/1/parts/nested-page.png') return new Response(raw);
     const route = routes.get(request.method + ' ' + path)!;
     const form = request.headers.get('content-type')?.startsWith('multipart/') ? await commandUpload(request, 100) : null;
     const input = request.method === 'GET' ? route.parseQuery(Object.fromEntries(
       [...new URL(url).searchParams].map(([k, v]) => [k, [v]]))) : route.parse(form?.values ?? await request.json());
     calls.push({ path, input, uploads: form?.uploads ?? [], id: request.headers.get('X-Alpacawork-Op-Id') });
     if (path.endsWith('/checklist/get')) return Response.json({ task, item: { how: 'self', status: 'unchecked', version: 2, generation: 0 }, review: null });
-    if (path.endsWith('/export')) return Response.json({ id: 'D1@1', files: [{ label: 'page.png', path: 'nested/page.png' }] });
+    if (path.endsWith('/export')) return Response.json({ id: 'D1@1', files: [{ label: 'nested-page.png', path: 'nested/page.png' }] });
     return Response.json({ id: 'D1' });
   });
-  const add = ['deliverable', 'add', 'D1', '--file', source, '--change-file', crop + '=cut@page.png:0,1,2,3',
+  const add = ['deliverable', 'add', 'D1', '--file', source, '--change-file', crop + '=cut@nested-page.png:0,1,2,3',
     '--addresses', 'C2', '--addresses', '42', '--based-on', 'D1@1', '--op-id', 'repeat'];
   for (let attempt = 0; attempt < 2; attempt++) assert.equal(await main([...add]), 0);
   assert.equal(calls.length, 2);
@@ -58,15 +58,15 @@ test('CLI files, retries, verdict pins and exports use the registered routes and
   assert.equal(calls[0]!.id, 'repeat');
   assert.deepEqual(calls[0]!.uploads, [Uint8Array.from(raw), Uint8Array.from(Buffer.from('crop'))]);
   assert.deepEqual(calls[0]!.input, { id: 'D1', basedOn: 'D1@1', addresses: ['C2', '42'], parts: [
-    { kind: 'file', role: 'whole', label: 'page.png', path: 'nested/page.png' },
-    { kind: 'file', role: 'change', label: 'cut', path: 'crop.png', source: { label: 'page.png', area: [0, 1, 2, 3] } },
+    { kind: 'file', role: 'whole', label: 'nested-page.png', path: 'nested/page.png' },
+    { kind: 'file', role: 'change', label: 'cut', path: 'crop.png', source: { label: 'nested-page.png', area: [0, 1, 2, 3] } },
   ] });
   assert.equal(await main(['task', 'checklist', 'link', '--item', 'C2', 'D1', '--remove']), 0);
   assert.deepEqual(calls.at(-1)!.input, { item: 'C2', deliverable: 'D1', remove: true });
   assert.equal(await main(['task', 'checklist', 'ng', '--item', 'C2', '--saw', 'D1@1', '--note', 'overflow',
-    '--evidence', crop + '=cut@D1@1#page.png:1,2,3,4>D2']), 0);
+    '--evidence', crop + '=cut@D1@1#nested-page.png:1,2,3,4>D2']), 0);
   assert.deepEqual(calls.at(-1)!.input, { item: 'C2', version: 2, generation: 0, note: 'overflow', saw: ['D1@1'],
-    evidence: [{ label: 'cut', path: 'crop.png', target: 'D2', source: { version: 'D1@1', label: 'page.png', area: [1, 2, 3, 4] } }] });
+    evidence: [{ label: 'cut', path: 'crop.png', target: 'D2', source: { version: 'D1@1', label: 'nested-page.png', area: [1, 2, 3, 4] } }] });
   assert.deepEqual(calls.at(-1)!.uploads, [Uint8Array.from(Buffer.from('crop'))]);
   assert.equal(await main(['deliverable', 'get', 'D1', '--versions', '--only', 'marked', '--limit', '10']), 0);
   assert.deepEqual(calls.at(-1)!.input, { id: 'D1', versions: true, only: 'marked', limit: 10 });
@@ -110,7 +110,11 @@ test('registered entries persist one version per operation and serve authorized 
   const human = { kind: 'human' } as const;
   const invoke = async (name: string, input: Record<string, unknown>, opId = name, uploads: Uint8Array[] = []) => {
     const command = serverCommandTree.commands.find(spec => spec.id === 'deliverable/' + name)!;
-    return command.handler(command.parse(input), { root, caller: () => human, opId, uploads });
+    const { implementation } = serverCommands.get(command.method + ' ' + command.path)!;
+    const context = { root, caller: () => human, opId, uploads };
+    const values = command.parse(input);
+    const prepared = await implementation.prepareWrite?.(root, values, context);
+    return command.handler(values, { ...context, ...prepared });
   };
   const { id } = await invoke('declare', { task, name: 'Preview' }) as { id: string };
   const add = (data: string) => invoke('add', { id, parts: [

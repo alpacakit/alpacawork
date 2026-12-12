@@ -289,7 +289,7 @@
       "title": "Processos em execução"
     },
     "notes": {
-      "hint": "O que o próximo agente precisa para continuar: as decisões em vigor e o motivo, uma linha sobre como uma decisão mudou (opções rejeitadas e por quê), pontos não verificados que poderiam mudar uma decisão e o próximo passo e onde. Comandos, contagens de testes e passos do trabalho vão em arquivos na pasta da tarefa, vinculados nas entregas.",
+      "hint": "O que o próximo agente precisa para continuar: as decisões em vigor e o motivo, uma linha sobre como uma decisão mudou (opções rejeitadas e por quê), pontos não verificados que poderiam mudar uma decisão e o próximo passo e onde. Comandos, contagens de testes e passos do trabalho vão em arquivos na pasta da tarefa.",
       "title": "Notas"
     },
     "policy": {

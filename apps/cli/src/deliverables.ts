@@ -45,7 +45,7 @@ export async function prepareParts(command: string, options: Record<string, unkn
   const files: Uint8Array[] = [];
   const add = command === 'deliverable/add';
   if (!add && command !== 'task/checklist/ok' && command !== 'task/checklist/ng') return files;
-  const parts: object[] = [];
+  const parts: ({ label?: string; path?: string } & Record<string, unknown>)[] = [];
   let remaining = MAX_FILE_BYTES;
   const values = (key: string) => (options[key] ?? []) as string[];
   async function visit(local: string, path: string, kind: string, suffix?: string) {
@@ -59,7 +59,7 @@ export async function prepareParts(command: string, options: Record<string, unkn
     const bytes = await boundedFile(local, remaining, local);
     remaining -= bytes.length;
     files.push(bytes);
-    if (kind === 'file') parts.push({ kind: 'file', role: 'whole', path, label: suffix ?? basename(local) });
+    if (kind === 'file') parts.push({ kind: 'file', role: 'whole', path, label: suffix });
     else {
       const detail = annotation(suffix ?? '', !add);
       parts.push({ path, ...detail, ...(add && { kind: 'file', role: 'change' }) });
@@ -67,7 +67,12 @@ export async function prepareParts(command: string, options: Record<string, unkn
   }
   for (const kind of add ? ['file', 'changeFile'] : ['evidence']) {
     for (const value of values(kind)) {
-      const split = value.lastIndexOf('=');
+      let split = value.lastIndexOf('=');
+      if (kind === 'file' && split >= 0) {
+        // A literal filename may contain the same separator as an explicit label.
+        try { await lstat(value); split = -1; }
+        catch (error) { if (!hasCode(error, 'ENOENT') && !hasCode(error, 'ENOTDIR')) throw error; }
+      }
       const local = split < 0 ? value : value.slice(0, split);
       const path = slash(local);
       try {
@@ -82,6 +87,15 @@ export async function prepareParts(command: string, options: Record<string, unkn
   }
   if (add) for (const kind of ['commit', 'pr', 'url'] as const)
     for (const value of values(kind)) parts.push(reference(kind, value));
+  const labels = new Set(parts.map(part => part.label));
+  for (const part of parts) {
+    if (part.label !== undefined) continue;
+    const base = part.path!.replace(/[\/\s()<>\[\]#@=:,]/gu, '-');
+    let label = base, number = 2;
+    while (labels.has(label)) label = base + '-' + number++;
+    part.label = label;
+    labels.add(label);
+  }
   if (parts.length) input[add ? 'parts' : 'evidence'] = parts;
   return files;
 }

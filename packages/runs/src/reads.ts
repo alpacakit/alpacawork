@@ -17,7 +17,7 @@ import type { ProblemReason } from '@alpacawork/core';
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, deepFreeze, storedJsonDecoder } from '@alpacawork/core';
 import { KeptTable, keptOf, controlRoot } from '@alpacawork/db';
-import { RUN_ENDED_STATES, RUN_STATE, coordinatorRunRecordSchema, runNumber, runRecordSchema, runResultStateSchema, runtimeRunRecordSchema,
+import { RUN_ENDED_STATES, RUN_STATE, coordinatorRunRecordSchema, runIdOf, runNumber, runRecordSchema, runResultStateSchema, runtimeRunRecordSchema,
   type CoordinatorRunRecord, type RunResultState, type ReadRunRecord, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
 import { AWAITING_RECEIPT_STATES, UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
@@ -59,8 +59,6 @@ function scoped(fragment: string, project: string | undefined, taskIds?: readonl
   return [`${condition} AND ${column} IN (${taskRows ? `SELECT id FROM tasks WHERE external_id IN (${ids})` : ids})`,
     [...parameters, JSON.stringify(taskIds)]];
 }
-/** The Run ID of a `runs` row's number, as the row's readers name it. */
-const runIdOf = (number: unknown): RunId => runIdSchema.parse(`R${number}`);
 /** The SQL form of `runNumber`: the row number of a column holding a Run ID. */
 const runNumberSql = (column: string) => `CAST(substr(${column},2) AS INTEGER)`;
 
@@ -168,8 +166,8 @@ function immutableRequest(row: Record<string, unknown>): ImmutableRequest {
   return { id: String(row.id), taskId: String(row.task_id), placementId: String(row.placement_id),
     placementRevision: Number(row.placement_revision), taskHash: String(row.task_hash),
     waitCycleId: nullable(row.wait_cycle_id), answersQuestion: nullable(row.answers_question),
-    headRunId: row.head_run_id === null ? null : runIdOf(row.head_run_id),
-    aboutRunId: row.about_run_id === null ? null : runIdOf(row.about_run_id),
+    headRunId: runIdOf(row.head_run_id),
+    aboutRunId: runIdOf(row.about_run_id),
     mode: requestModeSchema.parse(row.mode), body: String(row.body), purpose: requestPurposeSchema.parse(row.purpose),
     ...(row.reason == null ? {} : { reason: storedRequestReason(row.id, String(row.reason)) }),
     author: storedAuthor(String(row.author), String(row.author)), submittedAt: String(row.submitted_at) };
@@ -181,7 +179,7 @@ function parseRequest(row: Record<string, unknown>, immutable?: ImmutableRequest
   try {
     return { ...(immutable ?? immutableRequest(row)),
       deliveryState: deliveryStateSchema.parse(row.delivery_state),
-      runId: row.run_number === null ? null : runIdOf(row.run_number) };
+      runId: runIdOf(row.run_number) };
   } catch (cause) {
     throw invalidRequest(row, cause);
   }
@@ -334,7 +332,7 @@ class SentLedger {
       group.add(String(row.request_id)); this.bySeat.set(seat, group);
     };
     for (; this.linked < links.kept.length; this.linked++) {
-      const row = links.kept[this.linked]!, id = `R${row.id}`;
+      const row = links.kept[this.linked]!, id = runIdOf(Number(row.id));
       this.byRun.set(id, row); this.byRequest.set(String(row.request_id), row); add(row);
       for (const child of this.waiting.get(id) ?? []) add(child);
       this.waiting.delete(id);
@@ -347,7 +345,7 @@ class SentLedger {
       if (caller?.task_id != null) this.bySeat.get(String(caller.task_id))?.delete(id);
     }
     const sent = new Map(seats.map(seat => [seat, new Set(this.bySeat.get(seat))]));
-    const ownRuns = new Map(links.own.map(row => [`R${row.id}`, row]));
+    const ownRuns = new Map(links.own.map(row => [runIdOf(Number(row.id)), row]));
     const runAt = (id: string) => {
       const row = ownRuns.get(id) ?? this.byRun.get(id);
       return row && Number(row.ledger_row) <= links.through ? row : undefined;
@@ -529,7 +527,7 @@ function decodeReturns(db: DatabaseSync, rows: Record<string, unknown>[]): Store
       const r = resolutionsByReturn.get(String(row.id));
       const hold = row.hold_reason === null ? null : parseReturnHold(String(row.hold_reason));
       return { id: String(row.id), requestId: nullable(row.request_id), outcome: storedValue(RETURN_OUTCOMES, row.outcome),
-        toTaskId: String(row.to_task_id), boundaryRunId: row.boundary_run_id === null ? null : runIdOf(row.boundary_run_id),
+        toTaskId: String(row.to_task_id), boundaryRunId: runIdOf(row.boundary_run_id),
         causeLogId: nullable(row.cause_log_id), holdReason: hold?.code ?? null, holdProblemReason: hold?.reason ?? null, createdAt: String(row.created_at),
         deliveries: deliveriesByReturn.get(String(row.id)) ?? [],
         resolution: r ? { at: String(r.at), reason: storedValue(RESOLUTION_REASONS, r.reason) } : null };
@@ -547,7 +545,7 @@ function uncertainInputs(db: DatabaseSync, condition: string, parameters: readon
     CROSS JOIN run_attempts a USING(attempt_id) CROSS JOIN runs r ON r.id = a.run_no
     WHERE i.state = 'uncertain' AND ${TASK_RUN_SQL} AND ${condition} ORDER BY i.instruction_run_no`).all(...parameters))) {
     const runs = byPlacement.get(String(row.placement_id)) ?? new Set<RunId>();
-    runs.add(runIdOf(row.instruction_run_no));
+    runs.add(runIdOf(Number(row.instruction_run_no)));
     byPlacement.set(String(row.placement_id), runs);
   }
   return byPlacement;
@@ -560,7 +558,7 @@ function inputClosedRuns(db: DatabaseSync, condition: string, parameters: readon
   return new Set(storageOperation(() => db.prepare(`SELECT a.run_no FROM run_attempts a JOIN runs r ON r.id = a.run_no
     WHERE (a.diagnostic IS NOT NULL OR EXISTS (SELECT 1 FROM run_inputs i WHERE i.attempt_id = a.attempt_id
       AND i.state IN (${UNSETTLED_INPUTS_SQL}))) AND ${TASK_RUN_SQL} AND ${condition}`).all(...parameters))
-    .map(row => runIdOf(row.run_no)));
+    .map(row => runIdOf(Number(row.run_no))));
 }
 function decisionRecords(db: DatabaseSync): RuntimeRunRecord[] {
   // Close over children and ancestors of unfinished Runs. Completed unrelated history stays out.
@@ -655,7 +653,7 @@ export function transactionReads(db: DatabaseSync, root: string) {
       return storageOperation(() => db.prepare(`SELECT id FROM runs
         WHERE task_id IN (SELECT value FROM json_each(?)) AND state IN (${UNFINISHED_SQL}) AND id IS NOT ? ORDER BY id`)
         .all(JSON.stringify(taskIds), exceptRunId === undefined ? null : runNumber(runIdSchema.parse(exceptRunId)))
-        .map(row => runIdOf(row.id)));
+        .map(row => runIdOf(Number(row.id))));
     },
     /** A placement's conversation: its Runs except those whose Request was aborted. */
     conversationRuns(placementId: string): RunRecord[] {
@@ -765,7 +763,7 @@ export function storeReads(db: DatabaseSync, root: string) {
       if (!numbers.length) return new Map();
       return new Map(storageOperation(() => db.prepare(`SELECT id, substr(result, 1, ?) AS head FROM runs
         WHERE result_state = 'present' AND typeof(result) = 'text' AND id IN (${numbers.map(() => '?').join(',')})`)
-        .all(length, ...numbers)).map(row => [runIdOf(row.id), String(row.head)]));
+        .all(length, ...numbers)).map(row => [runIdOf(Number(row.id)), String(row.head)]));
     },
     /** One requested body, with the same record and result-storage validation as a two-body cleanup read. */
     fileText(id: RunId, kind: 'prompt' | 'result'): StoredRunFile | null {
@@ -808,7 +806,7 @@ export function storeReads(db: DatabaseSync, root: string) {
         for (const run of records) if (run.placementId && run.state !== 'joined' && !aborted.has(run.requestId ?? ''))
           headRunIds.set(run.placementId, run.id);
       }
-      const resultStates = new Map(rows.map(row => [runIdOf(row.id), String(row.result_state) as RunResultState]));
+      const resultStates = new Map(rows.map(row => [runIdOf(Number(row.id)), String(row.result_state) as RunResultState]));
       return { records, runError, agents, placements, requests, returns, waitCycles, headRunIds, resultStates,
         questionClosures, uncertainInputs: uncertain, inputClosed };
     },
@@ -838,7 +836,7 @@ export function storeReads(db: DatabaseSync, root: string) {
             ORDER BY conversation_id IS NOT NULL, state='running' DESC, id DESC LIMIT 1`).get(id);
           if (!row) continue;
           if (row.conversation_id === null) return 'task_run';
-          owner ??= { coordinator: String(row.conversation_id), runId: runIdOf(row.id) };
+          owner ??= { coordinator: String(row.conversation_id), runId: runIdOf(Number(row.id)) };
         }
         return owner;
       });

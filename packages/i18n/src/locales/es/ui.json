@@ -289,7 +289,7 @@
       "title": "Procesos en ejecución"
     },
     "notes": {
-      "hint": "Lo que el siguiente agente necesita para continuar: las decisiones vigentes y por qué, una línea sobre cómo cambió una decisión (opciones descartadas y por qué), los puntos sin comprobar que podrían cambiar una decisión, y el siguiente paso y dónde. Los comandos, el número de pruebas y los pasos de trabajo van en archivos de la carpeta de la tarea, enlazados desde los entregables.",
+      "hint": "Lo que el siguiente agente necesita para continuar: las decisiones vigentes y por qué, una línea sobre cómo cambió una decisión (opciones descartadas y por qué), los puntos sin comprobar que podrían cambiar una decisión, y el siguiente paso y dónde. Los comandos, el número de pruebas y los pasos de trabajo van en archivos de la carpeta de la tarea.",
       "title": "Notas"
     },
     "policy": {

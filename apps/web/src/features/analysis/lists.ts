@@ -18,7 +18,6 @@ const MEASURES: Record<ListValue, Measure> = {
   submits: { name: "until.submits", format: "times" },
   questions: { name: "until.questions", format: "questions" },
   deliverablePrs: { name: "until.deliverablePrs", format: "prs" },
-  mentionedPrs: { name: "until.mentionedPrs", format: "prs" },
   you: { name: "time.you", format: duration },
   ai: { name: "time.ai", format: duration },
   other: { name: "time.other", format: duration },
@@ -53,7 +52,6 @@ export function listTitle(list: ListPlace): string {
   }
   if (list.value === "questions") return word("until.questionsList");
   if (list.value === "deliverablePrs") return word("until.deliverablePrsList");
-  if (list.value === "mentionedPrs") return word("until.mentionedPrsList");
   const measure = list.set === "used" && measureOf(list);
   if (measure) return word("list.usedTitle", { name: word(measure.name) });
   return word({ passed: "tasks.passed", reworked: "tasks.reworked", stopped: "tasks.stopped", accepted: "tasks.accepted", finished: "tasks.finished", used: "usage.tasks" }[list.set]);

@@ -358,8 +358,6 @@
     "deliverablePrs": "交付物 PR",
     "deliverablePrsList": "有交付物 PR",
     "lead": "耗时（中位数）",
-    "mentionedPrs": "提及的 PR",
-    "mentionedPrsList": "有提及的 PR",
     "questions": "向你提出的问题",
     "questionsList": "有提问",
     "submits": "提交确认次数"

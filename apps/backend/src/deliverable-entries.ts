@@ -1,10 +1,11 @@
-import { runIdOf } from './control/result-decisions.js';
+import { runIdOf } from '@alpacawork/contract/run';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import { ControlStore } from '@alpacawork/db';
+import { prepareVersion } from './control/deliverable-versions.js';
 import { owner } from './control/deliverable-reads.js';
 import { compareDeliverableVersions, listDeliverables, listDeliverableVersions, readDeliverable, writeDeliverable } from './control/deliverables.js';
 import { reportedTask } from './control/report.js';
-import { requireCaller, type ServerCommand, type JsonCommandName } from './entries.js';
+import { requireCaller, type Context, type ServerCommand, type JsonCommandName } from './entries.js';
 
 const numberOf = (id: string) => Number(id.slice(1).split('@')[0]);
 const versionOf = (id: string) => Number(id.split('@')[1]);
@@ -19,7 +20,7 @@ export function publicReceipt(body: { id: number; number?: number; intervening?:
 
 type WriteName = 'deliverable/declare' | 'deliverable/add' | 'deliverable/update' | 'deliverable/drop';
 type Mutation = Parameters<typeof writeDeliverable>[3];
-function write<Name extends WriteName>(make: (input: CommandInput<Name>, files: readonly Uint8Array[], task: () => string) => Mutation):
+function write<Name extends WriteName>(make: (input: CommandInput<Name>, context: Context, task: () => string) => Mutation):
   ServerCommand<CommandInput<Name>> {
   return {
     journaled: true, replayFromRun: true,
@@ -27,7 +28,7 @@ function write<Name extends WriteName>(make: (input: CommandInput<Name>, files: 
       task: 'id' in input && input.id ? owner(db, numberOf(input.id)) : reportedTask('task' in input ? input : {}, caller) }),
     run: async (root, input, context) => {
       const caller = requireCaller(context);
-      const mutation = make(input, context.uploads ?? [], () => reportedTask('task' in input ? input : {}, caller));
+      const mutation = make(input, context, () => reportedTask('task' in input ? input : {}, caller));
       const store = new ControlStore(root);
       try { return publicReceipt((await writeDeliverable(store, caller, context.opId!, mutation)).body); }
       finally { store.close(); }
@@ -39,12 +40,18 @@ export const deliverableCommands = {
   'deliverable/declare': write<'deliverable/declare'>(({ name, note }, _, task) => ({ kind: 'declare', task: task(), name, note })),
   'deliverable/update': write<'deliverable/update'>(({ id, ...fields }) => ({ kind: 'update', id: numberOf(id), ...fields })),
   'deliverable/drop': write<'deliverable/drop'>(({ id, reason }) => ({ kind: 'drop', id: numberOf(id), reason })),
-  'deliverable/add': { ...write<'deliverable/add'>(({ id, basedOn, parts, new: name, note, task: _task, ...fields }, files, task) => {
-    let index = 0;
-    return { kind: 'add', ...fields, target: id ? { id: numberOf(id) } : { task: task(), name: name!, note },
-      basedOn: basedOn ? versionOf(basedOn) : undefined,
-      parts: parts?.map(part => part.kind === 'file' ? { ...part, bytes: files[index++]! } : part) };
-  }), uploads: input => input.parts?.filter(part => part.kind === 'file').length ?? 0 },
+  'deliverable/add': {
+    ...write<'deliverable/add'>(({ id, new: name, note }, context, task) => {
+      if (!context.preparedVersion) throw new Error('Missing prepared deliverable version');
+      return { kind: 'add', target: id ? { id: numberOf(id) } : { task: task(), name: name!, note }, ...context.preparedVersion };
+    }),
+    uploads: input => input.parts?.filter(part => part.kind === 'file').length ?? 0,
+    prepareWrite: async (root, { parts, basedOn, change, addresses, drop }, context) => {
+      let index = 0;
+      return { preparedVersion: prepareVersion(root, { change, addresses, drop, basedOn: basedOn ? versionOf(basedOn) : undefined,
+        parts: parts?.map(part => part.kind === 'file' ? { ...part, bytes: context.uploads![index++]! } : part) }) };
+    },
+  },
   'deliverable/get': { run: (root, input, context) => {
     const caller = requireCaller(context), store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
     try {

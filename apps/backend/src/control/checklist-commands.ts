@@ -1,3 +1,4 @@
+import type { CommandInput } from '@alpacawork/contract/commands';
 import { checklistDeliverableReferences, linkDeliverable, recordVerdictVersions, type Evidence } from './deliverable-checks.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { type CatalogCheck, type CheckPin, type ChecklistDefinition, type ChecklistItem, checklistNumber,
@@ -20,7 +21,6 @@ type Change =
   | { kind: 'add'; input: Input<typeof checklistAddInput> }
   | { kind: 'exclude'; input: Input<typeof checklistExcludeInput> }
   | { kind: 'reopen'; input: Input<typeof checklistReopenInput> }
-  | { kind: 'link'; input: { item: string; deliverable: string; remove?: boolean } }
   | { kind: 'ok' | 'ng'; input: Omit<Input<typeof checklistOkInput>, 'evidence'> & { evidence?: Evidence[] } }
   | { kind: 'test'; input: Input<typeof checklistTestInput> };
 
@@ -205,19 +205,23 @@ function resultFor(db: DatabaseSync, caller: Extract<Caller, { kind: 'run' }>, i
     ...(exitCode !== undefined && { exitCode }), ...(kind === 'test' && { trial: change.input.trial }) } };
 }
 
+export function writeChecklistLink(root: string, taskId: string,
+  { item, deliverable, remove }: Omit<CommandInput<'task/checklist/link'>, 'task'>, caller: Extract<Caller, { kind: 'run' }>) {
+  return withControlWrite(root, (_tx, db) => {
+    const task = checklistTask(db, taskId, true);
+    const added = db.prepare("SELECT seq FROM checklist_events WHERE task_id=? AND item=? AND kind='added'")
+      .get(task.uuid, checklistNumber(item));
+    if (!added) throw new Problem(PROBLEM_CODE.notFound, 'Checklist item does not exist');
+    linkDeliverable(db, caller, Number(added.seq), Number(deliverable.slice(1)), !!remove, now(), runNumber(caller.runId));
+    return readChecklist(db, taskId, item, caller);
+  });
+}
+
 export function writeChecklist(root: string, taskId: string, change: Change, actor: TaskActor,
   caller: Extract<Caller, { kind: 'run' }>, opId: string, api = false) {
   return withControlWrite(root, (tx, db) => {
     const task = checklistTask(db, taskId, true);
     const at = now(), run = caller.runId;
-    if (change.kind === 'link') {
-      const { item, deliverable, remove } = change.input;
-      const added = db.prepare("SELECT seq FROM checklist_events WHERE task_id=? AND item=? AND kind='added'")
-        .get(task.uuid, checklistNumber(item));
-      if (!added) throw new Problem(PROBLEM_CODE.notFound, 'Checklist item does not exist');
-      linkDeliverable(db, caller, Number(added.seq), Number(deliverable.slice(1)), !!remove, at, runNumber(run));
-      return readChecklist(db, taskId, item, caller);
-    }
     const { input } = change;
     const because = change.kind === 'exclude' && input.because === undefined ? null : cause(db, task.uuid, run, input.because);
     const events = eventsOf(db, task.uuid);

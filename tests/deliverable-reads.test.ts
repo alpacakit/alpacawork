@@ -1,3 +1,5 @@
+import { prepareVersion, type VersionInput } from '@alpacawork/backend/test-dist/control/deliverable-versions.js';
+import type { DeliverableMutation } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -24,7 +26,8 @@ function fixture(t: TestContext) {
   const store = new ControlStore(root);
   t.after(() => { store.close(); removeWorkspace(root); removeWorkspace(original); rmSync(temp, { recursive: true }); });
   const row = store.connection.prepare('SELECT t.external_id,t.id,r.id AS run FROM runs r JOIN tasks t ON t.external_id=r.task_id LIMIT 1').get()!;
-  const write = (input: Parameters<typeof writeDeliverable>[3]) => writeDeliverable(store, human, randomUUID(), input);
+  const write = async (input: DeliverableMutation<VersionInput>) => writeDeliverable(store, human, randomUUID(), input.kind === 'add'
+    ? { ...input, ...prepareVersion(root, input) } : input);
   return { store, task: String(row.external_id), internal: String(row.id), run: Number(row.run), write };
 }
 

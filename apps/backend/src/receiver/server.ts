@@ -871,7 +871,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
           const act = implementation.act!(values, { root, db, caller, cwd });
           return authorize(db, caller, act.action, { task: act.task, quote: null });
         });
-        if (!operationRecorded(opId)) {
+        // Self-journaled commands compare their prepared input with their own receipt.
+        if (implementation.journaled || !operationRecorded(opId)) {
           try {
             prepared = await lifecycle.run(async () => {
               if (caller.kind === 'coordinator' && caller.source === 'screen' && typeof values.sourceRequest === 'string') {
@@ -936,6 +937,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 const act = implementation.act!(values as Record<string, unknown>, { root, db, caller, cwd });
                 return authorize(db, caller, act.action, { task: act.task, quote: null });
               });
+              if (preparationFault) throw preparationFault.error;
               const saved = await route.handler(values as never, { ...requestContext, actor, opId } as never);
               return c.json(links(saved), 200, jsonHeaders);
             }

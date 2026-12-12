@@ -110,3 +110,29 @@ test('REST adds a version only when the multipart request carries its file bytes
     assert.deepEqual(await readPart(server.url, version, 'data'), Buffer.from(bytes));
   } finally { await server.close(); }
 });
+
+test('CLI uploads a folder with colliding relative file labels as one version', async t => {
+  const f = await taskFlow(t);
+  const task = await f.plan('Publish a folder');
+  const folder = join(f.root, 'bundle=files');
+  const env = { XDG_CONFIG_HOME: join(f.root, 'config'), XDG_STATE_HOME: join(f.root, 'state') };
+  const folders = ['first copy', 'first-copy', 'second', ...Array.from({ length: 7 }, (_, index) => 'view' + index)];
+  for (const name of folders) {
+    mkdirSync(join(folder, name), { recursive: true });
+    writeFileSync(join(folder, name, 'view.txt'), name);
+  }
+  const server = await startServer(f.root, 0);
+  try {
+    const result = await cliRun(server.url, ['deliverable', 'add', '--task', task, '--new', 'Bundle', '--file', folder], env);
+    assert.equal(result.code, 0, result.stderr);
+    const { id, version, changed } = JSON.parse(result.stdout);
+    assert.equal(version, id + '@1');
+    assert.equal(changed.length, 10);
+    assert.deepEqual(changed.slice(0, 3), ['first-copy-view.txt', 'first-copy-view.txt-2', 'second-view.txt']);
+    const summary = await cliRun(server.url, ['task', 'get', '--task', task], env);
+    assert.equal(summary.code, 0, summary.stderr);
+    assert.deepEqual(JSON.parse(summary.stdout).deliverables, [id + ' Bundle — @1 (' + changed.slice(0, 8).join(', ') + ', and 2 more)']);
+    for (const [index, label] of changed.slice(0, 3).entries())
+      assert.deepEqual(await readPart(server.url, version, label), Buffer.from(folders[index]!));
+  } finally { await server.close(); }
+});

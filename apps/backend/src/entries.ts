@@ -1,7 +1,7 @@
 import { attachmentLimit } from './agents-settings.js';
 import { prepareBlob } from './control/deliverable-blobs.js';
 import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
-import { readChecklist, writeChecklist } from './control/checklist-commands.js';
+import { readChecklist, writeChecklist, writeChecklistLink } from './control/checklist-commands.js';
 import { bundleCommands } from './automations/bundle-commands.js';
 import type { UiLocale } from '@alpacawork/core/ui-language';
 import type { VerifyHttpDestination } from './automations/http-transport.js';
@@ -86,6 +86,7 @@ export interface Context {
   caller?: () => Caller;
   cliTransport?: boolean;
   uploads?: readonly Uint8Array[];
+  preparedVersion?: import('./control/deliverable-versions.js').PreparedVersion;
   evidenceBlobs?: readonly ReturnType<typeof prepareBlob>[];
   /** The actor authorize decided for a write, on what its node says it is to authorize (server.ts, the command’s act). */
   actor?: TaskActor;
@@ -415,7 +416,13 @@ function catalogCommand<Name extends CatalogCommandName>(_name: Name, registers:
   };
 }
 
-function checklistCommand<Name extends 'task/checklist/link' | 'task/checklist/add' | 'task/checklist/exclude' | 'task/checklist/reopen' | 'task/checklist/ok'
+function checklistCaller(context: Context) {
+  const caller = requireCaller(context);
+  if (caller.kind !== 'run') throw new Problem(PROBLEM_CODE.forbidden, 'Only a task Run can write its checklist');
+  return caller;
+}
+
+function checklistCommand<Name extends 'task/checklist/add' | 'task/checklist/exclude' | 'task/checklist/reopen' | 'task/checklist/ok'
   | 'task/checklist/ng' | 'task/checklist/test'>(name: Name): ServerCommand<CommandInput<Name>> {
   const kind = name.slice('task/checklist/'.length) as Parameters<typeof writeChecklist>[2]['kind'];
   return {
@@ -426,12 +433,11 @@ function checklistCommand<Name extends 'task/checklist/link' | 'task/checklist/a
     } : undefined,
     uploads: kind === 'ok' || kind === 'ng' ? input => 'evidence' in input ? input.evidence?.length ?? 0 : 0 : undefined,
     act: (input, { caller }) => ({
-      action: { name: kind === 'link' || kind === 'add' || kind === 'exclude' || kind === 'reopen' ? 'checklist.manage' : 'checklist.result' },
+      action: { name: kind === 'add' || kind === 'exclude' || kind === 'reopen' ? 'checklist.manage' : 'checklist.result' },
       task: reportedTask(input, caller),
     }),
     run: (root, { task, ...input }, context) => {
-      const caller = requireCaller(context);
-      if (caller.kind !== 'run') throw new Problem(PROBLEM_CODE.forbidden, 'Only a task Run can write its checklist');
+      const caller = checklistCaller(context);
       const change = 'evidence' in input && Array.isArray(input.evidence)
         ? { ...input, evidence: input.evidence.map((part, i) => ({ ...part, blob: context.evidenceBlobs![i]! })) } : input;
       return writeChecklist(root, reportedTask({ task }, caller), { kind, input: change } as Parameters<typeof writeChecklist>[2],
@@ -463,7 +469,14 @@ export const checklistCommands = {
       return readChecklist(db, task, input.item, caller);
     });
   } },
-  'task/checklist/link': checklistCommand('task/checklist/link'),
+  'task/checklist/link': {
+    replayFromRun: true,
+    act: (input, { caller }) => ({ action: { name: 'checklist.manage' }, task: reportedTask(input, caller) }),
+    run: (root, input, context) => {
+      const caller = checklistCaller(context);
+      return writeChecklistLink(root, reportedTask(input, caller), input, caller);
+    },
+  },
   'task/checklist/add': checklistCommand('task/checklist/add'),
   'task/checklist/exclude': checklistCommand('task/checklist/exclude'),
   'task/checklist/reopen': checklistCommand('task/checklist/reopen'),

@@ -280,7 +280,7 @@
       "title": "Running processes"
     },
     "notes": {
-      "hint": "What the next agent needs to carry on: the decisions in effect and why, one line on how a decision changed (rejected options and why), unchecked points that could change a decision, and the next step and where. Commands, test counts and work steps go in files in the task folder, linked from the deliverables.",
+      "hint": "What the next agent needs to carry on: the decisions in effect and why, one line on how a decision changed (rejected options and why), unchecked points that could change a decision, and the next step and where. Commands, test counts and work steps go in files in the task folder.",
       "title": "Notes"
     },
     "policy": {

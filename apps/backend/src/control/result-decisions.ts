@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { currentReview, isReviewMark } from '@alpacawork/contract';
 import { ANSWER_DECISIONS, ANSWER_DECISION_GUIDE } from '@alpacawork/contract/inputs';
-import { runIdSchema } from '@alpacawork/contract/fields';
-import { compareRunIds, runNumber } from '@alpacawork/contract/run';
+import { compareRunIds, runIdOf, runNumber } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import { DECISION_CODES, REQUEST_DECISIONS, resultDecisionSchema, settlesResult, speaksForUser, TAKEN, takenReasonSchema, type ControlTask, type ResultDecision,
@@ -24,7 +23,6 @@ type DecisionInput =
 
 const clean = (value: unknown) => value == null ? null : String(value);
 const storedRun = (id: string | null) => id === null ? null : runNumber(id);
-export const runIdOf = (number: unknown) => number == null ? null : runIdSchema.parse(`R${number}`);
 const rowDecision = (row: Record<string, unknown>) => resultDecisionSchema.parse({
   id: row.id, task: row.task_id, source: row.source_id, at: row.at, origin: row.origin, actor: row.actor_kind,
   actorTask: clean(row.actor_task_id), actorPlacement: clean(row.actor_placement_id), actorRun: runIdOf(row.actor_run_id),
