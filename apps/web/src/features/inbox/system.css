@@ -178,9 +178,9 @@ html[data-theme="dark"]:has([data-phone], [data-inbox]) {
 }
 
 /* The rail out of the way (TenantRail.tsx): the columns get its width, and the frame gap stands on both sides of the
-   sheet. Only where a pointer can rest on the window's edge and the window is wider than a phone; elsewhere the rail
+   sheet. Only where a pointer can rest on the window's edge; elsewhere the rail
    stays beside the list. */
-@media (hover: hover) and (min-width: 701px) {
+@media (hover: hover) {
   html:has([data-inbox][data-inbox-rail-mode="hover"]) {
     --inbox-rail-flow: var(--inbox-gutter);
   }

@@ -220,7 +220,7 @@ export function MentionMarks({ text }: { text: string }) {
   const ids = [...new Set(taskTokens(text, id => resolveReference(id, index)).map(token => token.id))];
   if (!ids.length) return null;
   const rows = (id: string) => `[data-row="${id}"]`;
-  return <style>{ids.map((id) => `${rows(id)}>[data-row-head]>[data-row-label]{background:var(--mention)}`).join("\n")}</style>;
+  return <style>{ids.map((id) => `${rows(id)}>[data-row-label]{background:var(--mention)}`).join("\n")}</style>;
 }
 
 /**

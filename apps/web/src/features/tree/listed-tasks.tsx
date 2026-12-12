@@ -145,6 +145,7 @@ export function useListedRow(listed: Listed, index: TaskIndex) {
     task, selected, progress: progressOf(listed, index), unread: !listed.dated && !readHere,
     rowProps: {
       "data-row": task.id,
+      "data-held": task.state === "held" || undefined,
       "data-dated": listed.dated || undefined,
       "data-row-section": listed.row?.section,
       "data-row-turn": listed.row?.section === "review" ? turnKind(task) : undefined,

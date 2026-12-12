@@ -25,7 +25,7 @@
 /* The rail out of the way: its place in the row is the frame gap at the window's start edge, where the pointer calls
    it. It comes out over the list once the pointer has rested there, and stays while the pointer is on it, while the
    keyboard's focus is in it (its buttons stay in the tab order while it is away) and while its menu is open. */
-@media (hover: hover) and (min-width: 701px) {
+@media (hover: hover) {
   [data-inbox] [data-inbox-rail-pin] {
     display: flex;
   }

@@ -267,12 +267,11 @@ export async function openCoordinator(page: Page) {
 }
 /** The conversation, open over the input (a surface of its own). */
 export const coordinatorPanel = (page: Page) => page.locator("[data-coordinator-panel]");
-/** Brings the coordinator's input up from its one line at the screen's foot, as a press on the line does. */
+/** Focus the input, opening the phone capsule first if folded. */
 export async function writeCoordinator(page: Page) {
-  await page.locator("[data-coordinator-write]").click();
-  // The line brings up writing. If the conversation was already open, focus its input below it.
-  if (await page.locator("[data-coordinator-panel]").isVisible()) await page.locator("[data-one-input]").click();
-  await expect(page.locator("[data-one-input]")).toBeFocused();
+  const field = page.locator("[data-one-input]");
+  await page.locator("[data-coordinator-write]:visible, [data-one-input]:visible").first().click();
+  await expect(field).toBeFocused();
 }
 /** Where the open task's Change state and Done stand: the conversation's row over its input. */
 export const taskMoves = (page: Page) => page.locator("[data-task-action-slot]");

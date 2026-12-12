@@ -24,7 +24,7 @@ for (const [width, fail] of [[390, true]] as const) test(`unread dot leaves on t
   });
   try {
     // Check the first paint after a genuine click handler. No network answer can resolve yet.
-    await row.locator('[data-row-head]').evaluate((element, id) => {
+    await row.locator('[data-row-label]').evaluate((element, id) => {
       (window as any).readFrames = [];
       element.addEventListener('click', () => {
         const sample = () => {
@@ -35,7 +35,7 @@ for (const [width, fail] of [[390, true]] as const) test(`unread dot leaves on t
         requestAnimationFrame(sample);
       }, { once: true });
     }, task.id);
-    await row.locator('[data-row-head]').click();
+    await row.locator('[data-row-label]').click();
     await expect.poll(() => page.evaluate(() => (window as any).readFrames.length)).toBeGreaterThanOrEqual(30);
     expect(await page.evaluate(() => (window as any).readFrames)).toEqual(Array(30).fill({ present: true, unread: false }));
     const update = await commandPost(page.request, runtime.origin + '/api/commands/task/new', { data: { title: 'Unrelated list refresh while read is pending' } });
