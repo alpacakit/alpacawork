@@ -105,20 +105,6 @@
     "status": "touch"
   },
   {
-    "file": "apps/backend/src/agents/migration-storage.ts",
-    "sql": "UPDATE cli_operations SET status=?,response_json=?",
-    "table": "cli_operations",
-    "line": 151,
-    "status": "maintenance"
-  },
-  {
-    "file": "apps/backend/src/agents/migration-storage.ts",
-    "sql": "UPDATE file_operations SET result_json=? WHERE result_json IS NOT NULL",
-    "table": "file_operations",
-    "line": 152,
-    "status": "maintenance"
-  },
-  {
     "file": "apps/backend/src/analysis/run-skills.ts",
     "sql": "INSERT INTO analysis_run_skills(run_id,parser_version,state,names,observed_at) SELECT id,?,?,?,? FROM runs WHERE id=? AND {{}} ON CONFLICT(run_id) DO UPDATE SET parser_version=excluded.parser_version,state=excluded.state,names=excluded.names, observed_at=excluded.observed_at WHERE (analysis_run_skills.parser_version,analysis_run_skills.state,analysis_run_skills.names) IS NOT (excluded.parser_version,excluded.state,excluded.names)",
     "table": "analysis_run_skills",
@@ -514,6 +500,7 @@
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,?,?) ON CONFLICT(digest) DO NOTHING",
     "table": "automation_bundles",
+    "line": 192,
     "status": "unobserved"
   },
   {
@@ -664,20 +651,6 @@
     "status": "unobserved"
   },
   {
-    "file": "apps/backend/src/control/checklist-migration.ts",
-    "sql": "INSERT INTO task_value_versions(task_id,field_id,replaced_at,value) VALUES (?,'conditions',?,?)",
-    "table": "task_value_versions",
-    "line": 46,
-    "status": "maintenance"
-  },
-  {
-    "file": "apps/backend/src/control/checklist-migration.ts",
-    "sql": "DELETE FROM task_values WHERE field_id='conditions'; DELETE FROM project_fields WHERE field_id='conditions'; DELETE FROM field_defs WHERE id='conditions';",
-    "table": "task_values",
-    "line": 64,
-    "status": "maintenance"
-  },
-  {
     "file": "apps/backend/src/control/dependencies.ts",
     "sql": "DELETE FROM task_dependencies WHERE task_id=?",
     "table": "task_dependencies",
@@ -732,13 +705,6 @@
     "table": "file_operations",
     "line": 466,
     "status": "unobserved"
-  },
-  {
-    "file": "apps/backend/src/control/placement-adapters-migration.ts",
-    "sql": "UPDATE task_log SET entry = json_set(entry, '$.launchAdapter', ?) WHERE id = ?",
-    "table": "task_log",
-    "line": 18,
-    "status": "maintenance"
   },
   {
     "file": "apps/backend/src/control/placement-commands.ts",
@@ -916,13 +882,6 @@
     "status": "touch"
   },
   {
-    "file": "apps/backend/src/control/task-values-migration.ts",
-    "sql": "INSERT INTO task_values(task_id,field_id,value) VALUES (?,?,?)",
-    "table": "task_values",
-    "line": 232,
-    "status": "maintenance"
-  },
-  {
     "file": "apps/backend/src/control/task-values-store.ts",
     "sql": "INSERT INTO field_defs(id,definition,updated_at) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET definition=excluded.definition, updated_at=excluded.updated_at",
     "table": "field_defs",
@@ -1075,13 +1034,6 @@
     "table": "coordinator_resets",
     "line": 61,
     "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/maintenance.ts",
-    "sql": "UPDATE field_defs SET definition=json_set(definition,'$.direction',json('true')) WHERE id IN (SELECT value FROM json_each(?)) AND json_type(definition,'$.direction') IS NULL",
-    "table": "field_defs",
-    "line": 20,
-    "status": "maintenance"
   },
   {
     "file": "apps/backend/src/runs/compactions.ts",

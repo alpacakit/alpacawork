@@ -14,8 +14,7 @@ function database() {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys=ON');
   for (const item of packagedMigrations('control'))
-    db.exec(readFileSync(`packages/db/drizzle/control/${item.name}/migration.sql`, 'utf8')
-      .replaceAll(/SELECT alpacawork_data_migration\('[^']*'\);/g, ''));
+    db.exec(readFileSync(`packages/db/drizzle/control/${item.name}/migration.sql`, 'utf8'));
   db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,settings,revision,created_at,updated_at)
     VALUES('p','project',1,NULL,NULL,'Synthetic','active','todo',0,'{"color":"#39659b"}',1,?,?),
           ('t','task',2,'p','p','Synthetic','active','doing',0,NULL,1,?,?)`).run(at, at, at, at);

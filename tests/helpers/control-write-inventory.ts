@@ -37,7 +37,10 @@ export const unobservedTables = new Set(['agents', 'cli_operations', 'file_path_
   'run_commands', 'task_sequence', 'run_sequence', 'workspace_identity', 'control_migration_sources',
   'control_migration_evidence', 'automation_cursor', 'automation_bundles', 'automation_save_requests', 'automation_pending_skill_events', 'analysis_run_skills', 'automation_signal_receipts', 'automation_trigger_receipts', 'control_schema_migrations', '__drizzle_migrations', 'task_value_versions',
   'task_value_versions_since', 'coordinator_reset_ops', 'check_catalog_events',
-  'checklist_reviews', 'checklist_submissions']);
+  'checklist_reviews', 'checklist_submissions',
+  // Deliverable storage precedes its change notifications.
+  'deliverables', 'deliverable_versions', 'deliverable_parts', 'version_parts', 'blobs',
+  'verdict_versions', 'version_addresses', 'deliverable_checks']);
 /** These columns carry protocol progress, not screen or seat facts. */
 export const unobservedColumns: Record<string, string[]> = {
   coordinator_conversations: ['visible_turns'],
