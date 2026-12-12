@@ -97,5 +97,5 @@ export function SearchField({ className, scope = "auto", compact = false }: {
 export function NarrowSearchRow() {
   const shown = useViewStore(isSearchShown);
   if (!shown) return null;
-  return <div data-search-row className="hidden flex-none pb-2 compactbar:flex"><SearchField className="h-11 flex-1" /></div>;
+  return <div data-search-row className="flex flex-none pb-2"><SearchField className="h-11 flex-1" /></div>;
 }

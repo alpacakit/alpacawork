@@ -120,10 +120,11 @@ test('a phone closes the conversation from its foot and has no maximize; a compu
   await expect(head.locator('[data-coordinator-maximize]')).toBeVisible();
   await expect(head.locator('[data-coordinator-fold]')).toBeVisible();
 
-  // Reading a task hides the inbox list on a phone. The conversation must still have a usable sheet.
+  // On a phone the task sheet leaves the list in reach and the conversation can still open.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${runtime.origin}/?task=T111`);
   await expect(page.locator('aside[data-reader-mode]')).toBeVisible();
+  await expect(page.locator('[data-inbox-task-list]')).toBeInViewport();
   await openCoordinator(page);
   const fold = phone.locator('[data-coordinator-pane-controls] [data-coordinator-fold]');
   await expect(fold).toBeInViewport();

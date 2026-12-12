@@ -1,18 +1,12 @@
 import { isDatedRead } from "@/data/read-model";
-import { isFinished } from "@alpacawork/contract/branch";
-import { countPageOpened } from "@/features/telemetry/count";
-import { useTitleKeys } from "@/features/forms/title-keys";
-import { turnKind } from "@/features/guide/guide-definition";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
-import { type Listed, type HomeRow, listedTask, progressOf, PageTail, sectionTops, sectionName, TASK_SECTION_MARK, useListedTasks } from "@/features/tree/listed-tasks";
+import { type Listed, type HomeRow, openListedTask, useListedRow, waitingAt, PageTail, sectionTops, sectionName, TASK_SECTION_MARK, useListedTasks } from "@/features/tree/listed-tasks";
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
-import { homeRowAt } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
-import { useClosedCounts, useHomeList, useIsTaskRead, useReaderTask, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
+import { useHomeList } from "@/data/queries";
 import type { Task } from "@/data/types";
-import { dayAge, dayHeading } from "@/domain/day-clock";
 import { type TaskIndex } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { AutomationAttentionRows, useHomeAttention } from "@/features/automations/AttentionRows";
@@ -22,21 +16,16 @@ import { ROW_CONTROLS } from "@/features/tree/row-press";
 import { RowProjectTile } from "@/features/tree/RowProjectTile";
 import { RowEnd, RowTime, RowTimeRoom } from "@/features/tree/RowStatus";
 import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
-import { OLD_DAYS, isEarlier, sectionDays, useSections, type Day } from "@/features/tree/section-fold";
+import { useDayWords, sectionDays, type Day } from "@/features/tree/section-fold";
 import { SentArc } from "@/features/tree/SentArc";
 import { HeadingAgents, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "@/features/tree/token-speed";
 import { cn } from "@/lib/utils";
-import { useToday } from "@/state/clock";
 import { SPEED_LANE } from "@/state/screen-settings";
-import { shownInReader, useViewStore } from "@/state/view-store";
 import { useRunning } from "./use-running";
-import { openInboxTask, type InboxListMode, useInboxStore } from "./state";
+import { type InboxListMode, useInboxStore } from "./state";
 import { TaskLine } from "./TaskLine";
 import { IconTip } from "./ui/tooltip";
 import { latestFirst } from "./waiting";
-
-/** When a row came to wait for the person: the time its home section orders and dates it by. */
-const waitingAt = ({ task, row }: Listed) => homeRowAt(row?.section ?? "review", task.ball, task.movedAt);
 
 /** How many things wait for the person: the count on the group's heading and on the view's button. */
 export function useWaitingCount() {
@@ -45,8 +34,8 @@ export function useWaitingCount() {
 }
 
 /** A section's heading: main's SectionHead as one line. The space and the rule between sections are the stylesheet's. */
-function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "className" | "first" | "compact">) {
-  return <SectionHead {...props} first compact className="w-full" />;
+function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "className" | "first">) {
+  return <SectionHead {...props} first className="w-full h-auto! items-center! py-0!" />;
 }
 
 /**
@@ -63,19 +52,11 @@ function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "cl
 export function HomeTaskList({ mode }: { mode: InboxListMode }) {
   const { t } = useTranslation("ui");
   const { t: tt } = useTranslation("tree");
-  const home = useHomeList();
-  useEffect(() => { if (home.rows.length) countPageOpened(); }, [home.rows.length]);
-  const index = useTaskIndex();
-  const closedCounts = useClosedCounts();
   const waitingCount = useWaitingCount();
-  const root = useWorkspaceInfo((info) => info.root);
-  const project = useViewStore((state) => state.project);
-  const today = new Date(useToday()).setHours(23, 59, 59, 999);
-
   const setListMode = useInboxStore((state) => state.setListMode);
 
   // Measure the list width so the speed column uses full 12-bar sparklines whenever width permits (>= 430px),
-  // and switches to compact numbers when the left column narrows.
+  // and switches to compact numbers if the left column narrows (e.g., file preview split).
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(520);
   useEffect(() => {
@@ -91,16 +72,10 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
   const compactSpeed = containerWidth < 430;
   const speedLaneWidth = compactSpeed ? 44 : SPEED_LANE;
 
-  const selected = useViewStore(shownInReader);
-  const task = useReaderTask(selected);
-  const current = home.rows.find(row => row.taskId === selected);
-  const section = current?.section === "error" ? "review" : current?.section ?? (task && isFinished(task.state) ? "done" : undefined);
-  const earlier = section === "review" && !!task && !!current && isEarlier(waitingAt({ task, row: current }), today);
-  const { openSections, toggleSection } = useSections(selected, section, earlier, setListMode);
-  const { doing: doingOpen, earlier: earlierOpen } = openSections;
+  const { home, index, closedCounts, today, openSections, toggleSection, bySection, finished, finishedRead } =
+    useListedTasks({ mode, show: setListMode });
+  const { doing: doingOpen, "review/earlier": earlierOpen } = openSections;
   const scrollRoot = useRef<HTMLDivElement>(null);
-  const { bySection, finished, finishedRead } = useListedTasks(root, project, mode === "other" && openSections.done, home, index);
-
   const workingTops = useMemo(() => sectionTops(bySection.doing, index), [bySection.doing, index]);
   const waiting = useMemo(() => latestFirst([bySection.error, bySection.review], waitingAt), [bySection.error, bySection.review]);
   const waitingDays = useMemo(() => sectionDays(waiting, waitingAt, today), [waiting, today]);
@@ -121,7 +96,7 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
         } else nodes.push(...waiting);
       }
     }
-    return { ids: drawnTaskIds({ nodes }), open: openInboxTask };
+    return { ids: drawnTaskIds({ nodes }), open: openListedTask };
   }, [mode, visibleOthers, openSections, bySection, waitingDays, earlierDays, waiting]);
   useListNavigationSource(navigation);
 
@@ -265,7 +240,7 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
                     <>
                       <DayLine
                         count={waitingDays.earlier.count}
-                        fold={{ open: earlierOpen, onToggle: () => toggleSection("earlier") }}
+                        fold={{ open: earlierOpen, onToggle: () => toggleSection("review/earlier") }}
                       />
                       {earlierDays?.map((day) => (
                           <Fragment key={day.key}>
@@ -339,10 +314,8 @@ function RunningMarks({ count, onOpen }: { count: number; onOpen: () => void }) 
  * ones, and the line is its press.
  */
 function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold?: { open: boolean; onToggle: () => void } }) {
-  const { t, i18n } = useTranslation("people");
+  const { name, date } = useDayWords(day);
   const { t: tt } = useTranslation("tree");
-  const today = useToday();
-  const name = !day ? t("day.earlier") : day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t);
   const words = (
     <>
       <span data-inbox-day-name className="shrink-0 whitespace-nowrap">{name}</span>
@@ -371,9 +344,9 @@ function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold
       ) : (
         <h3 className="m-0 flex min-w-0 flex-1 items-baseline gap-(--inbox-sp-1)">
           {words}
-          {day?.at != null && (
+          {date && (
             <span data-inbox-day-date className="ms-auto shrink-0 whitespace-nowrap tabular-nums">
-              {dayHeading(day.at, today, t, i18n.language).date}
+              {date}
             </span>
           )}
         </h3>
@@ -406,17 +379,12 @@ const TodayTaskRow = memo(function TodayTaskRow({
   speedLaneWidth: number;
   compactSpeed: boolean;
 }) {
-  const task = listedTask({ task: rawTask, row });
-  // The row itself reads whether it is the open task, so opening another draws the two rows that change and no other.
-  const selected = useViewStore((state) => shownInReader(state) === rawTask.id);
-  const readHere = useIsTaskRead(task.id);
-  const titleKeys = useTitleKeys(task);
+  const { task, selected, progress, unread: changed, rowProps, titleProps } = useListedRow({ task: rawTask, row, dated }, index);
   const endId = useId();
   const timeId = useId();
   const titleRef = useRef<HTMLButtonElement>(null);
 
-  const progress = progressOf({ task, row }, index);
-  const unread = !dated && !readHere && (
+  const unread = changed && (
     <i
       aria-hidden="true"
       data-unread
@@ -426,10 +394,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
 
   return (
     <li
-      data-row={task.id}
-      data-dated={dated || undefined}
-      data-row-section={row?.section}
-      data-row-turn={row?.section === "review" ? turnKind(task) : undefined}
+      {...rowProps}
       data-picked={selected || undefined}
       className="relative flex items-stretch"
     >
@@ -439,7 +404,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
           const target = event.target as HTMLElement | null;
           if (!target?.closest(ROW_CONTROLS)) {
             titleRef.current?.focus({ preventScroll: true });
-            openInboxTask(task.id);
+            openListedTask(task.id);
           }
         }}
         className="flex min-w-0 flex-1 cursor-pointer items-stretch overflow-hidden"
@@ -464,11 +429,8 @@ const TodayTaskRow = memo(function TodayTaskRow({
               />
             }
             ref={titleRef}
-            data-read={task.id}
-            aria-current={selected || undefined}
+            {...titleProps}
             aria-describedby={timeApart ? `${endId} ${timeId}` : endId}
-            onKeyDown={titleKeys}
-            onClick={() => openInboxTask(task.id)}
           />
         </div>
         {timeApart && (

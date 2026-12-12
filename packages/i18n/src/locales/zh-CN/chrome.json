@@ -1,5 +1,6 @@
 {
   "appBar": {
+    "menu": "菜单",
     "settings": "设置",
     "settingsUpdate": {
       "attention": "设置（更新需要处理）",
@@ -15,13 +16,17 @@
     "withCounts": "({{counts}}) {{page}}"
   },
   "face": {
+    "analysis": "分析",
+    "automations": "自动化",
     "automationsAttention_other": "{{count}} 个自动化需要处理",
-    "label": "画面"
+    "label": "画面",
+    "use": "使用"
   },
   "gathered": {
     "markAllRead": "全部标为已读"
   },
   "howItWorks": {
+    "button": "工作方式",
     "child": "子任务的负责人把结果交给父任务的负责人，而不是交给你。",
     "coordinator": "与你聊天的 AI。把你的请求变成任务，交给负责人。",
     "hide": "隐藏此按钮",

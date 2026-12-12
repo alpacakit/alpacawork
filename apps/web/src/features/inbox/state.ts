@@ -177,11 +177,6 @@ export function closeInboxTab(taskId: string, tabId: string, activeTabId: string
   }
 }
 
-/** Opens a task from the persistent left list, leaving any non-task face so the task screen takes center stage. */
-export function openInboxTask(id: string) {
-  useViewStore.getState().openTask(id, { reader: true, leaveFace: true });
-}
-
 export function pickInboxTarget(target: InboxNavTarget) {
   if (target === "analysis") {
     openAnalysis();

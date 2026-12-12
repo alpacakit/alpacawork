@@ -32,7 +32,7 @@ export const PARTS = {
   /** A list row awaiting the person for anything else: a report, mostly. */
   resultRow: '[data-row-turn="result"]',
   /** The detail beside the list, where an open Task is read. */
-  detail: "[data-inbox-center-pane]:not([data-empty])",
+  detail: ":is([data-inbox-center-pane]:not([data-empty]), [data-reader-mode=sheet])",
   /** The open questions in the detail, in their box: each one's number, what it asks and its choices. */
   asked: "[data-waiting-report-actions]",
   /** The detail while it lies over the page (over the list, or taking the whole screen), not beside the list. */
@@ -43,10 +43,10 @@ export const PARTS = {
   taskState: "[data-task-state]:not(:disabled)",
   /** A label in that box, at its left end: the project or Task a message goes to. */
   label: ":is([data-coordinator-capsule], [data-composer-frame]) [data-label=task]",
-  /** The settings button at the foot of the project rail. */
+  /** The settings button in the project rail or the phone bar. */
   settings: '[data-guide-part="settings"]',
   /** That button while no Task is open in the detail: the list is what is seen under it. */
-  settingsOverList: 'body:not(:has([data-inbox-center-pane]:not([data-empty]))) [data-guide-part="settings"]',
+  settingsOverList: 'body:not(:has(:is([data-inbox-center-pane]:not([data-empty]), [data-reader-mode=sheet]))) [data-guide-part="settings"]',
   /** The open Task's own buttons in the row over the input (auto-swipe, Change state, Done), while the conversation is folded. */
   taskButtons: "[data-coordinator-fold-row] [data-task-action-slot]",
   /** A phone's Task sheet's grip: the short bar at its top. */

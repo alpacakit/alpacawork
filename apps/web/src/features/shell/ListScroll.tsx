@@ -1,3 +1,4 @@
+import { BarRoom } from "@/features/chrome/Bar";
 import type { CSSProperties, HTMLAttributes, Ref } from "react";
 import { cn } from "@/lib/utils";
 import { useSheetCover } from "@/state/sheets";
@@ -7,8 +8,8 @@ export function ListScroll({ ref, className, children, style, ...props }: HTMLAt
   ref?: Ref<HTMLDivElement>;
 }) {
   const cover = useSheetCover(state => state.height);
-  return <div ref={ref} data-list-scroll {...props}
+  return <div ref={ref} data-list-scroll data-under-bar {...props}
     style={cover ? { ...style, "--sheet-cover": `${cover}px` } as CSSProperties : style}
     className={cn("relative min-h-75 flex-1 basis-0 overflow-auto overscroll-contain scroll-pb-(--list-foot) pb-(--list-foot) narrow:min-h-67.5",
-      "-me-3 pe-3", className)}>{children}</div>;
+      "-me-3 pe-3", className)}><BarRoom />{children}</div>;
 }

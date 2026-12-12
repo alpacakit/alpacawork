@@ -114,6 +114,7 @@
   --animate-pop: motion-pop var(--motion-fast) var(--ease-pop) both;
   /* A surface growing out of what opened it (the state form out of Change state), from its transform origin. */
   --animate-grow: motion-grow var(--motion-base) var(--ease-out) both;
+  --animate-drawer: motion-drawer var(--motion-base) var(--ease-out) both;
   /* The phone's sheet: up from the screen's foot. */
   --animate-sheet: motion-sheet var(--motion-slow) var(--ease-out) both;
   /* Something still at work that turns (the pull's ring while it refreshes); still under reduced motion. */
@@ -150,6 +151,7 @@
   @keyframes motion-sheet { from { translate: 0 var(--motion-sheet); } }
   @keyframes motion-pop { from { opacity: 0; scale: 0.75; } }
   @keyframes motion-grow { from { opacity: 0; scale: 0.9; } }
+  @keyframes motion-drawer { from { opacity: 0; translate: calc(-1 * var(--motion-shift-far)) 0; } }
   @keyframes motion-pulse { 50% { opacity: 0.5; } }
   /* An agent at work: the work mark's three dots go once round, then in to the centre, a breath as one dot, and out
      again. They rest, then go (a long ease both ways). Only rotate and translate move, on boxes of their own, so the

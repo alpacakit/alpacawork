@@ -184,16 +184,6 @@
   cursor: ns-resize;
   user-select: none;
 }
-/* At a phone's width the conversation has no edge to pull, so a height kept on this device in a wider window does
-   not apply either. */
-@media (max-width: 700px) {
-  [data-inbox] [data-inbox-chat-edge] {
-    display: none;
-  }
-  [data-inbox] [data-inbox-left] > [data-chat-slot="chat"] {
-    --inbox-chat-asked: var(--inbox-chat-first);
-  }
-}
 /* While the chat panel is open, pad the list scroller so its last rows can scroll above the panel. */
 [data-inbox] [data-inbox-left][data-inbox-talking] [data-inbox-list-scroll] {
   padding-bottom: var(--coordinator-slot-chat-height);
@@ -501,7 +491,7 @@
     height: var(--inbox-ctrl-h);
   }
   /* CoordinatorCard's conversation: floating pop shadow over the list, the input's corners. */
-  & [data-coordinator-panel]:not([data-coordinator-phone]) > div {
+  & [data-coordinator-panel] > div {
     border-radius: var(--inbox-r-md);
     @apply shadow-float;
   }
@@ -622,19 +612,4 @@
 /* The folded composer's write button fills the sheet; it takes no corner of its own. */
 [data-inbox] [data-coordinator-capsule] [data-coordinator-write] {
   border-radius: var(--inbox-r-sm);
-}
-
-@media (max-width: 700px) {
-  [data-inbox] [data-inbox-left-head] {
-    --inbox-project-pad: var(--inbox-sp-1);
-  }
-  [data-inbox] [data-inbox-left-head] [data-project-trigger] {
-    font-size: var(--inbox-fs-body);
-    line-height: var(--inbox-lh-body);
-  }
-  /* The band the input stands on is the list's pane. */
-  [data-inbox] [data-coordinator-card] {
-    --foot-ground: var(--inbox-inbox);
-    padding-inline: 0;
-  }
 }

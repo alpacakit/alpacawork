@@ -1,27 +1,34 @@
+import { useTranslation } from "react-i18next";
+import { dayAge, dayHeading } from "@/domain/day-clock";
+import { useToday } from "@/state/clock";
 import { useLayoutEffect, useMemo, useState } from "react";
 import { calendarDayOffset, calendarDays } from "@/domain/time";
 import { deviceValue, jsonCodec, useDeviceValue } from "@/lib/device-storage";
 
-const defaults = {
-  doing: false, review: true, awaited: true, todo: true, held: true, done: false, earlier: false,
+const inboxDefaults = {
+  doing: false, error: true, review: true, awaited: true, todo: true, held: true, done: false, "review/earlier": false,
 };
-type Section = keyof typeof defaults;
+const phoneDefaults = { ...inboxDefaults, doing: true, awaited: false, held: false };
+type Section = keyof typeof inboxDefaults;
 type Choices = Partial<Record<Section, boolean>>;
 export const foldsOpen = deviceValue<Choices>("alpacawork.homeSections", jsonCodec((value) => {
   if (typeof value !== "object" || value === null) return null;
-  return Object.fromEntries(Object.entries(value).filter(([key, open]) => typeof open === "boolean" && Object.hasOwn(defaults, key)));
+  return Object.fromEntries(Object.entries(value).filter(([key, open]) => typeof open === "boolean" && Object.hasOwn(inboxDefaults, key)));
 }), {});
 
 /** Revealing a linked task changes this visit only. Only an explicit toggle changes the device preference. */
-export function useSections(id: string | null, section: Exclude<Section, "earlier"> | undefined, earlier: boolean, show: (mode: "inbox" | "other") => void) {
+export function useSections(id: string | null, section: Exclude<Section, "review/earlier"> | undefined, earlier: boolean, show?: (mode: "inbox" | "other") => void) {
+  const defaults = show ? inboxDefaults : phoneDefaults;
   const stored = useDeviceValue(foldsOpen);
   const [revealed, reveal] = useState<Choices>({});
   useLayoutEffect(() => {
     if (!section) return;
-    show(section === "review" || section === "doing" ? "inbox" : "other");
-    reveal(earlier ? { review: true, earlier: true } : { [section]: true });
+    show?.(section === "review" || section === "doing" ? "inbox" : "other");
+    const opened = earlier ? { review: true, "review/earlier": true } : { [section]: true };
+    // The phone shows a single list. Keep the sections visited there open until explicitly folded.
+    reveal(current => show ? opened : { ...current, ...opened });
   }, [id, section, earlier, show]);
-  const openSections = useMemo(() => ({ ...defaults, ...stored, ...revealed }), [stored, revealed]);
+  const openSections = useMemo(() => ({ ...defaults, ...stored, ...revealed }), [defaults, stored, revealed]);
   const toggleSection = (key: Section) => {
     const next = { ...stored, [key]: !openSections[key] };
     if (next[key] === defaults[key]) delete next[key];
@@ -62,4 +69,12 @@ export function sectionDays<R>(rows: readonly R[], at: (row: R) => number, now: 
   }
   const count = before.reduce((sum, { rows }) => sum + rows.length, 0);
   return { days, earlier: count ? { count, days: before } : null };
+}
+
+export function useDayWords(day?: Day<unknown>) {
+  const { t, i18n } = useTranslation("people");
+  const today = useToday();
+  const name = !day ? t("day.earlier") : day.at === null ? t("day.agoOrMore", { count: OLD_DAYS }) : dayAge(day.age, t);
+  const date = day?.at != null ? dayHeading(day.at, today, t, i18n.language).date : null;
+  return { name, date };
 }

@@ -1,10 +1,18 @@
+import { homeRowAt } from "@alpacawork/contract";
+import { isFinished } from "@alpacawork/contract/branch";
+import { useTitleKeys } from "@/features/forms/title-keys";
+import { turnKind } from "@/features/guide/guide-definition";
+import { countPageOpened } from "@/features/telemetry/count";
+import { useToday } from "@/state/clock";
+import { shownInReader, useViewStore } from "@/state/view-store";
+import { isEarlier, useSections } from "./section-fold";
 import { isDatedRead } from '@/data/read-model';
 import type { ReadAssessment } from '@/data/read-model';
 import { rowTask } from '@/data/map';
-import { useMemo, useRef, type CSSProperties, type RefObject } from "react";
+import { useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
 import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import type { TaskProjectedPageDTO, TaskPageRowDTO } from "@alpacawork/contract/control";
-import { useHomeList, useReadState } from "@/data/queries";
+import { useClosedCounts, useHomeList, useIsTaskRead, useReaderTask, useReadState, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { Task, WorkspaceInfo } from "@/data/types";
@@ -19,8 +27,24 @@ import type { HomeSection } from "@alpacawork/contract";
 export type HomeRow = WorkspaceInfo["home"][number];
 export type Listed = { task: Task; row: HomeRow | null; dated?: boolean };
 
-/** Both lists use the same rows, including the loaded pages of finished tasks. */
-export function useListedTasks(root: string, project: string | null, doneOpen: boolean, home: ReturnType<typeof useHomeList>, index: TaskIndex) {
+export const waitingAt = ({ task, row }: Listed) => homeRowAt(row?.section ?? "review", task.ball, task.movedAt);
+
+/** A split list combines errors and reviews. The phone keeps each home section in server order. */
+export function useListedTasks(split?: { mode: "inbox" | "other"; show: (mode: "inbox" | "other") => void }) {
+  const home = useHomeList();
+  useEffect(() => { if (home.rows.length) countPageOpened(); }, [home.rows.length]);
+  const index = useTaskIndex();
+  const closedCounts = useClosedCounts();
+  const root = useWorkspaceInfo(info => info.root);
+  const project = useViewStore(state => state.project);
+  const today = new Date(useToday()).setHours(23, 59, 59, 999);
+  const selected = useViewStore(shownInReader);
+  const task = useReaderTask(selected);
+  const current = home.rows.find(row => row.taskId === selected);
+  const section = split && current?.section === "error" ? "review" : current?.section ?? (task && isFinished(task.state) ? "done" : undefined);
+  const earlier = section === "review" && !!task && !!current && isEarlier(waitingAt({ task, row: current }), today);
+  const { openSections, toggleSection } = useSections(selected, section, earlier, split?.show);
+  const doneOpen = split?.mode !== "inbox" && openSections.done;
   const finishedOptions = resources.finished(root, null, project);
   const finished = useInfiniteQuery({ ...finishedOptions, enabled: doneOpen });
   const finishedRead = useReadState(finishedOptions.queryKey);
@@ -47,7 +71,7 @@ export function useListedTasks(root: string, project: string | null, doneOpen: b
     }
     return listed;
   }, [home.rows, index.byId, finishedPageIds, finishedRows, finishedDated]);
-  return { bySection, finished, finishedRead };
+  return { bySection, finished, finishedRead, home, index, closedCounts, today, openSections, toggleSection, selected };
 }
 
 export function PageTail({ page, read, root, style }: { page: PageRead; read: ReadView; root: RefObject<HTMLDivElement | null>; style?: CSSProperties }) {
@@ -104,4 +128,32 @@ export function progressOf({ task, row }: Listed, index: TaskIndex) {
   const hasChildren = childrenOf(task.id, index).length > 0
     || ((index.childCounts?.[task.id]?.live ?? 0) + (index.childCounts?.[task.id]?.finished ?? 0) > 0);
   return summary ? summary.total > 0 ? summary : null : hasChildren ? childProgress(task.id, index) : null;
+}
+
+/** Opens a task from the task list, leaving any non-task face so the task screen takes center stage. */
+export function openListedTask(id: string) {
+  useViewStore.getState().openTask(id, { reader: true, leaveFace: true });
+}
+
+/** A selection change updates only the two affected rows. */
+export function useListedRow(listed: Listed, index: TaskIndex) {
+  const task = listedTask(listed);
+  const selected = useViewStore(state => shownInReader(state) === task.id);
+  const readHere = useIsTaskRead(task.id);
+  const titleKeys = useTitleKeys(task);
+  return {
+    task, selected, progress: progressOf(listed, index), unread: !listed.dated && !readHere,
+    rowProps: {
+      "data-row": task.id,
+      "data-dated": listed.dated || undefined,
+      "data-row-section": listed.row?.section,
+      "data-row-turn": listed.row?.section === "review" ? turnKind(task) : undefined,
+    },
+    titleProps: {
+      "data-read": task.id,
+      "aria-current": selected || undefined,
+      onKeyDown: titleKeys,
+      onClick: () => openListedTask(task.id),
+    },
+  };
 }

@@ -93,7 +93,7 @@ export function setupRows() {
     vi.setSystemTime(now);
     await i18n.changeLanguage("en");
     localStorage.clear();
-    foldsOpen.set({ doing: true, earlier: true });
+    foldsOpen.set({ doing: true, "review/earlier": true });
     window.history.replaceState({}, "", "/");
     useViewStore.setState({ ...useViewStore.getInitialState() });
     useHistoryEvent.setState({ picked: null });

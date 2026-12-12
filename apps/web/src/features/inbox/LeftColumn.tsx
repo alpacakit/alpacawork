@@ -1,14 +1,11 @@
+import { ListPlaceholder } from "@/features/shell/ListPlaceholder";
 import { useListPlace } from "@/data/queries";
 import { useOfflineShown } from "@/data/reach";
 import { useAutomationsAttention } from "@/features/automations/data";
 import { LimitsMenu } from "@/features/chrome/LimitsMenu";
 import { OfflineMark } from "@/features/chrome/OfflineMark";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
-import { Welcome } from "@/features/tree/Welcome";
-import { NoProjects } from "@/features/archive/NoProjects";
-import { AwaitedLookup } from "@/features/reader/AwaitedLookup";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useEffect, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -53,14 +50,14 @@ export function LeftColumn({ ready, columnRef, inputSlotRef, chatSlotRef }: {
       <div className="flex min-h-0 flex-1 flex-col">
         <div data-inbox-pane className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {!ready ? <RegionSkeleton shape="rows" /> : place === "lookup" && project ? (
-            <AwaitedLookup address={project} placement="list" reason={{ kind: "scope_lookup_unavailable" }} skeleton={<RegionSkeleton shape="rows" />} />
+            <ListPlaceholder project={project} />
           ) : showSearchResults ? (
             <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-auto px-(--inbox-sp-3) py-(--inbox-sp-1)">
               <SearchResults />
             </div>
           ) : place === "no-projects" || place === "welcome" ? (
             <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-auto px-(--inbox-col-pad)">
-              {place === "welcome" ? <Welcome /> : <NoProjects onOpenArchive={() => openSettings("projects")} onCreateProject={() => useDialogStore.getState().openProject()} />}
+              <ListPlaceholder place={place} />
             </div>
           ) : (
             <HomeTaskList mode={listMode} />

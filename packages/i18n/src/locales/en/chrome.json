@@ -1,5 +1,6 @@
 {
   "appBar": {
+    "menu": "Menu",
     "settings": "Settings",
     "settingsUpdate": {
       "attention": "Settings (update needs attention)",
@@ -16,14 +17,18 @@
     "withCounts": "({{counts}}) {{page}}"
   },
   "face": {
+    "analysis": "Analysis",
+    "automations": "Automations",
     "automationsAttention_one": "{{count}} automation needs attention",
     "automationsAttention_other": "{{count}} automations need attention",
-    "label": "Screen"
+    "label": "Screen",
+    "use": "Use"
   },
   "gathered": {
     "markAllRead": "Mark all read"
   },
   "howItWorks": {
+    "button": "How it works",
     "child": "A subtask's owner returns its result to the parent task's owner, not to you.",
     "coordinator": "The AI you chat with. It turns what you ask for into tasks and hands them to an owner.",
     "hide": "Hide this button",

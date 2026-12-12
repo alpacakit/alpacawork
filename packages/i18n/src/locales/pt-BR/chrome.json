@@ -1,5 +1,6 @@
 {
   "appBar": {
+    "menu": "Menu",
     "settings": "Configurações",
     "settingsUpdate": {
       "attention": "Configurações (a atualização requer atenção)",
@@ -17,15 +18,19 @@
     "withCounts": "({{counts}}) {{page}}"
   },
   "face": {
+    "analysis": "Análise",
+    "automations": "Automações",
     "automationsAttention_one": "{{count}} automação requer atenção",
     "automationsAttention_many": "{{count}} automações requerem atenção",
     "automationsAttention_other": "{{count}} automações requerem atenção",
-    "label": "Tela"
+    "label": "Tela",
+    "use": "Usar"
   },
   "gathered": {
     "markAllRead": "Marcar tudo como lido"
   },
   "howItWorks": {
+    "button": "Como funciona",
     "child": "O responsável de uma subtarefa entrega o resultado ao responsável da tarefa pai, não a você.",
     "coordinator": "A IA com quem você conversa. Transforma o que você pede em tarefas e as passa a um responsável.",
     "hide": "Ocultar este botão",

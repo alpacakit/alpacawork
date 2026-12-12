@@ -76,11 +76,15 @@ test("the path in the full text's header follows the ancestor and offers a retur
   expect(history.state.behind).toMatchObject({ task: "T11", pane: "task" });
 });
 
-test("on the narrow width the closed full text gives the focus to the task's title", async () => {
+test("the phone opens details over the list, lets the reader reach files and restores title focus on close", async () => {
   const narrow = narrowScreen(true);
   try {
     useViewStore.getState().openReader("T1");
     mount();
+    expect(title("T1")).toBeTruthy();
+    expect(reader().dataset.readerMode).toBe("sheet");
+    fireEvent.click(within(reader()).getByRole("button", { name: /^Files/ }));
+    expect(new URLSearchParams(location.search).get("tab")).toBe("files");
     fireEvent.click(within(reader()).getByRole("button", { name: "Close details" }));
     await waitFor(() => expect(document.activeElement).toBe(title("T1")));
   } finally { narrow.restore(); }

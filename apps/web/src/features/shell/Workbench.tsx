@@ -1,7 +1,9 @@
+import { PhoneWorkbench } from "./PhoneWorkbench";
+import { TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useDirectWriteRecovery } from "@/features/reader/recovery";
 import { TelemetryReaskDialog } from "@/features/telemetry/ReaskDialog";
-import { memo, useEffect } from "react";
+import { memo, useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { later } from "@/lib/later";
 import { warmMotionStyles } from "@/lib/motion";
@@ -14,7 +16,7 @@ import { useOpenFromNotification } from "@/data/push";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { useInputMode } from "@/state/input-mode";
 import { useKeyboardUp } from "@/state/keyboard-up";
-import { useViewStore } from "@/state/view-store";
+import { useNarrow, useViewStore } from "@/state/view-store";
 import { useProjectShortcuts } from "@/features/chrome/ProjectMenu";
 import { ProgressLine } from "@/features/chrome/ProgressLine";
 import { useDocumentTitle } from "@/features/chrome/use-document-title";
@@ -24,6 +26,14 @@ import { DialogHost } from "./DialogHost";
 import { useCoordinatorShortcut } from "@/features/coordinator/CoordinatorCard";
 import { GuideBalloon } from "@/features/guide/Guide";
 
+export type WorkbenchParts = {
+  ready: boolean;
+  regionReady: boolean;
+  progress: ReactNode;
+  dialogs: ReactNode;
+  guide: ReactNode;
+};
+
 export function Workbench() {
   // Redraws the page when the language changes, below Workspace's memo: kept for text read directly from i18n.
   useTranslation("ui");
@@ -31,6 +41,7 @@ export function Workbench() {
   useKeyboardUp();
   useGlobalShortcuts();
   useCoordinatorShortcut();
+  const Shell = useNarrow() ? PhoneWorkbench : InboxWorkbench;
   const ready = useFrameSelector((data) => data !== null);
   const navigationReady = useViewStore(state => state.navigationReady);
   const regionReady = ready && navigationReady;
@@ -38,12 +49,15 @@ export function Workbench() {
   useEffect(() => { if (regionReady) later(warmMotionStyles, { priority: 'background' }); }, [regionReady]);
   return (
     <ListNavigationProvider>
-      <InboxWorkbench ready={ready}
-        before={<>{ready && <MemoWorkspaceEffects />}{ready && <MemoTelemetryReaskDialog />}</>}
-        progress={<MemoProgressLine />}
-        dialogs={ready && <MemoDialogHost />}
-        guide={ready && <MemoGuideBalloon />}
-      />
+      {ready && <MemoWorkspaceEffects />}
+      {ready && <MemoTelemetryReaskDialog />}
+      <TooltipProvider>
+        <Shell ready={ready} regionReady={regionReady}
+          progress={<MemoProgressLine />}
+          dialogs={ready && <MemoDialogHost />}
+          guide={ready && <MemoGuideBalloon />}
+        />
+      </TooltipProvider>
     </ListNavigationProvider>
   );
 }

@@ -50,7 +50,7 @@ export const EDGE = 12;
  * How far under the window's top the input and its entrance stand, on a computer the window's margin
  * (EDGE, as the reader's); a phone's sheet keeps its own 8px at the top.
  */
-export const ceilingOf = (narrow: boolean) => narrow ? 8 : EDGE;
+export const ceilingOf = (narrow: boolean, bar: number) => narrow ? 8 + bar : EDGE;
 /** Put down nearer a side or an end than this, it goes to where it stands from there (SIDE, FIRST.y). */
 export const SNAP = 28;
 /**

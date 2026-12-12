@@ -1,5 +1,6 @@
 {
   "appBar": {
+    "menu": "メニュー",
     "settings": "設定",
     "settingsUpdate": {
       "attention": "設定（アップデートで対応が必要です）",
@@ -15,13 +16,17 @@
     "withCounts": "({{counts}}) {{page}}"
   },
   "face": {
+    "analysis": "分析",
+    "automations": "自動化",
     "automationsAttention_other": "対応待ちの自動化 {{count}}件",
-    "label": "画面"
+    "label": "画面",
+    "use": "使う"
   },
   "gathered": {
     "markAllRead": "すべて既読に"
   },
   "howItWorks": {
+    "button": "仕組み",
     "child": "子タスクの責任者は、結果をあなたではなく親のタスクの責任者に返します。",
     "coordinator": "あなたがチャットで話す AI。頼まれた仕事をタスクにして、責任者に渡します。",
     "hide": "このボタンを隠す",
