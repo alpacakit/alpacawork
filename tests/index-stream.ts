@@ -43,7 +43,7 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
       all: patch.counts.all ?? index.counts.all },
     requiredPv: { view: keyed(index.requiredPv.view, patch.requiredPv.view), files: keyed(index.requiredPv.files, patch.requiredPv.files),
       history: keyed(index.requiredPv.history, patch.requiredPv.history),
-      page: keyed(index.requiredPv.page, patch.requiredPv.page), timeline: keyed(index.requiredPv.timeline, patch.requiredPv.timeline),
+      page: keyed(index.requiredPv.page, patch.requiredPv.page),
       search: keyed(index.requiredPv.search, patch.requiredPv.search) } };
 }
 

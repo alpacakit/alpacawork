@@ -252,7 +252,6 @@ test('free text and a choice both submit their cards, with no invented write ref
   const { turns } = (await (await results).json()).conversation;
   expect(turns.map((turn: { result: { writes: { task: string; kind: string }[] } }) => turn.result.writes.map(write => [write.task, write.kind])))
     .toEqual([[[task.id, 'answered']], [[next.id, 'answered']]]);
-  // Background timeline attention is independent of these submitted Reader cards.
   await settleMotion(page, reader(page));
   await expect(page.locator('[data-toast]').getByRole('button', { name: 'Open' })).toHaveCount(0);
 });

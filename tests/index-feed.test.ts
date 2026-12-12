@@ -13,7 +13,7 @@ import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import {
   projectedIndexSchema, controlTreeSchema,
-  taskHistoryWindowSchema, taskProjectedPageSchema, taskProjectedSearchSchema, taskTimelineLanesSchema, taskProjectedViewSchema,
+  taskHistoryWindowSchema, taskProjectedPageSchema, taskProjectedSearchSchema, taskProjectedViewSchema,
 } from '@alpacawork/contract/control';
 import { DEFAULT_SCHEMA, fieldCatalog, renderContext } from '@alpacawork/contract';
 import { PROBLEM_CODE } from '@alpacawork/core';
@@ -159,22 +159,6 @@ test('finished Tasks are fetched as bounded pages, a parent\'s children or a sco
   const byId = taskProjectedViewSchema.parse(await (await fetch(new URL(`/api/task/view?task=${finished[0]!.id}`, app.url))).json());
   const byAddress = taskProjectedViewSchema.parse(await (await fetch(new URL(`/api/task/view?address=${finished[0]!.id}`, app.url))).json());
   assert.deepEqual({ row: byId.row, ancestors: byId.ancestors }, { row: byAddress.row, ancestors: byAddress.ancestors }, 'row-click and URL reads own the same row and closed ancestry');
-  // The rows' strips come whole, as many as fit the limit; the rows not answered are asked for again until none is left.
-  const strips = async (lanes: string[], from: string, to: string) => taskTimelineLanesSchema.parse(await (await fetch(new URL(
-    `/api/task/timeline?lanes=${encodeURIComponent(lanes.join(','))}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&limit=10`, app.url))).json());
-  const events: ReturnType<typeof taskTimelineLanesSchema.parse>['lanes'][number]['events'] = [];
-  for (let asked = finished.map(item => item.id), reads = 0; asked.length; reads++) {
-    assert.ok(reads < finished.length, 'each answer holds at least one row');
-    const answer = await strips(asked, '2020-01-01T00:00:00.000Z', '2100-01-01T00:00:00.000Z');
-    assert.ok(answer.lanes.length === 1 || answer.lanes.reduce((n, lane) => n + lane.events.length, 0) <= 10, 'an answer holds at most its limit, or one whole row');
-    events.push(...answer.lanes.flatMap(lane => lane.events));
-    asked = asked.filter(id => !answer.lanes.some(lane => lane.lane === id));
-  }
-  assert.ok(events.every(event => event.kind === 'log'));
-  assert.ok(events.length >= finished.length && events.length <= 2 * finished.length, 'each visible Task\'s records, once');
-  const [quiet] = (await strips([h.parent.id], '2050-01-01T00:00:00.000Z', '2050-01-02T00:00:00.000Z')).lanes;
-  assert.equal(quiet?.row.id, h.parent.id, 'an ongoing row is available even with no in-window event');
-  assert.ok(quiet?.anchor, 'the state before the window is sent as an anchor');
   assert.equal((await fetch(new URL('/api/task/finished?parent=root&limit=21', app.url))).status, 400);
   assert.equal((await fetch(new URL('/api/task/finished?parent=T997', app.url))).status, 404);
   const run = controlRunFixture('R999', { task: descendant.id, placementId: 'P999', agent: 'codex',

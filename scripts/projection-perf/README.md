@@ -76,12 +76,12 @@ transport generation/pv/sourcePv/requiredPv/applied and the top-level index rev 
 `core-driver.ts` uses real `WorkspaceRecords.load/advance`, `deriveTask`, incremental aggregates and the published-frame
 read builders. Its full side reloads the database, derives every Task, builds fresh aggregates and uses fresh readers at
 every write point. The incremental side retains the records, derived rows, view cache, History parts and prepared
-search/timeline caches. It compares bundles and reverse relations, rows/placements/Runs, home/order/counts, closed-page
+search cache. It compares bundles and reverse relations, rows/placements/Runs, home/order/counts, closed-page
 membership/order, notification keys, full view, all four History window modes, closed pages and their next page, four
-search queries and their next page, folded timeline and axis. Each changed resource is separately checked against its
+search queries and their next page. Each changed resource is separately checked against its
 `requiredPv`; a newly created empty resource has no previously cached response to invalidate.
 
-`recordReads` wraps derivation, aggregate assembly, view/History (including event and crew assembly), page/search/time
+`recordReads` wraps derivation, aggregate assembly, view/History (including event and crew assembly), page/search
 builders and seat evaluation. Reads of derived rows are recorded too. One publication can combine several suppliers:
 the dependency verifier substitutes each supplier's old reads to distinguish used facts from unused fields in a broad
 bundle. It checks the owner-specific affected result, not just the union of every changed owner. This substitution is a
@@ -137,7 +137,7 @@ held records, derivations, aggregates and resource results must remain unchanged
 it publishes. The index must carry the same version and resource proofs as its published frame. Published rows, live
 placements/Runs, home, totals, pages, notification keys and read resources are independently compared with a fresh
 full database load. Resource freshness is checked separately at the owner's own publication version, including cached
-History, search, timeline and page readers.
+History, search and page readers.
 
 At the end of the trace, only cached aggregate values are deliberately corrupted. The owner's `audit(2)` runs its real
 bounded auditor and requests repairs through subsequent catch-ups. Each audit tick must respect that Task budget, must

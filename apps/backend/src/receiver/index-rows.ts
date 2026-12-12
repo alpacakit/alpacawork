@@ -6,7 +6,7 @@ import type { AffectedSet, AggregateChanges, ScreenAggregate, TaskDerived, TaskI
 import type { ChildCounts, HomeRowDTO } from './task-reads.js';
 import { MapUndo } from './map-undo.js';
 
-/** Keep only the facts the current state is drawn from (its ball is the server's). Chronology belongs to timeline/history. */
+/** Keep only the facts the current state is drawn from (its ball is the server's). Chronology belongs to History. */
 function liveLog(log: TaskRowDTO['stateLog'], state: TaskRowDTO['state'], baseState: TaskRowDTO['baseState']): TaskRowDTO['stateLog'] {
   const states = log.filter(entry => entry.toState !== null);
   // The report the current or held wait began with, and the hold a restoration ends, so a restored
@@ -62,20 +62,20 @@ export const patchCandidates = (affected: AffectedSet, changed: AggregateChanges
 
 /**
  * The versions an applied batch gives the resources it changed: each affected Task's view and History by its
- * facets, the page, search and timeline scopes it named, and the resources the aggregate update changed. Only the
+ * facets, the page and search scopes it named, and the resources the aggregate update changed. Only the
  * records that changed are copied.
  */
 export function raiseRequiredPv(previous: RequiredPvDTO, affected: AffectedSet, pv: ProjectionVersion,
   aggregate: AggregateResources = { page: new Set(), search: new Set() }): { next: RequiredPvDTO; patch: IndexPatchDTO['requiredPv'] } {
   const raised = { view: [] as string[], files: [] as string[], history: [] as string[], page: [...new Set([...affected.scopes.page, ...aggregate.page])],
-    timeline: [...affected.scopes.timeline], search: [...new Set([...affected.scopes.search, ...aggregate.search])] };
+    search: [...new Set([...affected.scopes.search, ...aggregate.search])] };
   for (const [task, facets] of affected.tasks) {
     if (facets.has('view')) raised.view.push(task);
     if (facets.has('files')) raised.files.push(task);
     if (facets.has('history')) raised.history.push(task);
   }
   const next = { ...previous }, patch = {} as IndexPatchDTO['requiredPv'];
-  for (const kind of ['view', 'files', 'history', 'page', 'timeline', 'search'] as const) {
+  for (const kind of ['view', 'files', 'history', 'page', 'search'] as const) {
     const keys = raised[kind].filter(key => previous[kind][key] !== pv);
     patch[kind] = { upsert: Object.fromEntries(keys.map(key => [key, pv])), remove: [] };
     if (keys.length) next[kind] = { ...previous[kind], ...patch[kind].upsert };

@@ -17,7 +17,7 @@ function source(version: number, fail?: 'row' | 'meta'): PatchSource {
     children: id => id === 'T2' && version === 1 ? { live: 1, finished: 0 } as never : undefined,
     counts: { closed: { root: { finished: version } }, home: { root: { review: version } },
       tasks: { root: version }, all: { running: version } } as never,
-    requiredPv: { view: empty(), history: empty(), page: empty(), timeline: empty(), search: empty() },
+    requiredPv: { view: empty(), history: empty(), page: empty(), search: empty() },
     meta: { root: `/workspace/${version}`, attachmentBytes: version,
       host: fail === 'meta' ? { toJSON() { throw new Error('Synthetic metadata encoding failed'); } } : null } as never,
   };

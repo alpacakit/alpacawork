@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync, statSync, 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createPerformanceReceiver } from '../apps/backend/src/diagnostics/receiver.ts';
-import { emptyLifecycle, emptyDetails, emptyMetrics, MAX_LOG_BYTES, MAX_REQUEST_BYTES, ENDPOINT, readSample, MAX_CONTEXT_EVENTS, MAX_DETAIL_ENTRIES, INPUT_KEYS, RENDER_KEYS, RESOURCE_KEYS, RESOURCE_CATEGORIES, LIFECYCLE_TIMES, RETURN_TRIGGERS, zeroes } from '../apps/backend/src/diagnostics/protocol.ts';
+import { emptyLifecycle, emptyDetails, emptyMetrics, MAX_LOG_BYTES, MAX_REQUEST_BYTES, ENDPOINT, readSample, MAX_CONTEXT_EVENTS, MAX_DETAIL_ENTRIES, INPUT_KEYS, RENDER_KEYS, RESOURCE_KEYS, RESOURCE_CATEGORIES, LIFECYCLE_TIMES, RETURN_TRIGGERS, SCREENS, zeroes } from '../apps/backend/src/diagnostics/protocol.ts';
 import { releaseKind } from '@alpacawork/backend/test-dist/release/layout.js';
 
 const buildId = 'a'.repeat(40) + '-diagnostic';
@@ -49,12 +49,13 @@ test('details enforce support/null and finite bounds, strip extra keys and fit t
     resources: { ...good.details.resources, PRIVATE: { url: 'PRIVATE' } } } };
   assert.ok(!JSON.stringify(readSample(extra)).includes('PRIVATE'));
   const max = (keys: readonly string[]) => Object.fromEntries(keys.map(key => [key, ['count', 'ttfbCount'].includes(key) ? MAX_DETAIL_ENTRIES : 1e12]));
+  const screens = SCREENS.filter(screen => screen !== 'unknown');
   const worst = { ...good, sinceMs: 1e12, metrics: Object.fromEntries(Object.keys(good.metrics).map(key => [key, 1e12])),
     lifecycle: { ...emptyLifecycle(), hiddenObserved: true, pagehideObserved: true, ...Object.fromEntries(LIFECYCLE_TIMES.map(key => [key, 1e12])), triggersSinceSample: [...RETURN_TRIGGERS] },
     supported: { ...good.supported, reactRender: true, componentNames: true }, buildId: 'development', tab: 'a'.repeat(40),
     components: Array.from({ length: 10 }, () => ({ name: 'a'.repeat(64), renders: 1e12 })),
-    context: { atStart: ['list', 'detail', 'conversation', 'timeline'], atSample: ['list', 'detail', 'conversation', 'timeline'], dropped: 1e12,
-      events: Array.from({ length: 24 }, () => ({ atMs: 1e12, kind: 'intent-task-previous', screen: ['list', 'detail', 'conversation', 'timeline'] })) },
+    context: { atStart: screens, atSample: screens, dropped: 1e12,
+      events: Array.from({ length: MAX_CONTEXT_EVENTS }, () => ({ atMs: 1e12, kind: 'intent-task-previous', screen: screens })) },
     details: { input: max(INPUT_KEYS), render: max(RENDER_KEYS), resources: Object.fromEntries(RESOURCE_CATEGORIES.map(key => [key, max(RESOURCE_KEYS)])), dom: max(['rows', 'reports', 'viewportWidth', 'viewportHeight']) } };
   assert.ok(readSample(worst));
   const bytes = Buffer.byteLength(JSON.stringify(worst));

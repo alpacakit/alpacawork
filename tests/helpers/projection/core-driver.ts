@@ -42,7 +42,7 @@ export async function coreDriver() {
       scopes: source.scopes(id), menuRunning: derived.get(id)!.runs.some(run => run.state === 'running'),
     } satisfies AggregateFacts]));
     let aggregate = createScreenAggregate([...cache.values()].map(v => v.contribution), facts(reader, cache));
-    let required: RequiredPvDTO = { view: {}, files: {}, history: {}, page: {}, timeline: {}, search: {} };
+    let required: RequiredPvDTO = { view: {}, files: {}, history: {}, page: {}, search: {} };
     let changed: ReadonlyMap<string, ReadonlySet<Facet>> | undefined;
     const reads = new ReadResources(), executed = new Set<string>();
     const frame = (source: RecordsReader, values: ReadonlyMap<string, TaskDerived>, tree: AggregateSnapshot): PublishedFrame => ({
@@ -67,7 +67,7 @@ export async function coreDriver() {
       return observation(source, values, createScreenAggregate([...values.values()].map(v => v.contribution), facts(source, values)), new ReadResources());
     }
     const driver: HarnessDriver = {
-      capabilities: ['database-replay', 'workspace-records', 'derive-affected', 'aggregate', 'required-view-pv', 'view-history', 'search-timeline-axis', 'bounded-audit'],
+      capabilities: ['database-replay', 'workspace-records', 'derive-affected', 'aggregate', 'required-view-pv', 'view-history', 'search', 'bounded-audit'],
       publication: publication.publication,
       resync: publication.resync,
       ownerRepair: publication.repair,
@@ -148,6 +148,5 @@ export async function coreDriver() {
 
 /** An affected set with the scopes an aggregate update changed added to its own. */
 function withAggregate(set: AffectedSet, aggregated: AggregateResources): AffectedSet {
-  return { ...set, scopes: { page: new Set([...set.scopes.page, ...aggregated.page]), search: new Set([...set.scopes.search, ...aggregated.search]),
-    timeline: set.scopes.timeline } };
+  return { ...set, scopes: { page: new Set([...set.scopes.page, ...aggregated.page]), search: new Set([...set.scopes.search, ...aggregated.search]) } };
 }

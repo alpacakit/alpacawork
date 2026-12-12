@@ -349,7 +349,7 @@ test("a patch reads again only what it made old, and each keeps what it shows wh
     page: [resources.finished(index.root, null).queryKey, { pages: [pageOf([])], pageParams: [null] }],
   } as const;
   const data = Object.fromEntries(Object.entries(held).map(([name, [key, value]]) => [name, fixtureReceipt(key, value)]));
-  receivePatch(queryClient, raise(index, { view: ["T2"], history: ["T1"], search: ["root"], page: ["finished:root"], timeline: ["T2"] }));
+  receivePatch(queryClient, raise(index, { view: ["T2"], history: ["T1"], search: ["root"], page: ["finished:root"] }));
   const old = (name: keyof typeof held) => queryClient.getQueryState(held[name][0])?.isInvalidated;
   expect([old("view1"), old("view2"), old("history1"), old("history2"), old("search"), old("page")])
     .toEqual([false, true, true, false, true, true]);
@@ -358,7 +358,7 @@ test("a patch reads again only what it made old, and each keeps what it shows wh
   queryClient.clear();
   fixtureReceipt(indexKey, index);
   for (const [key, value] of Object.values(held)) fixtureReceipt(key, value);
-  receivePatch(queryClient, raise(index, { view: ["T9"], history: ["T9"], search: ["P999"], page: ["finished:T9"], timeline: ["T9"] }));
+  receivePatch(queryClient, raise(index, { view: ["T9"], history: ["T9"], search: ["P999"], page: ["finished:T9"] }));
   for (const name of Object.keys(held) as (keyof typeof held)[]) expect(old(name)).toBe(false);
 });
 
