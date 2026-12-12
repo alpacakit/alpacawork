@@ -166,15 +166,15 @@
   padding-block: 0;
 }
 
-[data-inbox] [data-widget-caption] {
+:is([data-inbox], [data-phone-details]) [data-widget-caption] {
   height: var(--inbox-lh-ui);
 }
 
-[data-inbox] :is([data-widget-caption], [data-inbox-widget="context"]) {
+:is([data-inbox], [data-phone-details]) :is([data-widget-caption], [data-inbox-widget="context"]) {
   gap: var(--inbox-sp-2);
 }
 
-[data-inbox] [data-widget-caption-icon] {
+:is([data-inbox], [data-phone-details]) [data-widget-caption-icon] {
   width: var(--inbox-list-icon);
   height: var(--inbox-list-icon);
   color: var(--inbox-ink-3);
@@ -207,7 +207,7 @@
   font-weight: var(--inbox-fw-regular);
 }
 
-[data-inbox] :is([data-widget-caption-count], [data-widget-meta], [data-widget-group], [data-widget-ng]) {
+:is([data-inbox], [data-phone-details]) :is([data-widget-caption-count], [data-widget-meta], [data-widget-group], [data-widget-ng]) {
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
   color: var(--inbox-ink-3);
@@ -238,7 +238,7 @@
 [data-inbox] [data-widget-share] [data-part="unchecked"] { background: var(--inbox-press); }
 
 /* Extend each side of the wash while keeping the row contents on the caption's line. */
-[data-inbox] [data-widget-right] :is([data-inbox-scan-row], [data-widget-static-row], [data-widget-more]) {
+:is([data-inbox], [data-phone-details]) [data-widget-right] :is([data-inbox-scan-row], [data-widget-static-row], [data-widget-more]) {
   box-sizing: border-box;
   width: calc(100% + var(--inbox-row-inset) * 2);
   min-height: var(--inbox-row-h);
@@ -255,13 +255,13 @@
   color: var(--inbox-ink-2);
 }
 
-[data-inbox] [data-widget-right] [data-widget-more] {
+:is([data-inbox], [data-phone-details]) [data-widget-right] [data-widget-more] {
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
   color: var(--inbox-ink-3);
 }
 
-[data-inbox] [data-widget-running-mark] {
+:is([data-inbox], [data-phone-details]) [data-widget-running-mark] {
   width: var(--inbox-mark);
   height: var(--inbox-mark);
   margin-top: calc((var(--inbox-lh-body) - var(--inbox-mark)) / 2);

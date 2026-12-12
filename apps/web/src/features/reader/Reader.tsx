@@ -52,6 +52,8 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadingLine } from "@/features/chrome/ProgressLine";
 import { TurnReason } from "./TurnReason";
 import { ReaderPanel, ReaderPanelSlot } from "./ReaderPanel";
+import { PhoneDetails } from "../inbox/PhoneDetails";
+import { checklistAddress } from "@/domain/viewer-target";
 import { ReaderEntries } from "./ReaderEntries";
 import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReaderReads } from "./NextQuestion";
 import { ReaderCardContext, useReaderShelf, useShowCard, useSitting, type ReaderCard, type Shelf } from "./next-question";
@@ -149,6 +151,10 @@ function TaskReader({ mode, chrome }: {
   const box = useRef<HTMLElement>(null);
   const headerLayer = useRef<HTMLDivElement>(null);
   const sheet = mode === "sheet";
+  const [detailsFor, setDetailsFor] = useState<string | null>(null);
+  const checking = useViewStore(state => sheet && !!selected && state.view === checklistAddress(selected));
+  if (detailsFor && (!open || selected !== detailsFor)) setDetailsFor(null);
+  const detailsOpen = sheet && pane === "task" && (checking || (!!detailsFor && detailsFor === selected));
   const placing = useRef<string | null>(null);
   const { reset: resetHeader, rebase: rebaseHeader } = useReaderHeaderAway(headerLayer, content, open && sheet,
     `${open}/${task?.id}/${pane}/${shownPath ?? ""}`, placing);
@@ -177,7 +183,7 @@ function TaskReader({ mode, chrome }: {
   // Whether a finger may carry this card sideways (ReaderSwipe): its content then leaves the browser only up and down and
   // pinching. Declared here, on the content that lasts from card to card, so moving on to the next card, or an update
   // of this one, never lets go of it and takes it back: each change of it restyles all the content holds.
-  const swipeable = !completed && pane === 'task' && task.state !== 'held';
+  const swipeable = !completed && !detailsOpen && pane === 'task' && task.state !== 'held';
   const wide = looksWide(shownPath);
   const header = <ReaderHeader task={task} mode={mode} onFollow={follow} walking={walking} pane={pane} ruled={scrolled} />;
   // Why the user's turn came, answered here: Continue and Retry go to the coordinator; Stop reports directly.
@@ -215,9 +221,15 @@ function TaskReader({ mode, chrome }: {
         onScroll={(event) => { setScrolled(event.currentTarget.scrollTop > 0); noteScroll(event.currentTarget.scrollTop); }} className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
-          <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />{tabs && <ReaderEntries task={task} detail={detail} pane={pane} />}<ReaderPanelSlot />{notes}
+          <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />
+          {sheet ? <PhoneDetails key={task.id} task={task} pane={pane} open={detailsOpen}
+            onChange={show => {
+              setDetailsFor(show ? task.id : null);
+              if (pane !== "task" || checking) useViewStore.getState().setReaderPane("task");
+            }} /> : tabs && <ReaderEntries task={task} detail={detail} pane={pane} />}
+          <ReaderPanelSlot />{!detailsOpen && notes}
           <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{reading}</div>
-        <div data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
+        <div hidden={detailsOpen} data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
           className={cn(!wide && COLUMN.body, hidden && "invisible")}>
         <ReaderBody headingFirst={headingFirst} measuredTask={!hidden && detail?.id === task.id ? task.id : null}>
         {/* A History read back too far to read again whole keeps what it showed, and offers its newest events instead. */}
@@ -235,7 +247,7 @@ function TaskReader({ mode, chrome }: {
           path={filePath?.taskId === task.id ? filePath.path : ""} />
           : pane === "about" ? <ContextPage task={ready} onFollow={follow} />
           : pane === "stats" ? <TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope>
-            : <LiveReaderPeople id={task.id}><TaskAutomationRuns taskId={ready.id} /><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} checklistBar={tabs} /></LiveReaderPeople>}
+            : <LiveReaderPeople id={task.id}>{!sheet && <TaskAutomationRuns taskId={ready.id} />}<ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} checklistBar={tabs && !sheet} /></LiveReaderPeople>}
         </>}</Loadable>}
         </ReaderBody>
         </div>

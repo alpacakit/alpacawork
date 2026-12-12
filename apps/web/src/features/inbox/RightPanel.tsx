@@ -222,7 +222,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
 type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 
 /** Everything the cards are made from, read for the opened task. */
-function useWidgets({ task, detail, index, lists, deliverables }: OpenTaskData) {
+export function useWidgets({ task, detail, index, lists, deliverables }: OpenTaskData) {
   const root = useWorkspaceInfo((info) => info.root);
   const { id } = task;
   const history = useTaskHistory(root, id);
@@ -249,7 +249,7 @@ function useWidgets({ task, detail, index, lists, deliverables }: OpenTaskData) 
   );
   const detailLoading = !detail || detail.id !== id;
   const automationLoading = automationQuery.isLoading;
-  return { widgets, loading: detailLoading || checksLoading || automationLoading, checklist };
+  return { widgets, loading: detailLoading || checksLoading || automationLoading, checklist, lastCheck };
 }
 
 /**
@@ -559,7 +559,7 @@ function RightStrip({
 }
 
 /** Keyed by task so expanded lists fold back when another task opens. */
-function Widgets({
+export function Widgets({
   task,
   detail,
   index,
@@ -1114,11 +1114,13 @@ function RelatedRow({ task, role }: { task: RelatedTask; role: DependencyRole })
 }
 
 /** Work time and tokens at a glance; the whole card opens the full stats in the middle. */
-function StatsCard({
+export function StatsCard({
+  compact,
   taskId,
   active,
   onOpen,
 }: {
+  compact?: boolean;
   taskId: string;
   active: boolean;
   onOpen: () => void;
@@ -1129,8 +1131,18 @@ function StatsCard({
   const { self } = useTaskMarks(taskId);
   const query = useQuery({ ...turnResources.stats(root, taskId, "self", self ?? ""), enabled: self !== undefined });
   const stats = query.data?.stats;
-  if (self !== undefined && query.isPending) return <RegionSkeleton shape="rows" />;
+  if (!compact && self !== undefined && query.isPending) return <RegionSkeleton shape="rows" />;
   const runs = stats?.runs ?? 0;
+  if (compact) return (
+    <button type="button" data-phone-link data-reader-entry="stats" onClick={onOpen}>
+      <Icon name="activity" /><span>{tu("inbox.widgets.card.stats")}</span>
+      {stats && <>
+        <Worked taskId={taskId} ended={stats.ms} />
+        <span data-phone-runs>{t("turns.stats.runsTimes", { count: runs })}</span>
+      </>}
+      <Icon name="right" />
+    </button>
+  );
   return (
     <button
       type="button"
