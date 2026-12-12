@@ -543,6 +543,7 @@ function LogPane({ automation }: { automation: Automation }) {
   const focused = useFocusedRun(state => state?.id === automation.id ? state.number : null);
   const [highlighted, setHighlighted] = useState<number | null>(focused);
   const [filter, setFilter] = useState<LogFilter>("ran");
+  const facts = (automation.live ?? automation.latest).facts;
   const all = runs.data ?? [];
   const ran = all.filter(run => run.state !== "skipped");
   const failed = all.filter(run => run.state === "failed");
@@ -572,7 +573,7 @@ function LogPane({ automation }: { automation: Automation }) {
       : !runs.data ? <PendingRegion pending shape="reports" />
       : !all.length ? <Message tone="empty" size="line" title={t("runs.empty")} />
       : !shown.length ? <Message tone="empty" size="line" title={t("runs.emptyFiltered")} />
-      : <RunDays runs={shown} row={run => <RunRow automation={automation} run={run} autoOpen={target === run.number} />} />}
+      : <RunDays runs={shown} row={run => <RunRow automation={automation.id} run={run} facts={facts} autoOpen={target === run.number} />} />}
   </div>;
 }
 

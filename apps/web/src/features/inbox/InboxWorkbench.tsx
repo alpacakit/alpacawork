@@ -8,7 +8,6 @@ import { useDeviceValue } from "@/lib/device-storage";
 import { railPin, rightPin } from "./preferences";
 import { FaceColumn } from "./FaceColumn";
 import { InboxReader } from "./InboxReader";
-import { AutomationRecordsSide } from "./AutomationRecords";
 import { InboxCenterWorkspace } from "./CenterWorkspace";
 import { useChatMaximize } from "./chat-height";
 import { LeftColumn } from "./LeftColumn";
@@ -33,6 +32,7 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
   const navigationReady = useViewStore((state) => state.navigationReady);
   const readerOpen = useViewStore((state) => state.reader.open);
   const automationOpen = useViewStore((state) => state.automation !== null);
+  const windowOpen = readerOpen || automationOpen;
   const face = useViewStore(faceOf);
   const rightPinned = useDeviceValue(rightPin);
   const railPinned = useDeviceValue(railPin);
@@ -94,26 +94,16 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
                     </div>
                   )}
                 </>
-              ) : face === "analysis" ? (
+              ) : (
                 <>
                   <div data-inbox-col data-inbox-face-pane className="flex min-h-0 min-w-0 flex-col">
                     <FaceColumn />
                   </div>
-                  {readerOpen && (
+                  {windowOpen && (
                     <div data-inbox-col data-inbox-side="split" data-inbox-face-pane className="flex min-h-0 min-w-0 flex-col">
                       <InboxReader keepTabs />
                     </div>
                   )}
-                </>
-              ) : (
-                <>
-                  <div data-inbox-col data-inbox-face-pane className="flex min-h-0 min-w-0 flex-col">
-                    {automationOpen ? <InboxReader keepTabs /> : <FaceColumn />}
-                  </div>
-                  <div data-inbox-col data-inbox-side="pinned" data-inbox-face-pane className="flex min-h-0 min-w-0 flex-col">
-                    <ColumnEdge column="right" />
-                    <AutomationRecordsSide />
-                  </div>
                 </>
               )}
             </>

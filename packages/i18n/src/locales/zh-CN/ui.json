@@ -505,10 +505,6 @@
     "others": "其他 {{count}}",
     "backToInbox": "返回待确认",
     "otherHeading": "其他任务",
-    "automationsViews": "视图",
-    "automationsTriggers": "按触发方式筛选",
-    "automationsRegistered": "已注册的自动化",
-    "automationsAllTriggers": "全部",
     "searchOpen": "搜索",
     "searchClose": "关闭搜索",
     "right": {
@@ -567,14 +563,7 @@
     "history": "历史",
     "nothingChosen": "未选择任务",
     "none": "无",
-    "automationsTabList": "列表",
-    "automationsTabRuns": "运行记录",
-    "automationsTabCalendar": "日历",
-    "automationsEmpty": "暂无自动化规则。",
     "emptyTitle": "选择任务以查看历史记录",
-    "runningNoActivity": "正在处理任务",
-    "automationRecordsTitle": "自动化运行记录",
-    "automationRecordsEmpty": "自动化运行后，执行结果和创建的任务记录将显示在这里。",
-    "automationRecordsEmptyTitle": "暂无运行记录"
+    "runningNoActivity": "正在处理任务"
   }
 }

@@ -526,7 +526,7 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
   background: var(--inbox-tint-strong);
 }
 /* Section heading: left list and right column share it. */
-[data-inbox] :is([data-inbox-task-list] [data-section] h2, [data-widget-caption-name], [data-inbox-face-heading]) {
+[data-inbox] :is([data-inbox-task-list] [data-section] h2, [data-widget-caption-name]) {
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
   font-weight: var(--inbox-fw-strong);

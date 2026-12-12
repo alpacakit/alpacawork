@@ -505,10 +505,6 @@
     "others": "それ以外 {{count}}",
     "backToInbox": "確認待ちへ戻る",
     "otherHeading": "それ以外のタスク",
-    "automationsViews": "表示",
-    "automationsTriggers": "きっかけで絞る",
-    "automationsRegistered": "登録済みの自動化",
-    "automationsAllTriggers": "すべて",
     "searchOpen": "検索",
     "searchClose": "検索を閉じる",
     "right": {
@@ -567,14 +563,7 @@
     "history": "履歴",
     "nothingChosen": "タスクが選ばれていません",
     "none": "ありません",
-    "automationsTabList": "一覧",
-    "automationsTabRuns": "実行履歴",
-    "automationsTabCalendar": "カレンダー",
-    "automationsEmpty": "自動化はまだ登録されていません。",
     "emptyTitle": "タスクを選ぶと履歴が表示されます",
-    "runningNoActivity": "作業を進めています",
-    "automationRecordsTitle": "自動化の実行レコード",
-    "automationRecordsEmpty": "自動化が動くと、ここに実行結果と作られたタスクのレコードが並びます。",
-    "automationRecordsEmptyTitle": "実行レコードはまだありません"
+    "runningNoActivity": "作業を進めています"
   }
 }

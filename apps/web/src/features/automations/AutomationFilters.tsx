@@ -64,7 +64,10 @@ export function AutomationFilters({ place, facts, query, runs, count }: {
   const isRuns = place.tab === "runs";
   const filtering = isFiltering(place, query);
   const all = t("filter.all");
-  const { choose, countFor } = automationChoices(place, facts, query);
+  const choose = <K extends keyof AutomationsPlace>(key: K, value: AutomationsPlace[K]) =>
+    useViewStore.getState().showAutomations(filterChoice(place, key, value));
+  const countFor = <K extends keyof AutomationsPlace>(key: K, value: AutomationsPlace[K]) =>
+    facts.filter(item => matchesAutomation(item, filterChoice(place, key, value), query)).length;
   const menu = <K extends "trigger" | "condition" | "action">(stage: K, label: string, options: Choice<NonNullable<AutomationsPlace[K]>>[]) =>
     <FilterMenu stage={stage} label={label} current={place[stage] ?? ""} active={!!place[stage]}
       choices={[{ value: "", name: all, count: countFor(stage, undefined) }, ...options]}
@@ -137,12 +140,4 @@ export function AutomationFilters({ place, facts, query, runs, count }: {
     {narrow ? (refinement || schedule) && <div className="flex min-w-0 items-center gap-1.5">{refinement}{schedule}</div>
       : <>{schedule}{summary}</>}
   </div>;
-}
-
-export function automationChoices(place: AutomationsPlace, facts: AutomationFacts[], query: string) {
-  const choose = <K extends keyof AutomationsPlace>(key: K, value: AutomationsPlace[K]) =>
-    useViewStore.getState().showAutomations(filterChoice(place, key, value));
-  const countFor = <K extends keyof AutomationsPlace>(key: K, value: AutomationsPlace[K]) =>
-    facts.filter(item => matchesAutomation(item, filterChoice(place, key, value), query)).length;
-  return { choose, countFor };
 }

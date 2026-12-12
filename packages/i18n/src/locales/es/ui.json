@@ -531,10 +531,6 @@
     "others": "Otros {{count}}",
     "backToInbox": "Volver a pendientes",
     "otherHeading": "Otras tareas",
-    "automationsViews": "Vista",
-    "automationsTriggers": "Filtrar por disparador",
-    "automationsRegistered": "Automatizaciones registradas",
-    "automationsAllTriggers": "Todas",
     "searchOpen": "Buscar",
     "searchClose": "Cerrar búsqueda",
     "right": {
@@ -593,14 +589,7 @@
     "history": "Historial",
     "nothingChosen": "No hay ninguna tarea seleccionada",
     "none": "Ninguna",
-    "automationsTabList": "Lista",
-    "automationsTabRuns": "Ejecuciones",
-    "automationsTabCalendar": "Calendario",
-    "automationsEmpty": "Aún no hay automatizaciones.",
     "emptyTitle": "Selecciona una tarea para ver su historial",
-    "runningNoActivity": "Trabajando en la tarea",
-    "automationRecordsTitle": "Registros de automatización",
-    "automationRecordsEmpty": "Cuando se ejecute una automatización, sus resultados y tareas creadas aparecerán aquí.",
-    "automationRecordsEmptyTitle": "Aún no hay registros"
+    "runningNoActivity": "Trabajando en la tarea"
   }
 }

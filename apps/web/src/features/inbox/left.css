@@ -495,16 +495,6 @@
   }
 }
 
-/* The other left sidebars: height and padding here; type and states come from the row and heading roles. */
-[data-inbox] [data-inbox-left] [data-inbox-scan-row] {
-  height: var(--inbox-row-h);
-  padding-inline: var(--inbox-list-lead) var(--inbox-row-inset);
-}
-/* A selected row makes only its name strong (the row role keeps the number and the end meta regular). */
-[data-inbox] [data-inbox-left] [data-inbox-scan-row][data-active] [data-inbox-row-title] {
-  font-weight: var(--inbox-fw-strong);
-}
-
 /* The bar above the input and the composer. */
 [data-page][data-inbox] {
   & [data-coordinator-fold-row] {

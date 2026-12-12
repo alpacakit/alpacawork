@@ -8,7 +8,6 @@ import { useConversation } from "@/features/coordinator/coordinator";
 import { faceOf, gathering, isSearchShown, useViewStore } from "@/state/view-store";
 import { ChatHeightEdge, useChatHeightStyle } from "./chat-height";
 import { ColumnEdge } from "./column-width";
-import { AutomationsSidebar } from "./FaceSidebars";
 import { HomeTaskList, useWaitingCount } from "./HomeTaskList";
 import { pickInboxTarget, type InboxNavTarget, useInboxStore } from "./state";
 import { IconTip } from "./ui/tooltip";
@@ -42,10 +41,6 @@ export function LeftColumn({ columnRef, inputSlotRef, chatSlotRef }: {
           {showSearchResults ? (
             <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-auto px-(--inbox-sp-3) py-(--inbox-sp-1)">
               <SearchResults />
-            </div>
-          ) : face === "automations" ? (
-            <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-auto">
-              <AutomationsSidebar />
             </div>
           ) : (
             <HomeTaskList mode={listMode} />

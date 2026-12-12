@@ -518,10 +518,6 @@
     "others": "Other {{count}}",
     "backToInbox": "Back to inbox",
     "otherHeading": "Other tasks",
-    "automationsViews": "View",
-    "automationsTriggers": "Filter by trigger",
-    "automationsRegistered": "Registered automations",
-    "automationsAllTriggers": "All",
     "searchOpen": "Search",
     "searchClose": "Close search",
     "right": {
@@ -580,14 +576,7 @@
     "history": "History",
     "nothingChosen": "No task selected",
     "none": "None",
-    "automationsTabList": "List",
-    "automationsTabRuns": "Runs",
-    "automationsTabCalendar": "Calendar",
-    "automationsEmpty": "No automations yet.",
     "emptyTitle": "Select a task to view its history",
-    "runningNoActivity": "Working on task",
-    "automationRecordsTitle": "Automation run records",
-    "automationRecordsEmpty": "When an automation runs, its record and any created tasks appear here.",
-    "automationRecordsEmptyTitle": "No runs yet"
+    "runningNoActivity": "Working on task"
   }
 }

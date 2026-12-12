@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { usePersonalSettings } from "@/data/personal-settings";
 import { useWriteDisabled } from "@/data/queries";
@@ -17,9 +17,8 @@ import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
 import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, ROW_COVER } from "./AutomationMark";
-import { useListedRuns } from "./list";
-import { useUpcoming } from "./data";
-import { stateChangeText, type AutomationFacts } from "./filters";
+import { useAllRuns, useUpcoming } from "./data";
+import { matchesResult, stateChangeText, type AutomationFacts } from "./filters";
 import { toggleAutomationGroup, useAutomationListLayout } from "./list";
 import { clearAutomationFilters, openAutomation } from "./open";
 import type { AutomationsPlace } from "./place";
@@ -209,8 +208,14 @@ function RecentRuns({ automation, signal }: { automation: ListedAutomation; sign
 
 function AllRuns({ place, layout }: { place: AutomationsPlace; layout: Layout }) {
   const { t } = useTranslation("automations");
-  const { automations, facts, query, failed, retry } = layout;
-  const { runs, named, all, filtered } = useListedRuns(place, layout);
+  const { automations, facts, shown, query, failed, retry } = layout;
+  const project = useViewStore(state => state.project);
+  const named = useMemo(() => new Map(shown.map(item => [item.automation.id, item.automation])), [shown]);
+  const ids = useMemo(() => automations && project === null && shown.length === automations.length ? null
+    : [...named.keys()], [automations, named, project, shown.length]);
+  const runs = useAllRuns(project, ids, !!automations);
+  const all = runs.data?.filter(run => named.has(run.automationId));
+  const filtered = all?.filter(run => matchesResult(run, place.result));
   const empty = automations && !automations.length;
   return <div data-automation-runs-all>
     {!empty && <AutomationFilters place={place} facts={facts} query={query} runs={all}

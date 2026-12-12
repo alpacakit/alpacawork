@@ -5,8 +5,8 @@ import { create } from "zustand";
 import { groupOf, type AutomationGroup } from "@/domain/automations";
 import { deviceValue, jsonCodec, useDeviceValue } from "@/lib/device-storage";
 import { openAutomation } from "./open";
-import { useAllRuns, useAutomationsInView } from "./data";
-import { describeAutomation, matchesAutomation, matchesResult, type AutomationFacts } from "./filters";
+import { useAutomationsInView } from "./data";
+import { describeAutomation, matchesAutomation, type AutomationFacts } from "./filters";
 import { automationsHome, type AutomationsPlace } from "./place";
 
 const closedGroups = deviceValue<AutomationGroup[]>("alpacawork.automationGroups",
@@ -50,16 +50,4 @@ export function useAutomationListLayout(explicitPlace?: AutomationsPlace) {
     open: openAutomation,
   }), [groups]);
   return { automations, failed, retry, facts, shown, groups, navigation, query: search };
-}
-
-/** The run list follows the same project, filter and search choices in the table and the side panel. */
-export function useListedRuns(place: AutomationsPlace, { automations, shown }: ReturnType<typeof useAutomationListLayout>) {
-  const project = useViewStore(state => state.project);
-  const named = useMemo(() => new Map(shown.map(item => [item.automation.id, item.automation])), [shown]);
-  const ids = useMemo(() => automations && project === null && shown.length === automations.length ? null
-    : [...named.keys()], [automations, named, project, shown.length]);
-  const runs = useAllRuns(project, ids, !!automations);
-  const all = runs.data?.filter(run => named.has(run.automationId));
-  const filtered = all?.filter(run => matchesResult(run, place.result));
-  return { runs, named, all, filtered };
 }

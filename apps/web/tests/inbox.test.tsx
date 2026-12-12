@@ -1,4 +1,5 @@
 import { InboxCenterWorkspace } from "@/features/inbox/CenterWorkspace";
+import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { useViewStore } from "@/state/view-store";
 import {
@@ -24,7 +25,7 @@ import { latestFirst } from "@/features/inbox/waiting";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
-import { listOf, seedAutomations } from "./automation-fixture";
+import { automation, listOf, seedAutomations } from "./automation-fixture";
 import { dto, homeFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 type CheckItem = TaskChecklistView["groups"][number]["items"][number];
@@ -348,5 +349,35 @@ test("opening analysis from the inbox navigation does not open the coordinator c
   } finally {
     useViewStore.setState(useViewStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());
+  }
+});
+
+test("automations face keeps the shared task list on the left and spans center+right until an automation opens", () => {
+  startI18n();
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" })]));
+  useViewStore.setState({ navigationReady: true });
+  pickInboxTarget("automations");
+  const view = render(
+    <TestWorkspace data={data}>
+      <ListNavigationProvider>
+        <InboxWorkbench ready before={null} progress={null} dialogs={null} guide={null} />
+      </ListNavigationProvider>
+    </TestWorkspace>,
+  );
+  try {
+    expect(view.container.querySelector("[data-inbox-left] [data-inbox-task-list]")).toBeTruthy();
+    expect(view.container.querySelector("[data-inbox-face-pane] [data-automations]")).toBeTruthy();
+    expect(view.container.querySelector("[data-inbox-side]")).toBeNull();
+
+    act(() => useViewStore.getState().openAutomation("A2"));
+    expect(view.container.querySelector("[data-inbox-face-pane] [data-automations]")).toBeTruthy();
+    expect(view.container.querySelector('[data-inbox-side="split"] [data-automation-window="A2"]')).toBeTruthy();
+  } finally {
+    view.unmount();
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    useConversation.setState(useConversation.getInitialState());
+    queryClient.clear();
   }
 });
