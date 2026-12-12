@@ -424,7 +424,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
         </div>
         {timeApart && (
           <>
-            <ReportTime task={task} className="self-center pr-2 text-xs" />
+            <ReportTime task={task} className="self-center pr-(--inbox-sp-2) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)]" />
             <SpeedLane width={speedLaneWidth} className={cn("items-center", compactSpeed && "pr-(--inbox-sp-3)")}>
               <RowTokenSpeed task={task} compact={compactSpeed} />
             </SpeedLane>

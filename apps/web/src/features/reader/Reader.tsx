@@ -267,7 +267,7 @@ function TaskReader({ mode, chrome, inline }: {
       {/* The reader owns Change state and Done, drawn in the conversation's row over its input. */}
       <TaskActions task={task} phone={sheet} />
       </div>
-      {/* The list of checks opened from this task's checklist stands over all of it; Back is the task again. */}
+      {/* The reader owns the check catalog when it is outside the three-column workspace's center pane. */}
       {(sheet || tabs) && <CheckCatalogLayer task={task.id} />}
     </aside>
     <ReaderSwipe key={task.id} task={task} box={box} reading={readArea} content={content} className={mode === "embedded" ? "absolute inset-0" : readerBox(mode)} enabled={swipeable} />

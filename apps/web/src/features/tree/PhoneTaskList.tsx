@@ -9,6 +9,7 @@ import { pathTo, type TaskIndex } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { ListScroll } from "@/features/shell/ListScroll";
+import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { drawnTaskIds, useListNavigationSource } from "./list-navigation";
 import { LIST_SECTIONS, useWaitingCount, PageTail, sectionName, sectionTops, TASK_SECTION_MARK, openListedTask, useListedRow, useListedTasks, type Listed } from "./listed-tasks";
@@ -59,6 +60,7 @@ export function PhoneTaskList() {
     return { ids: drawnTaskIds({ nodes }), open: openListedTask };
   }, [sections]);
   useListNavigationSource(navigation);
+  useListMotion(sheet, [navigation]);
 
   const rowsOf = (rows: readonly Listed[]) => rows.length > 0 && <ul className="m-0 list-none p-0">
     {rows.map(row => <PhoneRow key={row.task.id} listed={row} index={index} />)}
@@ -120,7 +122,7 @@ const PhoneRow = memo(function PhoneRow({ listed, index }: { listed: Listed; ind
   const { task, selected, unread, progress, rowProps, titleProps } = useListedRow(listed, index);
   const look = useTaskLook(task);
   const parent = !listed.dated && task.parent ? pathTo(task.id, index).at(-2)?.id : null;
-  return <li {...rowProps} data-picked={selected || undefined} className="border-b border-rule">
+  return <li {...rowProps} data-motion-key={task.id} data-picked={selected || undefined} className="border-b border-rule">
     <div data-row-label className="relative flex overflow-hidden">
       <TaskRowLines task={task} look={look} lifted={parent ?? null}
         unread={unread && <i aria-hidden data-unread className="block size-1.5 -translate-x-1/2 rounded-full bg-changed" />}

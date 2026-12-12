@@ -47,21 +47,20 @@ export function useInboxTabFocus(
   taskId: string,
   activeKey: string | null,
   tabCount: number,
-  rightCheckId?: string,
 ) {
-  const prevRef = useRef({ taskId, activeKey, tabCount, rightCheckId });
+  const prevRef = useRef({ taskId, activeKey, tabCount });
   const openerRef = useRef<Element[]>([]);
 
   useLayoutEffect(() => {
     const prev = prevRef.current;
-    prevRef.current = { taskId, activeKey, tabCount, rightCheckId };
+    prevRef.current = { taskId, activeKey, tabCount };
 
     if (prev.taskId !== taskId) {
       openerRef.current = [];
       return;
     }
 
-    const focusTargets = (opener: readonly Element[], checkId?: string) => {
+    const tabBarTargets = () => {
       const { selected, reader } = useViewStore.getState();
       if (!reader.open || selected !== taskId) return [];
       const bar = tabbarRef.current;
@@ -70,11 +69,7 @@ export function useInboxTabFocus(
         '[data-inbox-tab][data-active] [role="tab"], button[data-inbox-tab][data-active]',
       );
       const historyBtn = bar.querySelector<HTMLElement>('button[data-inbox-tab="history"]');
-      const check = checkId ? bar.closest("[data-inbox]")?.querySelector<HTMLElement>(
-        `[data-inbox-right-panel] [data-inbox-check-id="${CSS.escape(checkId)}"]`,
-      ) : null;
-      const visibleCheck = check && !check.closest("[inert]") && check.checkVisibility?.() !== false ? check : null;
-      return [visibleCheck, ...opener, active, historyBtn].filter((el): el is Element => !!el);
+      return [active, historyBtn].filter((el): el is HTMLElement => !!el);
     };
 
     const closedTab = tabCount < prev.tabCount;
@@ -85,14 +80,15 @@ export function useInboxTabFocus(
     }
 
     if (closedTab || returnedToHistory) {
-      const checkId = activeKey !== prev.activeKey ? prev.rightCheckId : undefined;
-      const opener = returnedToHistory && !closedTab && !checkId ? openerRef.current : [];
-      if (activeKey === null) openerRef.current = [];
-      const focused = document.activeElement;
-      if (checkId && focused instanceof HTMLElement && tabbarRef.current?.contains(focused)) focused.blur();
-      giveFocusBackLater(() => focusTargets(opener, checkId));
+      const activeDismissed = activeKey !== prev.activeKey;
+      const opener = activeDismissed ? openerRef.current : [];
+      if (activeDismissed) openerRef.current = [];
+      giveFocusBackLater(() => {
+        const targets = tabBarTargets();
+        return targets.length ? [...opener, ...targets] : [];
+      });
     }
-  }, [tabbarRef, taskId, activeKey, tabCount, rightCheckId]);
+  }, [tabbarRef, taskId, activeKey, tabCount]);
 }
 
 export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }: Pick<OpenTaskData, "deliverables"> & {

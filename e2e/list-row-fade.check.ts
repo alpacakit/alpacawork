@@ -9,7 +9,13 @@ test.use({ isolated: true });
 
 const TITLE = 'A row that goes';
 
-for (const contained of [false, true]) test(`a row completed in the list fades where it stood${contained ? ', in a list that holds the picture' : ''}`, async ({ page, runtime }) => {
+const variants = [
+  { suffix: '', contained: false, phone: false },
+  { suffix: ', in a list that holds the picture', contained: true, phone: false },
+  { suffix: ', on a phone', contained: false, phone: true },
+];
+for (const { suffix, contained, phone } of variants) test(`a row completed in the list fades where it stood${suffix}`, async ({ page, runtime }) => {
+  if (phone) await page.setViewportSize({ width: 390, height: 900 });
   const post = async (path: string, data: object) => {
     const response = await commandPost(page.request, runtime.origin + '/api/' + path, { data });
     expect(response.ok(), await response.text()).toBe(true);

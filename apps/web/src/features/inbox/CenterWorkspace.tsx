@@ -136,10 +136,7 @@ function OpenTaskChrome({
 
   // Esc returns from any File/Checklist/Page tab back to History, and tab close/Esc share one focus path.
   useInboxTabEscape(!isHistory);
-  useInboxTabFocus(
-    tabbarRef, task.id, activeTab?.id ?? null, countOpenTabs(tabs, activeTab),
-    activeTab?.kind === "checklist" ? activeTab.itemId : undefined,
-  );
+  useInboxTabFocus(tabbarRef, task.id, activeTab?.id ?? null, countOpenTabs(tabs, activeTab));
 
   const openQuestion = detail?.questions.find((q) => q.state === "open");
   const questionText = task.question || openQuestion?.title || "";
