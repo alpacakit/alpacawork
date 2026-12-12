@@ -58,7 +58,8 @@ function verdicts(db: DatabaseSync, versions: number[]) {
   for (const row of rows) {
     const id = Number(row.version_id);
     const group = byVersion.get(id) ?? [];
-    group.push(row);
+    const { version_id, ...event } = row;
+    group.push(event);
     byVersion.set(id, group);
   }
   return byVersion;
@@ -84,9 +85,11 @@ export function deliverableRunMetadata(root: string, db: DatabaseSync, runId: nu
 export function readDeliverable(store: ControlStore, caller: Caller, id: number, number?: number) {
   return store.read(db => {
     checkRead(db, caller, id);
-    const deliverable = db.prepare('SELECT * FROM deliverables WHERE id=?').get(id)!;
+    const deliverable = db.prepare(`SELECT d.id,t.external_id AS task_id,d.name,d.note,e.item AS for_item,
+      d.created_at,d.created_run,d.dropped_at,d.drop_reason FROM deliverables d JOIN tasks t ON t.id=d.task_id
+      LEFT JOIN checklist_events e ON e.seq=d.for_item WHERE d.id=?`).get(id)!;
     const version = versionOf(db, id, number);
-    if (!version) return { deliverable, version, parts: [], preceding: null, following: null,
+    if (!version) return { deliverable, latest: null, version, parts: [], preceding: null, following: null,
       verdicts: [], addresses: [], run: null };
     const key = Number(version.id), n = Number(version.number);
     const neighbor = (direction: 'preceding' | 'following') => {
@@ -94,7 +97,12 @@ export function readDeliverable(store: ControlStore, caller: Caller, id: number,
       const row = db.prepare(`SELECT number FROM deliverable_versions WHERE deliverable_id=? AND number${order} LIMIT 1`).get(id, n);
       return row ? Number(row.number) : null;
     };
-    return { deliverable, version, parts: partsOf(db, key), preceding: neighbor('preceding'), following: neighbor('following'),
+    const latest = number === undefined ? n : Number(db.prepare(
+      'SELECT max(number) AS n FROM deliverable_versions WHERE deliverable_id=?').get(id)!.n);
+    const base = version.based_on === null ? null : db.prepare(
+      'SELECT number FROM deliverable_versions WHERE id=?').get(version.based_on!)!.number;
+    return { deliverable, latest, version: { number: n, based_on: base, created_at: version.created_at,
+      source: version.source, change: version.change, run_id: version.run_id }, parts: partsOf(db, key), preceding: neighbor('preceding'), following: neighbor('following'),
       verdicts: verdicts(db, [key]).get(key) ?? [], addresses: db.prepare(`SELECT ${eventFields} FROM version_addresses a
         JOIN checklist_events e ON e.seq=a.event_seq JOIN tasks t ON t.id=e.task_id WHERE a.version_id=? ORDER BY a.event_seq`).all(key),
       run: version.run_id === null ? null : deliverableRunMetadata(store.root, db, Number(version.run_id)) };
@@ -128,7 +136,7 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
       rows.sort((a, b) => Number(b.number) - Number(a.number));
     }
     const events = verdicts(db, rows.map(row => Number(row.id)));
-    return rows.map(row => ({ id: Number(row.id), number: Number(row.number), created_at: String(row.created_at),
+    return rows.map(row => ({ number: Number(row.number), created_at: String(row.created_at),
       source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
       change: row.change === null ? null : String(row.change), verdicts: events.get(Number(row.id)) ?? [] }));
   });

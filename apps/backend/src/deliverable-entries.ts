@@ -12,6 +12,10 @@ const versionOf = (id: string) => Number(id.split('@')[1]);
 
 const publicEvent = (row: Record<string, unknown>) => ({ ...row, run_id: runIdOf(row.run_id) });
 
+function publicPart({ part_id, source_version_id, source_number, source_deliverable, ...part }: Record<string, unknown>) {
+  return { ...part, source_version: source_number == null ? null : 'D' + source_deliverable + '@' + source_number };
+}
+
 export function publicReceipt(body: { id: number; number?: number; intervening?: { number: number; run: number | null }[] }) {
   const id = 'D' + body.id;
   return { ...body, id, ...(body.number && { version: id + '@' + body.number }),
@@ -61,9 +65,13 @@ export const deliverableCommands = {
       if (input.versions) return listDeliverableVersions(store, caller, id, input).map(version => ({
         ...version, run_id: runIdOf(version.run_id), verdicts: version.verdicts.map(publicEvent),
       }));
-      if (input.from && input.to) return { ...compareDeliverableVersions(store, caller, id, input.from, input.to), id: input.id };
+      if (input.from && input.to) {
+        const comparison = compareDeliverableVersions(store, caller, id, input.from, input.to);
+        return { ...comparison, id: input.id, parts: comparison.parts.map(pair => ({ ...pair,
+          from: pair.from && publicPart(pair.from), to: pair.to && publicPart(pair.to) })) };
+      }
       const frame = readDeliverable(store, caller, id, input.id.includes('@') ? versionOf(input.id) : input.version);
-      return { ...frame, deliverable: { ...frame.deliverable, id: 'D' + id, created_run: runIdOf(frame.deliverable.created_run) },
+      return { ...frame, parts: frame.parts.map(publicPart), deliverable: { ...frame.deliverable, id: 'D' + id, created_run: runIdOf(frame.deliverable.created_run) },
         version: frame.version && { ...frame.version, run_id: runIdOf(frame.version.run_id) },
         verdicts: frame.verdicts.map(publicEvent), addresses: frame.addresses.map(publicEvent) };
     } finally { store.close(); }

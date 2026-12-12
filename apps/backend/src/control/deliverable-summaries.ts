@@ -2,8 +2,9 @@ import type { DatabaseSync } from 'node:sqlite';
 
 /** Read the named parts of the latest snapshot; neither prompts nor lists need its file contents. */
 export function taskDeliverableSummaries(db: DatabaseSync, task: string, includeChecks = false) {
-  const rows = db.prepare(`SELECT d.id,d.name,d.note,d.for_item,d.dropped_at,v.number,
+  const rows = db.prepare(`SELECT d.id,d.name,d.note,e.item AS for_item,d.dropped_at,v.number,
     vp.label,p.kind,p.ref FROM tasks t JOIN deliverables d ON d.task_id=t.id
+    LEFT JOIN checklist_events e ON e.seq=d.for_item
     LEFT JOIN deliverable_versions v ON v.id=(SELECT id FROM deliverable_versions
       WHERE deliverable_id=d.id ORDER BY number DESC LIMIT 1)
     LEFT JOIN version_parts vp ON vp.version_id=v.id AND vp.role='whole'
