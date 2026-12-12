@@ -110,3 +110,14 @@ test('history pages retain marked and selected versions and resolve actual neigh
   assert.equal(readDeliverable(store, human, id).following, null);
   assert.equal(readDeliverable(store, human, id).run, null);
 });
+
+test('a historical snapshot identifies the latest and base by deliverable-local number', async t => {
+  const { store, task, write } = fixture(t);
+  await write({ kind: 'add', target: { task, name: 'Other' }, parts: [file('body', 'other')] });
+  const { id } = (await write({ kind: 'add', target: { task, name: 'Review' }, parts: [file('body', 'first')] })).body;
+  await write({ kind: 'add', target: { id }, change: 'Second' });
+  await write({ kind: 'add', target: { id }, change: 'Third' });
+  const frame = readDeliverable(store, human, id, 2);
+  assert.equal(frame.latest, 3);
+  assert.equal(frame.version?.based_on, 1);
+});

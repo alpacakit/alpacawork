@@ -52,12 +52,12 @@ const summary = z.object({ id: deliverableId, name, note: z.string(), latest: po
   for_item: positive.nullable(), dropped_at: z.string().nullable(), labels: z.array(label),
   parts: z.array(z.object({ label, description: z.string() })) });
 const event = z.looseObject({ seq: positive });
-const history = z.object({ id: positive, number: positive, created_at: z.string(), source: z.string(),
+const history = z.object({ number: positive, created_at: z.string(), source: z.string(),
   run_id: z.string().nullable(), change: z.string().nullable(), verdicts: z.array(event) });
 const storedPart = z.looseObject({ label, role: z.enum(['whole', 'change']), kind: z.enum(['file', 'url', 'pr', 'commit']),
   path: z.string().nullable(), ref: z.string().nullable() });
-const frame = z.object({ deliverable: z.looseObject({ id: deliverableId, name, note: z.string() }),
-  version: z.looseObject({ number: positive }).nullable(), parts: z.array(storedPart),
+const frame = z.object({ latest: positive.nullable(), deliverable: z.looseObject({ id: deliverableId, name, note: z.string() }),
+  version: z.looseObject({ number: positive, based_on: positive.nullable() }).nullable(), parts: z.array(storedPart),
   preceding: positive.nullable(), following: positive.nullable(), verdicts: z.array(event), addresses: z.array(event),
   run: z.looseObject({ id: z.string() }).nullable() });
 const comparison = z.object({ id: deliverableId, from: positive, to: positive, parts: z.array(z.object({
