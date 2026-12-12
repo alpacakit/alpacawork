@@ -1,3 +1,4 @@
+import { DeliverableFrame, useTaskDeliverables } from "../DeliverableFrame";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
@@ -45,6 +46,7 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   const { t } = useTranslation("reader");
   const [shown, setShown] = useState(100);
   const openImage = useOpenUrlImage();
+  const deliverables = useTaskDeliverables(task.id);
   const shelves = useFileShelves(task)!;
   const { top, chip, inView } = useShelfSheet(shelves, folder);
   const documents = useMemo(() => inView.filter(file => !isMedia(file.name)), [inView]);
@@ -57,6 +59,8 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   // The work files' list holds files outside work/ too: those keep their whole path.
   const relative = (name: string) => name.startsWith(folder) ? name.slice(folder.length) : name;
   return <section aria-label={task.title} className="flex flex-col gap-5 pt-2">
+    {deliverables.data?.map(item => <DeliverableFrame key={item.id} deliverable={item.id} size="card" />)}
+    {deliverables.error && <p>{deliverables.error.message}</p>}
     <UrlImageSlider images={slides} />
     {/* The chips fold within their own box, so the copy stays at the end of the first line. */}
     <div role="toolbar" aria-label={t("files.path")} className="flex items-start gap-1.5">

@@ -48,19 +48,22 @@ export const exportManifest = z.object({ id: versionRef, files: z.array(z.object
 export const deliverablePartPath = (id: string, version: number, label: string) =>
   '/api/deliverables/' + id + '/versions/' + version + '/parts/' + encodeURIComponent(label);
 
-const summary = z.object({ id: deliverableId, name, note: z.string(), latest: positive.nullable(),
+export const deliverableSummary = z.object({ id: deliverableId, name, note: z.string(), latest: positive.nullable(),
   for_item: positive.nullable(), dropped_at: z.string().nullable(), labels: z.array(label),
   parts: z.array(z.object({ label, description: z.string() })) });
 const event = z.looseObject({ seq: positive });
 const history = z.object({ number: positive, created_at: z.string(), source: z.string(),
   run_id: z.string().nullable(), change: z.string().nullable(), verdicts: z.array(event) });
-const storedPart = z.looseObject({ label, role: z.enum(['whole', 'change']), kind: z.enum(['file', 'url', 'pr', 'commit']),
+export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole', 'change']), kind: z.enum(['file', 'url', 'pr', 'commit']),
   path: z.string().nullable(), ref: z.string().nullable() });
-const frame = z.object({ latest: positive.nullable(), deliverable: z.looseObject({ id: deliverableId, name, note: z.string() }),
-  version: z.looseObject({ number: positive, based_on: positive.nullable() }).nullable(), parts: z.array(storedPart),
+export const deliverableFrame = z.object({ latest: positive.nullable(), deliverable: z.looseObject({ id: deliverableId, name, note: z.string() }),
+  version: z.looseObject({ number: positive, based_on: positive.nullable(), change: z.string().nullable(), created_at: z.string(), source: z.string() }).nullable(), parts: z.array(deliverableStoredPart),
   preceding: positive.nullable(), following: positive.nullable(), verdicts: z.array(event), addresses: z.array(event),
-  run: z.looseObject({ id: z.string() }).nullable() });
-const comparison = z.object({ id: deliverableId, from: positive, to: positive, parts: z.array(z.object({
-  label, from: storedPart.nullable(), to: storedPart.nullable(), diff: z.string().nullable(),
+  run: z.looseObject({ id: z.string(), launch: z.object({ modelId: z.string().nullable(), effort: z.string().nullable() }),
+    skills: z.array(z.string()).nullable(), versionCount: z.number(), usage: z.record(z.string(), z.looseObject({
+      run: z.number().nullable(), observed: z.number().nullable(), unallocated: z.number().nullable(),
+    })) }).nullable() });
+export const deliverableComparison = z.object({ id: deliverableId, from: positive, to: positive, parts: z.array(z.object({
+  label, from: deliverableStoredPart.nullable(), to: deliverableStoredPart.nullable(), diff: z.string().nullable(),
 })) });
-export const deliverableReadResult = z.union([z.array(summary), z.array(history), frame, comparison]);
+export const deliverableReadResult = z.union([z.array(deliverableSummary), z.array(history), deliverableFrame, deliverableComparison]);

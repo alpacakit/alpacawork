@@ -4,9 +4,11 @@ import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
 import type { Caller } from '../control/authorize.js';
 import { openDeliverableFile } from '../control/deliverable-blobs.js';
-import { fileTooLarge } from '../agents-settings.js';
+import { attachmentLimit, fileTooLarge } from '../agents-settings.js';
 import { fileRequestOptions, streamOpenedFile } from './file-response.js';
-import { boundedBytes } from './file-routes.js';
+import { closeSync } from 'node:fs';
+import { readOpenedFile } from '../raw/storage.js';
+import { boundedBytes, htmlFrameResponse } from './file-routes.js';
 
 const invalid = (message: string) => new Problem(PROBLEM_CODE.invalidInput, message);
 const metadataLimit = 512 * 1024;
@@ -47,6 +49,13 @@ export function deliverableFileResponse(root: string, caller: Caller, request: R
   try {
     const key = Number(id.slice(1)), n = Number(version);
     const file = openDeliverableFile(store, caller, key, n, label);
-    return streamOpenedFile(file.name, file.fd, file.size, { ...fileRequestOptions(request, new URL(request.url).searchParams), revision: file.digest });
+    const query = new URL(request.url).searchParams;
+    if (query.get('frame') === '1' && file.name.toLowerCase().endsWith('.html')) {
+      try {
+        if (query.has('download')) throw invalid('Choose a frame or a download');
+        return htmlFrameResponse(readOpenedFile(file.fd, file.size, attachmentLimit(root)).toString('utf8'));
+      } finally { closeSync(file.fd); }
+    }
+    return streamOpenedFile(file.name, file.fd, file.size, { ...fileRequestOptions(request, query), revision: file.digest });
   } finally { store.close(); }
 }

@@ -1,4 +1,20 @@
 {
+  "deliverable": {
+    "launchModel": "Modelo inicial",
+    "tokenCounts": "Tokens totais · observados · não atribuídos",
+    "runVersions": "Versões nesta execução",
+    "import": "Versão importada",
+    "person": "Versão adicionada por uma pessoa",
+    "whole": "Completo",
+    "change": "Alterações",
+    "compare": "Comparar",
+    "production": "Como foi feito",
+    "open": "Abrir",
+    "latest": "Mais recente @{{n}}",
+    "added": "Adicionado nesta versão",
+    "removed": "Removido nesta versão",
+    "noVersion": "Ainda não há versões"
+  },
   "answer": {
     "chosen": "Escolhida",
     "other": "Outra",
@@ -128,7 +144,7 @@
     "unfold": "Expandir as tarefas abaixo de {{title}}"
   },
   "files": {
-    "all": "Entregas",
+    "all": "Arquivos da tarefa",
     "copyLink": "Copiar link",
     "copyPath": "Copiar caminho",
     "documents": "Documentos",
@@ -144,7 +160,7 @@
     "images": "Imagens",
     "inFolder": "Em {{folder}}",
     "media": "Imagens, vídeos e áudio",
-    "onlyWork": "Ainda não há entregas.",
+    "onlyWork": "Não há arquivos fora da pasta de trabalho.",
     "onlyWorkHint": "Os arquivos de trabalho dos agentes estão em Arquivos de trabalho.",
     "otherIn": "Outros em {{folder}}",
     "otherMedia": "Outras mídias",

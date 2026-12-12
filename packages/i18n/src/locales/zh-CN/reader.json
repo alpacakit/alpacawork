@@ -1,4 +1,20 @@
 {
+  "deliverable": {
+    "launchModel": "启动时的模型",
+    "tokenCounts": "令牌总数 · 已观测 · 未分配",
+    "runVersions": "本次运行添加的版本数",
+    "import": "导入的版本",
+    "person": "手动添加的版本",
+    "whole": "整体",
+    "change": "改动",
+    "compare": "对比",
+    "production": "制作信息",
+    "open": "打开",
+    "latest": "最新为 @{{n}}",
+    "added": "此版本新增",
+    "removed": "此版本移除",
+    "noVersion": "尚无版本"
+  },
   "answer": {
     "chosen": "已选择",
     "other": "其他",
@@ -102,7 +118,7 @@
     "unfold": "展开 {{title}} 下的任务"
   },
   "files": {
-    "all": "成果",
+    "all": "任务文件",
     "copyLink": "复制链接",
     "copyPath": "复制路径",
     "documents": "文档",
@@ -118,7 +134,7 @@
     "images": "图片",
     "inFolder": "位于 {{folder}}",
     "media": "图片、视频和音频",
-    "onlyWork": "还没有成果。",
+    "onlyWork": "工作文件夹以外没有文件。",
     "onlyWorkHint": "智能体的工作文件在“工作文件”中。",
     "otherIn": "{{folder}} 文件夹中的其他",
     "otherMedia": "其他媒体",

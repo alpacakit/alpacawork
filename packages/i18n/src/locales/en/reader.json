@@ -1,4 +1,20 @@
 {
+  "deliverable": {
+    "launchModel": "Launch model",
+    "tokenCounts": "Total · observed · unallocated tokens",
+    "runVersions": "Versions in this run",
+    "import": "Imported version",
+    "person": "Added by a person",
+    "whole": "Whole",
+    "change": "Changes",
+    "compare": "Compare",
+    "production": "Production details",
+    "open": "Open",
+    "latest": "Latest @{{n}}",
+    "added": "Added in this version",
+    "removed": "Removed in this version",
+    "noVersion": "No versions yet"
+  },
   "answer": {
     "chosen": "Chosen",
     "other": "Other",
@@ -115,7 +131,7 @@
     "unfold": "Expand tasks under {{title}}"
   },
   "files": {
-    "all": "Deliverables",
+    "all": "Task files",
     "copyLink": "Copy link",
     "copyPath": "Copy path",
     "documents": "Documents",
@@ -131,7 +147,7 @@
     "images": "Images",
     "inFolder": "In {{folder}}",
     "media": "Images, videos and audio",
-    "onlyWork": "No deliverables yet.",
+    "onlyWork": "No files outside the work folder.",
     "onlyWorkHint": "The agents’ working files are in Work files.",
     "otherIn": "Other in {{folder}}",
     "otherMedia": "Other media",

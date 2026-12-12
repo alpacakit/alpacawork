@@ -175,8 +175,7 @@ export function compareDeliverableVersions(store: ControlStore, caller: Caller, 
       return new Map(partsOf(db, Number(version.id)).map(part => [String(part.label), part]));
     };
     const left = parts(from), right = parts(to);
-    const size = db.prepare('SELECT bytes FROM blobs WHERE digest=?');
-    const fits = (part: Part) => Number(size.get(String(part.blob))?.bytes) <= DIFF_LIMITS.inputBytes;
+    const fits = (part: Part) => Number(part.bytes) <= DIFF_LIMITS.inputBytes;
     return [...new Set([...left.keys(), ...right.keys()])].map(label => {
       const a = left.get(label) ?? null, b = right.get(label) ?? null;
       const compare = a && b && a.blob !== b.blob && textCandidate(a) && textCandidate(b) && fits(a) && fits(b);

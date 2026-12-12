@@ -96,11 +96,7 @@ export function installTaskFileRoutes(api: Hono, root: string, options: FileRout
         const frame = name.toLowerCase().endsWith('.html') && query.get('frame') === '1';
         if (!frame && part === null) return fileOpenedResponse(name, file, limit, request);
         const text = new TextDecoder().decode(readOpenedFile(file.fd, file.size, limit));
-        if (frame) return c.body(new TextEncoder().encode(FRAME_SCRIPT + text), 200, {
-          'Content-Type': 'text/html; charset=utf-8', ...BYTE_HEADERS,
-          'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
-            "img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
-        });
+        if (frame) return htmlFrameResponse(text);
         return c.body(reportDiffHead(text), 200, { 'Content-Type': 'text/plain; charset=utf-8', ...BYTE_HEADERS,
           'Content-Security-Policy': SANDBOX });
       });
@@ -145,6 +141,14 @@ export function installTaskFileRoutes(api: Hono, root: string, options: FileRout
     await options.changed(task);
     return c.json(outcome.body, outcome.status as 200);
   });
+}
+
+export function htmlFrameResponse(text: string): Response {
+  return new Response(new TextEncoder().encode(FRAME_SCRIPT + text), { headers: {
+    'Content-Type': 'text/html; charset=utf-8', ...BYTE_HEADERS,
+    'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+      "img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+  } });
 }
 
 const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();Object.defineProperty(window,"localStorage",{configurable:true,` +
