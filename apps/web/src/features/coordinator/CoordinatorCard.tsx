@@ -285,10 +285,12 @@ function SheetControls() {
  * holds it, as React does for a portal inside another); the surface's own handlers (the phone sheet's grip that sizes
  * it) are reached only by the second.
  */
-export function CoordinatorCard() {
-  return <ShownConversationProvider><Card /></ShownConversationProvider>;
+type CardProps = { pinned?: { maximized: boolean; toggle: () => void } };
+
+export function CoordinatorCard(props: CardProps) {
+  return <ShownConversationProvider><Card {...props} /></ShownConversationProvider>;
 }
-function Card() {
+function Card({ pinned }: CardProps) {
   const { t, i18n } = useTranslation("ui");
   const clock = `${i18n.language}|${new Date().toDateString()}|${new Intl.DateTimeFormat().resolvedOptions().timeZone}`;
   // The conversation's identity only: its usage and turns are read where they are drawn, so a new figure redraws the ring.
@@ -327,7 +329,8 @@ function Card() {
   // This surface is the one focus consumer; it commits that draft before resolving the requested position.
   // A consumed request makes later moves between surfaces leave the user's selection alone.
   useLayoutEffect(applyCoordinatorFocus, [open, expanded, own, kept, drawn, focusRequested]);
-  const { shown, footSize, maximized, toggleMaximized, hand, edge } = useFramePlacement({ surfaces: { card, panel, outline, entrance }, kept, open, expanded, own, narrow, bar });
+  const { shown, footSize, maximized, toggleMaximized, hand, edge } = useFramePlacement({ pinned: !!pinned, surfaces: { card, panel, outline, entrance }, kept, open, expanded, own, narrow, bar });
+  const maximize = pinned ?? { maximized, toggle: toggleMaximized };
   // Put down with the focus in it (sent, Esc), the input hands the focus to its line, so the keys keep their place.
   // The focus may have dropped to the page already (its send button disabled while sending): it was in the input last.
   useEffect(() => {
@@ -506,11 +509,11 @@ function Card() {
         {/* The composer keeps its draft and sender while the folded controls stand in their row above it. */}
         {open ? <div className="contents" ref={drawn.holdFoot} /> : <CoordinatorCapsule />}
         {/* Folded, the frame's grip is the input's; open, the conversation's (on its head line). */}
-        {!narrow && !expanded && <FrameGrip className={edge === "top" ? "top-full mt-3" : "bottom-full mb-3"} />}
+        {!pinned && !narrow && !expanded && <FrameGrip className={edge === "top" ? "top-full mt-3" : "bottom-full mb-3"} />}
       </div>
       {/* The frame's one outline (placeFoot sizes it to the input and the conversation as one): every edge it is sized by,
           each with its one handle, whatever is open. Nothing of it but the edges takes a press. */}
-      {!narrow && <div ref={outline} data-frame-outline className="pointer-events-none fixed z-(--layer-coordinator-input)">
+      {!pinned && !narrow && <div ref={outline} data-frame-outline className="pointer-events-none fixed z-(--layer-coordinator-input)">
         <FrameEdge side="far" edge={edge} /><FrameEdge side="far-left" edge={edge} /><FrameEdge side="far-right" edge={edge} />
         <FrameEdge side="left" edge={edge} /><FrameEdge side="right" edge={edge} />
       </div>}
@@ -526,11 +529,12 @@ function Card() {
         // Over the input it stands on, as wide and as far left as it, as tall as the frame says (placeFoot writes all
         // four). It is sized by its sides and top, and moved, with the input, by its head line.
         data-frame-edge-end={edge}
-        className="group/frame fixed z-(--layer-coordinator) flex max-h-(--coordinator-panel-room) origin-bottom flex-col text-base text-ink transition-opacity duration-150 data-frame-let-go:opacity-50 data-[frame-edge-end=top]:origin-top">
+        inert={!!pinned && !expanded}
+        className={cn("group/frame fixed z-(--layer-coordinator) flex max-h-(--coordinator-panel-room) origin-bottom flex-col text-base text-ink transition-opacity duration-150 data-frame-let-go:opacity-50 data-[frame-edge-end=top]:origin-top", pinned && !expanded && "pointer-events-none")}>
         {/* The surface owns a scrolling body and a fixed end row; its still copy keeps the same structure. */}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-pane border-hairline border-lit-line bg-raised shadow-float">
           <div ref={holdArea} className={AREA_UNDER_HEAD}>
-            <div data-card-scroll className={cn(PANE_SCROLL, HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead grip><PaneHeadControls maximize={{ maximized, toggle: toggleMaximized }} edge={edge} popOut={documentPip() ? () => void popOut() : undefined} /></PanelHead><div ref={drawn.holdBody} /></div></div>
+            <div data-card-scroll className={cn(PANE_SCROLL, HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead grip={!pinned}><PaneHeadControls maximize={maximize} edge={edge} popOut={documentPip() ? () => void popOut() : undefined} /></PanelHead><div ref={drawn.holdBody} /></div></div>
           </div>
           <div className={PANE_FOOT}><div ref={drawn.holdEnd} className={END_ROW} /></div>
         </div>

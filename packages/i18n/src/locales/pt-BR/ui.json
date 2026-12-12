@@ -508,5 +508,100 @@
     "taskUpdate": "Atualização de tarefa",
     "tool": "Ferramenta",
     "web": "Busca na web"
+  },
+  "inbox": {
+    "railLabel": "Projetos e configurações",
+    "railPin": {
+      "pin": "Manter ao lado da lista",
+      "unpin": "Desafixar"
+    },
+    "allProjects": "Todos os projetos",
+    "settings": "Configurações",
+    "notifySection": "Notificações",
+    "notifySettings": "Configurações de notificação…",
+    "howItWorks": "Como funciona",
+    "projectSettings": "Configurações do projeto…",
+    "allSettings": "Todas as configurações…",
+    "view": {
+      "inbox": "Tarefas",
+      "analysis": "Análise",
+      "automations": "Automações"
+    },
+    "runningFolded": "Expandir {{count}} em andamento",
+    "others": "Outros {{count}}",
+    "backToInbox": "Voltar à entrada",
+    "otherHeading": "Outras tarefas",
+    "automationsViews": "Visualização",
+    "automationsTriggers": "Filtrar por gatilho",
+    "automationsRegistered": "Automações registradas",
+    "automationsAllTriggers": "Todas",
+    "searchOpen": "Pesquisar",
+    "searchClose": "Fechar pesquisa",
+    "right": {
+      "ok": "OK {{n}}",
+      "ng": "NG {{n}}"
+    },
+    "newBadge": "Novo",
+    "tabs": {
+      "label": "Abas centrais",
+      "history": "Histórico",
+      "historyUpdated": "Novidades no Histórico",
+      "close": "Fechar {{name}}",
+      "backToHistory": "Voltar ao histórico",
+      "waitingQuestion": "Pergunta",
+      "checklistTab": "Detalhes da verificação",
+      "prevItem": "Verificação anterior",
+      "nextItem": "Próxima verificação",
+      "itemIndex": "{{current}} / {{total}}",
+      "emptyCheck": "Item não encontrado"
+    },
+    "page": {
+      "stats": "Estatísticas",
+      "context": "Contexto"
+    },
+    "rightPin": {
+      "pin": "Manter aberto",
+      "unpin": "Desafixar"
+    },
+    "emptyHint": "Abra uma tarefa na lista à esquerda. Use o campo no canto inferior esquerdo para falar com o coordenador.",
+    "chatHeightEdge": "Alterar a altura da conversa",
+    "columnEdge": {
+      "left": "Alterar a largura da lista",
+      "right": "Alterar a largura dos detalhes"
+    },
+    "widgets": {
+      "card": {
+        "running": "Em andamento",
+        "checklist": "Verificações",
+        "artifacts": "Entregas",
+        "automations": "Automações",
+        "stats": "Números",
+        "context": "Contexto"
+      },
+      "more": "mais {{n}}",
+      "okMore": "OK {{n}}",
+      "collapse": "Mostrar menos",
+      "children": "Subtarefas {{done}}/{{n}} concluídas",
+      "noRecord": "Sem registro",
+      "nothing": "Ainda não há materiais",
+      "role": {
+        "waitsFor": "Aguarda",
+        "waiter": "Seguinte",
+        "done": "Anterior"
+      }
+    },
+    "side": "Detalhes da tarefa",
+    "history": "Histórico",
+    "nothingChosen": "Nenhuma tarefa selecionada",
+    "none": "Nenhuma",
+    "automationsTabList": "Lista",
+    "automationsTabRuns": "Execuções",
+    "automationsTabCalendar": "Calendário",
+    "automationsEmpty": "Nenhuma automação cadastrada.",
+    "emptyTitle": "Selecione uma tarefa para ver o histórico",
+    "runningNoActivity": "Trabalhando na tarefa",
+    "automationRecordsTitle": "Registros de automação",
+    "automationRecordsEmpty": "Quando uma automação for executada, seu registro e as tarefas criadas aparecerão aqui.",
+    "automationRecordsEmptyTitle": "Nenhum registro ainda"
   }
 }

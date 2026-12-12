@@ -1,0 +1,342 @@
+@reference "../../styles.css";
+
+[data-inbox] [data-inbox-right] {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+[data-inbox] [data-inbox-right-panel] {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+[data-inbox] [data-inbox-right-panel][data-state="pinned"] {
+  flex: 1;
+}
+
+[data-inbox] [data-inbox-right-panel]:not([data-state="pinned"]) {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: var(--inbox-right-track);
+  z-index: var(--layer-inbox-peek);
+  background: var(--inbox-raised);
+  border-inline-start: var(--inbox-hair) solid var(--inbox-line-strong);
+  border-start-end-radius: var(--inbox-r-sheet);
+  border-end-end-radius: var(--inbox-r-sheet);
+  @apply shadow-float;
+  overflow: clip;
+  opacity: 0;
+  transform: translateX(var(--inbox-panel-shift));
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--inbox-dur-panel-out) var(--inbox-ease-in),
+    transform var(--inbox-dur-panel-out) var(--inbox-ease-in),
+    visibility 0s linear var(--inbox-dur-panel-out);
+}
+
+[data-inbox] [data-inbox-right-panel][data-state="peek"] {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity var(--inbox-dur-panel-in) var(--inbox-ease-out),
+    transform var(--inbox-dur-panel-in) var(--inbox-ease-out),
+    visibility 0s;
+}
+
+[data-inbox] [data-inbox-right-panel][data-instant] {
+  transition: none;
+}
+
+[data-inbox] [data-inbox-right-head] {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--inbox-sp-2);
+  padding-inline: var(--inbox-pad-side) calc((var(--inbox-strip-w) - var(--inbox-ctrl-h)) / 2);
+}
+
+[data-inbox] [data-inbox-right-title] {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--inbox-ink-2);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+  font-weight: var(--inbox-fw-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-inbox] [data-inbox-right-strip] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--inbox-sp-1);
+  /* Centre the controls in the whole track, including the column's starting hairline. */
+  margin-inline-start: calc(-1 * var(--inbox-hair));
+  padding-block: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2);
+}
+
+[data-inbox] [data-inbox-right-strip-widgets] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--inbox-sp-1);
+}
+
+[data-inbox] [data-inbox-right-icon-button] {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  cursor: pointer;
+}
+
+[data-inbox] [data-inbox-right-strip] [data-inbox-right-icon-button] {
+  border-radius: var(--inbox-r-sm);
+}
+
+[data-inbox] [data-inbox-right-icon-button][data-has-figure] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  height: var(--inbox-strip-cell-h);
+  padding-block-start: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
+  gap: var(--inbox-sp-0);
+}
+
+[data-inbox] [data-inbox-right-strip-icon] {
+  width: var(--inbox-sp-4);
+  height: var(--inbox-sp-4);
+}
+
+[data-inbox] [data-inbox-right-strip-figure] {
+  font-size: var(--inbox-fs-micro);
+  line-height: var(--inbox-lh-micro);
+  font-weight: var(--inbox-fw-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--inbox-ink-2);
+  text-align: center;
+}
+
+[data-inbox] [data-inbox-right-icon-button][data-tone="working"] :is([data-inbox-right-strip-icon], [data-inbox-right-strip-figure]) {
+  color: var(--working);
+}
+
+[data-inbox] [data-inbox-right-icon-button][data-tone="ng"] :is([data-inbox-right-strip-icon], [data-inbox-right-strip-figure]) {
+  color: var(--sent-back);
+}
+
+[data-inbox] [data-inbox-right-icon-button][data-tone="done"] [data-inbox-right-strip-icon] {
+  color: var(--done);
+}
+
+[data-inbox] [data-inbox-right-strip-dot] {
+  position: absolute;
+  inset-block-start: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
+  inset-inline-end: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
+}
+
+[data-inbox] [data-widget-right] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+[data-inbox] [data-inbox-widget-skeleton="primary"] {
+  height: calc(var(--inbox-row-h) * 3 + var(--inbox-pad-section) * 2);
+}
+
+[data-inbox] [data-inbox-widget-skeleton="secondary"] {
+  height: calc(var(--inbox-row-h) * 3);
+}
+
+[data-inbox] [data-inbox-widget="context"] {
+  height: var(--inbox-bar-h);
+  padding-block: 0;
+}
+
+[data-inbox] [data-widget-caption] {
+  height: var(--inbox-lh-ui);
+}
+
+[data-inbox] :is([data-widget-caption], [data-inbox-widget="context"]) {
+  gap: var(--inbox-sp-2);
+}
+
+[data-inbox] [data-widget-caption-icon] {
+  width: var(--inbox-list-icon);
+  height: var(--inbox-list-icon);
+  color: var(--inbox-ink-3);
+}
+
+[data-inbox] [data-widget-check-figure] {
+  padding-top: var(--inbox-sp-2);
+}
+
+[data-inbox] :is([data-widget-big], [data-widget-figure]) {
+  font-size: var(--inbox-fs-title);
+  line-height: var(--inbox-lh-title);
+  font-weight: var(--inbox-fw-strong);
+  color: var(--inbox-ink);
+  white-space: nowrap;
+}
+
+[data-inbox] [data-widget-figures] {
+  display: grid;
+  grid-template-rows: auto auto;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, max-content);
+  justify-content: start;
+  align-items: baseline;
+  column-gap: var(--inbox-sp-6);
+}
+
+[data-inbox] [data-widget-total] {
+  color: var(--inbox-ink-3);
+  font-weight: var(--inbox-fw-regular);
+}
+
+[data-inbox] :is([data-widget-caption-count], [data-widget-meta], [data-widget-group], [data-widget-ng]) {
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+  color: var(--inbox-ink-3);
+}
+
+[data-inbox] [data-widget-ng] {
+  font-weight: var(--inbox-fw-medium);
+  color: var(--sent-back);
+}
+
+[data-inbox] [data-widget-share] {
+  display: flex;
+  gap: var(--inbox-gap-seg);
+  height: var(--inbox-sp-1);
+  margin-block: var(--inbox-sp-2);
+  border-radius: var(--inbox-r-full);
+  overflow: hidden;
+}
+
+[data-inbox] [data-widget-share] [data-part] {
+  flex-basis: 0;
+  min-width: var(--inbox-sp-1);
+}
+
+/* These semantic colours already describe the same task and check states throughout the app. */
+[data-inbox] [data-widget-share] [data-part="ok"] { background: var(--done); }
+[data-inbox] [data-widget-share] [data-part="ng"] { background: var(--sent-back); }
+[data-inbox] [data-widget-share] [data-part="unchecked"] { background: var(--inbox-press); }
+
+/* Extend each side of the wash while keeping the row contents on the caption's line. */
+[data-inbox] [data-widget-right] :is([data-inbox-scan-row], [data-widget-static-row], [data-widget-more]) {
+  box-sizing: border-box;
+  width: calc(100% + var(--inbox-row-inset) * 2);
+  min-height: var(--inbox-row-h);
+  margin-inline: calc(var(--inbox-row-inset) * -1);
+  padding: calc((var(--inbox-row-h) - var(--inbox-lh-body)) / 2) var(--inbox-row-inset);
+  color: var(--inbox-ink);
+}
+
+[data-inbox] [data-inbox-scan-row][data-active] [data-widget-row-title] {
+  font-weight: var(--inbox-fw-strong);
+}
+
+[data-inbox] :is([data-inbox-scan-row][data-active], button[data-inbox-widget][data-active]) [data-widget-meta] {
+  color: var(--inbox-ink-2);
+}
+
+[data-inbox] [data-widget-right] [data-widget-more] {
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+  color: var(--inbox-ink-3);
+}
+
+[data-inbox] [data-widget-running-mark] {
+  width: var(--inbox-mark);
+  height: var(--inbox-mark);
+  margin-top: calc((var(--inbox-lh-body) - var(--inbox-mark)) / 2);
+  margin-inline: calc((var(--inbox-list-icon) - var(--inbox-mark)) / 2);
+  border-radius: var(--inbox-r-mark);
+  background: var(--working);
+}
+
+[data-inbox] [data-widget-empty] {
+  padding: var(--inbox-sp-4) var(--inbox-pad-side);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+  color: var(--inbox-ink-3);
+}
+
+/* Role: tree. Main's FamilyTree standing in its card: rows on the column's row box and height, the task being read on
+   the selected tint, the root's row without the panel's close button. */
+[data-inbox] [data-widget-tree] {
+  margin-inline: calc(var(--inbox-row-inset) * -1);
+}
+[data-inbox] [data-widget-tree] [data-family-panel] > div:last-child {
+  max-height: var(--inbox-tree-max-h);
+  padding: 0;
+}
+[data-inbox] [data-widget-tree] [data-family-head] {
+  padding: 0;
+  background: var(--inbox-here);
+}
+[data-inbox] [data-widget-tree] [data-family-head] > [data-slot="button"] {
+  display: none;
+}
+[data-inbox] [data-widget-tree] [data-family-row] {
+  margin-block: 0;
+  border-radius: var(--inbox-r-row);
+}
+[data-inbox] [data-widget-tree] :is([data-family-go], [data-family-fold], [data-family-more]) {
+  height: var(--inbox-row-h);
+  border-radius: var(--inbox-r-row);
+  font-size: var(--inbox-fs-body);
+  line-height: var(--inbox-lh-body);
+}
+/* A task reads in the tree as it does in the list: the list's icon size, gaps and number column, so the titles of a
+   level start on one line. The word for the task being read stays quieter than its title. */
+[data-inbox] [data-widget-tree] [data-family-go] {
+  gap: var(--inbox-sp-1);
+}
+[data-inbox] [data-widget-tree] [data-family-go] > svg {
+  width: var(--inbox-list-icon);
+  height: var(--inbox-list-icon);
+}
+[data-inbox] [data-widget-tree] [data-family-id] {
+  min-inline-size: var(--inbox-id-min);
+  color: var(--inbox-ink-3);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+[data-inbox] [data-widget-tree] [data-family-here-word] {
+  color: var(--inbox-ink-2);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+/* A narrow column (the tree under 240 wide): the word leaves the row of the task being read, so that its title keeps
+   its room; the row's tint still says which one it is. */
+[data-inbox] [data-widget-tree] {
+  container: inbox-tree / inline-size;
+}
+@container inbox-tree (inline-size < 240px) {
+  [data-inbox] [data-widget-tree] [data-family-here-word] {
+    display: none;
+  }
+}
+[data-inbox] [data-widget-tree] [data-family-row]:not([data-family-here]):has([data-family-go]:hover) {
+  background: var(--inbox-hover);
+}
+[data-inbox] [data-widget-tree] [data-family-row][data-family-here],
+[data-inbox] [data-widget-tree] [data-family-row][data-family-here]:has([data-family-go]:hover) {
+  background: var(--inbox-tint);
+}

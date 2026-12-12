@@ -1,3 +1,5 @@
+import { InboxWorkbench, type WorkbenchParts } from "@/features/inbox/InboxWorkbench";
+import { layoutFromUrl } from "@/features/inbox/layout";
 import { useDirectWriteRecovery } from "@/features/reader/recovery";
 import { TelemetryReaskDialog } from "@/features/telemetry/ReaskDialog";
 import { memo, useCallback, useContext, useDeferredValue, useEffect, useLayoutEffect, useState, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
@@ -101,12 +103,27 @@ export function Workbench() {
   useKeyboardUp();
   useGlobalShortcuts();
   useCoordinatorShortcut();
+  const ready = useFrameSelector((data) => data !== null);
+  const layout = layoutFromUrl() ?? "list";
+  const Page = layout === "inbox" ? InboxWorkbench : ListWorkbench;
+  return (
+    <ListNavigationProvider>
+      <Page ready={ready}
+        before={<>{ready && <MemoWorkspaceEffects />}{ready && <MemoTelemetryReaskDialog />}</>}
+        progress={<MemoProgressLine />}
+        dialogs={ready && <MemoDialogHost />}
+        guide={ready && <MemoGuideBalloon />}
+      />
+    </ListNavigationProvider>
+  );
+}
+
+function ListWorkbench({ ready, before, progress, dialogs, guide }: WorkbenchParts) {
   const narrow = useNarrow();
   const noneSelected = useViewStore((state) => shownInReader(state) === null && urlValue("width") === "full");
   const project = useViewStore(state => state.project);
   const automations = useViewStore(state => state.automations), analysis = useViewStore(state => state.analysis);
   const place = useDeferredValue(useListPlace());
-  const ready = useFrameSelector((data) => data !== null);
   const navigationReady = useViewStore(state => state.navigationReady);
   const regionReady = ready && navigationReady;
   useEffect(() => { if (ready) later(() => void loadAnalysisLayers().catch(() => {}), { priority: 'background' }); }, [ready]);
@@ -149,13 +166,12 @@ export function Workbench() {
     // The page is as tall as the screen: the bars take what they need and the tree (or the page reader) takes the
     // rest, down to its smallest height, below which the page scrolls. One pixel is left for the box that ends
     // the page (the Toaster's).
-    <ListNavigationProvider><PageFrame docked={docked} viewing={listAway}>
+    <PageFrame docked={docked} viewing={listAway}>
       <BarAutoHide narrow={narrow} covered={covered} />
-      {ready && <MemoWorkspaceEffects />}
-      {ready && <MemoTelemetryReaskDialog />}
+      {before}
       <PageBar ready={ready} inert={covered || listAway} away={listAway} />
       {/* Above the bar, shown or hidden, and above the full text: the feed's state is the whole screen's. */}
-      <MemoProgressLine />
+      {progress}
       {/* Docked, the full text stays at the same top edge while it grows over the list.
           The list and app bar give it their width down to the list's least (readerListReservation) before it overlaps them. */}
       <main id="main" className="@container flex min-h-0 w-full flex-1 flex-col px-6 pb-3 narrow:px-3 narrow:pb-6 in-data-docked:pr-[calc(var(--window-reserve)+36px)]">
@@ -172,11 +188,11 @@ export function Workbench() {
           <ReaderRegion mode={mode} overlapping={overlapping} canDock={canDock} />
         </IndexRegions>
       </main>
-      {ready && <MemoDialogHost />}
+      {dialogs}
       {/* Its input reads the workspace; opened before that arrives (by a share at start-up), it waits for it. */}
       {ready && <CoordinatorRegion />}
-      {ready && <MemoGuideBalloon />}
-    </PageFrame></ListNavigationProvider>
+      {guide}
+    </PageFrame>
   );
 }
 

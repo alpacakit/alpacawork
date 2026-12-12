@@ -1,0 +1,387 @@
+import { useDeviceValue } from "@/lib/device-storage";
+import { railPin } from "./preferences";
+import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Icon } from "@/components/ui/icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ProjectTile } from "@/components/ui/project-tile";
+import { usePresenceActivity } from "@/data/presence";
+import { useProjectMarks } from "@/data/project-marks";
+import { useAllProjectCounts, useProjects } from "@/data/queries";
+import { HowItWorksPopup, useHowItWorksShown } from "@/features/chrome/HowItWorks";
+import { PresenceGlyph, usePresenceControls } from "@/features/chrome/PresenceMenu";
+import { useProjectShortcuts } from "@/features/chrome/ProjectMenu";
+import { countUse } from "@/features/telemetry/count";
+import { useOpenSettingsFromGear } from "@/features/update/UpdateView";
+import { cn } from "@/lib/utils";
+import { useDialogStore } from "@/state/dialog-store";
+import { useViewStore } from "@/state/view-store";
+import { PinIcon } from "./ui/pin-icon";
+import { IconTip } from "./ui/tooltip";
+
+/**
+ * Far-left tenant rail:
+ * - Top: project tiles to switch projects in one click, then "+", which opens the project-name menu's "new project".
+ *   Managing a project stays in that menu.
+ * - Bottom: the pin, then settings & notification status trigger opening a unified popover anchored to the rail.
+ *
+ * Pinned, it stands beside the list. Unpinned (the start), only the window's start edge is its own: the rail comes out
+ * over the list while the pointer rests on that edge or on the rail, while the keyboard's focus is in it and while its
+ * menu is open, and the list and the conversation keep its width. Showing and hiding is left.css's; nothing renders.
+ */
+export function TenantRail() {
+  useProjectShortcuts();
+  const { t } = useTranslation("ui");
+  const { t: tc } = useTranslation("chrome");
+  const projects = useProjects();
+  const currentProject = useViewStore((state) => state.project);
+  const marks = useProjectMarks();
+  const allCounts = useAllProjectCounts();
+
+  const selectProject = (id: string | null) => {
+    countUse("project.filter");
+    useViewStore.getState().setProject(id);
+  };
+
+  const multi = projects.length > 1;
+  /** Another project has something waiting on the person: the edge says so while the rail is away. */
+  const waitingElsewhere = multi && projects.some((proj) => proj.id !== currentProject && proj.counts.turn > 0);
+
+  return (
+    <nav
+      data-inbox-rail
+      data-inbox-rail-waiting={waitingElsewhere || undefined}
+      aria-label={t("inbox.railLabel")}
+      className="select-none"
+    >
+      <div data-inbox-rail-body className="flex h-full flex-col items-center">
+      {/* Top: workspace / project tiles */}
+      <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-sp-2) overflow-y-auto px-(--inbox-sp-1) [scrollbar-width:none]">
+        {multi && (
+          <RailTileButton
+            active={currentProject === null}
+            label={t("inbox.allProjects")}
+            turnCount={allCounts.turn}
+            runningCount={allCounts.running}
+            onClick={() => selectProject(null)}
+            data-rail-project="all"
+          >
+            <span className="flex size-(--inbox-ctrl-h) items-center justify-center rounded-sm border border-(--inbox-line) bg-(--inbox-sheet) text-ink">
+              <Icon name="rows" className="size-(--inbox-sp-4)" />
+            </span>
+          </RailTileButton>
+        )}
+
+        {projects.map((proj) => {
+          const mark = marks.get(proj.id);
+          const active = multi ? currentProject === proj.id : true;
+          return (
+            <RailTileButton
+              key={proj.id}
+              active={active}
+              label={`${proj.title} (${proj.id})`}
+              turnCount={proj.counts.turn}
+              runningCount={proj.counts.running}
+              onClick={() => selectProject(multi ? proj.id : null)}
+              data-rail-project={proj.id}
+            >
+              <ProjectTile
+                name={mark?.name ?? proj.title}
+                color={mark?.color ?? proj.color}
+                size={32}
+                className="rounded-sm"
+              />
+            </RailTileButton>
+          );
+        })}
+
+        <IconTip label={tc("projects.new")} side="right">
+          <button
+            type="button"
+            data-inbox-rail-add
+            aria-label={tc("projects.new")}
+            onClick={() => useDialogStore.getState().openProject()}
+            className="flex size-(--inbox-ctrl-h) flex-none cursor-pointer items-center justify-center text-muted"
+          >
+            <Icon name="plus" className="size-(--inbox-sp-4)" />
+          </button>
+        </IconTip>
+      </div>
+
+      {/* Bottom: Settings + Notification presence anchor */}
+      <div data-inbox-rail-foot className="mt-auto flex flex-none flex-col items-center gap-(--inbox-sp-1) pt-(--inbox-sp-2)">
+        <RailPin />
+        <RailSettingsControl />
+      </div>
+      </div>
+    </nav>
+  );
+}
+
+/** Keeps the rail beside the list, or lets it step aside until the pointer reaches the window's edge. */
+function RailPin() {
+  const { t } = useTranslation("ui");
+  const pinned = useDeviceValue(railPin);
+  const label = t(pinned ? "inbox.railPin.unpin" : "inbox.railPin.pin");
+  return (
+    <IconTip label={label} side="right">
+      <button
+        type="button"
+        data-inbox-rail-pin
+        aria-label={label}
+        aria-pressed={pinned}
+        onClick={() => railPin.set(!pinned)}
+        className="flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"
+      >
+        <PinIcon />
+      </button>
+    </IconTip>
+  );
+}
+
+function RailTileButton({
+  active,
+  label,
+  turnCount,
+  runningCount,
+  onClick,
+  children,
+  ...rest
+}: {
+  active: boolean;
+  label: string;
+  turnCount: number;
+  runningCount: number;
+  onClick: () => void;
+  children: React.ReactNode;
+} & Record<`data-${string}`, string>) {
+  return (
+    <div className="relative flex w-full items-center justify-center">
+      {active && (
+        <span
+          aria-hidden="true"
+          data-inbox-rail-marker
+          className="rounded-r-full bg-ink"
+        />
+      )}
+      <IconTip label={label} side="right">
+        <button
+          type="button"
+          {...rest}
+          aria-label={label}
+          aria-pressed={active}
+          onClick={onClick}
+          className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center"
+        >
+          {children}
+          {!active && turnCount > 0 && (
+            <span
+              aria-hidden="true"
+              data-inbox-rail-dot
+              className="rounded-full bg-turn"
+            />
+          )}
+          {!active && turnCount === 0 && runningCount > 0 && (
+            <span
+              aria-hidden="true"
+              data-inbox-rail-dot
+              className="rounded-full bg-working"
+            />
+          )}
+        </button>
+      </IconTip>
+    </div>
+  );
+}
+
+/**
+ * Settings trigger pinned to the bottom of the tenant rail.
+ * Shows the live notification presence badge on the rail icon itself and opens a clean
+ * single-level popover with notification on/off controls, How it works, project settings, and All settings.
+ */
+function RailSettingsControl() {
+  const { t } = useTranslation("ui");
+  const { t: tc } = useTranslation("chrome");
+  const [open, setOpen] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
+  const anchorRef = useRef<HTMLButtonElement>(null);
+
+  const present = usePresenceActivity();
+  const { presence, until, short, busy, pauses, mute, resume, here, away } =
+    usePresenceControls({ anchorRef, present, onClose: () => setOpen(false) });
+  const openSettings = useOpenSettingsFromGear();
+  const howShown = useHowItWorksShown();
+  const projects = useProjects();
+  const currentProject = useViewStore((state) => state.project);
+
+  const presenceDot =
+    presence.state === "present"
+      ? "bg-done"
+      : presence.state === "muted"
+        ? "bg-muted"
+        : "border border-muted bg-(--inbox-ground)";
+
+  return (
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <IconTip label={`${t("inbox.settings")} · ${short}`} side="right">
+          <PopoverTrigger asChild>
+            <button
+              ref={anchorRef}
+              type="button"
+              data-inbox-settings
+              data-inbox-rail-hold={open || howOpen || undefined}
+              aria-label={`${t("inbox.settings")} (${short})`}
+              aria-expanded={open}
+              className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"
+            >
+              <Icon name="settings" className="size-(--inbox-sp-4)" />
+              <span
+                aria-hidden="true"
+                data-inbox-presence-dot={presence.state}
+                className={cn(
+                  "rounded-full",
+                  presenceDot,
+                )}
+              />
+            </button>
+          </PopoverTrigger>
+        </IconTip>
+        <PopoverContent
+          side="right"
+          align="end"
+          sideOffset={10}
+          data-inbox-popover
+          className="w-(--inbox-pop-w) p-(--inbox-sp-1) text-(length:--inbox-fs-body)/[var(--inbox-lh-body)]"
+        >
+          {/* Notification status & quick controls */}
+          <div className="px-(--inbox-sp-2) py-(--inbox-sp-1)">
+            <div className="flex items-center justify-between gap-(--inbox-sp-2)">
+              <span className="text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] font-medium text-soft">{t("inbox.notifySection")}</span>
+              <span className="inline-flex items-center gap-(--inbox-sp-1) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] font-medium text-ink">
+                <PresenceGlyph state={presence.state} className="size-(--inbox-list-icon) text-muted" />
+                <span>{short}</span>
+              </span>
+            </div>
+          </div>
+
+          <div role="group" aria-label={t("inbox.notifySection")} className="flex flex-col gap-(--inbox-sp-0)">
+            {presence.state === "muted" ? (
+              <>
+                <div className="px-(--inbox-sp-2) py-(--inbox-sp-1) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] text-muted">{tc("presence.pausedUntil", { until })}</div>
+                <MenuItem
+                  disabled={busy}
+                  icon={<PresenceGlyph state="present" className="size-(--inbox-sp-4) text-muted" />}
+                  label={tc("presence.resume")}
+                  onClick={resume}
+                />
+              </>
+            ) : (
+              <>
+                <MenuItem
+                  disabled={busy}
+                  active={presence.state === "present"}
+                  icon={<PresenceGlyph state="present" className="size-(--inbox-sp-4) text-muted" />}
+                  label={tc("presence.present")}
+                  hint={tc("presence.notSent")}
+                  onClick={here}
+                />
+                <MenuItem
+                  disabled={busy}
+                  active={presence.state === "away"}
+                  icon={<PresenceGlyph state="away" className="size-(--inbox-sp-4) text-muted" />}
+                  label={tc("presence.away")}
+                  hint={tc("presence.sentImmediately")}
+                  onClick={away}
+                />
+              </>
+            )}
+            {pauses.map(({ id, label }, index) => (
+              <MenuItem key={id} disabled={busy} label={label}
+                icon={index === 0 ? <PresenceGlyph state="muted" className="size-(--inbox-sp-4) text-muted" /> : <span className="size-(--inbox-sp-4)" />}
+                onClick={() => void mute(id)} />
+            ))}
+          </div>
+
+          <div className="my-(--inbox-sp-1) h-(--inbox-hair) bg-(--inbox-line)" />
+
+          {/* Workspace & app settings */}
+          <div className="flex flex-col gap-(--inbox-sp-0)">
+            <MenuItem
+              icon={<Icon name="settings" className="size-(--inbox-sp-4) text-muted" />}
+              label={t("inbox.notifySettings")}
+              onClick={() => {
+                setOpen(false);
+                useDialogStore.getState().open("settings", { tab: "notifications", focus: "notifications" });
+              }}
+            />
+            {projects.length > 0 && (
+              <MenuItem
+                icon={<Icon name="folder" className="size-(--inbox-sp-4) text-muted" />}
+                label={t("inbox.projectSettings")}
+                onClick={() => {
+                  setOpen(false);
+                  const targetId = currentProject ?? (projects.length === 1 ? projects[0]!.id : null);
+                  useDialogStore.getState().openProject(targetId);
+                }}
+              />
+            )}
+            {howShown && (
+              <MenuItem
+                icon={<Icon name="info" className="size-(--inbox-sp-4) text-muted" />}
+                label={t("inbox.howItWorks")}
+                onClick={() => {
+                  setOpen(false);
+                  setHowOpen(true);
+                }}
+              />
+            )}
+            <MenuItem
+              icon={<Icon name="settings" className="size-(--inbox-sp-4) text-muted" />}
+              label={t("inbox.allSettings")}
+              onClick={() => {
+                setOpen(false);
+                openSettings();
+              }}
+            />
+          </div>
+        </PopoverContent>
+      </Popover>
+
+      {howOpen && <HowItWorksPopup anchorRef={anchorRef} align="start" onClose={() => setHowOpen(false)} />}
+    </>
+  );
+}
+
+function MenuItem({
+  icon,
+  label,
+  hint,
+  active,
+  disabled,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  hint?: string;
+  active?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "flex h-(--inbox-row-h) w-full cursor-pointer items-center gap-(--inbox-sp-2) rounded-sm px-(--inbox-sp-2) text-left text-(length:--inbox-fs-body)/[var(--inbox-lh-body)] text-ink transition-colors disabled:opacity-50",
+        active ? "bg-(--inbox-selected) font-medium" : "hover:bg-hover",
+      )}
+    >
+      <span className="flex flex-none items-center justify-center">{icon}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {hint && <span className={cn("flex-none text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)]", active ? "text-muted" : "text-soft")}>{hint}</span>}
+      {active && <Icon name="check" className="size-(--inbox-list-icon) flex-none text-ink" />}
+    </button>
+  );
+}

@@ -41,7 +41,8 @@ function RunTask({ task, inline }: { task: Run["tasks"][number]; inline?: boolea
  * One run of the automation open, one line: its time, its outcome in a word (a failure in red), and its line (what it
  * did, why it was skipped or failed) with the tasks it made. Pressed, it opens what is kept of it under the line.
  */
-export function RunRow({ automation, run, facts, autoOpen = false }: { automation: string; run: Run; facts: Facts; autoOpen?: boolean }) {
+export function RunRow({ automation: item, run, autoOpen = false }: { automation: Automation; run: Run; autoOpen?: boolean }) {
+  const automation = item.id, facts = (item.live ?? item.latest).facts;
   const { t } = useTranslation("automations");
   const [open, setOpen] = useState(autoOpen);
   const headRef = useRef<HTMLDivElement>(null);

@@ -3,8 +3,15 @@ import type { LiveRunDTO } from "@alpacawork/contract/control";
 import { isRunMoving } from "@alpacawork/contract/run";
 import type { PeopleIndex } from "./people";
 
+/** Queued runs belong in the live list even before their clock starts. */
+export const isLiveRun = (run: LiveRunDTO) => !run.endedAt && isRunMoving(run.state);
+
+export function liveRuns(runs: Iterable<LiveRunDTO>) {
+  return [...runs].filter(isLiveRun).sort((a, b) => (b.startedAt ?? b.createdAt).localeCompare(a.startedAt ?? a.createdAt));
+}
+
 export const isWorking = (run: LiveRunDTO): run is LiveRunDTO & { startedAt: string } =>
-  !!run.startedAt && !run.endedAt && isRunMoving(run.state);
+  !!run.startedAt && isLiveRun(run);
 
 /**
  * The Task's people at work now: each placement's moving Run, the responsible person's first. Read as the Task's Runs

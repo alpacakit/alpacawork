@@ -94,13 +94,14 @@ const inputAt = (element: HTMLElement) => (width: number) => {
  * consumes the draft's focus before anything is measured here; the frame the hand holds is this hook's alone, drawn
  * by placeFoot in the move that asks for it, with no render: the card draws only the end it stands by (`edge`).
  */
-export function useFramePlacement({ surfaces, kept: keptNow, open, expanded, own, narrow, bar }: {
+export function useFramePlacement({ pinned, surfaces, kept: keptNow, open, expanded, own, narrow, bar }: {
+  pinned: boolean;
   surfaces: { card: RefObject<HTMLDivElement | null>; panel: RefObject<HTMLDivElement | null>; outline: RefObject<HTMLDivElement | null>; entrance: RefObject<HTMLDivElement | null> };
   kept: Frame | null; open: boolean; expanded: boolean; own: Window | null; narrow: boolean; bar: number;
 }) {
   const { card, panel, outline, entrance } = surfaces;
   // What the reader's window shows: a task, or an automation in its place (either moves what stands docked).
-  const selectedTask = useViewStore((state) => shownInReader(state) ?? (state.automation ? `automation:${state.automation.id}` : null));
+  const selectedTask = useViewStore((state) => pinned ? null : shownInReader(state) ?? (state.automation ? `automation:${state.automation.id}` : null));
   // What decides which panels stand docked on the page (Workbench): a file or diff read beside the reader, and the
   // reader taken to the whole window or back.
   const docking = useViewStore((state) => `${state.view !== null}|${state.readerFull}|${analysisSurfaces(state.analysis).length > 0}`);
@@ -108,7 +109,7 @@ export function useFramePlacement({ surfaces, kept: keptNow, open, expanded, own
   // The frame held while a hand is on it (null: none), and the frame drawn: the held one, else the one kept. Held by
   // the hand on the frame, or sized with the panel's edge the person holds (followingPanel): kept when let go.
   const held = useRef<Frame | null>(null);
-  const frame = keptNow ?? FIRST;
+  const frame = pinned ? FIRST : keptNow ?? FIRST;
   const frameNow = useRef(frame);
   frameNow.current = held.current ?? frame;
   // The end it stands by as the card draws it (its grip, edges and head line), the drawn frame's: a hand moving it folded
@@ -208,9 +209,10 @@ export function useFramePlacement({ surfaces, kept: keptNow, open, expanded, own
     // On a computer, where the hand put it, held in the working room (frame.ts), is written here and only here: the
     // input's left, width and the end it stands by, then the conversation on its far side. On a phone it is the
     // screen's foot, full width (its classes), with the conversation over it.
-    const widest = narrow ? Infinity : widestOf(element);
+    // A pinned column supplies its own geometry and never writes to the floating frame.
+    const floating = !narrow && !pinned;
     // Left of the panel at the window's right as besidePanel has it: where it is drawn, and where the hand moves and sizes it.
-    const panels = docked(), right = panelAtRight(panels), whole = narrow ? null : workingRoom(ceiling, widest);
+    const panels = docked(), right = panelAtRight(panels), whole = floating ? workingRoom(ceiling, widestOf(element)) : null;
     // Watched as they are now: a panel come or gone (a file opened, the reader to the whole window and back) is measured.
     const observer = watch.current;
     if (observer) {
@@ -478,7 +480,7 @@ export function useFramePlacement({ surfaces, kept: keptNow, open, expanded, own
   };
   // A press on the ground of either surface (frame-hand.tsx's groundPress) moves it; on a phone it stays at the foot.
   useEffect(() => {
-    if (narrow || own) return;
+    if (pinned || narrow || own) return;
     const press = (event: PointerEvent) => {
       const at = event.button === 0 && event.target instanceof Element ? groundPress(event.target) : null;
       if (at === null) return;
@@ -492,7 +494,7 @@ export function useFramePlacement({ surfaces, kept: keptNow, open, expanded, own
     const held = [card.current, panel.current].filter(surface => !!surface);
     for (const surface of held) { surface.addEventListener("pointerdown", press); surface.addEventListener("dblclick", back); }
     return () => { for (const surface of held) { surface.removeEventListener("pointerdown", press); surface.removeEventListener("dblclick", back); } };
-  }, [narrow, own, shown, hand]);
+  }, [pinned, narrow, own, shown, hand]);
   // What the hand holds is given up when the frame goes from under it: a phone's width, its own window, the card gone.
   useEffect(() => cancelFrameGesture, [narrow, own]);
   useEffect(() => () => {

@@ -482,5 +482,100 @@
     "taskUpdate": "タスクの変更",
     "tool": "ツール",
     "web": "ウェブ検索"
+  },
+  "inbox": {
+    "railLabel": "プロジェクトと設定",
+    "railPin": {
+      "pin": "横に出したままにする",
+      "unpin": "固定を外す"
+    },
+    "allProjects": "すべてのプロジェクト",
+    "settings": "設定",
+    "notifySection": "通知",
+    "notifySettings": "通知の詳細設定…",
+    "howItWorks": "仕組みを見る",
+    "projectSettings": "プロジェクト設定…",
+    "allSettings": "すべての設定…",
+    "view": {
+      "inbox": "タスク",
+      "analysis": "分析",
+      "automations": "自動化"
+    },
+    "runningFolded": "作業中 {{count}}件を開く",
+    "others": "それ以外 {{count}}",
+    "backToInbox": "確認待ちへ戻る",
+    "otherHeading": "それ以外のタスク",
+    "automationsViews": "表示",
+    "automationsTriggers": "きっかけで絞る",
+    "automationsRegistered": "登録済みの自動化",
+    "automationsAllTriggers": "すべて",
+    "searchOpen": "検索",
+    "searchClose": "検索を閉じる",
+    "right": {
+      "ok": "OK {{n}}",
+      "ng": "NG {{n}}"
+    },
+    "newBadge": "新着",
+    "tabs": {
+      "label": "中央のタブ",
+      "history": "履歴",
+      "historyUpdated": "履歴に新着",
+      "close": "{{name}}を閉じる",
+      "backToHistory": "履歴へ戻る",
+      "waitingQuestion": "質問待ち",
+      "checklistTab": "チェック詳細",
+      "prevItem": "前のチェック",
+      "nextItem": "次のチェック",
+      "itemIndex": "{{current}} / {{total}}",
+      "emptyCheck": "チェック項目が見つかりません"
+    },
+    "page": {
+      "stats": "統計",
+      "context": "コンテキスト"
+    },
+    "rightPin": {
+      "pin": "開いたままにする",
+      "unpin": "固定を外す"
+    },
+    "emptyHint": "左の一覧からタスクを開けます。左下の入力欄はそのままコーディネーターへ送れます。",
+    "chatHeightEdge": "会話の高さを変える",
+    "columnEdge": {
+      "left": "一覧の幅を変える",
+      "right": "詳細の幅を変える"
+    },
+    "widgets": {
+      "card": {
+        "running": "動いている",
+        "checklist": "チェック",
+        "artifacts": "成果物",
+        "automations": "自動化",
+        "stats": "数値",
+        "context": "コンテキスト"
+      },
+      "more": "ほか {{n}}件",
+      "okMore": "OK {{n}}件",
+      "collapse": "閉じる",
+      "children": "子 {{done}}/{{n}} 完了",
+      "noRecord": "記録なし",
+      "nothing": "まだ資料はありません",
+      "role": {
+        "waitsFor": "待ち先",
+        "waiter": "後続",
+        "done": "前提"
+      }
+    },
+    "side": "タスクの詳細",
+    "history": "履歴",
+    "nothingChosen": "タスクが選ばれていません",
+    "none": "ありません",
+    "automationsTabList": "一覧",
+    "automationsTabRuns": "実行履歴",
+    "automationsTabCalendar": "カレンダー",
+    "automationsEmpty": "自動化はまだ登録されていません。",
+    "emptyTitle": "タスクを選ぶと履歴が表示されます",
+    "runningNoActivity": "作業を進めています",
+    "automationRecordsTitle": "自動化の実行レコード",
+    "automationRecordsEmpty": "自動化が動くと、ここに実行結果と作られたタスクのレコードが並びます。",
+    "automationRecordsEmptyTitle": "実行レコードはまだありません"
   }
 }

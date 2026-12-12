@@ -42,8 +42,12 @@ function toSight(box: HTMLElement, here: HTMLElement) {
  * says what it is, and the root's row says whose it is, so that row stays at the top with the panel's × beside it,
  * and a line under it only while rows have gone under it.
  */
-export function FamilyTree({ form, root, current, index, onPick, onClose }: {
+export function FamilyTree({ form, root, current, index, onPick, onClose, standing = false, step: wideStep = 16 }: {
   form: PanelForm; root: Task; current: string; index: TaskIndex; onPick: (id: string) => void; onClose: () => void;
+  /** The tree stands on the page with the task instead of being opened by a press: the focus stays where the person has it. */
+  standing?: boolean;
+  /** How far a level stands in from the one above, on a PC: less where the tree stands in a narrow column. */
+  step?: number;
 }) {
   const { t } = useTranslation("reader");
   const narrow = useNarrow();
@@ -112,7 +116,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
         frame = requestAnimationFrame(place);
         return;
       }
-      box.querySelector<HTMLElement>("[data-family-here] [data-family-go]")?.focus({ preventScroll: true });
+      if (!standing) box.querySelector<HTMLElement>("[data-family-here] [data-family-go]")?.focus({ preventScroll: true });
       if (typeof ResizeObserver !== "undefined" && box.firstElementChild) {
         watch = new ResizeObserver(settle);
         watch.observe(box.firstElementChild);
@@ -121,7 +125,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
     };
     frame = requestAnimationFrame(place);
     return () => { cancelAnimationFrame(frame); watch?.disconnect(); };
-  }, [shape]);
+  }, [shape, standing]);
   // After "N more", the first task that appeared takes the focus: the button pressed is gone.
   useEffect(() => {
     if (!focusNext.current) return;
@@ -141,7 +145,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose }: {
     redraw((n) => n + 1);
   };
 
-  const step = narrow ? 14 : 16, mark = narrow ? 40 : 28;
+  const step = narrow ? 14 : wideStep, mark = narrow ? 40 : 28;
   const depthOf = (id: string) => pathTo(id, index).length - 1;
   const branch = (task: Task): ReactNode => {
     const depth = depthOf(task.id), indent = Math.min(depth, FAMILY_INDENT_CAP);
@@ -214,11 +218,11 @@ function FamilyRow({ task, depth, here, indent, mark, fold, onPick }: {
     <button type="button" data-family-go onClick={() => onPick(task.id)} aria-current={here ? "page" : undefined} aria-label={name} title={task.title}
       className="flex h-7.5 min-w-0 flex-1 items-center gap-2 rounded-full pr-3 pl-0.5 text-left text-sm narrow:h-10 narrow:text-base">
       <TaskIcon task={task} className="size-4 flex-none" />
-      <TaskId id={task.id} className="flex-none text-xs tabular-nums text-muted" />
+      <TaskId data-family-id id={task.id} className="flex-none text-xs tabular-nums text-muted" />
       <span className={cn("min-w-0 flex-1 truncate", finished && "text-muted", here && "font-semibold")}>{task.title}</span>
       {order && <span data-family-order className="flex-none text-xs tabular-nums text-muted">{order.shown}</span>}
       {deep && <span aria-hidden="true" className="flex-none text-xs text-muted tabular-nums">{t("family.deep", { count: depth })}</span>}
-      {here && <span aria-hidden="true" className="flex-none text-xs text-ink max-[359px]:hidden">{t("family.here")}</span>}
+      {here && <span data-family-here-word aria-hidden="true" className="flex-none text-xs text-ink max-[359px]:hidden">{t("family.here")}</span>}
     </button>
   </div>;
 }

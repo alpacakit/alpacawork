@@ -482,5 +482,100 @@
     "taskUpdate": "更新任务",
     "tool": "工具",
     "web": "网页搜索"
+  },
+  "inbox": {
+    "railLabel": "项目与设置",
+    "railPin": {
+      "pin": "固定在列表旁",
+      "unpin": "取消固定"
+    },
+    "allProjects": "所有项目",
+    "settings": "设置",
+    "notifySection": "通知",
+    "notifySettings": "通知详细设置…",
+    "howItWorks": "了解机制",
+    "projectSettings": "项目设置…",
+    "allSettings": "全部设置…",
+    "view": {
+      "inbox": "任务",
+      "analysis": "分析",
+      "automations": "自动化"
+    },
+    "runningFolded": "展开 {{count}} 个进行中任务",
+    "others": "其他 {{count}}",
+    "backToInbox": "返回待确认",
+    "otherHeading": "其他任务",
+    "automationsViews": "视图",
+    "automationsTriggers": "按触发方式筛选",
+    "automationsRegistered": "已注册的自动化",
+    "automationsAllTriggers": "全部",
+    "searchOpen": "搜索",
+    "searchClose": "关闭搜索",
+    "right": {
+      "ok": "OK {{n}}",
+      "ng": "NG {{n}}"
+    },
+    "newBadge": "新内容",
+    "tabs": {
+      "label": "中间标签页",
+      "history": "历史",
+      "historyUpdated": "历史有新内容",
+      "close": "关闭 {{name}}",
+      "backToHistory": "返回历史",
+      "waitingQuestion": "待回答",
+      "checklistTab": "检查详情",
+      "prevItem": "上一项检查",
+      "nextItem": "下一项检查",
+      "itemIndex": "{{current}} / {{total}}",
+      "emptyCheck": "未找到检查项"
+    },
+    "page": {
+      "stats": "统计",
+      "context": "上下文"
+    },
+    "rightPin": {
+      "pin": "保持展开",
+      "unpin": "取消固定"
+    },
+    "emptyHint": "从左侧列表打开任务。随时可通过左下角输入框与协调员对话。",
+    "chatHeightEdge": "调整对话高度",
+    "columnEdge": {
+      "left": "调整列表宽度",
+      "right": "调整详情宽度"
+    },
+    "widgets": {
+      "card": {
+        "running": "运行中",
+        "checklist": "检查",
+        "artifacts": "成果物",
+        "automations": "自动化",
+        "stats": "数据",
+        "context": "上下文"
+      },
+      "more": "另外 {{n}} 项",
+      "okMore": "OK {{n}} 项",
+      "collapse": "收起",
+      "children": "子任务 {{done}}/{{n}} 完成",
+      "noRecord": "无记录",
+      "nothing": "暂无资料",
+      "role": {
+        "waitsFor": "等待",
+        "waiter": "后续",
+        "done": "前置"
+      }
+    },
+    "side": "任务详情",
+    "history": "历史",
+    "nothingChosen": "未选择任务",
+    "none": "无",
+    "automationsTabList": "列表",
+    "automationsTabRuns": "运行记录",
+    "automationsTabCalendar": "日历",
+    "automationsEmpty": "暂无自动化规则。",
+    "emptyTitle": "选择任务以查看历史记录",
+    "runningNoActivity": "正在处理任务",
+    "automationRecordsTitle": "自动化运行记录",
+    "automationRecordsEmpty": "自动化运行后，执行结果和创建的任务记录将显示在这里。",
+    "automationRecordsEmptyTitle": "暂无运行记录"
   }
 }

@@ -1,0 +1,299 @@
+import { InboxCenterWorkspace } from "@/features/inbox/CenterWorkspace";
+import { useViewStore } from "@/state/view-store";
+import { useInboxStore } from "@/features/inbox/state";
+import { queryClient } from "@/data/query-client";
+import { act, fireEvent, render } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { i18n, startI18n } from "@alpacawork/i18n";
+import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
+import { indexTasks, type TaskIndex } from "@/domain/tasks";
+import { relatedListsOf } from "@/features/reader/related-lists";
+import { restorableHeight } from "@/features/inbox/chat-height";
+import { ColumnEdge } from "@/features/inbox/column-width";
+import { stripButtonLabel, widgetsOf, type WidgetFacts } from "@/features/inbox/RightPanel";
+import { titleTipPlace, TooltipProvider } from "@/features/inbox/ui/tooltip";
+import { latestFirst } from "@/features/inbox/waiting";
+import { HomeTaskList } from "@/features/inbox/HomeTaskList";
+import { ListPager } from "@/features/reader/ReaderHeader";
+import { ListNavigationProvider } from "@/features/tree/list-navigation";
+import { listOf, seedAutomations } from "./automation-fixture";
+import { dto, homeFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
+
+type CheckItem = TaskChecklistView["groups"][number]["items"][number];
+
+function checkItem(id: string, status: CheckStatus): CheckItem {
+  return {
+    id,
+    text: id,
+    pass: id,
+    how: "self",
+    path: null,
+    source: { kind: "none" },
+    version: 1,
+    generation: 1,
+    status,
+    ngs: status === "ng" ? 1 : 0,
+    events: [],
+  } as unknown as CheckItem;
+}
+
+function checklistView(statuses: CheckStatus[]): TaskChecklistView {
+  const summary: ChecklistSummary = { ok: 0, ng: 0, unchecked: 0, excluded: 0 };
+  for (const status of statuses) summary[status] += 1;
+  return {
+    summary,
+    senders: {},
+    groups: [{ path: null, summary, items: statuses.map((status, i) => checkItem(`c${i + 1}`, status)) }],
+  };
+}
+
+function baseFacts(overrides: Partial<WidgetFacts> = {}): WidgetFacts {
+  const tasks = screenData(tree({ tasks: [dto({ id: "T1" })] })).tasks;
+  return {
+    task: tasks[0]!,
+    detail: undefined,
+    index: indexTasks(tasks),
+    lists: null,
+    checklist: undefined,
+    deliverables: [],
+    agentRuns: [],
+    automationRuns: undefined,
+    automationNames: new Map(),
+    stats: undefined,
+    ...overrides,
+  };
+}
+
+test("widgetsOf derives checklist strip brief for all OK, some NG, none checked, and caps counts above 99", () => {
+  const allOk = widgetsOf(baseFacts({ checklist: checklistView(["ok", "ok", "ok", "excluded"]) }));
+  expect(allOk.find((w) => w.key === "checklist")?.brief).toEqual({ value: "3/3", tone: "done" });
+
+  const someNg = widgetsOf(baseFacts({ checklist: checklistView(["ok", "ok", "ng"]) }));
+  expect(someNg.find((w) => w.key === "checklist")?.brief).toEqual({ value: "2/3", tone: "ng", ng: 1 });
+
+  const noneChecked = widgetsOf(baseFacts({ checklist: checklistView(["unchecked", "unchecked", "unchecked"]) }));
+  expect(noneChecked.find((w) => w.key === "checklist")?.brief).toEqual({ value: "0/3" });
+
+  const manyDeliverables = Array.from({ length: 100 }, (_, i) => ({
+    file: { name: `f${i}.txt`, size: 10, revision: "1", at: "2026-12-12T00:00:00Z" },
+    label: `f${i}.txt`,
+  }));
+  const over = widgetsOf(
+    baseFacts({
+      agentRuns: [
+        { ...run("R1", { state: "running" }), activity: null },
+        { ...run("R2", { state: "queued" }), activity: null },
+      ],
+      deliverables: manyDeliverables,
+      stats: { runs: 2, tokens: 100, tokensUnknown: 0, ms: 1000 },
+    }),
+  );
+  expect(over.find((w) => w.key === "running")?.brief).toEqual({ value: "2", tone: "working" });
+  expect(over.find((w) => w.key === "artifacts")?.brief).toEqual({ value: "99+" });
+  expect(over.find((w) => w.key === "stats")?.brief).toBeUndefined();
+});
+
+test("the task tree's children figure is the server's count, and absent for a task without children", () => {
+  const tasks = screenData(tree({ tasks: [dto({ id: "T1" }), dto({ id: "T2", parentId: "T1" }), dto({ id: "T3", parentId: "T1" })] })).tasks;
+  const facts = (id: string, counts: TaskIndex["childCounts"]) => {
+    const index = indexTasks(tasks, counts);
+    const task = index.byId.get(id)!;
+    return baseFacts({ task, index, lists: relatedListsOf(task, index) });
+  };
+  const count = (live: number, done: number) => ({ live, finished: done, below: live + done, states: { done } }) as NonNullable<TaskIndex["childCounts"]>[string];
+  const t = ((key: string, opts?: Record<string, unknown>) => `${key} ${opts?.done ?? ""}/${opts?.n ?? ""}`.trim()) as Parameters<typeof stripButtonLabel>[1];
+
+  // Two children in the list, but the server says one more is finished: the figure follows the server.
+  const parent = widgetsOf(facts("T1", { T1: count(2, 1) })).find((w) => w.key === "family")!;
+  expect(parent.progress).toEqual({ done: 1, total: 3 });
+  expect(parent.brief).toEqual({ value: "1/3" });
+  expect(stripButtonLabel(parent, t)).toContain("1/3");
+
+  const allDone = widgetsOf(facts("T1", { T1: count(0, 2) })).find((w) => w.key === "family")!;
+  expect(allDone.brief).toEqual({ value: "2/2", tone: "done" });
+
+  // A child has a tree to show, and no figure of its own.
+  const leaf = widgetsOf(facts("T2", { T1: count(2, 0) })).find((w) => w.key === "family")!;
+  expect(leaf.progress).toBeUndefined();
+  expect(leaf.brief).toBeUndefined();
+
+  // A task alone has no tree card.
+  expect(widgetsOf(baseFacts()).some((w) => w.key === "family")).toBe(false);
+});
+
+test("stripButtonLabel reads figures from brief and words from i18n", () => {
+  const dict: Record<string, string> = {
+    "inbox.widgets.card.running": "Running",
+    "inbox.widgets.card.checklist": "Checks",
+    "inbox.widgets.card.artifacts": "Deliverables",
+    "inbox.widgets.card.stats": "Stats",
+    "inbox.right.ok": "PASS {{n}}",
+    "inbox.right.ng": "FAIL {{n}}",
+  };
+  const t = ((key: string, opts?: Record<string, unknown>) =>
+    (dict[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, k) => String(opts?.[k] ?? ""))) as Parameters<
+    typeof stripButtonLabel
+  >[1];
+
+  const withNg = widgetsOf(baseFacts({ checklist: checklistView(["ok", "ok", "ng"]) }));
+  expect(stripButtonLabel(withNg.find((w) => w.key === "checklist")!, t)).toBe("Checks PASS 2/3 · FAIL 1");
+
+  const allOk = widgetsOf(baseFacts({ checklist: checklistView(["ok", "ok", "ok"]) }));
+  expect(stripButtonLabel(allOk.find((w) => w.key === "checklist")!, t)).toBe("Checks PASS 3/3");
+
+  const manyDeliverables = Array.from({ length: 100 }, (_, i) => ({
+    file: { name: `f${i}.txt`, size: 10, revision: "1", at: "2026-12-12T00:00:00Z" },
+    label: `f${i}.txt`,
+  }));
+  const over = widgetsOf(
+    baseFacts({
+      agentRuns: [{ ...run("R1", { state: "running" }), activity: null }],
+      deliverables: manyDeliverables,
+      stats: { runs: 1, tokens: 100, tokensUnknown: 0, ms: 1000 },
+    }),
+  );
+  expect(stripButtonLabel(over.find((w) => w.key === "running")!, t)).toBe("Running 1");
+  expect(stripButtonLabel(over.find((w) => w.key === "artifacts")!, t)).toBe("Deliverables 99+");
+  expect(stripButtonLabel(over.find((w) => w.key === "stats")!, t)).toBe("Stats");
+});
+
+test("a column border that cannot move keeps no width; one that moves keeps the width that was drawn", async () => {
+  startI18n();
+  await i18n.changeLanguage("ja");
+  localStorage.clear();
+  const { container } = render(<main><div data-list><ColumnEdge column="left" /></div></main>);
+  const main = container.querySelector("main")!;
+  const edge = container.querySelector('[data-inbox-col-edge="left"]')!;
+  // The grid's part (jsdom lays nothing out): the list is drawn at the width asked for, up to what the middle leaves.
+  let most = 276;
+  container.querySelector<HTMLElement>("[data-list]")!.getBoundingClientRect = () => {
+    const asked = parseFloat(main.style.getPropertyValue("--inbox-left-w"));
+    return new DOMRect(0, 0, Math.min(most, Number.isNaN(asked) ? 276 : asked), 0);
+  };
+  const kept = () => localStorage.getItem("alpacawork.inbox.leftWidth");
+
+  fireEvent.keyDown(edge, { key: "ArrowRight" });
+  expect(kept()).toBeNull();
+  expect(main.style.getPropertyValue("--inbox-left-w")).toBe("");
+
+  most = 285;
+  fireEvent.keyDown(edge, { key: "ArrowRight" });
+  expect(kept()).toBe("285");
+  expect(main.style.getPropertyValue("--inbox-left-w")).toBe("285px");
+});
+
+test("restoring a maximized conversation skips heights that would still fill the shorter window", () => {
+  const room = { least: 120, tallest: 600 };
+  expect(restorableHeight(500, room)).toBe(500);
+  expect(restorableHeight(500, { ...room, tallest: 520 })).toBeNull();
+  expect(restorableHeight(100, { least: 120, tallest: 125 })).toBeNull();
+  expect(restorableHeight(null, room)).toBeNull();
+});
+
+test("what waits for the person is one list, latest first, whichever kind each row is", () => {
+  const stopped = [{ id: "T4", at: 40 }, { id: "T1", at: 10 }];
+  const toJudge = [{ id: "T3", at: 30 }, { id: "T2", at: 10 }];
+  expect(latestFirst([stopped, toJudge], (row) => row.at).map((row) => row.id)).toEqual(["T4", "T3", "T1", "T2"]);
+});
+
+test("a native title shows as the inbox's tip while pointed at, and the element gets it back after", () => {
+  vi.useFakeTimers();
+  // Unmounted at the end: the layer listens on the document, so one left on the page would answer the next test too.
+  const view = render(<TooltipProvider><button type="button" title="Model in use">m</button></TooltipProvider>);
+  try {
+    const button = view.getByRole("button");
+
+    fireEvent.pointerOver(button, { pointerType: "mouse" });
+    expect(button.getAttribute("title")).toBe("");
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(document.querySelector("[data-inbox-title-tip]")?.textContent).toBe("Model in use");
+
+    fireEvent.pointerOver(document.body, { pointerType: "mouse" });
+    expect(button.getAttribute("title")).toBe("Model in use");
+    expect(document.querySelector("[data-inbox-title-tip]")).toBeNull();
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
+});
+
+test("the next title's tip shows at once after the pointer moved on, and waits after a press closed the last one", () => {
+  vi.useFakeTimers();
+  const view = render(
+    <TooltipProvider>
+      <button type="button" title="First">a</button>
+      <button type="button" title="Second">b</button>
+    </TooltipProvider>,
+  );
+  try {
+    const [first, second] = view.getAllByRole("button");
+    const shown = () => document.querySelector("[data-inbox-title-tip]")?.textContent ?? null;
+
+    fireEvent.pointerOver(first!, { pointerType: "mouse" });
+    act(() => { vi.advanceTimersByTime(600); });
+    fireEvent.pointerDown(first!);
+    expect(shown()).toBeNull();
+    // The page can move under a still pointer after the press: what comes under it waits like any other.
+    fireEvent.pointerOver(second!, { pointerType: "mouse" });
+    expect(shown()).toBeNull();
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(shown()).toBe("Second");
+
+    fireEvent.pointerOver(first!, { pointerType: "mouse" });
+    expect(shown()).toBe("First");
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
+});
+
+test("a title's tip stays inside the window: over the thing when there is no room under it", () => {
+  const corner = { left: 1400, top: 870, bottom: 890, width: 30 };
+  expect(titleTipPlace(corner, 100, 26, { width: 1440, height: 900 })).toEqual({ left: 1334, top: 838 });
+});
+
+test("the reader can step into a task group only while it is open", async () => {
+  startI18n();
+  await i18n.changeLanguage("en");
+  const data = screenData(tree({
+    tasks: [dto({ id: "T1" }), taskFixture({ id: "T2", ball: userBall("review", "turn", new Date().toISOString()) })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }, { taskId: "T2", section: "review" }]),
+  }));
+  seedAutomations(data, listOf([]));
+  const view = render(
+    <TestWorkspace data={data}>
+      <ListNavigationProvider>
+        <TooltipProvider><HomeTaskList mode="inbox" /></TooltipProvider>
+        <ListPager id="T2" labels={{ previous: "Previous", next: "Next" }} />
+      </ListNavigationProvider>
+    </TestWorkspace>,
+  );
+  const previous = view.getByRole("button", { name: "Previous" }) as HTMLButtonElement;
+  const heading = view.getByText(i18n.t("tree:home.running"));
+  expect(previous.disabled).toBe(true);
+  fireEvent.click(heading);
+  expect(previous.disabled).toBe(false);
+  fireEvent.click(heading);
+  expect(previous.disabled).toBe(true);
+  view.unmount();
+});
+
+test("opening a patch or a gallery in History leaves the reader in control", () => {
+  startI18n();
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedAutomations(data, listOf([]));
+  useViewStore.getState().openTask("T1", { reader: true });
+  const view = render(<TestWorkspace data={data}><TooltipProvider><InboxCenterWorkspace /></TooltipProvider></TestWorkspace>);
+  try {
+    act(() => useViewStore.getState().setView("T1/change.patch"));
+    expect.soft(view.container.querySelector("[data-diff-viewer]")).toBeTruthy();
+    act(() => useViewStore.getState().setView(null));
+    act(() => useViewStore.getState().setImage("T1/picture.png"));
+    expect(useViewStore.getState().image).toBe("T1/picture.png");
+  } finally {
+    view.unmount();
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    queryClient.clear();
+  }
+});

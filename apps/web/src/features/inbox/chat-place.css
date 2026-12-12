@@ -1,0 +1,12 @@
+[data-inbox] {
+  --coordinator-dock: 0px !important;
+  & [data-coordinator-card]:not([data-coordinator-own-window]) {
+    left: var(--slot-input-left) !important; width: var(--slot-input-width) !important;
+    top: auto !important; bottom: var(--slot-input-bottom) !important; translate: none !important;
+  }
+  & [data-coordinator-panel]:not([data-coordinator-phone]) {
+    left: var(--slot-chat-left) !important; width: var(--slot-chat-width) !important;
+    top: var(--slot-chat-top) !important; height: var(--slot-chat-height) !important;
+    bottom: auto !important; max-height: none !important;
+  }
+}

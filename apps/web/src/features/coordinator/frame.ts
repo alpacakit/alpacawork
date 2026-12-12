@@ -106,7 +106,7 @@ export function atLargest(placed: Placed, room: Room) {
  * the hand left so is what ↙↗ puts back, at its own height where that is at most this share of the tallest. Over
  * FIRST_SHARE, so a frame sized a little taller than its first is kept too.
  */
-const SMALLER = 9 / 10;
+export const SMALLER = 9 / 10;
 /** Whether `placed` is clearly smaller than its largest in `room` (placeMaximized): what the head's ↙↗ may put back. */
 export function clearlySmaller(placed: Placed, room: Room) {
   const most = placeMaximized(placed, room);

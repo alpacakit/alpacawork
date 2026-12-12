@@ -66,7 +66,7 @@ const rowsIn = (stats: TaskRunStats) => [...stats.models.map(modelKey).sort(), .
 const Tokens = ({ value }: { value: number }) => <Rising value={value} say={tokenText} />;
 
 /** A Task's work time as its row in the list says it, from the same facts: the Runs that ended, and the time still passing of those that go on. `ended` stands in for a Task the list does not hold. */
-function Worked({ taskId, ended, below = false }: { taskId: string; ended: number; below?: boolean }) {
+export function Worked({ taskId, ended, below = false }: { taskId: string; ended: number; below?: boolean }) {
   const { t } = useTranslation("tree");
   const index = useTaskIndexFor(taskId), people = usePeopleStatusFor(taskId), ticking = useNow();
   // Out of reach it stands at what was last received, as the row's does.
@@ -117,7 +117,7 @@ function ModelLine({ model, most }: { model: TaskRunStats["models"][number]; mos
     <span className="flex items-baseline gap-3"><span className="min-w-0 flex-1 truncate font-medium text-ink">{agentModelName(model.modelId, model.effort, model.agent).full}</span>
       <span className={`${NUMBER} font-semibold text-ink`}><Said of="tokens" /><Tokens value={model.tokens} /></span>
       <span className="flex h-lh w-3 flex-none items-center justify-end">{first && <Icon name="right" className={`size-3 transition-transform duration-(--motion-base) ${open ? "rotate-90 text-ink" : "text-muted"}`} />}</span></span>
-    <span className="flex items-baseline gap-3 pr-6 text-sm text-soft"><span className="min-w-0 flex-1 truncate">{t("turns.stats.roleRuns", { role, count: model.runs })}</span><span className={NUMBER}><Said of="time" />{workTimeWords(model.ms, tree)}</span></span>
+    <span data-stats-model-meta className="flex items-baseline gap-3 pr-6 text-sm text-soft"><span className="min-w-0 flex-1 truncate">{t("turns.stats.roleRuns", { role, count: model.runs })}</span><span className={NUMBER}><Said of="time" />{workTimeWords(model.ms, tree)}</span></span>
     <span className="mt-1 pr-6"><Share of={model.tokens} most={most} className="h-0.5" /></span></span>;
   const row = "flex w-full py-3 text-left";
   return <li className="border-t border-rule first:border-t-0">{first ? <button type="button" aria-expanded={open} onClick={event => { keepPressedRow(event.currentTarget); setOpen(!open); }} className={`group/row ${row} hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11`}>{inside}</button> : <div className={row}>{inside}</div>}
