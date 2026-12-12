@@ -1,9 +1,7 @@
-import { useWorkspaceWritable } from "@/data/queries";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { analysisSurfaces } from "@/features/analysis/place";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
-import { useConversation } from "@/features/coordinator/coordinator";
 import { canFitDock, fitReaderWidth, MIN_WORKSPACE_WIDTH, readerWidth } from "@/state/screen-settings";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
@@ -74,18 +72,6 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
     }) as CSSProperties,
     [faceWindowWidth],
   );
-
-  const writable = useWorkspaceWritable();
-  const loaded = useConversation(state => state.conversation !== null);
-  const wanted = useConversation(state => state.wanted);
-  const initialized = useRef(false);
-  useEffect(() => {
-    // Once the user has requested the composer, the conversation owns opening and cancellation.
-    if (wanted) initialized.current = true;
-    if (!writable || !loaded || initialized.current) return;
-    initialized.current = true;
-    useConversation.setState({ open: true, engaged: true });
-  }, [writable, loaded, wanted]);
 
   return (
     <div

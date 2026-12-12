@@ -1,4 +1,5 @@
 import { memo, useCallback, useContext, useDeferredValue, useEffect, useSyncExternalStore } from "react";
+import { useWaited } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useQueryClient } from "@tanstack/react-query";
 import { readerHasTask, useListPlace } from "@/data/queries";
@@ -22,6 +23,7 @@ import { ListPlaceholder } from "./ListPlaceholder";
 import type { WorkbenchParts } from "./Workbench";
 
 export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
+  const waited = useWaited(!regionReady);
   const hidden = useBar(state => state.hidden);
   const height = useBar(state => state.height);
   const reader = useReaderOpen();
@@ -45,13 +47,13 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
       {regionReady ? <>
         <div inert={covered} className="contents"><PhoneFace /></div>
         <PhoneReader />
-      </> : <>
+      </> : waited ? <>
         <BarRoom />
         <RegionSkeleton shape="rows" />
         {reader && <div className="fixed inset-x-0 bottom-0 z-(--layer-reader) h-[67dvh]">
           <RegionSkeleton shape="reader" className={readerBox("sheet")} />
         </div>}
-      </>}
+      </> : null}
     </main>
     {dialogs}
     {ready && <CoordinatorCard />}

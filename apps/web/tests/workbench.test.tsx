@@ -9,10 +9,7 @@ import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
 import { TestWorkspace,homeFixture,narrowScreen,pointerCanHover,screenData,tree,dto } from "./fixtures";
 
-/**
- * The page as a whole: the full text is one element whatever its form, so an
- * input drawn in it survives a change of width.
- */
+// Exercise the shared workbench across the desktop columns and phone sheet.
 beforeAll(() => startI18n());
 beforeEach(() => {
   queryClient.clear();
