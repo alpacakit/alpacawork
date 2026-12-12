@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { ControlStore } from '@alpacawork/db';
 import { CONFIG_FILE, digest, type TaskActor } from '@alpacawork/raw';
 import { PROBLEM_CODE, Problem, errorBody } from '@alpacawork/core';
-import { adapterCatalog, agentSettingSchemaFor, type ServerSettings } from '@alpacawork/contract';
+import { adapterCatalog, agentSettingSchemaFor, ABSOLUTE_COMMAND_MESSAGE, type ServerSettings } from '@alpacawork/contract';
 import type { ConfigSetValues } from '@alpacawork/contract/inputs';
 import { parseConfig, requireConfigBytes } from './config.js';
 import { parseAgentsSettings } from './agents-settings.js';
@@ -128,7 +128,7 @@ export async function saveServerSettings(root: string, input: ConfigSetValues, o
  * control characters and trailing whitespace, so the screen can check a draft without knowing the server's OS. */
 function absoluteCommand(command: string): string {
   if (!platform.paths.isAbsolute(command))
-    throw new Problem(PROBLEM_CODE.invalidInput, 'Command must be an absolute executable path without arguments');
+    throw new Problem(PROBLEM_CODE.invalidInput, ABSOLUTE_COMMAND_MESSAGE);
   return command;
 }
 

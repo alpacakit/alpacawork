@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkAgentsConfigText } from '@alpacawork/contract';
+import { Problem } from '@alpacawork/core';
 import { parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { posixPaths } from '../packages/core/dist/platform/posix-boundary.js';
 import { windowsPaths } from '../packages/core/dist/platform/windows-user.js';
@@ -28,4 +29,11 @@ test('an agent command is admitted only when the host calls it an absolute path 
   const refused = process.platform === 'win32' ? '/opt/tools/claude' : 'C:\\Tools\\claude.exe';
   assert.equal(parseAgentsSettings(config(accepted)).agents.codex.command, accepted);
   assert.throws(() => parseAgentsSettings(config(refused)), /absolute executable path/);
+  // The screen reads this issue to put the refusal under the card's command field.
+  try { parseAgentsSettings(config(refused)); assert.fail('expected a refusal'); }
+  catch (error) {
+    assert.ok(error instanceof Problem);
+    assert.deepEqual(error.issues?.map(issue => issue.path), ['agents.codex.command']);
+    assert.deepEqual(error.issues?.[0]?.params, { line: 3 });
+  }
 });

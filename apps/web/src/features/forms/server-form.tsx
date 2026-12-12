@@ -27,8 +27,9 @@ export function useServerForm<T extends FieldValues>({ schema, defaultValues, su
   /** A change made elsewhere stops this form until it reads the latest; false for a form with no such read to lift the stop. */
   rereadBlocks?: boolean;
   fieldPaths?: readonly string[];
-  /** The field a path serve names stands for, when the form draws it under another name or shape; none: said by the form. */
-  issueField?: (path: string) => FieldPath<T> | undefined;
+  /** The field a path serve names stands for, when the form draws it under another name or shape; `null`: the caller
+   * shows it elsewhere, so it is neither a form field nor a save-row message. */
+  issueField?: (path: string) => FieldPath<T> | null | undefined;
 }): ServerForm<T> {
   const baseResolver = zodResolver(schema) as Resolver<T>;
   const resolver: Resolver<T> = async (values, context, options) => {
@@ -76,6 +77,7 @@ export function useServerForm<T extends FieldValues>({ schema, defaultValues, su
         if (error instanceof ApiError) for (const issue of error.issues) {
           if (issueField) {
             const field = issueField(issue.path);
+            if (field === null) continue;
             if (field) { form.setError(field, { type: "server", message: issueText(issue) }); named ??= field; }
             else unmatched.push(issueText(issue));
             continue;

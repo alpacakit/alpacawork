@@ -6,6 +6,9 @@ import { test, expect, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { parse } from "yaml";
 import { adapterCatalog, checkAgentsText, DEFAULT_LIMITS } from "@alpacawork/contract";
+import { i18n } from "@alpacawork/i18n";
+import { Problem, errorBody } from "@alpacawork/core";
+import { parseAgentsSettings } from "@alpacawork/backend/test-dist/agents-settings.js";
 import type { ControlTaskDTO } from "@alpacawork/contract/control";
 import { SettingsDialog } from "../src/features/panels/SettingsDialog";
 import { Toaster } from "../src/components/ui/toaster";
@@ -35,6 +38,15 @@ const goal = (body: string, hash: string): ControlTaskDTO => project({ body, has
 const goalView = (body: string, hash: string) => viewsOf(tree({ tasks: [dto(), goal(body, hash)] })).find((view) => view.task.id === PROJECT_TASK);
 const serverSettings = (hash = OPEN) => ({ hash, agentsText: AGENTS, agents: checkAgentsText(AGENTS).agents!, catalog: adapterCatalog(), limits: { ...DEFAULT_LIMITS },
   aiStack: [{ agent: 'claude', values: { model: 'opus', effort: 'high' } }], coordinatorAiStack: [{ agent: 'claude', values: { model: 'opus', effort: 'low' } }] });
+
+/** The refusal serve gives for this agents block, as its error envelope. */
+const configRefusal = (agents: string) => {
+  try { parseAgentsSettings(agents); throw new Error("Expected a config refusal"); }
+  catch (error) {
+    if (!(error instanceof Problem)) throw error;
+    return new Response(JSON.stringify(errorBody(error)), { status: error.status });
+  }
+};
 
 function serverFetch(saves: (Response | Error | Promise<Response>)[], reads: unknown[] = [serverSettings()]) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (url: unknown) => {
@@ -178,6 +190,19 @@ test("invalid agent values in a collapsed card block saving, open and focus the 
   fireEvent.click(save());
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(1));
   expect(parse(saveBody(fetcher).agents).agents.claude.params.model).toEqual(['sonnet', 'opus']);
+});
+
+test("a relative command serve refuses is shown under that agent's command field, not as a config.yaml error", async () => {
+  const fetcher = serverFetch([configRefusal("agents:\n  claude:\n    command: codex\n")]);
+  await openServer();
+  const card = document.querySelector<HTMLElement>('[data-agent-name="claude"]')!;
+  const executable = within(card).getByRole('textbox', { name: i18n.t('agentSettings.executable', { ns: 'panels' }) }) as HTMLTextAreaElement;
+  fireEvent.change(executable, { target: { value: 'codex' } });
+  fireEvent.click(save());
+  await waitFor(() => expect(executable.getAttribute('aria-invalid')).toBe('true'));
+  expect(within(card).getByText(i18n.t('agentSettings.errors.invalidCommand', { ns: 'panels' }))).toBeTruthy();
+  expect(document.querySelector('[data-agents-refused]')).toBeNull();
+  expect(saveCalls(fetcher)).toHaveLength(1);
 });
 
 test("a save the AI stack refuses says why by the button and takes the eye to the row to fix", async () => {

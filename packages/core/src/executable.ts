@@ -1,11 +1,11 @@
 /** Resolve executable files without a shell. Explicit locations never fall back to PATH. */
 import { accessSync, constants, statSync } from 'node:fs';
-import { executableIssue } from './platform/executables.js';
-export { executableIssue } from './platform/executables.js';
+import { executableIssue as platformExecutableIssue } from './platform/executables.js';
 import { platform } from './platform/index.js';
 import { hasCode } from './errors.js';
 import type { ExecutableIssue } from './business-reasons.js';
 export type { ExecutableIssue } from './business-reasons.js';
+export const executableIssue = (path: string): ExecutableIssue | null => platformExecutableIssue(path, platform.paths.isAbsolute);
 const messages: Record<ExecutableIssue, string> = { not_absolute: 'Executable path must be absolute', not_found: 'Executable was not found', not_file: 'Executable path is not a file', not_executable: 'Executable is not accessible or executable' };
 /** A process can change into a directory only when it has search permission. */
 export function workingDirectoryIssue(path: string): 'not_directory' | 'unavailable' | null {

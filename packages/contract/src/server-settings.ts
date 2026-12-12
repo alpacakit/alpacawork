@@ -1,6 +1,6 @@
 import { modelContextSchema } from './agent-context.js';
 import { aiStackSchema } from './ai-stack.js';
-import { agentSettingShapeSchema, agentSettingsSchema, paramsSchema } from './agent-settings.js';
+import { agentSettingShapeSchema, agentSettingsSchema, paramsSchema, ABSOLUTE_COMMAND_MESSAGE } from './agent-settings.js';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, builtinAdapterIdSchema, optionsBase } from './agent-adapters.js';
 import { problemErrorSchema } from './problem.js';
 /**
@@ -87,7 +87,7 @@ const kindOf = (issue: z.core.$ZodIssue): { kind: AgentsIssueKind; detail?: stri
  * put into config.yaml). Every problem names its line, so the writer can find it.
  */
 function checkAgentsDocument(text: string, full: boolean, isAbsoluteCommand?: HostPathRule):
-{ agents: Agents; issues: [] } | { agents: null; issues: AgentsIssue[] } {
+{ agents: Agents | null; issues: AgentsIssue[] } {
   const lineCounter = new LineCounter();
   const document = parseDocument(text, { uniqueKeys: true, lineCounter });
   const broken = [...document.errors, ...document.warnings];
@@ -103,7 +103,7 @@ function checkAgentsDocument(text: string, full: boolean, isAbsoluteCommand?: Ho
       if (setting.command === undefined || isAbsoluteCommand(setting.command)) continue;
       const offset = (document.getIn(['agents', profile, 'command'], true) as { range?: [number] } | undefined)?.range?.[0];
       issues.push({ line: offset === undefined ? null : lineCounter.linePos(offset).line, path: `agents.${profile}.command`, kind: 'value',
-        message: 'Command must be an absolute executable path without arguments' });
+        message: ABSOLUTE_COMMAND_MESSAGE });
     }
     return issues.length ? { agents: null, issues } : { agents: parsed.data.agents, issues: [] };
   }
@@ -115,7 +115,7 @@ function checkAgentsDocument(text: string, full: boolean, isAbsoluteCommand?: Ho
       ...kindOf(issue), message: issue.message };
   }) };
 }
-export function checkAgentsText(text: string): { agents: Agents; issues: [] } | { agents: null; issues: AgentsIssue[] } {
+export function checkAgentsText(text: string): { agents: Agents | null; issues: AgentsIssue[] } {
   return checkAgentsDocument(text, false);
 }
 /** What the screen's form and config/set both report for a refused agents block, at the field the screen draws them under. */
@@ -126,8 +126,8 @@ export function addAgentsIssues(text: string, context: z.RefinementCtx): void {
 }
 /** Validate agents against the original complete YAML so CLI errors use real line numbers. `isAbsoluteCommand` is the
  * host's rule; the screen calls the OS-neutral check above instead. */
-export function checkAgentsConfigText(text: string, isAbsoluteCommand?: HostPathRule):
-{ agents: Agents; issues: [] } | { agents: null; issues: AgentsIssue[] } {
+export function checkAgentsConfigText(text: string, isAbsoluteCommand: HostPathRule):
+{ agents: Agents | null; issues: AgentsIssue[] } {
   return checkAgentsDocument(text, true, isAbsoluteCommand);
 }
 
