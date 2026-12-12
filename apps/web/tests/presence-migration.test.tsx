@@ -1,30 +1,27 @@
 import { receiveFullIndex } from '../src/data/resources';
 import { useConnection } from '../src/data/connection';
 /** E2E presence: real person state and HTTP writes; only rendering runs in jsdom. */
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { spawn, spawnSync } from 'node:child_process';
+import { afterEach,beforeAll,beforeEach,expect,test,vi } from 'vitest';
+import { act,cleanup,fireEvent,render,screen,waitFor } from '@testing-library/react';
+import { spawn,spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync,rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { i18n, startI18n } from '@alpacawork/i18n';
+import { join,resolve } from 'node:path';
+import { i18n,startI18n } from '@alpacawork/i18n';
 
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { openIndexStream } from '../../../tests/index-stream';
-import { usePresenceActivity } from '../src/data/presence';
-import { PresenceMenu } from '../src/features/chrome/PresenceMenu';
+import { RailSettingsControl } from '../src/features/inbox/TenantRail';
 import { SettingsDialog } from '../src/features/panels/SettingsDialog';
 import { Toaster } from '../src/components/ui/toaster';
 import { usePersonalSettings } from '../src/data/personal-settings';
 import { useWriteIntentStore } from '../src/data/write-intent';
 import { useDialogStore } from '../src/state/dialog-store';
 import { queryClient } from '../src/data/query-client';
-import { screenData, TestWorkspace, tree } from './fixtures';
+import { screenData,TestWorkspace,tree } from './fixtures';
 
-/** The bar's notification button with the page's presence, as AppBar mounts it. */
-function Presence() { return <PresenceMenu present={usePresenceActivity()} />; }
 
 const transport = globalThis.fetch;
 let stop: (() => Promise<void>) | undefined;
@@ -87,24 +84,24 @@ async function fixture() {
   receiveFullIndex(queryClient, index);
   useConnection.setState({ state: 'live', fresh: true, writable: index.writable, offline: false });
   await usePersonalSettings.getState().load(root);
-  const ui = () => <TestWorkspace data={data()}><Presence /><Toaster /></TestWorkspace>;
+  const ui = () => <TestWorkspace data={data()}><RailSettingsControl /><Toaster /></TestWorkspace>;
   const view = render(ui());
   return { settings,
     follow: async (state: string) => {
       do { index = await feed.index(); } while (index.presence.state !== state);
       await act(async () => { receiveFullIndex(queryClient, index); view.rerender(ui()); });
     },
-    showSettings: () => { view.rerender(<TestWorkspace data={data()}><Presence /><SettingsDialog initialTab="notifications" /><Toaster /></TestWorkspace>); },
+    showSettings: () => { view.rerender(<TestWorkspace data={data()}><RailSettingsControl /><SettingsDialog initialTab="notifications" /><Toaster /></TestWorkspace>); },
   };
 }
-const trigger = () => document.querySelector<HTMLButtonElement>('[data-presence-trigger]')!;
-const action = (name: string) => fireEvent.click(document.querySelector(`[data-presence-item="${name}"]`)!);
+const trigger = () => document.querySelector<HTMLButtonElement>('[data-inbox-settings]')!;
+const action = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const label = () => trigger().getAttribute('aria-label');
 
 test('a slow browser clock still pauses for one hour from real server time', async () => {
   const before = Date.now(); const h = await fixture();
   vi.spyOn(Date, 'now').mockReturnValue(before - 3_600_000);
-  fireEvent.click(trigger()); action('hour'); await h.follow('muted');
+  fireEvent.click(trigger()); action('Pause for 1 hour'); await h.follow('muted');
   expect(label()).toMatch(/Notifications paused/);
   const until = Date.parse((await h.settings()).values['push.mutedUntil']);
   expect(until).toBeGreaterThanOrEqual(before + 3_600_000);
@@ -112,7 +109,7 @@ test('a slow browser clock still pauses for one hour from real server time', asy
 });
 
 test('notification menu opens settings and controls persist threshold and quiet hours over real HTTP', async () => {
-  const h = await fixture(); fireEvent.click(trigger()); action('settings');
+  const h = await fixture(); fireEvent.click(trigger()); action('Notification settings…');
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: 'settings', tab: 'notifications', focus: 'notifications' }); h.showSettings();
   expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
   const away = screen.getByLabelText('Away when idle') as HTMLSelectElement;

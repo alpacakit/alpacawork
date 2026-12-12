@@ -69,10 +69,9 @@ export function useProjectShortcuts() {
  * The list keeps its form; it shows only the chosen project's tasks, its nested projects' included. It is the only way
  * to choose, a phone's too: while one project is in view, an orange dot on the name says one outside it has
  * Your turn. Its last rows open the project dialog: Create project, and the settings of the project in view (while
- * every project is, Project settings, which asks which). In a folded bar the name opens the bar's menu instead
- * (`onOpen`, BarMenu), which holds these same rows (ProjectChoices); it then has no ▾.
+ * every project is, Project settings, which asks which).
  */
-export function ProjectMenu({ className, onOpen }: { className?: string; onOpen?: () => void }) {
+export function ProjectMenu({ className }: { className?: string }) {
   const { t } = useTranslation("chrome");
   const name = useViewName();
   const projects = useProjects();
@@ -89,18 +88,18 @@ export function ProjectMenu({ className, onOpen }: { className?: string; onOpen?
   const headMark = project !== null && marksTasks ? marks.get(project) : undefined;
   return <>
     <h1 className={cn("min-w-0", className)} title={name ?? undefined}>
-      <button ref={trigger} type="button" data-project-trigger aria-haspopup={onOpen ? "dialog" : "menu"} aria-expanded={onOpen ? undefined : open}
+      <button ref={trigger} type="button" data-project-trigger aria-haspopup="menu" aria-expanded={open}
         aria-description={elsewhere ? t("home.turn", { ns: "tree" }) : undefined}
-        onClick={() => onOpen ? onOpen() : setOpen((value) => !value)}
+        onClick={() => setOpen((value) => !value)}
         className={cn("flex h-control-sm max-w-full min-w-0 items-center gap-1 rounded-md px-2 text-left hover:bg-hover aria-expanded:bg-hover narrow:h-11",
           // Its words keep the line of the list's edge; its padding stands out past it, unless a menu button stands there (folded).
-          !onOpen && "-ms-2 max-w-[calc(100%+0.5rem)]")}>
+          "-ms-2 max-w-[calc(100%+0.5rem)]")}>
         {headMark && <ProjectTile name={headMark.name} color={headMark.color} size={24} className="mr-2.5" />}
         <span className="relative flex min-w-0">
           <span dir="auto" className="min-w-0 cap-truncate">{name}</span>
           {elsewhere && <i data-turn-elsewhere aria-hidden="true" className="absolute -end-2 bottom-full size-2.5 rounded-full bg-turn ring-2 ring-bg" />}
         </span>
-        {!onOpen && <Icon name="down" className={cn("size-4 flex-none text-muted", elsewhere && "ml-2")} />}
+        <Icon name="down" className={cn("size-4 flex-none text-muted", elsewhere && "ml-2")} />
       </button>
     </h1>
     {open && <Popup open onOpenChange={setOpen} label={t("projects.menu")} className="w-110 p-1" anchorRef={trigger}>
@@ -115,7 +114,7 @@ export function ProjectMenu({ className, onOpen }: { className?: string; onOpen?
  * The project menu's rows: every project, the numbers that ask for the reader, and Create project and the settings at
  * the end. The header's menu and any other place that chooses the project show these same rows.
  */
-export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focusBack?: React.RefObject<HTMLElement | null> }) {
+function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focusBack?: React.RefObject<HTMLElement | null> }) {
   const { t } = useTranslation("chrome");
   const name = useViewName();
   const projects = useProjects();

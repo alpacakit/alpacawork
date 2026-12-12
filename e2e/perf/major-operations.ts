@@ -177,7 +177,7 @@ try {
       for(let round=0;round<=(paired?1:rounds);round++){
         if(profile==='perf'){
           // Install a navigation predicate before each document's first frame.
-          const listTarget={visible:'[data-read="T2"]',exists:'[data-time-tree]'};
+          const listTarget={visible:'[data-read="T2"]',exists:'[data-inbox-task-list]'};
           await page.addInitScript(target=>{(window as any).probe={armed:true,start:0,target};},listTarget);
           await measure(page,cdp,'list',round,device,listTarget,()=>page.goto(server!.url+'/?agent=1',{waitUntil:'domcontentloaded'}),true);
           const row=page.locator('[data-read="T2"]').first();await row.scrollIntoViewIfNeeded();

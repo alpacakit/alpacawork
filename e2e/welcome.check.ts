@@ -2,7 +2,6 @@ import { commandPost } from "./command-post.ts";
 import type { Page } from "@playwright/test";
 import { test, expect, open, openCoordinator } from "./fixtures.ts";
 import { configureCoordinator } from "./coordinator-fixture.ts";
-import { settingsEntry } from "./perf/bar-entries.ts";
 import type { Runtime } from "./server.ts";
 
 /**
@@ -25,7 +24,7 @@ test("the tutorial keeps keyboard focus when the exit confirmation is cancelled 
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime);
   const showAgain = async (tab: Page) => {
-    await (await settingsEntry(tab)).click();
+    await tab.locator('[data-guide-part=settings]').click();
     await tab.getByRole("tab", { name: "General", exact: true }).click();
     await tab.locator('button[aria-describedby="setting-guide-label"]').click();
   };
@@ -97,7 +96,7 @@ for (const [width, height] of [[1440, 900]] as const) {
     await expect(welcome.getByRole("heading", { name: "Welcome to alpacawork" })).toBeVisible();
     await expect(welcome.locator("[data-welcome-picture-part]")).toHaveCount(4);
     await expect(page.locator("[data-section]")).toHaveCount(0);
-    await expect(page.locator("[data-time-corner]")).toHaveCount(0);
+    await expect(page.locator("[data-inbox-task-list]")).toHaveCount(0);
 
     // The conversation opens over the list and offers its examples there. An example only goes into the input.
     await openCoordinator(page);
@@ -128,7 +127,7 @@ for (const [width, height] of [[1440, 900]] as const) {
     await post(page, runtime, "commands/task/new", { parent: project.id, title: "Agent's own", fromUser: false });
     await expect(welcome).toHaveCount(0);
     await expect.poll(() => sections(page)).toEqual(["review", "todo"]);
-    await expect(page.locator("[data-time-corner]")).toHaveCount(1);
+    await expect(page.locator("[data-inbox-task-list]")).toHaveCount(1);
     await post(page, runtime, "commands/task/new", { parent: project.id, title: "First one" });
     await expect(page.locator('[data-section="todo"] + ol [data-row]')).toHaveCount(2);
     expect(await sections(page)).toEqual(["review", "todo"]);

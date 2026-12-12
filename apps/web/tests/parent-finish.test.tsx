@@ -1,20 +1,19 @@
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-// Clock users may have been imported by an earlier file in a shared worker.
-vi.hoisted(() => vi.resetModules());
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { i18n, startI18n } from "@alpacawork/i18n";
+import { afterAll,afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
+import { cleanup,render } from "@testing-library/react";
+import { i18n,startI18n } from "@alpacawork/i18n";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { controlTreeSchema, type ControlTaskDTO } from "@alpacawork/contract/control";
+import { controlTreeSchema,type ControlTaskDTO } from "@alpacawork/contract/control";
 import { queryClient } from "../src/data/query-client";
 import { formatClock } from "../src/domain/time";
-import { finishFacts, finishOf, finishWords, type OwnFinish } from "../src/domain/finish-words";
+import { finishFacts,finishOf,finishWords,type OwnFinish } from "../src/domain/finish-words";
 import { indexTasks } from "../src/domain/tasks";
 import { finishFactsFor } from "../src/features/people/labels";
-import { TimeTree } from "../src/features/tree/TimeTree";
-import { applyTimeViewUrl, useTimeView } from "../src/state/time-view";
+import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace, dto, logEntry, run, screenData, serveTimeline, tree, homeFixture } from "./fixtures";
+import { TestWorkspace,dto,logEntry,run,screenData,tree,homeFixture } from "./fixtures";
+// Clock users may have been imported by an earlier file in a shared worker.
+vi.hoisted(() => vi.resetModules());
 
 /**
  * A parent's finish is what the unfinished tasks under it say (domain/finish-words `finishOf`), on its row in
@@ -64,19 +63,10 @@ const data = (specs: Spec[], people: People = {}) => {
     return { ...canonical.placements[0]!, id: `P${index + 10}`, taskId, responsible: true,
       runtime: { ...canonical.placements[0]!.runtime, displayState, reason: kind === "attention" ? "exit_code" : null, sourceRunIds: [], runningCount: kind === "running" ? 1 : 0, since: null } };
   }) });
-  serveTimeline(value);
   return screenData(value);
 };
 /** The list: a parent nobody's run is going under is in Working, which is never folded. */
-const list = (specs: Spec[], people: People = {}) => render(<TestWorkspace data={data(specs, people)}><TimeTree /></TestWorkspace>);
-/** The parent's estimate and overrun are written in its future band. */
-const cardSays = (specs: Spec[], people: People = {}) => {
-  const { container } = list(specs, people);
-  const words = container.querySelector('[data-row="T1"] svg[data-time-strip] text');
-  // What its press says, as a reader hears it after the tip's heading.
-  const heard = container.querySelector('[data-row="T1"] svg[data-time-strip] [data-future-tip]')?.getAttribute("aria-label") ?? "";
-  return { short: words?.lastChild?.textContent ?? "", long: heard.replace(/^Report estimate: /, "") };
-};
+const list = (specs: Spec[], people: People = {}) => render(<TestWorkspace data={data(specs, people)}><HomeTaskList mode="inbox" /></TestWorkspace>);
 const parent = (spec: Partial<Spec> = {}): Spec => ({ id: "T1", state: "doing", ...spec });
 const kid = (id: string, spec: Partial<Spec> = {}): Spec => ({ id, parentId: "T1", ...spec });
 
@@ -84,81 +74,6 @@ beforeAll(() => startI18n());
 beforeEach(async () => { await i18n.changeLanguage("en"); useViewStore.setState(useViewStore.getInitialState()); });
 afterEach(() => { cleanup(); queryClient.clear(); });
 afterAll(() => { vi.doUnmock("../src/state/clock"); vi.resetModules(); });
-
-test.each([
-  { combination: "every unfinished child has an estimate; a done child does not count",
-    specs: [parent(), kid("T11", { estimate: 40 }), kid("T12", { estimate: 90 }), kid("T13", { state: "done" })], says: `Expected report ${clock(90)}` },
-  { combination: "done and stopped children do not count",
-    specs: [parent(), kid("T11", { state: "done" }), kid("T12", { state: "stopped" }), kid("T13", { estimate: 45 })], says: `Expected report ${clock(45)}` },
-  { combination: "a working child without an estimate makes it not before",
-    specs: [parent(), kid("T11", { estimate: 40 }), kid("T12")], says: `After ${clock(40)}` },
-  { combination: "a child not started makes it not before",
-    specs: [parent(), kid("T11", { estimate: 40 }), kid("T12", { state: "todo" })], says: `After ${clock(40)}` },
-  { combination: "a child waiting for review makes it not before",
-    specs: [parent(), kid("T11", { estimate: 40 }), kid("T12", { state: "waiting" })], says: `After ${clock(40)}` },
-  { combination: "a child asking a question makes it not before",
-    specs: [parent(), kid("T11", { estimate: 40 }), kid("T12", { asks: true })], says: `After ${clock(40)}` },
-  { combination: "a child whose estimate waits for an update makes it not before",
-    specs: [parent(), kid("T11", { estimate: 40 }), kid("T12", { estimate: 90, ago: 5, sentBack: true })], says: `After ${clock(40)}` },
-  { combination: "a past estimate does not lead while a later one is ahead",
-    specs: [parent(), kid("T11", { estimate: 30, ago: 60 }), kid("T12", { estimate: 20, ago: 30 }), kid("T13", { estimate: 120 }), kid("T14")],
-    says: `After ${clock(120)}` },
-  { combination: "once every estimate is past, it is overdue from the latest",
-    specs: [parent(), kid("T11", { estimate: 30, ago: 60 }), kid("T12", { estimate: 20, ago: 30 })], says: `~10 min overdue` },
-  { combination: "an idle child's estimate does not count, and makes it not before",
-    specs: [parent(), kid("T11", { estimate: 40 }), kid("T12", { estimate: 90, idle: true })], says: `After ${clock(40)}` },
-  { combination: "grandchildren count through a child that waits for them",
-    specs: [parent(), kid("T11", { state: "doing" }), kid("T111", { parentId: "T11", estimate: 30 }),
-      kid("T112", { parentId: "T11", estimate: 100 }), kid("T12", { estimate: 50 })], says: `Expected report ${clock(100)}` },
-  { combination: "a grandchild without an estimate makes it not before",
-    specs: [parent(), kid("T11", { state: "doing" }), kid("T111", { parentId: "T11", state: "todo" }),
-      kid("T112", { parentId: "T11", estimate: 100 })], says: `After ${clock(100)}` },
-  { combination: "a working child nobody is placed on speaks through its grandchildren, as such a parent does",
-    specs: [parent(), kid("T11"), kid("T111", { parentId: "T11", estimate: 100 })], says: `Expected report ${clock(100)}` },
-  { combination: "a child whose responsible works without an estimate leaves its own end unsaid, whatever its grandchildren say",
-    specs: [parent(), kid("T11"), kid("T111", { parentId: "T11", estimate: 100 })], people: { T11: "running" }, says: `After ${clock(100)}` },
-  { combination: "a child whose responsible waits for its children speaks through them",
-    specs: [parent(), kid("T11", { state: "doing" }), kid("T111", { parentId: "T11", estimate: 100 })],
-    people: { T11: "idle" }, says: `Expected report ${clock(100)}` },
-  { combination: "a child whose estimate waits for an update leaves its own end unsaid, whatever its grandchildren say",
-    specs: [parent(), kid("T11", { estimate: 60, ago: 5, sentBack: true }), kid("T111", { parentId: "T11", estimate: 100 })],
-    says: `After ${clock(100)}` },
-  { combination: "a child's own estimate covers its grandchildren at work without one",
-    specs: [parent(), kid("T11", { estimate: 60 }), kid("T111", { parentId: "T11" })], says: `Expected report ${clock(60)}` },
-  { combination: "the parent's own estimate covers its children without one",
-    specs: [parent({ state: "doing", estimate: 150 }), kid("T11", { state: "todo" })], people: { T1: "running" }, says: `Expected report ${clock(150)}` },
-  { combination: "a child later than the parent's own estimate is the end",
-    specs: [parent({ state: "doing", estimate: 30 }), kid("T11", { estimate: 90 })], people: { T1: "running" }, says: `Expected report ${clock(90)}` },
-  { combination: "the parent's responsible working without an estimate leaves its own end unsaid",
-    specs: [parent({ state: "doing" }), kid("T11", { estimate: 40 })], people: { T1: "running" }, says: `After ${clock(40)}` },
-  { combination: "the parent's estimate waiting for an update leaves its own end unsaid",
-    specs: [parent({ state: "doing", estimate: 60, ago: 5, sentBack: true }), kid("T11", { estimate: 40 })], people: { T1: "running" }, says: `After ${clock(40)}` },
-  { combination: "nothing under the parent says when: the strip has no estimate words",
-    specs: [parent({ state: "doing" }), kid("T11", { state: "todo" })], people: { T1: "running" }, says: "" },
-  { combination: "nothing under the parent says when, and its own estimate waits for an update",
-    specs: [parent({ state: "doing", estimate: 60, ago: 5, sentBack: true }), kid("T11", { state: "todo" })], people: { T1: "running" }, says: "" },
-] as { combination: string; specs: Spec[]; people?: People; says: string }[])("$combination", ({ specs, people, says }) => {
-  expect(cardSays(specs, people).short).toBe(says.replace(/^Expected report /, ""));
-});
-
-test("a doing parent keeps its estimate while its child has not started", () => {
-  for (const people of [{}, { T1: "idle" }] as People[]) {
-    expect(cardSays([parent({ state: "doing", estimate: 150 }), kid("T11", { state: "todo" })], people).short).toBe(clock(150));
-    expect(document.querySelector('[data-row="T1"] [data-idle-doing]')).toBeNull();
-    cleanup();
-  }
-  // A run going under it is work going on.
-  expect(cardSays([parent({ state: "doing", estimate: 150 }), kid("T11", { state: "todo" })], { T11: "running" }).short).toBe(clock(150));
-});
-
-test("the long words say how many estimates count, how many have none, or that one is past", () => {
-  expect(cardSays([parent(), kid("T11", { estimate: 40 }), kid("T12", { estimate: 90 })]).long).toBe(`The latest of 2 estimates. Expected report ${clock(90)}`);
-  cleanup();
-  expect(cardSays([parent(), kid("T11", { estimate: 40 }), kid("T12"), kid("T13", { state: "todo" })]).long)
-    .toBe(`Excluding 2 tasks without an estimate, the latest expected report is ${clock(40)}. Not all reports will be in before then`);
-  cleanup();
-  expect(cardSays([parent(), kid("T11", { estimate: 30, ago: 60 })]).long).toBe(`Past the latest estimate of this task and the tasks under it (${clock(-30)}) by ~30 min`);
-});
 
 test("an overrun says how far past the estimate it is, no finer than the estimate is said", async () => {
   await i18n.changeLanguage("ja");
@@ -182,30 +97,6 @@ test("an estimate an instruction or send-back made void says it waits for a new 
   expect(said()).toBe("見込みの更新待ち");
   await i18n.changeLanguage("en");
   expect(said()).toBe("Awaiting a new estimate");
-});
-
-test("a parent's future band says its children's end, or a not-before time", () => {
-  applyTimeViewUrl();
-  useTimeView.setState({ picked: null });
-  useViewStore.setState({ ...useViewStore.getInitialState() });
-  const rows = (specs: Spec[]) => list(specs);
-  rows([parent(), kid("T11", { estimate: 40 }), kid("T12", { estimate: 90 })]);
-  expect(document.querySelector('[data-row="T1"] svg[data-time-strip] [data-future-label]')?.lastChild?.textContent).toBe(clock(90));
-  // A press on the band's words opens what they mean, as the row's other times do, and does not open the task.
-  fireEvent.click(document.querySelector('[data-row="T1"] svg[data-time-strip] [data-future-tip]')!);
-  expect(document.querySelector("[data-time-tip]")?.textContent).toContain(`Expected report ${clock(90)}`);
-  expect(useViewStore.getState().reader.open).toBe(false);
-  fireEvent.keyDown(document.querySelector("[data-time-tip]")!, { key: "Escape" });
-  expect(document.querySelector("[data-time-tip]")).toBeNull();
-  // A keyboard opens it too.
-  fireEvent.keyDown(document.querySelector('[data-row="T1"] svg[data-time-strip] [data-future-tip]')!, { key: "Enter" });
-  expect(document.querySelector("[data-time-tip]")).not.toBeNull();
-  expect(useViewStore.getState().reader.open).toBe(false);
-  expect(document.querySelector('[data-row="T1"] [data-row-meta]')).toBeNull();
-  expect(document.querySelector('[data-row="T1"] [data-read]')?.textContent).not.toContain("Report estimate");
-  cleanup();
-  rows([parent(), kid("T11", { estimate: 40 }), kid("T12")]);
-  expect(document.querySelector('[data-row="T1"] svg[data-time-strip] text')?.textContent?.endsWith(`After ${clock(40)}`)).toBe(true);
 });
 
 /** A parent at work whose responsible is not working on it: it waits for the tasks under it. */

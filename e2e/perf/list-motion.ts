@@ -1,4 +1,4 @@
-/** List updates, strips, bar, pull, and tree observation. Run after build; all children have keeper expiry. */
+/** List updates, pull, and tree observation. Run after build; all children have keeper expiry. */
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
@@ -6,10 +6,9 @@ import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
 import { start } from '../server.ts';
 import { patchTask } from '../fixture/task-state.ts';
-import { seedTimelineScroll } from '../fixture/timeline-scroll.ts';
+import { seedListScroll } from '../fixture/list-scroll.ts';
 import { commandFetch as fetch } from '../../tests/helpers/command-fetch.ts';
 import { installProbe, measurer } from './list-motion-probe.ts';
-import { setStrips } from './bar-entries.ts';
 import { closeFolds, openFolds } from '../list-folds.ts';
 const { values: args, positionals } = parseArgs({ allowPositionals:true, options: {
  throttle:{type:'string',default:'1'}, rounds:{type:'string',default:'3'}, widths:{type:'string',default:'1440,390'},
@@ -19,16 +18,15 @@ const output=resolve(positionals[0] ?? '/tmp/list-motion.json'); mkdirSync(dirna
 const results:unknown[]=[]; const browser=await chromium.launch();
 const expiry=setTimeout(()=>{console.error('list-motion expired');process.exit(3)},18*60_000);
 try { for(const width of args.widths.split(',').map(Number)) {
- const runtime=await start(undefined, root=>{seedTimelineScroll(root);patchTask(root,'T114',{userRequested:true});},resolve('.local/list-motion-runtime',basename(output)+'-'+width+'-'+Date.now()));
+ const runtime=await start(undefined, root=>{seedListScroll(root);patchTask(root,'T114',{userRequested:true});},resolve('.local/list-motion-runtime',basename(output)+'-'+width+'-'+Date.now()));
  const context=await browser.newContext({viewport:{width,height:900},hasTouch:true,isMobile:width<700,locale:'en-US',timezoneId:'Asia/Tokyo',serviceWorkers:'block',reducedMotion:args.reduced?'reduce':'no-preference',...(args.video?{recordVideo:{dir:output+'.video-'+width,size:{width,height:900}}}:{})});
  try {
  const page=await context.newPage(); await installProbe(page);
  const run=await measurer(page,context,{output,width,throttle:Number(args.throttle),film:args.film,trace:args.trace,extra:{reduced:args.reduced}},results);
  const post=async(path:string,body:object)=>{const response=await fetch(runtime.origin+'/api/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});assert.equal(response.status,200,await response.clone().text());return response.json();};
- await page.goto(runtime.origin+'/?agent=1&zoom=1800000');
- await page.locator('[data-time-tree]').waitFor();
- if(width<700)await setStrips(page,true);
- await page.locator('[data-time-clock]').waitFor();
+ await page.goto(runtime.origin+'/?agent=1');
+ await page.locator('[data-inbox-task-list]').waitFor();
+ await page.locator('[data-inbox-task-list]').waitFor();
  await page.waitForTimeout(1800);
  // Expose enough inert rows to scroll, and enough notes for the real update path.
  await openFolds(page);
@@ -36,7 +34,7 @@ try { for(const width of args.widths.split(',').map(Number)) {
  // Keep the new row's section visible without putting it below 64 review rows.
  await closeFolds(page);
  await page.waitForTimeout(400);
- const list=page.locator('[data-time-tree]');
+ const list=page.locator('[data-inbox-task-list]');
  for(let round=0;round<Number(args.rounds);round++){
   await list.evaluate(el=>{el.scrollTop=0});await page.waitForTimeout(400);
   if(args.slow)await page.evaluate(ms=>document.documentElement.style.setProperty('--motion-base',ms+'ms'),args.slow);
@@ -52,8 +50,6 @@ try { for(const width of args.widths.split(',').map(Number)) {
    await page.locator('[data-row="'+made.task.id+'"] [data-row-label]').waitFor();
   });
   await run('move-'+round,800,async()=>{await post('commands/task/report',{opId:crypto.randomUUID(),task:arrived.task.id,state:'held',title:'Hold the arriving task',description:'List motion probe',expectedTaskHash:arrived.task.hash});await page.locator('[data-row="'+arrived.task.id+'"]').waitFor();});
-  await page.locator('[data-span]').selectOption('3600000');await page.waitForTimeout(500);
-  await run('zoom-'+round,700,async()=>{await page.locator('[data-span]').selectOption('1800000');});
   await list.focus();await page.keyboard.press('n');await page.waitForTimeout(600);
   await run('edge-'+round,1000,async()=>{const moved=await list.evaluate(el=>{const before=el.scrollLeft;el.scrollLeft=Math.max(0,before-250);return before-el.scrollLeft});assert.ok(moved>50,'axis pans');});
   if(width<700){

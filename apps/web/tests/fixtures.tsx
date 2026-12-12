@@ -1,31 +1,35 @@
-import { planRead, completeReadDemand } from '../src/data/read-demand';
+import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
+import { planRead,completeReadDemand } from '../src/data/read-demand';
 import { setConversationState } from './conversation-fixture';
-import { liveRead, receiveFullIndex } from '../src/data/resources';
-import { captureReadProof, recordReadProof } from '../src/data/read-model';
+import { liveRead,receiveFullIndex } from '../src/data/resources';
+import { captureReadProof,recordReadProof } from '../src/data/read-model';
 import { useConnection } from '../src/data/connection';
-import { taskActionsOf, TASK_POLICY } from '@alpacawork/contract/task-policy';
+import { taskActionsOf,TASK_POLICY } from '@alpacawork/contract/task-policy';
 import { hasOpenUserQuestion } from '@alpacawork/raw/questions';
 import { projectRowFacts } from '../../backend/src/receiver/row-facts';
-import { useLayoutEffect, useState, type ReactNode } from "react";
-import { act, fireEvent } from "@testing-library/react";
-import { useConversation } from "@/features/coordinator/coordinator";
+import { useLayoutEffect,useState,type ReactNode } from "react";
+import { act,fireEvent } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { onTestFinished, vi } from "vitest";
-import { adapterCatalog, joinBusy, runSpan, timeMarkAt, standingRecord, DEFAULT_FIELDS, DEFAULT_LIMITS, DEFAULT_SCHEMA, isSystemField, eventOf, fieldCatalog, historyEventSchema, homeRowSchema, placeHome, questionSchema, userTurn,
-  renderContext, type Ball, type TaskValues } from "@alpacawork/contract";
-import { livePlacementOf, liveRunOf, projectedIndexSchema, controlRunSchema, controlTaskSchema, controlTreeSchema,
-  timelineNoteOf, taskLogSchema, taskRowFields, taskRowSchema, taskProjectedSearchSchema, taskProjectedViewSchema, viewReportLog,
-  type ProjectedIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTaskHeadDTO, type ControlTreeDTO, type TaskHistoryDTO, type TaskRowDTO,
-  type TaskProjectedFilesDTO, type TaskProjectedViewDTO, type TaskTimelineLaneDTO, type RequiredPvDTO } from "@alpacawork/contract/control";
-import { byTaskNumber, movedAt } from "@alpacawork/contract/moved";
+import { vi } from "vitest";
+import {
+adapterCatalog,DEFAULT_FIELDS,DEFAULT_LIMITS,DEFAULT_SCHEMA,isSystemField,eventOf,fieldCatalog,historyEventSchema,homeRowSchema,placeHome,questionSchema,userTurn,
+renderContext,type Ball,type TaskValues
+} from "@alpacawork/contract";
+import {
+livePlacementOf,liveRunOf,projectedIndexSchema,controlRunSchema,controlTaskSchema,controlTreeSchema,
+taskLogSchema,taskRowFields,taskRowSchema,taskProjectedSearchSchema,taskProjectedViewSchema,viewReportLog,
+type ProjectedIndexDTO,type ControlRunDTO,type ControlTaskDTO,type ControlTaskHeadDTO,type ControlTreeDTO,type TaskHistoryDTO,type TaskRowDTO,
+type TaskProjectedFilesDTO,type TaskProjectedViewDTO,type RequiredPvDTO
+} from "@alpacawork/contract/control";
+import { byTaskNumber,movedAt } from "@alpacawork/contract/moved";
 import { taskDetail } from "../src/data/queries";
-import { createWorkspaceStore, publishWorkspace, WorkspaceContext } from "../src/data/workspace-store";
+import { createWorkspaceStore,publishWorkspace,WorkspaceContext } from "../src/data/workspace-store";
 import type { Task } from "../src/data/types";
 import { queryClient } from "../src/data/query-client";
-import { mapWorkspace, type ReadBaselines } from "../src/data/map";
+import { mapWorkspace,type ReadBaselines } from "../src/data/map";
 import { resources } from "../src/data/resources";
 import { taskBaseline } from "../src/data/notice-model";
-import { indexPeople, type PeopleIndex } from "../src/domain/people";
+import { indexPeople,type PeopleIndex } from "../src/domain/people";
 
 /**
  * The screen's data as the server sends it: a whole control tree, as the server reads it (the control contract fixture), and
@@ -131,79 +135,9 @@ export function recordHistory(taskId: string, entries: readonly (Pick<TaskLog, "
       by: log.actor.kind === "placement" ? null : log.actor.kind, title: log.title ?? "", summary: log.description ?? "" })];
   });
 }
-/**
- * The server's answer to the time view's reads (GET /api/task/timeline), for the tree a test made, put in the cache as
- * each read is made (so the screen reads it at once): each row it asks for with its
- * notes, the History events the test stated (`history`). It answers until the test ends.
- */
 export const fixtureHistory = new WeakMap<PeopleIndex, Record<string, HistoryEvent[]>>();
 /** The projection every fixture answer names: the fixture index's generation, before any change. */
 export const served0 = { generation: "a", sourcePv: 0 } as { generation: string; sourcePv: ProjectedIndexDTO["sourcePv"] };
-type AxisFixture = Pick<ControlTreeDTO, "tasks" | "runs"> & { history?: Record<string, HistoryEvent[]>; balls?: ControlTreeDTO["balls"] };
-/** The listed rows above a Task, as the server counts a Run under them. */
-function lanesAbove(value: AxisFixture, listed: string[], id: string) {
-  const above: string[] = [];
-  for (let parent = value.tasks.find(task => task.id === id)?.parentId; parent; parent = value.tasks.find(task => task.id === parent)?.parentId)
-    if (listed.includes(parent)) above.push(parent);
-  return above;
-}
-/** One row's strip, the same for cached component fixtures and mock HTTP callers: its notes, the History events the
- * test stated (`history`), and the Runs below it. */
-export function timelineLaneAnswer(value: AxisFixture, lane: string) {
-  const task = value.tasks.find(task => task.id === lane)!;
-  const { movedAt: _movedAt, usageBelow: _usageBelow, runsBelow: _runsBelow, rowFacts: _rowFacts, ...row } = rowOf(task);
-  const events = (value.history?.[lane] ?? []).map(event => ({ kind: "note" as const, taskId: lane, event: timelineNoteOf(event) }));
-  const belowRuns: TaskTimelineLaneDTO["belowRuns"] = [];
-  for (const run of value.runs) {
-    const span = runSpan(run, null);
-    if (span && (span.to !== null || run.processStarted) && lanesAbove(value, [lane], run.taskId).length) belowRuns.push([run.id, span.from, span.to]);
-  }
-  return { lane, row, anchor: null, events, belowRuns, placements: [], token: `${lane}.0`, ...served0 };
-}
-/** The server's answer to GET /api/task/timeline for these rows, each whole. */
-export const timelineAnswer = (value: AxisFixture, lanes: string[]) => ({
-  lanes: lanes.filter(lane => value.tasks.some(task => task.id === lane)).map(lane => ({ ...timelineLaneAnswer(value, lane), base: null, drop: [] })),
-  gone: lanes.filter(lane => !value.tasks.some(task => task.id === lane)) });
-export function timelineAxisAnswer(value: AxisFixture, listed: string[]) {
-  const ids = value.tasks.map(task => task.id).filter(id => listed.includes(id));
-  const spans: [number, number | null][] = [];
-  const starts: number[] = [];
-  for (const task of value.tasks.filter(task => ids.includes(task.id))) {
-    const logs = new Map(task.log.map(log => [log.id, log]));
-    const standing = standingRecord({ state: task.state, stateLog: task.log, ball: value.balls?.[task.id] ?? null });
-    for (const log of task.log) starts.push(Date.parse(log.causeAt ?? log.at));
-    for (const event of value.history?.[task.id] ?? recordHistory(task.id, task.log)) {
-      const at = Date.parse(timeMarkAt(event, logs));
-      if (standing(event.id)) spans.push([at, at]);
-    }
-  }
-  for (const run of value.runs.filter(run => ids.includes(run.taskId) || lanesAbove(value, listed, run.taskId).length)) {
-    const span = runSpan(run, null);
-    if (span) spans.push([span.from, span.to]);
-  }
-  return { busy: joinBusy(spans), earliest: starts.length ? Math.min(...starts) : null, ...served0 };
-}
-
-const servedTimelines = new WeakSet<Served>();
-export function serveTimeline(value: Served) {
-  if (servedTimelines.has(value)) return;
-  servedTimelines.add(value);
-  const stop = queryClient.getQueryCache().subscribe((event) => {
-    const key = event.query.queryKey;
-    if (event.type !== "added" || key[0] !== "task-timeline" || key[1] !== value.root) return;
-    const split = (ids: unknown) => String(ids).split(",").filter(Boolean);
-    if (key[2] === "axis") {
-      queryClient.setQueryData(key, timelineAxisAnswer(value, split(key[3])));
-      return;
-    }
-    // A row of another tree served meanwhile is that tree's to answer.
-    if (!value.tasks.some(task => task.id === key[3])) return;
-    queryClient.setQueryData(key, timelineLaneAnswer(value, String(key[3])));
-    const index = queryClient.getQueryData<ProjectedIndexDTO>(['index']);
-    if (index) recordReadProof(event.query, captureReadProof(index, key));
-  });
-  onTestFinished(() => { stop(); servedTimelines.delete(value); });
-}
 /** What the server projects of a tree and sends with it, as a test states it: the fixture derives none of it. */
 export type Projection = {
   /** The project a task's row names, where the test gave one (taskFixture); see owningProject. */
@@ -499,7 +433,7 @@ export function TestWorkspace({ children, data: provided }: { children: ReactNod
   useLayoutEffect(() => publishWorkspace(store, data), [store, data]);
   // As Workspace does: the conversation is read in the workspace shown.
   useLayoutEffect(() => { setConversationState({ root: data.info.root }); }, [data]);
-  return <QueryClientProvider client={queryClient}><WorkspaceContext value={store}>{children}</WorkspaceContext></QueryClientProvider>;
+  return <QueryClientProvider client={queryClient}><WorkspaceContext value={store}><TooltipProvider>{children}</TooltipProvider></WorkspaceContext></QueryClientProvider>;
 }
 
 export const run = (id = "R1", overrides: Partial<ControlRunDTO> = {}): ControlRunDTO => controlRunSchema.parse({

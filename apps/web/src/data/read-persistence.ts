@@ -8,7 +8,7 @@ import { minimumTaskVersion, readGetTicket, readAcquisition, readGetCoveredByBas
   readIndex, readScope, restoreReadScope, cutReadScope, readEntry, losesReadProtection, configureReadRetention, evaluateRead, reuseReadPayload, readCheckpointIndex,
   getReadProof, READ_BUNDLE_AGE, READ_DAY, READ_MAX_BYTES, readCodec, readOrigin, readProofSchema, readUsedAt,
   recordReadProof, requiredReadKeys, readLifetime, type Acquisition } from './read-model';
-import { protectReadRefusals, readDataSize, readSize, selectGroups, windowCover } from './read-retention';
+import { protectReadRefusals, readDataSize, readSize, selectGroups } from './read-retention';
 import { later } from '@/lib/later';
 
 export const useReadPersistence = create<{
@@ -203,10 +203,7 @@ function checkpointIndex(checkpoint: Checkpoint): ProjectedIndexDTO | undefined 
 }
 function selection(control: Control, slots: Slot[], index: ProjectedIndexDTO, now: number, active: ReadonlySet<string>) {
   const required = new Set(requiredReadKeys(index).map(hashKey));
-  const window = (slot: Slot) => ({ key: slot.key, data: slot.query.state.data, acquiredAt: slot.acquiredAt });
-  const covered = windowCover(slots, window);
-  const kept = slots.filter(slot => active.has(slot.hash) || !covered(slot));
-  const selected = selectGroups(kept.map(slot => ({ value: slot, key: slot.key, hash: slot.hash, data: slot.query.state.data, usedAt: slot.usedAt,
+  const selected = selectGroups(slots.map(slot => ({ value: slot, key: slot.key, hash: slot.hash, data: slot.query.state.data, usedAt: slot.usedAt,
     bytes: slotBytes(slot), required: required.has(slot.hash), protected: active.has(slot.hash) })), now, checkpointBytes(control, []), true);
   const values = selected.selected.map(item => item.value), present = new Set(values.map(slot => slot.hash));
   return { ...selected, slots: values, absent: [...required].filter(hash => !present.has(hash)) };

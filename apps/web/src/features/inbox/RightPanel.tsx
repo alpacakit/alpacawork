@@ -91,8 +91,6 @@ type Widget = {
   signature?: string;
 };
 
-type StatsRead = { runs: number; tokens: number; tokensUnknown: number; ms: number } | null;
-
 export type WidgetFacts = {
   task: Task;
   detail: TaskDetail | undefined;
@@ -103,7 +101,7 @@ export type WidgetFacts = {
   agentRuns: readonly AgentRun[];
   automationRuns: readonly AutomationRun[] | undefined;
   automationNames: ReadonlyMap<string, string>;
-  stats: StatsRead | undefined;
+  hasStats: boolean;
 };
 
 /** How many records each card lists at rest; the rest wait behind "n more". */
@@ -127,7 +125,7 @@ function widget(key: InboxSectionKey, icon: IconName, items: Item[], extra: Part
  * waits for. A card with nothing in it is left out.
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
-  const { task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, stats } = facts;
+  const { task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, hasStats } = facts;
   const list: Widget[] = [];
 
   if (agentRuns.length) {
@@ -212,7 +210,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   ];
   if (dependencies.length) list.push(widget("dependencies", "swap", dependencies, { count: dependencies.length }));
 
-  if ((stats && stats.runs > 0) || agentRuns.length) list.push(widget("stats", "activity", []));
+  if (hasStats || agentRuns.length) list.push(widget("stats", "activity", []));
 
   const context = detail?.values.context;
   if (typeof context === "string" && context.trim()) list.push(widget("context", "file", []));
@@ -241,27 +239,16 @@ function useWidgets({ task, detail, index, lists, deliverables }: OpenTaskData) 
   const people = usePeopleFor(id);
   const agentRuns = useMemo(() => liveRuns(people.runsByTask.get(id) ?? []), [people, id]);
   const { self } = useTaskMarks(id);
-  const statsQuery = useQuery({ ...turnResources.stats(root, id, "self", self ?? ""), enabled: self !== undefined });
-  const line = statsQuery.data?.stats;
-  const stats = useMemo<StatsRead | undefined>(
-    () =>
-      self === undefined
-        ? null
-        : line
-          ? { runs: line.runs, tokens: totalTokenCounters(line.tokens), tokensUnknown: line.tokensUnknown, ms: line.ms }
-          : undefined,
-    [self, line],
-  );
+  const hasStats = self !== undefined;
   const checklist = checkQuery.data?.checklist;
 
   const widgets = useMemo(
-    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, stats }),
-    [task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, stats],
+    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, hasStats }),
+    [task, detail, index, lists, checklist, deliverables, agentRuns, automationRuns, automationNames, hasStats],
   );
   const detailLoading = !detail || detail.id !== id;
-  const statsLoading = self !== undefined && statsQuery.isPending;
   const automationLoading = automationQuery.isLoading;
-  return { widgets, loading: detailLoading || checksLoading || statsLoading || automationLoading, checklist, stats };
+  return { widgets, loading: detailLoading || checksLoading || automationLoading, checklist };
 }
 
 /**
@@ -341,17 +328,16 @@ type ReadySnapshot = {
   lists: Lists;
   widgets: Widget[];
   checklist: TaskChecklistView | undefined;
-  stats: StatsRead | undefined;
 };
 
 function TaskRightPanel({ data }: { data: OpenTaskData }) {
   const { task, detail, index, lists } = data;
-  const { widgets, loading, checklist, stats } = useWidgets(data);
+  const { widgets, loading, checklist } = useWidgets(data);
   const { t } = useTranslation("ui");
   // Keep the last complete set inert until the shared loading delay elapses.
   const waited = useWaited(loading);
-  const ready = useMemo(() => loading ? null : { task, detail, index, lists, widgets, checklist, stats },
-    [loading, task, detail, index, lists, widgets, checklist, stats]);
+  const ready = useMemo(() => loading ? null : { task, detail, index, lists, widgets, checklist },
+    [loading, task, detail, index, lists, widgets, checklist]);
   const [held, setHeld] = useState<ReadySnapshot | null>(null);
   useLayoutEffect(() => {
     if (ready || waited) setHeld(ready);
@@ -382,7 +368,6 @@ function TaskRightPanel({ data }: { data: OpenTaskData }) {
             lists={shown.lists}
             widgets={shown.widgets}
             checklist={shown.checklist}
-            stats={shown.stats}
             arrived={arrived}
           />
         </TurnWordsScope>
@@ -443,7 +428,7 @@ function RightPanel({
           <PinButton pinned={pinned} onClick={onPin} />
         </header>
         <div data-widget-right aria-busy={busy || undefined} inert={busy}>
-          {children(arrivals)}
+          {(pinned || peek) && children(arrivals)}
         </div>
       </aside>
     </div>
@@ -576,7 +561,6 @@ function Widgets({
   lists,
   widgets,
   checklist,
-  stats,
   arrived,
 }: {
   task: Task;
@@ -585,7 +569,6 @@ function Widgets({
   lists: Lists;
   widgets: Widget[];
   checklist: TaskChecklistView | undefined;
-  stats: StatsRead | undefined;
   arrived: Arrived;
 }) {
   const { t } = useTranslation(["ui", "reader"]);
@@ -667,7 +650,6 @@ function Widgets({
             <StatsCard
               key={card.key}
               taskId={task.id}
-              stats={stats}
               active={activePage === "stats"}
               onOpen={() => openInboxPage(task.id, "stats")}
             />
@@ -1129,17 +1111,20 @@ function RelatedRow({ task, role }: { task: RelatedTask; role: DependencyRole })
 /** Work time and tokens at a glance; the whole card opens the full stats in the middle. */
 function StatsCard({
   taskId,
-  stats,
   active,
   onOpen,
 }: {
   taskId: string;
-  stats: StatsRead | undefined;
   active: boolean;
   onOpen: () => void;
 }) {
   const { t: tu } = useTranslation("ui");
   const { t } = useTurnWords();
+  const root = useWorkspaceInfo(info => info.root);
+  const { self } = useTaskMarks(taskId);
+  const query = useQuery({ ...turnResources.stats(root, taskId, "self", self ?? ""), enabled: self !== undefined });
+  const stats = query.data?.stats;
+  if (self !== undefined && query.isPending) return <RegionSkeleton shape="rows" />;
   const runs = stats?.runs ?? 0;
   return (
     <button
@@ -1160,10 +1145,10 @@ function StatsCard({
         <div className="contents">
           <dt data-widget-meta>{t("turns.columns.tokens")}</dt>
           <dd data-widget-figure className="m-0 tabular-nums">
-            {stats && stats.tokens === 0 && stats.tokensUnknown > 0 ? (
+            {stats && totalTokenCounters(stats.tokens) === 0 && stats.tokensUnknown > 0 ? (
               <span data-widget-meta className="font-(--inbox-fw-regular)">{tu("inbox.widgets.noRecord")}</span>
             ) : (
-              tokenText(stats?.tokens ?? 0)
+              tokenText(stats ? totalTokenCounters(stats.tokens) : 0)
             )}
           </dd>
         </div>

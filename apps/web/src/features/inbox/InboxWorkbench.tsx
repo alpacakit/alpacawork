@@ -1,3 +1,4 @@
+import { useWorkspaceWritable } from "@/data/queries";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { BarRoom } from "@/features/chrome/Bar";
@@ -5,7 +6,7 @@ import { analysisSurfaces } from "@/features/analysis/place";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { canFitDock, fitReaderWidth, MIN_DOCK_VIEWPORT_WIDTH, MIN_WORKSPACE_WIDTH, READER_MIN_WIDTH, readerWidth } from "@/state/screen-settings";
-import { faceOf, useViewStore } from "@/state/view-store";
+import { faceOf, useNarrow, useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { railPin, rightPin } from "./preferences";
 import { FaceColumn } from "./FaceColumn";
@@ -22,7 +23,7 @@ import "./left.css";
 import "./center.css";
 import "./right.css";
 
-export type WorkbenchParts = {
+type WorkbenchParts = {
   ready: boolean;
   before: ReactNode;
   progress: ReactNode;
@@ -91,13 +92,18 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
     [faceWindowWidth],
   );
 
+  const narrow = useNarrow();
+  const writable = useWorkspaceWritable();
+  const loaded = useConversation(state => state.conversation !== null);
+  const wanted = useConversation(state => state.wanted);
   const initialized = useRef(false);
   useEffect(() => {
-    if (!ready || initialized.current) return;
+    // Once the user has requested the composer, the conversation owns opening and cancellation.
+    if (wanted) initialized.current = true;
+    if (narrow || !writable || !loaded || initialized.current) return;
     initialized.current = true;
-    useConversation.getState().setExpanded(false);
-    useConversation.getState().setOpen(true);
-  }, [ready]);
+    useConversation.setState({ open: true, engaged: true });
+  }, [narrow, writable, loaded, wanted]);
 
   return (
     <TooltipProvider>
@@ -120,9 +126,9 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
           style={columnWidths}
           className="grid min-h-0 min-w-0 flex-1"
         >
+          <LeftColumn ready={regionReady} columnRef={leftRef} inputSlotRef={inputSlotRef} chatSlotRef={chatSlotRef} />
           {regionReady ? (
             <>
-              <LeftColumn columnRef={leftRef} inputSlotRef={inputSlotRef} chatSlotRef={chatSlotRef} />
 
               {face === "use" ? (
                 <>
@@ -167,10 +173,7 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
               )}
             </>
           ) : (
-            <>
-              <RegionSkeleton shape="time" />
-              <RegionSkeleton shape="reports" />
-            </>
+            <RegionSkeleton shape="reader" />
           )}
         </main>
 

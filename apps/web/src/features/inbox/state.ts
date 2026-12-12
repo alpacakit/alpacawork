@@ -72,13 +72,8 @@ export function tabFromView(taskId: string | undefined, pane: ReaderPane, view: 
   return null;
 }
 
-const initialSections = {
-  doing: false, review: true, awaited: true, todo: true, held: true, done: false, earlier: false,
-};
 
 type InboxState = {
-  openSections: typeof initialSections;
-  toggleSection: (section: keyof typeof initialSections) => void;
   listMode: InboxListMode;
   setListMode: (next: InboxListMode) => void;
   /** Per task and right-column section, the signature last seen; closed sections whose signature moved on show the dot. */
@@ -94,9 +89,6 @@ type InboxState = {
 };
 
 export const useInboxStore = create<InboxState>((set) => ({
-  openSections: initialSections,
-  toggleSection: (section) =>
-    set(({ openSections }) => ({ openSections: { ...openSections, [section]: !openSections[section] } })),
   listMode: "inbox",
   setListMode: (listMode) => set({ listMode }),
   seen: {},

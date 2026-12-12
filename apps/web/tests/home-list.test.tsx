@@ -1,13 +1,13 @@
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render } from "@testing-library/react";
-import { i18n, startI18n } from "@alpacawork/i18n";
+import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
+import { cleanup,fireEvent,render } from "@testing-library/react";
+import { i18n,startI18n } from "@alpacawork/i18n";
 import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
-import { TimeTree } from "../src/features/tree/TimeTree";
+import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { Reader } from "../src/features/reader/Reader";
 import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace, at, dto, homeFixture, narrowScreen, project, run, screenData, taskFixture, tree, userBall } from "./fixtures";
+import { TestWorkspace,at,dto,homeFixture,narrowScreen,project,run,screenData,taskFixture,tree,userBall } from "./fixtures";
 import { problemResponse } from "./problem";
 
 /**
@@ -35,29 +35,26 @@ test("each row is in the section the server lists it in, in its order, with the 
     { taskId: "T5", section: "todo" }, { taskId: "T4", section: "todo" }]) }));
   // The counts are the server's as well: the heading says them, whatever rows are drawn.
   data.info = { ...data.info, counts: { ...data.info.counts, home: { ...data.info.counts.home, root: { doing: 1, error: 0, review: 4, awaited: 0, held: 0, todo: 2 } } } };
-  const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
   expect(rowsIn(container, "review")).toEqual(["T1"]);
   expect(rowsIn(container, "doing")).toEqual(["T2"]);
-  expect(rowsIn(container, "todo")).toEqual(["T5", "T4"]);
+
   expect(container.querySelector('[data-row="T3"]')).toBeNull();
   expect(heading(container, "review")).toBe("Awaiting review4");
-  expect(heading(container, "todo")).toBe("Not started2");
+  cleanup();
+  const other = render(<TestWorkspace data={data}><HomeTaskList mode="other" /></TestWorkspace>).container;
+  expect(rowsIn(other, "todo")).toEqual(["T5", "T4"]);
+  expect(heading(other, "todo")).toBe("Not started2");
 });
 
 test("a row's summary is the server's: its children finished of all", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing", userRequested: true })],
     home: homeFixture([{ taskId: "T1", section: "doing", summary: { done: 1, total: 3 } }]) }));
-  const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
   expect(container.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe("1/3");
-  cleanup();
-  const phone = narrowScreen(true);
-  try {
-    const narrow = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>).container;
-    expect(narrow.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe(i18n.t("people:line.children", { done: 1, total: 3 }));
-  } finally { phone.restore(); }
 });
 
-test("the In progress heading counts every running agent by its logo with the rows shown or hidden", () => {
+test("the In progress heading counts agents by logo when open and by marks when folded", () => {
   const profiles = ["claude", "claude-chrome", "claude", "codex", "codex"];
   const ids = profiles.map((_, i) => `T${i + 1}`);
   const data = screenData(tree({
@@ -69,34 +66,31 @@ test("the In progress heading counts every running agent by its logo with the ro
   const settings = resources.serverSettings(data.info.root).queryKey;
   queryClient.setQueryData(settings, before => before && { ...before,
     agents: { ...before.agents, "claude-chrome": resolveAgentSetting("claude", { adapter: "claude" }) } });
-  const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
   const counts = () => [...container.querySelectorAll('[data-section="doing"] [data-agent]')].map(mark =>
     [mark.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark"), mark.textContent]);
   const expected = [["claude", "3"], ["codex", "2"]];
 
-  expect(rowsIn(container, "doing")).toHaveLength(4);
-  expect.soft(counts()).toEqual(expected);
-  fireEvent.click(container.querySelector('[data-group-more="doing"] button')!);
   expect(rowsIn(container, "doing")).toHaveLength(5);
   expect.soft(counts()).toEqual(expected);
   fireEvent.click(container.querySelector('[data-section="doing"] button')!);
   expect(rowsIn(container, "doing")).toEqual([]);
-  expect(counts()).toEqual(expected);
+  expect(container.querySelectorAll("[data-inbox-running-mark]")).toHaveLength(5);
 });
 
 test("home rows omit the request caption on phone and computer", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Parent request", state: "doing", userRequested: true }),
     taskFixture({ id: "T11", parentId: "T1", title: "Failed step", state: "error", ball: userBall("failed", "F1", at) })],
     home: homeFixture([{ taskId: "T11", section: "error" }]) }));
-  const wide = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>).container;
+  const wide = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>).container;
   expect(wide.querySelector('[data-row-request]')).toBeNull();
-  expect(wide.querySelector('[data-row="T11"] [data-row-title]')?.textContent).toBe("Failed step");
+  expect(wide.querySelector('[data-row="T11"] [data-read]')?.textContent).toContain("Failed step");
   cleanup();
   const phone = narrowScreen(true);
   try {
-    const narrow = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>).container;
+    const narrow = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>).container;
     expect(narrow.querySelector('[data-row-request]')).toBeNull();
-    expect(narrow.querySelector('[data-row="T11"] [data-row-title]')?.textContent).toBe("Failed step");
+    expect(narrow.querySelector('[data-row="T11"] [data-read]')?.textContent).toContain("Failed step");
   } finally { phone.restore(); }
 });
 
@@ -107,12 +101,12 @@ test("a project's list is the rows of Tasks in it, nested projects included, wit
     taskFixture({ id: "T7", parentId: "P300", projectId: "P300", state: "doing", userRequested: true })],
   home: homeFixture(["T1", "T5", "T7"].map((taskId) => ({ taskId, section: "doing" as const }))) }));
   useViewStore.setState({ project: "P100" });
-  const { container, unmount } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+  const { container, unmount } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
   expect(rowsIn(container, "doing")).toEqual(["T1", "T5"]);
   expect(heading(container, "doing")).toBe("In progress2");
   unmount();
   useViewStore.setState({ project: "P200" });
-  const nested = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>).container;
+  const nested = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>).container;
   expect(rowsIn(nested, "doing")).toEqual(["T5"]);
   expect(heading(nested, "doing")).toBe("In progress1");
 });
@@ -148,8 +142,7 @@ test.each([false, true])("a Waiting row takes the pause look and the section's w
   try {
     const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing", userRequested: true }), dto({ id: "T2", parentId: "T1", state: "todo" })],
       home: homeFixture([{ taskId: "T1", section: "awaited", summary: { done: 0, total: 1 } }]) }));
-    const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
-    fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
+    const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="other" /></TestWorkspace>);
     const row = container.querySelector('[data-row="T1"]')!;
     expect(row.querySelector('[data-icon="pause"]')?.getAttribute("class")).toContain("text-muted");
     expect(saysState(row, i18n.t("tree:home.awaited"))).toBe(true);
@@ -170,8 +163,7 @@ test.each([false, true])("a Waiting row says what under it waits on you, the fir
       dto({ id: "T13", parentId: "T1", state: "doing" }), asked("T131", "T13"),
       dto({ id: "T2", state: "doing", userRequested: true }), dto({ id: "T21", parentId: "T2", state: "held" })],
     home: homeFixture([{ taskId: "T1", section: "awaited" }, { taskId: "T2", section: "awaited" }]) }));
-    const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
-    fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
+    const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="other" /></TestWorkspace>);
     const badge = (id: string) => container.querySelector<HTMLElement>(`[data-row="${id}"] [data-row-awaited]`)!;
     expect(badge("T1").dataset.rowAwaited).toBe("question");
     // Each is said in the words its task is said in everywhere: a question asked, a hold.
@@ -189,8 +181,7 @@ test("a Waiting row says a review of yours before one not yours, and counts only
     dto({ id: "T31", parentId: "T3", state: "waiting" }),
     taskFixture({ id: "T32", parentId: "T3", state: "waiting", ball: userBall("review", "L32", at, { aboutRunId: "R32" }) })],
   home: homeFixture([{ taskId: "T3", section: "awaited" }]) }));
-  const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
-  fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
+  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="other" /></TestWorkspace>);
   const badge = container.querySelector<HTMLElement>('[data-row="T3"] [data-row-awaited]')!;
   expect(badge.dataset.rowAwaited).toBe("review");
   expect(badge.textContent).toBe(i18n.t("ui:state.waitingReview"));
@@ -208,8 +199,7 @@ test("a Waiting row whose first reason is an error says it in the badge's grey, 
   const data = screenData(tree({ tasks: [dto({ id: "T4", state: "doing", userRequested: true }),
     taskFixture({ id: "T41", parentId: "T4", state: "doing", ball: userBall("limit", "K41", at, { count: 2 }) })],
   home: homeFixture([{ taskId: "T4", section: "awaited" }]) }));
-  const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
-  fireEvent.click(container.querySelector('[data-section="awaited"] button')!);
+  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="other" /></TestWorkspace>);
   const badge = container.querySelector<HTMLElement>('[data-row="T4"] [data-row-awaited]')!;
   expect(badge.dataset.rowAwaited).toBe("error");
   expect(badge.textContent).toBe(i18n.t("ui:state.error"));
@@ -223,7 +213,7 @@ test.each([false, true])("a row in Error takes the error look even while its Tas
     const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing", userRequested: true }),
       taskFixture({ id: "T11", parentId: "T1", state: "doing", ball: userBall("limit", "K1", at, { count: 2 }) })],
     home: homeFixture([{ taskId: "T11", section: "error" }]) }));
-    const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+    const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
     const icon = container.querySelector('[data-row="T11"] [data-icon="error"]');
     expect(icon?.getAttribute("class")).toContain("text-error");
     expect(saysState(container.querySelector('[data-row="T11"]')!, i18n.t("ui:state.error"))).toBe(true);

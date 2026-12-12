@@ -6,11 +6,10 @@ import { loadavg } from 'node:os';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
 import { start } from '../server.ts';
-import { seedTimelineScroll } from '../fixture/timeline-scroll.ts';
+import { seedListScroll } from '../fixture/list-scroll.ts';
 import { commandFetch as fetch } from '../../tests/helpers/command-fetch.ts';
 import { installProbe } from './list-motion-probe.ts';
-import { setStrips } from './bar-entries.ts';
-const {values:args,positionals}=parseArgs({allowPositionals:true,options:{throttle:{type:'string',default:'1'},rounds:{type:'string',default:'3'},film:{type:'boolean',default:false},reduced:{type:'boolean',default:false},diagnostic:{type:'boolean',default:false},withoutSelect:{type:'boolean',default:false}}});
+const {values:args,positionals}=parseArgs({allowPositionals:true,options:{throttle:{type:'string',default:'1'},rounds:{type:'string',default:'3'},film:{type:'boolean',default:false},reduced:{type:'boolean',default:false},diagnostic:{type:'boolean',default:false}}});
 const output=resolve(positionals[0]!);mkdirSync(dirname(output),{recursive:true});
 const throttle=Number(args.throttle),results:any[]=[],flows:any[]=[];
 assert([1,4].includes(throttle));assert(Number.isInteger(Number(args.rounds)) && Number(args.rounds)>0);
@@ -18,24 +17,22 @@ const browser=await chromium.launch();const expiry=setTimeout(()=>process.exit(3
 let runtime: Awaited<ReturnType<typeof start>> | undefined;
 let context: Awaited<ReturnType<typeof browser.newContext>> | undefined;
 try {
-runtime=await start(undefined,seedTimelineScroll,resolve('.local/pull-loading-runtime',basename(output)+'-'+Date.now()));
+runtime=await start(undefined,seedListScroll,resolve('.local/pull-loading-runtime',basename(output)+'-'+Date.now()));
 context=await browser.newContext({viewport:{width:390,height:900},hasTouch:true,isMobile:true,locale:'en-US',timezoneId:'Asia/Tokyo',serviceWorkers:'block',reducedMotion:args.reduced?'reduce':'no-preference'});
-const save=()=>writeFileSync(output,JSON.stringify({version:1,browser:browser.version(),width:390,height:900,throttle,reduced:args.reduced,filming:args.film,withoutSelect:args.withoutSelect,results,flows},null,2));
+const save=()=>writeFileSync(output,JSON.stringify({version:1,browser:browser.version(),width:390,height:900,throttle,reduced:args.reduced,filming:args.film,results,flows},null,2));
 const liveRuntime=runtime;
  const page=await context.newPage();await installProbe(page);
  if(args.diagnostic)await page.addInitScript(()=>{
   (window as any).pullIO=[];const Native=window.IntersectionObserver;
-  window.IntersectionObserver=class extends Native {constructor(callback:IntersectionObserverCallback,options?:IntersectionObserverInit){super((entries,observer)=>{if((options?.root as Element)?.matches?.('[data-time-tree]'))(window as any).pullIO.push({at:performance.now(),rows:entries.filter(e=>(e.target as HTMLElement).dataset.row).map(e=>({id:(e.target as HTMLElement).dataset.row,intersect:e.isIntersecting,top:e.boundingClientRect.top,bottom:e.boundingClientRect.bottom,root:e.rootBounds?.toJSON()}))});callback(entries,observer);},options);}};
+  window.IntersectionObserver=class extends Native {constructor(callback:IntersectionObserverCallback,options?:IntersectionObserverInit){super((entries,observer)=>{if((options?.root as Element)?.matches?.('[data-inbox-task-list]'))(window as any).pullIO.push({at:performance.now(),rows:entries.filter(e=>(e.target as HTMLElement).dataset.row).map(e=>({id:(e.target as HTMLElement).dataset.row,intersect:e.isIntersecting,top:e.boundingClientRect.top,bottom:e.boundingClientRect.bottom,root:e.rootBounds?.toJSON()}))});callback(entries,observer);},options);}};
  });
  const requests:any[]=[];let segment='setup';page.on('request',r=>{if(args.diagnostic)requests.push({at:Date.now(),segment,url:new URL(r.url()).pathname});});
- await page.goto(runtime.origin+'/?agent=1&zoom=1800000');await page.locator('[data-time-tree]').waitFor();
- await setStrips(page,true);
- await page.locator('[data-span]').waitFor();await page.waitForTimeout(1400);
- if(args.withoutSelect)await page.locator('[data-span]').evaluate(el=>el.remove());
+ await page.goto(runtime.origin+'/?agent=1');await page.locator('[data-inbox-task-list]').waitFor();
+ await page.locator('[data-inbox-task-list]').waitFor();await page.waitForTimeout(1400);
  const cdp=await context.newCDPSession(page);await cdp.send('Performance.enable');await cdp.send('Page.enable');await cdp.send('Emulation.setCPUThrottlingRate',{rate:throttle});
  await page.evaluate(()=>{
   const p: {events: {at:number;phase:string|null}[];styles:{at:number;target:string;old:string;now:string}[];phaseWrites:number}=(window as any).pullProbe={events:[],styles:[],phaseWrites:0};
-  const mark=document.querySelector('[data-pull-mark]')!,sheet=document.querySelector('[data-time-tree]')!.children[1]!;
+  const mark=document.querySelector('[data-pull-mark]')!,sheet=document.querySelector('[data-inbox-task-list]')!.children[1]!;
   let phase=mark.getAttribute('data-phase');
   const changed=new MutationObserver(records=>{
    for(const r of records){const el=r.target as Element;
@@ -55,7 +52,7 @@ const liveRuntime=runtime;
   const begin=Date.now();segment=name;await work();const b=await metrics();const end=Date.now();
   const p=await page.evaluate(()=>({motion:window.listMotion,pull:(window as any).pullProbe,io:(window as any).pullIO,phase:document.querySelector('[data-pull-mark]')!.getAttribute('data-phase')}));
   // A single animation/style snapshot after the metrics interval; never read geometry once per frame.
-  const glyph=await page.locator('[data-pull-mark]').evaluate(el=>{const turn=el.querySelector('[style*=rotate]')!,arc=el.querySelector('circle')!;return{rotate:getComputedStyle(turn).rotate,dashoffset:getComputedStyle(arc).strokeDashoffset,opacity:getComputedStyle(el).opacity,phase:el.getAttribute('data-phase'),selectCount:document.querySelectorAll('[data-span]').length};});
+  const glyph=await page.locator('[data-pull-mark]').evaluate(el=>{const turn=el.querySelector('[style*=rotate]')!,arc=el.querySelector('circle')!;return{rotate:getComputedStyle(turn).rotate,dashoffset:getComputedStyle(arc).strokeDashoffset,opacity:getComputedStyle(el).opacity,phase:el.getAttribute('data-phase'),selectCount:document.querySelectorAll('[data-inbox-task-list]').length};});
   assert.equal(glyph.selectCount,args.withoutSelect?0:1);
   const animations=await page.locator('[data-pull-mark]').evaluate(el=>el.getAnimations({subtree:true}).map(a=>({name:a instanceof CSSAnimation?a.animationName:a instanceof CSSTransition?a.transitionProperty:a.id,props:a.effect instanceof KeyframeEffect?[...new Set(a.effect.getKeyframes().flatMap(k=>Object.keys(k).filter(p=>!['offset','computedOffset','easing','composite'].includes(p))))]:[]})));
   segment='between';
@@ -68,7 +65,7 @@ const liveRuntime=runtime;
  let gateClosed=false,openGate=()=>{};let gate=Promise.resolve();
  await page.route('**/api/events',async route=>{if(gateClosed)await gate;await route.continue();});
  for(let round=0;round<Number(args.rounds);round++){
-  await page.locator('[data-time-tree]').evaluate(el=>{el.scrollTop=0});await page.waitForTimeout(500);
+  await page.locator('[data-inbox-task-list]').evaluate(el=>{el.scrollTop=0});await page.waitForTimeout(500);
   assert.equal(await page.locator('[data-pull-mark]').getAttribute('data-phase'),'rest');
   gate=new Promise<void>(done=>{openGate=done});gateClosed=true;
   const shots:any[]=[];let filmStart=0;
@@ -91,7 +88,7 @@ const liveRuntime=runtime;
     await page.waitForFunction(()=>document.querySelector('[data-pull-mark]')!.getAttribute('data-phase')==='done');
    });
    await measure('return-'+round,async()=>{await page.waitForFunction(()=>document.querySelector('[data-pull-mark]')!.getAttribute('data-phase')==='rest');});
-   const geometry=await page.evaluate(()=>{const mark=document.querySelector('[data-pull-mark]') as HTMLElement;const sheet=document.querySelector('[data-time-tree]')!.children[1] as HTMLElement;return{phase:mark.dataset.phase,transform:sheet.style.transform,willChange:sheet.style.willChange,opacity:getComputedStyle(mark).opacity};});
+   const geometry=await page.evaluate(()=>{const mark=document.querySelector('[data-pull-mark]') as HTMLElement;const sheet=document.querySelector('[data-inbox-task-list]')!.children[1] as HTMLElement;return{phase:mark.dataset.phase,transform:sheet.style.transform,willChange:sheet.style.willChange,opacity:getComputedStyle(mark).opacity};});
    assert.equal(geometry.transform,'');assert.equal(geometry.willChange,'');assert.equal(geometry.opacity,'0');
    flows.push({round,points,geometry,filmOffsetMs:args.film?flowStart-filmStart*1000:0});save();
   }finally{

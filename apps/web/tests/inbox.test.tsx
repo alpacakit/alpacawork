@@ -1,3 +1,4 @@
+import { foldsOpen } from "../src/features/tree/section-fold";
 import { InboxCenterWorkspace } from "@/features/inbox/CenterWorkspace";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useConversation } from "@/features/coordinator/coordinator";
@@ -12,16 +13,16 @@ import {
   useInboxStore,
 } from "@/features/inbox/state";
 import { queryClient } from "@/data/query-client";
-import { act, fireEvent, render } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
-import { i18n, startI18n } from "@alpacawork/i18n";
-import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
-import { indexTasks, type TaskIndex } from "@/domain/tasks";
+import { act,fireEvent,render } from "@testing-library/react";
+import { expect,test,vi } from "vitest";
+import { i18n,startI18n } from "@alpacawork/i18n";
+import type { CheckStatus,ChecklistSummary,TaskChecklistView } from "@alpacawork/contract";
+import { indexTasks,type TaskIndex } from "@/domain/tasks";
 import { relatedListsOf } from "@/features/reader/related-lists";
 import { restorableHeight } from "@/features/inbox/chat-height";
 import { ColumnEdge } from "@/features/inbox/column-width";
-import { stripButtonLabel, widgetsOf, type WidgetFacts } from "@/features/inbox/RightPanel";
-import { titleTipPlace, TooltipProvider } from "@/features/inbox/ui/tooltip";
+import { stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
+import { titleTipPlace,TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { latestFirst } from "@/features/inbox/waiting";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
@@ -69,7 +70,7 @@ function baseFacts(overrides: Partial<WidgetFacts> = {}): WidgetFacts {
     agentRuns: [],
     automationRuns: undefined,
     automationNames: new Map(),
-    stats: undefined,
+    hasStats: false,
     ...overrides,
   };
 }
@@ -95,7 +96,7 @@ test("widgetsOf derives checklist strip brief for all OK, some NG, none checked,
         { ...run("R2", { state: "queued" }), activity: null },
       ],
       deliverables: manyDeliverables,
-      stats: { runs: 2, tokens: 100, tokensUnknown: 0, ms: 1000 },
+      hasStats: true,
     }),
   );
   expect(over.find((w) => w.key === "running")?.brief).toEqual({ value: "2", tone: "working" });
@@ -159,7 +160,7 @@ test("stripButtonLabel reads figures from brief and words from i18n", () => {
     baseFacts({
       agentRuns: [{ ...run("R1", { state: "running" }), activity: null }],
       deliverables: manyDeliverables,
-      stats: { runs: 1, tokens: 100, tokensUnknown: 0, ms: 1000 },
+      hasStats: true,
     }),
   );
   expect(stripButtonLabel(over.find((w) => w.key === "running")!, t)).toBe("Running 1");
@@ -263,6 +264,7 @@ test("a title's tip stays inside the window: over the thing when there is no roo
 });
 
 test("the reader can step into a task group only while it is open", async () => {
+  foldsOpen.remove();
   startI18n();
   await i18n.changeLanguage("en");
   const data = screenData(tree({

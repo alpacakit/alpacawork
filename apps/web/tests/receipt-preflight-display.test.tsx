@@ -1,29 +1,29 @@
 import { Workbench } from "../src/features/shell/Workbench";
-import { snapshotJson, SERVED } from './conversation-fixture';
+import { snapshotJson,SERVED } from './conversation-fixture';
 /**
  * Receipt display probes (test only). Each case states a requirement of the receipt plan (scope scalar + same Task
  * Query detail admission + server/display API split) against the actual production callers.
  */
-import { startRequiredReadSession, receiveFullIndex, resources, observeReadRefusals, readerTaskRow } from '../src/data/resources';
+import { startRequiredReadSession,receiveFullIndex,resources,observeReadRefusals,readerTaskRow } from '../src/data/resources';
 import { taskReadState } from '../src/data/read-model';
-import { beforeAll, beforeEach, afterEach, afterAll, test, expect, vi } from 'vitest';
-vi.hoisted(() => vi.resetModules());
-import { render, cleanup, waitFor, act, screen } from '@testing-library/react';
+import { beforeAll,beforeEach,afterEach,afterAll,test,expect,vi } from 'vitest';
+import { render,cleanup,waitFor,act,screen } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { startI18n } from '@alpacawork/i18n';
 import { Workspace } from '../src/data/Workspace';
 import { queryClient } from '../src/data/query-client';
-import { canSendWrites, rowWriteBasis, useConnection } from '../src/data/connection';
-import { captureReadProof, serverReadFacts, getReadProof, readQuery, recordReadProof } from '../src/data/read-model';
+import { canSendWrites,rowWriteBasis,useConnection } from '../src/data/connection';
+import { captureReadProof,serverReadFacts,getReadProof,readQuery,recordReadProof } from '../src/data/read-model';
 import { useReadStore } from '../src/state/read-store';
 import { useViewStore } from '../src/state/view-store';
 import { usePersonalSettings } from '../src/data/personal-settings';
 import { useWriteIntentStore } from '../src/data/write-intent';
-import { defaultSettings, DEFAULT_LIMITS } from '@alpacawork/contract';
-import type { ControlTreeDTO, ControlIndexDTO } from '@alpacawork/contract/control';
+import { defaultSettings,DEFAULT_LIMITS } from '@alpacawork/contract';
+import type { ControlTreeDTO,ControlIndexDTO } from '@alpacawork/contract/control';
 import { taskBaseline } from '../src/data/notice-model';
-import { dto, homeFixture, indexOf, timelineAxisAnswer, tree, viewsOf, PROJECT_TASK } from './fixtures';
+import { dto,homeFixture,indexOf,tree,viewsOf } from './fixtures';
 import { problemResponse } from './problem';
+vi.hoisted(() => vi.resetModules());
 
 const { fetchEventSource } = vi.hoisted(() => ({ fetchEventSource: vi.fn() }));
 vi.mock('@microsoft/fetch-event-source', () => ({ fetchEventSource }));
@@ -104,10 +104,6 @@ test('the Workspace frame, Reader and coordinator card stay mounted while server
     if (path === '/api/coordinator') return new Response(snapshotJson({ id: 'conversation-1', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] }));
     if (path === '/api/commands/settings/get') return new Response(snapshotJson({ values, revision: 'person-1' }));
     if (path === '/api/person/notices') return new Response(snapshotJson({ state: null, revision: null, initialBaselines: Object.fromEntries(indexOf(served).tasks.map(row => [row.id, taskBaseline(row)])) }));
-    if (path.startsWith('/api/task/timeline-axis?')) {
-      const params = new URL(path, 'http://fixture/').searchParams;
-      return new Response(snapshotJson(timelineAxisAnswer(served, params.get('lanes')!.split(','))));
-    }
     return problemResponse('not_found', 'Not found');
   });
   history.replaceState(null, '', '/?task=T1');

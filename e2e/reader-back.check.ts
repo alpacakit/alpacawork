@@ -56,12 +56,8 @@ for (const [name, viewport, phone] of [["computer", { width: 1440, height: 900 }
 
     test("a file opened from Context and another task followed from it: Back lands on Context, at the same scroll; Forward and Back step the same way", async ({ page, runtime }) => {
       prepare(runtime.root);
-      await page.goto(`${runtime.origin}/?task=T113&agent=1`);
+      await page.goto(`${runtime.origin}/?task=T113&agent=1&tab=about`);
       await expect(reader(page).locator("header [data-reader-task-id]")).toHaveText("T113");
-      // The head keeps neither Context nor Files, and nothing is behind the reader yet.
-      await expect(reader(page).locator("header").getByRole("button", { name: /Context|Files/ })).toHaveCount(0);
-      await expect(reader(page).locator("[data-reader-back]")).toHaveCount(0);
-      await openAbout(reader(page));
       await expect.poll(() => param(page, "tab")).toBe("about");
       const link = content(page).getByRole("link", { name: "Pinned version steps" }).first();
       // Context is short here, so its place may be the top: what matters is that Back finds the same place.

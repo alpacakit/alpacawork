@@ -1,17 +1,19 @@
 import { queryClient } from '../src/data/query-client';
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { i18n, startI18n } from "@alpacawork/i18n";
+import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
+import { act,cleanup,fireEvent,render,screen } from "@testing-library/react";
+import { i18n,startI18n } from "@alpacawork/i18n";
 import { MarkdownBody } from "../src/features/reader/MarkdownBody";
 import { Reader } from "../src/features/reader/Reader";
-import { openScreenLink, useUrlBootstrap } from "../src/state/bootstrap";
+import { openScreenLink,useUrlBootstrap } from "../src/state/bootstrap";
 import { noteReaderScroll } from "../src/state/reader-position";
 import { useEveryTaskIndex } from "../src/data/queries";
 import { useViewStore } from "../src/state/view-store";
-import { useTimeView } from "../src/state/time-view";
+import { useHistoryEvent } from "../src/state/history-event";
 import * as motion from "../src/lib/motion";
-import { at, dto, historyFixture, logEntry, narrowScreen, openReference, pointerCanHover, decideItem, questionFixture, run, screenData, taskFixture, TestWorkspace, tree,
-  userBall } from "./fixtures";
+import {
+at,dto,historyFixture,logEntry,narrowScreen,openReference,pointerCanHover,decideItem,questionFixture,run,screenData,taskFixture,TestWorkspace,tree,
+userBall
+} from "./fixtures";
 
 /** Whether the reader marked `element` as the reference it came back to (the turn tint with its ring). */
 const marked = (element: Element | null) => vi.mocked(motion.tint).mock.calls.some(([target, tone, ring]) => !!element && target === element && tone === "turn" && ring);
@@ -22,7 +24,7 @@ beforeEach(() => {
   queryClient.clear();
   history.replaceState(null, "", "/");
   useViewStore.setState(useViewStore.getInitialState());
-  useTimeView.setState(useTimeView.getInitialState());
+  useHistoryEvent.setState(useHistoryEvent.getInitialState());
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -535,12 +537,11 @@ test("coming back while the text is still coming, the scrolls the reader makes i
   } finally { clamp.restore(); }
 });
 
-test("a link to another state of the screen brings its own settings, and opens its place afresh: no walk carried over", async () => {
-  history.replaceState({ alpacaworkNavigation: 1, turnSequence: true }, "", "/?task=T1&strip=off");
+test("a link to another state of the screen opens its place afresh: no walk carried over", async () => {
+  history.replaceState({ alpacaworkNavigation: 1, turnSequence: true }, "", "/?task=T1");
   render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="docked" /></TestWorkspace>); await flush();
-  act(() => openScreenLink("/?q=T11&strip=on&zoom=3600000")); await flush();
-  expect([param("q"), param("strip"), param("zoom")]).toEqual(["T11", "on", "3600000"]);
-  expect(useTimeView.getState().strips).toBe(true);
+  act(() => openScreenLink("/?q=T11")); await flush();
+  expect(param("q")).toBe("T11");
   await act(async () => { const done = new Promise<void>((resolve) => addEventListener("popstate", () => resolve(), { once: true })); history.back(); await done; }); await flush();
   expect(param("task")).toBe("T1");
   act(() => openScreenLink("/?task=T2")); await flush();

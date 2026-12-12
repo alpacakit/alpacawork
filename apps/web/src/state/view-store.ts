@@ -7,7 +7,7 @@ import { navigate } from "@/lib/history";
 import { useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
 import { fitReaderWidth, readerWidth } from "./screen-settings";
-import { useTimeView } from "./time-view";
+import { useHistoryEvent } from "./history-event";
 import { automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
 import { analysisValues, type AnalysisPlace } from "@/features/analysis/place";
 
@@ -184,7 +184,7 @@ function endReaderInput(next: string | null) {
  */
 function closedReader(reader: ViewState["reader"]): ViewState["reader"] {
   endReaderInput(null);
-  useTimeView.getState().pick("", null);
+  useHistoryEvent.getState().pick("", null);
   return { ...reader, open: false, pane: "task", returnTo: null, whole: false };
 }
 

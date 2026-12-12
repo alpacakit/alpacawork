@@ -165,24 +165,6 @@
       "subtree": "含下级任务"
     }
   },
-  "timeView": {
-    "axisAbsent": "此设备上没有保存时间视图。连接恢复后会加载。",
-    "edge": {
-      "done": "{{time}} 完成",
-      "go": "{{note}}。前往此行所在的时间",
-      "since": "自 {{time}} 起",
-      "stopped": "{{time}} 停止",
-      "todo": "未开始 · 自 {{time}} 起",
-      "turn": "{{kind}} · 自 {{time}} 起"
-    },
-    "help": "左右滚动可在时间上移动。用 ctrl（⌘）+ 滚轮、双指捏合或双指滑动来缩放。双击时间刻度可查看全部。指向一条线（手机上轻点）可查看详情。按键：+ − 0 N；在标题上按 → 可依次读出它的各条线。",
-    "now": "现在 {{clock}}",
-    "scaleAll": "全部",
-    "scaleLabel": "时间范围",
-    "time": "时间线",
-    "toNow": "现在",
-    "yourTurn": "轮到你"
-  },
   "welcome": {
     "guideOnComputer": "教程会在电脑等较宽的屏幕上显示。",
     "lead": "在一个聊天里，操控多个 AI",

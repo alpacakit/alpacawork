@@ -33,7 +33,7 @@ async function says(page: Page, scene: Times, over: boolean) {
   await expect(row(page, scene.working).locator('[data-row-status]')).toHaveAttribute('data-row-status', 'running');
   // Even two hours after its last output, a running row keeps its time without an output-age note.
   await expect(row(page, scene.working).locator('[data-row-note]')).toHaveCount(0);
-  await expect(page.locator('[data-time-tree]')).not.toContainText(/No output|出力なし/);
+  await expect(page.locator('[data-inbox-task-list]')).not.toContainText(/No output|出力なし/);
   await expect(row(page, scene.working).locator(over ? '[data-overrun]' : '[data-future-label]')).toHaveCount(1);
 }
 

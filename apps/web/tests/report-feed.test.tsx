@@ -2,26 +2,23 @@ import { snapshotJson, SERVED } from './conversation-fixture';
 import { serverPatch } from './receipt-fixture';
 import { setConversationState } from './conversation-fixture';
 import { beforeAll, afterEach, expect, onTestFinished, test, vi } from "vitest";
-import { recordNotes } from "./time-history-fixture";
 import { Profiler, type ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { firstReportMedia, reportDisplay, reportEvent, reportTone } from "../src/domain/report-events";
 import { reasonedTurn } from "../src/domain/lead";
-import { projectTimeHistory, timeHistoryBase } from "../src/domain/time-history";
-import { compactMark, laneMarks } from "../src/features/tree/time-line";
-import { ContextPage, ReportFeed } from "../src/features/reader/ReportFeed";
+import { ContextPage,ReportFeed } from "../src/features/reader/ReportFeed";
 import { TurnReason } from "../src/features/reader/TurnReason";
 import { WaitingReportActions } from "../src/features/reader/WaitingReportActions";
 import { useDraftStore } from "../src/features/forms/draft-store";
-import { answersIn, documentSchema } from "../src/features/coordinator/editor/document";
+import { answersIn,documentSchema } from "../src/features/coordinator/editor/document";
 import { useViewStore } from "../src/state/view-store";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { useDialogStore } from "../src/state/dialog-store";
 import { Reader } from "../src/features/reader/Reader";
-import { useTimeView } from "../src/state/time-view";
+import { useHistoryEvent } from "../src/state/history-event";
 import { TaskAbout } from "../src/features/reader/TaskAbout";
-import { at, decideItem, dto, historyFixture, indexOf, logEntry, questionFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall , valuesView } from "./fixtures";
+import { at,decideItem,dto,historyFixture,indexOf,logEntry,questionFixture,run,screenData,taskFixture,TestWorkspace,tree,userBall,valuesView } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
 import { receivePatch, resources } from "../src/data/resources";
 import { LiveReaderPeopleContext, useLiveReaderPeople } from "../src/data/queries";
@@ -467,7 +464,7 @@ test("jumping to an older report scrolls after the open card has finished shrink
   const data = screenData(tree({ tasks: [dto()], placements: [idle()], history: { T1: historyFixture([
     { id: "Lnew", kind: "review", at: "2026-10-10T11:00:00Z", state: "waiting", title: "Newest report", summary: "A long body" },
     { id: "Lold", kind: "comment", at: "2026-10-10T10:00:00Z", title: "Older report", summary: "Older body" }]) } }));
-  useTimeView.getState().pick("", null);
+  useHistoryEvent.getState().pick("", null);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
   const scroll = vi.fn();
@@ -475,7 +472,7 @@ test("jumping to an older report scrolls after the open card has finished shrink
   try {
     render(<TestWorkspace data={data}><div data-reader-content><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></div></TestWorkspace>);
     expect(document.querySelector('[data-report-key="log:T1:Lnew"] button[aria-expanded]')?.getAttribute("aria-expanded")).toBe("true");
-    act(() => useTimeView.getState().pick("T1", "log:T1:Lold"));
+    act(() => useHistoryEvent.getState().pick("T1", "log:T1:Lold"));
     act(() => vi.advanceTimersByTime(199));
     expect(scroll).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1));
@@ -484,7 +481,7 @@ test("jumping to an older report scrolls after the open card has finished shrink
     jump.to = () => {};
     frame.mockRestore();
     vi.useRealTimers();
-    useTimeView.getState().pick("", null);
+    useHistoryEvent.getState().pick("", null);
   }
 });
 
@@ -1421,17 +1418,14 @@ function finishing(state: "done" | "doing" | "stopped", end: { record: LogInput;
     { id: "L2", kind: "review", at: "2026-10-10T11:00:00Z", state: "waiting", title: "Please review" }]);
   return screenData(tree({ tasks: [task], placements: [idle()], balls: {}, history: { T1: events } }));
 }
-/** The done check (the list's state icon) on the strip and on the feed's rail, by event key. */
+/** The done check (the list's state icon) on the feed's rail, by event key. */
 function doneChecks(data: ReturnType<typeof finishing>) {
-  const history = projectTimeHistory(timeHistoryBase(data.tasks[0]!, data.people, recordNotes(data.people, (data.tasks[0]!).id)), Date.parse("2026-10-10T13:00:00Z"));
-  const strip = laneMarks(history).filter(mark => compactMark(mark.event)?.kind === "approve" && compactMark(mark.event)?.tone === "done")
-    .map(mark => mark.event.key);
   const view = render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const rail = [...document.querySelectorAll("[data-report-key]")].filter(row => row.querySelector("[data-icon='done']"))
     .map(row => row.getAttribute("data-report-key"));
   const words = Object.fromEntries([...document.querySelectorAll("[data-report-key]")].map(row => [row.getAttribute("data-report-key"), row.textContent]));
   view.unmount();
-  return { strip, rail, words, last: laneMarks(history).at(-1)?.event.key };
+  return { rail, words };
 }
 /** The user's confirmation: History's confirm, setting done. */
 const approve = { record: { id: "L3", kind: "review_approved" as const, at: "2026-10-10T11:30:00Z", fromState: "waiting" as const, toState: "done" as const },
@@ -1440,8 +1434,6 @@ const approve = { record: { id: "L3", kind: "review_approved" as const, at: "202
 test("an approved task ends its line and its feed's Approved with the same done check", async () => {
   await inEnglish();
   const checks = doneChecks(finishing("done", [approve]));
-  expect(checks.strip).toEqual(["log:T1:L3"]);
-  expect(checks.last).toBe("log:T1:L3");
   expect(checks.rail).toEqual(["log:T1:L3"]);
   expect(checks.words["log:T1:L3"]).toContain("Set to Done");
 });
@@ -1450,7 +1442,6 @@ test("a task finished by hand without a review gets the same check, on a row tha
   await inEnglish();
   const checks = doneChecks(finishing("done", [{ record: { id: "L3", kind: "reported", at: "2026-10-10T11:30:00Z", fromState: "waiting", toState: "done" },
     event: { kind: "report", state: "done", by: "human" } }]));
-  expect(checks.strip).toEqual(["log:T1:L3"]);
   expect(checks.rail).toEqual(["log:T1:L3"]);
   expect(checks.words["log:T1:L3"]).toContain("Set to Done");
 });
@@ -1459,21 +1450,19 @@ test("a finished task sent back to work keeps its Approved row but not the check
   // The Request it accepted is History's row; a reopening without one adds none.
   const reopen = { record: { id: "L4", kind: "request_accepted" as const, at: "2026-10-10T12:00:00Z", fromState: "done" as const, toState: "doing" as const } };
   const reopened = doneChecks(finishing("doing", [approve, reopen]));
-  expect(reopened.strip).toEqual([]);
   expect(reopened.rail).toEqual([]);
   expect(reopened.words["log:T1:L3"]).toBeTruthy();
   const again = doneChecks(finishing("done", [approve, reopen,
     { record: { id: "L5", kind: "review_approved", at: "2026-10-10T12:30:00Z", fromState: "doing", toState: "done" },
       event: { kind: "confirm", state: "done", by: "human" } }]));
-  expect(again.strip).toEqual(["log:T1:L5"]);
   expect(again.rail).toEqual(["log:T1:L5"]);
 });
 
 test("a stopped or sent-back task draws no done check", () => {
   expect(doneChecks(finishing("stopped", [{ record: { id: "L3", kind: "reported", at: "2026-10-10T11:30:00Z", fromState: "waiting", toState: "stopped" },
-    event: { kind: "report", state: "stopped", by: "human" } }]))).toMatchObject({ strip: [], rail: [] });
+    event: { kind: "report", state: "stopped", by: "human" } }]))).toMatchObject({ rail: [] });
   expect(doneChecks(finishing("doing", [{ record: { id: "L3", kind: "review_sent_back", at: "2026-10-10T11:30:00Z", fromState: "waiting", toState: "doing" },
-    event: { kind: "request", state: null, by: "human" } }]))).toMatchObject({ strip: [], rail: [] });
+    event: { kind: "request", state: null, by: "human" } }]))).toMatchObject({ rail: [] });
 });
 
 

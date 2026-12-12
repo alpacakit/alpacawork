@@ -1,11 +1,6 @@
-import { expect, test } from 'vitest';
-import { historyFixture } from './fixtures';
-import { reportDisplay, reportEvent, type ReportEvent, type ReportNode } from '../src/domain/report-events';
+import { expect,test } from 'vitest';
+import { reportDisplay,type ReportEvent,type ReportNode } from '../src/domain/report-events';
 import { questionReports } from '../src/domain/question-reports';
-import { laneMarks } from '../src/features/tree/time-line';
-import { eventKey } from '../src/domain/history';
-import { timelineNoteOf } from '@alpacawork/contract/control';
-import type { TaskHistory } from '../src/domain/time-history';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 9, 24, 12) + minute * 60_000).toISOString();
 const make = (id: string, fields: Partial<ReportEvent> = {}): ReportEvent => ({
@@ -94,26 +89,6 @@ test('the three row types keep member work subordinate and keep the latest membe
   expect(display.rows.map(row => row.kind === 'inner' ? 'inner' : row.node.tier)).toEqual(['inner', 'story', 'line', 'inner']);
   expect(display.targets.get('log:T1:nested')).toBe('log:T1:owner');
   expect(display.targets.get('log:T1:newMember')).toBe('inner:log:T1:newMember');
-});
-
-
-test('History and the time line consume the same causal/pairing rules without changing compact glyphs', () => {
-  const events = historyFixture([
-    { id: 'step', kind: 'comment', at: at(1), title: 'Preparing', runId: 'R1', author: { kind: 'owner', profileKey: 'codex' } },
-    { id: 'ask', kind: 'question', at: at(3), title: 'Choose', open: true, userQuestion: true, runId: 'R1', askedTo: 'user', author: { kind: 'owner', profileKey: 'codex' } },
-    { id: 'child', kind: 'report', at: at(2), taskId: 'T2', fromChild: true, consumedBy: ['R1'], title: 'Done', author: { kind: 'owner', profileKey: 'claude' } },
-  ]);
-  const reports = events.map(event => ({ ...reportEvent(event, id => id === 'T1' ? 'ask' : null), userQuestion: event.id === 'ask' }));
-  const display = reportDisplay(reports);
-  const history = (id: string): TaskHistory => ({ taskId: id, start: Date.parse(at(0)), end: null, segments: [],
-    events: events.filter(event => event.taskId === id).map(event => ({ key: eventKey(event), at: Date.parse(event.at),
-      source: { note: { ...timelineNoteOf(event), displayed: display.targets.get(eventKey(event)) === eventKey(event) }, yours: event.id === 'ask' } })) });
-  const line = laneMarks(history('T1'));
-  const shown = [...display.targets].filter(([key, target]) => key === target && key.startsWith('log:T1:')).map(([key]) => key);
-  expect(line.map(mark => mark.event.key)).toEqual(shown);
-  expect(line[0]?.display).toBe('pin');
-  expect(line[0]?.event.source.note?.mark?.kind).toBe('report');
-  expect(laneMarks(history('T1')).map(mark => mark.event.key)).toEqual(['log:T1:ask']);
 });
 
 

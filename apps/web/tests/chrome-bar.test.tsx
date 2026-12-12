@@ -1,19 +1,17 @@
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { i18n, startI18n } from "@alpacawork/i18n";
+import { LeftColumn } from "../src/features/inbox/LeftColumn";
+import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
+import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
+import { act,cleanup,fireEvent,render,screen,waitFor } from "@testing-library/react";
+import { i18n,startI18n } from "@alpacawork/i18n";
 import { queryClient } from "../src/data/query-client";
-import { indexKey, resources } from "../src/data/resources";
-import { AppBar } from "../src/features/chrome/AppBar";
-import { NarrowSearchRow } from "../src/features/chrome/SearchField";
+import { indexKey,resources } from "../src/data/resources";
 import { useGlobalShortcuts } from "../src/features/chrome/use-shortcuts";
 import { SearchResults } from "../src/features/chrome/SearchResults";
 import { useDocumentTitle } from "../src/features/chrome/use-document-title";
 import { useViewStore } from "../src/state/view-store";
-import { TimeTree } from "../src/features/tree/TimeTree";
-import { useInputMode } from "../src/state/input-mode";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useReadStore } from "../src/state/read-store";
-import { TestWorkspace, at, dto, indexOf, logEntry, screenData, seedSearch, taskFixture, tree, userBall } from "./fixtures";
+import { TestWorkspace,at,dto,indexOf,logEntry,screenData,seedSearch,taskFixture,tree,userBall } from "./fixtures";
 
 beforeAll(() => startI18n());
 beforeEach(() => { localStorage.clear(); history.replaceState(null, "", "/"); useViewStore.setState(useViewStore.getInitialState()); });
@@ -100,30 +98,6 @@ test.each([false, true])("result arrows follow adjacent rows and leave boundarie
 
 function Shortcuts() { useGlobalShortcuts(); return null; }
 
-test("the compact bar's button and ⌘K open the search row and focus its visible field", () => {
-  const data = screenData(tree());
-  const visible = vi.spyOn(HTMLElement.prototype, "getClientRects");
-  let compact = true;
-  visible.mockImplementation(function (this: HTMLElement) {
-    return (compact ? !!this.closest("[data-search-row]") : !!this.closest("header"))
-      ? [{}] as unknown as DOMRectList : [] as unknown as DOMRectList;
-  });
-  try {
-    render(<TestWorkspace data={data}><Shortcuts /><AppBar /><main><NarrowSearchRow /></main></TestWorkspace>);
-    expect(document.querySelector("[data-search-row]")).toBeNull();
-    fireEvent.click(document.querySelector<HTMLElement>("[data-search-toggle]")!);
-    const row = document.querySelector<HTMLElement>("[data-search-row]")!;
-    expect(document.activeElement).toBe(row.querySelector("input"));
-    fireEvent.click(document.querySelector<HTMLElement>("[data-search-toggle]")!);
-    expect(row.isConnected).toBe(false);
-    fireEvent.keyDown(document, { key: "k", metaKey: true });
-    expect(document.activeElement).toBe(document.querySelector("[data-search-row] input"));
-    compact = false;
-    fireEvent.keyDown(document, { key: "k", metaKey: true });
-    expect(document.activeElement).toBe(document.querySelector("header input"));
-  } finally { visible.mockRestore(); }
-});
-
 test("⌘, and Ctrl+, open the settings from an input, keep them as they are, and replace another dialog", async () => {
   vi.useFakeTimers();
   try {
@@ -160,105 +134,68 @@ test("⌘, and Ctrl+, open the settings from an input, keep them as they are, an
 test("the bar and tab use the project's name from the index", async () => {
   const data = screenData(tree());
   const named = (name: string) => ({ ...data, info: { ...data.info, projects: data.info.projects.map((project) => ({ ...project, title: name })) } });
-  const view = render(<TestWorkspace data={data}><Title /><AppBar /></TestWorkspace>);
+  const view = render(<TestWorkspace data={data}><Title /><ProjectMenu /></TestWorkspace>);
   expect(screen.getByRole("heading", { name: "default" })).toBeTruthy();
   expect(screen.getAllByText("default")).toHaveLength(1);
   await waitFor(() => expect(document.title).toBe("default · alpacawork"));
-  view.rerender(<TestWorkspace data={named("منصة البيانات")}><Title /><AppBar /></TestWorkspace>);
+  view.rerender(<TestWorkspace data={named("منصة البيانات")}><Title /><ProjectMenu /></TestWorkspace>);
   await waitFor(() => expect(screen.getByText("منصة البيانات").getAttribute("dir")).toBe("auto"));
   expect(screen.getByRole("heading", { name: "منصة البيانات" })).toBeTruthy();
   expect(screen.queryByText("default")).toBeNull();
   expect(document.title).toBe("منصة البيانات · alpacawork");
   const long = "A very long project name for another server";
-  view.rerender(<TestWorkspace data={named(long)}><Title /><AppBar /></TestWorkspace>);
+  view.rerender(<TestWorkspace data={named(long)}><Title /><ProjectMenu /></TestWorkspace>);
   await waitFor(() => expect(screen.getByRole("heading", { name: long })).toBeTruthy());
   expect(document.title).toContain(long);
   expect(screen.getByRole("heading", { name: long }).getAttribute("title")).toBe(long);
 });
 
-
-// One row at every width: a bar under 34rem folds the faces, notifications and settings into the menu ☰ and the name
-// open, and what moves there opens by ☰, the button that is seen (never by a button no longer in the bar).
-test("a folded bar opens one menu from ☰ or the name, and reaches the faces, projects, notifications and settings", async () => {
-  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.matches("header") ? 366 : 0; });
-  try {
-    render(<TestWorkspace data={screenData(tree())}><AppBar /></TestWorkspace>);
-    expect(document.querySelector("[data-presence-trigger]")).toBeNull();
-    const opener = document.querySelector<HTMLElement>("[data-bar-menu-trigger]")!;
-    expect([...document.querySelectorAll('[data-guide-part="settings"]')]).toEqual([opener]);
-    fireEvent.click(document.querySelector("[data-project-trigger]")!);
-    const menu = await screen.findByRole("dialog");
-    expect(menu.querySelector("[data-project-new]")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: i18n.t("chrome:face.analysis") }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(useViewStore.getState().analysis).not.toBeNull();
-    fireEvent.click(opener);
-    fireEvent.click((await screen.findByRole("dialog")).querySelector("[data-bar-menu-presence]")!);
-    await waitFor(() => expect(screen.getByRole("menu", { name: i18n.t("chrome:presence.menuLabel") })).toBeTruthy());
-  } finally { width.mockRestore(); }
-});
-
-// Test visibility is supplied as the container query's input; the real 707/708px boundary and rectangles are not
-// checked in a browser, and appbar.check.ts keeps only native focus of an existing query.
-// The stubbed activeElement checks below cover component state only, never native focus availability.
-function SearchContract() {
-  useGlobalShortcuts(); useInputMode();
-  const query = useViewStore(state => state.query);
-  return <><AppBar /><NarrowSearchRow />{query ? <SearchResults /> : <TimeTree />}</>;
-}
-function mountSearch(compact: boolean, query = '') {
+function mountSearch(query = '') {
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
   useViewStore.setState({ query, navigationReady: true }); useDialogStore.setState({ dialog: null });
   const value = tree({ tasks: [dto({ id: 'T1', title: 'Invoice' })] });
   seedSearch(value.root, 'Invoice', ['T1']);
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function(this: HTMLElement) {
-    const visible = this.matches('[data-search-toggle]') || (compact ? !!this.closest('[data-search-row]') : !!this.closest('header'));
+    const visible = this.matches('[data-search-toggle]') || this.matches("[data-search-input]");
     return visible ? [{}] as unknown as DOMRectList : [] as unknown as DOMRectList;
   });
-  return render(<TestWorkspace data={screenData(value)}><SearchContract /></TestWorkspace>);
+  return render(<TestWorkspace data={screenData(value)}><Shortcuts /><LeftColumn /></TestWorkspace>);
 }
-const visibleSearch = (compact: boolean) => document.querySelector<HTMLInputElement>(compact ? '[data-search-row] input' : 'header input')!;
+const visibleSearch = () => document.querySelector<HTMLInputElement>("[data-search-input]")!;
 
 test('compact search closes with Escape or its button after entering a query', async () => {
-  mountSearch(true);
-  expect(document.querySelector('[data-time-tree]')).toBeTruthy();
+  mountSearch();
+  expect(document.querySelector('[data-inbox-task-list]')).toBeTruthy();
   fireEvent.keyDown(document, { key: 'k', metaKey: true });
-  fireEvent.change(visibleSearch(true), { target: { value: 'Invoice' } });
+  fireEvent.change(visibleSearch(), { target: { value: 'Invoice' } });
   await waitFor(() => expect(document.querySelector('[data-result-list]')).toBeTruthy());
-  fireEvent.keyDown(visibleSearch(true), { key: 'Escape' });
-  await waitFor(() => expect(document.querySelector('[data-search-row]')).toBeNull());
+  fireEvent.keyDown(visibleSearch(), { key: 'Escape' });
+  await waitFor(() => expect(document.querySelector('[data-inbox-search]')).toBeNull());
   const toggle = document.querySelector<HTMLElement>('[data-search-toggle]')!;
   await waitFor(() => expect(document.activeElement).toBe(toggle));
   expect(document.documentElement.dataset.input).toBe('keyboard');
   expect(document.querySelector('[data-result-list]')).toBeNull();
-  fireEvent.click(toggle); fireEvent.change(visibleSearch(true), { target: { value: 'Invoice' } });
-  fireEvent.click(toggle);
-  expect(document.querySelector('[data-search-row]')).toBeNull();
-  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(toggle); fireEvent.change(visibleSearch(), { target: { value: "Invoice" } });
+  fireEvent.click(document.querySelector("[data-inbox-search] > button")!);
+  expect(document.querySelector("[data-inbox-search]")).toBeNull();
 });
 
-test.each([true, false])('Escape cancels a delayed search (compact=%s)', async compact => {
-  mountSearch(compact);
-  expect(document.querySelector('[data-time-tree]')).toBeTruthy();
+test('Escape cancels a delayed search', async () => {
+  mountSearch();
+  expect(document.querySelector('[data-inbox-task-list]')).toBeTruthy();
   fireEvent.keyDown(document, { key: 'k', metaKey: true });
-  fireEvent.change(visibleSearch(compact), { target: { value: 'Invoice' } });
-  fireEvent.keyDown(visibleSearch(compact), { key: 'Escape' });
+  fireEvent.change(visibleSearch(), { target: { value: 'Invoice' } });
+  fireEvent.keyDown(visibleSearch(), { key: 'Escape' });
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
   expect(document.querySelector('[data-result-list]')).toBeNull();
-  if (compact) expect(document.querySelector('[data-search-row]')).toBeNull();
-  else expect(visibleSearch(false).value).toBe('');
+  expect(document.querySelector('[data-inbox-search]')).toBeNull();
 });
 
-test.each([true, false])('search shortcut retains an existing query and results (compact=%s)', async compact => {
-  mountSearch(compact, 'Invoice');
-  const search = visibleSearch(compact);
+test('search shortcut retains an existing query and results', async () => {
+  mountSearch('Invoice');
+  const search = visibleSearch();
   expect(search.value).toBe('Invoice'); expect(document.querySelector('[data-result-list]')).toBeTruthy();
-  const projectTrigger = document.querySelector<HTMLElement>('[data-project-trigger]')!;
-  projectTrigger.focus(); fireEvent.click(projectTrigger);
-  fireEvent.keyDown(document, { key: 'Escape' });
-  // The project trigger owns focus once its menu closes; typing the shortcut returns it to search.
-  const trigger = document.querySelector<HTMLElement>('[data-project-trigger]')!;
-  await waitFor(() => expect(document.activeElement).toBe(trigger));
+  search.blur();
   expect(screen.queryByRole('menu', { name: 'Projects' })).toBeNull();
   fireEvent.keyDown(document, { key: 'k', metaKey: true });
   expect(document.activeElement).toBe(search);

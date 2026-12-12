@@ -182,24 +182,6 @@
       "subtree": "Con las tareas inferiores"
     }
   },
-  "timeView": {
-    "axisAbsent": "La cronología no está guardada en este dispositivo. Se cargará cuando vuelva la conexión.",
-    "edge": {
-      "done": "Completada {{time}}",
-      "go": "{{note}}. Ir al momento de esta fila",
-      "since": "Desde {{time}}",
-      "stopped": "Detenida {{time}}",
-      "todo": "Sin iniciar · desde {{time}}",
-      "turn": "{{kind}} · desde {{time}}"
-    },
-    "help": "Desplázate hacia los lados para moverte en el tiempo. Amplía con Ctrl (⌘) + rueda, pellizcando o con dos dedos. Haz doble clic en la escala de tiempo para verlo todo. Pasa el puntero sobre una línea (en el teléfono, tócala) para ver los detalles. Teclas: + − 0 N; presiona → sobre un título para leer sus líneas una por una.",
-    "now": "Ahora {{clock}}",
-    "scaleAll": "Todo",
-    "scaleLabel": "Intervalo de tiempo",
-    "time": "Cronología",
-    "toNow": "Ahora",
-    "yourTurn": "Tu turno"
-  },
   "welcome": {
     "guideOnComputer": "El tutorial se muestra en una pantalla más ancha, como la de un PC.",
     "lead": "Controla varias IA desde un solo chat",

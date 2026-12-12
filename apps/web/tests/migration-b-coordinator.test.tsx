@@ -1,15 +1,13 @@
 import { setConversationState } from './conversation-fixture';
-import { expect, test, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { TestWorkspace, at, homeFixture, historyFixture, serveTimeline, logEntry, decideItem, questionFixture, screenData, taskFixture, tree, userBall } from './fixtures';
-import { TimeTree } from '../src/features/tree/TimeTree';
+import { expect,test,vi } from 'vitest';
+import { act,fireEvent,render,screen,waitFor,within } from '@testing-library/react';
+import { TestWorkspace,at,homeFixture,historyFixture,logEntry,decideItem,questionFixture,screenData,taskFixture,tree,userBall } from './fixtures';
+import { HomeTaskList } from '../src/features/inbox/HomeTaskList';
 import { Reader } from '../src/features/reader/Reader';
 import { CoordinatorCard } from '../src/features/coordinator/CoordinatorCard';
 import { WaitingReportActions } from '../src/features/reader/WaitingReportActions';
-import { useConversation } from '../src/features/coordinator/coordinator';
 import { useDraftStore } from '../src/features/forms/draft-store';
-import { useViewStore } from '../src/state/view-store';
-import { setupCoordinator, transport, mountCoordinator, field, conversation, json } from './migration-b-coordinator-fixture';
+import { setupCoordinator,transport,mountCoordinator,field,conversation,json } from './migration-b-coordinator-fixture';
 
 setupCoordinator();
 
@@ -85,7 +83,6 @@ for (const mode of ['aligned', 'named-completion'] as const) test(`reader select
     ball: userBall('question', 'Q1', at, { questionId: 'Q1' }), log: [logEntry({ id: 'Q1', kind: 'asked', askedTo: null,
       actor: { kind: 'placement', placementId: 'P1' }, title: 'Please choose', description: 'Choose one' })] })],
     questions: [questionFixture({ id: 'Q1', taskId: 'T112', decide })], home: homeFixture([{ taskId: 'T112', section: 'review' }]), history: { T112: historyFixture([{ id: 'Q1', taskId: 'T112', kind: 'question', open: true, title: 'Please choose', summary: 'Choose one' }]) } });
-  serveTimeline(value);
   const data = screenData(value), posts: Record<string, any>[] = [];
   const { fetcher } = transport();
   fetcher.mockImplementation(async (url, init) => {
@@ -95,7 +92,7 @@ for (const mode of ['aligned', 'named-completion'] as const) test(`reader select
     if (String(url) === '/api/coordinator/messages') posts.push(JSON.parse(String(init?.body)));
     return json(conversation);
   });
-  render(<TestWorkspace data={data}><TimeTree /><Reader mode="docked" /><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /><Reader mode="docked" /><CoordinatorCard /></TestWorkspace>);
   const mark = document.querySelector<HTMLElement>('[data-row="T112"] [data-read="T112"]')!;
   expect(mark).toBeTruthy(); fireEvent.click(mark);
   const question = await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-question="1"]'); expect(found).toBeTruthy(); return found!; });

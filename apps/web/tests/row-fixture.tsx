@@ -1,14 +1,14 @@
+import { foldsOpen } from "../src/features/tree/section-fold";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup,  fireEvent,  screen } from "@testing-library/react";
 import { beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { controlTreeSchema, type ControlTaskDTO } from "@alpacawork/contract/control";
-import { useProbe } from "../src/features/tree/time-line";
-import { applyTimeViewUrl, useTimeView } from "../src/state/time-view";
+import { useHistoryEvent } from "../src/state/history-event";
 import { useViewStore } from "../src/state/view-store";
 import { queryClient } from "../src/data/query-client";
-import { dto, homeFixture, logEntry, recordHistory, run, screenData, serveTimeline, taskFixture, tree, userBall } from "./fixtures";
+import { dto, homeFixture, logEntry, recordHistory, run, screenData, taskFixture, tree, userBall } from "./fixtures";
 
 export const canonical = controlTreeSchema.parse(JSON.parse(readFileSync(join(import.meta.dirname,
   "../../../tests/fixtures/contract-examples/tree.json"), "utf8")));
@@ -77,34 +77,26 @@ export function fixture({ parentResponsible = false } = {}) {
 }
 
 /**
- * `value`'s screen data, with the time view's reads answered (serveTimeline): each task's notes are its log's records
- * (recordHistory), unless the test stated its History.
  */
 export function served(value: ReturnType<typeof tree>) {
   const history = Object.fromEntries(value.tasks.map((task) => [task.id, value.history[task.id] ?? recordHistory(task.id, task.log)]));
   const stated = { ...value, history };
-  serveTimeline(stated);
   return screenData(stated);
 }
 
-/** Opens the section; one this device left open stays so. */
-export const openGroup = (group: "finished") => {
-  const head = screen.getByRole("button", { name: new RegExp(`^${i18n.t(`tree:home.${group}`)}\\s*\\d`) });
-  if (head.getAttribute("aria-expanded") !== "true") fireEvent.click(head);
-};
 
 /** Register the same isolated starting state in every suite that uses this fixture. */
-export function setupTimeView() {
+export function setupRows() {
   beforeAll(() => startI18n());
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
     await i18n.changeLanguage("en");
     localStorage.clear();
+    foldsOpen.set({ doing: true, earlier: true });
     window.history.replaceState({}, "", "/");
     useViewStore.setState({ ...useViewStore.getInitialState() });
-    applyTimeViewUrl();
-    useTimeView.setState({ picked: null });
+    useHistoryEvent.setState({ picked: null });
   });
-  afterEach(() => { cleanup(); useProbe.getState().set(null); queryClient.clear(); vi.useRealTimers(); vi.restoreAllMocks(); window.history.replaceState({}, "", "/"); });
+  afterEach(() => { cleanup(); queryClient.clear(); vi.useRealTimers(); vi.restoreAllMocks(); window.history.replaceState({}, "", "/"); });
 }

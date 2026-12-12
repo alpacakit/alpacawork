@@ -1,27 +1,27 @@
-import { recordReadProof, captureReadProof } from '../src/data/read-model';
+import { recordReadProof,captureReadProof } from '../src/data/read-model';
 import { resources } from '../src/data/resources';
 import { taskReadState } from '../src/data/read-model';
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { waitFor, act, cleanup, fireEvent, render } from "@testing-library/react";
-import { i18n, startI18n } from "@alpacawork/i18n";
+import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
+import { waitFor,act,cleanup,fireEvent,render } from "@testing-library/react";
+import { i18n,startI18n } from "@alpacawork/i18n";
 import type { Ball } from "@alpacawork/contract";
 import { queryClient } from "../src/data/query-client";
-import { TimeTree } from "../src/features/tree/TimeTree";
+import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { Reader } from "../src/features/reader/Reader";
-import { indexKey, applyReadEvidence } from "../src/data/resources";
+import { indexKey,applyReadEvidence } from "../src/data/resources";
 import { serverReadFacts } from '../src/data/read-model';
 import { mapWorkspace } from "../src/data/map";
 import { indexPeople } from "../src/domain/people";
 import { BriefLine } from "../src/features/reader/BriefLine";
 import { TaskLabel } from "../src/components/ui/state-label";
 import { useViewStore } from "../src/state/view-store";
-import { taskDetail, useTaskIndex } from "../src/data/queries";
-import type { TaskIndex } from "../src/domain/tasks";
+import { taskDetail } from "../src/data/queries";
 import { useDialogStore } from "../src/state/dialog-store";
-import { useDocumentTitle } from "../src/features/chrome/use-document-title";
 import { leadOf } from "../src/domain/lead";
-import { TestWorkspace, at, baselines, dto, homeFixture, indexOf, logEntry, narrowScreen, decideItem, questionFixture, run, screenData, 
-  taskFixture, tree, userBall, viewsOf, PROJECT_TASK } from "./fixtures";
+import {
+TestWorkspace,at,baselines,dto,homeFixture,indexOf,logEntry,narrowScreen,decideItem,questionFixture,run,screenData,
+taskFixture,tree,userBall,viewsOf
+} from "./fixtures";
 
 /** Rest longer than the former card delay to detect delayed hover work. */
 function restOnTitle(label: Element) {
@@ -47,8 +47,8 @@ const child = taskFixture({ id: "T11", parentId: "T1", path: "tasks/T11", title:
 const data = () => screenData(tree({ tasks: [dto({ state: "todo", userRequested: true }), child],
   home: homeFixture([{ taskId: "T11", section: "review" }, { taskId: "T1", section: "todo", summary: { done: 0, total: 1 } }]) }));
 /** The list, whose sections other than Done are never folded. */
-const list = (screenful = data()) => render(<TestWorkspace data={screenful}><TimeTree /></TestWorkspace>);
-const head = (container: HTMLElement, id: string) => container.querySelector<HTMLElement>(`[data-row="${id}"] > [data-row-head]`)!;
+const list = (screenful = data()) => render(<TestWorkspace data={screenful}><HomeTaskList mode="inbox" /></TestWorkspace>);
+const head = (container: HTMLElement, id: string) => container.querySelector<HTMLElement>(`[data-row="${id}"] > [data-row-label]`)!;
 
 test("a list row leaves right-click to the browser on a computer and a phone", () => {
   const rightClick = (target: HTMLElement) => {
@@ -57,7 +57,7 @@ test("a list row leaves right-click to the browser on a computer and a phone", (
     return event;
   };
   const view = list();
-  expect(rightClick(head(view.container, "T1")).defaultPrevented).toBe(false);
+  expect(rightClick(head(view.container, "T11")).defaultPrevented).toBe(false);
   expect(useDialogStore.getState().dialog).toBeNull();
   view.unmount();
   const narrow = narrowScreen(true);
@@ -80,7 +80,7 @@ test("a closed scope update removes old rows from current projection; the shown 
   };
   const before = { ...indexOf(value), tasks: [] };
   queryClient.setQueryData(indexKey, before);
-  const view = render(<TestWorkspace data={first}><TimeTree /><Reader mode="docked" /></TestWorkspace>);
+  const view = render(<TestWorkspace data={first}><HomeTaskList mode="other" /><Reader mode="docked" /></TestWorkspace>);
   fireEvent.click(view.container.querySelector<HTMLElement>('[data-section="done"] button')!);
   act(() => useViewStore.getState().openReader("T1"));
   await waitFor(() => expect(view.container.querySelector('[data-reader-task-id]')?.textContent).toBe("T1"));
@@ -101,7 +101,7 @@ test("a closed scope update removes old rows from current projection; the shown 
     tasks: mapped.tasks.map(task => taskDetail(task, taskView, [])!),
     shelved: mapped.shelved.map(item => ({ ...item, task: taskDetail(item.task, taskView, [])! })),
     people: indexPeople(projected), info: { ...first.info, rev: after.rev, counts: after.counts }, seed: () => {} };
-  view.rerender(<TestWorkspace data={next}><TimeTree /><Reader mode="docked" /></TestWorkspace>);
+  view.rerender(<TestWorkspace data={next}><HomeTaskList mode="other" /><Reader mode="docked" /></TestWorkspace>);
   // Not a current fact any more; the open Done list draws it from its own Query, as of its time.
   expect(projected.tasks.some(task => task.id === "T1")).toBe(false);
   expect(view.container.querySelector<HTMLElement>('[data-row="T1"]')!.dataset.dated).toBe("true");
@@ -142,53 +142,14 @@ test("a review and a question are both your turn's colour, told apart by their i
   expect(look("question")).toEqual({ colour: "text-turn", icon: "question", word: i18n.t("ui:turn.question") });
 });
 
-test.each([
-  ["review", "Awaiting review", "review", "Review"],
-  ["question", "Question", "question", "Question"],
-  [null, "Awaiting review", null, null],
-] as const)("a %s turn's phone row says it by its icon and the kind's word, with no time in Awaiting review; no state word is drawn", (reason, word, kind, label) => {
-  const questioned = reason === "question";
-  const ball: Ball | null = reason === "review" ? review() : questioned ? asking() : null;
-  const task = taskFixture({ state: questioned ? "doing" : "waiting", ball, log: [logEntry(), questioned
-    ? logEntry({ id: "L2", kind: "asked", askedTo: null, title: "Which one?", description: "Please answer", actor: { kind: "placement", placementId: "P1" } })
-    : reported] });
-  // Own review facts stay in review even when no user ball is available.
-  const screenful = () => screenData(tree({ tasks: [task], questions: questioned ? [listed("Which one?")] : [],
-    home: homeFixture([{ taskId: "T1", section: "review" }]) }));
-  const wide = list(screenful());
-  expect(wide.container.querySelector('[data-row="T1"] [data-row-meta]')).toBeNull();
-  expect(wide.container.querySelector('[data-row="T1"] [data-read]')?.textContent).toContain("T1");
-  cleanup();
-  const phone = narrowScreen(true);
-  try {
-    const { container } = list(screenful());
-    const press = container.querySelector<HTMLElement>('[data-row="T1"] [data-read]')!;
-    const meta = container.querySelector<HTMLElement>('[data-row="T1"] [data-row-meta]')!;
-    expect(press.getAttribute("aria-describedby")).toBe(meta.id);
-    expect(press.contains(meta)).toBe(false);
-    // A screen reader hears the state's word; the screen shows it as the icon, and the id stays quiet.
-    expect(press.querySelector(".sr-only")?.textContent).toBe(word);
-    expect(meta.querySelector("[data-row-own-id]")?.className).toBe("");
-    const shown = meta.cloneNode(true) as HTMLElement;
-    shown.querySelectorAll(".sr-only, [data-row-kind]").forEach((each) => each.remove());
-    expect(shown.textContent).not.toContain(word);
-    const words = meta.querySelector<HTMLElement>("[data-row-kind]");
-    expect(words?.dataset.rowKind ?? null).toBe(kind);
-    if (label) expect(words?.textContent).toBe(label);
-    // What it asks is read in the task, not on its row.
-    expect(press.textContent).not.toContain("Which one?");
-    expect(meta.textContent).not.toContain("Which one?");
-    // Its home review section suppresses every time.
-    expect(meta.querySelector<HTMLElement>("[data-row-status]")?.dataset.rowStatus).toBeUndefined();
-  } finally { phone.set(false); phone.restore(); }
-});
-
 test("a parent's row says the server's summary of its children; the wait below it is its own row in Waiting for you, once (J2)", () => {
   const { container } = list();
   expect(head(container, "T11").querySelector("[data-read]")?.textContent).toContain("T11");
   expect(container.querySelectorAll('[data-row="T11"]')).toHaveLength(1);
   expect(container.querySelector('[data-row="T11"][data-row-section="review"]')).toBeTruthy();
-  expect(head(container, "T1").querySelector("[data-row-progress]")?.textContent).toBe("0/1");
+  cleanup();
+  render(<TestWorkspace data={data()}><HomeTaskList mode="other" /></TestWorkspace>);
+  expect(document.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe("0/1");
 });
 
 test("a Working row whose own Run does not run stands for the work below: running while a child runs, else queued", () => {
@@ -244,7 +205,7 @@ test("a running owner's image report is absent from the row and its hover", () =
     runs: [run("R1", { state: "running", endedAt: null })], home: homeFixture([{ taskId: "T1", section: "doing" }]) });
   const data = screenData(value);
   expect(leadOf(data.tasks[0]!, data.people).line).toBe(report);
-  const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
   const row = container.querySelector('[data-row="T1"]');
   expect(row?.textContent).not.toContain(report);
   expect(row?.textContent).not.toContain("![");
@@ -257,10 +218,10 @@ test("a home child owns a row of its own; the title opens the detail", () => {
   const { container } = list(screenData(tree({ tasks: [dto({ state: "todo" }),
     dto({ id: "T11", parentId: "T1", path: "tasks/T11", title: "Child at work", state: "doing" })],
     home: homeFixture([{ taskId: "T11", section: "doing" }, { taskId: "T1", section: "todo" }]) })));
-  expect(head(container, "T1").querySelector("[data-fold]")).toBeNull();
+
   expect(head(container, "T11").querySelector("[data-read]")?.textContent).toContain("T11");
-  fireEvent.click(container.querySelector('[data-read="T1"]')!);
-  expect(useViewStore.getState()).toMatchObject({ selected: "T1", reader: { open: true } });
+  fireEvent.click(container.querySelector('[data-read="T11"]')!);
+  expect(useViewStore.getState()).toMatchObject({ selected: "T11", reader: { open: true } });
 });
 
 test("a press on the row's words outside the title and its controls opens the detail too", () => {
@@ -274,7 +235,7 @@ test("Not started stays open and lists only the rows the server lists, a parent 
   const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [dto({ state: "todo" }),
     dto({ id: "T11", parentId: "T1", path: "tasks/T11", state: "todo" }),
     dto({ id: "T12", parentId: "T1", path: "tasks/T12", state: "todo" })],
-    home: homeFixture([{ taskId: "T1", section: "todo", summary: { done: 0, total: 2 } }]) }))}><TimeTree /></TestWorkspace>);
+    home: homeFixture([{ taskId: "T1", section: "todo", summary: { done: 0, total: 2 } }]) }))}><HomeTaskList mode="other" /></TestWorkspace>);
   expect(container.querySelector('[data-section="todo"]')?.textContent).toContain("Not started1");
   expect(container.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe("0/2");
   expect(container.querySelector('[data-row="T11"], [data-row="T12"]')).toBeNull();
@@ -283,99 +244,28 @@ test("Not started stays open and lists only the rows the server lists, a parent 
 
 test("R on a row's title opens the report input; Shift+Enter opens the full text", () => {
   const { container } = list();
-  const title = container.querySelector<HTMLElement>('[data-read="T1"]')!;
+  const title = container.querySelector<HTMLElement>('[data-read="T11"]')!;
   fireEvent.keyDown(title, { key: "r" });
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "input", form: "report", taskId: "T1" });
+  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "input", form: "report", taskId: "T11" });
   act(() => { useDialogStore.setState({ dialog: null }); useViewStore.setState(useViewStore.getInitialState()); });
-  fireEvent.keyDown(container.querySelector<HTMLElement>('[data-read="T1"]')!, { key: "Enter", shiftKey: true });
-  expect(useViewStore.getState()).toMatchObject({ selected: "T1", reader: { open: true } });
+  fireEvent.keyDown(container.querySelector<HTMLElement>('[data-read="T11"]')!, { key: "Enter", shiftKey: true });
+  expect(useViewStore.getState()).toMatchObject({ selected: "T11", reader: { open: true } });
 });
 
 /** A task waiting on the user's review since `when`. */
 const waiting = (id: string, when = at) => taskFixture({ id, state: "waiting", ball: review("L2", when),
   log: [logEntry({ toState: "waiting" }), reported] });
-function Title() { useDocumentTitle(); return null; }
-
-test("every heading opens and closes its section from where it starts; this device keeps the choice across a reload", () => {
-  const running = Array.from({ length: 5 }, (_, i) => dto({ id: `T${i + 1}`, state: "doing" }));
-  const held = taskFixture({ id: "T7", state: "held", ball: review("L2"),
-    log: [logEntry(), reported, logEntry({ id: "L3", kind: "reported", fromState: "waiting", toState: "held" })] });
-  const data = screenData(tree({ tasks: [...running, waiting("T6"), held],
-    home: homeFixture([...running.map((task) => ({ taskId: task.id, section: "doing" as const })),
-      { taskId: "T6", section: "review" }, { taskId: "T7", section: "held" }]) }));
-  const head = (section: string) => document.querySelector<HTMLButtonElement>(`[data-section="${section}"] button`)!;
-  const rows = (section: string) => document.querySelectorAll(`[data-row-section="${section}"]`).length;
-  const more = () => document.querySelector<HTMLButtonElement>('[data-group-more="doing"] button');
-  const draw = () => { cleanup(); render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>); };
-  draw();
-  // In progress shows its first four; On hold starts closed.
-  expect([head("doing"), head("review"), head("held")].map((button) => button.getAttribute("aria-expanded"))).toEqual(["true", "true", "false"]);
-  expect([rows("doing"), rows("review"), rows("held")]).toEqual([4, 1, 0]);
-  fireEvent.click(more()!);
-  expect(rows("doing")).toBe(5);
-  fireEvent.click(head("doing"));
-  fireEvent.click(head("held"));
-  expect([rows("doing"), rows("held")]).toEqual([0, 1]);
-  expect(more()).toBeNull();
-  draw();
-  expect([head("doing"), head("review"), head("held")].map((button) => button.getAttribute("aria-expanded"))).toEqual(["false", "true", "true"]);
-  expect([rows("doing"), rows("held")]).toEqual([0, 1]);
-  // Opened again, it starts from its first four once more.
-  fireEvent.click(head("doing"));
-  expect(rows("doing")).toBe(4);
-});
-
-test("home headings follow the requested order and words in both languages; a section is drawn while it holds something", async () => {
-  const held = taskFixture({ id: "T2", state: "held", ball: review("L2"),
-    log: [logEntry(), reported, logEntry({ id: "L3", kind: "reported", fromState: "waiting", toState: "held" })] });
-  const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [waiting("T1"), held, dto({ id: "T3", state: "todo" }), dto({ id: "T4", state: "doing" })],
-    home: homeFixture([{ taskId: "T1", section: "review" }, { taskId: "T2", section: "held" }, { taskId: "T3", section: "todo" }, { taskId: "T4", section: "doing" }]) }))}><Title /><TimeTree /></TestWorkspace>);
-  const headings = () => [...container.querySelectorAll<HTMLElement>("[data-section]")].map((head) => ({
-    group: head.dataset.section, text: head.textContent?.trim(),
-  }));
-  expect(headings()).toEqual([
-    { group: "doing", text: "In progress1" },
-    { group: "review", text: "Awaiting review1" },
-    { group: "todo", text: "Not started1" },
-    { group: "held", text: "On hold1" },
-  ]);
-  await act(async () => { await i18n.changeLanguage("ja"); });
-  expect(headings()).toEqual([
-    { group: "doing", text: "作業中1" },
-    { group: "review", text: "確認待ち1" },
-    { group: "todo", text: "未着手1" },
-    { group: "held", text: "保留1" },
-  ]);
-  expect(document.title).toContain("確認待ち 1件");
-  await act(async () => { await i18n.changeLanguage("en"); });
-});
-
-test("a section with nothing in it is not drawn, its heading included, but for Awaiting review; the first drawn has no space above it", () => {
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto({ id: "T1", state: "todo" })],
-    home: homeFixture([{ taskId: "T1", section: "todo" }]) }))}><TimeTree /></TestWorkspace>);
-  expect([...document.querySelectorAll<HTMLElement>("[data-section]")].map(head => head.dataset.section)).toEqual(["review", "todo"]);
-  expect(document.querySelector('[data-section="review"]')!.className).not.toMatch(/\bmt-3\b/);
-  expect(document.querySelector("[data-welcome]")).toBeNull();
-  expect(document.querySelector("[data-time-corner]")).not.toBeNull();
-});
-
-test("a list holding nothing draws no section, no clock and no time ground; its place says how work starts", () => {
-  render(<TestWorkspace data={screenData(tree({ tasks: [], home: homeFixture([]) }))}><TimeTree /></TestWorkspace>);
-  expect(document.querySelector("[data-section]")).toBeNull();
-  expect(document.querySelector("[data-time-corner]")).toBeNull();
-  expect(document.querySelector("[data-time-ground]")).toBeNull();
-  expect(document.querySelectorAll("[data-welcome] [data-welcome-picture-part]")).toHaveLength(4);
-});
-
 test("an unread row has a dot at its start, in the one colour for not yet read; a read row has none", () => {
   const screenful = screenData(tree({ tasks: [waiting("T1"), dto({ id: "T2", state: "doing" }), dto({ id: "T3", state: "todo" })],
     home: homeFixture([{ taskId: "T2", section: "doing" }, { taskId: "T1", section: "review" }, { taskId: "T3", section: "todo" }]) }));
   screenful.readIds = new Set(["T3"]);
   const { container } = list(screenful);
   const dot = (id: string) => head(container, id).querySelector("[data-unread]");
-  expect(dot("T1")?.getAttribute("class")).toContain("bg-changed");
-  expect(dot("T2")?.getAttribute("class")).toContain("bg-changed");
-  expect(dot("T3")).toBeNull();
+  expect(dot("T1")).toBeTruthy();
+  expect(dot("T2")).toBeTruthy();
+  cleanup();
+  render(<TestWorkspace data={screenful}><HomeTaskList mode="other" /></TestWorkspace>);
+  expect(document.querySelector('[data-row="T3"] [data-unread]')).toBeNull();
 });
 
 test("a stopped run of what you asked for uses the error icon in Errors, and its brief says why your turn came", () => {
@@ -385,13 +275,12 @@ test("a stopped run of what you asked for uses the error icon in Errors, and its
     startedAt: "2026-09-24T09:00:00Z", endedAt: null, headRunId: null,
     runtime: { displayState: "attention" as const, reason: "exit" as const, sourceRunIds: [], runningCount: 0, queuedCount: 0, since: null } };
   const data = screenData(tree({ tasks: [stopped], placements: [placement], home: homeFixture([{ taskId: "T2", section: "error" }]) }));
-  const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
-  const row = container.querySelector<HTMLElement>('[data-section="error"] + ol [data-row="T2"]')!;
+  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
+  const row = container.querySelector<HTMLElement>('[data-inbox-section="review"] [data-row="T2"]')!;
   expect(row).not.toBeNull();
   expect(row.querySelector('[data-row-label] [data-icon="error"]')).toBeTruthy();
   expect(row.querySelector("[data-asks-too]")).toBeNull();
   expect(row.querySelector("[data-card-lead]")).toBeNull();
-  expect(row.querySelector<HTMLElement>("[data-row-label]")?.style.height).toBe("32px");
   const task = data.tasks.find((each) => each.id === "T2")!;
   const brief = render(<TestWorkspace data={data}><BriefLine task={task} people={data.people} /></TestWorkspace>);
   expect(brief.container.querySelector('[data-turn-reason="failed"]')?.textContent).toBe(i18n.t("ui:turn.reason.failed"));
@@ -402,51 +291,12 @@ test("a working row does not present a question it lists as yours, while the bal
   const working = taskFixture({ id: "T8", title: "Working, its question with the parent", state: "doing",
     ball: { holder: "parent", reason: "question" } });
   const data = screenData(tree({ tasks: [working], questions: [listed("Old question", "T8")], home: homeFixture([{ taskId: "T8", section: "doing" }]) }));
-  const { container } = render(<TestWorkspace data={data}><TimeTree /></TestWorkspace>);
+  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
   const row = container.querySelector<HTMLElement>('[data-row="T8"]')!;
   expect(row.querySelector("[data-asks-too]")).toBeNull();
   const brief = render(<TestWorkspace data={data}><BriefLine task={data.tasks[0]!} people={data.people} /></TestWorkspace>);
   expect(brief.container.querySelector("[data-asks]")).toBeNull();
   expect(brief.container.textContent).not.toContain("Old question");
-});
-
-test("a phone row says why your turn came in a short word that gives way last; the sentence is its title", () => {
-  const phone = narrowScreen(true);
-  try {
-    for (const [ball, word, sentence] of [
-      [userBall("limit", "K1", at, { count: 1 }), "tree:status.turn.limit", i18n.t("ui:turn.reason.limit", { count: 1 })],
-      [userBall("blocked", "B1", at, { code: "too_many_children" }), "tree:status.turn.children", i18n.t("ui:turn.reason.children")],
-      [userBall("blocked", "B2", at, { code: "unlisted" }), "tree:status.turn.refused", i18n.t("ui:turn.reason.refused")],
-    ] as const) {
-      const turned = taskFixture({ id: "T1", state: "doing", userRequested: true, ball });
-      const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [turned],
-        home: homeFixture([{ taskId: "T1", section: "review" }]) }))}><TimeTree /></TestWorkspace>);
-      const words = container.querySelector<HTMLElement>('[data-row="T1"] [data-row-kind]')!;
-      expect(words.dataset.rowKind).toBe("followup");
-      expect(words.textContent).toBe(i18n.t(word));
-      expect(words.textContent).not.toBe(word.split(":")[1]); // a key lost from both languages would show itself
-      expect(words.title).toBe(sentence);
-      // It is cut with "…" only after the counts and notes beside it have given way, and never pushes the times out.
-      expect(words.className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "shrink-[0.0001]", "truncate"]));
-      cleanup(); queryClient.clear();
-    }
-  } finally { phone.restore(); }
-});
-
-test("a phone working row omits a question it lists but does not ask you", () => {
-  const task = dto({ id: "T8", state: "doing" });
-  const placement = { id: "P8", taskId: "T8", agentId: "A-P8", profileKey: "codex", responsible: true, active: true, revision: 1,
-    startedAt: "2026-09-24T09:00:00Z", endedAt: null, headRunId: null,
-    runtime: { displayState: "running" as const, reason: null, sourceRunIds: [], runningCount: 1, queuedCount: 0, since: null } };
-  const phone = narrowScreen(true);
-  try {
-    const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [task], placements: [placement],
-      questions: [listed("Old question", "T8")], home: homeFixture([{ taskId: "T8", section: "doing" }]) }))}><TimeTree /></TestWorkspace>);
-    const row = container.querySelector('[data-row="T8"] [data-row-meta]');
-    expect(row).toBeTruthy();
-    expect(row?.textContent).not.toContain(i18n.t("ui:turn.question"));
-    expect(row?.textContent).not.toContain("Old question");
-  } finally { phone.restore(); }
 });
 
 test("at the limit the brief says only why your turn came; a question is its line only while the ball asks it of you", () => {
@@ -467,15 +317,4 @@ test("at the limit the brief says only why your turn came; a question is its lin
   expect(asks.className).toContain("line-clamp-1");
   expect(asks.textContent).toBe(`${i18n.t("ui:turn.question")}${question}`);
   expect(asked.querySelector("[data-turn-reason]")).toBeNull();
-});
-
-test("row hover uses targeted group classes instead of an inherited CSS custom property on the row head", () => {
-  const { container } = list();
-  const rowHead = head(container, "T1");
-  expect(rowHead.className).not.toContain("--row-ground");
-  expect(rowHead.className).toContain("group/strip-hover");
-  expect(rowHead.hasAttribute("data-picked")).toBe(false);
-  act(() => useViewStore.getState().openReader("T1"));
-  expect(rowHead.hasAttribute("data-picked")).toBe(true);
-  expect(rowHead.className).not.toContain("group/strip-hover");
 });

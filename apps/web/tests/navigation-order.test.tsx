@@ -5,28 +5,30 @@
  * answer) not at all once the reader has closed. A person's own Back meanwhile stands over all of it. The cases run
  * with the browser's finished told after its popstate and before it.
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync,readdirSync,statSync } from "node:fs";
 import { join } from "node:path";
-import { beforeAll, beforeEach, afterEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { beforeAll,beforeEach,afterEach,expect,test,vi } from "vitest";
+import { act,cleanup,fireEvent,render } from "@testing-library/react";
 import { useState } from "react";
 import { startI18n } from "@alpacawork/i18n";
-import { openScreenLink, useUrlBootstrap } from "../src/state/bootstrap";
-import { closeImage, closeReaderStep } from "../src/state/history-step";
-import { followReference, readerBack } from "../src/state/reader-position";
+import { openScreenLink,useUrlBootstrap } from "../src/state/bootstrap";
+import { closeImage,closeReaderStep } from "../src/state/history-step";
+import { followReference,readerBack } from "../src/state/reader-position";
 import { useCloseOnBack } from "../src/lib/close-on-back";
-import { navigate, readerNow } from "../src/lib/history";
+import { navigate,readerNow } from "../src/lib/history";
 import { useEveryTaskIndex } from "../src/data/queries";
-import { awaitedTask, useViewStore } from "../src/state/view-store";
-import { applyTimeViewUrl, useTimeView } from "../src/state/time-view";
+import { awaitedTask,useViewStore } from "../src/state/view-store";
+import { useHistoryEvent } from "../src/state/history-event";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { Workbench } from "../src/features/shell/Workbench";
 import { useDialogStore } from "../src/state/dialog-store";
 import { openInput } from "../src/state/open-input";
-import { TestWorkspace, at, dto, historyFixture, homeFixture, logEntry, narrowScreen, screenData, searchAnswer, seedSearch, taskFixture, tree, userBall,
-  viewsOf } from "./fixtures";
-import { fakeNavigation, sessionHistory } from "./navigation-fake";
+import {
+TestWorkspace,at,dto,homeFixture,logEntry,narrowScreen,screenData,seedSearch,taskFixture,tree,userBall,
+viewsOf
+} from "./fixtures";
+import { fakeNavigation,sessionHistory } from "./navigation-fake";
 
 let transientOpen = false;
 let setTransient: (open: boolean) => void;
@@ -64,8 +66,7 @@ beforeAll(() => startI18n());
 beforeEach(() => {
   queryClient.clear(); localStorage.clear(); history.replaceState(null, "", "/");
   useViewStore.setState(useViewStore.getInitialState()); useDialogStore.setState({ dialog: null });
-  applyTimeViewUrl();
-  useTimeView.setState({ picked: null, hovered: null });
+  useHistoryEvent.setState({ picked: null, hovered: null });
   sessionHistory(); navigation = fakeNavigation({ held: true });
 });
 afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -119,17 +120,6 @@ test("× and then the search typed on: the list with the search, the reader not 
   await arrive();
   expect(param("q")).toBe("find");
   expect(useViewStore.getState().reader.open).toBe(false); settled();
-});
-
-test("× and then another task and the time strips: the URL, the screen and the saved setting say the same", async () => {
-  history.replaceState(null, "", "/?strip=off"); await mount();
-  act(() => closeReaderStep()); await open("T3");
-  act(() => useTimeView.getState().setStrips(true)); await flush();
-  await arrive();
-  expect(param("task")).toBe("T3");
-  expect(param("strip")).toBe("on");
-  expect(useTimeView.getState().strips).toBe(true);
-  expect(localStorage.getItem("alpacawork.screen.strip")).toBe("on");
 });
 
 test("× and then what acts on the reader as it was (×, Back, its row, a tab, the move on after an answer): nothing, the list stands", async () => {

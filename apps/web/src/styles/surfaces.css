@@ -1,9 +1,3 @@
-/* Keep the compact search field in front of an overlapping reader without narrowing the list underneath it.
-   The list's right inset has 36px beyond its reservation; the reader's right gap is 12px. */
-[data-page][data-docked] [data-search-row] {
-  padding-inline-end: max(0px, calc(var(--window-fit) - var(--window-reserve) - 24px));
-}
-
 /* The screen's edges: how far in from each edge of the screen the strips a phone keeps for itself reach (an iPhone's
  * home indicator, a notch or island in landscape, Android's gesture bar; the page covers them, index.html). This is the
  * one place that reads them: what stands against an edge of the screen keeps its content that far in, and its ground
@@ -94,7 +88,6 @@ html:has([data-reader-sheet-close]) [data-reader-mode="sheet"] :is([data-reader-
   --coordinator-dock: initial;
   --window-fit: initial;
   --window-reserve: initial;
-  --strip-hidden: initial;
 }
 /* Placement belongs to the surface consuming it. Its changing dimensions are not inherited by the thread,
    report text or editor descendants. Editor room is written directly on the scrolling editor. */

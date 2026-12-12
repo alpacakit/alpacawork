@@ -15,9 +15,9 @@ import { NARROW_QUERY, openingPane, readerOn, readerPlace, readerShows, screenNa
 import { belowSurface, currentEntry, isStep, isTurnSequenceNavigation, stepEntry, surfacesOf, writeStep } from "./history-step";
 import { carryReaderPosition, leavePlace, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
-import { addressesIn, screenSettings, setUrlValue, urlValue } from "./screen-settings";
-import { applyTimeViewUrl, useTimeView } from "./time-view";
-import { attachScreen, navigate, onPersonMove, replaceStep, showScreen, type Write } from "@/lib/history";
+import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
+import { useHistoryEvent } from "./history-event";
+import { attachScreen, navigate, onPersonMove, showScreen, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
 import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
 
@@ -280,7 +280,7 @@ export function useUrlBootstrap(index: TaskIndex) {
       if (!search.navigationReady && search.queryEditedBeforeNavigation) navigation.query = search.query;
       whileShowingEntry(() => useViewStore.getState().applyNavigation(navigation, whole));
       // A link to a row jumps to it as a time mark does; Back to a reference instead returns to where the reader left.
-      if (navigation.task && navigation.event && !readerHistoryPosition(navigation.task)) useTimeView.getState().pick(navigation.task, navigation.event);
+      if (navigation.task && navigation.event && !readerHistoryPosition(navigation.task)) useHistoryEvent.getState().pick(navigation.task, navigation.event);
       return navigation;
     };
     const applyUrl = () => {
@@ -302,21 +302,11 @@ export function useUrlBootstrap(index: TaskIndex) {
       rememberNavigation(root, canonical, !!navigation.taskAddress);
     };
     /** Where the browser is, shown: Back, Forward, the page's own move there, a link to a state of the screen. */
-    const show = (from?: URL) => {
+    const show = () => {
       resume?.cancel();
       // A browser history step is a new navigation. A search edit made while
       // the previous entry was unresolved belongs to that entry alone.
       useViewStore.setState({ queryEditedBeforeNavigation: false });
-      // Folding away a surface keeps the current timeline settings as the list comes back into view.
-      if (from) {
-        const url = new URL(location.href);
-        for (const key of Object.keys(screenSettings)) {
-          const value = from.searchParams.get(key);
-          if (value === null) url.searchParams.delete(key); else url.searchParams.set(key, value);
-        }
-        if (url.href !== location.href) replaceStep(history.state, url);
-      }
-      applyTimeViewUrl();
       applyUrl();
     };
     /**
@@ -376,7 +366,6 @@ export function useUrlBootstrap(index: TaskIndex) {
     } else applyUrl();
     const showLink = (url: URL, whole?: boolean) => {
       linkTarget = url;
-      applyTimeViewUrl(url);
       showNavigation(url, { fresh: true, whole });
     };
     showAt = showLink;
@@ -385,8 +374,7 @@ export function useUrlBootstrap(index: TaskIndex) {
     // A place noted on the step left and not yet kept is that step's, not the one shown now's, even where both show the
     // same place. The page's own steps keep it first (`readerBack`, `change`).
     const offPersonMove = onPersonMove(noteReaderPlace);
-    const stopSettings = Object.values(screenSettings).map(setting => setting.subscribe(() => navigate(show)));
-    return () => { live = false; resume?.stop(); detach(); offPersonMove(); stopSettings.forEach(stop => stop()); if (showAt === showLink) showAt = null; refresh.current = () => {}; };
+    return () => { live = false; resume?.stop(); detach(); offPersonMove(); if (showAt === showLink) showAt = null; refresh.current = () => {}; };
   }, []);
   // The opened task's view and files, as the reader reads them: once they arrive, a tab or path they do not show is repaired.
   const opened = useViewStore(readerShows);

@@ -138,8 +138,8 @@ export async function open(page: Page, runtime: Runtime, search = "") {
   await page.goto(`${runtime.origin}/${search}`);
   expect((await feed).status()).toBe(200);
   // The sample's only project names the list.
-  await expect(page.getByRole('heading', { name: SAMPLE_PROJECT.title, level: 1 })).toBeVisible();
-  await expect(page.locator(params.get('q')?.trim() ? '[data-result-list]' : '[data-time-tree]')).toBeAttached();
+  if (!params.get('q')?.trim()) await expect(page.locator('h1').filter({ hasText: SAMPLE_PROJECT.title })).toBeVisible();
+  await expect(page.locator(params.get('q')?.trim() ? '[data-result-list]' : '[data-inbox-task-list]')).toBeAttached();
   await expect(page.locator("[data-workspace-notice]")).toHaveCount(0);
   await expect(page.locator('[data-progress-line="offline"]')).toHaveCount(0);
   if (scene) await openScene(page, scene);

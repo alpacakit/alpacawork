@@ -1,9 +1,6 @@
 import { deviceValue } from "@/lib/device-storage";
 import { navigate, replaceStep } from "@/lib/history";
 
-/** One vocabulary for shareable URL state and settings kept on this device. */
-/** On a narrow screen the time strips are under the rows only when asked for (Time); a wide one always has them. */
-const STRIP_OPTIONS = ["off", "on"] as const;
 /** Docked reader geometry: used both when saving a drag and when fitting the current viewport.
  * A smaller screen only fits the view; it does not overwrite the saved preference.
  */
@@ -31,45 +28,7 @@ export const readerWidthBeside = (viewport: number, least: number) => Math.max(R
 export function fitReaderWidth(width: number | null, viewport: number): number {
   return Math.max(READER_MIN_WIDTH, Math.min(width ?? Math.min(viewport * 0.38, 720), maxDockedReaderWidth(viewport)));
 }
-/** The list's title column where the list is narrow (TimeTree), kept as it is however wide the reader grows. */
-export const TITLE_COLUMN_TIGHT = 330;
-/**
- * The list's title column for a list `sheet` wide: tight under 900px; past it a third of the list, so a title of
- * everyday length is read whole, never under 360px and never over 480px, where the time would lose its room to a title.
- */
-export const titleColumnWidth = (sheet: number) =>
-  sheet < 900 ? TITLE_COLUMN_TIGHT : Math.min(480, Math.max(360, Math.round(sheet * 0.34)));
-/**
- * The In progress rows' speed column at the title column's end (token-speed): a number and the minute's bars, or the
- * number alone. Its width is its number's slot, the gap and the bars, and the room before the time: nothing left over.
- */
 export const SPEED_LANE = 92;
-const COMPACT_LANE = 40;
-/** The time strip the speed column leaves beside the titles: now, the reports expected after it and a little before. */
-const STRIP_FLOOR = 160;
-/**
- * The title column and the speed column of a list `sheet` wide; the time strip has the rest. The speed column is the
- * widest that leaves the strip its floor: the strip gives up its room first, then the bars go, then the number.
- */
-export function listColumns(sheet: number) {
-  const title = titleColumnWidth(sheet);
-  return { title, lane: [SPEED_LANE, COMPACT_LANE].find((lane) => sheet - title - lane >= STRIP_FLOOR) ?? 0 };
-}
-/** The list's insets around them: 24px at its left, 36px between it and the reader (Workbench). */
-const LEAST_LIST_WIDTH = 24 + TITLE_COLUMN_TIGHT + SPEED_LANE + STRIP_FLOOR + 36;
-/**
- * The list gives the reader its width until it is down to its titles, the speed's bars and the least strip; a wider reader overlaps
- * it. On a screen too narrow for that, the reader still has what the docking boundary leaves it beside the list.
- */
-export const readerListReservation = (width: number, viewport: number) =>
-  Math.min(width, Math.max(MIN_WORKSPACE_WIDTH, viewport - LEAST_LIST_WIDTH));
-/**
- * Until the reader is half the screen, the list's time strip is squeezed into what is left of it. What the list gives
- * past that hides the strip's oldest part instead: the strip keeps the scale it had there, so now and the reports
- * expected after it stay in sight.
- */
-export const stripHidden = (width: number, viewport: number) =>
-  readerListReservation(width, viewport) - Math.min(width, Math.max(MIN_WORKSPACE_WIDTH, viewport * 0.5));
 /** Crossing the docked limit with the handle uses the same full-width state as the header button. */
 export function draggedReaderWidth(clientX: number, viewport: number): number | "full" {
   const requested = Math.round(viewport - windowMargin("right") - clientX);
@@ -96,32 +55,7 @@ export function holdReaderEdge(held: boolean) {
   letGo = requestAnimationFrame(() => { letGo = requestAnimationFrame(() => readerEdgeHeld.set(false)); });
 }
 
-export const DEFAULT_TIMELINE_VIEW_MS = 10 * 60_000;
-const SCREEN_KEYS = {
-  strip: { storage: true, default: "off", valid: (v: string) => STRIP_OPTIONS.some((each) => each === v) },
-  width: { storage: false },
-  zoom: { storage: true, default: String(DEFAULT_TIMELINE_VIEW_MS), valid: (v: string) => v === "all" || /^\d+$/.test(v) && Number.isSafeInteger(Number(v)) && Number(v) >= 60_000 },
-  project: { storage: false }, task: { storage: false }, tab: { storage: false }, path: { storage: false },
-  q: { storage: false }, set: { storage: false }, event: { storage: false }, image: { storage: false },
-  view: { storage: false },
-  theme: { storage: false }, settings: { storage: false },
-  // The face shown and what is open on it (features/automations/place.ts, features/analysis/place.ts).
-  trigger: { storage: false }, from: { storage: false }, to: { storage: false }, by: { storage: false },
-  hook: { storage: false }, condition: { storage: false }, action: { storage: false }, result: { storage: false },
-  face: { storage: false }, automation: { storage: false }, automationTab: { storage: false }, automations: { storage: false },
-  look: { storage: false }, span: { storage: false }, list: { storage: false },
-  measure: { storage: false }, group: { storage: false }, member: { storage: false }, bin: { storage: false },
-  model: { storage: false }, effort: { storage: false },
-  card: { storage: false },
-} as const;
-type ScreenKey = keyof typeof SCREEN_KEYS;
-type SettingKey = { [K in ScreenKey]: typeof SCREEN_KEYS[K] extends { storage: true } ? K : never }[ScreenKey];
-
-const setting = (key: SettingKey) => {
-  const rule = SCREEN_KEYS[key];
-  return deviceValue(`alpacawork.screen.${key}`, { read: (raw) => rule.valid(raw) ? raw : null, write: String }, rule.default as string);
-};
-export const screenSettings = { strip: setting("strip"), zoom: setting("zoom") };
+type ScreenKey = "width" | "project" | "task" | "tab" | "path" | "q" | "set" | "event" | "image" | "view" | "theme" | "settings" | "trigger" | "from" | "to" | "by" | "hook" | "condition" | "action" | "result" | "face" | "automation" | "automationTab" | "automations" | "look" | "span" | "list" | "measure" | "group" | "member" | "bin" | "model" | "effort" | "card";
 
 /** Last requested partial width in px. URL mode and viewport constraints never write this preference. */
 export const readerWidth = deviceValue<number | null>("alpacawork.screen.width", {
@@ -146,18 +80,4 @@ export function screenLink(values: Partial<Record<ScreenKey, string>>): string {
 /** Writes one value over the current step, in turn with every other change of the URL (lib/history.ts). */
 export function writeUrlValue(key: ScreenKey, value: string | null) {
   navigate(() => replaceStep(history.state, setUrlValue(key, value)));
-}
-
-export function readSetting<K extends SettingKey>(key: K, url = new URL(location.href)): string {
-  const rule = SCREEN_KEYS[key];
-  const fromUrl = urlValue(key, url);
-  const candidate = fromUrl !== null ? fromUrl : screenSettings[key].get();
-  const value = candidate !== null && rule.valid(candidate) ? candidate : rule.default;
-  return value;
-}
-export function writeSetting(key: SettingKey, value: string | null) {
-  const rule = SCREEN_KEYS[key];
-  const valid = value !== null && rule.valid(value) ? value : null;
-  if (valid === null) screenSettings[key].remove(); else screenSettings[key].set(valid);
-  writeUrlValue(key, valid);
 }

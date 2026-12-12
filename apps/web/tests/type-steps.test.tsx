@@ -1,6 +1,6 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync,readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe,expect,it } from "vitest";
 import { stylesheet } from "./stylesheet";
 
 const src = fileURLToPath(new URL("../src/", `file://${__filename}`));
@@ -35,7 +35,6 @@ export function ownType(text: string): string[] {
  */
 const OWN = new Map([
   ["features/coordinator/label-style.ts", ["leading-none"]],
-  ["features/tree/TimeTree.tsx", ["leading-none"]],
   ["features/reader/TaskMedia.tsx", ["leading-none"]],
   ["features/reader/turns/TurnFlow.tsx", ["leading-none"]],
 ]);

@@ -1,19 +1,19 @@
 import type { StartOrderDTO } from "@alpacawork/contract";
-import { useReaderPanel, forgetPanelPositions } from "../src/features/reader/reader-panel";
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { useReaderPanel,forgetPanelPositions } from "../src/features/reader/reader-panel";
+import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
 import { useState } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { startI18n, i18n } from "@alpacawork/i18n";
-import { Reader, readerBox } from "../src/features/reader/Reader";
+import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-library/react";
+import { startI18n,i18n } from "@alpacawork/i18n";
+import { Reader,readerBox } from "../src/features/reader/Reader";
 import { useViewStore } from "../src/state/view-store";
 import { useBar } from "../src/state/bar";
 import { useDialogStore } from "../src/state/dialog-store";
 import { indexTasks } from "../src/domain/tasks";
 import type { Task } from "../src/data/types";
-import { branchOpen, familyRoot, familyShape, familySize, FAMILY_LEVEL_CAP, forgetFamilyShapes, hasChildren, openOn, shownChildren } from "../src/features/reader/family";
-import { Dialog, DialogContent, DialogHeading } from "../src/components/ui/dialog";
-import { TestWorkspace, at, userBall, dto, homeFixture, narrowScreen, screenData, tree } from "./fixtures";
-import { TimeTree } from "../src/features/tree/TimeTree";
+import { branchOpen,familyRoot,familyShape,familySize,FAMILY_LEVEL_CAP,forgetFamilyShapes,hasChildren,openOn,shownChildren } from "../src/features/reader/family";
+import { Dialog,DialogContent,DialogHeading } from "../src/components/ui/dialog";
+import { TestWorkspace,at,userBall,dto,homeFixture,narrowScreen,screenData,tree } from "./fixtures";
+import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { FamilyTree } from "../src/features/reader/FamilyTree";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
@@ -519,10 +519,11 @@ test("a task has the same mark in the list as in the task tree: idle work waits,
   const data = () => screenData(tree({ tasks, balls: { T3: userBall("limit", "Llimit", at, { count: 1 }) },
     home: homeFixture([{ taskId: "T1", section: "awaited" }, { taskId: "T3", section: "error" }]) }));
   const listData = data();
-  const list = render(<TestWorkspace data={listData}><TimeTree /></TestWorkspace>);
-  fireEvent.click(list.container.querySelector('[data-section="awaited"] button')!);
+  const list = render(<TestWorkspace data={listData}><HomeTaskList mode="inbox" /></TestWorkspace>);
   const listed = (id: string) => document.querySelector(`[data-row="${id}"] [data-row-label] [data-icon]`)?.getAttribute("data-icon");
-  expect([listed("T1"), listed("T3")]).toEqual(["pause", "error"]);
+  expect(listed("T3")).toBe("error");
+  list.rerender(<TestWorkspace data={listData}><HomeTaskList mode="other" /></TestWorkspace>);
+  expect(listed("T1")).toBe("pause");
   list.unmount();
   open("T1", data());
   fireEvent.click(entry());

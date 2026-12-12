@@ -59,7 +59,7 @@ import { reportCopy, taskCopy, textClip } from "@/lib/clipboard";
 import { finishedBy } from "@/domain/tasks";
 import { eventKey, logKey, type HistoryEvent } from "@/domain/history";
 import { duration, reducedMotion, useFadeIn, useListMotion } from "@/lib/motion";
-import { useTimeView } from "@/state/time-view";
+import { useHistoryEvent } from "@/state/history-event";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { MarkdownBody, type GalleryImage, type ReadGallery, type MarkdownTask } from "./MarkdownBody";
@@ -218,7 +218,7 @@ type FeedBodyProps = FeedProps & {
 const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, first, checklistBar = true, history, historyRead, historyQuery, heldPages, pages, offline }: FeedBodyProps) {
   const { t } = useTranslation("reader");
   const words = useFeedWordSet();
-  const picked = useTimeView(state => state.picked?.taskId === task.id ? state.picked.key : null);
+  const picked = useHistoryEvent(state => state.picked?.taskId === task.id ? state.picked.key : null);
   const imageId = useViewStore(state => state.image);
   // Every row opens and closes on its own, a report's card as any other: pressed or named rows, each until pressed again.
   // They are kept in the step with where the reader stands (reader-position's rows), so the step shown again
@@ -640,7 +640,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
           if (box) {
             // Its row is there once the turn's work is read and open; until then, and where it is none of its rows, the work itself.
             const inside = () => box.querySelector<HTMLElement>(place ? place.request ? `[data-turn-job="${CSS.escape(place.request)}"]` : `[data-turn-run="${CSS.escape(place.run ?? "")}"]` : `[data-turn-record="${CSS.escape(lit)}"]`);
-            const arrive = (at: HTMLElement | null) => { scrollReport(at ?? box, "start", () => { if (at) lightRow(at); landed(); }); useTimeView.getState().pick(task.id, null); };
+            const arrive = (at: HTMLElement | null) => { scrollReport(at ?? box, "start", () => { if (at) lightRow(at); landed(); }); useHistoryEvent.getState().pick(task.id, null); };
             const began = performance.now();
             const look = () => {
               const at = inside();
@@ -659,14 +659,14 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
           // Its words are read from their start: the slip's head, or the record's own words within it.
           if (destination) scrollReport(destination, questionJump || slip ? "start" : "center", slip ? () => { lightRow(slip); landed(); } : landed);
           else landed();
-          useTimeView.getState().pick(task.id, null);
+          useHistoryEvent.getState().pick(task.id, null);
         }, reducedMotion() ? 0 : duration("base"));
       });
       return () => { cancelAnimationFrame(frame); clearTimeout(scrollTimer); };
     }
     // A failed read waits for the column's retry button; the jump stays, so a retry that succeeds still lands it.
     if (historySearch === "older") void history.fetchNextPage();
-    else if (historySearch === "end" && picked) useTimeView.getState().pick(task.id, null);
+    else if (historySearch === "end" && picked) useHistoryEvent.getState().pick(task.id, null);
   }, [picked, event, addressedRow, addressedTurn, reports, told, task.id, historySearch, history.hasNextPage, history.data, history.fetchNextPage]);
   useEffect(() => {
     if (!flash?.landed) return;
@@ -1157,11 +1157,11 @@ function WorkingSince({ from }: { from: string }) {
  */
 const HistoryItem = memo(function HistoryItem({ row, hands, pressed, flash, ...props }: RowProps & RowPlace & { pressed: boolean; flash: boolean }) {
   const report = row.report, taskId = props.task.id;
-  const hovered = useTimeView(state => state.hovered?.taskId === taskId && state.hovered.key === row.key);
+  const hovered = useHistoryEvent(state => state.hovered?.taskId === taskId && state.hovered.key === row.key);
   // A row is pointed at or jumped to: it is lit (RECORD).
   const pointed = flash || hovered;
   // A record with a mark on the list's line is pointed at there too while the pointer is on it.
-  const point = (on: boolean) => { if (report.mark || report.finish) useTimeView.getState().hover(taskId, on ? row.key : null); };
+  const point = (on: boolean) => { if (report.mark || report.finish) useHistoryEvent.getState().hover(taskId, on ? row.key : null); };
   // The current wait, and the row a jump lands on, say it on their own line and head, not on a line laid over them: in the
   // colour their mark has, full. A mark that says a state keeps that state's colour (RailTime); a plain one has its
   // party's, which a row jumped to takes full as a row pointed at does.

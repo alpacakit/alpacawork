@@ -23,7 +23,7 @@ const reader = (page: Page) => page.locator("[data-sheet] aside[data-reader-mode
 const shown = (page: Page) => reader(page).locator("header [data-reader-task-id]");
 const row = (page: Page, id: string) => page.locator(`[data-read="${id}"]`);
 const top = async (box: Locator) => (await box.boundingBox())!.y;
-const listScroller = (page: Page) => page.locator("[data-time-tree]");
+const listScroller = (page: Page) => page.locator("[data-inbox-task-list]");
 
 async function openList(page: Page, runtime: Parameters<typeof open>[1]) {
   await open(page, runtime, "?");
