@@ -1,0 +1,258 @@
+import { useMemo, useRef } from "react";
+import { useNarrow } from "@/state/view-store";
+import { useTranslation } from "react-i18next";
+import type { TaskChecklistView } from "@alpacawork/contract";
+import { Icon, type IconName } from "@/components/ui/icon";
+import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
+import { useChecklistRead } from "@/features/reader/turns/turn-checks";
+import { cn } from "@/lib/utils";
+import { activateInboxTab, closeInboxTab, openInboxCheck, type InboxTab } from "./state";
+import { IconTip } from "./ui/tooltip";
+import { RegionSkeleton } from "@/components/ui/skeleton";
+import { formatLogTime } from "@/domain/time";
+import { HeadTakes } from "@/features/reader/viewer/Viewer";
+import { iconForFile, useTabFile } from "./side-preview";
+import { labelForFile, useSideTaskData } from "./side-shared";
+import { useReaderRestoration } from "@/features/reader/reading-restoration";
+import { ContextPage } from "@/features/reader/ReportFeed";
+import { TaskStats } from "@/features/reader/turns/TaskStats";
+import { TurnWordsScope } from "@/features/reader/turns/task-facts";
+import { openTaskLink } from "@/state/bootstrap";
+import { CHECK_MARK, CHECK_TONE } from "@/features/reader/turns/Checklist";
+import { ChecklistDetailTab, orderedCheckItems } from "./ChecklistDetailTab";
+
+type OpenTaskData = ReturnType<typeof useSideTaskData>;
+type OpenTask = NonNullable<OpenTaskData["task"]>;
+
+export function OpenItemTabs({ task, tabs, checklist, deliverables, activeTab }: Pick<OpenTaskData, "deliverables"> & {
+  task: OpenTask;
+  tabs: InboxTab[];
+  checklist: TaskChecklistView | undefined;
+  activeTab: InboxTab | null;
+}) {
+  const { t } = useTranslation("ui");
+  const narrow = useNarrow();
+  // Fast map of check items by ID for tab titles & status icons.
+  const checkById = useMemo(() => {
+    const map = new Map<string, { text: string; status: "ok" | "ng" | "unchecked" | "excluded" }>();
+    if (!checklist) return map;
+    for (const group of checklist.groups) {
+      for (const item of group.items) {
+        map.set(item.id, { text: item.text, status: item.status });
+      }
+    }
+    return map;
+  }, [checklist]);
+
+  const firstCheck = useMemo(() => checklist && orderedCheckItems(checklist)[0]?.item, [checklist]);
+  const shownTabs = useMemo(
+    () => (activeTab && !tabs.some((tab) => tab.id === activeTab.id) ? [...tabs, activeTab] : tabs),
+    [tabs, activeTab],
+  );
+
+  return <>
+    {shownTabs.map((tab) => {
+      const isActive = activeTab?.id === tab.id;
+      const shown = isActive && activeTab ? activeTab : tab;
+      let name: string;
+      let icon: IconName;
+      let tone = "text-muted";
+      switch (shown.kind) {
+        case "file":
+          name = labelForFile(deliverables, shown.path);
+          icon = iconForFile(shown.path);
+          break;
+        case "page":
+          name = t(`inbox.page.${shown.page}`);
+          icon = shown.page === "stats" ? "activity" : "file";
+          break;
+        case "checklist": {
+          const check = (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
+          const status = check?.status ?? "unchecked";
+          name = narrow && isActive ? t("inbox.tabs.checklistTab") : (check?.text ?? t("inbox.tabs.checklistTab"));
+          icon = CHECK_MARK[status];
+          tone = CHECK_TONE[status];
+          break;
+        }
+      }
+      const path = shown.kind === "file" ? shown.path : undefined;
+      const closeLabel = t("inbox.tabs.close", { name });
+      return (
+        <div
+          key={shown.id}
+          data-inbox-tab={shown.kind}
+          data-active={isActive || undefined}
+          className="relative flex min-w-0 items-center"
+        >
+          <IconTip label={path ?? name}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => activateInboxTab(task.id, shown)}
+              className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"
+            >
+              <Icon name={icon} className={cn("size-(--inbox-list-icon)", tone)} />
+              <span className="min-w-0 truncate">{name}</span>
+            </button>
+          </IconTip>
+          <IconTip label={closeLabel}>
+            <button
+              type="button"
+              data-inbox-tab-close
+              aria-label={closeLabel}
+              onClick={() => closeInboxTab(task.id, shown.id, activeTab?.id ?? null)}
+              className="flex flex-none cursor-pointer items-center justify-center"
+            >
+              <Icon name="close" className="size-(--inbox-sp-3)" />
+            </button>
+          </IconTip>
+        </div>
+      );
+    })}
+  </>;
+}
+
+export function OpenTaskTabBody({
+  task,
+  detail,
+  deliverables,
+  activeTab,
+  sourceByPath,
+  onShowSource,
+}: Pick<OpenTaskData, "detail" | "deliverables"> & {
+  task: OpenTask;
+  activeTab: InboxTab;
+  sourceByPath: Record<string, boolean>;
+  onShowSource: (path: string, next: boolean) => void;
+}) {
+  if (activeTab.kind === "file") {
+    return (
+      <CenterFileViewer
+        key={`${task.id}:${activeTab.path}`}
+        owner={task.id}
+        path={activeTab.path}
+        tabLabel={labelForFile(deliverables, activeTab.path)}
+        showSource={!!sourceByPath[activeTab.path]}
+        onShowSource={(next) => onShowSource(activeTab.path, next)}
+      />
+    );
+  }
+
+  if (activeTab.kind === "page") {
+    if (activeTab.page === "context") {
+      return detail ? <ContextTab key={task.id} task={detail} /> : <RegionSkeleton shape="reports" />;
+    }
+    return (
+      <div data-widget-page="stats" className="min-h-0 flex-1 overflow-auto">
+        <TurnWordsScope>
+          <TaskStats taskId={task.id} />
+        </TurnWordsScope>
+      </div>
+    );
+  }
+
+  return <OpenTaskChecklistBody task={task} itemId={activeTab.itemId} />;
+}
+
+// Context shares the reader's navigation step and reference restoration, with a fixed tab bar.
+const fixedHeader = () => {};
+function ContextTab({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
+  const content = useRef<HTMLDivElement>(null);
+  const placing = useRef<string | null>(null);
+  const { noteScroll } = useReaderRestoration(content, true, task.id, "about", null, task.id, true, fixedHeader, fixedHeader, placing);
+  return (
+    <div ref={content} data-widget-page="context" data-reader-content className="min-h-0 flex-1 overflow-auto"
+      onScroll={event => noteScroll(event.currentTarget.scrollTop)}>
+      <div className="text-(length:--inbox-fs-ui)/[var(--inbox-lh-ui)]">
+        <ContextPage task={task} onFollow={openTaskLink} />
+      </div>
+    </div>
+  );
+}
+
+function OpenTaskChecklistBody({ task, itemId }: { task: OpenTask; itemId: string }) {
+  const root = useWorkspaceInfo((info) => info.root);
+  const history = useTaskHistory(root, task.id);
+  const lastCheck = history.data?.pages[0]?.checklist;
+  const checkRead = useChecklistRead(task.id, lastCheck);
+
+  return (
+    <ChecklistDetailTab
+      taskId={task.id}
+      projectId={task.projectId}
+      itemId={itemId}
+      list={checkRead.data?.checklist}
+      loading={checkRead.isPending}
+      onPickItem={(nextId) => openInboxCheck(task.id, nextId)}
+    />
+  );
+}
+
+function CenterFileViewer({
+  owner,
+  path,
+  tabLabel,
+  showSource,
+  onShowSource,
+}: {
+  owner: string;
+  path: string;
+  tabLabel: string;
+  showSource: boolean;
+  onShowSource: (source: boolean) => void;
+}) {
+  const { i18n, t } = useTranslation("reader");
+  const { body, file, canToggleSource, takes } = useTabFile(owner, path, showSource);
+  const showPath = path !== tabLabel;
+  const narrow = useNarrow();
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div data-inbox-subbar className="flex flex-none items-center justify-between gap-(--inbox-sp-3)">
+        <div className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)]">
+          {showPath && (
+            <>
+              <Icon name={iconForFile(path)} className="size-(--inbox-list-icon) text-soft" />
+              <IconTip label={path}>
+                <span className="min-w-0 truncate font-mono text-muted">{path}</span>
+              </IconTip>
+            </>
+          )}
+          {file && (
+            <span className="flex-none tabular-nums text-soft">
+              {formatLogTime(file.at, i18n.language)}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-none items-center gap-(--inbox-sp-1)">
+          {canToggleSource && (
+            <div role="group" aria-label={t("viewer.sourceGroup")} className="flex items-center gap-(--inbox-gap-seg)">
+              {([
+                { source: false, icon: "preview", label: t("viewer.rendered") },
+                { source: true, icon: "code", label: t("viewer.source") },
+              ] as const).map(({ source, icon, label }) => (
+                <IconTip key={icon} label={label}>
+                  <button
+                    type="button"
+                    data-inbox-icon-button
+                    aria-label={label}
+                    aria-pressed={showSource === source}
+                    onClick={() => onShowSource(source)}
+                    className="flex cursor-pointer items-center justify-center"
+                  >
+                    <Icon name={icon} className="size-(--inbox-list-icon)" />
+                  </button>
+                </IconTip>
+              ))}
+            </div>
+          )}
+          <HeadTakes takes={takes} words={!narrow} />
+        </div>
+      </div>
+      <div data-inbox-file-scroll className="min-h-0 flex-1 overflow-auto">
+        {body}
+      </div>
+    </div>
+  );
+}

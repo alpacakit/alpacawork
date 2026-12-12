@@ -53,7 +53,7 @@ import { ReadingLine } from "@/features/chrome/ProgressLine";
 import { TurnReason } from "./TurnReason";
 import { ReaderPanel, ReaderPanelSlot } from "./ReaderPanel";
 import { PhoneDetails } from "../inbox/PhoneDetails";
-import { checklistAddress } from "@/domain/viewer-target";
+import { tabFromView } from "../inbox/state";
 import { ReaderEntries } from "./ReaderEntries";
 import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReaderReads } from "./NextQuestion";
 import { ReaderCardContext, useReaderShelf, useShowCard, useSitting, type ReaderCard, type Shelf } from "./next-question";
@@ -152,13 +152,21 @@ function TaskReader({ mode, chrome }: {
   const headerLayer = useRef<HTMLDivElement>(null);
   const sheet = mode === "sheet";
   const [detailsFor, setDetailsFor] = useState<string | null>(null);
-  const checking = useViewStore(state => sheet && !!selected && state.view === checklistAddress(selected));
-  if (detailsFor && (!open || selected !== detailsFor)) setDetailsFor(null);
-  const detailsOpen = sheet && pane === "task" && (checking || (!!detailsFor && detailsFor === selected));
+  const target = useViewStore(state => sheet ? state.view : null);
+  const phoneTab = useMemo(() => sheet ? tabFromView(task?.id, pane, target) : null, [sheet, task?.id, pane, target]);
+  if (detailsFor && (!open || selected !== detailsFor || phoneTab || pane !== "task")) setDetailsFor(null);
+  const detailsOpen = sheet && !!detailsFor && detailsFor === selected && !phoneTab && pane === "task";
+  const phoneItem = phoneTab && phoneTab.kind !== "page" ? phoneTab : null;
+  const phonePlace = detailsOpen ? "details" : phoneItem ? target : null;
   const placing = useRef<string | null>(null);
   const { reset: resetHeader, rebase: rebaseHeader } = useReaderHeaderAway(headerLayer, content, open && sheet,
     `${open}/${task?.id}/${pane}/${shownPath ?? ""}`, placing);
   const { retry: retryReading, noteScroll } = useReaderRestoration(content, open, task?.id, pane, shownPath, detail?.id, viewSettled, resetHeader, setScrolled, placing);
+  useLayoutEffect(() => {
+    if (!sheet) return;
+    content.current?.scrollTo(0, 0);
+    resetHeader();
+  }, [sheet, phonePlace, resetHeader]);
   // Every pane holds a row pressed in it where it was pressed; History's reports are its only rows held besides.
   useReaderReportPosition(content, open ? `${task!.id}/${pane}` : null, placing, rebaseHeader);
   useWheelBack(box, open);
@@ -183,7 +191,7 @@ function TaskReader({ mode, chrome }: {
   // Whether a finger may carry this card sideways (ReaderSwipe): its content then leaves the browser only up and down and
   // pinching. Declared here, on the content that lasts from card to card, so moving on to the next card, or an update
   // of this one, never lets go of it and takes it back: each change of it restyles all the content holds.
-  const swipeable = !completed && !detailsOpen && pane === 'task' && task.state !== 'held';
+  const swipeable = !completed && !phonePlace && pane === 'task' && task.state !== 'held';
   const wide = looksWide(shownPath);
   const header = <ReaderHeader task={task} mode={mode} onFollow={follow} walking={walking} pane={pane} ruled={scrolled} />;
   // Why the user's turn came, answered here: Continue and Retry go to the coordinator; Stop reports directly.
@@ -222,14 +230,14 @@ function TaskReader({ mode, chrome }: {
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />
-          {sheet ? <PhoneDetails key={task.id} task={task} pane={pane} open={detailsOpen}
+          {sheet ? <PhoneDetails key={task.id} task={task} pane={pane} open={detailsOpen} activeTab={phoneTab}
             onChange={show => {
               setDetailsFor(show ? task.id : null);
-              if (pane !== "task" || checking) useViewStore.getState().setReaderPane("task");
+              if (pane !== "task" || phoneTab) useViewStore.getState().setReaderPane("task");
             }} /> : tabs && <ReaderEntries task={task} detail={detail} pane={pane} />}
-          <ReaderPanelSlot />{!detailsOpen && notes}
+          <ReaderPanelSlot />{!phonePlace && notes}
           <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{reading}</div>
-        <div hidden={detailsOpen} data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
+        <div hidden={!!phonePlace} data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
           className={cn(!wide && COLUMN.body, hidden && "invisible")}>
         <ReaderBody headingFirst={headingFirst} measuredTask={!hidden && detail?.id === task.id ? task.id : null}>
         {/* A History read back too far to read again whole keeps what it showed, and offers its newest events instead. */}
@@ -253,7 +261,7 @@ function TaskReader({ mode, chrome }: {
         </div>
         <SheetScrollRoom />
       </div>
-      {showUrlViewer && <UrlViewer task={task} renderProse={renderProse} onFollow={follow} />}
+      {showUrlViewer && !phoneItem && <UrlViewer task={task} renderProse={renderProse} onFollow={follow} />}
       </div>
       </div>
       {!completed && <HoldKey task={task} />}

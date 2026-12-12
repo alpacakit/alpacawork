@@ -492,15 +492,20 @@ export function stripButtonLabel(card: Pick<Widget, "key" | "brief" | "progress"
   const title = cardLabel(card.key, t);
   const children = childrenWords(card, t);
   if (children) return `${title} ${children}`;
+  if (!card.brief) return title;
+  return `${title} ${stripFigure(card, t)}`;
+}
+
+function stripFigure(card: Pick<Widget, "key" | "brief">, t: Words) {
   const { brief } = card;
-  if (!brief) return title;
+  if (!brief) return "";
   if (card.key === "checklist") {
     const ok = t("inbox.right.ok", { n: brief.value });
     return brief.ng
-      ? `${title} ${ok} · ${t("inbox.right.ng", { n: brief.ng })}`
-      : `${title} ${ok}`;
+      ? `${ok} · ${t("inbox.right.ng", { n: brief.ng })}`
+      : ok;
   }
-  return `${title} ${brief.value}`;
+  return brief.value;
 }
 
 function RightStrip({
@@ -560,6 +565,7 @@ function RightStrip({
 
 /** Keyed by task so expanded lists fold back when another task opens. */
 export function Widgets({
+  compact,
   task,
   detail,
   index,
@@ -575,6 +581,7 @@ export function Widgets({
   widgets: Widget[];
   checklist: TaskChecklistView | undefined;
   arrived: Arrived;
+  compact?: boolean;
 }) {
   const { t } = useTranslation(["ui", "reader"]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -684,8 +691,15 @@ export function Widgets({
         const foldedFresh = card.folded.some((item) => arrived(card.key, item.key));
         return (
           <section key={card.key} data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className="flex flex-col">
-            <Caption icon={card.icon} label={label} count={card.count} />
-            {card.key === "checklist" && checklist && <CheckFigure summary={checklist.summary} />}
+            {compact && card.key === "artifacts" ? (
+              <button type="button" data-phone-files data-reader-entry="files" onClick={() => useViewStore.getState().setReaderPane("files")}>
+                {card.count === 1 ? <Icon name="folder" /> : <Caption icon={card.icon} label={label} count={card.count} />}
+                <span>{t("reader:entries.files")}</span><Icon name="right" />
+              </button>
+            ) : (
+              <Caption icon={card.icon} label={label} count={compact && card.key === "checklist" ? stripFigure(card, t) : card.count} />
+            )}
+            {!compact && card.key === "checklist" && checklist && <CheckFigure summary={checklist.summary} />}
             {card.key === "artifacts" && detail && card.rest.length > 0 ? (
               <>
                 <DisclosureBody open={!moreOpen} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
