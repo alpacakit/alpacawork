@@ -1,11 +1,13 @@
 {
   "deliverable": {
-    "import": "Versión importada",
-    "person": "Versión añadida por una persona",
+    "history": "Historial de versiones",
+    "older": "Cargar versiones anteriores",
+    "import": "Importada en la migración",
+    "person": "Añadida manualmente",
     "whole": "Completo",
     "change": "Cambios",
     "compare": "Comparar",
-    "production": "IA autora",
+    "production": "Datos de creación",
     "open": "Abrir",
     "latest": "Última versión: {{n}}",
     "added": "Añadido en la versión {{n}}",
@@ -16,7 +18,7 @@
     "range": "Versión {{from}} → Versión {{to}}",
     "model": "Modelo",
     "effort": "Esfuerzo",
-    "elapsed": "Tiempo empleado",
+    "elapsed": "Tiempo de ejecución",
     "tokens": "Tokens"
   },
   "answer": {
@@ -164,7 +166,7 @@
     "images": "Imágenes",
     "inFolder": "En {{folder}}",
     "media": "Imágenes, videos y audio",
-    "onlyWork": "No hay archivos fuera de la carpeta de trabajo.",
+    "onlyWork": "No hay archivos de la tarea.",
     "onlyWorkHint": "Los archivos de trabajo de los agentes están en Archivos de trabajo.",
     "otherIn": "Otros en {{folder}}",
     "otherMedia": "Otros archivos multimedia",

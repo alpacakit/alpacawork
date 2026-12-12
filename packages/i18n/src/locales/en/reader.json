@@ -1,13 +1,15 @@
 {
   "deliverable": {
-    "import": "Imported version",
-    "person": "Added by a person",
-    "whole": "Whole",
+    "history": "Version history",
+    "older": "Load earlier versions",
+    "import": "Imported on migration",
+    "person": "Added manually",
+    "whole": "Full",
     "change": "Changes",
     "compare": "Compare",
-    "production": "AI author",
+    "production": "Creation info",
     "open": "Open",
-    "latest": "Latest is version {{n}}",
+    "latest": "Latest: Version {{n}}",
     "added": "Added in version {{n}}",
     "removed": "Removed in version {{n}}",
     "noVersion": "No versions yet",
@@ -16,7 +18,7 @@
     "range": "Version {{from}} → Version {{to}}",
     "model": "Model",
     "effort": "Effort",
-    "elapsed": "Elapsed time",
+    "elapsed": "Run time",
     "tokens": "Tokens"
   },
   "answer": {
@@ -151,7 +153,7 @@
     "images": "Images",
     "inFolder": "In {{folder}}",
     "media": "Images, videos and audio",
-    "onlyWork": "No files outside the work folder.",
+    "onlyWork": "No task files.",
     "onlyWorkHint": "The agents’ working files are in Work files.",
     "otherIn": "Other in {{folder}}",
     "otherMedia": "Other media",

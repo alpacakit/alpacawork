@@ -15,14 +15,19 @@ const sheet = (names: string[], path = "") => {
   const data = screenData(tree({ tasks: [dto()] }));
   const files = names.map(file);
   const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
-  return render(<TestWorkspace data={data}><ReaderEntries task={data.tasks[0]!} detail={task} pane="task" /><FilesTab task={task} path={path} /></TestWorkspace>);
+  render(<TestWorkspace data={data}><ReaderEntries task={data.tasks[0]!} detail={task} pane="task" /><FilesTab task={task} path={path} /></TestWorkspace>);
+  openFiles();
 };
+function openFiles() {
+  const toggle = document.querySelector<HTMLButtonElement>("[data-files-disclosure]")!;
+  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+}
 const tab = () => document.querySelector<HTMLElement>('[data-reader-entry="files"]');
 
 test("task folder files count towards the folder chip; work files are listed apart", () => {
   sheet(["shots/demo.webm", "work/log.txt", "report.md", "run.log"]);
   expect(tab()!.getAttribute("aria-label")).toBeNull();
-  expect(screen.getByRole("button", { name: /^Task files\s*2$/ })).toBeTruthy();
+  expect(document.querySelector('[data-files-chip=""]')?.textContent).toMatch(/^Task files\s*2$/);
   // Documents and media outside work/ are shown; the work files are not on this list.
   const rows = [...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"));
   expect(rows).toEqual(["report.md"]);
@@ -61,6 +66,7 @@ test("every picture shows the time it was written, a set's versions too", () => 
   const files = [at("shots/card-light.png", 1), at("shots/card-dark.png", 2), at("shots/a.png", 3)];
   const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
   render(<TestWorkspace data={data}><FilesTab task={task} path="" /></TestWorkspace>);
+  openFiles();
   expect(new Set([...document.querySelectorAll("section li time")].map(time => time.getAttribute("datetime"))))
     .toEqual(new Set(files.map(each => each.at)));
 });
@@ -81,6 +87,7 @@ test("an image over the attachment limit opens like any other, and a sound plays
   const files = [{ ...file("swipe.gif"), size: 5 * 1024 * 1024 }, { ...file("voice.m4a"), size: 5 * 1024 * 1024 }];
   const task = { ...data.tasks[0]!, body: "", logs: [], files, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
   render(<TestWorkspace data={data}><FilesTab task={task} path="" /></TestWorkspace>);
+  openFiles();
   expect(screen.getByText(i18n.t("reader:files.media"))).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "swipe.gif" }));
   expect(screen.getByRole("img", { name: "swipe.gif" }).getAttribute("src")).toMatch(/path=swipe\.gif&v=r$/);
