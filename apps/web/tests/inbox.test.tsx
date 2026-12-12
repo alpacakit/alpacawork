@@ -1,6 +1,14 @@
 import { InboxCenterWorkspace } from "@/features/inbox/CenterWorkspace";
+import { useConversation } from "@/features/coordinator/coordinator";
 import { useViewStore } from "@/state/view-store";
-import { useInboxStore } from "@/features/inbox/state";
+import {
+  closeInboxTab,
+  openInboxCheck,
+  openInboxFile,
+  openInboxPage,
+  pickInboxTarget,
+  useInboxStore,
+} from "@/features/inbox/state";
 import { queryClient } from "@/data/query-client";
 import { act, fireEvent, render } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
@@ -295,5 +303,50 @@ test("opening a patch or a gallery in History leaves the reader in control", () 
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
     queryClient.clear();
+  }
+});
+
+test("center tabs keep their address in the view store and clear cleanly back to History", () => {
+  startI18n();
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedAutomations(data, listOf([]));
+  useViewStore.getState().openTask("T1", { reader: true });
+  const view = render(<TestWorkspace data={data}><TooltipProvider><InboxCenterWorkspace /></TooltipProvider></TestWorkspace>);
+  try {
+    act(() => openInboxFile("T1", "notes.md"));
+    expect(useViewStore.getState().view).toBe("T1/notes.md");
+    expect(useViewStore.getState().reader.pane).toBe("task");
+    expect(view.container.querySelector('[data-inbox-tab="file"][data-active]')).toBeTruthy();
+
+    act(() => openInboxPage("T1", "context"));
+    expect(useViewStore.getState().reader.pane).toBe("about");
+    expect(useViewStore.getState().view).toBeNull();
+    expect(view.container.querySelector('[data-widget-page="context"]')).toBeTruthy();
+
+    act(() => openInboxCheck("T1", "C1"));
+    expect(useViewStore.getState().reader.pane).toBe("task");
+    expect(useViewStore.getState().view).toBe("checklist:T1/C1");
+    expect(view.container.querySelector('[data-inbox-tab="checklist"][data-active]')).toBeTruthy();
+
+    act(() => closeInboxTab("T1", "checklist", "checklist"));
+    expect(useViewStore.getState().view).toBeNull();
+  } finally {
+    view.unmount();
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    queryClient.clear();
+  }
+});
+
+test("opening analysis from the inbox navigation does not open the coordinator chat", () => {
+  useConversation.setState(useConversation.getInitialState());
+  try {
+    pickInboxTarget("analysis");
+    expect(useViewStore.getState().analysis).not.toBeNull();
+    expect(useConversation.getState().open).toBe(false);
+    expect(useConversation.getState().expanded).toBe(false);
+  } finally {
+    useViewStore.setState(useViewStore.getInitialState());
+    useConversation.setState(useConversation.getInitialState());
   }
 });

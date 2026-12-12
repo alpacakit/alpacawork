@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ProjectMenu } from "@/features/chrome/ProjectMenu";
@@ -14,7 +14,11 @@ import { pickInboxTarget, type InboxNavTarget, useInboxStore } from "./state";
 import { IconTip } from "./ui/tooltip";
 
 /** The inbox's left column: header (or search), persistent list pane, input, and the chat measuring box over the list. */
-export function LeftColumn() {
+export function LeftColumn({ columnRef, inputSlotRef, chatSlotRef }: {
+  columnRef: RefObject<HTMLDivElement | null>;
+  inputSlotRef: RefObject<HTMLDivElement | null>;
+  chatSlotRef: RefObject<HTMLDivElement | null>;
+}) {
   const face = useViewStore(faceOf);
   const talking = useConversation((state) => state.expanded);
   const listMode = useInboxStore((state) => state.listMode);
@@ -24,6 +28,7 @@ export function LeftColumn() {
 
   return (
     <div
+      ref={columnRef}
       data-inbox-left
       data-inbox-talking={talking || undefined}
       className="flex min-h-0 min-w-0 flex-col"
@@ -47,11 +52,11 @@ export function LeftColumn() {
           )}
         </div>
         <div aria-hidden="true" className="h-11 flex-none" />
-        <div data-chat-slot="input" className="mt-(--inbox-sp-2) h-(--inbox-input-height,3rem) flex-none" />
+        <div ref={inputSlotRef} data-chat-slot="input" className="mt-(--inbox-sp-2) h-(--inbox-input-height,3rem) flex-none" />
       </div>
 
-      <div data-chat-slot="chat" className="min-h-0" />
-      {talking && <ChatHeightEdge />}
+      <div ref={chatSlotRef} data-chat-slot="chat" className="min-h-0" />
+      {talking && <ChatHeightEdge columnRef={columnRef} slotRef={chatSlotRef} />}
     </div>
   );
 }

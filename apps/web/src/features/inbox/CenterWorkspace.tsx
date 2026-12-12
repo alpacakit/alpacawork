@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { historyCursor } from "@alpacawork/contract";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -6,7 +6,6 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { formatLogTime } from "@/domain/time";
-import { viewerTarget } from "@/domain/viewer-target";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
@@ -21,25 +20,30 @@ import { openTaskLink } from "@/state/bootstrap";
 import { InboxReader } from "./InboxReader";
 import { CHECK_MARK, CHECK_TONE } from "@/features/reader/turns/Checklist";
 import { ChecklistDetailTab, orderedCheckItems } from "./ChecklistDetailTab";
-import { HISTORY_TAB_ID, type InboxTab, useInboxStore, useTaskTabDeck } from "./state";
+import {
+  activateInboxTab,
+  closeInboxTab,
+  openInboxCheck,
+  showInboxHistory,
+  tabFromView,
+  type InboxTab,
+  useInboxStore,
+  useTaskTabs,
+} from "./state";
 import { IconTip } from "./ui/tooltip";
 
 /** Keeps the History tab mounted at one tree position so empty -> open and tab switches never remount Reader. */
 export function InboxCenterWorkspace() {
   const { t } = useTranslation("ui");
   const readerOpen = useViewStore((state) => state.reader.open);
+  const pane = useViewStore((state) => state.reader.pane);
+  const view = useViewStore((state) => state.view);
   const { task, detail, deliverables } = useSideTaskData();
   const openTask = readerOpen && task ? task : null;
-  const deck = useTaskTabDeck(openTask?.id);
+  const tabs = useTaskTabs(openTask?.id);
   const [sourceByPath, setSourceByPath] = useState<Record<string, boolean>>({});
 
-  const view = useViewStore((state) => state.view);
-  const target = useMemo(() => view ? viewerTarget(view) : null, [view]);
-  const inReader = target && target.kind === "file" && !tabFile(target, openTask?.id);
-  const activeTab: InboxTab | null =
-    !openTask || inReader || deck.activeId === HISTORY_TAB_ID
-      ? null
-      : deck.tabs.find((tab) => tab.id === deck.activeId) ?? null;
+  const activeTab = useMemo(() => tabFromView(openTask?.id, pane, view), [openTask?.id, pane, view]);
   const isHistory = !activeTab;
 
   return (
@@ -54,9 +58,8 @@ export function InboxCenterWorkspace() {
           task={openTask}
           detail={detail}
           deliverables={deliverables}
-          deck={deck}
+          tabs={tabs}
           activeTab={activeTab}
-          target={target}
         />
       )}
 
@@ -65,13 +68,14 @@ export function InboxCenterWorkspace() {
         data-inbox-history-host
         className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !isHistory && "hidden")}
       >
-        <InboxReader />
+        <InboxReader showUrlViewer={isHistory} />
       </div>
 
       {openTask && activeTab && (
         <OpenTaskTabBody
           task={openTask}
           detail={detail}
+          deliverables={deliverables}
           activeTab={activeTab}
           sourceByPath={sourceByPath}
           onShowSource={(path, next) => setSourceByPath((prev) => ({ ...prev, [path]: next }))}
@@ -84,21 +88,15 @@ export function InboxCenterWorkspace() {
 type OpenTaskData = ReturnType<typeof useSideTaskData>;
 type OpenTask = NonNullable<OpenTaskData["task"]>;
 
-function tabFile(target: NonNullable<ReturnType<typeof viewerTarget>>, owner: string | undefined) {
-  return target.kind === "file" && target.reads === "file" && target.where === "task" && target.owner === owner ? target.path : null;
-}
-
 function OpenTaskChrome({
-  target,
   task,
   detail,
   deliverables,
-  deck,
+  tabs,
   activeTab,
 }: Pick<OpenTaskData, "detail" | "deliverables"> & {
   task: OpenTask;
-  target: ReturnType<typeof viewerTarget>;
-  deck: ReturnType<typeof useTaskTabDeck>;
+  tabs: InboxTab[];
   activeTab: InboxTab | null;
 }) {
   const { t } = useTranslation("ui");
@@ -108,14 +106,17 @@ function OpenTaskChrome({
   const checkRead = useChecklistRead(task.id, lastCheck);
   const checklist = checkRead.data?.checklist;
 
-  const activateTab = useInboxStore((state) => state.activateTab);
-  const closeTab = useInboxStore((state) => state.closeTab);
-  const openFileTab = useInboxStore((state) => state.openFileTab);
-  const openChecklistTab = useInboxStore((state) => state.openChecklistTab);
+  const recordTab = useInboxStore((state) => state.recordTab);
   const historySeen = useInboxStore((state) => state.historySeen[task.id]);
   const markHistorySeen = useInboxStore((state) => state.markHistorySeen);
 
   const isHistory = !activeTab;
+
+  // Ensure a URL-opened tab (reload, shared link, browser back/forward, or reader link) appears in the tab bar.
+  useEffect(() => {
+    if (!activeTab) return;
+    recordTab(task.id, activeTab, activeTab.id);
+  }, [task.id, activeTab, recordTab]);
 
   // Track History arrivals while the user is reading another tab so the History tab shows a new-arrival dot.
   const latestHistorySig = useMemo(() => {
@@ -138,52 +139,13 @@ function OpenTaskChrome({
     historySeen !== undefined &&
     historySeen !== latestHistorySig;
 
-  // Only consume links the tab actually opens. Diffs, code, images and other tasks stay with the reader.
-  useLayoutEffect(() => {
-    if (!target) return;
-    const path = tabFile(target, task.id);
-    if (path) openFileTab(task.id, path);
-    else if (target.kind === "checklist" && target.task === task.id) {
-      const first = checklist && orderedCheckItems(checklist)[0];
-      if (!first) return;
-      openChecklistTab(task.id, first.item.id);
-    } else return;
-    useViewStore.getState().setView(null);
-  }, [task.id, target, openFileTab, openChecklistTab, checklist]);
-
-  // Esc returns from a File/Checklist tab back to History (before closing the reader).
+  // Esc returns from a File/Checklist/Page tab back to History (before closing the reader).
   useEscapeLayer(!isHistory, ESCAPE_LAYER.coordinator - 5, (event) => {
     const inComposer = event.target instanceof Element && !!event.target.closest("[data-one-input-area]");
     if (inComposer) return false;
-    activateTab(task.id, HISTORY_TAB_ID);
+    showInboxHistory();
     return true;
   });
-
-  // Alt+1..4 switches tabs directly; Alt+W closes the active non-History tab.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (event.key === "1") {
-        event.preventDefault();
-        activateTab(task.id, HISTORY_TAB_ID);
-        return;
-      }
-      if (event.key === "2" || event.key === "3" || event.key === "4") {
-        const target = deck.tabs[Number(event.key) - 2];
-        if (target) {
-          event.preventDefault();
-          activateTab(task.id, target.id);
-        }
-        return;
-      }
-      if (event.key.toLowerCase() === "w" && activeTab) {
-        event.preventDefault();
-        closeTab(task.id, activeTab.id);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [task, deck.tabs, activeTab, activateTab, closeTab]);
 
   // Fast map of check items by ID for tab titles & status icons.
   const checkById = useMemo(() => {
@@ -196,6 +158,12 @@ function OpenTaskChrome({
     }
     return map;
   }, [checklist]);
+
+  const firstCheck = useMemo(() => checklist && orderedCheckItems(checklist)[0]?.item, [checklist]);
+  const shownTabs = useMemo(
+    () => (activeTab && !tabs.some((tab) => tab.id === activeTab.id) ? [...tabs, activeTab] : tabs),
+    [tabs, activeTab],
+  );
 
   const openQuestion = detail?.questions.find((q) => q.state === "open");
   const questionText = task.question || openQuestion?.title || "";
@@ -216,8 +184,7 @@ function OpenTaskChrome({
           aria-selected={isHistory}
           data-inbox-tab="history"
           data-active={isHistory || undefined}
-          aria-keyshortcuts="Alt+1"
-          onClick={() => activateTab(task.id, HISTORY_TAB_ID)}
+          onClick={showInboxHistory}
           className="relative flex flex-none cursor-pointer items-center gap-(--inbox-sp-1) whitespace-nowrap"
         >
           <Icon name="history" className="size-(--inbox-list-icon)" />
@@ -229,24 +196,24 @@ function OpenTaskChrome({
           )}
         </button>
 
-        {/* Item tabs (Files & shared Checklist Detail slot) */}
-        {deck.tabs.map((tab, index) => {
+        {/* Item tabs (Files & shared Checklist Detail / Page slots) */}
+        {shownTabs.map((tab) => {
           const isActive = activeTab?.id === tab.id;
-          const shortcut = `Alt+${index + 2}`;
+          const shown = isActive && activeTab ? activeTab : tab;
           let name: string;
           let icon: IconName;
           let tone = "text-muted";
-          switch (tab.kind) {
+          switch (shown.kind) {
             case "file":
-              name = labelForFile(deliverables, tab.path);
-              icon = iconForFile(tab.path);
+              name = labelForFile(deliverables, shown.path);
+              icon = iconForFile(shown.path);
               break;
             case "page":
-              name = t(`inbox.page.${tab.page}`);
-              icon = tab.page === "stats" ? "activity" : "file";
+              name = t(`inbox.page.${shown.page}`);
+              icon = shown.page === "stats" ? "activity" : "file";
               break;
             case "checklist": {
-              const check = checkById.get(tab.itemId);
+              const check = (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
               const status = check?.status ?? "unchecked";
               name = check?.text ?? t("inbox.tabs.checklistTab");
               icon = CHECK_MARK[status];
@@ -254,22 +221,21 @@ function OpenTaskChrome({
               break;
             }
           }
-          const path = tab.kind === "file" ? tab.path : undefined;
+          const path = shown.kind === "file" ? shown.path : undefined;
           const closeLabel = t("inbox.tabs.close", { name });
           return (
             <div
-              key={tab.id}
-              data-inbox-tab={tab.kind}
+              key={shown.id}
+              data-inbox-tab={shown.kind}
               data-active={isActive || undefined}
               className="relative flex min-w-0 items-center"
             >
-              <IconTip label={`${path ?? name} (${shortcut})`}>
+              <IconTip label={path ?? name}>
                 <button
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  aria-keyshortcuts={shortcut}
-                  onClick={() => activateTab(task.id, tab.id)}
+                  onClick={() => activateInboxTab(task.id, shown)}
                   className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"
                 >
                   <Icon name={icon} className={cn("size-(--inbox-list-icon)", tone)} />
@@ -281,7 +247,7 @@ function OpenTaskChrome({
                   type="button"
                   data-inbox-tab-close
                   aria-label={closeLabel}
-                  onClick={() => closeTab(task.id, tab.id)}
+                  onClick={() => closeInboxTab(task.id, shown.id, activeTab?.id ?? null)}
                   className="flex flex-none cursor-pointer items-center justify-center"
                 >
                   <Icon name="close" className="size-(--inbox-sp-3)" />
@@ -312,22 +278,13 @@ function OpenTaskChrome({
             <button
               type="button"
               data-inbox-fresh-badge
-              onClick={() => activateTab(task.id, HISTORY_TAB_ID)}
+              onClick={showInboxHistory}
               className="flex flex-none cursor-pointer items-center gap-(--inbox-sp-1)"
             >
               <span data-inbox-new-dot />
               <span>{t("inbox.tabs.historyUpdated")}</span>
             </button>
           )}
-          <button
-            type="button"
-            data-inbox-back-history
-            onClick={() => activateTab(task.id, HISTORY_TAB_ID)}
-            className="flex flex-none cursor-pointer items-center gap-(--inbox-sp-1) font-medium whitespace-nowrap"
-          >
-            <Icon name="left" className="size-(--inbox-sp-3)" />
-            <span>{t("inbox.tabs.backToHistory")}</span>
-          </button>
         </div>
       )}
     </>
@@ -337,10 +294,11 @@ function OpenTaskChrome({
 function OpenTaskTabBody({
   task,
   detail,
+  deliverables,
   activeTab,
   sourceByPath,
   onShowSource,
-}: Pick<OpenTaskData, "detail"> & {
+}: Pick<OpenTaskData, "detail" | "deliverables"> & {
   task: OpenTask;
   activeTab: InboxTab;
   sourceByPath: Record<string, boolean>;
@@ -352,6 +310,7 @@ function OpenTaskTabBody({
         key={`${task.id}:${activeTab.path}`}
         owner={task.id}
         path={activeTab.path}
+        tabLabel={labelForFile(deliverables, activeTab.path)}
         showSource={!!sourceByPath[activeTab.path]}
         onShowSource={(next) => onShowSource(activeTab.path, next)}
       />
@@ -384,7 +343,6 @@ function OpenTaskChecklistBody({ task, itemId }: { task: OpenTask; itemId: strin
   const history = useTaskHistory(root, task.id);
   const lastCheck = history.data?.pages[0]?.checklist;
   const checkRead = useChecklistRead(task.id, lastCheck);
-  const openChecklistTab = useInboxStore((state) => state.openChecklistTab);
 
   return (
     <ChecklistDetailTab
@@ -393,7 +351,7 @@ function OpenTaskChecklistBody({ task, itemId }: { task: OpenTask; itemId: strin
       itemId={itemId}
       list={checkRead.data?.checklist}
       loading={checkRead.isPending}
-      onPickItem={(nextId) => openChecklistTab(task.id, nextId)}
+      onPickItem={(nextId) => openInboxCheck(task.id, nextId)}
     />
   );
 }
@@ -401,25 +359,32 @@ function OpenTaskChecklistBody({ task, itemId }: { task: OpenTask; itemId: strin
 function CenterFileViewer({
   owner,
   path,
+  tabLabel,
   showSource,
   onShowSource,
 }: {
   owner: string;
   path: string;
+  tabLabel: string;
   showSource: boolean;
   onShowSource: (source: boolean) => void;
 }) {
   const { i18n, t } = useTranslation("reader");
   const { body, file, canToggleSource, takes } = useTabFile(owner, path, showSource);
+  const showPath = path !== tabLabel;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div data-inbox-subbar className="flex flex-none items-center justify-between gap-(--inbox-sp-3)">
         <div className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)]">
-          <Icon name={iconForFile(path)} className="size-(--inbox-list-icon) text-soft" />
-          <IconTip label={path}>
-            <span className="min-w-0 truncate font-mono text-muted">{path}</span>
-          </IconTip>
+          {showPath && (
+            <>
+              <Icon name={iconForFile(path)} className="size-(--inbox-list-icon) text-soft" />
+              <IconTip label={path}>
+                <span className="min-w-0 truncate font-mono text-muted">{path}</span>
+              </IconTip>
+            </>
+          )}
           {file && (
             <span className="flex-none tabular-nums text-soft">
               {formatLogTime(file.at, i18n.language)}

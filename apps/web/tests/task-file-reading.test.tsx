@@ -43,6 +43,7 @@ test("a Task's file read in the viewer copies with its Task; a code file by its 
 
 test("a checklist address and a file with checklist words resolve separately", () => {
   expect(viewerTarget("checklist:T1")).toEqual({ kind: "checklist", task: "T1" });
+  expect(viewerTarget("checklist:T1/C2")).toEqual({ kind: "checklist", task: "T1", item: "C2" });
   expect(viewerTarget("T1/checklist:T1")).toMatchObject({ kind: "file", owner: "T1", path: "checklist:T1" });
   expect(viewerTarget("checklist:T1/notes.md")).toBeNull();
 });

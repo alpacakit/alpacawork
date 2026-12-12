@@ -32,9 +32,6 @@
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
 }
-[data-inbox] [data-inbox-back-history] {
-  display: none;
-}
 [data-inbox] :is([data-inbox-context-strip], [data-inbox-subbar]) [data-inbox-icon-button] {
   width: var(--inbox-ctrl-sm-h);
   height: var(--inbox-ctrl-sm-h);
@@ -55,14 +52,6 @@
   margin-inline: calc(-1 * var(--inbox-pad-read));
   padding: 0 var(--inbox-pad-read) var(--inbox-sp-3);
   border-bottom: var(--inbox-hair) solid var(--inbox-line);
-}
-
-/* ChecklistBar shares one section for its toggle and drawer. Use the same phone breakpoint as the grid. */
-@media (min-width: 701px) {
-  [data-inbox]:has([data-inbox-right]) [data-inbox-center-pane] [data-reader-mode]
-    section:has(> [data-checklist-toggle]) {
-    display: none;
-  }
 }
 
 /* File and checklist reading surfaces */

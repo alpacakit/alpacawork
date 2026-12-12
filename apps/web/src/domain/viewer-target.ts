@@ -8,11 +8,11 @@ import { fileKind, isAbsolutePath } from "@alpacawork/contract";
  * How it is read follows from the file alone: a diff (`.diff`, `.patch`) as the diff it holds, any other as its text.
  */
 export type FileViewerTarget = { kind: "file"; owner: string; path: string; where: "task" | "code"; reads: "diff" | "file" };
-export type ViewerTarget = FileViewerTarget | { kind: "checklist"; task: string };
+export type ViewerTarget = FileViewerTarget | { kind: "checklist"; task: string; item?: string };
 
 export function viewerTarget(value: string): ViewerTarget | null {
-  const checklist = /^checklist:(T\d+)$/.exec(value);
-  if (checklist) return { kind: "checklist", task: checklist[1]! };
+  const checklist = /^checklist:(T\d+)(?:\/(C\d+))?$/.exec(value);
+  if (checklist) return checklist[2] ? { kind: "checklist", task: checklist[1]!, item: checklist[2] } : { kind: "checklist", task: checklist[1]! };
   const at = /^(T\d+)\/(.+)$/.exec(value);
   if (!at || at[2]!.includes("\0")) return null;
   const path = at[2]!, where = isAbsolutePath(path) ? "code" : "task";
@@ -21,7 +21,7 @@ export function viewerTarget(value: string): ViewerTarget | null {
 }
 
 export const viewerAddress = (owner: string, path: string) => `${owner}/${path}`;
-export const checklistAddress = (task: string) => `checklist:${task}`;
+export const checklistAddress = (task: string, item?: string) => item ? `checklist:${task}/${item}` : `checklist:${task}`;
 
 /**
  * What copying the path of a file read whole in the viewer gives: a Task's file by its Task (`T151/samples/a.yml`, as a

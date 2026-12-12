@@ -4,7 +4,7 @@ import { isRunMoving } from "@alpacawork/contract/run";
 import type { PeopleIndex } from "./people";
 
 /** Queued runs belong in the live list even before their clock starts. */
-export const isLiveRun = (run: LiveRunDTO) => !run.endedAt && isRunMoving(run.state);
+const isLiveRun = (run: LiveRunDTO) => !run.endedAt && isRunMoving(run.state);
 
 export function liveRuns(runs: Iterable<LiveRunDTO>) {
   return [...runs].filter(isLiveRun).sort((a, b) => (b.startedAt ?? b.createdAt).localeCompare(a.startedAt ?? a.createdAt));

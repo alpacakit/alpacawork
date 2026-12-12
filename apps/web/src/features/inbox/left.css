@@ -259,6 +259,9 @@
 [data-inbox] [data-inbox-search] [data-search-input]:focus-visible {
   outline: none;
 }
+[data-inbox] [data-inbox-search] [data-search-input]::-webkit-search-cancel-button {
+  appearance: none;
+}
 
 /* ── The task list ──
    Four levels, each written one way and told apart by its form, not by its words:
@@ -504,12 +507,6 @@
 
 /* The bar above the input and the composer. */
 [data-page][data-inbox] {
-  /* !important: CoordinatorCard sets inline left/width/bottom on this bar; pin it to the input slot instead. */
-  & [data-coordinator-fold-area] {
-    left: var(--slot-input-left) !important;
-    width: var(--slot-input-width) !important;
-    bottom: calc(var(--slot-input-bottom) + var(--inbox-input-height, 3rem) + var(--inbox-sp-2)) !important;
-  }
   & [data-coordinator-fold-row] {
     height: var(--inbox-ctrl-h);
   }

@@ -70,7 +70,7 @@ export function AutomationWindow({ id, mode, canDock }: { id: string; mode: Read
   const group = automation ? groupOf(automation) : null;
   useLayoutEffect(() => { if (group) revealAutomationGroup(group); }, [id, group]);
   // It comes in when a press opened it, as a task's window does; one a URL opened is simply there.
-  useLayoutEffect(() => { if (pressed && mode !== "sheet") appear(box.current, mode === "overlay" ? "below" : "right"); }, []);
+  useLayoutEffect(() => { if (pressed && mode !== "sheet" && mode !== "embedded") appear(box.current, mode === "overlay" ? "below" : "right"); }, []);
   return <aside ref={box} aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
     onKeyDown={mode === "overlay" || sheet?.whole ? keepFocusInside : undefined} className={readerBox(mode)}>
     {canDock && <WindowWidthHandle label={t("reader:reader.resize")} />}

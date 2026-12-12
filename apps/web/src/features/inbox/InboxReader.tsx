@@ -1,33 +1,26 @@
-import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { Reader } from "@/features/reader/Reader";
-import { cn } from "@/lib/utils";
-import { useViewStore } from "@/state/view-store";
+import { useNarrow, useViewStore } from "@/state/view-store";
 import { Column } from "./column";
 
-export function InboxReader({ keepTabs = false }: { keepTabs?: boolean }) {
+export function InboxReader({ keepTabs = false, showUrlViewer = true }: { keepTabs?: boolean; showUrlViewer?: boolean }) {
   const { t } = useTranslation("ui");
   const open = useViewStore((state) => state.reader.open);
   const automationOpen = useViewStore((state) => state.automation !== null);
-  const pane = useViewStore((state) => state.reader.pane);
-
-  useEffect(() => {
-    if (!keepTabs && open && pane !== "task") useViewStore.getState().setReaderPane("task");
-  }, [keepTabs, open, pane]);
+  const narrow = useNarrow();
 
   const hasContent = open || (keepTabs && automationOpen);
 
   return (
-    <div
-      data-inbox-center
-      className={cn(
-        "relative flex min-h-0 min-w-0 flex-1 flex-col",
-        !keepTabs && "[&_[data-reader-entries]]:hidden",
-        "[&_aside[data-reader-mode]]:static! [&_aside[data-reader-mode]]:h-full! [&_aside[data-reader-mode]]:w-full! [&_aside[data-reader-mode]]:shadow-none!",
-      )}
-    >
-      <Reader mode="docked" canDock={false} />
+    <div data-inbox-center className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <Reader
+        mode="embedded"
+        canDock={false}
+        tabs={keepTabs}
+        checklistBar={keepTabs || narrow}
+        showUrlViewer={showUrlViewer}
+      />
       {!hasContent && (
         <Column label={t("inbox.history")} className="flex-1 items-center justify-center p-8 text-center">
           <div className="flex max-w-sm flex-col items-center gap-2">

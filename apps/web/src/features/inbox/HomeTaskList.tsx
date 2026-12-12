@@ -41,8 +41,8 @@ export function useWaitingCount() {
 }
 
 /** A section's heading: main's SectionHead as one line. The space and the rule between sections are the stylesheet's. */
-function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "className" | "first">) {
-  return <SectionHead {...props} first className="w-full h-auto! items-center! py-0!" />;
+function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "className" | "first" | "compact">) {
+  return <SectionHead {...props} first compact className="w-full" />;
 }
 
 /**
@@ -70,7 +70,7 @@ export function HomeTaskList({ mode }: { mode: InboxListMode }) {
   const setListMode = useInboxStore((state) => state.setListMode);
 
   // Measure the list width so the speed column uses full 12-bar sparklines whenever width permits (>= 430px),
-  // and switches to compact numbers if the left column narrows (e.g., file preview split).
+  // and switches to compact numbers when the left column narrows.
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(520);
   useEffect(() => {

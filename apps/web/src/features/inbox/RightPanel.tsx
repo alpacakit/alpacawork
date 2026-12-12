@@ -10,6 +10,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { usePeopleFor, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import type { Task, TaskDetail } from "@/data/types";
+import { agentModelName } from "@/domain/agent-label";
 import { startOrderOf, waitersOf } from "@/domain/start-order";
 import { WORK_FOLDER, baseName, folderOf, isMedia, type TaskFile } from "@/domain/task-files";
 import { childProgress, type TaskIndex } from "@/domain/tasks";
@@ -29,12 +30,21 @@ import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
-import { openView } from "@/features/reader/viewer/Viewer";
+import { useViewStore } from "@/state/view-store";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type SideDeliverable } from "./side-shared";
 import { CHECK_MARK, CHECK_TONE, CHECK_RANK, countChecks } from "@/features/reader/turns/Checklist";
 import { useRightPeek } from "./right-peek";
-import { CHECKLIST_TAB_ID, PAGE_TAB_ID, type InboxPage, type InboxSectionKey, useInboxStore, useTaskTabDeck } from "./state";
+import {
+  openInboxCheck,
+  openInboxFile,
+  openInboxPage,
+  tabFromView,
+  type InboxPage,
+  type InboxSectionKey,
+  useInboxStore,
+  useTaskTabs,
+} from "./state";
 import { TaskLine } from "./TaskLine";
 import { PinIcon } from "./ui/pin-icon";
 import { IconTip } from "./ui/tooltip";
@@ -581,15 +591,14 @@ function Widgets({
   const { t } = useTranslation(["ui", "reader"]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const toggle = (key: string) => setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
-  const openChecklistTab = useInboxStore((state) => state.openChecklistTab);
-  const openPageTab = useInboxStore((state) => state.openPageTab);
-  const deck = useTaskTabDeck(task.id);
-  const activeFile = deck.activeId.startsWith("file:") ? deck.activeId.slice("file:".length) : null;
-  const activeCheck =
-    deck.activeId === CHECKLIST_TAB_ID ? (deck.tabs.find((tab) => tab.kind === "checklist")?.itemId ?? null) : null;
-  const activePage: InboxPage | null =
-    deck.activeId === PAGE_TAB_ID ? (deck.tabs.find((tab) => tab.kind === "page")?.page ?? null) : null;
-  const openPaths = useMemo(() => new Set(deck.tabs.flatMap((tab) => (tab.kind === "file" ? [tab.path] : []))), [deck.tabs]);
+  const pane = useViewStore((state) => state.reader.pane);
+  const view = useViewStore((state) => state.view);
+  const tabs = useTaskTabs(task.id);
+  const activeTab = useMemo(() => tabFromView(task.id, pane, view), [task.id, pane, view]);
+  const activeFile = activeTab?.kind === "file" ? activeTab.path : null;
+  const activeCheck = activeTab?.kind === "checklist" ? activeTab.itemId : null;
+  const activePage: InboxPage | null = activeTab?.kind === "page" ? activeTab.page : null;
+  const openPaths = useMemo(() => new Set(tabs.flatMap((tab) => (tab.kind === "file" ? [tab.path] : []))), [tabs]);
 
   const row = (card: Widget, item: Item) => {
     const isFresh = arrived(card.key, item.key);
@@ -603,7 +612,7 @@ function Widgets({
             item={item.item}
             active={activeCheck === item.key}
             fresh={isFresh}
-            onOpen={() => openChecklistTab(task.id, item.key)}
+            onOpen={() => openInboxCheck(task.id, item.key)}
           />
         );
       case "file":
@@ -616,7 +625,7 @@ function Widgets({
               active={activeFile === item.file.name}
               inTab={openPaths.has(item.file.name)}
               fresh={isFresh}
-              onClick={() => openView(task.id, item.file.name)}
+              onClick={() => openInboxFile(task.id, item.file.name)}
             />
           </li>
         ) : null;
@@ -660,7 +669,7 @@ function Widgets({
               taskId={task.id}
               stats={stats}
               active={activePage === "stats"}
-              onOpen={() => openPageTab(task.id, "stats")}
+              onOpen={() => openInboxPage(task.id, "stats")}
             />
           );
         }
@@ -671,7 +680,7 @@ function Widgets({
               type="button"
               data-inbox-widget={card.key}
               data-active={activePage === "context" || undefined}
-              onClick={() => openPageTab(task.id, "context")}
+              onClick={() => openInboxPage(task.id, "context")}
               className="flex w-full cursor-pointer items-center text-left"
             >
               <Icon name={card.icon} data-widget-caption-icon />
@@ -703,7 +712,7 @@ function Widgets({
                     activePath={activeFile}
                     openPaths={openPaths}
                     arrived={(name) => arrived(card.key, name)}
-                    onOpenFile={(path) => openView(task.id, path)}
+                    onOpenFile={(path) => openInboxFile(task.id, path)}
                   />
                 </DisclosureBody>
               </>
@@ -890,7 +899,6 @@ function ScanFileRow({
     <button
       type="button"
       data-inbox-scan-row
-      data-side-file-row={file.name}
       data-active={active || undefined}
       aria-current={active ? "true" : undefined}
       onClick={onClick}
@@ -937,12 +945,12 @@ function Caption({ icon, label, count }: { icon: IconName; label: string; count?
 
 /** "OK 2/3", the failed count, and how the checks divide. */
 function CheckFigure({ summary }: { summary: ChecklistSummary }) {
-  const { t } = useTranslation("ui");
+  const { t } = useTranslation(["ui", "reader"]);
   const total = countChecks(summary);
   return (
     <div data-widget-check-figure>
       <div className="flex items-baseline gap-(--inbox-sp-1)">
-        <span data-widget-meta>OK</span>
+        <span data-widget-meta>{t("reader:turns.checklist.status.ok")}</span>
         <span data-widget-big className="tabular-nums">
           {summary.ok}
           <span data-widget-total>/{total}</span>
@@ -1054,8 +1062,7 @@ function AgentRow({ run }: { run: AgentRun }) {
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-(--inbox-sp-1)">
           <span data-widget-row-title className="min-w-0 truncate font-(--inbox-fw-medium) text-ink">
-            {run.modelId ?? run.agent}
-            {run.effort ? ` (${run.effort})` : ""}
+            {agentModelName(run.modelId, run.effort, run.agent).full}
           </span>
           {elapsed && <span data-widget-meta className="ms-auto flex-none tabular-nums">{elapsed}</span>}
         </span>

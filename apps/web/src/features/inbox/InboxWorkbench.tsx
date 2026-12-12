@@ -1,12 +1,11 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { BarRoom } from "@/features/chrome/Bar";
-import { CoordinatorCard } from "@/features/coordinator/CoordinatorCard";
+import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { railPin, rightPin } from "./preferences";
-import { useChatSlots } from "./chat-place";
 import { FaceColumn } from "./FaceColumn";
 import { InboxReader } from "./InboxReader";
 import { AutomationRecordsSide } from "./AutomationRecords";
@@ -38,8 +37,16 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
   const rightPinned = useDeviceValue(rightPin);
   const railPinned = useDeviceValue(railPin);
   const regionReady = ready && navigationReady;
-  useChatSlots(regionReady);
-  const chatMaximize = useChatMaximize(regionReady);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const leftRef = useRef<HTMLDivElement>(null);
+  const inputSlotRef = useRef<HTMLDivElement>(null);
+  const chatSlotRef = useRef<HTMLDivElement>(null);
+  const chatMaximize = useChatMaximize(regionReady, { column: leftRef, slot: chatSlotRef });
+  const coordinatorColumn = useMemo<CoordinatorColumn>(
+    () => ({ host: pageRef, main: mainRef, input: inputSlotRef, chat: chatSlotRef, ready: regionReady, maximize: chatMaximize }),
+    [regionReady, chatMaximize],
+  );
   const columnWidths = useColumnWidths();
 
   const initialized = useRef(false);
@@ -53,6 +60,7 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
   return (
     <TooltipProvider>
       <div
+        ref={pageRef}
         data-page
         data-inbox
         data-inbox-rail-mode={railPinned ? "pinned" : "hover"}
@@ -65,13 +73,14 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
         {ready && <TenantRail />}
 
         <main
+          ref={mainRef}
           id="main"
           style={columnWidths}
           className="grid min-h-0 min-w-0 flex-1"
         >
           {regionReady ? (
             <>
-              <LeftColumn />
+              <LeftColumn columnRef={leftRef} inputSlotRef={inputSlotRef} chatSlotRef={chatSlotRef} />
 
               {face === "use" ? (
                 <>
@@ -117,7 +126,7 @@ export function InboxWorkbench({ ready, before, progress, dialogs, guide }: Work
         </main>
 
         {dialogs}
-        {ready && <CoordinatorCard pinned={chatMaximize} />}
+        {ready && <CoordinatorCard column={coordinatorColumn} />}
         {guide}
       </div>
     </TooltipProvider>

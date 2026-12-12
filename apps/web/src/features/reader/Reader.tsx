@@ -68,7 +68,7 @@ import { keepFocusInside, SHEET_SURFACE, SheetControlContext, StandingGrip, useC
  * beside or over the list; `overlay` covers the screen when requested or when the list leaves no room beside it;
  * `sheet` is a phone's sheet from the bottom (TaskSheet), the whole screen only when pulled up.
  */
-export type ReaderMode = "overlay" | "docked" | "sheet";
+export type ReaderMode = "overlay" | "docked" | "sheet" | "embedded";
 
 /**
  * The reader has one newest-first report column. The file button replaces it with the file sheet. Whichever pane is
@@ -81,15 +81,19 @@ function LiveReaderPeople({ id, children }: { id: string; children: ReactNode })
   return <LiveReaderPeopleContext value={useLiveReaderPeople(id)}>{children}</LiveReaderPeopleContext>;
 }
 
-export function Reader({ mode, overlapping = false, canDock = mode === "docked" }: { mode: ReaderMode; overlapping?: boolean; canDock?: boolean }) {
+export function Reader({ mode, overlapping = false, canDock = mode === "docked", tabs = true, checklistBar = true, showUrlViewer = true }: {
+  mode: ReaderMode; overlapping?: boolean; canDock?: boolean; tabs?: boolean; checklistBar?: boolean; showUrlViewer?: boolean;
+}) {
   const automation = useViewStore((state) => state.automation?.id ?? null);
   const whole = useViewStore((state) => state.reader.whole === true);
   // An automation open stands in the same window a task does (its frame, width, Expand and ×), with its own head.
   if (automation) return <ReaderFrame sheet={mode === "sheet"} whole={whole}><AutomationWindow key={automation} id={automation} mode={mode} canDock={canDock} /></ReaderFrame>;
-  return <TaskReader mode={mode} overlapping={overlapping} canDock={canDock} />;
+  return <TaskReader mode={mode} overlapping={overlapping} canDock={canDock} tabs={tabs} checklistBar={checklistBar} showUrlViewer={showUrlViewer} />;
 }
 
-function TaskReader({ mode, overlapping, canDock }: { mode: ReaderMode; overlapping: boolean; canDock: boolean }) {
+function TaskReader({ mode, overlapping, canDock, tabs, checklistBar, showUrlViewer }: {
+  mode: ReaderMode; overlapping: boolean; canDock: boolean; tabs: boolean; checklistBar: boolean; showUrlViewer: boolean;
+}) {
   const { t } = useTranslation("reader");
   const selected = useViewStore((state) => state.selected);
   const people = useReaderPeople(selected);
@@ -103,7 +107,7 @@ function TaskReader({ mode, overlapping, canDock }: { mode: ReaderMode; overlapp
   const openingInput = useDialogStore(state => state.dialog?.kind === "input" && state.dialog.taskId === selected ? state.dialog : null);
   const headingFirst = useViewStore(readerStartsWithHeading) && mode !== "sheet" && !openingInput;
   const { titleRef, formRef } = useFocusOnOpen(open, openingInput);
-  const pane = reader.pane;
+  const pane = tabs ? reader.pane : "task";
   useAnswerCueLifetime(open ? task!.id : null, pane);
   // The folder or file the files pane shows: with the task and the pane, the reader's place.
   const shownPath = pane === "files" && filePath && filePath.taskId === task?.id ? filePath.path || null : null;
@@ -159,12 +163,12 @@ function TaskReader({ mode, overlapping, canDock }: { mode: ReaderMode; overlapp
   useWheelBack(box, open);
   // It comes in when a press opened it; a reader the URL, Back or Forward opened is simply there (readerOpenedByPress).
   // Closed, it goes back the way it came. A phone's sheet comes and goes by itself (TaskSheet).
-  usePanelGoing(box, mode === "sheet" ? null : (now, before) => before.reader.open && !now.reader.open, mode === "overlay" ? "below" : "side", [mode]);
+  usePanelGoing(box, mode === "sheet" || mode === "embedded" ? null : (now, before) => before.reader.open && !now.reader.open, mode === "overlay" ? "below" : "side", [mode]);
   const wasOpen = useRef(open);
   const openedByPress = readerOpenedByPress({ reader });
   useLayoutEffect(() => {
     const surface = box.current;
-    if (open && !wasOpen.current && openedByPress && mode !== "sheet") {
+    if (open && !wasOpen.current && openedByPress && mode !== "sheet" && mode !== "embedded") {
       // The page already says which edge the docked reader stands on.
       appear(surface, mode === "overlay" ? "below" : surface?.closest("[data-view-beside]") ? "left" : "right");
     }
@@ -212,7 +216,7 @@ function TaskReader({ mode, overlapping, canDock }: { mode: ReaderMode; overlapp
       data-reader-mode={mode}
       data-window=""
       data-held={task.state === "held" || undefined}
-      data-reader-over-list={mode !== "docked" || overlapping ? "" : undefined}
+      data-reader-over-list={mode !== "docked" && mode !== "embedded" || overlapping ? "" : undefined}
       // Whole on a phone, as the overlay, it keeps the keyboard.
       onKeyDown={mode === "overlay" || sheet && whole ? keepFocusInside : undefined}
       className={readerBox(mode)}
@@ -233,7 +237,7 @@ function TaskReader({ mode, overlapping, canDock }: { mode: ReaderMode; overlapp
         onScroll={(event) => { setScrolled(event.currentTarget.scrollTop > 0); noteScroll(event.currentTarget.scrollTop); }} className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
-          <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} /><ReaderEntries task={task} detail={detail} pane={pane} /><ReaderPanelSlot />{notes}
+          <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />{tabs && <ReaderEntries task={task} detail={detail} pane={pane} />}<ReaderPanelSlot />{notes}
           <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{reading}</div>
         <div data-reading-column={wide ? "wide" : ""} data-held-hidden={hidden || undefined} inert={hidden} aria-hidden={hidden || undefined}
           className={cn(!wide && COLUMN.body, hidden && "invisible")}>
@@ -253,7 +257,7 @@ function TaskReader({ mode, overlapping, canDock }: { mode: ReaderMode; overlapp
           path={filePath?.taskId === task.id ? filePath.path : ""} />
           : pane === "about" ? <ContextPage task={ready} onFollow={follow} />
           : pane === "stats" ? <TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope>
-            : <LiveReaderPeople id={task.id}><TaskAutomationRuns taskId={ready.id} /><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} /></LiveReaderPeople>}
+            : <LiveReaderPeople id={task.id}><TaskAutomationRuns taskId={ready.id} /><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} checklistBar={checklistBar} /></LiveReaderPeople>}
         </>}</Loadable>}
         </ReaderBody>
         </div>
@@ -261,7 +265,7 @@ function TaskReader({ mode, overlapping, canDock }: { mode: ReaderMode; overlapp
       </div>
       {/* A diff or a file the URL names: over the page on a phone; on a computer right of the docked reader, which moves
           to the screen's left for it, or over the reports while the reader takes the whole screen. */}
-      <UrlViewer task={task} renderProse={renderProse} onFollow={follow} place={mode === "docked" && canDock ? "page" : "reader"} />
+      {showUrlViewer && <UrlViewer task={task} renderProse={renderProse} onFollow={follow} place={mode === "docked" && canDock ? "page" : "reader"} />}
       <ReaderMoves box={box} mode={mode} />
       </div>
       </div>
@@ -272,7 +276,7 @@ function TaskReader({ mode, overlapping, canDock }: { mode: ReaderMode; overlapp
       {/* The list of checks opened from this task's checklist stands over all of it; Back is the task again. */}
       <CheckCatalogLayer task={task.id} />
     </aside>
-    <ReaderSwipe key={task.id} task={task} box={box} reading={readArea} content={content} className={readerBox(mode)} enabled={swipeable} />
+    <ReaderSwipe key={task.id} task={task} box={box} reading={readArea} content={content} className={mode === "embedded" ? "absolute inset-0" : readerBox(mode)} enabled={swipeable} />
   </>;
   return <>
     <ReadRetryContext value={retryReading}>
@@ -391,6 +395,7 @@ function ReaderMoves({ box, mode }: { box: RefObject<HTMLElement | null>; mode: 
  */
 export function readerBox(mode: ReaderMode) {
   if (mode === "sheet") return `group/reader ${SHEET_SURFACE}`;
+  if (mode === "embedded") return "group/reader relative flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lit";
   return mode === "overlay" ? `group/reader ${windowBox(mode)}`
     : `group/reader ${windowBox(mode)} in-data-view-beside:right-auto in-data-view-beside:left-(--window-left)`;
 }

@@ -88,20 +88,31 @@ const inputAt = (element: HTMLElement) => (width: number) => {
   return Math.round(height);
 };
 
+/** A column that reserves slots for the coordinator's composer and conversation on desktop. */
+export type CoordinatorColumn = {
+  host: RefObject<HTMLElement | null>;
+  main: RefObject<HTMLElement | null>;
+  input: RefObject<HTMLElement | null>;
+  chat: RefObject<HTMLElement | null>;
+  ready: boolean;
+  maximize: { maximized: boolean; toggle: () => void };
+};
+
 /**
  * Where the coordinator's surfaces stand: the one owner of what is measured and written for them (placeFoot), of the
  * hand on the frame, and of the conversation coming and going. The frame kept (`kept`) comes from the card, which
  * consumes the draft's focus before anything is measured here; the frame the hand holds is this hook's alone, drawn
  * by placeFoot in the move that asks for it, with no render: the card draws only the end it stands by (`edge`).
  */
-export function useFramePlacement({ pinned, surfaces, kept: keptNow, open, expanded, own, narrow, bar }: {
-  pinned: boolean;
+export function useFramePlacement({ column, surfaces, kept: keptNow, open, expanded, own, narrow, bar }: {
+  column?: CoordinatorColumn;
   surfaces: { card: RefObject<HTMLDivElement | null>; panel: RefObject<HTMLDivElement | null>; outline: RefObject<HTMLDivElement | null>; entrance: RefObject<HTMLDivElement | null> };
   kept: Frame | null; open: boolean; expanded: boolean; own: Window | null; narrow: boolean; bar: number;
 }) {
   const { card, panel, outline, entrance } = surfaces;
+  const inColumn = !!column && !narrow;
   // What the reader's window shows: a task, or an automation in its place (either moves what stands docked).
-  const selectedTask = useViewStore((state) => pinned ? null : shownInReader(state) ?? (state.automation ? `automation:${state.automation.id}` : null));
+  const selectedTask = useViewStore((state) => column ? null : shownInReader(state) ?? (state.automation ? `automation:${state.automation.id}` : null));
   // What decides which panels stand docked on the page (Workbench): a file or diff read beside the reader, and the
   // reader taken to the whole window or back.
   const docking = useViewStore((state) => `${state.view !== null}|${state.readerFull}|${analysisSurfaces(state.analysis).length > 0}`);
@@ -109,7 +120,7 @@ export function useFramePlacement({ pinned, surfaces, kept: keptNow, open, expan
   // The frame held while a hand is on it (null: none), and the frame drawn: the held one, else the one kept. Held by
   // the hand on the frame, or sized with the panel's edge the person holds (followingPanel): kept when let go.
   const held = useRef<Frame | null>(null);
-  const frame = pinned ? FIRST : keptNow ?? FIRST;
+  const frame = column ? FIRST : keptNow ?? FIRST;
   const frameNow = useRef(frame);
   frameNow.current = held.current ?? frame;
   // The end it stands by as the card draws it (its grip, edges and head line), the drawn frame's: a hand moving it folded
@@ -206,11 +217,72 @@ export function useFramePlacement({ pinned, surfaces, kept: keptNow, open, expan
     // The folded row and the conversation replace each other above the input. Its upper bound keeps the row;
     // the input's height budget reserves the larger of them, rather than charging for both faces at once.
     const ceiling = surfaceCeiling + noticeRoom;
+    // In column mode (desktop inbox), this hook places the composer, folded row and conversation directly over
+    // the column's reserved slots so one owner writes all inline geometry with no stylesheet overrides.
+    if (inColumn && column) {
+      const host = column.host.current, inputSlot = column.input.current, chatSlot = column.chat.current;
+      clearOf(docked(), null);
+      setLength(root, "--coordinator-dock", 0);
+      if (!host || !inputSlot || !chatSlot) return;
+      const initialInput = inputSlot.getBoundingClientRect();
+      Object.assign(element.style, {
+        left: `${initialInput.left}px`,
+        width: `${initialInput.width}px`,
+        top: "",
+        bottom: `${innerHeight - initialInput.bottom}px`,
+      });
+      const editor = element.querySelector<HTMLElement>("[data-label-editor]");
+      if (cappedEditor.current !== editor) cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
+      cappedEditor.current = editor;
+      const least = editor ? leastHeight(element, editor, part => watch.current?.observe(part)) : element.scrollHeight;
+      const space = Math.max(0, initialInput.bottom - surfaceCeiling);
+      const inputRoom = Math.min(space, Math.max(least, space - Math.max(head + BETWEEN, noticeRoom)));
+      const maxHeight = `${inputRoom}px`;
+      if (element.style.maxHeight !== maxHeight) element.style.maxHeight = maxHeight;
+      if (editor) {
+        const line = Number.parseFloat(getComputedStyle(editor).minHeight) || 0;
+        setLength(editor.style, "--coordinator-editor-room", Math.round(Math.max(line, inputRoom - least + line)));
+      }
+      const cardHeight = Math.ceil(element.getBoundingClientRect().height);
+      if (cardHeight > 0) setLength(host.style, "--inbox-input-height", cardHeight);
+      // Read slots after updating --inbox-input-height so input and chat settle in the same layout pass.
+      const composer = inputSlot.getBoundingClientRect();
+      const panelBox = chatSlot.getBoundingClientRect();
+      Object.assign(element.style, {
+        left: `${composer.left}px`,
+        width: `${composer.width}px`,
+        top: "",
+        bottom: `${innerHeight - composer.bottom}px`,
+      });
+      const sheet = panel.current;
+      if (sheet) {
+        Object.assign(sheet.style, {
+          left: `${panelBox.left}px`,
+          width: `${panelBox.width}px`,
+          top: `${panelBox.top}px`,
+          height: `${panelBox.height}px`,
+          bottom: "",
+        });
+        setLength(sheet.style, "--coordinator-panel-room", panelBox.height);
+      }
+      if (entrance.current) {
+        setLength(entrance.current.style, "--coordinator-left", composer.left);
+        setLength(entrance.current.style, "--coordinator-width", composer.width);
+        setLength(entrance.current.style, "--coordinator-input-top", Math.max(0, Math.round(innerHeight - composer.top)));
+      }
+      setLength(host.style, "--slot-chat-left", panelBox.left);
+      setLength(host.style, "--slot-chat-width", panelBox.width);
+      setLength(host.style, "--slot-chat-top", panelBox.top);
+      setLength(host.style, "--slot-chat-height", panelBox.height);
+      const surface = footSurface(element);
+      shape.current = surface && { ...surface, shape: surfaceShape(surface.element) };
+      drawnAt.current = null;
+      return;
+    }
     // On a computer, where the hand put it, held in the working room (frame.ts), is written here and only here: the
     // input's left, width and the end it stands by, then the conversation on its far side. On a phone it is the
     // screen's foot, full width (its classes), with the conversation over it.
-    // A pinned column supplies its own geometry and never writes to the floating frame.
-    const floating = !narrow && !pinned;
+    const floating = !narrow && !column;
     // Left of the panel at the window's right as besidePanel has it: where it is drawn, and where the hand moves and sizes it.
     const panels = docked(), right = panelAtRight(panels), whole = floating ? workingRoom(ceiling, widestOf(element)) : null;
     // Watched as they are now: a panel come or gone (a file opened, the reader to the whole window and back) is measured.
@@ -389,7 +461,7 @@ export function useFramePlacement({ pinned, surfaces, kept: keptNow, open, expan
     const moved = after !== before && !(Math.abs(Number.parseFloat(after) - Number.parseFloat(before)) <= 2);
     const surface = footSurface(card.current)?.element;
     if (moved && !(surface && drawnShape(surface))) rise(entrance.current?.querySelector("[data-coordinator-fold-row]") ?? null, duration("base") / 2);
-  }, [footState, frame, sheetKept, own, narrow, bar, selectedTask, shown, docking]);
+  }, [footState, frame, sheetKept, own, narrow, bar, selectedTask, shown, docking, column?.ready]);
   // What placeFoot measures, watched: the two surfaces and (added as placeFoot reads them) the parts the
   // input's least is made of.
   const watch = useRef<ResizeObserver | null>(null);
@@ -410,6 +482,11 @@ export function useFramePlacement({ pinned, surfaces, kept: keptNow, open, expan
       placeFoot();
     });
     observer.observe(element); if (panel.current) observer.observe(panel.current); observer.observe(viewportBox);
+    if (inColumn && column) {
+      for (const target of [column.host.current, column.main.current, column.input.current, column.chat.current]) {
+        if (target) observer.observe(target);
+      }
+    }
     // A keyboard or pinch can resize the visual viewport alone. Place on the next frame in that case.
     // When the layout viewport resizes too, the observer already covers it.
     const viewportResized = () => {
@@ -432,7 +509,7 @@ export function useFramePlacement({ pinned, surfaces, kept: keptNow, open, expan
       window.visualViewport?.removeEventListener("resize", viewportResized);
     };
     // These values change which elements exist or count, not the dimensions that should trigger a measurement.
-  }, [own, shown, expanded, narrow, selectedTask, bar]);
+  }, [own, shown, expanded, narrow, selectedTask, bar, inColumn, column?.ready]);
   // The panel's edge taken: against the panel as last drawn, it is sized with that edge until it is let go.
   useEffect(() => readerEdgeHeld.subscribe(() => {
     const at = drawnAt.current, following = held.current;
@@ -480,7 +557,7 @@ export function useFramePlacement({ pinned, surfaces, kept: keptNow, open, expan
   };
   // A press on the ground of either surface (frame-hand.tsx's groundPress) moves it; on a phone it stays at the foot.
   useEffect(() => {
-    if (pinned || narrow || own) return;
+    if (column || narrow || own) return;
     const press = (event: PointerEvent) => {
       const at = event.button === 0 && event.target instanceof Element ? groundPress(event.target) : null;
       if (at === null) return;
@@ -494,7 +571,7 @@ export function useFramePlacement({ pinned, surfaces, kept: keptNow, open, expan
     const held = [card.current, panel.current].filter(surface => !!surface);
     for (const surface of held) { surface.addEventListener("pointerdown", press); surface.addEventListener("dblclick", back); }
     return () => { for (const surface of held) { surface.removeEventListener("pointerdown", press); surface.removeEventListener("dblclick", back); } };
-  }, [pinned, narrow, own, shown, hand]);
+  }, [column, narrow, own, shown, hand]);
   // What the hand holds is given up when the frame goes from under it: a phone's width, its own window, the card gone.
   useEffect(() => cancelFrameGesture, [narrow, own]);
   useEffect(() => () => {

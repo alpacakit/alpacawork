@@ -83,6 +83,10 @@ html:has([data-inbox]) {
   --inbox-list-mark: 8px;       /* row box → centre of the small marks (unread dot, section square) */
   --inbox-list-lead: 16px;      /* row box → state icon */
   --inbox-list-icon: 14px;
+  --inbox-list-gap-section: var(--inbox-sp-3); /* space above the hairline between list sections */
+  --inbox-list-gap-day: var(--inbox-sp-2);     /* space before each day heading inside a section */
+  --inbox-z-list-foot: 1;       /* sticky footer stays above scrolled list rows */
+  --inbox-time-col: 3.25em;     /* right-aligned elapsed-time column on list rows */
   --inbox-row-inset: 8px;       /* row box → its content at the end; right-column rows hang out by this much */
   --inbox-gutter: 12px;         /* the one frame gap: window edge → sheet (top, bottom, end) and rail tile; rail tile → sheet */
   --inbox-rail-w: calc(var(--inbox-gutter) * 2 + var(--inbox-ctrl-h)); /* the far-left project rail: gutter, tile, gutter */
@@ -393,7 +397,7 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
 }
 
 /* Role: pane of the analysis and automations faces. The shared reader and face column draw a card; here they are flush. */
-[data-inbox] :is([data-inbox-face-pane] > section, [data-inbox-face-pane] [data-inbox-center] aside[data-reader-mode="docked"]) {
+[data-inbox] :is([data-inbox-face-pane] > section, [data-inbox-face-pane] [data-inbox-center] aside[data-reader-mode]) {
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -452,13 +456,13 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
 }
 
 /* Role: row (left list rows, right-column rows, "n more", the links of the left column). */
-[data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-static-row], [data-widget-more], [data-inbox-back-inbox], [data-inbox-open-other]) {
+[data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-static-row], [data-widget-more], [data-inbox-back-inbox]) {
   border-radius: var(--inbox-r-row);
   font-size: var(--inbox-fs-body);
   line-height: var(--inbox-lh-body);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox], [data-inbox-open-other]):hover {
+[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):hover {
   background: var(--inbox-hover);
 }
 /* Selected: tinted pill; each part makes the row's title strong and keeps meta text at --inbox-ink-2. No hover wash; press is --inbox-tint-strong. */
@@ -470,7 +474,7 @@ html:has([data-inbox]) body > :not(:has([data-inbox])) {
 [data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {
   color: var(--inbox-ink-2);
 }
-[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox], [data-inbox-open-other]):active {
+[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):active {
   background: var(--inbox-press);
 }
 [data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]):active {
@@ -788,7 +792,7 @@ html:has([data-inbox]) [data-inbox-title-tip] {
   outline: var(--inbox-ring) solid var(--inbox-accent);
   outline-offset: var(--inbox-ring);
 }
-:root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab] [role="tab"], button[data-inbox-widget], [data-inbox-back-inbox], [data-inbox-open-other]):focus-visible {
+:root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab] [role="tab"], button[data-inbox-widget], [data-inbox-back-inbox]):focus-visible {
   outline-offset: calc(-1 * var(--inbox-ring));
 }
 /* A task's line (TaskLine): the ring goes round the row, not round the number and title that take the focus. */

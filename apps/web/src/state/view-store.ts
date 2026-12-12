@@ -102,7 +102,7 @@ type ViewState = {
   setImage: (image: string | null) => void;
   /** The document read in the viewer over the reader, as the URL's `view` names it. */
   view: string | null;
-  setView: (view: string | null) => void;
+  setView: (view: string | null, pane?: ReaderPane) => void;
   /** The report row open in the task's column, as the URL's `event` names it: a time mark, a link or the row itself. */
   event: string | null;
   setEvent: (event: string | null) => void;
@@ -278,7 +278,9 @@ export const useViewStore = create<ViewState>((set, get) => ({
   image: null,
   setImage: intent((image) => set({ image }), true),
   view: null,
-  setView: intent((view) => set({ view }), true),
+  setView: intent((view, pane) => set((state) => pane && state.reader.pane !== pane
+    ? { ...NO_SURFACE, view, event: null, reader: { ...state.reader, pane }, filePath: null }
+    : { view }), true),
   event: null,
   setEvent: intent((event) => set({ event }), true),
   reader: { open: false, pane: "task", entry: "navigation", returnTo: null },

@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { ResizeEdge } from "@/components/ui/resize-edge";
 import { pixels } from "./preferences";
@@ -51,6 +51,7 @@ const mainOf = (edge: HTMLElement) => edge.closest<HTMLElement>("main");
 export function ColumnEdge({ column }: { column: Column }) {
   const { t } = useTranslation("ui");
   const start = useRef(0);
+  const heldRef = useRef<{ main: HTMLElement; edge: HTMLElement } | null>(null);
   const sign = column === "left" ? 1 : -1;
   const draw = (edge: HTMLElement, width: number) => mainOf(edge)?.style.setProperty(VARIABLE[column], `${Math.round(width)}px`);
   /** What the grid drew after clamping: the width to remember. */
@@ -67,6 +68,10 @@ export function ColumnEdge({ column }: { column: Column }) {
     if (kept === null) mainOf(edge)?.style.removeProperty(VARIABLE[column]);
     else draw(edge, kept);
   };
+  useEffect(() => () => {
+    heldRef.current?.main.removeAttribute("data-inbox-col-held");
+    heldRef.current = null;
+  }, []);
   return (
     <ResizeEdge
       data-inbox-col-edge={column}
@@ -74,15 +79,18 @@ export function ColumnEdge({ column }: { column: Column }) {
       onHold={(held, edge) => {
         if (held && edge) {
           start.current = drawn(edge);
-          mainOf(edge)?.setAttribute("data-inbox-col-held", "");
+          const main = mainOf(edge);
+          if (main) {
+            main.setAttribute("data-inbox-col-held", "");
+            heldRef.current = { main, edge };
+          }
           return;
         }
-        // ResizeEdge lets go without naming the edge (it may be gone): the held <main> is found by its mark.
-        const main = document.querySelector<HTMLElement>("main[data-inbox-col-held]");
-        if (!main) return;
-        main.removeAttribute("data-inbox-col-held");
-        const own = main.querySelector<HTMLElement>(`[data-inbox-col-edge="${column}"]`);
-        if (own) settle(own, start.current);
+        const active = heldRef.current;
+        heldRef.current = null;
+        if (!active) return;
+        active.main.removeAttribute("data-inbox-col-held");
+        if (active.edge.isConnected) settle(active.edge, start.current);
       }}
       onPointer={(distance, edge) => draw(edge, start.current + sign * distance)}
       onStep={(step, edge) => {

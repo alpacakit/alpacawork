@@ -166,7 +166,7 @@ function PathProject({ task }: { task: Task }) {
  */
 export const HEAD_ROW = "min-h-head narrow:min-h-11";
 export const readerHeadBox = (mode: ReaderMode) => `reader-header flex-none border-b px-4 narrow:px-3 ${{
-  sheet: "", docked: "pt-head-room pb-1.5", overlay: "pt-head pb-1.5" }[mode]}`;
+  sheet: "", docked: "pt-head-room pb-1.5", overlay: "pt-head pb-1.5", embedded: "pt-head-room pb-1.5" }[mode]}`;
 
 /**
  * The reader's one Back, at the head's left end wherever the reader is: back to the place the step left, as it was
