@@ -1,40 +1,102 @@
 # 自動化
 
-自動化は、時刻やタスクの変化、外部からの呼び出しをきっかけに動く TypeScript プログラム（`main.ts`）です。画面の入力欄で作りたい自動化を頼むと、コーディネーターがコードを作成します。このページでは、画面でコードを読むときや自分で書くときに使う、トリガーの種類、イベントの中身、制限と操作をまとめます。
+自動化は、時刻やタスクの変化、外部からの呼び出しをきっかけに動く TypeScript プログラム（`main.ts`）です。画面の入力欄で作りたい自動化を頼むと、コーディネーターがコードを作成します。このページでは、画面でコードを読むときや自分で書くときに必要な、プログラムの構造、トリガーとイベントの中身、制限、SDK の操作をまとめます。
 
-型定義ファイル（`alpacawork.d.ts`）は、次のコマンドで出力できます。
+型定義ファイル（`alpacawork.d.ts`・`alpacawork-zod.d.ts`）と6つのサンプルは、次のコマンドで指定したディレクトリへ出力できます。
 
 ```bash
-alpacawork automation types
+alpacawork automation types --dir <ディレクトリ>
+```
+
+## 最小の例
+
+`main.ts` は `config` と `run`（必要に応じて `trigger`）を export します。以下は外部呼び出しから CI の失敗だけを拾い、調査タスクを作る例（配布サンプル `ci-failure/main.ts`）です。
+
+```ts
+import type { Config, Json, RunInput, RunResult, TriggerInput, TriggerResult } from 'alpacawork';
+
+export const config = {
+  on: { event: 'signal' },
+  limits: { perDay: 10, tasksPerRun: 1 },
+  uses: { ai: { investigator: { agent: 'claude', model: 'sonnet', effort: 'high' } } },
+} satisfies Config;
+
+function failure(data: Json): data is { [name: string]: Json; result: 'failed' } {
+  return data !== null && typeof data === 'object' && 'result' in data && data.result === 'failed';
+}
+
+/**
+ * Select signals that report a CI failure.
+ *
+ * Send an object with a `result` field set to `failed` for a failure.
+ *
+ * @returns Whether the batch contains a failure.
+ */
+export function trigger({ event }: TriggerInput<typeof config>): TriggerResult {
+  const failed = event.items.some(({ data }) => failure(data));
+  return { run: failed, reason: failed ? 'CI reported a failure.' : 'No CI failure in the batch.' };
+}
+
+/**
+ * Ask an AI to investigate the CI failure.
+ *
+ * The failing signal's identifier and workflow name are attached as reference material.
+ *
+ * @returns The investigation task identifier.
+ */
+export async function run({ event, sdk }: RunInput<typeof config>): Promise<RunResult> {
+  const item = event.items.find(({ data }) => failure(data));
+  if (!item || !failure(item.data)) return { summary: 'No CI failure to investigate.' };
+  const workflow = typeof item.data.workflow === 'string' ? item.data.workflow.slice(0, 200) : null;
+  const task = await sdk.tasks.create({
+    ai: 'investigator',
+    title: 'Investigate a CI failure',
+    instruction: 'Check the CI job at its source and report the failure cause and a suggested fix.',
+    data: { at: item.at, key: item.key, workflow },
+  });
+  return { summary: `Requested a CI investigation in ${task.id}.` };
+}
 ```
 
 ## プログラムの形と実行の順
 
-自動化の `main.ts` は、次の3つを export します（`trigger` は省略できます）。
+`main.ts` が export する項目と役割は次のとおりです。
 
 | export | 必須 | 役割 |
 | --- | --- | --- |
-| `config` | 必須 | トリガーの種類と絞り込み条件（`on`）、タイムゾーン（`timezone`）、上限（`limits`）、使う AI と送信先（`uses`）を定義します。 |
-| `trigger` | 省略可 | イベントが `config.on` に一致した直後に呼ばれます。タスクを読む操作や AI 判定だけを使って「今回は実行するか」を返し、必要なら引き継ぎ用の JSON を `run` へ渡せます。 |
+| `config` | 必須 | トリガーの種類と絞り込み条件（`on`）、タイムゾーン（`timezone`）、上限（`limits`）、使う AI と送信先（`uses`）をリテラルで定義します。保存時にファイルを実行せず静的解析するため、変数や関数呼び出しは使えません。 |
+| `trigger` | 省略可 | イベントが `config.on` に一致した直後に呼ばれます。読み込み操作と AI 判定だけを使って今回の実行可否を返し、必要なら引き継ぎ用の JSON を `run` へ渡せます。 |
 | `run` | 必須 | `trigger` が実行すると返したとき（または `trigger` が無いとき）に呼ばれます。タスクの作成・コメント・外部送信などを行い、結果を返します。 |
 
 実行は次の順で進みます。
 
 1. `config.on` のトリガーと絞り込み条件（`where`）に一致するイベントが起きる。
-2. `trigger` がある場合、制限時間（60秒固定）の中で `trigger` が呼ばれる。`run: false` を返すと、その回は「スキップ」で終わる。
+2. `trigger` がある場合、制限時間（60秒固定）の中で `trigger` が呼ばれる。`run: false` を返すと、その回はスキップで終わる。
 3. 実行前の上限（1日の回数上限や実行間隔など）を確認する。上限に掛かるとスキップされる。
 4. `run` が制限時間（`limits.timeoutMinutes`、既定 10分）の中で呼ばれる。
 
-`trigger` と `run` の戻り値は次の形です。
+### `trigger` と `run` の引数
+
+`trigger` には `TriggerInput<typeof config>`、`run` には `RunInput<typeof config>` が渡されます。`typeof config` を渡すと、`event` の型や宣言済みの AI 名・送信先名が型検査で絞り込まれます。
+
+| フィールド | `trigger`（`TriggerInput`） | `run`（`RunInput`） | 説明 |
+| --- | --- | --- | --- |
+| `event` | あり | あり | 発火したトリガーイベント（`config.on.event` に対応する型） |
+| `triggerData` | なし | あり（`Json`） | `trigger` が返した `data`（省略時・`trigger` 未定義時は `null`） |
+| `sdk` | `TriggerSdk`（読み取りと AI 判定のみ） | `RunSdk`（全操作） | 操作を呼び出すオブジェクト（`sdk.z` に Zod ビルダーを含む） |
+| `abortSignal` | あり（`AbortSignal`） | あり（`AbortSignal`） | 停止指示や制限時間超過で中断を通知するシグナル |
+| `preview` | あり（`boolean`） | あり（`boolean`） | テスト実行の事前確認（プレビュー）中なら `true`、通常実行や実動作を伴うテスト実行なら `false` |
+
+### `trigger` と `run` の戻り値
 
 | 関数 | フィールド | 型 | 必須 | 説明 |
 | --- | --- | --- | --- | --- |
-| `trigger` | `run` | `boolean` | 必須 | `true` なら `run` へ進み、`false` ならスキップします。 |
-| `trigger` | `reason` | `string` | 必須 | 判定の理由（1行、300文字まで）。実行履歴に表示されます。 |
-| `trigger` | `context` | `Json` | 省略可 | `run` に引き継ぐ任意の JSON（16 KiB まで）。省略時は `run` に `null` が渡ります。 |
-| `run` | `summary` | `string` | 必須 | 実行結果の要約（1行、300文字まで）。実行履歴に表示されます。 |
-| `run` | `report` | `string` | 省略可 | 詳細な報告本文（16,384 UTF-8 バイトまで）。省略時は記録しません。 |
-| `run` | `notify` | `true` | 省略可 | `true` を返すと完了時にユーザーへ通知します。省略時は通知しません。 |
+| `trigger`（`TriggerResult`） | `run` | `boolean` | 必須 | `true` なら `run` へ進み、`false` ならスキップします。 |
+| `trigger`（`TriggerResult`） | `reason` | `string` | 必須 | 判定の理由（1行、300文字まで）。実行履歴に表示されます。 |
+| `trigger`（`TriggerResult`） | `data` | `Json` | 省略可 | `run` に `triggerData` として引き継ぐ任意の JSON（16 KiB まで）。省略時は `run` に `null` が渡ります。 |
+| `run`（`RunResult`） | `summary` | `string` | 必須 | 実行結果の要約（1行、300文字まで）。実行履歴に表示されます。 |
+| `run`（`RunResult`） | `report` | `string` | 省略可 | 詳細な報告本文（16,384 UTF-8 バイトまで）。省略時は記録しません。 |
+| `run`（`RunResult`） | `notify` | `boolean` | 省略可 | `true` を返すと完了時にユーザーへ通知します（既定 `false`）。 |
 
 ## トリガーの一覧
 
@@ -50,10 +112,13 @@ alpacawork automation types
 
 ### 共通のルールと型
 
-- **時刻**: イベントや操作に含まれる時刻（`at`, `scheduledAt`, `firstAt`, `lastAt`, `startedAt`, `endedAt`）は、すべて ISO 8601 の UTC 文字列です（例: `2026-12-13T00:00:00.000Z`）。
-- **手動テスト実行**: テスト実行やプレビューで動かしたときは、どのイベントでも `manual` が `true` になります。通常の稼働時は `false` です。
-- **タスクの基本状態（`TaskState`）**: `todo`・`doing`・`error`・`waiting`・`done`・`stopped` の6種類です。保留（`held`）は基本状態とは別に管理され、`TaskState` には含まれません。
-- **自動化の連鎖防止（`includeAutomated`）**: タスク系の3トリガー（`task.state_changed`・`task.message`・`run.state_changed`）は、既定では自動化が作成したタスクや自動化による操作を対象外にします（`includeAutomated: false`）。`includeAutomated: true` にした場合、同じ自動化でタスクを作成することはできません（`limits.tasksPerRun` は `0` または省略が必要です）。
+| 項目 | 内容 |
+| --- | --- |
+| 時刻の形式 | イベントや操作に含まれる時刻（`at`, `scheduledAt`, `firstAt`, `lastAt`, `startedAt`, `endedAt`）は、すべて ISO 8601 の UTC 文字列です（例: `2026-12-13T00:00:00.000Z`）。 |
+| 手動テスト実行（`manual`） | テスト実行やプレビューで動かしたときは、どのイベントでも `manual` が `true` になります。通常の稼働時は `false` です。 |
+| タスクの基本状態（`TaskState`） | `todo`・`doing`・`error`・`waiting`・`done`・`stopped` の6種類です。保留（`held`）は基本状態とは別に管理され、`TaskState` には含まれません。 |
+| 自動化の連鎖防止（`includeAutomated`） | タスク系の3トリガー（`task.state_changed`・`task.message`・`run.state_changed`）は、既定では自動化が作成したタスクや自動化による操作を対象外にします（`includeAutomated: false`）。`includeAutomated: true` にした場合、同じ自動化でタスクを作成できません（`limits.tasksPerRun` は `0` または省略が必要です）。 |
+| JSON 値（`Json`） | `string`・`number`・`boolean`・`null`・`Json[]`・`{ [key: string]: Json }` のいずれかです。 |
 
 タスク系の3トリガーでは、`event.task` に同じ形（`EventTask`）が入ります。
 
@@ -118,14 +183,12 @@ alpacawork automation types
 
 ユーザー・コーディネーター・AI がタスク上でメッセージを送ったときに動きます。通常のコメントや管理上の状態変更だけでは動きません。
 
-送信元（`by`）によって選べる種類（`type`）と役割（`role`）が決まります。
+送信元（`by`）によって選べる種類（`type`）と役割（`role`）の組み合わせが決まります。
 
-- **`by: "human"`（あなた・コーディネーター）**:
-  - `type`: `answer`（回答）、`send_back`（差し戻し）、`accept`（受け入れ）、`instruction`（指示）
-  - `role`: `user`（あなた）、`coordinator`（コーディネーター）
-- **`by: "ai"`（AI）**:
-  - `type`: `report`（報告）、`question`（質問）、`instruction`（指示）
-  - `role`: `owner`（責任者）、`member`（メンバー）
+| `by` | 対象 | `type` に指定できる値 | `role` に指定できる値 |
+| --- | --- | --- | --- |
+| `"human"` | あなた・コーディネーター | `answer`（回答）、`send_back`（差し戻し）、`accept`（受け入れ）、`instruction`（指示） | `user`（あなた）、`coordinator`（コーディネーター） |
+| `"ai"` | AI | `report`（報告）、`question`（質問）、`instruction`（指示） | `owner`（責任者）、`member`（メンバー） |
 
 #### 絞り込み条件（`where`）
 
@@ -240,66 +303,241 @@ CLI（`alpacawork automation signal`）または画面で発行した受信 URL�
 | `limits.aiCallsPerDay` | `number` | 省略可 | `20` | この自動化の AI 判定呼び出しの上限（1日あたり 1〜200）。ワークスペース全体では 1日 200 回、プレビューはプロジェクトあたり 1日 50 回が上限です |
 | `limits.tasksPerRun` | `number` | 省略可 | `0` | 1回の実行で作れるタスク数の上限（0〜5）。`includeAutomated: true` のときは `0` または省略のみ |
 | `uses.ai` | `Record<string, AiConfig>` | 省略可 | なし | 使う AI の名前つき定義（`agent`, `model`, `effort`）。AI 判定には Claude 系かつ `model`・`effort` 両方の指定が必要です |
-| `uses.send` | `string[]` | 省略可 | なし | プロジェクトに設定済みの送信先名の配列（重複なし） |
+| `uses.destinations` | `string[]` | 省略可 | なし | プロジェクトに設定済みの送信先名の配列（重複なし） |
 
 ### 実行時の安全装置
 
-- **同時実行数**: ワークスペース全体で実行とプレビューを合わせて最大 4 件、同じ自動化は同時に 1 件まで動きます。開始待ちの上限は 60 秒です。
-- **連続失敗による無効化**: 通常実行が未解決のまま 3 回続けて失敗すると、自動化は自動で無効になります。
-- **HTTP 送信先の制限**: 送信先はパブリック IP に解決される HTTPS URL のみ許可され、リダイレクトは追いません。1回の試行は 10 秒、リトライを含めて合計 60 秒・最大 3 回まで試行します（`429`・5xx・到達不能時にリトライ）。レスポンス本文は最大 64 KiB まで返し、空・64 KiB 超過・通信中断時は `null` になります。認証情報やシークレットは伏せられます。
+| 仕組み | 内容 |
+| --- | --- |
+| 同時実行数 | ワークスペース全体で実行とプレビューを合わせて最大 4 件、同じ自動化は同時に 1 件まで動きます。開始待ちの上限は 60 秒です。 |
+| 連続失敗による無効化 | 通常実行が未解決のまま 3 回続けて失敗すると、自動化は自動で無効になります。 |
+| HTTP 送信先の制限 | 送信先はパブリック IP に解決される HTTPS URL のみ許可され、リダイレクトは追いません。1回の試行は 10 秒、リトライを含めて合計 60 秒・最大 3 回まで試行します（`429`・5xx・到達不能時にリトライ）。レスポンス本文は最大 64 KiB まで返し、空・64 KiB 超過・通信中断時は `null` になります。認証情報やシークレットは伏せられます。 |
 
-## できる操作とテスト実行・エラー
+## 操作の一覧とエラー
 
-`trigger` では読み込みと AI 判定だけが使えます。書き込みや外部送信を伴う操作は `run` でのみ使えます。
+`trigger` では読み込みと AI 判定だけが使えます（`TriggerSdk`）。書き込みや外部送信を伴う操作は `run` でのみ使えます（`RunSdk`）。`sdk.z` には Zod ビルダーが入っており、`sdk.ai.ask` に渡す応答スキーマを作るのに使います。
 
-### 操作の一覧（機能別）
+| 操作 | 使える段階 | 概要 |
+| --- | --- | --- |
+| `sdk.tasks.get` | `trigger` / `run` | このプロジェクト内のタスク1件と最新の履歴・観測済みスキルを読みます。 |
+| `sdk.tasks.list` | `trigger` / `run` | このプロジェクト内のアクティブなタスクを新しい順で読みます。 |
+| `sdk.ai.ask` | `trigger` / `run` | 宣言した Claude AI にツールなしで1回問い合わせます。 |
+| `sdk.destinations.get` | `trigger` / `run` | 宣言した送信先へ HTTP GET を行います。 |
+| `sdk.tasks.create` | `run` のみ | このプロジェクトにタスクを作ります。 |
+| `sdk.tasks.comment` | `run` のみ | トリガー元のタスク、またはこの自動化が作ったタスクにコメントを記録します。 |
+| `sdk.destinations.send` | `run` のみ | 宣言した送信先へ JSON を送信します。 |
+| `sdk.automation.disable` | `run` のみ | この自動化を無効化し、現在の実行を止めます。 |
 
-| 機能 | 使える段階 | 何をするか・主な制限 | テスト実行（プレビュー）での動き |
+### `sdk.tasks.get`
+
+このプロジェクト内のタスク1件と、最新の履歴最大 50 件および観測済みスキルを読みます。
+
+```ts
+const task = await sdk.tasks.get({ taskId: event.task.id });
+```
+
+#### 入力（`TasksGetInput`）
+
+| フィールド | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
-| タスクを1件読む | `trigger` / `run` | このプロジェクト内のタスクと最新の履歴最大 50 件（本文は 16,384 バイトで切り詰め）、観測済みスキルを読みます。 | 実タスクを読みます。同じプレビュー中に仮想作成したタスク（`preview-1`〜`preview-5`）も読めます。 |
-| タスク一覧を読む | `trigger` / `run` | このプロジェクト内のアクティブなタスクを新しい順で返します（既定 20 件、最大 100 件）。「今日」は自動化のタイムゾーン基準です。 | そのまま実データを読みます。 |
-| AI に1回判定を聞く | `trigger` / `run` | 宣言した Claude AI にツールなしで1回問い合わせます。プロンプトは 4,096 バイトまで、データと合わせて 16 KiB まで、タイムアウト 30 秒。Zod スキーマを渡すと検証済み JSON を返します（形式不一致時は1回再試行）。 | そのまま AI を呼び出します（プレビュー枠を消費）。 |
-| 送信先から読む（HTTP GET） | `trigger` / `run` | 宣言した送信先（任意の相対パス、8,192 文字まで）へ HTTP GET を行います。429 を除く 500 未満はステータスコードを返します。 | そのまま実通信します。 |
-| タスクを作る | `run` のみ | このプロジェクトにタスクを作ります。既定では指定した AI へ即座に依頼します（依頼せずに作ることも可能）。参考データ（JSON、最大 64 KiB）を添付できます。 | 実タスクは作らず、仮想 ID（`preview-1`〜`preview-5`）を返します。 |
-| タスクにコメントする | `run` のみ | トリガー元のタスク、またはこの自動化が作ったタスクにコメントを記録します（本文 16,384 バイトまで）。 | 書き込まずに記録予定として扱い、時刻を返します。 |
-| 送信先へ送る（HTTP 送信） | `run` のみ | 宣言した送信先へ JSON（最大 64 KiB）を送信します（`POST` / `PUT` / `PATCH`、既定 `POST`）。署名キーがある場合は Standard Webhooks 署名ヘッダーを付けます。 | 送信せず、`status: null`・`body: null` を返します。 |
-| この自動化を無効にする | `run` のみ | この自動化を無効化し、現在の実行を止めます。 | 無効化せず、予定として記録します。 |
+| `taskId` | `string` | 必須 | 読み込むタスクの ID（このプロジェクトに属するタスク、またはプレビュー中の仮想 ID `preview-1`〜`preview-5`） |
+
+#### 戻り値（`TasksGetOutput`）
+
+| フィールド | 型 | 説明 |
+| --- | --- | --- |
+| `id` | `string` | タスク ID（プレビュー中の仮想タスクなら `preview-1`〜`preview-5`） |
+| `title` | `string` | タスクの現在のタイトル |
+| `state` | `TaskState` | タスクの現在の基本状態 |
+| `userRequested` | `boolean` | ユーザーが直接依頼したタスクなら `true` |
+| `origin` | `AutomationOrigin \| null` | 自動化が作成したタスクなら作成元情報、通常タスクは `null` |
+| `records` | `TaskRecord[]` | 最新の履歴最大 50 件（新しい順）。各要素は `at`（時刻）、`by`（`"human" \| "ai" \| "automation"`）、`kind`（`"report" \| "question" \| "answer" \| "send_back" \| "accept" \| "instruction" \| "comment"`）、`title`（件名、無ければ空文字）、`description`（本文、16,384 UTF-8 バイトで切り詰め）、`truncated`（切り詰め有無の `boolean`）を持ちます |
+| `skills` | `TaskSkills \| null` | 実行で観測されたスキル情報（`names: string[]` と集計完了フラグ `complete: boolean`）。未集計の実行しか無い場合は `null` |
+| `preview` | `boolean` | 現在のプレビュー中に仮想作成されたタスクなら `true`、実タスクなら `false` |
+
+テスト実行（プレビュー）では実タスクをそのまま読み込みます。同じプレビュー中に `sdk.tasks.create` で仮想作成したタスク（`preview-1`〜`preview-5`）も読み込めます。
+
+### `sdk.tasks.list`
+
+このプロジェクト内のアクティブなタスクを新しい順で返します。「今日」は自動化のタイムゾーン基準です。引数は省略できます。
+
+```ts
+const { tasks } = await sdk.tasks.list({ state: 'waiting', limit: 20 });
+```
+
+#### 入力（`TasksListInput`、引数全体が省略可）
+
+| フィールド | 型 | 必須 | 既定値 | 説明 |
+| --- | --- | --- | --- | --- |
+| `createdByThis` | `boolean` | 省略可 | `false` | `true` のとき、この自動化が作成したタスクだけ返します |
+| `title` | `string` | 省略可 | 絞り込まない | タイトルの完全一致で絞り込みます |
+| `state` | `TaskState \| TaskState[]` | 省略可 | 絞り込まない | 基本状態で絞り込みます |
+| `since` | `string` | 省略可 | 下限なし | ISO 8601 UTC 時刻。これより後に作成されたタスクだけ返します |
+| `createdToday` | `boolean` | 省略可 | `false` | `true` のとき、自動化のタイムゾーンで今日作成されたタスクだけ返します |
+| `limit` | `number` | 省略可 | `20` | 返す件数の上限（1〜100） |
+
+#### 戻り値（`TasksListOutput`）
+
+| フィールド | 型 | 説明 |
+| --- | --- | --- |
+| `tasks` | `TaskListItem[]` | 一致したアクティブなタスクの配列（新しい順）。各要素は `id`（タスク ID）、`title`（タイトル）、`state`（現在の基本状態）、`origin`（`AutomationOrigin \| null`）を持ちます |
+
+テスト実行（プレビュー）でも、そのまま実データを読み込みます。
+
+### `sdk.ai.ask`
+
+`config.uses.ai` に宣言した Claude AI（`model` と `effort` が非 `null`）へツールなしで1回問い合わせます。タイムアウトは 30 秒で、プロンプトとデータを合わせて 16 KiB まで渡せます。
+
+```ts
+const reply = await sdk.ai.ask({ ai: 'judge', prompt: 'Should we run?', data: { title }, schema: sdk.z.object({ ok: sdk.z.boolean() }) });
+```
+
+#### 入力（`AiAskInput`）
+
+| フィールド | 型 | 必須 | 既定値 | 説明 |
+| --- | --- | --- | --- | --- |
+| `ai` | `string` | 必須 | — | `config.uses.ai` に宣言した AI 名（Claude 系で `model`・`effort` 指定済みのもの） |
+| `prompt` | `string` | 必須 | — | AI への指示文（4,096 UTF-8 バイトまで） |
+| `data` | `Json` | 省略可 | なし | 参考情報として渡す JSON データ（指示ではなくデータとして扱われる。16 KiB まで） |
+| `schema` | `sdk.z` の Zod スキーマ | 省略可 | なし（プレーンテキスト） | 応答の形式を検証する Zod スキーマ。形式不一致時は1回だけ再試行します |
+
+#### 戻り値
+
+`schema` を省略した場合は `string`、渡した場合はその Zod スキーマの出力型（`z.output<S>`）を返します。
+
+テスト実行（プレビュー）でも実際に AI を呼び出し、プロジェクトのプレビュー枠（1日 50 回）を消費します。
+
+### `sdk.destinations.get`
+
+`config.uses.destinations` に宣言した送信先へ HTTP GET を行います。
+
+```ts
+const response = await sdk.destinations.get({ to: 'status', path: '/health' });
+```
+
+#### 入力（`DestinationsGetInput`）
+
+| フィールド | 型 | 必須 | 既定値 | 説明 |
+| --- | --- | --- | --- | --- |
+| `to` | `string` | 必須 | — | `config.uses.destinations` に宣言した送信先名 |
+| `path` | `string` | 省略可 | ベース URL | 送信先 URL の後ろに付ける相対パス（8,192 文字まで） |
+
+#### 戻り値（`DestinationsGetOutput`）
+
+| フィールド | 型 | 説明 |
+| --- | --- | --- |
+| `status` | `number` | 429 を除く 500 未満の HTTP ステータスコード（429・5xx はリトライ後に `AlpacaworkError` を投げます） |
+| `body` | `string \| null` | 認証情報を伏せた UTF-8 レスポンス本文（最大 64 KiB）。空・64 KiB 超過・通信中断時は `null` |
+
+テスト実行（プレビュー）でもそのまま実通信します。送信先が未設定の場合は失敗します。
+
+### `sdk.tasks.create`
+
+このプロジェクトに新しいタスクを作ります（`run` のみ）。`request` を省略するか `true` にすると、`ai` と `instruction` が必須となり、作成と同時に AI へ作業を依頼します。`request: false` を指定すると AI を割り当てずにタスクだけ作ります。
+
+```ts
+const task = await sdk.tasks.create({ title: 'Investigate failure', ai: 'worker', instruction: 'Check the logs.' });
+```
+
+#### 入力（`TasksCreateInput`）
+
+| フィールド | 型 | 必須 | 既定値 | 説明 |
+| --- | --- | --- | --- | --- |
+| `title` | `string` | 必須 | — | 作成するタスクのタイトル |
+| `instruction` | `string` | `request: false` 以外は必須 | — | AI への作業指示（空白のみ不可、`request: false` のときは省略可・未使用） |
+| `ai` | `string` | `request: false` 以外は必須 | — | `config.uses.ai` に宣言した AI 名（`request: false` のときは省略可・未使用） |
+| `request` | `boolean` | 省略可 | `true` | `true` なら AI を配置して即座に依頼し、`false` ならタスクだけ作ります |
+| `awaitReview` | `boolean` | 省略可 | `false` | `true` のとき、完了後にユーザーの受け入れ待ちにします |
+| `urgent` | `boolean` | 省略可 | `false` | 通常実行で依頼を緊急扱いにします（テスト実行または `request: false` のときは無視） |
+| `data` | `Json` | 省略可 | なし | タスクに添付する参考用の JSON データ（64 KiB まで） |
+
+#### 戻り値（`TasksCreateOutput`）
+
+| フィールド | 型 | 説明 |
+| --- | --- | --- |
+| `id` | `string` | 作成したタスクの ID（プレビュー中は `preview-1`〜`preview-5`） |
+| `preview` | `boolean` | プレビューで仮想作成されたなら `true`、実タスクを作成したなら `false` |
+
+テスト実行（プレビュー）では実タスクを作らず、作成予定として記録したうえで仮想 ID（`preview-1`〜`preview-5`）と `preview: true` を返します。
+
+### `sdk.tasks.comment`
+
+トリガー元のタスク、またはこの自動化が作ったタスクにコメントを記録します（`run` のみ）。
+
+```ts
+const posted = await sdk.tasks.comment({ taskId: event.task.id, title: 'Note', description: 'Recorded the result.' });
+```
+
+#### 入力（`TasksCommentInput`）
+
+| フィールド | 型 | 必須 | 説明 |
+| --- | --- | --- | --- |
+| `taskId` | `string` | 必須 | 対象のタスク ID（トリガー元のタスク、またはこの自動化が作成したタスクのみ許可） |
+| `title` | `string` | 必須 | コメントのタイトル |
+| `description` | `string` | 必須 | コメント本文（16,384 UTF-8 バイトまで） |
+
+#### 戻り値（`TasksCommentOutput`）
+
+| フィールド | 型 | 説明 |
+| --- | --- | --- |
+| `at` | `string` | コメントを記録した時刻（ISO 8601 UTC） |
+| `preview` | `boolean` | プレビューで予定として記録されただけなら `true`、実際に書き込んだなら `false` |
+
+テスト実行（プレビュー）ではタスクへ書き込まず、記録予定として扱って時刻と `preview: true` を返します。
+
+### `sdk.destinations.send`
+
+`config.uses.destinations` に宣言した送信先へ JSON を送信します（`run` のみ）。署名キーが設定されている送信先には Standard Webhooks 署名ヘッダー（`webhook-id`, `webhook-timestamp`, `webhook-signature`）を自動付与します。
+
+```ts
+const response = await sdk.destinations.send({ to: 'slack', body: { text: 'Completed' } });
+```
+
+#### 入力（`DestinationsSendInput`）
+
+| フィールド | 型 | 必須 | 既定値 | 説明 |
+| --- | --- | --- | --- | --- |
+| `to` | `string` | 必須 | — | `config.uses.destinations` に宣言した送信先名 |
+| `path` | `string` | 省略可 | ベース URL | 送信先 URL の後ろに付ける相対パス（8,192 文字まで） |
+| `method` | `"POST" \| "PUT" \| "PATCH"` | 省略可 | `"POST"` | 使用する HTTP メソッド |
+| `body` | `Json` | 省略可 | 空本文 | 送信する JSON ペイロード（64 KiB まで） |
+
+#### 戻り値（`DestinationsSendOutput`）
+
+`preview` の値によって `status` と `body` の型が判別ユニオンで絞り込まれます。
+
+| フィールド | 通常送信時（`preview: false`） | プレビュー時（`preview: true`） | 説明 |
+| --- | --- | --- | --- |
+| `preview` | `false` | `true` | 実際に送信したか、プレビューで予定記録したか |
+| `status` | `number` | `null` | 通常送信時は 429 を除く 500 未満の HTTP ステータスコード（429・5xx はリトライ後に `AlpacaworkError`） |
+| `body` | `string \| null` | `null` | 通常送信時は認証情報を伏せた UTF-8 本文（最大 64 KiB、空・超過・中断時は `null`） |
+
+テスト実行（プレビュー）では HTTP 通信を行わず、送信先が未登録であっても予定として記録し `{ preview: true, status: null, body: null }` を返します。
+
+### `sdk.automation.disable`
+
+この自動化を無効化し、現在の実行を止めます（`run` のみ）。入力はありません。
+
+```ts
+const disabled = await sdk.automation.disable();
+```
+
+#### 戻り値（`AutomationDisableOutput`）
+
+| フィールド | 型 | 説明 |
+| --- | --- | --- |
+| `preview` | `boolean` | プレビューで予定記録しただけなら `true`、実際に無効化したなら `false` |
+
+テスト実行（プレビュー）では自動化を無効化せず、予定として記録して `{ preview: true }` を返します。
 
 ### エラー（`AlpacaworkError`）
 
-操作が失敗したときは `code` と `operation` を持つ `AlpacaworkError` が投げられます。
+操作が失敗したときは `code`（`AutomationErrorCode`）と `operation`（`AutomationOperation`）を持つ `AlpacaworkError` が投げられます。
 
 | `code` | 意味 |
 | --- | --- |
-| `limit` | 1日の AI 呼び出し上限や 1回あたりのタスク作成上限に達した。プログラム側で捕捉しなかった場合、`trigger` では「スキップ」、`run` では「停止」になり、失敗回数には数えません。 |
+| `limit` | 1日の AI 呼び出し上限や 1回あたりのタスク作成上限に達した。プログラム側で捕捉しなかった場合、`trigger` ではスキップ、`run` では停止になり、失敗回数には数えません。 |
 | `forbidden` | 許可されていない操作、未宣言の AI・送信先、プロジェクト外のタスク参照、または停止指示後の呼び出し。 |
 | `invalid` | 引数が型・サイズ制限に合わない、スキーマ検証に通らない、パス指定が不正など。 |
 | `temporary` | AI が利用不可・タイムアウト、送信先が未設定・リトライ後も失敗、一時的な障害など。 |
 | `unknown_result` | 外部送信の結果を確認できなかった（相手側に届いている可能性があるため再送前に確認が必要）。 |
-
-## 引数と操作の現行名
-
-現行の型定義（`alpacawork.d.ts`）における引数名と操作名です。詳細な型と全フィールドの説明は `alpacawork automation types` で出力される `alpacawork.d.ts` を参照してください。
-
-### `trigger` と `run` の引数
-
-| フィールド | `trigger`（`TriggerInput`） | `run`（`RunInput`） | 説明 |
-| --- | --- | --- | --- |
-| `event` | あり | あり | 発火したトリガーイベント（`config.on.event` に対応する型） |
-| `context` | なし | あり | `trigger` が返した `context`（省略時・`trigger` 未定義時は `null`） |
-| `sdk` | `TriggerSdk`（読み取り＋AI 判定） | `RunSdk`（全操作） | 操作を呼び出すオブジェクト（`sdk.z` に Zod ビルダーを含む） |
-| `signal` | あり（`AbortSignal`） | あり（`AbortSignal`） | 停止指示や制限時間超過で中断を通知するシグナル |
-| `preview` | あり（`boolean`） | あり（`boolean`） | テスト実行の事前確認（プレビュー）中なら `true`、通常実行や実動作を伴うテスト実行なら `false` |
-
-### 現行の操作名と入出力型
-
-| 機能 | 操作名 | 入力型 | 戻り値型 |
-| --- | --- | --- | --- |
-| タスクを1件読む | `sdk.tasks.get(input)` | `TasksGetInput` | `TasksGetOutput` |
-| タスク一覧を読む | `sdk.tasks.list(input?)` | `TasksListInput` | `TasksListOutput` |
-| AI に1回判定を聞く | `sdk.ai.ask(input)` | `AiAskInput`（`schema` には `sdk.z` のスキーマを渡す） | `string` またはスキーマの出力型 |
-| 送信先から読む | `sdk.fetch(input)` | `FetchInput` | `FetchOutput` |
-| タスクを作る | `sdk.tasks.create(input)` | `TasksCreateInput` | `TasksCreateOutput` |
-| タスクにコメントする | `sdk.tasks.comment(input)` | `TasksCommentInput` | `TasksCommentOutput` |
-| 送信先へ送る | `sdk.send(input)` | `SendInput` | `SendOutput` |
-| この自動化を無効にする | `sdk.disable()` | なし | `DisableOutput` |

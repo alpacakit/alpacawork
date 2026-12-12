@@ -216,7 +216,7 @@ export function bundleVersionConfig(db: DatabaseSync, uuid: string, digest: stri
 }
 
 export function bundleVersionDestinations(db: DatabaseSync, uuid: string, digest: string): string[] {
-  const row = db.prepare("SELECT config -> '$.uses.send' AS names FROM automation_versions WHERE automation_id=? AND digest=?").get(uuid, digest);
+  const row = db.prepare("SELECT config -> '$.uses.destinations' AS names FROM automation_versions WHERE automation_id=? AND digest=?").get(uuid, digest);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
   return typeof row.names === 'string' ? JSON.parse(row.names) : [];
 }
@@ -357,7 +357,7 @@ export function listedBundleVersions(db: DatabaseSync, uuids: string) {
     byDigest.set(String(row.digest), { savedAt: String(row.saved_at), view: {
       when: bundleWhen(config, row.trigger_summary as string | null), timezone: config.timezone,
       hasCondition: Boolean(row.has_condition), hasTasks: (config.limits.tasksPerRun ?? 0) > 0,
-      hasAi: Object.keys(config.uses?.ai ?? {}).length > 0, hasDestinations: (config.uses?.send?.length ?? 0) > 0,
+      hasAi: Object.keys(config.uses?.ai ?? {}).length > 0, hasDestinations: (config.uses?.destinations?.length ?? 0) > 0,
     } });
     versions.set(uuid, byDigest);
   }
@@ -400,8 +400,8 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
     .all(read.params, JSON.stringify(ai), recent, ...(project === null ? [] : [project])) : [];
   const meanByAlias = new Map(costs.map(row => [row.alias, row.mean]));
   const { outside, missingDestinations } = project === null
-    ? { outside: [], missingDestinations: [...(config.uses?.send ?? [])] }
-    : bundleDestinationReadiness(db, root, project, config.uses?.send ?? []);
+    ? { outside: [], missingDestinations: [...(config.uses?.destinations ?? [])] }
+    : bundleDestinationReadiness(db, root, project, config.uses?.destinations ?? []);
   const effects = bundleOutsideEffects(saved);
   const findings = saved.review.findings;
   return {
@@ -447,8 +447,8 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
         for (const selection of Object.values(version.config.uses?.ai ?? {})) frozenBundleAi(root, selection);
       }
       const { missingDestinations } = automation.projectUuid === null
-        ? { missingDestinations: [...(version.config.uses?.send ?? [])] }
-        : bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.send ?? []);
+        ? { missingDestinations: [...(version.config.uses?.destinations ?? [])] }
+        : bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.destinations ?? []);
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, `Enter the missing destinations before enabling: ${missingDestinations.join(', ')}`,
           undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });

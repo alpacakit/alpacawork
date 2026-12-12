@@ -88,36 +88,6 @@ function schemaTypes(name, contract, io = 'output', exported = true) {
     return '{\n' + lines.join('\n') + '\n' + '  '.repeat(level) + '}';
   }
 
-  function factorCommonObjectUnion(branches, level) {
-    if (branches.length < 2 || !branches.every(branch => branch && typeof branch === 'object' && branch.type === 'object' && branch.properties)) {
-      return null;
-    }
-    const first = branches[0];
-    const sharedKeys = Object.keys(first.properties).filter(key => {
-      const baseProp = first.properties[key];
-      const baseReq = Boolean(first.required?.includes(key));
-      const baseRendered = renderField(key, baseProp, baseReq, level + 1);
-      return branches.slice(1).every(branch =>
-        Object.hasOwn(branch.properties, key) &&
-        Boolean(branch.required?.includes(key)) === baseReq &&
-        renderField(key, branch.properties[key], baseReq, level + 1) === baseRendered,
-      );
-    });
-    if (sharedKeys.length < 3) return null;
-    const commonProps = Object.fromEntries(sharedKeys.map(key => [key, first.properties[key]]));
-    const commonReq = sharedKeys.filter(key => first.required?.includes(key));
-    const diffs = branches.map(branch => {
-      const restKeys = Object.keys(branch.properties).filter(key => !sharedKeys.includes(key));
-      const restProps = Object.fromEntries(restKeys.map(key => [key, branch.properties[key]]));
-      const restReq = restKeys.filter(key => branch.required?.includes(key));
-      return renderObject(restProps, restReq, branch.additionalProperties, 0);
-    });
-    const commonText = renderObject(commonProps, commonReq, false, level);
-    const unionPad = '  '.repeat(level + 1);
-    const body = diffs.map(diff => unionPad + '| ' + diff.replace(/\n/g, '\n' + unionPad + '  ')).join('\n');
-    return commonText + ' & (\n' + body + '\n' + '  '.repeat(level) + ')';
-  }
-
   function type(node, level = 0) {
     if (node === false || (node.not && Object.keys(node.not).length === 0)) return 'never';
     if (node === true) return 'unknown';
@@ -131,8 +101,6 @@ function schemaTypes(name, contract, io = 'output', exported = true) {
     if (node.enum) return node.enum.map(value => JSON.stringify(value)).join(' | ') || 'never';
     const alternatives = node.oneOf ?? node.anyOf;
     if (alternatives) {
-      const factored = factorCommonObjectUnion(alternatives, level);
-      if (factored) return factored;
       const rendered = alternatives.map(branch => type(branch, 0));
       if (rendered.some(part => part.includes('\n'))) {
         const pad = '  '.repeat(level + 1);
@@ -177,10 +145,11 @@ function methods(phase) {
   for (const [name, operation] of Object.entries(automationOperations)) {
     if (operation.phase !== 'both' && operation.phase !== phase) continue;
     const split = name.split('.');
-    const method = split.at(-1);
+    if (split.length !== 2) throw new Error('Automation operations must use group.method form: ' + name);
+    const [groupName, method] = split;
     const input = typeName(name) + 'Input';
     const output = typeName(name) + 'Output';
-    const indent = split.length === 1 ? '  ' : '    ';
+    const indent = '    ';
     const doc = docComment(operation.description, indent);
     let signature;
     if (name === 'ai.ask') {
@@ -194,12 +163,9 @@ function methods(phase) {
       const optional = name === 'tasks.list';
       signature = indent + method + '(input' + (optional ? '?' : '') + ': Named<' + input + ', C>): Promise<' + output + '>;';
     }
-    if (split.length === 1) members.set(name, doc + signature);
-    else {
-      const group = groups.get(split[0]) ?? [];
-      group.push(doc + signature);
-      groups.set(split[0], group);
-    }
+    const group = groups.get(groupName) ?? [];
+    group.push(doc + signature);
+    groups.set(groupName, group);
   }
   const groupDocs = automationSdkDocs.sdk.groups[phase];
   for (const [name, group] of groups) {
@@ -242,7 +208,7 @@ function sdkDeclaration() {
       'readonly operation': ['AutomationOperation', automationSdkDocs.AlpacaworkError.fields.operation],
     }),
     'type AiName<C extends Config> = Config extends C ? string : C extends { uses: { ai: infer A } } ? Extract<keyof A, string> : never;',
-    'type DestinationName<C extends Config> = Config extends C ? string : C extends { uses: { send: readonly (infer N)[] } } ? N : never;',
+    'type DestinationName<C extends Config> = Config extends C ? string : C extends { uses: { destinations: readonly (infer N)[] } } ? N : never;',
     'type Named<T, C extends Config> = { [K in keyof T]: K extends "ai" ? AiName<C> : K extends "to" ? DestinationName<C> : T[K] };',
     'type EventFor<C extends Config> = Extract<AutomationEvent, { kind: C["on"]["event"] }>;',
     docComment(automationSdkDocs.TriggerSdk) + 'export interface TriggerSdk<C extends Config = Config> {\n' +
@@ -252,14 +218,14 @@ function sdkDeclaration() {
     renderInterface('TriggerInput<C extends Config = Config>', automationSdkDocs.TriggerInput.description, {
       event: ['EventFor<C>', automationSdkDocs.TriggerInput.fields.event],
       sdk: ['TriggerSdk<C>', automationSdkDocs.TriggerInput.fields.sdk],
-      signal: ['AbortSignal', automationSdkDocs.TriggerInput.fields.signal],
+      abortSignal: ['AbortSignal', automationSdkDocs.TriggerInput.fields.abortSignal],
       preview: ['boolean', automationSdkDocs.TriggerInput.fields.preview],
     }),
     renderInterface('RunInput<C extends Config = Config>', automationSdkDocs.RunInput.description, {
       event: ['EventFor<C>', automationSdkDocs.RunInput.fields.event],
-      context: ['Json', automationSdkDocs.RunInput.fields.context],
+      triggerData: ['Json', automationSdkDocs.RunInput.fields.triggerData],
       sdk: ['RunSdk<C>', automationSdkDocs.RunInput.fields.sdk],
-      signal: ['AbortSignal', automationSdkDocs.RunInput.fields.signal],
+      abortSignal: ['AbortSignal', automationSdkDocs.RunInput.fields.abortSignal],
       preview: ['boolean', automationSdkDocs.RunInput.fields.preview],
     }),
   ].map(block => indentLines(block, '  ')).join('\n\n');

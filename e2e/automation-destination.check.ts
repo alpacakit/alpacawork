@@ -12,11 +12,11 @@ test("a draft's destination can be saved or cancelled above the phone's composer
         on: { event: 'schedule', where: { cron: '0 18 * * 5' } },
         timezone: 'Asia/Tokyo',
         limits: { perDay: 1 },
-        uses: { send: ['sheet'] },
+        uses: { destinations: ['sheet'] },
       } satisfies Config;
       /** Send the weekly count. */
       export async function run({ sdk }: RunInput<typeof config>): Promise<RunResult> {
-        await sdk.send({ to: 'sheet', body: { count: 3 } });
+        await sdk.destinations.send({ to: 'sheet', body: { count: 3 } });
         return { summary: 'Sent the count' };
       }
     ` }] },

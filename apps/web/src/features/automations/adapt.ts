@@ -110,7 +110,7 @@ export function toRunSummary(automationId: string, run: AutomationRunSummary): R
 
 /** The status a destination answered with on the last send or read that did not go through (none when none answered). */
 function answeredStatus(operations: readonly { name: string; outcome: string; result: unknown }[]): number | null {
-  const failed = operations.filter(operation => (operation.name === "send" || operation.name === "fetch") && operation.outcome === "failed").at(-1);
+  const failed = operations.filter(operation => (operation.name === "destinations.send" || operation.name === "destinations.get") && operation.outcome === "failed").at(-1);
   const status = record(failed?.result).status;
   return typeof status === "number" ? status : null;
 }

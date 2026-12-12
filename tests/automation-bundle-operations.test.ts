@@ -167,10 +167,10 @@ export async function trigger({ sdk }) {
   return { run: true, reason: refusals.join(',') };
 }
 /** Lend the synthetic credential to the test while the action is active. */
-export async function run({ signal }) {
+export async function run({ abortSignal }) {
   const credential = { token: process.env.ALPACAWORK_PROGRAM_TOKEN, restoreId: process.env.ALPACAWORK_PROGRAM_RESTORE_ID };
   await writeFile(${JSON.stringify(credential)}, JSON.stringify(credential), { mode: 0o600 });
-  if (!signal.aborted) await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+  if (!abortSignal.aborted) await new Promise(resolve => abortSignal.addEventListener('abort', resolve, { once: true }));
   return { summary: 'Ran' };
 }
 `);
@@ -246,7 +246,7 @@ export async function run({ event, sdk }) {
   }
   const { tasks } = await sdk.tasks.list({ createdByThis: true, title: 'Findings' });
   const task = tasks[0] ?? await sdk.tasks.create({ title: 'Findings', request: false });
-  await sdk.tasks.comment({ task: task.id, title: 'Finding', description: event.ref });
+  await sdk.tasks.comment({ taskId: task.id, title: 'Finding', description: event.ref });
   return { summary: task.id };
 }
 `);

@@ -57,8 +57,8 @@ function sdk(phase: BundlePhase, operate: (phase: BundlePhase, name: AutomationO
       return operate(phase, operation, input);
     };
     const [group, method] = operation.split('.');
-    if (method) (groups[group!] ??= {})[method] = call;
-    else methods[operation] = call;
+    if (!group || !method) throw new Error(`Automation operations must use group.method form: ${operation}`);
+    (groups[group] ??= {})[method] = call;
   }
   for (const [group, members] of Object.entries(groups)) methods[group] = Object.freeze(members);
   return Object.freeze(methods);
@@ -102,7 +102,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
 
   let trigger: BundleOutcome['trigger'] = null;
   let outcome: BundleOutcome;
-  const base = { event: launch.event, preview: launch.preview, signal: controller.signal };
+  const base = { event: launch.event, preview: launch.preview, abortSignal: controller.signal };
   try {
     // An uncaught program error may have no stack. Mark the boundary before entering user code.
     Atomics.store(programStarted, 0, 1);
@@ -122,7 +122,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
         phase = 'run';
         controller.signal.throwIfAborted();
         if (typeof entry.run !== 'function') throw new AlpacaworkError('invalid', 'run', 'Export run as a function');
-        const output: unknown = await entry.run({ ...base, context: trigger?.context ?? null, sdk: sdk('run', operate) });
+        const output: unknown = await entry.run({ ...base, triggerData: trigger?.data ?? null, sdk: sdk('run', operate) });
         const result = programResult('run', automationRunResultSchema, output);
         outcome = { state: 'done', trigger, result, error: null };
       }

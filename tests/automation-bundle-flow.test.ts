@@ -348,9 +348,9 @@ test('a graceful restart records an interrupted automation and exposes its failu
     import { writeFile } from 'node:fs/promises';
     import { setTimeout as delay } from 'node:timers/promises';
     /** Wait for the server to close. */
-    export async function run({ signal }) {
+    export async function run({ abortSignal }) {
       await writeFile(${JSON.stringify(started)}, '');
-      await delay(60_000, undefined, { signal });
+      await delay(60_000, undefined, { signal: abortSignal });
       return { summary: 'Completed' };
     }
   `)));

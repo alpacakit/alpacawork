@@ -131,7 +131,7 @@ function destinationList(db: DatabaseSync, root: string, project: string) {
     LEFT JOIN automation_destination_secrets s USING(project_task_id,name) WHERE d.project_task_id=? ORDER BY d.name`).all(p);
   const uses = db.prepare(`SELECT DISTINCT a.external_id AS id,a.name FROM automations a
     JOIN automation_versions v ON v.automation_id=a.id AND v.digest IN (a.latest_digest,a.live_digest)
-    WHERE a.project_task_id=? AND a.deleted=0 AND EXISTS(SELECT 1 FROM json_each(v.config,'$.uses.send') WHERE value=?)
+    WHERE a.project_task_id=? AND a.deleted=0 AND EXISTS(SELECT 1 FROM json_each(v.config,'$.uses.destinations') WHERE value=?)
     ORDER BY a.number`);
   const generation = restoreId(root);
   return { destinations: views.map(row => ({ name: String(row.name), host: String(row.host),
@@ -242,9 +242,9 @@ export const bundleCommands = {
       const read = bundleRunScope(readScope);
       const day = new Intl.DateTimeFormat('en-CA').format(now);
       const today = fits ? db.prepare(`SELECT count(*) FILTER(WHERE o.name='ai.ask' AND o.call_id IS NOT NULL AND o.trial=0) AS ai,
-        count(*) FILTER(WHERE o.name IN ('fetch','send') AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done') AS outside
+        count(*) FILTER(WHERE o.name IN ('destinations.get','destinations.send') AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done') AS outside
         FROM automation_operations o
-        WHERE o.workspace_day=? AND o.name IN ('ai.ask','fetch','send')
+        WHERE o.workspace_day=? AND o.name IN ('ai.ask','destinations.get','destinations.send')
         ${readScope !== null ? 'AND ' + read.operation('o')
           : project !== null ? 'AND (o.project_task_id=(SELECT id FROM tasks WHERE external_id=?) OR o.project_task_id IS NULL)' : ''}`)
         .get(read.params, day, ...(readScope === null && project !== null ? [project] : [])) : undefined;
@@ -345,7 +345,7 @@ export const bundleCommands = {
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
       if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted');
       const config = input.event !== undefined || input.syntheticEvent !== undefined ? bundleVersionConfig(db, automation.uuid, automation.latest) : undefined;
-      const destinations = config ? config.uses?.send ?? [] : bundleVersionDestinations(db, automation.uuid, automation.latest);
+      const destinations = config ? config.uses?.destinations ?? [] : bundleVersionDestinations(db, automation.uuid, automation.latest);
       const missingDestinations = automation.projectUuid === null ? destinations
         : bundleDestinationReadiness(db, root, automation.projectUuid, destinations).missingDestinations;
       if (missingDestinations.length)

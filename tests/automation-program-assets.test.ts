@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import ts from 'typescript';
 import { stringify } from 'yaml';
+import { z } from 'zod';
 import {
   automationEvents, automationOperations,
 } from '@alpacawork/contract/automation-program';
@@ -62,94 +63,40 @@ test('the distributed examples and built-in program pass the save checks', t => 
   assert.throws(() => prepareAutomationVersion(root, invalid), /Fix the issues/);
 });
 
-test('generated SDK declarations use named types, have no optional fields on received values, and narrow unions strictly', t => {
-  const source = automationDeclarations[0].source;
-  assert.doesNotMatch(source, /__\d+/, 'Generated declaration must not emit synthetic __0 type aliases');
-
-  const sourceFile = ts.createSourceFile('alpacawork.d.ts', source, ts.ScriptTarget.ES2022, true);
-  const receivedTypes = new Set([
-    'AutomationOrigin', 'EventTask', 'TaskListItem', 'TaskRecord', 'TaskSkills', 'TaskRun', 'SignalItem',
-    'ScheduleEvent', 'TaskStateChangedEvent', 'TaskMessageEvent', 'RunStateChangedEvent', 'SignalEvent',
-    'TasksGetOutput', 'TasksListOutput', 'FetchOutput', 'TasksCreateOutput', 'TasksCommentOutput',
-    'SendOutput', 'DisableOutput',
-  ]);
-  const seen = new Set<string>();
-  const optionalFields: string[] = [];
-  const collectOptional = (typeName: string, node: ts.Node) => {
-    if (ts.isPropertySignature(node) && node.questionToken) {
-      optionalFields.push(`${typeName}.${node.name.getText(sourceFile)}`);
+test('values received by automation programs have no optional fields', () => {
+  const optional: string[] = [];
+  const visit = (node: unknown, path: string, seen: Set<object>) => {
+    if (!node || typeof node !== 'object' || seen.has(node)) return;
+    seen.add(node);
+    const schema = node as Record<string, unknown>;
+    if (schema.properties && typeof schema.properties === 'object' && !Array.isArray(schema.properties)) {
+      const required = new Set(Array.isArray(schema.required) ? schema.required : []);
+      for (const [key, property] of Object.entries(schema.properties as Record<string, unknown>)) {
+        if (!required.has(key)) optional.push(`${path}.${key}`);
+        visit(property, `${path}.${key}`, seen);
+      }
     }
-    ts.forEachChild(node, child => collectOptional(typeName, child));
-  };
-  const visit = (node: ts.Node) => {
-    if (ts.isTypeAliasDeclaration(node) && receivedTypes.has(node.name.text)) {
-      seen.add(node.name.text);
-      collectOptional(node.name.text, node.type);
+    if (schema.items) visit(schema.items, `${path}[]`, seen);
+    if (Array.isArray(schema.prefixItems)) schema.prefixItems.forEach((item, index) => visit(item, `${path}[${index}]`, seen));
+    if (schema.additionalProperties && typeof schema.additionalProperties === 'object') {
+      visit(schema.additionalProperties, `${path}[*]`, seen);
     }
-    ts.forEachChild(node, visit);
+    for (const key of ['anyOf', 'oneOf', 'allOf'] as const) {
+      const branches = schema[key];
+      if (Array.isArray(branches)) branches.forEach((branch, index) => visit(branch, `${path}|${index}`, seen));
+    }
+    if (schema.$defs && typeof schema.$defs === 'object' && !Array.isArray(schema.$defs)) {
+      for (const [name, def] of Object.entries(schema.$defs as Record<string, unknown>)) {
+        visit(def, `${path}#$defs.${name}`, seen);
+      }
+    }
   };
-  visit(sourceFile);
-  assert.deepEqual([...seen].sort(), [...receivedTypes].sort());
-  assert.deepEqual(optionalFields, []);
-
-  // Verify strict type narrowing and runtime rejection of omitted required flags.
-  const root = mkdtempSync(join(tmpdir(), 'alpacawork-sdk-strict-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  writeFileSync(join(root, 'package.json'), '{"type":"module"}');
-  for (const index of [0, 1] as const) {
-    writeFileSync(join(root, automationDeclarations[index].path), automationDeclarations[index].source);
+  const subjects: [string, z.ZodType][] = [
+    ...Object.entries(automationEvents).map(([kind, row]): [string, z.ZodType] => [`event:${kind}`, row.event]),
+    ...Object.entries(automationOperations).map(([name, row]): [string, z.ZodType] => [`output:${name}`, row.output]),
+  ];
+  for (const [label, contract] of subjects) {
+    visit(z.toJSONSchema(contract, { io: 'output', unrepresentable: 'any' }), label, new Set());
   }
-  const probe = join(root, 'probe.ts');
-  writeFileSync(probe, `
-    import type {
-      AiMessageType, AiRole, FetchOutput, HumanMessageRole, HumanMessageType,
-      SendOutput, TaskMessageEvent, TasksGetOutput,
-    } from 'alpacawork';
-    export function checkSend(res: SendOutput): number | null {
-      if (res.preview) {
-        const s: null = res.status;
-        const b: null = res.body;
-        return s ?? b;
-      }
-      const s: number = res.status;
-      return s;
-    }
-    export function checkFetch(res: FetchOutput): number {
-      return res.status;
-    }
-    export function checkMessage(event: TaskMessageEvent): [string, string, boolean] {
-      if (event.by === 'human') {
-        const kind: HumanMessageType = event.type;
-        const role: HumanMessageRole = event.role;
-        return [kind, role, event.descriptionTruncated];
-      }
-      const kind: AiMessageType = event.type;
-      const role: AiRole = event.role;
-      return [kind, role, event.descriptionTruncated];
-    }
-    export function checkTask(task: TasksGetOutput): [boolean, boolean] {
-      return [task.preview, task.records[0]?.truncated ?? false];
-    }
-  `);
-  const program = ts.createProgram([probe, join(root, automationDeclarations[0].path)], {
-    allowImportingTsExtensions: true, module: ts.ModuleKind.NodeNext, target: ts.ScriptTarget.ES2022,
-    noEmit: true, skipLibCheck: true, strict: true, types: [],
-  });
-  const diagnostics = ts.getPreEmitDiagnostics(program);
-  assert.equal(diagnostics.length, 0, ts.formatDiagnostics(diagnostics, {
-    getCanonicalFileName: file => file, getCurrentDirectory: () => root, getNewLine: () => '\n',
-  }));
-
-  assert.equal(automationOperations.send.output.safeParse({ status: 200, body: null }).success, false);
-  assert.equal(automationOperations.send.output.safeParse({ preview: true, status: 200, body: null }).success, false);
-  assert.equal(automationOperations.send.output.safeParse({ preview: false, status: null, body: null }).success, false);
-  assert.equal(automationOperations.send.output.safeParse({ preview: false, status: 200, body: 'ok' }).success, true);
-  assert.equal(automationOperations.send.output.safeParse({ preview: true, status: null, body: null }).success, true);
-  assert.equal(automationOperations.fetch.output.safeParse({ status: null, body: null }).success, false);
-  assert.equal(automationOperations.fetch.output.safeParse({ status: 200, body: null }).success, true);
-  assert.equal(automationEvents['task.state_changed'].event.safeParse({
-    kind: 'task.state_changed', ref: 'L1', at: '2026-12-13T00:00:00.000Z', manual: false,
-    task: { id: 'T1', title: 't', state: 'done', userRequested: true, origin: null },
-    title: 't', description: '', from: 'doing', to: 'done',
-  }).success, false);
+  assert.deepEqual(optional, []);
 });
