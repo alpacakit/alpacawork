@@ -1,19 +1,24 @@
 {
   "deliverable": {
-    "launchModel": "起動時のモデル",
-    "tokenCounts": "トークンの合計・観測分・未割り当て分",
-    "runVersions": "この実行で足した版",
     "import": "移した版",
     "person": "人が足した版",
     "whole": "全体",
     "change": "変えた所",
-    "compare": "並べる",
-    "production": "作り方",
+    "compare": "比べる",
+    "production": "作った AI",
     "open": "開く",
-    "latest": "最新は @{{n}}",
-    "added": "この版で足した",
-    "removed": "この版で外した",
-    "noVersion": "まだ版がありません"
+    "latest": "最新は版 {{n}}",
+    "added": "版{{n}}で足した",
+    "removed": "版{{n}}で外した",
+    "noVersion": "まだ版がありません",
+    "list": "成果物",
+    "version": "版 {{n}}",
+    "current": "版 {{n}}（最新）",
+    "range": "前: 版{{from}} → 今: 版{{to}}",
+    "model": "モデル",
+    "effort": "effort",
+    "elapsed": "かかった時間",
+    "tokens": "トークン"
   },
   "answer": {
     "chosen": "選択済み",

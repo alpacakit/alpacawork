@@ -49,7 +49,7 @@ export const deliverablePartPath = (id: string, version: number, label: string) 
   '/api/deliverables/' + id + '/versions/' + version + '/parts/' + encodeURIComponent(label);
 
 export const deliverableSummary = z.object({ id: deliverableId, name, note: z.string(), latest: positive.nullable(),
-  for_item: positive.nullable(), dropped_at: z.string().nullable(), labels: z.array(label),
+  change: z.string().nullable(), thumbnail: label.nullable(), for_item: positive.nullable(), dropped_at: z.string().nullable(), labels: z.array(label),
   parts: z.array(z.object({ label, description: z.string() })) });
 const event = z.looseObject({ seq: positive });
 const history = z.object({ number: positive, created_at: z.string(), source: z.string(),
@@ -60,6 +60,7 @@ export const deliverableFrame = z.object({ latest: positive.nullable(), delivera
   version: z.looseObject({ number: positive, based_on: positive.nullable(), change: z.string().nullable(), created_at: z.string(), source: z.string() }).nullable(), parts: z.array(deliverableStoredPart),
   preceding: positive.nullable(), following: positive.nullable(), verdicts: z.array(event), addresses: z.array(event),
   run: z.looseObject({ id: z.string(), launch: z.object({ modelId: z.string().nullable(), effort: z.string().nullable() }),
+    started_at: z.string().nullable(), ended_at: z.string().nullable(), observedModel: z.string().nullable(),
     skills: z.array(z.string()).nullable(), versionCount: z.number(), usage: z.record(z.string(), z.looseObject({
       run: z.number().nullable(), observed: z.number().nullable(), unallocated: z.number().nullable(),
     })) }).nullable() });

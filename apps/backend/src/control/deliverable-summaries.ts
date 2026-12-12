@@ -1,9 +1,10 @@
+import { fileKind } from '@alpacawork/contract';
 import type { DatabaseSync } from 'node:sqlite';
 
 /** Read the named parts of the latest snapshot; neither prompts nor lists need its file contents. */
 export function taskDeliverableSummaries(db: DatabaseSync, task: string, includeChecks = false) {
-  const rows = db.prepare(`SELECT d.id,d.name,d.note,e.item AS for_item,d.dropped_at,v.number,
-    vp.label,p.kind,p.ref FROM tasks t JOIN deliverables d ON d.task_id=t.id
+  const rows = db.prepare(`SELECT d.id,d.name,d.note,e.item AS for_item,d.dropped_at,v.number,v.change,
+    vp.label,p.kind,p.ref,p.path FROM tasks t JOIN deliverables d ON d.task_id=t.id
     LEFT JOIN checklist_events e ON e.seq=d.for_item
     LEFT JOIN deliverable_versions v ON v.id=(SELECT id FROM deliverable_versions
       WHERE deliverable_id=d.id ORDER BY number DESC LIMIT 1)
@@ -11,7 +12,7 @@ export function taskDeliverableSummaries(db: DatabaseSync, task: string, include
     LEFT JOIN deliverable_parts p ON p.id=vp.part_id
     WHERE t.external_id=? ${includeChecks ? '' : 'AND d.for_item IS NULL'} ORDER BY d.id,vp.ordinal`).all(task);
   type Summary = { id: number; name: string; note: string; for_item: number | null; dropped_at: string | null;
-    latest: number | null; labels: string[]; parts: { label: string; description: string }[] };
+    latest: number | null; change: string | null; thumbnail: string | null; labels: string[]; parts: { label: string; description: string }[] };
   const summaries = new Map<number, Summary>();
   for (const row of rows) {
     const id = Number(row.id);
@@ -19,13 +20,14 @@ export function taskDeliverableSummaries(db: DatabaseSync, task: string, include
     if (!summary) {
       summary = { id, name: String(row.name), note: String(row.note), for_item: row.for_item === null ? null : Number(row.for_item),
         dropped_at: row.dropped_at === null ? null : String(row.dropped_at), latest: row.number === null ? null : Number(row.number),
-        labels: [], parts: [] };
+        change: row.change === null ? null : String(row.change), thumbnail: null, labels: [], parts: [] };
       summaries.set(id, summary);
     }
     if (row.label !== null) {
       const label = String(row.label);
       const pr = row.kind === 'pr' && /\/(?:pull|merge_requests)\/(\d+)\/?$/.exec(String(row.ref));
       const description = row.kind === 'commit' ? label + ' ' + String(row.ref).slice(0, 7) : pr ? label + ' #' + pr[1] : label;
+      if (!summary.thumbnail && row.kind === 'file' && fileKind(String(row.path)) === 'image') summary.thumbnail = label;
       summary.labels.push(label);
       summary.parts.push({ label, description });
     }

@@ -1,19 +1,24 @@
 {
   "deliverable": {
-    "launchModel": "Modelo de inicio",
-    "tokenCounts": "Tokens totales · observados · sin asignar",
-    "runVersions": "Versiones en esta ejecución",
     "import": "Versión importada",
     "person": "Versión añadida por una persona",
     "whole": "Completo",
     "change": "Cambios",
     "compare": "Comparar",
-    "production": "Cómo se hizo",
+    "production": "IA autora",
     "open": "Abrir",
-    "latest": "Última @{{n}}",
-    "added": "Se añadió en esta versión",
-    "removed": "Se eliminó en esta versión",
-    "noVersion": "Aún no hay versiones"
+    "latest": "Última versión: {{n}}",
+    "added": "Añadido en la versión {{n}}",
+    "removed": "Eliminado en la versión {{n}}",
+    "noVersion": "Aún no hay versiones",
+    "list": "Entregables",
+    "version": "Versión {{n}}",
+    "current": "Versión {{n}} (última)",
+    "range": "Antes: versión {{from}} → Ahora: versión {{to}}",
+    "model": "Modelo",
+    "effort": "Esfuerzo",
+    "elapsed": "Tiempo empleado",
+    "tokens": "Tokens"
   },
   "answer": {
     "chosen": "Elegida",

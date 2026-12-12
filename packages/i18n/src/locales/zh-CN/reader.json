@@ -1,19 +1,24 @@
 {
   "deliverable": {
-    "launchModel": "启动时的模型",
-    "tokenCounts": "令牌总数 · 已观测 · 未分配",
-    "runVersions": "本次运行添加的版本数",
     "import": "导入的版本",
     "person": "手动添加的版本",
     "whole": "整体",
     "change": "改动",
-    "compare": "对比",
-    "production": "制作信息",
+    "compare": "比较",
+    "production": "创作 AI",
     "open": "打开",
-    "latest": "最新为 @{{n}}",
-    "added": "此版本新增",
-    "removed": "此版本移除",
-    "noVersion": "尚无版本"
+    "latest": "最新为第 {{n}} 版",
+    "added": "第 {{n}} 版新增",
+    "removed": "第 {{n}} 版移除",
+    "noVersion": "尚无版本",
+    "list": "成果",
+    "version": "第 {{n}} 版",
+    "current": "第 {{n}} 版（最新）",
+    "range": "之前：第 {{from}} 版 → 现在：第 {{to}} 版",
+    "model": "模型",
+    "effort": "推理强度",
+    "elapsed": "耗时",
+    "tokens": "词元"
   },
   "answer": {
     "chosen": "已选择",

@@ -1,3 +1,4 @@
+import { deliverablePartPath } from "@alpacawork/contract";
 import { DeliverableFrame, useTaskDeliverables } from "../DeliverableFrame";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -47,6 +48,7 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   const [shown, setShown] = useState(100);
   const openImage = useOpenUrlImage();
   const deliverables = useTaskDeliverables(task.id);
+  const [expanded, setExpanded] = useState<string | null>(null);
   const shelves = useFileShelves(task)!;
   const { top, chip, inView } = useShelfSheet(shelves, folder);
   const documents = useMemo(() => inView.filter(file => !isMedia(file.name)), [inView]);
@@ -59,7 +61,21 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
   // The work files' list holds files outside work/ too: those keep their whole path.
   const relative = (name: string) => name.startsWith(folder) ? name.slice(folder.length) : name;
   return <section aria-label={task.title} className="flex flex-col gap-5 pt-2">
-    {deliverables.data?.map(item => <DeliverableFrame key={item.id} deliverable={item.id} size="card" />)}
+    {!!deliverables.data?.length && <div>
+      <h4 className="m-0 mb-1 text-sm font-normal text-muted">{t("deliverable.list")} {deliverables.data.length}</h4>
+      <ul className="m-0 list-none border-t border-rule p-0">{deliverables.data.map(item => <li key={item.id} className="border-b border-rule">
+        <button type="button" aria-expanded={expanded === item.id} className="flex min-h-10 w-full items-center gap-2 px-1 py-1 text-left hover:bg-hover"
+          onClick={() => setExpanded(expanded === item.id ? null : item.id)}>
+          {item.latest && item.thumbnail ? <img className="size-9 shrink-0 rounded border border-rule object-contain" alt="" loading="lazy"
+            src={deliverablePartPath(item.id, item.latest, item.thumbnail)} /> : <span className="grid size-9 shrink-0 place-items-center"><Icon name="file" /></span>}
+          <span className="min-w-0 flex-1"><span className="block truncate font-medium">{item.name}</span>
+            {item.change && <span className="block truncate text-sm text-muted">{item.change}</span>}</span>
+          <span className="text-sm">{item.latest ? t("deliverable.current", { n: item.latest }) : t("deliverable.noVersion")}</span>
+          <Icon name={expanded === item.id ? "down" : "right"} className="size-4" />
+        </button>
+        {expanded === item.id && <DeliverableFrame deliverable={item.id} size="card" />}
+      </li>)}</ul>
+    </div>}
     {deliverables.error && <p>{deliverables.error.message}</p>}
     <UrlImageSlider images={slides} />
     {/* The chips fold within their own box, so the copy stays at the end of the first line. */}
