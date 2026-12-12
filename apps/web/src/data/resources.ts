@@ -362,18 +362,13 @@ export function receivePatch(client: QueryClient, patch: IndexPatchDTO): Project
   return readIndex(client)!;
 }
 
-/** The card hands disappearing rows to History, including from work below the open Task. */
-function finishingHistories(before: ProjectedIndexDTO, runs: IndexPatchDTO['runs']): Set<string> {
-  const affected = new Set<string>();
-  if (!runs.remove.length && !runs.upsert.length) return affected;
-  const finished = new Set([...runs.remove, ...runs.upsert.filter(run => !isWorking(run)).map(run => run.id)]);
-  if (!finished.size) return affected;
-  const parents = new Map(before.tasks.map(row => [row.id, row.parentId]));
-  for (const run of before.runs) {
-    if (!finished.has(run.id) || !isWorking(run)) continue;
-    for (let task: string | null | undefined = run.taskId; task && !affected.has(task); task = parents.get(task)) affected.add(task);
+function patchEndsWorkingRun(previous: ProjectedIndexDTO['runs'], changes: IndexPatchDTO['runs']): boolean {
+  if (!changes.remove.length && !changes.upsert.length) return false;
+  const ended = new Set(changes.remove);
+  for (const run of changes.upsert) {
+    if (!isWorking(run)) ended.add(run.id);
   }
-  return affected;
+  return ended.size > 0 && previous.some(run => ended.has(run.id) && isWorking(run));
 }
 
 /**
@@ -731,7 +726,7 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   observeHistoryClosing(client);
   const before = readIndex(client);
   const continuing = !!delta && before?.projectShelfVersion === index.projectShelfVersion && readScope(client)?.anchored;
-  const finishing = before && delta ? finishingHistories(before, delta.runs) : undefined;
+  const endedWorkingRun = before && delta && patchEndsWorkingRun(before.runs, delta.runs);
   const live = liveRead(client);
   if (live && live.root === index.root && live.generation === index.generation && live.rev > index.rev) return;
   const scopeChanged = !!before && (before.root !== index.root || before.generation !== index.generation);
@@ -763,9 +758,9 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
     const previousMarker = before && readMarker(before, read.queryKey);
     const marker = readMarker(index, read.queryKey);
     if ((!before || previousMarker !== marker) && assessRead(client, read).needsRead) {
-      // Coalesce ordinary window updates, but start the read handing off a finishing Run with its index patch.
+      // When a Run ends, read each History whose server marker moved without the coalescing delay.
       const background = continuing && read.isActive() && read.state.status === 'success'
-        && (read.queryKey[0] === 'task-timeline' || read.queryKey[0] === 'task-history' && !finishing?.has(String(read.queryKey[2])));
+        && (read.queryKey[0] === 'task-timeline' || read.queryKey[0] === 'task-history' && !endedWorkingRun);
       if (background) {
         if (!liveWindowReads.has(read)) liveWindowReads.set(read, null);
       } else clearLiveWindowRead(read);

@@ -32,7 +32,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { CopyButton } from "@/components/ui/copy-button";
 import { taskFileUrl } from "@/data/task-file-url";
-import { useTaskNames, useWorkspaceInfo, useWriteDisabled, useReadState } from "@/data/queries";
+import { useTaskNames, useWorkspaceInfo, useWriteDisabled, useReadState, useHistoryReplacingWindow } from "@/data/queries";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
@@ -190,6 +190,7 @@ const Feed = memo(function Feed(props: FeedProps) {
   const key = resources.history(root, taskId).queryKey;
   const history = useTaskHistory(root, taskId);
   const historyRead = useReadState(key);
+  const replacingHistory = useHistoryReplacingWindow(root, taskId);
   const historyQuery = readQuery(useQueryClient(), key);
   const offline = useConnection(state => state.offline);
   const heldPages = historyRead.assessment.display ? history.data?.pages : undefined;
@@ -201,7 +202,7 @@ const Feed = memo(function Feed(props: FeedProps) {
   const scope = JSON.stringify([root, taskId]);
   const lastLive = useLastLiveTurn(scope, pages?.[0]?.live);
   return <LastLiveTurn.Provider value={lastLive}>
-    <FeedWorkingRows scope={scope} taskId={taskId} replacing={!!heldPages && !offline && historyRead.replacingHistory}>
+    <FeedWorkingRows scope={scope} taskId={taskId} replacing={!!heldPages && !offline && replacingHistory}>
       <FeedBody {...props} history={history} historyRead={historyRead} historyQuery={historyQuery} heldPages={heldPages} pages={pages} offline={offline} />
     </FeedWorkingRows>
   </LastLiveTurn.Provider>;

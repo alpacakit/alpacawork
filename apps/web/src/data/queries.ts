@@ -1,6 +1,6 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { readExecution, readPageFailed, requestOlder } from './read-demand';
-import { getReadProof, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, requiredReadKeys, requiredVersion, subscribeReads } from './read-model';
+import { getReadProof, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, requiredReadKeys, meetsRequiredVersion, subscribeReads } from './read-model';
 import { fetchAcceptedResource, ensureReadAnchor, readerTaskRow, readState, recoverReads } from './resources';
 import type { ReadAssessment } from './read-model';
 import { sendDirectIntent } from "./direct-write";
@@ -532,7 +532,7 @@ function useCacheSnapshot<T>(read: () => T, same: (a: T, b: T) => boolean, deps:
   };
   return useSyncExternalStore(useCallback((changed: () => void) => subscribeReads(client, changed), [client]), snapshot);
 }
-type ReadView = { assessment: ReadAssessment; error: unknown; fetching: boolean; replacingHistory: boolean; retry: () => void };
+type ReadView = { assessment: ReadAssessment; error: unknown; fetching: boolean; retry: () => void };
 /**
  * A read's assessment (read-model's, through resources.readState) as the screen draws it: whether its held data may be
  * shown, of when it is, and whether a read of it is under way. It decides nothing itself.
@@ -542,14 +542,19 @@ export function useReadState(key: QueryKey): ReadView {
   const hash = JSON.stringify(key);
   return useCacheSnapshot(() => {
     const state = readState(client, key);
-    const query = readQuery(client, key), fetching = query?.state.fetchStatus === "fetching";
-    const index = key[0] === "task-history" && fetching && readExecution(query)?.plan.kind === "full" ? readIndex(client) : undefined;
-    const proof = index && query && getReadProof(query);
-    // A stale task can have an up-to-date History version. Only a read replacing an older window hands off working rows.
-    const replacingHistory = !!index && !!proof && proof.sourcePv < (requiredVersion(index, key) ?? 0);
-    return { assessment: state.assessment, error: state.error, fetching, replacingHistory, retry: () => void readState(client, key).retry?.().catch(() => {}) };
-  }, (a, b) => sameAssessment(a.assessment, b.assessment) && a.error === b.error && a.fetching === b.fetching
-    && a.replacingHistory === b.replacingHistory, [hash]);
+    const fetching = readQuery(client, key)?.state.fetchStatus === "fetching";
+    return { assessment: state.assessment, error: state.error, fetching, retry: () => void readState(client, key).retry?.().catch(() => {}) };
+  }, (a, b) => sameAssessment(a.assessment, b.assessment) && a.error === b.error && a.fetching === b.fetching, [hash]);
+}
+/** Only a full read replacing an older History window hands off working rows. */
+export function useHistoryReplacingWindow(root: string, id: string): boolean {
+  const client = useQueryClient(), key = resources.history(root, id).queryKey;
+  return useCacheSnapshot(() => {
+    const query = readQuery(client, key);
+    if (query?.state.fetchStatus !== "fetching" || readExecution(query)?.plan.kind !== "full") return false;
+    const index = readIndex(client), proof = getReadProof(query);
+    return !!index && !!proof && meetsRequiredVersion(index, key, proof.sourcePv) === false;
+  }, Object.is, [root, id]);
 }
 /** Only a read's current error: callers that act on failures or release holds do not redraw on fetch or proof churn. */
 export function useReadError(key: QueryKey): unknown {
