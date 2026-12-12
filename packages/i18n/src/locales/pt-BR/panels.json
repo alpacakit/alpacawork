@@ -80,7 +80,7 @@
       "emptyValue": "Há um valor vazio (vírgulas seguidas ou uma vírgula no início ou no fim).",
       "fixedEnv": "O alpacawork sempre passa {{name}}, então esse nome não pode ser listado aqui.",
       "invalidBase": "Não foi possível confirmar a versão das opções de inicialização. Restaure os padrões e edite novamente.",
-      "invalidCommand": "Informe o executável como um caminho absoluto (começando com /), sem argumentos.",
+      "invalidCommand": "Informe o executável como um caminho absoluto, sem argumentos (ex.: /usr/local/bin/codex ou C:\\Tools\\codex.exe).",
       "invalidEnv": "{{name}} não pode ser usado como nome de variável de ambiente. Comece com uma letra ou um sublinhado e use letras, dígitos ou sublinhados.",
       "invalidKey": "{{name}} não pode ser usado como chave. Evite nomes reservados; comece com uma letra minúscula e use letras minúsculas, dígitos ou sublinhados.",
       "invalidName": "Comece os nomes com uma letra minúscula e use letras, dígitos, hifens ou sublinhados. Para usar o nome de um adaptador, escolha esse adaptador.",
